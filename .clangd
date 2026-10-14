@@ -1,0 +1,11 @@
+# clangd 配置：编译数据库来自 Ninja 旁路目录
+#
+# VS 生成器不产出 compile_commands.json，故另建 Ninja 目录（build/ninja-debug）
+# 专供 clangd 使用；它复用已安装的 Debug 依赖，无需单独安装：
+#   Windows/MSVC  → build/debug-dynamic
+#   macOS / Linux → build/debug-static（非 MSVC 无 compiler.runtime，见 conanfile.layout）
+# 切换 / 新增依赖后重跑 refresh-clangd.ps1（Windows）或 refresh-clangd.sh
+# （macOS / Linux）刷新（见 BUILDING.md）。
+
+CompileFlags:
+  CompilationDatabase: build/ninja-debug

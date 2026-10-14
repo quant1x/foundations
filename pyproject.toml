@@ -1,0 +1,163 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foundations"
+dynamic = ["version"]
+description = "Quant1X Foundations"
+readme = { file = "README.md", content-type = "text/markdown" }
+keywords = ["monorepo", "foundations", "benchmark", "performance"]
+requires-python = ">=3.12"
+# PEP 639: license 为 SPDX 表达式字符串 (license_header 必要信息, 机器可读);
+# 仓库根 LICENSE 文件经 license-files 收录分发, 语义与其一致。
+license = "MIT"
+license-files = ["LICENSE"]
+# 运行时第三方依赖（随 mopr Python 分发物归档，审计/归档见 tools/license_audit python 子命令）：
+# loguru（log/core.py 引入）；python-dotenv（base/environment.py read_dotenv 引入，缺失时优雅降级）；
+# pandas（base/time.py get_quarter_by_date 引入）；apscheduler（runtime/scheduler.py 引入）；
+# requests（data/contrib/forex/ 各在岸官方源直连官网引入, 如 bsl.py 抓 PDF 牌价页）；
+# rich（仓库根 main.py 的进度 / 输出渲染引入）。源码 import 与声明须交叉核对一致。
+dependencies = [
+    "loguru>=0.7.3",
+    "python-dotenv>=1.0.0",
+    "pandas>=2.1.0",
+    # 数据域货币日历：复活节规则与 HKD 属地兜底农历规则。
+    "python-dateutil>=2.9.0",
+    "lunardate>=0.2.2",
+    # Windows 的本地显示名不是 IANA 时区名; 用系统映射取得可重新解析的时区名。
+    "tzlocal>=5.0",
+    "tzdata>=2024.1; platform_system == 'Windows'",
+    "apscheduler~=3.11.3",
+    # PyYAML（encoding/yaml.py 引入）
+    "PyYAML>=6.0",
+    # requests（data/contrib/forex/ 在岸官方源直连官网引入, 如 bsl.py 抓 PDF 牌价页）
+    "requests>=2.32.0",
+    # rich（仓库根 main.py 引入: 进度与输出渲染; 非取数依赖）
+    "rich>=13.0",
+    # pydantic（meta/entities.py 法定主体模型引入: BaseModel 校验 + Tag/Discriminator 判别联合;
+    # 该模块是 pydantic 的唯一使用点, 硬依赖不降级 —— 未安装即 ImportError, 故必须声明）
+    "pydantic>=2.13",
+    # pdfminer.six（data/contrib/forex/bsl.py 引入: 塞拉利昂银行只把逐日牌价挂在 PDF 里
+    # —— `Indicative Exchange Rates DD-MM-YYYY.pdf` 第 1 页的中间价表, 官网没有接口也没有
+    # HTML 表格, 解析就得有 PDF 库。硬依赖不降级: bsl.py 顶层直接 import, 未安装即
+    # ImportError, 不给"静默少几个币"的退化路径）
+    "pdfminer.six>=20221105",
+]
+# PEP 621 authors → core metadata: setuptools 将带 email 的条目映射到 Author-email，
+# 仅含 name 的条目映射到 Author。同一作者分两条声明以同时填充 Author 与 Author-email
+# （仅一条 name+email 时 Author 字段为空）。
+authors = [
+    { name = "Quant1X" },
+    { name = "Quant1X", email = "wangfengxy@sina.cn" },
+]
+
+[project.urls]
+Homepage = "https://github.com/quant1x/foundations"
+
+[project.scripts]
+# mopr.tools 内置工具集合: 源码版权/许可证头部统一写头 (等价于 python -m mopr.tools.license_header)
+mopr-license-header = "mopr.tools.license_header.cli:main"
+# VSCode Code Runner 右上角运行按钮执行器: 把 py 文件路径换算为模块路径并以 -m 运行
+# (等价于 python -m mopr.tools.run_module)
+mopr-run-module = "mopr.tools.run_module:main"
+# VSCode 工作区配置按操作系统分层同步: .vscode-default/ + .vscode-<platform>/ → .vscode/
+# (等价于 python -m mopr.tools.vscode_sync; --root 可对任意工作区执行)
+mopr-vscode-sync = "mopr.tools.vscode_sync.cli:main"
+
+[tool.setuptools_scm]
+write_to = "_version.py"
+fallback_version = "0.0.0"
+version_scheme = "guess-next-dev"
+local_scheme = "no-local-version"
+
+[tool.setuptools]
+include-package-data = false
+packages = [
+    # 核心模块
+    "foundations",
+    # 基础设施
+    "foundations.base",
+    "foundations.machine",
+    "foundations.encoding",
+    "foundations.io",
+    # 配置与运行时
+    "foundations.config",
+    "foundations.runtime",
+    "foundations.storage",
+    "foundations.log",
+    # 数据模块
+    "foundations.data",
+    "foundations.data.meta",
+    # 分布式
+    "foundations.distributed",
+    "foundations.distributed.id",
+    # 外部数据源(finance/ 下的 forex / exchange 已收敛到此处)
+    "foundations.data.contrib",
+    "foundations.data.contrib.forex",
+    # 元(meta): 资产类别 —— 品种分类基元, 与 data 下的场所/币种同为只读字典
+    "foundations.meta",
+    # 安全与合规 (仓库根 security/, 纯逻辑与 SPI; 与存储/传输解耦)
+    "foundations.security",
+    "foundations.security.auth",
+    # 内置工具集合 (仓库根 tools/, 每个工具一个子包): mopr 的功能模块仅
+    # base/distributed/runtime/machine, 其余辅助工具一律归集于此, 保持一级命名空间干净
+    "foundations.tools",
+    "foundations.tools.license_header",
+    "foundations.tools.license_header.handlers",
+    "foundations.tools.license_audit",
+    "foundations.tools.license_audit.handlers",
+    "foundations.tools.vscode_sync",
+]
+
+[tool.setuptools.package-data]
+ "foundations.data.meta" = ["seeds/*"]
+# 各官方源的**历史留档 / 种子**(pboc 的 1994-2005 头部归档、bog 全史、fed / hkma 等): 随
+# mopr.data.contrib.forex 分发 —— 纯文本数据资产, 源码形态与安装形态路径一致;
+# include-package-data=false 不影响显式 package-data 生效。
+ "foundations.data.contrib.forex" = ["seeds/*.csv"]
+# 基础交易日的随包种子 `seeds/calendar_<币>.base` 随 mopr.data.meta 分发(见上一行):
+# 新机器没有汇率留档时兜底, 让装上即可拼日历。
+
+[tool.setuptools.package-dir]
+foundations = "."
+# 基础设施
+"foundations.base" = "base"
+"foundations.encoding" = "encoding"
+"foundations.io" = "io"
+# 配置与运行时
+ "foundations.config" = "config"
+ "foundations.machine" = "machine"
+ "foundations.runtime" = "runtime"
+# 数据模块
+ "foundations.data" = "data"
+ "foundations.data.meta" = "data/meta"
+# 分布式
+ "foundations.distributed" = "distributed"
+ "foundations.distributed.id" = "distributed/id"
+ "foundations.log" = "log"
+ "foundations.storage" = "storage"
+# 外部数据源(finance/ 下的 forex / exchange 已收敛到此处)
+ "foundations.data.contrib" = "data/contrib"
+ "foundations.data.contrib.forex" = "data/contrib/forex"
+# 元(meta)模块
+ "foundations.meta" = "meta"
+# 安全与合规
+ "foundations.security" = "security"
+ "foundations.security.auth" = "security/auth"
+# 内置工具集合
+ "foundations.tools" = "tools"
+ "foundations.tools.license_header" = "tools/license_header"
+ "foundations.tools.license_header.handlers" = "tools/license_header/handlers"
+ "foundations.tools.license_audit" = "tools/license_audit"
+ "foundations.tools.license_audit.handlers" = "tools/license_audit/handlers"
+ "foundations.tools.vscode_sync" = "tools/vscode_sync"
+
+[tool.coverage.report]
+# 排除的行不计入语句总数: 抽象签名与演示段**按定义不会被调用**
+exclude_lines = [
+    "pragma: no cover",
+    # 命中装饰器 -> 整个被装饰的方法体一并排除(抽象桩体内除了 `pass` / `raise` 没有可执行语义)
+    "@abstractmethod",
+    "^if __name__ == .__main__.:$",
+]
