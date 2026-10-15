@@ -38,20 +38,19 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 
 ### 日历契约 `panshi/data/calendar.py`
 
-日历被拆成**一层基准 + 一层叠加属性**，二者正交：
+日期的“角色”用一个 `IntFlag` 位掩码整体表达 —— 类型和属性不再拆两层，一个日期承担哪些角色就是一组 bit：
 
-- `CalendarKind`（互斥基准，回答“这一天在不在册”）：`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，三级逐级收窄，取值有序可直接比较收窄程度。
-- `CalendarProperty`（`IntFlag` 叠加属性，回答“这一天还承担什么业务角色”）：`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日，可按位组合 —— 它们是概念，不占日历类型的位置。
-- `MarketCalendar` / `MarketCalendarRegistry`：注册表按 `(交易所代码, CalendarKind)` 收预计算好的日历，每个日期携带一组属性位掩码，提供 `mask_of` / `test` / `select` 查询；`get_latest_date(exchange, kind, utc_ts, properties)` 取不晚于基准时刻、且具备指定属性的最近在册日。
+- `Calendar`：`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，前三位逐级收窄、位序越高收得越紧；`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日不决定在册与否，只是叠加在其上的业务概念，可与前三位按位组合（例：`Calendar.TRADING | Calendar.FINANCIAL` 表示“交易日且为财务日”）。
+- `MarketCalendar` / `MarketCalendarRegistry`：注册表按交易所代码收一份预计算好的完整日历，每个日期携带一组 `Calendar` 掩码，提供 `mask_of` / `test` / `select` 查询；`get_latest_date(exchange, utc_ts, roles)` 取不晚于基准时刻、且承担指定全部角色的最近日期。
 
 ```python
-from panshi.data.calendar import CalendarKind, CalendarProperty, get_latest_date, registry
+from panshi.data.calendar import Calendar, get_latest_date, registry
 
-# days 与 masks 逐项对应, masks 是 CalendarProperty 的位组合
-registry.register("SSE", CalendarKind.TRADING, days, masks)
+# days 与 masks 逐项对应, masks 是 Calendar 的位组合
+registry.register("SSE", days, masks)
 
-# "上交所截至此刻最近一个具备结算属性的交易日"
-latest = get_latest_date("SSE", CalendarKind.TRADING, utc_ts, CalendarProperty.SETTLEMENT)
+# "上交所截至此刻最近一个交易日且具备结算属性的日期"
+latest = get_latest_date("SSE", utc_ts, Calendar.TRADING | Calendar.SETTLEMENT)
 ```
 
 ## 目录布局
