@@ -1,0 +1,12 @@
+[package]
+name = "foundations"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Quant1X 基础设施库 —— Rust 生产实现"
+
+# lib.rs 放在仓库根, 与 go.mod / pyproject.toml 并列: 本仓是多语言 monorepo,
+# 每种语言的清单都落在根, 模块树按同名包向下展开。
+[lib]
+name = "foundations"
+path = "lib.rs"
