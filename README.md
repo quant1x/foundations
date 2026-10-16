@@ -21,7 +21,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 | 角色 | 语言 | 职责 | 产物 |
 | --- | --- | --- | --- |
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py` |
-| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | crates（规划中，尚未落地） |
+| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | crate 根在仓库根：`Cargo.toml` + `lib.rs`，模块按同名目录展开（`panshi/mod.rs`） |
 
 一致性规则（违反即视为缺陷）：
 
@@ -38,19 +38,20 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 
 ### 日历契约 `panshi/data/calendar.py`
 
-日期的“角色”用一个 `IntFlag` 位掩码整体表达 —— 类型和属性不再拆两层，一个日期承担哪些角色就是一组 bit：
+两个概念，一个管“是什么”、一个管“怎么答”：
 
-- `Calendar`：`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，前三位逐级收窄、位序越高收得越紧；`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日不决定在册与否，只是叠加在其上的业务概念，可与前三位按位组合（例：`Calendar.TRADING | Calendar.FINANCIAL` 表示“交易日且为财务日”）。
-- `MarketCalendar` / `MarketCalendarRegistry`：注册表按交易所代码收一份预计算好的完整日历，每个日期携带一组 `Calendar` 掩码，提供 `mask_of` / `test` / `select` 查询；`get_latest_date(exchange, utc_ts, roles)` 取不晚于基准时刻、且承担指定全部角色的最近日期。
+- `CalendarProperty`（`IntFlag` 属性位掩码）：一个日期承担哪些角色就是一组 bit。`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，前三位逐级收窄、位序越高收得越紧；`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日不决定在册与否，只是叠加在其上的业务概念，可与前三位按位组合（例：`CalendarProperty.TRADING | CalendarProperty.FINANCIAL` 表示“交易日且为财务日”）。
+- `Calendar`（抽象基类，日历本体）：约定一份日历必须回答什么 —— `mask_of`（某天承担什么角色）与 `select`（哪些日子承担这些角色）为抽象方法；`test`（某天是否承担指定角色）与 `latest`（不晚于基准时刻的最近日期）由这两个派生，子类不必各写一遍。数据源可以是静态预计算表、按规则推导或远端接口。
+- `MarketCalendar`（`Calendar` 的预计算实现）：升序日期序列 + 逐项对齐的属性掩码。`MarketCalendarRegistry` 按交易所代码注册/取用，注册的是 `Calendar` 而非具体类。
 
 ```python
-from panshi.data.calendar import Calendar, get_latest_date, registry
+from panshi.data.calendar import CalendarProperty, MarketCalendar, registry
 
-# days 与 masks 逐项对应, masks 是 Calendar 的位组合
-registry.register("SSE", days, masks)
+# days 与 masks 逐项对应, masks 是 CalendarProperty 的位组合
+registry.register("SSE", MarketCalendar(days, masks))
 
 # "上交所截至此刻最近一个交易日且具备结算属性的日期"
-latest = get_latest_date("SSE", utc_ts, Calendar.TRADING | Calendar.SETTLEMENT)
+latest = registry.get_calendar("SSE").latest(utc_ts, CalendarProperty.TRADING | CalendarProperty.SETTLEMENT)
 ```
 
 ## 目录布局
@@ -58,23 +59,24 @@ latest = get_latest_date("SSE", utc_ts, Calendar.TRADING | Calendar.SETTLEMENT)
 ```
 foundations/
 ├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
-├── panshi/              # 磐石: python spec 参考实现(当前唯一实现)
+├── Cargo.toml           # rust crate 清单(与 go.mod / pyproject.toml 同在根)
+├── lib.rs               # crate 入口, 当前只声明 panshi
+├── panshi/              # 磐石: 同一棵模块树下放两种语言实现
+│   ├── mod.rs           # rust 生产实现(待按 spec 逐项填充)
 │   └── data/
-│       └── calendar.py  # 日历契约
+│       └── calendar.py  # python spec: 日历契约
 ├── base/scoring/        # 存量 Go 实现, 不在新语义轴线上
 └── q1x/, mpr/           # 存量 python 代码, 尚未迁移到 panshi 契约
 ```
 
-Rust crate 的位置待定（候选：`panshi-rs/` 与 `rust/panshi/`），决定后在此节补记 —— 建议落 `panshi-rs/`，与 Python spec 顶层并列，一眼对应。
+Rust crate 根就是仓库根：`Cargo.toml` 里 `[lib] path = "lib.rs"`，模块树按同名目录向下展开（`panshi/mod.rs` 与 Python spec 的 `panshi/` 同一棵树），改语义时一次提交能同时覆盖两侧。`Cargo.lock` 按库的惯例不入库。
 
 ## 快速开始
 
 ```bash
-pip install -e .
-python -c "from panshi.data.calendar import CalendarKind, CalendarProperty"
+python -c "from panshi.data.calendar import Calendar"
+cargo check
 ```
-
-Rust 侧落地后补充 `cargo test` 入口。
 
 ## 规范
 
