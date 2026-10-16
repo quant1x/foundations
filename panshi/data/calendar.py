@@ -10,13 +10,13 @@ from typing import Dict, Sequence, Tuple
 UtcTimestamp = float  # UTC 时间戳(秒)
 
 
-class CalendarProperty(IntFlag):
+class CalendarType(IntFlag):
     """
-    日历的属性(位掩码): 一个日期承担哪些角色, 用一组 bit 一起表达
+    日历的类型(位掩码): 一个日期承担哪些角色, 用一组 bit 一起表达
 
     前三位逐级收窄: CALENDAR 包含 BUSINESS 包含 TRADING, 位序越高收得越紧;
     结算日、报告日、财务日不决定这一天在不在册, 只是叠加在其上的业务角色。
-    例: CalendarProperty.TRADING | CalendarProperty.FINANCIAL 表示交易日且为财务日。
+    例: CalendarType.TRADING | CalendarType.FINANCIAL 表示交易日且为财务日。
     """
     NONE = 0             # 无角色
     CALENDAR = 1 << 0    # 自然日: 每一天都在册(含周末、节假日)
@@ -36,20 +36,20 @@ class Calendar(ABC):
     """
 
     @abstractmethod
-    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarProperty:
-        """某一天承担的角色, 不在册时返回 CalendarProperty.NONE"""
+    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType:
+        """某一天承担的角色, 不在册时返回 CalendarType.NONE"""
 
     @abstractmethod
-    def select(self, roles: CalendarProperty = CalendarProperty.NONE) -> Tuple[UtcTimestamp, ...]:
+    def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
         """承担指定全部角色的日期(升序); 不传即全部在册日期"""
 
-    def test(self, utc_ts: UtcTimestamp, roles: CalendarProperty) -> bool:
+    def test(self, utc_ts: UtcTimestamp, roles: CalendarType) -> bool:
         """某一天是否承担指定的全部角色"""
         bits = int(roles)
         return (int(self.mask_of(utc_ts)) & bits) == bits
 
     def latest(self, utc_ts: UtcTimestamp,
-               roles: CalendarProperty = CalendarProperty.NONE) -> UtcTimestamp | None:
+               roles: CalendarType = CalendarType.NONE) -> UtcTimestamp | None:
         """不晚于基准时刻、且承担指定全部角色的最近日期"""
         days = self.select(roles)
         idx = bisect_right(days, utc_ts)
@@ -58,28 +58,28 @@ class Calendar(ABC):
 
 class MarketCalendar(Calendar):
     """
-    预计算好的日历: 升序的 UTC 日期序列, 每一天携带一组 CalendarProperty 掩码
+    预计算好的日历: 升序的 UTC 日期序列, 每一天携带一组 CalendarType 掩码
     """
     __slots__ = ("_days", "_masks")
 
-    def __init__(self, days: Sequence[UtcTimestamp], masks: Sequence[CalendarProperty] = None):
+    def __init__(self, days: Sequence[UtcTimestamp], masks: Sequence[CalendarType] = None):
         order = sorted(range(len(days)), key=days.__getitem__)
         self._days: list = [days[i] for i in order]
         if masks is None:
-            self._masks: list = [int(CalendarProperty.NONE)] * len(order)
+            self._masks: list = [int(CalendarType.NONE)] * len(order)
         else:
             self._masks: list = [int(masks[i]) for i in order]
 
     def __len__(self) -> int:
         return len(self._days)
 
-    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarProperty:
+    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType:
         idx = bisect_right(self._days, utc_ts) - 1
         if idx < 0 or self._days[idx] != utc_ts:
-            return CalendarProperty.NONE
-        return CalendarProperty(self._masks[idx])
+            return CalendarType.NONE
+        return CalendarType(self._masks[idx])
 
-    def select(self, roles: CalendarProperty = CalendarProperty.NONE) -> Tuple[UtcTimestamp, ...]:
+    def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
         bits = int(roles)
         return tuple(d for d, m in zip(self._days, self._masks) if (m & bits) == bits)
 

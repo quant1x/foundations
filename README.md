@@ -40,18 +40,18 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 
 两个概念，一个管“是什么”、一个管“怎么答”：
 
-- `CalendarProperty`（`IntFlag` 属性位掩码）：一个日期承担哪些角色就是一组 bit。`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，前三位逐级收窄、位序越高收得越紧；`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日不决定在册与否，只是叠加在其上的业务概念，可与前三位按位组合（例：`CalendarProperty.TRADING | CalendarProperty.FINANCIAL` 表示“交易日且为财务日”）。
+- `CalendarType`（`IntFlag` 类型位掩码）：一个日期承担哪些角色就是一组 bit。`CALENDAR` 自然日 → `BUSINESS` 工作日 → `TRADING` 交易日，前三位逐级收窄、位序越高收得越紧；`SETTLEMENT` 结算日、`REPORTING` 报告日、`FINANCIAL` 财务日不决定在册与否，只是叠加在其上的业务概念，可与前三位按位组合（例：`CalendarType.TRADING | CalendarType.FINANCIAL` 表示“交易日且为财务日”）。
 - `Calendar`（抽象基类，日历本体）：约定一份日历必须回答什么 —— `mask_of`（某天承担什么角色）与 `select`（哪些日子承担这些角色）为抽象方法；`test`（某天是否承担指定角色）与 `latest`（不晚于基准时刻的最近日期）由这两个派生，子类不必各写一遍。数据源可以是静态预计算表、按规则推导或远端接口。
-- `MarketCalendar`（`Calendar` 的预计算实现）：升序日期序列 + 逐项对齐的属性掩码。`MarketCalendarRegistry` 按交易所代码注册/取用，注册的是 `Calendar` 而非具体类。
+- `MarketCalendar`（`Calendar` 的预计算实现）：升序日期序列 + 逐项对齐的类型掩码。`MarketCalendarRegistry` 按交易所代码注册/取用，注册的是 `Calendar` 而非具体类。
 
 ```python
-from panshi.data.calendar import CalendarProperty, MarketCalendar, registry
+from panshi.data.calendar import CalendarType, MarketCalendar, registry
 
-# days 与 masks 逐项对应, masks 是 CalendarProperty 的位组合
+# days 与 masks 逐项对应, masks 是 CalendarType 的位组合
 registry.register("SSE", MarketCalendar(days, masks))
 
-# "上交所截至此刻最近一个交易日且具备结算属性的日期"
-latest = registry.get_calendar("SSE").latest(utc_ts, CalendarProperty.TRADING | CalendarProperty.SETTLEMENT)
+# "上交所截至此刻最近一个交易日且为结算日的日期"
+latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | CalendarType.SETTLEMENT)
 ```
 
 ## 目录布局
