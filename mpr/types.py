@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 
 """跨语言标量类型契约（本项目类型的唯一权威声明）。
 
