@@ -3,6 +3,49 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-10-16
+### Changed
+- feat[rust]:初始化 rust crate 于仓库根, 当前只收录 panshi
+  - Cargo.toml 声明 foundations crate, [lib] path 指向仓库根的 lib.rs
+  - lib.rs 只声明 pub mod panshi, 模块按同名目录展开到 panshi/mod.rs
+  - .gitignore 补 Cargo.lock: 库按惯例不入库锁文件
+  - 验证: cargo check 通过
+- refactor[python]:日历本体改为抽象基类 Calendar, 位掩码更名 CalendarProperty
+  - 新增 Calendar(ABC): mask_of/select 为抽象方法, test/latest 由其派生
+  - MarketCalendar 改为 Calendar 的预计算实现, 注册表现面向 Calendar 存取
+  - 原模块级 get_latest_date 删除, 查询改由日历对象自身的 latest 承担
+  - 验证: py_compile 通过, 冒烟覆盖按位筛选/越界 NONE/无结果 None/ABC 不可实例化
+- docs[multi]:同步 rust 布局与日历契约说明, 补写文件回读 SOP
+  - README 补 Cargo.toml/lib.rs/panshi/mod.rs 布局与 cargo check 快速开始
+  - README 的日历章节改写为 CalendarProperty 位掩码与 Calendar 抽象基类两层
+  - AGENTS.md 增补覆写已存在文件要先删再写或回读全文的 SOP(源码被串改实例)
+- docs[multi]:修正写文件 SOP 中反复复用同一路径的处理方式
+  - 实测同一路径(如 .git/commit-msg.tmp)即便先删再写仍会混入上一次内容
+  - 改为要求每次换新文件名, 源码覆写才用先删再写
+- chore[rust]:锁定 rust 工具链版本为 1.98.1
+  - rust-toolchain.toml 固定 channel 与 rustfmt/clippy 组件, profile 取 minimal
+  - rustup 首次执行 cargo 命令时自动安装该版本, 保证开发/CI/生产构建一致
+- feat[python]:收录跨语言标量类型契约 mpr/types
+  - types.py 声明 i8/u8/../f32/f64 与 SCALAR_SPECS, 作为其它语言等价实现的唯一权威
+  - 显式构造按固定位宽截断, 平台相关类型落边界统一收敛为 u64/i64
+  - types.md 记录命名对齐规则、浮点饱和语义、测试清单与后续 TODO
+- chore[python,rust]:统一源码版权头部为 MIT
+  变更概述:
+  - 三个 python 文件的 SPDX 标识由 AGPL-3.0-only 改为 MIT, 与仓库根 LICENSE 对齐
+  - 两个 rust 文件补上版权与 SPDX 头部
+
+  涉及语言与文件范围:
+  - python: .githooks/commit_msg_check.py, .githooks/text_check.py, mpr/types.py
+  - rust: lib.rs, panshi/mod.rs
+
+  语义一致性:
+  - 仅改动文件头部注释, 不涉及任何代码逻辑, 各语言行为不变
+
+  验证方式:
+  - python -m py_compile 三个 python 文件通过
+  - cargo check 通过
+- release version 0.1.1
+
 ## [0.1.0] - 2026-10-16
 ### Changed
 - Initial commit
@@ -43,6 +86,7 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.0...HEAD
-[0.1.0]: https://codeberg.org/quant1x/foundations/compare/v0.0.0...v0.1.0
-[0.0.0]: https://codeberg.org/quant1x/foundations/releases/tag/v0.0.0
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.1...HEAD
+[0.1.1]: https://codeberg.org/quant1x/foundations/compare/v0.1.0...v0.1.1
+
+[0.1.0]: https://codeberg.org/quant1x/foundations/releases/tag/v0.1.0
