@@ -3,6 +3,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-10-17
+### Changed
+- refactor[python]:日历位掩码枚举 CalendarProperty 更名 CalendarType
+  - CalendarType 语义是"日历的类型"(自然日/工作日/交易日/结算日等), 原 Property 易与叠加属性混淆
+  - calendar.py 内类定义、类型注解、docstring 与 MarketCalendar 全量改名
+  - README 日历契约章节与示例同步为新名
+  - 验证: 冒烟验证 import/select/test/latest 按位筛选与越界返回均符合预期
+- feat[python]:新增 panshi 交易日历模块(规则推导 + CN 事实数据接入)
+  - CalendarType 收为 WORK / EQUITY / FX 位加 WEEKEND 高位, "不在册"改用 None 表示
+  - TradingCalendar 按 holidays 库清单与"名字 -> 掩码"表逐日推导, 补假按地区分
+  - 新增 fact_trading_days: 读 ~/.mopr/meta/calendar 的 cn / sse 交易日序列, 历史段 EQUITY 以序列为准, 未来段仍按规则推, WORK / FX 不受影响
+  - 汇市仍由规则表加 CFETS 官方休市日; 美股未接事实数据
+  - 文档: holidays.md 总纲与各地区明细, holidays-chn.md 补股市口径对齐表
+  - 验证: 2015 ~ 2025 年 EQUITY 与 cn 序列逐日全中(规则原本多标 2015-09-03 / 2020-01-31 / 2024-02-09 三天), 汇市逐日结果与接入前一致
+- chore[python]:补充 pyright 静态检查配置
+  - pyproject.toml 新增 [tool.pyright] 一节, 固定 pythonVersion 与 typeCheckingMode
+  - 编辑器与本地检查按同一口径做类型分析
+- release version 0.1.2
+
 ## [0.1.1] - 2026-10-16
 ### Changed
 - feat[rust]:初始化 rust crate 于仓库根, 当前只收录 panshi
@@ -86,7 +105,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.1...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.2...HEAD
+[0.1.2]: https://codeberg.org/quant1x/foundations/compare/v0.1.1...v0.1.2
 [0.1.1]: https://codeberg.org/quant1x/foundations/compare/v0.1.0...v0.1.1
 
 [0.1.0]: https://codeberg.org/quant1x/foundations/releases/tag/v0.1.0
