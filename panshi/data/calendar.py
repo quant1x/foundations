@@ -5,26 +5,47 @@
 from abc import ABC, abstractmethod
 from bisect import bisect_right
 from enum import IntFlag
-from typing import Dict, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 UtcTimestamp = float  # UTC 时间戳(秒)
 
 
 class CalendarType(IntFlag):
-    """
-    日历的类型(位掩码): 一个日期承担哪些角色, 用一组 bit 一起表达
+    """日历的类型(8 位一字节): 一个日期上哪些"类型"成立。
 
-    前三位逐级收窄: CALENDAR 包含 BUSINESS 包含 TRADING, 位序越高收得越紧;
-    结算日、报告日、财务日不决定这一天在不在册, 只是叠加在其上的业务角色。
-    例: CalendarType.TRADING | CalendarType.FINANCIAL 表示交易日且为财务日。
+    **三条彼此独立的线**, 谁也不由谁推导:
+
+    1. **上班** —— `WORK`, 地区官方日历上的上班日: 公共假期与调休之外的日子都算上班。
+       上班不等于交易日 —— 交易日是交易所的业务日历(见下一条)。
+    2. **休市** —— 各场所各自一位, 从低到高: 证券、汇市、其它, 最多 6 位。
+       这一条是交易所的业务日历, **不由公共假期推导**: 节假日不一定休市,
+       休市也不一定不上班。
+    3. **周末** —— `WEEKEND`, 每周休息日, 不一定是周六日(见 `trading_calendar._REST_DAYS`,
+       如 `DJ` 是周五六)。
+
+    逐日先落两个起点之一, 之后两个方向相反的动作各自等着:
+
+    ```text
+    非周末   day = WORK | 各场所位    高位 0, 已知位全 1   —— 等节假日来清零
+    周末     day = WEEKEND           高位 1, 其余全 0     —— 等调休来复位
+    节假日   day &= ~holiday_mask     把该休的位逐位清掉
+    调休     day |= 补回的位          反向置回, 周末也能上班
+    ```
+
+    位置清零之后, **某位为 1 就等于该类型成立**, 查询不必再叠加"是不是周末"
+    "是不是节假日"。
+
+    位序从低到高: 使用率越高越靠低。`WORK` 高频且缺省为 1, 故占最低位;
+    `WEEKEND` 是唯一的"高位标记", 占最高位; 中间 6 位留给场所。
+
+    与 `trading_calendar.HolidayMask` **同名同位**, 后者给的位就是要清掉的位。
     """
-    NONE = 0             # 无角色
-    CALENDAR = 1 << 0    # 自然日: 每一天都在册(含周末、节假日)
-    BUSINESS = 1 << 1    # 工作日: 机构营业日(自然日剔除周末与法定节假日)
-    TRADING = 1 << 2     # 交易日: 有行情、可成单的开市日(工作日再剔除临时休市)
-    SETTLEMENT = 1 << 3  # 结算日: 交收基准(T+0/T+1/T+2)
-    REPORTING = 1 << 4   # 报告日: 定期报告、披露截止日
-    FINANCIAL = 1 << 5   # 财务日: 计息、估值、月结/季结
+    NONE = 0x00        # 任何类型都不成立: 不上班、所有场所都不开市
+    WORK = 0x01        # 上班: 官方机器的运转日(含调休补班)
+    EQUITY = 0x02      # 证券市场开市
+    FX = 0x04          # 外汇市场开市
+    # 0x08 / 0x10 / 0x20 / 0x40 其它场所, 与上面两位凑满 6 位
+    WEEKEND = 0x80     # 周末: 每周休息日
 
 
 class Calendar(ABC):
@@ -36,17 +57,24 @@ class Calendar(ABC):
     """
 
     @abstractmethod
-    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType:
-        """某一天承担的角色, 不在册时返回 CalendarType.NONE"""
+    def mask_of(self, utc_ts: UtcTimestamp) -> Optional[CalendarType]:
+        """某一天成立的类型; **不在册**时返回 `None`。
+
+        注意 `CalendarType.NONE`(0x00) 是**在册**的一个合法值(不上班、各场所都不开市),
+        与"不在册"是两件事, 故这里用 `None` 而不是 `NONE` 表示后者。
+        """
 
     @abstractmethod
     def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
         """承担指定全部角色的日期(升序); 不传即全部在册日期"""
 
     def test(self, utc_ts: UtcTimestamp, roles: CalendarType) -> bool:
-        """某一天是否承担指定的全部角色"""
+        """某一天是否承担指定的全部角色; 不在册一律为假"""
+        mask = self.mask_of(utc_ts)
+        if mask is None:
+            return False
         bits = int(roles)
-        return (int(self.mask_of(utc_ts)) & bits) == bits
+        return (int(mask) & bits) == bits
 
     def latest(self, utc_ts: UtcTimestamp,
                roles: CalendarType = CalendarType.NONE) -> UtcTimestamp | None:
@@ -59,10 +87,13 @@ class Calendar(ABC):
 class MarketCalendar(Calendar):
     """
     预计算好的日历: 升序的 UTC 日期序列, 每一天携带一组 CalendarType 掩码
+
+    历史日历用它 —— 由历史的交易日数据抽取, 实际怎么走的就是什么。
     """
     __slots__ = ("_days", "_masks")
 
-    def __init__(self, days: Sequence[UtcTimestamp], masks: Sequence[CalendarType] = None):
+    def __init__(self, days: Sequence[UtcTimestamp],
+                 masks: Optional[Sequence[CalendarType]] = None):
         order = sorted(range(len(days)), key=days.__getitem__)
         self._days: list = [days[i] for i in order]
         if masks is None:
@@ -73,10 +104,10 @@ class MarketCalendar(Calendar):
     def __len__(self) -> int:
         return len(self._days)
 
-    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType:
+    def mask_of(self, utc_ts: UtcTimestamp) -> Optional[CalendarType]:
         idx = bisect_right(self._days, utc_ts) - 1
         if idx < 0 or self._days[idx] != utc_ts:
-            return CalendarType.NONE
+            return None
         return CalendarType(self._masks[idx])
 
     def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
