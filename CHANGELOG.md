@@ -3,6 +3,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-10-18
+### Changed
+- docs[multi]:新增 docs/finance 并收录 CAS_IFRS 转换调整分录手册
+  - 建立 docs/finance 目录, 按"跨品种财务口径"定位收纳财务资料
+  - 收录 CAS_IFRS_转换调整分录手册.xlsx(CAS 与 IFRS 转换调整分录)
+- docs[multi]:docs/finance 建文档索引并将资料改为 ASCII 文件名
+  - 新增 README.md: 定位为跨品种财务口径资料, 只收原始资料与口径说明
+  - 索引登记 cas_ifrs_adjusting_entries.xlsx 的主题与来源
+  - 文件名由中文改为 ASCII 小写下划线, 避免脚本与跨平台工具处理麻烦
+  - 改名为 git mv, 保留文件历史关系
+- feat[python]:新增 casc 准则同步脚本
+  - scripts/casc_sync.py 把抓取/转换/索引三件事收成单文件, 供不定期同步
+  - 三个栏目(准则/解释/其他规定)配置化, 支持 --dry-run 与 --only
+  - 内容未变不写盘, 末行统计新增/更新/未变/失败
+  - README 索引段按 casc-index 标记重建, 标记外的手写内容不受影响
+  - 附件 PDF/DOCX 转文本, 二进制只落 temp 不入库; .doc 仅登记链接
+  - 站点导航与条目混排, 按导航块 URL 集合排除非条目(机构简介等)
+- docs[multi]:收录企业会计准则、解释与其他规定原文及索引
+  - docs/finance/cas 共 104 份 markdown: 准则 59、解释 20、其他规定 25
+  - 正文取自 casc.org.cn 条目页, 章与附录提升为二级标题
+  - 解释与其他规定多为印发通知, 准则正文取自附件并转成文本
+  - 无法转换的 .doc 与失效附件在文末标注, 仅登记链接
+  - README 新增解释与其他规定两个索引章节, 三章索引交由 casc-index 标记托管
+- refactor[python,go]:把 base 与 q1x 的子目录并入 mpr
+  变更概述:
+  - 仓库根的 base/scoring 迁至 mpr/scoring, 根目录不再有 base/
+  - q1x/base、q1x/core 迁至 mpr/base、mpr/core, q1x 包随之删除
+  - python 侧绝对导入由 q1x.* 改为 mpr.*
+
+  涉及语言与文件范围:
+  - python: mpr/base 16 个文件、mpr/core 14 个文件, 其中 10 个文件的导入前缀改写
+  - go: mpr/scoring 3 个源文件, 包名仍为 scoring, 无内部导入
+
+  语义一致性:
+  - 只改目录位置与导入前缀, 未触碰任何逻辑; go 侧包名、实现与测试均未改动
+
+  验证方式:
+  - python -m compileall mpr 通过
+  - import mpr.base、mpr.core.waves、mpr.base.exchange 正常
+  - go build ./mpr/scoring 与 go test ./mpr/scoring 通过
+- chore[python]:重写 pyproject 的包清单与依赖, 清掉从 mopr 拷来的残留
+  - 删除不存在的 foundations.* 包清单, packages 收敛为 mpr/mpr.base/mpr.core/panshi/panshi.data
+  - 删除 package-dir 与 package-data 整段映射(包名与目录名一致, 无需映射)
+  - 删除指向 mopr.tools.* 的三个入口点: mopr 是 PyPI 上的独立工具库, 入口由该包自己提供
+  - 依赖按源码真实 import 重建, 补 mopr>=0.0.99(panshi.data 用其 io/config/base)
+  - TA-Lib、akshare、matplotlib、tqdm 移入 optional extra full, pdfminer.six 移入 scripts
+  - 验证: pip wheel 构建成功, METADATA 的 Requires-Dist 与 Provides-Extra 符合预期
+- release version 0.1.3
+
 ## [0.1.2] - 2026-10-17
 ### Changed
 - refactor[python]:日历位掩码枚举 CalendarProperty 更名 CalendarType
@@ -105,7 +154,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.2...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.3...HEAD
+[0.1.3]: https://codeberg.org/quant1x/foundations/compare/v0.1.2...v0.1.3
 [0.1.2]: https://codeberg.org/quant1x/foundations/compare/v0.1.1...v0.1.2
 [0.1.1]: https://codeberg.org/quant1x/foundations/compare/v0.1.0...v0.1.1
 
