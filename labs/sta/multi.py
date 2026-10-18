@@ -46,6 +46,7 @@ class Entity:
     management_currency: str = ''      # 内部报表币种; 空表示同法定货币
     listed: bool = False               # 是否上市公司(兼容字段)
     listing: str = ''                  # listed_abroad / listed_domestic / non_listed
+    regions: tuple = ()                # ((region, Span), ...) 属地沿革; 空则用 region
 
     @property
     def statutory_currency(self) -> str:
@@ -61,6 +62,13 @@ class Entity:
     def reporting_currency(self) -> str:
         """内部报告口径。"""
         return self.management_currency or self.statutory_currency
+
+    def region_on(self, day):
+        """按日期取属地; 无沿革记录时回落到单一 region。"""
+        for region, span in self.regions:
+            if span.covers(day):
+                return region
+        return self.region
 
     @property
     def listing_scope(self) -> str:
@@ -86,10 +94,15 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
         if management and management not in known:
             raise ValueError('主体 %s 的管理货币 %s 不在汇率表/注册地表内'
                              % (r.get('id'), management))
+        spans = []
+        for item in r.get('regions') or ():
+            from .asof import parse_span
+            spans.append((str(item['region']), parse_span(item.get('effective'),
+                                                          'entity:%s' % r['id'])))
         out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
                           capital=money(r['capital']), jurisdiction=code,
                           management_currency=management, listed=bool(r.get('listed', False)),
-                          listing=str(r.get('listing', ''))))
+                          listing=str(r.get('listing', '')), regions=tuple(spans)))
     return out
 
 
@@ -115,8 +128,12 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         contract_rows, payment_rows = flows if flows else ([], [])
         scoped_flows = ([c for c in contract_rows if getattr(c, 'org', '') == entity.id],
                         [p for p in payment_rows if getattr(p, 'org', '') == entity.id])
-        Importer(book, rules, ledger, region=entity.region, flows=scoped_flows, fx=fx,
-                 currency=entity.currency, org=entity.id).import_batch(owned)
+        groups = {}
+        for doc in owned:
+            groups.setdefault(entity.region_on(doc.issued), []).append(doc)
+        for region, batch in groups.items():
+            Importer(book, rules, ledger, region=region, flows=scoped_flows, fx=fx,
+                     currency=entity.currency, org=entity.id).import_batch(batch)
         opening_day, opening_lines = load_opening(entity.id)
         if opening_lines:
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
