@@ -373,6 +373,88 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a40(book: Book) -> list[str]:
+    """A40 接口层: 读接口与内存报表同源; 写接口不能绕过期间锁、查重与权限。"""
+    import json
+    import urllib.error
+    import urllib.request
+    from decimal import Decimal
+
+    from .api import Service, _server
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_ledgers(book, rules, docs, load_flows(), entities, fx=fx)
+    owned = {e.id: [d for d in docs if d.entity == e.id] for e in entities}
+    service = Service(book, rules, fx, entities, ledgers, owned, load_flows())
+
+    errs = []
+    with _server(service) as server:
+        base = 'http://127.0.0.1:%d' % server.server_address[1]
+
+        def call(path, method='GET', body=None, headers=None):
+            data = json.dumps(body).encode('utf-8') if body is not None else None
+            req = urllib.request.Request(base + path, data=data, method=method,
+                                         headers={'Content-Type': 'application/json',
+                                                  **(headers or {})})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read().decode('utf-8'))
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode('utf-8'))
+
+        status, health = call('/api/health')
+        if status != 200 or not health.get('ok'):
+            errs.append('A40 /api/health 异常: %s' % status)
+
+        day = date(2026, 12, 31)
+        status, payload = call('/api/entities/SH-01/balance-sheet?as_of=%s' % day)
+        if status != 200:
+            errs.append('A40 资产负债表接口返回 %s' % status)
+        else:
+            expected = {r.label: str(r.amount)
+                        for r in balance_sheet(book, ledgers['SH-01'], day).totals}
+            actual = {r['label']: r['amount'] for r in payload['totals']}
+            if actual != expected:
+                errs.append('A40 接口报表与内存报表不一致: %s ≠ %s' % (actual, expected))
+
+        if call('/api/entities/NOPE/balance-sheet')[0] != 404:
+            errs.append('A40 未知主体未返回 404')
+
+        doc = {'id': 'API-A40', 'kind': 'none', 'issued': '2027-01-15', 'amount': 100.0,
+               'rate': 0, 'purpose': 'office', 'supplier': 'general', 'entity': 'SH-01'}
+        if call('/api/entities/SH-01/documents', 'POST', doc)[0] != 401:
+            errs.append('A40 无操作人录票未被拒')
+
+        before = len(ledgers['SH-01'].vouchers)
+        status, payload = call('/api/entities/SH-01/documents', 'POST', doc,
+                               {'X-Actor': 'tester', 'X-Role': 'bookkeeper'})
+        if status != 201:
+            errs.append('A40 合法票据录票失败: %s %s' % (status, payload))
+        else:
+            if len(ledgers['SH-01'].vouchers) != before + 1:
+                errs.append('A40 录票后凭证数未增加')
+            lines = payload['voucher']['lines']
+            if sum(Decimal(l['amount']) for l in lines) != 0:
+                errs.append('A40 接口生成的凭证不平: %s' % lines)
+
+        if call('/api/entities/SH-01/documents', 'POST', doc,
+                {'X-Actor': 'tester'})[0] != 409:
+            errs.append('A40 重复录票未返回 409')
+
+        closed = dict(doc, id='API-A40-CLOSED', issued='2026-11-20')
+        if call('/api/entities/SH-01/documents', 'POST', closed,
+                {'X-Actor': 'tester'})[0] != 422:
+            errs.append('A40 已结账期间的票据未被拒')
+    return errs
+
+
 def check_a39(book: Book) -> list[str]:
     """A39 附注文字披露: 主要会计政策非空, 且随制度切换(2006 与 2026 文本不同)。"""
     from .documents import load_documents
@@ -1253,7 +1335,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A36 期初余额', check_a36),
           ('A37 现金流量表', check_a37),
           ('A38 所得税', check_a38),
-          ('A39 附注文字披露', check_a39)]
+          ('A39 附注文字披露', check_a39),
+          ('A40 接口层', check_a40)]
 
 
 if __name__ == '__main__':

@@ -70,42 +70,45 @@ class Document:
         return self.amount - self.net
 
 
+def document_from(item: dict, where: str = 'document') -> Document:
+    """把一个字段字典(来自 YAML 或接口 JSON)转成票据; 缺字段直接抛错。"""
+    try:
+        return Document(
+            id=str(item['id']),
+            kind=str(item['kind']),
+            issued=item['issued'] if isinstance(item['issued'], date)
+            else date.fromisoformat(str(item['issued'])),
+            amount=money(item['amount']),
+            rate=Decimal(str(item.get('rate', 0))),
+            purpose=str(item['purpose']),
+            supplier=str(item.get('supplier', 'general')),
+            memo=str(item.get('memo', '')),
+            source=str(item.get('source', '')),
+            vendor=str(item.get('vendor', '')),
+            contract=str(item.get('contract', '')),
+            entity=str(item.get('entity', 'SH-01')),
+            counterparty=str(item.get('counterparty', '')),
+            currency=str(item.get('currency', 'CNY')),
+            fx_amount=money(item.get('fx_amount', 0)),
+            event=str(item.get('event', 'office_purchase')),
+            cost=money(item.get('cost', 0)),
+            origin=money(item.get('origin', 0)),
+            accumulated=money(item.get('accumulated', 0)),
+            source_doc=str(item.get('source_doc', '')),
+            ratio=Decimal(str(item.get('ratio', 0))),
+            withholding=money(item.get('withholding', 0)),
+        )
+    except KeyError as e:
+        raise ValueError('%s: 缺少字段 %s' % (where, e)) from e
+
+
 def load_documents(path: Path) -> List[Document]:
     """从 YAML 批次文件读票据 —— 现阶段代替 OCR 的输入口。"""
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
-    docs = []
-    for i, item in enumerate(raw):
-        where = '%s[%d]' % (path.name, i)
-        try:
-            docs.append(Document(
-                id=str(item['id']),
-                kind=str(item['kind']),
-                issued=item['issued'] if isinstance(item['issued'], date) else date.fromisoformat(str(item['issued'])),
-                amount=money(item['amount']),
-                rate=Decimal(str(item.get('rate', 0))),
-                purpose=str(item['purpose']),
-                supplier=str(item.get('supplier', 'general')),
-                memo=str(item.get('memo', '')),
-                source=str(item.get('source', '')),
-                vendor=str(item.get('vendor', '')),
-                contract=str(item.get('contract', '')),
-                entity=str(item.get('entity', 'SH-01')),
-                counterparty=str(item.get('counterparty', '')),
-                currency=str(item.get('currency', 'CNY')),
-                fx_amount=money(item.get('fx_amount', 0)),
-                event=str(item.get('event', 'office_purchase')),
-                cost=money(item.get('cost', 0)),
-                origin=money(item.get('origin', 0)),
-                accumulated=money(item.get('accumulated', 0)),
-                source_doc=str(item.get('source_doc', '')),
-                ratio=Decimal(str(item.get('ratio', 0))),
-                withholding=money(item.get('withholding', 0)),
-            ))
-        except KeyError as e:
-            raise ValueError('%s: 缺少字段 %s' % (where, e)) from e
-    return docs
+    return [document_from(item, '%s[%d]' % (Path(path).name, i))
+            for i, item in enumerate(raw)]
 
 
 def dedupe(docs: Iterable[Document]) -> List[Document]:

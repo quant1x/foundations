@@ -1,0 +1,420 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""HTTP 接口层: 只做参数解析与渲染, 不重算任何数字。
+
+- 读接口直接调用 `reports` / `filing` / `cashflow`, 与 CLI 是同一套函数 —— 不存在第二套口径;
+- 写接口(录票)走同一条导入管线, 被拒的票返回拒绝原因, 不静默丢弃;
+- 默认只监听 127.0.0.1, 不做对外暴露; 写操作要求 `X-Actor`, 角色按权限矩阵校验。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import threading
+from contextlib import contextmanager
+from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Dict, List, Sequence
+from urllib.parse import parse_qs, unquote, urlparse
+
+from .audit_log import PermissionError_, require
+from .cashflow import build as build_cashflow
+from .contracts import Book
+from .documents import Document, document_from, load_documents
+from .filing import of as vat_period
+from .filing import vat_lines
+from .flows import load_flows
+from .fx import FxBook
+from .importer import FIXTURE, Importer
+from .ledger import Ledger, Voucher
+from .multi import Entity, build_ledgers, load_entities
+from .reports import Report, balance_sheet, income_statement
+from .rules import RuleBook
+from .store import Store
+
+JSON = 'application/json; charset=utf-8'
+
+
+class ApiError(Exception):
+    """带状态码的接口错误。"""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def _param(query: dict, name: str, default: str | None = None) -> str:
+    values = query.get(name) or []
+    if values:
+        return values[0]
+    if default is None:
+        raise ApiError(400, '缺少参数 %s' % name)
+    return default
+
+
+def _day(query: dict, name: str = 'as_of') -> date:
+    raw = _param(query, name, date.today().isoformat())
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise ApiError(400, '%s 不是合法日期: %s' % (name, raw)) from None
+
+
+def _period(query: dict) -> tuple[int, int]:
+    today = date.today()
+    try:
+        year = int(_param(query, 'year', str(today.year)))
+        month = int(_param(query, 'month', str(today.month)))
+        date(year, month, 1)
+    except ValueError:
+        raise ApiError(400, 'year/month 不是合法期间') from None
+    return year, month
+
+
+def _rows(rows) -> List[dict]:
+    return [{'label': r.label, 'amount': str(r.amount)} for r in rows]
+
+
+def _report(report: Report) -> dict:
+    return {'title': report.title,
+            'sections': [{'name': name, 'rows': _rows(rows)}
+                         for name, rows in report.sections],
+            'totals': _rows(report.totals)}
+
+
+def _voucher(voucher: Voucher) -> dict:
+    return {'no': voucher.no, 'date': voucher.date.isoformat(), 'memo': voucher.memo,
+            'lines': [{'account': l.account, 'sub': l.sub, 'amount': str(l.amount)}
+                      for l in voucher.lines]}
+
+
+def _document(doc: Document) -> dict:
+    return {'id': doc.id, 'kind': doc.kind, 'issued': doc.issued.isoformat(),
+            'amount': str(doc.amount), 'rate': str(doc.rate), 'purpose': doc.purpose,
+            'event': doc.event, 'entity': doc.entity, 'currency': doc.currency,
+            'vendor': doc.vendor, 'contract': doc.contract, 'memo': doc.memo}
+
+
+class Service:
+    """把账套与契约包成一组可查询的服务对象; 写操作串行化。"""
+
+    def __init__(self, book: Book, rules: RuleBook, fx, entities: Sequence[Entity],
+                 ledgers: Dict[str, Ledger], docs: Dict[str, List[Document]],
+                 flows=None, store: Store | None = None):
+        self.book, self.rules, self.fx = book, rules, fx
+        self.entities = {e.id: e for e in entities}
+        self.ledgers = dict(ledgers)
+        self.docs = {k: list(v) for k, v in docs.items()}
+        self.flows = flows if flows else ([], [])
+        self.store = store
+        self.lock = threading.RLock()
+
+    # --- 装载 ---------------------------------------------------------------
+    @classmethod
+    def load(cls, db: str | None = None) -> 'Service':
+        book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()
+        flows = load_flows()
+        store = Store(db) if db else None
+        entities = (store.load_entities() if store else []) or load_entities()
+
+        if store and store.has_data():
+            ledgers = {e.id: store.load_ledger(e.id) for e in entities}
+            docs = {e.id: store.load_documents(e.id) for e in entities}
+        else:
+            fixture = load_documents(FIXTURE)
+            ledgers = build_ledgers(book, rules, fixture, flows, entities, fx=fx)
+            # 按票号去重: 同一张票的重复扫描件只保留一份, 与库里的主键口径一致
+            docs = {e.id: list({d.id: d for d in fixture if d.entity == e.id}.values())
+                    for e in entities}
+            if store:
+                store.save_entities(entities)
+                for entity in entities:
+                    store.save_import(entity.id, ledgers[entity.id], docs[entity.id])
+        return cls(book, rules, fx, entities, ledgers, docs, flows, store)
+
+    def close(self) -> None:
+        if self.store:
+            self.store.close()
+
+    # --- 查询 ---------------------------------------------------------------
+    def entity(self, entity_id: str) -> Entity:
+        entity = self.entities.get(entity_id)
+        if entity is None:
+            raise ApiError(404, '主体 %s 不存在' % entity_id)
+        return entity
+
+    def health(self) -> dict:
+        return {'ok': True,
+                'entities': sorted(self.entities),
+                'vouchers': {k: len(v.vouchers) for k, v in self.ledgers.items()},
+                'store': str(self.store.path) if self.store else None}
+
+    def entity_list(self) -> dict:
+        return {'entities': [{'id': e.id, 'name': e.name, 'region': e.region,
+                              'capital': str(e.capital),
+                              'vouchers': len(self.ledgers[e.id].vouchers)}
+                             for e in self.entities.values()]}
+
+    def view(self, entity_id: str, resource: str, query: dict) -> dict:
+        self.entity(entity_id)
+        ledger = self.ledgers[entity_id]
+        if resource == 'balance-sheet':
+            return _report(balance_sheet(self.book, ledger, _day(query)))
+        if resource == 'income-statement':
+            year, month = _period(query)
+            return _report(income_statement(self.book, ledger, year, month))
+        if resource == 'trial-balance':
+            day = _day(query)
+            return {'as_of': day.isoformat(),
+                    'rows': [{'account': code, 'sub': sub, 'amount': str(amount)}
+                             for (code, sub), amount in sorted(ledger.trial_balance(day).items())]}
+        if resource == 'vat-return':
+            year, month = _period(query)
+            period = vat_period(ledger, year, month)
+            if period is None:
+                raise ApiError(404, '%d-%02d 没有增值税申报数据' % (year, month))
+            return {'period': '%d-%02d' % (year, month),
+                    'lines': {k: str(v) for k, v in vat_lines(ledger, period).items()}}
+        if resource == 'cashflow':
+            year, _ = _period(query)
+            flow = build_cashflow(self.book, ledger, year)
+            return {'year': year,
+                    'operating': str(flow.operating), 'investing': str(flow.investing),
+                    'financing': str(flow.financing), 'net': str(flow.net),
+                    'opening_cash': str(flow.opening_cash),
+                    'closing_cash': str(flow.closing_cash)}
+        if resource == 'documents':
+            return {'documents': [_document(d) for d in self.docs[entity_id]]}
+        raise ApiError(404, '未知资源 %s' % resource)
+
+    # --- 录票 ---------------------------------------------------------------
+    def add_document(self, entity_id: str, payload, headers) -> dict:
+        entity = self.entity(entity_id)
+        # HTTP 头按 latin-1 传输, 中文操作人需由客户端 percent-encode
+        actor = unquote((headers.get('X-Actor') or '').strip())
+        role = (headers.get('X-Role') or 'bookkeeper').strip()
+        if not actor:
+            raise ApiError(401, '缺少操作人(X-Actor)')
+        try:
+            require(role, 'import')
+        except PermissionError_ as e:
+            raise ApiError(403, str(e)) from None
+        if not isinstance(payload, dict):
+            raise ApiError(400, '请求体应为单个票据对象')
+
+        try:
+            doc = document_from(payload, 'request')
+        except ValueError as e:
+            raise ApiError(400, str(e)) from None
+        if doc.entity != entity_id:
+            raise ApiError(400, '票据主体 %s 与路径 %s 不一致' % (doc.entity, entity_id))
+
+        with self.lock:
+            ledger = self.ledgers[entity_id]
+            importer = Importer(self.book, self.rules, ledger, region=entity.region,
+                                flows=self.flows, fx=self.fx)
+            importer.remember(self.docs[entity_id])
+            result = importer.import_one(doc)
+            if result == 'DUP':
+                raise ApiError(409, '票据 %s 已入账' % doc.id)
+            if isinstance(result, str):
+                raise ApiError(422, result)
+            self.docs[entity_id].append(doc)
+            if self.store:
+                self.store.save_import(entity_id, ledger, [doc])
+            return {'status': 'accepted', 'voucher': _voucher(result),
+                    'documents': len(self.docs[entity_id])}
+
+    # --- 路由 ---------------------------------------------------------------
+    def route(self, method: str, path: str, query: dict, headers, body):
+        parts = [p for p in path.split('/') if p]
+        if not parts:
+            return 200, PAGE, 'text/html; charset=utf-8'
+        if parts[0] != 'api':
+            raise ApiError(404, '未找到 %s' % path)
+        if parts[1:] == ['health']:
+            return 200, self.health(), JSON
+        if parts[1:] == ['entities']:
+            return 200, self.entity_list(), JSON
+        if len(parts) == 4 and parts[1] == 'entities':
+            entity_id, resource = parts[2], parts[3]
+            if resource == 'documents' and method == 'POST':
+                return 201, self.add_document(entity_id, body, headers), JSON
+            if method != 'GET':
+                raise ApiError(405, '不支持 %s' % method)
+            return 200, self.view(entity_id, resource, query), JSON
+        raise ApiError(404, '未找到 %s' % path)
+
+
+@contextmanager
+def _server(service: Service, host: str = '127.0.0.1', port: int = 0):
+    handler = type('BoundHandler', (_Handler,), {'service': service})
+    server = ThreadingHTTPServer((host, port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+class _Handler(BaseHTTPRequestHandler):
+    service: Service = None
+
+    def do_GET(self) -> None:
+        self._dispatch('GET')
+
+    def do_POST(self) -> None:
+        self._dispatch('POST')
+
+    def _dispatch(self, method: str) -> None:
+        parsed = urlparse(self.path)
+        try:
+            length = int(self.headers.get('Content-Length') or 0)
+            raw = self.rfile.read(length) if length else b''
+            body = json.loads(raw.decode('utf-8')) if raw else None
+            status, payload, ctype = self.service.route(
+                method, parsed.path, parse_qs(parsed.query), self.headers, body)
+        except ApiError as e:
+            status, payload, ctype = e.status, {'error': e.message}, JSON
+        except json.JSONDecodeError:
+            status, payload, ctype = 400, {'error': '请求体不是合法 JSON'}, JSON
+        except Exception as e:                      # 任何未预期异常都要显形, 不能只断连接
+            status, payload, ctype = 500, {'error': '%s: %s' % (type(e).__name__, e)}, JSON
+
+        data = payload.encode('utf-8') if isinstance(payload, str) \
+            else json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, fmt: str, *args) -> None:
+        pass
+
+
+PAGE = """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>STA · 自适应财务系统</title>
+<style>
+ body{font:14px/1.5 -apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#1f2328}
+ header{padding:14px 20px;background:#1f2937;color:#fff}
+ header span{opacity:.65;font-weight:400}
+ main{padding:20px;max-width:1100px}
+ .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+ select,input,button{font:inherit;padding:6px 8px;border:1px solid #d0d7de;border-radius:6px;background:#fff}
+ button{cursor:pointer}button:hover{background:#eef1f4}
+ table{border-collapse:collapse;width:100%;background:#fff}
+ th,td{border-bottom:1px solid #e5e7eb;padding:6px 10px;text-align:left}
+ th{background:#f0f2f5}td.n{text-align:right;font-variant-numeric:tabular-nums}
+ h3{margin:6px 0 10px}
+</style></head><body>
+<header><b>STA</b> 自适应财务系统 <span>读接口直连领域层, 与 CLI 同一套报表函数</span></header>
+<main>
+ <div class="bar">
+  <select id="entity"></select>
+  <input id="day" type="date" value="2026-12-31">
+  <button data-r="balance-sheet">资产负债表</button>
+  <button data-r="trial-balance">试算平衡</button>
+  <input id="ym" type="month" value="2026-12">
+  <button data-r="income-statement">利润表</button>
+  <button data-r="vat-return">增值税申报</button>
+  <button data-r="cashflow">现金流量表</button>
+ </div>
+ <div id="out"></div>
+</main>
+<script>
+const $ = s => document.querySelector(s), out = $('#out');
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function get(url){
+  const r = await fetch(url), j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function table(head, rows){
+  return '<table><thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') +
+    '</tr></thead><tbody>' + rows.map(r => '<tr>' +
+      r.map(c => '<td class="n">' + esc(c) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table>';
+}
+function report(rep){
+  let h = '<h3>' + esc(rep.title) + '</h3><table><tbody>';
+  for (const s of rep.sections){
+    h += '<tr><th colspan="2">' + esc(s.name) + '</th></tr>';
+    let sum = 0;
+    for (const r of s.rows){ sum += Number(r.amount);
+      h += '<tr><td>' + esc(r.label) + '</td><td class="n">' + esc(r.amount) + '</td></tr>'; }
+    h += '<tr><td><b>' + esc(s.name) + '合计</b></td><td class="n"><b>' +
+      sum.toFixed(2) + '</b></td></tr>';
+  }
+  for (const t of rep.totals)
+    h += '<tr><td><b>' + esc(t.label) + '</b></td><td class="n"><b>' + esc(t.amount) + '</b></td></tr>';
+  return h + '</tbody></table>';
+}
+async function show(r){
+  const e = $('#entity').value, [y, m] = $('#ym').value.split('-');
+  const base = '/api/entities/' + e + '/';
+  try {
+    out.innerHTML = '<p>加载中…</p>';
+    if (r === 'balance-sheet') out.innerHTML = report(await get(base + r + '?as_of=' + $('#day').value));
+    else if (r === 'trial-balance'){
+      const d = await get(base + r + '?as_of=' + $('#day').value);
+      out.innerHTML = '<h3>试算平衡 ' + d.as_of + '</h3>' +
+        table(['科目', '明细', '余额'], d.rows.map(x => [x.account, x.sub || '-', x.amount]));
+    } else if (r === 'income-statement'){
+      out.innerHTML = report(await get(base + r + '?year=' + y + '&month=' + m));
+    } else if (r === 'vat-return'){
+      const d = await get(base + r + '?year=' + y + '&month=' + m);
+      const keys = Object.keys(d.lines);
+      out.innerHTML = '<h3>增值税申报表 ' + d.period + '</h3>' +
+        table(['栏次', '金额'], keys.map(k => [k, d.lines[k]]));
+    } else {
+      const d = await get(base + r + '?year=' + y);
+      out.innerHTML = '<h3>现金流量表 ' + d.year + '</h3>' + table(['项目', '金额'],
+        [['经营活动', d.operating], ['投资活动', d.investing], ['筹资活动', d.financing],
+         ['净增加额', d.net], ['期初现金', d.opening_cash], ['期末现金', d.closing_cash]]);
+    }
+  } catch (err) { out.innerHTML = '<p style="color:#b91c1c">' + esc(err.message) + '</p>'; }
+}
+(async function(){
+  const j = await get('/api/entities');
+  $('#entity').innerHTML = j.entities.map(e =>
+    '<option value="' + e.id + '">' + e.name + ' (' + e.id + ')</option>').join('');
+  document.querySelectorAll('button[data-r]').forEach(b =>
+    b.onclick = () => show(b.dataset.r));
+  show('balance-sheet');
+})();
+</script>
+</body></html>
+"""
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog='python -m labs.sta.api', description='STA HTTP 接口')
+    parser.add_argument('--db', default=None, help='SQLite 路径; 缺省则纯内存')
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8080)
+    args = parser.parse_args(argv)
+
+    service = Service.load(args.db)
+    handler = type('BoundHandler', (_Handler,), {'service': service})
+    server = ThreadingHTTPServer((args.host, args.port), handler)
+    print('STA listening on http://%s:%d' % (args.host, server.server_address[1]))
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        service.close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

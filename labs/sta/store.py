@@ -71,19 +71,22 @@ class Store:
     # --- 票据 ---------------------------------------------------------------
     def save_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
         with self.conn:
-            for doc in docs:
-                payload = asdict(doc)
-                payload['issued'] = doc.issued.isoformat()
-                payload['amount'] = _d(doc.amount)
-                payload['cost'] = _d(doc.cost)
-                payload['withholding'] = _d(doc.withholding)
-                payload['origin'] = _d(doc.origin)
-                payload['accumulated'] = _d(doc.accumulated)
-                payload['fx_amount'] = _d(doc.fx_amount)
-                payload['ratio'] = str(doc.ratio)
-                self.conn.execute('REPLACE INTO documents VALUES (?,?,?)',
-                                  (entity_id, doc.id,
-                                   json.dumps(payload, ensure_ascii=False, default=str)))
+            self._write_documents(entity_id, docs)
+
+    def _write_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
+        for doc in docs:
+            payload = asdict(doc)
+            payload['issued'] = doc.issued.isoformat()
+            payload['amount'] = _d(doc.amount)
+            payload['cost'] = _d(doc.cost)
+            payload['withholding'] = _d(doc.withholding)
+            payload['origin'] = _d(doc.origin)
+            payload['accumulated'] = _d(doc.accumulated)
+            payload['fx_amount'] = _d(doc.fx_amount)
+            payload['ratio'] = str(doc.ratio)
+            self.conn.execute('REPLACE INTO documents VALUES (?,?,?)',
+                              (entity_id, doc.id,
+                               json.dumps(payload, ensure_ascii=False, default=str)))
 
     def load_documents(self, entity_id: str) -> List[Document]:
         rows = self.conn.execute('SELECT payload FROM documents WHERE entity=? ORDER BY id',
@@ -102,22 +105,35 @@ class Store:
     # --- 账套 ---------------------------------------------------------------
     def save_ledger(self, entity_id: str, ledger: Ledger) -> None:
         with self.conn:
-            self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
-            for v in ledger.vouchers:
-                lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub}
-                         for l in v.lines]
-                self.conn.execute('REPLACE INTO vouchers VALUES (?,?,?,?,?,?,?,?,?)',
-                                  (entity_id, v.no, v.doc_id, v.date.isoformat(), v.memo,
-                                   json.dumps(lines, ensure_ascii=False), v.source,
-                                   v.maker, v.checker))
-            self.conn.execute('DELETE FROM periods WHERE entity=?', (entity_id,))
-            for year, month in sorted(ledger.closed):
-                self.conn.execute('REPLACE INTO periods VALUES (?,?,?)', (entity_id, year, month))
-            self.conn.execute('DELETE FROM fx_positions WHERE entity=?', (entity_id,))
-            for (account, currency), (fx_amount, cny_amount, since) in ledger.fx_positions.items():
-                self.conn.execute('REPLACE INTO fx_positions VALUES (?,?,?,?,?,?)',
-                                  (entity_id, account, currency, str(fx_amount), str(cny_amount),
-                                   since.isoformat() if since else None))
+            self._write_ledger(entity_id, ledger)
+
+    def save_import(self, entity_id: str, ledger: Ledger,
+                    docs: Sequence[Document]) -> None:
+        """票据与凭证同一次提交 —— 不允许出现"票存了、账没存"的半截状态。"""
+        with self.conn:
+            self._write_documents(entity_id, docs)
+            self._write_ledger(entity_id, ledger)
+
+    def has_data(self) -> bool:
+        return self.conn.execute('SELECT COUNT(*) FROM vouchers').fetchone()[0] > 0
+
+    def _write_ledger(self, entity_id: str, ledger: Ledger) -> None:
+        self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
+        for v in ledger.vouchers:
+            lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub}
+                     for l in v.lines]
+            self.conn.execute('REPLACE INTO vouchers VALUES (?,?,?,?,?,?,?,?,?)',
+                              (entity_id, v.no, v.doc_id, v.date.isoformat(), v.memo,
+                               json.dumps(lines, ensure_ascii=False), v.source,
+                               v.maker, v.checker))
+        self.conn.execute('DELETE FROM periods WHERE entity=?', (entity_id,))
+        for year, month in sorted(ledger.closed):
+            self.conn.execute('REPLACE INTO periods VALUES (?,?,?)', (entity_id, year, month))
+        self.conn.execute('DELETE FROM fx_positions WHERE entity=?', (entity_id,))
+        for (account, currency), (fx_amount, cny_amount, since) in ledger.fx_positions.items():
+            self.conn.execute('REPLACE INTO fx_positions VALUES (?,?,?,?,?,?)',
+                              (entity_id, account, currency, str(fx_amount), str(cny_amount),
+                               since.isoformat() if since else None))
 
     def load_ledger(self, entity_id: str) -> Ledger:
         ledger = Ledger()

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import List, Sequence
+from typing import Iterable, List, Sequence
 
 from .asof import ContractError
 from .contracts import Book
@@ -65,6 +65,10 @@ class Importer:
         self._docs: dict[str, Document] = {}
 
     # --- 单张票据 -----------------------------------------------------------
+    def remember(self, docs: Iterable[Document]) -> None:
+        """登记已入账的历史票据, 供跨批次引用(如进项转出追溯原票)。"""
+        self._docs.update({d.id: d for d in docs})
+
     def import_one(self, doc: Document) -> Voucher | str:
         """返回凭证, 或返回拒绝/重复的原因串。"""
         if doc.currency != 'CNY':

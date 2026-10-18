@@ -26,8 +26,8 @@ class PermissionError_(ValueError):
 ROLES: Dict[str, set] = {
     'maker': {'submit', 'view'},
     'checker': {'approve', 'reject', 'view'},
-    'bookkeeper': {'post', 'view'},
-    'admin': {'submit', 'approve', 'reject', 'post', 'correct', 'view'},
+    'bookkeeper': {'post', 'import', 'view'},
+    'admin': {'submit', 'approve', 'reject', 'post', 'import', 'correct', 'view'},
 }
 
 

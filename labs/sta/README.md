@@ -37,9 +37,10 @@ labs/sta/
 ├── store.py               SQLite 持久化(票据/凭证/期间/头寸)
 ├── opening.py             期初余额(存量账科目余额表)导入
 ├── cashflow.py            现金流量表(直接法)
+├── api.py                 HTTP 接口与单页控制台
 ├── flows.py               四流一致(合同/发票/付款/入账)
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A12)
+├── validate.py            自检入口(A0-A40)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -67,6 +68,7 @@ python -m labs.sta.export      # 导出到 temp/sta-export/
 python -m labs.sta.store       # 建账->存 SQLite->重载比对
 python -m labs.sta.opening     # 期初余额导入
 python -m labs.sta.filing      # 增值税申报口径与主表栏次
+python -m labs.sta.api         # HTTP 接口: --db temp/sta.db --port 8080
 ```
 
 ## 已经验证的能力
@@ -101,6 +103,7 @@ python -m labs.sta.filing      # 增值税申报口径与主表栏次
 - **外币**：1000 美元收款、2000 美元赊销应收、3000 美元赊购应付，期末按 7.1 重估，差额全部进财务费用—汇兑差额。
 - **印花税**：按当月合同金额 0.03% 计提；2016-05 起由管理费用改列税金及附加（同一编码 6403 在制度内更名）。
 - **申报表栏次**：主表按官方栏次输出（1/11/12/13/17/18/19/20/24/25/32/33），栏次定义在 `data/format/` 里。
+- **接口层**：`/api/entities/<id>/…` 读报表、试算、申报与现金流，数字与 CLI 同源；录票走同一管线，期间锁/查重/权限一样拦。
 
 ## 扩展方式
 
@@ -115,4 +118,4 @@ python -m labs.sta.filing      # 增值税申报口径与主表栏次
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A39 全部通过。待办见 DESIGN.md 第 12 节。
+`validate` 的 A0–A40 全部通过。待办见 DESIGN.md 第 12 节。
