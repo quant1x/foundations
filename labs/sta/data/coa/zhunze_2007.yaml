@@ -746,3 +746,19 @@
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
   verified: false
+- code: "1124"
+  name: 合同资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第14号——收入(2017 修订)及应用指南
+  verified: false
+- code: "2204"
+  name: 合同负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第14号——收入(2017 修订)及应用指南
+  verified: false
