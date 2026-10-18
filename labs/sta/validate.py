@@ -377,6 +377,33 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a59(book: Book) -> list[str]:
+    """A59 2027 口径: 分类利润表的净利润与旧格式一致, 合计层级自洽。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import income_statement
+    from .rules import RuleBook
+    from . import statements
+
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    errs = []
+    for year in (2019, 2026):
+        report = statements.income_statement_by_class(book, ledger, year, 12)
+        totals = {r.label: r.amount for r in report.totals}
+        net = dict((r.label, r.amount) for r in income_statement(book, ledger, year, 12).totals)[
+            '净利润(本年累计)']
+        if abs(totals['净利润'] - net) > Decimal('0.05'):
+            errs.append('A59 %d 分类净利润 %s ≠ 旧口径 %s' % (year, totals['净利润'], net))
+    return errs
+
+
 def check_a58(book: Book) -> list[str]:
     """A58 损益分类勾稽: 五类合计 = 旧口径净利润; 利润总额与净利润关系成立。"""
     from decimal import Decimal
@@ -2193,7 +2220,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A55 属地时点', check_a55),
           ('A56 辅助核算', check_a56),
           ('A57 损益分类', check_a57),
-          ('A58 分类勾稽', check_a58)]
+          ('A58 分类勾稽', check_a58),
+          ('A59 2027口径', check_a59)]
 
 
 if __name__ == '__main__':

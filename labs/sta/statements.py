@@ -161,3 +161,27 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
                     financing=money(sum((f.financing for f in flows), Decimal('0.00'))),
                     opening_cash=money(sum((f.opening_cash for f in flows), Decimal('0.00'))),
                     closing_cash=money(sum((f.closing_cash for f in flows), Decimal('0.00'))))
+
+
+def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
+                              currency: str | None = None, fx=None) -> Report:
+    """按 CAS 30(2026) 的损益类别口径出利润表; 与旧格式并存。"""
+    from .reports import Row, profit_by_class
+    from .translation import average_rate
+
+    target = target_of(ledger, currency)
+    rate = Decimal('1') if target == ledger.currency else average_rate(
+        fx, year, month, ledger.currency, target)
+    classes = {k: money(v * rate) for k, v in profit_by_class(book, ledger, year, month).items()}
+
+    operating = classes['经营']
+    op_inv = money(operating + classes['投资'])
+    continuing = money(op_inv + classes['筹资'])
+    before_tax = money(continuing + classes['终止经营'])
+    net = money(before_tax + classes['所得税'])
+    rows = tuple(Row(k, v) for k, v in classes.items() if v != 0)
+    return Report(title='利润表(分类口径) %d-%02d (%s)' % (year, month, target),
+                  sections=(('损益类别', rows),),
+                  totals=(Row('经营利润', operating), Row('经营及投资利润', op_inv),
+                          Row('持续经营利润', continuing), Row('利润总额', before_tax),
+                          Row('净利润', net)))
