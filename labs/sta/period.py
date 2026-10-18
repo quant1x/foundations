@@ -19,6 +19,7 @@ from typing import List, Sequence
 
 from .contracts import Book
 from .assets import accrue_depreciation, load_assets
+from .deferred import accrue as accrue_deferred
 from .fx import revalue
 from .levy import accrue_income_tax, accrue_stamp_duty, accrue_surcharges
 from .ledger import Ledger, LedgerError, Line, Voucher
@@ -162,6 +163,10 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
             tax = accrue_income_tax(book, rules, ledger, year, month)
             if tax:
                 out.append(tax)
+            if month == 12:                    # 递延所得税只在年末按暂时性差异调整
+                deferred = accrue_deferred(book, rules, ledger, assets, year)
+                if deferred:
+                    out.append(deferred)
             v = close_month(book, ledger, year, month)
             if v:
                 out.append(v)

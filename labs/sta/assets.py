@@ -38,6 +38,7 @@ class FixedAsset:
     start: date            # 启用日期
     years: int
     salvage_rate: Decimal  # 残值率
+    tax_years: int = 10            # 税法最低折旧年限, 用于计税基础
     disposed: date | None = None   # 处置日, 处置后不再计提
 
     @property
@@ -61,6 +62,22 @@ class FixedAsset:
         idx = (year - start_year) * 12 + (month - start_month) + 1
         return idx if 1 <= idx <= self.months else 0
 
+    def elapsed_months(self, day: date) -> int:
+        """自启用次月起的月数(启用当月不计)。"""
+        return max(0, (day.year - self.start.year) * 12 + (day.month - self.start.month))
+
+    def tax_accumulated(self, day: date) -> Decimal:
+        """税法口径累计折旧: 直线法、同残值率、tax_years; 处置后与资产同步清零。"""
+        if self.disposed and (day.year, day.month) >= (self.disposed.year, self.disposed.month):
+            return self.depreciable
+        months = self.elapsed_months(day)
+        if months <= 0:
+            return Decimal('0.00')
+        tax_months = self.tax_years * 12
+        if months >= tax_months:
+            return self.depreciable
+        return money(self.depreciable * months / tax_months)
+
     def monthly_at(self, year: int, month: int) -> Decimal:
         """当期应提折旧; 已处置或未启用则为 0, 末期用差额补齐。"""
         if self.disposed and (year, month) >= (self.disposed.year, self.disposed.month):
@@ -78,6 +95,7 @@ def load_assets(path: Path = ASSETS_PATH) -> List[FixedAsset]:
     return [FixedAsset(id=str(r['id']), name=str(r['name']), cost=money(r['cost']),
                        start=as_date(r['start']), years=int(r['years']),
                        salvage_rate=Decimal(str(r['salvage_rate'])),
+                       tax_years=int(r.get('tax_years', 10)),
                        disposed=as_date(r['disposed']) if r.get('disposed') else None)
             for r in raw]
 

@@ -99,7 +99,7 @@ def accrue_income_tax(book: Book, rules: RuleBook, ledger: Ledger, year: int,
     for v in ledger.vouchers:
         if v.date.year != year or v.date > day:
             continue
-        if v.doc_id.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-')):
+        if v.doc_id.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-', 'DEFTAX-')):
             continue
         if v.doc_id.startswith('TAX-'):
             accrued += sum((l.amount for l in v.lines if l.account == expense_account),

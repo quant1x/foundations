@@ -73,6 +73,11 @@
   direction: 借
   source: 企业会计准则应用指南 附录
   lineage: 5601 营业外支出(企业会计制度)
+- code: "1811"
+  name: 递延所得税资产
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
 - code: "2202"
   name: 应付账款
   category: 负债
@@ -101,6 +106,11 @@
   source: 企业会计准则应用指南 附录
   lineage: 2171 应交税金 + 2176 其他应交款(企业会计制度)
   from: ["2171", "2176"]
+- code: "2901"
+  name: 递延所得税负债
+  category: 负债
+  direction: 贷
+  source: 企业会计准则应用指南 附录
 - code: "4001"
   name: 实收资本
   category: 所有者权益

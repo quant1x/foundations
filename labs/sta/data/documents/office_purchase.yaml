@@ -418,3 +418,15 @@
   entity: SH-01
   memo: 进口赊购 3000 美元(应付)
   source: batch-2019/fx-0003.pdf
+
+- id: D2024-0610
+  kind: vat_special
+  issued: 2024-06-10
+  amount: 67800.00
+  rate: 0.13
+  purpose: asset
+  supplier: general
+  event: asset_purchase
+  entity: SH-01
+  memo: 购置检测设备(会计 5 年, 税法 10 年)
+  source: batch-2024/scan-0303.pdf

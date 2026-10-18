@@ -109,6 +109,23 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
             out.append('- %s：制度切换重分类 %d 笔分录，依据 %s' % (v.date, len(v.lines), v.source))
     else:
         out.append('- 本期无会计政策变更。')
+
+    from .assets import load_assets
+    from .deferred import position
+
+    pos = position(book, ledger, load_assets(), as_of)
+    out += ['', '## 六、递延所得税', '']
+    if not pos.applicable:
+        out.append('- 当期制度采用应付税款法, 不确认递延所得税。')
+    else:
+        out += ['| 项目 | 金额 |', '| --- | --- |',
+                '| 固定资产账面价值 | %s |' % pos.book_value,
+                '| 固定资产计税基础 | %s |' % pos.tax_base,
+                '| 暂时性差异 | %s |' % pos.difference,
+                '| 应确认递延所得税资产 | %s |' % pos.target,
+                '| 已确认 | %s |' % pos.recognized, '']
+        out.append('按可抵扣暂时性差异 %s × 25%% 确认递延所得税资产; 会计折旧年限短于税法最低年限, '
+                   '差异随折旧逐年转回。' % pos.difference)
     return '\n'.join(out) + '\n'
 
 

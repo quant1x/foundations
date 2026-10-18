@@ -12,3 +12,10 @@
   years: 3
   salvage_rate: 0.05
   disposed: 2023-02-20
+- id: FA-003
+  name: 检测设备
+  cost: 60000.00       # 2024 年购置, 进项已抵扣; 会计 5 年, 税法最低 10 年
+  start: 2024-06-10
+  years: 5
+  salvage_rate: 0.05
+  tax_years: 10

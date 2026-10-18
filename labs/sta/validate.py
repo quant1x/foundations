@@ -373,6 +373,60 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a41(book: Book) -> list[str]:
+    """A41 递延所得税: 2006 无此科目且不确认; 2026 按暂时性差异 × 25% 确认, 与科目余额一致。"""
+    from decimal import Decimal
+
+    from .assets import load_assets
+    from .deferred import position
+    from .notes import accumulated_of
+    from .documents import load_documents, money
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    assets = load_assets()
+    old, new = date(2006, 12, 31), date(2026, 12, 31)
+    errs = []
+
+    if any(a.code == '1811' for a in book.coa(old)):
+        errs.append('A41 2006 年科目表出现递延所得税资产')
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    if position(book, ledger, assets, old).applicable:
+        errs.append('A41 2006 年不应确认递延所得税')
+    if any(v.doc_id.startswith('DEFTAX-') and v.date.year <= 2006 for v in ledger.vouchers):
+        errs.append('A41 2006 年出现递延所得税凭证')
+
+    pos = position(book, ledger, assets, new)
+    if not pos.applicable:
+        return errs + ['A41 2026 年应适用递延所得税']
+    value = sum((money(a.cost - accumulated_of(a, new)) for a in assets), Decimal('0.00'))
+    base = sum((money(a.cost - a.tax_accumulated(new)) for a in assets), Decimal('0.00'))
+    if (pos.book_value, pos.tax_base) != (value, base):
+        errs.append('A41 账面 %s / 计税基础 %s 与卡片推算 %s / %s 不符'
+                    % (pos.book_value, pos.tax_base, value, base))
+    if pos.difference != money(value - base):
+        errs.append('A41 暂时性差异 %s ≠ 账面 %s - 计税基础 %s'
+                    % (pos.difference, value, base))
+    if pos.target != money(-pos.difference * Decimal('0.25')):
+        errs.append('A41 应确认额 %s ≠ 差异 %s × 25%%' % (pos.target, pos.difference))
+    if ledger.balance_of('1811', new) != pos.target:
+        errs.append('A41 递延所得税资产余额 %s ≠ 应确认 %s'
+                    % (ledger.balance_of('1811', new), pos.target))
+
+    sheet = balance_sheet(book, ledger, new)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A41 2026 年资产负债表不平')
+    rows = {r.label: r.amount for name, rows in sheet.sections if name == '资产' for r in rows}
+    if rows.get('递延所得税资产') != pos.target:
+        errs.append('A41 报表未列示递延所得税资产 %s' % pos.target)
+    return errs
+
+
 def check_a40(book: Book) -> list[str]:
     """A40 接口层: 读接口与内存报表同源; 写接口不能绕过期间锁、查重与权限。"""
     import json
@@ -498,11 +552,14 @@ def check_a38(book: Book) -> list[str]:
                     if label == '本年累计' for r in rows)
         net = dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
         tax = rows.get('所得税费用', Decimal('0.00'))
-        before = net + tax
+        before = net + tax                        # 利润总额 = 净利润 + 所得税费用(当期 + 递延)
+        current = sum((l.amount for v in ledger.vouchers
+                       if v.date.year == year and v.doc_id.startswith('TAX-')
+                       for l in v.lines if l.account == '6801'), Decimal('0.00'))
         expected = money(before * Decimal('0.25')) if before > 0 else Decimal('0.00')
-        if tax != expected:
-            errs.append('A38 %d 年所得税 %s ≠ 利润总额 %s × 25%% = %s'
-                        % (year, tax, before, expected))
+        if current != expected:
+            errs.append('A38 %d 年当期所得税 %s ≠ 利润总额 %s × 25%% = %s'
+                        % (year, current, before, expected))
         if net != before - tax:
             errs.append('A38 %d 年净利润 %s ≠ 利润总额 %s - 所得税 %s' % (year, net, before, tax))
     return errs
@@ -931,7 +988,7 @@ def check_a24(book: Book) -> list[str]:
             errs.append('A24 %s 账不平: 借 %s / 贷 %s' % (entity_id, debit, credit))
         foreign = {v.doc_id for v in ledger.vouchers} - owned[entity_id]
         foreign = {d for d in foreign if not d.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-',
-                                                          'SURTAX-', 'DEP-', 'STAMP-', 'TAX-', 'FX-',
+                                                          'SURTAX-', 'DEP-', 'STAMP-', 'TAX-', 'FX-', 'DEFTAX-',
                                                           'OPENING'))}
         if foreign:
             errs.append('A24 %s 账上出现其他主体凭证: %s' % (entity_id, sorted(foreign)[:3]))
@@ -1336,7 +1393,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A37 现金流量表', check_a37),
           ('A38 所得税', check_a38),
           ('A39 附注文字披露', check_a39),
-          ('A40 接口层', check_a40)]
+          ('A40 接口层', check_a40),
+          ('A41 递延所得税', check_a41)]
 
 
 if __name__ == '__main__':
