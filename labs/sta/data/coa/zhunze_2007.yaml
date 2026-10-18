@@ -1085,7 +1085,7 @@
 - code: "5402"
   name: 工程结算
   category: 成本
-  direction: 借
+  direction: 贷
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
