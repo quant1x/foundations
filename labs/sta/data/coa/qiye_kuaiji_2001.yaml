@@ -438,3 +438,210 @@
     to: 2006-12-31
   source: 企业会计制度 会计科目表
   verified: false
+- code: "2101"
+  name: 短期借款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2111"
+  name: 应付票据
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2141"
+  name: 代销商品款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2161"
+  name: 应付股利
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2181"
+  name: 其他应付款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2191"
+  name: 预提费用
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2201"
+  name: 待转资产价值
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2301"
+  name: 长期借款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2311"
+  name: 应付债券
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2321"
+  name: 长期应付款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2331"
+  name: 专项应付款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "2341"
+  name: 递延税款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "3103"
+  name: 已归还投资
+  category: 所有者权益
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "3111"
+  name: 资本公积
+  category: 所有者权益
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "3121"
+  name: 盈余公积
+  category: 所有者权益
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "4101"
+  name: 生产成本
+  category: 成本
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "4105"
+  name: 制造费用
+  category: 成本
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "4107"
+  name: 劳务成本
+  category: 成本
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "5102"
+  name: 其他业务收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "5201"
+  name: 投资收益
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "5203"
+  name: 补贴收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "5405"
+  name: 其他业务支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "5501"
+  name: 营业费用
+  category: 损益
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
