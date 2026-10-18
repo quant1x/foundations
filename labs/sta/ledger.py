@@ -81,6 +81,7 @@ class Ledger:
         self.management_currency = ''   # 内部报表币种; 空表示同账簿币种
         self.listed = False             # 是否上市公司; 决定报表格式适用范围
         self.listing = 'non_listed'     # listed_abroad / listed_domestic / non_listed
+        self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
 
     # --- 期间 ---------------------------------------------------------------
     def is_closed(self, year: int, month: int) -> bool:

@@ -47,6 +47,7 @@ class Entity:
     listed: bool = False               # 是否上市公司(兼容字段)
     listing: str = ''                  # listed_abroad / listed_domestic / non_listed
     regions: tuple = ()                # ((region, Span), ...) 属地沿革; 空则用 region
+    adoption: str = ''                 # 新准则执行状态: a1(未执行) / a2(已执行) / partial
 
     @property
     def statutory_currency(self) -> str:
@@ -102,7 +103,8 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
         out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
                           capital=money(r['capital']), jurisdiction=code,
                           management_currency=management, listed=bool(r.get('listed', False)),
-                          listing=str(r.get('listing', '')), regions=tuple(spans)))
+                          listing=str(r.get('listing', '')), regions=tuple(spans),
+                          adoption=str(r.get('adoption', ''))))
     return out
 
 
@@ -123,6 +125,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         ledger.management_currency = entity.reporting_currency
         ledger.listed = entity.listed
         ledger.listing = entity.listing_scope
+        ledger.adoption = entity.adoption
         owned = [d for d in docs if d.entity == entity.id]
         # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
         contract_rows, payment_rows = flows if flows else ([], [])

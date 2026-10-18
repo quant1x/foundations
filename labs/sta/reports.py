@@ -94,7 +94,8 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
                           Row('负债和所有者权益合计', liabilities + equity)))
 
 
-def _format_of(book: Book, day: date, listing: str = 'non_listed') -> dict:
+def _format_of(book: Book, day: date, listing: str = 'non_listed',
+               adoption: str = '') -> dict:
     """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
     path = REPORT_DIR / 'formats.yaml'
     rows = yaml.safe_load(path.read_text(encoding='utf-8')) or []
@@ -108,16 +109,23 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed') -> dict:
             continue
         scope = row.get('scope', 'all')
         listed = listing != 'non_listed'
-        if scope == 'all' or scope == listing or (scope == 'listed' and listed):
-            matches.append(row)
+        if scope not in ('all', listing, 'listed'):
+            continue
+        if scope == 'listed' and not listed:
+            continue
+        wanted = row.get('adoption')
+        if wanted and adoption != wanted:
+            continue
+        matches.append(row)
     if not matches:
         raise ValueError('%s 没有适用的报表格式' % day)
     matches.sort(key=lambda r: 0 if r.get('scope') == 'listed' else 1)
     return matches[0]
 
 
-def _income_mapping(book: Book, day: date, listing: str = 'non_listed') -> list[dict]:
-    fmt = _format_of(book, day, listing)
+def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
+                    adoption: str = '') -> list[dict]:
+    fmt = _format_of(book, day, listing, adoption)
     path = REPORT_DIR / str(fmt['income'])
     if not path.exists():
         return []
@@ -148,7 +156,8 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     rows_cur, rows_ytd = [], []
     income = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
     expense = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
-    for item in _income_mapping(book, month_end, getattr(ledger, 'listing', 'non_listed')):
+    for item in _income_mapping(book, month_end, getattr(ledger, 'listing', 'non_listed'),
+                                getattr(ledger, 'adoption', '')):
         codes = [str(c) for c in item.get('accounts') or ()]
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1
