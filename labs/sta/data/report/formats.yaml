@@ -49,3 +49,24 @@
     from: 2019-01-01
   income: zhunze_2019_a2.yaml
   source: 财会〔2019〕6 号 附件2(已执行新金融/收入/租赁)
+
+- id: fmt_2027
+  scope: listed_abroad
+  basis: classified
+  effective:
+    from: 2027-01-01
+  source: CAS 30(2026) 财会〔2026〕11 号
+
+- id: fmt_2029
+  scope: listed_domestic
+  basis: classified
+  effective:
+    from: 2029-01-01
+  source: CAS 30(2026) 财会〔2026〕11 号
+
+- id: fmt_2030
+  scope: non_listed
+  basis: classified
+  effective:
+    from: 2030-01-01
+  source: CAS 30(2026) 财会〔2026〕11 号

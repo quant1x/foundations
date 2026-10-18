@@ -377,6 +377,25 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a60(book: Book) -> list[str]:
+    """A60 2027 分层: 境外上市 2027 起用分类口径, 境内上市 2027 仍用 2019 格式。"""
+    from .ledger import Ledger
+    from .reports import income_statement
+
+    errs = []
+    abroad = Ledger()
+    abroad.listing = 'listed_abroad'
+    if '分类口径' not in income_statement(book, abroad, 2027, 6).title:
+        errs.append('A60 境外上市 2027 未切到分类口径')
+    domestic = Ledger()
+    domestic.listing = 'listed_domestic'
+    if '分类口径' in income_statement(book, domestic, 2027, 6).title:
+        errs.append('A60 境内上市 2027 不应提前分类')
+    if '分类口径' not in income_statement(book, domestic, 2029, 6).title:
+        errs.append('A60 境内上市 2029 未切到分类口径')
+    return errs
+
+
 def check_a59(book: Book) -> list[str]:
     """A59 2027 口径: 分类利润表的净利润与旧格式一致, 合计层级自洽。"""
     from decimal import Decimal
@@ -2221,7 +2240,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A56 辅助核算', check_a56),
           ('A57 损益分类', check_a57),
           ('A58 分类勾稽', check_a58),
-          ('A59 2027口径', check_a59)]
+          ('A59 2027口径', check_a59),
+          ('A60 2027分层', check_a60)]
 
 
 if __name__ == '__main__':

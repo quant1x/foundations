@@ -119,8 +119,10 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
         matches.append(row)
     if not matches:
         raise ValueError('%s 没有适用的报表格式' % day)
-    matches.sort(key=lambda r: (0 if r.get('scope') == 'listed' else 1,
-                                0 if r.get('adoption') else 1))
+    matches.sort(key=lambda r: (0 if r.get('scope') not in (None, 'all') else 1,
+                                0 if r.get('scope') == 'listed' else 1,
+                                0 if r.get('adoption') else 1,
+                                0 if r.get('basis') else 1))
     return matches[0]
 
 
@@ -152,6 +154,11 @@ def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      rate: Decimal = Decimal('1')) -> Report:
     """利润表: 本期(当月)与本年累计两栏。`rate` 仅用于展示币种折算。"""
+    fmt = _format_of(book, date(year, month, 28),
+                     getattr(ledger, 'listing', 'non_listed'),
+                     getattr(ledger, 'adoption', ''))
+    if fmt.get('basis') == 'classified':
+        return _classified_income(book, ledger, year, month, rate)
     month_start, month_end = date(year, month, 1), date(year, month, 28)
     year_start = date(year, 1, 1)
     # 月末日期按实际天数修正
@@ -226,3 +233,19 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12) -> d
             if cls:
                 classes[cls] -= line.amount
     return {k: money(v) for k, v in classes.items()}
+
+
+def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
+                       rate: Decimal) -> Report:
+    classes = {k: money(v * rate) for k, v in profit_by_class(book, ledger, year, month).items()}
+    op = classes['经营']
+    op_inv = money(op + classes['投资'])
+    cont = money(op_inv + classes['筹资'])
+    before = money(cont + classes['终止经营'])
+    net = money(before + classes['所得税'])
+    rows = tuple(Row(k, v) for k, v in classes.items() if v != 0)
+    return Report(title='利润表(分类口径) %d-%02d' % (year, month),
+                  sections=(('损益类别', rows),),
+                  totals=(Row('经营利润', op), Row('经营及投资利润', op_inv),
+                          Row('持续经营利润', cont), Row('利润总额', before),
+                          Row('净利润', net)))
