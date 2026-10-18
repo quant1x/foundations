@@ -22,6 +22,7 @@ authors = [
     { name = "Quant1X", email = "wangfengxy@sina.cn" },
 ]
 
+# 运行环境: 最低支持 Python 3.12, 低版本不保证可用
 requires-python = ">=3.12"
 
 # 运行时第三方依赖: 只声明仓库里真实 import 到的包, 逐行标注引入点;
