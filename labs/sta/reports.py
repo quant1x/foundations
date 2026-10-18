@@ -266,40 +266,60 @@ def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
 
 def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
                     oci, title) -> Report:
-    used, sections = set(), []
-    names = {'assets': '资产', 'liabilities': '负债', 'equity': '所有者权益'}
-    for key in ('assets', 'liabilities', 'equity'):
-        rows = []
+    """按报表项目归集, 并承接旧口径的重分类: 资产贷方余额转负债、应交税费借方余额转资产。"""
+    order = {'assets': [], 'liabilities': [], 'equity': []}
+    item_of = {}
+    for key in order:
         for item in mapping.get(key) or []:
-            codes = [str(c) for c in item.get('accounts') or ()]
-            used.update(codes)
-            amount = sum((ledger.balance_of(c, as_of) for c in codes), Decimal('0.00'))
-            if key != 'assets':
-                amount = -amount
-            if amount:
-                rows.append(Row(str(item['label']), amount))
+            label = str(item['label'])
+            order[key].append(label)
+            for code in item.get('accounts') or ():
+                item_of[str(code)] = (key, label)
+
+    sums = {k: {l: Decimal('0.00') for l in order[k]} for k in order}
+    other = {k: {} for k in order}
+
+    for acc in book.coa(as_of):
+        balance = ledger.balance_of(acc.code, as_of)
+        if not balance:
+            continue
+        if acc.category == '资产':
+            if acc.direction == '贷' or balance > 0:
+                key, value = 'assets', balance
+            else:
+                key, value = 'liabilities', -balance
+        elif acc.category == '负债':
+            if balance > 0 and ('应交税费' in acc.name or '应交税金' in acc.name):
+                key, value = 'assets', balance
+            else:
+                key, value = 'liabilities', -balance
+        elif acc.category == '所有者权益':
+            key, value = 'equity', -balance
+        else:
+            continue
+
+        target = item_of.get(acc.code)
+        if target and target[0] == key:
+            sums[key][target[1]] += value
+        else:
+            label = '其他-%s' % acc.name
+            other[key][label] = other[key].get(label, Decimal('0.00')) + value
+
+    if oci:
+        other['equity']['外币报表折算差额'] = other['equity'].get(
+            '外币报表折算差额', Decimal('0.00')) - oci
+
+    names = {'assets': '资产', 'liabilities': '负债', 'equity': '所有者权益'}
+    sections = []
+    for key in ('assets', 'liabilities', 'equity'):
+        rows = [Row(l, money(v)) for l, v in sums[key].items() if v]
+        rows += [Row(l, money(v)) for l, v in other[key].items() if v]
         sections.append((names[key], tuple(rows)))
 
-    other = {'assets': [], 'liabilities': [], 'equity': []}
-    for acc in book.coa(as_of):
-        if acc.code in used or acc.category not in ('资产', '负债', '所有者权益'):
-            continue
-        amount = ledger.balance_of(acc.code, as_of)
-        if not amount:
-            continue
-        target = {'资产': 'assets', '负债': 'liabilities', '所有者权益': 'equity'}[acc.category]
-        value = amount if acc.category == '资产' else -amount
-        other[target].append(Row('其他-%s' % acc.name, value))
-    if oci:
-        other['equity'].append(Row('外币报表折算差额', -oci))
-    merged = []
-    for (name, rows), key in zip(sections, ('assets', 'liabilities', 'equity')):
-        merged.append((name, tuple(rows) + tuple(other[key])))
-
-    assets = sum((r.amount for r in merged[0][1]), Decimal('0.00'))
-    liabilities = sum((r.amount for r in merged[1][1]), Decimal('0.00'))
-    equity = sum((r.amount for r in merged[2][1]), Decimal('0.00'))
-    return Report(title=title or ('资产负债表 %s' % as_of), sections=tuple(merged),
+    assets = sum((r.amount for r in sections[0][1]), Decimal('0.00'))
+    liabilities = sum((r.amount for r in sections[1][1]), Decimal('0.00'))
+    equity = sum((r.amount for r in sections[2][1]), Decimal('0.00'))
+    return Report(title=title or ('资产负债表 %s' % as_of), sections=tuple(sections),
                   totals=(Row('资产合计', assets), Row('负债合计', liabilities),
                           Row('所有者权益合计', equity),
                           Row('负债和所有者权益合计', liabilities + equity)))

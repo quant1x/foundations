@@ -402,6 +402,8 @@ def check_a61(book: Book) -> list[str]:
     b = {r.label: r.amount for r in mapped.totals}
     if b['资产合计'] != b['负债和所有者权益合计']:
         errs.append('A61 映射后资产负债表不平')
+    if a['资产合计'] != b['资产合计']:
+        errs.append('A61 映射后资产合计 %s ≠ 原口径 %s' % (b['资产合计'], a['资产合计']))
     labels = [r.label for name, rows in mapped.sections for r in rows]
     if not any('货币资金' == l for l in labels):
         errs.append('A61 未按 2027 项目列示货币资金')
