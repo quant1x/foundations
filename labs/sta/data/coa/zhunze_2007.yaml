@@ -762,3 +762,475 @@
     from: 2021-01-01
   source: 企业会计准则第14号——收入(2017 修订)及应用指南
   verified: false
+- code: "1003"
+  name: 存放中央银行款项
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1011"
+  name: 存放同业
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1021"
+  name: 结算备付金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1031"
+  name: 存出保证金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1111"
+  name: 买入返售金融资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1201"
+  name: 应收代位追偿款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1211"
+  name: 应收分保账款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1212"
+  name: 应收分保合同准备金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1301"
+  name: 贴现资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1302"
+  name: 拆出资金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1303"
+  name: 贷款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1304"
+  name: 贷款损失准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1311"
+  name: 代理兑付证券
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1321"
+  name: 代理业务资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1431"
+  name: 贵金属
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1441"
+  name: 抵债资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1451"
+  name: 损余物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1461"
+  name: 融资租赁资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1541"
+  name: 存出资本保证金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1611"
+  name: 未担保余值
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "1821"
+  name: 独立账户资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2002"
+  name: 存入保证金
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2003"
+  name: 拆入资金
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2004"
+  name: 向中央银行借款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2011"
+  name: 吸收存款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2012"
+  name: 同业存放
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2021"
+  name: 贴现负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2111"
+  name: 卖出回购金融资产款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2251"
+  name: 应付保单红利
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2261"
+  name: 应付分保账款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2311"
+  name: 代理买卖证券款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2312"
+  name: 代理承销证券款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2313"
+  name: 代理兑付证券款
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2314"
+  name: 代理业务负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2601"
+  name: 未到期责任准备金
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2602"
+  name: 保险责任准备金
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2611"
+  name: 保户储金
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "2621"
+  name: 独立账户负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "4102"
+  name: 一般风险准备
+  category: 所有者权益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "5401"
+  name: 工程施工
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "5402"
+  name: 工程结算
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "5403"
+  name: 机械作业
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6011"
+  name: 利息收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6021"
+  name: 手续费及佣金收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6031"
+  name: 保费收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6041"
+  name: 租赁收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6201"
+  name: 摊回保险责任准备金
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6202"
+  name: 摊回赔付支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6203"
+  name: 摊回分保费用
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6411"
+  name: 利息支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6421"
+  name: 手续费及佣金支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6501"
+  name: 提取未到期责任准备金
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6502"
+  name: 提取保险责任准备金
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6511"
+  name: 赔付支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6521"
+  name: 保单红利支出
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6531"
+  name: 退保金
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6541"
+  name: 分出保费
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6542"
+  name: 分保费用
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
+- code: "6604"
+  name: 勘探费用
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录 会计科目和主要账务处理
+  verified: false
