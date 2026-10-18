@@ -194,3 +194,307 @@
   direction: 借
   source: 企业会计准则应用指南 附录
   lineage: 5701 所得税(企业会计制度)
+- code: "1012"
+  name: 其他货币资金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1101"
+  name: 交易性金融资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1121"
+  name: 应收票据
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1131"
+  name: 应收股利
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1132"
+  name: 应收利息
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1221"
+  name: 其他应收款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1231"
+  name: 坏账准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1401"
+  name: 材料采购
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1402"
+  name: 在途物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1404"
+  name: 材料成本差异
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1406"
+  name: 发出商品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1407"
+  name: 商品进销差价
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1408"
+  name: 委托加工物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1411"
+  name: 周转材料
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1421"
+  name: 消耗性生物资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1471"
+  name: 存货跌价准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1501"
+  name: 持有至到期投资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1502"
+  name: 持有至到期投资减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1503"
+  name: 可供出售金融资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1511"
+  name: 长期股权投资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1512"
+  name: 长期股权投资减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1521"
+  name: 投资性房地产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1531"
+  name: 长期应收款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1532"
+  name: 未实现融资收益
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1603"
+  name: 固定资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1604"
+  name: 在建工程
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1605"
+  name: 工程物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1621"
+  name: 生产性生物资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1622"
+  name: 生产性生物资产累计折旧
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1623"
+  name: 公益性生物资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1631"
+  name: 油气资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1632"
+  name: 累计折耗
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1701"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1702"
+  name: 累计摊销
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1703"
+  name: 无形资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1711"
+  name: 商誉
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1801"
+  name: 长期待摊费用
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "1901"
+  name: 待处理财产损溢
+  category: 资产
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
