@@ -81,6 +81,16 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
     return out
 
 
+def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
+    """各主体的内部往来净额(按主体汇总, 应收为正、应付为负)。"""
+    out: Dict[str, Decimal] = {}
+    for entity_id, ledger in ledgers.items():
+        total = sum((amount for (code, sub), amount in ledger.trial_balance().items()
+                     if sub == INTERNAL_SUB), Decimal('0.00'))
+        out[entity_id] = total
+    return out
+
+
 def _same_currency(ledgers: Dict[str, Ledger]) -> None:
     currencies = {getattr(l, 'currency', 'CNY') for l in ledgers.values()}
     if currencies - {'CNY'}:
@@ -88,20 +98,32 @@ def _same_currency(ledgers: Dict[str, Ledger]) -> None:
                          % ', '.join(sorted(currencies)))
 
 
-def consolidated(ledgers: Dict[str, Ledger]) -> Dict[tuple, Decimal]:
-    """合并试算: 逐科目相加, 再把内部往来(应收/应付)对冲为零。"""
-    _same_currency(ledgers)
+def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date | None = None,
+                 fx=None, target: str = 'CNY') -> Dict[tuple, Decimal]:
+    """合并试算: 各主体先折成本位币再逐科目相加, 内部往来对冲为零。"""
+    from .translation import OCI_FX, translate_balances
+
+    foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {target}
+    if foreign and (book is None or day is None or fx is None):
+        raise ValueError('合并涉及不同记账本位币(%s), 需提供 book/day/fx 做报表折算'
+                         % ', '.join(sorted(foreign)))
+
     total: Dict[tuple, Decimal] = {}
     for ledger in ledgers.values():
-        for key, amount in ledger.trial_balance().items():
+        balances = (translate_balances(book, ledger, day, fx, target)[0]
+                    if foreign else ledger.trial_balance())
+        for key, amount in balances.items():
             total[key] = total.get(key, Decimal('0.00')) + amount
 
     internal = [amount for (code, sub), amount in total.items() if sub == INTERNAL_SUB]
     offset = sum(internal, Decimal('0.00'))
     if offset != 0:
-        raise ValueError('内部往来未轧平: %s, 说明两主体记账金额不一致' % offset)
+        if not foreign:
+            raise ValueError('内部往来未轧平: %s, 说明两主体记账金额不一致' % offset)
+        # 混币时差额来自汇率变动, 计入折算差额, 不强行轧平
+        total[OCI_FX] = total.get(OCI_FX, Decimal('0.00')) - offset
     # 抵消: 内部往来按科目对冲(应收在借方、应付在贷方), 合计为零
-    for (code, sub), amount in list(total.items()):
+    for (code, sub) in list(total):
         if sub == INTERNAL_SUB:
             total[(code, sub)] = Decimal('0.00')
     return total
@@ -135,31 +157,42 @@ def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[
 
 
 def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Document],
-                         day: date) -> dict:
+                         day: date, fx=None) -> dict:
     """合并报表口径的数字: 各主体报表相加, 再扣内部交易与未实现利润。
 
     账簿已经结转, 损益科目余额为零, 所以抵消只能落在报表口径, 而不是再做一张
     试算平衡层面的抵消分录 —— 这一点与手工合并工作底稿的做法一致。
     """
     from .reports import balance_sheet, income_statement
+    from .translation import average_rate, close_rate, translate_balances
 
-    _same_currency(ledgers)
-    revenue = cost = inventory = profit = Decimal('0.00')
+    foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {'CNY'}
+    if foreign and fx is None:
+        raise ValueError('合并涉及不同记账本位币(%s), 需要汇率表(fx)做报表折算'
+                         % ', '.join(sorted(foreign)))
+
+    revenue = cost = inventory = profit = reserve = Decimal('0.00')
     for ledger in ledgers.values():
+        source = getattr(ledger, 'currency', 'CNY')
+        avg = average_rate(fx, day.year, day.month, source, 'CNY') if foreign else Decimal('1')
+        closing = close_rate(fx, day, source, 'CNY') if foreign else Decimal('1')
         income = income_statement(book, ledger, day.year, day.month)
         for section, rows in income.sections:
             if section != '本年累计':
                 continue
             for row in rows:
                 if row.label in ('营业收入', '主营业务收入'):
-                    revenue += row.amount
+                    revenue += money(row.amount * avg)
                 elif row.label in ('营业成本', '主营业务成本'):
-                    cost += row.amount
-        profit += dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
+                    cost += money(row.amount * avg)
+        profit += money(dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)'] * avg)
         sheet = balance_sheet(book, ledger, day)
         for section, rows in sheet.sections:
             if section == '资产':
-                inventory += sum((r.amount for r in rows if '库存商品' in r.label), Decimal('0.00'))
+                inventory += money(sum((r.amount for r in rows if '库存商品' in r.label),
+                                       Decimal('0.00')) * closing)
+        if foreign:
+            reserve += translate_balances(book, ledger, day, fx, 'CNY')[1]
 
     lines, unrealized = eliminations(book, docs, day)
     internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
@@ -170,6 +203,7 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
         'profit': money(profit - unrealized),
         'unrealized': money(unrealized),
         'internal_net': money(internal_net),
+        'translation_reserve': money(reserve),
         'balanced': sum((line.amount for line in lines), Decimal('0.00')) == 0,
     }
 

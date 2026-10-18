@@ -373,6 +373,65 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a45(book: Book) -> list[str]:
+    """A45 合并折算: USD 子公司折成 CNY, 资本用历史汇率, 差额进折算储备, 合并试算归零。"""
+    from decimal import Decimal
+
+    from .documents import Document, money
+    from .fx import FxBook
+    from .importer import Importer
+    from .ledger import Ledger
+    from .multi import consolidated, consolidated_summary
+    from .period import open_books
+    from .rules import RuleBook
+    from .translation import OCI_FX, translate_balances
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    day = date(2026, 12, 31)
+
+    parent = Ledger()
+    open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
+
+    sub = Ledger()
+    sub.currency = 'USD'
+    open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
+    sale = Document(id='US-SALE', kind='none', issued=date(2026, 6, 1), amount=money(10000),
+                    rate=Decimal('0'), purpose='fx', event='fx_receipt', entity='US-01',
+                    currency='USD')
+    Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD').import_one(sale)
+
+    errs = []
+    balances, reserve = translate_balances(book, sub, day, fx)
+    capital = balances.get(('4001', ''), Decimal('0.00'))
+    expected_capital = money(Decimal('-51000') * fx.rate(date(2019, 1, 1), 'USD'))
+    if capital != expected_capital:
+        errs.append('A45 实收资本折算 %s ≠ 历史汇率 %s' % (capital, expected_capital))
+    if reserve != -money(Decimal('51000') * (fx.rate(day, 'USD') - fx.rate(date(2019, 1, 1), 'USD'))):
+        errs.append('A45 折算差额 %s 与资本汇率差不符' % reserve)
+    if sum(balances.values(), Decimal('0.00')) != 0:
+        errs.append('A45 折算后余额表不平')
+    if balances.get(OCI_FX) != reserve:
+        errs.append('A45 折算差额未配对列示: %s' % balances.get(OCI_FX))
+
+    merged = consolidated({'P': parent, 'S': sub}, book=book, day=day, fx=fx)
+    if sum(merged.values(), Decimal('0.00')) != 0:
+        errs.append('A45 合并试算不平: %s' % sum(merged.values(), Decimal('0.00')))
+    if merged.get(OCI_FX) != reserve:
+        errs.append('A45 合并表的折算差额 %s ≠ %s' % (merged.get(OCI_FX), reserve))
+    assets = sum((v for k, v in merged.items() if k[0] in ('1001', '1002')), Decimal('0.00'))
+    claims = -sum((v for k, v in merged.items() if k[0] in ('4001', '6001', '4104', OCI_FX[0])),
+                  Decimal('0.00'))
+    if assets != claims:
+        errs.append('A45 合并资产 %s ≠ 权益与损益 %s' % (assets, claims))
+
+    summary = consolidated_summary(book, {'P': parent, 'S': sub}, [], day, fx=fx)
+    if summary['revenue'] != money(Decimal('10000') * fx.rate(day, 'USD')):
+        errs.append('A45 合并收入 %s 未按平均汇率折算' % summary['revenue'])
+    if summary['translation_reserve'] != reserve:
+        errs.append('A45 合并汇总的折算差额 %s ≠ %s' % (summary['translation_reserve'], reserve))
+    return errs
+
+
 def check_a44(book: Book) -> list[str]:
     """A44 多币种账套: 本位币 USD 的实体收 CNY/HKD, 按交易日折算, 期末按 USD 口径重估。"""
     from decimal import Decimal
@@ -1606,7 +1665,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A41 递延所得税', check_a41),
           ('A42 身份与账套权限', check_a42),
           ('A43 并发写入', check_a43),
-          ('A44 多币种账套', check_a44)]
+          ('A44 多币种账套', check_a44),
+          ('A45 合并折算', check_a45)]
 
 
 if __name__ == '__main__':
