@@ -53,7 +53,8 @@ class CashFlow:
         return money(self.operating + self.investing + self.financing)
 
 
-def _classify(voucher) -> str:
+def classify(voucher) -> str:
+    """按对手科目判断一张凭证属于经营/投资/筹资哪一类。"""
     codes = {l.account for l in voucher.lines if l.account not in CASH}
     if codes & INVESTING:
         return 'investing'
@@ -73,7 +74,7 @@ def build(book: Book, ledger: Ledger, year: int) -> CashFlow:
         cash = sum((l.amount for l in v.lines if l.account in CASH), Decimal('0.00'))
         if cash == 0:
             continue
-        buckets[_classify(v)] += cash
+        buckets[classify(v)] += cash
 
     opening = sum((ledger.balance_of(code, date(year - 1, 12, 31)) for code in CASH),
                   Decimal('0.00'))

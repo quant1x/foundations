@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, List, Sequence
 
 import yaml
 
@@ -160,13 +160,6 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
                      if sub == INTERNAL_SUB), Decimal('0.00'))
         out[entity_id] = total
     return out
-
-
-def _same_currency(ledgers: Dict[str, Ledger]) -> None:
-    currencies = {getattr(l, 'currency', 'CNY') for l in ledgers.values()}
-    if currencies - {'CNY'}:
-        raise ValueError('记账本位币不一致(%s), 合并前需做报表折算 —— 见 DESIGN 待办'
-                         % ', '.join(sorted(currencies)))
 
 
 def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date | None = None,
