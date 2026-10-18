@@ -88,3 +88,76 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     sample = next(iter(ledgers.values()))
     return _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
                           title='合并资产负债表 %s (%s)' % (day, currency))
+
+
+def _merge_reports(reports: list) -> dict:
+    merged: dict[str, dict[str, Decimal]] = {}
+    order: dict[str, list] = {}
+    for report in reports:
+        for section, rows in report.sections:
+            bucket = merged.setdefault(section, {})
+            labels = order.setdefault(section, [])
+            for row in rows:
+                bucket[row.label] = bucket.get(row.label, Decimal('0.00')) + row.amount
+                if row.label not in labels:
+                    labels.append(row.label)
+    return merged, order
+
+
+def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
+                                  currency: str, fx) -> Report:
+    """合并利润表: 各主体按平均汇率折算后逐行相加, 再扣内部交易与未实现利润。"""
+    from .multi import eliminations
+    from .reports import Row
+
+    reports = [income_statement(book, ledger, year, month, currency, fx)
+               for ledger in ledgers.values()]
+    merged, order = _merge_reports(reports)
+
+    day = date(year, month, 28)
+    internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
+    _, unrealized = eliminations(book, list(docs), day)
+
+    def conv(amount: Decimal) -> Decimal:
+        if currency == 'CNY':
+            return money(amount)
+        return money(amount * average_rate(fx, year, month, 'CNY', currency))
+
+    inet, unreal = conv(internal_net), conv(unrealized)
+    totals = {}
+    for section, bucket in merged.items():
+        if section != '本年累计':
+            continue                      # 内部交易抵消只作用于本年累计
+        for label in order[section]:
+            if label in ('营业收入', '主营业务收入'):
+                bucket[label] -= inet
+            elif label in ('营业成本', '主营业务成本'):
+                bucket[label] += unreal - inet
+
+    totals_list = []
+    for label, amount in (('收入合计(本期)', Decimal('0.00')),
+                          ('成本费用合计(本期)', Decimal('0.00')),
+                          ('净利润(本期)', Decimal('0.00')),
+                          ('净利润(本年累计)', Decimal('0.00'))):
+        totals_list.append([label, amount])
+    for report in reports:
+        for i, row in enumerate(report.totals):
+            totals_list[i][1] += row.amount
+    for item in totals_list:
+        if item[0] == '净利润(本年累计)':
+            item[1] -= unreal
+
+    return Report(title='合并利润表 %d-%02d (%s)' % (year, month, currency),
+                  sections=tuple((name, tuple(Row(l, merged[name][l]) for l in order[name]))
+                                 for name in merged),
+                  totals=tuple(Row(label, money(amount)) for label, amount in totals_list))
+
+
+def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx) -> CashFlow:
+    """合并现金流量表: 各主体按列报币种折算后相加。"""
+    flows = [cashflow(book, ledger, year, currency, fx) for ledger in ledgers.values()]
+    return CashFlow(operating=money(sum((f.operating for f in flows), Decimal('0.00'))),
+                    investing=money(sum((f.investing for f in flows), Decimal('0.00'))),
+                    financing=money(sum((f.financing for f in flows), Decimal('0.00'))),
+                    opening_cash=money(sum((f.opening_cash for f in flows), Decimal('0.00'))),
+                    closing_cash=money(sum((f.closing_cash for f in flows), Decimal('0.00'))))

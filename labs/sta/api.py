@@ -257,6 +257,33 @@ class Service:
         return _report(statements.consolidated_balance_sheet(
             self.book, members, _day(query), target, self.fx))
 
+    def _consolidation(self, consolidation_id: str):
+        from .consolidation import load_consolidations
+        spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
+        if spec is None:
+            raise ApiError(404, '合并口径 %s 不存在' % consolidation_id)
+        members = {k: v for k, v in self.ledgers.items() if k in spec.members}
+        docs = [d for k in members for d in self.docs.get(k, [])]
+        return spec, members, docs
+
+    def consolidation_income(self, consolidation_id: str, query: dict) -> dict:
+        spec, members, docs = self._consolidation(consolidation_id)
+        year, month = _period(query)
+        currency = _optional(query, 'currency') or spec.presentation_currency
+        return _report(statements.consolidated_income_statement(
+            self.book, members, docs, year, month, currency, self.fx))
+
+    def consolidation_cashflow(self, consolidation_id: str, query: dict) -> dict:
+        spec, members, _ = self._consolidation(consolidation_id)
+        year, _ = _period(query)
+        currency = _optional(query, 'currency') or spec.presentation_currency
+        flow = statements.consolidated_cashflow(self.book, members, year, currency, self.fx)
+        return {'year': year, 'currency': currency,
+                'operating': str(flow.operating), 'investing': str(flow.investing),
+                'financing': str(flow.financing), 'net': str(flow.net),
+                'opening_cash': str(flow.opening_cash),
+                'closing_cash': str(flow.closing_cash)}
+
     # --- 录票 ---------------------------------------------------------------
     def add_document(self, entity_id: str, payload, headers) -> dict:
         user = self._authorize(entity_id, headers)
@@ -320,8 +347,15 @@ class Service:
             return 200, self.entity_list(headers), JSON
         if parts[1:] == ['consolidations']:
             return 200, self.consolidation_list(), JSON
-        if len(parts) == 4 and parts[1] == 'consolidations' and parts[3] == 'balance-sheet':
-            return 200, self.consolidation_sheet(parts[2], query, headers), JSON
+        if len(parts) == 4 and parts[1] == 'consolidations':
+            route = {'balance-sheet': self.consolidation_sheet,
+                     'income-statement': self.consolidation_income,
+                     'cashflow': self.consolidation_cashflow}.get(parts[3])
+            if route is None:
+                raise ApiError(404, '未知合并资源 %s' % parts[3])
+            if parts[3] == 'balance-sheet':
+                return 200, route(parts[2], query, headers), JSON
+            return 200, route(parts[2], query), JSON
         if len(parts) == 4 and parts[1] == 'entities':
             entity_id, resource = parts[2], parts[3]
             if resource == 'documents' and method == 'POST':

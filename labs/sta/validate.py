@@ -373,6 +373,60 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a52(book: Book) -> list[str]:
+    """A52 合并利润表/现金流量表: 与合并汇总勾稽, 可换列报币种, 接口可用。"""
+    import json
+    import urllib.request
+    from decimal import Decimal
+
+    from . import statements
+    from .api import Service, _server
+    from .documents import load_documents, money
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, consolidated_summary, load_entities
+    from .rules import RuleBook
+
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities(), fx=fx)
+    summary = consolidated_summary(book, ledgers, docs, day, fx=fx)
+    report = statements.consolidated_income_statement(book, ledgers, docs, 2026, 12, 'CNY', fx)
+    totals = dict((r.label, r.amount) for r in report.totals)
+    errs = []
+    if totals['净利润(本年累计)'] != summary['profit']:
+        errs.append('A52 合并净利润 %s ≠ 汇总净利 %s'
+                    % (totals['净利润(本年累计)'], summary['profit']))
+    ghs = statements.consolidated_income_statement(book, ledgers, docs, 2026, 12, 'GHS', fx)
+    ghs_net = dict((r.label, r.amount) for r in ghs.totals)['净利润(本年累计)']
+    expected = money(summary['profit'] * fx.rate(day, 'CNY') / fx.rate(day, 'GHS'))
+    if abs(ghs_net - expected) > Decimal('0.05'):
+        errs.append('A52 GHS 合并净利润 %s ≠ 折算 %s' % (ghs_net, expected))
+
+    cash = statements.consolidated_cashflow(book, ledgers, 2026, 'CNY', fx)
+    expected_cash = sum((statements.cashflow(book, l, 2026, 'CNY', fx).closing_cash
+                         for l in ledgers.values()), Decimal('0.00'))
+    if cash.closing_cash != expected_cash:
+        errs.append('A52 合并期末现金 %s ≠ 各主体合计 %s' % (cash.closing_cash, expected_cash))
+
+    service = Service.load()
+    try:
+        with _server(service) as server:
+            base = 'http://127.0.0.1:%d/api/consolidations/CN-GROUP' % server.server_address[1]
+            for path in ('/income-statement?year=2026&month=12',
+                         '/cashflow?year=2026&currency=USD'):
+                try:
+                    with urllib.request.urlopen(base + path) as r:
+                        payload = json.loads(r.read().decode('utf-8'))
+                    if not payload:
+                        errs.append('A52 接口返回空: %s' % path)
+                except Exception as e:
+                    errs.append('A52 接口异常 %s: %s' % (path, e))
+    finally:
+        service.close()
+    return errs
+
+
 def check_a51(book: Book) -> list[str]:
     """A51 接口币种: 三张表可带 currency; 合并接口按列报币种出表且平衡。"""
     import json
@@ -1989,7 +2043,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A48 内部报表口径', check_a48),
           ('A49 管理币种报表', check_a49),
           ('A50 报表切币种', check_a50),
-          ('A51 接口币种', check_a51)]
+          ('A51 接口币种', check_a51),
+          ('A52 合并两表', check_a52)]
 
 
 if __name__ == '__main__':
