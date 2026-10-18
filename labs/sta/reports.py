@@ -51,9 +51,10 @@ class Report:
         return '\n'.join(out)
 
 
-def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed') -> dict | None:
+def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
+                     adoption: str = '') -> dict | None:
     import yaml as _yaml
-    fmt = _format_of(book, as_of, listing, '')
+    fmt = _format_of(book, as_of, listing, adoption)
     if not fmt.get('balance'):
         return None
     path = REPORT_DIR / str(fmt['balance'])
@@ -67,8 +68,8 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
     `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
     不传时直接从账簿取数。
     """
-    mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed')) \
-        if balances is None else None
+    mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed'),
+                               getattr(ledger, 'adoption', '')) if balances is None else None
     if mapping:
         return _mapped_balance(book, ledger, as_of, mapping, oci, title)
     buckets: dict[str, list[Row]] = {'资产': [], '负债': [], '所有者权益': []}

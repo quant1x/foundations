@@ -39,6 +39,7 @@
   adoption: a1
   effective:
     from: 2019-01-01
+  balance: balance_2019_a1.yaml
   income: zhunze_2019_a1.yaml
   source: 财会〔2019〕6 号 附件1(未执行新金融/收入/租赁)
 
@@ -47,6 +48,7 @@
   adoption: a2
   effective:
     from: 2019-01-01
+  balance: balance_2019_a2.yaml
   income: zhunze_2019_a2.yaml
   source: 财会〔2019〕6 号 附件2(已执行新金融/收入/租赁)
 
