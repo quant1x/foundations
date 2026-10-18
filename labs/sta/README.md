@@ -72,6 +72,7 @@ python -m labs.sta.store       # 建账->存 SQLite->重载比对
 python -m labs.sta.opening     # 期初余额导入
 python -m labs.sta.filing      # 增值税申报口径与主表栏次
 python -m labs.sta.api         # HTTP 接口: --db temp/sta.db --port 8080
+                              # 配置了用户表时, 控制台顶部填 token 后回车
 python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用户, 打印 token
 ```
 

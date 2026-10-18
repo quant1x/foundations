@@ -356,6 +356,7 @@ PAGE = """<!doctype html>
 <header><b>STA</b> 自适应财务系统 <span>读接口直连领域层, 与 CLI 同一套报表函数</span></header>
 <main>
  <div class="bar">
+  <input id="token" type="password" placeholder="Bearer token(未启用鉴权可留空)">
   <select id="entity"></select>
   <input id="day" type="date" value="2026-12-31">
   <button data-r="balance-sheet">资产负债表</button>
@@ -370,8 +371,11 @@ PAGE = """<!doctype html>
 <script>
 const $ = s => document.querySelector(s), out = $('#out');
 const esc = s => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const token = () => localStorage.getItem('sta-token') || '';
 async function get(url){
-  const r = await fetch(url), j = await r.json();
+  const headers = token() ? {'Authorization': 'Bearer ' + token()} : {};
+  const r = await fetch(url, {headers}), j = await r.json();
+  if (r.status === 401) throw new Error('需要 token: 请在顶部输入后回车');
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
@@ -420,13 +424,22 @@ async function show(r){
     }
   } catch (err) { out.innerHTML = '<p style="color:#b91c1c">' + esc(err.message) + '</p>'; }
 }
+$('#token').value = token();
+$('#token').onchange = e => {
+  localStorage.setItem('sta-token', e.target.value.trim());
+  location.reload();
+};
 (async function(){
-  const j = await get('/api/entities');
-  $('#entity').innerHTML = j.entities.map(e =>
-    '<option value="' + e.id + '">' + e.name + ' (' + e.id + ')</option>').join('');
-  document.querySelectorAll('button[data-r]').forEach(b =>
-    b.onclick = () => show(b.dataset.r));
-  show('balance-sheet');
+  try {
+    const j = await get('/api/entities');
+    $('#entity').innerHTML = j.entities.map(e =>
+      '<option value="' + e.id + '">' + e.name + ' (' + e.id + ')</option>').join('');
+    document.querySelectorAll('button[data-r]').forEach(b =>
+      b.onclick = () => show(b.dataset.r));
+    show('balance-sheet');
+  } catch (e) {
+    out.innerHTML = '<p style="color:#b91c1c">' + esc(e.message) + '</p>';
+  }
 })();
 </script>
 </body></html>
