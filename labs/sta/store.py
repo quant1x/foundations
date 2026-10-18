@@ -37,11 +37,17 @@ CREATE TABLE IF NOT EXISTS vouchers (
 CREATE TABLE IF NOT EXISTS periods (
     entity TEXT NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL,
     PRIMARY KEY (entity, year, month));
+CREATE TABLE IF NOT EXISTS ledger_state (
+    entity TEXT PRIMARY KEY, version INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS fx_positions (
     entity TEXT NOT NULL, account TEXT NOT NULL, currency TEXT NOT NULL,
     fx_amount TEXT NOT NULL, cny_amount TEXT NOT NULL, since TEXT,
     PRIMARY KEY (entity, account, currency));
 """
+
+
+class StoreConflict(ValueError):
+    """账套已被其他连接修改, 本次写入基于过期版本。"""
 
 
 def _d(value) -> str:
@@ -53,6 +59,10 @@ class Store:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path)
+        # 多进程/多线程共用同一库: WAL 允许并发读, busy_timeout 避免瞬时锁冲突直接失败
+        self.conn.execute('PRAGMA journal_mode=WAL')
+        self.conn.execute('PRAGMA busy_timeout=5000')
+        self.conn.execute('PRAGMA synchronous=NORMAL')
         self.conn.executescript(SCHEMA)
         self.conn.commit()
 
@@ -117,7 +127,16 @@ class Store:
     def has_data(self) -> bool:
         return self.conn.execute('SELECT COUNT(*) FROM vouchers').fetchone()[0] > 0
 
+    def version_of(self, entity_id: str) -> int:
+        row = self.conn.execute('SELECT version FROM ledger_state WHERE entity=?',
+                                (entity_id,)).fetchone()
+        return int(row[0]) if row else 0
+
     def _write_ledger(self, entity_id: str, ledger: Ledger) -> None:
+        current = self.version_of(entity_id)
+        if ledger.version != current:
+            raise StoreConflict('%s 账套版本 %d 与库中 %d 不一致, 请重新加载后再写'
+                                % (entity_id, ledger.version, current))
         self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
         for v in ledger.vouchers:
             lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub}
@@ -134,9 +153,12 @@ class Store:
             self.conn.execute('REPLACE INTO fx_positions VALUES (?,?,?,?,?,?)',
                               (entity_id, account, currency, str(fx_amount), str(cny_amount),
                                since.isoformat() if since else None))
+        self.conn.execute('REPLACE INTO ledger_state VALUES (?,?)', (entity_id, current + 1))
+        ledger.version = current + 1
 
     def load_ledger(self, entity_id: str) -> Ledger:
         ledger = Ledger()
+        ledger.version = self.version_of(entity_id)
         for no, doc_id, day, memo, lines, source, maker, checker in self.conn.execute(
                 'SELECT no,doc_id,date,memo,lines,source,maker,checker FROM vouchers '
                 'WHERE entity=? ORDER BY date, no', (entity_id,)):
@@ -177,8 +199,10 @@ def main() -> int:
     ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), entities, fx=FxBook.load())
 
     path = Path(__file__).parent.parent.parent / 'temp' / 'sta.db'
-    if path.exists():
-        path.unlink()
+    for suffix in ('', '-wal', '-shm'):
+        file = Path(str(path) + suffix)
+        if file.exists():
+            file.unlink()
     store = Store(path)
     store.save_entities(entities)
     for entity in entities:

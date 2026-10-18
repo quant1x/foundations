@@ -34,7 +34,7 @@ from .ledger import Ledger, Voucher
 from .multi import Entity, build_ledgers, load_entities
 from .reports import Report, balance_sheet, income_statement
 from .rules import RuleBook
-from .store import Store
+from .store import Store, StoreConflict
 
 JSON = 'application/json; charset=utf-8'
 
@@ -245,6 +245,8 @@ class Service:
 
         with self.lock:
             ledger = self.ledgers[entity_id]
+            if self.store and self.store.version_of(entity_id) != ledger.version:
+                raise ApiError(409, '账套已被其他进程修改, 请重新加载后再提交')
             importer = Importer(self.book, self.rules, ledger, region=entity.region,
                                 flows=self.flows, fx=self.fx)
             importer.remember(self.docs[entity_id])
@@ -253,9 +255,15 @@ class Service:
                 raise ApiError(409, '票据 %s 已入账' % doc.id)
             if isinstance(result, str):
                 raise ApiError(422, result)
-            self.docs[entity_id].append(doc)
             if self.store:
-                self.store.save_import(entity_id, ledger, [doc])
+                try:
+                    self.store.save_import(entity_id, ledger, [doc])
+                except StoreConflict as e:
+                    # 落库失败: 丢弃内存里的这次改动, 以库为准, 避免内存与库分叉
+                    self.ledgers[entity_id] = self.store.load_ledger(entity_id)
+                    self.docs[entity_id] = self.store.load_documents(entity_id)
+                    raise ApiError(409, str(e)) from None
+            self.docs[entity_id].append(doc)
             return {'status': 'accepted', 'voucher': _voucher(result),
                     'documents': len(self.docs[entity_id])}
 

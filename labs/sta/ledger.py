@@ -74,6 +74,7 @@ class Ledger:
         self.closed: set[Tuple[int, int]] = set()
         self._posted_docs: Dict[str, str] = {}
         self.fx_positions: Dict[tuple, tuple] = {}   # (科目, 币种) -> (原币, 本位币, 起始日)
+        self.version = 0          # 持久化版本号, 仅由 Store 维护; 用于并发写入检测
 
     # --- 期间 ---------------------------------------------------------------
     def is_closed(self, year: int, month: int) -> bool:

@@ -373,6 +373,61 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a43(book: Book) -> list[str]:
+    """A43 并发写入: 两个连接各持旧版本时, 后写者必须被版本校验拒绝, 不得静默覆盖。"""
+    from decimal import Decimal
+    from pathlib import Path
+
+    from .ledger import Ledger, Line, Voucher
+    from .store import Store, StoreConflict
+
+    path = Path('temp/sta-concurrency.db')
+    for suffix in ('', '-wal', '-shm'):
+        file = Path(str(path) + suffix)
+        if file.exists():
+            file.unlink()
+
+    def voucher(no, doc_id):
+        return Voucher(no=no, doc_id=doc_id, date=date(2026, 1, 31), memo='并发测试',
+                       lines=(Line('1001', Decimal('10.00')), Line('1002', Decimal('-10.00'))))
+
+    errs = []
+    seed = Store(path)
+    if seed.conn.execute('PRAGMA journal_mode').fetchone()[0] != 'wal':
+        errs.append('A43 未启用 WAL')
+    ledger = Ledger()
+    ledger.post(voucher('并-0001', 'CONC-1'))
+    seed.save_ledger('E1', ledger)
+    seed.close()
+
+    first, second = Store(path), Store(path)
+    try:
+        a, b = first.load_ledger('E1'), second.load_ledger('E1')
+        if a.version != b.version or a.version != 1:
+            errs.append('A43 初始版本号异常: %s / %s' % (a.version, b.version))
+
+        a.post(voucher('并-0002', 'CONC-2'))
+        first.save_ledger('E1', a)              # 版本 1 -> 2
+        b.post(voucher('并-0003', 'CONC-3'))
+        try:
+            second.save_ledger('E1', b)
+            errs.append('A43 过期版本写入未被拒绝')
+        except StoreConflict:
+            pass
+
+        latest = first.load_ledger('E1')
+        if len(latest.vouchers) != 2:
+            errs.append('A43 落库凭证数 %d, 应为 2' % len(latest.vouchers))
+        if any(v.doc_id == 'CONC-3' for v in latest.vouchers):
+            errs.append('A43 被拒绝的写入仍然落库')
+        if latest.version != 2:
+            errs.append('A43 版本号未递增: %s' % latest.version)
+    finally:
+        first.close()
+        second.close()
+    return errs
+
+
 def check_a42(book: Book) -> list[str]:
     """A42 身份与账套权限: token 不可伪造, 角色与主体范围由服务端校验, 列表按范围过滤。"""
     import json
@@ -1473,7 +1528,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A39 附注文字披露', check_a39),
           ('A40 接口层', check_a40),
           ('A41 递延所得税', check_a41),
-          ('A42 身份与账套权限', check_a42)]
+          ('A42 身份与账套权限', check_a42),
+          ('A43 并发写入', check_a43)]
 
 
 if __name__ == '__main__':
