@@ -1,0 +1,46 @@
+# 属地(ISO 3166-2 主键 + 本地代码别名 + 生效区间)
+# 只在顶级行政区层面建模; 邮政编码不作为属地标识
+- code: CN-SC
+  name: 四川省
+  country: CN
+  national_code: "510000"
+  effective:
+    from: 1949-10-01
+  note: 1997-06-18 起不再包含重庆
+- code: CN-CQ
+  name: 重庆市
+  country: CN
+  national_code: "500000"
+  effective:
+    from: 1997-06-18
+  predecessor: CN-SC
+  source: 1997-03-14 全国人大批准设立重庆直辖市, 1997-06-18 挂牌
+- code: CN-SH
+  name: 上海市
+  country: CN
+  national_code: "310000"
+  effective:
+    from: 1949-10-01
+- code: CN-BJ
+  name: 北京市
+  country: CN
+  national_code: "110000"
+  effective:
+    from: 1949-10-01
+- code: GH-AA
+  name: 大阿克拉地区
+  country: GH
+  effective:
+    from: 1957-03-06
+- code: GH-NE
+  name: 东北地区
+  country: GH
+  effective:
+    from: 2019-02-15
+  predecessor: GH-NO
+  source: 2019 年加纳新增 6 个大区
+- code: HK
+  name: 中国香港
+  country: HK
+  effective:
+    from: 1997-07-01

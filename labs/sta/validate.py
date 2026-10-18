@@ -377,6 +377,23 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a55(book: Book) -> list[str]:
+    """A55 属地时点: 重庆 1997-06-18 前后归属不同, 别名 500000 不得提前生效。"""
+    from .jurisdiction import region_on
+
+    errs = []
+    if region_on('CN-CQ', date(1997, 6, 17)) is not None:
+        errs.append('A55 重庆在 1997-06-18 前不应作为独立属地')
+    after = region_on('CN-CQ', date(1997, 6, 18))
+    if after is None or after.predecessor != 'CN-SC':
+        errs.append('A55 重庆设立后应生效并记录前身四川')
+    if region_on('500000', date(1997, 6, 17)) is not None:
+        errs.append('A55 行政区划代码 500000 不得在设立前生效')
+    if region_on('310000', date(2026, 1, 1)) is None:
+        errs.append('A55 上海别名解析失败')
+    return errs
+
+
 def check_a54(book: Book) -> list[str]:
     """A54 格式适用范围: 同一日期, 上市公司用 2017 版, 非上市继续用 2014 版。"""
     from .reports import _format_of
@@ -2095,7 +2112,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A51 接口币种', check_a51),
           ('A52 合并两表', check_a52),
           ('A53 科目时点', check_a53),
-          ('A54 格式适用范围', check_a54)]
+          ('A54 格式适用范围', check_a54),
+          ('A55 属地时点', check_a55)]
 
 
 if __name__ == '__main__':

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from datetime import date
 from typing import Dict, List
 
 import yaml
@@ -42,3 +43,36 @@ def statutory_currency(code: str, path: Path = JURISDICTION_PATH) -> str:
     if item is None:
         raise ValueError('未登记的注册地: %s' % code)
     return item.currency
+
+
+@dataclass(frozen=True)
+class Subdivision:
+    code: str
+    name: str
+    country: str
+    span: "Span"
+    national_code: str = ''
+    predecessor: str = ''
+    source: str = ''
+
+
+def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
+    from .asof import parse_span
+
+    file = Path(path or (Path(__file__).parent / 'data' / 'subdivisions.yaml'))
+    raw = yaml.safe_load(file.read_text(encoding='utf-8')) or []
+    return [Subdivision(code=str(r['code']), name=str(r['name']),
+                        country=str(r['country']),
+                        span=parse_span(r.get('effective'), 'subdivision:%s' % r['code']),
+                        national_code=str(r.get('national_code', '')),
+                        predecessor=str(r.get('predecessor', '')),
+                        source=str(r.get('source', ''))) for r in raw]
+
+
+def region_on(region: str, day: "date", path: Path | None = None) -> Subdivision | None:
+    """按日期与别名解析属地; 无命中返回 None(不做“取最近”兜底)。"""
+    for item in load_subdivisions(path):
+        if item.code == region or (item.national_code and item.national_code == region):
+            if item.span.covers(day):
+                return item
+    return None
