@@ -157,7 +157,8 @@ class Store:
                                 % (entity_id, ledger.version, current))
         self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
         for v in ledger.vouchers:
-            lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub}
+            lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub,
+                      'jurisdiction': l.jurisdiction, 'aux': list(l.aux)}
                      for l in v.lines]
             self.conn.execute('REPLACE INTO vouchers VALUES (?,?,?,?,?,?,?,?,?)',
                               (entity_id, v.no, v.doc_id, v.date.isoformat(), v.memo,
@@ -180,7 +181,9 @@ class Store:
         for no, doc_id, day, memo, lines, source, maker, checker in self.conn.execute(
                 'SELECT no,doc_id,date,memo,lines,source,maker,checker FROM vouchers '
                 'WHERE entity=? ORDER BY date, no', (entity_id,)):
-            parsed = tuple(Line(r['account'], Decimal(r['amount']), r['sub'])
+            parsed = tuple(Line(r['account'], Decimal(r['amount']), r['sub'],
+                                jurisdiction=r.get('jurisdiction', ''),
+                                aux=tuple(r.get('aux') or ()))
                            for r in json.loads(lines))
             ledger.vouchers.append(Voucher(no=no, doc_id=doc_id, date=date.fromisoformat(day),
                                            memo=memo, lines=parsed, source=source,

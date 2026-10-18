@@ -132,9 +132,10 @@ class Ledger:
         self._posted_docs.pop(doc_id, None)
 
     def digest(self) -> tuple:
-        """内容摘要: 只取日期/摘要/分录, 不含凭证号, 用于比对重放结果。"""
+        """内容摘要: 日期/摘要/分录(含辅助核算与属地), 不含凭证号, 用于比对重放与存盘结果。"""
         return tuple(sorted(
-            (v.date, v.memo, tuple(sorted((l.account, l.sub, str(l.amount)) for l in v.lines)))
+            (v.date, v.memo, tuple(sorted((l.account, l.sub, l.jurisdiction, l.aux,
+                                           str(l.amount)) for l in v.lines)))
             for v in self.vouchers))
 
     # --- 查询 ---------------------------------------------------------------
