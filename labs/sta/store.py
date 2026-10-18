@@ -27,7 +27,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL, capital TEXT NOT NULL,
     currency TEXT NOT NULL DEFAULT 'CNY', jurisdiction TEXT NOT NULL DEFAULT 'CN',
-    management_currency TEXT NOT NULL DEFAULT '');
+    management_currency TEXT NOT NULL DEFAULT '',
+    listed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS documents (
     entity TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
     PRIMARY KEY (entity, id));
@@ -73,23 +74,27 @@ class Store:
             self.conn.execute("ALTER TABLE entities ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'CN'")
         if 'management_currency' not in columns:
             self.conn.execute("ALTER TABLE entities ADD COLUMN management_currency TEXT NOT NULL DEFAULT ''")
+        if 'listed' not in columns:
+            self.conn.execute('ALTER TABLE entities ADD COLUMN listed INTEGER NOT NULL DEFAULT 0')
         self.conn.commit()
 
     # --- 主体 ---------------------------------------------------------------
     def save_entities(self, entities: Iterable) -> None:
         with self.conn:
             for e in entities:
-                self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?,?,?,?)',
+                self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?,?,?,?,?)',
                                   (e.id, e.name, e.region, _d(e.capital),
-                                   e.currency, e.jurisdiction, e.management_currency))
+                                   e.currency, e.jurisdiction, e.management_currency,
+                                   1 if e.listed else 0))
 
     def load_entities(self):
         from .multi import Entity
         rows = self.conn.execute(
-            'SELECT id,name,region,capital,currency,jurisdiction,management_currency '
+            'SELECT id,name,region,capital,currency,jurisdiction,management_currency,listed '
             'FROM entities ORDER BY id').fetchall()
         return [Entity(id=r[0], name=r[1], region=r[2], capital=money(r[3]),
-                       jurisdiction=r[5], management_currency=r[6]) for r in rows]
+                       jurisdiction=r[5], management_currency=r[6],
+                       listed=bool(r[7])) for r in rows]
 
     # --- 票据 ---------------------------------------------------------------
     def save_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
