@@ -19,6 +19,7 @@ from typing import Dict, Iterable, List, Sequence
 import yaml
 
 from .asof import as_date
+from .assets import load_assets
 from .contracts import Book
 from .documents import Document, money
 from .importer import Importer
@@ -54,16 +55,21 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
     for entity in entities:
         ledger = Ledger()
         ledger.currency = entity.currency
+        ledger.org = entity.id
         owned = [d for d in docs if d.entity == entity.id]
-        Importer(book, rules, ledger, region=entity.region, flows=flows, fx=fx,
-                 currency=entity.currency).import_batch(owned)
+        # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
+        contract_rows, payment_rows = flows if flows else ([], [])
+        scoped_flows = ([c for c in contract_rows if getattr(c, 'org', '') == entity.id],
+                        [p for p in payment_rows if getattr(p, 'org', '') == entity.id])
+        Importer(book, rules, ledger, region=entity.region, flows=scoped_flows, fx=fx,
+                 currency=entity.currency, org=entity.id).import_batch(owned)
         opening_day, opening_lines = load_opening(entity.id)
         if opening_lines:
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
         elif owned:
             open_books(book, ledger, min(d.issued for d in owned), entity.capital)
-        close_all(book, ledger, region=entity.region, rules=rules, flows=flows, fx=fx,
-                  currency=entity.currency)
+        close_all(book, ledger, region=entity.region, rules=rules, flows=scoped_flows, fx=fx,
+                  currency=entity.currency, assets=load_assets(org=entity.id))
         out[entity.id] = ledger
     return out
 

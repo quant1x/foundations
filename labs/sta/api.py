@@ -248,7 +248,7 @@ class Service:
             if self.store and self.store.version_of(entity_id) != ledger.version:
                 raise ApiError(409, '账套已被其他进程修改, 请重新加载后再提交')
             importer = Importer(self.book, self.rules, ledger, region=entity.region,
-                                flows=self.flows, fx=self.fx)
+                                flows=self.flows, fx=self.fx, org=entity_id)
             importer.remember(self.docs[entity_id])
             result = importer.import_one(doc)
             if result == 'DUP':

@@ -1,5 +1,6 @@
 # 办公采买票据批次(示例): 覆盖四个税率年代、四种用途与三类应被拒绝的票
 - id: D2006-0315
+  entity: SH-01
   kind: vat_special
   issued: 2006-03-15
   amount: 1170.00
@@ -12,6 +13,7 @@
   contract: HT-2006-01
 
 - id: D2006-0520
+  entity: SH-01
   kind: vat_general
   issued: 2006-05-20
   amount: 585.00
@@ -24,6 +26,7 @@
   contract: HT-2006-01
 
 - id: D2006-0710
+  entity: SH-01
   kind: none
   issued: 2006-07-10
   amount: 300.00
@@ -33,6 +36,7 @@
   source: batch-2006/scan-0003.jpg
 
 - id: D2006-0905
+  entity: SH-01
   kind: vat_special
   issued: 2006-09-05
   amount: 2340.00
@@ -45,6 +49,7 @@
   contract: HT-2006-02
 
 - id: D2010-0412
+  entity: SH-01
   kind: vat_special
   issued: 2010-04-12
   amount: 1170.00
@@ -57,6 +62,7 @@
   contract: HT-2010-01
 
 - id: D2010-0412
+  entity: SH-01
   kind: vat_special
   issued: 2010-04-12
   amount: 1170.00
@@ -69,6 +75,7 @@
   contract: HT-2010-01
 
 - id: D2018-0608
+  entity: SH-01
   kind: vat_special
   issued: 2018-06-08
   amount: 1160.00
@@ -81,6 +88,7 @@
   contract: HT-2018-01
 
 - id: D2019-0618
+  entity: SH-01
   kind: vat_special
   issued: 2019-06-18
   amount: 1130.00
@@ -93,6 +101,7 @@
   contract: HT-2019-01
 
 - id: D2026-0210
+  entity: SH-01
   kind: fully_digital
   issued: 2026-02-10
   amount: 1130.00
@@ -105,6 +114,7 @@
   contract: HT-2026-01
 
 - id: D2019-0701
+  entity: SH-01
   kind: vat_special
   issued: 2019-07-01
   amount: 1130.00
@@ -117,6 +127,7 @@
 
 # --- 以下四张应被拒绝 ---
 - id: D2008-0115
+  entity: SH-01
   kind: fully_digital
   issued: 2008-01-15
   amount: 1130.00
@@ -127,6 +138,7 @@
   source: batch-2008/scan-0061.xml
 
 - id: D2006-1111
+  entity: SH-01
   kind: vat_special
   issued: 2006-11-11
   amount: 1000.00
@@ -137,6 +149,7 @@
   source: batch-2006/scan-0005.pdf
 
 - id: D2026-0311
+  entity: SH-01
   kind: none
   issued: 2026-03-11
   amount: 800.00
@@ -147,6 +160,7 @@
 
 # --- 采购 / 销售 / 发薪 / 纳税 ---
 - id: D2006-0410
+  entity: SH-01
   kind: vat_special
   issued: 2006-04-10
   amount: 11700.00
@@ -160,6 +174,7 @@
   source: batch-2006/scan-0101.pdf
 
 - id: D2019-0815
+  entity: SH-01
   kind: vat_special
   issued: 2019-08-15
   amount: 11300.00
@@ -173,6 +188,7 @@
   source: batch-2019/scan-0102.pdf
 
 - id: D2006-0620
+  entity: SH-01
   kind: vat_special
   issued: 2006-06-20
   amount: 23400.00
@@ -185,6 +201,7 @@
   source: batch-2006/scan-0201.pdf
 
 - id: D2007-0310
+  entity: SH-01
   kind: vat_special
   issued: 2007-03-10
   amount: 11700.00
@@ -197,6 +214,7 @@
   source: batch-2007/scan-0202.pdf
 
 - id: D2006-0731
+  entity: SH-01
   kind: none
   issued: 2006-07-31
   amount: 8000.00
@@ -208,6 +226,7 @@
   source: batch-2006/payroll-0001.xls
 
 - id: D2026-0131
+  entity: SH-01
   kind: none
   issued: 2026-01-31
   amount: 12000.00
@@ -219,6 +238,7 @@
   source: batch-2026/payroll-0002.xls
 
 - id: D2006-0810
+  entity: SH-01
   kind: none
   issued: 2006-08-10
   amount: 1530.00
@@ -229,6 +249,7 @@
   source: batch-2006/tax-0001.pdf
 
 - id: D2019-0910
+  entity: SH-01
   kind: none
   issued: 2019-09-10
   amount: 190.00
@@ -239,6 +260,7 @@
   source: batch-2019/tax-0002.pdf
 
 - id: D2019-0820
+  entity: SH-01
   kind: vat_special
   issued: 2019-08-20
   amount: 16950.00
@@ -251,6 +273,7 @@
   source: batch-2019/scan-0203.pdf
 
 - id: D2006-0415
+  entity: SH-01
   kind: vat_special
   issued: 2006-04-15
   amount: 35100.00
@@ -262,6 +285,7 @@
   source: batch-2006/scan-0301.pdf
 
 - id: D2019-0705
+  entity: SH-01
   kind: vat_special
   issued: 2019-07-05
   amount: 11300.00
@@ -273,6 +297,7 @@
   source: batch-2019/scan-0302.pdf
 
 - id: D2019-0920
+  entity: SH-01
   kind: none
   issued: 2019-09-20
   amount: 65.00
@@ -285,6 +310,7 @@
   source: batch-2019/transfer-0001.pdf
 
 - id: D2023-0220
+  entity: SH-01
   kind: vat_special
   issued: 2023-02-20
   amount: 1130.00
@@ -298,6 +324,7 @@
   source: batch-2023/disposal-0001.pdf
 
 - id: D2019-0925
+  entity: SH-01
   kind: vat_special
   issued: 2019-09-25
   amount: 22600.00

@@ -107,17 +107,14 @@ def main() -> int:
     from .rules import RuleBook
 
     book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()
-    ledger = Ledger()
-    from .importer import Importer
-    Importer(book, rules, ledger, flows=load_flows(), fx=fx).import_batch(load_documents(FIXTURE))
-    close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
+    from .multi import build_ledgers, load_entities
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, rules, docs, load_flows(), load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
     rows = build(book, ledger, [y for y in range(2019, 2027)])
     print('单主体(上海本部)')
     print(render(rows))
-
-    from .multi import build_ledgers, load_entities
-    ledgers = build_ledgers(book, rules, load_documents(FIXTURE), load_flows(), load_entities(), fx=fx)
-    merged = consolidated_years(book, ledgers, load_documents(FIXTURE), [y for y in range(2019, 2027)])
+    merged = consolidated_years(book, ledgers, docs, [y for y in range(2019, 2027)])
     print(chr(10) + '合并口径')
     print(render(merged))
     return 0

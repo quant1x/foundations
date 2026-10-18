@@ -398,7 +398,8 @@ def check_a45(book: Book) -> list[str]:
     sale = Document(id='US-SALE', kind='none', issued=date(2026, 6, 1), amount=money(10000),
                     rate=Decimal('0'), purpose='fx', event='fx_receipt', entity='US-01',
                     currency='USD')
-    Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD').import_one(sale)
+    Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD',
+             org='US-01').import_one(sale)
 
     errs = []
     balances, reserve = translate_balances(book, sub, day, fx)
@@ -458,7 +459,7 @@ def check_a44(book: Book) -> list[str]:
     ledger = Ledger()
     ledger.currency = entity.currency
     importer = Importer(book, rules, ledger, region=entity.region, flows=([], []), fx=fx,
-                        currency=entity.currency)
+                        currency=entity.currency, org=entity.id)
     report = importer.import_batch(docs)
     errs = []
     if report.ok != 3:
@@ -1338,6 +1339,7 @@ def check_a20(book: Book) -> list[str]:
     """A20 印花税: 计提额 = 当月签订合同金额 × 0.03%, 且 2016-05 起改列税金及附加。"""
     from decimal import Decimal
 
+    from .assets import load_assets
     from .documents import load_documents, money
     from .flows import load_flows
     from .fx import FxBook
@@ -1346,11 +1348,13 @@ def check_a20(book: Book) -> list[str]:
     from .period import close_all
     from .rules import RuleBook
 
-    rules, flows = RuleBook.load(), load_flows()
+    rules, flows = RuleBook.load(), load_flows(org='SH-01')
     contracts = flows[0]
     ledger = Ledger()
-    _importer(book, rules, ledger).import_batch(load_documents(FIXTURE))
-    close_all(book, ledger, rules=rules, flows=flows, region='310000')
+    ledger.org = 'SH-01'
+    _importer(book, rules, ledger, flows=flows).import_batch(load_documents(FIXTURE))
+    close_all(book, ledger, rules=rules, flows=flows, region='310000',
+              assets=load_assets(org='SH-01'))
     errs, accounts = [], set()
     for v in ledger.vouchers:
         if v.memo != '计提印花税':
@@ -1511,11 +1515,12 @@ def check_a16(book: Book) -> list[str]:
             errs.append('A16 转出 %s 缺少贷方"进项税额转出"' % doc.id)
     return errs
 
-def _importer(book: Book, rules, ledger, fx=None):
+def _importer(book: Book, rules, ledger, fx=None, flows=None):
     from .flows import load_flows
     from .fx import FxBook
     from .importer import Importer
-    return Importer(book, rules, ledger, flows=load_flows(), fx=fx or FxBook.load())
+    return Importer(book, rules, ledger, flows=flows or load_flows(),
+                    fx=fx or FxBook.load())
 
 def check_a6(book: Book) -> list[str]:
     """A6 四流一致: 合同/发票/付款 的金额、日期、主体可对齐。"""

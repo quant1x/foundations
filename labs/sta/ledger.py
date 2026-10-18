@@ -76,6 +76,7 @@ class Ledger:
         self.fx_positions: Dict[tuple, tuple] = {}   # (科目, 币种) -> (原币, 本位币, 起始日)
         self.version = 0          # 持久化版本号, 仅由 Store 维护; 用于并发写入检测
         self.currency = 'CNY'     # 记账本位币; 由建账方按主体设置
+        self.org = ''             # 所属会计主体; 由建账方设置
 
     # --- 期间 ---------------------------------------------------------------
     def is_closed(self, year: int, month: int) -> bool:

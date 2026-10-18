@@ -53,13 +53,15 @@ class ImportReport:
 
 class Importer:
     def __init__(self, book: Book, rules: RuleBook, ledger: Ledger,
-                 region: str | None = None, flows=None, fx=None, currency: str = 'CNY'):
+                 region: str | None = None, flows=None, fx=None, currency: str = 'CNY',
+                 org: str | None = None):
         self.book = book
         self.rules = rules
         self.ledger = ledger
         self.region = region          # 企业所在地, 决定叠加哪一层地方政策
         self.fx = fx
         self.currency = currency      # 账套记账本位币
+        self.org = org                # 账套所属会计主体
         self.contracts, self.payments = flows if flows else ([], [])
         self._contracts = {c.id: c for c in self.contracts}
         self._seen: set[str] = set()
@@ -72,6 +74,10 @@ class Importer:
 
     def import_one(self, doc: Document) -> Voucher | str:
         """返回凭证, 或返回拒绝/重复的原因串。"""
+        if not doc.entity:
+            return '票据缺少会计主体'
+        if self.org and doc.entity != self.org:
+            return '票据主体 %s 不属于账套 %s' % (doc.entity, self.org)
         # 原币金额: fx_amount 缺省时取 amount; 与原币不同币种才折算
         original_fx_ = doc.fx_amount if doc.fx_amount > 0 else doc.amount
         original_currency_ = doc.currency

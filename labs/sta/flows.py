@@ -29,6 +29,7 @@ class Contract:
     party: str
     signed: date
     amount: Decimal
+    org: str = ''               # 所属会计主体
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Payment:
     contract: str
     paid_on: date
     amount: Decimal
+    org: str = ''               # 所属会计主体
 
 
 @dataclass(frozen=True)
@@ -46,7 +48,7 @@ class FlowIssue:
 
 
 def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
-               payments: Path = FLOWS_DIR / 'payments.yaml'):
+               payments: Path = FLOWS_DIR / 'payments.yaml', org: str | None = None):
     def read(path):
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
         if not isinstance(raw, list):
@@ -54,9 +56,14 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
         return raw
 
     cs = [Contract(id=str(r['id']), party=str(r['party']), signed=as_date(r['signed']),
-                   amount=money(r['amount'])) for r in read(contracts)]
+                   amount=money(r['amount']), org=str(r.get('org', '')))
+          for r in read(contracts)]
     ps = [Payment(id=str(r['id']), contract=str(r['contract']), paid_on=as_date(r['paid_on']),
-                  amount=money(r['amount'])) for r in read(payments)]
+                  amount=money(r['amount']), org=str(r.get('org', '')))
+          for r in read(payments)]
+    if org:
+        cs = [c for c in cs if c.org == org]
+        ps = [p for p in ps if p.org == org]
     return cs, ps
 
 

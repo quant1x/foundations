@@ -38,7 +38,7 @@ def accumulated_of(asset: FixedAsset, as_of: date) -> Decimal:
 
 def fixed_asset_note(book: Book, ledger: Ledger, as_of: date) -> List[List[str]]:
     rows = []
-    for asset in load_assets():
+    for asset in load_assets(org=getattr(ledger, 'org', '') or None):
         if asset.disposed and (asset.disposed.year, asset.disposed.month) <= (as_of.year, as_of.month):
             rows.append([asset.id, asset.name, '0.00', '0.00', '0.00'])   # 已处置, 原值与折旧均已转出
             continue

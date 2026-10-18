@@ -40,7 +40,7 @@ class Document:
     source: str = ''             # 原件出处(文件路径或批次号), 稽查据此调阅
     vendor: str = ''             # 供应商名称(四流一致核对用)
     contract: str = ''           # 关联合同号
-    entity: str = 'SH-01'            # 所属主体
+    entity: str = ''                 # 所属会计主体(必填)
     counterparty: str = ''           # 交易对方主体(内部交易)
     currency: str = 'CNY'            # 币种; 非 CNY 时 amount 为原币, fx_amount 同义
     event: str = 'office_purchase'   # 业务类型: 决定用哪张规则表
@@ -72,6 +72,8 @@ class Document:
 
 def document_from(item: dict, where: str = 'document') -> Document:
     """把一个字段字典(来自 YAML 或接口 JSON)转成票据; 缺字段直接抛错。"""
+    if not str(item.get('entity', '')).strip():
+        raise ValueError('%s: 缺少字段 entity(会计主体)' % where)
     try:
         return Document(
             id=str(item['id']),
@@ -86,7 +88,7 @@ def document_from(item: dict, where: str = 'document') -> Document:
             source=str(item.get('source', '')),
             vendor=str(item.get('vendor', '')),
             contract=str(item.get('contract', '')),
-            entity=str(item.get('entity', 'SH-01')),
+            entity=str(item['entity']),
             counterparty=str(item.get('counterparty', '')),
             currency=str(item.get('currency', 'CNY')),
             fx_amount=money(item.get('fx_amount', 0)),

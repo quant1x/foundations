@@ -39,6 +39,7 @@ class FixedAsset:
     years: int
     salvage_rate: Decimal  # 残值率
     tax_years: int = 10            # 税法最低折旧年限, 用于计税基础
+    org: str = ''                  # 所属会计主体
     disposed: date | None = None   # 处置日, 处置后不再计提
 
     @property
@@ -90,14 +91,16 @@ class FixedAsset:
         return money(self.depreciable - self.monthly * (self.months - 1))
 
 
-def load_assets(path: Path = ASSETS_PATH) -> List[FixedAsset]:
+def load_assets(path: Path = ASSETS_PATH, org: str | None = None) -> List[FixedAsset]:
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
-    return [FixedAsset(id=str(r['id']), name=str(r['name']), cost=money(r['cost']),
+    cards = [FixedAsset(id=str(r['id']), name=str(r['name']), cost=money(r['cost']),
                        start=as_date(r['start']), years=int(r['years']),
                        salvage_rate=Decimal(str(r['salvage_rate'])),
                        tax_years=int(r.get('tax_years', 10)),
+                       org=str(r.get('org', '')),
                        disposed=as_date(r['disposed']) if r.get('disposed') else None)
             for r in raw]
+    return [c for c in cards if not org or c.org == org]
 
 
 def accrue_depreciation(book: Book, rules: RuleBook, ledger: Ledger,
