@@ -1,0 +1,49 @@
+income:
+  - label: 营业收入
+    accounts: ["6001"]
+    side: credit
+  - label: 营业成本
+    accounts: ["6401"]
+    side: debit
+  - label: 税金及附加
+    accounts: ["6403"]
+    side: debit
+  - label: 销售费用
+    accounts: ["6601"]
+    side: debit
+  - label: 管理费用
+    accounts: ["6602"]
+    side: debit
+  - label: 财务费用
+    accounts: ["6603"]
+    side: debit
+  - label: 其他收益
+    accounts: ["6117"]
+    side: credit
+  - label: 投资收益
+    accounts: ["6111"]
+    side: credit
+  - label: 公允价值变动收益
+    accounts: ["6101"]
+    side: credit
+  - label: 信用减值损失
+    accounts: ["6702"]
+    side: debit
+  - label: 资产减值损失
+    accounts: ["6701"]
+    side: debit
+  - label: 资产处置收益
+    accounts: ["6115"]
+    side: credit
+  - label: 营业外收入
+    accounts: ["6301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["6711"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["6801"]
+    side: debit
+  - label: 其他综合收益的税后净额
+    accounts: ["4003"]
+    side: credit

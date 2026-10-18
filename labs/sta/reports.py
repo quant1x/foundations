@@ -119,7 +119,8 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
         matches.append(row)
     if not matches:
         raise ValueError('%s 没有适用的报表格式' % day)
-    matches.sort(key=lambda r: 0 if r.get('scope') == 'listed' else 1)
+    matches.sort(key=lambda r: (0 if r.get('scope') == 'listed' else 1,
+                                0 if r.get('adoption') else 1))
     return matches[0]
 
 
