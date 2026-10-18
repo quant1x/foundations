@@ -1,0 +1,13 @@
+# 合并口径: 列报币种随"给谁看"变, 不挂在会计主体上
+- id: CN-GROUP
+  name: 集团合并(境内)
+  presentation_currency: CNY
+  secondary_currency: null
+  members: [SH-01, BJ-01]
+
+# 加纳多家公司: 无实体总部, 合并是虚拟汇总; 给加纳看用 GHS, 给中国集团看再折算 CNY
+- id: GH-GROUP
+  name: 加纳业务汇总(虚拟)
+  presentation_currency: GHS
+  secondary_currency: CNY
+  members: [GH-01, GH-02]

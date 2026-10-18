@@ -30,6 +30,8 @@ class Contract:
     signed: date
     amount: Decimal
     org: str = ''               # 所属会计主体
+    currency: str = 'CNY'       # 币种(业务金额必带币种)
+    fx_rate: Decimal = Decimal('0.00')   # 录入的参考汇率(原币 -> 本位币)
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,8 @@ class Payment:
     paid_on: date
     amount: Decimal
     org: str = ''               # 所属会计主体
+    currency: str = 'CNY'       # 币种(业务金额必带币种)
+    fx_rate: Decimal = Decimal('0.00')   # 录入的参考汇率(原币 -> 本位币)
 
 
 @dataclass(frozen=True)
@@ -56,10 +60,14 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
         return raw
 
     cs = [Contract(id=str(r['id']), party=str(r['party']), signed=as_date(r['signed']),
-                   amount=money(r['amount']), org=str(r.get('org', '')))
+                   amount=money(r['amount']), org=str(r.get('org', '')),
+                   currency=str(r.get('currency', 'CNY')),
+                   fx_rate=Decimal(str(r.get('fx_rate', 0))))
           for r in read(contracts)]
     ps = [Payment(id=str(r['id']), contract=str(r['contract']), paid_on=as_date(r['paid_on']),
-                  amount=money(r['amount']), org=str(r.get('org', '')))
+                  amount=money(r['amount']), org=str(r.get('org', '')),
+                   currency=str(r.get('currency', 'CNY')),
+                   fx_rate=Decimal(str(r.get('fx_rate', 0))))
           for r in read(payments)]
     if org:
         cs = [c for c in cs if c.org == org]
@@ -73,6 +81,11 @@ def reconcile(docs: Iterable[Document], contracts: Sequence[Contract],
     docs = dedupe(docs)          # 同一张票重复扫描不应被算成两笔发票
     issues: List[FlowIssue] = []
     c_map: Dict[str, Contract] = {c.id: c for c in contracts}
+    for doc in docs:
+        contract = c_map.get(doc.contract) if doc.contract else None
+        if contract and doc.currency != contract.currency:
+            issues.append(FlowIssue(doc.id, '发票币种 %s 与合同币种 %s 不一致'
+                                    % (doc.currency, contract.currency)))
     p_by_contract: Dict[str, List[Payment]] = {}
     for p in payments:
         p_by_contract.setdefault(p.contract, []).append(p)

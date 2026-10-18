@@ -159,7 +159,8 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
                 adjustment = revalue(book, rules, ledger, fx, year, month, currency)
                 if adjustment:
                     out.append(adjustment)
-            stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year, month)
+            stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year, month,
+                                      fx=fx, currency=currency)
             if stamp:
                 out.append(stamp)
             surtax = accrue_surcharges(book, rules, ledger, year, month, region)

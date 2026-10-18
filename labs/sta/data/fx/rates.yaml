@@ -38,3 +38,14 @@ currencies:
         from: 2016-01-01
       rate: 0.85
       source: 中国人民银行 中间价(示例值)
+
+  GHS:
+    - effective:
+        from: 2019-01-01
+        to: 2023-12-31
+      rate: 1.25
+      source: 加纳央行 中间价(示例值)
+    - effective:
+        from: 2024-01-01
+      rate: 0.60
+      source: 加纳央行 中间价(示例值)

@@ -17,6 +17,7 @@ from decimal import Decimal
 from typing import List
 
 from .contracts import Book
+from .asof import ContractError
 from .documents import money
 from .filing import of as vat_period
 from .ledger import Ledger, Line, Voucher
@@ -121,14 +122,24 @@ def accrue_income_tax(book: Book, rules: RuleBook, ledger: Ledger, year: int,
 
 
 def accrue_stamp_duty(book: Book, rules: RuleBook, ledger: Ledger, contracts, year: int,
-                      month: int) -> Voucher | None:
+                      month: int, fx=None, currency: str = 'CNY') -> Voucher | None:
     """按当月签订的合同计提印花税; 无合同则不计提。"""
     era = rules.of('stamp_duty').era(date(year, month, 1))
     rate = rules.of('stamp_duty').policy.rate
     signed = [c for c in contracts if (c.signed.year, c.signed.month) == (year, month)]
     if not signed:
         return None
-    total = money(sum((c.amount for c in signed), Decimal('0.00')) * rate)
+    base = Decimal('0.00')
+    for contract in signed:
+        if contract.currency == currency:
+            base += contract.amount
+        elif contract.fx_rate > 0:              # 录入汇率优先
+            base += money(contract.amount * contract.fx_rate)
+        elif fx is not None:
+            base += fx.convert(contract.amount, contract.signed, contract.currency, currency)
+        else:
+            raise ContractError('合同 %s 以 %s 计价, 缺少汇率' % (contract.id, contract.currency))
+    total = money(base * rate)
     if total <= 0:
         return None
     day = date(year, month, calendar.monthrange(year, month)[1])

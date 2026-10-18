@@ -1,50 +1,60 @@
 # 合同台账(示例): 四流一致的第一流
 - id: HT-2006-01
+  currency: CNY
   org: SH-01
   party: 晨光文具(一般纳税人)
   signed: 2006-01-10
   amount: 1755.00          # 对应 D2006-0315 + D2006-0520
 - id: HT-2006-02
+  currency: CNY
   org: SH-01
   party: 华联商贸(一般纳税人)
   signed: 2006-08-20
   amount: 2340.00          # 对应 D2006-0905
 - id: HT-2010-01
+  currency: CNY
   org: SH-01
   party: 晨光文具(一般纳税人)
   signed: 2010-03-01
   amount: 1170.00          # 对应 D2010-0412
 - id: HT-2026-01
+  currency: CNY
   org: SH-01
   party: 数电供应链(一般纳税人)
   signed: 2026-01-20
   amount: 1130.00          # 对应 D2026-0210
 - id: HT-2018-01
+  currency: CNY
   org: SH-01
   party: 晨光文具(一般纳税人)
   signed: 2018-05-20
   amount: 1160.00          # 对应 D2018-0608
 - id: HT-2019-01
+  currency: CNY
   org: SH-01
   party: 晨光文具(一般纳税人)
   signed: 2019-05-28
   amount: 1130.00          # 对应 D2019-0618
 - id: HT-2006-03
+  currency: CNY
   org: SH-01
   party: 华东原料(一般纳税人)
   signed: 2006-03-20
   amount: 11700.00
 - id: HT-2019-02
+  currency: CNY
   org: SH-01
   party: 华东原料(一般纳税人)
   signed: 2019-07-25
   amount: 11300.00
 - id: HT-BJ-01
+  currency: CNY
   org: BJ-01
   party: 北京办公(一般纳税人)
   signed: 2019-08-30
   amount: 1130.00
 - id: HT-2026-02
+  currency: CNY
   org: SH-01
   party: 华东原料(一般纳税人)
   signed: 2026-01-05

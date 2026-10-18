@@ -180,6 +180,8 @@ class Service:
             allowed = set(self.auth.allowed(user, [e.id for e in visible]))
             visible = [e for e in visible if e.id in allowed]
         return {'entities': [{'id': e.id, 'name': e.name, 'region': e.region,
+                              'jurisdiction': e.jurisdiction,
+                              'currency': e.functional_currency,
                               'capital': str(e.capital),
                               'vouchers': len(self.ledgers[e.id].vouchers)}
                              for e in visible]}

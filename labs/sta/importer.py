@@ -85,7 +85,10 @@ class Importer:
         if foreign:
             if self.fx is None:
                 return '外币业务缺少汇率表'
-            booked = self.fx.convert(original_fx_, doc.issued, doc.currency, self.currency)
+            if doc.fx_rate > 0:          # 录入的参考汇率优先, 汇率表只做缺省
+                booked = money(original_fx_ * doc.fx_rate)
+            else:
+                booked = self.fx.convert(original_fx_, doc.issued, doc.currency, self.currency)
             doc = replace(doc, amount=booked)
         policy = self.rules.of(doc.event).policy
 

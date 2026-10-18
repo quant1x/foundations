@@ -373,6 +373,110 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a46(book: Book) -> list[str]:
+    """A46 注册地与本币: 法定货币随注册地; 记账本位币必须一致; 录入汇率优先于汇率表。"""
+    from decimal import Decimal
+    from pathlib import Path
+
+    from .documents import Document, money
+    from .flows import Contract, reconcile
+    from .fx import FxBook
+    from .importer import Importer
+    from .jurisdiction import statutory_currency
+    from .ledger import Ledger
+    from .multi import Entity, load_entities
+    from .rules import RuleBook
+
+    errs = []
+    if statutory_currency('GH') != 'GHS':
+        errs.append('A46 加纳法定货币应为 GHS')
+    if statutory_currency('HK') != 'HKD':
+        errs.append('A46 香港法定货币应为 HKD')
+
+    path = Path('temp/entities-currency.yaml')
+    path.write_text('- id: GH-01\n  name: 加纳公司\n  jurisdiction: GH\n'
+                    '  region: "GH"\n  capital: 1000\n  functional_currency: CNY\n',
+                    encoding='utf-8')
+    try:
+        load_entities(path)
+        errs.append('A46 记账本位币与注册地法定货币不一致未被拒')
+    except ValueError:
+        pass
+    path.unlink()
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    entity = Entity('US-02', '美国测试', 'US', Decimal('1000'), 'USD', jurisdiction='US')
+    ledger = Ledger()
+    ledger.currency = entity.currency
+    doc = Document(id='A46-FX', kind='none', issued=date(2026, 6, 1), amount=money(10000),
+                   rate=Decimal('0'), purpose='fx', event='fx_receipt', entity=entity.id,
+                   currency='CNY', fx_rate=Decimal('0.15'))
+    Importer(book, rules, ledger, flows=([], []), fx=fx, currency=entity.currency,
+             org=entity.id).import_one(doc)
+    booked = ledger.balance_of('1002', date(2026, 6, 1))
+    if booked != money(Decimal('10000') * Decimal('0.15')):
+        errs.append('A46 录入汇率未生效: 入账 %s' % booked)
+
+    contract = Contract(id='HT-USD', party='X', signed=date(2026, 1, 1),
+                        amount=money(1000), currency='USD')
+    other = Document(id='A46-CUR', kind='none', issued=date(2026, 2, 1), amount=money(1000),
+                     rate=Decimal('0'), purpose='office', entity='SH-01',
+                     contract='HT-USD', currency='CNY')
+    issues = reconcile([other], [contract], [])
+    if not any('币种' in i.reason for i in issues):
+        errs.append('A46 发票币种与合同不一致未被检出')
+    return errs
+
+
+def check_a47(book: Book) -> list[str]:
+    """A47 合并列报币种: 加纳虚拟汇总以 GHS 列报, 同时给中国集团折算 CNY; 币种不挂在主体上。"""
+    from decimal import Decimal
+
+    from .consolidation import dual, dual_summary, load_consolidations
+    from .fx import FxBook
+    from .ledger import Ledger
+    from .multi import Entity
+    from .period import open_books
+    from .translation import OCI_FX
+
+    spec = next((s for s in load_consolidations() if s.id == 'GH-GROUP'), None)
+    if spec is None:
+        return ['A47 未配置 GH-GROUP 合并口径']
+    if hasattr(Entity, 'presentation_currency'):
+        return ['A47 列报币种不应挂在会计主体上']
+
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    ledgers = {}
+    for org_id, capital in (('GH-01', Decimal('150000')), ('GH-02', Decimal('80000'))):
+        ledger = Ledger()
+        ledger.currency, ledger.org = 'GHS', org_id
+        open_books(book, ledger, date(2019, 1, 1), capital)
+        ledgers[org_id] = ledger
+
+    out = dual(book, ledgers, [], day, fx, spec)
+    primary, secondary = out['primary'], out['secondary']
+    errs = []
+    if out['presentation_currency'] != 'GHS' or out['secondary_currency'] != 'CNY':
+        errs.append('A47 合并口径币种配置错误')
+    if sum(primary.values(), Decimal('0.00')) != 0:
+        errs.append('A47 GHS 合并试算不平')
+    if sum(secondary.values(), Decimal('0.00')) != 0:
+        errs.append('A47 CNY 合并试算不平')
+    assets_ghs = sum((v for k, v in primary.items() if k[0] in ('1001', '1002')), Decimal('0.00'))
+    if assets_ghs != Decimal('232000.00'):
+        errs.append('A47 GHS 口径资产 %s ≠ 232000' % assets_ghs)
+    assets_cny = sum((v for k, v in secondary.items() if k[0] in ('1001', '1002')), Decimal('0.00'))
+    if assets_cny != fx.convert(Decimal('232000'), day, 'GHS', 'CNY'):
+        errs.append('A47 CNY 口径资产 %s 不等于 GHS × 汇率' % assets_cny)
+    if secondary.get(OCI_FX, Decimal('0.00')) == 0:
+        errs.append('A47 折算未产生外币报表折算差额')
+
+    summary = dual_summary(book, ledgers, [], day, fx, spec)
+    if summary['primary']['revenue'] != 0 or summary['secondary']['revenue'] != 0:
+        errs.append('A47 无业务时合并收入应为 0')
+    return errs
+
+
 def check_a45(book: Book) -> list[str]:
     """A45 合并折算: USD 子公司折成 CNY, 资本用历史汇率, 差额进折算储备, 合并试算归零。"""
     from decimal import Decimal
@@ -447,7 +551,8 @@ def check_a44(book: Book) -> list[str]:
     from .rules import RuleBook
 
     rules, fx = RuleBook.load(), FxBook.load()
-    entity = Entity('US-01', '美国子公司', '000000', Decimal('200000.00'), 'USD')
+    entity = Entity('US-01', '美国子公司', '000000', Decimal('200000.00'), 'USD',
+                    jurisdiction='US')
     day, year_end = date(2019, 9, 18), date(2026, 12, 31)
 
     def receipt(doc_id, currency, amount):
@@ -1671,7 +1776,9 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A42 身份与账套权限', check_a42),
           ('A43 并发写入', check_a43),
           ('A44 多币种账套', check_a44),
-          ('A45 合并折算', check_a45)]
+          ('A45 合并折算', check_a45),
+          ('A46 注册地与本币', check_a46),
+          ('A47 列报币种', check_a47)]
 
 
 if __name__ == '__main__':

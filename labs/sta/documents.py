@@ -46,6 +46,7 @@ class Document:
     event: str = 'office_purchase'   # 业务类型: 决定用哪张规则表
     cost: Decimal = Decimal('0.00')  # 销售成本(仅 sales)
     fx_amount: Decimal = Decimal('0.00')  # 原币金额(外币业务)
+    fx_rate: Decimal = Decimal('0.00')    # 录入的参考汇率(原币 -> 本位币); 0 表示取汇率表
     origin: Decimal = Decimal('0.00')  # 资产原值(仅 disposal)
     accumulated: Decimal = Decimal('0.00')  # 处置时已提折旧(仅 disposal)
     source_doc: str = ''             # 关联原票据(进项转出等追溯场景)
@@ -92,6 +93,7 @@ def document_from(item: dict, where: str = 'document') -> Document:
             counterparty=str(item.get('counterparty', '')),
             currency=str(item.get('currency', 'CNY')),
             fx_amount=money(item.get('fx_amount', 0)),
+            fx_rate=Decimal(str(item.get('fx_rate', 0))),
             event=str(item.get('event', 'office_purchase')),
             cost=money(item.get('cost', 0)),
             origin=money(item.get('origin', 0)),

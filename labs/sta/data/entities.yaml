@@ -1,9 +1,11 @@
 # 多主体: 同一套契约, 各自一本账; 地方口径按各自属地应用
 - id: SH-01
   name: 上海本部
+  jurisdiction: CN
   region: "310000"
   capital: 101000.00
 - id: BJ-01
   name: 北京分部
+  jurisdiction: CN
   region: "110000"
   capital: 50000.00

@@ -1,0 +1,44 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""注册地与法定货币。
+
+财税口径下, 一个会计主体的"本币"是注册地法定货币: 中国 CNY、香港 HKD、加纳 GHS。
+它与会计上的"记账本位币"不是同一概念 —— 后者取决于主要经济环境, 可能不同。本系统
+按用户确定的财税口径, 要求两者一致; 需要不一致时属于另一套模型, 当前直接拒绝。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List
+
+import yaml
+
+JURISDICTION_PATH = Path(__file__).parent / 'data' / 'jurisdictions.yaml'
+
+
+@dataclass(frozen=True)
+class Jurisdiction:
+    code: str
+    name: str
+    currency: str
+    source: str
+    verified: bool = True
+
+
+def load_jurisdictions(path: Path = JURISDICTION_PATH) -> List[Jurisdiction]:
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    return [Jurisdiction(code=str(r['code']), name=str(r['name']),
+                         currency=str(r['currency']), source=str(r.get('source', '')),
+                         verified=bool(r.get('verified', True))) for r in raw]
+
+
+def statutory_currency(code: str, path: Path = JURISDICTION_PATH) -> str:
+    table: Dict[str, Jurisdiction] = {j.code: j for j in load_jurisdictions(path)}
+    item = table.get(code)
+    if item is None:
+        raise ValueError('未登记的注册地: %s' % code)
+    return item.currency

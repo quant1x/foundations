@@ -33,18 +33,41 @@ ENTITIES_PATH = Path(__file__).parent / 'data' / 'entities.yaml'
 
 @dataclass(frozen=True)
 class Entity:
+    """会计主体(Accounting Entity)。"""
     id: str
     name: str
     region: str
     capital: Decimal
-    currency: str = 'CNY'      # 记账本位币
+    functional_currency: str = 'CNY'   # 记账本位币(财税口径 = 注册地法定货币)
+    jurisdiction: str = 'CN'           # 注册地: CN / HK / GH / US
+
+    @property
+    def statutory_currency(self) -> str:
+        from .jurisdiction import statutory_currency
+        return statutory_currency(self.jurisdiction)
+
+    @property
+    def currency(self) -> str:
+        """兼容既有调用: 账簿口径的币种就是记账本位币。"""
+        return self.functional_currency
 
 
 def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
+    from .jurisdiction import statutory_currency
+
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
-    return [Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
-                   capital=money(r['capital']),
-                   currency=str(r.get('currency', 'CNY'))) for r in raw]
+    out = []
+    for r in raw:
+        code = str(r.get('jurisdiction', 'CN'))
+        legal = statutory_currency(code)
+        functional = str(r.get('functional_currency') or r.get('currency') or legal)
+        if functional != legal:
+            raise ValueError('主体 %s 的记账本位币 %s 与注册地 %s 法定货币 %s 不一致'
+                             % (r.get('id'), functional, code, legal))
+        out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
+                          capital=money(r['capital']), functional_currency=functional,
+                          jurisdiction=code))
+    return out
 
 
 def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=None,
@@ -163,7 +186,7 @@ def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[
 
 
 def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Document],
-                         day: date, fx=None) -> dict:
+                         day: date, fx=None, presentation: str = 'CNY') -> dict:
     """合并报表口径的数字: 各主体报表相加, 再扣内部交易与未实现利润。
 
     账簿已经结转, 损益科目余额为零, 所以抵消只能落在报表口径, 而不是再做一张
@@ -172,7 +195,7 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
     from .reports import balance_sheet, income_statement
     from .translation import average_rate, close_rate, translate_balances
 
-    foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {'CNY'}
+    foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {presentation}
     if foreign and fx is None:
         raise ValueError('合并涉及不同记账本位币(%s), 需要汇率表(fx)做报表折算'
                          % ', '.join(sorted(foreign)))
@@ -180,8 +203,8 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
     revenue = cost = inventory = profit = reserve = Decimal('0.00')
     for ledger in ledgers.values():
         source = getattr(ledger, 'currency', 'CNY')
-        avg = average_rate(fx, day.year, day.month, source, 'CNY') if foreign else Decimal('1')
-        closing = close_rate(fx, day, source, 'CNY') if foreign else Decimal('1')
+        avg = average_rate(fx, day.year, day.month, source, presentation) if foreign else Decimal('1')
+        closing = close_rate(fx, day, source, presentation) if foreign else Decimal('1')
         income = income_statement(book, ledger, day.year, day.month)
         for section, rows in income.sections:
             if section != '本年累计':
@@ -198,7 +221,7 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
                 inventory += money(sum((r.amount for r in rows if '库存商品' in r.label),
                                        Decimal('0.00')) * closing)
         if foreign:
-            reserve += translate_balances(book, ledger, day, fx, 'CNY')[1]
+            reserve += translate_balances(book, ledger, day, fx, presentation)[1]
 
     lines, unrealized = eliminations(book, docs, day)
     internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
