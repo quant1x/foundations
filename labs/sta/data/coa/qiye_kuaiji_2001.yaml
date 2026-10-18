@@ -141,3 +141,300 @@
   category: 损益
   direction: 借
   source: 企业会计制度 会计科目表
+- code: "1009"
+  name: 其他货币资金
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1101"
+  name: 短期投资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1102"
+  name: 短期投资跌价准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1111"
+  name: 应收票据
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1121"
+  name: 应收股利
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1122"
+  name: 应收利息
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1133"
+  name: 其他应收款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1141"
+  name: 坏账准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1161"
+  name: 应收补贴款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1201"
+  name: 物资采购
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1221"
+  name: 包装物
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1231"
+  name: 低值易耗品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1232"
+  name: 材料成本差异
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1241"
+  name: 自制半成品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1244"
+  name: 商品进销差价
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1251"
+  name: 委托加工物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1261"
+  name: 委托代销商品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1271"
+  name: 受托代销商品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1281"
+  name: 存货跌价准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1291"
+  name: 分期收款发出商品
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1301"
+  name: 待摊费用
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1401"
+  name: 长期股权投资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1402"
+  name: 长期债权投资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1421"
+  name: 长期投资减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1431"
+  name: 委托贷款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1505"
+  name: 固定资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1601"
+  name: 工程物资
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1603"
+  name: 在建工程
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1605"
+  name: 在建工程减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1801"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1805"
+  name: 无形资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1901"
+  name: 长期待摊费用
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
+- code: "1911"
+  name: 待处理财产损溢
+  category: 资产
+  direction: 借
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false
