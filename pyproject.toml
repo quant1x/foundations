@@ -9,10 +9,20 @@ description = "Quant1X Foundations"
 readme = { file = "README.md", content-type = "text/markdown" }
 keywords = ["monorepo", "foundations", "benchmark", "performance"]
 requires-python = ">=3.12"
+
 # PEP 639: license 为 SPDX 表达式字符串 (license_header 必要信息, 机器可读);
 # 仓库根 LICENSE 文件经 license-files 收录分发, 语义与其一致。
 license = "MIT"
 license-files = ["LICENSE"]
+
+# PEP 621 authors → core metadata: setuptools 将带 email 的条目映射到 Author-email，
+# 仅含 name 的条目映射到 Author。同一作者分两条声明以同时填充 Author 与 Author-email
+# （仅一条 name+email 时 Author 字段为空）。
+authors = [
+    { name = "Quant1X" },
+    { name = "Quant1X", email = "wangfengxy@sina.cn" },
+]
+
 # 运行时第三方依赖: 只声明仓库里真实 import 到的包, 逐行标注引入点;
 # 新增依赖时请同步核对源码 import 与本列表(两处不一致即为缺陷)。
 dependencies = [
@@ -37,13 +47,8 @@ dependencies = [
     "mopr>=0.0.99",
 ]
 
-# PEP 621 authors → core metadata: setuptools 将带 email 的条目映射到 Author-email，
-# 仅含 name 的条目映射到 Author。同一作者分两条声明以同时填充 Author 与 Author-email
-# （仅一条 name+email 时 Author 字段为空）。
-authors = [
-    { name = "Quant1X" },
-    { name = "Quant1X", email = "wangfengxy@sina.cn" },
-]
+[project.urls]
+Homepage = "https://github.com/quant1x/foundations"
 
 # 可选依赖: 装不上不影响 panshi 与 mpr.base 的核心能力
 [project.optional-dependencies]
@@ -59,9 +64,6 @@ full = [
 scripts = [
     "pdfminer.six>=20221105",
 ]
-
-[project.urls]
-Homepage = "https://github.com/quant1x/foundations"
 
 [tool.setuptools_scm]
 write_to = "_version.py"
