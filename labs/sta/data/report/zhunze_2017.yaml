@@ -1,0 +1,45 @@
+# 《企业会计准则》口径的利润表行项目映射(节选)
+# 与 2001 制度的差别: 营业费用→销售费用, 主营业务税金及附加→营业税金及附加
+# TODO: 2016 年营改增后"营业税金及附加"更名"税金及附加"(财会〔2016〕22 号), 待拆新版本
+income:
+  - label: 营业收入
+    accounts: ["6001"]
+    side: credit
+  - label: 营业成本
+    accounts: ["6401"]
+    side: debit
+  - label: 营业税金及附加
+    accounts: ["6403"]
+    side: debit
+  - label: 销售费用
+    accounts: ["6601"]
+    side: debit
+  - label: 管理费用
+    accounts: ["6602"]
+    side: debit
+  - label: 财务费用
+    accounts: ["6603"]
+    side: debit
+  - label: 营业外收入
+    accounts: ["6301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["6711"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["6801"]
+    side: debit
+  # CAS 30(2014 修订)要求列示其他综合收益的税后净额; 科目映射待确认
+  - label: 其他综合收益的税后净额
+    accounts: []
+    side: credit
+  # 2017 年修订(金融工具/收入/政府补助)带来的行项目; 科目映射待确认
+  - label: 其他收益
+    accounts: []
+    side: credit
+  - label: 信用减值损失
+    accounts: []
+    side: debit
+  - label: 资产处置收益
+    accounts: []
+    side: credit
