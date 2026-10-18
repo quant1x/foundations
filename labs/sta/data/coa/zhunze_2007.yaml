@@ -1234,3 +1234,51 @@
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
   verified: false
+- code: "1612"
+  name: 使用权资产累计折旧
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
+- code: "1613"
+  name: 使用权资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
+- code: "1614"
+  name: 融资租赁资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
+- code: "1615"
+  name: 应收融资租赁款
+  category: 资产
+  direction: 借
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
+- code: "1616"
+  name: 应收融资租赁款减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
+- code: "2703"
+  name: 租赁负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2021-01-01
+  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
+  verified: false
