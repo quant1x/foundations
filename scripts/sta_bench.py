@@ -14,6 +14,9 @@ import sys
 import time
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from labs.sta.ledger import Ledger, Line, Voucher
 
