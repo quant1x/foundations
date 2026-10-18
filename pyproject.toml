@@ -8,7 +8,6 @@ dynamic = ["version"]
 description = "Quant1X Foundations"
 readme = { file = "README.md", content-type = "text/markdown" }
 keywords = ["monorepo", "foundations", "benchmark", "performance"]
-requires-python = ">=3.12"
 
 # PEP 639: license 为 SPDX 表达式字符串 (license_header 必要信息, 机器可读);
 # 仓库根 LICENSE 文件经 license-files 收录分发, 语义与其一致。
@@ -22,6 +21,8 @@ authors = [
     { name = "Quant1X" },
     { name = "Quant1X", email = "wangfengxy@sina.cn" },
 ]
+
+requires-python = ">=3.12"
 
 # 运行时第三方依赖: 只声明仓库里真实 import 到的包, 逐行标注引入点;
 # 新增依赖时请同步核对源码 import 与本列表(两处不一致即为缺陷)。
