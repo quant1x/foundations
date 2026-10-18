@@ -5,7 +5,7 @@
 import os.path
 import sys
 
-from q1x.base import file
+from mpr.base import file
 
 
 def application() -> tuple[str, str, str]:

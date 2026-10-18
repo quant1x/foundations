@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 import traceback
 
-from q1x.base import cache
+from mpr.base import cache
 
 
 class SignalType(Enum):

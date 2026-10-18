@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, date, timedelta
 
-from q1x.core import option
+from mpr.core import option
 
 # -------------------------------
 # 1. 常量定义

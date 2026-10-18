@@ -14,7 +14,7 @@
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.patches import FancyArrowPatch
-from q1x.core import waves
+from mpr.core import waves
 
 # 线宽和透明度按层级衰减
 def get_wave_style(level):

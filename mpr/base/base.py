@@ -6,7 +6,7 @@ import os
 
 import yaml
 
-from q1x.base import file
+from mpr.base import file
 
 def get_quant1x_config_filename() -> str:
     """

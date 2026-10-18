@@ -12,8 +12,8 @@ import pandas as pd
 from dateutil import parser
 from pandas import DataFrame
 
-from q1x.base import base
-from q1x.base import exchange
+from mpr.base import base
+from mpr.base import exchange
 
 
 @lru_cache(maxsize=None)

@@ -7,7 +7,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
-from q1x.base import cache
+from mpr.base import cache
 
 # -------------------------------
 # 1. 配置参数

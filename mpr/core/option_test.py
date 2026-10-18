@@ -10,7 +10,7 @@
 @Date    : 2025/7/31 8:41
 @Desc    : 期权数据 - 测试
 """
-from q1x.core import option
+from mpr.core import option
 import akshare as ak
 
 option_finance_board_df = option.option_finance_board(symbol="华泰柏瑞沪深300ETF期权", end_month="202508")

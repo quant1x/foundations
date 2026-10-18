@@ -30,7 +30,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 3. **冲突以 spec 为准**：两侧结果不一致时，判定依据是 Python 侧的描述与用例，修正方向永远是改 Rust（除非确认 spec 描述错了，那先改 spec 再同步）。
 4. **同义同名**：模块名、类型名、枚举成员名跨语言保持一致，便于按名字回溯。
 
-> 仓库历史中存在 Go 实现（`base/scoring`）。按当前定位，新语义不再在 Go 侧扩展，语言并行轴线收拢为 Python / Rust。
+> 仓库历史中存在 Go 实现（`mpr/scoring`）。按当前定位，新语义不再在 Go 侧扩展，语言并行轴线收拢为 Python / Rust。
 
 ## 当前收录：panshi（磐石）
 
@@ -65,8 +65,10 @@ foundations/
 │   ├── mod.rs           # rust 生产实现(待按 spec 逐项填充)
 │   └── data/
 │       └── calendar.py  # python spec: 日历契约
-├── base/scoring/        # 存量 Go 实现, 不在新语义轴线上
-└── q1x/, mpr/           # 存量 python 代码, 尚未迁移到 panshi 契约
+└── mpr/                  # 存量代码归集: base/ 与 core/ 为 python, scoring/ 为 Go
+    ├── base/             # 基础设施(配置/文件/日志/网络/交易所适配)
+    ├── core/             # 策略与算法(因子/波浪/期权/VIX)
+    └── scoring/          # 存量 Go 实现, 不在新语义轴线上
 ```
 
 Rust crate 根就是仓库根：`Cargo.toml` 里 `[lib] path = "lib.rs"`，模块树按同名目录向下展开（`panshi/mod.rs` 与 Python spec 的 `panshi/` 同一棵树），改语义时一次提交能同时覆盖两侧。`Cargo.lock` 按库的惯例不入库。

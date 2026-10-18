@@ -10,7 +10,7 @@ from functools import lru_cache
 import numpy as np
 import pandas as pd
 
-from q1x.base import base, timestamp
+from mpr.base import base, timestamp
 
 
 class MarketType(Enum):
