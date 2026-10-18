@@ -31,15 +31,15 @@ income:
     side: debit
   # CAS 30(2014 修订)要求列示其他综合收益的税后净额; 科目映射待确认
   - label: 其他综合收益的税后净额
-    accounts: []
+    accounts: ["4003"]
     side: credit
   # 2017 年修订(金融工具/收入/政府补助)带来的行项目; 科目映射待确认
   - label: 其他收益
-    accounts: []
+    accounts: ["6117"]
     side: credit
   - label: 信用减值损失
-    accounts: []
+    accounts: ["6702"]
     side: debit
   - label: 资产处置收益
-    accounts: []
+    accounts: ["6115"]
     side: credit
