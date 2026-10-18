@@ -373,6 +373,30 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a53(book: Book) -> list[str]:
+    """A53 科目时点: 同一制度内同一编码区间不得重叠, 科目区间不得越出制度, 未来版本合法。"""
+    from .asof import ContractError, check_no_overlap
+
+    errs = []
+    for regime in book.regimes:
+        rows = book._coa[regime.id]
+        codes = {a.code for a in rows}
+        for code in sorted(codes):
+            records = [a for a in rows if a.code == code]
+            try:
+                check_no_overlap(records, '科目 %s/%s' % (regime.id, code))
+            except ContractError as e:
+                errs.append('A53 %s' % e)
+        for account in rows:
+            if account.span.start < regime.span.start:
+                errs.append('A53 科目 %s/%s 生效日早于制度起始日'
+                            % (regime.id, account.code))
+            if regime.span.end and account.span.end and account.span.end > regime.span.end:
+                errs.append('A53 科目 %s/%s 失效日晚于制度结束日'
+                            % (regime.id, account.code))
+    return errs
+
+
 def check_a52(book: Book) -> list[str]:
     """A52 合并利润表/现金流量表: 与合并汇总勾稽, 可换列报币种, 接口可用。"""
     import json
@@ -2044,7 +2068,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A49 管理币种报表', check_a49),
           ('A50 报表切币种', check_a50),
           ('A51 接口币种', check_a51),
-          ('A52 合并两表', check_a52)]
+          ('A52 合并两表', check_a52),
+          ('A53 科目时点', check_a53)]
 
 
 if __name__ == '__main__':
