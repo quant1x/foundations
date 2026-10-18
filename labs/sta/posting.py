@@ -149,6 +149,15 @@ def _fx_credit_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[Lis
             Line(acc['payable'], -doc.amount, '外币户')],         '外币赊购(%s %s 折 %s)' % (doc.currency, doc.fx_amount, doc.amount)
 
 
+def _simple_expense(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    era = rules.of(doc.event).era(doc.issued)
+    acc = era.accounts
+    tag = era.flags.get('aux')
+    aux = (tag,) if tag else ()
+    return [Line(acc['expense'], doc.amount, aux=aux),
+            Line(acc['bank'], -doc.amount)], '费用支出(%s)' % (tag or doc.event)
+
+
 def _tax(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
     acc = rules.of(doc.event).era(doc.issued).accounts
     return [Line(acc['tax'], doc.amount, '应交增值税(已交税金)'),
@@ -169,6 +178,8 @@ HANDLERS = {
     'internal_sale': _internal_sale,
     'internal_purchase': _internal_purchase,
     'tax': _tax,
+    'interest': _simple_expense,
+    'rd_expense': _simple_expense,
 }
 
 

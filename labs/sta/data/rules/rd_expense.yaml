@@ -1,0 +1,14 @@
+event: rd_expense
+
+# 研发支出费用化: 计入管理费用, 按"研发费用"辅助核算
+policy:
+  source: 企业会计准则第6号——无形资产
+
+eras:
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    aux: 研发费用
+    accounts:
+      expense: "6602"
+      bank: "1002"

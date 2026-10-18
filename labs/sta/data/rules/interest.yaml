@@ -1,0 +1,14 @@
+event: interest
+
+# 借款利息: 费用化部分计入财务费用, 按"利息支出"辅助核算
+policy:
+  source: 企业会计准则第17号——借款费用
+
+eras:
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    aux: 利息支出
+    accounts:
+      expense: "6603"
+      bank: "1002"
