@@ -457,3 +457,26 @@
   entity: SH-01
   memo: 购置检测设备(会计 5 年, 税法 10 年)
   source: batch-2024/scan-0303.pdf
+- id: D2019-INT-01
+  entity: SH-01
+  kind: none
+  issued: 2019-09-20
+  amount: 5000.00
+  rate: 0
+  purpose: interest
+  supplier: general
+  event: interest
+  memo: 短期借款利息支出
+  source: batch-2019/interest-0001.pdf
+
+- id: D2019-RD-01
+  entity: SH-01
+  kind: none
+  issued: 2019-09-25
+  amount: 20000.00
+  rate: 0
+  purpose: rd
+  supplier: general
+  event: rd_expense
+  memo: 研发费用化支出
+  source: batch-2019/rd-0001.xls
