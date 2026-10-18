@@ -1164,6 +1164,7 @@
   name: 摊回赔付支出
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1172,6 +1173,7 @@
   name: 摊回分保费用
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1207,6 +1209,7 @@
   name: 提取保险责任准备金
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1251,6 +1254,7 @@
   name: 分保费用
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
