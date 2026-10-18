@@ -1726,6 +1726,10 @@ def check_a22(book: Book) -> list[str]:
         errs.append('A22 2019 年"税金及附加"未映射 6403')
     if '税金及附加' in mid:
         errs.append('A22 2018 年提前出现 2019 格式行项目')
+    if '其他综合收益的税后净额' not in mid:
+        errs.append('A22 2014 修订后缺少其他综合收益行')
+    if '其他综合收益的税后净额' in old:
+        errs.append('A22 2006 格式不应出现其他综合收益行')
     for label in ('其他收益', '信用减值损失', '资产处置收益'):
         if new.get(label) is None:
             errs.append('A22 2019 格式缺少行项目 %s' % label)

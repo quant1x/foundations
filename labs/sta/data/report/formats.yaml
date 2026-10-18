@@ -9,9 +9,16 @@
 - id: fmt_2007
   effective:
     from: 2007-01-01
-    to: 2018-12-31
+    to: 2014-06-30
   income: zhunze_2007.yaml
   source: 企业会计准则 应用指南 财务报表格式
+
+- id: fmt_2014
+  effective:
+    from: 2014-07-01
+    to: 2018-12-31
+  income: zhunze_2014.yaml
+  source: 企业会计准则第30号——财务报表列报(2014 修订)
 
 - id: fmt_2019
   effective:
