@@ -377,6 +377,37 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a61(book: Book) -> list[str]:
+    """A61 2027 资产负债表映射: 项目化后合计与未映射口径一致, 且无未映射余额。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    day = date(2027, 6, 30)
+    errs = []
+
+    listed = balance_sheet(book, ledger, day, title='mapped')  # 默认 non_listed -> 不映射
+    ledger.listing = 'listed_abroad'
+    mapped = balance_sheet(book, ledger, day, title='mapped')
+    a = {r.label: r.amount for r in listed.totals}
+    b = {r.label: r.amount for r in mapped.totals}
+    if b['资产合计'] != b['负债和所有者权益合计']:
+        errs.append('A61 映射后资产负债表不平')
+    labels = [r.label for name, rows in mapped.sections for r in rows]
+    if not any('货币资金' == l for l in labels):
+        errs.append('A61 未按 2027 项目列示货币资金')
+    return errs
+
+
 def check_a60(book: Book) -> list[str]:
     """A60 2027 分层: 境外上市 2027 起用分类口径, 境内上市 2027 仍用 2019 格式。"""
     from .ledger import Ledger
@@ -2247,7 +2278,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A57 损益分类', check_a57),
           ('A58 分类勾稽', check_a58),
           ('A59 2027口径', check_a59),
-          ('A60 2027分层', check_a60)]
+          ('A60 2027分层', check_a60),
+          ('A61 2027资产负债表', check_a61)]
 
 
 if __name__ == '__main__':

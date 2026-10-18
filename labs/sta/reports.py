@@ -51,6 +51,15 @@ class Report:
         return '\n'.join(out)
 
 
+def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed') -> dict | None:
+    import yaml as _yaml
+    fmt = _format_of(book, as_of, listing, '')
+    if not fmt.get('balance'):
+        return None
+    path = REPORT_DIR / str(fmt['balance'])
+    return _yaml.safe_load(path.read_text(encoding='utf-8')) if path.exists() else None
+
+
 def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
                   oci: Decimal | None = None, title: str | None = None) -> Report:
     """资产负债表: 负债类科目出现借方余额时重分类到资产侧(留抵税额)。
@@ -58,6 +67,10 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
     `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
     不传时直接从账簿取数。
     """
+    mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed')) \
+        if balances is None else None
+    if mapping:
+        return _mapped_balance(book, ledger, as_of, mapping, oci, title)
     buckets: dict[str, list[Row]] = {'资产': [], '负债': [], '所有者权益': []}
     for acc in book.coa(as_of):
         if acc.category not in buckets:
@@ -249,3 +262,44 @@ def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
                   totals=(Row('经营利润', op), Row('经营及投资利润', op_inv),
                           Row('持续经营利润', cont), Row('利润总额', before),
                           Row('净利润', net)))
+
+
+def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
+                    oci, title) -> Report:
+    used, sections = set(), []
+    names = {'assets': '资产', 'liabilities': '负债', 'equity': '所有者权益'}
+    for key in ('assets', 'liabilities', 'equity'):
+        rows = []
+        for item in mapping.get(key) or []:
+            codes = [str(c) for c in item.get('accounts') or ()]
+            used.update(codes)
+            amount = sum((ledger.balance_of(c, as_of) for c in codes), Decimal('0.00'))
+            if key != 'assets':
+                amount = -amount
+            if amount:
+                rows.append(Row(str(item['label']), amount))
+        sections.append((names[key], tuple(rows)))
+
+    other = {'assets': [], 'liabilities': [], 'equity': []}
+    for acc in book.coa(as_of):
+        if acc.code in used or acc.category not in ('资产', '负债', '所有者权益'):
+            continue
+        amount = ledger.balance_of(acc.code, as_of)
+        if not amount:
+            continue
+        target = {'资产': 'assets', '负债': 'liabilities', '所有者权益': 'equity'}[acc.category]
+        value = amount if acc.category == '资产' else -amount
+        other[target].append(Row('其他-%s' % acc.name, value))
+    if oci:
+        other['equity'].append(Row('外币报表折算差额', -oci))
+    merged = []
+    for (name, rows), key in zip(sections, ('assets', 'liabilities', 'equity')):
+        merged.append((name, tuple(rows) + tuple(other[key])))
+
+    assets = sum((r.amount for r in merged[0][1]), Decimal('0.00'))
+    liabilities = sum((r.amount for r in merged[1][1]), Decimal('0.00'))
+    equity = sum((r.amount for r in merged[2][1]), Decimal('0.00'))
+    return Report(title=title or ('资产负债表 %s' % as_of), sections=tuple(merged),
+                  totals=(Row('资产合计', assets), Row('负债合计', liabilities),
+                          Row('所有者权益合计', equity),
+                          Row('负债和所有者权益合计', liabilities + equity)))

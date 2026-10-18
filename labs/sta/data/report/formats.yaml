@@ -53,6 +53,7 @@
 - id: fmt_2027
   scope: listed_abroad
   basis: classified
+  balance: balance_2027.yaml
   effective:
     from: 2027-01-01
   source: CAS 30(2026) 财会〔2026〕11 号
