@@ -162,16 +162,6 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
     return out
 
 
-def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
-    """各主体的内部往来净额(按主体汇总, 应收为正、应付为负)。"""
-    out: Dict[str, Decimal] = {}
-    for entity_id, ledger in ledgers.items():
-        total = sum((amount for (code, sub), amount in ledger.trial_balance().items()
-                     if sub == INTERNAL_SUB), Decimal('0.00'))
-        out[entity_id] = total
-    return out
-
-
 def _same_currency(ledgers: Dict[str, Ledger]) -> None:
     currencies = {getattr(l, 'currency', 'CNY') for l in ledgers.values()}
     if currencies - {'CNY'}:
