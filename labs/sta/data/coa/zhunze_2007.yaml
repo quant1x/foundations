@@ -1,0 +1,186 @@
+# 《企业会计准则——应用指南》(财会〔2006〕18 号) 附录 会计科目表 —— 五类业务所需子集
+# 与 2001 制度的关键差异: 应交税金→应交税费, 应付工资/应付福利费→应付职工薪酬,
+# 营业费用→销售费用, 主营业务税金及附加→营业税金及附加, 所得税→所得税费用
+# TODO: 2014/2017/2019 修订后新增或更名的科目(其他综合收益、合同负债、使用权资产等)待补
+- code: "1001"
+  name: 库存现金
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+- code: "1002"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+- code: "1122"
+  name: 应收账款
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1131 应收账款(企业会计制度)
+  from: ["1131"]
+- code: "1123"
+  name: 预付账款
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1151 预付账款(企业会计制度)
+  from: ["1151"]
+- code: "1403"
+  name: 原材料
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1211 原材料(企业会计制度)
+  from: ["1211"]
+- code: "1405"
+  name: 库存商品
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1243 库存商品(企业会计制度)
+  from: ["1243"]
+- code: "1601"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1501 固定资产(企业会计制度)
+  from: ["1501"]
+- code: "1602"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 1502 累计折旧(企业会计制度)
+  from: ["1502"]
+- code: "1606"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 1701 固定资产清理(企业会计制度)
+  from: ["1701"]
+- code: "6301"
+  name: 营业外收入
+  category: 损益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 5301 营业外收入(企业会计制度)
+- code: "6711"
+  name: 营业外支出
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5601 营业外支出(企业会计制度)
+- code: "2202"
+  name: 应付账款
+  category: 负债
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 2121 应付账款(企业会计制度)
+  from: ["2121"]
+- code: "2203"
+  name: 预收账款
+  category: 负债
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 2131 预收账款(企业会计制度)
+  from: ["2131"]
+- code: "2211"
+  name: 应付职工薪酬
+  category: 负债
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 2151 应付工资 + 2153 应付福利费(企业会计制度)
+  from: ["2151", "2153"]
+- code: "2221"
+  name: 应交税费
+  category: 负债
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 2171 应交税金 + 2176 其他应交款(企业会计制度)
+  from: ["2171", "2176"]
+- code: "4001"
+  name: 实收资本
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 3101 实收资本(企业会计制度)
+  from: ["3101"]
+- code: "6901"
+  name: 以前年度损益调整
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 5801 以前年度损益调整(企业会计制度)
+  from: ["5801"]
+  note: 损益类过渡科目, 期末转入利润分配
+- code: "4103"
+  name: 本年利润
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 3131 本年利润(企业会计制度)
+  from: ["3131"]
+- code: "4104"
+  name: 利润分配
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 3141 利润分配(企业会计制度)
+  from: ["3141"]
+- code: "6001"
+  name: 主营业务收入
+  category: 损益
+  direction: 贷
+  source: 企业会计准则应用指南 附录
+  lineage: 5101 主营业务收入(企业会计制度)
+- code: "6401"
+  name: 主营业务成本
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5401 主营业务成本(企业会计制度)
+- code: "6403"
+  name: 营业税金及附加
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+    to: 2016-04-30
+  source: 企业会计准则应用指南 附录
+  lineage: 5402 主营业务税金及附加(企业会计制度)
+- code: "6403"
+  name: 税金及附加
+  category: 损益
+  direction: 借
+  effective:
+    from: 2016-05-01
+  source: 财会〔2016〕22 号(房产税、土地使用税、印花税等改列本科目)
+  note: 同编码更名, 适用范围扩大
+- code: "6603"
+  name: 财务费用
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5503 财务费用(企业会计制度)
+  from: ["5503"]
+- code: "6601"
+  name: 销售费用
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5504 营业费用(企业会计制度)
+- code: "6602"
+  name: 管理费用
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5502 管理费用(企业会计制度)
+- code: "6801"
+  name: 所得税费用
+  category: 损益
+  direction: 借
+  source: 企业会计准则应用指南 附录
+  lineage: 5701 所得税(企业会计制度)

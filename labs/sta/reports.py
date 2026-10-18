@@ -1,0 +1,175 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""报表: 资产负债表与利润表。
+
+列报口径随制度变, 所以利润表的行项目映射放在 `data/report/<regime>.yaml`,
+不写死在代码里。资产负债表按科目类别归集, 但对借方余额的负债科目做重分类
+(应交税费借方余额是留抵税额, 列在资产侧, 不冲减负债)。
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Sequence
+
+import yaml
+
+from .contracts import Book
+from .ledger import Ledger
+
+REPORT_DIR = Path(__file__).parent / 'data' / 'report'
+CLOSING_PREFIX = ('CLOSE-', 'YEAR-', 'MIGRATE-')
+
+
+@dataclass(frozen=True)
+class Row:
+    label: str
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class Report:
+    title: str
+    sections: tuple[tuple[str, tuple[Row, ...]], ...]
+    totals: tuple[Row, ...]
+
+    def render(self) -> str:
+        out = [self.title]
+        for name, rows in self.sections:
+            out.append('  %s' % name)
+            for r in rows:
+                out.append('    %-24s %14s' % (r.label, r.amount))
+            out.append('    %-24s %14s' % ('%s合计' % name, sum((r.amount for r in rows), Decimal('0.00'))))
+        out.append('  ' + '  '.join('%s %s' % (r.label, r.amount) for r in self.totals))
+        return '\n'.join(out)
+
+
+def balance_sheet(book: Book, ledger: Ledger, as_of: date) -> Report:
+    """资产负债表: 负债类科目出现借方余额时重分类到资产侧(留抵税额)。"""
+    buckets: dict[str, list[Row]] = {'资产': [], '负债': [], '所有者权益': []}
+    for acc in book.coa(as_of):
+        if acc.category not in buckets:
+            continue
+        balance = ledger.balance_of(acc.code, as_of)
+        if balance == 0:
+            continue
+        if acc.category == '资产':
+            if acc.direction == '贷':
+                # 备抵科目(累计折旧、坏账准备): 贷方余额冲减资产, 不能挪到负债
+                buckets['资产'].append(Row(acc.name, balance))
+            elif balance > 0:
+                buckets['资产'].append(Row(acc.name, balance))
+            else:
+                buckets['负债'].append(Row('%s(贷方余额)' % acc.name, -balance))
+        elif balance > 0 and acc.category == '负债' \
+                and ('应交税费' in acc.name or '应交税金' in acc.name):
+            # 应交税费的借方余额是留抵税额, 列在资产侧, 不冲减负债
+            buckets['资产'].append(Row('%s(留抵税额)' % acc.name, balance))
+        else:
+            # 负债/权益按贷方为正列示: 借方余额(累计亏损)自然成负数, 仍是本类减项
+            buckets[acc.category].append(Row(acc.name, -balance))
+
+    assets = sum((r.amount for r in buckets['资产']), Decimal('0.00'))
+    liabilities = sum((r.amount for r in buckets['负债']), Decimal('0.00'))
+    equity = sum((r.amount for r in buckets['所有者权益']), Decimal('0.00'))
+    return Report(title='资产负债表 %s' % as_of,
+                  sections=tuple((k, tuple(v)) for k, v in buckets.items()),
+                  totals=(Row('资产合计', assets), Row('负债合计', liabilities),
+                          Row('所有者权益合计', equity),
+                          Row('负债和所有者权益合计', liabilities + equity)))
+
+
+def _format_of(book: Book, day: date) -> dict:
+    """报表格式按日期解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
+    path = REPORT_DIR / 'formats.yaml'
+    rows = yaml.safe_load(path.read_text(encoding='utf-8')) or []
+    for row in rows:
+        span = row['effective']
+        start = span['from'] if isinstance(span['from'], date) else date.fromisoformat(str(span['from']))
+        end_raw = span.get('to')
+        end = None if not end_raw else (end_raw if isinstance(end_raw, date) else date.fromisoformat(str(end_raw)))
+        if start <= day and (end is None or day <= end):
+            return row
+    raise ValueError('%s 没有适用的报表格式' % day)
+
+
+def _income_mapping(book: Book, day: date) -> list[dict]:
+    fmt = _format_of(book, day)
+    path = REPORT_DIR / str(fmt['income'])
+    if not path.exists():
+        return []
+    raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    return raw.get('income') or []
+
+
+def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date) -> Decimal:
+    total = Decimal('0.00')
+    for v in ledger.vouchers:
+        if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        for line in v.lines:
+            if line.account in codes:
+                total += line.amount
+    return total
+
+
+def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12) -> Report:
+    """利润表: 本期(当月)与本年累计两栏。"""
+    month_start, month_end = date(year, month, 1), date(year, month, 28)
+    year_start = date(year, 1, 1)
+    # 月末日期按实际天数修正
+    import calendar as _cal
+    month_end = date(year, month, _cal.monthrange(year, month)[1])
+
+    rows_cur, rows_ytd = [], []
+    income = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
+    expense = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
+    for item in _income_mapping(book, month_end):
+        codes = [str(c) for c in item.get('accounts') or ()]
+        credit_side = item.get('side') == 'credit'
+        sign = -1 if credit_side else 1
+        cur = sign * _sum_range(ledger, codes, month_start, month_end)
+        ytd = sign * _sum_range(ledger, codes, year_start, month_end)
+        label = str(item.get('label', ','.join(codes)))
+        rows_cur.append(Row(label, cur if cur else Decimal('0.00')))
+        rows_ytd.append(Row(label, ytd if ytd else Decimal('0.00')))
+        bucket = income if credit_side else expense
+        bucket['cur'] += cur
+        bucket['ytd'] += ytd
+    title = '利润表 %d-%02d' % (year, month)
+    return Report(title=title,
+                  sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),
+                  totals=(Row('收入合计(本期)', income['cur']),
+                          Row('成本费用合计(本期)', expense['cur']),
+                          Row('净利润(本期)', income['cur'] - expense['cur']),
+                          Row('净利润(本年累计)', income['ytd'] - expense['ytd'])))
+
+
+def main() -> int:
+    from decimal import Decimal as D
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .importer import FIXTURE, Importer
+    from .period import close_all, open_books
+    from .rules import RuleBook
+
+    book, ledger = Book.load(), Ledger()
+    Importer(book, RuleBook.load(), ledger, flows=load_flows()).import_batch(load_documents(FIXTURE))
+    open_books(book, ledger, date(2006, 1, 1), D('100000.00'))
+    close_all(book, ledger)
+    last = max(v.date for v in ledger.vouchers)
+    print(balance_sheet(book, ledger, last).render())
+    print()
+    print(income_statement(book, ledger, last.year, last.month).render())
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

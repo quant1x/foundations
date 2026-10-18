@@ -1,0 +1,182 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""SQLite 持久化。
+
+存三样东西: 票据、凭证(含分录)、账套状态(期间锁与外币头寸)。契约(YAML)不入库 ——
+契约是版本化配置, 应该跟代码一起走 Git, 放进数据库反而失去可审性。
+
+金额一律以字符串存 TEXT: SQLite 的 REAL 是二进制浮点, 账上不能用。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import asdict, replace
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Dict, Iterable, List, Sequence
+
+from .documents import Document, money
+from .ledger import Ledger, Line, Voucher
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS entities (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL, capital TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS documents (
+    entity TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
+    PRIMARY KEY (entity, id));
+CREATE TABLE IF NOT EXISTS vouchers (
+    entity TEXT NOT NULL, no TEXT NOT NULL, doc_id TEXT NOT NULL, date TEXT NOT NULL,
+    memo TEXT NOT NULL, lines TEXT NOT NULL, source TEXT NOT NULL,
+    maker TEXT NOT NULL, checker TEXT NOT NULL,
+    PRIMARY KEY (entity, no));
+CREATE TABLE IF NOT EXISTS periods (
+    entity TEXT NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL,
+    PRIMARY KEY (entity, year, month));
+CREATE TABLE IF NOT EXISTS fx_positions (
+    entity TEXT NOT NULL, account TEXT NOT NULL, currency TEXT NOT NULL,
+    fx_amount TEXT NOT NULL, cny_amount TEXT NOT NULL, since TEXT,
+    PRIMARY KEY (entity, account, currency));
+"""
+
+
+def _d(value) -> str:
+    return str(money(value))
+
+
+class Store:
+    def __init__(self, path: Path | str):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.path)
+        self.conn.executescript(SCHEMA)
+        self.conn.commit()
+
+    # --- 主体 ---------------------------------------------------------------
+    def save_entities(self, entities: Iterable) -> None:
+        with self.conn:
+            for e in entities:
+                self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?)',
+                                  (e.id, e.name, e.region, _d(e.capital)))
+
+    def load_entities(self):
+        from .multi import Entity
+        rows = self.conn.execute('SELECT id,name,region,capital FROM entities ORDER BY id').fetchall()
+        return [Entity(id=r[0], name=r[1], region=r[2], capital=money(r[3])) for r in rows]
+
+    # --- 票据 ---------------------------------------------------------------
+    def save_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
+        with self.conn:
+            for doc in docs:
+                payload = asdict(doc)
+                payload['issued'] = doc.issued.isoformat()
+                payload['amount'] = _d(doc.amount)
+                payload['cost'] = _d(doc.cost)
+                payload['withholding'] = _d(doc.withholding)
+                payload['origin'] = _d(doc.origin)
+                payload['accumulated'] = _d(doc.accumulated)
+                payload['fx_amount'] = _d(doc.fx_amount)
+                payload['ratio'] = str(doc.ratio)
+                self.conn.execute('REPLACE INTO documents VALUES (?,?,?)',
+                                  (entity_id, doc.id,
+                                   json.dumps(payload, ensure_ascii=False, default=str)))
+
+    def load_documents(self, entity_id: str) -> List[Document]:
+        rows = self.conn.execute('SELECT payload FROM documents WHERE entity=? ORDER BY id',
+                                 (entity_id,)).fetchall()
+        docs = []
+        for (payload,) in rows:
+            raw = json.loads(payload)
+            raw['issued'] = date.fromisoformat(raw['issued'])
+            for field in ('amount', 'cost', 'withholding', 'origin', 'accumulated',
+                          'fx_amount', 'rate'):
+                raw[field] = Decimal(raw[field])
+            raw['ratio'] = Decimal(raw['ratio'])
+            docs.append(Document(**raw))
+        return docs
+
+    # --- 账套 ---------------------------------------------------------------
+    def save_ledger(self, entity_id: str, ledger: Ledger) -> None:
+        with self.conn:
+            self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
+            for v in ledger.vouchers:
+                lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub}
+                         for l in v.lines]
+                self.conn.execute('REPLACE INTO vouchers VALUES (?,?,?,?,?,?,?,?,?)',
+                                  (entity_id, v.no, v.doc_id, v.date.isoformat(), v.memo,
+                                   json.dumps(lines, ensure_ascii=False), v.source,
+                                   v.maker, v.checker))
+            self.conn.execute('DELETE FROM periods WHERE entity=?', (entity_id,))
+            for year, month in sorted(ledger.closed):
+                self.conn.execute('REPLACE INTO periods VALUES (?,?,?)', (entity_id, year, month))
+            self.conn.execute('DELETE FROM fx_positions WHERE entity=?', (entity_id,))
+            for (account, currency), (fx_amount, cny_amount, since) in ledger.fx_positions.items():
+                self.conn.execute('REPLACE INTO fx_positions VALUES (?,?,?,?,?,?)',
+                                  (entity_id, account, currency, str(fx_amount), str(cny_amount),
+                                   since.isoformat() if since else None))
+
+    def load_ledger(self, entity_id: str) -> Ledger:
+        ledger = Ledger()
+        for no, doc_id, day, memo, lines, source, maker, checker in self.conn.execute(
+                'SELECT no,doc_id,date,memo,lines,source,maker,checker FROM vouchers '
+                'WHERE entity=? ORDER BY date, no', (entity_id,)):
+            parsed = tuple(Line(r['account'], Decimal(r['amount']), r['sub'])
+                           for r in json.loads(lines))
+            ledger.vouchers.append(Voucher(no=no, doc_id=doc_id, date=date.fromisoformat(day),
+                                           memo=memo, lines=parsed, source=source,
+                                           maker=maker, checker=checker))
+            ledger._posted_docs[doc_id] = no
+        for year, month in self.conn.execute(
+                'SELECT year,month FROM periods WHERE entity=?', (entity_id,)):
+            ledger.closed.add((year, month))
+        for account, currency, fx_amount, cny_amount, since in self.conn.execute(
+                'SELECT account,currency,fx_amount,cny_amount,since FROM fx_positions '
+                'WHERE entity=?', (entity_id,)):
+            ledger.fx_positions[(account, currency)] = (
+                Decimal(fx_amount), Decimal(cny_amount),
+                date.fromisoformat(since) if since else None)
+        return ledger
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+def main() -> int:
+    """演示: 建账 -> 存盘 -> 重载 -> 比对。"""
+    from .contracts import Book
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    book = Book.load()
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), entities, fx=FxBook.load())
+
+    path = Path(__file__).parent.parent.parent / 'temp' / 'sta.db'
+    if path.exists():
+        path.unlink()
+    store = Store(path)
+    store.save_entities(entities)
+    for entity in entities:
+        store.save_documents(entity.id, [d for d in docs if d.entity == entity.id])
+        store.save_ledger(entity.id, ledgers[entity.id])
+    print('已写入', path)
+
+    for entity in entities:
+        loaded = store.load_ledger(entity.id)
+        same = loaded.digest() == ledgers[entity.id].digest()
+        print('%s 重载凭证 %d 张, 与原账一致: %s' % (entity.id, len(loaded.vouchers), same))
+    store.close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

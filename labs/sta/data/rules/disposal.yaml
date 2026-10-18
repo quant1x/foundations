@@ -1,0 +1,30 @@
+event: disposal
+
+# 固定资产处置: 转入清理 -> 收款计税 -> 净损益转营业外收支
+policy:
+  source: 企业会计准则第4号——固定资产; 增值税暂行条例
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      fixed_asset: "1501"
+      accumulated: "1502"
+      clearing: "1701"
+      bank: "1002"
+      output_tax: "2171"
+      income: "5301"
+      expense: "5601"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      fixed_asset: "1601"
+      accumulated: "1602"
+      clearing: "1606"
+      bank: "1002"
+      output_tax: "2221"
+      income: "6301"
+      expense: "6711"

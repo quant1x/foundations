@@ -1,0 +1,21 @@
+event: income_tax
+
+# 企业所得税: 按当月利润总额预提, 亏损月份不计提
+policy:
+  rate: 0.25
+  source: 中华人民共和国企业所得税法 第四条
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5701"     # 所得税
+      tax: "2171"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6801"     # 所得税费用
+      tax: "2221"

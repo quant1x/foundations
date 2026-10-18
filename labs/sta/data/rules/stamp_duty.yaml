@@ -1,0 +1,28 @@
+event: stamp_duty
+
+# 印花税: 按合同金额贴花(购销合同 0.03%); 2016-05-01 起从管理费用改列税金及附加
+policy:
+  rate: 0.0003
+  source: 印花税暂行条例; 财会〔2016〕22 号
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5502"     # 管理费用
+      tax: "2171"
+  - effective:
+      from: 2007-01-01
+      to: 2016-04-30
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6602"     # 管理费用
+      tax: "2221"
+  - effective:
+      from: 2016-05-01
+    source: 财会〔2016〕22 号(房产税、印花税等改列税金及附加)
+    accounts:
+      expense: "6403"     # 税金及附加
+      tax: "2221"

@@ -1,0 +1,285 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""契约加载: 把 YAML 读成带生效区间的记录, 并提供按日期的解析入口。
+
+所有查询都必须传日期 —— 这里**不提供**"取当前版本"的捷径, 这是本设计的硬约束:
+用今天的规则处理昨天的票, 是缺陷而非便利。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Dict, Iterable, List, Mapping, Sequence
+
+import yaml
+
+from .asof import ContractError, Span, check_no_overlap, parse_span, resolve_dated
+
+DATA_DIR = Path(__file__).parent / 'data'
+
+
+@dataclass(frozen=True)
+class Regime:
+    """会计制度版本。"""
+    id: str
+    name: str
+    span: Span
+    coa: str
+    source: str
+
+    def covers(self, day: date) -> bool:
+        return self.span.covers(day)
+
+
+@dataclass(frozen=True)
+class Account:
+    """会计科目: 编码只在所属制度内唯一, 跨制度可能同名不同码、同码不同名。"""
+    code: str
+    name: str
+    category: str
+    direction: str
+    source: str
+    span: Span
+    verified: bool = True
+    lineage: str | None = None
+    note: str = ''
+    migrated_from: tuple[str, ...] = ()   # 制度切换时, 余额从哪些旧科目搬过来
+
+
+@dataclass(frozen=True)
+class TaxRate:
+    """全国法定税率: 同一税种在不同时期取不同档, 按日期解析。
+
+    delegated 表示该税目是否允许地方在法定幅度内另定执行口径:
+    增值税、消费税属中央/共享税, 地方无权减免; 房产税、城镇土地使用税等地方税种,
+    以及城建税与两项教育费附加, 才允许地方发文调整。
+    """
+    id: str
+    tax: str
+    rate: float
+    span: Span
+    source: str
+    verified: bool = True
+    delegated: bool = False
+    note: str = ''
+
+
+@dataclass(frozen=True)
+class LocalPolicy:
+    """地方政策: 只在 delegated 税目上叠加, 必须带地方文号与生效区间。"""
+    id: str
+    region: str          # 行政区划代码, 如 310000
+    tax: str
+    span: Span
+    action: str          # halve 减半 / exempt 免征 / rate 指定税率
+    value: float
+    source: str
+    verified: bool = True
+    note: str = ''
+
+
+def assert_delegated(base: TaxRate, policy: LocalPolicy) -> None:
+    """地方政策的越权闸门: 中央/共享税种不接受地方口径。"""
+    if not base.delegated:
+        raise ContractError('%s 非地方可裁量税目, %s 的政策 %s 越权'
+                            % (policy.tax, policy.region, policy.id))
+
+
+@dataclass(frozen=True)
+class EffectiveTax:
+    """叠加地方政策后的实际税负, 并保留命中的政策链以便追溯。"""
+    tax: str
+    rate: float
+    base: TaxRate
+    applied: tuple[LocalPolicy, ...] = ()
+
+
+@dataclass(frozen=True)
+class DocKind:
+    """票种: 某类票据在哪些年份存在, 用于拦"时空错位"的票。"""
+    id: str
+    name: str
+    span: Span
+    source: str
+    verified: bool = True
+    note: str = ''
+
+
+def _load(root: Path, name: str):
+    path = Path(root) / name
+    if not path.exists():
+        raise ContractError('契约文件不存在: %s' % path)
+    data = yaml.safe_load(path.read_text(encoding='utf-8'))
+    if not isinstance(data, list):
+        raise ContractError('%s: 顶层应为列表' % path)
+    return data
+
+
+def _require(raw: Mapping, key: str, where: str) -> str:
+    value = raw.get(key)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise ContractError('%s: 缺少必填字段 %s' % (where, key))
+    return str(value)
+
+
+class Book:
+    """一个账套能看到的全部契约(制度 / 科目 / 税率 / 票种)。"""
+
+    def __init__(self, regimes: Sequence[Regime], coa: Mapping[str, Sequence[Account]],
+                 taxes: Sequence[TaxRate], doc_kinds: Sequence[DocKind],
+                 local: Sequence[LocalPolicy] = ()):
+        self.regimes = list(regimes)
+        self._coa = {k: list(v) for k, v in coa.items()}
+        self.taxes = list(taxes)
+        self.doc_kinds = list(doc_kinds)
+        self.local = list(local)
+        check_no_overlap(self.regimes, 'regimes')
+        for rid, accounts in self._coa.items():
+            if not accounts:
+                raise ContractError('科目表为空: %s' % rid)
+        for tax in {t.tax for t in self.taxes}:
+            check_no_overlap([t for t in self.taxes if t.tax == tax], 'tax:%s' % tax)
+        for key in {(p.region, p.tax) for p in self.local}:
+            check_no_overlap([p for p in self.local if (p.region, p.tax) == key],
+                             'local:%s/%s' % key)
+
+    # --- 加载 ---------------------------------------------------------------
+    @classmethod
+    def load(cls, root: Path = DATA_DIR) -> 'Book':
+        root = Path(root)
+        regimes = [cls._regime(r, i) for i, r in enumerate(_load(root, 'regimes.yaml'))]
+        coa = {r.id: [cls._account(a, '%s#%d' % (r.id, i), r.span)
+                      for i, a in enumerate(_load(root, r.coa))] for r in regimes}
+        taxes = [cls._tax(t, i) for i, t in enumerate(_load(root, 'tax/rates.yaml'))]
+        kinds = [cls._doc(k, i) for i, k in enumerate(_load(root, 'doc_kinds.yaml'))]
+        local = []
+        for path in sorted((Path(root) / 'tax' / 'local').glob('*.yaml')):
+            local += [cls._local(p, '%s[%d]' % (path.name, i))
+                      for i, p in enumerate(_load(root, 'tax/local/%s' % path.name))]
+        book = cls(regimes, coa, taxes, kinds, local)
+        book._validate_spans()
+        return book
+
+    @staticmethod
+    def _regime(raw, i) -> Regime:
+        where = 'regimes[%d]' % i
+        return Regime(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
+                      span=parse_span(raw.get('effective'), where),
+                      coa=_require(raw, 'coa', where), source=_require(raw, 'source', where))
+
+    @staticmethod
+    def _account(raw, where, regime_span: Span) -> Account:
+        """科目默认继承所属制度区间; 显式写 effective 时以显式为准(用于中途更名/停用)。"""
+        return Account(code=_require(raw, 'code', where), name=_require(raw, 'name', where),
+                       category=_require(raw, 'category', where),
+                       direction=_require(raw, 'direction', where),
+                       source=_require(raw, 'source', where),
+                       span=parse_span(raw['effective'], where) if raw.get('effective') else regime_span,
+                       verified=bool(raw.get('verified', True)),
+                       lineage=raw.get('lineage'), note=str(raw.get('note', '')),
+                       migrated_from=tuple(str(x) for x in (raw.get('from') or ())))
+
+    @staticmethod
+    def _tax(raw, i) -> TaxRate:
+        where = 'rates[%d]' % i
+        return TaxRate(id=_require(raw, 'id', where), tax=_require(raw, 'tax', where),
+                       rate=float(raw['rate']), span=parse_span(raw.get('effective'), where),
+                       source=_require(raw, 'source', where),
+                       verified=bool(raw.get('verified', True)),
+                       delegated=bool(raw.get('delegated', False)),
+                       note=str(raw.get('note', '')))
+
+    @staticmethod
+    def _local(raw, where) -> LocalPolicy:
+        action = _require(raw, 'action', where)
+        if action not in ('halve', 'exempt', 'rate'):
+            raise ContractError('%s: 未知 action %s(仅 halve/exempt/rate)' % (where, action))
+        value = raw.get('value', 0)
+        if action == 'rate' and value in (None, 0):
+            raise ContractError('%s: action=rate 必须给 value' % where)
+        return LocalPolicy(id=_require(raw, 'id', where), region=_require(raw, 'region', where),
+                           tax=_require(raw, 'tax', where),
+                           span=parse_span(raw.get('effective'), where), action=action,
+                           value=float(value), source=_require(raw, 'source', where),
+                           verified=bool(raw.get('verified', True)),
+                           note=str(raw.get('note', '')))
+
+    @staticmethod
+    def _doc(raw, i) -> DocKind:
+        where = 'doc_kinds[%d]' % i
+        return DocKind(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
+                       span=parse_span(raw.get('effective'), where),
+                       source=_require(raw, 'source', where),
+                       verified=bool(raw.get('verified', True)),
+                       note=str(raw.get('note', '')))
+
+    def _validate_spans(self) -> None:
+        """科目区间必须落在所属制度区间内, 否则说明契约串了制度。"""
+        for regime in self.regimes:
+            for acc in self._coa[regime.id]:
+                if not (regime.span.start <= acc.span.start
+                        and (acc.span.end or date.max) <= (regime.span.end or date.max)):
+                    raise ContractError('科目 %s(%s) 区间 %s 超出制度 %s 的区间 %s'
+                                        % (acc.name, acc.code, acc.span, regime.id, regime.span))
+
+    # --- 查询 ---------------------------------------------------------------
+    def regime(self, day: date) -> Regime:
+        return resolve_dated(self.regimes, day, '制度')
+
+    def coa(self, day: date) -> List[Account]:
+        """当日生效的科目(同一编码可在制度内分段更名, 这里按区间过滤)。"""
+        return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
+
+    def all_accounts(self) -> List[Account]:
+        """全部科目记录(含同一编码的多个时段), 供契约校验用。"""
+        return [a for accounts in self._coa.values() for a in accounts]
+
+    def account(self, day: date, code: str) -> Account:
+        for acc in self.coa(day):
+            if acc.code == code:
+                return acc
+        raise ContractError('科目 %s 在 %s 不适用(当期科目表无此编码)' % (code, day))
+
+    def tax(self, day: date, tax: str = 'vat', region: str | None = None) -> EffectiveTax:
+        """全国法定税率 + 地方执行口径。
+
+        地方只能改 delegated 税目; 试图调整增值税这类中央/共享税, 直接报错 ——
+        这是"地方可以不一样, 但不能越权"的硬边界。
+        """
+        base = resolve_dated([t for t in self.taxes if t.tax == tax], day, '税率:%s' % tax)
+        applied = []
+        if region:
+            for p in self.local:
+                if p.region == region and p.tax == tax and p.span.covers(day):
+                    assert_delegated(base, p)
+                    applied.append(p)
+        rate = base.rate
+        for p in applied:
+            if p.action == 'exempt':
+                rate = 0.0
+            elif p.action == 'halve':
+                rate = rate / 2
+            else:
+                rate = p.value
+        return EffectiveTax(tax=tax, rate=rate, base=base, applied=tuple(applied))
+
+    def doc_kind(self, day: date, kind_id: str) -> DocKind:
+        for doc in self.doc_kinds:
+            if doc.id == kind_id:
+                return resolve_dated([doc], day, '票种:%s' % kind_id)
+        raise ContractError('未知票种: %s' % kind_id)
+
+    def later_accounts(self, day: date) -> Dict[str, Account]:
+        """在某日之后才出现的科目: 用于生成当期禁用清单(A2)。"""
+        now = {a.code for a in self.coa(day)}
+        later: Dict[str, Account] = {}
+        for regime in self.regimes:
+            if regime.span.start > day:
+                for acc in self._coa[regime.id]:
+                    if acc.code not in now:
+                        later.setdefault(acc.code, acc)
+        return later

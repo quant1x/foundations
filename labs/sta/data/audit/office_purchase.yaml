@@ -1,0 +1,24 @@
+# 稽查断言: 当期税务稽查对办公采买的硬性要求, 按生效区间挂载
+# checks 与 audit.py 中的判定函数一一对应, 新断言需同时加数据与实现, 不允许只在一边出现
+- id: office_purchase_2006
+  events: [office_purchase]
+  effective:
+    from: 2006-01-01
+    to: 2018-06-30
+  checks:
+    - deductible_requires_special
+    - welfare_no_deduction
+    - petty_ceiling
+    - voucher_traceable
+  source: 增值税暂行条例 第十条; 发票管理办法
+
+- id: office_purchase_2018
+  events: [office_purchase]
+  effective:
+    from: 2018-07-01
+  checks:
+    - deductible_requires_special
+    - welfare_no_deduction
+    - petty_ceiling
+    - voucher_traceable
+  source: 国家税务总局公告 2018 年第 28 号; 增值税暂行条例 第十条

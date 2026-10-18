@@ -1,0 +1,26 @@
+event: sales
+
+# 销售: 确认收入与销项税, 同时结转成本
+policy:
+  source: 企业会计准则第14号——收入(2006); 增值税暂行条例 第五条
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      revenue: "5101"     # 主营业务收入
+      output_tax: "2171"  # 应交税金
+      cost: "5401"        # 主营业务成本
+      inventory: "1243"   # 库存商品
+      bank: "1002"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      revenue: "6001"
+      output_tax: "2221"
+      cost: "6401"
+      inventory: "1405"
+      bank: "1002"

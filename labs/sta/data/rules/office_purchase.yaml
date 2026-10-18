@@ -1,0 +1,39 @@
+event: office_purchase
+
+# 办公采买: 判定逻辑不随年代变, 变的只是科目编码与出处 —— 所以分成 policy 与 eras
+policy:
+  # 只有这些票种可以抵扣进项; 普通发票一律不得抵扣
+  deductible_kinds:
+    - vat_special
+    - vat_e_special
+    - fully_digital
+  # 无票支出的票种标识
+  no_tax_kinds:
+    - none
+  # 小额零星支出上限(元), 超过则必须取得发票
+  petty_threshold: 500
+  # 这些用途必须挂合同(四流一致的第一流); 无票支出与职工福利可豁免
+  contract_required_purposes:
+    - office
+    - service
+  source: 增值税暂行条例 第十条; 国家税务总局公告 2018 年第 28 号
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5502"   # 管理费用
+      tax: "2171"       # 应交税金
+      bank: "1002"      # 银行存款
+      cash: "1001"      # 现金
+
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6602"   # 管理费用
+      tax: "2221"       # 应交税费
+      bank: "1002"      # 银行存款
+      cash: "1001"      # 库存现金

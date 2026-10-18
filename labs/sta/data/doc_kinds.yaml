@@ -1,0 +1,37 @@
+# 票种: 某类票据在哪个时点之后才可能存在, 用于拦截"时空错位"的票(A10)
+# 一张标注 2010 年开具的全面数字化电子发票, 必须在导入阶段被拒
+- id: vat_special
+  name: 增值税专用发票
+  effective:
+    from: 2006-01-01
+  source: 中华人民共和国发票管理办法
+
+- id: vat_general
+  name: 增值税普通发票
+  effective:
+    from: 2006-01-01
+  source: 中华人民共和国发票管理办法
+
+- id: vat_e_general
+  name: 增值税电子普通发票
+  effective:
+    from: 2015-12-01
+  source: 国家税务总局公告 2015 年第 84 号
+  verified: false
+  note: 全面推行的起始月份待核
+
+- id: vat_e_special
+  name: 增值税电子专用发票
+  effective:
+    from: 2020-12-21
+  source: 国家税务总局公告 2020 年第 22 号
+  verified: false
+  note: 分批试点, 起始日与批次待核
+
+- id: fully_digital
+  name: 全面数字化的电子发票
+  effective:
+    from: 2024-12-01
+  source: 国家税务总局公告 2024 年第 11 号
+  verified: false
+  note: 全国推广日待核, 试点更早

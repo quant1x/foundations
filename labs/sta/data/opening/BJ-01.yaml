@@ -1,0 +1,9 @@
+# 期初余额(借正贷负), 来自存量账科目余额表
+as_of: 2019-01-01
+lines:
+- account: "1001"
+  amount: 0.00
+- account: "1002"
+  amount: 50000.00
+- account: "4001"
+  amount: -50000.00

@@ -1,0 +1,24 @@
+event: payroll
+
+# 发薪: 当月计提当月发放, 代扣个人所得税
+policy:
+  source: 企业会计准则第9号——职工薪酬; 个人所得税法
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5502"     # 管理费用
+      payable: "2151"     # 应付工资
+      tax: "2171"         # 应交税金
+      bank: "1002"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6602"
+      payable: "2211"     # 应付职工薪酬
+      tax: "2221"
+      bank: "1002"

@@ -1,0 +1,179 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""把票据翻译成分录: 一类业务一个函数, 科目全部从当期规则取。
+
+这里只做"业务事实 -> 借贷", 不做合规判断(合规在 importer 的闸门与 audit 的断言里)。
+"""
+
+from __future__ import annotations
+
+from typing import List, Tuple
+
+from .contracts import Book
+from .documents import Document
+from .ledger import Line
+from .rules import RuleBook
+
+
+def _office(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    policy = rules.of(doc.event).policy
+    acc = rules.of(doc.event).era(doc.issued).accounts
+
+    if not policy.invoice_required(doc.kind):
+        return [Line(acc['expense'], doc.amount, '办公费'),
+                Line(acc['cash'], -doc.amount)], '办公采买(无票,小额零星)'
+
+    if doc.purpose == 'welfare':
+        return [Line(acc['expense'], doc.amount, '职工福利'),
+                Line(acc['bank'], -doc.amount)], '办公采买(集体福利,进项不得抵扣)'
+
+    if policy.deductible(doc.kind) and doc.tax > 0:
+        return [Line(acc['expense'], doc.net, '办公费'),
+                Line(acc['tax'], doc.tax, '应交增值税(进项税额)'),
+                Line(acc['bank'], -doc.amount)], '办公采买(专票,进项抵扣)'
+
+    return [Line(acc['expense'], doc.amount, '办公费'),
+            Line(acc['bank'], -doc.amount)], '办公采买(普票,进项不可抵扣)'
+
+
+def _purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    policy = rules.of(doc.event).policy
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    if policy.deductible(doc.kind) and doc.tax > 0:
+        return [Line(acc['inventory'], doc.net),
+                Line(acc['tax'], doc.tax, '应交增值税(进项税额)'),
+                Line(acc['bank'], -doc.amount)], '采购(专票,进项抵扣)'
+    return [Line(acc['inventory'], doc.amount),
+            Line(acc['bank'], -doc.amount)], '采购(普票,进项不可抵扣)'
+
+
+def _sales(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    lines = [Line(acc['bank'], doc.amount),
+             Line(acc['revenue'], -doc.net, '主营业务收入'),
+             Line(acc['output_tax'], -doc.tax, '应交增值税(销项税额)')]
+    memo = '销售(含销项税额)'
+    if doc.cost > 0:
+        lines += [Line(acc['cost'], doc.cost, '主营业务成本'),
+                  Line(acc['inventory'], -doc.cost)]
+        memo += ',结转成本'
+    return lines, memo
+
+
+def _payroll(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    withheld = doc.withholding
+    return [Line(acc['expense'], doc.amount, '职工薪酬'),
+            Line(acc['bank'], -(doc.amount - withheld)),
+            Line(acc['tax'], -withheld, '应交个人所得税')], '发薪(含代扣个税)'
+
+
+def _asset_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    era = rules.of(doc.event).era(doc.issued)
+    acc = era.accounts
+    if era.flags.get('deductible') == 'true' and doc.tax > 0:
+        return [Line(acc['fixed_asset'], doc.net),
+                Line(acc['tax'], doc.tax, '应交增值税(进项税额)'),
+                Line(acc['bank'], -doc.amount)], '固定资产购置(进项抵扣)'
+    return [Line(acc['fixed_asset'], doc.amount),
+            Line(acc['bank'], -doc.amount)], '固定资产购置(进项计入原值)'
+
+
+def _input_transfer(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['expense'], doc.amount, '进项转出(用途改变)'),
+            Line(acc['tax'], -doc.amount, '应交增值税(进项税额转出)')], '进项税额转出(用途改变)'
+
+
+def _disposal(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """固定资产处置: 原值/已提折旧转清理, 收款计税, 净额进营业外收支。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    cost, accumulated = doc.origin, doc.accumulated
+    net_value = cost - accumulated
+    tax = doc.tax
+    lines = [Line(acc['accumulated'], accumulated),
+             Line(acc['clearing'], net_value),
+             Line(acc['fixed_asset'], -cost),
+             Line(acc['bank'], doc.amount),
+             Line(acc['clearing'], -(doc.amount - tax)),
+             Line(acc['output_tax'], -tax, '应交增值税(销项税额)')]
+    gain = (doc.amount - tax) - net_value
+    if gain > 0:
+        lines += [Line(acc['clearing'], gain), Line(acc['income'], -gain, '处置净收益')]
+    elif gain < 0:
+        lines += [Line(acc['expense'], -gain, '处置净损失'), Line(acc['clearing'], gain)]
+    return lines, '固定资产处置(净%s %s)' % ('收益' if gain >= 0 else '损失', abs(gain))
+
+
+def _internal_sale(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """内部销售: 挂内部应收 + 确认收入, 同时结转成本。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    lines = [Line(acc['receivable'], doc.amount, '内部往来'),
+             Line(acc['revenue'], -doc.net, '主营业务收入'),
+             Line(acc['output_tax'], -doc.tax, '应交增值税(销项税额)')]
+    memo = '内部销售(%s)' % doc.counterparty
+    if doc.cost > 0:
+        lines += [Line(acc['cost'], doc.cost, '主营业务成本'),
+                  Line(acc['inventory'], -doc.cost)]
+        memo += ',结转成本'
+    return lines, memo
+
+
+def _internal_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['inventory'], doc.net),
+            Line(acc['input_tax'], doc.tax, '应交增值税(进项税额)'),
+            Line(acc['payable'], -doc.amount, '内部往来')], '内部采购(%s)' % doc.counterparty
+
+
+def _fx_receipt(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """外币收款: 按交易日汇率折算本位币入账(税额本例不计)。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['bank'], doc.amount, '外币户'),
+            Line(acc['revenue'], -doc.amount, '主营业务收入')],         '外币收款(%s %s 折 %s)' % (doc.currency, doc.fx_amount, doc.amount)
+
+
+def _fx_credit_sale(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """外币赊销: 挂外币应收(本位币按交易日汇率折算)。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['receivable'], doc.amount, '外币户'),
+            Line(acc['revenue'], -doc.amount, '主营业务收入')],         '外币赊销(%s %s 折 %s)' % (doc.currency, doc.fx_amount, doc.amount)
+
+
+def _fx_credit_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """外币赊购: 挂外币应付(本位币按交易日汇率折算)。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['inventory'], doc.amount),
+            Line(acc['payable'], -doc.amount, '外币户')],         '外币赊购(%s %s 折 %s)' % (doc.currency, doc.fx_amount, doc.amount)
+
+
+def _tax(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['tax'], doc.amount, '应交增值税(已交税金)'),
+            Line(acc['bank'], -doc.amount)], '缴纳增值税'
+
+
+HANDLERS = {
+    'office_purchase': _office,
+    'purchase': _purchase,
+    'sales': _sales,
+    'payroll': _payroll,
+    'asset_purchase': _asset_purchase,
+    'input_transfer': _input_transfer,
+    'disposal': _disposal,
+    'fx_receipt': _fx_receipt,
+    'fx_credit_sale': _fx_credit_sale,
+    'fx_credit_purchase': _fx_credit_purchase,
+    'internal_sale': _internal_sale,
+    'internal_purchase': _internal_purchase,
+    'tax': _tax,
+}
+
+
+def build_lines(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    handler = HANDLERS.get(doc.event)
+    if handler is None:
+        raise KeyError('未实现的业务类型: %s' % doc.event)
+    return handler(book, rules, doc)

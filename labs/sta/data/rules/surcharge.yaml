@@ -1,0 +1,20 @@
+event: surcharge
+
+# 附加税费: 以当月增值税应纳税额为基数, 费率随地方口径变(城建税/教育费附加/地方教育附加)
+policy:
+  source: 城市维护建设税暂行条例; 征收教育费附加的暂行规定; 财税〔2019〕13 号
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5402"     # 主营业务税金及附加
+      tax: "2171"         # 应交税金
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6403"     # 营业税金及附加
+      tax: "2221"         # 应交税费

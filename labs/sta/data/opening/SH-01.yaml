@@ -1,0 +1,11 @@
+# 期初余额(借正贷负), 来自存量账科目余额表
+as_of: 2006-01-01
+lines:
+  - account: "1001"
+    amount: 1000.00
+  - account: "1002"
+    amount: 289000.00
+  - account: "1243"
+    amount: 10000.00
+  - account: "3101"
+    amount: -300000.00

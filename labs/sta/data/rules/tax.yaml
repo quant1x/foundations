@@ -1,0 +1,20 @@
+event: tax
+
+# 纳税: 缴纳增值税(已交税金)
+policy:
+  source: 增值税暂行条例 第二十三条
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      tax: "2171"
+      bank: "1002"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      tax: "2221"
+      bank: "1002"

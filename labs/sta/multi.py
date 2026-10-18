@@ -1,0 +1,189 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""多主体: 同一套契约, 各自一本账。
+
+每个主体有自己的属地(决定地方税政)、自己的建账资本与凭证; 合并报表只是把各主体的
+试算平衡相加 —— 真做合并还要抵消内部往来, 当前账套没有关联交易, 先不做。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Dict, Iterable, List, Sequence
+
+import yaml
+
+from .asof import as_date
+from .contracts import Book
+from .documents import Document, money
+from .importer import Importer
+from .ledger import Ledger, Line
+from .opening import import_opening, load_opening
+from .period import close_all, open_books
+from .rules import RuleBook
+
+ENTITIES_PATH = Path(__file__).parent / 'data' / 'entities.yaml'
+
+
+@dataclass(frozen=True)
+class Entity:
+    id: str
+    name: str
+    region: str
+    capital: Decimal
+
+
+def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    return [Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
+                   capital=money(r['capital'])) for r in raw]
+
+
+def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=None,
+                  entities: Sequence[Entity] | None = None, fx=None) -> Dict[str, Ledger]:
+    """按主体分账: 建账、导入、结转, 地方口径取各自 region。"""
+    entities = entities or load_entities()
+    out: Dict[str, Ledger] = {}
+    for entity in entities:
+        ledger = Ledger()
+        owned = [d for d in docs if d.entity == entity.id]
+        Importer(book, rules, ledger, region=entity.region, flows=flows, fx=fx).import_batch(owned)
+        opening_day, opening_lines = load_opening(entity.id)
+        if opening_lines:
+            import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
+        elif owned:
+            open_books(book, ledger, min(d.issued for d in owned), entity.capital)
+        close_all(book, ledger, region=entity.region, rules=rules, flows=flows, fx=fx)
+        out[entity.id] = ledger
+    return out
+
+
+INTERNAL_SUB = '内部往来'
+
+
+def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
+    """各主体的内部往来净额(按主体汇总, 应收为正、应付为负)。"""
+    out: Dict[str, Decimal] = {}
+    for entity_id, ledger in ledgers.items():
+        total = sum((amount for (code, sub), amount in ledger.trial_balance().items()
+                     if sub == INTERNAL_SUB), Decimal('0.00'))
+        out[entity_id] = total
+    return out
+
+
+def consolidated(ledgers: Dict[str, Ledger]) -> Dict[tuple, Decimal]:
+    """合并试算: 逐科目相加, 再把内部往来(应收/应付)对冲为零。"""
+    total: Dict[tuple, Decimal] = {}
+    for ledger in ledgers.values():
+        for key, amount in ledger.trial_balance().items():
+            total[key] = total.get(key, Decimal('0.00')) + amount
+
+    internal = [amount for (code, sub), amount in total.items() if sub == INTERNAL_SUB]
+    offset = sum(internal, Decimal('0.00'))
+    if offset != 0:
+        raise ValueError('内部往来未轧平: %s, 说明两主体记账金额不一致' % offset)
+    # 抵消: 内部往来按科目对冲(应收在借方、应付在贷方), 合计为零
+    for (code, sub), amount in list(total.items()):
+        if sub == INTERNAL_SUB:
+            total[(code, sub)] = Decimal('0.00')
+    return total
+
+
+def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[Line], Decimal]:
+    """内部交易抵消分录: 抵消收入成本 + 冲回存货中的未实现利润。
+
+    返回 (分录, 未实现利润)。假定内部购入的货物期末仍在存货中 —— 真做合并要按
+    实际结存比例拆, 当前示例只有这一笔且未对外销售, 因此全额冲回。
+    """
+    from .ledger import Line as _Line
+
+    revenue = next(a.code for a in book.coa(day) if a.name == '主营业务收入')
+    cost = next(a.code for a in book.coa(day) if a.name == '主营业务成本')
+    inventory = next(a.code for a in book.coa(day) if a.name in ('库存商品',))
+    lines: List[_Line] = []
+    unrealized = Decimal('0.00')
+    for doc in docs:
+        if doc.event != 'internal_sale':
+            continue
+        net = doc.net
+        lines += [_Line(revenue, net, '内部交易抵消'),
+                  _Line(cost, -net, '内部交易抵消')]
+        gain = net - doc.cost
+        if gain > 0:
+            lines += [_Line(cost, gain, '未实现利润抵消'),
+                      _Line(inventory, -gain, '未实现利润抵消')]
+            unrealized += gain
+    return lines, unrealized
+
+
+def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Document],
+                         day: date) -> dict:
+    """合并报表口径的数字: 各主体报表相加, 再扣内部交易与未实现利润。
+
+    账簿已经结转, 损益科目余额为零, 所以抵消只能落在报表口径, 而不是再做一张
+    试算平衡层面的抵消分录 —— 这一点与手工合并工作底稿的做法一致。
+    """
+    from .reports import balance_sheet, income_statement
+
+    revenue = cost = inventory = profit = Decimal('0.00')
+    for ledger in ledgers.values():
+        income = income_statement(book, ledger, day.year, day.month)
+        for section, rows in income.sections:
+            if section != '本年累计':
+                continue
+            for row in rows:
+                if row.label in ('营业收入', '主营业务收入'):
+                    revenue += row.amount
+                elif row.label in ('营业成本', '主营业务成本'):
+                    cost += row.amount
+        profit += dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
+        sheet = balance_sheet(book, ledger, day)
+        for section, rows in sheet.sections:
+            if section == '资产':
+                inventory += sum((r.amount for r in rows if '库存商品' in r.label), Decimal('0.00'))
+
+    lines, unrealized = eliminations(book, docs, day)
+    internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
+    return {
+        'revenue': money(revenue - internal_net),
+        'cost': money(cost - internal_net + unrealized),
+        'inventory': money(inventory - unrealized),
+        'profit': money(profit - unrealized),
+        'unrealized': money(unrealized),
+        'internal_net': money(internal_net),
+        'balanced': sum((line.amount for line in lines), Decimal('0.00')) == 0,
+    }
+
+
+def summary(ledgers: Dict[str, Ledger]) -> List[str]:
+    lines = []
+    for entity_id, ledger in ledgers.items():
+        debit, credit = ledger.total()
+        internal = internal_balances({entity_id: ledger})[entity_id]
+        lines.append('%s 凭证 %d 张, 借 %s / 贷 %s, 内部往来 %s'
+                     % (entity_id, len(ledger.vouchers), debit, credit, internal))
+    debit = sum((ledger.total()[0] for ledger in ledgers.values()), Decimal('0.00'))
+    credit = sum((ledger.total()[1] for ledger in ledgers.values()), Decimal('0.00'))
+    lines.append('合并 借 %s / 贷 %s  %s' % (debit, credit, '平衡' if debit == credit else '不平'))
+    return lines
+
+
+def main() -> int:
+    from .documents import load_documents
+    from .flows import load_flows
+    from .importer import FIXTURE
+
+    book, rules, flows = Book.load(), RuleBook.load(), load_flows()
+    ledgers = build_ledgers(book, rules, load_documents(FIXTURE), flows)
+    for line in summary(ledgers):
+        print(line)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

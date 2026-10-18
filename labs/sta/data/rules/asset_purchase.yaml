@@ -1,0 +1,33 @@
+event: asset_purchase
+
+# 固定资产购置: 2009-01-01 增值税转型前, 设备进项不得抵扣, 全额计入原值
+policy:
+  source: 增值税暂行条例; 财税〔2008〕170 号
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表; 增值税暂行条例(生产型)
+    deductible: false
+    accounts:
+      fixed_asset: "1501"
+      tax: "2171"
+      bank: "1002"
+  - effective:
+      from: 2007-01-01
+      to: 2008-12-31
+    source: 企业会计准则应用指南 附录; 增值税暂行条例(生产型)
+    deductible: false
+    accounts:
+      fixed_asset: "1601"
+      tax: "2221"
+      bank: "1002"
+  - effective:
+      from: 2009-01-01
+    source: 企业会计准则应用指南 附录; 财税〔2008〕170 号(消费型)
+    deductible: true
+    accounts:
+      fixed_asset: "1601"
+      tax: "2221"
+      bank: "1002"

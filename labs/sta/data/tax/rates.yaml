@@ -1,0 +1,50 @@
+# 税率: 同一税种按区间取档, 区间不得重叠
+# 仅收录增值税一般税率; 征收率、优惠、附加税费待补(audit 断言依赖时再加)
+- id: vat_17
+  tax: vat
+  rate: 0.17
+  effective:
+    from: 2006-01-01
+    to: 2018-04-30
+  source: 中华人民共和国增值税暂行条例
+- id: vat_16
+  tax: vat
+  rate: 0.16
+  effective:
+    from: 2018-05-01
+    to: 2019-03-31
+  source: 财税〔2018〕32 号
+- id: vat_13
+  tax: vat
+  rate: 0.13
+  effective:
+    from: 2019-04-01
+  source: 财政部 税务总局 海关总署公告 2019 年第 39 号
+
+# 附加税费: 属地方可裁量税目(delegated), 地方可在幅度内减免
+- id: surtax_city
+  tax: surtax_city
+  rate: 0.07
+  delegated: true
+  effective:
+    from: 2006-01-01
+  source: 中华人民共和国城市维护建设税暂行条例(市区 7%)
+  note: 县城/镇 5%, 其他 1%; 本例按市区口径
+
+- id: surtax_edu
+  tax: surtax_edu
+  rate: 0.03
+  delegated: true
+  effective:
+    from: 2006-01-01
+  source: 征收教育费附加的暂行规定
+
+- id: surtax_local_edu
+  tax: surtax_local_edu
+  rate: 0.02
+  delegated: true
+  effective:
+    from: 2006-01-01
+  source: 各省开征地方教育附加的规定
+  verified: false
+  note: 各省开征时间与费率不一, 上海按 2% 口径, 起始日待核

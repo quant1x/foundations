@@ -1,0 +1,20 @@
+event: depreciation
+
+# 折旧: 当月增加次月计提, 直线法, 残值率按卡片
+policy:
+  source: 企业会计准则第4号——固定资产
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5502"        # 管理费用
+      accumulated: "1502"    # 累计折旧
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6602"
+      accumulated: "1602"

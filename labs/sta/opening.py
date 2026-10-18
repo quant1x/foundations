@@ -1,0 +1,96 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""期初余额导入。
+
+企业接存量账时, 第一件事是把历史科目余额表导进来。三条校验:
+- 科目必须在**该日期**的科目表里存在(2006 年不能导入 2007 年的科目);
+- 损益类科目不得出现在期初(应已在以前年度结平);
+- 借贷必须相等 —— 不平的期初不允许入账, 也不允许"自动找平"。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import List, Sequence
+
+import yaml
+
+from .asof import ContractError
+from .contracts import Book
+from .documents import money
+from .ledger import Ledger, Line, Voucher
+
+OPENING_DIR = Path(__file__).parent / 'data' / 'opening'
+
+
+class OpeningError(ValueError):
+    """期初余额不合规。"""
+
+
+@dataclass(frozen=True)
+class OpeningLine:
+    account: str
+    amount: Decimal      # 借正贷负
+    sub: str = ''
+
+
+def load_opening(entity_id: str, path: Path | None = None) -> tuple[date | None, List[OpeningLine]]:
+    """返回 (期初日期, 明细); 没有期初文件时返回 (None, [])。"""
+    file = path or (OPENING_DIR / ('%s.yaml' % entity_id))
+    if not Path(file).exists():
+        return None, []
+    raw = yaml.safe_load(Path(file).read_text(encoding='utf-8')) or {}
+    day = raw.get('as_of')
+    day = day if isinstance(day, date) else date.fromisoformat(str(day))
+    rows = raw.get('lines') or []
+    return day, [OpeningLine(account=str(r['account']), amount=money(r['amount']),
+                             sub=str(r.get('sub', ''))) for r in rows]
+
+
+def validate(book: Book, day: date, lines: Sequence[OpeningLine]) -> None:
+    codes = {a.code for a in book.coa(day)}
+    total = Decimal('0.00')
+    for line in lines:
+        if line.account not in codes:
+            raise OpeningError('科目 %s 在 %s 的科目表中不存在' % (line.account, day))
+        if any(a.code == line.account and a.category == '损益' for a in book.coa(day)):
+            raise OpeningError('期初不得包含损益类科目 %s' % line.account)
+        total += line.amount
+    if total != 0:
+        raise OpeningError('期初借贷不平: 合计 %s' % total)
+
+
+def import_opening(book: Book, ledger: Ledger, day: date, lines: Sequence[OpeningLine],
+                   source: str = '期初余额导入') -> Voucher:
+    if not lines:
+        raise OpeningError('期初为空')
+    validate(book, day, lines)
+    voucher = Voucher(no='初-%s' % day.strftime('%Y%m%d'), doc_id='OPENING', date=day,
+                      memo='期初余额导入', lines=tuple(Line(l.account, l.amount, l.sub)
+                                                  for l in lines),
+                      source=source)
+    ledger.post(voucher)
+    return voucher
+
+
+def main() -> int:
+    from .contracts import Book as B
+    from .ledger import Ledger
+
+    book, day = B.load(), date(2006, 1, 1)
+    day, lines = load_opening('SH-01')
+    ledger = Ledger()
+    import_opening(book, ledger, day, lines, '存量账 2006-01-01 科目余额表')
+    print('期初 %d 行, 借 %s / 贷 %s, 平衡 %s'
+          % (len(lines), ledger.total()[0], ledger.total()[1],
+             ledger.total()[0] == ledger.total()[1]))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

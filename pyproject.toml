@@ -78,7 +78,14 @@ packages = [
     "mpr.core",
     "panshi",
     "panshi.data",
+    # 实验室: 完整可运行的项目(全栈应用), 与 panshi 契约层分离
+    "labs",
+    "labs.sta",
 ]
+
+[tool.setuptools.package-data]
+# 财务契约是 YAML 数据, 随包分发: regime/科目表/税率/票种缺一不可
+"labs.sta" = ["data/*.yaml", "data/*/*.yaml"]
 
 [tool.coverage.report]
 # 排除的行不计入语句总数: 抽象签名与演示段**按定义不会被调用**

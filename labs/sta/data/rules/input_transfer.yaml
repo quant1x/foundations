@@ -1,0 +1,20 @@
+event: input_transfer
+
+# 进项税额转出: 已抵扣的货物/服务改变用途(集体福利、个人消费、非正常损失)后不得抵扣
+policy:
+  source: 增值税暂行条例 第十条; 财税〔2016〕36 号 附件1 第二十七条
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      expense: "5502"     # 管理费用
+      tax: "2171"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      expense: "6602"
+      tax: "2221"

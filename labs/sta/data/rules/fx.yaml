@@ -1,0 +1,22 @@
+event: fx_receipt
+
+# 外币业务: 按交易日汇率折算; 期末重估差额进财务费用—汇兑差额
+policy:
+  source: 企业会计准则第19号——外币折算; 企业会计制度 外币业务
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      bank: "1002"
+      revenue: "5101"
+      expense: "5503"     # 财务费用
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      bank: "1002"
+      revenue: "6001"
+      expense: "6603"     # 财务费用

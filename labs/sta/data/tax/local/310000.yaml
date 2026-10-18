@@ -1,0 +1,63 @@
+# 上海市地方执行口径(示例): 只允许落在 delegated 税目上
+# 增值税、消费税属中央/共享税, 地方无权减免 —— 若在此文件写入 vat, 加载后查询会直接报错
+#
+# 六税两费减半: 城建税、教育费附加、地方教育附加 等按 50% 幅度减征
+- id: sh_liushui_2019_city
+  region: "310000"
+  tax: surtax_city
+  action: halve
+  effective:
+    from: 2019-01-01
+    to: 2021-12-31
+  source: 财税〔2019〕13 号; 上海市财政局 国家税务总局上海市税务局公告(文号待核)
+  verified: false
+
+- id: sh_liushui_2019_edu
+  region: "310000"
+  tax: surtax_edu
+  action: halve
+  effective:
+    from: 2019-01-01
+    to: 2021-12-31
+  source: 财税〔2019〕13 号; 上海市财政局 国家税务总局上海市税务局公告(文号待核)
+  verified: false
+
+- id: sh_liushui_2019_local_edu
+  region: "310000"
+  tax: surtax_local_edu
+  action: halve
+  effective:
+    from: 2019-01-01
+    to: 2021-12-31
+  source: 财税〔2019〕13 号; 上海市财政局 国家税务总局上海市税务局公告(文号待核)
+  verified: false
+
+- id: sh_liushui_2022_city
+  region: "310000"
+  tax: surtax_city
+  action: halve
+  effective:
+    from: 2022-01-01
+    to: 2024-12-31
+  source: 财政部 税务总局公告 2022 年第 10 号
+  verified: false
+
+- id: sh_liushui_2022_edu
+  region: "310000"
+  tax: surtax_edu
+  action: halve
+  effective:
+    from: 2022-01-01
+    to: 2024-12-31
+  source: 财政部 税务总局公告 2022 年第 10 号
+  verified: false
+
+- id: sh_liushui_2022_local_edu
+  region: "310000"
+  tax: surtax_local_edu
+  action: halve
+  effective:
+    from: 2022-01-01
+    to: 2024-12-31
+  source: 财政部 税务总局公告 2022 年第 10 号
+  verified: false

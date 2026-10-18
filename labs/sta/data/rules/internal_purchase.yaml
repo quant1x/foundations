@@ -1,0 +1,22 @@
+event: internal_purchase
+
+# 内部采购: 与内部销售镜像, 挂内部应付
+policy:
+  source: 企业会计准则第33号——合并财务报表 内部交易抵消
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      payable: "2121"
+      inventory: "1243"
+      input_tax: "2171"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      payable: "2202"
+      inventory: "1405"
+      input_tax: "2221"

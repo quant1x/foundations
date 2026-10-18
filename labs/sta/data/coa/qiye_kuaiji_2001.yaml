@@ -1,0 +1,143 @@
+# 《企业会计制度》(财会〔2000〕25 号) 会计科目表 —— 仅收录五类业务所需的科目子集
+# TODO: 按原文补全全部科目; 明细科目(如 应交税金—应交增值税)在 rules 里用 sub 表达, 不在此处造码
+- code: "1001"
+  name: 现金
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1002"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1131"
+  name: 应收账款
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1151"
+  name: 预付账款
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1211"
+  name: 原材料
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1243"
+  name: 库存商品
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1501"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "1502"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "1701"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5301"
+  name: 营业外收入
+  category: 损益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "5601"
+  name: 营业外支出
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "2121"
+  name: 应付账款
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "2131"
+  name: 预收账款
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "2151"
+  name: 应付工资
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "2153"
+  name: 应付福利费
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "2171"
+  name: 应交税金
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "2176"
+  name: 其他应交款
+  category: 负债
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "3101"
+  name: 实收资本
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "5801"
+  name: 以前年度损益调整
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+  note: 损益类过渡科目, 期末转入利润分配
+- code: "3131"
+  name: 本年利润
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "3141"
+  name: 利润分配
+  category: 所有者权益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "5101"
+  name: 主营业务收入
+  category: 损益
+  direction: 贷
+  source: 企业会计制度 会计科目表
+- code: "5401"
+  name: 主营业务成本
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5402"
+  name: 主营业务税金及附加
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5502"
+  name: 管理费用
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5503"
+  name: 财务费用
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5504"
+  name: 营业费用
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表
+- code: "5701"
+  name: 所得税
+  category: 损益
+  direction: 借
+  source: 企业会计制度 会计科目表

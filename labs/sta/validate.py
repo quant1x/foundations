@@ -1,0 +1,1260 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""契约自检: A1 越界、A2 禁用科目、A3 出处覆盖、A10 票种时效。
+
+用法(仓库根):
+
+    python -m labs.sta.validate
+
+退出码 0 表示全部通过; 非 0 表示有失败项。这里不记账、不生成凭证 ——
+先把"规则是否自洽"钉死, 再谈过账。
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import date
+
+from .asof import ContractError
+from .contracts import Book
+from .flows import load_flows
+from .fx import FxBook
+
+START, END = date(2006, 1, 1), date(2026, 12, 31)
+
+
+def check_regime_coverage(book: Book) -> list[str]:
+    """每个月初都必须解析到唯一制度, 不允许空洞或重叠。"""
+    errs, day = [], START
+    while day <= END:
+        try:
+            book.regime(day)
+        except ContractError as e:
+            errs.append('A0 制度覆盖: %s' % e)
+        day = date(day.year + (day.month == 12), day.month % 12 + 1, 1)
+    return errs
+
+def check_tax_coverage(book: Book) -> list[str]:
+    errs, day = [], START
+    while day <= END:
+        try:
+            book.tax(day, 'vat')
+        except ContractError as e:
+            errs.append('A0 税率覆盖: %s' % e)
+        day = date(day.year + (day.month == 12), day.month % 12 + 1, 1)
+    return errs
+
+def check_a1(book: Book) -> list[str]:
+    """用后一制度的科目编码去查前一时点, 必须拒绝。"""
+    errs = []
+    for day, code, why in [(date(2006, 6, 30), '2221', '2006 年的账用了 2007 的应交税费'),
+                           (date(2006, 6, 30), '2211', '2006 年的账用了 2007 的应付职工薪酬'),
+                           (date(2026, 6, 30), '2171', '2026 年的账用了 2001 制度的应交税金'),
+                           (date(2026, 6, 30), '2151', '2026 年的账用了 2001 制度的应付工资')]:
+        try:
+            book.account(day, code)
+            errs.append('A1 越界: %s 应被拒绝(%s)' % (code, why))
+        except ContractError:
+            pass
+    return errs
+
+def check_a2(book: Book) -> list[str]:
+    """当期科目表与后续新增科目必须互斥; 命中即为时空穿越。"""
+    errs = []
+    for day in (date(2006, 6, 30), date(2012, 6, 30), date(2026, 6, 30)):
+        now = {a.code for a in book.coa(day)}
+        later = book.later_accounts(day)
+        leaked = now & set(later)
+        if leaked:
+            errs.append('A2 禁用科目: %s 当期出现后续科目 %s'
+                        % (day, ', '.join('%s %s' % (c, later[c].name) for c in sorted(leaked))))
+    return errs
+
+def check_a3(book: Book) -> list[str]:
+    """每条契约都要有可核对的出处; 未核实的单独计数提醒, 不阻断。"""
+    errs = []
+    records = [('制度', r.id, r.source) for r in book.regimes]
+    records += [('科目', '%s/%s' % (a.code, a.name), a.source) for a in book.all_accounts()]
+    records += [('税率', t.id, t.source) for t in book.taxes]
+    records += [('票种', d.id, d.source) for d in book.doc_kinds]
+    for kind, key, source in records:
+        if not source or not str(source).strip():
+            errs.append('A3 出处缺失: %s %s' % (kind, key))
+    return errs
+
+def check_a10(book: Book) -> list[str]:
+    """票种时效: 票据日期早于该票种问世, 必须拒绝。"""
+    errs = []
+    cases = [(date(2010, 6, 30), 'fully_digital', '全电发票在 2010 年还不存在'),
+             (date(2015, 6, 30), 'vat_e_general', '电子普通发票在 2015 年年中还未推行'),
+             (date(2026, 6, 30), 'vat_special', '专票在 2026 年仍有效')]
+    for day, kind, why in cases:
+        try:
+            book.doc_kind(day, kind)
+            ok = kind == 'vat_special'
+        except ContractError:
+            ok = kind != 'vat_special'
+        if not ok:
+            errs.append('A10 票种时效: %s @ %s 判定错误(%s)' % (kind, day, why))
+    return errs
+
+def check_a11(book: Book) -> list[str]:
+    """A11 地方政策不得越权: 只能落在 delegated 税目上, 且必须能对上全国基准。"""
+    from .asof import Span
+    from .contracts import LocalPolicy, assert_delegated
+
+    errs = []
+    for p in book.local:
+        try:
+            base = book.tax(p.span.start, p.tax).base
+        except ContractError as e:
+            errs.append('A11 地方政策 %s 无全国基准: %s' % (p.id, e))
+            continue
+        if not base.delegated:
+            errs.append('A11 越权: %s 调整了非可裁量税目 %s' % (p.id, p.tax))
+        if p.action == 'rate' and not (0 <= p.value <= base.rate):
+            errs.append('A11 越界: %s 指定税率 %s 不在 (0, %s] 区间'
+                        % (p.id, p.value, base.rate))
+
+    # 越权探针: 人为造一条改增值税的地方政策, 必须被闸门拒绝
+    probe = LocalPolicy(id='probe', region='310000', tax='vat',
+                        span=Span(date(2019, 1, 1), date(2019, 12, 31)),
+                        action='halve', value=0, source='probe')
+    try:
+        assert_delegated(book.tax(date(2019, 6, 1), 'vat').base, probe)
+        errs.append('A11 闸门失效: 改增值税的地方政策未被拒绝')
+    except ContractError:
+        pass
+    return errs
+
+def check_a5(book: Book) -> list[str]:
+    """A5 跨期连续: 损益必须结平, 资产 = 负债 + 所有者权益, 年结后本年利润归零。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .importer import FIXTURE, Importer
+    from .ledger import Ledger
+    from .period import close_all, open_books
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    close_all(book, ledger, flows=load_flows(), fx=FxBook.load())
+
+    last = max(v.date for v in ledger.vouchers)
+    coa = book.coa(last)
+    errs = []
+    for acc in coa:
+        if acc.category == '损益' and ledger.balance_of(acc.code) != 0:
+            errs.append('A5 损益未结平: %s %s 余额 %s'
+                        % (acc.code, acc.name, ledger.balance_of(acc.code)))
+
+    def total(category: str) -> Decimal:
+        return sum((ledger.balance_of(a.code) for a in coa if a.category == category),
+                   Decimal('0.00'))
+
+    assets, liabilities, equity = total('资产'), -total('负债'), -total('所有者权益')
+    if assets != liabilities + equity:
+        errs.append('A5 资产负债表不平: 资产 %s ≠ 负债 %s + 权益 %s'
+                    % (assets, liabilities, equity))
+    profit = [a.code for a in coa if a.name == '本年利润'][0]
+    if ledger.balance_of(profit) != 0:
+        errs.append('A5 年末本年利润未归零: %s' % ledger.balance_of(profit))
+    if not any(v.memo == '制度切换重分类' for v in ledger.vouchers):
+        errs.append('A5 缺少 2007 制度切换的重分类凭证')
+    return errs
+
+def check_a12(book: Book) -> list[str]:
+    """A12 报表勾稽: 三个时点的资产负债表都必须平, 且留抵税额列在资产侧。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .importer import FIXTURE, Importer
+    from .ledger import Ledger
+    from .period import close_all, open_books
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    close_all(book, ledger, flows=load_flows(), fx=FxBook.load())
+
+    errs = []
+    for day in (date(2006, 12, 31), date(2007, 12, 31), date(2026, 12, 31)):
+        rep = balance_sheet(book, ledger, day)
+        totals = {r.label: r.amount for r in rep.totals}
+        if totals['资产合计'] != totals['负债和所有者权益合计']:
+            errs.append('A12 %s 资产负债表不平: %s ≠ %s'
+                        % (day, totals['资产合计'], totals['负债和所有者权益合计']))
+    return errs
+
+def check_a13(book: Book) -> list[str]:
+    """A13 附加税费: 计提额 = 应纳增值税 × 当期（含地方）费率之和, 且地方口径确实更低。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .filing import of as vat_period
+    from .levy import accrue_surcharges, rate_detail
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    day = date(2019, 9, 30)
+    totals = {}
+    for region in (None, '310000'):
+        ledger = Ledger()
+        _importer(book, rules, ledger).import_batch(load_documents(FIXTURE))
+        payable = vat_period(ledger, 2019, 9).payable
+        voucher = accrue_surcharges(book, rules, ledger, 2019, 9, region)
+        accrued = sum((l.amount for l in voucher.lines if l.amount > 0), Decimal('0.00'))             if voucher else Decimal('0.00')
+        # 逐税种分别四舍五入后再相加, 与计提实现保持一致
+        expected = sum((money(payable * Decimal(str(r))) for _, r in rate_detail(book, day, region)),
+                       Decimal('0.00'))
+        totals[region] = accrued
+        if accrued != expected:
+            errs = ['A13 %s 附加税费 %s ≠ 应纳 %s × 费率 %s = %s'
+                    % (region or '法定', accrued, payable, rates, expected)]
+            return errs
+    if not totals['310000'] < totals[None]:
+        return ['A13 上海口径(%s)未低于法定(%s), 地方政策未生效' % (totals['310000'], totals[None])]
+    return []
+
+def check_a14(book: Book) -> list[str]:
+    """A14 申报口径: 留抵逐月结转、应纳额计算正确、累计已缴不超过累计应纳。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .filing import series
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    rows = series(ledger, max(v.date for v in ledger.vouchers))
+    errs, paid_total, payable_total = [], Decimal('0.00'), Decimal('0.00')
+    for i, p in enumerate(rows):
+        prev = rows[i - 1].closing_credit if i else Decimal('0.00')
+        if p.opening_credit != prev:
+            errs.append('A14 %d-%02d 期初留抵 %s ≠ 上期期末 %s'
+                        % (p.year, p.month, p.opening_credit, prev))
+        net = p.opening_credit + p.input - p.transfer - p.output
+        if p.payable != (abs(net) if net < 0 else Decimal('0.00')):
+            errs.append('A14 %d-%02d 应纳额 %s 与 (期初+进项-转出-销项) %s 不符'
+                        % (p.year, p.month, p.payable, net))
+        paid_total += p.paid
+        payable_total += p.payable
+    if paid_total > payable_total:
+        errs.append('A14 累计已缴 %s 超过累计应纳 %s' % (paid_total, payable_total))
+    return errs
+
+def check_a15(book: Book) -> list[str]:
+    """A15 折旧: 当月增加不提、次月起提、累计不超可折旧总额、提足即止。"""
+    from .assets import load_assets
+
+    errs = []
+    for asset in load_assets():
+        if asset.month_index(asset.start.year, asset.start.month) != 0:
+            errs.append('A15 %s 启用当月即计提' % asset.id)
+        nxt = (asset.start.year + (asset.start.month == 12), asset.start.month % 12 + 1)
+        if asset.month_index(*nxt) != 1:
+            errs.append('A15 %s 启用次月未起提' % asset.id)
+        total = sum(asset.monthly_at(y, m) for y in range(2006, 2027) for m in range(1, 13))
+        if total > asset.depreciable:
+            errs.append('A15 %s 累计计提 %s 超过可折旧总额 %s'
+                        % (asset.id, total, asset.depreciable))
+        finished = (asset.start.year * 12 + asset.start.month - 1) + asset.months <= 2026 * 12 + 12
+        if finished and total != asset.depreciable:
+            errs.append('A15 %s 已提完但累计 %s ≠ 可折旧 %s'
+                        % (asset.id, total, asset.depreciable))
+    return errs
+
+def check_a21(book: Book) -> list[str]:
+    """A21 申报表勾稽: 主表各栏次必须满足表内算式(17=12-13+期初留抵, 19=11-18, 32=25+24-33)。"""
+    from .documents import load_documents
+    from .filing import series, vat_lines
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    errs = []
+    for period in series(ledger, max(v.date for v in ledger.vouchers)):
+        v = vat_lines(ledger, period)
+        if v['deductible_total'] != v['input'] - v['transfer'] + period.opening_credit:
+            errs.append('A21 %d-%02d 第17栏不等于12-13+期初留抵' % (period.year, period.month))
+        if v['actual_deducted'] != min(v['deductible_total'], v['output']):
+            errs.append('A21 %d-%02d 第18栏不等于 min(17,11)' % (period.year, period.month))
+        if v['payable'] != v['output'] - v['actual_deducted']:
+            errs.append('A21 %d-%02d 第19栏不等于 11-18' % (period.year, period.month))
+        if v['closing_credit'] != v['deductible_total'] - v['actual_deducted']:
+            errs.append('A21 %d-%02d 第20栏不等于 17-18' % (period.year, period.month))
+        if v['closing_unpaid'] != v['opening_unpaid'] + v['payable_total'] - v['paid']:
+            errs.append('A21 %d-%02d 第32栏不等于 25+24-33' % (period.year, period.month))
+    return errs
+
+def check_a26(book: Book) -> list[str]:
+    """A26 导出: 文件齐全、非空, 且内容与内存报表逐字一致(不允许第二套口径)。"""
+    from pathlib import Path
+
+    from .documents import load_documents
+    from .export import export_entity
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .replay import build
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    ledger = build(book, RuleBook.load(), load_documents(FIXTURE), load_flows(), region='310000')
+    as_of = date(2026, 12, 31)
+    out = Path('temp/sta-export-check')
+    files = export_entity(book, ledger, 'SH-01', as_of, out, '310000')
+    errs = []
+    for name in ('balance_sheet.md', 'income_statement.md', 'notes.md', 'vat_return.md',
+                 'comparison.md', 'cashflow.md', 'trial_balance.csv'):
+        path = files.get(name)
+        if path is None or not path.exists() or path.stat().st_size == 0:
+            errs.append('A26 缺少或空文件: %s' % name)
+    if 'balance_sheet.md' in files:
+        on_disk = files['balance_sheet.md'].read_text(encoding='utf-8').rstrip(chr(10))
+        if on_disk != balance_sheet(book, ledger, as_of).render():
+            errs.append('A26 导出的资产负债表与内存报表不一致')
+    if 'trial_balance.csv' in files:
+        rows = files['trial_balance.csv'].read_text(encoding='utf-8').strip().splitlines()
+        if len(rows) - 1 != len(ledger.trial_balance(as_of)):
+            errs.append('A26 试算平衡导出条数 %d 与账面 %d 不符'
+                        % (len(rows) - 1, len(ledger.trial_balance(as_of))))
+    return errs
+
+
+def check_a32(book: Book) -> list[str]:
+    """A32 外币应付: 入账与期末重估方向正确(负债增加为损失), 差额与预期一致。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .period import close_all
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    ledger = Ledger()
+    _importer(book, rules, ledger, fx).import_batch(load_documents(FIXTURE))
+    errs = []
+    entry = next((v for v in ledger.vouchers if v.doc_id == 'D2019-1120'), None)
+    if entry is None:
+        return ['A32 外币赊购未入账']
+    booked = sum((l.amount for l in entry.lines if l.account == '2202'), Decimal('0.00'))
+    expected = -fx.to_cny(Decimal('3000.00'), date(2019, 11, 20))
+    if booked != expected:
+        errs.append('A32 入账 %s ≠ -(3000 × 当日汇率) %s' % (booked, expected))
+
+    close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
+    key = ('2202', 'USD')
+    if key not in ledger.fx_positions:
+        return errs + ['A32 外币应付未登记头寸']
+    fx_amount, cny, _ = ledger.fx_positions[key]
+    target = money(fx_amount * fx.rate(date(2026, 12, 31)))
+    if cny != target:
+        errs.append('A32 期末应付本位币 %s ≠ 原币 × 期末汇率 %s' % (cny, target))
+    if cny - booked != Decimal('-600.00'):
+        errs.append('A32 应付汇兑差额 %s 与预期 -600 不符' % (cny - booked))
+    return errs
+
+
+def check_a39(book: Book) -> list[str]:
+    """A39 附注文字披露: 主要会计政策非空, 且随制度切换(2006 与 2026 文本不同)。"""
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .notes import render
+    from .rules import RuleBook
+
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    old = render(book, ledger, date(2006, 12, 31), '310000')
+    new = render(book, ledger, date(2026, 12, 31), '310000')
+    errs = []
+    if '主要会计政策' not in new:
+        errs.append('A39 附注缺少主要会计政策')
+    if '企业会计制度' not in old or '企业会计准则' not in new:
+        errs.append('A39 会计政策未随制度切换')
+    if old == new:
+        errs.append('A39 不同时点的附注完全相同, 未体现版本化')
+    return errs
+
+
+def check_a38(book: Book) -> list[str]:
+    """A38 所得税: 所得税费用 = 利润总额 × 25%(亏损为 0), 净利润 = 利润总额 - 所得税。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import income_statement
+    from .rules import RuleBook
+
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    errs = []
+    for year in (2019, 2020, 2026):
+        income = income_statement(book, ledger, year, 12)
+        rows = dict((r.label, r.amount) for label, rows in income.sections
+                    if label == '本年累计' for r in rows)
+        net = dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
+        tax = rows.get('所得税费用', Decimal('0.00'))
+        before = net + tax
+        expected = money(before * Decimal('0.25')) if before > 0 else Decimal('0.00')
+        if tax != expected:
+            errs.append('A38 %d 年所得税 %s ≠ 利润总额 %s × 25%% = %s'
+                        % (year, tax, before, expected))
+        if net != before - tax:
+            errs.append('A38 %d 年净利润 %s ≠ 利润总额 %s - 所得税 %s' % (year, net, before, tax))
+    return errs
+
+
+def check_a37(book: Book) -> list[str]:
+    """A37 现金流量表: 三类净额之和 = 期末 − 期初, 且期末等于现金科目余额。"""
+    from decimal import Decimal
+
+    from .cashflow import CASH, build
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    errs = []
+    for year in (2006, 2019, 2026):
+        flow = build(book, ledger, year)
+        if flow.net != flow.closing_cash - flow.opening_cash:
+            errs.append('A37 %d 年三类净额 %s ≠ 期末 %s - 期初 %s'
+                        % (year, flow.net, flow.closing_cash, flow.opening_cash))
+        cash = sum((ledger.balance_of(code, date(year, 12, 31)) for code in CASH), Decimal('0.00'))
+        if flow.closing_cash != cash:
+            errs.append('A37 %d 年期末现金 %s ≠ 现金科目余额 %s'
+                        % (year, flow.closing_cash, cash))
+    return errs
+
+
+def check_a36(book: Book) -> list[str]:
+    """A36 期初余额: 借贷不平、含损益科目、科目不存在都必须拒绝; 合规导入后账平、报表平。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger
+    from .opening import OpeningError, OpeningLine, import_opening
+    from .reports import balance_sheet
+
+    day = date(2006, 1, 1)
+    errs = []
+    for desc, lines in [
+        ('借贷不平', [OpeningLine('1002', Decimal('100.00'))]),
+        ('含损益科目', [OpeningLine('5502', Decimal('100.00')), OpeningLine('1002', Decimal('-100.00'))]),
+        ('科目不存在', [OpeningLine('9999', Decimal('100.00')), OpeningLine('1002', Decimal('-100.00'))]),
+    ]:
+        try:
+            import_opening(book, Ledger(), day, lines)
+            errs.append('A36 %s 的期初未被拒绝' % desc)
+        except OpeningError:
+            pass
+
+    ledger = Ledger()
+    good = [OpeningLine('1002', Decimal('50000.00')), OpeningLine('3101', Decimal('-50000.00'))]
+    import_opening(book, ledger, day, good, '测试期初')
+    debit, credit = ledger.total()
+    if debit != credit:
+        errs.append('A36 合规期初导入后账不平: 借 %s / 贷 %s' % (debit, credit))
+    totals = {r.label: r.amount for r in balance_sheet(book, ledger, day).totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A36 期初日资产负债表不平')
+    if ledger.balance_of('1002') != Decimal('50000.00'):
+        errs.append('A36 期初余额未落到科目上')
+    return errs
+
+
+def check_a35(book: Book) -> list[str]:
+    """A35 持久化: 存盘再读回, 凭证/期间锁/外币头寸/票据必须完全一致。"""
+    from pathlib import Path
+
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers as build_all, load_entities
+    from .rules import RuleBook
+    from .store import Store
+
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_all(book, RuleBook.load(), docs, load_flows(), entities, fx=FxBook.load())
+    path = Path('temp/sta-check.db')
+    if path.exists():
+        path.unlink()
+    store = Store(path)
+    store.save_entities(entities)
+    errs = []
+    for entity in entities:
+        owned = [d for d in docs if d.entity == entity.id]
+        store.save_documents(entity.id, owned)
+        store.save_ledger(entity.id, ledgers[entity.id])
+        loaded = store.load_ledger(entity.id)
+        original = ledgers[entity.id]
+        if loaded.digest() != original.digest():
+            errs.append('A35 %s 凭证内容与存盘前不一致' % entity.id)
+        if loaded.total() != original.total():
+            errs.append('A35 %s 借贷合计与存盘前不一致' % entity.id)
+        if loaded.closed != original.closed:
+            errs.append('A35 %s 期间锁与存盘前不一致' % entity.id)
+        if loaded.fx_positions != original.fx_positions:
+            errs.append('A35 %s 外币头寸与存盘前不一致' % entity.id)
+        back = {d.id: d for d in store.load_documents(entity.id)}
+        for doc in owned:
+            if doc.id not in back or back[doc.id].fingerprint != doc.fingerprint:
+                errs.append('A35 %s 票据 %s 往返不一致' % (entity.id, doc.id))
+
+    # 可继续记账: 从库里取出的账套能追加凭证, 再存再读仍一致
+    from decimal import Decimal
+
+    from .ledger import Line, Voucher
+
+    eid = entities[0].id
+    ledger = store.load_ledger(eid)
+    before = len(ledger.vouchers)
+    ledger.post(Voucher(no='续-0001', doc_id='A35-EXTRA', date=date(2027, 1, 31), memo='追加测试',
+                        lines=(Line('1001', Decimal('1.00')), Line('4104', Decimal('-1.00')))))
+    store.save_ledger(eid, ledger)
+    again = store.load_ledger(eid)
+    if len(again.vouchers) != before + 1:
+        errs.append('A35 追加记账后重载凭证数 %d ≠ %d' % (len(again.vouchers), before + 1))
+    if again.digest() != ledger.digest():
+        errs.append('A35 追加记账后重载内容不一致')
+    store.close()
+    return errs
+
+
+def check_a34(book: Book) -> list[str]:
+    """A34 合并多年度: 每年合并净利润 = 各主体净利润合计 - 当年未实现利润。"""
+    from decimal import Decimal
+
+    from .comparison import consolidated_years
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers, eliminations, load_entities
+    from .reports import income_statement
+    from .rules import RuleBook
+
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities(), fx=FxBook.load())
+    years = list(range(2006, 2027))
+    rows = consolidated_years(book, ledgers, docs, years)
+    errs = []
+    for row in rows:
+        raw = sum((dict((r.label, r.amount) for r in
+                        income_statement(book, ledger, row.year, 12).totals)['净利润(本年累计)']
+                   for ledger in ledgers.values()), Decimal('0.00'))
+        _, unrealized = eliminations(book, [d for d in docs if d.issued.year == row.year],
+                                     date(row.year, 12, 31))
+        if row.profit != raw - unrealized:
+            errs.append('A34 %d 年合并净利润 %s ≠ 主体合计 %s - 未实现利润 %s'
+                        % (row.year, row.profit, raw, unrealized))
+    if not rows:
+        errs.append('A34 未生成年度比较数据')
+    return errs
+
+
+def check_a33(book: Book) -> list[str]:
+    """A33 附注表格化: 导出的附注 CSV 与附注函数逐行一致。"""
+    from pathlib import Path
+
+    from .documents import load_documents
+    from .export import export_entity
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .notes import fixed_asset_note, tax_note
+    from .replay import build
+    from .rules import RuleBook
+
+    ledger = build(book, RuleBook.load(), load_documents(FIXTURE), load_flows(), region='310000',
+                   fx=FxBook.load())
+    as_of = date(2026, 12, 31)
+    files = export_entity(book, ledger, 'SH-01', as_of, Path('temp/sta-export-check'), '310000')
+    errs = []
+    assets = files.get('note_fixed_assets.csv')
+    if assets is None or assets.stat().st_size == 0:
+        errs.append('A33 缺少固定资产附注 CSV')
+    else:
+        rows = assets.read_text(encoding='utf-8').strip().splitlines()[1:]
+        expected = fixed_asset_note(book, ledger, as_of)
+        if [r.split(',') for r in rows] != expected:
+            errs.append('A33 固定资产附注 CSV 与附注函数不一致')
+    taxes = files.get('note_tax_rates.csv')
+    if taxes is None or taxes.stat().st_size == 0:
+        errs.append('A33 缺少税率附注 CSV')
+    else:
+        rows = taxes.read_text(encoding='utf-8').strip().splitlines()[1:]
+        expected = tax_note(book, as_of, '310000')
+        if [r.split(',')[:2] for r in rows] != [r[:2] for r in expected]:
+            errs.append('A33 税率附注 CSV 与附注函数不一致')
+    return errs
+
+
+def check_a31(book: Book) -> list[str]:
+    """A31 多年度勾稽: 各年净利润之和 = 期末未分配利润; 每年资产负债表都平。"""
+    from decimal import Decimal
+
+    from .comparison import build, retained_profit
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .period import close_all
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    ledger = Ledger()
+    _importer(book, rules, ledger, fx).import_batch(load_documents(FIXTURE))
+    close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
+    rows = build(book, ledger, range(2006, 2027))
+    errs = []
+    for row in rows:
+        if row.assets != row.liabilities + row.equity:
+            errs.append('A31 %d 年资产负债表不平: %s ≠ %s + %s'
+                        % (row.year, row.assets, row.liabilities, row.equity))
+    total = sum((r.profit for r in rows), Decimal('0.00'))
+    retained = retained_profit(book, ledger, date(2026, 12, 31))
+    if total != retained:
+        errs.append('A31 各年净利润合计 %s ≠ 期末未分配利润 %s' % (total, retained))
+    return errs
+
+
+def check_a30(book: Book) -> list[str]:
+    """A30 外币应收: 入账按交易日汇率, 期末按期末汇率重估, 差额进财务费用。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .period import close_all
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    ledger = Ledger()
+    _importer(book, rules, ledger, fx).import_batch(load_documents(FIXTURE))
+    errs = []
+    entry = next((v for v in ledger.vouchers if v.doc_id == 'D2019-1105'), None)
+    if entry is None:
+        return ['A30 外币赊销未入账']
+    booked = sum((l.amount for l in entry.lines if l.account == '1122'), Decimal('0.00'))
+    expected = fx.to_cny(Decimal('2000.00'), date(2019, 11, 5))
+    if booked != expected:
+        errs.append('A30 入账 %s ≠ 2000 × 当日汇率 %s' % (booked, expected))
+
+    close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
+    if ('1122', 'USD') not in ledger.fx_positions:
+        return errs + ['A30 外币应收未登记头寸']
+    fx_amount, cny, _ = ledger.fx_positions[('1122', 'USD')]
+    target = fx.to_cny(fx_amount, date(2026, 12, 31))
+    if cny != target:
+        errs.append('A30 期末应收本位币 %s ≠ 2000 × 期末汇率 %s' % (cny, target))
+    if cny - booked != Decimal('400.00'):
+        errs.append('A30 应收汇兑差额 %s 与预期 400 不符' % (cny - booked))
+    return errs
+
+
+def check_a29(book: Book) -> list[str]:
+    """A29 未实现利润抵消: 合并数 = 各主体合计 - 内部交易 - 未实现利润, 且抵消分录自身平衡。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, consolidated_summary, eliminations, load_entities
+    from .reports import balance_sheet, income_statement
+    from .rules import RuleBook
+
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities(),
+                            fx=FxBook.load())
+    day = date(2026, 12, 31)
+    merged = consolidated_summary(book, ledgers, docs, day)
+
+    raw_revenue = raw_cost = raw_inventory = raw_profit = Decimal('0.00')
+    for ledger in ledgers.values():
+        income = income_statement(book, ledger, day.year, 12)
+        for section, rows in income.sections:
+            if section == '本年累计':
+                for row in rows:
+                    raw_revenue += row.amount if row.label in ('营业收入', '主营业务收入') else Decimal('0')
+                    raw_cost += row.amount if row.label in ('营业成本', '主营业务成本') else Decimal('0')
+        raw_profit += dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
+        sheet = balance_sheet(book, ledger, day)
+        for section, rows in sheet.sections:
+            if section == '资产':
+                raw_inventory += sum((r.amount for r in rows if '库存商品' in r.label), Decimal('0'))
+
+    errs = []
+    if merged['revenue'] != raw_revenue - merged['internal_net']:
+        errs.append('A29 合并收入 %s ≠ 主体合计 %s - 内部销售 %s'
+                    % (merged['revenue'], raw_revenue, merged['internal_net']))
+    if merged['inventory'] != raw_inventory - merged['unrealized']:
+        errs.append('A29 合并存货 %s ≠ 主体合计 %s - 未实现利润 %s'
+                    % (merged['inventory'], raw_inventory, merged['unrealized']))
+    if merged['profit'] != raw_profit - merged['unrealized']:
+        errs.append('A29 合并利润 %s ≠ 主体合计 %s - 未实现利润 %s'
+                    % (merged['profit'], raw_profit, merged['unrealized']))
+    lines, _ = eliminations(book, docs, day)
+    if sum((line.amount for line in lines), Decimal('0.00')) != 0:
+        errs.append('A29 抵消分录自身不平')
+    return errs
+
+
+def check_a28(book: Book) -> list[str]:
+    """A28 内部往来抵消: 各主体内部往来金额相等方向相反, 合并后归零。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, consolidated, internal_balances, load_entities
+    from .rules import RuleBook
+
+    books = load_entities()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(), books,
+                            fx=FxBook.load())
+    errs = []
+    internal = internal_balances(ledgers)
+    total = sum(internal.values(), Decimal('0.00'))
+    if total != 0:
+        errs.append('A28 内部往来未轧平: %s' % internal)
+    if not internal.get('SH-01'):
+        errs.append('A28 上海主体没有内部往来余额')
+    merged = consolidated(ledgers)
+    leftover = {k: v for k, v in merged.items() if k[1] == '内部往来' and v != 0}
+    if leftover:
+        errs.append('A28 合并后仍有内部往来余额: %s' % leftover)
+    return errs
+
+
+def check_a27(book: Book) -> list[str]:
+    """A27 外币折算: 交易日按当日汇率入账; 期末按期末汇率重估, 差额合计 = 期末 - 入账。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .fx import FxBook, revalue
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .period import close_all
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    ledger = Ledger()
+    _importer(book, rules, ledger, fx).import_batch(load_documents(FIXTURE))
+    errs = []
+    entry = next((v for v in ledger.vouchers if v.doc_id == 'D2019-0918'), None)
+    if entry is None:
+        return ['A27 外币票据未入账']
+    booked = sum((l.amount for l in entry.lines if l.account == '1002'), Decimal('0.00'))
+    expected = fx.to_cny(Decimal('1000.00'), date(2019, 9, 18))
+    if booked != expected:
+        errs.append('A27 交易日折算 %s ≠ 原币 × 当日汇率 %s' % (booked, expected))
+
+    close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
+    fx_amount, cny, _ = ledger.fx_positions[('1002', 'USD')]
+    target = fx.to_cny(fx_amount, date(2026, 12, 31))
+    if cny != target:
+        errs.append('A27 期末重估后本位币 %s ≠ 原币 × 期末汇率 %s' % (cny, target))
+    diffs = sum((l.amount for v in ledger.vouchers if v.memo == '期末汇兑差额调整'
+                 for l in v.lines if l.account == '1002'), Decimal('0.00'))
+    if diffs != cny - booked:
+        errs.append('A27 汇兑差额合计 %s ≠ 期末 %s - 入账 %s' % (diffs, cny, booked))
+    return errs
+
+
+def check_a25(book: Book) -> list[str]:
+    """A25 权限与日志: 越权被拒; 操作日志哈希链可校验, 篡改即被识破。"""
+    from dataclasses import replace as dc_replace
+    from decimal import Decimal
+
+    from .audit_log import AuditLog, PermissionError_
+    from .controls import ControlError, Workflow
+    from .ledger import Ledger, Line, Voucher
+
+    log = AuditLog()
+    flow = Workflow(Ledger(), log)
+    voucher = Voucher(no='人-0100', doc_id='MANUAL-100', date=date(2026, 7, 31), memo='权限测试',
+                      lines=(Line('6602', Decimal('10.00')), Line('1002', Decimal('-10.00'))))
+    errs = []
+    flow.submit(voucher, '张三', role='maker')
+    try:
+        flow.approve('人-0100', '张三', role='maker')     # 制单员无权审核
+        errs.append('A25 制单员越权审核未被拒绝')
+    except PermissionError_:
+        pass
+    flow.approve('人-0100', '李四', role='checker')
+    flow.post('人-0100', '王五', role='bookkeeper')
+
+    problems = log.verify()
+    if problems:
+        errs.append('A25 日志校验失败: %s' % problems)
+    if len(log.entries) != 3:
+        errs.append('A25 日志条数应为 3, 实际 %d' % len(log.entries))
+
+    tampered = list(log.entries)
+    tampered[1] = dc_replace(tampered[1], actor='冒名')
+    if not log.verify(tampered):
+        errs.append('A25 篡改日志未被识破')
+    return errs
+
+
+def check_a24(book: Book) -> list[str]:
+    """A24 多主体: 各自平衡、互不串账；同一期间上海与北京的附加税费口径必须不同。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .filing import of as vat_period
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities())
+    errs = []
+    owned = {e.id: {d.id for d in docs if d.entity == e.id} for e in load_entities()}
+    for entity_id, ledger in ledgers.items():
+        debit, credit = ledger.total()
+        if debit != credit:
+            errs.append('A24 %s 账不平: 借 %s / 贷 %s' % (entity_id, debit, credit))
+        foreign = {v.doc_id for v in ledger.vouchers} - owned[entity_id]
+        foreign = {d for d in foreign if not d.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-',
+                                                          'SURTAX-', 'DEP-', 'STAMP-', 'TAX-', 'FX-',
+                                                          'OPENING'))}
+        if foreign:
+            errs.append('A24 %s 账上出现其他主体凭证: %s' % (entity_id, sorted(foreign)[:3]))
+
+    ratios = {}
+    for entity_id, ledger in ledgers.items():
+        period = vat_period(ledger, 2019, 9)
+        surcharges = sum((l.amount for v in ledger.vouchers if v.doc_id == 'SURTAX-201909'
+                          for l in v.lines if l.amount > 0), Decimal('0.00'))
+        if period and period.payable:
+            ratios[entity_id] = (surcharges / period.payable).quantize(Decimal('0.0001'))
+    sh, bj = ratios.get('SH-01'), ratios.get('BJ-01')
+    if sh is None or bj is None:
+        errs.append('A24 缺少主体附加税费样本: %s' % ratios)
+    elif not sh < bj:
+        errs.append('A24 上海附加税费率 %s 未低于北京 %s(地方口径未生效)' % (sh, bj))
+    return errs
+
+
+def check_a23(book: Book) -> list[str]:
+    """A23 岗位分离: 制单与审核不得同一人, 未审核不得入账。"""
+    from decimal import Decimal
+
+    from .controls import ControlError, Workflow
+    from .ledger import Ledger, Line, Voucher
+
+    ledger = Ledger()
+    flow = Workflow(ledger)
+    voucher = Voucher(no='人-0001', doc_id='MANUAL-1', date=date(2026, 6, 30), memo='手工调整',
+                      lines=(Line('6602', Decimal('100.00'), '调整'), Line('1002', Decimal('-100.00'))))
+    errs = []
+    flow.submit(voucher, maker='张三')
+    try:
+        flow.approve('人-0001', '张三')
+        errs.append('A23 同一人审核未被拒绝')
+    except ControlError:
+        flow.approve('人-0001', '李四')
+    try:
+        flow.submit(voucher, maker='王五')      # 已提交过
+        errs.append('A23 重复提交未被拒绝')
+    except ControlError:
+        pass
+    flow.post('人-0001')
+    if not any(v.no == '人-0001' and v.maker == '张三' and v.checker == '李四'
+               for v in ledger.vouchers):
+        errs.append('A23 入账凭证未记录制单/审核人')
+
+    flow2 = Workflow(Ledger())
+    flow2.submit(Voucher(no='人-0002', doc_id='MANUAL-2', date=date(2026, 6, 30), memo='未审',
+                         lines=(Line('6602', Decimal('1.00')), Line('1002', Decimal('-1.00')))), '甲')
+    try:
+        flow2.post('人-0002')
+        errs.append('A23 未审核凭证被入账')
+    except ControlError:
+        pass
+    return errs
+
+
+def check_a22(book: Book) -> list[str]:
+    """A22 报表格式版本: 同一科目在不同年度格式下的行项目名称随格式通知变化, 取数不变。"""
+    from .reports import _income_mapping
+
+    errs = []
+    old = {r['label']: r['accounts'] for r in _income_mapping(book, date(2006, 12, 31))}
+    mid = {r['label']: r['accounts'] for r in _income_mapping(book, date(2018, 12, 31))}
+    new = {r['label']: r['accounts'] for r in _income_mapping(book, date(2019, 12, 31))}
+    if '主营业务收入' not in old:
+        errs.append('A22 2006 年未使用旧格式行项目(主营业务收入)')
+    if mid.get('营业税金及附加') != ['6403']:
+        errs.append('A22 2018 年"营业税金及附加"未映射 6403')
+    if new.get('税金及附加') != ['6403']:
+        errs.append('A22 2019 年"税金及附加"未映射 6403')
+    if '税金及附加' in mid:
+        errs.append('A22 2018 年提前出现 2019 格式行项目')
+    return errs
+
+
+def check_a20(book: Book) -> list[str]:
+    """A20 印花税: 计提额 = 当月签订合同金额 × 0.03%, 且 2016-05 起改列税金及附加。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .period import close_all
+    from .rules import RuleBook
+
+    rules, flows = RuleBook.load(), load_flows()
+    contracts = flows[0]
+    ledger = Ledger()
+    _importer(book, rules, ledger).import_batch(load_documents(FIXTURE))
+    close_all(book, ledger, rules=rules, flows=flows, region='310000')
+    errs, accounts = [], set()
+    for v in ledger.vouchers:
+        if v.memo != '计提印花税':
+            continue
+        signed = [c for c in contracts if (c.signed.year, c.signed.month) == (v.date.year, v.date.month)]
+        expected = money(sum((c.amount for c in signed), Decimal('0.00')) * Decimal('0.0003'))
+        actual = sum((l.amount for l in v.lines if l.amount > 0), Decimal('0.00'))
+        if actual != expected:
+            errs.append('A20 %s 印花税 %s ≠ 合同 %s × 0.03%% = %s'
+                        % (v.date, actual, len(signed), expected))
+        for line in v.lines:
+            if line.amount > 0:
+                accounts.add(line.account)
+    if not accounts & {'5502', '6602', '6403'}:
+        errs.append('A20 印花税科目异常: %s' % accounts)
+    if not (accounts & {'5502', '6602'}):
+        errs.append('A20 缺 2016-05 前计入管理费用的样本')
+    if '6403' not in accounts:
+        errs.append('A20 缺 2016-05 后计入税金及附加的样本')
+    return errs
+
+def check_a19(book: Book) -> list[str]:
+    """A19 附注勾稽: 固定资产附注净值 = 报表固定资产 - 累计折旧; 已处置资产在附注中清零。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .notes import fixed_asset_note
+    from .period import close_all
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    close_all(book, ledger, rules=RuleBook.load(), flows=load_flows(), region='310000', fx=FxBook.load())
+    as_of = date(2026, 12, 31)
+    note_total = sum((Decimal(row[4]) for row in fixed_asset_note(book, ledger, as_of)), Decimal('0.00'))
+    report_total = ledger.balance_of('1601', as_of) + ledger.balance_of('1602', as_of)
+    errs = []
+    if note_total != report_total:
+        errs.append('A19 附注固定资产净值 %s ≠ 报表 %s' % (note_total, report_total))
+    for row in fixed_asset_note(book, ledger, as_of):
+        if row[0] == 'FA-002' and (row[2], row[3], row[4]) != ('0.00', '0.00', '0.00'):
+            errs.append('A19 已处置资产 FA-002 未在附注中清零: %s' % row)
+    return errs
+
+def check_a18(book: Book) -> list[str]:
+    """A18 资产处置: 原值/已提折旧全额转出、清理科目结平、处置后不再计提。"""
+    from .assets import load_assets
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    docs = {d.id: d for d in load_documents(FIXTURE)}
+    ledger = Ledger()
+    _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    errs = []
+    for voucher in ledger.vouchers:
+        doc = docs.get(voucher.doc_id)
+        if not doc or doc.event != 'disposal':
+            continue
+        debit_acc = sum((l.amount for l in voucher.lines if l.sub == '' and l.account == '1602'), 0)
+        credit_fa = -sum((l.amount for l in voucher.lines if l.account == '1601'), 0)
+        if debit_acc != doc.accumulated:
+            errs.append('A18 %s 转出折旧 %s ≠ 已提 %s' % (doc.id, debit_acc, doc.accumulated))
+        if credit_fa != doc.origin:
+            errs.append('A18 %s 转出原值 %s ≠ %s' % (doc.id, credit_fa, doc.origin))
+    if ledger.balance_of('1606') != 0:
+        errs.append('A18 固定资产清理未结平: %s' % ledger.balance_of('1606'))
+    for asset in load_assets():
+        if asset.disposed and asset.monthly_at(asset.disposed.year, asset.disposed.month) != 0:
+            errs.append('A18 %s 处置当月仍在计提折旧' % asset.id)
+    return errs
+
+def check_a17(book: Book) -> list[str]:
+    """A17 票据更正: 已结账须显式反结账; 红冲保留原凭证, 损益经以前年度损益调整转出且账平。"""
+    from decimal import Decimal
+
+    from .correction import CorrectionError, apply
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .replay import build
+    from .rules import RuleBook
+
+    rules, flows = RuleBook.load(), load_flows()
+    docs = load_documents(FIXTURE)
+    ledger = build(book, rules, docs, flows, region='310000')
+    originals = {v.no for v in ledger.vouchers if v.doc_id == 'D2019-0618'}
+    errs = []
+    try:
+        apply(book, rules, ledger, docs, 'D2019-0618', {'amount': Decimal('2260.00')},
+              '录错', flows=flows, region='310000')
+        errs.append('A17 已结账期间未拦截直接更正')
+    except CorrectionError:
+        pass
+
+    rec = apply(book, rules, ledger, docs, 'D2019-0618', {'amount': Decimal('2260.00')},
+                '发票金额录错', reopen=True, flows=flows, region='310000')
+    if rec.mode != 'reversal':
+        errs.append('A17 已结账期间未走红冲路径: %s' % rec.mode)
+    if not originals <= {v.no for v in ledger.vouchers}:
+        errs.append('A17 原凭证被删除(应保留)')
+    last = max(v.date for v in ledger.vouchers)
+    pnl = sum((ledger.balance_of(a.code) for a in book.coa(last) if a.category == '损益'),
+              Decimal('0.00'))
+    if pnl != 0:
+        errs.append('A17 更正后损益未结平: %s' % pnl)
+    if ledger.balance_of('6901') != 0:
+        errs.append('A17 以前年度损益调整未转出: %s' % ledger.balance_of('6901'))
+    debit, credit = ledger.total()
+    if debit != credit:
+        errs.append('A17 更正后账不平: 借 %s / 贷 %s' % (debit, credit))
+    return errs
+
+def check_a9(book: Book) -> list[str]:
+    """A9 重放一致: 反结账到 2019 年后重算, 结果必须与全量重算逐位一致。"""
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .replay import replay_matches
+    from .rules import RuleBook
+
+    ok, msg = replay_matches(book, RuleBook.load(), load_documents(FIXTURE),
+                             date(2019, 1, 1), load_flows(), region='310000')
+    return [] if ok else ['A9 %s' % msg]
+
+def check_a16(book: Book) -> list[str]:
+    """A16 进项转出: 转出额 = 原票进项 × 比例, 且凭证贷方为"进项税额转出"。"""
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    docs = {d.id: d for d in load_documents(FIXTURE)}
+    ledger = Ledger()
+    report = _importer(book, RuleBook.load(), ledger).import_batch(load_documents(FIXTURE))
+    errs = []
+    for voucher in report.accepted:
+        doc = docs[voucher.doc_id]
+        if doc.event != 'input_transfer':
+            continue
+        source = docs.get(doc.source_doc)
+        if source is None:
+            errs.append('A16 转出 %s 引用了不存在的原票' % doc.id)
+            continue
+        if doc.amount != source.tax * doc.ratio:
+            errs.append('A16 转出 %s 金额 %s ≠ 原票进项 %s × %s'
+                        % (doc.id, doc.amount, source.tax, doc.ratio))
+        if not any('进项税额转出' in l.sub and l.amount < 0 for l in voucher.lines):
+            errs.append('A16 转出 %s 缺少贷方"进项税额转出"' % doc.id)
+    return errs
+
+def _importer(book: Book, rules, ledger, fx=None):
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import Importer
+    return Importer(book, rules, ledger, flows=load_flows(), fx=fx or FxBook.load())
+
+def check_a6(book: Book) -> list[str]:
+    """A6 四流一致: 合同/发票/付款 的金额、日期、主体可对齐。"""
+    from .documents import load_documents
+    from .flows import load_flows, reconcile
+    from .importer import FIXTURE
+
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    contracts, payments = load_flows()
+    docs = [d for d in load_documents(FIXTURE) if d.contract]
+    errs = ['A6 %s: %s' % (i.subject, i.reason) for i in reconcile(docs, contracts, payments)]
+
+    # 反向守卫: 入了账的采买票, 不得是"该有合同却没有"的那一类
+    rules = RuleBook.load()
+    ledger = Ledger()
+    report = _importer(book, rules, ledger).import_batch(load_documents(FIXTURE))
+    by_id = {d.id: d for d in load_documents(FIXTURE)}
+    for v in report.accepted:
+        d = by_id[v.doc_id]
+        if not d.contract and rules.of(d.event).policy.contract_required(d.purpose, d.kind):
+            errs.append('A6 票据 %s 无合同却已入账' % d.id)
+    return errs
+
+def check_a7(book: Book) -> list[str]:
+    """A7 稽查断言: 当期断言集必须全通过。"""
+    from .audit import AuditBook
+    from .documents import load_documents
+    from .importer import FIXTURE, Importer
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    docs = load_documents(FIXTURE)
+    ledger = Ledger()
+    Importer(book, rules, ledger).import_batch(docs)
+    return ['A7 %s' % p for p in AuditBook.load().run(docs, ledger.vouchers, rules)]
+
+def _run_fixture(book: Book):
+    """用示例票据把导入管线跑一遍, 供 A4/A8 检查。"""
+    from .documents import load_documents
+    from .importer import FIXTURE, Importer
+    from .ledger import Ledger
+    from .rules import RuleBook
+
+    ledger = Ledger()
+    importer = _importer(book, RuleBook.load(), ledger)
+    docs = load_documents(FIXTURE)
+    first = importer.import_batch(docs)
+    return ledger, importer, first, docs
+
+def check_a4(book: Book) -> list[str]:
+    """借贷平衡: 逐凭证平衡, 全账借贷合计相等。"""
+    ledger, _, first, _ = _run_fixture(book)
+    errs = ['A4 凭证不平: %s' % v.no for v in ledger.vouchers if not v.balanced]
+    debit, credit = ledger.total()
+    if debit != credit:
+        errs.append('A4 全账不平: 借 %s / 贷 %s' % (debit, credit))
+    if not first.accepted:
+        errs.append('A4 示例票据一张都没入账')
+    return errs
+
+def check_a8(book: Book) -> list[str]:
+    """幂等: 同一批票据重放, 不得新增任何凭证。"""
+    ledger, importer, _, docs = _run_fixture(book)
+    before = len(ledger.vouchers)
+    again = importer.import_batch(docs)
+    errs = []
+    if again.accepted:
+        errs.append('A8 重放新增凭证 %d 张' % len(again.accepted))
+    if len(ledger.vouchers) != before:
+        errs.append('A8 重放后凭证数变化 %d -> %d' % (before, len(ledger.vouchers)))
+    return errs
+
+def unverified(book: Book) -> list[str]:
+    out = []
+    out += ['科目 %s %s' % (a.code, a.name) for a in book.all_accounts() if not a.verified]
+    out += ['税率 %s' % t.id for t in book.taxes if not t.verified]
+    out += ['票种 %s' % d.id for d in book.doc_kinds if not d.verified]
+    return out
+
+def main() -> int:
+    book = Book.load()
+    failed = 0
+    for name, fn in CHECKS:
+        try:
+            errs = fn(book)
+        except Exception as e:      # 检查本身崩了也必须显形, 不能从输出里消失
+            errs = ['检查执行失败: %s: %s' % (type(e).__name__, e)]
+        print('[%s] %s' % ('FAIL' if errs else ' OK ', name))
+        for e in errs:
+            print('   - %s' % e)
+        failed += bool(errs)
+    todo = unverified(book)
+    if todo:
+        print('[WARN] 未核实契约 %d 条:' % len(todo))
+        for item in todo:
+            print('   - %s' % item)
+    print('制度 %d 个 / 科目 %d 项 / 税率 %d 档 / 票种 %d 个'
+          % (len(book.regimes), sum(len(book.coa(r.span.start)) for r in book.regimes),
+             len(book.taxes), len(book.doc_kinds)))
+    return 1 if failed else 0
+
+
+CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_tax_coverage(b)),
+          ('A1 as-of 越界', check_a1),
+          ('A2 禁用科目', check_a2),
+          ('A3 出处覆盖', check_a3),
+          ('A4 借贷平衡', check_a4),
+          ('A5 跨期连续', check_a5),
+          ('A6 四流一致', check_a6),
+          ('A7 稽查断言', check_a7),
+          ('A8 幂等重放', check_a8),
+          ('A9 重放一致', check_a9),
+          ('A10 票种时效', check_a10),
+          ('A11 地方政策越权', check_a11),
+          ('A12 报表勾稽', check_a12),
+          ('A13 附加税费', check_a13),
+          ('A14 申报口径', check_a14),
+          ('A15 折旧', check_a15),
+          ('A16 进项转出', check_a16),
+          ('A17 票据更正', check_a17),
+          ('A18 资产处置', check_a18),
+          ('A19 附注勾稽', check_a19),
+          ('A20 印花税', check_a20),
+          ('A21 申报表勾稽', check_a21),
+          ('A22 报表格式版本', check_a22),
+          ('A23 岗位分离', check_a23),
+          ('A24 多主体', check_a24),
+          ('A25 权限与日志', check_a25),
+          ('A26 导出', check_a26),
+          ('A27 外币折算', check_a27),
+          ('A28 内部往来抵消', check_a28),
+          ('A29 未实现利润抵消', check_a29),
+          ('A30 外币应收', check_a30),
+          ('A31 多年度勾稽', check_a31),
+          ('A32 外币应付', check_a32),
+          ('A33 附注表格化', check_a33),
+          ('A34 合并多年度', check_a34),
+          ('A35 持久化', check_a35),
+          ('A36 期初余额', check_a36),
+          ('A37 现金流量表', check_a37),
+          ('A38 所得税', check_a38),
+          ('A39 附注文字披露', check_a39)]
+
+
+if __name__ == '__main__':
+    sys.exit(main())

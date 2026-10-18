@@ -1,0 +1,195 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""期间与年度结转。
+
+月末把损益类科目清零, 差额进"本年利润"; 年末把"本年利润"转入"利润分配"。
+结转凭证与业务凭证同等对待 —— 一样进台账、一样受期间锁约束、一样可回溯。
+"""
+
+from __future__ import annotations
+
+import calendar
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import List, Sequence
+
+from .contracts import Book
+from .assets import accrue_depreciation, load_assets
+from .fx import revalue
+from .levy import accrue_income_tax, accrue_stamp_duty, accrue_surcharges
+from .ledger import Ledger, LedgerError, Line, Voucher
+
+
+class ClosingError(ValueError):
+    """结转前置条件不满足。"""
+
+
+def _code(book: Book, day: date, name: str) -> str:
+    for acc in book.coa(day):
+        if acc.name == name:
+            return acc.code
+    raise ClosingError('%s 的科目表中找不到"%s"' % (day, name))
+
+
+def pnl_codes(book: Book, day: date) -> List[str]:
+    return [a.code for a in book.coa(day) if a.category == '损益']
+
+
+def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
+               bank: str = '1002', cash: Decimal = Decimal('1000.00')) -> Voucher:
+    """建账: 期初投入资本(银行 + 备用金)。没有这一步, 资产负债表上资产没有来源。"""
+    cash_code = _code(book, day, '现金' if book.regime(day).id.startswith('qiye') else '库存现金')
+    line_capital = _code(book, day, '实收资本')
+    voucher = Voucher(no='建-%s' % day.strftime('%Y%m%d'), doc_id='OPENING',
+                      date=day, memo='期初投入资本',
+                      lines=(Line(bank, capital), Line(cash_code, cash),
+                             Line(line_capital, -(capital + cash))))
+    ledger.post(voucher)
+    return voucher
+
+
+def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
+    """制度切换重分类: 把旧科目余额搬到新科目, 旧科目清零。
+
+    只搬资产/负债/权益 —— 损益在年末已经结平。这条凭证是切换期"三方勾稽"的第二方,
+    第一方是上期报表, 第三方是本期期初余额。
+    """
+    prev = day - timedelta(days=1)
+    if day <= min(r.span.start for r in book.regimes):
+        return None            # 账套起点, 没有上一制度可搬
+    if book.regime(prev).id == book.regime(day).id:
+        return None
+    if ledger.submitted('MIGRATE-%s' % day):
+        return None            # 重放时该切换凭证仍在账上, 不能重复生成
+    lines: list[Line] = []
+    for acc in book.coa(day):
+        for src in acc.migrated_from:
+            balance = ledger.balance_of(src, prev)
+            if balance == 0:
+                continue
+            lines += [Line(src, -balance), Line(acc.code, balance)]
+    if not lines:
+        return None
+    voucher = Voucher(no='重-%s' % day.strftime('%Y%m%d'), doc_id='MIGRATE-%s' % day,
+                      date=day, memo='制度切换重分类', lines=tuple(lines),
+                      source='财会〔2006〕3 号 首次执行企业会计准则')
+    ledger.post(voucher)
+    return voucher
+
+
+def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | None:
+    """结转当月损益; 当月无损益发生则不生成凭证, 但期间仍锁定。"""
+    if ledger.is_closed(year, month):
+        return None
+    last = calendar.monthrange(year, month)[1]
+    as_of = date(year, month, last)
+    balances = {code: ledger.balance_of(code, as_of) for code in pnl_codes(book, as_of)}
+    balances = {k: v for k, v in balances.items() if v != 0}
+    voucher = None
+    if balances:
+        profit = _code(book, as_of, '本年利润')
+        lines = [Line(code, -bal) for code, bal in balances.items()]
+        lines.append(Line(profit, sum(balances.values())))
+        voucher = Voucher(no='结-%04d%02d' % (year, month),
+                          doc_id='CLOSE-%04d%02d' % (year, month), date=as_of,
+                          memo='结转本月损益', lines=tuple(lines),
+                          source='企业会计准则 第30号 财务报表列报')
+        ledger.post(voucher)
+    ledger.close_period(year, month)
+    return voucher
+
+
+def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
+    """年末把本年利润转入利润分配; 先确保 12 月已结转。"""
+    if not ledger.is_closed(year, 12):
+        raise ClosingError('%d 年 12 月尚未结转, 不能年结' % year)
+    as_of = date(year, 12, 31)
+    profit_code = _code(book, as_of, '本年利润')
+    balance = ledger.balance_of(profit_code, as_of)
+    if balance == 0:
+        return None
+    retained = _code(book, as_of, '利润分配')
+    voucher = Voucher(no='年-%04d' % year, doc_id='YEAR-%04d' % year, date=as_of,
+                      memo='结转本年利润', lines=(Line(profit_code, -balance),
+                                                  Line(retained, balance)),
+                      source='企业会计准则 第30号 财务报表列报')
+    # 年结凭证属于 12 月账: 临时反结账 -> 入账 -> 重新结账, 属于年度结转的固定动作
+    ledger.reopen_period(year, 12)
+    try:
+        ledger.post(voucher)
+    finally:
+        ledger.close_period(year, 12)
+    return voucher
+
+
+def close_all(book: Book, ledger: Ledger, region: str | None = None,
+              rules=None, assets=None, flows=None, fx=None) -> list[Voucher]:
+    """按时间顺序把发生过业务的月份逐月结转, 年末再年结。"""
+    if rules is None:
+        from .rules import RuleBook
+        rules = RuleBook.load()
+    if assets is None:
+        assets = load_assets()
+    # 年份必须连续: 中间没有业务的年份也要走一遍, 否则制度切换的重分类会被跳过
+    years = list(range(min(v.date.year for v in ledger.vouchers),
+                       max(v.date.year for v in ledger.vouchers) + 1))
+    out: list[Voucher] = []
+    for year in years:
+        v = migrate(book, ledger, date(year, 1, 1))
+        if v:
+            out.append(v)
+        # 有业务的年份必须逐月走到 12 月: 即使某月无发生, 期间也要锁上, 否则年结无依据
+        for month in range(1, 13):
+            if ledger.is_closed(year, month):
+                continue          # 已结账月份不再重算(重放时保持既有结果)
+            if fx is not None:
+                adjustment = revalue(book, rules, ledger, fx, year, month)
+                if adjustment:
+                    out.append(adjustment)
+            stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year, month)
+            if stamp:
+                out.append(stamp)
+            surtax = accrue_surcharges(book, rules, ledger, year, month, region)
+            if surtax:
+                out.append(surtax)
+            dep = accrue_depreciation(book, rules, ledger, assets, year, month)
+            if dep:
+                out.append(dep)
+            tax = accrue_income_tax(book, rules, ledger, year, month)
+            if tax:
+                out.append(tax)
+            v = close_month(book, ledger, year, month)
+            if v:
+                out.append(v)
+        y = close_year(book, ledger, year)
+        if y:
+            out.append(y)
+    return out
+
+
+def main() -> int:
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE, Importer
+    from .rules import RuleBook
+
+    book, ledger = Book.load(), Ledger()
+    Importer(book, RuleBook.load(), ledger, flows=load_flows(), fx=FxBook.load()).import_batch(load_documents(FIXTURE))
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    closed = close_all(book, ledger)
+    last = max(v.date for v in ledger.vouchers)
+    print('结转凭证 %d 张' % len(closed))
+    print('本年利润余额: %s' % ledger.balance_of(_code(book, last, '本年利润')))
+    print('利润分配余额: %s' % ledger.balance_of(_code(book, last, '利润分配')))
+    debit, credit = ledger.total()
+    print('全账 借 %s / 贷 %s %s' % (debit, credit, '平衡' if debit == credit else '不平'))
+    return 0 if debit == credit else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

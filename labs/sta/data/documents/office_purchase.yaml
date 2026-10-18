@@ -1,0 +1,420 @@
+# 办公采买票据批次(示例): 覆盖四个税率年代、四种用途与三类应被拒绝的票
+- id: D2006-0315
+  kind: vat_special
+  issued: 2006-03-15
+  amount: 1170.00
+  rate: 0.17
+  purpose: office
+  supplier: general
+  memo: 购买打印纸
+  source: batch-2006/scan-0001.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2006-01
+
+- id: D2006-0520
+  kind: vat_general
+  issued: 2006-05-20
+  amount: 585.00
+  rate: 0.17
+  purpose: office
+  supplier: general
+  memo: 办公用品(普票,不可抵扣)
+  source: batch-2006/scan-0002.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2006-01
+
+- id: D2006-0710
+  kind: none
+  issued: 2006-07-10
+  amount: 300.00
+  rate: 0
+  purpose: petty
+  memo: 楼下文具店,无票
+  source: batch-2006/scan-0003.jpg
+
+- id: D2006-0905
+  kind: vat_special
+  issued: 2006-09-05
+  amount: 2340.00
+  rate: 0.17
+  purpose: welfare
+  supplier: general
+  memo: 职工节日福利(进项不得抵扣)
+  source: batch-2006/scan-0004.pdf
+  vendor: 华联商贸(一般纳税人)
+  contract: HT-2006-02
+
+- id: D2010-0412
+  kind: vat_special
+  issued: 2010-04-12
+  amount: 1170.00
+  rate: 0.17
+  purpose: office
+  supplier: general
+  memo: 办公用品
+  source: batch-2010/scan-0011.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2010-01
+
+- id: D2010-0412
+  kind: vat_special
+  issued: 2010-04-12
+  amount: 1170.00
+  rate: 0.17
+  purpose: office
+  supplier: general
+  memo: 同一张票重复扫描
+  source: batch-2010/scan-0011-copy.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2010-01
+
+- id: D2018-0608
+  kind: vat_special
+  issued: 2018-06-08
+  amount: 1160.00
+  rate: 0.16
+  purpose: office
+  supplier: general
+  memo: 办公用品(16% 档)
+  source: batch-2018/scan-0021.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2018-01
+
+- id: D2019-0618
+  kind: vat_special
+  issued: 2019-06-18
+  amount: 1130.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  memo: 办公用品(13% 档)
+  source: batch-2019/scan-0031.pdf
+  vendor: 晨光文具(一般纳税人)
+  contract: HT-2019-01
+
+- id: D2026-0210
+  kind: fully_digital
+  issued: 2026-02-10
+  amount: 1130.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  memo: 全电发票
+  source: batch-2026/scan-0041.xml
+  vendor: 数电供应链(一般纳税人)
+  contract: HT-2026-01
+
+- id: D2019-0701
+  kind: vat_special
+  issued: 2019-07-01
+  amount: 1130.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  vendor: 无合同供应商
+  memo: 有票但没挂合同
+  source: batch-2019/scan-0032.pdf
+
+# --- 以下四张应被拒绝 ---
+- id: D2008-0115
+  kind: fully_digital
+  issued: 2008-01-15
+  amount: 1130.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  memo: 2008 年不可能有全电发票
+  source: batch-2008/scan-0061.xml
+
+- id: D2006-1111
+  kind: vat_special
+  issued: 2006-11-11
+  amount: 1000.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  memo: 2006 年税率应为 17%
+  source: batch-2006/scan-0005.pdf
+
+- id: D2026-0311
+  kind: none
+  issued: 2026-03-11
+  amount: 800.00
+  rate: 0
+  purpose: petty
+  memo: 无票支出超小额零星上限
+  source: batch-2026/scan-0042.jpg
+
+# --- 采购 / 销售 / 发薪 / 纳税 ---
+- id: D2006-0410
+  kind: vat_special
+  issued: 2006-04-10
+  amount: 11700.00
+  rate: 0.17
+  purpose: purchase
+  supplier: general
+  event: purchase
+  vendor: 华东原料(一般纳税人)
+  contract: HT-2006-03
+  memo: 采购商品
+  source: batch-2006/scan-0101.pdf
+
+- id: D2019-0815
+  kind: vat_special
+  issued: 2019-08-15
+  amount: 11300.00
+  rate: 0.13
+  purpose: purchase
+  supplier: general
+  event: purchase
+  vendor: 华东原料(一般纳税人)
+  contract: HT-2019-02
+  memo: 采购商品(13% 档)
+  source: batch-2019/scan-0102.pdf
+
+- id: D2006-0620
+  kind: vat_special
+  issued: 2006-06-20
+  amount: 23400.00
+  rate: 0.17
+  purpose: sales
+  supplier: general
+  event: sales
+  cost: 6000.00
+  memo: 销售商品
+  source: batch-2006/scan-0201.pdf
+
+- id: D2007-0310
+  kind: vat_special
+  issued: 2007-03-10
+  amount: 11700.00
+  rate: 0.17
+  purpose: sales
+  supplier: general
+  event: sales
+  cost: 4000.00
+  memo: 销售商品(新准则首年)
+  source: batch-2007/scan-0202.pdf
+
+- id: D2006-0731
+  kind: none
+  issued: 2006-07-31
+  amount: 8000.00
+  rate: 0
+  purpose: payroll
+  event: payroll
+  withholding: 100.00
+  memo: 7 月工资
+  source: batch-2006/payroll-0001.xls
+
+- id: D2026-0131
+  kind: none
+  issued: 2026-01-31
+  amount: 12000.00
+  rate: 0
+  purpose: payroll
+  event: payroll
+  withholding: 200.00
+  memo: 1 月工资
+  source: batch-2026/payroll-0002.xls
+
+- id: D2006-0810
+  kind: none
+  issued: 2006-08-10
+  amount: 1530.00
+  rate: 0
+  purpose: tax
+  event: tax
+  memo: 缴纳 6 月增值税
+  source: batch-2006/tax-0001.pdf
+
+- id: D2019-0910
+  kind: none
+  issued: 2019-09-10
+  amount: 190.00
+  rate: 0
+  purpose: tax
+  event: tax
+  memo: 缴纳 8 月增值税
+  source: batch-2019/tax-0002.pdf
+
+- id: D2019-0820
+  kind: vat_special
+  issued: 2019-08-20
+  amount: 16950.00
+  rate: 0.13
+  purpose: sales
+  supplier: general
+  event: sales
+  cost: 6000.00
+  memo: 销售商品(13% 档, 与 8 月采购同月)
+  source: batch-2019/scan-0203.pdf
+
+- id: D2006-0415
+  kind: vat_special
+  issued: 2006-04-15
+  amount: 35100.00
+  rate: 0.17
+  purpose: asset
+  supplier: general
+  event: asset_purchase
+  memo: 购置数控设备(进项不可抵扣)
+  source: batch-2006/scan-0301.pdf
+
+- id: D2019-0705
+  kind: vat_special
+  issued: 2019-07-05
+  amount: 11300.00
+  rate: 0.13
+  purpose: asset
+  supplier: general
+  event: asset_purchase
+  memo: 购置服务器(进项可抵扣)
+  source: batch-2019/scan-0302.pdf
+
+- id: D2019-0920
+  kind: none
+  issued: 2019-09-20
+  amount: 65.00
+  rate: 0
+  purpose: transfer
+  event: input_transfer
+  source_doc: D2019-0618
+  ratio: 0.5
+  memo: 6 月办公用品改为集体福利用途, 转出 50% 进项
+  source: batch-2019/transfer-0001.pdf
+
+- id: D2023-0220
+  kind: vat_special
+  issued: 2023-02-20
+  amount: 1130.00
+  rate: 0.13
+  purpose: disposal
+  supplier: general
+  event: disposal
+  origin: 10000.00
+  accumulated: 9500.00
+  memo: 处置服务器(原值 10000, 已提折旧 9500)
+  source: batch-2023/disposal-0001.pdf
+
+- id: D2019-0925
+  kind: vat_special
+  issued: 2019-09-25
+  amount: 22600.00
+  rate: 0.13
+  purpose: sales
+  supplier: general
+  event: sales
+  cost: 8000.00
+  memo: 销售商品(9 月, 用于验证附加税费地方口径)
+  source: batch-2019/scan-0204.pdf
+
+# --- 北京分部 ---
+- id: D2019-BJ-01
+  kind: vat_special
+  issued: 2019-09-10
+  amount: 1130.00
+  rate: 0.13
+  purpose: office
+  supplier: general
+  entity: BJ-01
+  vendor: 北京办公(一般纳税人)
+  contract: HT-BJ-01
+  memo: 北京分部办公用品
+  source: batch-bj/scan-0001.pdf
+
+- id: D2019-BJ-02
+  kind: vat_special
+  issued: 2019-09-26
+  amount: 22600.00
+  rate: 0.13
+  purpose: sales
+  supplier: general
+  entity: BJ-01
+  event: sales
+  cost: 1000.00
+  memo: 北京分部销售
+  source: batch-bj/scan-0002.pdf
+
+- id: D2019-0918
+  kind: none
+  issued: 2019-09-18
+  amount: 1000.00
+  fx_amount: 1000.00
+  currency: USD
+  rate: 0
+  purpose: fx
+  supplier: general
+  event: fx_receipt
+  entity: SH-01
+  memo: 出口收款 1000 美元, 按当日汇率折算
+  source: batch-2019/fx-0001.pdf
+
+- id: D2026-IC-01
+  kind: vat_special
+  issued: 2026-04-10
+  amount: 11300.00
+  rate: 0.13
+  purpose: internal
+  supplier: general
+  entity: SH-01
+  event: internal_sale
+  counterparty: BJ-01
+  cost: 6000.00
+  memo: 内部销售给北京分部
+  source: batch-2026/internal-0001.pdf
+
+- id: D2026-IC-02
+  kind: vat_special
+  issued: 2026-04-10
+  amount: 11300.00
+  rate: 0.13
+  purpose: internal
+  supplier: general
+  entity: BJ-01
+  event: internal_purchase
+  counterparty: SH-01
+  memo: 从上海本部内部采购
+  source: batch-2026/internal-0002.pdf
+
+- id: D2026-0115
+  kind: vat_special
+  issued: 2026-01-15
+  amount: 22600.00
+  rate: 0.13
+  purpose: purchase
+  supplier: general
+  entity: SH-01
+  event: purchase
+  vendor: 华东原料(一般纳税人)
+  contract: HT-2026-02
+  memo: 年初备货(供内部销售)
+  source: batch-2026/scan-0103.pdf
+
+- id: D2019-1105
+  kind: none
+  issued: 2019-11-05
+  amount: 2000.00
+  fx_amount: 2000.00
+  currency: USD
+  rate: 0
+  purpose: fx
+  supplier: general
+  event: fx_credit_sale
+  entity: SH-01
+  memo: 出口赊销 2000 美元(应收)
+  source: batch-2019/fx-0002.pdf
+
+- id: D2019-1120
+  kind: none
+  issued: 2019-11-20
+  amount: 3000.00
+  fx_amount: 3000.00
+  currency: USD
+  rate: 0
+  purpose: fx
+  supplier: general
+  event: fx_credit_purchase
+  entity: SH-01
+  memo: 进口赊购 3000 美元(应付)
+  source: batch-2019/fx-0003.pdf

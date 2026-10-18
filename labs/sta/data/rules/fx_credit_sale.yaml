@@ -1,0 +1,22 @@
+event: fx_credit_sale
+
+# 外币赊销: 挂外币应收, 期末按期末汇率重估
+policy:
+  source: 企业会计准则第19号——外币折算
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      receivable: "1131"
+      revenue: "5101"
+      expense: "5503"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      receivable: "1122"
+      revenue: "6001"
+      expense: "6603"

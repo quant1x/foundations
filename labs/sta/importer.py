@@ -1,0 +1,193 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""导入管线: 校验 → 查重 → 分类 → 过账 → 归档。
+
+每张票走的顺序固定, 任何一步不过就整张拒绝并记原因, 不猜测、不强行入账。
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import replace
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import List, Sequence
+
+from .asof import ContractError
+from .contracts import Book
+from .documents import Document, load_documents, money
+from .flows import load_flows
+from .ledger import Ledger, LedgerError, Line, Voucher
+from .posting import build_lines
+from .rules import RuleBook
+
+FIXTURE = Path(__file__).parent / 'data' / 'documents' / 'office_purchase.yaml'
+FX_ACCOUNTS = {'1002', '1131', '1122', '2121', '2202'}
+
+
+@dataclass
+class Rejection:
+    doc_id: str
+    issued: date
+    reason: str
+
+
+@dataclass
+class ImportReport:
+    accepted: List[Voucher] = field(default_factory=list)
+    duplicated: List[str] = field(default_factory=list)
+    rejected: List[Rejection] = field(default_factory=list)
+
+    @property
+    def ok(self) -> int:
+        return len(self.accepted)
+
+    def summary(self) -> str:
+        return '入账 %d 张 / 重复 %d 张 / 拒绝 %d 张' % (
+            len(self.accepted), len(self.duplicated), len(self.rejected))
+
+
+class Importer:
+    def __init__(self, book: Book, rules: RuleBook, ledger: Ledger,
+                 region: str | None = None, flows=None, fx=None):
+        self.book = book
+        self.rules = rules
+        self.ledger = ledger
+        self.region = region          # 企业所在地, 决定叠加哪一层地方政策
+        self.fx = fx
+        self.contracts, self.payments = flows if flows else ([], [])
+        self._contracts = {c.id: c for c in self.contracts}
+        self._seen: set[str] = set()
+        self._docs: dict[str, Document] = {}
+
+    # --- 单张票据 -----------------------------------------------------------
+    def import_one(self, doc: Document) -> Voucher | str:
+        """返回凭证, 或返回拒绝/重复的原因串。"""
+        if doc.currency != 'CNY':
+            if self.fx is None:
+                return '外币业务缺少汇率表'
+            rate = self.fx.rate(doc.issued)
+            cny = money(doc.fx_amount * rate)
+            original_currency_, original_fx_ = doc.currency, doc.fx_amount
+            doc = replace(doc, amount=cny)
+        else:
+            original_currency_, original_fx_ = 'CNY', Decimal('0.00')
+        policy = self.rules.of(doc.event).policy
+
+        # 1. 票种时效: 这张票在开票日是否存在(none 表示无票据业务, 如发薪、缴税)
+        if doc.kind != 'none' and policy.invoice_required(doc.kind):
+            try:
+                self.book.doc_kind(doc.issued, doc.kind)
+            except ContractError as e:
+                return 'A10 票种时效: %s' % e
+
+        # 2. 金额与税率
+        if doc.amount <= 0:
+            return '金额必须为正'
+        if doc.rate > 0:
+            expected = self.book.tax(doc.issued, 'vat', self.region).rate
+            if doc.supplier == 'general' and Decimal(str(expected)) != doc.rate:
+                return '票面税率 %s 与 %s 法定税率 %s 不符' % (doc.rate, doc.issued, expected)
+
+        # 2.5 无票支出的上限(仅对设了上限的业务, 如小额零星采买)
+        if doc.kind == 'none' and policy.petty_threshold > 0 and doc.amount > policy.petty_threshold:
+            return '无票支出 %s 超过小额零星上限 %s' % (doc.amount, policy.petty_threshold)
+
+        # 3. 合同闸门: 有票的采买必须挂在合同上(四流一致的第一流)
+        if policy.contract_required(doc.purpose, doc.kind):
+            if not doc.contract:
+                return 'A6 采买缺少合同'
+            contract = self._contracts.get(doc.contract)
+            if contract is None:
+                return 'A6 合同 %s 不在合同台账' % doc.contract
+            if doc.vendor and contract.party and doc.vendor != contract.party:
+                return 'A6 供应商「%s」与合同主体「%s」不一致' % (doc.vendor, contract.party)
+            if doc.issued < contract.signed:
+                return 'A6 开票日 %s 早于合同签订日 %s' % (doc.issued, contract.signed)
+
+        # 4. 查重(跨批次)
+        if doc.fingerprint in self._seen or self.ledger.submitted(doc.id):
+            return 'DUP'
+        self._seen.add(doc.fingerprint)
+
+        # 4.5 进项转出: 必须挂到已入账的原票上, 金额 = 原票进项 × 比例
+        if doc.event == 'input_transfer':
+            source = self._docs.get(doc.source_doc)
+            if source is None:
+                return 'A16 原票 %s 未入账, 无法转出' % (doc.source_doc or '(空)')
+            expected = money(source.tax * doc.ratio)
+            if doc.amount != expected:
+                return 'A16 转出金额 %s ≠ 原票进项 %s × 比例 %s = %s' % (
+                    doc.amount, source.tax, doc.ratio, expected)
+
+        # 5. 分类
+        try:
+            lines, memo = self._classify(doc)
+        except ContractError as e:
+            return str(e)
+
+        # 6. 过账
+        voucher = Voucher(no='记-%04d' % (len(self.ledger.vouchers) + 1), doc_id=doc.id,
+                          date=doc.issued, memo=memo, lines=tuple(lines),
+                          source=self.rules.of(doc.event).era(doc.issued).source)
+        try:
+            self.ledger.post(voucher)
+        except LedgerError as e:
+            return str(e)
+        if original_currency_ != 'CNY':
+            # 外币货币性项目: 银行、应收、应付都按分录实际科目登记头寸
+            for line in voucher.lines:
+                if line.account in FX_ACCOUNTS and line.amount != 0:
+                    sign = 1 if line.amount > 0 else -1   # 应付为负债, 原币记负数
+                    self.ledger.record_fx(line.account, original_currency_,
+                                          original_fx_ * sign, line.amount, doc.issued)
+        return voucher
+
+    def _classify(self, doc: Document):
+        return build_lines(self.book, self.rules, doc)
+
+    # --- 批次 ---------------------------------------------------------------
+    def import_batch(self, docs: Sequence[Document]) -> ImportReport:
+        report = ImportReport()
+        for doc in docs:
+            result = self.import_one(doc)
+            if isinstance(result, Voucher):
+                report.accepted.append(result)
+                self._docs[doc.id] = doc      # 供后续转出/追溯引用
+            elif result == 'DUP':
+                report.duplicated.append(doc.id)
+            else:
+                report.rejected.append(Rejection(doc.id, doc.issued, result))
+        return report
+
+
+def main() -> int:
+    from .fx import FxBook
+
+    book = Book.load()
+    rules = RuleBook.load()
+    ledger = Ledger()
+    importer = Importer(book, rules, ledger, flows=load_flows(), fx=FxBook.load())
+
+    docs = load_documents(FIXTURE)
+    first = importer.import_batch(docs)
+    print('第一批:', first.summary())
+    for r in first.rejected:
+        print('   拒绝 %s @%s: %s' % (r.doc_id, r.issued, r.reason))
+
+    again = importer.import_batch(docs)
+    print('第二批(同批重放):', again.summary())
+
+    debit, credit = ledger.total()
+    print('全账 借 %s / 贷 %s  %s' % (debit, credit, '平衡' if debit == credit else '不平'))
+    for (code, sub), amount in sorted(ledger.trial_balance().items()):
+        print('   %s %-22s %12s' % (code, sub, amount))
+    return 0 if debit == credit else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

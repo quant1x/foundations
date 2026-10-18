@@ -1,0 +1,30 @@
+# 《企业会计制度》口径的利润表行项目映射(节选)
+# side: credit 表示该科目贷方余额为收入, debit 表示借方为费用
+income:
+  - label: 主营业务收入
+    accounts: ["5101"]
+    side: credit
+  - label: 主营业务成本
+    accounts: ["5401"]
+    side: debit
+  - label: 主营业务税金及附加
+    accounts: ["5402"]
+    side: debit
+  - label: 营业费用
+    accounts: ["5504"]
+    side: debit
+  - label: 管理费用
+    accounts: ["5502"]
+    side: debit
+  - label: 财务费用
+    accounts: ["5503"]
+    side: debit
+  - label: 营业外收入
+    accounts: ["5301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["5601"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["5701"]
+    side: debit

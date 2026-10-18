@@ -1,0 +1,15 @@
+# 增值税纳税申报表(一般纳税人适用)主表栏次节选
+# key 对应 filing.vat_lines 的字段; 栏次随申报表版本变, 所以放数据里
+lines:
+  - {line: "1", key: sales, label: 按适用税率计税销售额}
+  - {line: "11", key: output, label: 销项税额}
+  - {line: "12", key: input, label: 进项税额}
+  - {line: "13", key: transfer, label: 进项税额转出}
+  - {line: "17", key: deductible_total, label: 应抵扣税额合计}
+  - {line: "18", key: actual_deducted, label: 实际抵扣税额}
+  - {line: "19", key: payable, label: 应纳税额}
+  - {line: "20", key: closing_credit, label: 期末留抵税额}
+  - {line: "24", key: payable_total, label: 应纳税额合计}
+  - {line: "25", key: opening_unpaid, label: 期初未缴税额}
+  - {line: "32", key: closing_unpaid, label: 期末未缴税额}
+  - {line: "33", key: paid, label: 本期已缴税额}

@@ -1,0 +1,106 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""现金流量表(直接法)。
+
+按凭证逐笔判断现金收付的性质: 对手科目是固定资产/无形资产 → 投资活动;
+是实收资本/借款 → 筹资活动; 其余 → 经营活动。
+
+不靠科目名猜, 靠 COA 里的类别 + 明确的投资/筹资科目集合 —— 猜错一次, 表就错了。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Dict, Iterable, List, Sequence
+
+from .contracts import Book
+from .documents import money
+from .ledger import Ledger
+
+CASH = {'1001', '1002', '1009'}
+INVESTING = {'1501', '1601', '1604', '1606', '1701', '1801', '1901',
+             '1502', '1602', '1702'}          # 含累计折旧/摊销(处置时随资产冲销)
+FINANCING = {'2501', '2001', '4001', '3101', '4104', '3141'}   # 借款、实收资本、利润分配
+
+
+@dataclass(frozen=True)
+class CashFlow:
+    operating: Decimal
+    investing: Decimal
+    financing: Decimal
+    opening_cash: Decimal
+    closing_cash: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return money(self.operating + self.investing + self.financing)
+
+
+def _classify(voucher) -> str:
+    codes = {l.account for l in voucher.lines if l.account not in CASH}
+    if codes & INVESTING:
+        return 'investing'
+    if codes & FINANCING:
+        return 'financing'
+    return 'operating'
+
+
+def build(book: Book, ledger: Ledger, year: int) -> CashFlow:
+    start, end = date(year, 1, 1), date(year, 12, 31)
+    buckets: Dict[str, Decimal] = {'operating': Decimal('0.00'),
+                                   'investing': Decimal('0.00'),
+                                   'financing': Decimal('0.00')}
+    for v in ledger.vouchers:
+        if not (start <= v.date <= end) or v.doc_id.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-')):
+            continue
+        cash = sum((l.amount for l in v.lines if l.account in CASH), Decimal('0.00'))
+        if cash == 0:
+            continue
+        buckets[_classify(v)] += cash
+
+    opening = sum((ledger.balance_of(code, date(year - 1, 12, 31)) for code in CASH),
+                  Decimal('0.00'))
+    closing = sum((ledger.balance_of(code, end) for code in CASH), Decimal('0.00'))
+    return CashFlow(operating=money(buckets['operating']),
+                    investing=money(buckets['investing']),
+                    financing=money(buckets['financing']),
+                    opening_cash=money(opening), closing_cash=money(closing))
+
+
+def render(flow: CashFlow) -> str:
+    rows = [('#', '项目', '金额'),
+            ('一', '经营活动产生的现金流量净额', flow.operating),
+            ('二', '投资活动产生的现金流量净额', flow.investing),
+            ('三', '筹资活动产生的现金流量净额', flow.financing),
+            ('四', '现金及现金等价物净增加额', flow.net),
+            ('五', '期初现金及现金等价物余额', flow.opening_cash),
+            ('六', '期末现金及现金等价物余额', flow.closing_cash)]
+    body = ['| %s | %s | %s |' % (a, b, c) for a, b, c in rows]
+    return '\n'.join([body[0], '| --- | --- | --- |'] + body[1:])
+
+
+def main() -> int:
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()
+    ledgers = build_ledgers(book, rules, load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    for year in (2019, 2026):
+        print('现金流量表 %d' % year)
+        print(render(build(book, ledger, year)))
+        print()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
