@@ -181,7 +181,8 @@ class Service:
             visible = [e for e in visible if e.id in allowed]
         return {'entities': [{'id': e.id, 'name': e.name, 'region': e.region,
                               'jurisdiction': e.jurisdiction,
-                              'currency': e.functional_currency,
+                              'currency': e.currency,
+                              'management_currency': e.management_currency,
                               'capital': str(e.capital),
                               'vouchers': len(self.ledgers[e.id].vouchers)}
                              for e in visible]}

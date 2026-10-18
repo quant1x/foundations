@@ -373,6 +373,49 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a48(book: Book) -> list[str]:
+    """A48 内部报表口径: 同一主体账簿记法定货币, 另出一套管理货币报表, 账簿不被改写。"""
+    from decimal import Decimal
+
+    from .documents import money
+    from .fx import FxBook
+    from .ledger import Ledger
+    from .management import summary, view
+    from .multi import Entity
+    from .period import open_books
+
+    entity = Entity('SH-M', '上海(管理口径)', '310000', Decimal('100000'),
+                    jurisdiction='CN', management_currency='USD')
+    ledger = Ledger()
+    ledger.currency, ledger.org = entity.currency, entity.id
+    ledger.management_currency = entity.reporting_currency
+    open_books(book, ledger, date(2019, 1, 1), Decimal('100000'))
+    fx, day = FxBook.load(), date(2026, 12, 31)
+
+    errs = []
+    if entity.currency != 'CNY' or entity.reporting_currency != 'USD':
+        errs.append('A48 法定/管理货币口径错误: %s / %s'
+                    % (entity.currency, entity.reporting_currency))
+    if ledger.balance_of('1002', day) != Decimal('100000.00'):
+        errs.append('A48 管理口径报表改写了账簿余额')
+
+    balances, reserve = view(book, ledger, day, fx)
+    expected = money(Decimal('100000') / fx.rate(day, 'USD'))
+    if balances.get(('1002', '')) != expected:
+        errs.append('A48 管理口径现金 %s ≠ %s' % (balances.get(('1002', '')), expected))
+    if sum(balances.values(), Decimal('0.00')) != 0:
+        errs.append('A48 管理口径余额表不平')
+    if reserve == 0:
+        errs.append('A48 管理口径未列折算差额')
+
+    result = summary(book, ledger, day, fx)
+    if result['revenue'] != 0:
+        errs.append('A48 无业务时管理口径收入应为 0')
+    if view(book, ledger, day, fx, 'CNY')[0] != ledger.trial_balance(day):
+        errs.append('A48 指定回法定货币时未还原账簿口径')
+    return errs
+
+
 def check_a46(book: Book) -> list[str]:
     """A46 注册地与本币: 法定货币随注册地; 记账本位币必须一致; 录入汇率优先于汇率表。"""
     from decimal import Decimal
@@ -395,17 +438,24 @@ def check_a46(book: Book) -> list[str]:
 
     path = Path('temp/entities-currency.yaml')
     path.write_text('- id: GH-01\n  name: 加纳公司\n  jurisdiction: GH\n'
-                    '  region: "GH"\n  capital: 1000\n  functional_currency: CNY\n',
+                    '  region: "GH"\n  capital: 1000\n  management_currency: CNY\n',
+                    encoding='utf-8')
+    gh = load_entities(path)[0]
+    if gh.currency != 'GHS' or gh.reporting_currency != 'CNY':
+        errs.append('A46 加纳主体的法定/管理货币口径不正确: %s / %s'
+                    % (gh.currency, gh.reporting_currency))
+    path.write_text('- id: GH-01\n  name: 加纳公司\n  jurisdiction: GH\n'
+                    '  region: "GH"\n  capital: 1000\n  management_currency: XYZ\n',
                     encoding='utf-8')
     try:
         load_entities(path)
-        errs.append('A46 记账本位币与注册地法定货币不一致未被拒')
+        errs.append('A46 未登记的管理货币未被拒')
     except ValueError:
         pass
     path.unlink()
 
     rules, fx = RuleBook.load(), FxBook.load()
-    entity = Entity('US-02', '美国测试', 'US', Decimal('1000'), 'USD', jurisdiction='US')
+    entity = Entity('US-02', '美国测试', 'US', Decimal('1000'), jurisdiction='US')
     ledger = Ledger()
     ledger.currency = entity.currency
     doc = Document(id='A46-FX', kind='none', issued=date(2026, 6, 1), amount=money(10000),
@@ -551,7 +601,7 @@ def check_a44(book: Book) -> list[str]:
     from .rules import RuleBook
 
     rules, fx = RuleBook.load(), FxBook.load()
-    entity = Entity('US-01', '美国子公司', '000000', Decimal('200000.00'), 'USD',
+    entity = Entity('US-01', '美国子公司', '000000', Decimal('200000.00'),
                     jurisdiction='US')
     day, year_end = date(2019, 9, 18), date(2026, 12, 31)
 
@@ -1778,7 +1828,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A44 多币种账套', check_a44),
           ('A45 合并折算', check_a45),
           ('A46 注册地与本币', check_a46),
-          ('A47 列报币种', check_a47)]
+          ('A47 列报币种', check_a47),
+          ('A48 内部报表口径', check_a48)]
 
 
 if __name__ == '__main__':

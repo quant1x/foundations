@@ -33,13 +33,17 @@ ENTITIES_PATH = Path(__file__).parent / 'data' / 'entities.yaml'
 
 @dataclass(frozen=True)
 class Entity:
-    """会计主体(Accounting Entity)。"""
+    """会计主体(Accounting Entity): 一本账簿, 两种货币口径。
+
+    - 法定货币(statutory): 注册地法定货币, 账簿与申报按它记, 财税合规口径;
+    - 管理货币(management): 内部报表/运营口径, 可另行约定, 只影响内部报告, 不改账簿。
+    """
     id: str
     name: str
     region: str
     capital: Decimal
-    functional_currency: str = 'CNY'   # 记账本位币(财税口径 = 注册地法定货币)
     jurisdiction: str = 'CN'           # 注册地: CN / HK / GH / US
+    management_currency: str = ''      # 内部报表币种; 空表示同法定货币
 
     @property
     def statutory_currency(self) -> str:
@@ -48,26 +52,40 @@ class Entity:
 
     @property
     def currency(self) -> str:
-        """兼容既有调用: 账簿口径的币种就是记账本位币。"""
-        return self.functional_currency
+        """账簿口径 = 注册地法定货币。"""
+        return self.statutory_currency
+
+    @property
+    def reporting_currency(self) -> str:
+        """内部报告口径。"""
+        return self.management_currency or self.statutory_currency
 
 
 def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
     from .jurisdiction import statutory_currency
 
+    from .fx import FxBook
+
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    known = set(FxBook.load().currencies())
+    known |= {statutory_currency(j.code) for j in _jurisdictions()}
     out = []
     for r in raw:
         code = str(r.get('jurisdiction', 'CN'))
-        legal = statutory_currency(code)
-        functional = str(r.get('functional_currency') or r.get('currency') or legal)
-        if functional != legal:
-            raise ValueError('主体 %s 的记账本位币 %s 与注册地 %s 法定货币 %s 不一致'
-                             % (r.get('id'), functional, code, legal))
+        statutory_currency(code)                       # 注册地必须已登记
+        management = str(r.get('management_currency') or '')
+        if management and management not in known:
+            raise ValueError('主体 %s 的管理货币 %s 不在汇率表/注册地表内'
+                             % (r.get('id'), management))
         out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
-                          capital=money(r['capital']), functional_currency=functional,
-                          jurisdiction=code))
+                          capital=money(r['capital']), jurisdiction=code,
+                          management_currency=management))
     return out
+
+
+def _jurisdictions():
+    from .jurisdiction import load_jurisdictions
+    return load_jurisdictions()
 
 
 def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=None,
@@ -79,6 +97,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         ledger = Ledger()
         ledger.currency = entity.currency
         ledger.org = entity.id
+        ledger.management_currency = entity.reporting_currency
         owned = [d for d in docs if d.entity == entity.id]
         # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
         contract_rows, payment_rows = flows if flows else ([], [])
