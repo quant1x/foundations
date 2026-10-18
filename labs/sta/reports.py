@@ -134,14 +134,18 @@ def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
     return raw.get('income') or []
 
 
-def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date) -> Decimal:
+def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
+               aux: str | None = None) -> Decimal:
     total = Decimal('0.00')
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
             continue
         for line in v.lines:
-            if line.account in codes:
-                total += line.amount
+            if line.account not in codes:
+                continue
+            if aux and aux not in (getattr(line, 'aux', ()) or ()):
+                continue
+            total += line.amount
     return total
 
 
@@ -162,8 +166,9 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
         codes = [str(c) for c in item.get('accounts') or ()]
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1
-        cur = sign * _sum_range(ledger, codes, month_start, month_end)
-        ytd = sign * _sum_range(ledger, codes, year_start, month_end)
+        aux = item.get('aux')
+        cur = sign * _sum_range(ledger, codes, month_start, month_end, aux)
+        ytd = sign * _sum_range(ledger, codes, year_start, month_end, aux)
         label = str(item.get('label', ','.join(codes)))
         rows_cur.append(Row(label, money((cur if cur else Decimal('0.00')) * rate)))
         rows_ytd.append(Row(label, money((ytd if ytd else Decimal('0.00')) * rate)))

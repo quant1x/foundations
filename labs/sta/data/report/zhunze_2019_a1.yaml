@@ -14,6 +14,10 @@ income:
   - label: 管理费用
     accounts: ["6602"]
     side: debit
+  - label: 研发费用
+    accounts: ["6602"]
+    side: debit
+    aux: 研发费用
   - label: 财务费用
     accounts: ["6603"]
     side: debit
@@ -38,3 +42,11 @@ income:
   - label: 其他综合收益的税后净额
     accounts: ["4003"]
     side: credit
+  - label: 利息费用
+    accounts: ["6603"]
+    side: debit
+    aux: 利息支出
+  - label: 利息收入
+    accounts: ["6603"]
+    side: credit
+    aux: 利息收入

@@ -31,6 +31,7 @@ class Line:
     amount: Decimal
     sub: str = ''
     jurisdiction: str = ''    # 属地(申报机关/国库留痕)
+    aux: tuple = ()           # 辅助核算, 如 ('研发费用',) 或 ('终止经营',)
 
     @property
     def debit(self) -> Decimal:
