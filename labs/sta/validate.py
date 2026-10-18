@@ -382,11 +382,11 @@ def check_a54(book: Book) -> list[str]:
     from .reports import _format_of
 
     errs = []
-    if _format_of(book, date(2018, 6, 30), True).get('id') != 'fmt_2017':
+    if _format_of(book, date(2018, 6, 30), 'listed_domestic').get('id') != 'fmt_2017':
         errs.append('A54 上市公司 2018 年未命中 2017 格式')
-    if _format_of(book, date(2018, 6, 30), False).get('id') != 'fmt_2014':
+    if _format_of(book, date(2018, 6, 30), 'non_listed').get('id') != 'fmt_2014':
         errs.append('A54 非上市公司 2018 年误用 2017 格式')
-    if _format_of(book, date(2019, 6, 30), False).get('id') != 'fmt_2019':
+    if _format_of(book, date(2019, 6, 30), 'non_listed').get('id') != 'fmt_2019':
         errs.append('A54 2019 年未统一到 2019 格式')
     return errs
 

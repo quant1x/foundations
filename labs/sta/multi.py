@@ -44,7 +44,8 @@ class Entity:
     capital: Decimal
     jurisdiction: str = 'CN'           # 注册地: CN / HK / GH / US
     management_currency: str = ''      # 内部报表币种; 空表示同法定货币
-    listed: bool = False               # 是否上市公司(决定格式版本适用范围)
+    listed: bool = False               # 是否上市公司(兼容字段)
+    listing: str = ''                  # listed_abroad / listed_domestic / non_listed
 
     @property
     def statutory_currency(self) -> str:
@@ -60,6 +61,13 @@ class Entity:
     def reporting_currency(self) -> str:
         """内部报告口径。"""
         return self.management_currency or self.statutory_currency
+
+    @property
+    def listing_scope(self) -> str:
+        """报表格式适用范围: 境外上市 / 境内上市 / 非上市。"""
+        if self.listing:
+            return self.listing
+        return 'listed_domestic' if self.listed else 'non_listed' 
 
 
 def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
@@ -80,7 +88,8 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
                              % (r.get('id'), management))
         out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
                           capital=money(r['capital']), jurisdiction=code,
-                          management_currency=management, listed=bool(r.get('listed', False))))
+                          management_currency=management, listed=bool(r.get('listed', False)),
+                          listing=str(r.get('listing', ''))))
     return out
 
 
@@ -100,6 +109,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         ledger.org = entity.id
         ledger.management_currency = entity.reporting_currency
         ledger.listed = entity.listed
+        ledger.listing = entity.listing_scope
         owned = [d for d in docs if d.entity == entity.id]
         # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
         contract_rows, payment_rows = flows if flows else ([], [])
