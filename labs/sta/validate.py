@@ -411,6 +411,77 @@ def check_a63(book: Book) -> list[str]:
     return errs
 
 
+def check_a64(book: Book) -> list[str]:
+    """A64 合并现金流量表内部收付抵消: 每笔抵消可溯源到双边凭证, 且只动流量不动余额。"""
+    from decimal import Decimal
+
+    from .cashflow import CASH
+    from .documents import load_documents
+    from .flows import load_settlements
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+    from . import statements
+
+    year = 2026
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    settlements = load_settlements()
+    naive = statements.consolidated_cashflow(book, ledgers, year, 'CNY', fx, ())
+    flow = statements.consolidated_cashflow(book, ledgers, year, 'CNY', fx, settlements)
+
+    year_settlements = [s for s in settlements if s.day.year == year]
+    if not year_settlements:
+        return ['A64 台账中没有 %d 年的内部收付, 抵消无从验证' % year]
+    errs = []
+    if len(flow.offsets) != len(year_settlements):
+        errs.append('A64 抵消 %d 笔 ≠ 台账本年 %d 笔'
+                    % (len(flow.offsets), len(year_settlements)))
+
+    # 1. 溯源: 台账的每一侧都必须落到该主体账上唯一的凭证, 且现金发生额与台账相符
+    for s in year_settlements:
+        for entity, doc_id, expected in ((s.payer, s.payer_doc, -s.amount),
+                                         (s.payee, s.payee_doc, s.amount)):
+            vouchers = [v for v in ledgers[entity].vouchers if v.doc_id == doc_id]
+            if len(vouchers) != 1:
+                errs.append('A64 %s: 单据 %s 在 %s 账上不是唯一凭证'
+                            % (s.id, doc_id or '(空)', entity))
+                continue
+            cash = sum((l.amount for l in vouchers[0].lines if l.account in CASH),
+                       Decimal('0.00'))
+            if cash != expected:
+                errs.append('A64 %s: 单据 %s 现金发生额 %s ≠ 台账 %s'
+                            % (s.id, doc_id, cash, expected))
+
+    # 2. 分类合计: 付款方补回流出、收款方扣掉流入, 两侧可属不同类别
+    expected = {'operating': naive.operating, 'investing': naive.investing,
+                'financing': naive.financing}
+    for o in flow.offsets:
+        expected[o.payer_category] += o.outflow
+        expected[o.payee_category] -= o.inflow
+    for key, amount in expected.items():
+        actual = getattr(flow, key)
+        if actual != amount:
+            errs.append('A64 合并%s净额 %s ≠ 成员合计抵消后 %s' % (key, actual, amount))
+
+    # 3. 抵消只动流量: 期初期末现金必须与各主体合计一致
+    if flow.opening_cash != naive.opening_cash:
+        errs.append('A64 抵消改动了期初现金 %s ≠ %s' % (flow.opening_cash, naive.opening_cash))
+    if flow.closing_cash != naive.closing_cash:
+        errs.append('A64 抵消改动了期末现金 %s ≠ %s' % (flow.closing_cash, naive.closing_cash))
+    if flow.net != flow.closing_cash - flow.opening_cash:
+        errs.append('A64 三类净额之和 %s ≠ 期末 − 期初 %s'
+                    % (flow.net, flow.closing_cash - flow.opening_cash))
+
+    # 4. 同一笔收付在列报币种下应收付等额; 不等说明跨币种折算差额没处安放
+    for o in flow.offsets:
+        if o.inflow != o.outflow:
+            errs.append('A64 %s 流入 %s ≠ 流出 %s' % (o.id, o.inflow, o.outflow))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -850,7 +921,8 @@ def check_a49(book: Book) -> list[str]:
     managed = {r.label: r.amount for r in mgmt_sheet(book, ledger, day, fx, 'USD').totals}
     errs = []
     expected = money(statutory['资产合计'] / fx.rate(day, 'USD'))
-    if managed['资产合计'] != expected:
+    # 折算逐科目四舍五入后再相加, 与"合计÷汇率"允许 1 分钱的进位差
+    if abs(managed['资产合计'] - expected) > Decimal('0.01'):
         errs.append('A49 管理口径资产 %s ≠ 法定口径 %s / 汇率 %s'
                     % (managed['资产合计'], statutory['资产合计'], expected))
     if managed['资产合计'] != managed['负债和所有者权益合计']:
@@ -2351,7 +2423,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A60 2027分层', check_a60),
           ('A61 2027资产负债表', check_a61),
           ('A62 2019资产负债表', check_a62),
-          ('A63 合并现金流', check_a63)]
+          ('A63 合并现金流', check_a63),
+          ('A64 内部收付抵消', check_a64)]
 
 
 if __name__ == '__main__':

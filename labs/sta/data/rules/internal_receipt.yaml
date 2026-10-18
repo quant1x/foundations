@@ -1,0 +1,20 @@
+event: internal_receipt
+
+# 内部收款: 集团内债权到期收回现金, 不产生损益; 合并现金流量表与对方同一笔付款抵消
+policy:
+  source: 企业会计准则第33号——合并财务报表 内部现金流量抵消
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      bank: "1002"
+      receivable: "1131"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      bank: "1002"
+      receivable: "1122"

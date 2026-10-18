@@ -21,6 +21,7 @@ from .asof import as_date
 from .documents import Document, dedupe, money
 
 FLOWS_DIR = Path(__file__).parent / 'data' / 'flows'
+CATEGORIES = ('operating', 'investing', 'financing')   # 现金流量分类
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,27 @@ class Payment:
     org: str = ''               # 所属会计主体
     currency: str = 'CNY'       # 币种(业务金额必带币种)
     fx_rate: Decimal = Decimal('0.00')   # 录入的参考汇率(原币 -> 本位币)
+
+
+@dataclass(frozen=True)
+class InternalSettlement:
+    """集团内部的一笔现金收付: 付款方与收款方各记一侧, 合并时必须抵消。
+
+    `payer_doc` / `payee_doc` 指向两本账里各自的凭证来源单据 —— 台账不可自说自话,
+    必须能落到双边凭证上。`*_category` 是该侧凭证在单体现金流量表中的归类, 两方可以
+    不同(如内部借款: 借入方筹资、借出方投资), 这正是合并抵消要改分类合计的原因。
+    """
+    id: str
+    day: date
+    payer: str
+    payee: str
+    amount: Decimal
+    currency: str = 'CNY'
+    payer_doc: str = ''
+    payee_doc: str = ''
+    payer_category: str = 'operating'
+    payee_category: str = 'operating'
+    memo: str = ''
 
 
 @dataclass(frozen=True)
@@ -73,6 +95,39 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
         cs = [c for c in cs if c.org == org]
         ps = [p for p in ps if p.org == org]
     return cs, ps
+
+
+def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml'
+                     ) -> List[InternalSettlement]:
+    """读内部收付台账; 台账本身不合规直接拒绝, 不带着坏数据出合并报表。"""
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    if not isinstance(raw, list):
+        raise ValueError('%s: 顶层应为列表' % path)
+    out: List[InternalSettlement] = []
+    for i, r in enumerate(raw):
+        where = '%s[%d]' % (Path(path).name, i)
+        settlement = InternalSettlement(
+            id=str(r['id']), day=as_date(r['date']), payer=str(r['payer']),
+            payee=str(r['payee']), amount=money(r['amount']),
+            currency=str(r.get('currency', 'CNY')),
+            payer_doc=str(r.get('payer_doc', '')), payee_doc=str(r.get('payee_doc', '')),
+            payer_category=str(r.get('payer_category', 'operating')),
+            payee_category=str(r.get('payee_category', 'operating')),
+            memo=str(r.get('memo', '')))
+        if settlement.payer == settlement.payee:
+            raise ValueError('%s: 付款方与收款方相同(%s), 不构成内部收付'
+                             % (where, settlement.payer))
+        if settlement.amount <= 0:
+            raise ValueError('%s: 金额必须为正' % where)
+        for side in ('payer_category', 'payee_category'):
+            if getattr(settlement, side) not in CATEGORIES:
+                raise ValueError('%s: %s 取值 %s 不在 %s 内'
+                                 % (where, side, getattr(settlement, side), CATEGORIES))
+        if not (settlement.payer_doc and settlement.payee_doc):
+            raise ValueError('%s: 必须同时指明 payer_doc 与 payee_doc, 抵消要能溯源'
+                             % where)
+        out.append(settlement)
+    return out
 
 
 def reconcile(docs: Iterable[Document], contracts: Sequence[Contract],

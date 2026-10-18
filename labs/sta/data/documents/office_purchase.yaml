@@ -404,6 +404,32 @@
   memo: 从上海本部内部采购
   source: batch-2026/internal-0002.pdf
 
+- id: D2026-IC-03
+  kind: none
+  issued: 2026-05-20
+  amount: 6000.00
+  rate: 0
+  purpose: internal
+  supplier: general
+  entity: SH-01
+  event: internal_receipt
+  counterparty: BJ-01
+  memo: 收回北京分部部分内部货款
+  source: batch-2026/internal-0003.pdf
+
+- id: D2026-IC-04
+  kind: none
+  issued: 2026-05-20
+  amount: 6000.00
+  rate: 0
+  purpose: internal
+  supplier: general
+  entity: BJ-01
+  event: internal_payment
+  counterparty: SH-01
+  memo: 支付上海本部部分内部货款
+  source: batch-2026/internal-0004.pdf
+
 - id: D2026-0115
   kind: vat_special
   issued: 2026-01-15

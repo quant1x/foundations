@@ -153,14 +153,58 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                   totals=tuple(Row(label, money(amount)) for label, amount in totals_list))
 
 
-def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx) -> CashFlow:
-    """合并现金流量表: 各主体按列报币种折算后相加。"""
-    flows = [cashflow(book, ledger, year, currency, fx) for ledger in ledgers.values()]
-    return CashFlow(operating=money(sum((f.operating for f in flows), Decimal('0.00'))),
-                    investing=money(sum((f.investing for f in flows), Decimal('0.00'))),
-                    financing=money(sum((f.financing for f in flows), Decimal('0.00'))),
-                    opening_cash=money(sum((f.opening_cash for f in flows), Decimal('0.00'))),
-                    closing_cash=money(sum((f.closing_cash for f in flows), Decimal('0.00'))))
+def _settled_amount(ledger: Ledger, s, year: int, currency: str, fx) -> Decimal:
+    """内部收付中某一侧在列报币种下的金额: 先折成该主体本位币, 再按平均汇率列报 ——
+    与 `cashflow()` 折算该主体流量用的是同一个口径, 抵消才能恰好扣掉它报出的数。"""
+    source = getattr(ledger, 'currency', 'CNY')
+    amount = s.amount if s.currency == source else fx.convert(
+        s.amount, s.day, s.currency, source)
+    if source == currency:
+        return money(amount)
+    return money(amount * average_rate(fx, year, 12, source, currency))
+
+
+def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx,
+                          settlements=None) -> CashFlow:
+    """合并现金流量表: 各主体折算后相加, 再抵消集团内部收付。
+
+    抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进
+    也没出。两方分类可能不同(如内部借款: 借入方筹资、借出方投资), 因此按各自的类别
+    分别扣减, 而不是假定两边同属一类。
+    """
+    from .cashflow import CashOffset
+    from .flows import load_settlements
+
+    settlements = load_settlements() if settlements is None else settlements
+    flows = {entity_id: cashflow(book, ledger, year, currency, fx)
+             for entity_id, ledger in ledgers.items()}
+    buckets = {k: money(sum((getattr(f, k) for f in flows.values()), Decimal('0.00')))
+               for k in ('operating', 'investing', 'financing')}
+
+    offsets = []
+    for s in settlements:
+        if s.day.year != year:
+            continue
+        if s.payer not in ledgers or s.payee not in ledgers:
+            continue                      # 双方不在本次合并范围, 不构成内部收付
+        outflow = _settled_amount(ledgers[s.payer], s, year, currency, fx)
+        inflow = _settled_amount(ledgers[s.payee], s, year, currency, fx)
+        # 分类合计是净额: 付款方记的是 -outflow, 抵消要加回来; 收款方记的是 +inflow, 要减掉
+        buckets[s.payer_category] += outflow
+        buckets[s.payee_category] -= inflow
+        offsets.append(CashOffset(id=s.id, payer=s.payer, payee=s.payee,
+                                  payer_category=s.payer_category,
+                                  payee_category=s.payee_category,
+                                  outflow=outflow, inflow=inflow))
+
+    return CashFlow(operating=money(buckets['operating']),
+                    investing=money(buckets['investing']),
+                    financing=money(buckets['financing']),
+                    opening_cash=money(sum((f.opening_cash for f in flows.values()),
+                                           Decimal('0.00'))),
+                    closing_cash=money(sum((f.closing_cash for f in flows.values()),
+                                           Decimal('0.00'))),
+                    offsets=tuple(offsets))
 
 
 def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,

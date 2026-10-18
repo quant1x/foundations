@@ -28,12 +28,25 @@ FINANCING = {'2501', '2001', '4001', '3101', '4104', '3141'}   # 借款、实收
 
 
 @dataclass(frozen=True)
+class CashOffset:
+    """一笔被抵消的集团内部收付: 付款方流出、收款方流入, 均已折算到列报币种。"""
+    id: str
+    payer: str
+    payee: str
+    payer_category: str
+    payee_category: str
+    outflow: Decimal
+    inflow: Decimal
+
+
+@dataclass(frozen=True)
 class CashFlow:
     operating: Decimal
     investing: Decimal
     financing: Decimal
     opening_cash: Decimal
     closing_cash: Decimal
+    offsets: tuple = ()      # 合并口径下的内部收付抵消明细; 单体现金流量表为空
 
     @property
     def net(self) -> Decimal:

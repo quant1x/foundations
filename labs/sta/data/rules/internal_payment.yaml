@@ -1,0 +1,20 @@
+event: internal_payment
+
+# 内部付款: 与内部收款镜像, 冲减内部应付, 不产生损益
+policy:
+  source: 企业会计准则第33号——合并财务报表 内部现金流量抵消
+
+eras:
+  - effective:
+      from: 2006-01-01
+      to: 2006-12-31
+    source: 企业会计制度 会计科目表
+    accounts:
+      payable: "2121"
+      bank: "1002"
+  - effective:
+      from: 2007-01-01
+    source: 企业会计准则应用指南 附录
+    accounts:
+      payable: "2202"
+      bank: "1002"

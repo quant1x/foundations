@@ -128,6 +128,20 @@ def _internal_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List
             Line(acc['payable'], -doc.amount, '内部往来')], '内部采购(%s)' % doc.counterparty
 
 
+def _internal_receipt(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """内部收款: 收回对集团内主体的债权, 只动钱和内部往来, 不确认收入。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['bank'], doc.amount),
+            Line(acc['receivable'], -doc.amount, '内部往来')], '内部收款(%s)' % doc.counterparty
+
+
+def _internal_payment(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+    """内部付款: 偿付对集团内主体的债务, 与内部收款镜像。"""
+    acc = rules.of(doc.event).era(doc.issued).accounts
+    return [Line(acc['payable'], doc.amount, '内部往来'),
+            Line(acc['bank'], -doc.amount)], '内部付款(%s)' % doc.counterparty
+
+
 def _fx_receipt(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
     """外币收款: 按交易日汇率折算本位币入账(税额本例不计)。"""
     acc = rules.of(doc.event).era(doc.issued).accounts
@@ -177,6 +191,8 @@ HANDLERS = {
     'fx_credit_purchase': _fx_credit_purchase,
     'internal_sale': _internal_sale,
     'internal_purchase': _internal_purchase,
+    'internal_receipt': _internal_receipt,
+    'internal_payment': _internal_payment,
     'tax': _tax,
     'interest': _simple_expense,
     'rd_expense': _simple_expense,
