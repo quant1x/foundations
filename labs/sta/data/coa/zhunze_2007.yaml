@@ -602,3 +602,147 @@
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
   verified: false
+- code: "4002"
+  name: 资本公积
+  category: 所有者权益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "4101"
+  name: 盈余公积
+  category: 所有者权益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "4201"
+  name: 库存股
+  category: 所有者权益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "5001"
+  name: 生产成本
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "5101"
+  name: 制造费用
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "5201"
+  name: 劳务成本
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "5301"
+  name: 研发支出
+  category: 成本
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6051"
+  name: 其他业务收入
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6061"
+  name: 汇兑损益
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6101"
+  name: 公允价值变动损益
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6111"
+  name: 投资收益
+  category: 损益
+  direction: 贷
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6402"
+  name: 其他业务成本
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "6701"
+  name: 资产减值损失
+  category: 损益
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "3001"
+  name: 清算资金往来
+  category: 共同
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "3002"
+  name: 货币兑换
+  category: 共同
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "3101"
+  name: 衍生工具
+  category: 共同
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "3201"
+  name: 套期工具
+  category: 共同
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
+- code: "3202"
+  name: 被套期项目
+  category: 共同
+  direction: 借
+  effective:
+    from: 2007-01-01
+  source: 企业会计准则应用指南 附录
+  verified: false
