@@ -70,7 +70,7 @@ foundations/
 │   ├── core/             # 策略与算法(因子/波浪/期权/VIX)
 │   └── scoring/          # 存量 Go 实现, 不在新语义轴线上
 └── labs/                 # 实验室: 完整可运行的项目, 与契约层分开
-    └── sta/              # 溯源式记账引擎: 无源不入账, 按票据日期自动适配制度与税制
+    └── sta/              # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
 ```
 
 Rust crate 根就是仓库根：`Cargo.toml` 里 `[lib] path = "lib.rs"`，模块树按同名目录向下展开（`panshi/mod.rs` 与 Python spec 的 `panshi/` 同一棵树），改语义时一次提交能同时覆盖两侧。`Cargo.lock` 按库的惯例不入库。
