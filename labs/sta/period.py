@@ -129,7 +129,8 @@ def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
 
 def close_all(book: Book, ledger: Ledger, region: str | None = None,
               rules=None, assets=None, flows=None, fx=None,
-              currency: str = 'CNY', until: date | None = None) -> list[Voucher]:
+              currency: str = 'CNY', until: date | None = None,
+              region_of=None) -> list[Voucher]:
     """按时间顺序把发生过业务的月份逐月结转, 年末再年结。
 
     until 用于把期间推进到指定年份(例如账上业务停在 2019, 但要出到 2026 的报表)。
@@ -163,7 +164,9 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
                                       fx=fx, currency=currency)
             if stamp:
                 out.append(stamp)
-            surtax = accrue_surcharges(book, rules, ledger, year, month, region)
+            month_end = date(year, month, calendar.monthrange(year, month)[1])
+            active_region = region_of(month_end) if region_of else region
+            surtax = accrue_surcharges(book, rules, ledger, year, month, active_region)
             if surtax:
                 out.append(surtax)
             dep = accrue_depreciation(book, rules, ledger, assets, year, month)

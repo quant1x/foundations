@@ -139,8 +139,9 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
         elif owned:
             open_books(book, ledger, min(d.issued for d in owned), entity.capital)
-        close_all(book, ledger, region=entity.region, rules=rules, flows=scoped_flows, fx=fx,
-                  currency=entity.currency, assets=load_assets(org=entity.id))
+        close_all(book, ledger, rules=rules, flows=scoped_flows, fx=fx,
+                  currency=entity.currency, assets=load_assets(org=entity.id),
+                  region_of=entity.region_on)
         out[entity.id] = ledger
     return out
 
