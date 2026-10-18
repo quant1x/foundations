@@ -207,3 +207,6 @@ compile_commands.json
 # 入库的是 .vscode-default/（共享层）与 .vscode-<platform>/（平台覆盖层），
 # 产物 .vscode/ 含与本机/平台相关的取值，不入库（本地文件保留）。
 .vscode/
+
+# --- STA 用户表(含 token 哈希, 不入库) ---
+labs/sta/data/auth/users.yaml

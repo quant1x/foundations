@@ -373,6 +373,84 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a42(book: Book) -> list[str]:
+    """A42 身份与账套权限: token 不可伪造, 角色与主体范围由服务端校验, 列表按范围过滤。"""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from .api import Service, _server
+    from .auth import Auth, User, add_user, digest
+    from .documents import load_documents
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_ledgers(book, rules, docs, load_flows(), entities, fx=fx)
+    owned = {e.id: [d for d in docs if d.entity == e.id] for e in entities}
+    service = Service(book, rules, fx, entities, ledgers, owned, load_flows(),
+                      auth=Auth([User('amy', 'Amy', 'bookkeeper', ('BJ-01',), digest('t-amy')),
+                                 User('zoe', 'Zoe', 'checker', ('BJ-01',), digest('t-zoe')),
+                                 User('root', 'Root', 'admin', (), digest('t-root'))]))
+
+    errs = []
+    with _server(service) as server:
+        base = 'http://127.0.0.1:%d' % server.server_address[1]
+
+        def call(path, method='GET', body=None, token=None):
+            headers = {'Content-Type': 'application/json'}
+            if token:
+                headers['Authorization'] = 'Bearer ' + token
+            data = json.dumps(body).encode('utf-8') if body is not None else None
+            req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read().decode('utf-8'))
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode('utf-8'))
+
+        if call('/api/entities/SH-01/balance-sheet')[0] != 401:
+            errs.append('A42 未带 token 的读请求未被拒')
+        if call('/api/entities/SH-01/balance-sheet', token='forged')[0] != 401:
+            errs.append('A42 伪造 token 未被拒')
+        if call('/api/entities/BJ-01/balance-sheet', token='t-amy')[0] != 200:
+            errs.append('A42 本主体读请求被误拒')
+        if call('/api/entities/SH-01/balance-sheet', token='t-amy')[0] != 403:
+            errs.append('A42 跨主体读请求未被拒')
+
+        status, listing = call('/api/entities', token='t-amy')
+        if status != 200 or [e['id'] for e in listing['entities']] != ['BJ-01']:
+            errs.append('A42 主体列表未按范围过滤: %s' % listing)
+        status, listing = call('/api/entities', token='t-root')
+        if len(listing['entities']) != len(entities):
+            errs.append('A42 管理员未见全部主体')
+
+        doc = {'id': 'AUTH-A42', 'kind': 'none', 'issued': '2027-01-10', 'amount': 80.0,
+               'rate': 0, 'purpose': 'office', 'supplier': 'general', 'entity': 'BJ-01'}
+        if call('/api/entities/BJ-01/documents', 'POST', doc, token='t-zoe')[0] != 403:
+            errs.append('A42 审核角色越权录票未被拒')
+        if call('/api/entities/SH-01/documents', 'POST', doc, token='t-amy')[0] != 403:
+            errs.append('A42 跨主体录票未被拒')
+        if call('/api/entities/BJ-01/documents', 'POST', doc, token='t-amy')[0] != 201:
+            errs.append('A42 授权范围内的录票失败')
+
+    # 用户表只落哈希: 明文 token 不得出现在文件里
+    from pathlib import Path
+    path = Path('temp/auth-check.yaml')
+    if path.exists():
+        path.unlink()
+    _, plain = add_user('q', 'Q', 'bookkeeper', ['SH-01'], path=path)
+    text = path.read_text(encoding='utf-8')
+    if plain in text:
+        errs.append('A42 用户表出现明文 token')
+    if digest(plain) not in text:
+        errs.append('A42 用户表未写入 token 哈希')
+    return errs
+
+
 def check_a41(book: Book) -> list[str]:
     """A41 递延所得税: 2006 无此科目且不确认; 2026 按暂时性差异 × 25% 确认, 与科目余额一致。"""
     from decimal import Decimal
@@ -1394,7 +1472,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A38 所得税', check_a38),
           ('A39 附注文字披露', check_a39),
           ('A40 接口层', check_a40),
-          ('A41 递延所得税', check_a41)]
+          ('A41 递延所得税', check_a41),
+          ('A42 身份与账套权限', check_a42)]
 
 
 if __name__ == '__main__':

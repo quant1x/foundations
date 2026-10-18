@@ -21,6 +21,7 @@ from typing import Dict, List, Sequence
 from urllib.parse import parse_qs, unquote, urlparse
 
 from .audit_log import PermissionError_, require
+from .auth import Auth, AuthError, User
 from .cashflow import build as build_cashflow
 from .contracts import Book
 from .documents import Document, document_from, load_documents
@@ -104,13 +105,14 @@ class Service:
 
     def __init__(self, book: Book, rules: RuleBook, fx, entities: Sequence[Entity],
                  ledgers: Dict[str, Ledger], docs: Dict[str, List[Document]],
-                 flows=None, store: Store | None = None):
+                 flows=None, store: Store | None = None, auth: Auth | None = None):
         self.book, self.rules, self.fx = book, rules, fx
         self.entities = {e.id: e for e in entities}
         self.ledgers = dict(ledgers)
         self.docs = {k: list(v) for k, v in docs.items()}
         self.flows = flows if flows else ([], [])
         self.store = store
+        self.auth = auth               # None 表示未配置用户表, 退回本机无鉴权模式
         self.lock = threading.RLock()
 
     # --- 装载 ---------------------------------------------------------------
@@ -140,6 +142,24 @@ class Service:
         if self.store:
             self.store.close()
 
+    # --- 身份与范围 ---------------------------------------------------------
+    def _user(self, headers) -> User | None:
+        if self.auth is None:
+            return None
+        try:
+            return self.auth.authenticate(headers)
+        except AuthError as e:
+            raise ApiError(e.status, e.message) from None
+
+    def _authorize(self, entity_id: str, headers) -> User | None:
+        user = self._user(headers)
+        if user is not None:
+            try:
+                Auth.scope(user, entity_id)
+            except AuthError as e:
+                raise ApiError(e.status, e.message) from None
+        return user
+
     # --- 查询 ---------------------------------------------------------------
     def entity(self, entity_id: str) -> Entity:
         entity = self.entities.get(entity_id)
@@ -153,13 +173,19 @@ class Service:
                 'vouchers': {k: len(v.vouchers) for k, v in self.ledgers.items()},
                 'store': str(self.store.path) if self.store else None}
 
-    def entity_list(self) -> dict:
+    def entity_list(self, headers=None) -> dict:
+        visible = list(self.entities.values())
+        user = self._user(headers)
+        if user is not None:
+            allowed = set(self.auth.allowed(user, [e.id for e in visible]))
+            visible = [e for e in visible if e.id in allowed]
         return {'entities': [{'id': e.id, 'name': e.name, 'region': e.region,
                               'capital': str(e.capital),
                               'vouchers': len(self.ledgers[e.id].vouchers)}
-                             for e in self.entities.values()]}
+                             for e in visible]}
 
-    def view(self, entity_id: str, resource: str, query: dict) -> dict:
+    def view(self, entity_id: str, resource: str, query: dict, headers=None) -> dict:
+        self._authorize(entity_id, headers)
         self.entity(entity_id)
         ledger = self.ledgers[entity_id]
         if resource == 'balance-sheet':
@@ -193,12 +219,16 @@ class Service:
 
     # --- 录票 ---------------------------------------------------------------
     def add_document(self, entity_id: str, payload, headers) -> dict:
+        user = self._authorize(entity_id, headers)
         entity = self.entity(entity_id)
-        # HTTP 头按 latin-1 传输, 中文操作人需由客户端 percent-encode
-        actor = unquote((headers.get('X-Actor') or '').strip())
-        role = (headers.get('X-Role') or 'bookkeeper').strip()
-        if not actor:
-            raise ApiError(401, '缺少操作人(X-Actor)')
+        if user is not None:                 # 已配置用户表: 身份与角色都取自 token
+            actor, role = user.name or user.id, user.role
+        else:                                # 本机无鉴权模式: 兼容原有调用方式
+            # HTTP 头按 latin-1 传输, 中文操作人需由客户端 percent-encode
+            actor = unquote((headers.get('X-Actor') or '').strip())
+            role = (headers.get('X-Role') or 'bookkeeper').strip()
+            if not actor:
+                raise ApiError(401, '缺少操作人(X-Actor)')
         try:
             require(role, 'import')
         except PermissionError_ as e:
@@ -239,14 +269,14 @@ class Service:
         if parts[1:] == ['health']:
             return 200, self.health(), JSON
         if parts[1:] == ['entities']:
-            return 200, self.entity_list(), JSON
+            return 200, self.entity_list(headers), JSON
         if len(parts) == 4 and parts[1] == 'entities':
             entity_id, resource = parts[2], parts[3]
             if resource == 'documents' and method == 'POST':
                 return 201, self.add_document(entity_id, body, headers), JSON
             if method != 'GET':
                 raise ApiError(405, '不支持 %s' % method)
-            return 200, self.view(entity_id, resource, query), JSON
+            return 200, self.view(entity_id, resource, query, headers), JSON
         raise ApiError(404, '未找到 %s' % path)
 
 
@@ -400,9 +430,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument('--db', default=None, help='SQLite 路径; 缺省则纯内存')
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=8080)
+    parser.add_argument('--auth-file', default=None, help='用户表路径; 缺省 data/auth/users.yaml')
     args = parser.parse_args(argv)
 
+    auth = Auth.load(args.auth_file)
+    if auth is None:
+        print('提示: 未配置用户表, 写接口按 X-Actor 无鉴权模式运行'
+              '(用 python -m labs.sta.auth --user ... 建用户)')
     service = Service.load(args.db)
+    service.auth = auth
     handler = type('BoundHandler', (_Handler,), {'service': service})
     server = ThreadingHTTPServer((args.host, args.port), handler)
     print('STA listening on http://%s:%d' % (args.host, server.server_address[1]))

@@ -39,6 +39,7 @@ labs/sta/
 ├── opening.py             期初余额(存量账科目余额表)导入
 ├── cashflow.py            现金流量表(直接法)
 ├── api.py                 HTTP 接口与单页控制台
+├── auth.py                Bearer token 与账套级权限
 ├── flows.py               四流一致(合同/发票/付款/入账)
 ├── audit.py               稽查断言(可按期间挂载)
 ├── validate.py            自检入口(A0-A40)
@@ -70,6 +71,7 @@ python -m labs.sta.store       # 建账->存 SQLite->重载比对
 python -m labs.sta.opening     # 期初余额导入
 python -m labs.sta.filing      # 增值税申报口径与主表栏次
 python -m labs.sta.api         # HTTP 接口: --db temp/sta.db --port 8080
+python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用户, 打印 token
 ```
 
 ## 已经验证的能力
@@ -106,6 +108,7 @@ python -m labs.sta.api         # HTTP 接口: --db temp/sta.db --port 8080
 - **申报表栏次**：主表按官方栏次输出（1/11/12/13/17/18/19/20/24/25/32/33），栏次定义在 `data/format/` 里。
 - **递延所得税**：会计 5 年、税法 10 年的设备，2026 年末暂时性差异 14250，确认递延所得税资产 3562.50；2006 年没有这个科目。
 - **接口层**：`/api/entities/<id>/…` 读报表、试算、申报与现金流，数字与 CLI 同源；录票走同一管线，期间锁/查重/权限一样拦。
+- **身份与权限**：Bearer token 认证（库里只存 sha256），角色取自用户表，主体范围读写都校验；跨主体、越权动作直接 403。
 
 ## 扩展方式
 
@@ -120,4 +123,4 @@ python -m labs.sta.api         # HTTP 接口: --db temp/sta.db --port 8080
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A41 全部通过。待办见 DESIGN.md 第 12 节。
+`validate` 的 A0–A42 全部通过。待办见 DESIGN.md 第 12 节。
