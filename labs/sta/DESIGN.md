@@ -266,6 +266,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | 内部交易抵消 | `multi.py` + `data/rules/internal_*.yaml` | 完成（内部应收/应付对冲；收入成本抵消 + 存货未实现利润冲回） |
 | 合并折算 | `translation.py` | 完成（资产/负债按期末汇率、资本按历史汇率、损益按平均汇率；差额列其他综合收益，不回写账簿） |
 | 注册地与本币 | `jurisdiction.py` + `data/jurisdictions.yaml` | 完成（本币 = 注册地法定货币；记账本位币与之一致） |
+| 2027 列报 | `formats.yaml` + `balance_2027.yaml` | 完成（三档 scope、分类利润表、33 个项目映射；境外上市 2027 / 境内上市 2029 / 非上市 2030） |
 | 合并口径 | `consolidation.py` + `data/consolidations.yaml` | 完成（列报币种 + 第二币种，随报表使用者配置） |
 | 双币口径 | `management.py` + `Entity.management_currency` | 完成（法定货币记账；管理货币出三张表，只读展示，不改账簿） |
 | 报表出口 | `statements.py` | 完成（三张表 + 合并资产负债表，币种为参数，任意切换） |

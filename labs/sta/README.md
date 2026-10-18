@@ -114,6 +114,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **合并折算**：USD 子公司折成 CNY —— 资本用历史汇率 6.9、其余用期末 7.1，差额 10200 进「外币报表折算差额」，合并试算仍归零。
 - **本币与注册地**：账簿本位币取注册地法定货币（CN/HK/GH/US → CNY/HKD/GHS/USD），这是财税合规口径；内部报表可另约管理货币，同一主体两个币种口径，账簿不被改写。票据/合同必带币种，录入汇率优先于汇率表。
 - **列报币种**：合并给谁看由合并口径决定 —— 加纳汇总用 GHS，给中国集团再折 CNY，两套试算同时输出且各自归零。
+- **2027 列报**：CAS 30（2026）三档施行（境外上市 2027 / 境内上市 2029 / 非上市 2030），利润表按经营/投资/筹资分类，资产负债表按 33 个项目映射。
 - **报表切币种**：资产负债表、利润表、现金流量表都接受 `currency` 参数，CNY/USD/GHS 随意切换；单主体与合并口径各有三张表，折算只发生在渲染阶段，账簿与凭证一字不改。
 - **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/{balance-sheet,income-statement,cashflow}?currency=` 按列报币种出合并表。
 - **权限与日志**：制单员越权审核直接被拒；操作日志按哈希链追加，改一条就校验不过。
