@@ -398,8 +398,11 @@ def check_a63(book: Book) -> list[str]:
     errs = []
     if flow.closing_cash != total:
         errs.append('A63 合并期末现金 %s ≠ 各主体合计 %s' % (flow.closing_cash, total))
-    if flow.net != flow.closing_cash - flow.opening_cash:
-        errs.append('A63 三类净额之和 ≠ 期末 − 期初')
+    if flow.net + flow.fx_effect != flow.closing_cash - flow.opening_cash:
+        errs.append('A63 三类净额 + 汇率影响 %s ≠ 期末 − 期初 %s'
+                    % (flow.net + flow.fx_effect, flow.closing_cash - flow.opening_cash))
+    if flow.fx_effect != 0:
+        errs.append('A63 同一列报币种的合并出现了汇率影响 %s' % flow.fx_effect)
     sheet = statements.consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
     cash = Decimal('0.00')
     for name, rows in sheet.sections:
@@ -488,9 +491,10 @@ def check_a64(book: Book) -> list[str]:
         if flow.closing_cash != naive.closing_cash:
             errs.append('A64 %d 年抵消改动了期末现金 %s ≠ %s'
                         % (year, flow.closing_cash, naive.closing_cash))
-        if flow.net != flow.closing_cash - flow.opening_cash:
-            errs.append('A64 %d 年三类净额之和 %s ≠ 期末 − 期初 %s'
-                        % (year, flow.net, flow.closing_cash - flow.opening_cash))
+        if flow.net + flow.fx_effect != flow.closing_cash - flow.opening_cash:
+            errs.append('A64 %d 年三类净额 + 汇率影响 %s ≠ 期末 − 期初 %s'
+                        % (year, flow.net + flow.fx_effect,
+                           flow.closing_cash - flow.opening_cash))
 
     # 5. 反向完整性: 账上带内部往来的现金凭证必须都登记在台账里, 漏一笔就少抵消一笔
     declared = {d for s in settlements for d in (s.payer_doc, s.payee_doc)}
@@ -503,6 +507,52 @@ def check_a64(book: Book) -> list[str]:
             if voucher.doc_id not in declared:
                 errs.append('A64 %s/%s 是内部现金收付但台账未登记'
                             % (entity_id, voucher.doc_id))
+    return errs
+
+
+def check_a65(book: Book) -> list[str]:
+    """A65 汇率变动影响: 流量按期间汇率、现金余额按期末官方即期, 差额单列且报表勾稽。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .cashflow import build as build_cashflow
+    from .documents import load_documents, money
+    from .fx import FxBook, FxRate
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+    from . import statements
+
+    # 自建一条年中变动的即期曲线: 年度平均必然不等于期末收盘价, 差额无处可藏
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A65'),
+               rate=Decimal('6.50'), source='A65 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A65'),
+               rate=Decimal('7.10'), source='A65 造数')]})
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    year = 2026
+    base = build_cashflow(book, ledger, year)
+    flow = statements.cashflow(book, ledger, year, 'USD', fx)
+
+    errs = []
+    expected_closing = money(base.closing_cash / fx.rate(date(year, 12, 31), 'USD'))
+    expected_opening = money(base.opening_cash / fx.rate(date(year, 1, 1), 'USD'))
+    if flow.closing_cash != expected_closing:
+        errs.append('A65 期末现金 %s ≠ 期末余额按报表日即期 %s'
+                    % (flow.closing_cash, expected_closing))
+    if flow.opening_cash != expected_opening:
+        errs.append('A65 期初现金 %s ≠ 期初余额按期初即期 %s'
+                    % (flow.opening_cash, expected_opening))
+    if flow.fx_effect == 0:
+        errs.append('A65 年内汇率变动却没有列出汇率影响')
+    if flow.change != flow.closing_cash - flow.opening_cash:
+        errs.append('A65 净增加额 %s ≠ 期末 − 期初 %s'
+                    % (flow.change, flow.closing_cash - flow.opening_cash))
+    if flow.net + flow.fx_effect != flow.change:
+        errs.append('A65 三类净额 + 汇率影响 %s ≠ 净增加额 %s'
+                    % (flow.net + flow.fx_effect, flow.change))
     return errs
 
 
@@ -1601,9 +1651,12 @@ def check_a37(book: Book) -> list[str]:
     errs = []
     for year in (2006, 2019, 2026):
         flow = build(book, ledger, year)
-        if flow.net != flow.closing_cash - flow.opening_cash:
-            errs.append('A37 %d 年三类净额 %s ≠ 期末 %s - 期初 %s'
-                        % (year, flow.net, flow.closing_cash, flow.opening_cash))
+        if flow.net + flow.fx_effect != flow.closing_cash - flow.opening_cash:
+            errs.append('A37 %d 年三类净额 + 汇率影响 %s ≠ 期末 %s - 期初 %s'
+                        % (year, flow.net + flow.fx_effect,
+                           flow.closing_cash, flow.opening_cash))
+        if flow.fx_effect != 0:
+            errs.append('A37 %d 年本位币报表出现了汇率影响 %s' % (year, flow.fx_effect))
         cash = sum((ledger.balance_of(code, date(year, 12, 31)) for code in CASH), Decimal('0.00'))
         if flow.closing_cash != cash:
             errs.append('A37 %d 年期末现金 %s ≠ 现金科目余额 %s'
@@ -2448,7 +2501,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A61 2027资产负债表', check_a61),
           ('A62 2019资产负债表', check_a62),
           ('A63 合并现金流', check_a63),
-          ('A64 内部收付抵消', check_a64)]
+          ('A64 内部收付抵消', check_a64),
+          ('A65 汇率变动影响', check_a65)]
 
 
 if __name__ == '__main__':

@@ -73,11 +73,16 @@ def cashflow(book: Book, ledger: Ledger, year: int, currency: str | None = None,
     avg = average_rate(fx, year, 12, ledger.currency, target)
     opening = close_rate(fx, date(year, 1, 1), ledger.currency, target)
     closing = close_rate(fx, date(year, 12, 31), ledger.currency, target)
-    return CashFlow(operating=money(base.operating * avg),
-                    investing=money(base.investing * avg),
-                    financing=money(base.financing * avg),
-                    opening_cash=money(base.opening_cash * opening),
-                    closing_cash=money(base.closing_cash * closing))
+    operating = money(base.operating * avg)
+    investing = money(base.investing * avg)
+    financing = money(base.financing * avg)
+    opening_cash = money(base.opening_cash * opening)
+    closing_cash = money(base.closing_cash * closing)
+    # 流量按期间平均汇率、余额按期末官方即期汇率, 两者对不上是汇率变动对现金的影响
+    return CashFlow(operating=operating, investing=investing, financing=financing,
+                    opening_cash=opening_cash, closing_cash=closing_cash,
+                    fx_effect=money(closing_cash - opening_cash
+                                    - operating - investing - financing))
 
 
 def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: str,
@@ -166,7 +171,12 @@ def _settled_amount(s, year: int, currency: str, fx) -> Decimal:
 
 def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx,
                           settlements=None) -> CashFlow:
-    """合并现金流量表: 各主体折算后相加, 再抵消集团内部收付。
+    """合并现金流量表: 各主体按凭证原币汇总, 再按列报币种出表。
+
+    合并阶段不引入列报币种: 各主体的流量本来就是按凭证原币、交易日即期汇率入账的本位币
+    金额, 内部收付再按台账原币抵消同一个数。出表才谈得上 Closing —— 流量按期间汇率折算,
+    现金余额按报表日该列报货币的官方即期收盘价折算(经人民币套算), 两者之差就是汇率变动
+    对现金及现金等价物的影响。
 
     抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进
     也没出。两方分类可能不同(如内部借款: 借入方筹资、借出方投资), 因此按各自的类别
@@ -196,13 +206,15 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
                                   payee_category=s.payee_category,
                                   amount=amount))
 
+    opening_cash = money(sum((f.opening_cash for f in flows.values()), Decimal('0.00')))
+    closing_cash = money(sum((f.closing_cash for f in flows.values()), Decimal('0.00')))
     return CashFlow(operating=money(buckets['operating']),
                     investing=money(buckets['investing']),
                     financing=money(buckets['financing']),
-                    opening_cash=money(sum((f.opening_cash for f in flows.values()),
-                                           Decimal('0.00'))),
-                    closing_cash=money(sum((f.closing_cash for f in flows.values()),
-                                           Decimal('0.00'))),
+                    opening_cash=opening_cash, closing_cash=closing_cash,
+                    fx_effect=money(closing_cash - opening_cash
+                                    - buckets['operating'] - buckets['investing']
+                                    - buckets['financing']),
                     offsets=tuple(offsets))
 
 

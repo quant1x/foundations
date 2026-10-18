@@ -224,6 +224,7 @@ class Service:
             return {'year': year,
                     'operating': str(flow.operating), 'investing': str(flow.investing),
                     'financing': str(flow.financing), 'net': str(flow.net),
+                    'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
                     'opening_cash': str(flow.opening_cash),
                     'closing_cash': str(flow.closing_cash)}
         if resource == 'documents':
@@ -288,8 +289,11 @@ class Service:
         return {'year': year, 'currency': currency,
                 'operating': str(flow.operating), 'investing': str(flow.investing),
                 'financing': str(flow.financing), 'net': str(flow.net),
+                'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
                 'opening_cash': str(flow.opening_cash),
-                'closing_cash': str(flow.closing_cash)}
+                'closing_cash': str(flow.closing_cash),
+                'internal_offsets': [{'id': o.id, 'payer': o.payer, 'payee': o.payee,
+                                      'amount': str(o.amount)} for o in flow.offsets]}
 
     # --- 录票 ---------------------------------------------------------------
     def add_document(self, entity_id: str, payload, headers) -> dict:

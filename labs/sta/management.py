@@ -76,8 +76,12 @@ def cashflow(book: Book, ledger: Ledger, year: int, fx,
     avg = average_rate(fx, year, 12, ledger.currency, target)
     opening = close_rate(fx, date(year, 1, 1), ledger.currency, target)
     closing = close_rate(fx, date(year, 12, 31), ledger.currency, target)
-    return CashFlow(operating=money(base.operating * avg),
-                    investing=money(base.investing * avg),
-                    financing=money(base.financing * avg),
-                    opening_cash=money(base.opening_cash * opening),
-                    closing_cash=money(base.closing_cash * closing))
+    operating = money(base.operating * avg)
+    investing = money(base.investing * avg)
+    financing = money(base.financing * avg)
+    opening_cash = money(base.opening_cash * opening)
+    closing_cash = money(base.closing_cash * closing)
+    return CashFlow(operating=operating, investing=investing, financing=financing,
+                    opening_cash=opening_cash, closing_cash=closing_cash,
+                    fx_effect=money(closing_cash - opening_cash
+                                    - operating - investing - financing))

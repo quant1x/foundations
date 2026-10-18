@@ -49,11 +49,17 @@ class CashFlow:
     financing: Decimal
     opening_cash: Decimal
     closing_cash: Decimal
+    fx_effect: Decimal = Decimal('0.00')   # 汇率变动对现金及现金等价物的影响
     offsets: tuple = ()      # 合并口径下的内部收付抵消明细; 单体现金流量表为空
 
     @property
     def net(self) -> Decimal:
+        """三类活动净额; 再加汇率影响才是现金净增加额。"""
         return money(self.operating + self.investing + self.financing)
+
+    @property
+    def change(self) -> Decimal:
+        return money(self.net + self.fx_effect)
 
 
 def classify(voucher) -> str:
@@ -93,9 +99,10 @@ def render(flow: CashFlow) -> str:
             ('一', '经营活动产生的现金流量净额', flow.operating),
             ('二', '投资活动产生的现金流量净额', flow.investing),
             ('三', '筹资活动产生的现金流量净额', flow.financing),
-            ('四', '现金及现金等价物净增加额', flow.net),
-            ('五', '期初现金及现金等价物余额', flow.opening_cash),
-            ('六', '期末现金及现金等价物余额', flow.closing_cash)]
+            ('四', '现金及现金等价物净增加额', flow.change),
+            ('五', '汇率变动对现金及现金等价物的影响', flow.fx_effect),
+            ('六', '期初现金及现金等价物余额', flow.opening_cash),
+            ('七', '期末现金及现金等价物余额', flow.closing_cash)]
     body = ['| %s | %s | %s |' % (a, b, c) for a, b, c in rows]
     return '\n'.join([body[0], '| --- | --- | --- |'] + body[1:])
 
