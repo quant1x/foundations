@@ -373,6 +373,53 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a49(book: Book) -> list[str]:
+    """A49 管理币种报表: 展示层折算, 报表平衡且账簿不被改写。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .management import balance_sheet as mgmt_sheet
+    from .management import cashflow as mgmt_cash
+    from .management import income_statement as mgmt_income
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet, income_statement
+    from .rules import RuleBook
+
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    before = (len(ledger.vouchers), ledger.digest())
+
+    statutory = {r.label: r.amount for r in balance_sheet(book, ledger, day).totals}
+    managed = {r.label: r.amount for r in mgmt_sheet(book, ledger, day, fx, 'USD').totals}
+    errs = []
+    expected = money(statutory['资产合计'] / fx.rate(day, 'USD'))
+    if managed['资产合计'] != expected:
+        errs.append('A49 管理口径资产 %s ≠ 法定口径 %s / 汇率 %s'
+                    % (managed['资产合计'], statutory['资产合计'], expected))
+    if managed['资产合计'] != managed['负债和所有者权益合计']:
+        errs.append('A49 管理口径资产负债表不平')
+
+    rate = fx.rate(day, 'USD')
+    base_income = dict((r.label, r.amount) for r in income_statement(book, ledger, 2026, 12).totals)
+    mgmt_i = dict((r.label, r.amount) for r in mgmt_income(book, ledger, 2026, 12, fx, 'USD').totals)
+    if mgmt_i['净利润(本年累计)'] != money(base_income['净利润(本年累计)'] / rate):
+        errs.append('A49 管理口径净利润折算不符')
+
+    cash = mgmt_cash(book, ledger, 2026, fx, 'USD')
+    cash_cny = ledger.balance_of('1001', day) + ledger.balance_of('1002', day)
+    if cash.closing_cash != money(cash_cny / rate):
+        errs.append('A49 管理口径期末现金 %s 与现金科目折算不符' % cash.closing_cash)
+
+    after = (len(ledger.vouchers), ledger.digest())
+    if before != after:
+        errs.append('A49 展示层折算改写了账簿')
+    return errs
+
+
 def check_a48(book: Book) -> list[str]:
     """A48 内部报表口径: 同一主体账簿记法定货币, 另出一套管理货币报表, 账簿不被改写。"""
     from decimal import Decimal
@@ -1829,7 +1876,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A45 合并折算', check_a45),
           ('A46 注册地与本币', check_a46),
           ('A47 列报币种', check_a47),
-          ('A48 内部报表口径', check_a48)]
+          ('A48 内部报表口径', check_a48),
+          ('A49 管理币种报表', check_a49)]
 
 
 if __name__ == '__main__':

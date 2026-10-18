@@ -21,6 +21,7 @@ from typing import Sequence
 import yaml
 
 from .contracts import Book
+from .documents import money
 from .ledger import Ledger
 
 REPORT_DIR = Path(__file__).parent / 'data' / 'report'
@@ -50,13 +51,19 @@ class Report:
         return '\n'.join(out)
 
 
-def balance_sheet(book: Book, ledger: Ledger, as_of: date) -> Report:
-    """资产负债表: 负债类科目出现借方余额时重分类到资产侧(留抵税额)。"""
+def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
+                  oci: Decimal | None = None, title: str | None = None) -> Report:
+    """资产负债表: 负债类科目出现借方余额时重分类到资产侧(留抵税额)。
+
+    `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
+    不传时直接从账簿取数。
+    """
     buckets: dict[str, list[Row]] = {'资产': [], '负债': [], '所有者权益': []}
     for acc in book.coa(as_of):
         if acc.category not in buckets:
             continue
-        balance = ledger.balance_of(acc.code, as_of)
+        balance = balances.get(acc.code, Decimal('0.00')) if balances is not None \
+            else ledger.balance_of(acc.code, as_of)
         if balance == 0:
             continue
         if acc.category == '资产':
@@ -75,10 +82,12 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date) -> Report:
             # 负债/权益按贷方为正列示: 借方余额(累计亏损)自然成负数, 仍是本类减项
             buckets[acc.category].append(Row(acc.name, -balance))
 
+    if oci:
+        buckets['所有者权益'].append(Row('外币报表折算差额', -oci))
     assets = sum((r.amount for r in buckets['资产']), Decimal('0.00'))
     liabilities = sum((r.amount for r in buckets['负债']), Decimal('0.00'))
     equity = sum((r.amount for r in buckets['所有者权益']), Decimal('0.00'))
-    return Report(title='资产负债表 %s' % as_of,
+    return Report(title=title or ('资产负债表 %s' % as_of),
                   sections=tuple((k, tuple(v)) for k, v in buckets.items()),
                   totals=(Row('资产合计', assets), Row('负债合计', liabilities),
                           Row('所有者权益合计', equity),
@@ -119,8 +128,9 @@ def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date) -> 
     return total
 
 
-def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12) -> Report:
-    """利润表: 本期(当月)与本年累计两栏。"""
+def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
+                     rate: Decimal = Decimal('1')) -> Report:
+    """利润表: 本期(当月)与本年累计两栏。`rate` 仅用于展示币种折算。"""
     month_start, month_end = date(year, month, 1), date(year, month, 28)
     year_start = date(year, 1, 1)
     # 月末日期按实际天数修正
@@ -137,18 +147,19 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12) -> 
         cur = sign * _sum_range(ledger, codes, month_start, month_end)
         ytd = sign * _sum_range(ledger, codes, year_start, month_end)
         label = str(item.get('label', ','.join(codes)))
-        rows_cur.append(Row(label, cur if cur else Decimal('0.00')))
-        rows_ytd.append(Row(label, ytd if ytd else Decimal('0.00')))
+        rows_cur.append(Row(label, money((cur if cur else Decimal('0.00')) * rate)))
+        rows_ytd.append(Row(label, money((ytd if ytd else Decimal('0.00')) * rate)))
         bucket = income if credit_side else expense
         bucket['cur'] += cur
         bucket['ytd'] += ytd
     title = '利润表 %d-%02d' % (year, month)
     return Report(title=title,
                   sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),
-                  totals=(Row('收入合计(本期)', income['cur']),
-                          Row('成本费用合计(本期)', expense['cur']),
-                          Row('净利润(本期)', income['cur'] - expense['cur']),
-                          Row('净利润(本年累计)', income['ytd'] - expense['ytd'])))
+                  totals=tuple(Row(label, money(amount * rate)) for label, amount in (
+                      ('收入合计(本期)', income['cur']),
+                      ('成本费用合计(本期)', expense['cur']),
+                      ('净利润(本期)', income['cur'] - expense['cur']),
+                      ('净利润(本年累计)', income['ytd'] - expense['ytd']))))
 
 
 def main() -> int:

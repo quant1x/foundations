@@ -12,10 +12,18 @@ from __future__ import annotations
 
 from datetime import date
 
+from decimal import Decimal
+
+from .cashflow import CashFlow
+from .cashflow import build as build_cashflow
 from .contracts import Book
+from .documents import money
 from .ledger import Ledger
 from .multi import consolidated_summary
-from .translation import translate_balances
+from .reports import Report
+from .reports import balance_sheet as _balance_sheet
+from .reports import income_statement as _income_statement
+from .translation import average_rate, close_rate, translate_balances
 
 
 def target_of(ledger: Ledger, currency: str | None = None) -> str:
@@ -34,3 +42,42 @@ def summary(book: Book, ledger: Ledger, day: date, fx,
     target = target_of(ledger, currency)
     return consolidated_summary(book, {getattr(ledger, 'org', 'ONE'): ledger}, [], day,
                                 fx=fx, presentation=target)
+
+
+def balance_sheet(book: Book, ledger: Ledger, day: date, fx,
+                  currency: str | None = None) -> Report:
+    """管理币种资产负债表: 只读换算, 折算差额单列在权益。"""
+    target = target_of(ledger, currency)
+    balances, reserve = view(book, ledger, day, fx, currency)
+    aggregated: dict[str, Decimal] = {}
+    for (code, _sub), amount in balances.items():
+        if code == 'OCI-FX':
+            continue
+        aggregated[code] = aggregated.get(code, Decimal('0.00')) + amount
+    return _balance_sheet(book, ledger, day, balances=aggregated, oci=reserve,
+                          title='资产负债表 %s (%s)' % (day, target))
+
+
+def income_statement(book: Book, ledger: Ledger, year: int, month: int, fx,
+                     currency: str | None = None) -> Report:
+    """管理币种利润表: 按期间平均汇率折算。"""
+    target = target_of(ledger, currency)
+    rate = average_rate(fx, year, month, ledger.currency, target)
+    report = _income_statement(book, ledger, year, month, rate=rate)
+    return Report(title='%s (%s)' % (report.title, target),
+                  sections=report.sections, totals=report.totals)
+
+
+def cashflow(book: Book, ledger: Ledger, year: int, fx,
+             currency: str | None = None) -> CashFlow:
+    """管理币种现金流量表: 流量按平均汇率、期初期末现金按各自时点汇率。"""
+    target = target_of(ledger, currency)
+    base = build_cashflow(book, ledger, year)
+    avg = average_rate(fx, year, 12, ledger.currency, target)
+    opening = close_rate(fx, date(year, 1, 1), ledger.currency, target)
+    closing = close_rate(fx, date(year, 12, 31), ledger.currency, target)
+    return CashFlow(operating=money(base.operating * avg),
+                    investing=money(base.investing * avg),
+                    financing=money(base.financing * avg),
+                    opening_cash=money(base.opening_cash * opening),
+                    closing_cash=money(base.closing_cash * closing))
