@@ -59,3 +59,16 @@
   party: 华东原料(一般纳税人)
   signed: 2026-01-05
   amount: 22600.00
+
+# 内部合同: 账套内两边各执一份, 净投资与否只能由合同主数据判定
+- id: IC-2026-01
+  currency: CNY
+  org: BJ-01
+  party: 上海本部
+  counterparty_entity: SH-01
+  type: interco_trade
+  net_investment: false
+  signed: 2026-04-10
+  effective_from: 2026-04-10
+  amount: 11300.00
+  evidence: [内部购销协议 IC-2026-01]

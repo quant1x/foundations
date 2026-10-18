@@ -139,8 +139,9 @@ class Importer:
                     doc.amount, source.tax, doc.ratio, expected)
 
         # 5. 分类
+        contract = self._contracts.get(doc.contract) if doc.contract else None
         try:
-            lines, memo = self._classify(doc)
+            lines, memo = self._classify(doc, bool(contract and contract.net_investment))
         except ContractError as e:
             return str(e)
 
@@ -161,8 +162,8 @@ class Importer:
                                           original_fx_ * sign, line.amount, doc.issued)
         return voucher
 
-    def _classify(self, doc: Document):
-        return build_lines(self.book, self.rules, doc)
+    def _classify(self, doc: Document, net_investment: bool = False):
+        return build_lines(self.book, self.rules, doc, net_investment)
 
     # --- 批次 ---------------------------------------------------------------
     def import_batch(self, docs: Sequence[Document]) -> ImportReport:

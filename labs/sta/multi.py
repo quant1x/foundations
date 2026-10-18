@@ -127,9 +127,12 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         ledger.listing = entity.listing_scope
         ledger.adoption = entity.adoption
         owned = [d for d in docs if d.entity == entity.id]
-        # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
+        # 合同、付款、固定资产都按主体隔离, 不能跨账套引用;
+        # 内部合同两边各执一份, 对方主体也要能看到(净投资标记必须两边一致)
         contract_rows, payment_rows = flows if flows else ([], [])
-        scoped_flows = ([c for c in contract_rows if getattr(c, 'org', '') == entity.id],
+        scoped_flows = ([c for c in contract_rows
+                         if getattr(c, 'org', '') == entity.id
+                         or getattr(c, 'counterparty_entity', '') == entity.id],
                         [p for p in payment_rows if getattr(p, 'org', '') == entity.id])
         groups = {}
         for doc in owned:
@@ -150,6 +153,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
 
 
 INTERNAL_SUB = '内部往来'
+NET_INVESTMENT = '净投资'          # Line.aux 标记: 该内部往来构成对境外经营的净投资
 
 
 def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
@@ -162,10 +166,21 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
     return out
 
 
+def _net_investment_balance(ledger: Ledger) -> Decimal:
+    return sum((line.amount for voucher in ledger.vouchers for line in voucher.lines
+                if line.sub == INTERNAL_SUB and NET_INVESTMENT in line.aux),
+               Decimal('0.00'))
+
+
+def net_investment_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
+    """各主体内部往来中属于净投资的部分(本位币计, 用于合并时分流折算差)。"""
+    return {entity_id: _net_investment_balance(ledger) for entity_id, ledger in ledgers.items()}
+
+
 def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date | None = None,
                  fx=None, target: str = 'CNY') -> Dict[tuple, Decimal]:
     """合并试算: 各主体先折成本位币再逐科目相加, 内部往来对冲为零。"""
-    from .translation import OCI_FX, translate_balances
+    from .translation import OCI_FX, close_rate, translate_balances
 
     foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {target}
     if foreign and (book is None or day is None or fx is None):
@@ -184,8 +199,23 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
     if offset != 0:
         if not foreign:
             raise ValueError('内部往来未轧平: %s, 说明两主体记账金额不一致' % offset)
-        # 混币时差额来自汇率变动, 计入折算差额, 不强行轧平
-        total[OCI_FX] = total.get(OCI_FX, Decimal('0.00')) - offset
+        # 差额按性质分流: 净投资进 OCI(IAS 21.45), 普通往来进损益(期末已结转利润分配)
+        ni = Decimal('0.00')
+        for ledger in ledgers.values():
+            local = _net_investment_balance(ledger)
+            if local == 0:
+                continue
+            source = getattr(ledger, 'currency', 'CNY')
+            ni += local if source == target else money(
+                local * close_rate(fx, day, source, target))
+        ordinary = offset - ni
+        # 抵消后账上少了一笔内部资产/负债, 差额要补到权益侧才平: 补的数就是 offset 本身
+        if ni != 0:
+            total[OCI_FX] = total.get(OCI_FX, Decimal('0.00')) + ni
+        if ordinary != 0:
+            retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
+            key = (retained, '内部往来折算差额')
+            total[key] = total.get(key, Decimal('0.00')) + ordinary
     # 抵消: 内部往来按科目对冲(应收在借方、应付在贷方), 合计为零
     for (code, sub) in list(total):
         if sub == INTERNAL_SUB:

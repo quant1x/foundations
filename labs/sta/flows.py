@@ -26,6 +26,11 @@ CATEGORIES = ('operating', 'investing', 'financing')   # 现金流量分类
 
 @dataclass(frozen=True)
 class Contract:
+    """合同主数据: 四流一致的锚点, 也是内部往来性质的唯一判断来源。
+
+    净投资与否是法律关系(投资协议/股东决议确认), 不是金额或账龄能推出来的属性, 所以
+    标记挂在合同上, 台账与凭证通过 contract 引用它。
+    """
     id: str
     party: str
     signed: date
@@ -33,6 +38,11 @@ class Contract:
     org: str = ''               # 所属会计主体
     currency: str = 'CNY'       # 币种(业务金额必带币种)
     fx_rate: Decimal = Decimal('0.00')   # 录入的参考汇率(原币 -> 本位币)
+    type: str = ''              # equity_investment / shareholder_loan / interco_trade / procurement
+    net_investment: bool = False         # 构成对境外经营的净投资(IAS 21.45)
+    counterparty_entity: str = ''        # 内部合同的对方会计主体
+    effective_from: date | None = None   # 合同生效日
+    evidence: tuple = ()                 # 董事会决议号/协议条款等举证
 
 
 @dataclass(frozen=True)
@@ -63,6 +73,7 @@ class InternalSettlement:
     payee: str
     amount: Decimal
     currency: str = 'CNY'
+    contract_id: str = ''       # 指向合同主数据; 内部往来的净投资性质由合同判定
     payer_doc: str = ''
     payee_doc: str = ''
     payer_category: str = 'operating'
@@ -87,7 +98,13 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
     cs = [Contract(id=str(r['id']), party=str(r['party']), signed=as_date(r['signed']),
                    amount=money(r['amount']), org=str(r.get('org', '')),
                    currency=str(r.get('currency', 'CNY')),
-                   fx_rate=Decimal(str(r.get('fx_rate', 0))))
+                   fx_rate=Decimal(str(r.get('fx_rate', 0))),
+                   type=str(r.get('type', '')),
+                   net_investment=bool(r.get('net_investment', False)),
+                   counterparty_entity=str(r.get('counterparty_entity', '')),
+                   effective_from=(as_date(r['effective_from'])
+                                   if r.get('effective_from') else None),
+                   evidence=tuple(str(x) for x in (r.get('evidence') or ())))
           for r in read(contracts)]
     ps = [Payment(id=str(r['id']), contract=str(r['contract']), paid_on=as_date(r['paid_on']),
                   amount=money(r['amount']), org=str(r.get('org', '')),
@@ -100,12 +117,17 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
     return cs, ps
 
 
-def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml'
+def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
+                     contracts: Sequence[Contract] | None = None
                      ) -> List[InternalSettlement]:
-    """读内部收付台账; 台账本身不合规直接拒绝, 不带着坏数据出合并报表。"""
+    """读内部收付台账; 台账本身不合规直接拒绝, 不带着坏数据出合并报表。
+
+    传 `contracts` 时顺带校验合同引用 —— 净投资性质只能从合同主数据取得, 台账不能自填。
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
+    known = {c.id for c in contracts} if contracts is not None else None
     out: List[InternalSettlement] = []
     for i, r in enumerate(raw):
         where = '%s[%d]' % (Path(path).name, i)
@@ -113,6 +135,7 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml'
             id=str(r['id']), day=as_date(r['date']), payer=str(r['payer']),
             payee=str(r['payee']), amount=money(r['amount']),
             currency=str(r.get('currency', 'CNY')),
+            contract_id=str(r.get('contract_id', '')),
             payer_doc=str(r.get('payer_doc', '')), payee_doc=str(r.get('payee_doc', '')),
             payer_category=str(r.get('payer_category', 'operating')),
             payee_category=str(r.get('payee_category', 'operating')),
@@ -129,6 +152,10 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml'
         if not (settlement.payer_doc and settlement.payee_doc):
             raise ValueError('%s: 必须同时指明 payer_doc 与 payee_doc, 抵消要能溯源'
                              % where)
+        if not settlement.contract_id:
+            raise ValueError('%s: 缺少 contract_id, 净投资性质无处判定' % where)
+        if known is not None and settlement.contract_id not in known:
+            raise ValueError('%s: 合同 %s 不在合同主数据' % (where, settlement.contract_id))
         out.append(settlement)
     return out
 

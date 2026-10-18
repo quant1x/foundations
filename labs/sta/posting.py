@@ -107,10 +107,15 @@ def _disposal(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], s
     return lines, '固定资产处置(净%s %s)' % ('收益' if gain >= 0 else '损失', abs(gain))
 
 
-def _internal_sale(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+NET_INVESTMENT_AUX = ('净投资',)     # 内部往来若构成净投资, 折算差走 OCI 而非损益
+
+
+def _internal_sale(book: Book, rules: RuleBook, doc: Document,
+                   net_investment: bool = False) -> Tuple[List[Line], str]:
     """内部销售: 挂内部应收 + 确认收入, 同时结转成本。"""
     acc = rules.of(doc.event).era(doc.issued).accounts
-    lines = [Line(acc['receivable'], doc.amount, '内部往来'),
+    aux = NET_INVESTMENT_AUX if net_investment else ()
+    lines = [Line(acc['receivable'], doc.amount, '内部往来', aux=aux),
              Line(acc['revenue'], -doc.net, '主营业务收入'),
              Line(acc['output_tax'], -doc.tax, '应交增值税(销项税额)')]
     memo = '内部销售(%s)' % doc.counterparty
@@ -121,24 +126,32 @@ def _internal_sale(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Lin
     return lines, memo
 
 
-def _internal_purchase(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+def _internal_purchase(book: Book, rules: RuleBook, doc: Document,
+                       net_investment: bool = False) -> Tuple[List[Line], str]:
     acc = rules.of(doc.event).era(doc.issued).accounts
+    aux = NET_INVESTMENT_AUX if net_investment else ()
     return [Line(acc['inventory'], doc.net),
             Line(acc['input_tax'], doc.tax, '应交增值税(进项税额)'),
-            Line(acc['payable'], -doc.amount, '内部往来')], '内部采购(%s)' % doc.counterparty
+            Line(acc['payable'], -doc.amount, '内部往来', aux=aux)], \
+        '内部采购(%s)' % doc.counterparty
 
 
-def _internal_receipt(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+def _internal_receipt(book: Book, rules: RuleBook, doc: Document,
+                      net_investment: bool = False) -> Tuple[List[Line], str]:
     """内部收款: 收回对集团内主体的债权, 只动钱和内部往来, 不确认收入。"""
     acc = rules.of(doc.event).era(doc.issued).accounts
+    aux = NET_INVESTMENT_AUX if net_investment else ()
     return [Line(acc['bank'], doc.amount),
-            Line(acc['receivable'], -doc.amount, '内部往来')], '内部收款(%s)' % doc.counterparty
+            Line(acc['receivable'], -doc.amount, '内部往来', aux=aux)], \
+        '内部收款(%s)' % doc.counterparty
 
 
-def _internal_payment(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+def _internal_payment(book: Book, rules: RuleBook, doc: Document,
+                      net_investment: bool = False) -> Tuple[List[Line], str]:
     """内部付款: 偿付对集团内主体的债务, 与内部收款镜像。"""
     acc = rules.of(doc.event).era(doc.issued).accounts
-    return [Line(acc['payable'], doc.amount, '内部往来'),
+    aux = NET_INVESTMENT_AUX if net_investment else ()
+    return [Line(acc['payable'], doc.amount, '内部往来', aux=aux),
             Line(acc['bank'], -doc.amount)], '内部付款(%s)' % doc.counterparty
 
 
@@ -199,8 +212,15 @@ HANDLERS = {
 }
 
 
-def build_lines(book: Book, rules: RuleBook, doc: Document) -> Tuple[List[Line], str]:
+INTERNAL_EVENTS = ('internal_sale', 'internal_purchase',
+                   'internal_receipt', 'internal_payment')
+
+
+def build_lines(book: Book, rules: RuleBook, doc: Document,
+                net_investment: bool = False) -> Tuple[List[Line], str]:
     handler = HANDLERS.get(doc.event)
     if handler is None:
         raise KeyError('未实现的业务类型: %s' % doc.event)
+    if doc.event in INTERNAL_EVENTS:
+        return handler(book, rules, doc, net_investment)
     return handler(book, rules, doc)

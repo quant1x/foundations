@@ -126,7 +126,9 @@ def accrue_stamp_duty(book: Book, rules: RuleBook, ledger: Ledger, contracts, ye
     """按当月签订的合同计提印花税; 无合同则不计提。"""
     era = rules.of('stamp_duty').era(date(year, month, 1))
     rate = rules.of('stamp_duty').policy.rate
-    signed = [c for c in contracts if (c.signed.year, c.signed.month) == (year, month)]
+    # 内部合同(集团内主体之间, 带 counterparty_entity)不是对外书立的应税凭证, 不计印花税
+    signed = [c for c in contracts if (c.signed.year, c.signed.month) == (year, month)
+              and not getattr(c, 'counterparty_entity', '')]
     if not signed:
         return None
     base = Decimal('0.00')

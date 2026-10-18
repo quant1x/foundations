@@ -10,6 +10,7 @@
   payee: SH-01
   amount: 6000.00
   currency: CNY
+  contract_id: IC-2026-01     # 净投资性质从合同主数据取, 台账不自填
   payer_doc: D2026-IC-04      # 北京分部: 内部付款
   payee_doc: D2026-IC-03      # 上海本部: 内部收款
   payer_category: operating

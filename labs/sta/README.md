@@ -21,7 +21,7 @@
 
 ```
 labs/sta/
-├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A66)
+├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A67)
 ├── asof.py                生效区间与按时点解析(命中数必须为 1)
 ├── contracts.py           制度 / 科目 / 税率 / 地方政策 / 票种 的加载与查询
 ├── documents.py           票据模型(价税分离、指纹查重)
@@ -56,7 +56,7 @@ labs/sta/
 ├── auth.py                Bearer token 与账套级权限
 ├── flows.py               四流一致(合同/发票/付款/入账) + 内部收付台账
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A66)
+├── validate.py            自检入口(A0-A67)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -145,4 +145,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A66 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A67 全部通过。待办见 DESIGN.md 第 9 节。

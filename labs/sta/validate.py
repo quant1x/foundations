@@ -661,6 +661,115 @@ def check_a66(book: Book) -> list[str]:
     return errs
 
 
+def check_a67(book: Book) -> list[str]:
+    """A67 净投资分流: 净投资折算差进 OCI, 普通往来进损益, 两者都不动现金影响行。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .cashflow import build as build_cashflow
+    from .documents import Document, money
+    from .flows import Contract, load_flows, load_settlements
+    from .fx import FxBook, FxRate
+    from .importer import Importer
+    from .ledger import Ledger
+    from .multi import NET_INVESTMENT, consolidated
+    from .period import open_books
+    from .rules import RuleBook
+    from .statements import consolidated_cashflow
+    from .translation import OCI_FX, close_rate, translate_balances
+
+    day, year = date(2026, 12, 31), 2026
+    rules = RuleBook.load()
+    # 年中期即期与会期收盘不同, 内部往来两边折出来必然不等
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A67'),
+               rate=Decimal('6.50'), source='A67 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A67'),
+               rate=Decimal('7.10'), source='A67 造数')]})
+    errs = []
+
+    contracts, _ = load_flows()
+    master = {c.id: c for c in contracts}
+    ic = master.get('IC-2026-01')
+    if ic is None or ic.counterparty_entity != 'SH-01' or not ic.evidence:
+        errs.append('A67 内部合同主数据缺对方主体或举证')
+    if load_settlements(contracts=contracts)[0].contract_id != 'IC-2026-01':
+        errs.append('A67 内部收付台账未引用合同')
+    try:
+        load_settlements(contracts=[])
+    except ValueError:
+        pass
+    else:
+        errs.append('A67 台账引用合同主数据之外的合同却未被拒绝')
+
+    def build(net_investment: bool):
+        parent, sub = Ledger(), Ledger()
+        open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
+        sub.currency = 'USD'
+        open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
+        contract = Contract(id='IC-T', party='子', signed=date(2026, 6, 1),
+                            amount=money(7000), org='P', type='interco_loan',
+                            net_investment=net_investment, counterparty_entity='S',
+                            effective_from=date(2026, 6, 1), evidence=('测试协议',))
+        flows = ([contract], [])
+        sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                        rate=Decimal('0'), purpose='internal', event='internal_sale',
+                        entity='P', counterparty='S', contract='IC-T', cost=money(6000))
+        buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                       rate=Decimal('0'), purpose='internal', event='internal_purchase',
+                       entity='S', counterparty='P', contract='IC-T', currency='CNY')
+        for doc, ledger, org, code in ((sale, parent, 'P', 'CNY'), (buy, sub, 'S', 'USD')):
+            result = Importer(book, rules, ledger, flows=flows, fx=fx,
+                              currency=code, org=org).import_one(doc)
+            if not hasattr(result, 'lines'):
+                errs.append('A67 %s 未入账: %s' % (doc.id, result))
+        return {'P': parent, 'S': sub}
+
+    results = {}
+    for flag in (False, True):
+        ledgers = build(flag)
+        tagged = sum(1 for ledger in ledgers.values() for voucher in ledger.vouchers
+                     for line in voucher.lines
+                     if line.sub == '内部往来' and NET_INVESTMENT in line.aux)
+        if tagged != (2 if flag else 0):
+            errs.append('A67 net_investment=%s 时内部往来标记数为 %d' % (flag, tagged))
+
+        baseline = sum((translate_balances(book, ledger, day, fx)[0].get(OCI_FX, Decimal('0.00'))
+                        for ledger in ledgers.values()), Decimal('0.00'))
+        merged = consolidated(ledgers, book=book, day=day, fx=fx)
+        if sum(merged.values(), Decimal('0.00')) != 0:
+            errs.append('A67 net_investment=%s 合并试算不平' % flag)
+        re_key = (next(acc.code for acc in book.coa(day) if acc.name == '利润分配'),
+                  '内部往来折算差额')
+        oci_delta = merged.get(OCI_FX, Decimal('0.00')) - baseline
+        if flag:
+            if oci_delta == 0 or merged.get(re_key, Decimal('0.00')) != 0:
+                errs.append('A67 净投资的折算差未进 OCI: oci=%s re=%s'
+                            % (oci_delta, merged.get(re_key)))
+        else:
+            if merged.get(re_key, Decimal('0.00')) == 0 or oci_delta != 0:
+                errs.append('A67 普通往来的折算差未进损益(利润分配): oci=%s re=%s'
+                            % (oci_delta, merged.get(re_key)))
+        results[flag] = ledgers
+
+    # 现金影响行只由现金余额桥接决定: 往来性质怎么标都不影响它
+    cash = {flag: consolidated_cashflow(book, results[flag], year, 'CNY', fx, ())
+            for flag in results}
+    if cash[True].fx_effect != cash[False].fx_effect:
+        errs.append('A67 净投资标记改动了现金流量表的汇率影响行')
+    for flag, ledgers in results.items():
+        cb = ob = Decimal('0.00')
+        for ledger in ledgers.values():
+            base = build_cashflow(book, ledger, year)
+            source = ledger.currency
+            cb += money(base.closing_cash * close_rate(fx, day, source, 'CNY'))
+            ob += money(base.opening_cash * close_rate(fx, date(year, 1, 1), source, 'CNY'))
+        flow = cash[flag]
+        if flow.fx_effect != money(cb - ob - flow.net):
+            errs.append('A67 net_investment=%s 汇率影响行不是纯现金桥接' % flag)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2608,7 +2717,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A63 合并现金流', check_a63),
           ('A64 内部收付抵消', check_a64),
           ('A65 汇率变动影响', check_a65),
-          ('A66 汇率影响行契约', check_a66)]
+          ('A66 汇率影响行契约', check_a66),
+          ('A67 净投资分流', check_a67)]
 
 
 if __name__ == '__main__':
