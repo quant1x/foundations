@@ -65,10 +65,12 @@ foundations/
 │   ├── mod.rs           # rust 生产实现(待按 spec 逐项填充)
 │   └── data/
 │       └── calendar.py  # python spec: 日历契约
-└── mpr/                  # 存量代码归集: base/ 与 core/ 为 python, scoring/ 为 Go
-    ├── base/             # 基础设施(配置/文件/日志/网络/交易所适配)
-    ├── core/             # 策略与算法(因子/波浪/期权/VIX)
-    └── scoring/          # 存量 Go 实现, 不在新语义轴线上
+├── mpr/                  # 存量代码归集: base/ 与 core/ 为 python, scoring/ 为 Go
+│   ├── base/             # 基础设施(配置/文件/日志/网络/交易所适配)
+│   ├── core/             # 策略与算法(因子/波浪/期权/VIX)
+│   └── scoring/          # 存量 Go 实现, 不在新语义轴线上
+└── labs/                 # 实验室: 完整可运行的项目, 与契约层分开
+    └── sta/              # 全栈财务系统: 按票据日期自动适配制度与税制
 ```
 
 Rust crate 根就是仓库根：`Cargo.toml` 里 `[lib] path = "lib.rs"`，模块树按同名目录向下展开（`panshi/mod.rs` 与 Python spec 的 `panshi/` 同一棵树），改语义时一次提交能同时覆盖两侧。`Cargo.lock` 按库的惯例不入库。
