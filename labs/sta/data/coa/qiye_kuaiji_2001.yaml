@@ -645,3 +645,12 @@
     to: 2006-12-31
   source: 企业会计制度 会计科目表
   verified: false
+- code: "2211"
+  name: 预计负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2006-01-01
+    to: 2006-12-31
+  source: 企业会计制度 会计科目表
+  verified: false

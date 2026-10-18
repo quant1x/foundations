@@ -47,18 +47,22 @@ def check_tax_coverage(book: Book) -> list[str]:
     return errs
 
 def check_a1(book: Book) -> list[str]:
-    """用后一制度的科目编码去查前一时点, 必须拒绝。"""
+    """越界: 用错时点的科目。编码可跨制度重名, 因此按 编码+名称 判定。"""
     errs = []
-    for day, code, why in [(date(2006, 6, 30), '2221', '2006 年的账用了 2007 的应交税费'),
-                           (date(2006, 6, 30), '2211', '2006 年的账用了 2007 的应付职工薪酬'),
-                           (date(2026, 6, 30), '2171', '2026 年的账用了 2001 制度的应交税金'),
-                           (date(2026, 6, 30), '2151', '2026 年的账用了 2001 制度的应付工资')]:
+    for day, code, name, why in [
+        (date(2006, 6, 30), '2221', '应交税费', '2006 年的账用了 2007 的应交税费'),
+        (date(2006, 6, 30), '2211', '应付职工薪酬', '2006 年的账用了 2007 的应付职工薪酬'),
+        (date(2026, 6, 30), '2171', '应交税金', '2026 年的账用了 2001 制度的应交税金'),
+        (date(2026, 6, 30), '2151', '应付工资', '2026 年的账用了 2001 制度的应付工资'),
+    ]:
         try:
-            book.account(day, code)
-            errs.append('A1 越界: %s 应被拒绝(%s)' % (code, why))
+            account = book.account(day, code)
         except ContractError:
-            pass
+            continue
+        if account.name == name:
+            errs.append('A1 越界: %s %s 应被拒绝(%s)' % (code, name, why))
     return errs
+
 
 def check_a2(book: Book) -> list[str]:
     """当期科目表与后续新增科目必须互斥; 命中即为时空穿越。"""
