@@ -377,6 +377,43 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a56(book: Book) -> list[str]:
+    """A56 辅助核算: 利息/研发分录带 aux, 且 a2 报表对应行金额一致。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import income_statement
+    from .rules import RuleBook
+
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    errs = []
+    tags = {'D2019-INT-01': ('6603', '利息支出'), 'D2019-RD-01': ('6602', '研发费用')}
+    for doc_id, (account, tag) in tags.items():
+        voucher = next((v for v in ledger.vouchers if v.doc_id == doc_id), None)
+        if voucher is None:
+            errs.append('A56 %s 未入账' % doc_id)
+            continue
+        line = next((l for l in voucher.lines if l.account == account), None)
+        if line is None or tag not in (getattr(line, 'aux', ()) or ()):
+            errs.append('A56 %s 的 %s 行缺少辅助核算 %s' % (doc_id, account, tag))
+
+    ledger.adoption = 'a2'
+    report = income_statement(book, ledger, 2019, 12)
+    rows = {r.label: r.amount for name, items in report.sections
+            if name == '本年累计' for r in items}
+    if rows.get('研发费用') != money(Decimal('20000')):
+        errs.append('A56 研发费用报表数 %s ≠ 20000' % rows.get('研发费用'))
+    if rows.get('利息费用') != money(Decimal('5000')):
+        errs.append('A56 利息费用报表数 %s ≠ 5000' % rows.get('利息费用'))
+    return errs
+
+
 def check_a55(book: Book) -> list[str]:
     """A55 属地时点: 重庆 1997-06-18 前后归属不同, 别名 500000 不得提前生效。"""
     from .jurisdiction import region_on
@@ -2113,7 +2150,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A52 合并两表', check_a52),
           ('A53 科目时点', check_a53),
           ('A54 格式适用范围', check_a54),
-          ('A55 属地时点', check_a55)]
+          ('A55 属地时点', check_a55),
+          ('A56 辅助核算', check_a56)]
 
 
 if __name__ == '__main__':
