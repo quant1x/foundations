@@ -42,11 +42,14 @@ income:
   - label: 其他综合收益的税后净额
     accounts: ["4003"]
     side: credit
+    memo: true
   - label: 利息费用
     accounts: ["6603"]
     side: debit
     aux: 利息支出
+    memo: true
   - label: 利息收入
     accounts: ["6603"]
     side: credit
     aux: 利息收入
+    memo: true

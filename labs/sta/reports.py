@@ -172,9 +172,10 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
         label = str(item.get('label', ','.join(codes)))
         rows_cur.append(Row(label, money((cur if cur else Decimal('0.00')) * rate)))
         rows_ytd.append(Row(label, money((ytd if ytd else Decimal('0.00')) * rate)))
-        bucket = income if credit_side else expense
-        bucket['cur'] += cur
-        bucket['ytd'] += ytd
+        if not item.get('memo'):
+            bucket = income if credit_side else expense
+            bucket['cur'] += cur
+            bucket['ytd'] += ytd
     title = '利润表 %d-%02d' % (year, month)
     return Report(title=title,
                   sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),

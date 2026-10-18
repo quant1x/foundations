@@ -34,6 +34,7 @@ income:
     accounts: ["4003"]
     side: credit
   # 2017 年修订(金融工具/收入/政府补助)带来的行项目; 科目映射待确认
+    memo: true
   - label: 其他收益
     accounts: ["6117"]
     side: credit

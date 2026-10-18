@@ -33,3 +33,4 @@ income:
   - label: 其他综合收益的税后净额
     accounts: ["4003"]
     side: credit
+    memo: true
