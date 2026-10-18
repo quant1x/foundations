@@ -393,6 +393,12 @@ def check_a60(book: Book) -> list[str]:
         errs.append('A60 境内上市 2027 不应提前分类')
     if '分类口径' not in income_statement(book, domestic, 2029, 6).title:
         errs.append('A60 境内上市 2029 未切到分类口径')
+    non = Ledger()
+    non.listing = 'non_listed'
+    if '分类口径' in income_statement(book, non, 2029, 6).title:
+        errs.append('A60 非上市 2029 不应提前分类')
+    if '分类口径' not in income_statement(book, non, 2030, 6).title:
+        errs.append('A60 非上市 2030 未切到分类口径')
     return errs
 
 
