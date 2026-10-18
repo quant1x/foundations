@@ -69,7 +69,7 @@ def parse_span(raw, where: str) -> Span:
 
 def resolve_dated(records: Sequence[T], day: date, label: str,
                   key: Callable[[T], Span] = lambda r: r.span) -> T:
-    """按日期取唯一命中的记录。"""
+    """按时点取唯一命中的记录。"""
     hits = [r for r in records if key(r).covers(day)]
     if len(hits) == 1:
         return hits[0]

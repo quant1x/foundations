@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""业务规则: 每类业务一张规则表, 按日期取当期科目映射。
+"""业务规则: 每类业务一张规则表, 按时点取当期科目映射。
 
 规则只提供两件事: 某个日期用哪套科目; 这类业务有哪些政策口径。
 怎么拼分录交给 posting, 便于单测与回溯。

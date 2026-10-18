@@ -339,7 +339,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 PAGE = """<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<title>STA · 自适应财务系统</title>
+<title>STA · 溯源式记账引擎</title>
 <style>
  body{font:14px/1.5 -apple-system,"Segoe UI",sans-serif;margin:0;background:#f6f7f9;color:#1f2328}
  header{padding:14px 20px;background:#1f2937;color:#fff}
@@ -353,7 +353,7 @@ PAGE = """<!doctype html>
  th{background:#f0f2f5}td.n{text-align:right;font-variant-numeric:tabular-nums}
  h3{margin:6px 0 10px}
 </style></head><body>
-<header><b>STA</b> 自适应财务系统 <span>读接口直连领域层, 与 CLI 同一套报表函数</span></header>
+<header><b>STA</b> 溯源式记账引擎 <span>读接口直连领域层, 与 CLI 同一套报表函数</span></header>
 <main>
  <div class="bar">
   <input id="token" type="password" placeholder="Bearer token(未启用鉴权可留空)">

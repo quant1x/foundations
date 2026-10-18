@@ -86,7 +86,7 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date) -> Report:
 
 
 def _format_of(book: Book, day: date) -> dict:
-    """报表格式按日期解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
+    """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
     path = REPORT_DIR / 'formats.yaml'
     rows = yaml.safe_load(path.read_text(encoding='utf-8')) or []
     for row in rows:
