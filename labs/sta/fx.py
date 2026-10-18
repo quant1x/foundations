@@ -33,11 +33,22 @@ FX_DIR = Path(__file__).parent / 'data' / 'fx'
 BASE = 'CNY'
 
 
+MECHANISMS = ('official', 'market_proxy')
+
+
 @dataclass(frozen=True)
 class FxRate:
+    """一条即期报价。
+
+    报价不是裸汇率: 谁发布的(辖区)、走哪种兑换机制、定盘时点, 决定它能不能用于期末折算。
+    资本管制币种只能取报告日**法定机制**下可得的即期; 用平行市场价折账是审计红线。
+    """
     span: Span
     rate: Decimal
     source: str
+    jurisdiction: str = 'CN'
+    mechanism: str = 'official'      # official(法定机制) / market_proxy(退而求其次, 须披露)
+    fixing_time: str = ''            # 央行定盘时点, 如 '09:15'
 
 
 class FxBook:
@@ -54,10 +65,17 @@ class FxBook:
         for code, items in table.items():
             rows = []
             for i, item in enumerate(items or []):
-                rows.append(FxRate(span=parse_span(item.get('effective'),
-                                                   'fx:%s[%d]' % (code, i)),
-                                   rate=Decimal(str(item['rate'])),
-                                   source=str(item.get('source', ''))))
+                quote = FxRate(span=parse_span(item.get('effective'),
+                                               'fx:%s[%d]' % (code, i)),
+                               rate=Decimal(str(item['rate'])),
+                               source=str(item.get('source', '')),
+                               jurisdiction=str(item.get('jurisdiction', 'CN')),
+                               mechanism=str(item.get('mechanism', 'official')),
+                               fixing_time=str(item.get('fixing_time', '')))
+                if quote.mechanism not in MECHANISMS:
+                    raise ContractError('fx:%s[%d] 机制 %s 不在 %s 内'
+                                        % (code, i, quote.mechanism, MECHANISMS))
+                rows.append(quote)
             if rows:
                 rates[str(code)] = rows
         if not rates:
@@ -67,14 +85,22 @@ class FxBook:
     def currencies(self) -> List[str]:
         return sorted(set(self.rates) | {BASE})
 
-    def rate(self, day: date, currency: str = BASE) -> Decimal:
-        """1 单位 currency 折多少人民币; 本位币恒为 1。"""
+    def quote(self, day: date, currency: str = BASE) -> FxRate:
+        """报告日可用的即期报价(含辖区/机制/定盘时点)。
+
+        折算取的是"报告日可用的"即期, 缓存主键应为 (jurisdiction, currency, date,
+        mechanism, fixing_time) —— 只按币种+日期缓存, 换个辖区或机制会串价。
+        """
         if currency == BASE:
-            return Decimal('1')
+            return FxRate(span=Span(date.min), rate=Decimal('1'), source='本位币')
         rows = self.rates.get(currency)
         if not rows:
             raise ContractError('汇率表没有币种 %s' % currency)
-        return resolve_dated(rows, day, '汇率:%s' % currency).rate
+        return resolve_dated(rows, day, '汇率:%s' % currency)
+
+    def rate(self, day: date, currency: str = BASE) -> Decimal:
+        """1 单位 currency 折多少人民币; 本位币恒为 1。"""
+        return self.quote(day, currency).rate
 
     def convert(self, amount: Decimal, day: date, source: str, target: str = BASE) -> Decimal:
         """任意币种折算: 经人民币套算, 结果保留两位。"""

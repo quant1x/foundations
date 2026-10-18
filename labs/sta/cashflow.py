@@ -50,6 +50,7 @@ class CashFlow:
     opening_cash: Decimal
     closing_cash: Decimal
     fx_effect: Decimal = Decimal('0.00')   # 汇率变动对现金及现金等价物的影响
+    rate_policy: str = ''    # 流量折算政策: period_average / txn_date_spot, 须披露
     offsets: tuple = ()      # 合并口径下的内部收付抵消明细; 单体现金流量表为空
 
     @property
@@ -72,7 +73,17 @@ def classify(voucher) -> str:
     return 'operating'
 
 
-def build(book: Book, ledger: Ledger, year: int) -> CashFlow:
+RATE_POLICIES = ('period_average', 'txn_date_spot')
+RATE_POLICY_LABELS = {'period_average': '期间平均汇率(近似)',
+                      'txn_date_spot': '交易发生日即期汇率'}
+
+
+def build(book: Book, ledger: Ledger, year: int, rate=None) -> CashFlow:
+    """按凭证逐笔归集现金收付; `rate(day)` 给出时逐笔按发生日即期折算。
+
+    不给 `rate` 时金额就是账簿本位币原值 —— 合并与抵消都在这个口径上做, 折算只发生在
+    出表那一步。
+    """
     start, end = date(year, 1, 1), date(year, 12, 31)
     buckets: Dict[str, Decimal] = {'operating': Decimal('0.00'),
                                    'investing': Decimal('0.00'),
@@ -83,7 +94,7 @@ def build(book: Book, ledger: Ledger, year: int) -> CashFlow:
         cash = sum((l.amount for l in v.lines if l.account in CASH), Decimal('0.00'))
         if cash == 0:
             continue
-        buckets[classify(v)] += cash
+        buckets[classify(v)] += money(cash * rate(v.date)) if rate else cash
 
     opening = sum((ledger.balance_of(code, date(year - 1, 12, 31)) for code in CASH),
                   Decimal('0.00'))
@@ -104,7 +115,10 @@ def render(flow: CashFlow) -> str:
             ('六', '期初现金及现金等价物余额', flow.opening_cash),
             ('七', '期末现金及现金等价物余额', flow.closing_cash)]
     body = ['| %s | %s | %s |' % (a, b, c) for a, b, c in rows]
-    return '\n'.join([body[0], '| --- | --- | --- |'] + body[1:])
+    text = '\n'.join([body[0], '| --- | --- | --- |'] + body[1:])
+    if flow.rate_policy:
+        text += '\n\n> 流量折算: %s' % RATE_POLICY_LABELS[flow.rate_policy]
+    return text
 
 
 def main() -> int:

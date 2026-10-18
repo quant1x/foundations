@@ -15,6 +15,7 @@ from datetime import date
 from decimal import Decimal
 
 from .cashflow import CashFlow
+from .cashflow import RATE_POLICIES
 from .cashflow import build as build_cashflow
 from .contracts import Book
 from .documents import money
@@ -65,24 +66,40 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
 
 
 def cashflow(book: Book, ledger: Ledger, year: int, currency: str | None = None,
-             fx=None) -> CashFlow:
+             fx=None, rate_policy: str = 'period_average') -> CashFlow:
+    """现金流量表: 流量按政策折算, 现金余额按期初期末官方即期, 差额单列汇率影响。
+
+    `rate_policy` 是**披露项**, 不是内部实现细节: 准则以交易发生日即期为基准, 期间平均
+    只是波动不大时允许的近似。大额离散项目应改用 txn_date_spot。
+    """
     target = target_of(ledger, currency)
-    base = build_cashflow(book, ledger, year)
     if target == ledger.currency:
-        return base
-    avg = average_rate(fx, year, 12, ledger.currency, target)
-    opening = close_rate(fx, date(year, 1, 1), ledger.currency, target)
-    closing = close_rate(fx, date(year, 12, 31), ledger.currency, target)
-    operating = money(base.operating * avg)
-    investing = money(base.investing * avg)
-    financing = money(base.financing * avg)
-    opening_cash = money(base.opening_cash * opening)
-    closing_cash = money(base.closing_cash * closing)
-    # 流量按期间平均汇率、余额按期末官方即期汇率, 两者对不上是汇率变动对现金的影响
+        return build_cashflow(book, ledger, year)
+    if rate_policy not in RATE_POLICIES:
+        raise ValueError('未知的流量折算政策 %s, 可选 %s' % (rate_policy, RATE_POLICIES))
+    opening_rate = close_rate(fx, date(year, 1, 1), ledger.currency, target)
+    closing_rate = close_rate(fx, date(year, 12, 31), ledger.currency, target)
+    if rate_policy == 'txn_date_spot':
+        # 逐笔按凭证发生日即期折算, 大额离散项目不会被期间均值抹平
+        base = build_cashflow(book, ledger, year,
+                              rate=lambda day: close_rate(fx, day, ledger.currency, target))
+        operating = money(base.operating)
+        investing = money(base.investing)
+        financing = money(base.financing)
+    else:
+        base = build_cashflow(book, ledger, year)
+        avg = average_rate(fx, year, 12, ledger.currency, target)
+        operating = money(base.operating * avg)
+        investing = money(base.investing * avg)
+        financing = money(base.financing * avg)
+    opening_cash = money(base.opening_cash * opening_rate)
+    closing_cash = money(base.closing_cash * closing_rate)
+    # 流量按政策折算、余额按期末官方即期, 两者对不上的是汇率变动对现金的影响
     return CashFlow(operating=operating, investing=investing, financing=financing,
                     opening_cash=opening_cash, closing_cash=closing_cash,
                     fx_effect=money(closing_cash - opening_cash
-                                    - operating - investing - financing))
+                                    - operating - investing - financing),
+                    rate_policy=rate_policy)
 
 
 def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: str,
@@ -170,13 +187,14 @@ def _settled_amount(s, year: int, currency: str, fx) -> Decimal:
 
 
 def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx,
-                          settlements=None) -> CashFlow:
+                          settlements=None,
+                          rate_policy: str = 'period_average') -> CashFlow:
     """合并现金流量表: 各主体按凭证原币汇总, 再按列报币种出表。
 
     合并阶段不引入列报币种: 各主体的流量本来就是按凭证原币、交易日即期汇率入账的本位币
-    金额, 内部收付再按台账原币抵消同一个数。出表才谈得上 Closing —— 流量按期间汇率折算,
-    现金余额按报表日该列报货币的官方即期收盘价折算(经人民币套算), 两者之差就是汇率变动
-    对现金及现金等价物的影响。
+    金额, 内部收付再按台账原币抵消同一个数。出表才谈得上 Closing —— 流量按选定政策折算
+    (期间平均或发生日即期, 见 rate_policy), 现金余额按报表日该列报货币的官方即期收盘价
+    折算(经人民币套算), 两者之差就是汇率变动对现金及现金等价物的影响。
 
     抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进
     也没出。两方分类可能不同(如内部借款: 借入方筹资、借出方投资), 因此按各自的类别
@@ -186,7 +204,7 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
     from .flows import load_settlements
 
     settlements = load_settlements() if settlements is None else settlements
-    flows = {entity_id: cashflow(book, ledger, year, currency, fx)
+    flows = {entity_id: cashflow(book, ledger, year, currency, fx, rate_policy)
              for entity_id, ledger in ledgers.items()}
     buckets = {k: money(sum((getattr(f, k) for f in flows.values()), Decimal('0.00')))
                for k in ('operating', 'investing', 'financing')}
@@ -215,6 +233,7 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
                     fx_effect=money(closing_cash - opening_cash
                                     - buckets['operating'] - buckets['investing']
                                     - buckets['financing']),
+                    rate_policy=rate_policy,
                     offsets=tuple(offsets))
 
 

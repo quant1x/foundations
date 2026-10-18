@@ -556,6 +556,111 @@ def check_a65(book: Book) -> list[str]:
     return errs
 
 
+def check_a66(book: Book) -> list[str]:
+    """A66 汇率影响行契约: 政策可选且披露, 期初期末取官方即期, 轧差 = 期末−期初−流量。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .cashflow import RATE_POLICIES, build as build_cashflow
+    from .documents import Document, load_documents, money
+    from .fx import FxBook, FxRate
+    from .importer import FIXTURE, Importer
+    from .ledger import Ledger
+    from .multi import build_ledgers, consolidated, load_entities
+    from .period import open_books
+    from .rules import RuleBook
+    from .statements import cashflow as statement_cashflow
+    from .statements import consolidated_cashflow
+    from .translation import OCI_FX, average_rate, close_rate
+
+    # 年内变动的即期曲线: 期间平均与发生日即期必然不同, 期末收盘价必须取自报告日
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A66'),
+               rate=Decimal('6.50'), source='A66 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A66'),
+               rate=Decimal('7.10'), source='A66 造数')]})
+    rules, year = RuleBook.load(), 2026
+    day = date(year, 12, 31)
+
+    errs = []
+    quote = fx.quote(day, 'USD')
+    if quote.mechanism != 'official' or not quote.jurisdiction or not quote.source:
+        errs.append('A66 期末即期缺少辖区/机制/出处: %s' % (quote,))
+    if fx.rate(day, 'USD') != quote.rate:
+        errs.append('A66 rate() 与 quote() 取到了不同报价')
+
+    ledgers = build_ledgers(book, rules, load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    local = build_cashflow(book, ledger, year)
+    opening_expected = money(local.opening_cash * close_rate(fx, date(year, 1, 1), 'CNY', 'USD'))
+    closing_expected = money(local.closing_cash * close_rate(fx, day, 'CNY', 'USD'))
+
+    flows = {}
+    for policy in RATE_POLICIES:
+        flow = statement_cashflow(book, ledger, year, 'USD', fx, rate_policy=policy)
+        flows[policy] = flow
+        if flow.rate_policy != policy:
+            errs.append('A66 折算政策未随参数披露: %s' % flow.rate_policy)
+        if flow.opening_cash != opening_expected:
+            errs.append('A66 期初现金未按期初即期: %s' % flow.opening_cash)
+        if flow.closing_cash != closing_expected:
+            errs.append('A66 期末现金未按报告日即期: %s' % flow.closing_cash)
+        # 轧差定义: 汇率影响 = 期末 − 期初 − 流量, 不是估算值
+        if flow.fx_effect != closing_expected - opening_expected - flow.net:
+            errs.append('A66 %s 汇率影响 %s ≠ 余额桥接 %s'
+                        % (policy, flow.fx_effect,
+                           closing_expected - opening_expected - flow.net))
+        if flow.change != closing_expected - opening_expected:
+            errs.append('A66 %s 净增加额 %s ≠ 期末 − 期初' % (policy, flow.change))
+    if flows['period_average'].net == flows['txn_date_spot'].net:
+        errs.append('A66 两种流量政策结果相同, 政策未生效')
+    if flows['period_average'].closing_cash != flows['txn_date_spot'].closing_cash:
+        errs.append('A66 期末现金随流量政策变动, 余额不应受政策影响')
+
+    try:
+        statement_cashflow(book, ledger, year, 'USD', fx, rate_policy='whatever')
+    except ValueError:
+        pass
+    else:
+        errs.append('A66 未知折算政策未被拒绝')
+
+    # 跨币种合并: 汇率影响只来自现金自身的时点折算, 与权益侧的折算差额(OCI)各走各的
+    parent = Ledger()
+    open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
+    sub = Ledger()
+    sub.currency = 'USD'
+    open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
+    sale = Document(id='US-A66', kind='none', issued=date(year, 6, 1), amount=money(10000),
+                    rate=Decimal('0'), purpose='fx', event='fx_receipt', entity='US-01',
+                    currency='USD')
+    Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD',
+             org='US-01').import_one(sale)
+
+    members = {'P': parent, 'S': sub}
+    merged = consolidated_cashflow(book, members, year, 'CNY', fx, ())
+    cb = ob = cf = Decimal('0.00')
+    for member in members.values():
+        base = build_cashflow(book, member, year)
+        source = member.currency
+        avg = Decimal('1') if source == 'CNY' else average_rate(fx, year, 12, source, 'CNY')
+        cb += money(base.closing_cash * close_rate(fx, day, source, 'CNY'))
+        ob += money(base.opening_cash * close_rate(fx, date(year, 1, 1), source, 'CNY'))
+        cf += money(base.net * avg)
+    if merged.closing_cash != money(cb) or merged.opening_cash != money(ob):
+        errs.append('A66 合并现金余额桥接不符')
+    if merged.fx_effect != money(cb - ob - cf):
+        errs.append('A66 合并汇率影响 %s ≠ 期末 − 期初 − 流量 %s'
+                    % (merged.fx_effect, money(cb - ob - cf)))
+    # 权益侧的折算差额是另一条通道: 现金影响行只由现金余额桥接决定, 不得吸收 OCI
+    reserve = consolidated(members, book=book, day=day, fx=fx).get(OCI_FX, Decimal('0.00'))
+    if reserve == 0:
+        errs.append('A66 跨币种合并没有折算差额, 无法验证现金影响与 OCI 分离')
+    if merged.fx_effect == 0:
+        errs.append('A66 跨币种合并没有汇率影响')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2502,7 +2607,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A62 2019资产负债表', check_a62),
           ('A63 合并现金流', check_a63),
           ('A64 内部收付抵消', check_a64),
-          ('A65 汇率变动影响', check_a65)]
+          ('A65 汇率变动影响', check_a65),
+          ('A66 汇率影响行契约', check_a66)]
 
 
 if __name__ == '__main__':

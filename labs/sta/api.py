@@ -24,6 +24,7 @@ from . import statements
 from .asof import ContractError
 from .audit_log import PermissionError_, require
 from .auth import Auth, AuthError, User
+from .cashflow import RATE_POLICIES
 from .cashflow import build as build_cashflow
 from .contracts import Book
 from .documents import Document, document_from, load_documents
@@ -62,6 +63,14 @@ def _param(query: dict, name: str, default: str | None = None) -> str:
 def _optional(query: dict, name: str) -> str | None:
     values = query.get(name) or []
     return values[0] if values else None
+
+
+def _rate_policy(query: dict) -> str:
+    """流量折算政策: 默认期间平均, 也可显式指定交易发生日即期(大额离散项目)。"""
+    raw = _optional(query, 'rate_policy') or 'period_average'
+    if raw not in RATE_POLICIES:
+        raise ApiError(400, 'rate_policy 取值 %s 不在 %s 内' % (raw, RATE_POLICIES))
+    return raw
 
 
 def _day(query: dict, name: str = 'as_of') -> date:
@@ -220,8 +229,9 @@ class Service:
                     'lines': {k: str(v) for k, v in vat_lines(ledger, period).items()}}
         if resource == 'cashflow':
             year, _ = _period(query)
-            flow = statements.cashflow(self.book, ledger, year, currency, self.fx)
-            return {'year': year,
+            policy = _rate_policy(query)
+            flow = statements.cashflow(self.book, ledger, year, currency, self.fx, policy)
+            return {'year': year, 'rate_policy': policy,
                     'operating': str(flow.operating), 'investing': str(flow.investing),
                     'financing': str(flow.financing), 'net': str(flow.net),
                     'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
@@ -285,8 +295,10 @@ class Service:
         spec, members, _ = self._consolidation(consolidation_id, headers)
         year, _ = _period(query)
         currency = _optional(query, 'currency') or spec.presentation_currency
-        flow = statements.consolidated_cashflow(self.book, members, year, currency, self.fx)
-        return {'year': year, 'currency': currency,
+        policy = _rate_policy(query)
+        flow = statements.consolidated_cashflow(self.book, members, year, currency,
+                                                self.fx, rate_policy=policy)
+        return {'year': year, 'currency': currency, 'rate_policy': policy,
                 'operating': str(flow.operating), 'investing': str(flow.investing),
                 'financing': str(flow.financing), 'net': str(flow.net),
                 'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
