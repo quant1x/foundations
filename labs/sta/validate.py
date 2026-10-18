@@ -407,6 +407,8 @@ def check_a61(book: Book) -> list[str]:
     labels = [r.label for name, rows in mapped.sections for r in rows]
     if not any('货币资金' == l for l in labels):
         errs.append('A61 未按 2027 项目列示货币资金')
+    if any(l.startswith('其他-') for l in labels):
+        errs.append('A61 存在未映射科目: %s' % [l for l in labels if l.startswith('其他-')][:3])
     return errs
 
 

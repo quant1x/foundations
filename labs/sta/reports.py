@@ -298,6 +298,12 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
         else:
             continue
 
+        if acc.category == '负债' and key == 'assets' and (
+                '应交税费' in acc.name or '应交税金' in acc.name):
+            sums['assets']['其他流动资产'] = sums['assets'].get(
+                '其他流动资产', Decimal('0.00')) + value
+            continue
+
         target = item_of.get(acc.code)
         if target and target[0] == key:
             sums[key][target[1]] += value
