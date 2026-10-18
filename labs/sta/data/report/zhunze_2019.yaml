@@ -27,3 +27,13 @@ income:
   - label: 所得税费用
     accounts: ["6801"]
     side: debit
+  # 以下三行来自 2019 年一般企业财务报表格式; 科目编码待应用指南附录确认
+  - label: 其他收益
+    accounts: []
+    side: credit
+  - label: 信用减值损失
+    accounts: []
+    side: debit
+  - label: 资产处置收益
+    accounts: []
+    side: credit
