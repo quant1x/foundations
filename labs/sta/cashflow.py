@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Dict, Iterable, List, Sequence
 
@@ -78,13 +78,18 @@ RATE_POLICY_LABELS = {'period_average': '期间平均汇率(近似)',
                       'txn_date_spot': '交易发生日即期汇率'}
 
 
-def build(book: Book, ledger: Ledger, year: int, rate=None) -> CashFlow:
+def build(book: Book, ledger: Ledger, year: int | None = None, rate=None,
+          period=None) -> CashFlow:
     """按凭证逐笔归集现金收付; `rate(day)` 给出时逐笔按发生日即期折算。
 
-    不给 `rate` 时金额就是账簿本位币原值 —— 合并与抵消都在这个口径上做, 折算只发生在
-    出表那一步。
+    期间由 `period` 决定(月/季/半年/年/自定义), 不给时按 `year` 取整年; 期初余额取
+    期间起始日前一日, 期末余额取期间结束日。不给 `rate` 时金额就是账簿本位币原值 ——
+    合并与抵消都在这个口径上做, 折算只发生在出表那一步。
     """
-    start, end = date(year, 1, 1), date(year, 12, 31)
+    if period is None:
+        start, end = date(year, 1, 1), date(year, 12, 31)
+    else:
+        start, end = period.start, period.end
     buckets: Dict[str, Decimal] = {'operating': Decimal('0.00'),
                                    'investing': Decimal('0.00'),
                                    'financing': Decimal('0.00')}
@@ -96,7 +101,7 @@ def build(book: Book, ledger: Ledger, year: int, rate=None) -> CashFlow:
             continue
         buckets[classify(v)] += money(cash * rate(v.date)) if rate else cash
 
-    opening = sum((ledger.balance_of(code, date(year - 1, 12, 31)) for code in CASH),
+    opening = sum((ledger.balance_of(code, start - timedelta(days=1)) for code in CASH),
                   Decimal('0.00'))
     closing = sum((ledger.balance_of(code, end) for code in CASH), Decimal('0.00'))
     return CashFlow(operating=money(buckets['operating']),

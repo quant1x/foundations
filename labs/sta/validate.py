@@ -902,6 +902,86 @@ def check_a69(book: Book) -> list[str]:
     return errs
 
 
+def check_a70(book: Book) -> list[str]:
+    """A70 现金流期间: 期初期末按期间边界取余额, 内部收付只抵消落在本期间的部分。"""
+    from decimal import Decimal
+
+    from .asof import parse_period, parse_span
+    from .cashflow import CASH, build as build_cashflow
+    from .documents import load_documents, money
+    from .flows import load_settlements
+    from .fx import FxBook, FxRate
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+    from .statements import cashflow as statement_cashflow
+    from .statements import consolidated_cashflow
+    from .translation import close_rate
+
+    day = date(2026, 12, 31)
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A70'),
+               rate=Decimal('6.50'), source='A70 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A70'),
+               rate=Decimal('7.10'), source='A70 造数')]})
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    q2, q3 = parse_period('2026Q2'), parse_period('2026Q3')
+    errs = []
+
+    def cash_at(when: date) -> Decimal:
+        return sum((ledger.balance_of(code, when) for code in CASH), Decimal('0.00'))
+
+    local = build_cashflow(book, ledger, 2026, period=q2)
+    if local.opening_cash != cash_at(date(2026, 3, 31)):
+        errs.append('A70 Q2 期初 %s ≠ 3 月末余额 %s'
+                    % (local.opening_cash, cash_at(date(2026, 3, 31))))
+    if local.closing_cash != cash_at(date(2026, 6, 30)):
+        errs.append('A70 Q2 期末 %s ≠ 6 月末余额 %s'
+                    % (local.closing_cash, cash_at(date(2026, 6, 30))))
+    if local.net != local.closing_cash - local.opening_cash:
+        errs.append('A70 Q2 三类净额与余额不勾稽')
+
+    translated = statement_cashflow(book, ledger, 2026, 'USD', fx, period=q2)
+    expected_opening = money(cash_at(date(2026, 3, 31))
+                             * close_rate(fx, date(2026, 3, 31), 'CNY', 'USD'))
+    expected_closing = money(cash_at(date(2026, 6, 30))
+                             * close_rate(fx, date(2026, 6, 30), 'CNY', 'USD'))
+    if translated.opening_cash != expected_opening:
+        errs.append('A70 Q2 期初未按 3/31 即期折算')
+    if translated.closing_cash != expected_closing:
+        errs.append('A70 Q2 期末未按 6/30 即期折算')
+    if translated.net + translated.fx_effect != translated.closing_cash - translated.opening_cash:
+        errs.append('A70 Q2 折算后三类净额 + 汇率影响 ≠ 期末 − 期初')
+
+    settlements = load_settlements()
+    second = consolidated_cashflow(book, ledgers, 2026, 'CNY', FxBook.load(), settlements,
+                                   period=q2)
+    third = consolidated_cashflow(book, ledgers, 2026, 'CNY', FxBook.load(), settlements,
+                                  period=q3)
+    if len(second.offsets) != 1:
+        errs.append('A70 Q2 抵消 %d 笔, 应含 5 月的内部收付' % len(second.offsets))
+    if third.offsets:
+        errs.append('A70 Q3 不应再抵消 Q2 的内部收付')
+    if second.closing_cash != third.opening_cash:
+        errs.append('A70 相邻期间不连续: Q2 期末 %s ≠ Q3 期初 %s'
+                    % (second.closing_cash, third.opening_cash))
+    if second.closing_cash != sum((sum((l.balance_of(code, date(2026, 6, 30)) for code in CASH),
+                                        Decimal('0.00')) for l in ledgers.values()),
+                                  Decimal('0.00')):
+        errs.append('A70 Q2 合并期末 ≠ 各主体 6 月末现金合计')
+
+    # 自定义半年区间与季度口径首尾相接
+    h1 = consolidated_cashflow(book, ledgers, 2026, 'CNY', FxBook.load(), settlements,
+                               period=parse_period('2026H1'))
+    year_opening = sum((sum((l.balance_of(code, date(2025, 12, 31)) for code in CASH),
+                            Decimal('0.00')) for l in ledgers.values()), Decimal('0.00'))
+    if h1.closing_cash != second.closing_cash or h1.opening_cash != year_opening:
+        errs.append('A70 H1 期初期末与年度起点/季度口径不一致')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2852,7 +2932,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A66 汇率影响行契约', check_a66),
           ('A67 净投资分流', check_a67),
           ('A68 利润表汇兑差额', check_a68),
-          ('A69 期间口径', check_a69)]
+          ('A69 期间口径', check_a69),
+          ('A70 现金流期间', check_a70)]
 
 
 if __name__ == '__main__':

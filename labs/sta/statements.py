@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from .cashflow import CashFlow
@@ -24,7 +24,8 @@ from .multi import consolidated
 from .reports import Report
 from .reports import balance_sheet as _balance_sheet
 from .reports import income_statement as _income_statement
-from .translation import OCI_FX, average_rate, close_rate, translate_balances
+from .translation import (OCI_FX, average_rate, close_rate, period_average_rate,
+                          translate_balances)
 
 
 def target_of(ledger: Ledger, currency: str | None = None) -> str:
@@ -66,30 +67,36 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                   sections=report.sections, totals=report.totals)
 
 
-def cashflow(book: Book, ledger: Ledger, year: int, currency: str | None = None,
-             fx=None, rate_policy: str = 'period_average') -> CashFlow:
+def cashflow(book: Book, ledger: Ledger, year: int | None = None,
+             currency: str | None = None, fx=None,
+             rate_policy: str = 'period_average', period=None) -> CashFlow:
     """现金流量表: 流量按政策折算, 现金余额按期初期末官方即期, 差额单列汇率影响。
 
-    `rate_policy` 是**披露项**, 不是内部实现细节: 准则以交易发生日即期为基准, 期间平均
-    只是波动不大时允许的近似。大额离散项目应改用 txn_date_spot。
+    `period` 决定报告期间(月/季/半年/年/自定义), 不给时按 `year` 取整年; 期初余额取
+    期间起始日前一日, 期末取期间结束日。`rate_policy` 是**披露项**, 不是内部实现细节:
+    准则以交易发生日即期为基准, 期间平均只是波动不大时允许的近似。
     """
     target = target_of(ledger, currency)
     if target == ledger.currency:
-        return build_cashflow(book, ledger, year)
+        return build_cashflow(book, ledger, year, period=period)
     if rate_policy not in RATE_POLICIES:
         raise ValueError('未知的流量折算政策 %s, 可选 %s' % (rate_policy, RATE_POLICIES))
-    opening_rate = close_rate(fx, date(year, 1, 1), ledger.currency, target)
-    closing_rate = close_rate(fx, date(year, 12, 31), ledger.currency, target)
+    if period is None:
+        start, end = date(year, 1, 1), date(year, 12, 31)
+    else:
+        start, end = period.start, period.end
+    opening_rate = close_rate(fx, start - timedelta(days=1), ledger.currency, target)
+    closing_rate = close_rate(fx, end, ledger.currency, target)
     if rate_policy == 'txn_date_spot':
         # 逐笔按凭证发生日即期折算, 大额离散项目不会被期间均值抹平
-        base = build_cashflow(book, ledger, year,
+        base = build_cashflow(book, ledger, year, period=period,
                               rate=lambda day: close_rate(fx, day, ledger.currency, target))
         operating = money(base.operating)
         investing = money(base.investing)
         financing = money(base.financing)
     else:
-        base = build_cashflow(book, ledger, year)
-        avg = average_rate(fx, year, 12, ledger.currency, target)
+        base = build_cashflow(book, ledger, year, period=period)
+        avg = period_average_rate(fx, start, end, ledger.currency, target)
         operating = money(base.operating * avg)
         investing = money(base.investing * avg)
         financing = money(base.financing * avg)
@@ -215,20 +222,24 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                   totals=tuple(Row(row_label, money(amount)) for row_label, amount in totals_list))
 
 
-def _settled_amount(s, year: int, currency: str, fx) -> Decimal:
-    """内部收付在列报币种下的金额: 取台账的原币金额, 按期间平均汇率折算一次。
+def _settled_amount(s, start: date, end: date, currency: str, fx,
+                    rate_policy: str = 'period_average') -> Decimal:
+    """内部收付在列报币种下的金额: 取台账的原币金额, 按本期间政策折算一次。
 
     同一笔收付只有一个原币金额, 两侧抵消同一个数 —— 各自按本位币再折一遍, 两个主体
     汇率不同就会得出两个数, 凭空多出或少掉一截现金流。
     """
     if s.currency == currency:
         return money(s.amount)
-    return money(s.amount * average_rate(fx, year, 12, s.currency, currency))
+    if rate_policy == 'txn_date_spot':
+        return money(s.amount * close_rate(fx, s.day, s.currency, currency))
+    return money(s.amount * period_average_rate(fx, start, end, s.currency, currency))
 
 
-def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx,
+def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency: str, fx,
                           settlements=None,
-                          rate_policy: str = 'period_average') -> CashFlow:
+                          rate_policy: str = 'period_average',
+                          period=None) -> CashFlow:
     """合并现金流量表: 各主体按凭证原币汇总, 再按列报币种出表。
 
     合并阶段不引入列报币种: 各主体的流量本来就是按凭证原币、交易日即期汇率入账的本位币
@@ -238,24 +249,29 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
 
     抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进
     也没出。两方分类可能不同(如内部借款: 借入方筹资、借出方投资), 因此按各自的类别
-    分别扣减, 而不是假定两边同属一类。
+    分别扣减, 而不是假定两边同属一类。报告期间由 `period` 决定, 内部收付只抵消落在
+    本期间内的部分。
     """
     from .cashflow import CashOffset
     from .flows import load_settlements
 
     settlements = load_settlements() if settlements is None else settlements
-    flows = {entity_id: cashflow(book, ledger, year, currency, fx, rate_policy)
+    if period is None:
+        start, end = date(year, 1, 1), date(year, 12, 31)
+    else:
+        start, end = period.start, period.end
+    flows = {entity_id: cashflow(book, ledger, year, currency, fx, rate_policy, period)
              for entity_id, ledger in ledgers.items()}
     buckets = {k: money(sum((getattr(f, k) for f in flows.values()), Decimal('0.00')))
                for k in ('operating', 'investing', 'financing')}
 
     offsets = []
     for s in settlements:
-        if s.day.year != year:
-            continue
+        if not (start <= s.day <= end):
+            continue                      # 不在本报告期间
         if s.payer not in ledgers or s.payee not in ledgers:
             continue                      # 双方不在本次合并范围, 不构成内部收付
-        amount = _settled_amount(s, year, currency, fx)
+        amount = _settled_amount(s, start, end, currency, fx, rate_policy)
         # 分类合计是净额: 付款方记的是 -amount, 抵消要加回来; 收款方记的是 +amount, 要减掉
         buckets[s.payer_category] += amount
         buckets[s.payee_category] -= amount

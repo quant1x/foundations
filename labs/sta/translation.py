@@ -40,11 +40,24 @@ def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal
     """期间平均汇率: 取各月末汇率的算术平均。"""
     if source == target:
         return Decimal('1')
-    total = Decimal('0')
-    for m in range(1, month + 1):
-        day = date(year, m, calendar.monthrange(year, m)[1])
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    return period_average_rate(fx, date(year, 1, 1), end, source, target)
+
+
+def period_average_rate(fx, start: date, end: date, source: str, target: str) -> Decimal:
+    """任意期间的平均汇率: 区间内各月末即期的算术平均, 末月按期间结束日取。"""
+    if source == target:
+        return Decimal('1')
+    total, months = Decimal('0'), 0
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        day = date(year, month, calendar.monthrange(year, month)[1])
+        if (year, month) == (end.year, end.month) and day > end:
+            day = end
         total += close_rate(fx, day, source, target)
-    return total / Decimal(month)
+        months += 1
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return total / Decimal(months)
 
 
 def capital_date(ledger: Ledger, code: str) -> date | None:

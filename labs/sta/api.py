@@ -242,8 +242,11 @@ class Service:
         if resource == 'cashflow':
             year, _ = _period(query)
             policy = _rate_policy(query)
-            flow = statements.cashflow(self.book, ledger, year, currency, self.fx, policy)
+            period = _period_arg(query)
+            flow = statements.cashflow(self.book, ledger, year, currency, self.fx,
+                                       policy, period)
             return {'year': year, 'rate_policy': policy,
+                    'period': str(period) if period else str(year),
                     'operating': str(flow.operating), 'investing': str(flow.investing),
                     'financing': str(flow.financing), 'net': str(flow.net),
                     'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
@@ -309,9 +312,12 @@ class Service:
         year, _ = _period(query)
         currency = _optional(query, 'currency') or spec.presentation_currency
         policy = _rate_policy(query)
+        period = _period_arg(query)
         flow = statements.consolidated_cashflow(self.book, members, year, currency,
-                                                self.fx, rate_policy=policy)
+                                                self.fx, rate_policy=policy,
+                                                period=period)
         return {'year': year, 'currency': currency, 'rate_policy': policy,
+                'period': str(period) if period else str(year),
                 'operating': str(flow.operating), 'investing': str(flow.investing),
                 'financing': str(flow.financing), 'net': str(flow.net),
                 'fx_effect': str(flow.fx_effect), 'change': str(flow.change),
