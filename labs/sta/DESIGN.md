@@ -368,4 +368,6 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 - 净投资标记已落合同主数据（`type` / `net_investment` / `counterparty_entity` /
   `effective_from` / `evidence`），台账经 `contract_id` 引用；样例无跨境净投资，A67 用造数合同覆盖两支；
 - `rate_flow` 的 `txn_date_spot` 已实现但样例汇率表按年给价，A66 用造数曲线验证；
-- 合并现金流量表的附注披露（政策、汇率来源、辖区）尚未生成。
+- 合并现金流量表的附注披露（政策、汇率来源、辖区）尚未生成；
+- 普通往来的汇兑差额按已结转损益列在利润分配；合并利润表尚未单列该行，期间报表若需
+  在利润表列示，需补一行抵消项。
