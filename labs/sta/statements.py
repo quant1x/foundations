@@ -56,11 +56,12 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = 
 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
-                     currency: str | None = None, fx=None) -> Report:
+                     currency: str | None = None, fx=None,
+                     period=None) -> Report:
     target = target_of(ledger, currency)
     rate = Decimal('1') if target == ledger.currency else average_rate(
         fx, year, month, ledger.currency, target)
-    report = _income_statement(book, ledger, year, month, rate=rate)
+    report = _income_statement(book, ledger, year, month, rate=rate, period=period)
     return Report(title='%s (%s)' % (report.title, target),
                   sections=report.sections, totals=report.totals)
 
@@ -126,67 +127,92 @@ def _merge_reports(reports: list) -> dict:
     return merged, order
 
 
-def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
-                                  currency: str, fx) -> Report:
-    """合并利润表: 各主体按平均汇率折算后逐行相加, 再扣内部交易与未实现利润。
+def _internal_fx_amount(book: Book, ledgers: dict, day: date, fx, currency: str) -> Decimal:
+    """截至 day 的普通内部往来折算差(累计数); 净投资那一支在 OCI, 不在这里。"""
+    balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
+    retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
+    return balances.get((retained, '内部往来折算差额'), Decimal('0.00'))
 
-    普通内部往来的汇兑差额按权益侧同一口径单列一行: 净投资进 OCI, 不进利润表。
+
+def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
+                                  currency: str, fx, period=None) -> Report:
+    """合并利润表: 各主体按期间折算后逐行相加, 再在**本期间内**抵消。
+
+    内部交易、未实现利润、普通内部往来汇兑差额都按报告期间分别算"本期"和"本年累计",
+    不写死某一个期间; 期间由 `period` 决定(月/季/半年/年/自定义生命周期末段),
+    不给时按 year/month 取整月。净投资的折算差进 OCI, 不进利润表。
     """
     import calendar as _cal
+    from datetime import timedelta
 
     from .multi import eliminations
     from .reports import Row
 
-    reports = [income_statement(book, ledger, year, month, currency, fx)
+    if period is None:
+        start = date(year, month, 1)
+        end = date(year, month, _cal.monthrange(year, month)[1])
+        label = '%d-%02d' % (year, month)
+    else:
+        start, end = period.start, period.end
+        label = str(period)
+    year, month = end.year, end.month
+    ytd_start = date(year, 1, 1)
+
+    reports = [income_statement(book, ledger, year, month, currency, fx, period)
                for ledger in ledgers.values()]
     merged, order = _merge_reports(reports)
-
-    day = date(year, month, _cal.monthrange(year, month)[1])
-    internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
-    _, unrealized = eliminations(book, list(docs), day)
 
     def conv(amount: Decimal) -> Decimal:
         if currency == 'CNY':
             return money(amount)
         return money(amount * average_rate(fx, year, month, 'CNY', currency))
 
-    inet, unreal = conv(internal_net), conv(unrealized)
-    totals = {}
-    for section, bucket in merged.items():
-        if section != '本年累计':
-            continue                      # 内部交易抵消只作用于本年累计
-        for label in order[section]:
-            if label in ('营业收入', '主营业务收入'):
-                bucket[label] -= inet
-            elif label in ('营业成本', '主营业务成本'):
-                bucket[label] += unreal - inet
+    def episode(lo: date, hi: date) -> tuple[Decimal, Decimal]:
+        subset = [d for d in docs if lo <= d.issued <= hi]
+        net = sum((d.net for d in subset if d.event == 'internal_sale'), Decimal('0.00'))
+        _, unreal = eliminations(book, subset, hi)
+        return conv(net), conv(unreal)
 
-    # 普通内部往来的汇兑差额: 与合并资产负债表同一口径(净投资那部分进 OCI, 不在此列)
-    balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
-    retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
-    fx_line = balances.get((retained, '内部往来折算差额'), Decimal('0.00'))
+    cur_net, cur_unreal = episode(start, end)
+    ytd_net, ytd_unreal = episode(ytd_start, end)
+    for section, inet, unreal in (('本期', cur_net, cur_unreal),
+                                  ('本年累计', ytd_net, ytd_unreal)):
+        bucket = merged.get(section)
+        if bucket is None:
+            continue
+        for row_label in order.get(section, []):
+            if row_label in ('营业收入', '主营业务收入'):
+                bucket[row_label] -= inet
+            elif row_label in ('营业成本', '主营业务成本'):
+                bucket[row_label] += unreal - inet
 
-    totals_list = []
-    for label, amount in (('收入合计(本期)', Decimal('0.00')),
-                          ('成本费用合计(本期)', Decimal('0.00')),
-                          ('净利润(本期)', Decimal('0.00')),
-                          ('净利润(本年累计)', Decimal('0.00'))):
-        totals_list.append([label, amount])
+    # 汇兑差额按期间增量算: 期末累计 − 期初前一日累计, 本期与累计各走各的区间
+    fx_cur = (_internal_fx_amount(book, ledgers, end, fx, currency)
+              - _internal_fx_amount(book, ledgers, start - timedelta(days=1), fx, currency))
+    fx_ytd = (_internal_fx_amount(book, ledgers, end, fx, currency)
+              - _internal_fx_amount(book, ledgers, ytd_start - timedelta(days=1),
+                                    fx, currency))
+    for section, amount in (('本期', fx_cur), ('本年累计', fx_ytd)):
+        if amount:
+            merged.setdefault(section, {})['内部往来汇兑差额'] = amount
+            order.setdefault(section, []).append('内部往来汇兑差额')
+
+    acc = {name: Decimal('0.00') for name in ('收入合计(本期)', '成本费用合计(本期)',
+                                              '净利润(本期)', '净利润(本年累计)')}
     for report in reports:
-        for i, row in enumerate(report.totals):
-            totals_list[i][1] += row.amount
-    for item in totals_list:
-        if item[0] == '净利润(本年累计)':
-            item[1] -= unreal + fx_line      # 汇兑差额按费用口径, 收益为负
+        for row in report.totals:
+            acc[row.label] += row.amount
+    income_cur = acc['收入合计(本期)'] - cur_net
+    expense_cur = acc['成本费用合计(本期)'] + cur_unreal - cur_net + fx_cur
+    totals_list = [['收入合计(本期)', income_cur],
+                   ['成本费用合计(本期)', expense_cur],
+                   ['净利润(本期)', income_cur - expense_cur],
+                   ['净利润(本年累计)', acc['净利润(本年累计)'] - ytd_unreal - fx_ytd]]
 
-    if fx_line:
-        merged['本年累计']['内部往来汇兑差额'] = fx_line
-        order['本年累计'].append('内部往来汇兑差额')
-
-    return Report(title='合并利润表 %d-%02d (%s)' % (year, month, currency),
+    return Report(title='合并利润表 %s (%s)' % (label, currency),
                   sections=tuple((name, tuple(Row(l, merged[name][l]) for l in order[name]))
                                  for name in merged),
-                  totals=tuple(Row(label, money(amount)) for label, amount in totals_list))
+                  totals=tuple(Row(row_label, money(amount)) for row_label, amount in totals_list))
 
 
 def _settled_amount(s, year: int, currency: str, fx) -> Decimal:

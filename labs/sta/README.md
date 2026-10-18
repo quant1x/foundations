@@ -21,7 +21,7 @@
 
 ```
 labs/sta/
-├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A68)
+├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A69)
 ├── asof.py                生效区间与按时点解析(命中数必须为 1)
 ├── contracts.py           制度 / 科目 / 税率 / 地方政策 / 票种 的加载与查询
 ├── documents.py           票据模型(价税分离、指纹查重)
@@ -56,7 +56,7 @@ labs/sta/
 ├── auth.py                Bearer token 与账套级权限
 ├── flows.py               四流一致(合同/发票/付款/入账) + 内部收付台账
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A68)
+├── validate.py            自检入口(A0-A69)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -116,6 +116,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **列报币种**：合并给谁看由合并口径决定 —— 加纳汇总用 GHS，给中国集团再折 CNY，两套试算同时输出且各自归零。
 - **2027 列报**：CAS 30（2026）三档施行（境外上市 2027 / 境内上市 2029 / 非上市 2030），利润表按经营/投资/筹资分类，资产负债表按 33 个项目映射。
 - **报表切币种**：资产负债表、利润表、现金流量表都接受 `currency` 参数，CNY/USD/GHS 随意切换；单主体与合并口径各有三张表，折算只发生在渲染阶段，账簿与凭证一字不改。
+- **报告期间**：利润表接受 `period`，支持 `2026` / `2026Q3` / `2026H1` / `2026-09` / `起..止`；本期按期间取数、累计按年度起点取数，内部交易与汇兑差额同样按期间分别抵消。
 - **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/{balance-sheet,income-statement,cashflow}?currency=` 按列报币种出合并表。
 - **权限与日志**：制单员越权审核直接被拒；操作日志按哈希链追加，改一条就校验不过。
 - **导出**：每个主体 8 个文件（报表 4 张、附注 CSV 2 张、试算平衡、多年度比较），内容与内存报表逐字一致。
@@ -145,4 +146,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A68 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A69 全部通过。待办见 DESIGN.md 第 9 节。

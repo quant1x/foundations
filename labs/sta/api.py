@@ -21,7 +21,7 @@ from typing import Dict, List, Sequence
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import statements
-from .asof import ContractError
+from .asof import ContractError, parse_period
 from .audit_log import PermissionError_, require
 from .auth import Auth, AuthError, User
 from .cashflow import RATE_POLICIES
@@ -71,6 +71,17 @@ def _rate_policy(query: dict) -> str:
     if raw not in RATE_POLICIES:
         raise ApiError(400, 'rate_policy 取值 %s 不在 %s 内' % (raw, RATE_POLICIES))
     return raw
+
+
+def _period_arg(query: dict):
+    """报告期间: 2026 / 2026Q2 / 2026H1 / 2026-08 / 起..止; 缺省按 year+month。"""
+    raw = _optional(query, 'period')
+    if not raw:
+        return None
+    try:
+        return parse_period(raw)
+    except ContractError as e:
+        raise ApiError(400, str(e)) from None
 
 
 def _day(query: dict, name: str = 'as_of') -> date:
@@ -214,7 +225,8 @@ class Service:
         if resource == 'income-statement':
             year, month = _period(query)
             return _report(statements.income_statement(self.book, ledger, year, month,
-                                                       currency, self.fx))
+                                                       currency, self.fx,
+                                                       period=_period_arg(query)))
         if resource == 'trial-balance':
             day = _day(query)
             return {'as_of': day.isoformat(),
@@ -289,7 +301,8 @@ class Service:
         year, month = _period(query)
         currency = _optional(query, 'currency') or spec.presentation_currency
         return _report(statements.consolidated_income_statement(
-            self.book, members, docs, year, month, currency, self.fx))
+            self.book, members, docs, year, month, currency, self.fx,
+            period=_period_arg(query)))
 
     def consolidation_cashflow(self, consolidation_id: str, query: dict, headers=None) -> dict:
         spec, members, _ = self._consolidation(consolidation_id, headers)

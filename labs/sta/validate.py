@@ -661,25 +661,54 @@ def check_a66(book: Book) -> list[str]:
     return errs
 
 
+def _interco_case(book: Book, fx, net_investment: bool = False):
+    """A67–A69 共用造数: CNY 母公司 + USD 子公司, 7000 内部购销于 2026-06-01 入账。"""
+    from decimal import Decimal
+
+    from .documents import Document, money
+    from .flows import Contract
+    from .importer import Importer
+    from .ledger import Ledger
+    from .period import open_books
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    parent, sub = Ledger(), Ledger()
+    open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
+    sub.currency = 'USD'
+    open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
+    contract = Contract(id='IC-T', party='子', signed=date(2026, 6, 1), amount=money(7000),
+                        org='P', type='interco_loan', net_investment=net_investment,
+                        counterparty_entity='S', effective_from=date(2026, 6, 1),
+                        evidence=('测试协议',))
+    flows = ([contract], [])
+    sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                    rate=Decimal('0'), purpose='internal', event='internal_sale',
+                    entity='P', counterparty='S', contract='IC-T', cost=money(6000))
+    buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                   rate=Decimal('0'), purpose='internal', event='internal_purchase',
+                   entity='S', counterparty='P', contract='IC-T', currency='CNY')
+    results = [Importer(book, rules, ledger, flows=flows, fx=fx, currency=code,
+                        org=org).import_one(doc)
+               for doc, ledger, org, code in ((sale, parent, 'P', 'CNY'),
+                                              (buy, sub, 'S', 'USD'))]
+    return {'P': parent, 'S': sub}, [sale, buy], results
+
+
 def check_a67(book: Book) -> list[str]:
     """A67 净投资分流: 净投资折算差进 OCI, 普通往来进损益, 两者都不动现金影响行。"""
     from decimal import Decimal
 
     from .asof import parse_span
     from .cashflow import build as build_cashflow
-    from .documents import Document, money
-    from .flows import Contract, load_flows, load_settlements
+    from .documents import money
+    from .flows import load_flows, load_settlements
     from .fx import FxBook, FxRate
-    from .importer import Importer
-    from .ledger import Ledger
     from .multi import NET_INVESTMENT, consolidated
-    from .period import open_books
-    from .rules import RuleBook
     from .statements import consolidated_cashflow
     from .translation import OCI_FX, close_rate, translate_balances
 
     day, year = date(2026, 12, 31), 2026
-    rules = RuleBook.load()
     # 年中期即期与会期收盘不同, 内部往来两边折出来必然不等
     fx = FxBook({'USD': [
         FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A67'),
@@ -703,27 +732,11 @@ def check_a67(book: Book) -> list[str]:
         errs.append('A67 台账引用合同主数据之外的合同却未被拒绝')
 
     def build(net_investment: bool):
-        parent, sub = Ledger(), Ledger()
-        open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
-        sub.currency = 'USD'
-        open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
-        contract = Contract(id='IC-T', party='子', signed=date(2026, 6, 1),
-                            amount=money(7000), org='P', type='interco_loan',
-                            net_investment=net_investment, counterparty_entity='S',
-                            effective_from=date(2026, 6, 1), evidence=('测试协议',))
-        flows = ([contract], [])
-        sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                        rate=Decimal('0'), purpose='internal', event='internal_sale',
-                        entity='P', counterparty='S', contract='IC-T', cost=money(6000))
-        buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                       rate=Decimal('0'), purpose='internal', event='internal_purchase',
-                       entity='S', counterparty='P', contract='IC-T', currency='CNY')
-        for doc, ledger, org, code in ((sale, parent, 'P', 'CNY'), (buy, sub, 'S', 'USD')):
-            result = Importer(book, rules, ledger, flows=flows, fx=fx,
-                              currency=code, org=org).import_one(doc)
+        ledgers, _, results = _interco_case(book, fx, net_investment)
+        for doc, result in zip(('P-IC-S', 'S-IC-P'), results):
             if not hasattr(result, 'lines'):
-                errs.append('A67 %s 未入账: %s' % (doc.id, result))
-        return {'P': parent, 'S': sub}
+                errs.append('A67 %s 未入账: %s' % (doc, result))
+        return ledgers
 
     results = {}
     for flag in (False, True):
@@ -775,18 +788,12 @@ def check_a68(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .asof import parse_span
-    from .documents import Document, money
-    from .flows import Contract
+    from .documents import money
     from .fx import FxBook, FxRate
-    from .importer import Importer
-    from .ledger import Ledger
     from .multi import consolidated
-    from .period import open_books
-    from .rules import RuleBook
     from .statements import consolidated_income_statement
     from .statements import income_statement
     day, year = date(2026, 12, 31), 2026
-    rules = RuleBook.load()
     fx = FxBook({'USD': [
         FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A68'),
                rate=Decimal('6.50'), source='A68 造数'),
@@ -796,24 +803,7 @@ def check_a68(book: Book) -> list[str]:
     errs = []
 
     def build(net_investment: bool):
-        parent, sub = Ledger(), Ledger()
-        open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
-        sub.currency = 'USD'
-        open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
-        contract = Contract(id='IC-T', party='子', signed=date(2026, 6, 1),
-                            amount=money(7000), org='P', type='interco_loan',
-                            net_investment=net_investment, counterparty_entity='S')
-        flows = ([contract], [])
-        sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                        rate=Decimal('0'), purpose='internal', event='internal_sale',
-                        entity='P', counterparty='S', contract='IC-T', cost=money(6000))
-        buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                       rate=Decimal('0'), purpose='internal', event='internal_purchase',
-                       entity='S', counterparty='P', contract='IC-T', currency='CNY')
-        for doc, ledger, org, code in ((sale, parent, 'P', 'CNY'), (buy, sub, 'S', 'USD')):
-            Importer(book, rules, ledger, flows=flows, fx=fx,
-                     currency=code, org=org).import_one(doc)
-        return {'P': parent, 'S': sub}
+        return _interco_case(book, fx, net_investment)[0]
 
     for flag in (False, True):
         ledgers = build(flag)
@@ -839,6 +829,76 @@ def check_a68(book: Book) -> list[str]:
             if total['净利润(本年累计)'] != money(member_net - expected):
                 errs.append('A68 净利润未吸收汇兑差额: %s ≠ %s'
                             % (total['净利润(本年累计)'], money(member_net - expected)))
+    return errs
+
+
+def check_a69(book: Book) -> list[str]:
+    """A69 期间口径: 汇兑差额按报告期间的增量计算, 本期与累计各用各自的区间。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, parse_period, parse_span
+    from .fx import FxBook, FxRate
+    from .multi import consolidated
+    from .statements import consolidated_income_statement
+
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A69'),
+               rate=Decimal('6.50'), source='A69 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A69'),
+               rate=Decimal('7.10'), source='A69 造数')]})
+    ledgers, _, _ = _interco_case(book, fx)
+    retained = next(acc.code for acc in book.coa(date(2026, 12, 31)) if acc.name == '利润分配')
+    errs = []
+
+    def diff(day: date) -> Decimal:
+        merged = consolidated(ledgers, book=book, day=day, fx=fx)
+        return merged.get((retained, '内部往来折算差额'), Decimal('0.00'))
+
+    def report_of(period_text: str):
+        period = parse_period(period_text)
+        report = consolidated_income_statement(book, ledgers, [], 2026, 12, 'CNY', fx,
+                                               period)
+        sections = {name: {row.label: row.amount for row in rows}
+                    for name, rows in report.sections}
+        totals = {row.label: row.amount for row in report.totals}
+        return period, sections, totals
+
+    period, sections, totals = report_of('2026Q3')
+    if (period.start, period.end) != (date(2026, 7, 1), date(2026, 9, 30)):
+        errs.append('A69 季度期间解析错误: %s' % period)
+    expected = diff(period.end) - diff(date(2026, 6, 30))
+    if expected == 0:
+        errs.append('A69 用例失效: 三季度没有产生汇兑差额')
+    if sections['本期'].get('内部往来汇兑差额') != expected:
+        errs.append('A69 Q3 本期 %s ≠ 期间增量 %s'
+                    % (sections['本期'].get('内部往来汇兑差额'), expected))
+    if sections['本年累计'].get('内部往来汇兑差额') != diff(period.end):
+        errs.append('A69 Q3 累计 %s ≠ 期末累计 %s'
+                    % (sections['本年累计'].get('内部往来汇兑差额'), diff(period.end)))
+    if totals['净利润(本期)'] != totals['收入合计(本期)'] - totals['成本费用合计(本期)']:
+        errs.append('A69 本期净利润与收入费用不勾稽')
+
+    # 9 月汇率未变: 本期不应有差额, 累计仍有 —— 证明差额不是写死在累计栏
+    _, sections, _ = report_of('2026-09')
+    if sections['本期'].get('内部往来汇兑差额'):
+        errs.append('A69 9 月本期不应有汇兑差额')
+    if sections['本年累计'].get('内部往来汇兑差额') != diff(date(2026, 9, 30)):
+        errs.append('A69 9 月累计汇兑差额不符')
+
+    # 自定义区间(企业生命周期末段/半年)按同一套增量规则
+    period, sections, _ = report_of('2026-07-01..2026-12-31')
+    expected = diff(period.end) - diff(date(2026, 6, 30))
+    if sections['本期'].get('内部往来汇兑差额') != expected:
+        errs.append('A69 自定义区间本期 %s ≠ %s'
+                    % (sections['本期'].get('内部往来汇兑差额'), expected))
+
+    for bad in ('2026Q9', '2026H3', 'foo'):
+        try:
+            parse_period(bad)
+        except ContractError:
+            pass
+        else:
+            errs.append('A69 非法期间 %s 未被拒绝' % bad)
     return errs
 
 
@@ -2791,7 +2851,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A65 汇率变动影响', check_a65),
           ('A66 汇率影响行契约', check_a66),
           ('A67 净投资分流', check_a67),
-          ('A68 利润表汇兑差额', check_a68)]
+          ('A68 利润表汇兑差额', check_a68),
+          ('A69 期间口径', check_a69)]
 
 
 if __name__ == '__main__':

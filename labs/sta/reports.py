@@ -20,6 +20,7 @@ from typing import Sequence
 
 import yaml
 
+from .asof import Period
 from .contracts import Book
 from .documents import money
 from .ledger import Ledger
@@ -166,38 +167,48 @@ def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
-                     rate: Decimal = Decimal('1')) -> Report:
-    """利润表: 本期(当月)与本年累计两栏。`rate` 仅用于展示币种折算。"""
-    fmt = _format_of(book, date(year, month, 28),
-                     getattr(ledger, 'listing', 'non_listed'),
+                     rate: Decimal = Decimal('1'),
+                     period: Period | None = None) -> Report:
+    """利润表: 本期与本年累计两栏。`rate` 仅用于展示币种折算。
+
+    `period` 决定"本期"是哪一段: 月度、季度、半年、年度或企业生命周期末段都只是不同的
+    起止日; 不给时按 `year/month` 取整月, 保持原有调用方式不变。
+    """
+    import calendar as _cal
+
+    if period is None:
+        end = date(year, month, _cal.monthrange(year, month)[1])
+        start = date(year, month, 1)
+        label = '%d-%02d' % (year, month)
+    else:
+        start, end = period.start, period.end
+        year, month = end.year, end.month
+        label = str(period)
+    fmt = _format_of(book, end, getattr(ledger, 'listing', 'non_listed'),
                      getattr(ledger, 'adoption', ''))
     if fmt.get('basis') == 'classified':
         return _classified_income(book, ledger, year, month, rate)
-    month_start, month_end = date(year, month, 1), date(year, month, 28)
-    year_start = date(year, 1, 1)
-    # 月末日期按实际天数修正
-    import calendar as _cal
-    month_end = date(year, month, _cal.monthrange(year, month)[1])
+    year_start = date(end.year, 1, 1)
 
     rows_cur, rows_ytd = [], []
     income = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
     expense = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
-    for item in _income_mapping(book, month_end, getattr(ledger, 'listing', 'non_listed'),
+    for item in _income_mapping(book, end, getattr(ledger, 'listing', 'non_listed'),
                                 getattr(ledger, 'adoption', '')):
         codes = [str(c) for c in item.get('accounts') or ()]
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1
         aux = item.get('aux')
-        cur = sign * _sum_range(ledger, codes, month_start, month_end, aux)
-        ytd = sign * _sum_range(ledger, codes, year_start, month_end, aux)
-        label = str(item.get('label', ','.join(codes)))
-        rows_cur.append(Row(label, money((cur if cur else Decimal('0.00')) * rate)))
-        rows_ytd.append(Row(label, money((ytd if ytd else Decimal('0.00')) * rate)))
+        cur = sign * _sum_range(ledger, codes, start, end, aux)
+        ytd = sign * _sum_range(ledger, codes, year_start, end, aux)
+        row_label = str(item.get('label', ','.join(codes)))
+        rows_cur.append(Row(row_label, money((cur if cur else Decimal('0.00')) * rate)))
+        rows_ytd.append(Row(row_label, money((ytd if ytd else Decimal('0.00')) * rate)))
         if not item.get('memo'):
             bucket = income if credit_side else expense
             bucket['cur'] += cur
             bucket['ytd'] += ytd
-    title = '利润表 %d-%02d' % (year, month)
+    title = '利润表 %s' % label
     return Report(title=title,
                   sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),
                   totals=tuple(Row(label, money(amount * rate)) for label, amount in (

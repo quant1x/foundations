@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Callable, Iterable, Sequence, TypeVar
@@ -65,6 +66,83 @@ def parse_span(raw, where: str) -> Span:
     if end is not None and end < start:
         raise ContractError('%s: effective.to 早于 from (%s)' % (where, raw))
     return Span(start, end)
+
+
+@dataclass(frozen=True)
+class Period:
+    """报告期间: 起止日 + 标签。
+
+    期间不是"本年/本月"这种写死的字符串, 而是显式区间 —— 月度、季度、半年、年度、
+    企业生命周期末段(注销/裁撤/迁移)、自定义区间都只是不同的 start/end。
+    """
+    start: date
+    end: date
+    label: str = ''
+
+    def __post_init__(self):
+        if self.end < self.start:
+            raise ContractError('报告期间结束日 %s 早于起始日 %s' % (self.end, self.start))
+
+    @property
+    def year(self) -> int:
+        return self.end.year
+
+    @property
+    def month(self) -> int:
+        return self.end.month
+
+    @property
+    def fiscal_start(self) -> date:
+        """同一会计年度的起点; 短于一年的期间也从年度起点累计。"""
+        return date(self.end.year, 1, 1)
+
+    def __str__(self) -> str:
+        return self.label or '%s~%s' % (self.start, self.end)
+
+
+def parse_period(raw: str) -> Period:
+    """解析报告期间: 2026 / 2026Q2 / 2026H1 / 2026-08 / 2026-08-01 / 起..止。"""
+    text = str(raw).strip()
+    if not text:
+        raise ContractError('报告期间为空')
+    if '..' in text:
+        left, _, right = text.partition('..')
+        return Period(as_date(left), as_date(right), text)
+    if text.isdigit() and len(text) == 4:
+        year = int(text)
+        return Period(date(year, 1, 1), date(year, 12, 31), text)
+    upper = text.upper()
+    if 'Q' in upper:
+        year_text, _, quarter_text = upper.partition('Q')
+        quarter = int(quarter_text)
+        if not (1 <= quarter <= 4):
+            raise ContractError('季度取值应为 1-4: %r' % raw)
+        start = date(int(year_text), 3 * (quarter - 1) + 1, 1)
+        end = date(int(year_text), 3 * quarter, calendar.monthrange(int(year_text),
+                                                                   3 * quarter)[1])
+        return Period(start, end, text)
+    if 'H' in upper:
+        year_text, _, half_text = upper.partition('H')
+        half = int(half_text)
+        if half not in (1, 2):
+            raise ContractError('半年度取值应为 1-2: %r' % raw)
+        start = date(int(year_text), 1 if half == 1 else 7, 1)
+        end = date(int(year_text), 6 if half == 1 else 12,
+                   calendar.monthrange(int(year_text), 6 if half == 1 else 12)[1])
+        return Period(start, end, text)
+    parts = text.split('-')
+    if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+        year, month = int(parts[0]), int(parts[1])
+        if not (1 <= month <= 12):
+            raise ContractError('月份取值应为 1-12: %r' % raw)
+        return Period(date(year, month, 1),
+                      date(year, month, calendar.monthrange(year, month)[1]), text)
+    try:
+        start = as_date(text)
+    except ContractError:
+        raise ContractError('无法识别的报告期间: %r' % raw) from None
+    return Period(start, start, text)
+
 
 
 def resolve_dated(records: Sequence[T], day: date, label: str,
