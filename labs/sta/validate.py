@@ -377,6 +377,40 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a63(book: Book) -> list[str]:
+    """A63 合并现金流量表: 期末现金 = 各主体合计 = 合并资产负债表货币资金。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+    from . import statements
+
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    flow = statements.consolidated_cashflow(book, ledgers, 2026, 'CNY', fx)
+    total = sum((statements.cashflow(book, l, 2026, 'CNY', fx).closing_cash
+                 for l in ledgers.values()), Decimal('0.00'))
+    errs = []
+    if flow.closing_cash != total:
+        errs.append('A63 合并期末现金 %s ≠ 各主体合计 %s' % (flow.closing_cash, total))
+    if flow.net != flow.closing_cash - flow.opening_cash:
+        errs.append('A63 三类净额之和 ≠ 期末 − 期初')
+    sheet = statements.consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
+    cash = Decimal('0.00')
+    for name, rows in sheet.sections:
+        if name == '资产':
+            cash = sum((r.amount for r in rows if r.label in ('库存现金', '银行存款')),
+                       Decimal('0.00'))
+    if cash != flow.closing_cash:
+        errs.append('A63 合并货币资金 %s ≠ 现金流量表期末 %s' % (cash, flow.closing_cash))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2316,7 +2350,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A59 2027口径', check_a59),
           ('A60 2027分层', check_a60),
           ('A61 2027资产负债表', check_a61),
-          ('A62 2019资产负债表', check_a62)]
+          ('A62 2019资产负债表', check_a62),
+          ('A63 合并现金流', check_a63)]
 
 
 if __name__ == '__main__':
