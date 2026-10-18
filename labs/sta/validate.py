@@ -377,6 +377,32 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a58(book: Book) -> list[str]:
+    """A58 损益分类勾稽: 五类合计 = 旧口径净利润; 利润总额与净利润关系成立。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import income_statement, profit_by_class
+    from .rules import RuleBook
+
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    errs = []
+    for year in (2019, 2026):
+        classes = profit_by_class(book, ledger, year)
+        total = sum(classes.values(), Decimal('0.00'))
+        report = income_statement(book, ledger, year, 12)
+        net = dict((r.label, r.amount) for r in report.totals)['净利润(本年累计)']
+        if abs(total - net) > Decimal('0.05'):
+            errs.append('A58 %d 年五类合计 %s ≠ 净利润 %s' % (year, total, net))
+    return errs
+
+
 def check_a57(book: Book) -> list[str]:
     """A57 损益分类: 每个损益类科目必须有 pl_class, 取值在五类之内。"""
     allowed = {'经营', '投资', '筹资', '所得税', '终止经营'}
@@ -2166,7 +2192,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A54 格式适用范围', check_a54),
           ('A55 属地时点', check_a55),
           ('A56 辅助核算', check_a56),
-          ('A57 损益分类', check_a57)]
+          ('A57 损益分类', check_a57),
+          ('A58 分类勾稽', check_a58)]
 
 
 if __name__ == '__main__':

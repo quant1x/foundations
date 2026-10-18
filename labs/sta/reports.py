@@ -208,3 +208,21 @@ def main() -> int:
 
 if __name__ == '__main__':
     sys.exit(main())
+
+
+def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12) -> dict:
+    """按损益类别汇总: 经营/投资/筹资/所得税/终止经营(贷方为正)。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    mapping = {a.code: a.pl_class for a in book.coa(end) if a.category == '损益'}
+    classes = {k: Decimal('0.00') for k in ('经营', '投资', '筹资', '所得税', '终止经营')}
+    for v in ledger.vouchers:
+        if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        for line in v.lines:
+            cls = mapping.get(line.account)
+            if cls:
+                classes[cls] -= line.amount
+    return {k: money(v) for k, v in classes.items()}
