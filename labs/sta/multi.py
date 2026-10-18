@@ -44,6 +44,7 @@ class Entity:
     capital: Decimal
     jurisdiction: str = 'CN'           # 注册地: CN / HK / GH / US
     management_currency: str = ''      # 内部报表币种; 空表示同法定货币
+    listed: bool = False               # 是否上市公司(决定格式版本适用范围)
 
     @property
     def statutory_currency(self) -> str:
@@ -79,7 +80,7 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
                              % (r.get('id'), management))
         out.append(Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
                           capital=money(r['capital']), jurisdiction=code,
-                          management_currency=management))
+                          management_currency=management, listed=bool(r.get('listed', False))))
     return out
 
 
@@ -98,6 +99,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
         ledger.currency = entity.currency
         ledger.org = entity.id
         ledger.management_currency = entity.reporting_currency
+        ledger.listed = entity.listed
         owned = [d for d in docs if d.entity == entity.id]
         # 合同、付款、固定资产都按主体隔离, 不能跨账套引用
         contract_rows, payment_rows = flows if flows else ([], [])

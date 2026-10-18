@@ -377,6 +377,20 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a54(book: Book) -> list[str]:
+    """A54 格式适用范围: 同一日期, 上市公司用 2017 版, 非上市继续用 2014 版。"""
+    from .reports import _format_of
+
+    errs = []
+    if _format_of(book, date(2018, 6, 30), True).get('id') != 'fmt_2017':
+        errs.append('A54 上市公司 2018 年未命中 2017 格式')
+    if _format_of(book, date(2018, 6, 30), False).get('id') != 'fmt_2014':
+        errs.append('A54 非上市公司 2018 年误用 2017 格式')
+    if _format_of(book, date(2019, 6, 30), False).get('id') != 'fmt_2019':
+        errs.append('A54 2019 年未统一到 2019 格式')
+    return errs
+
+
 def check_a53(book: Book) -> list[str]:
     """A53 科目时点: 同一制度内同一编码区间不得重叠, 科目区间不得越出制度, 未来版本合法。"""
     from .asof import ContractError, check_no_overlap
@@ -2080,7 +2094,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A50 报表切币种', check_a50),
           ('A51 接口币种', check_a51),
           ('A52 合并两表', check_a52),
-          ('A53 科目时点', check_a53)]
+          ('A53 科目时点', check_a53),
+          ('A54 格式适用范围', check_a54)]
 
 
 if __name__ == '__main__':
