@@ -356,7 +356,7 @@ def check_a32(book: Book) -> list[str]:
     if entry is None:
         return ['A32 外币赊购未入账']
     booked = sum((l.amount for l in entry.lines if l.account == '2202'), Decimal('0.00'))
-    expected = -fx.to_cny(Decimal('3000.00'), date(2019, 11, 20))
+    expected = -fx.to_cny(Decimal('3000.00'), date(2019, 11, 20), 'USD')
     if booked != expected:
         errs.append('A32 入账 %s ≠ -(3000 × 当日汇率) %s' % (booked, expected))
 
@@ -365,11 +365,87 @@ def check_a32(book: Book) -> list[str]:
     if key not in ledger.fx_positions:
         return errs + ['A32 外币应付未登记头寸']
     fx_amount, cny, _ = ledger.fx_positions[key]
-    target = money(fx_amount * fx.rate(date(2026, 12, 31)))
+    target = money(fx_amount * fx.rate(date(2026, 12, 31), 'USD'))
     if cny != target:
         errs.append('A32 期末应付本位币 %s ≠ 原币 × 期末汇率 %s' % (cny, target))
     if cny - booked != Decimal('-600.00'):
         errs.append('A32 应付汇兑差额 %s 与预期 -600 不符' % (cny - booked))
+    return errs
+
+
+def check_a44(book: Book) -> list[str]:
+    """A44 多币种账套: 本位币 USD 的实体收 CNY/HKD, 按交易日折算, 期末按 USD 口径重估。"""
+    from decimal import Decimal
+
+    from .documents import Document, money
+    from .fx import FxBook
+    from .importer import Importer
+    from .ledger import Ledger
+    from .multi import Entity
+    from .period import close_all, open_books
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    entity = Entity('US-01', '美国子公司', '000000', Decimal('200000.00'), 'USD')
+    day, year_end = date(2019, 9, 18), date(2026, 12, 31)
+
+    def receipt(doc_id, currency, amount):
+        return Document(id=doc_id, kind='none', issued=day, amount=money(amount), rate=Decimal('0'),
+                        purpose='fx', event='fx_receipt', entity=entity.id, currency=currency)
+
+    docs = [receipt('MC-CNY', 'CNY', 10000), receipt('MC-HKD', 'HKD', 50000),
+            receipt('MC-USD', 'USD', 3000)]
+    ledger = Ledger()
+    ledger.currency = entity.currency
+    importer = Importer(book, rules, ledger, region=entity.region, flows=([], []), fx=fx,
+                        currency=entity.currency)
+    report = importer.import_batch(docs)
+    errs = []
+    if report.ok != 3:
+        return ['A44 多币种票据入账失败: %s' % [(r.doc_id, r.reason) for r in report.rejected]]
+
+    expected = {
+        'MC-CNY': fx.convert(Decimal('10000'), day, 'CNY', 'USD'),
+        'MC-HKD': fx.convert(Decimal('50000'), day, 'HKD', 'USD'),
+        'MC-USD': Decimal('3000.00'),
+    }
+    booked = {v.doc_id: next(l.amount for l in v.lines if l.account == '1002')
+              for v in report.accepted}
+    for doc_id, amount in expected.items():
+        if booked.get(doc_id) != amount:
+            errs.append('A44 %s 入账 %s ≠ 折算 %s' % (doc_id, booked.get(doc_id), amount))
+
+    if ('1002', 'CNY') not in ledger.fx_positions or ('1002', 'HKD') not in ledger.fx_positions:
+        errs.append('A44 外币头寸未按原币登记: %s' % sorted(ledger.fx_positions))
+    if ('1002', 'USD') in ledger.fx_positions:
+        errs.append('A44 本位币业务不应形成外币头寸')
+
+    open_books(book, ledger, date(2019, 1, 1), Decimal('200000.00'))
+    close_all(book, ledger, rules=rules, flows=([], []), fx=fx, assets=[],
+              currency=entity.currency, region=entity.region, until=year_end)
+
+    for currency, original in (('CNY', Decimal('10000')), ('HKD', Decimal('50000'))):
+        fx_amount, amount, _ = ledger.fx_positions[('1002', currency)]
+        target = money(original * fx.rate(year_end, currency) / fx.rate(year_end, 'USD'))
+        if fx_amount != original:
+            errs.append('A44 %s 原币余额 %s ≠ %s' % (currency, fx_amount, original))
+        if amount != target:
+            errs.append('A44 %s 期末本位币 %s ≠ 原币 × 期末汇率 %s' % (currency, amount, target))
+
+    bank = ledger.balance_of('1002', year_end)
+    total = money(Decimal('200000') + Decimal('3000')
+                  + ledger.fx_positions[('1002', 'CNY')][1]
+                  + ledger.fx_positions[('1002', 'HKD')][1])
+    if bank != total:
+        errs.append('A44 银行存款 %s ≠ 资本 + 收款合计 %s' % (bank, total))
+
+    sheet = balance_sheet(book, ledger, year_end)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A44 本位币 USD 的资产负债表不平')
+    if any(sum((l.amount for l in v.lines), Decimal('0.00')) != 0 for v in ledger.vouchers):
+        errs.append('A44 存在借贷不平的凭证')
     return errs
 
 
@@ -934,7 +1010,7 @@ def check_a30(book: Book) -> list[str]:
     if entry is None:
         return ['A30 外币赊销未入账']
     booked = sum((l.amount for l in entry.lines if l.account == '1122'), Decimal('0.00'))
-    expected = fx.to_cny(Decimal('2000.00'), date(2019, 11, 5))
+    expected = fx.to_cny(Decimal('2000.00'), date(2019, 11, 5), 'USD')
     if booked != expected:
         errs.append('A30 入账 %s ≠ 2000 × 当日汇率 %s' % (booked, expected))
 
@@ -942,7 +1018,7 @@ def check_a30(book: Book) -> list[str]:
     if ('1122', 'USD') not in ledger.fx_positions:
         return errs + ['A30 外币应收未登记头寸']
     fx_amount, cny, _ = ledger.fx_positions[('1122', 'USD')]
-    target = fx.to_cny(fx_amount, date(2026, 12, 31))
+    target = fx.to_cny(fx_amount, date(2026, 12, 31), 'USD')
     if cny != target:
         errs.append('A30 期末应收本位币 %s ≠ 2000 × 期末汇率 %s' % (cny, target))
     if cny - booked != Decimal('400.00'):
@@ -1047,13 +1123,13 @@ def check_a27(book: Book) -> list[str]:
     if entry is None:
         return ['A27 外币票据未入账']
     booked = sum((l.amount for l in entry.lines if l.account == '1002'), Decimal('0.00'))
-    expected = fx.to_cny(Decimal('1000.00'), date(2019, 9, 18))
+    expected = fx.to_cny(Decimal('1000.00'), date(2019, 9, 18), 'USD')
     if booked != expected:
         errs.append('A27 交易日折算 %s ≠ 原币 × 当日汇率 %s' % (booked, expected))
 
     close_all(book, ledger, rules=rules, flows=load_flows(), region='310000', fx=fx)
     fx_amount, cny, _ = ledger.fx_positions[('1002', 'USD')]
-    target = fx.to_cny(fx_amount, date(2026, 12, 31))
+    target = fx.to_cny(fx_amount, date(2026, 12, 31), 'USD')
     if cny != target:
         errs.append('A27 期末重估后本位币 %s ≠ 原币 × 期末汇率 %s' % (cny, target))
     diffs = sum((l.amount for v in ledger.vouchers if v.memo == '期末汇兑差额调整'
@@ -1529,7 +1605,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A40 接口层', check_a40),
           ('A41 递延所得税', check_a41),
           ('A42 身份与账套权限', check_a42),
-          ('A43 并发写入', check_a43)]
+          ('A43 并发写入', check_a43),
+          ('A44 多币种账套', check_a44)]
 
 
 if __name__ == '__main__':

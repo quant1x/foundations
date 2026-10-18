@@ -4,9 +4,12 @@
 
 """外币折算与期末重估。
 
-- 交易日: 外币金额 × 当日即期汇率 = 记账本位币金额;
+账套有**记账本位币**(Entity.currency), 票据有**原币**; 两者不同才折算:
+- 交易日: 原币 × 当日汇率(source→本位币) = 本位币金额;
 - 期末: 外币货币性项目按期末汇率重估, 差额计入财务费用—汇兑差额;
 - 重估只改本位币金额, 不改原币余额 —— 原币是事实, 本位币是折算结果。
+
+汇率表以人民币为报价基准(1 单位外币 = ? CNY), 任意两币种按 CNY 套算。
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import List
+from typing import Dict, List
 
 import yaml
 
@@ -27,6 +30,7 @@ from .ledger import Ledger, Line, Voucher
 from .rules import RuleBook
 
 FX_DIR = Path(__file__).parent / 'data' / 'fx'
+BASE = 'CNY'
 
 
 @dataclass(frozen=True)
@@ -37,51 +41,73 @@ class FxRate:
 
 
 class FxBook:
-    def __init__(self, rates: List[FxRate]):
+    def __init__(self, rates: Dict[str, List[FxRate]]):
         self.rates = rates
 
     @classmethod
     def load(cls, path: Path = FX_DIR / 'rates.yaml') -> 'FxBook':
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
-        rates = []
-        for i, item in enumerate(raw.get('rates') or []):
-            rates.append(FxRate(span=parse_span(item.get('effective'), 'fx[%d]' % i),
-                                rate=Decimal(str(item['rate'])),
-                                source=str(item.get('source', ''))))
+        table = raw.get('currencies') or {}
+        if not table and raw.get('rates'):            # 兼容旧的单币种结构
+            table = {raw.get('currency', 'USD'): raw['rates']}
+        rates: Dict[str, List[FxRate]] = {}
+        for code, items in table.items():
+            rows = []
+            for i, item in enumerate(items or []):
+                rows.append(FxRate(span=parse_span(item.get('effective'),
+                                                   'fx:%s[%d]' % (code, i)),
+                                   rate=Decimal(str(item['rate'])),
+                                   source=str(item.get('source', ''))))
+            if rows:
+                rates[str(code)] = rows
         if not rates:
             raise ContractError('汇率表为空')
         return cls(rates)
 
-    def rate(self, day: date) -> Decimal:
-        return resolve_dated(self.rates, day, '即期汇率').rate
+    def currencies(self) -> List[str]:
+        return sorted(set(self.rates) | {BASE})
 
-    def to_cny(self, amount: Decimal, day: date) -> Decimal:
-        return money(amount * self.rate(day))
+    def rate(self, day: date, currency: str = BASE) -> Decimal:
+        """1 单位 currency 折多少人民币; 本位币恒为 1。"""
+        if currency == BASE:
+            return Decimal('1')
+        rows = self.rates.get(currency)
+        if not rows:
+            raise ContractError('汇率表没有币种 %s' % currency)
+        return resolve_dated(rows, day, '汇率:%s' % currency).rate
+
+    def convert(self, amount: Decimal, day: date, source: str, target: str = BASE) -> Decimal:
+        """任意币种折算: 经人民币套算, 结果保留两位。"""
+        if source == target:
+            return money(amount)
+        return money(amount * self.rate(day, source) / self.rate(day, target))
+
+    def to_cny(self, amount: Decimal, day: date, currency: str = BASE) -> Decimal:
+        return self.convert(amount, day, currency, BASE)
 
 
 def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
-            year: int, month: int) -> Voucher | None:
-    """期末重估外币货币性项目; 无头寸或差额为零则不生成凭证。"""
+            year: int, month: int, currency: str = BASE) -> Voucher | None:
+    """期末按账套本位币重估外币货币性项目; 无头寸或差额为零则不生成凭证。"""
     positions = getattr(ledger, 'fx_positions', {})
     if not positions:
         return None
     day = date(year, month, calendar.monthrange(year, month)[1])
-    rate = fx.rate(day)
     era = rules.of('fx_receipt').era(day)
     bank, expense = era.accounts['bank'], era.accounts['expense']
 
     total_diff = Decimal('0.00')
     lines: List[Line] = []
-    for (account, currency), (fx_amount, cny_amount, since) in list(positions.items()):
+    for (account, source), (fx_amount, booked, since) in list(positions.items()):
         if since and day < since:
             continue                      # 头寸尚未形成, 不重估
-        target = money(fx_amount * rate)
-        diff = target - cny_amount
+        target = money(fx_amount * fx.rate(day, source) / fx.rate(day, currency))
+        diff = target - booked
         if diff == 0:
             continue
         total_diff += diff
         lines.append(Line(bank if account == bank else account, diff, '汇兑差额'))
-        positions[(account, currency)] = (fx_amount, target, since)
+        positions[(account, source)] = (fx_amount, target, since)
     if not lines:
         return None
     lines.append(Line(expense, -total_diff, '汇兑差额'))

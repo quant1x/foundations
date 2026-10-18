@@ -53,12 +53,13 @@ class ImportReport:
 
 class Importer:
     def __init__(self, book: Book, rules: RuleBook, ledger: Ledger,
-                 region: str | None = None, flows=None, fx=None):
+                 region: str | None = None, flows=None, fx=None, currency: str = 'CNY'):
         self.book = book
         self.rules = rules
         self.ledger = ledger
         self.region = region          # 企业所在地, 决定叠加哪一层地方政策
         self.fx = fx
+        self.currency = currency      # 账套记账本位币
         self.contracts, self.payments = flows if flows else ([], [])
         self._contracts = {c.id: c for c in self.contracts}
         self._seen: set[str] = set()
@@ -71,15 +72,15 @@ class Importer:
 
     def import_one(self, doc: Document) -> Voucher | str:
         """返回凭证, 或返回拒绝/重复的原因串。"""
-        if doc.currency != 'CNY':
+        # 原币金额: fx_amount 缺省时取 amount; 与原币不同币种才折算
+        original_fx_ = doc.fx_amount if doc.fx_amount > 0 else doc.amount
+        original_currency_ = doc.currency
+        foreign = doc.currency != self.currency
+        if foreign:
             if self.fx is None:
                 return '外币业务缺少汇率表'
-            rate = self.fx.rate(doc.issued)
-            cny = money(doc.fx_amount * rate)
-            original_currency_, original_fx_ = doc.currency, doc.fx_amount
-            doc = replace(doc, amount=cny)
-        else:
-            original_currency_, original_fx_ = 'CNY', Decimal('0.00')
+            booked = self.fx.convert(original_fx_, doc.issued, doc.currency, self.currency)
+            doc = replace(doc, amount=booked)
         policy = self.rules.of(doc.event).policy
 
         # 1. 票种时效: 这张票在开票日是否存在(none 表示无票据业务, 如发薪、缴税)
@@ -142,7 +143,7 @@ class Importer:
             self.ledger.post(voucher)
         except LedgerError as e:
             return str(e)
-        if original_currency_ != 'CNY':
+        if foreign:
             # 外币货币性项目: 银行、应收、应付都按分录实际科目登记头寸
             for line in voucher.lines:
                 if line.account in FX_ACCOUNTS and line.amount != 0:

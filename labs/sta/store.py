@@ -25,7 +25,8 @@ from .ledger import Ledger, Line, Voucher
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS entities (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL, capital TEXT NOT NULL);
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, region TEXT NOT NULL, capital TEXT NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'CNY');
 CREATE TABLE IF NOT EXISTS documents (
     entity TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
     PRIMARY KEY (entity, id));
@@ -64,19 +65,25 @@ class Store:
         self.conn.execute('PRAGMA busy_timeout=5000')
         self.conn.execute('PRAGMA synchronous=NORMAL')
         self.conn.executescript(SCHEMA)
+        columns = {row[1] for row in self.conn.execute('PRAGMA table_info(entities)')}
+        if 'currency' not in columns:                 # 旧库补列, 默认人民币
+            self.conn.execute("ALTER TABLE entities ADD COLUMN currency TEXT NOT NULL DEFAULT 'CNY'")
         self.conn.commit()
 
     # --- 主体 ---------------------------------------------------------------
     def save_entities(self, entities: Iterable) -> None:
         with self.conn:
             for e in entities:
-                self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?)',
-                                  (e.id, e.name, e.region, _d(e.capital)))
+                self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?,?)',
+                                  (e.id, e.name, e.region, _d(e.capital),
+                                   getattr(e, 'currency', 'CNY')))
 
     def load_entities(self):
         from .multi import Entity
-        rows = self.conn.execute('SELECT id,name,region,capital FROM entities ORDER BY id').fetchall()
-        return [Entity(id=r[0], name=r[1], region=r[2], capital=money(r[3])) for r in rows]
+        rows = self.conn.execute(
+            'SELECT id,name,region,capital,currency FROM entities ORDER BY id').fetchall()
+        return [Entity(id=r[0], name=r[1], region=r[2], capital=money(r[3]),
+                       currency=r[4]) for r in rows]
 
     # --- 票据 ---------------------------------------------------------------
     def save_documents(self, entity_id: str, docs: Sequence[Document]) -> None:

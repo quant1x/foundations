@@ -36,12 +36,14 @@ class Entity:
     name: str
     region: str
     capital: Decimal
+    currency: str = 'CNY'      # 记账本位币
 
 
 def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     return [Entity(id=str(r['id']), name=str(r['name']), region=str(r['region']),
-                   capital=money(r['capital'])) for r in raw]
+                   capital=money(r['capital']),
+                   currency=str(r.get('currency', 'CNY'))) for r in raw]
 
 
 def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=None,
@@ -51,14 +53,17 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
     out: Dict[str, Ledger] = {}
     for entity in entities:
         ledger = Ledger()
+        ledger.currency = entity.currency
         owned = [d for d in docs if d.entity == entity.id]
-        Importer(book, rules, ledger, region=entity.region, flows=flows, fx=fx).import_batch(owned)
+        Importer(book, rules, ledger, region=entity.region, flows=flows, fx=fx,
+                 currency=entity.currency).import_batch(owned)
         opening_day, opening_lines = load_opening(entity.id)
         if opening_lines:
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
         elif owned:
             open_books(book, ledger, min(d.issued for d in owned), entity.capital)
-        close_all(book, ledger, region=entity.region, rules=rules, flows=flows, fx=fx)
+        close_all(book, ledger, region=entity.region, rules=rules, flows=flows, fx=fx,
+                  currency=entity.currency)
         out[entity.id] = ledger
     return out
 
@@ -76,8 +81,16 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
     return out
 
 
+def _same_currency(ledgers: Dict[str, Ledger]) -> None:
+    currencies = {getattr(l, 'currency', 'CNY') for l in ledgers.values()}
+    if currencies - {'CNY'}:
+        raise ValueError('记账本位币不一致(%s), 合并前需做报表折算 —— 见 DESIGN 待办'
+                         % ', '.join(sorted(currencies)))
+
+
 def consolidated(ledgers: Dict[str, Ledger]) -> Dict[tuple, Decimal]:
     """合并试算: 逐科目相加, 再把内部往来(应收/应付)对冲为零。"""
+    _same_currency(ledgers)
     total: Dict[tuple, Decimal] = {}
     for ledger in ledgers.values():
         for key, amount in ledger.trial_balance().items():
@@ -130,6 +143,7 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
     """
     from .reports import balance_sheet, income_statement
 
+    _same_currency(ledgers)
     revenue = cost = inventory = profit = Decimal('0.00')
     for ledger in ledgers.values():
         income = income_statement(book, ledger, day.year, day.month)

@@ -128,16 +128,24 @@ def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
 
 
 def close_all(book: Book, ledger: Ledger, region: str | None = None,
-              rules=None, assets=None, flows=None, fx=None) -> list[Voucher]:
-    """按时间顺序把发生过业务的月份逐月结转, 年末再年结。"""
+              rules=None, assets=None, flows=None, fx=None,
+              currency: str = 'CNY', until: date | None = None) -> list[Voucher]:
+    """按时间顺序把发生过业务的月份逐月结转, 年末再年结。
+
+    until 用于把期间推进到指定年份(例如账上业务停在 2019, 但要出到 2026 的报表)。
+    """
     if rules is None:
         from .rules import RuleBook
         rules = RuleBook.load()
     if assets is None:
         assets = load_assets()
     # 年份必须连续: 中间没有业务的年份也要走一遍, 否则制度切换的重分类会被跳过
-    years = list(range(min(v.date.year for v in ledger.vouchers),
-                       max(v.date.year for v in ledger.vouchers) + 1))
+    if not ledger.vouchers:
+        return []
+    last = max(v.date.year for v in ledger.vouchers)
+    if until is not None:
+        last = max(last, until.year)
+    years = list(range(min(v.date.year for v in ledger.vouchers), last + 1))
     out: list[Voucher] = []
     for year in years:
         v = migrate(book, ledger, date(year, 1, 1))
@@ -148,7 +156,7 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
             if ledger.is_closed(year, month):
                 continue          # 已结账月份不再重算(重放时保持既有结果)
             if fx is not None:
-                adjustment = revalue(book, rules, ledger, fx, year, month)
+                adjustment = revalue(book, rules, ledger, fx, year, month, currency)
                 if adjustment:
                     out.append(adjustment)
             stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year, month)

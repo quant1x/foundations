@@ -1,27 +1,40 @@
-# 即期汇率(1 外币 = ? 人民币): 按区间取值, 区间不得重叠
-currency: USD
-rates:
-  - effective:
-      from: 2006-01-01
-      to: 2010-12-31
-    rate: 6.80
-    source: 中国人民银行 中间价(示例值)
-  - effective:
-      from: 2011-01-01
-      to: 2015-12-31
-    rate: 6.30
-    source: 中国人民银行 中间价(示例值)
-  - effective:
-      from: 2016-01-01
-      to: 2019-12-31
-    rate: 6.90
-    source: 中国人民银行 中间价(示例值)
-  - effective:
-      from: 2020-01-01
-      to: 2023-12-31
-    rate: 6.50
-    source: 中国人民银行 中间价(示例值)
-  - effective:
-      from: 2024-01-01
-    rate: 7.10
-    source: 中国人民银行 中间价(示例值)
+# 即期汇率: 1 单位外币 = ? 人民币(CNY); 人民币为本位报价币, 恒为 1
+# 任意币种之间按 CNY 套算: amount × rate(source) ÷ rate(target)
+# 区间不得重叠; 示例值, 非央行中间价历史序列
+currencies:
+  USD:
+    - effective:
+        from: 2006-01-01
+        to: 2010-12-31
+      rate: 6.80
+      source: 中国人民银行 中间价(示例值)
+    - effective:
+        from: 2011-01-01
+        to: 2015-12-31
+      rate: 6.30
+      source: 中国人民银行 中间价(示例值)
+    - effective:
+        from: 2016-01-01
+        to: 2019-12-31
+      rate: 6.90
+      source: 中国人民银行 中间价(示例值)
+    - effective:
+        from: 2020-01-01
+        to: 2023-12-31
+      rate: 6.50
+      source: 中国人民银行 中间价(示例值)
+    - effective:
+        from: 2024-01-01
+      rate: 7.10
+      source: 中国人民银行 中间价(示例值)
+
+  HKD:
+    - effective:
+        from: 2006-01-01
+        to: 2015-12-31
+      rate: 0.88
+      source: 中国人民银行 中间价(示例值)
+    - effective:
+        from: 2016-01-01
+      rate: 0.85
+      source: 中国人民银行 中间价(示例值)
