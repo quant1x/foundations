@@ -373,6 +373,62 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a51(book: Book) -> list[str]:
+    """A51 接口币种: 三张表可带 currency; 合并接口按列报币种出表且平衡。"""
+    import json
+    import urllib.error
+    import urllib.request
+    from decimal import Decimal
+
+    from .api import Service, _server
+    from . import statements
+
+    service = Service.load()
+    errs = []
+    ledger = service.ledgers['SH-01']
+    before = ledger.digest()
+    with _server(service) as server:
+        base = 'http://127.0.0.1:%d' % server.server_address[1]
+
+        def call(path):
+            try:
+                with urllib.request.urlopen(base + path) as r:
+                    return r.status, json.loads(r.read().decode('utf-8'))
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode('utf-8'))
+
+        status, payload = call('/api/entities/SH-01/balance-sheet'
+                               '?as_of=2026-12-31&currency=USD')
+        expected = {r.label: str(r.amount) for r in statements.balance_sheet(
+            book, ledger, date(2026, 12, 31), 'USD', service.fx).totals}
+        if status != 200 or {r['label']: r['amount'] for r in payload['totals']} != expected:
+            errs.append('A51 接口资产负债表未按 USD 折算')
+
+        status, payload = call('/api/entities/SH-01/income-statement'
+                               '?year=2026&month=12&currency=GHS')
+        if status != 200 or not payload['totals']:
+            errs.append('A51 接口利润表未接受 GHS')
+
+        status, payload = call('/api/consolidations')
+        if status != 200 or not any(c['id'] == 'CN-GROUP' for c in payload['consolidations']):
+            errs.append('A51 合并口径列表缺失')
+
+        for currency in ('CNY', 'GHS'):
+            status, payload = call('/api/consolidations/CN-GROUP/balance-sheet'
+                                   '?as_of=2026-12-31&currency=%s' % currency)
+            totals = {r['label']: Decimal(r['amount']) for r in payload.get('totals', [])}
+            if status != 200 or totals.get('资产合计') != totals.get('负债和所有者权益合计'):
+                errs.append('A51 合并资产负债表 %s 口径不平' % currency)
+
+        if call('/api/consolidations/NOPE/balance-sheet')[0] != 404:
+            errs.append('A51 未知合并口径未返回 404')
+
+    if ledger.digest() != before:
+        errs.append('A51 接口出表改写了账簿')
+    service.close()
+    return errs
+
+
 def check_a50(book: Book) -> list[str]:
     """A50 报表切币种: 同一本账可出任意币种的三张表, 报表平衡且账簿不变。"""
     from decimal import Decimal
@@ -1932,7 +1988,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A47 列报币种', check_a47),
           ('A48 内部报表口径', check_a48),
           ('A49 管理币种报表', check_a49),
-          ('A50 报表切币种', check_a50)]
+          ('A50 报表切币种', check_a50),
+          ('A51 接口币种', check_a51)]
 
 
 if __name__ == '__main__':

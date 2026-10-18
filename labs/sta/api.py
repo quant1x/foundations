@@ -20,6 +20,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Sequence
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import statements
+from .asof import ContractError
 from .audit_log import PermissionError_, require
 from .auth import Auth, AuthError, User
 from .cashflow import build as build_cashflow
@@ -55,6 +57,11 @@ def _param(query: dict, name: str, default: str | None = None) -> str:
     if default is None:
         raise ApiError(400, '缺少参数 %s' % name)
     return default
+
+
+def _optional(query: dict, name: str) -> str | None:
+    values = query.get(name) or []
+    return values[0] if values else None
 
 
 def _day(query: dict, name: str = 'as_of') -> date:
@@ -191,11 +198,14 @@ class Service:
         self._authorize(entity_id, headers)
         self.entity(entity_id)
         ledger = self.ledgers[entity_id]
+        currency = _optional(query, 'currency')
         if resource == 'balance-sheet':
-            return _report(balance_sheet(self.book, ledger, _day(query)))
+            return _report(statements.balance_sheet(self.book, ledger, _day(query),
+                                                    currency, self.fx))
         if resource == 'income-statement':
             year, month = _period(query)
-            return _report(income_statement(self.book, ledger, year, month))
+            return _report(statements.income_statement(self.book, ledger, year, month,
+                                                       currency, self.fx))
         if resource == 'trial-balance':
             day = _day(query)
             return {'as_of': day.isoformat(),
@@ -210,7 +220,7 @@ class Service:
                     'lines': {k: str(v) for k, v in vat_lines(ledger, period).items()}}
         if resource == 'cashflow':
             year, _ = _period(query)
-            flow = build_cashflow(self.book, ledger, year)
+            flow = statements.cashflow(self.book, ledger, year, currency, self.fx)
             return {'year': year,
                     'operating': str(flow.operating), 'investing': str(flow.investing),
                     'financing': str(flow.financing), 'net': str(flow.net),
@@ -219,6 +229,33 @@ class Service:
         if resource == 'documents':
             return {'documents': [_document(d) for d in self.docs[entity_id]]}
         raise ApiError(404, '未知资源 %s' % resource)
+
+    def consolidation_list(self) -> dict:
+        from .consolidation import load_consolidations
+        return {'consolidations': [
+            {'id': c.id, 'name': c.name,
+             'presentation_currency': c.presentation_currency,
+             'secondary_currency': c.secondary_currency,
+             'members': list(c.members)}
+            for c in load_consolidations()]}
+
+    def consolidation_sheet(self, consolidation_id: str, query: dict, headers=None) -> dict:
+        from .consolidation import load_consolidations
+
+        spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
+        if spec is None:
+            raise ApiError(404, '合并口径 %s 不存在' % consolidation_id)
+        user = self._user(headers)
+        members = {k: v for k, v in self.ledgers.items() if k in spec.members}
+        if user is not None:
+            for member in members:
+                try:
+                    Auth.scope(user, member)
+                except AuthError as e:
+                    raise ApiError(e.status, e.message) from None
+        target = _optional(query, 'currency') or spec.presentation_currency
+        return _report(statements.consolidated_balance_sheet(
+            self.book, members, _day(query), target, self.fx))
 
     # --- 录票 ---------------------------------------------------------------
     def add_document(self, entity_id: str, payload, headers) -> dict:
@@ -281,6 +318,10 @@ class Service:
             return 200, self.health(), JSON
         if parts[1:] == ['entities']:
             return 200, self.entity_list(headers), JSON
+        if parts[1:] == ['consolidations']:
+            return 200, self.consolidation_list(), JSON
+        if len(parts) == 4 and parts[1] == 'consolidations' and parts[3] == 'balance-sheet':
+            return 200, self.consolidation_sheet(parts[2], query, headers), JSON
         if len(parts) == 4 and parts[1] == 'entities':
             entity_id, resource = parts[2], parts[3]
             if resource == 'documents' and method == 'POST':
@@ -323,6 +364,8 @@ class _Handler(BaseHTTPRequestHandler):
                 method, parsed.path, parse_qs(parsed.query), self.headers, body)
         except ApiError as e:
             status, payload, ctype = e.status, {'error': e.message}, JSON
+        except ContractError as e:
+            status, payload, ctype = 400, {'error': str(e)}, JSON
         except json.JSONDecodeError:
             status, payload, ctype = 400, {'error': '请求体不是合法 JSON'}, JSON
         except Exception as e:                      # 任何未预期异常都要显形, 不能只断连接

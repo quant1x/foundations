@@ -115,6 +115,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **本币与注册地**：账簿本位币取注册地法定货币（CN/HK/GH/US → CNY/HKD/GHS/USD），这是财税合规口径；内部报表可另约管理货币，同一主体两个币种口径，账簿不被改写。票据/合同必带币种，录入汇率优先于汇率表。
 - **列报币种**：合并给谁看由合并口径决定 —— 加纳汇总用 GHS，给中国集团再折 CNY，两套试算同时输出且各自归零。
 - **报表切币种**：资产负债表、利润表、现金流量表都接受 `currency` 参数，CNY/USD/GHS 随意切换；折算只发生在渲染阶段，账簿与凭证一字不改。
+- **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/balance-sheet?currency=` 按列报币种出合并表。
 - **权限与日志**：制单员越权审核直接被拒；操作日志按哈希链追加，改一条就校验不过。
 - **导出**：每个主体 8 个文件（报表 4 张、附注 CSV 2 张、试算平衡、多年度比较），内容与内存报表逐字一致。
 - **多年度勾稽**：各年净利润之和 = 期末未分配利润（2006–2026 全期一致）；合并口径逐年可比。
@@ -143,4 +144,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A50 全部通过。待办见 DESIGN.md 第 12 节。
+`validate` 的 A0–A51 全部通过。待办见 DESIGN.md 第 12 节。
