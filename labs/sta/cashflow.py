@@ -29,14 +29,17 @@ FINANCING = {'2501', '2001', '4001', '3101', '4104', '3141'}   # 借款、实收
 
 @dataclass(frozen=True)
 class CashOffset:
-    """一笔被抵消的集团内部收付: 付款方流出、收款方流入, 均已折算到列报币种。"""
+    """一笔被抵消的集团内部收付。
+
+    金额是**原币**折算到列报币种的结果: 同一笔收付只有一个原币金额, 两侧抵消的也是同一个
+    数, 不因两个主体本位币不同而各折各的。
+    """
     id: str
     payer: str
     payee: str
     payer_category: str
     payee_category: str
-    outflow: Decimal
-    inflow: Decimal
+    amount: Decimal
 
 
 @dataclass(frozen=True)

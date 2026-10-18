@@ -416,7 +416,7 @@ def check_a64(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .cashflow import CASH, classify
-    from .documents import load_documents
+    from .documents import load_documents, money
     from .flows import load_settlements
     from .fx import FxBook
     from .importer import FIXTURE
@@ -439,11 +439,12 @@ def check_a64(book: Book) -> list[str]:
             errs.append('A64 %d 年抵消 %d 笔 ≠ 台账 %d 笔'
                         % (year, len(flow.offsets), len(year_settlements)))
 
-        # 1. 溯源: 每一侧都要落到该主体账上唯一的凭证, 现金发生额与分类都与台账相符
+        # 1. 溯源: 每一侧都要落到该主体账上唯一的凭证; 金额按原币比, 分类按实际归类比。
+        #    凭证记的是该主体本位币, 折回台账原币再比 —— 同一个原始票据, 原币只有一个数。
         for s in year_settlements:
-            for entity, doc_id, expected, category in (
-                    (s.payer, s.payer_doc, -s.amount, s.payer_category),
-                    (s.payee, s.payee_doc, s.amount, s.payee_category)):
+            for entity, doc_id, sign, category in (
+                    (s.payer, s.payer_doc, -1, s.payer_category),
+                    (s.payee, s.payee_doc, 1, s.payee_category)):
                 vouchers = [v for v in ledgers[entity].vouchers if v.doc_id == doc_id]
                 if len(vouchers) != 1:
                     errs.append('A64 %s: 单据 %s 在 %s 账上不是唯一凭证'
@@ -452,20 +453,28 @@ def check_a64(book: Book) -> list[str]:
                 voucher = vouchers[0]
                 cash = sum((l.amount for l in voucher.lines if l.account in CASH),
                            Decimal('0.00'))
-                if cash != expected:
-                    errs.append('A64 %s: 单据 %s 现金发生额 %s ≠ 台账 %s'
-                                % (s.id, doc_id, cash, expected))
+                if cash * sign <= 0:
+                    errs.append('A64 %s: 单据 %s 的现金方向与%s不符'
+                                % (s.id, doc_id, '付款' if sign < 0 else '收款'))
+                original = abs(cash)
+                ledger = ledgers[entity]
+                if ledger.currency != s.currency:
+                    original = money(fx.convert(original, voucher.date,
+                                                ledger.currency, s.currency))
+                if original != s.amount:
+                    errs.append('A64 %s: 单据 %s 原币 %s %s ≠ 台账 %s %s'
+                                % (s.id, doc_id, original, s.currency, s.amount, s.currency))
                 actual = classify(voucher)
                 if actual != category:
                     errs.append('A64 %s: 单据 %s 实际归入%s, 台账写的是%s'
                                 % (s.id, doc_id, actual, category))
 
-        # 2. 分类合计: 付款方补回流出、收款方扣掉流入, 两侧可属不同类别
+        # 2. 分类合计: 付款方补回流出、收款方扣掉流入, 两侧可属不同类别; 金额只有一个
         expected_bucket = {'operating': naive.operating, 'investing': naive.investing,
                            'financing': naive.financing}
         for o in flow.offsets:
-            expected_bucket[o.payer_category] += o.outflow
-            expected_bucket[o.payee_category] -= o.inflow
+            expected_bucket[o.payer_category] += o.amount
+            expected_bucket[o.payee_category] -= o.amount
         for key, amount in expected_bucket.items():
             actual = getattr(flow, key)
             if actual != amount:
@@ -482,11 +491,6 @@ def check_a64(book: Book) -> list[str]:
         if flow.net != flow.closing_cash - flow.opening_cash:
             errs.append('A64 %d 年三类净额之和 %s ≠ 期末 − 期初 %s'
                         % (year, flow.net, flow.closing_cash - flow.opening_cash))
-
-        # 4. 同一笔收付在列报币种下应收付等额; 不等说明跨币种折算差额没处安放
-        for o in flow.offsets:
-            if o.inflow != o.outflow:
-                errs.append('A64 %s 流入 %s ≠ 流出 %s' % (o.id, o.inflow, o.outflow))
 
     # 5. 反向完整性: 账上带内部往来的现金凭证必须都登记在台账里, 漏一笔就少抵消一笔
     declared = {d for s in settlements for d in (s.payer_doc, s.payee_doc)}

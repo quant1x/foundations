@@ -153,15 +153,15 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                   totals=tuple(Row(label, money(amount)) for label, amount in totals_list))
 
 
-def _settled_amount(ledger: Ledger, s, year: int, currency: str, fx) -> Decimal:
-    """内部收付中某一侧在列报币种下的金额: 先折成该主体本位币, 再按平均汇率列报 ——
-    与 `cashflow()` 折算该主体流量用的是同一个口径, 抵消才能恰好扣掉它报出的数。"""
-    source = getattr(ledger, 'currency', 'CNY')
-    amount = s.amount if s.currency == source else fx.convert(
-        s.amount, s.day, s.currency, source)
-    if source == currency:
-        return money(amount)
-    return money(amount * average_rate(fx, year, 12, source, currency))
+def _settled_amount(s, year: int, currency: str, fx) -> Decimal:
+    """内部收付在列报币种下的金额: 取台账的原币金额, 按期间平均汇率折算一次。
+
+    同一笔收付只有一个原币金额, 两侧抵消同一个数 —— 各自按本位币再折一遍, 两个主体
+    汇率不同就会得出两个数, 凭空多出或少掉一截现金流。
+    """
+    if s.currency == currency:
+        return money(s.amount)
+    return money(s.amount * average_rate(fx, year, 12, s.currency, currency))
 
 
 def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, fx,
@@ -187,15 +187,14 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int, currency: str, f
             continue
         if s.payer not in ledgers or s.payee not in ledgers:
             continue                      # 双方不在本次合并范围, 不构成内部收付
-        outflow = _settled_amount(ledgers[s.payer], s, year, currency, fx)
-        inflow = _settled_amount(ledgers[s.payee], s, year, currency, fx)
-        # 分类合计是净额: 付款方记的是 -outflow, 抵消要加回来; 收款方记的是 +inflow, 要减掉
-        buckets[s.payer_category] += outflow
-        buckets[s.payee_category] -= inflow
+        amount = _settled_amount(s, year, currency, fx)
+        # 分类合计是净额: 付款方记的是 -amount, 抵消要加回来; 收款方记的是 +amount, 要减掉
+        buckets[s.payer_category] += amount
+        buckets[s.payee_category] -= amount
         offsets.append(CashOffset(id=s.id, payer=s.payer, payee=s.payee,
                                   payer_category=s.payer_category,
                                   payee_category=s.payee_category,
-                                  outflow=outflow, inflow=inflow))
+                                  amount=amount))
 
     return CashFlow(operating=money(buckets['operating']),
                     investing=money(buckets['investing']),
