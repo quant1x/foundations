@@ -30,6 +30,7 @@ class Line:
     account: str
     amount: Decimal
     sub: str = ''
+    jurisdiction: str = ''    # 属地(申报机关/国库留痕)
 
     @property
     def debit(self) -> Decimal:

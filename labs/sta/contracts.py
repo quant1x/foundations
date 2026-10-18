@@ -63,6 +63,8 @@ class TaxRate:
     rate: float
     span: Span
     source: str
+    tax_office: str = ''      # 主管税务机关
+    treasury: str = ''        # 收款国库
     verified: bool = True
     delegated: bool = False
     note: str = ''
