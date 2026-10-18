@@ -128,7 +128,12 @@ def _merge_reports(reports: list) -> dict:
 
 def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
                                   currency: str, fx) -> Report:
-    """合并利润表: 各主体按平均汇率折算后逐行相加, 再扣内部交易与未实现利润。"""
+    """合并利润表: 各主体按平均汇率折算后逐行相加, 再扣内部交易与未实现利润。
+
+    普通内部往来的汇兑差额按权益侧同一口径单列一行: 净投资进 OCI, 不进利润表。
+    """
+    import calendar as _cal
+
     from .multi import eliminations
     from .reports import Row
 
@@ -136,7 +141,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                for ledger in ledgers.values()]
     merged, order = _merge_reports(reports)
 
-    day = date(year, month, 28)
+    day = date(year, month, _cal.monthrange(year, month)[1])
     internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
     _, unrealized = eliminations(book, list(docs), day)
 
@@ -156,6 +161,11 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             elif label in ('营业成本', '主营业务成本'):
                 bucket[label] += unreal - inet
 
+    # 普通内部往来的汇兑差额: 与合并资产负债表同一口径(净投资那部分进 OCI, 不在此列)
+    balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
+    retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
+    fx_line = balances.get((retained, '内部往来折算差额'), Decimal('0.00'))
+
     totals_list = []
     for label, amount in (('收入合计(本期)', Decimal('0.00')),
                           ('成本费用合计(本期)', Decimal('0.00')),
@@ -167,7 +177,11 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             totals_list[i][1] += row.amount
     for item in totals_list:
         if item[0] == '净利润(本年累计)':
-            item[1] -= unreal
+            item[1] -= unreal + fx_line      # 汇兑差额按费用口径, 收益为负
+
+    if fx_line:
+        merged['本年累计']['内部往来汇兑差额'] = fx_line
+        order['本年累计'].append('内部往来汇兑差额')
 
     return Report(title='合并利润表 %d-%02d (%s)' % (year, month, currency),
                   sections=tuple((name, tuple(Row(l, merged[name][l]) for l in order[name]))

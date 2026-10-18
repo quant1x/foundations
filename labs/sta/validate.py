@@ -770,6 +770,78 @@ def check_a67(book: Book) -> list[str]:
     return errs
 
 
+def check_a68(book: Book) -> list[str]:
+    """A68 合并利润表汇兑差额: 普通往来单列一行并进净利润, 净投资那一支不出现。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .documents import Document, money
+    from .flows import Contract
+    from .fx import FxBook, FxRate
+    from .importer import Importer
+    from .ledger import Ledger
+    from .multi import consolidated
+    from .period import open_books
+    from .rules import RuleBook
+    from .statements import consolidated_income_statement
+    from .statements import income_statement
+    day, year = date(2026, 12, 31), 2026
+    rules = RuleBook.load()
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A68'),
+               rate=Decimal('6.50'), source='A68 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A68'),
+               rate=Decimal('7.10'), source='A68 造数')]})
+    retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
+    errs = []
+
+    def build(net_investment: bool):
+        parent, sub = Ledger(), Ledger()
+        open_books(book, parent, date(2019, 1, 1), Decimal('100000.00'))
+        sub.currency = 'USD'
+        open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
+        contract = Contract(id='IC-T', party='子', signed=date(2026, 6, 1),
+                            amount=money(7000), org='P', type='interco_loan',
+                            net_investment=net_investment, counterparty_entity='S')
+        flows = ([contract], [])
+        sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                        rate=Decimal('0'), purpose='internal', event='internal_sale',
+                        entity='P', counterparty='S', contract='IC-T', cost=money(6000))
+        buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
+                       rate=Decimal('0'), purpose='internal', event='internal_purchase',
+                       entity='S', counterparty='P', contract='IC-T', currency='CNY')
+        for doc, ledger, org, code in ((sale, parent, 'P', 'CNY'), (buy, sub, 'S', 'USD')):
+            Importer(book, rules, ledger, flows=flows, fx=fx,
+                     currency=code, org=org).import_one(doc)
+        return {'P': parent, 'S': sub}
+
+    for flag in (False, True):
+        ledgers = build(flag)
+        merged = consolidated(ledgers, book=book, day=day, fx=fx)
+        expected = merged.get((retained, '内部往来折算差额'), Decimal('0.00'))
+        report = consolidated_income_statement(book, ledgers, [], year, 12, 'CNY', fx)
+        rows = {row.label: row.amount for section, items in report.sections
+                if section == '本年累计' for row in items}
+        total = dict((row.label, row.amount) for row in report.totals)
+        if flag:
+            if expected != 0 or '内部往来汇兑差额' in rows:
+                errs.append('A68 净投资的折算差进了利润表')
+        else:
+            if expected == 0:
+                errs.append('A68 普通往来没有产生汇兑差额, 用例失效')
+            elif rows.get('内部往来汇兑差额') != expected:
+                errs.append('A68 利润表汇兑差额 %s ≠ 资产负债表口径 %s'
+                            % (rows.get('内部往来汇兑差额'), expected))
+            member_net = sum((dict((r.label, r.amount) for r in
+                                   income_statement(book, ledger, year, 12, 'CNY', fx).totals)
+                              ['净利润(本年累计)'] for ledger in ledgers.values()),
+                             Decimal('0.00'))
+            if total['净利润(本年累计)'] != money(member_net - expected):
+                errs.append('A68 净利润未吸收汇兑差额: %s ≠ %s'
+                            % (total['净利润(本年累计)'], money(member_net - expected)))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2718,7 +2790,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A64 内部收付抵消', check_a64),
           ('A65 汇率变动影响', check_a65),
           ('A66 汇率影响行契约', check_a66),
-          ('A67 净投资分流', check_a67)]
+          ('A67 净投资分流', check_a67),
+          ('A68 利润表汇兑差额', check_a68)]
 
 
 if __name__ == '__main__':
