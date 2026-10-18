@@ -49,11 +49,13 @@
   name: 营业外收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5601"
   name: 营业外支出
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "2121"
   name: 应付账款
@@ -94,6 +96,7 @@
   name: 以前年度损益调整
   category: 所有者权益
   direction: 贷
+  pl_class: 经营
   source: 企业会计制度 会计科目表
   note: 损益类过渡科目, 期末转入利润分配
 - code: "3131"
@@ -110,36 +113,43 @@
   name: 主营业务收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5401"
   name: 主营业务成本
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5402"
   name: 主营业务税金及附加
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5502"
   name: 管理费用
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5503"
   name: 财务费用
   category: 损益
   direction: 借
+  pl_class: 筹资
   source: 企业会计制度 会计科目表
 - code: "5504"
   name: 营业费用
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5701"
   name: 所得税
   category: 损益
   direction: 借
+  pl_class: 所得税
   source: 企业会计制度 会计科目表
 - code: "1009"
   name: 其他货币资金
@@ -604,6 +614,7 @@
   name: 其他业务收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2006-01-01
     to: 2006-12-31
@@ -613,6 +624,7 @@
   name: 投资收益
   category: 损益
   direction: 贷
+  pl_class: 投资
   effective:
     from: 2006-01-01
     to: 2006-12-31
@@ -622,6 +634,7 @@
   name: 补贴收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2006-01-01
     to: 2006-12-31
@@ -631,6 +644,7 @@
   name: 其他业务支出
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2006-01-01
     to: 2006-12-31
@@ -640,6 +654,7 @@
   name: 营业费用
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2006-01-01
     to: 2006-12-31

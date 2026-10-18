@@ -65,12 +65,14 @@
   name: 营业外收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5301 营业外收入(企业会计制度)
 - code: "6711"
   name: 营业外支出
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5601 营业外支出(企业会计制度)
 - code: "1811"
@@ -122,6 +124,7 @@
   name: 以前年度损益调整
   category: 所有者权益
   direction: 贷
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5801 以前年度损益调整(企业会计制度)
   from: ["5801"]
@@ -144,18 +147,21 @@
   name: 主营业务收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5101 主营业务收入(企业会计制度)
 - code: "6401"
   name: 主营业务成本
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5401 主营业务成本(企业会计制度)
 - code: "6403"
   name: 营业税金及附加
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
     to: 2016-04-30
@@ -165,6 +171,7 @@
   name: 税金及附加
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2016-05-01
   source: 财会〔2016〕22 号(房产税、土地使用税、印花税等改列本科目)
@@ -173,6 +180,7 @@
   name: 财务费用
   category: 损益
   direction: 借
+  pl_class: 筹资
   source: 企业会计准则应用指南 附录
   lineage: 5503 财务费用(企业会计制度)
   from: ["5503"]
@@ -180,18 +188,21 @@
   name: 销售费用
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5504 营业费用(企业会计制度)
 - code: "6602"
   name: 管理费用
   category: 损益
   direction: 借
+  pl_class: 经营
   source: 企业会计准则应用指南 附录
   lineage: 5502 管理费用(企业会计制度)
 - code: "6801"
   name: 所得税费用
   category: 损益
   direction: 借
+  pl_class: 所得税
   source: 企业会计准则应用指南 附录
   lineage: 5701 所得税(企业会计制度)
 - code: "1012"
@@ -662,6 +673,7 @@
   name: 其他业务收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -670,6 +682,7 @@
   name: 汇兑损益
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -678,6 +691,7 @@
   name: 公允价值变动损益
   category: 损益
   direction: 贷
+  pl_class: 投资
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -686,6 +700,7 @@
   name: 投资收益
   category: 损益
   direction: 贷
+  pl_class: 投资
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -694,6 +709,7 @@
   name: 其他业务成本
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -702,6 +718,7 @@
   name: 资产减值损失
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
@@ -1102,6 +1119,7 @@
   name: 利息收入
   category: 损益
   direction: 贷
+  pl_class: 投资
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1110,6 +1128,7 @@
   name: 手续费及佣金收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1118,6 +1137,7 @@
   name: 保费收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1126,6 +1146,7 @@
   name: 租赁收入
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1134,6 +1155,7 @@
   name: 摊回保险责任准备金
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1158,6 +1180,7 @@
   name: 利息支出
   category: 损益
   direction: 借
+  pl_class: 筹资
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1166,6 +1189,7 @@
   name: 手续费及佣金支出
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1174,6 +1198,7 @@
   name: 提取未到期责任准备金
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1190,6 +1215,7 @@
   name: 赔付支出
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1198,6 +1224,7 @@
   name: 保单红利支出
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1206,6 +1233,7 @@
   name: 退保金
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1214,6 +1242,7 @@
   name: 分出保费
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1230,6 +1259,7 @@
   name: 勘探费用
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
@@ -1294,6 +1324,7 @@
   name: 其他收益
   category: 损益
   direction: 贷
+  pl_class: 经营
   effective:
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
@@ -1302,6 +1333,7 @@
   name: 资产处置收益
   category: 损益
   direction: 贷
+  pl_class: 投资
   effective:
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
@@ -1310,6 +1342,7 @@
   name: 信用减值损失
   category: 损益
   direction: 借
+  pl_class: 经营
   effective:
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定

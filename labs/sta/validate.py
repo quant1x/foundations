@@ -377,6 +377,20 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a57(book: Book) -> list[str]:
+    """A57 损益分类: 每个损益类科目必须有 pl_class, 取值在五类之内。"""
+    allowed = {'经营', '投资', '筹资', '所得税', '终止经营'}
+    errs = []
+    for account in book.all_accounts():
+        if account.category != '损益':
+            continue
+        if not account.pl_class:
+            errs.append('A57 科目 %s %s 缺 pl_class' % (account.code, account.name))
+        elif account.pl_class not in allowed:
+            errs.append('A57 科目 %s pl_class 非法: %s' % (account.code, account.pl_class))
+    return errs
+
+
 def check_a56(book: Book) -> list[str]:
     """A56 辅助核算: 利息/研发分录带 aux, 且 a2 报表对应行金额一致。"""
     from decimal import Decimal
@@ -2151,7 +2165,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A53 科目时点', check_a53),
           ('A54 格式适用范围', check_a54),
           ('A55 属地时点', check_a55),
-          ('A56 辅助核算', check_a56)]
+          ('A56 辅助核算', check_a56),
+          ('A57 损益分类', check_a57)]
 
 
 if __name__ == '__main__':

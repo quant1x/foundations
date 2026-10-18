@@ -46,6 +46,7 @@ class Account:
     span: Span
     verified: bool = True
     lineage: str | None = None
+    pl_class: str = ''        # 损益类别: 经营/投资/筹资/所得税
     note: str = ''
     migrated_from: tuple[str, ...] = ()   # 制度切换时, 余额从哪些旧科目搬过来
 
@@ -183,6 +184,7 @@ class Book:
                        span=parse_span(raw['effective'], where) if raw.get('effective') else regime_span,
                        verified=bool(raw.get('verified', True)),
                        lineage=raw.get('lineage'), note=str(raw.get('note', '')),
+                       pl_class=str(raw.get('pl_class', '')),
                        migrated_from=tuple(str(x) for x in (raw.get('from') or ())))
 
     @staticmethod
