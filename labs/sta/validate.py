@@ -373,6 +373,60 @@ def check_a32(book: Book) -> list[str]:
     return errs
 
 
+def check_a50(book: Book) -> list[str]:
+    """A50 报表切币种: 同一本账可出任意币种的三张表, 报表平衡且账簿不变。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+    from . import statements
+
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+    before = ledger.digest()
+    errs = []
+
+    base = {r.label: r.amount for r in balance_sheet(book, ledger, day).totals}
+    for currency in ('CNY', 'USD', 'GHS'):
+        report = statements.balance_sheet(book, ledger, day, currency, fx)
+        totals = {r.label: r.amount for r in report.totals}
+        if totals['资产合计'] != totals['负债和所有者权益合计']:
+            errs.append('A50 %s 口径资产负债表不平' % currency)
+        expected = money(fx.convert(base['资产合计'], day, 'CNY', currency))
+        if abs(totals['资产合计'] - expected) > Decimal('0.05'):
+            errs.append('A50 %s 口径资产 %s ≠ 折算 %s'
+                        % (currency, totals['资产合计'], expected))
+
+    usd_income = statements.income_statement(book, ledger, 2026, 12, 'USD', fx)
+    statutory_income = statements.income_statement(book, ledger, 2026, 12)
+    usd_net = dict((r.label, r.amount) for r in usd_income.totals)['净利润(本年累计)']
+    cny_net = dict((r.label, r.amount) for r in statutory_income.totals)['净利润(本年累计)']
+    if usd_net != money(cny_net / fx.rate(day, 'USD')):
+        errs.append('A50 USD 利润表折算不符')
+
+    usd_cash = statements.cashflow(book, ledger, 2026, 'USD', fx)
+    cash_cny = ledger.balance_of('1001', day) + ledger.balance_of('1002', day)
+    if usd_cash.closing_cash != money(cash_cny / fx.rate(day, 'USD')):
+        errs.append('A50 USD 现金流量表期末现金折算不符')
+
+    merged_cny = statements.consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
+    merged_ghs = statements.consolidated_balance_sheet(book, ledgers, day, 'GHS', fx)
+    for label, report in (('CNY', merged_cny), ('GHS', merged_ghs)):
+        totals = {r.label: r.amount for r in report.totals}
+        if totals['资产合计'] != totals['负债和所有者权益合计']:
+            errs.append('A50 合并 %s 资产负债表不平' % label)
+
+    if ledger.digest() != before:
+        errs.append('A50 报表切换币种改写了账簿')
+    return errs
+
+
 def check_a49(book: Book) -> list[str]:
     """A49 管理币种报表: 展示层折算, 报表平衡且账簿不被改写。"""
     from decimal import Decimal
@@ -1877,7 +1931,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A46 注册地与本币', check_a46),
           ('A47 列报币种', check_a47),
           ('A48 内部报表口径', check_a48),
-          ('A49 管理币种报表', check_a49)]
+          ('A49 管理币种报表', check_a49),
+          ('A50 报表切币种', check_a50)]
 
 
 if __name__ == '__main__':

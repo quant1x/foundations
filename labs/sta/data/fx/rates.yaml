@@ -41,6 +41,11 @@ currencies:
 
   GHS:
     - effective:
+        from: 2006-01-01
+        to: 2018-12-31
+      rate: 1.10
+      source: 示例值
+    - effective:
         from: 2019-01-01
         to: 2023-12-31
       rate: 1.25
