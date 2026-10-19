@@ -342,15 +342,22 @@ def _equity_fc(ledger: Ledger, accounts: dict, day: date) -> dict:
 
 
 class BookValueDivergence(UserWarning):
-    """账面价值法的前提被打破: 投资金额与应享有取得日净资产偏离过大。"""
+    """账面价值法的前提被打破: 折价收购把非商誉成分塞进了合并价差。"""
 
 
 def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
-                     target: str, threshold: Decimal = Decimal('0.10')) -> list:
+                     target: str, discount: Decimal = Decimal('0.10'),
+                     premium: Decimal = Decimal('0.20')) -> list:
     """book_value 边的前提是"投资 ≈ 持股 × 取得日净资产"。
 
-    偏离过大时只告警、不阻塞: 溢价是商誉, 折价会把差额直接抬进合并权益(表现为
-    「合并价差」不是纯商誉)。把它打出来, 让人自己决定换购买法(给出 INA)还是接受。
+    折价与溢价是两种后果, 不能一刀切:
+
+    - **折价**(投资 < 应享净资产)会把差额直接抬进合并权益, 「合并价差」因此混进
+      非商誉成分 → 发 `BookValueDivergence` 告警, 建议改用购买法并给出 INA;
+    - **溢价**只是商誉大一点, 合并价差本身是干净的 → 只在诊断列表里记一条, 不告警。
+
+    两个阈值都按应享净资产的百分比给, 调用方可调。只对 book_value 边且给了
+    investment 的边计算, 购买法/同一控制边不进入这里。
     """
     out = []
     for rows in children.values():
@@ -366,14 +373,19 @@ def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
             if not expected:
                 continue
             dev = money(edge.investment - expected)
-            if abs(dev) <= abs(expected) * threshold:
-                continue
-            message = ('book_value 边 %s->%s: 投资 %s, 应享有取得日净资产 %s(持股 %s%%), '
-                       '偏差 %+.1f%%; 偏差较大时改用购买法并给出可辨认净资产公允价值'
-                       % (edge.parent, edge.child, money(edge.investment), expected,
-                          edge.stake, float(dev / expected * 100)))
-            out.append(message)
-            warnings.warn(message, BookValueDivergence, stacklevel=3)
+            ratio = float(dev / expected)
+            head = ('book_value 边 %s->%s: 投资 %s, 应享有取得日净资产 %s(持股 %s%%), 偏差 %+.1f%%'
+                    % (edge.parent, edge.child, money(edge.investment), expected,
+                       edge.stake, ratio * 100))
+            if dev < 0 and -dev > abs(expected) * discount:
+                message = head + '; 折价收购会把差额抬进合并权益, 建议改用购买法并给出可辨认净资产公允价值'
+                out.append({'edge': '%s->%s' % (edge.parent, edge.child),
+                            'kind': 'discount', 'message': message})
+                warnings.warn(message, BookValueDivergence, stacklevel=3)
+            elif dev > 0 and dev > abs(expected) * premium:
+                out.append({'edge': '%s->%s' % (edge.parent, edge.child),
+                            'kind': 'premium',
+                            'message': head + '; 溢价计入商誉, 合并价差本身不受影响'})
     return out
 
 
@@ -539,8 +551,9 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     impairment = sum((e.impairment for rows in children.values() for e in rows
                       if e.method == 'acquisition'), Decimal('0.00'))
-    check_book_value(book, ledgers, children, day, fx, target)
+    diagnostics = check_book_value(book, ledgers, children, day, fx, target)
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
+            'diagnostics': tuple(diagnostics),
             'total': money(parent + nci), 'investment': money(investment),
             'goodwill': money(goodwill), 'bargain': money(bargain),
             'remeasure': money(remeasure), 'impairment': money(impairment)}

@@ -4285,10 +4285,12 @@ def check_a114(book: Book) -> list[str]:
         warnings.simplefilter('always')
         result = worksheet(book, ledgers2, spec2, day, fx, ownership=group2,
                            currency='CNY')
-    notes = [str(w.message) for w in caught
-             if isinstance(w.message, BookValueDivergence)]
-    if len(notes) != 1 or 'P->S1' not in notes[0]:
-        errs.append('A114 账面价值法偏差告警不符: %s' % notes)
+    # 溢价只记诊断、不告警(合并价差本身是干净的商誉)
+    if [str(w.message) for w in caught if isinstance(w.message, BookValueDivergence)]:
+        errs.append('A114 溢价收购不该发告警')
+    kinds = {(d['edge'], d['kind']) for d in result['diagnostics']}
+    if kinds != {('P->S1', 'premium')}:
+        errs.append('A114 溢价诊断不符: %s' % kinds)
     got = {code: amount for _name, amount, code in result['parent_rows']}
     if result['parent'] != Decimal('1152.00'):
         errs.append('A114 外币两层归母 %s ≠ 1152' % result['parent'])
@@ -4310,6 +4312,9 @@ def check_a114(book: Book) -> list[str]:
               if isinstance(w.message, BookValueDivergence)]
     if not any('S1->S2' in n and '-33.3%' in n for n in notes3):
         errs.append('A114 折价收购未告警: %s' % notes3)
+    kinds3 = {(d['edge'], d['kind']) for d in result3['diagnostics']}
+    if kinds3 != {('P->S1', 'premium'), ('S1->S2', 'discount')}:
+        errs.append('A114 折溢价诊断分级不符: %s' % kinds3)
     got3 = {code: amount for _name, amount, code in result3['parent_rows']}
     for code, amount in (('4103', Decimal('392.00')), ('OCI-FX', Decimal('54.00'))):
         if got3.get(code) != amount:
