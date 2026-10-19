@@ -1759,6 +1759,13 @@ def check_a84(book: Book) -> list[str]:
         weekend = quote_from_mopr(date(2026, 10, 4), currency)
         if weekend['publish_date'] > '2026-10-04':
             errs.append('A84 %s 的定盘日越过了查询日' % currency)
+
+    # source 跟着记账主体的本位币走: GHS 本位币看美元, 取 BOG 的 USDGHS
+    ghs_book = quote_from_mopr(date(2026, 9, 30), 'USD', base='GHS')
+    if ghs_book['base'] != 'GHS' or ghs_book['symbol'] != 'USDGHS':
+        errs.append('A84 本位币 GHS 未按 USDGHS 口径取价: %s' % ghs_book)
+    if 'BOG' not in ghs_book['source'] or ghs_book['jurisdiction'] != 'GH':
+        errs.append('A84 本位币 GHS 未走加纳银行口径: %s' % ghs_book['source'])
     return errs
 
 

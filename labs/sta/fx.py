@@ -154,43 +154,52 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
     return voucher
 
 
-def quote_from_mopr(day: date, currency: str) -> dict:
-    """从 mopr 取即期报价(统一成 1 外币 = ? 人民币), 连定盘日与发布场所一并返回。
+BASE_SOURCES = {'CNY': 'pboc', 'GHS': 'bog', 'USD': 'fed', 'HKD': 'hkma', 'EUR': 'ecb'}
+BASE_JURISDICTION = {'CNY': 'CN', 'GHS': 'GH', 'USD': 'US', 'HKD': 'HK', 'EUR': 'EU'}
+
+
+def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
+    """从 mopr 取即期报价(1 外币 = ? 本位币), base 就是记账主体的本位币。
 
     mopr 的口径是 `exchange_rate(base, foreign)` = **1 foreign 值多少 base**，汇率取自
-    **base 所属国的官方数据**。市场上直接标价法与间接标价法混用（如 USDGHS 是 1 USD
-    兑多少 GHS，CNY/TRY 是 1 CNY 兑多少 TRY），mopr 已按"外币对本位币"归一，调用方
-    不需要再判断报价方向：
+    **base 所属国的官方数据**。`source` 按 base 自动绑定：CNY→人行(PBOC)、GHS→加纳银行
+    (BOG)、USD→美联储(FED)、HKD→金管局(HKMA)、EUR→欧央行(ECB)。市场上直接标价法与
+    间接标价法混用（USDGHS 是 1 USD 兑多少 GHS，CNY/TRY 是 1 CNY 兑多少 TRY），mopr 已
+    归一为"外币对本位币"，调用方不再判断方向。
 
-    - USD / HKD：base=CNY（人行 PBOC），直接得到 1 USD/HKD = ? CNY；
-    - GHS：人行不报 GHS，改用 base=GHS（加纳银行 BOG），得到 1 CNY = ? GHS，
-      再取倒数换成 1 GHS = ? CNY；单源换算，不跨源拼价。
+    当前 mopr 的 BOG 源以 GHS 为本币，`CNY/GHS` 直连会报不支持；这时退回单源换算
+    （`GHS/CNY` 取倒数），仍不跨源拼价。返回的 `symbol` / `inverted` 记录原生方向。
 
-    `ExchangeRateQuote` 已经把"价 + 定盘日 + 在岸场所"绑定在一起，这里原样带出；
-    `symbol` / `inverted` 只用于说明这笔价在原生口径里的方向。
+    `ExchangeRateQuote` 已经把"价 + 定盘日 + 在岸场所"绑定在一起，这里原样带出。
     """
     try:
         from mopr.base.timestamp import Timestamp
         from mopr.data.finance import exchange_rate
     except Exception as e:                        # mopr 未安装时不猜价
         raise ContractError('mopr 不可用: %s' % e) from None
+    source = BASE_SOURCES.get(base)
+    if source is None:
+        raise ContractError('本位币 %s 尚未接入官方汇率源' % base)
     ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
-    if currency == 'GHS':
-        base, foreign = 'GHS', 'CNY'
-        quote = exchange_rate(base, foreign, ts)
-        rate = Decimal('1') / Decimal(str(quote.rate))
-        jurisdiction = 'GH'
-    else:
-        base, foreign = 'CNY', currency
-        quote = exchange_rate(base, foreign, ts)
+    foreign = currency
+    try:
+        quote = exchange_rate(base, foreign, ts, source=source)
         rate = Decimal(str(quote.rate))
-        jurisdiction = 'CN'
+        inverted = False
+    except ValueError:
+        if base == 'CNY' and currency == 'GHS':
+            base, foreign = 'GHS', 'CNY'
+            quote = exchange_rate(base, foreign, ts)
+            rate = Decimal('1') / Decimal(str(quote.rate))
+            inverted = True
+        else:
+            raise
     return {'rate': rate.quantize(Decimal('0.000001')),
             'base': base, 'foreign': foreign,
             'symbol': '%s%s' % (foreign, base),
-            'inverted': base != 'CNY',
+            'inverted': inverted,
             'publish_date': quote.publish_date,
             'source': quote.display_name or '',
-            'jurisdiction': jurisdiction,
+            'jurisdiction': BASE_JURISDICTION[base],
             'mechanism': 'official',
             'fixing_time': ''}
