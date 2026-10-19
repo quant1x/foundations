@@ -1759,6 +1759,10 @@ def check_a84(book: Book) -> list[str]:
     check(quote_from_mopr(day, 'GHS'), 'GHS', 'CNY', 'INVERSE', 'bog', 'GH')
     # 本位币换成 GHS, 同一对价的方向跟着翻转: 1 USD = ? GHS 是 BOG 的直接挂牌
     check(quote_from_mopr(day, 'USD', base='GHS'), 'USD', 'GHS', 'DIRECT', 'bog', 'GH')
+    # 本位币换成 USD: 1 CNY = ? USD 由美联储挂牌(PBOC 只报外币对 CNY)
+    check(quote_from_mopr(day, 'CNY', base='USD'), 'CNY', 'USD', 'DIRECT', 'fed', 'US')
+    if not (Decimal('0.1') < quote_from_mopr(day, 'CNY', base='USD')['rate'] < Decimal('0.3')):
+        errs.append('A84 1 CNY 折美元的汇率不合理')
 
     if not (Decimal('0.05') < quote_from_mopr(day, 'GHS')['rate'] < Decimal('5')):
         errs.append('A84 1 GHS 折人民币的汇率不合理')

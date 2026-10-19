@@ -166,7 +166,9 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
 
     mopr 新接口的口径是 `exchange_rate(base, quote)` = **1 base = ? quote**（base 是表达
     式中等于 1 的那一侧), 与旧版相反。换算方向由 mopr 归一, 这里只按"外币对本位币"调用:
-    `exchange_rate(currency, base)` 直接得到 1 外币折多少本位币, 不再自己取倒数。
+    `exchange_rate(base=外币, quote=本位币)` 直接得到 1 外币折多少本位币, 不再自己取倒数。
+    注意两套命名的错位: mopr 的 `base` 是"等于 1"的外币, 本函数的 `base` 是记账本位币,
+    恰好落在 mopr 的 `quote` 上。
 
     报价形成方式 (`formation`) 一并带出, 它是审计口径: `DIRECT` 官方直接挂牌、`INVERSE`
     取官方反向挂牌的倒数、`CROSS_LOCAL` 经本币锚套算、`CROSS_USD` 经美元锚套算。数值相同
@@ -203,7 +205,9 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
     quote, failure = None, None
     for source in (None, OFFICIAL_SOURCES.get(currency), OFFICIAL_SOURCES.get(base)):
         try:
-            quote = exchange_rate(currency, base, as_of=ts, source=source)
+            # mopr: base 是表达式中等于 1 的一侧, quote 是折算结果;
+            # 本函数要「1 外币 = ? 本位币」, 故 mopr.base=currency、mopr.quote=本位币。
+            quote = exchange_rate(base=currency, quote=base, as_of=ts, source=source)
             break
         except (UnsupportedCurrencyError, UnsupportedSourceError) as e:
             failure = e
