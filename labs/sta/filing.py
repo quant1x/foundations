@@ -15,10 +15,14 @@ from __future__ import annotations
 
 import calendar
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import List
 
+import yaml
+
+from .asof import ContractError, Span, parse_span, resolve_dated
 from .documents import money
 from .ledger import Ledger
 
@@ -37,12 +41,14 @@ class VatPeriod:
     paid: Decimal            # 本期已缴
     closing_credit: Decimal  # 期末留抵
     unpaid: Decimal          # 期末未缴 = 应纳 - 已缴
+    start: date | None = None   # 申报区间起点; None 表示整月
+    end: date | None = None     # 申报区间终点
 
 
-def _amounts(ledger: Ledger, year: int, month: int):
+def _amounts_span(ledger: Ledger, start: date, end: date):
     output = input_tax = paid = transfer = Decimal('0.00')
     for v in ledger.vouchers:
-        if (v.date.year, v.date.month) != (year, month) or v.doc_id.startswith(CLOSING_PREFIX):
+        if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
             continue
         for line in v.lines:
             if '销项税额' in line.sub:
@@ -54,6 +60,11 @@ def _amounts(ledger: Ledger, year: int, month: int):
             elif '已交税金' in line.sub:
                 paid += line.amount
     return money(output), money(input_tax), money(paid), money(transfer)
+
+
+def _amounts(ledger: Ledger, year: int, month: int):
+    return _amounts_span(ledger, date(year, month, 1),
+                         date(year, month, calendar.monthrange(year, month)[1]))
 
 
 def series(ledger: Ledger, until: date) -> List[VatPeriod]:
@@ -86,13 +97,76 @@ def series(ledger: Ledger, until: date) -> List[VatPeriod]:
 
 
 FORMAT = __import__('pathlib').Path(__file__).parent / 'data' / 'format' / 'vat_return.yaml'
+SMALL_POLICY = Path(__file__).parent / 'data' / 'tax' / 'vat_small.yaml'
 
 
-def _sales_of(ledger: Ledger, year: int, month: int) -> Decimal:
-    """当月主营业务收入(不含税), 用于申报表第 1 栏。"""
+def _credit_before(ledger: Ledger, start: date) -> Decimal:
+    prior = series(ledger, start - timedelta(days=1))
+    return prior[-1].closing_credit if prior else Decimal('0.00')
+
+
+def span(ledger: Ledger, start: date, end: date) -> VatPeriod:
+    """任意申报区间: 期初留抵取区间开始日前一日, 区间内销项/进项/转出/已缴合计。
+
+    留抵本身是线性的, 季度应纳税额与三个月应纳额相加等价; 真正的差别在免征判定 ——
+    小规模按**季度销售额**整体判断是否超过 30 万, 不是逐月判断后相加。
+    """
+    output, input_tax, paid, transfer = _amounts_span(ledger, start, end)
+    opening = _credit_before(ledger, start)
+    net = opening + input_tax - transfer - output
+    payable = money(-net) if net < 0 else Decimal('0.00')
+    credit = money(net) if net > 0 else Decimal('0.00')
+    return VatPeriod(end.year, end.month, output, input_tax, transfer, opening,
+                     payable, paid, credit, money(payable - paid), start, end)
+
+
+def quarter(ledger: Ledger, year: int, q: int) -> VatPeriod:
+    if not 1 <= q <= 4:
+        raise ValueError('季度取值应为 1-4: %s' % q)
+    start = date(year, 3 * (q - 1) + 1, 1)
+    month = 3 * q
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    return span(ledger, start, end)
+
+
+@dataclass(frozen=True)
+class SmallScalePolicy:
+    """小规模纳税人优惠: 免征额与征收率, 按生效区间版本化。"""
+    span: Span
+    monthly_exempt: Decimal
+    quarterly_exempt: Decimal
+    levy_rate: Decimal
+    reduced_rate: Decimal
+    source: str
+
+
+def small_scale_policy(day: date) -> SmallScalePolicy:
+    raw = yaml.safe_load(SMALL_POLICY.read_text(encoding='utf-8')) or []
+    rows = [SmallScalePolicy(
+        span=parse_span(item.get('effective'), 'vat_small'),
+        monthly_exempt=money(item['monthly_exempt']),
+        quarterly_exempt=money(item['quarterly_exempt']),
+        levy_rate=Decimal(str(item['levy_rate'])),
+        reduced_rate=Decimal(str(item['reduced_rate'])),
+        source=str(item.get('source', ''))) for item in raw]
+    return resolve_dated(rows, day, '小规模增值税政策')
+
+
+def small_scale_exempt(day: date, sales: Decimal, quarterly: bool = True) -> bool:
+    """是否落在免征额内; 区间外无优惠政策, 一律不豁免(返回 False, 不抛错)。"""
+    try:
+        policy = small_scale_policy(day)
+    except ContractError:
+        return False
+    limit = policy.quarterly_exempt if quarterly else policy.monthly_exempt
+    return money(sales) <= limit
+
+
+def _sales_of(ledger: Ledger, start: date, end: date) -> Decimal:
+    """区间内主营业务收入(不含税), 用于申报表第 1 栏。"""
     total = Decimal('0.00')
     for v in ledger.vouchers:
-        if (v.date.year, v.date.month) != (year, month) or v.doc_id.startswith(CLOSING_PREFIX):
+        if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
             continue
         for line in v.lines:
             if '主营业务收入' in line.sub:
@@ -102,13 +176,16 @@ def _sales_of(ledger: Ledger, year: int, month: int) -> Decimal:
 
 def vat_lines(ledger: Ledger, period: VatPeriod) -> dict:
     """按申报表口径展开各栏次, 含表内勾稽关系。"""
+    start = period.start or date(period.year, period.month, 1)
+    end = period.end or date(period.year, period.month,
+                             calendar.monthrange(period.year, period.month)[1])
     deductible_total = money(period.input - period.transfer + period.opening_credit)
     actual = money(min(deductible_total, period.output))
     payable = money(period.output - actual)
     closing_credit = money(deductible_total - actual)
     opening_unpaid = Decimal('0.00')          # 简化: 欠税不清零时由调用方补
     return {
-        'sales': _sales_of(ledger, period.year, period.month),
+        'sales': _sales_of(ledger, start, end),
         'output': period.output,
         'input': period.input,
         'transfer': period.transfer,
@@ -135,11 +212,15 @@ def render(ledger: Ledger, period: VatPeriod) -> str:
 
 
 def of(ledger: Ledger, year: int, month: int) -> VatPeriod | None:
-    day = date(year, month, calendar.monthrange(year, month)[1])
-    for p in series(ledger, day):
-        if (p.year, p.month) == (year, month):
-            return p
-    return None
+    """单月申报口径; 早于账套首张凭证的月份返回 None。"""
+    if not ledger.vouchers:
+        return None
+    first = min(v.date for v in ledger.vouchers)
+    if (year, month) < (first.year, first.month):
+        return None
+    start = date(year, month, 1)
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    return span(ledger, start, end)
 
 
 def main() -> int:

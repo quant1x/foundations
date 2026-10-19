@@ -1147,6 +1147,72 @@ def check_a73(book: Book) -> list[str]:
     return errs
 
 
+def check_a74(book: Book) -> list[str]:
+    """A74 申报期间: 季度按区间聚合、留抵取期初前一日; 小规模优惠按期整体判定。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .documents import load_documents, money
+    from .filing import of, quarter, small_scale_exempt, small_scale_policy, vat_lines
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    errs = []
+    q2 = quarter(ledger, 2026, 2)
+    months = [of(ledger, 2026, month) for month in (4, 5, 6)]
+    for label, attr in (('销项', 'output'), ('进项', 'input'),
+                        ('转出', 'transfer'), ('已缴', 'paid')):
+        total = sum((getattr(month, attr) for month in months), Decimal('0.00'))
+        if getattr(q2, attr) != total:
+            errs.append('A74 二季度%s %s ≠ 三个月合计 %s'
+                        % (label, getattr(q2, attr), total))
+
+    march = of(ledger, 2026, 3)
+    if q2.opening_credit != march.closing_credit:
+        errs.append('A74 二季度期初留抵 %s ≠ 三月末留抵 %s'
+                    % (q2.opening_credit, march.closing_credit))
+    net = q2.opening_credit + q2.input - q2.transfer - q2.output
+    payable = money(-net) if net < 0 else Decimal('0.00')
+    if q2.payable != payable:
+        errs.append('A74 季度应纳额 %s ≠ 期初留抵 + 进项 − 转出 − 销项 %s'
+                    % (q2.payable, payable))
+
+    quarter_sales = vat_lines(ledger, q2)['sales']
+    month_sales = sum((vat_lines(ledger, month)['sales'] for month in months),
+                      Decimal('0.00'))
+    if quarter_sales != month_sales:
+        errs.append('A74 季度销售额 %s ≠ 三个月合计 %s' % (quarter_sales, month_sales))
+
+    policy = small_scale_policy(date(2023, 1, 1))
+    if policy.quarterly_exempt != money(300000) or policy.reduced_rate != Decimal('0.01'):
+        errs.append('A74 小规模优惠档位不符: %s / %s'
+                    % (policy.quarterly_exempt, policy.reduced_rate))
+    if not small_scale_exempt(date(2023, 6, 30), money(300000)):
+        errs.append('A74 季度销售额刚好 30 万应免征')
+    if small_scale_exempt(date(2023, 6, 30), money('300000.01')):
+        errs.append('A74 超过 30 万应全额计税, 不是只对超出部分')
+    if small_scale_exempt(date(2028, 6, 30), money(1)):
+        errs.append('A74 优惠期外不应享受免征')
+
+    try:
+        small_scale_policy(date(2022, 12, 31))
+    except ContractError:
+        pass
+    else:
+        errs.append('A74 优惠期前不应有政策档位')
+    try:
+        quarter(ledger, 2026, 5)
+    except ValueError:
+        pass
+    else:
+        errs.append('A74 非法季度未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3101,7 +3167,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A70 现金流期间', check_a70),
           ('A71 期间覆盖', check_a71),
           ('A72 合并成员校验', check_a72),
-          ('A73 主体画像', check_a73)]
+          ('A73 主体画像', check_a73),
+          ('A74 申报期间', check_a74)]
 
 
 if __name__ == '__main__':
