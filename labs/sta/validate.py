@@ -1251,6 +1251,79 @@ def check_a75(book: Book) -> list[str]:
     return errs
 
 
+def check_a76(book: Book) -> list[str]:
+    """A76 生命周期: 迁移不中断, 注销终期从当年 1 月 1 日起, 终止后不得再记账。"""
+    from pathlib import Path
+
+    from .asof import ContractError, parse_span
+    from .lifecycle import (LifecycleEra, cessation_day, final_period, load_lifecycles,
+                            postable, state_at)
+
+    def era(start, state, end=None, region='', successor=''):
+        raw = {'from': start, 'to': end} if end else {'from': start}
+        return LifecycleEra(span=parse_span(raw, 'A76'), state=state,
+                            region=region, successor=successor)
+
+    errs = []
+    data = load_lifecycles()
+    if 'SH-01' not in data:
+        errs.append('A76 缺少 SH-01 生命周期')
+    else:
+        if not postable(data['SH-01'], date(2026, 12, 31)):
+            errs.append('A76 在营主体被判定为不可记账')
+        if final_period(data['SH-01']) is not None:
+            errs.append('A76 在营主体不应有终期')
+
+    closed = (era('2006-01-01', 'active', '2026-06-30'),
+              era('2026-07-01', 'deregistered', '2026-12-31'))
+    if not postable(closed, date(2026, 6, 30)):
+        errs.append('A76 注销前一日应可记账')
+    if postable(closed, date(2026, 7, 1)):
+        errs.append('A76 注销后仍可记账')
+    span = final_period(closed)
+    if span is None or (span.start, span.end) != (date(2026, 1, 1), date(2026, 7, 1)):
+        errs.append('A76 终期应为 %s~%s, 实为 %s' % (date(2026, 1, 1), date(2026, 7, 1), span))
+
+    migrated = (era('2006-01-01', 'active', '2019-06-17'),
+                era('2019-06-18', 'migrated', '2019-12-31', region='500000'),
+                era('2020-01-01', 'active'))
+    if not postable(migrated, date(2019, 6, 18)):
+        errs.append('A76 迁移后账簿应延续, 不应停止记账')
+    if state_at(migrated, date(2019, 6, 18)).region != '500000':
+        errs.append('A76 迁移后的属地未按生效日切换')
+    if final_period(migrated) is not None:
+        errs.append('A76 迁移不应产生终期')
+
+    merged = (era('2006-01-01', 'active', '2025-12-31'),
+              era('2026-01-01', 'merged', successor='SH-01'))
+    if postable(merged, date(2026, 1, 1)):
+        errs.append('A76 被合并主体仍可记账')
+    if cessation_day(merged) != date(2026, 1, 1):
+        errs.append('A76 合并终止日解析错误')
+
+    bad = Path('temp/a76-life.yaml')
+    bad.write_text('- entity: X\n  eras:\n'
+                   '    - effective: {from: 2020-01-01, to: 2020-12-31}\n      state: active\n'
+                   '    - effective: {from: 2020-12-31}\n      state: active\n', encoding='utf-8')
+    try:
+        load_lifecycles(bad)
+    except ContractError:
+        pass
+    else:
+        errs.append('A76 状态区间重叠未被拒绝')
+    bad.write_text('- entity: X\n  eras:\n'
+                   '    - effective: {from: 2020-01-01}\n      state: migrated\n',
+                   encoding='utf-8')
+    try:
+        load_lifecycles(bad)
+    except ContractError:
+        pass
+    else:
+        errs.append('A76 迁移未写明属地未被拒绝')
+    bad.unlink()
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3207,7 +3280,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A72 合并成员校验', check_a72),
           ('A73 主体画像', check_a73),
           ('A74 申报期间', check_a74),
-          ('A75 申报接口季度', check_a75)]
+          ('A75 申报接口季度', check_a75),
+          ('A76 生命周期', check_a76)]
 
 
 if __name__ == '__main__':

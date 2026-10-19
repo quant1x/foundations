@@ -1,0 +1,14 @@
+# 主体生命周期: 设立 / 迁移 / 合并 / 注销 / 吊销, 按生效区间版本化
+#
+# 迁移只换属地, 账簿延续; 注销/吊销/被合并之后不得再记账, 终期从终止当年 1 月 1 日起算。
+- entity: SH-01
+  eras:
+    - effective:
+        from: 2006-01-01
+      state: active
+
+- entity: BJ-01
+  eras:
+    - effective:
+        from: 2006-01-01
+      state: active
