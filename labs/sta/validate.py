@@ -3455,6 +3455,169 @@ def check_a103(book: Book) -> list[str]:
     return errs
 
 
+def check_a104(book: Book) -> list[str]:
+    """A104 关联方附注: 关系取自股权图, 交易取自合同主数据, 余额两侧轧平。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .notes import related_party_note
+    from .rules import RuleBook
+
+    errs = []
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ids = [e.id for e in load_entities()]
+    day = date(2026, 12, 31)
+    notes = {e: related_party_note(book, ledgers[e], day, ids)
+             for e in ('SH-01', 'BJ-01')}
+
+    for entity, other in (('SH-01', 'BJ-01'), ('BJ-01', 'SH-01')):
+        relations = notes[entity]['relations']
+        if (entity, other, '同受一方控制', '股权图 CN-GROUP') not in relations:
+            errs.append('A104 %s 未识别出与 %s 的关联关系: %s' % (entity, other, relations))
+        deals = notes[entity]['deals']
+        if len(deals) != 1 or deals[0][4] != 'IC-2026-01':
+            errs.append('A104 %s 关联交易清单不符: %s' % (entity, deals))
+        elif deals[0][3] != Decimal('11300.00') or deals[0][1] != other:
+            errs.append('A104 %s 关联交易金额或对方不符: %s' % (entity, deals[0]))
+        if any(row[4] == 'HT-2026-01' for row in deals):
+            errs.append('A104 %s 把非关联方合同列入关联交易' % entity)
+
+    sh, bj = notes['SH-01']['balances'], notes['BJ-01']['balances']
+    if sh.get('应收') != Decimal('5300.00'):
+        errs.append('A104 SH-01 内部应收 %s ≠ 5300' % sh.get('应收'))
+    if bj.get('应付') != Decimal('5300.00'):
+        errs.append('A104 BJ-01 内部应付 %s ≠ 5300' % bj.get('应付'))
+    if sh.get('应收') != bj.get('应付'):
+        errs.append('A104 两主体内部往来余额不轧平: %s / %s' % (sh, bj))
+    return errs
+
+
+def check_a105(book: Book) -> list[str]:
+    """A105 或有事项: 概率档决定确认还是披露, 附注合计勾稽预计负债余额。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import yaml as _yaml
+
+    from .asof import ContractError
+    from .ledger import Ledger
+    from .notes import contingency_note, load_contingencies
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'SH-01'
+    day = date(2026, 12, 31)
+    rows, booked = contingency_note(book, ledger, day)
+    if [r['id'] for r in rows] != ['CT-2026-01']:
+        errs.append('A105 报表日应披露的或有事项不符: %s' % [r['id'] for r in rows])
+    if booked != Decimal('0.00'):
+        errs.append('A105 空账套的预计负债余额应为 0, 实为 %s' % booked)
+    if sum((r['recognized'] for r in rows), Decimal('0.00')) != booked:
+        errs.append('A105 附注已确认金额与预计负债余额不勾稽')
+
+    base = {'entity': 'SH-01', 'id': 'CT-X', 'as_of': '2026-12-31',
+            'nature': '未决诉讼', 'probability': 'possible',
+            'amount': '100.00', 'recognized': '0.00'}
+    cases = {
+        '概率档越界': dict(base, probability='maybe'),
+        '很可能未确认': dict(base, probability='probable'),
+        '非很可能已确认': dict(base, recognized='10.00'),
+        '已确认超过事项金额': dict(base, probability='probable', amount='10.00',
+                                   recognized='20.00'),
+        '金额为负': dict(base, amount='-1.00'),
+    }
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'contingencies.yaml'
+        for name, row in cases.items():
+            path.write_text(_yaml.safe_dump([row], allow_unicode=True), encoding='utf-8')
+            try:
+                load_contingencies(path)
+            except ContractError:
+                continue
+            errs.append('A105 %s 未被拒绝' % name)
+
+        # 已了结的事项不再披露
+        closed = dict(base, resolved='2026-06-30')
+        path.write_text(_yaml.safe_dump([closed], allow_unicode=True), encoding='utf-8')
+        if contingency_note(book, ledger, day, path)[0]:
+            errs.append('A105 已了结的或有事项仍被披露')
+    return errs
+
+
+def check_a106(book: Book) -> list[str]:
+    """A106 日后事项: 窗口、类别与调整事项的账上体现都必须成立。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import yaml as _yaml
+
+    from .asof import ContractError
+    from .ledger import Ledger, Line, Voucher
+    from .notes import load_subsequent, subsequent_note
+
+    errs = []
+    day = date(2026, 12, 31)
+    approvals, events = load_subsequent()
+    if approvals.get('SH-01') != (day, date(2027, 4, 20)):
+        errs.append('A106 批准报出日登记不符: %s' % (approvals.get('SH-01'),))
+    if [e['id'] for e in events] != ['SE-2026-01']:
+        errs.append('A106 日后事项清单不符: %s' % [e['id'] for e in events])
+
+    ledger = Ledger()
+    ledger.org = 'SH-01'
+    rows, approved = subsequent_note(ledger, day)
+    if approved != date(2027, 4, 20) or [r['id'] for r in rows] != ['SE-2026-01']:
+        errs.append('A106 附注取数不符: %s / %s' % (approved, [r['id'] for r in rows]))
+    if subsequent_note(ledger, date(2026, 9, 30))[0]:
+        errs.append('A106 非报告日仍出日后事项')
+
+    approval = {'entity': 'SH-01', 'balance_sheet_date': '2026-12-31',
+                'approved': '2027-04-20'}
+    event = {'entity': 'SH-01', 'id': 'SE-X', 'date': '2027-02-10',
+             'nature': 'non_adjusting', 'event': '测试', 'amount': '1.00'}
+    cases = {
+        '事项日早于资产负债表日': dict(event, date='2026-12-01'),
+        '事项日晚于批准报出日': dict(event, date='2027-05-01'),
+        '类别越界': dict(event, nature='unknown'),
+        '调整事项未指明凭证': dict(event, nature='adjusting'),
+        '未登记批准报出日': dict(event, entity='ZZ'),
+    }
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'subsequent.yaml'
+        for name, row in cases.items():
+            path.write_text(_yaml.safe_dump({'approvals': [approval], 'events': [row]},
+                                            allow_unicode=True), encoding='utf-8')
+            try:
+                load_subsequent(path)
+            except ContractError:
+                continue
+            errs.append('A106 %s 未被拒绝' % name)
+
+        # 调整事项: 凭证必须在账上, 且晚于资产负债表日
+        adjusting = dict(event, id='SE-A', nature='adjusting', voucher='V-2027-01')
+        path.write_text(_yaml.safe_dump({'approvals': [approval], 'events': [adjusting]},
+                                        allow_unicode=True), encoding='utf-8')
+        try:
+            subsequent_note(ledger, day, path)
+        except ContractError:
+            pass
+        else:
+            errs.append('A106 调整事项未在账上却未被拒绝')
+        ledger.post(Voucher(no='V-2027-01', doc_id='V-2027-01', date=date(2027, 1, 10),
+                            memo='日后调整', lines=(Line('1002', Decimal('10.00')),
+                                                   Line('4103', Decimal('-10.00')))))
+        if [r['id'] for r in subsequent_note(ledger, day, path)[0]] != ['SE-A']:
+            errs.append('A106 已入账的调整事项未出现在附注里')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5439,7 +5602,10 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A100 合并权益变动表', check_a100),
           ('A101 现金流明细', check_a101),
           ('A102 合并现金流明细', check_a102),
-          ('A103 境外经营处置', check_a103)]
+          ('A103 境外经营处置', check_a103),
+          ('A104 关联方附注', check_a104),
+          ('A105 或有事项附注', check_a105),
+          ('A106 日后事项附注', check_a106)]
 
 
 if __name__ == '__main__':

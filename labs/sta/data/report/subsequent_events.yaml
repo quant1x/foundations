@@ -1,0 +1,18 @@
+# 资产负债表日后事项(CAS 29)
+#
+# adjusting(调整事项): 必须已在账上体现 —— 用 voucher 指向凭证号, 账上找不到即失败
+# non_adjusting(非调整事项): 只披露, 不改报表
+# 事项日必须晚于资产负债表日、且不晚于财务报告批准报出日; 窗口外的条目一律拒绝。
+approvals:
+  - entity: SH-01
+    balance_sheet_date: 2026-12-31
+    approved: 2027-04-20          # 财务报告批准报出日
+
+events:
+  - entity: SH-01
+    id: SE-2026-01
+    date: 2027-02-10
+    nature: non_adjusting
+    event: "示例: 董事会提议按 2026 年末股本每 10 股派现 1 元, 待股东会审议"
+    amount: 10100.00
+    source: 示例数据, 待补董事会决议

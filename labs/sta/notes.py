@@ -18,6 +18,7 @@ from typing import List
 
 import yaml
 
+from .asof import ContractError, as_date
 from .assets import FixedAsset, load_assets
 from .contracts import Book
 from .documents import money
@@ -26,6 +27,14 @@ from .ledger import Ledger
 SURTAX_LABELS = {'surtax_city': '城市维护建设税', 'surtax_edu': '教育费附加',
                  'surtax_local_edu': '地方教育附加'}
 MPM_PATH = Path(__file__).parent / 'data' / 'report' / 'mpm.yaml'
+CONTINGENCY_PATH = Path(__file__).parent / 'data' / 'report' / 'contingencies.yaml'
+SUBSEQUENT_PATH = Path(__file__).parent / 'data' / 'report' / 'subsequent_events.yaml'
+
+PROBABILITIES = ('probable', 'possible', 'remote')       # 很可能 / 可能 / 极小可能
+NATURES = ('adjusting', 'non_adjusting')                  # 调整事项 / 非调整事项
+PROBABILITY_LABELS = {'probable': '很可能', 'possible': '可能', 'remote': '极小可能'}
+NATURE_LABELS = {'adjusting': '调整事项', 'non_adjusting': '非调整事项'}
+TRANSACTION_TYPES = {'interco_trade': '购销商品', 'interco_loan': '资金拆借'}
 
 
 def load_mpm(path: Path = MPM_PATH) -> list[dict]:
@@ -111,6 +120,184 @@ def _policies(day: date) -> dict | None:
     return None
 
 
+def _account_code(book: Book, ledger: Ledger, day: date, name: str) -> str | None:
+    for account in ledger.coa(book, day):
+        if account.name == name:
+            return account.code
+    return None
+
+
+def related_parties(entity_ids, day: date, ownership=None) -> list[tuple[str, str, str, str]]:
+    """关联方关系: 从股权图推, 不另建一份名录。
+
+    只列**有账簿的实体**: 虚拟汇总节点不是会计主体, 不能当成母公司披露。
+    返回 (主体, 关联方, 关系, 依据), 同一对关系只出现一次。
+    """
+    from .ownership import load_ownership
+
+    groups = ownership if ownership is not None else load_ownership()
+    groups = groups.values() if isinstance(groups, dict) else groups
+    known, out = set(entity_ids), []
+    for group in groups:
+        edges = [e for e in group.edges if e.span.covers(day)]
+        parents: dict[str, list] = {}
+        for edge in edges:
+            parents.setdefault(edge.parent, []).append(edge)
+            if edge.parent in known and edge.child in known:
+                out.append((edge.parent, edge.child, '子公司', '持股 %s%%' % edge.stake))
+                out.append((edge.child, edge.parent, '母公司', '被持股 %s%%' % edge.stake))
+        for rows in parents.values():
+            members = [e.child for e in rows if e.child in known]
+            for left in members:
+                for right in members:
+                    if left != right:
+                        out.append((left, right, '同受一方控制', '股权图 %s' % group.group))
+    seen, unique = set(), []
+    for row in out:
+        if row in seen:
+            continue
+        seen.add(row)
+        unique.append(row)
+    return unique
+
+
+def related_party_note(book: Book, ledger: Ledger, day: date,
+                       entity_ids=None) -> dict:
+    """关联方附注: 关系取股权图、交易取合同主数据、余额取账簿内部往来。
+
+    交易金额不解析凭证摘要去猜对方是谁 —— 关联方只认合同主数据里的
+    `counterparty_entity`, 缺这一项的合同不是关联交易。
+    """
+    from .flows import load_flows
+
+    entity = getattr(ledger, 'org', '')
+    ids = list(entity_ids or (entity,))
+    relations = [(p, q, how, why) for p, q, how, why in related_parties(ids, day)
+                 if p == entity]
+    related = {q for _, q, _, _ in relations}
+    deals = []
+    for contract in load_flows()[0]:
+        if entity not in (contract.org, contract.counterparty_entity):
+            continue
+        counterparty = (contract.org if contract.org != entity
+                        else contract.counterparty_entity)
+        if counterparty not in related:
+            continue
+        deals.append((contract.signed, counterparty,
+                      TRANSACTION_TYPES.get(contract.type, contract.type),
+                      money(contract.amount), contract.id))
+    balances = {}
+    for (code, sub), amount in ledger.trial_balance(day).items():
+        if sub != '内部往来':
+            continue
+        kind = '应收' if amount > 0 else '应付'
+        balances[kind] = money(balances.get(kind, Decimal('0.00')) + abs(amount))
+    return {'relations': relations, 'deals': sorted(deals), 'balances': balances}
+
+
+def load_contingencies(path: Path = CONTINGENCY_PATH) -> list[dict]:
+    """或有事项契约: 概率档决定确认还是披露, 不允许自由文本糊过去。"""
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    rows = []
+    for i, item in enumerate(raw):
+        where = '%s[%d]' % (Path(path).name, i)
+        probability = str(item.get('probability', ''))
+        if probability not in PROBABILITIES:
+            raise ContractError('%s: probability %s 不在 %s 内'
+                                % (where, probability, PROBABILITIES))
+        amount, recognized = money(item.get('amount', 0)), money(item.get('recognized', 0))
+        if amount < 0 or recognized < 0:
+            raise ContractError('%s: 金额不得为负' % where)
+        if recognized > amount:
+            raise ContractError('%s: 已确认 %s 超过事项金额 %s' % (where, recognized, amount))
+        if probability == 'probable' and recognized != amount:
+            raise ContractError('%s: 很可能发生的事项必须按 %s 确认预计负债'
+                                % (where, amount))
+        if probability != 'probable' and recognized != 0:
+            raise ContractError('%s: %s 事项不得确认预计负债' % (where, probability))
+        rows.append({'entity': str(item['entity']), 'id': str(item['id']),
+                     'as_of': as_date(item['as_of']),
+                     'nature': str(item.get('nature', '')),
+                     'description': str(item.get('description', '')),
+                     'probability': probability, 'amount': amount,
+                     'recognized': recognized,
+                     'resolved': as_date(item['resolved']) if item.get('resolved') else None,
+                     'source': str(item.get('source', ''))})
+    return rows
+
+
+def contingency_note(book: Book, ledger: Ledger, day: date,
+                     path: Path = CONTINGENCY_PATH) -> tuple[list[dict], Decimal]:
+    """截至报表日未了结的或有事项, 以及账簿上已确认的预计负债余额(贷方为正)。"""
+    entity = getattr(ledger, 'org', '')
+    rows = [r for r in load_contingencies(path)
+            if r['entity'] == entity and r['as_of'] <= day
+            and (r['resolved'] is None or r['resolved'] > day)]
+    code = _account_code(book, ledger, day, '预计负债')
+    booked = money(-ledger.balance_of(code, day)) if code else Decimal('0.00')
+    return rows, booked
+
+
+def load_subsequent(path: Path = SUBSEQUENT_PATH) -> tuple[dict, list[dict]]:
+    """日后事项契约: 事项日必须落在(资产负债表日, 批准报出日]内。"""
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    approvals = {}
+    for i, row in enumerate(raw.get('approvals') or ()):
+        where = '%s.approvals[%d]' % (Path(path).name, i)
+        if not row.get('entity') or not row.get('balance_sheet_date') or not row.get('approved'):
+            raise ContractError('%s: 需要 entity / balance_sheet_date / approved' % where)
+        sheet, approved = as_date(row['balance_sheet_date']), as_date(row['approved'])
+        if approved < sheet:
+            raise ContractError('%s: 批准报出日 %s 早于资产负债表日 %s'
+                                % (where, approved, sheet))
+        approvals[str(row['entity'])] = (sheet, approved)
+
+    events = []
+    for i, row in enumerate(raw.get('events') or ()):
+        where = '%s.events[%d]' % (Path(path).name, i)
+        entity = str(row.get('entity', ''))
+        if entity not in approvals:
+            raise ContractError('%s: %s 未登记报告批准报出日' % (where, entity))
+        sheet, approved = approvals[entity]
+        day = as_date(row['date'])
+        if not sheet < day <= approved:
+            raise ContractError('%s: 事项日 %s 不在 (%s, %s] 内'
+                                % (where, day, sheet, approved))
+        nature = str(row.get('nature', ''))
+        if nature not in NATURES:
+            raise ContractError('%s: nature %s 不在 %s 内' % (where, nature, NATURES))
+        if nature == 'adjusting' and not row.get('voucher'):
+            raise ContractError('%s: 调整事项必须指明已在账上体现的凭证' % where)
+        events.append({'entity': entity, 'id': str(row['id']), 'date': day,
+                       'nature': nature, 'event': str(row.get('event', '')),
+                       'amount': money(row.get('amount', 0)),
+                       'voucher': str(row.get('voucher', '')),
+                       'source': str(row.get('source', ''))})
+    return approvals, events
+
+
+def subsequent_note(ledger: Ledger, day: date,
+                    path: Path = SUBSEQUENT_PATH) -> tuple[list[dict], date | None]:
+    """日后事项: 调整事项必须已在账上(凭证晚于资产负债表日), 否则拒绝出附注。"""
+    approvals, events = load_subsequent(path)
+    entity = getattr(ledger, 'org', '')
+    if entity not in approvals:
+        return [], None
+    sheet, approved = approvals[entity]
+    if sheet != day:
+        return [], approved
+    rows = [e for e in events if e['entity'] == entity]
+    for event in rows:
+        if event['nature'] != 'adjusting':
+            continue
+        booked = any(event['voucher'] in (v.no, v.doc_id) and v.date > sheet
+                     for v in ledger.vouchers)
+        if not booked:
+            raise ContractError('调整事项 %s 未在账上体现: 找不到凭证 %s'
+                                % (event['id'], event['voucher']))
+    return rows, approved
+
+
 def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -> str:
     regime = book.regime(as_of)
     out = ['# 财务报表附注', '', '## 一、编制基础', '',
@@ -175,6 +362,55 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
             out.append('| 调节：%s | %s |' % (name, delta))
         out.append('| %s（管理层口径） | %s |' % (label, value))
         out.append('')
+
+    from .multi import load_entities
+
+    note = related_party_note(book, ledger, as_of,
+                              [e.id for e in load_entities()])
+    out += ['', '## 八、关联方及关联交易', '']
+    if note['relations']:
+        out += ['| 关联方 | 关系 | 依据 |', '| --- | --- | --- |']
+        out += ['| %s | %s | %s |' % (party, how, why)
+                for _, party, how, why in note['relations']]
+    else:
+        out.append('- 本期无应披露的关联方。')
+    if note['deals']:
+        out += ['', '| 日期 | 关联方 | 交易类型 | 金额 | 合同 |',
+                '| --- | --- | --- | --- | --- |']
+        out += ['| %s | %s | %s | %s | %s |' % row for row in note['deals']]
+    if note['balances']:
+        out += ['', '期末未结算内部往来: 应收 %s、应付 %s。'
+                % (note['balances'].get('应收', Decimal('0.00')),
+                   note['balances'].get('应付', Decimal('0.00')))]
+
+    rows, booked = contingency_note(book, ledger, as_of)
+    out += ['', '## 九、或有事项', '']
+    disclosed = [r for r in rows if r['probability'] != 'remote']
+    if disclosed:
+        out += ['| 事项 | 性质 | 概率档 | 金额 | 已确认 | 说明 |',
+                '| --- | --- | --- | --- | --- | --- |']
+        out += ['| %s | %s | %s | %s | %s | %s |'
+                % (r['id'], r['nature'], PROBABILITY_LABELS[r['probability']],
+                   r['amount'], r['recognized'], r['description']) for r in disclosed]
+        out += ['', '已确认预计负债合计 %s；账簿"预计负债"余额 %s。'
+                % (money(sum((r['recognized'] for r in disclosed), Decimal('0.00'))),
+                   booked)]
+    else:
+        out.append('- 本期无应披露的或有事项。')
+
+    events, approved = subsequent_note(ledger, as_of)
+    out += ['', '## 十、资产负债表日后事项', '']
+    if approved is None:
+        out.append('- 未登记财务报告批准报出日, 不披露日后事项。')
+    elif not events:
+        out.append('- 截至批准报出日 %s 无应披露的日后事项。' % approved)
+    else:
+        out += ['财务报告批准报出日: %s。' % approved, '',
+                '| 事项 | 日期 | 类别 | 金额 | 说明 | 依据 |',
+                '| --- | --- | --- | --- | --- | --- |']
+        out += ['| %s | %s | %s | %s | %s | %s |'
+                % (e['id'], e['date'], NATURE_LABELS[e['nature']], e['amount'],
+                   e['event'], e['source']) for e in events]
     return '\n'.join(out) + '\n'
 
 

@@ -1,0 +1,17 @@
+# 或有事项(CAS 13): 未决诉讼、未决仲裁、对外担保等
+#
+# probability 三档决定处理方式, 不是自由文本:
+#   probable(很可能) -> 确认预计负债, recognized 必须等于 amount
+#   possible(可能)   -> 只在附注披露, 不确认
+#   remote(极小可能) -> 不披露
+# recognized 是账簿上已确认的预计负债金额, 附注合计必须与 2801 余额逐分相等。
+# as_of 是这条事项所属的报告日; resolved 给了就表示已了结, 之后不再披露。
+- entity: SH-01
+  id: CT-2026-01
+  as_of: 2026-12-31
+  nature: 未决诉讼
+  description: "示例: 供应商就延迟付款提起仲裁, 截至报表日尚未开庭"
+  probability: possible
+  amount: 120000.00
+  recognized: 0.00
+  source: 示例数据, 待补仲裁受理通知书与法律意见书
