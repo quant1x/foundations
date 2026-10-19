@@ -27,8 +27,7 @@
 
 ## 附件
 
-- 企业会计准则解释第15号.pdf: <https://upload-news.esnai.cn/2021/1231/1640940348373.pdf>
-
+- [企业会计准则解释第15号.pdf](attachments/cas_interpretation_15_att1.pdf) 原文: <https://upload-news.esnai.cn/2021/1231/1640940348373.pdf>
 - 附件正文（由 PDF 转换，共 119 段）
 
 附件
@@ -268,3 +267,4 @@
 于资金集中管理相关列报”内容自公布之日起施行。
 
 6
+

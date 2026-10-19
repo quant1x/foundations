@@ -8,8 +8,9 @@
     python scripts/casc_watch.py            # 打印候选
     python scripts/casc_watch.py --write    # 另存 temp/casc_watch.md
 
-候选规则: 标题命中关键词(会计科目/应用指南/列报/征求意见/解释/修订/衔接), 且链接为文章页。
-人工确认后, 再把原文归档到 docs/finance/cas/ 并更新契约。
+候选规则: 标题命中关键词(会计科目/应用指南/列报/征求意见/解释/修订/衔接/小企业/
+个体工商户/金融企业/财务报表格式), 且链接为文章页。工作通知栏目里征求意见稿与实施
+文件混排, 两处都要看。人工确认后, 再把原文归档到 docs/finance/cas/ 并更新契约。
 """
 
 from __future__ import annotations
@@ -28,7 +29,8 @@ CATS = {
     '其他规定': 'https://www.casc.org.cn/qtgd/',
     '工作通知': 'https://www.casc.org.cn/gztz/',
 }
-KEYWORDS = ('会计科目', '应用指南', '列报', '征求意见', '解释', '修订', '衔接')
+KEYWORDS = ('会计科目', '应用指南', '列报', '征求意见', '解释', '修订', '衔接',
+            '小企业', '个体工商户', '金融企业', '财务报表格式')
 LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.S)
 TAG = re.compile(r'<[^>]+>')
 

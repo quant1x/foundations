@@ -25,6 +25,6 @@
 
 ## 附件
 
-- 企业会计准则解释第1号.doc: <https://upload-news.esnai.cn/2020/0519/1589863046394.doc>
+- [企业会计准则解释第1号.doc](attachments/cas_interpretation_01_att1.doc) 原文: <https://upload-news.esnai.cn/2020/0519/1589863046394.doc>
+- 二进制格式，已归档原件，不做文本转换
 
-- 旧版 .doc 二进制格式，当前无可用转换工具，仅登记链接

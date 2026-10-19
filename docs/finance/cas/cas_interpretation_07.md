@@ -121,8 +121,7 @@
 
 ## 附件
 
-- 企业会计准则解释第7号.pdf: <https://upload-news.esnai.cn/2020/0518/1589805972337.pdf>
-
+- [企业会计准则解释第7号.pdf](attachments/cas_interpretation_07_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0518/1589805972337.pdf>
 - 附件正文（由 PDF 转换，共 216 段）
 
 附件
@@ -556,3 +555,4 @@
 于 2015 年年度及以后期间的财务报告。
 
 10
+

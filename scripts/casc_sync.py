@@ -11,12 +11,13 @@
     python scripts/casc_sync.py --only standard,interpretation
 
 产出:
-    docs/finance/cas/*.md      每个条目一份 markdown(正文 + 附件正文)
-    docs/finance/README.md     索引段落按标记位重建
+    docs/finance/cas/*.md              每个条目一份 markdown(正文 + 附件正文)
+    docs/finance/cas/attachments/      附件原件(PDF/DOCX/DOC/XLSX), 随正文一起归档
+    docs/finance/cas/README.md         索引段落按标记位重建
 
 约定:
-    - 附件(PDF/DOCX)只下载到 temp/att/ 做文本转换, 二进制不入库;
-    - 旧版 .doc 无可用转换工具, 仅登记链接;
+    - 附件无论能否转文本, 都下载归档到 `cas/attachments/`, 正文里同时给出原文链接与本地路径;
+    - PDF/DOCX 额外抽出文本附在文末; 旧版 .doc/.xls 只归档不转换;
     - 内容未变的文件不重写, 便于不定期同步时看清真正的变化。
 """
 import argparse
@@ -34,8 +35,8 @@ from xml.etree import ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'docs/finance/cas')
-ATT_DIR = os.path.join(ROOT, 'temp/att')
-README = os.path.join(ROOT, 'docs/finance/README.md')
+ATT_DIR = os.path.join(OUT_DIR, 'attachments')
+README = os.path.join(OUT_DIR, 'README.md')
 
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
                     '(KHTML, like Gecko) Chrome/120.0 Safari/537.36'}
@@ -51,7 +52,29 @@ CATS = [
     {'kind': 'misc', 'title': '其他规定', 'base': 'https://www.casc.org.cn/qtgd',
      'note': '来源：财政部会计准则委员会 <https://www.casc.org.cn/qtgd/>，按站点列表顺序收录。'
              '文件名按发布年月日，形如 `cas_misc_YYYYMMDD.md`。'},
+    # 工作通知: 征求意见稿与实施文件混在一起, 按标题关键词筛出与准则/科目/格式相关的
+    {'kind': 'notice', 'title': '工作通知', 'base': 'https://www.casc.org.cn/gztz',
+     'note': '来源：财政部会计准则委员会 <https://www.casc.org.cn/gztz/>，'
+             '按标题关键词筛选（准则/解释/科目/应用指南/报表格式/衔接），含征求意见稿。',
+     'include': ('企业会计准则', '小企业会计准则', '会计科目', '财务报表格式',
+                 '应用指南', '会计准则解释', '解释第', '衔接'),
+     'exclude': ('可持续披露', '预算', '决算', '招聘', '采购', '名单', '委员',
+                 '实施情况分析报告', '答记者问', '实施问答', '应用案例', '趋同'),
+     'extra_items': [('https://www.casc.org.cn/2011/1118/203738.shtml',
+                      '小企业会计准则（2011）')]},
 ]
+
+# 站点列表未收录、但确属该来源的条目: 正文页 + 官方附件直链
+ATT_OVERRIDE = {
+    'https://www.casc.org.cn/2011/1118/203738.shtml': [
+        ('https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852319878.pdf',
+         '小企业会计准则.pdf'),
+        ('https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852734144.pdf',
+         '小企业会计准则——会计科目、主要账务处理和财务报表.pdf')],
+}
+SLUG_OVERRIDE = {
+    'https://www.casc.org.cn/2011/1118/203738.shtml': 'cas_small_2011',
+}
 
 LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.S)
 PAGER = re.compile(r"total:'(\d+)'\s*,\s*pageSize:'(\d+)'")
@@ -123,7 +146,9 @@ def to_md(inner):
 
 
 def slug(kind, title, url):
-    """文件名: 准则按号+年, 解释按号, 其他规定按发布年月日。"""
+    """文件名: 准则按号+年, 解释按号, 其他规定/工作通知按发布年月日。"""
+    if url in SLUG_OVERRIDE:
+        return SLUG_OVERRIDE[url]
     if kind == 'standard':
         no = re.search(r'第(\d+)号', title)
         year = re.search(r'（(\d{4})）', title)
@@ -133,7 +158,10 @@ def slug(kind, title, url):
         no = re.search(r'第(\d+)号', title)
         return 'cas_interpretation_%02d' % int(no.group(1)) if no else 'cas_interpretation_00'
     date = re.search(r'/(\d{4})/(\d{4})/', url)
-    return 'cas_misc_%s%s' % (date.group(1), date.group(2)) if date else 'cas_misc_0000'
+    if not date:
+        return 'cas_%s_0000' % kind
+    stem = 'cas_misc' if kind == 'misc' else 'cas_notice'
+    return '%s_%s%s' % (stem, date.group(1), date.group(2))
 
 
 def pdf_text(data):
@@ -148,43 +176,63 @@ def docx_text(data):
                      for p in root.iter(ns + 'p'))
 
 
-def attachment_section(url, name, ext, referer):
-    """附件段: 能转文本的转出来, 转不了的登记链接。"""
-    lines = ['## 附件', '', '- %s: <%s>' % (name, url), '']
-    if ext not in ('pdf', 'docx'):
-        lines.append('- 旧版 .doc 二进制格式，当前无可用转换工具，仅登记链接')
-        return '\n'.join(lines)
-    try:
-        data = get(url, binary=True, referer=referer)
-    except Exception as e:
-        lines.append('- 附件取回失败：%s' % e)
-        return '\n'.join(lines)
-    os.makedirs(ATT_DIR, exist_ok=True)
-    open(os.path.join(ATT_DIR, os.path.basename(url)), 'wb').write(data)
-    text = pdf_text(data) if ext == 'pdf' else docx_text(data)
-    paras = [l.strip() for l in text.split('\n') if l.strip()]
-    if len(paras) < 2:
-        lines.append('- 附件正文：未取到文本层（疑为影印件），以附件原件为准')
-    else:
-        lines += ['- 附件正文（由 %s 转换，共 %d 段）' % (ext.upper(), len(paras)), '',
-                  '\n\n'.join(paras)]
+def attachments_section(items, referer, slug):
+    """附件段: 先归档原件, 能转文本的再把正文附上。items: [(url, name, ext)]。"""
+    lines = ['## 附件', '']
+    for i, (url, name, ext) in enumerate(items, 1):
+        local = '%s_att%d.%s' % (slug, i, ext)
+        path = os.path.join(ATT_DIR, local)
+        try:
+            if os.path.exists(path) and os.path.getsize(path) > 0:
+                data = open(path, 'rb').read()      # 已归档的原件不重复下载
+            else:
+                data = get(url, binary=True, referer=referer)
+                os.makedirs(ATT_DIR, exist_ok=True)
+                open(path, 'wb').write(data)
+        except Exception as e:
+            lines += ['- %s 原文: <%s>' % (name, url), '', '- 附件取回失败：%s' % e, '']
+            continue
+        lines.append('- [%s](attachments/%s) 原文: <%s>' % (name, local, url))
+        if ext not in ('pdf', 'docx'):
+            lines += ['- 二进制格式，已归档原件，不做文本转换', '']
+            continue
+        try:
+            text = pdf_text(data) if ext == 'pdf' else docx_text(data)
+        except Exception as e:
+            lines += ['', '- 文本抽取失败：%s' % e, '']
+            continue
+        paras = [l.strip() for l in text.split('\n') if l.strip()]
+        if len(paras) < 2:
+            lines += ['- 附件正文：未取到文本层（疑为影印件），以附件原件为准', '']
+        else:
+            lines += ['- 附件正文（由 %s 转换，共 %d 段）' % (ext.upper(), len(paras)), '',
+                      '\n\n'.join(paras), '']
     return '\n'.join(lines)
 
 
-def build_entry(kind, url, title):
-    """抓一个条目, 返回完整 markdown。"""
+def build_entry(kind, url, title, name, atts=None):
+    """抓一个条目, 返回完整 markdown。atts 给出时用显式附件清单(官方站点直链优先)。"""
     page = get(url)
     parser = InfoCon()
     parser.feed(page)
-    md = '# %s\n\n- 原文: <%s>\n- 来源: 财政部会计准则委员会（会计司）\n\n---\n\n%s\n' % (
-        title, url, to_md(''.join(parser.buf)))
-    hit = ATTACH.search(page)
-    if not hit:
+    head = ['# %s' % title, '', '- 原文: <%s>' % url,
+            '- 来源: 财政部会计准则委员会（会计司）']
+    if kind == 'notice':
+        head.append('- 效力: %s' % ('征求意见稿（未生效）' if '征求意见' in title
+                                    else '通知/实施文件'))
+    md = '\n'.join(head) + '\n\n---\n\n%s\n' % to_md(''.join(parser.buf))
+    atts = atts or ATT_OVERRIDE.get(url)
+    if atts:
+        items = [(u, n, u.rsplit('.', 1)[-1].lower()) for u, n in atts]
+    else:
+        items = []
+        for hit in ATTACH.finditer(page):
+            att_url = hit.group(1) if hit.group(1).startswith('http') else 'https:' + hit.group(1)
+            att_name = TAG.sub('', hit.group(2)).strip() or os.path.basename(att_url)
+            items.append((att_url, att_name, att_url.rsplit('.', 1)[-1].lower()))
+    if not items:
         return md
-    att_url = hit.group(1) if hit.group(1).startswith('http') else 'https:' + hit.group(1)
-    att_name = TAG.sub('', hit.group(2)).strip() or os.path.basename(att_url)
-    ext = att_url.rsplit('.', 1)[-1].lower()
-    return md + '\n---\n\n' + attachment_section(att_url, att_name, ext, url) + '\n'
+    return md + '\n---\n\n' + attachments_section(items, url, name) + '\n'
 
 
 def nav_urls(html):
@@ -194,17 +242,22 @@ def nav_urls(html):
                                                 m.group(1))) if m else set()
 
 
-def list_items(base):
-    """列表页 + 分页, 按站点顺序返回 [[url, title], ...]。"""
+def list_items(base, include=None, exclude=()):
+    """列表页 + 分页, 按站点顺序返回 [[url, title], ...]; 可按标题关键词筛选。"""
     items, seen = [], set()
 
     def collect(page_html, skip):
         for m in LINK.finditer(page_html):
             title = TAG.sub('', m.group(2)).strip()
             url = 'https:' + m.group(1)
-            if title and url not in skip and url not in seen:
-                seen.add(url)
-                items.append([url, title])
+            if not title or url in skip or url in seen:
+                continue
+            if include and not any(k in title for k in include):
+                continue
+            if any(k in title for k in exclude):
+                continue
+            seen.add(url)
+            items.append([url, title])
 
     first = get(base + '/')
     skip = nav_urls(first)
@@ -213,7 +266,11 @@ def list_items(base):
     if m:
         total, size = int(m.group(1)), int(m.group(2))
         for p in range(2, math.ceil(total / size) + 1):
-            collect(get('%s/%d.shtml' % (base, p)), skip)
+            try:
+                collect(get('%s/%d.shtml' % (base, p)), skip)
+            except Exception as e:                 # 末页可能不存在, 不阻断已取到的条目
+                print('  WARN 分页 %d: %s' % (p, e))
+                break
     return items
 
 
@@ -256,7 +313,11 @@ def main():
             continue
         print('== %s' % cat['title'])
         manifest, used = [], {}
-        for n, (url, title) in enumerate(list_items(cat['base']), 1):
+        items = list_items(cat['base'], cat.get('include'), cat.get('exclude') or ())
+        known = {url for url, _ in items}
+        items += [(url, title) for url, title in (cat.get('extra_items') or ())
+                  if url not in known]
+        for n, (url, title) in enumerate(items, 1):
             name = slug(cat['kind'], title, url)
             if name in used:
                 used[name] += 1
@@ -265,7 +326,7 @@ def main():
                 used[name] = 1
             try:
                 state = save(os.path.join(OUT_DIR, name + '.md'),
-                             build_entry(cat['kind'], url, title), args.dry_run)
+                             build_entry(cat['kind'], url, title, name), args.dry_run)
             except Exception as e:
                 print('  ERR %s: %s' % (title[:34], e))
                 stats['error'] += 1
@@ -273,7 +334,7 @@ def main():
             stats[state] += 1
             if state != 'unchanged':
                 print('  %-8s %s' % (state, title[:44]))
-            manifest.append({'n': n, 'title': title, 'url': url, 'file': 'cas/%s.md' % name})
+            manifest.append({'n': n, 'title': title, 'url': url, 'file': '%s.md' % name})
             time.sleep(0.2)
         sections.append((cat['title'], cat['note'], manifest))
 

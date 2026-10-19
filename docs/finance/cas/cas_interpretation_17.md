@@ -27,8 +27,7 @@
 
 ## 附件
 
-- 企业会计准则解释第17号.pdf: <https://upload-news.esnai.cn/2023/1109/1699509691161.pdf>
-
+- [企业会计准则解释第17号.pdf](attachments/cas_interpretation_17_att1.pdf) 原文: <https://upload-news.esnai.cn/2023/1109/1699509691161.pdf>
 - 附件正文（由 PDF 转换，共 128 段）
 
 附件
@@ -286,3 +285,4 @@
 本解释自 2024 年 1 月 1 日起施行。
 
 6
+

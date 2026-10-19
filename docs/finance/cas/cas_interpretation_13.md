@@ -27,8 +27,7 @@
 
 ## 附件
 
-- 企业会计准则解释第13号.pdf: <https://upload-news.esnai.cn/2020/0106/1578275338771.pdf>
-
+- [企业会计准则解释第13号.pdf](attachments/cas_interpretation_13_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0106/1578275338771.pdf>
 - 附件正文（由 PDF 转换，共 103 段）
 
 附件：
@@ -236,3 +235,4 @@
 本解释自 2020 年 1 月 1 日起施行，不要求追溯调整。
 
 5
+

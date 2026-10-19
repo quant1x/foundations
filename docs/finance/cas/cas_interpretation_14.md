@@ -29,8 +29,7 @@
 
 ## 附件
 
-- 企业会计准则解释第14号.pdf: <https://upload-news.esnai.cn/2021/0203/1612330324805.pdf>
-
+- [企业会计准则解释第14号.pdf](attachments/cas_interpretation_14_att1.pdf) 原文: <https://upload-news.esnai.cn/2021/0203/1612330324805.pdf>
 - 附件正文（由 PDF 转换，共 201 段）
 
 附件：
@@ -434,3 +433,4 @@ PPP 项目合同的下列信息，或者将一组具有类似性质的 PPP
 设施建设业务应当如何处理”的内容同时废止。
 
 10
+
