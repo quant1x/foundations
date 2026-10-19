@@ -218,7 +218,10 @@ INTERNAL_EVENTS = ('internal_sale', 'internal_purchase',
 
 def build_lines(book: Book, rules: RuleBook, doc: Document,
                 net_investment: bool = False,
-                accounting_regime: str = 'cas') -> Tuple[List[Line], str]:
+                accounting_regime: str = 'cas',
+                discontinued: bool = False) -> Tuple[List[Line], str]:
+    from dataclasses import replace
+
     from .rules import reset_regime, use_regime
     handler = HANDLERS.get(doc.event)
     if handler is None:
@@ -226,7 +229,16 @@ def build_lines(book: Book, rules: RuleBook, doc: Document,
     token = use_regime(accounting_regime)
     try:
         if doc.event in INTERNAL_EVENTS:
-            return handler(book, rules, doc, net_investment)
-        return handler(book, rules, doc)
+            lines, memo = handler(book, rules, doc, net_investment)
+        else:
+            lines, memo = handler(book, rules, doc)
     finally:
         reset_regime(token)
+    if discontinued:
+        # 终止经营是列报口径: 给损益行打 aux, 资产/负债不动
+        coa = {a.code: a for a in book.coa(doc.issued, accounting_regime)}
+        lines = [replace(line, aux=tuple(line.aux) + ('终止经营',))
+                 if '终止经营' not in line.aux and coa.get(line.account)
+                 and coa[line.account].category == '损益' else line
+                 for line in lines]
+    return lines, memo

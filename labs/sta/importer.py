@@ -146,9 +146,12 @@ class Importer:
 
         # 5. 分类
         contract = self._contracts.get(doc.contract) if doc.contract else None
+        from .discontinued import is_discontinued
         try:
-            lines, memo = self._classify(doc, bool(contract and contract.net_investment),
-                                         self.ledger.accounting_regime(doc.issued))
+            lines, memo = self._classify(
+                doc, bool(contract and contract.net_investment),
+                self.ledger.accounting_regime(doc.issued),
+                is_discontinued(doc.entity, doc.business, doc.issued))
         except ContractError as e:
             return str(e)
 
@@ -170,8 +173,9 @@ class Importer:
         return voucher
 
     def _classify(self, doc: Document, net_investment: bool = False,
-                  accounting_regime: str = 'cas'):
-        return build_lines(self.book, self.rules, doc, net_investment, accounting_regime)
+                  accounting_regime: str = 'cas', discontinued: bool = False):
+        return build_lines(self.book, self.rules, doc, net_investment,
+                           accounting_regime, discontinued)
 
     # --- 批次 ---------------------------------------------------------------
     def import_batch(self, docs: Sequence[Document]) -> ImportReport:

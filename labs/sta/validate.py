@@ -1587,6 +1587,61 @@ def check_a80(book: Book) -> list[str]:
     return errs
 
 
+def check_a81(book: Book) -> list[str]:
+    """A81 终止经营: 业务线标记按生效日打 aux, 损益分列且不重复计入经营。"""
+    from decimal import Decimal
+
+    from .discontinued import is_discontinued
+    from .documents import Document, money
+    from .importer import Importer
+    from .ledger import Ledger
+    from .reports import income_statement, profit_by_class
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    ledger = Ledger()
+    ledger.currency, ledger.org = 'CNY', 'SH-01'
+    errs = []
+    if not is_discontinued('SH-01', '零售', date(2026, 7, 1)):
+        return ['A81 示例台账未标记 SH-01 零售业务线']
+
+    def sale(doc_id, day, business, amount):
+        doc = Document(id=doc_id, kind='none', issued=day, amount=money(amount),
+                       rate=Decimal('0'), purpose='sale', event='sales',
+                       entity='SH-01', business=business)
+        return Importer(book, rules, ledger, flows=([], []), currency='CNY',
+                        org='SH-01').import_one(doc)
+
+    june = sale('A81-1', date(2026, 6, 15), '零售', 500)
+    retail = sale('A81-2', date(2026, 8, 10), '零售', 1000)
+    wholesale = sale('A81-3', date(2026, 8, 10), '批发', 2000)
+    for voucher in (june, retail, wholesale):
+        if not hasattr(voucher, 'lines'):
+            return ['A81 入账失败: %s' % voucher]
+
+    def tagged(voucher):
+        return any('终止经营' in line.aux for line in voucher.lines)
+
+    if tagged(june):
+        errs.append('A81 生效日前的零售业务被标成终止经营')
+    if not tagged(retail):
+        errs.append('A81 生效日后的零售业务未标终止经营')
+    if tagged(wholesale):
+        errs.append('A81 批发业务被误标终止经营')
+
+    classes = profit_by_class(book, ledger, 2026, 8)
+    if classes['终止经营'] != money(1000):
+        errs.append('A81 终止经营损益 %s ≠ 1000' % classes['终止经营'])
+    if classes['经营'] != money(2500):
+        errs.append('A81 持续经营损益 %s ≠ 2500(6 月 500 + 8 月批发 2000)' % classes['经营'])
+    report = income_statement(book, ledger, 2026, 8)
+    memo = dict((row.label, row.amount) for row in report.sections[1][1]).get(
+        '其中：终止经营损益')
+    if memo != money(1000):
+        errs.append('A81 利润表未单列终止经营损益: %s' % memo)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3548,7 +3603,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A77 分类词表', check_a77),
           ('A78 准则与科目表', check_a78),
           ('A79 小企业科目映射', check_a79),
-          ('A80 小企业全链路', check_a80)]
+          ('A80 小企业全链路', check_a80),
+          ('A81 终止经营', check_a81)]
 
 
 if __name__ == '__main__':

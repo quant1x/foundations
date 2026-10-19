@@ -218,6 +218,24 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
             bucket = income if credit_side else expense
             bucket['cur'] += cur
             bucket['ytd'] += ytd
+    # 终止经营是列报口径: 作为"其中"行单独披露, 不重复计入收入/费用合计
+    def discontinued(start_day: date, end_day: date) -> Decimal:
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start_day <= voucher.date <= end_day) \
+                    or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if '终止经营' in (getattr(line, 'aux', ()) or ()):
+                    total -= line.amount
+        return money(total)
+
+    term_cur = discontinued(start, end)
+    term_ytd = discontinued(year_start, end)
+    if term_cur:
+        rows_cur.append(Row('其中：终止经营损益', money(term_cur * rate)))
+    if term_ytd:
+        rows_ytd.append(Row('其中：终止经营损益', money(term_ytd * rate)))
     title = '利润表 %s' % label
     return Report(title=title,
                   sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),
@@ -271,7 +289,7 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
             continue
         for line in v.lines:
-            cls = mapping.get(line.account)
+            cls = '终止经营' if '终止经营' in line.aux else mapping.get(line.account)
             if cls:
                 classes[cls] -= line.amount
     return {k: money(v) for k, v in classes.items()}
