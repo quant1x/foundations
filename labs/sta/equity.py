@@ -134,8 +134,9 @@ def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: da
     opening = worksheet(book, ledgers, spec, start - timedelta(days=1), fx,
                         ownership=ownership)
     closing = worksheet(book, ledgers, spec, end, fx, ownership=ownership)
-    # 成分归属按"取得日后增量"计算, 前提是成员同一本位币; 外币成员下增量混着折算差,
-    # 拆出来会把 OCI 记进未分配利润 —— 与其给一张错的表, 不如拒绝
+    # 成分归属按"取得日后增量"算, 前提是成员同一本位币。外币成员下, 取得日余额的折算
+    # 差额既不在增量里、也不在 OCI 里, 会整体掉进"合并价差"; 与其给一张成分错位的表,
+    # 不如拒绝 —— 要接得先定义"取得日净资产的折算差额归 OCI"这条规则
     if len(closing['parent_rows']) == 1 and closing['parent_rows'][0][2] == '':
         raise ValueError('外币主体参与的多层持股, 权益成分分列尚未接入')
 
