@@ -32,7 +32,7 @@
 
 ## 附件
 
-- [企业会计准则高质量实施工作线上培训进入方式.pdf](attachments/cas_notice_20200924_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0924/1600909898779.pdf>
+- [企业会计准则高质量实施工作线上培训进入方式.pdf](attachments/cas_notice_20200924_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0924/1600909898779.pdf> 更新时间: 2025-04-10 02:37:30
 - 附件正文（由 PDF 转换，共 17 段）
 
 企业会计准则高质量实施工作线上培训进入方式

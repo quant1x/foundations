@@ -50,12 +50,12 @@
 
 ## 附件
 
-- [1.石油行业扩展分类标准征求意见的问题.doc](attachments/cas_notice_20111026_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534290898.doc>
+- [1.石油行业扩展分类标准征求意见的问题.doc](attachments/cas_notice_20111026_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534290898.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 
-- [2.石油行业扩展分类标准指南（征求意见稿）.doc](attachments/cas_notice_20111026_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534319101.doc>
+- [2.石油行业扩展分类标准指南（征求意见稿）.doc](attachments/cas_notice_20111026_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534319101.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 
-- [3.石油行业扩展分类标准元素清单（征求意见稿）.doc](attachments/cas_notice_20111026_att3.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534381475.doc>
+- [3.石油行业扩展分类标准元素清单（征求意见稿）.doc](attachments/cas_notice_20111026_att3.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375534381475.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 

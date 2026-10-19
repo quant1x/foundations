@@ -38,7 +38,7 @@
 
 ## 附件
 
-- [1：企业会计准则第21号&mdash;&mdash;租赁（修订）（征求意见稿）.pdf](attachments/cas_notice_20180115_att1.pdf) 原文: <https://upload-news.esnai.cn/2018/0115/1515983885328.pdf>
+- [1：企业会计准则第21号&mdash;&mdash;租赁（修订）（征求意见稿）.pdf](attachments/cas_notice_20180115_att1.pdf) 原文: <https://upload-news.esnai.cn/2018/0115/1515983885328.pdf> 更新时间: 2025-04-10 02:37:28
 - 附件正文（由 PDF 转换，共 513 段）
 
 附件 1
@@ -1067,7 +1067,7 @@
 
 21
 
-- [2：《企业会计准则第21号&mdash;&mdash;租赁（修订）（征求意见稿）》起草说明.pdf](attachments/cas_notice_20180115_att2.pdf) 原文: <https://upload-news.esnai.cn/2018/0115/1515983891586.pdf>
+- [2：《企业会计准则第21号&mdash;&mdash;租赁（修订）（征求意见稿）》起草说明.pdf](attachments/cas_notice_20180115_att2.pdf) 原文: <https://upload-news.esnai.cn/2018/0115/1515983891586.pdf> 更新时间: 2025-04-10 02:37:28
 - 附件正文（由 PDF 转换，共 159 段）
 
 附件 2

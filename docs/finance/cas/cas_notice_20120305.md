@@ -62,6 +62,6 @@
 
 ## 附件
 
-- [企业会计准则通用分类标准编报规则.doc](attachments/cas_notice_20120305_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375537724712.doc>
+- [企业会计准则通用分类标准编报规则.doc](attachments/cas_notice_20120305_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375537724712.doc> 更新时间: 2025-03-25 06:58:29
 - 二进制格式，已归档原件，不做文本转换
 

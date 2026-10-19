@@ -27,6 +27,6 @@
 
 ## 附件
 
-- [企业会计准则解释第2号.doc](attachments/cas_interpretation_02_att1.doc) 原文: <https://upload-news.esnai.cn/2020/0519/1589863314584.doc>
+- [企业会计准则解释第2号.doc](attachments/cas_interpretation_02_att1.doc) 原文: <https://upload-news.esnai.cn/2020/0519/1589863314584.doc> 更新时间: 2025-03-25 07:36:05
 - 二进制格式，已归档原件，不做文本转换
 

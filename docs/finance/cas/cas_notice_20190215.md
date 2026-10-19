@@ -36,7 +36,7 @@
 
 ## 附件
 
-- [1.企业会计准则第7号&mdash;&mdash;非货币性资产交换（修订）（征求意见稿）.pdf](attachments/cas_notice_20190215_att1.pdf) 原文: <https://upload-news.esnai.cn/2019/0215/1550210108207.pdf>
+- [1.企业会计准则第7号&mdash;&mdash;非货币性资产交换（修订）（征求意见稿）.pdf](attachments/cas_notice_20190215_att1.pdf) 原文: <https://upload-news.esnai.cn/2019/0215/1550210108207.pdf> 更新时间: 2025-04-10 02:37:29
 - 附件正文（由 PDF 转换，共 98 段）
 
 附件 1:
@@ -235,7 +235,7 @@
 
 5
 
-- [2.《企业会计准则第7号&mdash;&mdash;非货币性资产交换（修订）（征求意见稿）》修订说明.pdf](attachments/cas_notice_20190215_att2.pdf) 原文: <https://upload-news.esnai.cn/2019/0215/1550210116801.pdf>
+- [2.《企业会计准则第7号&mdash;&mdash;非货币性资产交换（修订）（征求意见稿）》修订说明.pdf](attachments/cas_notice_20190215_att2.pdf) 原文: <https://upload-news.esnai.cn/2019/0215/1550210116801.pdf> 更新时间: 2025-04-10 02:37:29
 - 附件正文（由 PDF 转换，共 77 段）
 
 附件 2：

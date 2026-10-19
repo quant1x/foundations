@@ -50,7 +50,7 @@
 
 ## 附件
 
-- [1.企业会计准则通用分类标准银行业扩展分类标准征求意见的问题.pdf](attachments/cas_notice_20120928_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539070138.pdf>
+- [1.企业会计准则通用分类标准银行业扩展分类标准征求意见的问题.pdf](attachments/cas_notice_20120928_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539070138.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 36 段）
 
 附件 1：
@@ -125,7 +125,7 @@ XBRL  作为互联网语言的优势，避免同一信息在不同分类标准�
 
 2
 
-- [2.企业会计准则通用分类标准银行业扩展分类标准指南（征求意见稿）.pdf](attachments/cas_notice_20120928_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539091103.pdf>
+- [2.企业会计准则通用分类标准银行业扩展分类标准指南（征求意见稿）.pdf](attachments/cas_notice_20120928_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539091103.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 406 段）
 
 附件 2：
@@ -940,7 +940,7 @@ XBRL 数据的结构化程度。同时，出于业务特点考虑，银行监管
 
 19
 
-- [3.企业会计准则通用分类标准银行业扩展分类标准元素清单（征求意见稿）.pdf](attachments/cas_notice_20120928_att3.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539111134.pdf>
+- [3.企业会计准则通用分类标准银行业扩展分类标准元素清单（征求意见稿）.pdf](attachments/cas_notice_20120928_att3.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375539111134.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 11735 段）
 
 附件 3：

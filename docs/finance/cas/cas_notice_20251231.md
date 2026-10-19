@@ -54,7 +54,7 @@
 
 ## 附件
 
-- [1.企业会计准则第30号&mdash;&mdash;财务报表列报（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att1.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148847565.pdf>
+- [1.企业会计准则第30号&mdash;&mdash;财务报表列报（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att1.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148847565.pdf> 更新时间: 2025-12-31 02:40:47
 - 附件正文（由 PDF 转换，共 737 段）
 
 附件 1
@@ -1531,7 +1531,7 @@
 
 33
 
-- [1767148847565.pdf](attachments/cas_notice_20251231_att2.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148847565.pdf>
+- [1767148847565.pdf](attachments/cas_notice_20251231_att2.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148847565.pdf> 更新时间: 2025-12-31 02:40:47
 - 附件正文（由 PDF 转换，共 737 段）
 
 附件 1
@@ -3008,7 +3008,7 @@
 
 33
 
-- [2.一般企业利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att3.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148848561.pdf>
+- [2.一般企业利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att3.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148848561.pdf> 更新时间: 2025-12-31 02:40:48
 - 附件正文（由 PDF 转换，共 441 段）
 
 附件 2
@@ -3893,7 +3893,7 @@
 
 18
 
-- [1767148848561.pdf](attachments/cas_notice_20251231_att4.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148848561.pdf>
+- [1767148848561.pdf](attachments/cas_notice_20251231_att4.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148848561.pdf> 更新时间: 2025-12-31 02:40:48
 - 附件正文（由 PDF 转换，共 441 段）
 
 附件 2
@@ -4778,7 +4778,7 @@
 
 18
 
-- [3.金融企业利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att5.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849928.pdf>
+- [3.金融企业利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att5.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849928.pdf> 更新时间: 2025-12-31 02:40:49
 - 附件正文（由 PDF 转换，共 646 段）
 
 附件 3
@@ -6073,7 +6073,7 @@
 
 25
 
-- [1767148849928.pdf](attachments/cas_notice_20251231_att6.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849928.pdf>
+- [1767148849928.pdf](attachments/cas_notice_20251231_att6.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849928.pdf> 更新时间: 2025-12-31 02:40:49
 - 附件正文（由 PDF 转换，共 646 段）
 
 附件 3
@@ -7368,7 +7368,7 @@
 
 25
 
-- [4.合并利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att7.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849341.pdf>
+- [4.合并利润表的列报格式和列报方法（修订征求意见稿）.pdf](attachments/cas_notice_20251231_att7.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148849341.pdf> 更新时间: 2025-12-31 02:40:49
 - 附件正文（由 PDF 转换，共 185 段）
 
 附件 4
@@ -7741,7 +7741,7 @@
 
 7
 
-- [5.《企业会计准则第30号&mdash;&mdash;财务报表列报（修订征求意见稿）》及配套利润表格式（修订征求意见稿）起草说明.pdf](attachments/cas_notice_20251231_att8.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148846971.pdf>
+- [5.《企业会计准则第30号&mdash;&mdash;财务报表列报（修订征求意见稿）》及配套利润表格式（修订征求意见稿）起草说明.pdf](attachments/cas_notice_20251231_att8.pdf) 原文: <https://upload-news.esnai.cn/2025/1231/1767148846971.pdf> 更新时间: 2025-12-31 02:40:46
 - 附件正文（由 PDF 转换，共 234 段）
 
 附件 5

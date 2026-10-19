@@ -40,9 +40,9 @@
 
 ## 附件
 
-- [1.企业会计准则第9号&mdash;职工薪酬（修订）（征求意见稿）.doc](attachments/cas_notice_20121018_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375539411483.doc>
+- [1.企业会计准则第9号&mdash;职工薪酬（修订）（征求意见稿）.doc](attachments/cas_notice_20121018_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375539411483.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 
-- [2.《企业会计准则第9号&mdash;职工薪酬（修订）（征求意见稿）》的起草说明.doc](attachments/cas_notice_20121018_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375539421283.doc>
+- [2.《企业会计准则第9号&mdash;职工薪酬（修订）（征求意见稿）》的起草说明.doc](attachments/cas_notice_20121018_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375539421283.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 

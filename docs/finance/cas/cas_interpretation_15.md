@@ -27,7 +27,7 @@
 
 ## 附件
 
-- [企业会计准则解释第15号.pdf](attachments/cas_interpretation_15_att1.pdf) 原文: <https://upload-news.esnai.cn/2021/1231/1640940348373.pdf>
+- [企业会计准则解释第15号.pdf](attachments/cas_interpretation_15_att1.pdf) 原文: <https://upload-news.esnai.cn/2021/1231/1640940348373.pdf> 更新时间: 2025-03-25 07:36:05
 - 附件正文（由 PDF 转换，共 119 段）
 
 附件

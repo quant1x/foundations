@@ -38,7 +38,7 @@
 
 ## 附件
 
-- [1.企业会计准则解释第20号（征求意见稿）.pdf](attachments/cas_notice_20260313_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0313/1773386232105.pdf>
+- [1.企业会计准则解释第20号（征求意见稿）.pdf](attachments/cas_notice_20260313_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0313/1773386232105.pdf> 更新时间: 2026-03-13 07:17:12
 - 附件正文（由 PDF 转换，共 197 段）
 
 附件1
@@ -435,7 +435,7 @@
 
 9
 
-- [2.《企业会计准则解释第20号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20260313_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0313/1773386244438.pdf>
+- [2.《企业会计准则解释第20号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20260313_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0313/1773386244438.pdf> 更新时间: 2026-03-13 07:17:24
 - 附件正文（由 PDF 转换，共 81 段）
 
 附件 2

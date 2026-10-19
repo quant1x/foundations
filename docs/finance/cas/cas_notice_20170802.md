@@ -34,7 +34,7 @@
 
 ## 附件
 
-- [企业会计准则第14号&mdash;&mdash;收入.pdf](attachments/cas_notice_20170802_att1.pdf) 原文: <https://upload-news.esnai.cn/2017/0802/1501679610998.pdf>
+- [企业会计准则第14号&mdash;&mdash;收入.pdf](attachments/cas_notice_20170802_att1.pdf) 原文: <https://upload-news.esnai.cn/2017/0802/1501679610998.pdf> 更新时间: 2025-03-25 07:19:41
 - 附件正文（由 PDF 转换，共 492 段）
 
 附件：

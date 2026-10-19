@@ -18,11 +18,16 @@
 约定:
     - 附件无论能否转文本, 都下载归档到 `cas/attachments/`, 正文里同时给出原文链接与本地路径;
     - PDF/DOCX 额外抽出文本附在文末; 旧版 .doc/.xls 只归档不转换;
+    - 页面与附件都记录更新时间: 优先取 HTTP `Last-Modified`, 服务器不返回时用本次抓取
+      时刻, 保证每个文件都有时间可追溯; 只登记事实, 不与正文发布日期比对;
+    - 默认复用已归档附件, 只有新增或显式 `--refresh` 才重下; 条目之间默认间隔 0.6 秒,
+      遇到 403/429 立即停止本次抓取, 避免触发反爬;
     - 内容未变的文件不重写, 便于不定期同步时看清真正的变化。
 """
 import argparse
 import html as html_mod
 import io
+import json
 import math
 import os
 import re
@@ -30,12 +35,15 @@ import sys
 import time
 import urllib.request
 import zipfile
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from xml.etree import ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'docs/finance/cas')
 ATT_DIR = os.path.join(OUT_DIR, 'attachments')
+STATE = os.path.join(ROOT, 'temp/casc_att_state.json')   # 附件时间戳缓存, 不进版本库
 README = os.path.join(OUT_DIR, 'README.md')
 
 UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -85,13 +93,27 @@ BEGIN = '<!-- casc-index: begin -->'
 END = '<!-- casc-index: end -->'
 
 
-def get(url, binary=False, referer=None):
-    """取回页面/附件。附件托管站校验 Referer, 取附件时必须带上条目页地址。"""
+def fetch(url, binary=False, referer=None):
+    """取回页面/附件, 返回 (内容, 更新时间)。
+
+    更新时间优先取响应头 `Last-Modified`; 服务器不返回时用本次抓取时刻, 保证每个文件
+    都有时间可追溯。只登记事实, 不与正文里的发布日期比对 —— 文档滞后、镜像未更新都属
+    正常, 不做校验。
+    """
     headers = dict(UA)
     if referer:
         headers['Referer'] = referer
-    raw = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60).read()
-    return raw if binary else raw.decode('utf-8', 'replace')
+    resp = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60)
+    raw = resp.read()
+    header = resp.headers.get('Last-Modified')
+    if header:
+        try:
+            mtime = parsedate_to_datetime(header).strftime('%Y-%m-%d %H:%M:%S')
+        except Exception:
+            mtime = header
+    else:
+        mtime = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    return (raw if binary else raw.decode('utf-8', 'replace')), mtime
 
 
 class InfoCon(HTMLParser):
@@ -176,23 +198,29 @@ def docx_text(data):
                      for p in root.iter(ns + 'p'))
 
 
-def attachments_section(items, referer, slug):
-    """附件段: 先归档原件, 能转文本的再把正文附上。items: [(url, name, ext)]。"""
+def attachments_section(items, referer, slug, state, refresh=False):
+    """附件段: 已归档的直接复用(不重复下载), 新附件才取回并记录更新时间。"""
     lines = ['## 附件', '']
     for i, (url, name, ext) in enumerate(items, 1):
         local = '%s_att%d.%s' % (slug, i, ext)
         path = os.path.join(ATT_DIR, local)
         try:
-            if os.path.exists(path) and os.path.getsize(path) > 0:
-                data = open(path, 'rb').read()      # 已归档的原件不重复下载
+            if os.path.exists(path) and not refresh:
+                data = open(path, 'rb').read()
+                mtime = state.get(local) or datetime.fromtimestamp(
+                    os.path.getmtime(path)).strftime('%Y-%m-%d %H:%M:%S')
+                state[local] = mtime
             else:
-                data = get(url, binary=True, referer=referer)
+                data, mtime = fetch(url, binary=True, referer=referer)
                 os.makedirs(ATT_DIR, exist_ok=True)
                 open(path, 'wb').write(data)
+                state[local] = mtime
+                time.sleep(0.4)        # 附件也限速, 别触发反爬
         except Exception as e:
             lines += ['- %s 原文: <%s>' % (name, url), '', '- 附件取回失败：%s' % e, '']
             continue
-        lines.append('- [%s](attachments/%s) 原文: <%s>' % (name, local, url))
+        lines.append('- [%s](attachments/%s) 原文: <%s> 更新时间: %s'
+                     % (name, local, url, mtime))
         if ext not in ('pdf', 'docx'):
             lines += ['- 二进制格式，已归档原件，不做文本转换', '']
             continue
@@ -210,9 +238,9 @@ def attachments_section(items, referer, slug):
     return '\n'.join(lines)
 
 
-def build_entry(kind, url, title, name, atts=None):
-    """抓一个条目, 返回完整 markdown。atts 给出时用显式附件清单(官方站点直链优先)。"""
-    page = get(url)
+def build_entry(kind, url, title, name, atts=None, state=None, refresh=False):
+    """抓一个条目, 返回 (markdown, 页面更新时间)。"""
+    page, page_mtime = fetch(url)
     parser = InfoCon()
     parser.feed(page)
     head = ['# %s' % title, '', '- 原文: <%s>' % url,
@@ -231,8 +259,11 @@ def build_entry(kind, url, title, name, atts=None):
             att_name = TAG.sub('', hit.group(2)).strip() or os.path.basename(att_url)
             items.append((att_url, att_name, att_url.rsplit('.', 1)[-1].lower()))
     if not items:
-        return md
-    return md + '\n---\n\n' + attachments_section(items, url, name) + '\n'
+        return md, page_mtime
+    return (md + '\n---\n\n'
+            + attachments_section(items, url, name,
+                                  state if state is not None else {}, refresh) + '\n',
+            page_mtime)
 
 
 def nav_urls(html):
@@ -259,7 +290,7 @@ def list_items(base, include=None, exclude=()):
             seen.add(url)
             items.append([url, title])
 
-    first = get(base + '/')
+    first = fetch(base + '/')[0]
     skip = nav_urls(first)
     collect(first, skip)
     m = PAGER.search(first)
@@ -267,7 +298,7 @@ def list_items(base, include=None, exclude=()):
         total, size = int(m.group(1)), int(m.group(2))
         for p in range(2, math.ceil(total / size) + 1):
             try:
-                collect(get('%s/%d.shtml' % (base, p)), skip)
+                collect(fetch('%s/%d.shtml' % (base, p))[0], skip)
             except Exception as e:                 # 末页可能不存在, 不阻断已取到的条目
                 print('  WARN 分页 %d: %s' % (p, e))
                 break
@@ -289,22 +320,40 @@ def render_index(sections):
     """sections: [(标题, 说明, manifest)] -> 带标记的索引 markdown。"""
     out = [BEGIN, '']
     for title, note, manifest in sections:
-        rows = ['| # | 文件 | 原文 | 本地 |', '| --- | --- | --- | --- |']
+        rows = ['| # | 文件 | 原文 | 更新时间 | 本地 |',
+                '| --- | --- | --- | --- | --- |']
         for it in manifest:
-            rows.append('| %d | %s | [链接](%s) | [%s](%s) |' % (
-                it['n'], it['title'], it['url'], os.path.basename(it['file'])[:-3], it['file']))
+            rows.append('| %d | %s | [链接](%s) | %s | [%s](%s) |' % (
+                it['n'], it['title'], it['url'], it['mtime'],
+                os.path.basename(it['file'])[:-3], it['file']))
         head = '%s（共 %d 条）。' % (note.rstrip('。'), len(manifest))
         out += ['## %s' % title, '', head, '', '\n'.join(rows), '']
     out += [END, '']
     return '\n'.join(out)
 
 
+def load_state():
+    try:
+        return json.load(open(STATE, encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, 'w', encoding='utf-8') as fh:
+        json.dump(state, fh, ensure_ascii=False, indent=0, sort_keys=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--only', default='')
+    ap.add_argument('--refresh', action='store_true', help='强制重下附件(默认复用已归档原件)')
+    ap.add_argument('--sleep', type=float, default=0.6, help='每个条目之间的间隔秒数')
     args = ap.parse_args()
     only = [s for s in args.only.split(',') if s]
+    state = load_state()
 
     sections = []
     stats = {'added': 0, 'updated': 0, 'unchanged': 0, 'error': 0}
@@ -325,17 +374,29 @@ def main():
             else:
                 used[name] = 1
             try:
-                state = save(os.path.join(OUT_DIR, name + '.md'),
-                             build_entry(cat['kind'], url, title, name), args.dry_run)
+                md, mtime = build_entry(cat['kind'], url, title, name,
+                                        state=state, refresh=args.refresh)
+                outcome = save(os.path.join(OUT_DIR, name + '.md'), md, args.dry_run)
             except Exception as e:
                 print('  ERR %s: %s' % (title[:34], e))
                 stats['error'] += 1
+                text = str(e)
+                if 'HTTP Error 429' in text or 'HTTP Error 403' in text:
+                    print('  被限流/拒绝, 停止本次抓取; 已抓到的内容保留')
+                    if not args.dry_run:
+                        save_state(state)
+                    return 2
+                # 抓取失败不把已有条目从索引里抹掉: 文件在就保留行, 时间标"抓取失败"
+                if os.path.exists(os.path.join(OUT_DIR, name + '.md')):
+                    manifest.append({'n': n, 'title': title, 'url': url,
+                                     'file': '%s.md' % name, 'mtime': '抓取失败'})
                 continue
-            stats[state] += 1
-            if state != 'unchanged':
-                print('  %-8s %s' % (state, title[:44]))
-            manifest.append({'n': n, 'title': title, 'url': url, 'file': '%s.md' % name})
-            time.sleep(0.2)
+            stats[outcome] += 1
+            if outcome != 'unchanged':
+                print('  %-8s %s' % (outcome, title[:44]))
+            manifest.append({'n': n, 'title': title, 'url': url,
+                             'file': '%s.md' % name, 'mtime': mtime})
+            time.sleep(args.sleep)
         sections.append((cat['title'], cat['note'], manifest))
 
     if not only:
@@ -346,6 +407,8 @@ def main():
             print('README %s' % save(README, new, args.dry_run))
         else:
             print('README 缺 %s / %s 标记, 跳过索引更新' % (BEGIN, END))
+    if not args.dry_run:
+        save_state(state)
     print('统计: 新增 %d / 更新 %d / 未变 %d / 失败 %d'
           % (stats['added'], stats['updated'], stats['unchanged'], stats['error']))
     return 1 if stats['error'] else 0

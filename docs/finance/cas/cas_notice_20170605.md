@@ -110,7 +110,7 @@
 
 ## 附件
 
-- [中国会计学会企业会计准则培训通知.docx](attachments/cas_notice_20170605_att1.docx) 原文: <https://upload-news.esnai.cn/2017/0605/1496647850756.docx>
+- [中国会计学会企业会计准则培训通知.docx](attachments/cas_notice_20170605_att1.docx) 原文: <https://upload-news.esnai.cn/2017/0605/1496647850756.docx> 更新时间: 2025-04-10 02:37:28
 - 附件正文（由 DOCX 转换，共 85 段）
 
 中国会计学会文件

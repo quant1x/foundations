@@ -40,7 +40,7 @@
 
 ## 附件
 
-- [1.企业会计准则第30号&mdash;财务报表列报（征求意见稿）.pdf](attachments/cas_notice_20120531_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375538442260.pdf>
+- [1.企业会计准则第30号&mdash;财务报表列报（征求意见稿）.pdf](attachments/cas_notice_20120531_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375538442260.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 281 段）
 
 企业会计准则第 30 号——财务报表列报
@@ -605,7 +605,7 @@
 
 13
 
-- [2.《企业会计准则第30号&mdash;财务报表列报（征求意见稿）》修订说明.pdf](attachments/cas_notice_20120531_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375538454376.pdf>
+- [2.《企业会计准则第30号&mdash;财务报表列报（征求意见稿）》修订说明.pdf](attachments/cas_notice_20120531_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375538454376.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 80 段）
 
 《企业会计准则第 30 号——

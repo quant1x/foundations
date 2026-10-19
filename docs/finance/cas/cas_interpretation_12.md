@@ -25,7 +25,7 @@
 
 ## 附件
 
-- [企业会计准则解释第12号&mdash;&mdash;关于关键管理人员服务的提供方与接受方是否为关联方.docx](attachments/cas_interpretation_12_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775284271.docx>
+- [企业会计准则解释第12号&mdash;&mdash;关于关键管理人员服务的提供方与接受方是否为关联方.docx](attachments/cas_interpretation_12_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775284271.docx> 更新时间: 2025-03-25 07:36:03
 - 附件正文（由 DOCX 转换，共 13 段）
 
 附件：

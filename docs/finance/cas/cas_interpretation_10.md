@@ -25,7 +25,7 @@
 
 ## 附件
 
-- [企业会计准则解释第10号&mdash;&mdash;关于以使用固定资产产生的收入为基础的折旧方法.docx](attachments/cas_interpretation_10_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775784604.docx>
+- [企业会计准则解释第10号&mdash;&mdash;关于以使用固定资产产生的收入为基础的折旧方法.docx](attachments/cas_interpretation_10_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775784604.docx> 更新时间: 2025-03-25 07:36:03
 - 附件正文（由 DOCX 转换，共 12 段）
 
 附件：

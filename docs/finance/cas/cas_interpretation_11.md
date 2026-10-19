@@ -25,7 +25,7 @@
 
 ## 附件
 
-- [企业会计准则解释第11号&mdash;&mdash;关于以使用无形资产产生的收入为基础的摊销方法.docx](attachments/cas_interpretation_11_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775524801.docx>
+- [企业会计准则解释第11号&mdash;&mdash;关于以使用无形资产产生的收入为基础的摊销方法.docx](attachments/cas_interpretation_11_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589775524801.docx> 更新时间: 2025-03-25 07:36:03
 - 附件正文（由 DOCX 转换，共 15 段）
 
 附件：

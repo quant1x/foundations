@@ -44,6 +44,6 @@
 
 - 附件取回失败：HTTP Error 404: Not Found
 
-- [2．《企业会计准则第&times;号&mdash;&mdash;合营安排（征求意见稿）》的起草说明.doc](attachments/cas_notice_20121127_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375540434355.doc>
+- [2．《企业会计准则第&times;号&mdash;&mdash;合营安排（征求意见稿）》的起草说明.doc](attachments/cas_notice_20121127_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375540434355.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 

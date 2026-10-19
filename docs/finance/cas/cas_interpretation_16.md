@@ -27,7 +27,7 @@
 
 ## 附件
 
-- [企业会计准则解释第16号.pdf](attachments/cas_interpretation_16_att1.pdf) 原文: <https://upload-news.esnai.cn/2022/1213/1670930283740.pdf>
+- [企业会计准则解释第16号.pdf](attachments/cas_interpretation_16_att1.pdf) 原文: <https://upload-news.esnai.cn/2022/1213/1670930283740.pdf> 更新时间: 2025-03-25 07:36:05
 - 附件正文（由 PDF 转换，共 100 段）
 
 附件

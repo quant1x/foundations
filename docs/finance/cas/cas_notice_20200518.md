@@ -42,9 +42,9 @@
 
 ## 附件
 
-- [附件1：2020版企业会计准则通用分类标准元素清单（征求意见稿）.doc](attachments/cas_notice_20200518_att1.doc) 原文: <https://upload-news.esnai.cn/2020/0518/1589789206862.doc>
+- [附件1：2020版企业会计准则通用分类标准元素清单（征求意见稿）.doc](attachments/cas_notice_20200518_att1.doc) 原文: <https://upload-news.esnai.cn/2020/0518/1589789206862.doc> 更新时间: 2025-04-10 02:37:30
 - 二进制格式，已归档原件，不做文本转换
 
-- [附件2：2020版企业会计准则通用分类标准元素清单（征求意见稿）起草说明.doc](attachments/cas_notice_20200518_att2.doc) 原文: <https://upload-news.esnai.cn/2020/0518/1589789213377.doc>
+- [附件2：2020版企业会计准则通用分类标准元素清单（征求意见稿）起草说明.doc](attachments/cas_notice_20200518_att2.doc) 原文: <https://upload-news.esnai.cn/2020/0518/1589789213377.doc> 更新时间: 2025-04-10 02:37:30
 - 二进制格式，已归档原件，不做文本转换
 

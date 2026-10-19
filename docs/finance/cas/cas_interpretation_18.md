@@ -27,7 +27,7 @@
 
 ## 附件
 
-- [企业会计准则解释第18号.pdf](attachments/cas_interpretation_18_att1.pdf) 原文: <https://upload-news.esnai.cn/2024/1231/1735613819864.pdf>
+- [企业会计准则解释第18号.pdf](attachments/cas_interpretation_18_att1.pdf) 原文: <https://upload-news.esnai.cn/2024/1231/1735613819864.pdf> 更新时间: 2024-12-31 02:56:59
 - 附件正文（由 PDF 转换，共 57 段）
 
 附件

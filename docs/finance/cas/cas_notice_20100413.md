@@ -34,6 +34,6 @@
 
 ## 附件
 
-- [关于制定《小企业会计准则》的调研提纲.doc](attachments/cas_notice_20100413_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375494136164.doc>
+- [关于制定《小企业会计准则》的调研提纲.doc](attachments/cas_notice_20100413_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375494136164.doc> 更新时间: 2025-04-10 02:37:25
 - 二进制格式，已归档原件，不做文本转换
 

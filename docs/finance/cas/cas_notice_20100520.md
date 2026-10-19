@@ -34,6 +34,6 @@
 
 ## 附件
 
-- [企业会计准则解释第4号（征求意见稿）.doc](attachments/cas_notice_20100520_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375495237920.doc>
+- [企业会计准则解释第4号（征求意见稿）.doc](attachments/cas_notice_20100520_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375495237920.doc> 更新时间: 2025-04-10 02:37:25
 - 二进制格式，已归档原件，不做文本转换
 

@@ -121,7 +121,7 @@
 
 ## 附件
 
-- [企业会计准则解释第7号.pdf](attachments/cas_interpretation_07_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0518/1589805972337.pdf>
+- [企业会计准则解释第7号.pdf](attachments/cas_interpretation_07_att1.pdf) 原文: <https://upload-news.esnai.cn/2020/0518/1589805972337.pdf> 更新时间: 2025-03-25 07:36:04
 - 附件正文（由 PDF 转换，共 216 段）
 
 附件

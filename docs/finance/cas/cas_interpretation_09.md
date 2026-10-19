@@ -25,7 +25,7 @@
 
 ## 附件
 
-- [企业会计准则解释第9号&mdash;&mdash;关于权益法下投资净损失的会计处理.docx.docx](attachments/cas_interpretation_09_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589776016395.docx>
+- [企业会计准则解释第9号&mdash;&mdash;关于权益法下投资净损失的会计处理.docx.docx](attachments/cas_interpretation_09_att1.docx) 原文: <https://upload-news.esnai.cn/2020/0518/1589776016395.docx> 更新时间: 2025-03-25 07:36:03
 - 附件正文（由 DOCX 转换，共 15 段）
 
 附件：

@@ -40,7 +40,7 @@
 
 ## 附件
 
-- [1.企业会计准则解释第17号（征求意见稿）.pdf](attachments/cas_notice_20230901_att1.pdf) 原文: <https://upload-news.esnai.cn/2023/0901/1693530183768.pdf>
+- [1.企业会计准则解释第17号（征求意见稿）.pdf](attachments/cas_notice_20230901_att1.pdf) 原文: <https://upload-news.esnai.cn/2023/0901/1693530183768.pdf> 更新时间: 2023-09-01 01:03:03
 - 附件正文（由 PDF 转换，共 133 段）
 
 附件 1
@@ -309,7 +309,7 @@
 
 6
 
-- [2.《企业会计准则解释第17号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20230901_att2.pdf) 原文: <https://upload-news.esnai.cn/2023/0901/1693530195163.pdf>
+- [2.《企业会计准则解释第17号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20230901_att2.pdf) 原文: <https://upload-news.esnai.cn/2023/0901/1693530195163.pdf> 更新时间: 2023-09-01 01:03:15
 - 附件正文（由 PDF 转换，共 125 段）
 
 附件 2

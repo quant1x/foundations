@@ -30,7 +30,7 @@
 
 ## 附件
 
-- [小企业会计准则.pdf](attachments/cas_small_2011_att1.pdf) 原文: <https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852319878.pdf>
+- [小企业会计准则.pdf](attachments/cas_small_2011_att1.pdf) 原文: <https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852319878.pdf> 更新时间: 2019-12-21 07:40:49
 - 附件正文（由 PDF 转换，共 745 段）
 
 附件：
@@ -1523,7 +1523,7 @@
 
 33 / 33
 
-- [小企业会计准则——会计科目、主要账务处理和财务报表.pdf](attachments/cas_small_2011_att2.pdf) 原文: <https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852734144.pdf>
+- [小企业会计准则——会计科目、主要账务处理和财务报表.pdf](attachments/cas_small_2011_att2.pdf) 原文: <https://kjs.mof.gov.cn/zhengcefabu/201111/P020111118325852734144.pdf> 更新时间: 2019-12-21 07:40:49
 - 附件正文（由 PDF 转换，共 2633 段）
 
 附录：

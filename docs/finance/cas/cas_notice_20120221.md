@@ -42,10 +42,10 @@
 
 ## 附件
 
-- [1．国际会计准则理事会《国际财务报告准则第10号&mdash;&mdash;合并财务报表》衔接规定修订征求意见稿简介.doc](attachments/cas_notice_20120221_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375536934950.doc>
+- [1．国际会计准则理事会《国际财务报告准则第10号&mdash;&mdash;合并财务报表》衔接规定修订征求意见稿简介.doc](attachments/cas_notice_20120221_att1.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375536934950.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 
-- [2．国际会计准则理事会《国际财务报告准则第10号&mdash;&mdash;合并财务报表》衔接规定修订征求意见稿.pdf](attachments/cas_notice_20120221_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375536980881.pdf>
+- [2．国际会计准则理事会《国际财务报告准则第10号&mdash;&mdash;合并财务报表》衔接规定修订征求意见稿.pdf](attachments/cas_notice_20120221_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375536980881.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 427 段）
 
 December 2011

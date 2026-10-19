@@ -34,7 +34,7 @@
 
 ## 附件
 
-- [企业会计准则解释第5号（征求意见稿）.pdf](attachments/cas_notice_20111208_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375534714682.pdf>
+- [企业会计准则解释第5号（征求意见稿）.pdf](attachments/cas_notice_20111208_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375534714682.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 173 段）
 
 企业会计准则解释第 5 号（征求意见稿）

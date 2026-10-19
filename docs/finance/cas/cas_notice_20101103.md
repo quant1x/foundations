@@ -36,7 +36,7 @@
 
 ## 附件
 
-- [1.小企业会计准则（征求意见稿）.pdf](attachments/cas_notice_20101103_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375497380115.pdf>
+- [1.小企业会计准则（征求意见稿）.pdf](attachments/cas_notice_20101103_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0803/1375497380115.pdf> 更新时间: 2025-04-10 02:37:25
 - 附件正文（由 PDF 转换，共 2885 段）
 
 小企业会计准则（征求意见稿）
@@ -5809,6 +5809,6 @@
 
 91 / 91
 
-- [2.《小企业会计准则（征求意见稿）》起草说明.doc](attachments/cas_notice_20101103_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375497415529.doc>
+- [2.《小企业会计准则（征求意见稿）》起草说明.doc](attachments/cas_notice_20101103_att2.doc) 原文: <https://upload-news.esnai.cn/2013/0803/1375497415529.doc> 更新时间: 2025-04-10 02:37:26
 - 二进制格式，已归档原件，不做文本转换
 

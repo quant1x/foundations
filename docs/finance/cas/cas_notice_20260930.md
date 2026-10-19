@@ -38,7 +38,7 @@
 
 ## 附件
 
-- [1.企业会计准则&mdash;&mdash;会计科目和主要账务处理（修订征求意见稿）.pdf](attachments/cas_notice_20260930_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0930/1790759747175.pdf>
+- [1.企业会计准则&mdash;&mdash;会计科目和主要账务处理（修订征求意见稿）.pdf](attachments/cas_notice_20260930_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0930/1790759747175.pdf> 更新时间: 2026-09-30 09:15:47
 - 附件正文（由 PDF 转换，共 5371 段）
 
 附件 1
@@ -10783,7 +10783,7 @@
 
 178
 
-- [2.《企业会计准则&mdash;&mdash;会计科目和主要账务处理（修订征求意见稿）》起草说明.pdf](attachments/cas_notice_20260930_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0930/1790759760251.pdf>
+- [2.《企业会计准则&mdash;&mdash;会计科目和主要账务处理（修订征求意见稿）》起草说明.pdf](attachments/cas_notice_20260930_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0930/1790759760251.pdf> 更新时间: 2026-09-30 09:15:59
 - 附件正文（由 PDF 转换，共 297 段）
 
 附件 2

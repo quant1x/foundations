@@ -46,7 +46,7 @@
 
 ## 附件
 
-- [1.企业会计准则通用分类标准编报规则修订稿征求意见的问题.pdf](attachments/cas_notice_20130415_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575571999.pdf>
+- [1.企业会计准则通用分类标准编报规则修订稿征求意见的问题.pdf](attachments/cas_notice_20130415_att1.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575571999.pdf> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 PDF 转换，共 136 段）
 
 企业会计准则通用分类标准编报规则
@@ -321,7 +321,7 @@
 
 7
 
-- [2.关于修订《企业会计准则通用分类标准编报规则》（征求意见稿）的说明.pdf](attachments/cas_notice_20130415_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575588786.pdf>
+- [2.关于修订《企业会计准则通用分类标准编报规则》（征求意见稿）的说明.pdf](attachments/cas_notice_20130415_att2.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575588786.pdf> 更新时间: 2025-04-10 02:37:27
 - 附件正文（由 PDF 转换，共 58 段）
 
 关于修订《企业会计准则通用
@@ -440,7 +440,7 @@ A  级的债券”等事项，修订后的编报规则第二十条（二）明�
 
 3
 
-- [3. 企业会计准则通用分类标准编报规则（征求意见稿）.pdf](attachments/cas_notice_20130415_att3.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575599809.pdf>
+- [3. 企业会计准则通用分类标准编报规则（征求意见稿）.pdf](attachments/cas_notice_20130415_att3.pdf) 原文: <https://upload-news.esnai.cn/2013/0804/1375575599809.pdf> 更新时间: 2025-04-10 02:37:27
 - 附件正文（由 PDF 转换，共 805 段）
 
 企业会计准则通用分类标准编报规则

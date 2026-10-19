@@ -28,7 +28,7 @@
 
 ## 附件
 
-- [企业会计准则解释第17号.pdf](attachments/cas_notice_20231109_att1.pdf) 原文: <https://upload-news.esnai.cn/2023/1109/1699509691161.pdf>
+- [企业会计准则解释第17号.pdf](attachments/cas_notice_20231109_att1.pdf) 原文: <https://upload-news.esnai.cn/2023/1109/1699509691161.pdf> 更新时间: 2023-11-09 06:01:31
 - 附件正文（由 PDF 转换，共 128 段）
 
 附件

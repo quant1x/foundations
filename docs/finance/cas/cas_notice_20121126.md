@@ -40,7 +40,7 @@
 
 ## 附件
 
-- [1.企业会计准则第x号&mdash;在其他主体中权益的披露（征求意见稿）.docx](attachments/cas_notice_20121126_att1.docx) 原文: <https://upload-news.esnai.cn/2013/0803/1375540659856.docx>
+- [1.企业会计准则第x号&mdash;在其他主体中权益的披露（征求意见稿）.docx](attachments/cas_notice_20121126_att1.docx) 原文: <https://upload-news.esnai.cn/2013/0803/1375540659856.docx> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 DOCX 转换，共 65 段）
 
 企业会计准则第X号
@@ -173,7 +173,7 @@
 
 第二十四条 本准则自201X年X月X日起施行。
 
-- [2.《企业会计准则第x号&mdash;在其他主体中权益的披露（征求意见稿）》的起草说明.docx](attachments/cas_notice_20121126_att2.docx) 原文: <https://upload-news.esnai.cn/2013/0803/1375540678225.docx>
+- [2.《企业会计准则第x号&mdash;在其他主体中权益的披露（征求意见稿）》的起草说明.docx](attachments/cas_notice_20121126_att2.docx) 原文: <https://upload-news.esnai.cn/2013/0803/1375540678225.docx> 更新时间: 2025-04-10 02:37:26
 - 附件正文（由 DOCX 转换，共 25 段）
 
 《企业会计准则第X号——在其他主体中权益的披露（征求意见稿）》起草说明

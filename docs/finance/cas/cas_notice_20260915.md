@@ -40,7 +40,7 @@
 
 ## 附件
 
-- [1.企业会计准则解释第22号（征求意见稿）.pdf](attachments/cas_notice_20260915_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453379141.pdf>
+- [1.企业会计准则解释第22号（征求意见稿）.pdf](attachments/cas_notice_20260915_att1.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453379141.pdf> 更新时间: 2026-09-15 06:22:59
 - 附件正文（由 PDF 转换，共 127 段）
 
 附件 1
@@ -297,7 +297,7 @@
 
 6
 
-- [1789453379141.pdf](attachments/cas_notice_20260915_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453379141.pdf>
+- [1789453379141.pdf](attachments/cas_notice_20260915_att2.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453379141.pdf> 更新时间: 2026-09-15 06:22:59
 - 附件正文（由 PDF 转换，共 127 段）
 
 附件 1
@@ -554,7 +554,7 @@
 
 6
 
-- [2.《企业会计准则解释第22号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20260915_att3.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453380377.pdf>
+- [2.《企业会计准则解释第22号（征求意见稿）》起草说明.pdf](attachments/cas_notice_20260915_att3.pdf) 原文: <https://upload-news.esnai.cn/2026/0915/1789453380377.pdf> 更新时间: 2026-09-15 06:23:00
 - 附件正文（由 PDF 转换，共 77 段）
 
 附件 2
