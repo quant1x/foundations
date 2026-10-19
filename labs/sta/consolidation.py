@@ -319,8 +319,6 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
         if not (edge.span.end is not None and edge.span.end < day
                 and edge.retained_stake > 0):
             continue
-        if edge.stake != 100:
-            raise ValueError('%s 保留股权的处置只支持原持股 100%%' % edge.child)
         if edge.retained_fair_value is None:
             raise ValueError('%s 保留股权必须给出 retained_fair_value' % edge.child)
         remaining = ((edge.investment or edge.consideration or Decimal('0.00'))
