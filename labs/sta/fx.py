@@ -26,6 +26,8 @@ import yaml
 from .asof import ContractError, Span, parse_span, resolve_dated
 from .contracts import Book
 from .documents import money
+from .jurisdiction import fx_source as jurisdiction_fx_source
+from .jurisdiction import load_jurisdictions
 from .ledger import Ledger, Line, Voucher
 from .rules import RuleBook
 
@@ -156,27 +158,39 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
     return voucher
 
 
-OFFICIAL_SOURCES = {'CNY': 'pboc', 'USD': 'fed', 'HKD': 'hkma', 'EUR': 'ecb', 'GHS': 'bog'}
-SOURCE_CURRENCY = {v: k for k, v in OFFICIAL_SOURCES.items()}
-JURISDICTIONS = {'CNY': 'CN', 'USD': 'US', 'HKD': 'HK', 'EUR': 'EU', 'GHS': 'GH'}
+def _currency_tables():
+    """注册地表是唯一事实源; 只有 EUR 这类无单一注册地的币种在此补一条兜底源。"""
+    jurisdictions, sources = {}, {}
+    for item in load_jurisdictions():
+        jurisdictions[item.currency] = item.code
+        if item.fx_source:
+            sources[item.currency] = item.fx_source
+    sources.setdefault('EUR', 'ecb')
+    return sources, {v: k for k, v in sources.items()}, jurisdictions
 
 
-def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
-    """从 mopr 取定盘收盘价, 返回 **1 单位 currency = ? 单位 base**; base 是记账本位币。
+CURRENCY_SOURCES, SOURCE_CURRENCY, JURISDICTIONS = _currency_tables()
 
-    mopr 新接口的口径是 `exchange_rate(base, quote)` = **1 base = ? quote**（base 是表达
-    式中等于 1 的那一侧), 与旧版相反。换算方向由 mopr 归一, 这里只按"外币对本位币"调用:
-    `exchange_rate(base=外币, quote=本位币)` 直接得到 1 外币折多少本位币, 不再自己取倒数。
-    注意两套命名的错位: mopr 的 `base` 是"等于 1"的外币, 本函数的 `base` 是记账本位币,
-    恰好落在 mopr 的 `quote` 上。
 
-    报价形成方式 (`formation`) 一并带出, 它是审计口径: `DIRECT` 官方直接挂牌、`INVERSE`
-    取官方反向挂牌的倒数、`CROSS_LOCAL` 经本币锚套算、`CROSS_USD` 经美元锚套算。数值相同
-    不代表可信度相同, 调用方按 formation 决定用途, 不能都当直接挂牌价。
+def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
+                    jurisdiction: str | None = None) -> dict:
+    """从 mopr 取定盘收盘价, 返回 **1 单位 currency = ? 单位 base**。
 
-    源的选择: 先让 mopr 按币对自动路由; 若该路由的源未挂牌这个币对, 依次退到外币所属
-    官方源、本位币所属官方源。只换源, 不跨源拼价; 数据断层 (`DataGapError`) 原样抛出,
-    不拿别的源或陈旧数据顶上。
+    `base` 是本位/列报货币, `jurisdiction` 是记账主体的注册地。源**由注册地唯一确定**
+    (`data/jurisdictions.yaml` 的 `fx_source`), 而不是让 mopr 按币对猜: 同一对货币, 中国
+    主体走人行、加纳主体走加纳银行, 得到的价与形成方式本就不同, 这种差异必须可解释。
+
+    源确定后, 交叉汇率由该源自己套算: 本币锚 `CROSS_LOCAL`(如人行用 EUR/CNY 与 USD/CNY
+    套 EUR/USD), 本币锚缺格才降美元锚 `CROSS_USD`。`formation` 原样带出, 它是审计口径 ——
+    直接挂牌与套算出来的数值可能接近, 可信度不同。
+
+    mopr 新接口口径为 `exchange_rate(base, quote)` = **1 base = ? quote**, 其 `base` 是
+    表达式中等于 1 的一侧。本函数要「1 外币 = ? 本位币」, 故 `mopr.base=currency`、
+    `mopr.quote=本位币`; 两套命名里的 base 不是同一个东西。
+
+    注册地源未挂牌且无法套算该币对时, 退到币种所属官方源(如 PBOC 无 GHS, 退 BOG),
+    并用 `cross_jurisdiction=True` 留痕: 这笔价不来自记账主体所在辖区, 披露时要能看见。
+    数据断层 (`DataGapError`) 原样抛出, 不拿别的源或陈旧数据顶替。
 
     `value_date` 是实际取到价的那个定盘日(周末/节假日自然前溯), `publish_timestamp`
     是官方发布时间(源未给时为 0), 两者不混用。
@@ -187,8 +201,10 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
                 'formation': 'IDENTITY', 'pivot': '', 'legs': (),
                 'publish_date': day.isoformat(), 'value_date': day.isoformat(),
                 'source': '本位币', 'source_code': '', 'publisher': '',
-                'jurisdiction': JURISDICTIONS.get(base, ''), 'mechanism': 'official',
-                'fixing_time': '', 'stale': False}
+                'book_jurisdiction': jurisdiction or JURISDICTIONS.get(base, ''),
+                'source_jurisdiction': '', 'cross_jurisdiction': False,
+                'jurisdiction': jurisdiction or JURISDICTIONS.get(base, ''),
+                'mechanism': 'official', 'fixing_time': '', 'stale': False}
 
     try:
         from mopr.base.timestamp import Timestamp
@@ -201,12 +217,22 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
     except ImportError:                           # 老版本没有细分异常, 退回基类
         UnsupportedCurrencyError = UnsupportedSourceError = ValueError
 
+    book_jurisdiction = jurisdiction or JURISDICTIONS.get(base, '')
+    if not book_jurisdiction:
+        raise ContractError('本位币 %s 无法反查注册地, 请显式给出 jurisdiction' % base)
+    try:
+        book_source = jurisdiction_fx_source(book_jurisdiction)
+    except ValueError as e:
+        raise ContractError(str(e)) from None
+    if not book_source:
+        raise ContractError('注册地 %s 未配置官方汇率源' % book_jurisdiction)
+
     ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
+    # 先按注册地的官方源取价(含该源套算的交叉盘), 取不到才换源, 并标记跨辖区
+    candidates = [book_source, CURRENCY_SOURCES.get(currency), CURRENCY_SOURCES.get(base)]
     quote, failure = None, None
-    for source in (None, OFFICIAL_SOURCES.get(currency), OFFICIAL_SOURCES.get(base)):
+    for source in dict.fromkeys(s for s in candidates if s):
         try:
-            # mopr: base 是表达式中等于 1 的一侧, quote 是折算结果;
-            # 本函数要「1 外币 = ? 本位币」, 故 mopr.base=currency、mopr.quote=本位币。
             quote = exchange_rate(base=currency, quote=base, as_of=ts, source=source)
             break
         except (UnsupportedCurrencyError, UnsupportedSourceError) as e:
@@ -216,8 +242,8 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
 
     formation = getattr(quote.formation, 'name', str(quote.formation))
     rate = Decimal(str(quote.rate)).quantize(Decimal('0.000001'))
-    # 辖区跟着**报价的发布方**走, 不跟本位币走: GHS 折 CNY 由 BOG 挂牌, 辖区是 GH
-    publisher_currency = SOURCE_CURRENCY.get(quote.source, '')
+    source_currency = SOURCE_CURRENCY.get(quote.source, '')
+    source_jurisdiction = JURISDICTIONS.get(source_currency, '')
     return {'rate': rate, 'base': base, 'foreign': currency,
             'symbol': '%s%s' % (currency, base),
             'inverted': formation == 'INVERSE',
@@ -229,7 +255,10 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
             'source': quote.display_name or quote.publisher_name,
             'source_code': quote.source,
             'publisher': quote.publisher_name,
-            'jurisdiction': JURISDICTIONS.get(publisher_currency, ''),
+            'book_jurisdiction': book_jurisdiction,
+            'source_jurisdiction': source_jurisdiction,
+            'cross_jurisdiction': quote.source != book_source,
+            'jurisdiction': source_jurisdiction,
             'mechanism': 'official',
             'fixing_time': '',
             'stale': bool(quote.is_stale)}

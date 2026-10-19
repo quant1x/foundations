@@ -1724,16 +1724,18 @@ def check_a83(book: Book) -> list[str]:
 
 
 def check_a84(book: Book) -> list[str]:
-    """A84 汇率来源: mopr 新接口(1 base = ? quote), 价/形成方式/定盘日/场所一并校验。"""
+    """A84 汇率来源: 源由注册地唯一确定, 交叉盘经该源本币锚, 换源必须留痕。"""
     from decimal import Decimal
 
+    from .asof import ContractError
     from .fx import quote_from_mopr
 
     errs = []
     day = date(2026, 9, 30)
 
-    def check(quote, currency, base, formation, source_code, jurisdiction):
-        tag = '%s/%s' % (currency, base)
+    def check(quote, currency, base, formation, source_code, source_j, book_j='CN',
+              cross=False, pivot=None):
+        tag = '%s/%s@%s' % (currency, base, book_j)
         if quote['rate'] <= 0:
             errs.append('A84 %s 汇率为非正数: %s' % (tag, quote['rate']))
         if quote['base'] != base or quote['foreign'] != currency:
@@ -1741,41 +1743,70 @@ def check_a84(book: Book) -> list[str]:
         if quote['symbol'] != currency + base:
             errs.append('A84 %s 的报价符号 %s 错误' % (tag, quote['symbol']))
         if quote['formation'] != formation:
-            errs.append('A84 %s 的形成方式 %s ≠ %s' % (tag, quote['formation'], formation))
+            errs.append('A84 %s 的形成方式 %s ≠ %s'
+                        % (tag, quote['formation'], formation))
         if quote['inverted'] != (formation == 'INVERSE'):
             errs.append('A84 %s 的换算方向与形成方式不一致: %s' % (tag, quote))
         if quote['source_code'] != source_code:
-            errs.append('A84 %s 的报价源 %s ≠ %s' % (tag, quote['source_code'], source_code))
-        if quote['jurisdiction'] != jurisdiction:
-            errs.append('A84 %s 的辖区 %s ≠ %s' % (tag, quote['jurisdiction'], jurisdiction))
+            errs.append('A84 %s 的报价源 %s ≠ %s'
+                        % (tag, quote['source_code'], source_code))
+        if quote['book_jurisdiction'] != book_j:
+            errs.append('A84 %s 的记账注册地 %s ≠ %s'
+                        % (tag, quote['book_jurisdiction'], book_j))
+        if quote['source_jurisdiction'] != source_j:
+            errs.append('A84 %s 的报价辖区 %s ≠ %s'
+                        % (tag, quote['source_jurisdiction'], source_j))
+        if quote['cross_jurisdiction'] != cross:
+            errs.append('A84 %s 的跨辖区标记 %s ≠ %s'
+                        % (tag, quote['cross_jurisdiction'], cross))
+        if pivot is not None and quote['pivot'] != pivot:
+            errs.append('A84 %s 的套算锚 %s ≠ %s' % (tag, quote['pivot'], pivot))
         if quote['mechanism'] != 'official':
             errs.append('A84 %s 的报价机制不是 official' % tag)
         if not quote['value_date'] or quote['value_date'] > day.isoformat():
-            errs.append('A84 %s 的定盘日 %s 缺失或越过查询日' % (tag, quote['value_date']))
+            errs.append('A84 %s 的定盘日 %s 缺失或越过查询日'
+                        % (tag, quote['value_date']))
 
+    # 中国主体: 人行直接挂牌 USD/HKD/EUR
     check(quote_from_mopr(day, 'USD'), 'USD', 'CNY', 'DIRECT', 'pboc', 'CN')
     check(quote_from_mopr(day, 'HKD'), 'HKD', 'CNY', 'DIRECT', 'pboc', 'CN')
-    # BOG 只挂 CNY/GHS, 取 1 GHS = ? CNY 必然是反向挂牌取倒数
-    check(quote_from_mopr(day, 'GHS'), 'GHS', 'CNY', 'INVERSE', 'bog', 'GH')
-    # 本位币换成 GHS, 同一对价的方向跟着翻转: 1 USD = ? GHS 是 BOG 的直接挂牌
-    check(quote_from_mopr(day, 'USD', base='GHS'), 'USD', 'GHS', 'DIRECT', 'bog', 'GH')
-    # 本位币换成 USD: 1 CNY = ? USD 由美联储挂牌(PBOC 只报外币对 CNY)
-    check(quote_from_mopr(day, 'CNY', base='USD'), 'CNY', 'USD', 'DIRECT', 'fed', 'US')
-    if not (Decimal('0.1') < quote_from_mopr(day, 'CNY', base='USD')['rate'] < Decimal('0.3')):
-        errs.append('A84 1 CNY 折美元的汇率不合理')
+    check(quote_from_mopr(day, 'EUR'), 'EUR', 'CNY', 'DIRECT', 'pboc', 'CN')
+    # 同一对 EUR/USD, 注册地不同则源不同: 中国主体用人行本币锚套算, 美国主体用美联储直盘
+    check(quote_from_mopr(day, 'EUR', base='USD', jurisdiction='CN'),
+          'EUR', 'USD', 'CROSS_LOCAL', 'pboc', 'CN', pivot='CNY')
+    check(quote_from_mopr(day, 'EUR', base='USD', jurisdiction='US'),
+          'EUR', 'USD', 'DIRECT', 'fed', 'US', book_j='US', pivot='')
+    # BOG 只挂 CNY/GHS, 中国主体取 1 GHS = ? CNY 是反向挂牌取倒数
+    check(quote_from_mopr(day, 'GHS'), 'GHS', 'CNY', 'INVERSE', 'bog', 'GH', cross=True)
+    # 本位币换成 GHS(加纳主体): 同一对价的方向翻转, 由 BOG 直接挂牌
+    check(quote_from_mopr(day, 'USD', base='GHS'),
+          'USD', 'GHS', 'DIRECT', 'bog', 'GH', book_j='GH')
+    # 本位币换成 USD(美国主体): 1 CNY = ? USD 由美联储挂牌
+    check(quote_from_mopr(day, 'CNY', base='USD'),
+          'CNY', 'USD', 'DIRECT', 'fed', 'US', book_j='US')
 
     if not (Decimal('0.05') < quote_from_mopr(day, 'GHS')['rate'] < Decimal('5')):
         errs.append('A84 1 GHS 折人民币的汇率不合理')
     if not (Decimal('5') < quote_from_mopr(day, 'USD', base='GHS')['rate'] < Decimal('30')):
         errs.append('A84 1 USD 折塞地的汇率不合理')
+    if not (Decimal('1') < quote_from_mopr(day, 'EUR', base='USD', jurisdiction='CN')['rate'] < Decimal('2')):
+        errs.append('A84 人行套算的 EUR/USD 汇率不合理')
 
     # 周末/节假日: mopr 自行前溯到最近定盘日, 但不许越过查询日
     weekend = quote_from_mopr(date(2026, 10, 4), 'USD')
     if weekend['value_date'] > '2026-10-04':
         errs.append('A84 周末取价越过了查询日: %s' % weekend['value_date'])
 
+    # 未登记的注册地必须直接拒绝, 不默认落到某个源
+    try:
+        quote_from_mopr(day, 'USD', jurisdiction='ZZ')
+    except ContractError:
+        pass
+    else:
+        errs.append('A84 未登记的注册地未被拒绝')
+
     # 同币种不触网, 直接恒等
-    same = quote_from_mopr(day, 'USD', base='USD')
+    same = quote_from_mopr(day, 'USD', base='USD', jurisdiction='US')
     if same['rate'] != Decimal('1') or same['formation'] != 'IDENTITY':
         errs.append('A84 同币种未返回恒等报价: %s' % same)
     return errs

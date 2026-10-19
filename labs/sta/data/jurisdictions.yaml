@@ -1,17 +1,22 @@
 # 注册地 → 法定货币(财税口径): 本币即注册地法定货币
+# fx_source 是该辖区发布即期定盘价的官方源, 汇率一律由它挂牌或经它套算
 - code: CN
   name: 中国
   currency: CNY
+  fx_source: pboc
   source: 中国人民银行法 第十六条(人民币为法定货币)
 - code: HK
   name: 中国香港
   currency: HKD
+  fx_source: hkma
   source: 香港法定货币为港元
 - code: GH
   name: 加纳
   currency: GHS
+  fx_source: bog
   source: Bank of Ghana Act, 2002 (Act 612) — 塞地为法定货币
 - code: US
   name: 美国
   currency: USD
+  fx_source: fed
   source: 美国法定货币为美元

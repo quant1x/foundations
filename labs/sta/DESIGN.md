@@ -240,7 +240,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | A81 | 终止经营 | 业务线按生效日打标记；损益单列，不重复计入持续经营；判定依据是决议 |
 | A82 | 2027 附注 | 管理层业绩指标有定义/来源/调节表，能从准则口径回算到指标值 |
 | A83 | 汇率元数据 | 每条报价带辖区/机制/定盘时点；期末折算只认 official，拒绝 market_proxy |
-| A84 | 汇率来源 | mopr 新口径（1 base = ? quote）：价、形成方式、定盘日、发布方一并返回，周末/节假日自然前溯 |
+| A84 | 汇率来源 | 源由注册地唯一确定；交叉盘经该源本币锚；换源留痕；价/形成方式/定盘日/发布方一并返回 |
 
 ## 9. TODO（暂不做）
 
@@ -372,11 +372,16 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 报价留痕。`value_date` 是实际取到价的定盘日（周末/节假日自然前溯），`publish_timestamp`
 是官方发布时间，两者不混用；数据断层抛 `DataGapError`，不退到别的源或陈旧数据顶替。
 
-源的选择交给 mopr 按币对路由，未挂牌时依次退到外币、本位币所属官方源，只换源不拼价。
-USD/HKD 由 PBOC 直接挂牌；GHS 由 BOG 挂 `CNY/GHS`，因此 1 GHS 折 CNY 是 `INVERSE`，
-辖区跟发布方走（GH）而不是跟本位币走。`scripts/fx_sync.py` 可按年生成快照并写入
-`formation`；**当前 `rates.yaml` 仍是示例快照**，换成真实快照会改变所有 FX 断言的基线，
-需单独做一轮再切换。
+`source` 不做按币对的自动猜测：注册地是确定的事实，源就由 `data/jurisdictions.yaml`
+的 `fx_source` 唯一决定（CN→PBOC、GH→BOG、US→FED、HK→HKMA）。同一对 EUR/USD，中国主体
+走人行经 CNY 锚套算（`CROSS_LOCAL`），美国主体走美联储直盘（`DIRECT`）——价差不属于
+"哪个对"，而属于"谁在记账"，必须能解释。
+
+该源没有直接挂牌时，交叉盘由它自己套算：本币锚缺格才降美元锚（`CROSS_USD`）。若连套算
+也做不出（如 PBOC 无 GHS 腿），才退到币种所属官方源，并以 `cross_jurisdiction=true`
+留痕——这笔价不来自记账主体所在辖区，披露时要看得见。`formation`、`pivot`、`source_legs`
+随报价一并留存。`scripts/fx_sync.py` 可按年生成中国主体的快照；**当前 `rates.yaml` 仍是
+示例快照**，换成真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
 
 `data/fx/rates.yaml` 的每条报价都已带这三列；`close_rate` 走 `official_rate`，遇到
 `market_proxy` 直接拒绝（A83）。GHS 的定盘时点尚未核实，字段留空并标注待核。

@@ -14,6 +14,8 @@
       `sta.fx.quote_from_mopr(day, currency)`;
     - mopr 新接口口径为 `exchange_rate(base, quote)` = 1 base = ? quote; 这里统一取
       "1 外币 = ? CNY", 方向由 mopr 归一, 不再自己取倒数;
+    - 源由记账主体注册地唯一定：本脚本生成的是中国主体(CN)的快照, 固定走人行 PBOC;
+      非 CNY 主体请另用 `quote_from_mopr(..., jurisdiction=...)` 取价;
     - USD/HKD 由人行(PBOC)直接挂牌; GHS 由加纳银行(BOG)挂 CNY/GHS, 返回 `INVERSE`;
     - `formation`(DIRECT/INVERSE/CROSS_*) 一并写入, 它是审计口径, 数值相同不代表可信度相同;
     - 价与定盘日绑定, `publish_date` 是 mopr 实际取到价的那天(`value_date`, 节假日会前溯);
@@ -47,7 +49,7 @@ def build(start: int, end: int) -> str:
         lines.append('  %s:' % currency)
         for year in range(start, end + 1):
             day = min(date(year, 12, 31), date.today())   # 未来日期取最新可得定盘价
-            quote = quote_from_mopr(day, currency)
+            quote = quote_from_mopr(day, currency, jurisdiction='CN')
             lines += ['    - effective:', '        from: %d-01-01' % year]
             if year != end:
                 lines.append('        to: %d-12-31' % year)

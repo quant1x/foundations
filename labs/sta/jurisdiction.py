@@ -26,7 +26,8 @@ class Jurisdiction:
     code: str
     name: str
     currency: str
-    source: str
+    source: str                    # 法定货币的法律依据
+    fx_source: str = ''            # 该辖区发布即期定盘价的官方源(pboc/bog/fed/hkma)
     verified: bool = True
 
 
@@ -34,15 +35,24 @@ def load_jurisdictions(path: Path = JURISDICTION_PATH) -> List[Jurisdiction]:
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     return [Jurisdiction(code=str(r['code']), name=str(r['name']),
                          currency=str(r['currency']), source=str(r.get('source', '')),
+                         fx_source=str(r.get('fx_source', '')),
                          verified=bool(r.get('verified', True))) for r in raw]
 
 
 def statutory_currency(code: str, path: Path = JURISDICTION_PATH) -> str:
-    table: Dict[str, Jurisdiction] = {j.code: j for j in load_jurisdictions(path)}
-    item = table.get(code)
-    if item is None:
-        raise ValueError('未登记的注册地: %s' % code)
-    return item.currency
+    return _find(code, path).currency
+
+
+def fx_source(code: str, path: Path = JURISDICTION_PATH) -> str:
+    """该注册地的官方汇率源; 未配置时返回空串(调用方据此报错, 不猜源)。"""
+    return _find(code, path).fx_source
+
+
+def _find(code: str, path: Path) -> Jurisdiction:
+    for item in load_jurisdictions(path):
+        if item.code == code:
+            return item
+    raise ValueError('未登记的注册地: %s' % code)
 
 
 @dataclass(frozen=True)
