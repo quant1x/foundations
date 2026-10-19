@@ -60,11 +60,22 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, fx,
 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int, fx,
-                     currency: str | None = None) -> Report:
-    """管理币种利润表: 按期间平均汇率折算。"""
+                     currency: str | None = None, period=None) -> Report:
+    """管理币种利润表: 本期与累计各用各自区间的平均汇率折算。"""
+    import calendar as _cal
+
     target = target_of(ledger, currency)
-    rate = average_rate(fx, year, month, ledger.currency, target)
-    report = _income_statement(book, ledger, year, month, rate=rate)
+    if target == ledger.currency:
+        return _income_statement(book, ledger, year, month, period=period)
+    if period is None:
+        start = date(year, month, 1)
+        end = date(year, month, _cal.monthrange(year, month)[1])
+    else:
+        start, end = period.start, period.end
+    rate = period_average_rate(fx, start, end, ledger.currency, target)
+    rate_ytd = period_average_rate(fx, date(end.year, 1, 1), end, ledger.currency, target)
+    report = _income_statement(book, ledger, year, month, rate=rate,
+                               period=period, rate_ytd=rate_ytd)
     return Report(title='%s (%s)' % (report.title, target),
                   sections=report.sections, totals=report.totals)
 

@@ -982,6 +982,88 @@ def check_a70(book: Book) -> list[str]:
     return errs
 
 
+def check_a71(book: Book) -> list[str]:
+    """A71 期间覆盖: 分类口径与管理币种口径都按 period 取数, 两栏各用各自汇率。"""
+    from decimal import Decimal
+
+    from .asof import parse_period, parse_span
+    from .documents import load_documents, money
+    from .fx import FxBook, FxRate
+    from .importer import FIXTURE
+    from .management import income_statement as mgmt_income
+    from .multi import build_ledgers, load_entities
+    from .reports import income_statement as raw_income
+    from .reports import profit_by_class
+    from .rules import RuleBook
+    from .translation import period_average_rate
+
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A71'),
+               rate=Decimal('6.50'), source='A71 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A71'),
+               rate=Decimal('7.10'), source='A71 造数')]})
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    q2, q3 = parse_period('2026Q2'), parse_period('2026Q3')
+    errs = []
+
+    # 分类口径: 三季度 = 截至 9 月累计 − 截至 6 月累计
+    jun = profit_by_class(book, ledger, 2026, 6)
+    sep = profit_by_class(book, ledger, 2026, 9)
+    quarter = profit_by_class(book, ledger, 2026, 9, period=q3)
+    if jun['经营'] == 0:
+        errs.append('A71 用例失效: 上半年没有损益, 分类口径无法验证')
+    for cls in ('经营', '投资', '筹资', '所得税', '终止经营'):
+        if quarter[cls] != sep[cls] - jun[cls]:
+            errs.append('A71 分类 %s 三季度 %s ≠ 累计差 %s'
+                        % (cls, quarter[cls], sep[cls] - jun[cls]))
+
+    # 两栏各用各自折算率: 本期走 rate, 累计走 rate_ytd
+    base = {r.label: r.amount for r in raw_income(book, ledger, 2026, 12, period=q2).totals}
+    scaled = {r.label: r.amount for r in raw_income(book, ledger, 2026, 12, rate=Decimal('2'),
+                                                    rate_ytd=Decimal('3'),
+                                                    period=q2).totals}
+    if scaled['净利润(本期)'] != money(base['净利润(本期)'] * 2):
+        errs.append('A71 本期未按本期汇率折算')
+    if scaled['净利润(本年累计)'] != money(base['净利润(本年累计)'] * 3):
+        errs.append('A71 累计未按累计汇率折算')
+
+    # 管理币种: 9 月单月的累计栏按年初至 9 月的平均汇率, 不是 9 月单月汇率
+    base_ytd = {r.label: r.amount for r in raw_income(book, ledger, 2026, 9).totals}[
+        '净利润(本年累计)']
+    managed = {r.label: r.amount for r in mgmt_income(
+        book, ledger, 2026, 9, fx, 'USD', period=parse_period('2026-09')).totals}
+    ytd_rate = period_average_rate(fx, date(2026, 1, 1), date(2026, 9, 30), 'CNY', 'USD')
+    if ytd_rate == period_average_rate(fx, date(2026, 9, 1), date(2026, 9, 30), 'CNY', 'USD'):
+        errs.append('A71 用例失效: 累计与单月平均汇率相同')
+    if managed['净利润(本年累计)'] != money(base_ytd * ytd_rate):
+        errs.append('A71 管理币种累计未按累计区间平均汇率折算: %s ≠ %s'
+                    % (managed['净利润(本年累计)'], money(base_ytd * ytd_rate)))
+    return errs
+
+
+def check_a72(book: Book) -> list[str]:
+    """A72 合并成员校验: 范围里缺席的主体必须显式列出, 不能静默合并成空表。"""
+    from .consolidation import Consolidation, load_consolidations, members_missing
+    from .multi import load_entities
+
+    specs = {spec.id: spec for spec in load_consolidations()}
+    entity_ids = [entity.id for entity in load_entities()]
+    errs = []
+    if 'CN-GROUP' not in specs:
+        return ['A72 未配置 CN-GROUP 合并口径']
+    if members_missing(specs['CN-GROUP'], entity_ids):
+        errs.append('A72 CN-GROUP 成员缺失: %s' % members_missing(specs['CN-GROUP'], entity_ids))
+    bogus = Consolidation(id='X', name='X', presentation_currency='CNY',
+                          secondary_currency=None, members=('SH-01', 'GH-99'))
+    if members_missing(bogus, entity_ids) != ['GH-99']:
+        errs.append('A72 缺席成员未被识别')
+    if not members_missing(specs.get('GH-GROUP', bogus), entity_ids):
+        errs.append('A72 GH-GROUP 是虚拟合并, 应报成员缺席而不是静默出空表')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -2933,7 +3015,9 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A67 净投资分流', check_a67),
           ('A68 利润表汇兑差额', check_a68),
           ('A69 期间口径', check_a69),
-          ('A70 现金流期间', check_a70)]
+          ('A70 现金流期间', check_a70),
+          ('A71 期间覆盖', check_a71),
+          ('A72 合并成员校验', check_a72)]
 
 
 if __name__ == '__main__':

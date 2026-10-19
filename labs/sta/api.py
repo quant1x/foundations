@@ -284,10 +284,14 @@ class Service:
             self.book, members, _day(query), target, self.fx))
 
     def _consolidation(self, consolidation_id: str, headers=None):
-        from .consolidation import load_consolidations
+        from .consolidation import load_consolidations, members_missing
         spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
         if spec is None:
             raise ApiError(404, '合并口径 %s 不存在' % consolidation_id)
+        missing = members_missing(spec, self.ledgers)
+        if missing:
+            raise ApiError(409, '合并口径 %s 的成员 %s 不在本账套'
+                           % (spec.id, ', '.join(missing)))
         members = {k: v for k, v in self.ledgers.items() if k in spec.members}
         user = self._user(headers)
         if user is not None:

@@ -59,10 +59,21 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      currency: str | None = None, fx=None,
                      period=None) -> Report:
+    """利润表: 本期与累计各用各自区间的平均汇率折算。"""
+    import calendar as _cal
+
     target = target_of(ledger, currency)
-    rate = Decimal('1') if target == ledger.currency else average_rate(
-        fx, year, month, ledger.currency, target)
-    report = _income_statement(book, ledger, year, month, rate=rate, period=period)
+    if target == ledger.currency:
+        return _income_statement(book, ledger, year, month, period=period)
+    if period is None:
+        start = date(year, month, 1)
+        end = date(year, month, _cal.monthrange(year, month)[1])
+    else:
+        start, end = period.start, period.end
+    rate = period_average_rate(fx, start, end, ledger.currency, target)
+    rate_ytd = period_average_rate(fx, date(end.year, 1, 1), end, ledger.currency, target)
+    report = _income_statement(book, ledger, year, month, rate=rate,
+                               period=period, rate_ytd=rate_ytd)
     return Report(title='%s (%s)' % (report.title, target),
                   sections=report.sections, totals=report.totals)
 
@@ -294,15 +305,27 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
 
 
 def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
-                              currency: str | None = None, fx=None) -> Report:
-    """按 CAS 30(2026) 的损益类别口径出利润表; 与旧格式并存。"""
+                              currency: str | None = None, fx=None,
+                              period=None) -> Report:
+    """按 CAS 30(2026) 的损益类别口径出利润表; 与旧格式并存。
+
+    `period` 给出时按该区间取数(季/半年/自定义), 缺省为年初至 month 末的累计口径。
+    """
+    import calendar as _cal
+
     from .reports import Row, profit_by_class
-    from .translation import average_rate
 
     target = target_of(ledger, currency)
-    rate = Decimal('1') if target == ledger.currency else average_rate(
-        fx, year, month, ledger.currency, target)
-    classes = {k: money(v * rate) for k, v in profit_by_class(book, ledger, year, month).items()}
+    if target == ledger.currency:
+        rate = Decimal('1')
+    elif period is None:
+        rate = period_average_rate(fx, date(year, 1, 1),
+                                   date(year, month, _cal.monthrange(year, month)[1]),
+                                   ledger.currency, target)
+    else:
+        rate = period_average_rate(fx, period.start, period.end, ledger.currency, target)
+    classes = {k: money(v * rate)
+               for k, v in profit_by_class(book, ledger, year, month, period).items()}
 
     operating = classes['经营']
     op_inv = money(operating + classes['投资'])
@@ -310,7 +333,8 @@ def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int 
     before_tax = money(continuing + classes['终止经营'])
     net = money(before_tax + classes['所得税'])
     rows = tuple(Row(k, v) for k, v in classes.items() if v != 0)
-    return Report(title='利润表(分类口径) %d-%02d (%s)' % (year, month, target),
+    label = str(period) if period is not None else '%d-%02d' % (year, month)
+    return Report(title='利润表(分类口径) %s (%s)' % (label, target),
                   sections=(('损益类别', rows),),
                   totals=(Row('经营利润', operating), Row('经营及投资利润', op_inv),
                           Row('持续经营利润', continuing), Row('利润总额', before_tax),

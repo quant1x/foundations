@@ -5,7 +5,7 @@
 
 | 项目 | 说明 | 状态 |
 | --- | --- | --- |
-| [sta](sta/) | 溯源式记账引擎（Source-Traceable Accounting）：无源不入账，入账必可溯 | 可用：票据→凭证→报表/申报全链路，A0–A70 自检全绿，HTTP 接口已开 |
+| [sta](sta/) | 溯源式记账引擎（Source-Traceable Accounting）：无源不入账，入账必可溯 | 可用：票据→凭证→报表/申报全链路，A0–A72 自检全绿，HTTP 接口已开 |
 
 > 项目代号统一用 `sta`，不使用 finance 之类的领域词做目录名。
 

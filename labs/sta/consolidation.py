@@ -45,6 +45,16 @@ def load_consolidations(path: Path = CONSOLIDATIONS_PATH) -> List[Consolidation]
             for r in raw]
 
 
+def members_missing(spec: Consolidation, entity_ids) -> List[str]:
+    """合并范围里在本账套中不存在的主体; 空列表表示范围可用。
+
+    虚拟合并(成员在别的系统里)不能靠"过滤后为空"糊过去 —— 调用方要么补齐账套,
+    要么显式报错, 否则会出一张全是零的合并报表。
+    """
+    known = set(entity_ids)
+    return [member for member in spec.members if member not in known]
+
+
 def dual(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
          spec: Consolidation) -> dict:
     """按合并口径出两套合并试算: 列报币种 + 可选的第二币种。"""

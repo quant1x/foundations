@@ -168,14 +168,17 @@ def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      rate: Decimal = Decimal('1'),
-                     period: Period | None = None) -> Report:
-    """利润表: 本期与本年累计两栏。`rate` 仅用于展示币种折算。
+                     period: Period | None = None,
+                     rate_ytd: Decimal | None = None) -> Report:
+    """利润表: 本期与本年累计两栏。`rate`/`rate_ytd` 仅用于展示币种折算。
 
     `period` 决定"本期"是哪一段: 月度、季度、半年、年度或企业生命周期末段都只是不同的
-    起止日; 不给时按 `year/month` 取整月, 保持原有调用方式不变。
+    起止日; 不给时按 `year/month` 取整月, 保持原有调用方式不变。期间越短, 本期与累计的
+    平均汇率差得越远, 所以两栏各给一个折算率, `rate_ytd` 缺省时与 `rate` 相同。
     """
     import calendar as _cal
 
+    ytd_rate = rate if rate_ytd is None else rate_ytd
     if period is None:
         end = date(year, month, _cal.monthrange(year, month)[1])
         start = date(year, month, 1)
@@ -187,7 +190,7 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     fmt = _format_of(book, end, getattr(ledger, 'listing', 'non_listed'),
                      getattr(ledger, 'adoption', ''))
     if fmt.get('basis') == 'classified':
-        return _classified_income(book, ledger, year, month, rate)
+        return _classified_income(book, ledger, year, month, rate, period)
     year_start = date(end.year, 1, 1)
 
     rows_cur, rows_ytd = [], []
@@ -203,7 +206,7 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
         ytd = sign * _sum_range(ledger, codes, year_start, end, aux)
         row_label = str(item.get('label', ','.join(codes)))
         rows_cur.append(Row(row_label, money((cur if cur else Decimal('0.00')) * rate)))
-        rows_ytd.append(Row(row_label, money((ytd if ytd else Decimal('0.00')) * rate)))
+        rows_ytd.append(Row(row_label, money((ytd if ytd else Decimal('0.00')) * ytd_rate)))
         if not item.get('memo'):
             bucket = income if credit_side else expense
             bucket['cur'] += cur
@@ -211,11 +214,11 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     title = '利润表 %s' % label
     return Report(title=title,
                   sections=(('本期', tuple(rows_cur)), ('本年累计', tuple(rows_ytd))),
-                  totals=tuple(Row(label, money(amount * rate)) for label, amount in (
-                      ('收入合计(本期)', income['cur']),
-                      ('成本费用合计(本期)', expense['cur']),
-                      ('净利润(本期)', income['cur'] - expense['cur']),
-                      ('净利润(本年累计)', income['ytd'] - expense['ytd']))))
+                  totals=tuple(Row(name, money(amount * quote)) for name, amount, quote in (
+                      ('收入合计(本期)', income['cur'], rate),
+                      ('成本费用合计(本期)', expense['cur'], rate),
+                      ('净利润(本期)', income['cur'] - expense['cur'], rate),
+                      ('净利润(本年累计)', income['ytd'] - expense['ytd'], ytd_rate))))
 
 
 def main() -> int:
@@ -242,12 +245,19 @@ if __name__ == '__main__':
     sys.exit(main())
 
 
-def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12) -> dict:
-    """按损益类别汇总: 经营/投资/筹资/所得税/终止经营(贷方为正)。"""
+def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
+                    period: Period | None = None) -> dict:
+    """按损益类别汇总: 经营/投资/筹资/所得税/终止经营(贷方为正)。
+
+    `period` 给出时按该区间取数; 缺省为年初至 `year/month` 月末(年度累计口径)。
+    """
     import calendar as _cal
 
-    end = date(year, month, _cal.monthrange(year, month)[1])
-    start = date(year, 1, 1)
+    if period is None:
+        end = date(year, month, _cal.monthrange(year, month)[1])
+        start = date(year, 1, 1)
+    else:
+        start, end = period.start, period.end
     mapping = {a.code: a.pl_class for a in book.coa(end) if a.category == '损益'}
     classes = {k: Decimal('0.00') for k in ('经营', '投资', '筹资', '所得税', '终止经营')}
     for v in ledger.vouchers:
@@ -261,15 +271,16 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12) -> d
 
 
 def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
-                       rate: Decimal) -> Report:
-    classes = {k: money(v * rate) for k, v in profit_by_class(book, ledger, year, month).items()}
+                       rate: Decimal, period: Period | None = None) -> Report:
+    classes = {k: money(v * rate)
+               for k, v in profit_by_class(book, ledger, year, month, period).items()}
     op = classes['经营']
     op_inv = money(op + classes['投资'])
     cont = money(op_inv + classes['筹资'])
     before = money(cont + classes['终止经营'])
     net = money(before + classes['所得税'])
     rows = tuple(Row(k, v) for k, v in classes.items() if v != 0)
-    return Report(title='利润表(分类口径) %d-%02d' % (year, month),
+    return Report(title='利润表(分类口径) %s' % (period or '%d-%02d' % (year, month)),
                   sections=(('损益类别', rows),),
                   totals=(Row('经营利润', op), Row('经营及投资利润', op_inv),
                           Row('持续经营利润', cont), Row('利润总额', before),
