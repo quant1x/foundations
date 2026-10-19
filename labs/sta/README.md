@@ -21,7 +21,7 @@
 
 ```
 labs/sta/
-├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A86)
+├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A87)
 ├── asof.py                生效区间与按时点解析(命中数必须为 1)
 ├── contracts.py           制度 / 科目 / 税率 / 地方政策 / 票种 的加载与查询
 ├── documents.py           票据模型(价税分离、指纹查重)
@@ -59,7 +59,7 @@ labs/sta/
 ├── taxonomy.py            分类词表(每个取值从哪天起存在)
 ├── lifecycle.py           主体生命周期(设立/迁移/合并/注销/吊销)
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A86)
+├── validate.py            自检入口(A0-A87)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -125,6 +125,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **终止经营**：业务线按生效日打标记，损益行单独列示（其中：终止经营损益），不重复计入持续经营；判定依据是决议，不从金额反推。
 - **合并现金流附注**：折算政策、汇率来源、汇率影响行调节、内部抵消明细与 OCI 边界一并披露，数字与主表同源。
 - **汇率报价**：每条即期报价带辖区、机制（official / market_proxy）与定盘时点；期末折算只认 official，market_proxy 直接拒绝；即期价来自 mopr，源由记账主体注册地唯一确定（CN→人行、GH→加纳银行），交叉盘经该源本币锚套算，换源留痕；价与形成方式、定盘日、发布场所绑定。
+- **吸收合并**：同一控制下按账面价值把资产、负债、权益整科目搬到承接方，转出方归零，不确认损益；内部往来未结清、损益未结转、承接方不符都直接拒绝。
 - **注销清算**：先检查非现金资产、负债、损益与成本是否全部结清，再在终止日按账面权益分尽剩余财产；未结清直接拒绝，不生成轧差凭证。
 - **生命周期**：设立 / 迁移 / 合并 / 注销 / 吊销按生效区间版本化；迁移只换属地不中断账簿，注销终期从终止当年 1 月 1 日起算，终止后的新票在导入管线即被拒绝。
 - **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/{balance-sheet,income-statement,cashflow}?currency=` 按列报币种出合并表。
@@ -156,4 +157,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A86 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A87 全部通过。待办见 DESIGN.md 第 9 节。

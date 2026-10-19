@@ -1989,6 +1989,106 @@ def check_a86(book: Book) -> list[str]:
     return errs
 
 
+def check_a87(book: Book) -> list[str]:
+    """A87 吸收合并: 账面价值原样结转, 转出方归零, 承接方等额承接, 不确认损益。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, Span
+    from .ledger import Ledger, Line, Voucher
+    from .lifecycle import LifecycleEra
+    from .merger import transfer_balances
+    from .period import open_books
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 7, 1)
+    eras = (LifecycleEra(Span(start, date(2026, 6, 30)), 'active'),
+            LifecycleEra(Span(day, None), 'merged', successor='T-01'))
+
+    def source() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'S-01'
+        open_books(book, ledger, start, Decimal('1000.00'))
+        ledger.post(Voucher(no='T-A', doc_id='T-A', date=date(2026, 1, 10), memo='设备',
+                            lines=(Line('1601', Decimal('500.00'), aux=('生产设备',)),
+                                   Line('1002', Decimal('-500.00')))))
+        return ledger
+
+    def target() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'T-01'
+        open_books(book, ledger, start, Decimal('300.00'), cash=Decimal('0.00'))
+        return ledger
+
+    def refuse(src: Ledger, dst: Ledger, keyword: str, label: str):
+        try:
+            transfer_balances(book, src, dst, day, eras)
+        except ContractError as e:
+            if keyword not in str(e):
+                errs.append('A87 %s 的拒绝理由未提到「%s」: %s' % (label, keyword, e))
+        else:
+            errs.append('A87 %s 未被拒绝' % label)
+
+    src, dst = source(), target()
+    result = transfer_balances(book, src, dst, day, eras)
+    if result is None:
+        errs.append('A87 有余额却未生成划转凭证')
+    else:
+        out, into = result
+        if out.doc_id != 'TRANSFER-OUT-20260701' or into.doc_id != 'TRANSFER-IN-20260701':
+            errs.append('A87 划转凭证号不规范: %s / %s' % (out.doc_id, into.doc_id))
+        for voucher in (out, into):
+            if sum((l.amount for l in voucher.lines), Decimal('0.00')) != 0:
+                errs.append('A87 %s 借贷不平' % voucher.doc_id)
+        accounts = {a.code: a for a in src.coa(book, day)}
+        if any(accounts.get(l.account) and accounts[l.account].category == '损益'
+               for l in out.lines + into.lines):
+            errs.append('A87 划转凭证混入了损益科目, 等于确认了合并损益')
+        if not any(l.aux == ('生产设备',) for l in into.lines):
+            errs.append('A87 辅助核算在划转中丢失')
+        if 'T-01' not in out.memo or 'S-01' not in into.memo:
+            errs.append('A87 划转凭证未写明对手方')
+
+    for code in ('1001', '1002', '1601', '4001'):
+        if src.balance_of(code, day) != 0:
+            errs.append('A87 转出方 %s 未清零' % code)
+    after = dict(dst.trial_balance(day))
+    # 承接方 = 原有余额 + 转出方账面余额
+    for code, amount in (('1001', Decimal('1000.00')), ('1002', Decimal('800.00')),
+                         ('1601', Decimal('500.00')), ('4001', Decimal('-2300.00'))):
+        if dst.balance_of(code, day) != amount:
+            errs.append('A87 承接方 %s 余额 %s ≠ %s'
+                        % (code, dst.balance_of(code, day), amount))
+    if sum(after.values(), Decimal('0.00')) != 0:
+        errs.append('A87 承接方合并后借贷不平')
+
+    if transfer_balances(book, src, dst, day, eras) is not None:
+        errs.append('A87 重复划转又生成了一组凭证')
+
+    # 承接方对不上
+    try:
+        transfer_balances(book, source(), target(), day, eras, successor_id='X')
+    except ContractError as e:
+        if '不一致' not in str(e):
+            errs.append('A87 承接方不一致的报错不清晰: %s' % e)
+    else:
+        errs.append('A87 承接方不一致未被拒绝')
+
+    # 内部往来必须先结清
+    internal = source()
+    internal.post(Voucher(no='T-I', doc_id='T-I', date=date(2026, 2, 1), memo='内部',
+                          lines=(Line('1122', Decimal('100.00'), '内部往来'),
+                                 Line('1002', Decimal('-100.00')))))
+    refuse(internal, target(), '内部往来', '带内部往来划转')
+
+    # 损益未结转
+    profit = source()
+    profit.post(Voucher(no='T-R', doc_id='T-R', date=date(2026, 2, 1), memo='收入',
+                        lines=(Line('1002', Decimal('50.00')),
+                               Line('6001', Decimal('-50.00')))))
+    refuse(profit, target(), '未结转', '损益未结转')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3956,7 +4056,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A83 汇率元数据', check_a83),
           ('A84 汇率来源', check_a84),
           ('A85 合并现金流附注', check_a85),
-          ('A86 注销清算', check_a86)]
+          ('A86 注销清算', check_a86),
+          ('A87 吸收合并划转', check_a87)]
 
 
 if __name__ == '__main__':
