@@ -86,7 +86,8 @@ def dual_summary(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
 
 
 def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
-             fx=None, ownership: GroupOwnership | None = None) -> dict:
+             fx=None, ownership: GroupOwnership | None = None,
+             period=None, currency: str | None = None) -> dict:
     """按股权图拆"归母/少数股东": 全额并表, 再按有效持股分配损益与权益。
 
     根节点有账簿时, 自身余额一并纳入, 并扣除它对子公司的长期股权投资;
@@ -109,6 +110,7 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
                          % (spec.id, ', '.join(missing)))
 
+    target = currency or spec.presentation_currency
     stakes = effective_stakes(group, day)
     participants = {}
     for member in spec.members:
@@ -121,20 +123,26 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if group.root in ledgers:
         participants[group.root] = Decimal('1')
 
-    profit = equity = Decimal('0.00')
+    profit = period_profit = equity = Decimal('0.00')
     parent_profit = nci_profit = nci_equity = Decimal('0.00')
+    parent_period = nci_period = Decimal('0.00')
     rows = {}
     for entity_id, stake in participants.items():
         ledger = ledgers[entity_id]
         income = income_statement(book, ledger, day.year, day.month,
-                                  spec.presentation_currency, fx)
-        member_profit = dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
-        sheet = balance_sheet(book, ledger, day, spec.presentation_currency, fx)
+                                  target, fx, period=period)
+        income_totals = dict((r.label, r.amount) for r in income.totals)
+        member_profit = income_totals['净利润(本年累计)']
+        member_period = income_totals['净利润(本期)']
+        sheet = balance_sheet(book, ledger, day, target, fx)
         member_equity = dict((r.label, r.amount) for r in sheet.totals)['所有者权益合计']
         profit += member_profit
+        period_profit += member_period
         equity += member_equity
         parent_profit += member_profit * stake
         nci_profit += member_profit * (Decimal('1') - stake)
+        parent_period += member_period * stake
+        nci_period += member_period * (Decimal('1') - stake)
         nci_equity += member_equity * (Decimal('1') - stake)
         rows[entity_id] = {'stake': stake, 'profit': member_profit,
                            'equity': member_equity}
@@ -144,11 +152,15 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     nci_equity = money(nci_equity)
     parent_profit = money(parent_profit)
     nci_profit = money(profit - parent_profit)
+    parent_period = money(parent_period)
+    nci_period = money(period_profit - parent_period)
     return {
         'group': spec.id, 'root': group.root, 'as_of': day.isoformat(),
-        'currency': spec.presentation_currency,
+        'currency': target,
         'participants': rows,
         'profit': {'total': money(profit), 'parent': parent_profit, 'nci': nci_profit},
+        'profit_period': {'total': money(period_profit), 'parent': parent_period,
+                          'nci': nci_period},
         'equity': {'investment': money(investment), 'total': total_equity,
                    'parent': money(total_equity - nci_equity), 'nci': nci_equity},
     }

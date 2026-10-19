@@ -371,7 +371,7 @@ class Service:
                     raise ApiError(e.status, e.message) from None
         target = _optional(query, 'currency') or spec.presentation_currency
         return _report(statements.consolidated_balance_sheet(
-            self.book, members, _day(query), target, self.fx))
+            self.book, members, _day(query), target, self.fx, spec=spec))
 
     def consolidation_cashflow_note(self, consolidation_id: str, query: dict,
                                     headers=None) -> dict:
@@ -415,7 +415,7 @@ class Service:
         currency = _optional(query, 'currency') or spec.presentation_currency
         return _report(statements.consolidated_income_statement(
             self.book, members, docs, year, month, currency, self.fx,
-            period=_period_arg(query)))
+            period=_period_arg(query), spec=spec))
 
     def consolidation_cashflow(self, consolidation_id: str, query: dict, headers=None) -> dict:
         spec, members, _ = self._consolidation(consolidation_id, headers)

@@ -2473,6 +2473,88 @@ def check_a91(book: Book) -> list[str]:
     return errs
 
 
+def check_a92(book: Book) -> list[str]:
+    """A92 合并报表归母/少数股东行: 与 allocate 同源, 虚拟根可出表。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    day, start = date(2026, 12, 31), date(2007, 1, 1)
+    sub = Ledger()
+    sub.org = 'S-01'
+    open_books(book, sub, start, Decimal('1000.00'))
+    sub.post(Voucher(no='R', doc_id='R', date=date(2026, 1, 20), memo='收入',
+                     lines=(Line('1002', Decimal('400.00')),
+                            Line('6001', Decimal('-400.00')))))
+    close_month(book, sub, 2026, 1)
+
+    edge = Edge(parent='V-HOLD', child='S-01', span=Span(start, None),
+                stake=Decimal('80'), voting=Decimal('80'))
+    ownership = GroupOwnership('V-GROUP', 'V-HOLD', (edge,))
+    spec = Consolidation(id='V-GROUP', name='V', presentation_currency='CNY',
+                         secondary_currency=None, members=('S-01',))
+
+    sheet = consolidated_balance_sheet(book, {'S-01': sub}, day, 'CNY', None,
+                                       spec=spec, ownership=ownership)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals.get('归属于母公司所有者权益合计') != Decimal('1920.00'):
+        errs.append('A92 合并资产负债表归母权益不符: %s'
+                    % totals.get('归属于母公司所有者权益合计'))
+    if totals.get('少数股东权益') != Decimal('480.00'):
+        errs.append('A92 合并资产负债表少数股东权益不符: %s'
+                    % totals.get('少数股东权益'))
+    if totals.get('归属于母公司所有者权益合计', 0) + totals.get('少数股东权益', 0)             != totals.get('所有者权益合计'):
+        errs.append('A92 归母 + 少数股东 ≠ 权益合计')
+    if totals.get('资产合计') != totals.get('负债和所有者权益合计'):
+        errs.append('A92 合并资产负债表不平')
+
+    income = consolidated_income_statement(book, {'S-01': sub}, [], 2026, 12,
+                                           'CNY', None, spec=spec,
+                                           ownership=ownership)
+    it = {r.label: r.amount for r in income.totals}
+    if it.get('归属于母公司所有者的净利润(本年累计)') != Decimal('320.00'):
+        errs.append('A92 归母净利润不符: %s'
+                    % it.get('归属于母公司所有者的净利润(本年累计)'))
+    if it.get('少数股东损益(本年累计)') != Decimal('80.00'):
+        errs.append('A92 少数股东损益不符: %s' % it.get('少数股东损益(本年累计)'))
+    if it.get('归属于母公司所有者的净利润(本年累计)', 0)             + it.get('少数股东损益(本年累计)', 0) != it.get('净利润(本年累计)'):
+        errs.append('A92 归母净利润 + 少数股东损益 ≠ 净利润')
+
+    # 不给 spec 时保持原样, 不凭空多出两行
+    plain = consolidated_balance_sheet(book, {'S-01': sub}, day, 'CNY', None)
+    if any(r.label in ('少数股东权益', '归属于母公司所有者权益合计') for r in plain.totals):
+        errs.append('A92 未给合并口径时出现了少数股东行')
+
+    # 实体母公司: 投资抵销工作底稿未接, 显式拒绝而不是出一张不平的表
+    parent = Ledger()
+    parent.org = 'P-01'
+    open_books(book, parent, start, Decimal('1920.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('1920.00')),
+                               Line('1002', Decimal('-1920.00')))))
+    real = GroupOwnership('R-GROUP', 'P-01', (
+        Edge('P-01', 'S-01', Span(start, None), Decimal('80'), Decimal('80'),
+             investment=Decimal('1920.00')),))
+    real_spec = Consolidation(id='R-GROUP', name='R', presentation_currency='CNY',
+                              secondary_currency=None, members=('S-01',))
+    try:
+        consolidated_balance_sheet(book, {'P-01': parent, 'S-01': sub}, day, 'CNY',
+                                   None, spec=real_spec, ownership=real)
+    except ValueError as e:
+        if '工作底稿' not in str(e):
+            errs.append('A92 实体母公司的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A92 实体母公司未做投资抵销却出了表')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4445,7 +4527,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A88 只读资源接口', check_a88),
           ('A89 持有待售', check_a89),
           ('A90 导出期间', check_a90),
-          ('A91 归母少数股东', check_a91)]
+          ('A91 归母少数股东', check_a91),
+          ('A92 合并报表NCI行', check_a92)]
 
 
 if __name__ == '__main__':

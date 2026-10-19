@@ -122,13 +122,38 @@ def cashflow(book: Book, ledger: Ledger, year: int | None = None,
 
 
 def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: str,
-                               fx) -> Report:
-    """合并资产负债表: 列报币种随参数, 内部往来已抵消。"""
+                               fx, spec=None, ownership=None) -> Report:
+    """合并资产负债表: 列报币种随参数, 内部往来已抵消。
+
+    给出 `spec` 时追加"归属于母公司所有者权益合计/少数股东权益"; 实体母公司还需要
+    投资与子公司权益的抵销工作底稿, 尚未接入, 这里显式拒绝而不是出一张不平的表。
+    """
+    from .reports import Row
+
     balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
     aggregated, oci = _aggregate(balances)
     sample = next(iter(ledgers.values()))
-    return _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
-                          title='合并资产负债表 %s (%s)' % (day, currency))
+    report = _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
+                            title='合并资产负债表 %s (%s)' % (day, currency))
+    if spec is None:
+        return report
+    from .consolidation import allocate
+    split = allocate(book, ledgers, spec, day, fx, ownership=ownership,
+                     currency=currency)
+    if split['equity']['investment']:
+        raise ValueError('合并口径 %s 为实体母公司, 投资与子公司权益的抵销工作底稿'
+                         '尚未接入' % spec.id)
+    parent, nci = split['equity']['parent'], split['equity']['nci']
+    total = dict((r.label, r.amount) for r in report.totals)['所有者权益合计']
+    if parent + nci != total:
+        raise ValueError('归母 %s + 少数股东 %s ≠ 权益合计 %s' % (parent, nci, total))
+    totals = []
+    for row in report.totals:
+        if row.label == '所有者权益合计':
+            totals += [Row('归属于母公司所有者权益合计', parent),
+                       Row('少数股东权益', nci)]
+        totals.append(row)
+    return Report(title=report.title, sections=report.sections, totals=tuple(totals))
 
 
 def _merge_reports(reports: list) -> dict:
@@ -156,7 +181,8 @@ def _internal_fx_amount(ledgers: dict, day: date, fx, currency: str) -> Decimal:
 
 
 def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
-                                  currency: str, fx, period=None) -> Report:
+                                  currency: str, fx, period=None,
+                                  spec=None, ownership=None) -> Report:
     """合并利润表: 各主体按期间折算后逐行相加, 再在**本期间内**抵消。
 
     内部交易、未实现利润、普通内部往来汇兑差额都按报告期间分别算"本期"和"本年累计",
@@ -224,10 +250,23 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             acc[row.label] += row.amount
     income_cur = acc['收入合计(本期)'] - cur_net
     expense_cur = acc['成本费用合计(本期)'] + cur_unreal - cur_net + fx_cur
+    net_cur = income_cur - expense_cur
+    net_ytd = acc['净利润(本年累计)'] - ytd_unreal - fx_ytd
     totals_list = [['收入合计(本期)', income_cur],
                    ['成本费用合计(本期)', expense_cur],
-                   ['净利润(本期)', income_cur - expense_cur],
-                   ['净利润(本年累计)', acc['净利润(本年累计)'] - ytd_unreal - fx_ytd]]
+                   ['净利润(本期)', net_cur],
+                   ['净利润(本年累计)', net_ytd]]
+    if spec is not None:
+        from .consolidation import allocate
+        split = allocate(book, ledgers, spec, end, fx, period=period,
+                         ownership=ownership, currency=currency)
+        nci_cur = split['profit_period']['nci']
+        nci_ytd = split['profit']['nci']
+        totals_list += [
+            ['归属于母公司所有者的净利润(本期)', net_cur - nci_cur],
+            ['少数股东损益(本期)', nci_cur],
+            ['归属于母公司所有者的净利润(本年累计)', net_ytd - nci_ytd],
+            ['少数股东损益(本年累计)', nci_ytd]]
 
     return Report(title='合并利润表 %s (%s)' % (label, currency),
                   sections=tuple((name, tuple(Row(l, merged[name][l]) for l in order[name]))
