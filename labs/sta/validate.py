@@ -1902,6 +1902,93 @@ def check_a85(book: Book) -> list[str]:
     return errs
 
 
+def check_a86(book: Book) -> list[str]:
+    """A86 注销清算: 未结清不得分配; 结清后按账面权益分尽, 现金与权益同时归零。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, Span
+    from .cashflow import build as build_cashflow
+    from .ledger import Ledger, Line, Voucher
+    from .lifecycle import LifecycleEra
+    from .liquidation import distribute_remainder, remaining
+    from .period import open_books
+
+    errs = []
+    start, stop = date(2007, 1, 1), date(2026, 7, 1)
+    eras = (LifecycleEra(Span(start, date(2026, 6, 30)), 'active'),
+            LifecycleEra(Span(stop, None), 'deregistered'))
+
+    def fresh() -> Ledger:
+        ledger = Ledger()
+        open_books(book, ledger, start, Decimal('1000.00'))
+        return ledger
+
+    def refuse(ledger: Ledger, day: date, keyword: str, label: str):
+        try:
+            distribute_remainder(book, ledger, day, eras)
+        except ContractError as e:
+            if keyword not in str(e):
+                errs.append('A86 %s 的拒绝理由未提到「%s」: %s' % (label, keyword, e))
+        else:
+            errs.append('A86 %s 未被拒绝' % label)
+
+    ledger = fresh()
+    cash, issues = remaining(book, ledger, stop)
+    if issues:
+        errs.append('A86 干净账套被误判为未结清: %s' % issues)
+    if cash != Decimal('2000.00'):
+        errs.append('A86 剩余现金 %s ≠ 2000.00' % cash)
+    voucher = distribute_remainder(book, ledger, stop, eras)
+    if voucher is None:
+        errs.append('A86 有剩余财产却未生成分配凭证')
+    else:
+        if sum((l.amount for l in voucher.lines), Decimal('0.00')) != 0:
+            errs.append('A86 分配凭证借贷不平')
+        if voucher.doc_id != 'LIQUIDATE-20260701':
+            errs.append('A86 分配凭证号不规范: %s' % voucher.doc_id)
+    cash, issues = remaining(book, ledger, stop)
+    if cash != 0 or issues:
+        errs.append('A86 分配后仍有余额: 现金 %s, %s' % (cash, issues))
+    for code in ('1001', '1002', '4001'):
+        if ledger.balance_of(code, stop) != 0:
+            errs.append('A86 分配后 %s 余额未清零' % code)
+    if distribute_remainder(book, ledger, stop, eras) is not None:
+        errs.append('A86 重复分配又生成了一张凭证')
+
+    flow = build_cashflow(book, ledger, 2026)
+    if flow.financing != Decimal('-2000.00') or flow.closing_cash != 0:
+        errs.append('A86 分配未按筹资活动列报: %s / %s'
+                    % (flow.financing, flow.closing_cash))
+
+    # 非现金资产未处置
+    asset = fresh()
+    asset.post(Voucher(no='T-A', doc_id='T-A', date=date(2026, 1, 10), memo='购置',
+                       lines=(Line('1601', Decimal('500.00')),
+                              Line('1002', Decimal('-500.00')))))
+    refuse(asset, stop, '未处置', '有固定资产未处置')
+
+    # 成本未结转
+    cost = fresh()
+    cost.post(Voucher(no='T-C', doc_id='T-C', date=date(2026, 1, 10), memo='生产',
+                      lines=(Line('5001', Decimal('100.00')),
+                             Line('1002', Decimal('-100.00')))))
+    refuse(cost, stop, '未结转', '有成本未结转')
+
+    # 终止日之前不得分配
+    refuse(fresh(), date(2026, 6, 30), '不能做注销分配', '终止日前分配')
+
+    # 被合并主体走承接, 不走注销分配
+    merged = (LifecycleEra(Span(start, date(2026, 6, 30)), 'active'),
+              LifecycleEra(Span(stop, None), 'merged', successor='SH-01'))
+    try:
+        distribute_remainder(book, fresh(), stop, merged)
+    except ContractError:
+        pass
+    else:
+        errs.append('A86 被合并主体被当成注销分配处理')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3868,7 +3955,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A82 2027附注', check_a82),
           ('A83 汇率元数据', check_a83),
           ('A84 汇率来源', check_a84),
-          ('A85 合并现金流附注', check_a85)]
+          ('A85 合并现金流附注', check_a85),
+          ('A86 注销清算', check_a86)]
 
 
 if __name__ == '__main__':
