@@ -3193,6 +3193,54 @@ def check_a99(book: Book) -> list[str]:
     return errs
 
 
+def check_a100(book: Book) -> list[str]:
+    """A100 合并权益变动表: 归母与少数股东分列, 期初 + 净利润 = 期末。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .equity import consolidated_statement
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    sub.post(Voucher(no='R', doc_id='R', date=date(2026, 3, 20), memo='收入',
+                     lines=(Line('1002', Decimal('200.00')),
+                            Line('6001', Decimal('-200.00')))))
+    close_month(book, sub, 2026, 12)
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('800.00')),
+                               Line('1002', Decimal('-800.00')))))
+    edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+                method='book_value', investment=Decimal('800.00'))
+    group = GroupOwnership('EQ', 'P', (edge,))
+    spec = Consolidation(id='EQ', name='EQ', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    report = consolidated_statement(book, {'P': parent, 'S': sub}, spec,
+                                    date(2026, 1, 1), day, ownership=group)
+    rows = {label: cells for label, cells in report.rows}
+    cols = list(report.columns)
+    def cell(label, column):
+        return rows[label][cols.index(column)]
+    for label, parent_v, nci, total in (
+            ('期初余额', Decimal('1000.00'), Decimal('200.00'), Decimal('1200.00')),
+            ('本期净利润', Decimal('160.00'), Decimal('40.00'), Decimal('200.00')),
+            ('期末余额', Decimal('1160.00'), Decimal('240.00'), Decimal('1400.00'))):
+        if cell(label, '归属于母公司所有者权益合计') != parent_v                 or cell(label, '少数股东权益') != nci                 or cell(label, '所有者权益合计') != total:
+            errs.append('A100 %s 归母/少数股东/合计不符' % label)
+    if cell('期末余额', '未分配利润') != Decimal('160.00'):
+        errs.append('A100 期末未分配利润应为 160')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5173,7 +5221,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A96 保留股权', check_a96),
           ('A97 投资收益列报', check_a97),
           ('A98 商誉减值', check_a98),
-          ('A99 权益变动表', check_a99)]
+          ('A99 权益变动表', check_a99),
+          ('A100 合并权益变动表', check_a100)]
 
 
 if __name__ == '__main__':

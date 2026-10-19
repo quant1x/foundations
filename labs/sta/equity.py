@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Dict, List, Tuple
 
+from .asof import Period
 from .contracts import Book
 from .documents import money
 from .ledger import Ledger
@@ -108,3 +109,70 @@ def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityState
     return EquityStatement(title='所有者权益变动表 %s~%s' % (start, end),
                            columns=tuple(names) + ('合计',),
                            rows=tuple(table))
+
+
+@dataclass(frozen=True)
+class ConsolidatedEquityStatement:
+    title: str
+    columns: Tuple[str, ...]
+    rows: Tuple[Tuple[str, Tuple[Decimal, ...]], ...]
+
+    def render(self) -> str:
+        head = '| 项目 | %s |' % ' | '.join(self.columns)
+        sep = '| --- |' + ' --- |' * len(self.columns)
+        body = ['| %s | %s |' % (label, ' | '.join(str(v) for v in cells))
+                for label, cells in self.rows]
+        return chr(10).join([self.title, head, sep] + body)
+
+
+def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: date,
+                           fx=None, ownership=None) -> ConsolidatedEquityStatement:
+    """合并口径权益变动表(扁平股权): 归母与少数股东分列, 期末勾稽到 allocate。"""
+    from .consolidation import allocate, worksheet
+
+    opening = worksheet(book, ledgers, spec, start - timedelta(days=1), fx,
+                        ownership=ownership)
+    closing = worksheet(book, ledgers, spec, end, fx, ownership=ownership)
+    if len(opening['parent_rows']) == 1 and opening['parent_rows'][0][2] == '':
+        raise ValueError('多层持股的权益变动表分列尚未接入')
+
+    def by_component(result: dict) -> Dict[str, Decimal]:
+        values = {name: Decimal('0.00') for name, _ in COMPONENTS}
+        for name, amount, code in result['parent_rows']:
+            mapped = next((label for label, codes in COMPONENTS if code in codes), None)
+            values[mapped or '未分配利润'] += amount
+        return values
+
+    opening_c = by_component(opening)
+    split = allocate(book, ledgers, spec, end, fx, ownership=ownership,
+                     period=Period(start, end))
+    parent_profit = split['profit_period']['parent']
+    nci_profit = split['profit_period']['nci']
+    opening_parent, opening_nci = opening['parent'], opening['nci']
+    closing_parent, closing_nci = closing['parent'], closing['nci']
+
+    names = [name for name, _ in COMPONENTS]
+    other_parent = money(closing_parent - opening_parent - parent_profit)
+    other_nci = money(closing_nci - opening_nci - nci_profit)
+
+    def cells(components, parent, nci):
+        total = money(parent + nci)
+        return tuple(components[name] for name in names) + (money(parent), money(nci), total)
+
+    closing_c = dict(opening_c)
+    closing_c['未分配利润'] = money(closing_c['未分配利润'] + parent_profit + other_parent)
+    rows = [
+        ('期初余额', cells(opening_c, opening_parent, opening_nci)),
+        ('本期净利润', cells({name: parent_profit if name == '未分配利润'
+                              else Decimal('0.00') for name in names},
+                             parent_profit, nci_profit)),
+        ('其他', cells({name: other_parent if name == '未分配利润'
+                        else Decimal('0.00') for name in names},
+                       other_parent, other_nci)),
+        ('期末余额', cells(closing_c, closing_parent, closing_nci)),
+    ]
+    cols = tuple(names) + ('归属于母公司所有者权益合计', '少数股东权益', '所有者权益合计')
+    return ConsolidatedEquityStatement(
+        title='合并所有者权益变动表 %s~%s (%s)' % (start, end,
+                                                   spec.presentation_currency),
+        columns=cols, rows=tuple(rows))
