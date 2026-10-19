@@ -53,9 +53,9 @@ class Report:
 
 
 def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
-                     adoption: str = '') -> dict | None:
+                     adoption: str = '', regime: str = 'cas') -> dict | None:
     import yaml as _yaml
-    fmt = _format_of(book, as_of, listing, adoption)
+    fmt = _format_of(book, as_of, listing, adoption, regime)
     if not fmt.get('balance'):
         return None
     path = REPORT_DIR / str(fmt['balance'])
@@ -69,12 +69,14 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
     `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
     不传时直接从账簿取数。
     """
+    regime = ledger.accounting_regime(as_of)
     mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed'),
-                               getattr(ledger, 'adoption', '')) if balances is None else None
+                               getattr(ledger, 'adoption', ''), regime) \
+        if balances is None else None
     if mapping:
         return _mapped_balance(book, ledger, as_of, mapping, oci, title)
     buckets: dict[str, list[Row]] = {'资产': [], '负债': [], '所有者权益': []}
-    for acc in book.coa(as_of):
+    for acc in ledger.coa(book, as_of):
         if acc.category not in buckets:
             continue
         balance = balances.get(acc.code, Decimal('0.00')) if balances is not None \
@@ -110,8 +112,12 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
 
 
 def _format_of(book: Book, day: date, listing: str = 'non_listed',
-               adoption: str = '') -> dict:
+               adoption: str = '', regime: str = 'cas') -> dict:
     """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
+    if regime == 'small_enterprise':
+        # 小企业准则自带报表格式, 不参与 CAS 的格式通知时间轴
+        return {'id': 'fmt_small', 'income': 'small_income.yaml',
+                'balance': 'small_balance.yaml', 'basis': 'small'}
     path = REPORT_DIR / 'formats.yaml'
     rows = yaml.safe_load(path.read_text(encoding='utf-8')) or []
     matches = []
@@ -142,8 +148,8 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
 
 
 def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
-                    adoption: str = '') -> list[dict]:
-    fmt = _format_of(book, day, listing, adoption)
+                    adoption: str = '', regime: str = 'cas') -> list[dict]:
+    fmt = _format_of(book, day, listing, adoption, regime)
     path = REPORT_DIR / str(fmt['income'])
     if not path.exists():
         return []
@@ -188,7 +194,7 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
         year, month = end.year, end.month
         label = str(period)
     fmt = _format_of(book, end, getattr(ledger, 'listing', 'non_listed'),
-                     getattr(ledger, 'adoption', ''))
+                     getattr(ledger, 'adoption', ''), ledger.accounting_regime(end))
     if fmt.get('basis') == 'classified':
         return _classified_income(book, ledger, year, month, rate, period)
     year_start = date(end.year, 1, 1)
@@ -197,7 +203,8 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     income = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
     expense = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
     for item in _income_mapping(book, end, getattr(ledger, 'listing', 'non_listed'),
-                                getattr(ledger, 'adoption', '')):
+                                getattr(ledger, 'adoption', ''),
+                                ledger.accounting_regime(end)):
         codes = [str(c) for c in item.get('accounts') or ()]
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1
@@ -258,7 +265,7 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
         start = date(year, 1, 1)
     else:
         start, end = period.start, period.end
-    mapping = {a.code: a.pl_class for a in book.coa(end) if a.category == '损益'}
+    mapping = {a.code: a.pl_class for a in ledger.coa(book, end) if a.category == '损益'}
     classes = {k: Decimal('0.00') for k in ('经营', '投资', '筹资', '所得税', '终止经营')}
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
@@ -302,7 +309,7 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
     sums = {k: {l: Decimal('0.00') for l in order[k]} for k in order}
     other = {k: {} for k in order}
 
-    for acc in book.coa(as_of):
+    for acc in ledger.coa(book, as_of):
         balance = ledger.balance_of(acc.code, as_of)
         if not balance:
             continue

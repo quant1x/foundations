@@ -1535,6 +1535,58 @@ def check_a79(book: Book) -> list[str]:
     return errs
 
 
+def check_a80(book: Book) -> list[str]:
+    """A80 小企业全链路: 建账→入账→结转→出表全部走 5xxx 科目, 报表平衡。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .documents import Document, money
+    from .importer import Importer
+    from .ledger import Ledger
+    from .period import close_all, open_books
+    from .profile import ProfileEra
+    from .reports import balance_sheet, income_statement
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    era = ProfileEra(span=parse_span({'from': '2013-01-01'}, 'A80'),
+                     legal_form='llc', industry='retail', scale='small',
+                     vat_status='general')
+    ledger = Ledger()
+    ledger.currency, ledger.org = 'CNY', 'SM-01'
+    ledger.profile_eras = (era,)
+    open_books(book, ledger, date(2026, 1, 1), Decimal('100000.00'))
+    sale = Document(id='A80-S1', kind='none', issued=date(2026, 6, 1),
+                    amount=money(10000), rate=Decimal('0'), purpose='sale',
+                    event='sales', entity='SM-01')
+    result = Importer(book, rules, ledger, flows=([], []), currency='CNY',
+                      org='SM-01').import_one(sale)
+    if not hasattr(result, 'lines'):
+        return ['A80 销售票入账失败: %s' % result]
+    close_all(book, ledger, rules=rules, assets=[], flows=([], []), until=date(2026, 12, 31))
+
+    errs = []
+    if ledger.total()[0] != ledger.total()[1]:
+        errs.append('A80 小企业账套借贷不平')
+    sheet = balance_sheet(book, ledger, date(2026, 12, 31))
+    totals = {row.label: row.amount for row in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A80 小企业资产负债表不平: %s ≠ %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    labels = {row.label for section in sheet.sections for row in section[1]}
+    if '实收资本' not in labels or '未分配利润' not in labels:
+        errs.append('A80 小企业报表未按小企业项目列示: %s' % sorted(labels)[:5])
+    income = income_statement(book, ledger, 2026, 12)
+    net = dict((row.label, row.amount) for row in income.totals)['净利润(本年累计)']
+    if net != money(7500):
+        errs.append('A80 小企业净利润 %s ≠ 7500(收入 10000 − 所得税 2500)' % net)
+    if any(line.account == '6801' for voucher in ledger.vouchers for line in voucher.lines):
+        errs.append('A80 小企业账套出现了 CAS 的 6801 所得税科目')
+    if any(line.account == '1811' for voucher in ledger.vouchers for line in voucher.lines):
+        errs.append('A80 小企业账套确认了递延所得税(不应确认)')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3495,7 +3547,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A76 生命周期', check_a76),
           ('A77 分类词表', check_a77),
           ('A78 准则与科目表', check_a78),
-          ('A79 小企业科目映射', check_a79)]
+          ('A79 小企业科目映射', check_a79),
+          ('A80 小企业全链路', check_a80)]
 
 
 if __name__ == '__main__':

@@ -1,0 +1,39 @@
+# 小企业会计准则 资产负债表(2013 起), 科目编码取自附录
+assets:
+  - {label: 货币资金, accounts: ["1001", "1002", "1012"]}
+  - {label: 短期投资, accounts: ["1101"]}
+  - {label: 应收票据, accounts: ["1121"]}
+  - {label: 应收账款, accounts: ["1122"]}
+  - {label: 预付账款, accounts: ["1123"]}
+  - {label: 应收股利, accounts: ["1131"]}
+  - {label: 应收利息, accounts: ["1132"]}
+  - {label: 其他应收款, accounts: ["1221"]}
+  - {label: 存货, accounts: ["1401", "1402", "1403", "1404", "1405", "1407", "1408", "1411", "1421"]}
+  - {label: 长期债券投资, accounts: ["1501"]}
+  - {label: 长期股权投资, accounts: ["1511"]}
+  - {label: 固定资产, accounts: ["1601", "1602"]}
+  - {label: 在建工程, accounts: ["1604"]}
+  - {label: 工程物资, accounts: ["1605"]}
+  - {label: 固定资产清理, accounts: ["1606"]}
+  - {label: 生产性生物资产, accounts: ["1621", "1622"]}
+  - {label: 无形资产, accounts: ["1701", "1702"]}
+  - {label: 长期待摊费用, accounts: ["1801"]}
+  - {label: 其他流动资产, accounts: ["1901"]}
+liabilities:
+  - {label: 短期借款, accounts: ["2001"]}
+  - {label: 应付票据, accounts: ["2201"]}
+  - {label: 应付账款, accounts: ["2202"]}
+  - {label: 预收账款, accounts: ["2203"]}
+  - {label: 应付职工薪酬, accounts: ["2211"]}
+  - {label: 应交税费, accounts: ["2221"]}
+  - {label: 应付利息, accounts: ["2231"]}
+  - {label: 应付利润, accounts: ["2232"]}
+  - {label: 其他应付款, accounts: ["2241"]}
+  - {label: 递延收益, accounts: ["2401"]}
+  - {label: 长期借款, accounts: ["2501"]}
+  - {label: 长期应付款, accounts: ["2701"]}
+equity:
+  - {label: 实收资本, accounts: ["3001"]}
+  - {label: 资本公积, accounts: ["3002"]}
+  - {label: 盈余公积, accounts: ["3101"]}
+  - {label: 未分配利润, accounts: ["3103", "3104"]}

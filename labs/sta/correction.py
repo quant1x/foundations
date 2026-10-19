@@ -74,7 +74,7 @@ def _reverse_closed(book: Book, rules, ledger: Ledger, new_doc: Document, old: D
 
         # 把冲销与重记留下的损益余额, 经以前年度损益调整转入利润分配
         residual = {a.code: ledger.balance_of(a.code, month_end)
-                    for a in book.coa(month_end) if a.category == '损益'}
+                    for a in ledger.coa(book, month_end) if a.category == '损益'}
         residual = {c: v for c, v in residual.items() if v != 0}
         adjust = _code(book, day, '以前年度损益调整')
         retained = _code(book, day, '利润分配')

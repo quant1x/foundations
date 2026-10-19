@@ -93,6 +93,10 @@ class Ledger:
         from .profile import regime_at
         return regime_at(self.profile_eras, day)
 
+    def coa(self, book, day: date):
+        """本账套在该日适用的科目表(按准则口径取)。"""
+        return book.coa(day, self.accounting_regime(day))
+
     def is_closed(self, year: int, month: int) -> bool:
         return (year, month) in self.closed
 

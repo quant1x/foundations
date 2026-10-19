@@ -73,7 +73,7 @@ def translate_balances(book: Book, ledger: Ledger, day: date, fx,
     if source == target:
         return dict(balances), Decimal('0.00')
 
-    accounts = {a.code: a for a in book.coa(day)}
+    accounts = {a.code: a for a in ledger.coa(book, day)}
     closing = close_rate(fx, day, source, target)
     out = {}
     for (code, sub), amount in balances.items():

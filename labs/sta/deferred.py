@@ -42,7 +42,7 @@ class DeferredPosition:
 
 def position(book: Book, ledger: Ledger, assets: Sequence[FixedAsset],
              day: date) -> DeferredPosition:
-    codes = {a.name: a for a in book.coa(day)}
+    codes = {a.name: a for a in ledger.coa(book, day)}
     dta = codes.get('递延所得税资产')
     if dta is None:
         return DeferredPosition(False, '', Decimal('0.00'), Decimal('0.00'), Decimal('0.00'),

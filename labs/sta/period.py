@@ -29,22 +29,22 @@ class ClosingError(ValueError):
     """结转前置条件不满足。"""
 
 
-def _code(book: Book, day: date, name: str) -> str:
-    for acc in book.coa(day):
+def _code(book: Book, ledger: Ledger, day: date, name: str) -> str:
+    for acc in ledger.coa(book, day):
         if acc.name == name:
             return acc.code
     raise ClosingError('%s 的科目表中找不到"%s"' % (day, name))
 
 
-def pnl_codes(book: Book, day: date) -> List[str]:
-    return [a.code for a in book.coa(day) if a.category == '损益']
+def pnl_codes(book: Book, ledger: Ledger, day: date) -> List[str]:
+    return [a.code for a in ledger.coa(book, day) if a.category == '损益']
 
 
 def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
                bank: str = '1002', cash: Decimal = Decimal('1000.00')) -> Voucher:
     """建账: 期初投入资本(银行 + 备用金)。没有这一步, 资产负债表上资产没有来源。"""
-    cash_code = _code(book, day, '现金' if book.regime(day).id.startswith('qiye') else '库存现金')
-    line_capital = _code(book, day, '实收资本')
+    cash_code = _code(book, ledger, day, '现金' if book.regime(day).id.startswith('qiye') else '库存现金')
+    line_capital = _code(book, ledger, day, '实收资本')
     voucher = Voucher(no='建-%s' % day.strftime('%Y%m%d'), doc_id='OPENING',
                       date=day, memo='期初投入资本',
                       lines=(Line(bank, capital), Line(cash_code, cash),
@@ -67,7 +67,7 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
     if ledger.submitted('MIGRATE-%s' % day):
         return None            # 重放时该切换凭证仍在账上, 不能重复生成
     lines: list[Line] = []
-    for acc in book.coa(day):
+    for acc in ledger.coa(book, day):
         for src in acc.migrated_from:
             balance = ledger.balance_of(src, prev)
             if balance == 0:
@@ -88,11 +88,11 @@ def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | 
         return None
     last = calendar.monthrange(year, month)[1]
     as_of = date(year, month, last)
-    balances = {code: ledger.balance_of(code, as_of) for code in pnl_codes(book, as_of)}
+    balances = {code: ledger.balance_of(code, as_of) for code in pnl_codes(book, ledger, as_of)}
     balances = {k: v for k, v in balances.items() if v != 0}
     voucher = None
     if balances:
-        profit = _code(book, as_of, '本年利润')
+        profit = _code(book, ledger, as_of, '本年利润')
         lines = [Line(code, -bal) for code, bal in balances.items()]
         lines.append(Line(profit, sum(balances.values())))
         voucher = Voucher(no='结-%04d%02d' % (year, month),
@@ -109,11 +109,11 @@ def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
     if not ledger.is_closed(year, 12):
         raise ClosingError('%d 年 12 月尚未结转, 不能年结' % year)
     as_of = date(year, 12, 31)
-    profit_code = _code(book, as_of, '本年利润')
+    profit_code = _code(book, ledger, as_of, '本年利润')
     balance = ledger.balance_of(profit_code, as_of)
     if balance == 0:
         return None
-    retained = _code(book, as_of, '利润分配')
+    retained = _code(book, ledger, as_of, '利润分配')
     voucher = Voucher(no='年-%04d' % year, doc_id='YEAR-%04d' % year, date=as_of,
                       memo='结转本年利润', lines=(Line(profit_code, -balance),
                                                   Line(retained, balance)),
@@ -149,42 +149,49 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
     years = list(range(min(v.date.year for v in ledger.vouchers), last + 1))
     out: list[Voucher] = []
     for year in years:
-        v = migrate(book, ledger, date(year, 1, 1))
-        if v:
-            out.append(v)
-        # 有业务的年份必须逐月走到 12 月: 即使某月无发生, 期间也要锁上, 否则年结无依据
-        for month in range(1, 13):
-            if ledger.is_closed(year, month):
-                continue          # 已结账月份不再重算(重放时保持既有结果)
-            if fx is not None:
-                adjustment = revalue(book, rules, ledger, fx, year, month, currency)
-                if adjustment:
-                    out.append(adjustment)
-            stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year, month,
-                                      fx=fx, currency=currency)
-            if stamp:
-                out.append(stamp)
-            month_end = date(year, month, calendar.monthrange(year, month)[1])
-            active_region = region_of(month_end) if region_of else region
-            surtax = accrue_surcharges(book, rules, ledger, year, month, active_region)
-            if surtax:
-                out.append(surtax)
-            dep = accrue_depreciation(book, rules, ledger, assets, year, month)
-            if dep:
-                out.append(dep)
-            tax = accrue_income_tax(book, rules, ledger, year, month)
-            if tax:
-                out.append(tax)
-            if month == 12:                    # 递延所得税只在年末按暂时性差异调整
-                deferred = accrue_deferred(book, rules, ledger, assets, year)
-                if deferred:
-                    out.append(deferred)
-            v = close_month(book, ledger, year, month)
+        # 同一年内的计提/结转都在该年适用的准则下进行(小企业取 5xxx 规则)
+        from .rules import reset_regime, use_regime
+        token = use_regime(ledger.accounting_regime(date(year, 12, 31)))
+        try:
+            v = migrate(book, ledger, date(year, 1, 1))
             if v:
                 out.append(v)
-        y = close_year(book, ledger, year)
-        if y:
-            out.append(y)
+            # 有业务的年份必须逐月走到 12 月: 即使某月无发生, 期间也要锁上, 否则年结无依据
+            for month in range(1, 13):
+                if ledger.is_closed(year, month):
+                    continue          # 已结账月份不再重算(重放时保持既有结果)
+                if fx is not None:
+                    adjustment = revalue(book, rules, ledger, fx, year, month, currency)
+                    if adjustment:
+                        out.append(adjustment)
+                stamp = accrue_stamp_duty(book, rules, ledger, flows[0] if flows else (), year,
+                                          month, fx=fx, currency=currency)
+                if stamp:
+                    out.append(stamp)
+                month_end = date(year, month, calendar.monthrange(year, month)[1])
+                active_region = region_of(month_end) if region_of else region
+                surtax = accrue_surcharges(book, rules, ledger, year, month, active_region)
+                if surtax:
+                    out.append(surtax)
+                dep = accrue_depreciation(book, rules, ledger, assets, year, month)
+                if dep:
+                    out.append(dep)
+                tax = accrue_income_tax(book, rules, ledger, year, month)
+                if tax:
+                    out.append(tax)
+                if month == 12 and ledger.accounting_regime(date(year, 12, 31)) != 'small_enterprise':
+                    # 小企业会计准则不确认递延所得税
+                    deferred = accrue_deferred(book, rules, ledger, assets, year)
+                    if deferred:
+                        out.append(deferred)
+                v = close_month(book, ledger, year, month)
+                if v:
+                    out.append(v)
+            y = close_year(book, ledger, year)
+            if y:
+                out.append(y)
+        finally:
+            reset_regime(token)
     return out
 
 
@@ -201,8 +208,8 @@ def main() -> int:
     closed = close_all(book, ledger)
     last = max(v.date for v in ledger.vouchers)
     print('结转凭证 %d 张' % len(closed))
-    print('本年利润余额: %s' % ledger.balance_of(_code(book, last, '本年利润')))
-    print('利润分配余额: %s' % ledger.balance_of(_code(book, last, '利润分配')))
+    print('本年利润余额: %s' % ledger.balance_of(_code(book, ledger, last, '本年利润')))
+    print('利润分配余额: %s' % ledger.balance_of(_code(book, ledger, last, '利润分配')))
     debit, credit = ledger.total()
     print('全账 借 %s / 贷 %s %s' % (debit, credit, '平衡' if debit == credit else '不平'))
     return 0 if debit == credit else 1

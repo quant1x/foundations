@@ -94,7 +94,7 @@ def render(rows: Sequence[YearRow]) -> str:
 
 def retained_profit(book: Book, ledger: Ledger, day: date) -> Decimal:
     """期末未分配利润(利润分配科目余额的正数表示亏损, 这里转换成"未分配利润"口径)。"""
-    code = next((a.code for a in book.coa(day) if a.name == '利润分配'), None)
+    code = next((a.code for a in ledger.coa(book, day) if a.name == '利润分配'), None)
     return -ledger.balance_of(code, day) if code else Decimal('0.00')
 
 

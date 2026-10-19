@@ -52,13 +52,14 @@ def load_opening(entity_id: str, path: Path | None = None) -> tuple[date | None,
                              sub=str(r.get('sub', ''))) for r in rows]
 
 
-def validate(book: Book, day: date, lines: Sequence[OpeningLine]) -> None:
-    codes = {a.code for a in book.coa(day)}
+def validate(book: Book, ledger: Ledger, day: date,
+             lines: Sequence[OpeningLine]) -> None:
+    codes = {a.code for a in ledger.coa(book, day)}
     total = Decimal('0.00')
     for line in lines:
         if line.account not in codes:
             raise OpeningError('科目 %s 在 %s 的科目表中不存在' % (line.account, day))
-        if any(a.code == line.account and a.category == '损益' for a in book.coa(day)):
+        if any(a.code == line.account and a.category == '损益' for a in ledger.coa(book, day)):
             raise OpeningError('期初不得包含损益类科目 %s' % line.account)
         total += line.amount
     if total != 0:
@@ -69,7 +70,7 @@ def import_opening(book: Book, ledger: Ledger, day: date, lines: Sequence[Openin
                    source: str = '期初余额导入') -> Voucher:
     if not lines:
         raise OpeningError('期初为空')
-    validate(book, day, lines)
+    validate(book, ledger, day, lines)
     voucher = Voucher(no='初-%s' % day.strftime('%Y%m%d'), doc_id='OPENING', date=day,
                       memo='期初余额导入', lines=tuple(Line(l.account, l.amount, l.sub)
                                                   for l in lines),

@@ -1,0 +1,32 @@
+# 小企业会计准则 利润表(2013 起); 5403 于 2016-05-01 更名为税金及附加
+income:
+  - label: 营业收入
+    accounts: ["5001", "5051"]
+    side: credit
+  - label: 营业成本
+    accounts: ["5401", "5402"]
+    side: debit
+  - label: 税金及附加
+    accounts: ["5403"]
+    side: debit
+  - label: 销售费用
+    accounts: ["5601"]
+    side: debit
+  - label: 管理费用
+    accounts: ["5602"]
+    side: debit
+  - label: 财务费用
+    accounts: ["5603"]
+    side: debit
+  - label: 投资收益
+    accounts: ["5111"]
+    side: credit
+  - label: 营业外收入
+    accounts: ["5301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["5711"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["5801"]
+    side: debit

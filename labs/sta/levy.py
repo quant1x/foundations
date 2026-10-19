@@ -94,7 +94,7 @@ def accrue_income_tax(book: Book, rules: RuleBook, ledger: Ledger, year: int,
     rate = rules.of('income_tax').policy.rate
     expense_account = era.accounts['expense']
 
-    pnl = {a.code for a in book.coa(day) if a.category == '损益'}
+    pnl = {a.code for a in ledger.coa(book, day) if a.category == '损益'}
     profit_ytd = Decimal('0.00')
     accrued = Decimal('0.00')
     for v in ledger.vouchers:
