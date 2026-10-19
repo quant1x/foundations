@@ -185,18 +185,24 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     period_profit += gain_cur
     parent_profit += gain_cur if gain_cur else gain_ytd
 
-    impair_ytd = sum((e.impairment for e in acquisition_edges(group, day)
-                      if e.impairment_date is not None
-                      and date(day.year, 1, 1) <= e.impairment_date <= day),
-                     Decimal('0.00'))
-    impair_cur = sum((e.impairment for e in acquisition_edges(group, day)
-                      if e.impairment_date is not None
-                      and p_start <= e.impairment_date <= p_end),
-                     Decimal('0.00'))
+    # 商誉减值: 完整商誉下少数股东同样承担, 归母只承担自己那份份额
+    def parent_part(edge) -> Decimal:
+        return edge.stake / Decimal('100') if edge.nci_basis == 'fair_value' else Decimal('1')
+
+    impaired_ytd = [e for e in acquisition_edges(group, day)
+                    if e.impairment_date is not None
+                    and date(day.year, 1, 1) <= e.impairment_date <= day]
+    impaired_cur = [e for e in impaired_ytd if p_start <= e.impairment_date <= p_end]
+    impair_ytd = sum((e.impairment for e in impaired_ytd), Decimal('0.00'))
+    impair_cur = sum((e.impairment for e in impaired_cur), Decimal('0.00'))
+    impair_ytd_parent = sum((e.impairment * parent_part(e) for e in impaired_ytd),
+                            Decimal('0.00'))
+    impair_cur_parent = sum((e.impairment * parent_part(e) for e in impaired_cur),
+                            Decimal('0.00'))
     profit -= impair_ytd
     period_profit -= impair_cur
-    parent_profit -= impair_ytd
-    parent_period -= impair_cur
+    parent_profit -= impair_ytd_parent
+    parent_period -= impair_cur_parent
     parent_profit = money(parent_profit)
     nci_profit = money(profit - parent_profit)
     parent_period = money(parent_period)
@@ -305,12 +311,8 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                                          % (edge.parent, edge.child))
                     ina = edge.identifiable_net_assets or Decimal('0.00')
                     parent_goodwill = edge.consideration - share * ina
+                    full = edge.consideration + (edge.nci_fair_value or Decimal('0.00')) - ina
                     if edge.nci_basis == 'fair_value':
-                        full_goodwill = (edge.consideration + edge.nci_fair_value - ina)
-                        if full_goodwill < 0:
-                            raise ValueError('%s -> %s 为完整商誉下的负商誉 %s, '
-                                             '尚未接入' % (edge.parent, edge.child,
-                                                         full_goodwill))
                         nci += (edge.nci_fair_value
                                 + (Decimal('1') - share) * (child_total - ina)
                                 + child_nci)
@@ -319,13 +321,17 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                     investment = edge.investment or edge.consideration
                     impair = Decimal('0.00')
                     if edge.impairment:
-                        if edge.nci_basis == 'fair_value':
-                            raise ValueError('%s 的完整商誉减值尚未接入' % edge.child)
-                        if edge.impairment > max(parent_goodwill, Decimal('0.00')):
+                        # 完整商誉下少数股东按比例承担减值, 只按份额冲减归母权益
+                        limit = max(full if edge.nci_basis == 'fair_value'
+                                    else parent_goodwill, Decimal('0.00'))
+                        if edge.impairment > limit:
                             raise ValueError('%s 的商誉减值超过商誉账面价值' % edge.child)
                         impair = edge.impairment
+                        if edge.nci_basis == 'fair_value':
+                            nci -= (Decimal('1') - share) * impair
                     total += (share * child_total + max(parent_goodwill, Decimal('0.00'))
-                              - impair - investment)
+                              - (share * impair if edge.nci_basis == 'fair_value' else impair)
+                              - investment)
                 else:
                     total += share * child_total - edge.investment
                     nci += (Decimal('1') - share) * child_total + child_nci
@@ -360,10 +366,9 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             ina = edge.identifiable_net_assets or Decimal('0.00')
             share = edge.stake / Decimal('100')
             if edge.nci_basis == 'fair_value':
-                if edge.impairment:
-                    raise ValueError('%s 的完整商誉减值尚未接入' % edge.child)
-                goodwill += max(edge.consideration + edge.nci_fair_value - ina,
-                                Decimal('0.00'))
+                full = edge.consideration + edge.nci_fair_value - ina
+                goodwill += max(full - edge.impairment, Decimal('0.00'))
+                bargain += max(-full, Decimal('0.00'))
             else:
                 parent_goodwill = edge.consideration - share * ina
                 goodwill += max(parent_goodwill - edge.impairment, Decimal('0.00'))

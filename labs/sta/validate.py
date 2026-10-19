@@ -3679,6 +3679,111 @@ def check_a107(book: Book) -> list[str]:
     return errs
 
 
+def check_a108(book: Book) -> list[str]:
+    """A108 完整商誉: 减值在归母与少数股东之间分摊, 负商誉全部归归母损益。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+
+    def build(consideration: Decimal, nci_fv: Decimal, impairment: Decimal = Decimal('0.00'),
+              acquired: date = start):
+        parent = Ledger()
+        parent.org = 'P'
+        open_books(book, parent, acquired, consideration, cash=Decimal('0.00'))
+        parent.post(Voucher(no='I', doc_id='I', date=acquired, memo='投资',
+                            lines=(Line('1511', consideration),
+                                   Line('1002', -consideration))))
+        sub = Ledger()
+        sub.org = 'S'
+        open_books(book, sub, acquired, Decimal('100.00'), cash=Decimal('0.00'))
+        edge = Edge('P', 'S', Span(acquired, None), Decimal('80'), Decimal('80'),
+                    method='acquisition', investment=consideration,
+                    consideration=consideration,
+                    identifiable_net_assets=Decimal('100.00'),
+                    nci_basis='fair_value', nci_fair_value=nci_fv,
+                    impairment=impairment,
+                    impairment_date=date(2026, 6, 30) if impairment else None)
+        group = GroupOwnership('FULL', 'P', (edge,))
+        spec = Consolidation(id='FULL', name='FULL', presentation_currency='CNY',
+                             secondary_currency=None, members=('S',))
+        sheets = {'P': parent, 'S': sub}
+        return (consolidated_balance_sheet(book, sheets, day, 'CNY', None,
+                                           spec=spec, ownership=group),
+                consolidated_income_statement(book, sheets, [], 2026, 12, 'CNY', None,
+                                              spec=spec, ownership=group))
+
+    # 完整商誉 30: 减值 10 按持股在归母与少数股东之间分摊(8 / 2)
+    sheet, income = build(Decimal('100.00'), Decimal('30.00'), Decimal('10.00'))
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('120.00')),
+                          ('归属于母公司所有者权益合计', Decimal('92.00')),
+                          ('少数股东权益', Decimal('28.00')),
+                          ('所有者权益合计', Decimal('120.00'))):
+        if st.get(label) != amount:
+            errs.append('A108 完整商誉减值 %s = %s ≠ %s' % (label, st.get(label), amount))
+    it = {r.label: r.amount for r in income.totals}
+    for label, amount in (('净利润(本年累计)', Decimal('-10.00')),
+                          ('归属于母公司所有者的净利润(本年累计)', Decimal('-8.00')),
+                          ('少数股东损益(本年累计)', Decimal('-2.00'))):
+        if it.get(label) != amount:
+            errs.append('A108 完整商誉减值 %s = %s ≠ %s' % (label, it.get(label), amount))
+
+    # 减值超过完整商誉: 拒绝
+    edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+                method='acquisition', investment=Decimal('100.00'),
+                consideration=Decimal('100.00'),
+                identifiable_net_assets=Decimal('100.00'),
+                nci_basis='fair_value', nci_fair_value=Decimal('30.00'),
+                impairment=Decimal('31.00'), impairment_date=date(2026, 6, 30))
+    spec = Consolidation(id='FULL', name='FULL', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('100.00'), cash=Decimal('0.00'))
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('100.00'), cash=Decimal('0.00'))
+    try:
+        consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY', None,
+                                   spec=spec,
+                                   ownership=GroupOwnership('FULL', 'P', (edge,)))
+    except ValueError as e:
+        if '商誉减值' not in str(e):
+            errs.append('A108 超额减值的报错不清晰: %s' % e)
+    else:
+        errs.append('A108 减值超过完整商誉未被拒绝')
+
+    # 负商誉: 对价 70 + NCI 公允 20 < 可辨认净资产 100, 差额 10 全部归归母
+    sheet, income = build(Decimal('70.00'), Decimal('20.00'), acquired=date(2026, 1, 1))
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('100.00')),
+                          ('归属于母公司所有者权益合计', Decimal('80.00')),
+                          ('少数股东权益', Decimal('20.00'))):
+        if st.get(label) != amount:
+            errs.append('A108 完整商誉负商誉 %s = %s ≠ %s'
+                        % (label, st.get(label), amount))
+    rows = {r.label: r.amount for name, section in sheet.sections
+            if name == '资产' for r in section}
+    if rows.get('商誉'):
+        errs.append('A108 负商誉不应确认商誉: %s' % rows.get('商誉'))
+    it = {r.label: r.amount for r in income.totals}
+    if it.get('净利润(本年累计)') != Decimal('10.00'):
+        errs.append('A108 完整商誉负商誉未计入损益: %s'
+                    % it.get('净利润(本年累计)'))
+    if it.get('少数股东损益(本年累计)') != 0:
+        errs.append('A108 负商誉不应分配给少数股东')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5667,7 +5772,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A104 关联方附注', check_a104),
           ('A105 或有事项附注', check_a105),
           ('A106 日后事项附注', check_a106),
-          ('A107 分部报告', check_a107)]
+          ('A107 分部报告', check_a107),
+          ('A108 完整商誉', check_a108)]
 
 
 if __name__ == '__main__':
