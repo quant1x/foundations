@@ -125,35 +125,42 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
                                fx, spec=None, ownership=None) -> Report:
     """合并资产负债表: 列报币种随参数, 内部往来已抵消。
 
-    给出 `spec` 时追加"归属于母公司所有者权益合计/少数股东权益"; 实体母公司还需要
-    投资与子公司权益的抵销工作底稿, 尚未接入, 这里显式拒绝而不是出一张不平的表。
+    给出 `spec` 时按股权图拆归母/少数股东: 实体母公司取自身权益科目, 虚拟根取成员
+    权益 × 有效持股; 长期股权投资从资产侧剔除。多层持股与商誉尚未接入, 显式拒绝。
     """
     from .reports import Row
 
     balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
-    aggregated, oci = _aggregate(balances)
     sample = next(iter(ledgers.values()))
-    report = _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
-                            title='合并资产负债表 %s (%s)' % (day, currency))
     if spec is None:
-        return report
-    from .consolidation import allocate
-    split = allocate(book, ledgers, spec, day, fx, ownership=ownership,
-                     currency=currency)
-    if split['equity']['investment']:
-        raise ValueError('合并口径 %s 为实体母公司, 投资与子公司权益的抵销工作底稿'
-                         '尚未接入' % spec.id)
-    parent, nci = split['equity']['parent'], split['equity']['nci']
-    total = dict((r.label, r.amount) for r in report.totals)['所有者权益合计']
-    if parent + nci != total:
-        raise ValueError('归母 %s + 少数股东 %s ≠ 权益合计 %s' % (parent, nci, total))
-    totals = []
-    for row in report.totals:
-        if row.label == '所有者权益合计':
-            totals += [Row('归属于母公司所有者权益合计', parent),
-                       Row('少数股东权益', nci)]
-        totals.append(row)
-    return Report(title=report.title, sections=report.sections, totals=tuple(totals))
+        aggregated, oci = _aggregate(balances)
+        return _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
+                              title='合并资产负债表 %s (%s)' % (day, currency))
+
+    from .consolidation import equity_breakdown
+    split = equity_breakdown(book, ledgers, spec, day, fx, ownership=ownership,
+                             currency=currency)
+    if split['investment']:
+        key = ('1511', '')
+        balances[key] = balances.get(key, Decimal('0.00')) - split['investment']
+    aggregated, _ = _aggregate(balances)
+    report = _balance_sheet(book, sample, day, balances=aggregated, oci=None,
+                            title='合并资产负债表 %s (%s)' % (day, currency))
+    equity_rows = [Row(name, amount) for name, amount, _code in split['parent_rows']]
+    equity_rows.append(Row('少数股东权益', split['nci']))
+    sections = tuple((name, tuple(equity_rows) if name == '所有者权益' else rows)
+                     for name, rows in report.sections)
+    totals = {r.label: r.amount for r in report.totals}
+    assets, liabilities = totals['资产合计'], totals['负债合计']
+    if split['total'] != assets - liabilities:
+        raise ValueError('合并权益 %s ≠ 资产 %s - 负债 %s'
+                         % (split['total'], assets, liabilities))
+    return Report(title=report.title, sections=sections,
+                  totals=(Row('资产合计', assets), Row('负债合计', liabilities),
+                           Row('归属于母公司所有者权益合计', split['parent_total']),
+                           Row('少数股东权益', split['nci']),
+                           Row('所有者权益合计', split['total']),
+                           Row('负债和所有者权益合计', liabilities + split['total'])))
 
 
 def _merge_reports(reports: list) -> dict:

@@ -2532,7 +2532,7 @@ def check_a92(book: Book) -> list[str]:
     if any(r.label in ('少数股东权益', '归属于母公司所有者权益合计') for r in plain.totals):
         errs.append('A92 未给合并口径时出现了少数股东行')
 
-    # 实体母公司: 投资抵销工作底稿未接, 显式拒绝而不是出一张不平的表
+    # 实体母公司: 自身权益保留、子公司权益抵销、只留少数股东份额
     parent = Ledger()
     parent.org = 'P-01'
     open_books(book, parent, start, Decimal('1920.00'), cash=Decimal('0.00'))
@@ -2544,14 +2544,22 @@ def check_a92(book: Book) -> list[str]:
              investment=Decimal('1920.00')),))
     real_spec = Consolidation(id='R-GROUP', name='R', presentation_currency='CNY',
                               secondary_currency=None, members=('S-01',))
-    try:
-        consolidated_balance_sheet(book, {'P-01': parent, 'S-01': sub}, day, 'CNY',
-                                   None, spec=real_spec, ownership=real)
-    except ValueError as e:
-        if '工作底稿' not in str(e):
-            errs.append('A92 实体母公司的拒绝理由不清晰: %s' % e)
-    else:
-        errs.append('A92 实体母公司未做投资抵销却出了表')
+    real_sheet = consolidated_balance_sheet(book, {'P-01': parent, 'S-01': sub}, day,
+                                            'CNY', None, spec=real_spec,
+                                            ownership=real)
+    real_totals = {r.label: r.amount for r in real_sheet.totals}
+    for key in ('资产合计', '所有者权益合计', '归属于母公司所有者权益合计',
+                '少数股东权益'):
+        if real_totals.get(key) != totals.get(key):
+            errs.append('A92 实体母公司 %s 与虚拟根不一致: %s vs %s'
+                        % (key, real_totals.get(key), totals.get(key)))
+    if real_totals.get('资产合计') != 2400:
+        errs.append('A92 实体母公司未剔除长期股权投资: %s'
+                    % real_totals.get('资产合计'))
+    equity_rows = {r.label: r.amount for name, rows in real_sheet.sections
+                   if name == '所有者权益' for r in rows}
+    if equity_rows.get('实收资本') != Decimal('1920.00'):
+        errs.append('A92 实体母公司权益未按自身科目列示: %s' % equity_rows)
     return errs
 
 
