@@ -378,13 +378,20 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 "哪个对"，而属于"谁在记账"，必须能解释。
 
 该源没有直接挂牌时，交叉盘由它自己套算：本币锚缺格才降美元锚（`CROSS_USD`）。若连套算
-也做不出（如 PBOC 无 GHS 腿），才退到币种所属官方源，并以 `cross_jurisdiction=true`
-留痕——这笔价不来自记账主体所在辖区，披露时要看得见。`formation`、`pivot`、`source_legs`
-随报价一并留存。`scripts/fx_sync.py` 可按年生成中国主体的快照；**当前 `rates.yaml` 仍是
-示例快照**，换成真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
+也做不出，才退到币种所属官方源，并以 `cross_jurisdiction=true` 留痕——这笔价不来自记账
+主体所在辖区，披露时要看得见。注意「退源」是 mopr 的数据覆盖问题，不是当地没有官方价：
+人行经 CFETS 就公布 CNY/GHS 的中间价、参考汇率与即期价，只是 PBOC 源尚未接这一列。
+`formation`、`pivot`、`source_legs` 随报价一并留存。
+
+`scripts/fx_sync.py` 可按年生成中国主体的快照；**当前 `rates.yaml` 仍是示例快照**，换成
+真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
+
+PBOC 经 CFETS 有三条公布路径：中间价、参考汇率（09:15）与即期汇率（11:30），数值相同、
+口径与公布路径不同。法定收盘价取**中间价**；`fixing_time` 不写死，因为 mopr 返回的
+`publish_timestamp` 目前是抓取时刻而非官方定盘时刻，待其暴露公布路径后再落字段。
 
 `data/fx/rates.yaml` 的每条报价都已带这三列；`close_rate` 走 `official_rate`，遇到
-`market_proxy` 直接拒绝（A83）。GHS 的定盘时点尚未核实，字段留空并标注待核。
+`market_proxy` 直接拒绝（A83）。
 
 ### 13.3 不变量
 

@@ -1776,7 +1776,8 @@ def check_a84(book: Book) -> list[str]:
           'EUR', 'USD', 'CROSS_LOCAL', 'pboc', 'CN', pivot='CNY')
     check(quote_from_mopr(day, 'EUR', base='USD', jurisdiction='US'),
           'EUR', 'USD', 'DIRECT', 'fed', 'US', book_j='US', pivot='')
-    # BOG 只挂 CNY/GHS, 中国主体取 1 GHS = ? CNY 是反向挂牌取倒数
+    # 当前 mopr 的 PBOC 源无 GHS 列, 中国主体只能退到 BOG;
+    # BOG 挂的是 CNY/GHS, 取 1 GHS = ? CNY 即反向挂牌取倒数
     check(quote_from_mopr(day, 'GHS'), 'GHS', 'CNY', 'INVERSE', 'bog', 'GH', cross=True)
     # 本位币换成 GHS(加纳主体): 同一对价的方向翻转, 由 BOG 直接挂牌
     check(quote_from_mopr(day, 'USD', base='GHS'),
