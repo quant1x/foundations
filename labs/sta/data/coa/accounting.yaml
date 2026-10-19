@@ -1,0 +1,8 @@
+# 准则→科目表登记: 与"制度时间轴"正交, 按生效区间取
+#
+# 时间轴(regimes.yaml)回答"哪一年的企业会计制度", 这里回答"该主体按哪套准则记账"。
+- id: small_enterprise
+  coa: xiaoqiye_2013.yaml
+  effective:
+    from: 2013-01-01
+  source: 财会〔2011〕17号 附录 会计科目表

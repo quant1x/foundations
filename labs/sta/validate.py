@@ -1419,7 +1419,7 @@ def check_a78(book: Book) -> list[str]:
         pass
     else:
         errs.append('A78 2007 年起仍可取企业会计制度科目表')
-    for regime in ('small_enterprise', 'small_enterprise_system', 'individual_business'):
+    for regime in ('individual_business',):
         try:
             book.coa(date(2026, 12, 31), regime)
         except ContractError as e:
@@ -1427,6 +1427,21 @@ def check_a78(book: Book) -> list[str]:
                 errs.append('A78 %s 未收录时的报错不清晰: %s' % (regime, e))
         else:
             errs.append('A78 %s 科目表未收录却返回了 CAS 科目' % regime)
+    small = book.coa(date(2013, 1, 1), 'small_enterprise')
+    if len(small) != 66:
+        errs.append('A78 小企业会计准则科目数 %d ≠ 附录 66 个' % len(small))
+    names = {acc.code: acc.name for acc in small}
+    for code, name in (('1001', '库存现金'), ('1122', '应收账款'), ('1602', '累计折旧'),
+                       ('3001', '实收资本'), ('5403', '营业税金及附加'),
+                       ('5602', '管理费用'), ('5801', '所得税费用')):
+        if names.get(code) != name:
+            errs.append('A78 小企业科目 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+    try:
+        book.coa(date(2012, 12, 31), 'small_enterprise')
+    except ContractError:
+        pass
+    else:
+        errs.append('A78 小企业会计准则 2013 年前不应可取出科目表')
     if not book.coa(date(2026, 12, 31), 'cas'):
         errs.append('A78 企业会计准则科目表取不到')
 

@@ -134,9 +134,11 @@ class Book:
 
     def __init__(self, regimes: Sequence[Regime], coa: Mapping[str, Sequence[Account]],
                  taxes: Sequence[TaxRate], doc_kinds: Sequence[DocKind],
-                 local: Sequence[LocalPolicy] = ()):
+                 local: Sequence[LocalPolicy] = (),
+                 accounting: Mapping[str, Sequence[Account]] | None = None):
         self.regimes = list(regimes)
         self._coa = {k: list(v) for k, v in coa.items()}
+        self._accounting = {k: list(v) for k, v in (accounting or {}).items()}
         self.taxes = list(taxes)
         self.doc_kinds = list(doc_kinds)
         self.local = list(local)
@@ -163,7 +165,17 @@ class Book:
         for path in sorted((Path(root) / 'tax' / 'local').glob('*.yaml')):
             local += [cls._local(p, '%s[%d]' % (path.name, i))
                       for i, p in enumerate(_load(root, 'tax/local/%s' % path.name))]
-        book = cls(regimes, coa, taxes, kinds, local)
+        accounting = {}
+        registry = Path(root) / 'coa' / 'accounting.yaml'
+        if registry.exists():
+            for i, item in enumerate(_load(root, 'coa/accounting.yaml')):
+                where = 'accounting[%d]' % i
+                rid = _require(item, 'id', where)
+                span = parse_span(item.get('effective'), where)
+                rows = _load(root, 'coa/%s' % item['coa'])
+                accounting[rid] = [cls._account(a, '%s#%d' % (rid, j), span)
+                                   for j, a in enumerate(rows)]
+        book = cls(regimes, coa, taxes, kinds, local, accounting)
         book._validate_spans()
         return book
 
@@ -247,7 +259,14 @@ class Book:
             if day > date(2006, 12, 31):
                 raise ContractError('企业会计制度在 %s 已不再施行, 不能取该科目表' % day)
             return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
-        raise ContractError('会计制度 %s 的科目表尚未收录(需该准则附录原文)' % accounting_regime)
+        rows = self._accounting.get(accounting_regime)
+        if rows is None:
+            raise ContractError('会计制度 %s 的科目表尚未收录(需该准则附录原文)'
+                                % accounting_regime)
+        accounts = [a for a in rows if a.span.covers(day)]
+        if not accounts:
+            raise ContractError('会计制度 %s 在 %s 尚未施行' % (accounting_regime, day))
+        return accounts
 
     def all_accounts(self) -> List[Account]:
         """全部科目记录(含同一编码的多个时段), 供契约校验用。"""
