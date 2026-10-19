@@ -218,8 +218,9 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
 
     total: Dict[tuple, Decimal] = {}
     for ledger in ledgers.values():
+        # 给了 day 就按那一天取余额: 合并报表可能不是年末, 不能悄悄用"当前"余额
         balances = (translate_balances(book, ledger, day, fx, target)[0]
-                    if foreign else ledger.trial_balance())
+                    if foreign else ledger.trial_balance(day))
         for key, amount in balances.items():
             total[key] = total.get(key, Decimal('0.00')) + amount
 

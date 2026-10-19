@@ -86,12 +86,69 @@ def export_all(book: Book, ledgers: Dict[str, Ledger], regions: Dict[str, str],
     return out
 
 
+def export_consolidation(book: Book, ledgers: Dict[str, Ledger], spec, as_of: date,
+                         out_dir: Path, docs=(), settlements=None, fx=None,
+                         period=None, ownership=None) -> Dict[str, Path]:
+    """导出一个合并口径: 四张报表 + 现金流附注 + 分部附注。
+
+    成员不在本账套时直接拒绝 —— 少一个成员出的合并报表是全零, 比不导出更糟。
+    """
+    from .consolidation import members_missing
+    from .equity import consolidated_statement
+    from .fx import FxBook
+    from .notes import consolidated_cashflow_note, render_segments, segment_note
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_cashflow,
+                             consolidated_income_statement)
+
+    missing = members_missing(spec, ledgers)
+    if missing:
+        raise ValueError('合并口径 %s 的成员 %s 不在本账套'
+                         % (spec.id, ', '.join(missing)))
+    fx = FxBook.load() if fx is None else fx
+    currency = spec.presentation_currency
+    members = {k: v for k, v in ledgers.items() if k in spec.members}
+    end = period.end if period is not None else as_of
+    start = period.start if period is not None else date(end.year, 1, 1)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: Dict[str, Path] = {}
+
+    def save(name: str, text: str) -> None:
+        path = out_dir / name
+        path.write_text(text + '\n', encoding='utf-8')
+        written[name] = path
+
+    save('balance_sheet.md', consolidated_balance_sheet(
+        book, members, end, currency, fx, spec=spec, ownership=ownership).render())
+    save('income_statement.md', consolidated_income_statement(
+        book, members, list(docs), end.year, end.month, currency, fx,
+        period=period, spec=spec, ownership=ownership).render())
+    save('cashflow.md', render_cashflow(consolidated_cashflow(
+        book, members, end.year, currency, fx, settlements, period=period)))
+    save('equity_statement.md', consolidated_statement(
+        book, members, spec, start, end, fx, ownership=ownership).render())
+    save('cashflow_note.md', consolidated_cashflow_note(
+        book, members, end.year, currency, fx, settlements, period=period))
+    save('segment.md', render_segments(segment_note(
+        book, members, _entities(), spec, end, end.year, currency, fx, docs,
+        ownership=ownership)))
+    return written
+
+
+def _entities():
+    from .multi import load_entities
+    return load_entities()
+
+
 def main(argv=None) -> int:
     import argparse
 
     from .asof import parse_period
+    from .consolidation import load_consolidations
     from .documents import load_documents
-    from .flows import load_flows
+    from .flows import load_flows, load_settlements
+    from .fx import FxBook
     from .importer import FIXTURE
     from .multi import build_ledgers, load_entities
 
@@ -105,11 +162,25 @@ def main(argv=None) -> int:
     period = parse_period(args.period) if args.period else None
     as_of = date.fromisoformat(args.as_of)
     book, entities = Book.load(), load_entities()
-    ledgers = build_ledgers(book, _rules(), load_documents(FIXTURE), load_flows(), entities)
+    docs, flows = load_documents(FIXTURE), load_flows()
+    settlements = load_settlements(contracts=flows[0])
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, _rules(), docs, flows, entities, fx=fx)
     regions = {e.id: e.region for e in entities}
     files = export_all(book, ledgers, regions, as_of, root, period=period)
     for entity_id, written in files.items():
         print('%s: %s' % (entity_id, ', '.join(sorted(written))))
+
+    for spec in load_consolidations():
+        try:
+            written = export_consolidation(book, ledgers, spec, as_of,
+                                           root / spec.id, docs=docs,
+                                           settlements=settlements, fx=fx,
+                                           period=period)
+        except ValueError as e:
+            print('%s: 跳过 (%s)' % (spec.id, e))
+            continue
+        print('%s: %s' % (spec.id, ', '.join(sorted(written))))
     print('输出目录:', root)
     return 0
 

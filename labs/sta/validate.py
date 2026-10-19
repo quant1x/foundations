@@ -3793,6 +3793,66 @@ def check_a108(book: Book) -> list[str]:
     return errs
 
 
+def check_a109(book: Book) -> list[str]:
+    """A109 合并导出: 四表两附注落盘且与主表同源, 成员缺席显式拒绝。"""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from .asof import parse_period
+    from .consolidation import load_consolidations
+    from .documents import load_documents
+    from .export import export_consolidation
+    from .flows import load_flows, load_settlements
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    errs = []
+    fx = FxBook.load()
+    docs = load_documents(FIXTURE)
+    flows = load_flows()
+    ledgers = build_ledgers(book, RuleBook.load(), docs, flows, load_entities(), fx=fx)
+    spec = next(c for c in load_consolidations() if c.id == 'CN-GROUP')
+    expected = {'balance_sheet.md', 'income_statement.md', 'cashflow.md',
+                'equity_statement.md', 'cashflow_note.md', 'segment.md'}
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp) / spec.id
+        written = export_consolidation(
+            book, ledgers, spec, date(2026, 12, 31), root, docs=docs,
+            settlements=load_settlements(contracts=flows[0]), fx=fx)
+        if set(written) != expected:
+            errs.append('A109 导出清单不符: %s' % sorted(written))
+        for name in sorted(expected):
+            if not (root / name).exists():
+                errs.append('A109 %s 未落盘' % name)
+        sheet = (root / 'balance_sheet.md').read_text(encoding='utf-8')
+        if '合并资产负债表' not in sheet or '归属于母公司所有者权益合计' not in sheet:
+            errs.append('A109 合并资产负债表内容不符')
+        segment = (root / 'segment.md').read_text(encoding='utf-8')
+        if '分部间抵销' not in segment or '合并合计' not in segment:
+            errs.append('A109 分部附注内容不符')
+
+        export_consolidation(book, ledgers, spec, date(2026, 12, 31), root, docs=docs,
+                             settlements=load_settlements(contracts=flows[0]), fx=fx,
+                             period=parse_period('2026Q3'))
+        income = (root / 'income_statement.md').read_text(encoding='utf-8')
+        if '2026Q3' not in income:
+            errs.append('A109 按期间导出未切到 2026Q3')
+
+    # 成员不在本账套: 拒绝, 不出全零报表
+    absent = next(c for c in load_consolidations() if c.id == 'GH-GROUP')
+    with TemporaryDirectory() as tmp:
+        try:
+            export_consolidation(book, ledgers, absent, date(2026, 12, 31), Path(tmp))
+        except ValueError as e:
+            if 'GH-01' not in str(e):
+                errs.append('A109 成员缺席的报错不清晰: %s' % e)
+        else:
+            errs.append('A109 成员缺席未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5784,7 +5844,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A105 或有事项附注', check_a105),
           ('A106 日后事项附注', check_a106),
           ('A107 分部报告', check_a107),
-          ('A108 完整商誉', check_a108)]
+          ('A108 完整商誉', check_a108),
+          ('A109 合并导出', check_a109)]
 
 
 if __name__ == '__main__':
