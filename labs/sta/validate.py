@@ -3305,6 +3305,51 @@ def check_a101(book: Book) -> list[str]:
     return errs
 
 
+def check_a102(book: Book) -> list[str]:
+    """A102 合并现金明细: 内部收付在明细行上抵消, 且明细合计仍等于三类净额。"""
+    from decimal import Decimal
+
+    from .consolidation import load_consolidations
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+    from .statements import consolidated_cashflow
+
+    errs = []
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
+                            load_flows(), load_entities(), fx=fx)
+    spec = next(c for c in load_consolidations() if c.id == 'CN-GROUP')
+    members = {k: v for k, v in ledgers.items() if k in spec.members}
+    flow = consolidated_cashflow(book, members, 2026, 'CNY', fx)
+    lines = dict(flow.lines)
+    if lines.get('收到其他与经营活动有关的现金'):
+        errs.append('A102 内部收款未在明细行抵消: %s'
+                    % lines.get('收到其他与经营活动有关的现金'))
+    if lines.get('支付其他与经营活动有关的现金'):
+        errs.append('A102 内部付款未在明细行抵消: %s'
+                    % lines.get('支付其他与经营活动有关的现金'))
+    if sum(lines.values(), Decimal('0.00')) != flow.net:
+        errs.append('A102 明细合计 %s ≠ 三类净额 %s'
+                    % (sum(lines.values(), Decimal('0.00')), flow.net))
+    # 明细逐行相加应落回各类净额
+    groups = {
+        'operating': ('销售', '购买', '支付给', '支付的各项', '收到其他与经营', '支付其他与经营'),
+        'investing': ('购建', '处置', '投资', '收回', '取得投资', '收到其他与投资', '支付其他与投资'),
+        'financing': ('吸收', '取得借款', '偿还', '分配', '收到其他与筹资', '支付其他与筹资'),
+    }
+    for category, prefixes in groups.items():
+        total = sum((amount for label, amount in flow.lines
+                     if label.startswith(prefixes)), Decimal('0.00'))
+        if total != getattr(flow, category):
+            errs.append('A102 %s 明细合计 %s ≠ 净额 %s'
+                        % (category, total, getattr(flow, category)))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5287,7 +5332,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A98 商誉减值', check_a98),
           ('A99 权益变动表', check_a99),
           ('A100 合并权益变动表', check_a100),
-          ('A101 现金流明细', check_a101)]
+          ('A101 现金流明细', check_a101),
+          ('A102 合并现金流明细', check_a102)]
 
 
 if __name__ == '__main__':

@@ -21,7 +21,7 @@
 
 ```
 labs/sta/
-├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A101)
+├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A102)
 ├── asof.py                生效区间与按时点解析(命中数必须为 1)
 ├── contracts.py           制度 / 科目 / 税率 / 地方政策 / 票种 的加载与查询
 ├── documents.py           票据模型(价税分离、指纹查重)
@@ -59,7 +59,7 @@ labs/sta/
 ├── taxonomy.py            分类词表(每个取值从哪天起存在)
 ├── lifecycle.py           主体生命周期(设立/迁移/合并/注销/吊销)
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A101)
+├── validate.py            自检入口(A0-A102)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -132,7 +132,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **生命周期**：设立 / 迁移 / 合并 / 注销 / 吊销按生效区间版本化；迁移只换属地不中断账簿，注销终期从终止当年 1 月 1 日起算，终止后的新票在导入管线即被拒绝。
 - **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/{balance-sheet,income-statement,cashflow}?currency=` 按列报币种出合并表。
 - **权限与日志**：制单员越权审核直接被拒；操作日志按哈希链追加，改一条就校验不过。
-- **现金流量表明细**：按对手科目归入销售/购买/职工/税费/购建/借款/分配等标准行，明细合计与三类净额勾稽（合并口径的逐行抵消尚未接入）。
+- **现金流量表明细**：按对手科目归入销售/购买/职工/税费/购建/借款/分配等标准行，明细合计与三类净额勾稽；合并口径也在明细行上逐笔抵消内部收付。
 - **所有者权益变动表**：单主体六列 + 合并口径的归母/少数股东分列，期初、净利润、期末与账簿逐分勾稽；导出为 `equity_statement.md`。
 - **导出**：每个主体 9 个文件（报表 5 张、附注 CSV 2 张、试算平衡、多年度比较），内容与内存报表逐字一致；`--period 2026Q2` 可导出季度，利润表、现金流量表与申报表同步切到该区间。
 - **多年度勾稽**：各年净利润之和 = 期末未分配利润（2006–2026 全期一致）；合并口径逐年可比。
@@ -161,4 +161,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A101 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A102 全部通过。待办见 DESIGN.md 第 9 节。

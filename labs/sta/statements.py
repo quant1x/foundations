@@ -107,12 +107,14 @@ def cashflow(book: Book, ledger: Ledger, year: int | None = None,
         operating = money(base.operating)
         investing = money(base.investing)
         financing = money(base.financing)
+        flow_lines = base.lines
     else:
         base = build_cashflow(book, ledger, year, period=period)
         avg = period_average_rate(fx, start, end, ledger.currency, target)
         operating = money(base.operating * avg)
         investing = money(base.investing * avg)
         financing = money(base.financing * avg)
+        flow_lines = tuple((label, money(amount * avg)) for label, amount in base.lines)
     opening_cash = money(base.opening_cash * opening_rate)
     closing_cash = money(base.closing_cash * closing_rate)
     # 流量按政策折算、余额按期末官方即期, 两者对不上的是汇率变动对现金的影响
@@ -120,7 +122,7 @@ def cashflow(book: Book, ledger: Ledger, year: int | None = None,
                     opening_cash=opening_cash, closing_cash=closing_cash,
                     fx_effect=money(closing_cash - opening_cash
                                     - operating - investing - financing),
-                    rate_policy=rate_policy)
+                    rate_policy=rate_policy, lines=flow_lines)
 
 
 def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: str,
@@ -425,7 +427,7 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
     分别扣减, 而不是假定两边同属一类。报告期间由 `period` 决定, 内部收付只抵消落在
     本期间内的部分。
     """
-    from .cashflow import CashOffset
+    from .cashflow import CashOffset, _line_of, load_lines
     from .flows import load_settlements
 
     settlements = load_settlements() if settlements is None else settlements
@@ -437,6 +439,16 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
              for entity_id, ledger in ledgers.items()}
     buckets = {k: money(sum((getattr(f, k) for f in flows.values()), Decimal('0.00')))
                for k in ('operating', 'investing', 'financing')}
+    details = {}
+    for flow in flows.values():
+        for label, amount in flow.lines:
+            details[label] = details.get(label, Decimal('0.00')) + amount
+
+    def line_for(entity: str, doc_id: str, direction: str, category: str) -> str:
+        for voucher in ledgers[entity].vouchers:
+            if voucher.doc_id == doc_id:
+                return _line_of(voucher, direction, category)
+        return '收到其他与经营活动有关的现金' if direction == 'in'             else '支付其他与经营活动有关的现金'
 
     offsets = []
     for s in settlements:
@@ -448,6 +460,10 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
         # 分类合计是净额: 付款方记的是 -amount, 抵消要加回来; 收款方记的是 +amount, 要减掉
         buckets[s.payer_category] += amount
         buckets[s.payee_category] -= amount
+        payer_line = line_for(s.payer, s.payer_doc, 'out', s.payer_category)
+        payee_line = line_for(s.payee, s.payee_doc, 'in', s.payee_category)
+        details[payer_line] = details.get(payer_line, Decimal('0.00')) + amount
+        details[payee_line] = details.get(payee_line, Decimal('0.00')) - amount
         offsets.append(CashOffset(id=s.id, payer=s.payer, payee=s.payee,
                                   payer_category=s.payer_category,
                                   payee_category=s.payee_category,
@@ -463,7 +479,12 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
                                     - buckets['operating'] - buckets['investing']
                                     - buckets['financing']),
                     rate_policy=rate_policy,
-                    offsets=tuple(offsets))
+                    offsets=tuple(offsets),
+                    lines=tuple((label, money(details[label]))
+                                for category in ('operating', 'investing', 'financing')
+                                for rule in load_lines().get(category, ())
+                                for label in (str(rule['label']),)
+                                if details.get(label)))
 
 
 def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
