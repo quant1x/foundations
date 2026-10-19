@@ -2281,6 +2281,72 @@ def check_a89(book: Book) -> list[str]:
     return errs
 
 
+def check_a90(book: Book) -> list[str]:
+    """A90 导出期间: 利润表/现金流/申报按 period 出, 与内存报表逐字一致。"""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from .asof import parse_period
+    from .cashflow import render as render_cashflow
+    from .documents import load_documents
+    from .export import export_entity
+    from .filing import render as render_vat
+    from .filing import span as vat_span
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet, income_statement
+    from .rules import RuleBook
+    from . import statements
+
+    errs = []
+    fx = FxBook.load()
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
+                            load_flows(), load_entities(), fx=fx)
+    ledger = ledgers['SH-01']
+
+    def text(path: Path) -> str:
+        return path.read_text(encoding='utf-8').rstrip(chr(10))
+
+    with TemporaryDirectory() as root:
+        period = parse_period('2026Q2')
+        files = export_entity(book, ledger, 'SH-01', date(2026, 12, 31),
+                              Path(root), period=period)
+        expected_income = income_statement(book, ledger, 2026, 6, period=period).render()
+        if text(files['income_statement.md']) != expected_income:
+            errs.append('A90 季度利润表与内存报表不一致')
+        expected_cash = render_cashflow(statements.cashflow(book, ledger, 2026,
+                                                            period=period))
+        if text(files['cashflow.md']) != expected_cash:
+            errs.append('A90 季度现金流量表与内存报表不一致')
+        expected_vat = render_vat(ledger, vat_span(ledger, period.start, period.end))
+        if text(files['vat_return.md']) != expected_vat:
+            errs.append('A90 季度申报表与内存申报不一致')
+        expected_sheet = balance_sheet(book, ledger, date(2026, 6, 30)).render()
+        if text(files['balance_sheet.md']) != expected_sheet:
+            errs.append('A90 季度资产负债表日不是区间结束日')
+        if '2026Q2' not in files['income_statement.md'].read_text(encoding='utf-8'):
+            errs.append('A90 导出的利润表未标注期间')
+
+    with TemporaryDirectory() as root:
+        files = export_entity(book, ledger, 'SH-01', date(2026, 12, 31), Path(root))
+        if '2026-12' not in files['income_statement.md'].read_text(encoding='utf-8'):
+            errs.append('A90 未给 period 时未按月导出')
+        if 'vat_return.md' not in files:
+            errs.append('A90 月度导出缺少申报表')
+
+    with TemporaryDirectory() as root:
+        period = parse_period('2026-07-01..2026-12-31')
+        files = export_entity(book, ledger, 'SH-01', date(2026, 12, 31),
+                              Path(root), period=period)
+        if str(period) not in files['income_statement.md'].read_text(encoding='utf-8'):
+            errs.append('A90 自定义区间未写入标题')
+        if '2026-12-31' not in files['balance_sheet.md'].read_text(encoding='utf-8'):
+            errs.append('A90 自定义区间的资产负债表日不对')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4251,7 +4317,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A86 注销清算', check_a86),
           ('A87 吸收合并划转', check_a87),
           ('A88 只读资源接口', check_a88),
-          ('A89 持有待售', check_a89)]
+          ('A89 持有待售', check_a89),
+          ('A90 导出期间', check_a90)]
 
 
 if __name__ == '__main__':
