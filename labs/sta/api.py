@@ -217,10 +217,90 @@ class Service:
                               'vouchers': len(self.ledgers[e.id].vouchers)}
                              for e in visible]}
 
+    def _profile_era(self, era) -> dict:
+        return {'effective': {'from': era.span.start.isoformat(),
+                              'to': era.span.end.isoformat() if era.span.end else None},
+                'legal_form': era.legal_form, 'industry': era.industry,
+                'scale': era.scale, 'vat_status': era.vat_status,
+                'employees': era.employees, 'revenue': str(era.revenue),
+                'assets': str(era.assets), 'listed_public': era.listed_public,
+                'in_group': era.in_group, 'note': era.note}
+
+    def entity_profile(self, entity_id: str, query: dict) -> dict:
+        """主体画像(只读): 当日事实、准则口径与申报期限。"""
+        from .asof import ContractError
+        from .profile import era_of, load_profiles, regime_at, vat_filing_period
+
+        eras = load_profiles().get(entity_id)
+        if eras is None:
+            raise ApiError(404, '主体 %s 没有画像' % entity_id)
+        day = _day(query)
+        try:
+            era = era_of(eras, day)
+            regime = regime_at(eras, day)
+        except ContractError as e:
+            raise ApiError(400, str(e)) from None
+        return {'entity': entity_id, 'as_of': day.isoformat(),
+                'accounting_regime': regime,
+                'filing_period': vat_filing_period(era),
+                'era': self._profile_era(era),
+                'eras': [self._profile_era(e) for e in eras]}
+
+    def entity_lifecycle(self, entity_id: str, query: dict) -> dict:
+        """生命周期(只读): 状态区间、当日状态、能否记账与终期。"""
+        from .asof import ContractError
+        from .lifecycle import (cessation_day, final_period, load_lifecycles,
+                                postable, state_at)
+
+        eras = load_lifecycles().get(entity_id)
+        if eras is None:
+            raise ApiError(404, '主体 %s 没有生命周期记录' % entity_id)
+        day = _day(query)
+        try:
+            state = state_at(eras, day)
+            can_post = postable(eras, day)
+        except ContractError as e:
+            raise ApiError(400, str(e)) from None
+        stop = cessation_day(eras)
+        span = final_period(eras)
+        return {'entity': entity_id, 'as_of': day.isoformat(),
+                'state': state.state, 'region': state.region,
+                'successor': state.successor, 'postable': can_post,
+                'cessation_day': stop.isoformat() if stop else None,
+                'final_period': ({'from': span.start.isoformat(),
+                                  'to': span.end.isoformat() if span.end else None}
+                                 if span else None),
+                'eras': [{'effective': {'from': e.span.start.isoformat(),
+                                        'to': e.span.end.isoformat() if e.span.end else None},
+                          'state': e.state, 'region': e.region,
+                          'successor': e.successor, 'evidence': e.evidence}
+                         for e in eras]}
+
+    def taxonomy_terms(self, query: dict) -> dict:
+        """分类词表(只读): 某日存在的取值。不传 kind 则返回全部四类。"""
+        from .taxonomy import KINDS, terms_at
+
+        day = _day(query)
+        kind = _optional(query, 'kind')
+        if kind is not None and kind not in KINDS:
+            raise ApiError(400, '未知词表种类 %s, 可选 %s' % (kind, ', '.join(KINDS)))
+        kinds = (kind,) if kind else KINDS
+        return {'as_of': day.isoformat(),
+                'kinds': {name: [{'value': t.value, 'label': t.label,
+                                  'effective': {'from': t.span.start.isoformat(),
+                                                'to': t.span.end.isoformat() if t.span.end else None},
+                                  'note': t.note, 'source': t.source}
+                                 for t in terms_at(name, day)]
+                          for name in kinds}}
+
     def view(self, entity_id: str, resource: str, query: dict, headers=None) -> dict:
         self._authorize(entity_id, headers)
         self.entity(entity_id)
         ledger = self.ledgers[entity_id]
+        if resource == 'profile':
+            return self.entity_profile(entity_id, query)
+        if resource == 'lifecycle':
+            return self.entity_lifecycle(entity_id, query)
         currency = _optional(query, 'currency')
         if resource == 'balance-sheet':
             return _report(statements.balance_sheet(self.book, ledger, _day(query),
@@ -420,6 +500,8 @@ class Service:
             return 200, self.entity_list(headers), JSON
         if parts[1:] == ['consolidations']:
             return 200, self.consolidation_list(), JSON
+        if parts[1:] == ['taxonomy']:
+            return 200, self.taxonomy_terms(query), JSON
         if len(parts) == 4 and parts[1] == 'consolidations':
             route = {'balance-sheet': self.consolidation_sheet,
                      'income-statement': self.consolidation_income,

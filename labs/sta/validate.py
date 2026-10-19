@@ -2089,6 +2089,87 @@ def check_a87(book: Book) -> list[str]:
     return errs
 
 
+def check_a88(book: Book) -> list[str]:
+    """A88 只读资源: 画像/生命周期/分类词表走接口, 与契约解析同源。"""
+    from .api import ApiError, Service
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    errs = []
+    fx = FxBook.load()
+    entities = load_entities()
+    docs = load_documents(FIXTURE)
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), entities, fx=fx)
+    service = Service(book, RuleBook.load(), fx, entities, ledgers,
+                      {e.id: [d for d in docs if d.entity == e.id] for e in entities},
+                      load_flows())
+
+    def call(path: str, query: dict):
+        status, body, _ = service.route('GET', path, query, None, None)
+        return status, body
+
+    status, profile = call('/api/entities/SH-01/profile', {'as_of': ['2026-12-31']})
+    if status != 200:
+        errs.append('A88 画像接口状态 %s' % status)
+    if profile.get('accounting_regime') != 'cas':
+        errs.append('A88 SH-01 的准则口径 %s ≠ cas' % profile.get('accounting_regime'))
+    if profile.get('filing_period') != 'monthly':
+        errs.append('A88 一般纳税人应按月申报, 实为 %s' % profile.get('filing_period'))
+    if profile.get('era', {}).get('scale') != 'medium':
+        errs.append('A88 SH-01 的规模 %s ≠ medium' % profile.get('era', {}).get('scale'))
+    if profile.get('era', {}).get('vat_status') != 'general':
+        errs.append('A88 SH-01 的增值税身份不符')
+    if len(profile.get('eras') or ()) != 1:
+        errs.append('A88 画像的版本段数不符')
+
+    status, life = call('/api/entities/SH-01/lifecycle', {'as_of': ['2026-12-31']})
+    if status != 200 or life.get('state') != 'active' or not life.get('postable'):
+        errs.append('A88 SH-01 的生命周期状态不符: %s' % life)
+    if life.get('cessation_day') is not None or life.get('final_period') is not None:
+        errs.append('A88 活跃主体不应有终止日与终期')
+    if len(life.get('eras') or ()) != 1:
+        errs.append('A88 生命周期版本段数不符')
+
+    # 词表按日过滤: 1990 年没有小规模/一般纳税人之分
+    status, old = call('/api/taxonomy', {'kind': ['vat_status'], 'as_of': ['1990-01-01']})
+    if status != 200 or old.get('kinds', {}).get('vat_status'):
+        errs.append('A88 1990 年的增值税身份词表应为空: %s' % old)
+    status, now = call('/api/taxonomy', {'as_of': ['2026-12-31']})
+    values = {t['value'] for t in now.get('kinds', {}).get('vat_status') or ()}
+    if values != {'small_scale', 'general'}:
+        errs.append('A88 2026 年的增值税身份词表不全: %s' % values)
+    if set(now.get('kinds') or ()) != {'legal_form', 'vat_status',
+                                       'scale_standard', 'accounting_regime'}:
+        errs.append('A88 词表未覆盖全部四类')
+
+    for label, action in (
+            ('未知词表种类', lambda: call('/api/taxonomy', {'kind': ['nope']})),
+            ('画像日期越界', lambda: call('/api/entities/SH-01/profile',
+                                          {'as_of': ['2000-01-01']})),
+            ('生命周期日期越界', lambda: call('/api/entities/SH-01/lifecycle',
+                                              {'as_of': ['2000-01-01']}))):
+        try:
+            action()
+        except ApiError as e:
+            if e.status != 400:
+                errs.append('A88 %s 应返回 400, 实为 %s' % (label, e.status))
+        else:
+            errs.append('A88 %s 未被拒绝' % label)
+
+    try:
+        service.route('POST', '/api/entities/SH-01/profile', {}, None, None)
+    except ApiError as e:
+        if e.status != 405:
+            errs.append('A88 画像接口的写方法应返回 405, 实为 %s' % e.status)
+    else:
+        errs.append('A88 画像接口允许了写方法')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4057,7 +4138,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A84 汇率来源', check_a84),
           ('A85 合并现金流附注', check_a85),
           ('A86 注销清算', check_a86),
-          ('A87 吸收合并划转', check_a87)]
+          ('A87 吸收合并划转', check_a87),
+          ('A88 只读资源接口', check_a88)]
 
 
 if __name__ == '__main__':
