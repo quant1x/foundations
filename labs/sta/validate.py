@@ -3494,6 +3494,15 @@ def check_a104(book: Book) -> list[str]:
         errs.append('A104 BJ-01 内部应付 %s ≠ 5300' % bj.get('应付'))
     if sh.get('应收') != bj.get('应付'):
         errs.append('A104 两主体内部往来余额不轧平: %s / %s' % (sh, bj))
+
+    # 三节附注必须真的接进 notes.render, 而不是只有函数没人调用
+    from .notes import render
+
+    text = render(book, ledgers['SH-01'], day, region='310000')
+    for needle in ('## 八、关联方及关联交易', 'BJ-01', '## 九、或有事项', 'CT-2026-01',
+                   '## 十、资产负债表日后事项', 'SE-2026-01'):
+        if needle not in text:
+            errs.append('A104 附注缺少 %s' % needle)
     return errs
 
 
@@ -4233,7 +4242,9 @@ def check_a49(book: Book) -> list[str]:
     rate = fx.rate(day, 'USD')
     base_income = dict((r.label, r.amount) for r in income_statement(book, ledger, 2026, 12).totals)
     mgmt_i = dict((r.label, r.amount) for r in mgmt_income(book, ledger, 2026, 12, fx, 'USD').totals)
-    if mgmt_i['净利润(本年累计)'] != money(base_income['净利润(本年累计)'] / rate):
+    # 利润表逐行折算后相加, 与"合计÷汇率"同样允许 1 分钱的进位差
+    if abs(mgmt_i['净利润(本年累计)'] - money(base_income['净利润(本年累计)'] / rate)) \
+            > Decimal('0.01'):
         errs.append('A49 管理口径净利润折算不符')
 
     cash = mgmt_cash(book, ledger, 2026, fx, 'USD')
