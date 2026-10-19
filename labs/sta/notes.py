@@ -16,6 +16,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import List
 
+import yaml
+
 from .assets import FixedAsset, load_assets
 from .contracts import Book
 from .documents import money
@@ -23,6 +25,39 @@ from .ledger import Ledger
 
 SURTAX_LABELS = {'surtax_city': '城市维护建设税', 'surtax_edu': '教育费附加',
                  'surtax_local_edu': '地方教育附加'}
+MPM_PATH = Path(__file__).parent / 'data' / 'report' / 'mpm.yaml'
+
+
+def load_mpm(path: Path = MPM_PATH) -> list[dict]:
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    return raw.get('measures') or []
+
+
+def management_measures(book: Book, ledger: Ledger, year: int, month: int = 12):
+    """管理层业绩指标: 准则口径基础数 + 逐项调节 = 指标值。
+
+    返回 [(label, definition, source, base_label, base, [(调整项, 金额)], value)]。
+    指标不改报表, 只是附注里的补充口径; 每一项调节都能落回科目与区间。
+    """
+    from .reports import _sum_range, profit_by_class
+
+    start = date(year, 1, 1)
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    classes = profit_by_class(book, ledger, year, month)
+    base = money(sum((v for k, v in classes.items() if k != '所得税'), Decimal('0.00')))
+    out = []
+    for item in load_mpm():
+        value, details = base, []
+        for adj in item.get('adjustments') or ():
+            codes = [str(c) for c in adj.get('accounts') or ()]
+            contribution = -_sum_range(ledger, codes, start, end)
+            delta = money(Decimal(str(adj.get('sign', 1))) * contribution)
+            value += delta
+            details.append((str(adj.get('label', ','.join(codes))), delta))
+        out.append((str(item['label']), str(item.get('definition', '')),
+                    str(item.get('source', '')), str(item.get('base', '利润总额')),
+                    base, details, money(value)))
+    return out
 
 
 def accumulated_of(asset: FixedAsset, as_of: date) -> Decimal:
@@ -126,6 +161,20 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
                 '| 已确认 | %s |' % pos.recognized, '']
         out.append('按可抵扣暂时性差异 %s × 25%% 确认递延所得税资产; 会计折旧年限短于税法最低年限, '
                    '差异随折旧逐年转回。' % pos.difference)
+
+    measures = management_measures(book, ledger, as_of.year)
+    out += ['', '## 七、管理层业绩指标', '']
+    if not measures:
+        out.append('- 未披露管理层业绩指标。')
+    for label, definition, source, base_label, base_value, details, value in measures:
+        out += ['### %s' % label, '', '- 定义：%s' % definition,
+                '- 来源：%s' % source, '',
+                '| 项目 | 金额 |', '| --- | --- |',
+                '| %s（准则口径） | %s |' % (base_label, base_value)]
+        for name, delta in details:
+            out.append('| 调节：%s | %s |' % (name, delta))
+        out.append('| %s（管理层口径） | %s |' % (label, value))
+        out.append('')
     return '\n'.join(out) + '\n'
 
 

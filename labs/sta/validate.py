@@ -1642,6 +1642,45 @@ def check_a81(book: Book) -> list[str]:
     return errs
 
 
+def check_a82(book: Book) -> list[str]:
+    """A82 2027 附注: 管理层业绩指标有定义与来源, 调节表能从准则口径回算到指标值。"""
+    from decimal import Decimal
+
+    from .documents import load_documents, money
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .notes import management_measures, render
+    from .reports import _sum_range, profit_by_class
+    from .rules import RuleBook
+
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
+                            load_entities(), fx=FxBook.load())
+    ledger = ledgers['SH-01']
+    year = 2026
+    classes = profit_by_class(book, ledger, year, 12)
+    base = money(sum((value for key, value in classes.items() if key != '所得税'),
+                     Decimal('0.00')))
+    expense = _sum_range(ledger, ['6603', '5603'], date(year, 1, 1), date(year, 12, 31))
+    measures = management_measures(book, ledger, year)
+    if not measures:
+        return ['A82 未配置管理层业绩指标']
+    errs = []
+    label, definition, source, base_label, base_value, details, value = measures[0]
+    if base_value != base:
+        errs.append('A82 指标基础 %s ≠ 利润总额 %s' % (base_value, base))
+    if money(base_value + sum((delta for _, delta in details), Decimal('0.00'))) != value:
+        errs.append('A82 调节表无法回算到指标值: %s' % value)
+    if value != money(base + expense):
+        errs.append('A82 息税前利润 %s ≠ 利润总额 %s + 财务费用 %s'
+                    % (value, base, expense))
+    if not definition.strip() or not source.strip():
+        errs.append('A82 指标缺少定义或来源')
+    text = render(book, ledger, date(year, 12, 31))
+    if '管理层业绩指标' not in text or label not in text:
+        errs.append('A82 附注未披露管理层业绩指标')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3604,7 +3643,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A78 准则与科目表', check_a78),
           ('A79 小企业科目映射', check_a79),
           ('A80 小企业全链路', check_a80),
-          ('A81 终止经营', check_a81)]
+          ('A81 终止经营', check_a81),
+          ('A82 2027附注', check_a82)]
 
 
 if __name__ == '__main__':
