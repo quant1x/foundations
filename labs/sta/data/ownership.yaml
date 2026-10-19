@@ -1,0 +1,44 @@
+# 集团股权图: 有效持股 = 路径上 stake 相乘, 多路径相加; 按生效区间版本化
+#
+# 根节点可以是实体母公司(有账簿), 也可以是虚拟节点(无账簿); 合并计算不因此分叉。
+# method: book_value(账面价值) / common_control(同一控制) / acquisition(购买法)
+# 购买法必须同时给出 consideration、identifiable_net_assets、nci_basis。
+#
+# 现有两个合并口径都是虚拟汇总, 成员 100%, 因此 NCI 恒为 0;
+# 非全资比例按实际协议填, 不需要改代码。
+
+- group: CN-GROUP
+  root: CN-HOLD
+  edges:
+    - parent: CN-HOLD
+      child: SH-01
+      effective:
+        from: 2006-01-01
+      stake: 100.00
+      voting: 100.00
+      method: book_value
+    - parent: CN-HOLD
+      child: BJ-01
+      effective:
+        from: 2006-01-01
+      stake: 100.00
+      voting: 100.00
+      method: book_value
+
+- group: GH-GROUP
+  root: GH-HOLD
+  edges:
+    - parent: GH-HOLD
+      child: GH-01
+      effective:
+        from: 2006-01-01
+      stake: 100.00
+      voting: 100.00
+      method: book_value
+    - parent: GH-HOLD
+      child: GH-02
+      effective:
+        from: 2006-01-01
+      stake: 100.00
+      voting: 100.00
+      method: book_value

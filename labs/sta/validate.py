@@ -2347,6 +2347,132 @@ def check_a90(book: Book) -> list[str]:
     return errs
 
 
+def check_a91(book: Book) -> list[str]:
+    """A91 归母/少数股东: 比例按配置算, 虚拟根与实体母公司结果一致。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from .asof import ContractError, Span
+    from .consolidation import Consolidation, allocate
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import (Edge, GroupOwnership, effective_stakes,
+                            load_ownership)
+    from .period import close_month, open_books
+
+    errs = []
+    day, start = date(2026, 12, 31), date(2007, 1, 1)
+
+    sub = Ledger()
+    sub.org = 'S-01'
+    open_books(book, sub, start, Decimal('1000.00'))
+    sub.post(Voucher(no='R', doc_id='R', date=date(2026, 1, 20), memo='收入',
+                     lines=(Line('1002', Decimal('400.00')),
+                            Line('6001', Decimal('-400.00')))))
+    close_month(book, sub, 2026, 1)
+
+    parent = Ledger()
+    parent.org = 'P-01'
+    open_books(book, parent, start, Decimal('1920.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('1920.00')),
+                               Line('1002', Decimal('-1920.00')))))
+
+    def spec(group_id: str) -> Consolidation:
+        return Consolidation(id=group_id, name=group_id, presentation_currency='CNY',
+                             secondary_currency=None, members=('S-01',))
+
+    virtual_edge = Edge(parent='V-HOLD', child='S-01', span=Span(start, None),
+                        stake=Decimal('80'), voting=Decimal('80'))
+    virtual = GroupOwnership('V-GROUP', 'V-HOLD', (virtual_edge,))
+    if effective_stakes(virtual, day)['S-01'] != Decimal('0.8'):
+        errs.append('A91 有效持股应为 0.8')
+    got = allocate(book, {'S-01': sub}, spec('V-GROUP'), day, ownership=virtual)
+    if got['profit'] != {'total': Decimal('400.00'), 'parent': Decimal('320.00'),
+                         'nci': Decimal('80.00')}:
+        errs.append('A91 虚拟根损益拆分不符: %s' % got['profit'])
+    if got['equity'] != {'investment': Decimal('0.00'), 'total': Decimal('2400.00'),
+                         'parent': Decimal('1920.00'), 'nci': Decimal('480.00')}:
+        errs.append('A91 虚拟根权益拆分不符: %s' % got['equity'])
+
+    real_edge = Edge(parent='P-01', child='S-01', span=Span(start, None),
+                     stake=Decimal('80'), voting=Decimal('80'),
+                     investment=Decimal('1920.00'))
+    real = GroupOwnership('R-GROUP', 'P-01', (real_edge,))
+    got_real = allocate(book, {'P-01': parent, 'S-01': sub}, spec('R-GROUP'), day,
+                        ownership=real)
+    if got_real['profit'] != got['profit']:
+        errs.append('A91 实体母公司与虚拟根的损益结果不一致')
+    for key in ('total', 'parent', 'nci'):
+        if got_real['equity'][key] != got['equity'][key]:
+            errs.append('A91 实体母公司与虚拟根的权益 %s 不一致: %s vs %s'
+                        % (key, got_real['equity'][key], got['equity'][key]))
+    if got_real['equity']['investment'] != Decimal('1920.00'):
+        errs.append('A91 实体母公司未扣除长期股权投资')
+
+    # 购买法缺 PPA: 加载期直接拒绝
+    with TemporaryDirectory() as root:
+        path = Path(root) / 'ownership.yaml'
+        path.write_text("""- group: X
+  root: R
+  edges:
+    - parent: R
+      child: C
+      effective: {from: 2026-01-01}
+      stake: 80
+      method: acquisition
+""", encoding='utf-8')
+        try:
+            load_ownership(path)
+        except ContractError as e:
+            if '购买法' not in str(e):
+                errs.append('A91 购买法缺 PPA 的报错不清晰: %s' % e)
+        else:
+            errs.append('A91 购买法缺 PPA 未被拒绝')
+
+    # 购买法尚未接入合并计算: 显式拒绝, 不静默按账面价值
+    acq = GroupOwnership('A-GROUP', 'A-HOLD',
+                         (Edge('A-HOLD', 'S-01', Span(start, None), Decimal('80'),
+                               Decimal('80'), method='acquisition',
+                               consideration=Decimal('1000.00'),
+                               identifiable_net_assets=Decimal('900.00'),
+                               nci_basis='proportionate'),))
+    try:
+        allocate(book, {'S-01': sub}, spec('A-GROUP'), day, ownership=acq)
+    except ValueError as e:
+        if '购买法' not in str(e):
+            errs.append('A91 购买法拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A91 购买法在计算层被静默接受')
+
+    # 环状持股
+    cycle = GroupOwnership('C-GROUP', 'A', (
+        Edge('A', 'B', Span(start, None), Decimal('80'), Decimal('80')),
+        Edge('B', 'A', Span(start, None), Decimal('80'), Decimal('80'))))
+    try:
+        effective_stakes(cycle, day)
+    except ContractError:
+        pass
+    else:
+        errs.append('A91 环状持股未被拒绝')
+
+    # 成员没有账套
+    try:
+        allocate(book, {'S-01': sub},
+                 Consolidation(id='M-GROUP', name='M-GROUP',
+                               presentation_currency='CNY', secondary_currency=None,
+                               members=('S-99',)), day,
+                 ownership=GroupOwnership('M-GROUP', 'M-HOLD', (
+                     Edge('M-HOLD', 'S-99', Span(start, None), Decimal('80'),
+                          Decimal('80')),)))
+    except ValueError as e:
+        if 'S-99' not in str(e):
+            errs.append('A91 缺席成员的报错未点名: %s' % e)
+    else:
+        errs.append('A91 缺席成员未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4318,7 +4444,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A87 吸收合并划转', check_a87),
           ('A88 只读资源接口', check_a88),
           ('A89 持有待售', check_a89),
-          ('A90 导出期间', check_a90)]
+          ('A90 导出期间', check_a90),
+          ('A91 归母少数股东', check_a91)]
 
 
 if __name__ == '__main__':
