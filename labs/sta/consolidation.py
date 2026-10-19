@@ -184,7 +184,19 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     profit += gain_ytd
     period_profit += gain_cur
     parent_profit += gain_cur if gain_cur else gain_ytd
-    parent_period += gain_cur
+
+    impair_ytd = sum((e.impairment for e in acquisition_edges(group, day)
+                      if e.impairment_date is not None
+                      and date(day.year, 1, 1) <= e.impairment_date <= day),
+                     Decimal('0.00'))
+    impair_cur = sum((e.impairment for e in acquisition_edges(group, day)
+                      if e.impairment_date is not None
+                      and p_start <= e.impairment_date <= p_end),
+                     Decimal('0.00'))
+    profit -= impair_ytd
+    period_profit -= impair_cur
+    parent_profit -= impair_ytd
+    parent_period -= impair_cur
     parent_profit = money(parent_profit)
     nci_profit = money(profit - parent_profit)
     parent_period = money(parent_period)
@@ -194,9 +206,10 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         'currency': target,
         'participants': rows,
         'profit': {'total': money(profit), 'parent': parent_profit, 'nci': nci_profit,
-                   'bargain': gain_ytd},
+                   'bargain': gain_ytd, 'impairment': impair_ytd},
         'profit_period': {'total': money(period_profit), 'parent': parent_period,
-                          'nci': nci_period, 'bargain': gain_cur},
+                          'nci': nci_period, 'bargain': gain_cur,
+                          'impairment': impair_cur},
         'equity': {'investment': money(investment), 'total': total_equity,
                    'parent': book_value['parent'], 'nci': nci_equity},
     }
@@ -304,7 +317,15 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                     else:
                         nci += (Decimal('1') - share) * child_total + child_nci
                     investment = edge.investment or edge.consideration
-                    total += share * child_total + max(parent_goodwill, Decimal('0.00'))                         - investment
+                    impair = Decimal('0.00')
+                    if edge.impairment:
+                        if edge.nci_basis == 'fair_value':
+                            raise ValueError('%s 的完整商誉减值尚未接入' % edge.child)
+                        if edge.impairment > max(parent_goodwill, Decimal('0.00')):
+                            raise ValueError('%s 的商誉减值超过商誉账面价值' % edge.child)
+                        impair = edge.impairment
+                    total += (share * child_total + max(parent_goodwill, Decimal('0.00'))
+                              - impair - investment)
                 else:
                     total += share * child_total - edge.investment
                     nci += (Decimal('1') - share) * child_total + child_nci
@@ -339,11 +360,13 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             ina = edge.identifiable_net_assets or Decimal('0.00')
             share = edge.stake / Decimal('100')
             if edge.nci_basis == 'fair_value':
+                if edge.impairment:
+                    raise ValueError('%s 的完整商誉减值尚未接入' % edge.child)
                 goodwill += max(edge.consideration + edge.nci_fair_value - ina,
                                 Decimal('0.00'))
             else:
                 parent_goodwill = edge.consideration - share * ina
-                goodwill += max(parent_goodwill, Decimal('0.00'))
+                goodwill += max(parent_goodwill - edge.impairment, Decimal('0.00'))
                 bargain += max(-parent_goodwill, Decimal('0.00'))
     flat = all(parent_id == group.root for parent_id in children)
 
@@ -372,7 +395,9 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if remeasure:
         rows.append(('剩余股权重计量', money(remeasure), 'REI'))
 
+    impairment = sum((e.impairment for rows in children.values() for e in rows
+                      if e.method == 'acquisition'), Decimal('0.00'))
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
             'total': money(parent + nci), 'investment': money(investment),
             'goodwill': money(goodwill), 'bargain': money(bargain),
-            'remeasure': money(remeasure)}
+            'remeasure': money(remeasure), 'impairment': money(impairment)}

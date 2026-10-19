@@ -3071,6 +3071,73 @@ def check_a97(book: Book) -> list[str]:
     return errs
 
 
+def check_a98(book: Book) -> list[str]:
+    """A98 商誉减值: 减值后资产与权益同减, 损失进入合并利润表。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+
+    def build(impairment: Decimal):
+        sub = Ledger()
+        sub.org = 'S'
+        open_books(book, sub, start, Decimal('100.00'), cash=Decimal('0.00'))
+        parent = Ledger()
+        parent.org = 'P'
+        open_books(book, parent, start, Decimal('120.00'), cash=Decimal('0.00'))
+        parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                            lines=(Line('1511', Decimal('120.00')),
+                                   Line('1002', Decimal('-120.00')))))
+        edge = Edge('P', 'S', Span(start, None), Decimal('100'), Decimal('100'),
+                    method='acquisition', investment=Decimal('120.00'),
+                    consideration=Decimal('120.00'),
+                    identifiable_net_assets=Decimal('100.00'),
+                    nci_basis='proportionate', impairment=impairment,
+                    impairment_date=day, impairment_evidence='测试')
+        return parent, sub, GroupOwnership('IMP', 'P', (edge,))
+
+    parent, sub, group = build(Decimal('5.00'))
+    spec = Consolidation(id='IMP', name='IMP', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       None, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('115.00')),
+                          ('归属于母公司所有者权益合计', Decimal('115.00')),
+                          ('所有者权益合计', Decimal('115.00'))):
+        if st.get(label) != amount:
+            errs.append('A98 %s = %s ≠ %s' % (label, st.get(label), amount))
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', None, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    if it.get('净利润(本年累计)') != Decimal('-5.00'):
+        errs.append('A98 商誉减值后净利润应为 -5, 实为 %s'
+                    % it.get('净利润(本年累计)'))
+    if it.get('其中：商誉减值损失(本年累计)') != Decimal('5.00'):
+        errs.append('A98 商誉减值损失未单列')
+
+    # 减值超过商誉
+    parent2, sub2, group2 = build(Decimal('30.00'))
+    try:
+        consolidated_balance_sheet(book, {'P': parent2, 'S': sub2}, day, 'CNY', None,
+                                   spec=spec, ownership=group2)
+    except ValueError as e:
+        if '超过商誉' not in str(e):
+            errs.append('A98 超额减值的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A98 减值超过商誉未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5049,7 +5116,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A94 期中取得', check_a94),
           ('A95 全处置', check_a95),
           ('A96 保留股权', check_a96),
-          ('A97 投资收益列报', check_a97)]
+          ('A97 投资收益列报', check_a97),
+          ('A98 商誉减值', check_a98)]
 
 
 if __name__ == '__main__':

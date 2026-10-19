@@ -364,8 +364,10 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                          ownership=ownership, currency=currency)
         gain_cur = split['profit_period'].get('bargain', Decimal('0.00'))
         gain_ytd = split['profit'].get('bargain', Decimal('0.00'))
-        net_cur += gain_cur
-        net_ytd += gain_ytd
+        impairment_cur = split['profit_period'].get('impairment', Decimal('0.00'))
+        impairment_ytd = split['profit'].get('impairment', Decimal('0.00'))
+        net_cur += gain_cur - impairment_cur
+        net_ytd += gain_ytd - impairment_ytd
         for item in totals_list:
             if item[0] == '净利润(本期)':
                 item[1] = net_cur
@@ -377,6 +379,10 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             totals_list.insert(-1, ['其中：负商誉收益(本期)', gain_cur])
         if gain_ytd:
             totals_list.append(['其中：负商誉收益(本年累计)', gain_ytd])
+        if impairment_cur:
+            totals_list.insert(-1, ['其中：商誉减值损失(本期)', impairment_cur])
+        if impairment_ytd:
+            totals_list.append(['其中：商誉减值损失(本年累计)', impairment_ytd])
         totals_list += [
             ['归属于母公司所有者的净利润(本期)', net_cur - nci_cur],
             ['少数股东损益(本期)', nci_cur],

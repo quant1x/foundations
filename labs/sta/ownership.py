@@ -24,7 +24,7 @@ from typing import Dict, List, Tuple
 
 import yaml
 
-from .asof import ContractError, Span, parse_span
+from .asof import ContractError, Span, as_date, parse_span
 from .documents import money
 
 OWNERSHIP_PATH = Path(__file__).parent / 'data' / 'ownership.yaml'
@@ -49,6 +49,9 @@ class Edge:
     disposal_proceeds: Decimal | None = None
     retained_stake: Decimal = Decimal('0.00')
     retained_fair_value: Decimal | None = None
+    impairment: Decimal = Decimal('0.00')
+    impairment_date: date | None = None
+    impairment_evidence: str = ''
     source: str = ''
 
 
@@ -97,6 +100,10 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
                 retained_fair_value=(money(row['retained_fair_value'])
                                      if row.get('retained_fair_value') is not None
                                      else None),
+                impairment=money(row.get('impairment', 0)),
+                impairment_date=(as_date(row['impairment_date'])
+                                 if row.get('impairment_date') else None),
+                impairment_evidence=str(row.get('impairment_evidence', '')),
                 source=str(row.get('source', '')))
             if edge.method == 'acquisition':
                 if edge.consideration is None or edge.identifiable_net_assets is None:
