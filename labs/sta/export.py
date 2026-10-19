@@ -21,6 +21,7 @@ from .filing import span as vat_span
 from .ledger import Ledger
 from .cashflow import render as render_cashflow
 from .comparison import build as build_comparison
+from .equity import statement as equity_statement
 from .comparison import render as render_comparison
 from .notes import fixed_asset_note, render as render_notes, tax_note
 from .reports import balance_sheet, income_statement
@@ -50,6 +51,8 @@ def export_entity(book: Book, ledger: Ledger, entity_id: str, as_of: date,
     save('notes.md', render_notes(book, ledger, as_of, region))
     save('cashflow.md',
          render_cashflow(statement_cashflow(book, ledger, as_of.year, period=period)))
+    start = period.start if period is not None else date(as_of.year, 1, 1)
+    save('equity_statement.md', equity_statement(book, ledger, start, as_of).render())
     vat = (vat_span(ledger, period.start, period.end) if period is not None
            else vat_period(ledger, as_of.year, as_of.month))
     if vat:

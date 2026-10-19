@@ -3138,6 +3138,61 @@ def check_a98(book: Book) -> list[str]:
     return errs
 
 
+def check_a99(book: Book) -> list[str]:
+    """A99 所有者权益变动表: 期初 + 净利润 + 分配 = 期末, 与账簿逐分相等。"""
+    from decimal import Decimal
+
+    from .equity import statement
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+
+    errs = []
+    start, end = date(2026, 1, 1), date(2026, 12, 31)
+
+    def build(close: bool = True) -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'SH-01'
+        open_books(book, ledger, date(2007, 1, 1), Decimal('1000.00'),
+                   cash=Decimal('0.00'))
+        ledger.post(Voucher(no='R', doc_id='R', date=date(2026, 3, 20), memo='收入',
+                            lines=(Line('1002', Decimal('200.00')),
+                                   Line('6001', Decimal('-200.00')))))
+        ledger.post(Voucher(no='D', doc_id='D', date=date(2026, 12, 20), memo='分配',
+                            lines=(Line('4104', Decimal('50.00')),
+                                   Line('1002', Decimal('-50.00')))))
+        if close:
+            close_month(book, ledger, 2026, 12)
+        return ledger
+
+    report = statement(book, build(), start, end)
+    rows = {label: cells for label, cells in report.rows}
+    cols = list(report.columns)
+    if cols[0] != '实收资本' or cols[-2] != '未分配利润' or cols[-1] != '合计':
+        errs.append('A99 列结构不符: %s' % cols)
+    def cell(label: str, column: str) -> Decimal:
+        return rows[label][cols.index(column)]
+    if cell('期初余额', '合计') != Decimal('1000.00'):
+        errs.append('A99 期初合计 %s ≠ 1000' % cell('期初余额', '合计'))
+    if cell('本期净利润', '未分配利润') != Decimal('200.00'):
+        errs.append('A99 净利润 %s ≠ 200' % cell('本期净利润', '未分配利润'))
+    if cell('对所有者的分配', '未分配利润') != Decimal('-50.00'):
+        errs.append('A99 分配 %s ≠ -50' % cell('对所有者的分配', '未分配利润'))
+    if cell('期末余额', '合计') != Decimal('1150.00'):
+        errs.append('A99 期末合计 %s ≠ 1150' % cell('期末余额', '合计'))
+    if (cell('期初余额', '合计') + cell('本期净利润', '合计')
+            + cell('对所有者的分配', '合计')) != cell('期末余额', '合计'):
+        errs.append('A99 期初 + 净利润 + 分配 ≠ 期末')
+
+    try:
+        statement(book, build(close=False), start, end)
+    except ValueError as e:
+        if '结账' not in str(e):
+            errs.append('A99 未结账的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A99 损益未结转仍出了权益变动表')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5117,7 +5172,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A95 全处置', check_a95),
           ('A96 保留股权', check_a96),
           ('A97 投资收益列报', check_a97),
-          ('A98 商誉减值', check_a98)]
+          ('A98 商誉减值', check_a98),
+          ('A99 权益变动表', check_a99)]
 
 
 if __name__ == '__main__':
