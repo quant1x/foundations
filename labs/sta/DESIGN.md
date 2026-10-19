@@ -365,7 +365,10 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 
 即期价的来源是 `mopr.data.finance.exchange_rate`：返回 `rate` + `publish_date`（价所属
 定盘日）+ 在岸场所（USD/HKD 为人行 PBOC，GHS 为加纳银行 BOG），`sta.fx.quote_from_mopr`
-统一换算成"1 外币 = ? CNY"。`scripts/fx_sync.py` 可按年生成快照；**当前 `rates.yaml`
+统一换算成"1 外币 = ? CNY"。mopr 的 `exchange_rate(base, foreign)` 恒为 **1 foreign
+值多少 base**，汇率取自 base 国官方数据；市场里直接标价法（USDGHS）与间接标价法
+（CNY/TRY）混用，方向已由 mopr 归一，调用方不再判断。GHS 以 base=GHS 单源取价后
+取倒数，返回里带 `symbol=CNYGHS` 与 `inverted=true` 留痕。`scripts/fx_sync.py` 可按年生成快照；**当前 `rates.yaml`
 仍是示例快照**，换成真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
 
 `data/fx/rates.yaml` 的每条报价都已带这三列；`close_rate` 走 `official_rate`，遇到

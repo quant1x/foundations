@@ -1728,8 +1728,9 @@ def check_a84(book: Book) -> list[str]:
     from .fx import quote_from_mopr
 
     errs = []
-    for currency, jurisdiction, venue in (('USD', 'CN', 'PBOC'), ('HKD', 'CN', 'PBOC'),
-                                          ('GHS', 'GH', 'BOG')):
+    for currency, jurisdiction, venue, base in (
+            ('USD', 'CN', 'PBOC', 'CNY'), ('HKD', 'CN', 'PBOC', 'CNY'),
+            ('GHS', 'GH', 'BOG', 'GHS')):
         try:
             quote = quote_from_mopr(date(2026, 9, 30), currency)
         except Exception as e:
@@ -1745,6 +1746,14 @@ def check_a84(book: Book) -> list[str]:
                         % (currency, quote['source'], venue))
         if quote['mechanism'] != 'official':
             errs.append('A84 %s 的报价机制不是 official' % currency)
+        if quote['base'] != base:
+            errs.append('A84 %s 的报价 base 应为 %s, 实为 %s'
+                        % (currency, base, quote['base']))
+        symbol = currency + 'CNY' if base == 'CNY' else 'CNY' + base
+        if quote['symbol'] != symbol:
+            errs.append('A84 %s 的报价符号 %s ≠ %s' % (currency, quote['symbol'], symbol))
+        if quote['inverted'] != (base != 'CNY'):
+            errs.append('A84 %s 的换算方向标记错误' % currency)
         if not quote['publish_date']:
             errs.append('A84 %s 缺少定盘日' % currency)
         weekend = quote_from_mopr(date(2026, 10, 4), currency)

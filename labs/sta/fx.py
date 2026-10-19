@@ -155,10 +155,19 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
 
 
 def quote_from_mopr(day: date, currency: str) -> dict:
-    """从 mopr 取即期报价(1 外币 = ? 人民币), 连定盘日与发布场所一并返回。
+    """从 mopr 取即期报价(统一成 1 外币 = ? 人民币), 连定盘日与发布场所一并返回。
 
-    mopr 的 `ExchangeRateQuote` 已经绑定"价 + 定盘日 + 在岸场所"; GHS 由加纳银行(BOG)
-    以 GHS 为本币报价, 这里取倒数换成"1 GHS = ? CNY", 其余走人行(PBOC)的 CNY 直接报价。
+    mopr 的口径是 `exchange_rate(base, foreign)` = **1 foreign 值多少 base**，汇率取自
+    **base 所属国的官方数据**。市场上直接标价法与间接标价法混用（如 USDGHS 是 1 USD
+    兑多少 GHS，CNY/TRY 是 1 CNY 兑多少 TRY），mopr 已按"外币对本位币"归一，调用方
+    不需要再判断报价方向：
+
+    - USD / HKD：base=CNY（人行 PBOC），直接得到 1 USD/HKD = ? CNY；
+    - GHS：人行不报 GHS，改用 base=GHS（加纳银行 BOG），得到 1 CNY = ? GHS，
+      再取倒数换成 1 GHS = ? CNY；单源换算，不跨源拼价。
+
+    `ExchangeRateQuote` 已经把"价 + 定盘日 + 在岸场所"绑定在一起，这里原样带出；
+    `symbol` / `inverted` 只用于说明这笔价在原生口径里的方向。
     """
     try:
         from mopr.base.timestamp import Timestamp
@@ -167,14 +176,19 @@ def quote_from_mopr(day: date, currency: str) -> dict:
         raise ContractError('mopr 不可用: %s' % e) from None
     ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
     if currency == 'GHS':
-        quote = exchange_rate('GHS', 'CNY', ts)
+        base, foreign = 'GHS', 'CNY'
+        quote = exchange_rate(base, foreign, ts)
         rate = Decimal('1') / Decimal(str(quote.rate))
         jurisdiction = 'GH'
     else:
-        quote = exchange_rate('CNY', currency, ts)
+        base, foreign = 'CNY', currency
+        quote = exchange_rate(base, foreign, ts)
         rate = Decimal(str(quote.rate))
         jurisdiction = 'CN'
     return {'rate': rate.quantize(Decimal('0.000001')),
+            'base': base, 'foreign': foreign,
+            'symbol': '%s%s' % (foreign, base),
+            'inverted': base != 'CNY',
             'publish_date': quote.publish_date,
             'source': quote.display_name or '',
             'jurisdiction': jurisdiction,
