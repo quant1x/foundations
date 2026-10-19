@@ -3951,6 +3951,94 @@ def check_a110(book: Book) -> list[str]:
     return errs
 
 
+def check_a111(book: Book) -> list[str]:
+    """A111 持有待售的减值转回与出售: 转回不超已计提额, 出售冲平 1481/1482。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .assets import FixedAsset
+    from .documents import money
+    from .held_for_sale import HeldAsset, classify, holding, revalue, sell
+    from .ledger import Ledger, Line, Voucher
+    from .notes import accumulated_of
+    from .period import open_books
+
+    errs = []
+    day, later = date(2026, 6, 30), date(2026, 9, 30)
+    asset = FixedAsset(id='HFS-2', name='待售设备', cost=Decimal('60000.00'),
+                       start=date(2024, 6, 10), years=5, salvage_rate=Decimal('0.05'),
+                       tax_years=10, org='SH-01')
+    ledger = Ledger()
+    ledger.org = 'SH-01'
+    open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='B', doc_id='B', date=date(2024, 6, 10), memo='购置',
+                        lines=(Line('1601', Decimal('60000.00')),
+                               Line('1002', Decimal('-60000.00')))))
+    accumulated = accumulated_of(asset, day)
+    ledger.post(Voucher(no='折-202606', doc_id='DEP-202606', date=day, memo='折旧',
+                        lines=(Line('6602', accumulated), Line('1602', -accumulated))))
+
+    carrying = asset.cost - accumulated
+    classify(book, ledger, day, [HeldAsset(asset, Decimal('32000.00'))])
+    loss = carrying - Decimal('32000.00')
+    if holding(ledger, asset.id, day) != (carrying, loss):
+        errs.append('A111 分类后(原值, 减值) = %s ≠ (%s, %s)'
+                    % (holding(ledger, asset.id, day), carrying, loss))
+
+    # 回升 3000, 小于已计提减值: 只转回 3000
+    if revalue(book, ledger, later, asset.id, Decimal('35000.00')) is None:
+        errs.append('A111 公允价值回升未生成转回凭证')
+    _, impairment = holding(ledger, asset.id, later)
+    if impairment != loss - Decimal('3000.00'):
+        errs.append('A111 转回后减值 %s ≠ %s' % (impairment, loss - Decimal('3000.00')))
+    if revalue(book, ledger, later, asset.id, Decimal('35000.00')):
+        errs.append('A111 同一重估日重复转回')
+
+    # 回升到高于原账面价值: 最多把减值转回为零, 不确认额外收益
+    revalue(book, ledger, date(2026, 10, 31), asset.id, Decimal('90000.00'))
+    _, impairment = holding(ledger, asset.id, date(2026, 10, 31))
+    if impairment != 0:
+        errs.append('A111 减值未转回为零: %s' % impairment)
+    if ledger.balance_of('6701', date(2026, 10, 31)) != 0:
+        errs.append('A111 转回超限: 6701 余额 %s ≠ 0'
+                    % ledger.balance_of('6701', date(2026, 10, 31)))
+
+    # 平价出售: 1481/1482 清零, 无处置损益
+    sale_day = date(2026, 11, 30)
+    sell(book, ledger, sale_day, asset.id, carrying)
+    if holding(ledger, asset.id, sale_day) != (Decimal('0.00'), Decimal('0.00')):
+        errs.append('A111 出售后持有待售科目未清零')
+    if ledger.balance_of('6115', sale_day) != 0:
+        errs.append('A111 平价出售却确认了处置损益')
+    if sell(book, ledger, sale_day, asset.id, carrying):
+        errs.append('A111 重复出售又生成了凭证')
+    try:
+        sell(book, ledger, date(2026, 12, 31), asset.id, carrying)
+    except ContractError:
+        pass
+    else:
+        errs.append('A111 已售出资产再次出售未被拒绝')
+
+    # 亏损出售: 1481 - 1482 与价款的差额进处置损益
+    other = FixedAsset(id='HFS-3', name='待售车辆', cost=Decimal('20000.00'),
+                       start=date(2024, 6, 10), years=5, salvage_rate=Decimal('0.05'),
+                       tax_years=10, org='SH-01')
+    ledger.post(Voucher(no='B2', doc_id='B2', date=date(2024, 6, 10), memo='购置',
+                        lines=(Line('1601', Decimal('20000.00')),
+                               Line('1002', Decimal('-20000.00')))))
+    accumulated2 = accumulated_of(other, day)
+    ledger.post(Voucher(no='折2-202606', doc_id='DEP2-202606', date=day, memo='折旧',
+                        lines=(Line('6602', accumulated2), Line('1602', -accumulated2))))
+    cost2 = Decimal('20000.00') - accumulated2
+    classify(book, ledger, day, [HeldAsset(other, cost2, Decimal('0.00'))])
+    sell(book, ledger, sale_day, other.id, Decimal('1000.00'))
+    loss_row = ledger.balance_of('6115', sale_day)
+    if loss_row != money(cost2 - Decimal('1000.00')):
+        errs.append('A111 亏损出售的处置损益 %s ≠ %s'
+                    % (loss_row, cost2 - Decimal('1000.00')))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5944,7 +6032,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A107 分部报告', check_a107),
           ('A108 完整商誉', check_a108),
           ('A109 合并导出', check_a109),
-          ('A110 多层权益变动表', check_a110)]
+          ('A110 多层权益变动表', check_a110),
+          ('A111 待售转回与出售', check_a111)]
 
 
 if __name__ == '__main__':

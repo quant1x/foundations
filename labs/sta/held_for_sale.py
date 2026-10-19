@@ -12,7 +12,11 @@
 - 划分为持有待售的当月仍计提折旧, **次月起停止**(与固定资产"当月减少当月照提"一致);
 - 按账面价值转入 `1481 持有待售资产`, 同时冲销 `1601 固定资产` 与 `1602 累计折旧`;
 - 账面价值高于"公允价值 − 出售费用"的, 差额计入 `6701 资产减值损失`, 贷记
-  `1482 持有待售资产减值准备`; 不低于则不确认。
+  `1482 持有待售资产减值准备`; 不低于则不确认;
+- 后续公允价值回升可转回减值, 上限是已计提的 1482 余额(持有待售期间不计提折旧,
+  所以余额本身就是"假定不划分时应有的账面价值"上限);
+- 出售时冲销 1481/1482, 差额进处置损益(有 `6115 资产处置收益` 用它, 2007 前退回
+  营业外收支)。
 
 分类日必须是月末: 否则折旧停在哪个月、减值与折旧的先后都说不清。是否满足 CAS 42 的
 划分条件(可立即出售、决议、确定购买承诺、一年内完成)由决议与协议举证, 系统不反推。
@@ -28,6 +32,7 @@ from typing import List, Sequence
 from .asof import ContractError
 from .assets import FixedAsset
 from .contracts import Book
+from .documents import money
 from .ledger import Ledger, Line, Voucher
 from .notes import accumulated_of
 
@@ -112,6 +117,91 @@ def classify(book: Book, ledger: Ledger, day: date,
                 ledger.post(voucher)
                 out.append(voucher)
     return out
+
+
+def holding(ledger: Ledger, asset_id: str, day: date) -> tuple[Decimal, Decimal]:
+    """该资产在持有待售科目上的(原账面价值, 已计提减值), 都按正数返回。"""
+    carrying, impairment = Decimal('0.00'), Decimal('0.00')
+    for (code, sub), amount in ledger.trial_balance(day).items():
+        if sub != asset_id:
+            continue
+        if code == ASSET_ACCOUNT:
+            carrying += amount
+        elif code == IMPAIRMENT_ACCOUNT:
+            impairment -= amount
+    return money(carrying), money(impairment)
+
+
+def _disposal_accounts(book: Book, ledger: Ledger, day: date) -> tuple[str, str]:
+    """处置损益科目: 有"资产处置收益"就用它, 2007 前退回营业外收支。"""
+    names = {a.name: a.code for a in ledger.coa(book, day)}
+    gain = names.get('资产处置收益') or names.get('营业外收入')
+    loss = names.get('资产处置损失') or names.get('资产处置收益') \
+        or names.get('营业外支出')
+    if not gain or not loss:
+        raise ContractError('科目表缺处置损益科目, 无法确认持有待售处置损益')
+    return gain, loss
+
+
+def revalue(book: Book, ledger: Ledger, day: date, asset_id: str,
+            fair_value: Decimal, costs_to_sell: Decimal = Decimal('0.00'),
+            evidence: str = '') -> Voucher | None:
+    """持有待售期间公允价值回升: 转回减值, 不超过已计提额, 也不超过分类时账面价值。
+
+    持有待售期间不再计提折旧, 所以"原账面价值"就是 1481 的余额; 转回上限因此是
+    已计提的 1482 余额, 不需要另存一份分类日快照。
+    """
+    if day.day != _month_end(day).day:
+        raise ContractError('持有待售重估日应为月末, 实为 %s' % day)
+    carrying, impairment = holding(ledger, asset_id, day)
+    if carrying == 0:
+        raise ContractError('%s 不在持有待售科目上, 不能重估' % asset_id)
+    net = fair_value - costs_to_sell
+    rise = net - (carrying - impairment)
+    if rise <= 0 or impairment == 0:
+        return None
+    reverse = min(rise, impairment)
+    stamp = day.strftime('%Y%m%d')
+    doc_id = 'HFS-REV-%s-%s' % (asset_id, stamp)
+    if ledger.submitted(doc_id):
+        return None
+    voucher = Voucher(no='待售转回-%s-%s' % (asset_id, stamp), doc_id=doc_id,
+                      date=day, memo='持有待售减值转回: %s' % asset_id,
+                      lines=(Line(IMPAIRMENT_ACCOUNT, reverse, asset_id),
+                             Line(LOSS_ACCOUNT, -reverse, '持有待售减值转回')),
+                      source='企业会计准则第42号(2017) 第十六条'
+                             + ('; 举证: %s' % evidence if evidence else ''))
+    ledger.post(voucher)
+    return voucher
+
+
+def sell(book: Book, ledger: Ledger, day: date, asset_id: str,
+         proceeds: Decimal, evidence: str = '') -> Voucher | None:
+    """出售持有待售资产: 冲销 1481/1482, 差额进处置损益; 同一天重放不重复入账。"""
+    stamp = day.strftime('%Y%m%d')
+    doc_id = 'HFS-SELL-%s-%s' % (asset_id, stamp)
+    if ledger.submitted(doc_id):
+        return None
+    carrying, impairment = holding(ledger, asset_id, day)
+    if carrying == 0:
+        raise ContractError('%s 不在持有待售科目上, 不能出售' % asset_id)
+    gain_account, loss_account = _disposal_accounts(book, ledger, day)
+    net = carrying - impairment
+    result = money(proceeds - net)
+    lines = [Line('1002', proceeds),
+             Line(IMPAIRMENT_ACCOUNT, impairment, asset_id),
+             Line(ASSET_ACCOUNT, -carrying, asset_id)]
+    if result > 0:
+        lines.append(Line(gain_account, -result, '持有待售处置'))
+    elif result < 0:
+        lines.append(Line(loss_account, -result, '持有待售处置'))
+    voucher = Voucher(no='待售售出-%s-%s' % (asset_id, stamp), doc_id=doc_id,
+                      date=day, memo='出售持有待售资产: %s' % asset_id,
+                      lines=tuple(lines),
+                      source='企业会计准则第42号(2017) 第十九条'
+                             + ('; 举证: %s' % evidence if evidence else ''))
+    ledger.post(voucher)
+    return voucher
 
 
 def _month_end(day: date) -> date:
