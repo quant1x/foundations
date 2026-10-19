@@ -145,11 +145,14 @@ def _merge_reports(reports: list) -> dict:
     return merged, order
 
 
-def _internal_fx_amount(book: Book, ledgers: dict, day: date, fx, currency: str) -> Decimal:
-    """截至 day 的普通内部往来折算差(累计数); 净投资那一支在 OCI, 不在这里。"""
-    balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
-    retained = next(acc.code for acc in book.coa(day) if acc.name == '利润分配')
-    return balances.get((retained, '内部往来折算差额'), Decimal('0.00'))
+def _internal_fx_amount(ledgers: dict, day: date, fx, currency: str) -> Decimal:
+    """截至 day 的普通内部往来折算差(累计数); 净投资那一支在 OCI, 不在这里。
+
+    只折算内部往来科目, 不做整本账的报表折算 —— 合并利润表要按期间算三次, 这里按
+    主体数 × 内部往来余额取数, 成本与科目总量无关。
+    """
+    from .multi import internal_fx_split
+    return internal_fx_split(ledgers, day, fx, currency)[1]
 
 
 def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
@@ -205,11 +208,10 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                 bucket[row_label] += unreal - inet
 
     # 汇兑差额按期间增量算: 期末累计 − 期初前一日累计, 本期与累计各走各的区间
-    fx_cur = (_internal_fx_amount(book, ledgers, end, fx, currency)
-              - _internal_fx_amount(book, ledgers, start - timedelta(days=1), fx, currency))
-    fx_ytd = (_internal_fx_amount(book, ledgers, end, fx, currency)
-              - _internal_fx_amount(book, ledgers, ytd_start - timedelta(days=1),
-                                    fx, currency))
+    fx_end = _internal_fx_amount(ledgers, end, fx, currency)
+    fx_cur = fx_end - _internal_fx_amount(ledgers, start - timedelta(days=1), fx, currency)
+    fx_ytd = fx_end - _internal_fx_amount(ledgers, ytd_start - timedelta(days=1),
+                                          fx, currency)
     for section, amount in (('本期', fx_cur), ('本年累计', fx_ytd)):
         if amount:
             merged.setdefault(section, {})['内部往来汇兑差额'] = amount

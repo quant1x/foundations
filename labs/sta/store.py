@@ -155,15 +155,26 @@ class Store:
         if ledger.version != current:
             raise StoreConflict('%s 账套版本 %d 与库中 %d 不一致, 请重新加载后再写'
                                 % (entity_id, ledger.version, current))
-        self.conn.execute('DELETE FROM vouchers WHERE entity=?', (entity_id,))
+        # 按 doc_id 做增量同步: 逐票录入时每存一次只写新凭证, 不再全表删除重插
+        existing = {row[0]: row[1:] for row in self.conn.execute(
+            'SELECT doc_id,no,date,memo,lines,source,maker,checker FROM vouchers '
+            'WHERE entity=?', (entity_id,))}
+        incoming = set()
         for v in ledger.vouchers:
+            incoming.add(v.doc_id)
             lines = [{'account': l.account, 'amount': _d(l.amount), 'sub': l.sub,
                       'jurisdiction': l.jurisdiction, 'aux': list(l.aux)}
                      for l in v.lines]
+            row = (v.no, v.date.isoformat(), v.memo, json.dumps(lines, ensure_ascii=False),
+                   v.source, v.maker, v.checker)
+            if existing.get(v.doc_id) == row:
+                continue                     # 内容未变, 不重写
             self.conn.execute('REPLACE INTO vouchers VALUES (?,?,?,?,?,?,?,?,?)',
                               (entity_id, v.no, v.doc_id, v.date.isoformat(), v.memo,
-                               json.dumps(lines, ensure_ascii=False), v.source,
-                               v.maker, v.checker))
+                               row[3], v.source, v.maker, v.checker))
+        for doc_id in existing.keys() - incoming:
+            self.conn.execute('DELETE FROM vouchers WHERE entity=? AND doc_id=?',
+                              (entity_id, doc_id))
         self.conn.execute('DELETE FROM periods WHERE entity=?', (entity_id,))
         for year, month in sorted(ledger.closed):
             self.conn.execute('REPLACE INTO periods VALUES (?,?,?)', (entity_id, year, month))
