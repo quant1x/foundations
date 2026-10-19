@@ -26,7 +26,7 @@ from .ledger import Ledger
 from .multi import consolidated, consolidated_summary
 from .ownership import (GroupOwnership, acquisition_edges, effective_stakes,
                         investment_in_children, load_ownership)
-from .translation import translate_balances
+from .translation import close_rate, translate_balances
 
 CONSOLIDATIONS_PATH = Path(__file__).parent / 'data' / 'consolidations.yaml'
 
@@ -222,9 +222,9 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
 
 def _equity_items(book: Book, ledger: Ledger, day: date, fx,
-                  target: str) -> tuple[dict, Decimal]:
+                  target: str, rate_day: date | None = None) -> tuple[dict, Decimal]:
     """单主体权益科目(贷方为正)与外币报表折算差额。"""
-    balances, reserve = translate_balances(book, ledger, day, fx, target)
+    balances, reserve = translate_balances(book, ledger, day, fx, target, rate_day)
     accounts = {a.code: a for a in ledger.coa(book, day)}
     items = {}
     for (code, _sub), amount in balances.items():
@@ -303,6 +303,19 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     cache = {}
 
+    # 持有方是外币主体时, 长期投资在报表上按期末汇率折算; 抵销必须用折算后的金额,
+    # 否则资产里那笔投资消不干净, 资产与权益对不上
+    holder_ccy = {e: getattr(l, 'currency', 'CNY') for e, l in ledgers.items()}
+
+    def investment_at(edge, when: date) -> Decimal:
+        base = edge.investment or (edge.consideration if edge.method == 'acquisition'
+                                   else Decimal('0.00')) or Decimal('0.00')
+        ccy = holder_ccy.get(edge.parent)
+        if not base or ccy is None or ccy == target or fx is None:
+            return base
+        return money(base * close_rate(fx, when, ccy, target)
+                     / close_rate(fx, edge.span.start, ccy, target))
+
     def visit(node: str, path: tuple) -> tuple:
         if node in path:
             raise ValueError('股权图存在环: %s' % ' -> '.join(path + (node,)))
@@ -327,7 +340,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                                 + child_nci)
                     else:
                         nci += (Decimal('1') - share) * child_total + child_nci
-                    investment = edge.investment or edge.consideration
+                    investment = investment_at(edge, day) or edge.consideration
                     impair = Decimal('0.00')
                     if edge.impairment:
                         # 完整商誉下少数股东按比例承担减值, 只按份额冲减归母权益
@@ -342,7 +355,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                               - (share * impair if edge.nci_basis == 'fair_value' else impair)
                               - investment)
                 else:
-                    total += share * child_total - edge.investment
+                    total += share * child_total - investment_at(edge, day)
                     nci += (Decimal('1') - share) * child_total + child_nci
             cache[node] = (total, nci, items, oci)
         return cache[node]
@@ -362,8 +375,9 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
         remeasure += edge.retained_fair_value - remaining
     parent += remeasure
 
-    investment = sum((edge.investment or (edge.consideration if edge.method == 'acquisition'
-                                          else Decimal('0.00'))
+    investment = sum((investment_at(edge, day)
+                      or (edge.consideration if edge.method == 'acquisition'
+                          else Decimal('0.00'))
                       for rows in children.values() for edge in rows),
                      Decimal('0.00'))
     goodwill = Decimal('0.00')
@@ -388,6 +402,8 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     # 取得日的成分从子公司自己的账上取, 不需要另做一份"可辨认净资产成分"契约;
     # 负商誉计入未分配利润, 与利润表口径一致。
     comp_memo: dict = {}
+    # 外币成员的成分归属尚未收敛: 增量口径会把取得日净资产的折算差留在合并价差里,
+    # 先只对同一本位币的组合出分项, 外币组合仍回落到单一合计行(equity 会显式拒绝)
     split_ok = all(getattr(l, 'currency', 'CNY') == target for l in ledgers.values())
 
     def edges_covering(when: date) -> dict:
@@ -402,26 +418,43 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             out.setdefault(edge.parent, []).append(edge)
         return out
 
-    def components(node: str, when: date) -> dict:
-        key = (node, when)
+    def components(node: str, when: date, rate_day: date | None = None) -> dict:
+        """节点在 when 日的权益成分; `rate_day` 把取得日余额按当期汇率再折一次。"""
+        key = (node, when, rate_day)
         if key in comp_memo:
             return comp_memo[key]
         items: dict = {}
         if node in ledgers:
-            own, oci = _equity_items(book, ledgers[node], when, fx, target)
+            own, oci = _equity_items(book, ledgers[node], when, fx, target, rate_day)
             for code, (name, value) in own.items():
                 items[code] = [name, value]
             if oci:
                 items['OCI-FX'] = ['外币报表折算差额', oci]
+            # 被抵销内部投资自身的折算差不得留在上层 CTA: 同一笔汇率变动,
+            # 已经通过子公司净资产的重新折算确认过一次, 不剔除就是重复计量
+            inv_fx = sum((investment_at(edge, rate_day or when)
+                          - (edge.investment or Decimal('0.00'))
+                          for edge in edges_covering(when).get(node, [])),
+                         Decimal('0.00'))
+            if inv_fx and 'OCI-FX' in items:
+                items['OCI-FX'][1] = money(items['OCI-FX'][1] - inv_fx)
         for edge in edges_covering(when).get(node, []):
             share = edge.stake / Decimal('100')
-            child = components(edge.child, when)
+            child = components(edge.child, when, rate_day)
             # 虚拟根是汇总节点, 没有"取得日"可言, 成员成分全额并入
             base = components(edge.child, edge.span.start) if node in ledgers else {}
             for code, (name, value) in child.items():
                 items.setdefault(code, [name, Decimal('0.00')])[1] += share * value
             for code, (name, value) in base.items():
                 items.setdefault(code, [name, Decimal('0.00')])[1] -= share * value
+            if base and rate_day is None:
+                # 取得日净资产按取得日汇率固化; 它在当期汇率下的差额归 OCI
+                base_now = components(edge.child, edge.span.start, when)
+                drift = (sum((v[1] for v in base_now.values()), Decimal('0.00'))
+                         - sum((v[1] for v in base.values()), Decimal('0.00')))
+                if drift:
+                    slot = items.setdefault('OCI-FX', ['外币报表折算差额', Decimal('0.00')])
+                    slot[1] = money(slot[1] + share * drift)
             if node in ledgers and edge.method == 'acquisition':
                 gain = max(share * (edge.identifiable_net_assets or Decimal('0.00'))
                            - (edge.consideration or Decimal('0.00')), Decimal('0.00'))

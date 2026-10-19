@@ -66,15 +66,20 @@ def capital_date(ledger: Ledger, code: str) -> date | None:
 
 
 def translate_balances(book: Book, ledger: Ledger, day: date, fx,
-                       target: str = 'CNY') -> tuple[dict, Decimal]:
-    """把一本账的余额表折成 target 货币; 返回 (余额表, 折算差额余额, 借方为正)。"""
+                       target: str = 'CNY',
+                       rate_day: date | None = None) -> tuple[dict, Decimal]:
+    """把一本账的余额表折成 target 货币; 返回 (余额表, 折算差额余额, 借方为正)。
+
+    `rate_day` 只给合并成分归属用: 把**取得日**的余额按**当期**汇率再折一次, 好让
+    "取得日净资产在取得日汇率与当期汇率之间的差"显形(它归 OCI, 不是合并价差)。
+    """
     source = getattr(ledger, 'currency', 'CNY')
     balances = ledger.trial_balance(day)
     if source == target:
         return dict(balances), Decimal('0.00')
 
     accounts = {a.code: a for a in ledger.coa(book, day)}
-    closing = close_rate(fx, day, source, target)
+    closing = close_rate(fx, rate_day or day, source, target)
     out = {}
     for (code, sub), amount in balances.items():
         account = accounts.get(code)
