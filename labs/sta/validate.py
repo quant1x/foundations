@@ -1813,6 +1813,95 @@ def check_a84(book: Book) -> list[str]:
     return errs
 
 
+def check_a85(book: Book) -> list[str]:
+    """A85 合并现金流量表附注: 政策/来源/调节/抵消/OCI 边界, 数字全部取自主表。"""
+    from decimal import Decimal
+
+    from .asof import parse_period, parse_span
+    from .documents import load_documents
+    from .flows import load_settlements
+    from .fx import FxBook, FxRate
+    from .importer import FIXTURE
+    from .ledger import Ledger
+    from .multi import consolidated, build_ledgers, load_entities
+    from .notes import consolidated_cashflow_note
+    from .period import open_books
+    from .rules import RuleBook
+    from .translation import OCI_FX
+    from . import statements
+
+    errs = []
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A85'),
+               rate=Decimal('6.50'), source='A85 造数'),
+        FxRate(span=parse_span({'from': '2026-07-01'}, 'A85'),
+               rate=Decimal('7.10'), source='A85 造数')]})
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
+                            load_flows(), load_entities(), fx=fx)
+    usd = Ledger()
+    usd.currency, usd.org = 'USD', 'US-01'
+    open_books(book, usd, date(2019, 1, 1), Decimal('1000.00'))
+    mixed = dict(ledgers)
+    mixed['US-01'] = usd
+
+    settlements = load_settlements()
+    flow = statements.consolidated_cashflow(book, mixed, 2026, 'CNY', fx, settlements)
+    note = consolidated_cashflow_note(book, mixed, 2026, 'CNY', fx, settlements)
+    if not flow.offsets:
+        errs.append('A85 样例没有内部收付抵消, 附注第四段无从验证')
+    if flow.fx_effect == 0:
+        errs.append('A85 样例没有汇率影响, 附注第三段无从验证')
+
+    checks = [
+        ('折算政策', '期间平均汇率(近似)'),
+        ('列报币种', '列报币种: CNY'),
+        ('汇率来源', '| USD | A85 造数 |'),
+        ('期初现金', str(flow.opening_cash)),
+        ('经营活动', str(flow.operating)),
+        ('投资活动', str(flow.investing)),
+        ('筹资活动', str(flow.financing)),
+        ('汇率影响', str(flow.fx_effect)),
+        ('期末现金', str(flow.closing_cash)),
+        ('恒等式', '%s + (%s) + (%s) = %s' % (flow.opening_cash, flow.net,
+                                              flow.fx_effect, flow.closing_cash)),
+        ('OCI 边界', '期末 OCI-FX 余额'),
+    ]
+    for label, needle in checks:
+        if needle not in note:
+            errs.append('A85 附注缺少%s: %s' % (label, needle))
+    for offset in flow.offsets:
+        if offset.id not in note:
+            errs.append('A85 附注未列出抵消台账 %s' % offset.id)
+    if '不产生折算差' not in note:
+        errs.append('A85 附注未说明抵消不产生折算差')
+
+    reserve = consolidated(mixed, book=book, day=date(2026, 12, 31),
+                           fx=fx, target='CNY').get(OCI_FX, Decimal('0.00'))
+    if str(reserve) not in note:
+        errs.append('A85 附注的 OCI 余额与合并试算不一致: %s' % reserve)
+
+    # 流量政策是披露项, 换政策附注必须跟着换
+    spot = consolidated_cashflow_note(book, mixed, 2026, 'CNY', fx, settlements,
+                                      rate_policy='txn_date_spot')
+    if '交易发生日即期汇率' not in spot:
+        errs.append('A85 txn_date_spot 政策未在附注披露')
+    spot_flow = statements.consolidated_cashflow(book, mixed, 2026, 'CNY', fx,
+                                                 settlements, rate_policy='txn_date_spot')
+    if str(spot_flow.fx_effect) not in spot:
+        errs.append('A85 换政策后附注的汇率影响与主表不一致')
+
+    # 期间标签与抵消范围随 period 走
+    h1 = consolidated_cashflow_note(book, mixed, 2026, 'CNY', fx, settlements,
+                                    period=parse_period('2026H1'))
+    if '2026H1' not in h1:
+        errs.append('A85 附注未按期间标注标题')
+    h1_flow = statements.consolidated_cashflow(book, mixed, 2026, 'CNY', fx,
+                                               settlements, period=parse_period('2026H1'))
+    if str(h1_flow.closing_cash) not in h1:
+        errs.append('A85 期间附注的期末现金与主表不一致')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3778,7 +3867,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A81 终止经营', check_a81),
           ('A82 2027附注', check_a82),
           ('A83 汇率元数据', check_a83),
-          ('A84 汇率来源', check_a84)]
+          ('A84 汇率来源', check_a84),
+          ('A85 合并现金流附注', check_a85)]
 
 
 if __name__ == '__main__':

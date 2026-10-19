@@ -178,6 +178,75 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
     return '\n'.join(out) + '\n'
 
 
+def consolidated_cashflow_note(book: Book, ledgers, year: int, currency: str, fx,
+                               settlements=None, rate_policy: str = 'period_average',
+                               period=None) -> str:
+    """合并现金流量表附注: 政策、汇率来源、汇率影响调节与内部抵消。
+
+    只做披露与勾稽, 不另算一套数: 表内每个金额都取自 `statements.consolidated_cashflow`,
+    OCI 余额取自 `multi.consolidated`, 两处口径与主表一致。
+    """
+    from . import statements
+    from .cashflow import RATE_POLICY_LABELS
+    from .multi import consolidated
+    from .translation import OCI_FX
+
+    flow = statements.consolidated_cashflow(book, ledgers, year, currency, fx,
+                                            settlements, rate_policy, period)
+    end = period.end if period is not None else date(year, 12, 31)
+    label = str(period) if period is not None else str(year)
+
+    lines = ['# 合并现金流量表附注 · %s (%s)' % (label, currency), '',
+             '## 一、折算政策', '',
+             '- 流量: %s' % RATE_POLICY_LABELS.get(rate_policy, rate_policy),
+             '- 期初/期末现金: 分别按期初日、报表日的官方即期汇率折算',
+             '- 列报币种: %s; 折算只发生在出表阶段, 成员账簿与内部抵消均按原币' % currency,
+             '', '## 二、汇率来源', '',
+             '| 功能币 | 报价来源 | 辖区 | 机制 | 定盘时点 | 定盘日 | 形成方式 |',
+             '| --- | --- | --- | --- | --- | --- | --- |']
+    rows = []
+    for code in sorted({getattr(ledger, 'currency', 'CNY') for ledger in ledgers.values()}):
+        if code == currency:
+            continue
+        quote = fx.quote(end, code)
+        rows.append('| %s | %s | %s | %s | %s | %s | %s |' % (
+            code, quote.source or '—', quote.jurisdiction or '—', quote.mechanism,
+            quote.fixing_time or '—', quote.publish_date or '—', quote.formation or '—'))
+    lines += rows or ['| — | — | — | — | — | — | — |', '',
+                      '成员功能币均为列报币种, 本期不涉及报表折算。']
+
+    lines += ['', '## 三、汇率影响行调节', '',
+              '| 项目 | 金额 |', '| --- | --- |',
+              '| 期初现金及现金等价物余额 | %s |' % flow.opening_cash,
+              '| 经营活动产生的现金流量净额 | %s |' % flow.operating,
+              '| 投资活动产生的现金流量净额 | %s |' % flow.investing,
+              '| 筹资活动产生的现金流量净额 | %s |' % flow.financing,
+              '| 汇率变动对现金及现金等价物的影响 | %s |' % flow.fx_effect,
+              '| 期末现金及现金等价物余额 | %s |' % flow.closing_cash, '',
+              '恒等式: %s + (%s) + (%s) = %s' % (
+                  flow.opening_cash, flow.net, flow.fx_effect, flow.closing_cash), '']
+
+    lines += ['## 四、内部收付抵消', '']
+    if flow.offsets:
+        lines += ['| 台账 | 付款方 | 收款方 | 付款分类 | 收款分类 | 金额 |',
+                  '| --- | --- | --- | --- | --- | --- |']
+        lines += ['| %s | %s | %s | %s | %s | %s |'
+                  % (o.id, o.payer, o.payee, o.payer_category, o.payee_category, o.amount)
+                  for o in flow.offsets]
+        lines += ['', '抵消按台账原币折算一次, 两侧扣同一个数, 因此不产生折算差; '
+                      '期初/期末余额不受影响。', '']
+    else:
+        lines += ['本期无内部收付抵消。', '']
+
+    reserve = consolidated(ledgers, book=book, day=end, fx=fx,
+                           target=currency).get(OCI_FX, Decimal('0.00'))
+    lines += ['## 五、与 OCI 的边界', '',
+              '汇率影响行只吸收现金及现金等价物自身的时点折算差, 不是汇兑损益, '
+              '也不与 OCI 外币报表折算差额互相冲抵。', '',
+              '期末 OCI-FX 余额: %s' % reserve, '']
+    return chr(10).join(lines)
+
+
 def main() -> int:
     from .contracts import Book as B
     from .documents import load_documents

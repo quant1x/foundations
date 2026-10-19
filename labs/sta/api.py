@@ -293,6 +293,22 @@ class Service:
         return _report(statements.consolidated_balance_sheet(
             self.book, members, _day(query), target, self.fx))
 
+    def consolidation_cashflow_note(self, consolidation_id: str, query: dict,
+                                    headers=None) -> dict:
+        """合并现金流量表附注(折算政策/汇率来源/调节/抵消), 与主表同源。"""
+        from .notes import consolidated_cashflow_note
+
+        spec, members, _ = self._consolidation(consolidation_id, headers)
+        year, _ = _period(query)
+        currency = _optional(query, 'currency') or spec.presentation_currency
+        policy = _rate_policy(query)
+        period = _period_arg(query)
+        return {'year': year, 'currency': currency, 'rate_policy': policy,
+                'period': str(period) if period else str(year),
+                'markdown': consolidated_cashflow_note(
+                    self.book, members, year, currency, self.fx,
+                    rate_policy=policy, period=period)}
+
     def _consolidation(self, consolidation_id: str, headers=None):
         from .consolidation import load_consolidations, members_missing
         spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
@@ -407,7 +423,8 @@ class Service:
         if len(parts) == 4 and parts[1] == 'consolidations':
             route = {'balance-sheet': self.consolidation_sheet,
                      'income-statement': self.consolidation_income,
-                     'cashflow': self.consolidation_cashflow}.get(parts[3])
+                     'cashflow': self.consolidation_cashflow,
+                     'cashflow-note': self.consolidation_cashflow_note}.get(parts[3])
             if route is None:
                 raise ApiError(404, '未知合并资源 %s' % parts[3])
             if parts[3] == 'balance-sheet':
