@@ -139,6 +139,9 @@ def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: da
     def by_component(result: dict) -> Dict[str, Decimal]:
         values = {name: Decimal('0.00') for name, _ in COMPONENTS}
         for name, amount, code in result['parent_rows']:
+            if code == 'OCI-FX':
+                values['其他综合收益'] += amount
+                continue
             mapped = next((label for label, codes in COMPONENTS if code in codes), None)
             values[mapped or '未分配利润'] += amount
         return values

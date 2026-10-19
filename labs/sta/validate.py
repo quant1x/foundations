@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 from .asof import ContractError
 from .contracts import Book
@@ -3350,6 +3350,111 @@ def check_a102(book: Book) -> list[str]:
     return errs
 
 
+def check_a103(book: Book) -> list[str]:
+    """A103 境外经营处置: 累计折算差额随处置转入损益, 只转归母份额。"""
+    from decimal import Decimal
+
+    from .asof import Span, parse_span
+    from .consolidation import Consolidation
+    from .fx import FxBook, FxRate
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+    from .translation import translation_reserve
+
+    errs = []
+    start, day, disposal = date(2019, 1, 1), date(2026, 12, 31), date(2026, 6, 30)
+    # 资本按建账日 6.50 折算, 期末 7.00: 1000 美元资本累计折算差额 500
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2025-12-31'}, 'A103'),
+               rate=Decimal('6.50'), source='A103 造数'),
+        FxRate(span=parse_span({'from': '2026-01-01'}, 'A103'),
+               rate=Decimal('7.00'), source='A103 造数')]})
+
+    def build(stake: Decimal, investment: Decimal, proceeds: Decimal):
+        sub = Ledger()
+        sub.org = 'S'
+        sub.currency = 'USD'
+        open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        parent = Ledger()
+        parent.org = 'P'
+        open_books(book, parent, start, investment, cash=Decimal('0.00'))
+        parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资 S',
+                            lines=(Line('1511', investment),
+                                   Line('1002', -investment))))
+        parent.post(Voucher(no='D', doc_id='D', date=disposal, memo='处置 S',
+                            lines=(Line('1002', proceeds),
+                                   Line('1511', -investment),
+                                   Line('6301', -proceeds + investment, '处置:S'))))
+        close_month(book, parent, 2026, 6)
+        edge = Edge('P', 'S', Span(start, disposal), stake, stake,
+                    method='book_value', investment=investment,
+                    disposal_proceeds=proceeds)
+        return parent, sub, GroupOwnership('FXD', 'P', (edge,))
+
+    spec = Consolidation(id='FXD', name='FXD', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+
+    # 全资: 卖价 7000 = 折算后账面 7000, 母公司账上处置收益 500 全是折算差额
+    parent, sub, group = build(Decimal('100'), Decimal('6500.00'), Decimal('7000.00'))
+    if translation_reserve(book, sub, disposal, fx, 'CNY') != Decimal('500.00'):
+        errs.append('A103 造数有误: 累计折算差额应为 500, 实为 %s'
+                    % translation_reserve(book, sub, disposal, fx, 'CNY'))
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', fx, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    for label, amount in (('净利润(本年累计)', Decimal('500.00')),
+                          ('归属于母公司所有者的净利润(本年累计)', Decimal('500.00'))):
+        if it.get(label) != amount:
+            errs.append('A103 全资处置 %s = %s ≠ %s' % (label, it.get(label), amount))
+    if it.get('少数股东损益(本年累计)') != 0:
+        errs.append('A103 全资处置不应有少数股东损益')
+
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       fx, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('7000.00')),
+                          ('归属于母公司所有者权益合计', Decimal('7000.00')),
+                          ('所有者权益合计', Decimal('7000.00'))):
+        if st.get(label) != amount:
+            errs.append('A103 全资处置后 %s = %s ≠ %s' % (label, st.get(label), amount))
+
+    # 处置前: 折算差额在合并权益里单列, 且权益分项之和等于归母合计
+    before = consolidated_balance_sheet(book, {'P': parent, 'S': sub},
+                                        disposal - timedelta(days=1), 'CNY', fx,
+                                        spec=spec, ownership=group)
+    rows = {r.label: r.amount for name, section in before.sections
+            if name == '所有者权益' for r in section}
+    if rows.get('外币报表折算差额') != Decimal('500.00'):
+        errs.append('A103 处置前折算差额 %s ≠ 500' % rows.get('外币报表折算差额'))
+    if sum(rows.values(), Decimal('0.00')) != Decimal('7000.00'):
+        errs.append('A103 处置前权益分项之和 %s ≠ 7000'
+                    % sum(rows.values(), Decimal('0.00')))
+
+    # 80% 持股: 只转归母份额 400, 少数股东那一份随权益出表, 不进损益
+    parent80, sub80, group80 = build(Decimal('80'), Decimal('5200.00'), Decimal('5600.00'))
+    income80 = consolidated_income_statement(book, {'P': parent80, 'S': sub80}, [],
+                                             2026, 12, 'CNY', fx, spec=spec,
+                                             ownership=group80)
+    it80 = {r.label: r.amount for r in income80.totals}
+    for label, amount in (('净利润(本年累计)', Decimal('400.00')),
+                          ('归属于母公司所有者的净利润(本年累计)', Decimal('400.00'))):
+        if it80.get(label) != amount:
+            errs.append('A103 80%% 处置 %s = %s ≠ %s'
+                        % (label, it80.get(label), amount))
+    if it80.get('少数股东损益(本年累计)') != 0:
+        errs.append('A103 80% 处置不应有少数股东损益')
+    sheet80 = consolidated_balance_sheet(book, {'P': parent80, 'S': sub80}, day,
+                                         'CNY', fx, spec=spec, ownership=group80)
+    st80 = {r.label: r.amount for r in sheet80.totals}
+    if st80.get('资产合计') != Decimal('5600.00'):
+        errs.append('A103 80%% 处置后资产 = %s ≠ 5600' % st80.get('资产合计'))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5333,7 +5438,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A99 权益变动表', check_a99),
           ('A100 合并权益变动表', check_a100),
           ('A101 现金流明细', check_a101),
-          ('A102 合并现金流明细', check_a102)]
+          ('A102 合并现金流明细', check_a102),
+          ('A103 境外经营处置', check_a103)]
 
 
 if __name__ == '__main__':

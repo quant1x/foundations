@@ -25,7 +25,7 @@ from .reports import Report
 from .reports import balance_sheet as _balance_sheet
 from .reports import income_statement as _income_statement
 from .translation import (OCI_FX, average_rate, close_rate, period_average_rate,
-                          translate_balances)
+                          translate_balances, translation_reserve)
 
 
 def target_of(ledger: Ledger, currency: str | None = None) -> str:
@@ -329,18 +329,23 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             goodwill = max((edge.consideration or Decimal('0.00'))
                            - share * (edge.identifiable_net_assets or Decimal('0.00')),
                            Decimal('0.00'))
+            # 境外经营: 累计折算差额随处置从其他综合收益转入损益(IAS 21.48),
+            # 只转归母份额; 少数股东那一份随少数股东权益一并出表, 不进损益
+            recycled = money(translation_reserve(book, ledgers[edge.child],
+                                                 edge.span.end, fx, currency) * share)
             if edge.retained_stake > 0:
                 if edge.retained_fair_value is None:
                     raise ValueError('%s 保留股权必须给出 retained_fair_value'
                                      % edge.child)
                 disposed = edge.stake - edge.retained_stake
                 group_gain = (edge.disposal_proceeds + edge.retained_fair_value
-                              - share * child_equity - goodwill)
+                              - share * child_equity - goodwill + recycled)
                 parent_gain = (edge.disposal_proceeds
                                - (edge.investment or edge.consideration
                                   or Decimal('0.00')) * disposed / edge.stake)
             else:
-                group_gain = edge.disposal_proceeds - share * child_equity - goodwill
+                group_gain = (edge.disposal_proceeds - share * child_equity
+                              - goodwill + recycled)
                 parent_gain = edge.disposal_proceeds - (edge.investment
                                                        or edge.consideration
                                                        or Decimal('0.00'))

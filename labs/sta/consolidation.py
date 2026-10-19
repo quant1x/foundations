@@ -375,8 +375,12 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
         if root_has_ledger:
             rows = [(name, money(amount), code)
                     for code, (name, amount) in sorted(root_items.items())]
-            if root_oci:
-                rows.append(('外币报表折算差额', money(root_oci), 'OCI-FX'))
+            # 子公司的折算差额也要进权益分项, 否则分项之和与归母合计对不上
+            oci = root_oci + sum((cache[edge.child][3] * edge.stake / Decimal('100')
+                                  for edge in children.get(group.root, [])),
+                                 Decimal('0.00'))
+            if oci:
+                rows.append(('外币报表折算差额', money(oci), 'OCI-FX'))
         else:
             merged, names = {}, {}
             for edge in children.get(group.root, []):

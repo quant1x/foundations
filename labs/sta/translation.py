@@ -89,3 +89,13 @@ def translate_balances(book: Book, ledger: Ledger, day: date, fx,
     if residual != 0:
         out[OCI_FX] = -residual
     return out, -residual
+
+
+def translation_reserve(book: Book, ledger: Ledger, day: date, fx,
+                        target: str = 'CNY') -> Decimal:
+    """截至 day 的累计外币报表折算差额, 权益口径(贷方为正)。
+
+    处置境外经营时这一笔要从其他综合收益转入当期损益(IAS 21.48), 转出的正是
+    截至处置日的累计数, 不是当期新增数 —— 所以取累计余额, 不取期间增量。
+    """
+    return -translate_balances(book, ledger, day, fx, target)[1]
