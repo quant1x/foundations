@@ -1,0 +1,93 @@
+# 分类词表: 每个取值"从哪天起存在", 不是今天的分类套到历史上
+#
+# 词表只回答"某日存在哪些取值"; 主体属于哪一类由 profile.py 按时点判断。
+legal_form:
+  individual_business:
+    - effective:
+        from: 1987-09-01
+      label: 个体工商户
+      note: 1987 城乡个体工商户管理暂行条例确立登记形态; 2011-11-01 起《个体工商户条例》取消雇工限制
+      source: 国务院令第596号; 城乡个体工商户管理暂行条例(1987)
+  private_enterprise:
+    - effective:
+        from: 1988-07-01
+      label: 私营企业
+      note: 私营企业暂行条例以雇工八人以上为界, 与个体工商户分开
+      source: 私营企业暂行条例(1988)
+  llc:
+    - effective:
+        from: 1994-07-01
+      label: 有限责任公司
+      source: 公司法(1993)
+  jsc:
+    - effective:
+        from: 1994-07-01
+      label: 股份有限公司
+      source: 公司法(1993)
+  partnership:
+    - effective:
+        from: 1997-08-01
+      label: 合伙企业
+      source: 合伙企业法(1997)
+  sole_proprietorship:
+    - effective:
+        from: 2000-01-01
+      label: 个人独资企业
+      source: 个人独资企业法(1999)
+
+vat_status:
+  small_scale:
+    - effective:
+        from: 1994-01-01
+      label: 小规模纳税人
+      note: 1994 标准为生产/劳务 100 万、批零 180 万; 2009 改为工业 50 万/商业 80 万; 2018-05-01 统一 500 万
+      source: 增值税暂行条例(1993); 财税〔2018〕33号
+  general:
+    - effective:
+        from: 1994-01-01
+      label: 一般纳税人
+      source: 增值税暂行条例(1993)
+
+scale_standard:
+  sme_2003:
+    - effective:
+        from: 2003-02-19
+        to: 2011-06-17
+      label: 中小企业标准暂行规定
+      source: 国经贸中小企〔2003〕143号
+  sme_2011:
+    - effective:
+        from: 2011-06-18
+      label: 中小企业划型标准规定
+      note: 中型上限之上即大型; 个体工商户参照划型
+      source: 工信部联企业〔2011〕300号
+
+accounting_regime:
+  individual_business:
+    - effective:
+        from: 1997-07-01
+      label: 个体工商户会计制度
+      source: 财会字〔1997〕19号
+  enterprise_system:
+    - effective:
+        from: 2001-01-01
+        to: 2006-12-31
+      label: 企业会计制度
+      source: 财会〔2000〕25号
+  small_enterprise_system:
+    - effective:
+        from: 2005-01-01
+        to: 2012-12-31
+      label: 小企业会计制度
+      source: 财会〔2004〕2号
+  cas:
+    - effective:
+        from: 2007-01-01
+      label: 企业会计准则
+      source: 财政部令第33号(2006)
+  small_enterprise:
+    - effective:
+        from: 2013-01-01
+      label: 小企业会计准则
+      note: 微型企业参照执行; 公开交易/金融/集团母子公司除外
+      source: 财会〔2011〕17号

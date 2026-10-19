@@ -29,6 +29,8 @@ import yaml
 
 from .asof import ContractError, Span, parse_span
 from .documents import money
+from .taxonomy import require as require_term
+from .taxonomy import valid_at
 
 PROFILES_PATH = Path(__file__).parent / 'data' / 'entity_profiles.yaml'
 
@@ -87,6 +89,11 @@ def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...
                 in_group=bool(row.get('in_group', False)))
             if era.legal_form == 'individual_business' and era.scale != 'micro':
                 raise ContractError('%s: 个体工商户不参与企业划型, 规模只能是 micro' % site)
+            # 分类本身有时点: 1994 年前没有小规模纳税人, 1987 年前没有个体工商户
+            for kind, value in (('legal_form', era.legal_form), ('vat_status', era.vat_status)):
+                require_term(kind, value, era.span.start)
+                if era.span.end is not None:
+                    require_term(kind, value, era.span.end)
             eras.append(era)
         if not eras:
             raise ContractError('%s: eras 为空' % where)
@@ -105,15 +112,35 @@ def era_of(eras: Tuple[ProfileEra, ...], day: date) -> ProfileEra:
     return hits[0]
 
 
-def base_regime(era: ProfileEra) -> str:
-    """当期事实直接决定的准则口径, 不含"次年生效"与"不得转回"的路径规则。"""
+def _family(era: ProfileEra) -> str:
+    """当期事实指向的准则族, 不含年代版本。"""
     if era.legal_form == 'individual_business':
-        return 'individual_business'      # 个体工商户会计制度
+        return 'individual_business'
     if era.industry in FINANCIAL_INDUSTRIES or era.listed_public or era.in_group:
-        return 'cas'                      # 金融企业 / 公开交易 / 集团母子公司
+        return 'cas'
     if era.scale in ('medium', 'large'):
         return 'cas'
-    return 'small_enterprise'             # 小型企业; 微型企业参照执行
+    return 'small_enterprise'
+
+
+def _regime_code(family: str, day: date) -> str:
+    """把准则族落到当日实际施行的制度上: 2013 前没有小企业会计准则, 2007 前没有 CAS。"""
+    if family == 'individual_business':
+        if not valid_at('accounting_regime', 'individual_business', day):
+            raise ContractError('个体工商户会计制度在 %s 尚未施行' % day)
+        return 'individual_business'
+    if family == 'cas':
+        return 'cas' if valid_at('accounting_regime', 'cas', day) else 'enterprise_system'
+    if valid_at('accounting_regime', 'small_enterprise', day):
+        return 'small_enterprise'
+    if valid_at('accounting_regime', 'small_enterprise_system', day):
+        return 'small_enterprise_system'
+    return 'enterprise_system'
+
+
+def base_regime(era: ProfileEra, day: date) -> str:
+    """当期事实直接决定的准则口径(已按当日施行的制度版本化), 不含路径规则。"""
+    return _regime_code(_family(era), day)
 
 
 def regime_at(eras: Tuple[ProfileEra, ...], day: date) -> str:
@@ -130,13 +157,13 @@ def regime_at(eras: Tuple[ProfileEra, ...], day: date) -> str:
     for era in eras:
         if era.span.start > day:
             break
-        if base_regime(era) != 'cas':
-            current = base_regime(era)
+        if _family(era) != 'cas':
+            current = _regime_code(_family(era), day)
             continue
         if era is first or day >= date(era.span.start.year + 1, 1, 1):
-            return 'cas'
+            return _regime_code('cas', day)
         # 中途达标的当年仍按原口径, 次年 1 月 1 日才转
-        return current or 'small_enterprise'
+        return current or _regime_code('small_enterprise', day)
     if current is None:
         raise ContractError('主体画像在 %s 无适用区间' % day)
     return current

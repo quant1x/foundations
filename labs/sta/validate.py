@@ -1094,8 +1094,9 @@ def check_a73(book: Book) -> list[str]:
         errs.append('A73 缺少 SH-01 的主体画像')
     else:
         current = era_of(sh, date(2026, 12, 31))
-        if base_regime(current) != 'small_enterprise':
-            errs.append('A73 SH-01 当前应为小企业准则, 实为 %s' % base_regime(current))
+        regime = base_regime(current, date(2026, 12, 31))
+        if regime != 'small_enterprise':
+            errs.append('A73 SH-01 当前应为小企业准则, 实为 %s' % regime)
         if vat_filing_period(current) != 'monthly':
             errs.append('A73 一般纳税人应按月申报')
 
@@ -1320,6 +1321,74 @@ def check_a76(book: Book) -> list[str]:
         pass
     else:
         errs.append('A76 迁移未写明属地未被拒绝')
+    bad.unlink()
+    return errs
+
+
+def check_a77(book: Book) -> list[str]:
+    """A77 分类词表: 类别本身有时点, 1994 前没有增值税身份, 1987 前没有个体工商户。"""
+    from pathlib import Path
+
+    from .asof import ContractError, parse_span
+    from .profile import ProfileEra, load_profiles, regime_at
+    from .taxonomy import term_at, terms_at, valid_at
+
+    def era(start, legal='llc', industry='retail', scale='small', vat='general', end=None):
+        raw = {'from': start, 'to': end} if end else {'from': start}
+        return ProfileEra(span=parse_span(raw, 'A77'), legal_form=legal,
+                          industry=industry, scale=scale, vat_status=vat)
+
+    errs = []
+    if terms_at('vat_status', date(1993, 12, 31)):
+        errs.append('A77 1994 年前不应存在增值税纳税人身份')
+    if not valid_at('vat_status', 'small_scale', date(1994, 1, 1)):
+        errs.append('A77 1994-01-01 起应存在小规模纳税人')
+    if valid_at('legal_form', 'individual_business', date(1987, 8, 31)):
+        errs.append('A77 1987-09-01 前个体工商户不应有法定形态')
+    term = term_at('legal_form', 'individual_business', date(2012, 1, 1))
+    if '2011' not in term.note:
+        errs.append('A77 个体工商户词条应注明 2011 年条例更替')
+    if not valid_at('legal_form', 'llc', date(1994, 7, 1)):
+        errs.append('A77 公司法施行日应存在有限责任公司')
+    if valid_at('legal_form', 'llc', date(1994, 6, 30)):
+        errs.append('A77 公司法施行前不应存在有限责任公司')
+    if valid_at('scale_standard', 'sme_2003', date(2003, 2, 18)):
+        errs.append('A77 2003 划型标准不应提前生效')
+    if not valid_at('scale_standard', 'sme_2011', date(2011, 6, 18)):
+        errs.append('A77 2011 划型标准生效日错误')
+
+    older = (era('2006-01-01'),)
+    if regime_at(older, date(2006, 6, 30)) != 'small_enterprise_system':
+        errs.append('A77 2006 年小型企业应用小企业会计制度')
+    if regime_at(older, date(2013, 1, 1)) != 'small_enterprise':
+        errs.append('A77 2013 年起小型企业应用小企业会计准则')
+
+    medium = (era('2006-01-01', scale='medium'),)
+    if regime_at(medium, date(2006, 12, 31)) != 'enterprise_system':
+        errs.append('A77 2006 年中型企业应用企业会计制度')
+    if regime_at(medium, date(2007, 1, 1)) != 'cas':
+        errs.append('A77 2007 年起中型企业应用企业会计准则')
+
+    individual = (era('1990-01-01', legal='individual_business', industry='catering',
+                      scale='micro'),)
+    try:
+        regime_at(individual, date(1990, 6, 30))
+    except ContractError:
+        pass
+    else:
+        errs.append('A77 个体工商户会计制度施行前不应解析出准则口径')
+
+    bad = Path('temp/a77-profile.yaml')
+    bad.write_text('- entity: X\n  eras:\n'
+                   '    - effective: {from: 1990-01-01}\n'
+                   '      legal_form: llc\n      industry: retail\n'
+                   '      scale: small\n      vat_status: small_scale\n', encoding='utf-8')
+    try:
+        load_profiles(bad)
+    except ContractError:
+        pass
+    else:
+        errs.append('A77 1990 年的画像使用了尚不存在的纳税人身份却未被拒绝')
     bad.unlink()
     return errs
 
@@ -3281,7 +3350,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A73 主体画像', check_a73),
           ('A74 申报期间', check_a74),
           ('A75 申报接口季度', check_a75),
-          ('A76 生命周期', check_a76)]
+          ('A76 生命周期', check_a76),
+          ('A77 分类词表', check_a77)]
 
 
 if __name__ == '__main__':
