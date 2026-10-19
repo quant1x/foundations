@@ -312,6 +312,22 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
         return cache[node]
 
     parent, nci, root_items, root_oci = visit(group.root, ())
+
+    # 丧失控制权但保留股权: 剩余股权按公允价值重计量
+    remeasure = Decimal('0.00')
+    for edge in group.edges:
+        if not (edge.span.end is not None and edge.span.end < day
+                and edge.retained_stake > 0):
+            continue
+        if edge.stake != 100:
+            raise ValueError('%s 保留股权的处置只支持原持股 100%%' % edge.child)
+        if edge.retained_fair_value is None:
+            raise ValueError('%s 保留股权必须给出 retained_fair_value' % edge.child)
+        remaining = ((edge.investment or edge.consideration or Decimal('0.00'))
+                     * edge.retained_stake / edge.stake)
+        remeasure += edge.retained_fair_value - remaining
+    parent += remeasure
+
     investment = sum((edge.investment or (edge.consideration if edge.method == 'acquisition'
                                           else Decimal('0.00'))
                       for rows in children.values() for edge in rows),
@@ -355,7 +371,10 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                     for code, amount in sorted(merged.items())]
     else:
         rows = [('归属于母公司所有者权益合计', money(parent), '')]
+    if remeasure:
+        rows.append(('剩余股权重计量', money(remeasure), 'REI'))
 
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
             'total': money(parent + nci), 'investment': money(investment),
-            'goodwill': money(goodwill), 'bargain': money(bargain)}
+            'goodwill': money(goodwill), 'bargain': money(bargain),
+            'remeasure': money(remeasure)}

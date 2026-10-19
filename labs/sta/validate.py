@@ -2911,6 +2911,103 @@ def check_a95(book: Book) -> list[str]:
     return errs
 
 
+def check_a96(book: Book) -> list[str]:
+    """A96 丧失控制权但保留股权: 剩余股权按公允价值重计量, 合并损益按整体处置口径。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day, disposal = date(2007, 1, 1), date(2026, 12, 31), date(2026, 6, 30)
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    sub.post(Voucher(no='R', doc_id='R', date=date(2026, 3, 20), memo='收入',
+                     lines=(Line('1002', Decimal('200.00')),
+                            Line('6001', Decimal('-200.00')))))
+    close_month(book, sub, 2026, 6)
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('1000.00')),
+                               Line('1002', Decimal('-1000.00')))))
+    parent.post(Voucher(no='D', doc_id='D', date=disposal, memo='处置 60%',
+                        lines=(Line('1002', Decimal('700.00')),
+                               Line('1511', Decimal('-600.00')),
+                               Line('6301', Decimal('-100.00'), '处置:S'))))
+    close_month(book, parent, 2026, 6)
+
+    edge = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+                method='book_value', investment=Decimal('1000.00'),
+                disposal_proceeds=Decimal('700.00'),
+                retained_stake=Decimal('40'), retained_fair_value=Decimal('500.00'))
+    group = GroupOwnership('REI', 'P', (edge,))
+    spec = Consolidation(id='REI', name='REI', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', None, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    if it.get('净利润(本年累计)') != Decimal('200.00'):
+        errs.append('A96 合并净利润应为 200, 实为 %s'
+                    % it.get('净利润(本年累计)'))
+    if it.get('归属于母公司所有者的净利润(本年累计)') != Decimal('200.00'):
+        errs.append('A96 归母净利润应为 200, 实为 %s'
+                    % it.get('归属于母公司所有者的净利润(本年累计)'))
+
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       None, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('1200.00')),
+                          ('归属于母公司所有者权益合计', Decimal('1200.00')),
+                          ('少数股东权益', Decimal('0.00'))):
+        if st.get(label) != amount:
+            errs.append('A96 %s = %s ≠ %s' % (label, st.get(label), amount))
+    rows = {r.label: r.amount for name, section in sheet.sections
+            if name == '所有者权益' for r in section}
+    if rows.get('剩余股权重计量') != Decimal('100.00'):
+        errs.append('A96 剩余股权重计量 %s ≠ 100' % rows.get('剩余股权重计量'))
+
+    # 保留股权缺公允价值: 拒绝
+    missing = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+                   method='book_value', investment=Decimal('1000.00'),
+                   disposal_proceeds=Decimal('700.00'),
+                   retained_stake=Decimal('40'))
+    try:
+        consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY', None,
+                                   spec=spec,
+                                   ownership=GroupOwnership('REI', 'P', (missing,)))
+    except ValueError as e:
+        if 'retained_fair_value' not in str(e):
+            errs.append('A96 缺剩余股权公允价值的报错不清晰: %s' % e)
+    else:
+        errs.append('A96 缺剩余股权公允价值未被拒绝')
+
+    # 非 100% 持股的保留股权处置: 明确拒绝
+    partial = Edge('P', 'S', Span(start, disposal), Decimal('80'), Decimal('80'),
+                   method='book_value', investment=Decimal('800.00'),
+                   disposal_proceeds=Decimal('700.00'),
+                   retained_stake=Decimal('20'), retained_fair_value=Decimal('250.00'))
+    try:
+        consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY', None,
+                                   spec=spec,
+                                   ownership=GroupOwnership('REI', 'P', (partial,)))
+    except ValueError as e:
+        if '100%' not in str(e):
+            errs.append('A96 非 100% 保留股权的报错不清晰: %s' % e)
+    else:
+        errs.append('A96 非 100% 保留股权未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4887,7 +4984,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A92 合并报表NCI行', check_a92),
           ('A93 购买法商誉', check_a93),
           ('A94 期中取得', check_a94),
-          ('A95 全处置', check_a95)]
+          ('A95 全处置', check_a95),
+          ('A96 保留股权', check_a96)]
 
 
 if __name__ == '__main__':

@@ -162,6 +162,9 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     if split['goodwill']:
         key = ('1711', '')
         balances[key] = balances.get(key, Decimal('0.00')) + split['goodwill']
+    if split.get('remeasure'):
+        key = ('1511', '')
+        balances[key] = balances.get(key, Decimal('0.00')) + split['remeasure']
     aggregated, _ = _aggregate(balances)
     report = _balance_sheet(book, sample, day, balances=aggregated, oci=None,
                             title='合并资产负债表 %s (%s)' % (day, currency))
@@ -324,10 +327,21 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             goodwill = max((edge.consideration or Decimal('0.00'))
                            - share * (edge.identifiable_net_assets or Decimal('0.00')),
                            Decimal('0.00'))
-            group_gain = edge.disposal_proceeds - share * child_equity - goodwill
-            parent_gain = edge.disposal_proceeds - (edge.investment
-                                                   or edge.consideration
-                                                   or Decimal('0.00'))
+            if edge.retained_stake > 0:
+                if edge.retained_fair_value is None:
+                    raise ValueError('%s 保留股权必须给出 retained_fair_value'
+                                     % edge.child)
+                disposed = edge.stake - edge.retained_stake
+                group_gain = (edge.disposal_proceeds + edge.retained_fair_value
+                              - share * child_equity - goodwill)
+                parent_gain = (edge.disposal_proceeds
+                               - (edge.investment or edge.consideration
+                                  or Decimal('0.00')) * disposed / edge.stake)
+            else:
+                group_gain = edge.disposal_proceeds - share * child_equity - goodwill
+                parent_gain = edge.disposal_proceeds - (edge.investment
+                                                       or edge.consideration
+                                                       or Decimal('0.00'))
             adjustment = group_gain - parent_gain
             if start <= edge.span.end <= end:
                 disposal_cur += adjustment
