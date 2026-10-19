@@ -3241,6 +3241,70 @@ def check_a100(book: Book) -> list[str]:
     return errs
 
 
+def check_a101(book: Book) -> list[str]:
+    """A101 现金流量表明细行: 按对手科目归类, 三类净额与明细合计一致。"""
+    from decimal import Decimal
+
+    from .cashflow import build
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+
+    ledger = Ledger()
+    ledger.org = 'SH-01'
+    open_books(book, ledger, date(2007, 1, 1), Decimal('1000.00'), cash=Decimal('0.00'))
+    vouchers = [
+        ('S1', date(2026, 3, 1), (Line('1002', Decimal('1130.00')),
+                                  Line('6001', Decimal('-1000.00')),
+                                  Line('2221', Decimal('-130.00')))),
+        ('P1', date(2026, 3, 2), (Line('1401', Decimal('500.00')),
+                                  Line('2221', Decimal('65.00')),
+                                  Line('1002', Decimal('-565.00')))),
+        ('W1', date(2026, 3, 3), (Line('6602', Decimal('100.00')),
+                                  Line('2211', Decimal('-100.00')))),
+        ('W2', date(2026, 3, 4), (Line('2211', Decimal('100.00')),
+                                  Line('1002', Decimal('-100.00')))),
+        ('T1', date(2026, 3, 5), (Line('2221', Decimal('65.00')),
+                                  Line('1002', Decimal('-65.00')))),
+        ('E1', date(2026, 3, 6), (Line('1601', Decimal('200.00')),
+                                  Line('1002', Decimal('-200.00')))),
+        ('L1', date(2026, 3, 7), (Line('1002', Decimal('300.00')),
+                                  Line('2001', Decimal('-300.00')))),
+        ('D1', date(2026, 3, 8), (Line('4104', Decimal('50.00')),
+                                  Line('1002', Decimal('-50.00')))),
+    ]
+    for doc_id, day, lines in vouchers:
+        ledger.post(Voucher(no=doc_id, doc_id=doc_id, date=day, memo=doc_id,
+                            lines=lines))
+    flow = build(book, ledger, 2026)
+    lines = dict(flow.lines)
+    expected = {
+        '销售商品、提供劳务收到的现金': Decimal('1130.00'),
+        '购买商品、接受劳务支付的现金': Decimal('-565.00'),
+        '支付给职工以及为职工支付的现金': Decimal('-100.00'),
+        '支付的各项税费': Decimal('-65.00'),
+        '购建固定资产、无形资产和其他长期资产支付的现金': Decimal('-200.00'),
+        '取得借款收到的现金': Decimal('300.00'),
+        '分配股利、利润或偿付利息支付的现金': Decimal('-50.00'),
+    }
+    errs = []
+    for label, amount in expected.items():
+        if lines.get(label) != amount:
+            errs.append('A101 %s = %s ≠ %s' % (label, lines.get(label), amount))
+    if sum((amount for label, amount in flow.lines
+            if label.startswith(('销售', '购买', '支付给', '支付的各项', '收到其他', '支付其他'))),
+           Decimal('0.00')) != flow.operating:
+        errs.append('A101 经营活动明细合计 ≠ 经营净额')
+    if sum((amount for label, amount in flow.lines
+            if label.startswith(('购建', '处置', '投资', '收回', '取得投资', '收到其他与投资'))),
+           Decimal('0.00')) != flow.investing:
+        errs.append('A101 投资活动明细合计 ≠ 投资净额')
+    if sum((amount for label, amount in flow.lines
+            if label.startswith(('吸收', '取得借款', '偿还', '分配', '收到其他与筹资', '支付其他与筹资'))),
+           Decimal('0.00')) != flow.financing:
+        errs.append('A101 筹资活动明细合计 ≠ 筹资净额')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5222,7 +5286,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A97 投资收益列报', check_a97),
           ('A98 商誉减值', check_a98),
           ('A99 权益变动表', check_a99),
-          ('A100 合并权益变动表', check_a100)]
+          ('A100 合并权益变动表', check_a100),
+          ('A101 现金流明细', check_a101)]
 
 
 if __name__ == '__main__':

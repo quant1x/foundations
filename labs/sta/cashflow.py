@@ -15,13 +15,23 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
+
+import yaml
 
 from .contracts import Book
 from .documents import money
 from .ledger import Ledger
 
 CASH = {'1001', '1002', '1009'}
+LINES_PATH = Path(__file__).parent / 'data' / 'report' / 'cashflow_lines.yaml'
+
+
+@lru_cache(maxsize=4)
+def load_lines(path: Path = LINES_PATH) -> dict:
+    return yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
 INVESTING = {'1501', '1601', '1604', '1606', '1701', '1801', '1901',
              '1502', '1602', '1702'}          # 含累计折旧/摊销(处置时随资产冲销)
 FINANCING = {'2501', '2001', '4001', '3101', '4104', '3141'}   # 借款、实收资本、利润分配
@@ -52,6 +62,7 @@ class CashFlow:
     fx_effect: Decimal = Decimal('0.00')   # 汇率变动对现金及现金等价物的影响
     rate_policy: str = ''    # 流量折算政策: period_average / txn_date_spot, 须披露
     offsets: tuple = ()      # 合并口径下的内部收付抵消明细; 单体现金流量表为空
+    lines: tuple = ()        # 明细行: ((label, amount), ...), 按现金流量表顺序
 
     @property
     def net(self) -> Decimal:
@@ -61,6 +72,17 @@ class CashFlow:
     @property
     def change(self) -> Decimal:
         return money(self.net + self.fx_effect)
+
+
+def _line_of(voucher, direction: str, category: str) -> str:
+    counterpart = {line.account for line in voucher.lines if line.account not in CASH}
+    for rule in load_lines().get(category, ()):
+        if rule.get('direction') != direction:
+            continue
+        accounts = {str(a) for a in rule.get('accounts') or ()}
+        if not accounts or counterpart & accounts:
+            return str(rule['label'])
+    return '收到其他与经营活动有关的现金' if direction == 'in'         else '支付其他与经营活动有关的现金'
 
 
 def classify(voucher) -> str:
@@ -93,26 +115,39 @@ def build(book: Book, ledger: Ledger, year: int | None = None, rate=None,
     buckets: Dict[str, Decimal] = {'operating': Decimal('0.00'),
                                    'investing': Decimal('0.00'),
                                    'financing': Decimal('0.00')}
+    details: Dict[str, Decimal] = {}
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-')):
             continue
         cash = sum((l.amount for l in v.lines if l.account in CASH), Decimal('0.00'))
         if cash == 0:
             continue
-        buckets[classify(v)] += money(cash * rate(v.date)) if rate else cash
+        amount = money(cash * rate(v.date)) if rate else cash
+        category = classify(v)
+        buckets[category] += amount
+        label = _line_of(v, 'in' if cash > 0 else 'out', category)
+        details[label] = details.get(label, Decimal('0.00')) + amount
 
     opening = sum((ledger.balance_of(code, start - timedelta(days=1)) for code in CASH),
                   Decimal('0.00'))
     closing = sum((ledger.balance_of(code, end) for code in CASH), Decimal('0.00'))
+    ordered = []
+    for category in ('operating', 'investing', 'financing'):
+        for rule in load_lines().get(category, ()):
+            label = str(rule['label'])
+            if details.get(label):
+                ordered.append((label, money(details[label])))
     return CashFlow(operating=money(buckets['operating']),
                     investing=money(buckets['investing']),
                     financing=money(buckets['financing']),
-                    opening_cash=money(opening), closing_cash=money(closing))
+                    opening_cash=money(opening), closing_cash=money(closing),
+                    lines=tuple(ordered))
 
 
 def render(flow: CashFlow) -> str:
-    rows = [('#', '项目', '金额'),
-            ('一', '经营活动产生的现金流量净额', flow.operating),
+    rows = [('#', '项目', '金额')]
+    rows += [('', label, amount) for label, amount in flow.lines]
+    rows += [('一', '经营活动产生的现金流量净额', flow.operating),
             ('二', '投资活动产生的现金流量净额', flow.investing),
             ('三', '筹资活动产生的现金流量净额', flow.financing),
             ('四', '现金及现金等价物净增加额', flow.change),

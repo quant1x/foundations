@@ -1,0 +1,24 @@
+# 现金流量表明细行: 按现金凭证的对手科目归类
+# 顺序即列示顺序; accounts 为空表示该类的兜底行
+operating:
+  - {label: 销售商品、提供劳务收到的现金, direction: in, accounts: ["1121", "1122", "2203", "6001", "6051"]}
+  - {label: 购买商品、接受劳务支付的现金, direction: out, accounts: ["1401", "1402", "1403", "1404", "1405", "1406", "1407", "1123", "2202"]}
+  - {label: 支付给职工以及为职工支付的现金, direction: out, accounts: ["2211"]}
+  - {label: 支付的各项税费, direction: out, accounts: ["2221", "6403", "6801"]}
+  - {label: 收到其他与经营活动有关的现金, direction: in, accounts: []}
+  - {label: 支付其他与经营活动有关的现金, direction: out, accounts: []}
+investing:
+  - {label: 购建固定资产、无形资产和其他长期资产支付的现金, direction: out, accounts: ["1601", "1602", "1604", "1606", "1701", "1702", "1801"]}
+  - {label: 处置固定资产、无形资产和其他长期资产收回的现金净额, direction: in, accounts: ["1601", "1602", "1606", "1701", "1702"]}
+  - {label: 投资支付的现金, direction: out, accounts: ["1501", "1511", "1521"]}
+  - {label: 收回投资收到的现金, direction: in, accounts: ["1501", "1511", "1521"]}
+  - {label: 取得投资收益收到的现金, direction: in, accounts: ["6111", "5201"]}
+  - {label: 收到其他与投资活动有关的现金, direction: in, accounts: []}
+  - {label: 支付其他与投资活动有关的现金, direction: out, accounts: []}
+financing:
+  - {label: 吸收投资收到的现金, direction: in, accounts: ["4001", "4002"]}
+  - {label: 取得借款收到的现金, direction: in, accounts: ["2001", "2501"]}
+  - {label: 偿还债务支付的现金, direction: out, accounts: ["2001", "2501"]}
+  - {label: 分配股利、利润或偿付利息支付的现金, direction: out, accounts: ["4104", "6603"]}
+  - {label: 收到其他与筹资活动有关的现金, direction: in, accounts: []}
+  - {label: 支付其他与筹资活动有关的现金, direction: out, accounts: []}
