@@ -1681,6 +1681,48 @@ def check_a82(book: Book) -> list[str]:
     return errs
 
 
+def check_a83(book: Book) -> list[str]:
+    """A83 汇率元数据: 每条报价带辖区/机制/定盘时点; 法定折算拒绝 market_proxy。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, parse_span
+    from .fx import FxBook, FxRate
+    from .translation import close_rate
+
+    fx = FxBook.load()
+    errs = []
+    for code, jurisdiction in (('USD', 'CN'), ('HKD', 'CN'), ('GHS', 'GH')):
+        quote = fx.quote(date(2026, 12, 31), code)
+        if quote.jurisdiction != jurisdiction:
+            errs.append('A83 %s 的报价辖区 %s ≠ %s' % (code, quote.jurisdiction, jurisdiction))
+        if quote.mechanism != 'official':
+            errs.append('A83 %s 的报价机制应为 official, 实为 %s'
+                        % (code, quote.mechanism))
+        if not quote.source:
+            errs.append('A83 %s 缺少报价出处' % code)
+        if fx.official_rate(date(2026, 12, 31), code) != quote.rate:
+            errs.append('A83 %s 的 official_rate 与 quote 不一致' % code)
+
+    proxy = FxBook({'USD': [FxRate(
+        span=parse_span({'from': '2006-01-01'}, 'A83'), rate=Decimal('7.00'),
+        source='平行市场(示例)', jurisdiction='US', mechanism='market_proxy')]})
+    if proxy.rate(date(2026, 12, 31), 'USD') != Decimal('7.00'):
+        errs.append('A83 market_proxy 的 rate() 读取异常')
+    try:
+        proxy.official_rate(date(2026, 12, 31), 'USD')
+    except ContractError:
+        pass
+    else:
+        errs.append('A83 market_proxy 被当作法定折算汇率')
+    try:
+        close_rate(proxy, date(2026, 12, 31), 'USD', 'CNY')
+    except ContractError:
+        pass
+    else:
+        errs.append('A83 期末折算未拒绝 market_proxy')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3644,7 +3686,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A79 小企业科目映射', check_a79),
           ('A80 小企业全链路', check_a80),
           ('A81 终止经营', check_a81),
-          ('A82 2027附注', check_a82)]
+          ('A82 2027附注', check_a82),
+          ('A83 汇率元数据', check_a83)]
 
 
 if __name__ == '__main__':

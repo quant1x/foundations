@@ -102,6 +102,14 @@ class FxBook:
         """1 单位 currency 折多少人民币; 本位币恒为 1。"""
         return self.quote(day, currency).rate
 
+    def official_rate(self, day: date, currency: str = BASE) -> Decimal:
+        """法定折算只认 official 机制; market_proxy 只能作说明, 不能进账。"""
+        quote = self.quote(day, currency)
+        if quote.mechanism != 'official':
+            raise ContractError('%s 在 %s 的报价机制为 %s, 不能用于法定折算'
+                                % (currency, day, quote.mechanism))
+        return quote.rate
+
     def convert(self, amount: Decimal, day: date, source: str, target: str = BASE) -> Decimal:
         """任意币种折算: 经人民币套算, 结果保留两位。"""
         if source == target:

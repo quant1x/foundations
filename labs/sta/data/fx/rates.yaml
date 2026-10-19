@@ -1,6 +1,9 @@
 # 即期汇率: 1 单位外币 = ? 人民币(CNY); 人民币为本位报价币, 恒为 1
 # 任意币种之间按 CNY 套算: amount × rate(source) ÷ rate(target)
 # 区间不得重叠; 示例值, 非央行中间价历史序列
+#
+# 每条报价带三个元数据: jurisdiction(报价辖区)、mechanism(法定/official 或市场替代/market_proxy)、
+# fixing_time(定盘时点)。合并关账只认 official; market_proxy 只能作说明, 不得进法定折算。
 currencies:
   USD:
     - effective:
@@ -8,25 +11,40 @@ currencies:
         to: 2010-12-31
       rate: 6.80
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
     - effective:
         from: 2011-01-01
         to: 2015-12-31
       rate: 6.30
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
     - effective:
         from: 2016-01-01
         to: 2019-12-31
       rate: 6.90
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
     - effective:
         from: 2020-01-01
         to: 2023-12-31
       rate: 6.50
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
     - effective:
         from: 2024-01-01
       rate: 7.10
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
 
   HKD:
     - effective:
@@ -34,10 +52,16 @@ currencies:
         to: 2015-12-31
       rate: 0.88
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
     - effective:
         from: 2016-01-01
       rate: 0.85
       source: 中国人民银行 中间价(示例值)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: "09:15"
 
   GHS:
     - effective:
@@ -45,12 +69,21 @@ currencies:
         to: 2018-12-31
       rate: 1.10
       source: 示例值
+      jurisdiction: GH
+      mechanism: official
+      fixing_time: ""      # 定盘时点待核
     - effective:
         from: 2019-01-01
         to: 2023-12-31
       rate: 1.25
       source: 加纳央行 中间价(示例值)
+      jurisdiction: GH
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2024-01-01
       rate: 0.60
       source: 加纳央行 中间价(示例值)
+      jurisdiction: GH
+      mechanism: official
+      fixing_time: ""

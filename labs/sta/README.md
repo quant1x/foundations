@@ -21,7 +21,7 @@
 
 ```
 labs/sta/
-├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A82)
+├── DESIGN.md              设计文档(定位、溯源机制、验收清单 A0-A83)
 ├── asof.py                生效区间与按时点解析(命中数必须为 1)
 ├── contracts.py           制度 / 科目 / 税率 / 地方政策 / 票种 的加载与查询
 ├── documents.py           票据模型(价税分离、指纹查重)
@@ -59,7 +59,7 @@ labs/sta/
 ├── taxonomy.py            分类词表(每个取值从哪天起存在)
 ├── lifecycle.py           主体生命周期(设立/迁移/合并/注销/吊销)
 ├── audit.py               稽查断言(可按期间挂载)
-├── validate.py            自检入口(A0-A82)
+├── validate.py            自检入口(A0-A83)
 └── data/
     ├── regimes.yaml       制度时间轴
     ├── coa/               各制度科目表
@@ -123,6 +123,7 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 - **主体画像**：法律形式、行业、规模、增值税身份四条轴按生效区间版本化，准则适用按路径解析——中途升级次年 1 月 1 日转企业会计准则，已转的不回退；收购来的主体按被收购时的形态直接定档。小规模纳税人按季申报，季度按区间聚合，免征额按季度销售额整体判定。分类词表本身也按生效区间版本化：1994 年前没有小规模纳税人，1987 年前没有个体工商户的法定形态。准则决定取哪套科目表：企业会计准则与小企业会计准则（66 个科目，2013 起）已收录，小企业的 21 类业务规则与报表行项目按 5xxx 映射已接入（A80 全链路验证），未收录的准则直接报错，不拿 CAS 科目顶替。
 - **2027 附注**：管理层业绩指标按 `data/report/mpm.yaml` 披露定义、来源与「基础→调节→指标值」调节表，可从准则口径回算。
 - **终止经营**：业务线按生效日打标记，损益行单独列示（其中：终止经营损益），不重复计入持续经营；判定依据是决议，不从金额反推。
+- **汇率报价**：每条即期报价带辖区、机制（official / market_proxy）与定盘时点；期末折算只认 official，market_proxy 直接拒绝。
 - **生命周期**：设立 / 迁移 / 合并 / 注销 / 吊销按生效区间版本化；迁移只换属地不中断账簿，注销终期从终止当年 1 月 1 日起算，终止后的新票在导入管线即被拒绝。
 - **接口同口径**：`/api/entities/<id>/{balance-sheet,income-statement,cashflow}?currency=` 与 CLI 同一出口；`/api/consolidations/<id>/{balance-sheet,income-statement,cashflow}?currency=` 按列报币种出合并表。
 - **权限与日志**：制单员越权审核直接被拒；操作日志按哈希链追加，改一条就校验不过。
@@ -153,4 +154,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A82 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A83 全部通过。待办见 DESIGN.md 第 9 节。

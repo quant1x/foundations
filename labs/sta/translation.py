@@ -33,7 +33,7 @@ CAPITAL = '实收资本'
 def close_rate(fx, day: date, source: str, target: str) -> Decimal:
     if source == target:
         return Decimal('1')
-    return fx.rate(day, source) / fx.rate(day, target)
+    return fx.official_rate(day, source) / fx.official_rate(day, target)
 
 
 def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal:
