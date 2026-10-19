@@ -29,6 +29,7 @@ from .cashflow import build as build_cashflow
 from .contracts import Book
 from .documents import Document, document_from, load_documents
 from .filing import of as vat_period
+from .filing import span as vat_span
 from .filing import vat_lines
 from .flows import load_flows
 from .fx import FxBook
@@ -233,11 +234,18 @@ class Service:
                     'rows': [{'account': code, 'sub': sub, 'amount': str(amount)}
                              for (code, sub), amount in sorted(ledger.trial_balance(day).items())]}
         if resource == 'vat-return':
-            year, month = _period(query)
-            period = vat_period(ledger, year, month)
+            span = _period_arg(query)
+            if span is None:
+                year, month = _period(query)
+                period, label = vat_period(ledger, year, month), '%d-%02d' % (year, month)
+            else:
+                first = min((v.date for v in ledger.vouchers), default=None)
+                period = (None if first is not None and span.end < first
+                          else vat_span(ledger, span.start, span.end))
+                label = str(span)
             if period is None:
-                raise ApiError(404, '%d-%02d 没有增值税申报数据' % (year, month))
-            return {'period': '%d-%02d' % (year, month),
+                raise ApiError(404, '%s 没有增值税申报数据' % label)
+            return {'period': label,
                     'lines': {k: str(v) for k, v in vat_lines(ledger, period).items()}}
         if resource == 'cashflow':
             year, _ = _period(query)

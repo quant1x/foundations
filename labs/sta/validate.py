@@ -1213,6 +1213,44 @@ def check_a74(book: Book) -> list[str]:
     return errs
 
 
+def check_a75(book: Book) -> list[str]:
+    """A75 申报接口季度化: vat-return 接受 period, 季度口径与 filing.quarter 同源。"""
+    from .api import ApiError, Service
+    from .documents import load_documents
+    from .filing import quarter, vat_lines
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .rules import RuleBook
+
+    rules, fx = RuleBook.load(), FxBook.load()
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_ledgers(book, rules, docs, load_flows(), entities, fx=fx)
+    owned = {entity.id: [d for d in docs if d.entity == entity.id] for entity in entities}
+    service = Service(book, rules, fx, entities, ledgers, owned, load_flows())
+    errs = []
+
+    payload = service.view('SH-01', 'vat-return', {'period': ['2026Q2']})
+    expected = vat_lines(ledgers['SH-01'], quarter(ledgers['SH-01'], 2026, 2))
+    if payload['period'] != '2026Q2':
+        errs.append('A75 季度申报回显期间 %s ≠ 2026Q2' % payload['period'])
+    if payload['lines'] != {key: str(value) for key, value in expected.items()}:
+        errs.append('A75 季度申报接口与 filing.quarter 不同源')
+
+    monthly = service.view('SH-01', 'vat-return', {'year': ['2026'], 'month': ['3']})
+    if monthly['period'] != '2026-03':
+        errs.append('A75 未传 period 时应仍按月: %s' % monthly['period'])
+
+    try:
+        service.view('SH-01', 'vat-return', {'period': ['2005Q1']})
+    except ApiError as e:
+        if e.status != 404:
+            errs.append('A75 早于账套的期间应返回 404, 实为 %s' % e.status)
+    else:
+        errs.append('A75 早于账套的期间未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3168,7 +3206,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A71 期间覆盖', check_a71),
           ('A72 合并成员校验', check_a72),
           ('A73 主体画像', check_a73),
-          ('A74 申报期间', check_a74)]
+          ('A74 申报期间', check_a74),
+          ('A75 申报接口季度', check_a75)]
 
 
 if __name__ == '__main__':

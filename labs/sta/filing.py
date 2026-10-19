@@ -204,7 +204,9 @@ def render(ledger: Ledger, period: VatPeriod) -> str:
     import yaml as _yaml
     spec = _yaml.safe_load(FORMAT.read_text(encoding='utf-8'))['lines']
     values = vat_lines(ledger, period)
-    out = ['增值税纳税申报表(一般纳税人) %d-%02d' % (period.year, period.month),
+    label = ('%s~%s' % (period.start, period.end) if period.start
+             else '%d-%02d' % (period.year, period.month))
+    out = ['增值税纳税申报表(一般纳税人) %s' % label,
            '| 栏次 | 项目 | 金额 |', '| --- | --- | --- |']
     for item in spec:
         out.append('| %s | %s | %s |' % (item['line'], item['label'], values[item['key']]))
