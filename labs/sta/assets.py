@@ -105,13 +105,23 @@ def load_assets(path: Path = ASSETS_PATH, org: str | None = None) -> List[FixedA
 
 def accrue_depreciation(book: Book, rules: RuleBook, ledger: Ledger,
                         assets: Sequence[FixedAsset], year: int, month: int) -> Voucher | None:
-    """计提当月折旧; 全月无折旧额则不生成凭证。"""
+    """计提当月折旧; 全月无折旧额则不生成凭证。
+
+    已划分为持有待售的资产从**次月**起不再计提(CAS 42): 以账上 1481 分录的 `sub`
+    作为资产标记, 分类当月的折旧照提, 次月起跳过。
+    """
     day = date(year, month, calendar.monthrange(year, month)[1])
     era = rules.of('depreciation').era(day)
     expense, accumulated = era.accounts['expense'], era.accounts['accumulated']
 
+    skip = {line.sub for voucher in ledger.vouchers
+            if (voucher.date.year, voucher.date.month) < (year, month)
+            for line in voucher.lines
+            if line.account == '1481' and line.sub}
     total = Decimal('0.00')
     for asset in assets:
+        if asset.id in skip:
+            continue
         total += asset.monthly_at(year, month)
     if total <= 0:
         return None

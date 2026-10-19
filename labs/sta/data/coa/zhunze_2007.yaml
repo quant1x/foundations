@@ -333,6 +333,22 @@
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
   verified: false
+- code: "1481"
+  name: 持有待售资产
+  category: 资产
+  direction: 借
+  effective:
+    from: 2017-05-28
+  source: 企业会计准则第42号(2017) 第二十三条; 科目编号见财会〔2026〕11号 附录
+  verified: false
+- code: "1482"
+  name: 持有待售资产减值准备
+  category: 资产
+  direction: 贷
+  effective:
+    from: 2017-05-28
+  source: 企业会计准则第42号(2017) 第十三条; 科目编号见财会〔2026〕11号 附录
+  verified: false
 - code: "1501"
   name: 持有至到期投资
   category: 资产

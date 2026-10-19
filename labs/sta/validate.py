@@ -2170,6 +2170,117 @@ def check_a88(book: Book) -> list[str]:
     return errs
 
 
+def check_a89(book: Book) -> list[str]:
+    """A89 持有待售: 固定资产按账面价值重分类、减值孰低、次月停折旧、报表单列。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .assets import FixedAsset, accrue_depreciation
+    from .held_for_sale import HeldAsset, classify
+    from .ledger import Ledger, Line, Voucher
+    from .notes import accumulated_of
+    from .period import open_books
+    from .reports import balance_sheet
+    from .rules import RuleBook
+
+    errs = []
+    rules = RuleBook.load()
+    day = date(2026, 6, 30)
+    asset = FixedAsset(id='HFS-1', name='待售设备', cost=Decimal('60000.00'),
+                       start=date(2024, 6, 10), years=5, salvage_rate=Decimal('0.05'),
+                       tax_years=10, org='SH-01')
+
+    def setup() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'SH-01'
+        open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
+        ledger.post(Voucher(no='B', doc_id='B', date=date(2024, 6, 10), memo='购置',
+                            lines=(Line('1601', Decimal('60000.00')),
+                                   Line('1002', Decimal('-60000.00')))))
+        accumulated = accumulated_of(asset, day)
+        ledger.post(Voucher(no='折-202606', doc_id='DEP-202606', date=day, memo='折旧',
+                            lines=(Line('6602', accumulated),
+                                   Line('1602', -accumulated))))
+        return ledger
+
+    ledger = setup()
+    carrying = asset.cost - accumulated_of(asset, day)
+    vouchers = classify(book, ledger, day,
+                        [HeldAsset(asset, Decimal('35000.00'), Decimal('1000.00'))])
+    if len(vouchers) != 2:
+        errs.append('A89 应生成重分类与减值两张凭证, 实为 %d' % len(vouchers))
+    if ledger.balance_of('1601', day) != 0 or ledger.balance_of('1602', day) != 0:
+        errs.append('A89 重分类后固定资产与累计折旧未清零')
+    if ledger.balance_of('1481', day) != carrying:
+        errs.append('A89 持有待售资产 %s ≠ 账面价值 %s'
+                    % (ledger.balance_of('1481', day), carrying))
+    loss = carrying - (Decimal('35000.00') - Decimal('1000.00'))
+    if ledger.balance_of('1482', day) != -loss or ledger.balance_of('6701', day) != loss:
+        errs.append('A89 减值金额不符: %s / %s'
+                    % (ledger.balance_of('1482', day), ledger.balance_of('6701', day)))
+    if classify(book, ledger, day,
+                [HeldAsset(asset, Decimal('35000.00'), Decimal('1000.00'))]):
+        errs.append('A89 重复分类又生成了凭证')
+
+    # 折旧: 分类当月照提, 次月起停止(以账上 1481 分录的 sub 为标记)
+    probe = Ledger()
+    probe.org = 'SH-01'
+    open_books(book, probe, date(2007, 1, 1), Decimal('1000.00'))
+    probe.post(Voucher(no='R', doc_id='R', date=day, memo='重分类',
+                       lines=(Line('1481', Decimal('1.00'), 'HFS-1'),
+                              Line('1601', Decimal('-1.00')))))
+    if accrue_depreciation(book, rules, probe, [asset], 2026, 7) is not None:
+        errs.append('A89 持有待售资产在次月仍计提折旧')
+    if accrue_depreciation(book, rules, probe, [asset], 2026, 6) is None:
+        errs.append('A89 分类当月的折旧被误停')
+
+    # 可收回净额不低于账面价值: 不确认减值
+    higher = setup()
+    made = classify(book, higher, day,
+                    [HeldAsset(asset, Decimal('40000.00'), Decimal('1000.00'))])
+    if len(made) != 1 or higher.balance_of('1482', day) != 0:
+        errs.append('A89 可收回净额高于账面价值时仍确认了减值')
+
+    # 本月折旧未入账就重分类: 1602 会被多冲一次
+    no_dep = Ledger()
+    no_dep.org = 'SH-01'
+    open_books(book, no_dep, date(2007, 1, 1), Decimal('100000.00'))
+    no_dep.post(Voucher(no='B', doc_id='B', date=date(2024, 6, 10), memo='购置',
+                        lines=(Line('1601', Decimal('60000.00')),
+                               Line('1002', Decimal('-60000.00')))))
+    try:
+        classify(book, no_dep, day,
+                 [HeldAsset(asset, Decimal('35000.00'), Decimal('1000.00'))])
+    except ContractError as e:
+        if '先计提' not in str(e):
+            errs.append('A89 未先计提折旧的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A89 未计提本月折旧就允许了重分类')
+
+    # 分类日必须是月末; 1481 在 CAS 42 施行前不可用
+    try:
+        classify(book, setup(), date(2026, 6, 15),
+                 [HeldAsset(asset, Decimal('35000.00'), Decimal('1000.00'))])
+    except ContractError:
+        pass
+    else:
+        errs.append('A89 非月末分类未被拒绝')
+    if any(a.code == '1481' for a in book.coa(date(2017, 5, 27))):
+        errs.append('A89 1481 在 CAS 42 施行前就存在')
+    if not any(a.code == '1481' for a in book.coa(date(2017, 5, 28))):
+        errs.append('A89 1481 在 CAS 42 施行日未生效')
+
+    # 报表单列: a2 格式的「持有待售资产」= 1481 + 1482
+    ledger.adoption = 'a2'
+    rows = {r.label: r.amount for _, section in balance_sheet(book, ledger, day).sections
+            for r in section}
+    if rows.get('持有待售资产') != carrying - loss:
+        errs.append('A89 报表持有待售资产 %s ≠ 净额 %s'
+                    % (rows.get('持有待售资产'), carrying - loss))
+
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4139,7 +4250,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A85 合并现金流附注', check_a85),
           ('A86 注销清算', check_a86),
           ('A87 吸收合并划转', check_a87),
-          ('A88 只读资源接口', check_a88)]
+          ('A88 只读资源接口', check_a88),
+          ('A89 持有待售', check_a89)]
 
 
 if __name__ == '__main__':
