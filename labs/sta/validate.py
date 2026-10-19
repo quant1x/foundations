@@ -3853,6 +3853,104 @@ def check_a109(book: Book) -> list[str]:
     return errs
 
 
+def check_a110(book: Book) -> list[str]:
+    """A110 三层持股权益变动表: 成分按"母公司 + 子公司取得日后增量×持股"归属。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .equity import consolidated_statement
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import consolidated_balance_sheet
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+
+    def build(invest: Decimal = Decimal('800.00')):
+        top = Ledger()
+        top.org = 'P'
+        open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        top.post(Voucher(no='I1', doc_id='I1', date=start, memo='投资 S1',
+                         lines=(Line('1511', invest), Line('1002', -invest))))
+        mid = Ledger()
+        mid.org = 'S1'
+        open_books(book, mid, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        mid.post(Voucher(no='I2', doc_id='I2', date=start, memo='投资 S2',
+                         lines=(Line('1511', Decimal('700.00')),
+                                Line('1002', Decimal('-700.00')))))
+        low = Ledger()
+        low.org = 'S2'
+        open_books(book, low, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        low.post(Voucher(no='R', doc_id='R', date=date(2026, 6, 20), memo='收入',
+                         lines=(Line('1002', Decimal('100.00')),
+                                Line('6001', Decimal('-100.00')))))
+        close_month(book, low, 2026, 6)
+        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+                      method='book_value', investment=invest),
+                 Edge('S1', 'S2', Span(start, None), Decimal('70'), Decimal('70'),
+                      method='book_value', investment=Decimal('700.00')))
+        group = GroupOwnership('3L', 'P', edges)
+        spec = Consolidation(id='3L', name='3L', presentation_currency='CNY',
+                             secondary_currency=None, members=('S1', 'S2'))
+        return {'P': top, 'S1': mid, 'S2': low}, group, spec
+
+    ledgers, group, spec = build()
+    statement = consolidated_statement(book, ledgers, spec, date(2026, 1, 1), day,
+                                       ownership=group)
+    columns = list(statement.columns)
+    rows = {label: cells for label, cells in statement.rows}
+
+    def cell(label: str, column: str) -> Decimal:
+        return rows[label][columns.index(column)]
+
+    # S2 净利 100 → S1 应享 70 → 归母 0.8×70 = 56; 少数 0.2×70 + 0.3×100 = 44
+    for label, column, amount in (
+            ('期末余额', '实收资本', Decimal('1000.00')),
+            ('期末余额', '未分配利润', Decimal('56.00')),
+            ('期末余额', '归属于母公司所有者权益合计', Decimal('1056.00')),
+            ('期末余额', '少数股东权益', Decimal('544.00')),
+            ('期末余额', '所有者权益合计', Decimal('1600.00')),
+            ('本期净利润', '归属于母公司所有者权益合计', Decimal('56.00')),
+            ('本期净利润', '少数股东权益', Decimal('44.00')),
+            ('期初余额', '归属于母公司所有者权益合计', Decimal('1000.00')),
+            ('期初余额', '少数股东权益', Decimal('500.00'))):
+        if cell(label, column) != amount:
+            errs.append('A110 %s/%s = %s ≠ %s'
+                        % (label, column, cell(label, column), amount))
+
+    # 每行的成分之和必须等于归母合计, 期末还要等于合并报表权益合计
+    for label, cells in statement.rows:
+        parts = sum(cells[:len(columns) - 3], Decimal('0.00'))
+        if parts != cells[columns.index('归属于母公司所有者权益合计')]:
+            errs.append('A110 %s 的成分之和 %s ≠ 归母合计' % (label, parts))
+        if cells[columns.index('少数股东权益')] < 0:
+            errs.append('A110 %s 少数股东权益为负' % label)
+
+    sheet = consolidated_balance_sheet(book, ledgers, day, 'CNY', None, spec=spec,
+                                       ownership=group)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['所有者权益合计'] != cell('期末余额', '所有者权益合计'):
+        errs.append('A110 权益变动表期末 %s ≠ 合并报表 %s'
+                    % (cell('期末余额', '所有者权益合计'), totals['所有者权益合计']))
+
+    # 投资高于应享有取得日净资产: 差额单列"合并价差", 不悄悄并进未分配利润
+    ledgers2, group2, spec2 = build(Decimal('900.00'))
+    statement2 = consolidated_statement(book, ledgers2, spec2, date(2026, 1, 1), day,
+                                        ownership=group2)
+    columns2 = list(statement2.columns)
+    rows2 = {label: cells for label, cells in statement2.rows}
+    closing = rows2['期末余额']
+    if closing[columns2.index('归属于母公司所有者权益合计')] != Decimal('956.00'):
+        errs.append('A110 合并价差场景归母权益 %s ≠ 956'
+                    % closing[columns2.index('归属于母公司所有者权益合计')])
+    if closing[columns2.index('未分配利润')] != Decimal('-44.00'):
+        errs.append('A110 合并价差未落到未分配利润: %s'
+                    % closing[columns2.index('未分配利润')])
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5845,7 +5943,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A106 日后事项附注', check_a106),
           ('A107 分部报告', check_a107),
           ('A108 完整商誉', check_a108),
-          ('A109 合并导出', check_a109)]
+          ('A109 合并导出', check_a109),
+          ('A110 多层权益变动表', check_a110)]
 
 
 if __name__ == '__main__':

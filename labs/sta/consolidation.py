@@ -250,6 +250,15 @@ def acquisition_since(spec: Consolidation, child: str, day: date,
     return max(dates) if dates else None
 
 
+def _retained_code(book: Book, ledgers: dict, day: date) -> str:
+    """当期"利润分配"科目码; 负商誉按权益成分归到未分配利润。"""
+    for ledger in ledgers.values():
+        for account in ledger.coa(book, day):
+            if account.name == '利润分配':
+                return account.code
+    raise ValueError('科目表缺"利润分配", 无法归集负商誉')
+
+
 def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
               fx=None, ownership: GroupOwnership | None = None,
               currency: str | None = None) -> dict:
@@ -375,8 +384,63 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                 bargain += max(-parent_goodwill, Decimal('0.00'))
     flat = all(parent_id == group.root for parent_id in children)
 
+    # 成分归属: 归母的每一项 = 母公司自身 + 子公司购买日**之后**的增量 × 有效持股。
+    # 取得日的成分从子公司自己的账上取, 不需要另做一份"可辨认净资产成分"契约;
+    # 负商誉计入未分配利润, 与利润表口径一致。
+    comp_memo: dict = {}
+    split_ok = all(getattr(l, 'currency', 'CNY') == target for l in ledgers.values())
+
+    def edges_covering(when: date) -> dict:
+        out: dict = {}
+        for edge in group.edges:
+            if not edge.span.covers(when):
+                continue
+            if edge.parent != group.root and edge.parent not in participants:
+                continue
+            if edge.child not in ledgers:
+                continue
+            out.setdefault(edge.parent, []).append(edge)
+        return out
+
+    def components(node: str, when: date) -> dict:
+        key = (node, when)
+        if key in comp_memo:
+            return comp_memo[key]
+        items: dict = {}
+        if node in ledgers:
+            own, oci = _equity_items(book, ledgers[node], when, fx, target)
+            for code, (name, value) in own.items():
+                items[code] = [name, value]
+            if oci:
+                items['OCI-FX'] = ['外币报表折算差额', oci]
+        for edge in edges_covering(when).get(node, []):
+            share = edge.stake / Decimal('100')
+            child = components(edge.child, when)
+            # 虚拟根是汇总节点, 没有"取得日"可言, 成员成分全额并入
+            base = components(edge.child, edge.span.start) if node in ledgers else {}
+            for code, (name, value) in child.items():
+                items.setdefault(code, [name, Decimal('0.00')])[1] += share * value
+            for code, (name, value) in base.items():
+                items.setdefault(code, [name, Decimal('0.00')])[1] -= share * value
+            if node in ledgers and edge.method == 'acquisition':
+                gain = max(share * (edge.identifiable_net_assets or Decimal('0.00'))
+                           - (edge.consideration or Decimal('0.00')), Decimal('0.00'))
+                if gain:
+                    code = _retained_code(book, ledgers, when)
+                    items.setdefault(code, ['利润分配', Decimal('0.00')])[1] += gain
+        comp_memo[key] = items
+        return items
+
     rows = []
-    if flat:
+    if (root_has_ledger or not flat) and split_ok:
+        merged = components(group.root, day)
+        rows = [(name, money(amount), code)
+                for code, (name, amount) in sorted(merged.items()) if money(amount)]
+        # 投资与应享有取得日净资产不等(合并价差)、剩余股权重计量都单列, 不平掉不藏
+        gap = money(parent - remeasure - sum((a for _, a, _ in rows), Decimal('0.00')))
+        if gap:
+            rows.append(('合并价差', gap, 'ELIM'))
+    elif flat:
         if root_has_ledger:
             rows = [(name, money(amount), code)
                     for code, (name, amount) in sorted(root_items.items())]

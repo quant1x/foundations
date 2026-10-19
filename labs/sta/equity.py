@@ -134,8 +134,10 @@ def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: da
     opening = worksheet(book, ledgers, spec, start - timedelta(days=1), fx,
                         ownership=ownership)
     closing = worksheet(book, ledgers, spec, end, fx, ownership=ownership)
-    if len(opening['parent_rows']) == 1 and opening['parent_rows'][0][2] == '':
-        raise ValueError('多层持股的权益变动表分列尚未接入')
+    # 成分归属按"取得日后增量"计算, 前提是成员同一本位币; 外币成员下增量混着折算差,
+    # 拆出来会把 OCI 记进未分配利润 —— 与其给一张错的表, 不如拒绝
+    if len(closing['parent_rows']) == 1 and closing['parent_rows'][0][2] == '':
+        raise ValueError('外币主体参与的多层持股, 权益成分分列尚未接入')
 
     def by_component(result: dict) -> Dict[str, Decimal]:
         values = {name: Decimal('0.00') for name, _ in COMPONENTS}
