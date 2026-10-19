@@ -125,15 +125,32 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if group.root in ledgers:
         participants[group.root] = Decimal('1')
 
+    # 处置成员仍要并入处置日前的损益与少数股东损益, 只是不再进期末权益
+    profit_participants = dict(participants)
+    until_by = {}
+    for member in spec.members:
+        if member in profit_participants:
+            continue
+        ends = [e.span.end for e in group.edges
+                if e.child == member and e.span.end is not None and e.span.end < day]
+        if not ends:
+            continue
+        until = max(ends)
+        stake_at = effective_stakes(group, until).get(member, Decimal('0.00'))
+        if stake_at > 0:
+            profit_participants[member] = stake_at
+            until_by[member] = until
+
     profit = period_profit = Decimal('0.00')
     parent_profit = nci_profit = Decimal('0.00')
     parent_period = nci_period = Decimal('0.00')
     rows = {}
-    for entity_id, stake in participants.items():
+    for entity_id, stake in profit_participants.items():
         ledger = ledgers[entity_id]
         since = acquisition_since(spec, entity_id, day, ownership=group)
         income = income_statement(book, ledger, day.year, day.month,
-                                  target, fx, period=period, since=since)
+                                  target, fx, period=period, since=since,
+                                  until=until_by.get(entity_id))
         income_totals = dict((r.label, r.amount) for r in income.totals)
         member_profit = income_totals['净利润(本年累计)']
         member_period = income_totals['净利润(本期)']

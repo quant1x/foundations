@@ -307,9 +307,8 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                 continue
             if edge.child not in ledgers:
                 continue
-            if edge.stake != 100 or edge.disposal_proceeds is None:
-                raise ValueError('%s 的处置只支持全处置且需给出 disposal_proceeds'
-                                 % edge.child)
+            if edge.disposal_proceeds is None:
+                raise ValueError('%s 的处置必须给出 disposal_proceeds' % edge.child)
             parent = ledgers.get(edge.parent)
             tag = '处置:%s' % edge.child
             if parent is None or not any(tag == line.sub
