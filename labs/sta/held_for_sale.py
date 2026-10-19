@@ -2,10 +2,12 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""持有待售的非流动资产: 分类、减值与折旧停止。
+"""持有待售的非流动资产与处置组: 分类、减值与折旧停止。
 
-只做 CAS 42 下**单项非流动资产(固定资产)**的处置组, 不做含负债的处置组 —— 凭证的
-成本/损益没有按业务线切分, 负债无法可靠归属到处置组, 硬做会把负债错配。
+范围: 单项非流动资产(固定资产)**和含负债的处置组**。处置组的边界不是靠猜的 ——
+账上每一笔资产、负债都带辅助核算 `sub`, 处置组就是"同一 `sub` 标记的一组资源与义务":
+资产转入 `1481 持有待售资产`, 负债转入 `2245 持有待售负债`。没有该标记的余额不参与分类,
+损益与所有者权益不得打组标记(损益要先结转), 现金及现金等价物也不转入待售科目。
 
 三条规则:
 - 分类日必须是月末, 且**先计提当月折旧再重分类**(重分类用含本月的累计折旧);
@@ -15,8 +17,8 @@
   `1482 持有待售资产减值准备`; 不低于则不确认;
 - 后续公允价值回升可转回减值, 上限是已计提的 1482 余额(持有待售期间不计提折旧,
   所以余额本身就是"假定不划分时应有的账面价值"上限);
-- 出售时冲销 1481/1482, 差额进处置损益(有 `6115 资产处置收益` 用它, 2007 前退回
-  营业外收支)。
+- 出售时冲销 1481/1482(处置组还要冲 2245), 差额进处置损益(有 `6115 资产处置收益`
+  用它, 2007 前退回营业外收支)。
 
 分类日必须是月末: 否则折旧停在哪个月、减值与折旧的先后都说不清。是否满足 CAS 42 的
 划分条件(可立即出售、决议、确定购买承诺、一年内完成)由决议与协议举证, 系统不反推。
@@ -38,9 +40,11 @@ from .notes import accumulated_of
 
 ASSET_ACCOUNT = '1481'          # 持有待售资产
 IMPAIRMENT_ACCOUNT = '1482'     # 持有待售资产减值准备
+LIABILITY_ACCOUNT = '2245'      # 持有待售负债
 FIXED_ACCOUNT = '1601'
 ACCUMULATED_ACCOUNT = '1602'
 LOSS_ACCOUNT = '6701'
+CASH_ACCOUNTS = ('1001', '1002', '1012')
 
 
 @dataclass(frozen=True)
@@ -198,6 +202,159 @@ def sell(book: Book, ledger: Ledger, day: date, asset_id: str,
     voucher = Voucher(no='待售售出-%s-%s' % (asset_id, stamp), doc_id=doc_id,
                       date=day, memo='出售持有待售资产: %s' % asset_id,
                       lines=tuple(lines),
+                      source='企业会计准则第42号(2017) 第十九条'
+                             + ('; 举证: %s' % evidence if evidence else ''))
+    ledger.post(voucher)
+    return voucher
+
+
+def group_tag(group_id: str) -> str:
+    """处置组的辅助核算标记。用 aux 而不是 sub: sub 要留给资产卡片号, 停折旧靠它。"""
+    return '处置组:%s' % group_id
+
+
+def group_balances(book: Book, ledger: Ledger, day: date,
+                   group_id: str) -> tuple[dict, dict]:
+    """处置组内按(科目, 明细)汇总的资产与负债余额(借方为正)。
+
+    归集只认辅助核算标记: 资产是资源、负债是义务, 打同一个组标记就是一揽子转让,
+    不需要另建归属表。组内不得含现金、损益或权益 —— 那些不是随组转让的项目。
+    """
+    tag = group_tag(group_id)
+    accounts = {a.code: a for a in ledger.coa(book, day)}
+    totals: dict = {}
+    for voucher in ledger.vouchers:
+        if voucher.date > day:
+            continue
+        for line in voucher.lines:
+            if tag not in line.aux:
+                continue
+            key = (line.account, line.sub)
+            totals[key] = totals.get(key, Decimal('0.00')) + line.amount
+
+    assets, liabilities = {}, {}
+    for (code, sub), amount in totals.items():
+        if amount == 0:
+            continue
+        if code in (ASSET_ACCOUNT, IMPAIRMENT_ACCOUNT, LIABILITY_ACCOUNT):
+            raise ContractError('处置组 %s 不能包含待售科目 %s' % (group_id, code))
+        if code in CASH_ACCOUNTS:
+            raise ContractError('处置组 %s 含现金及现金等价物 %s: 现金不转入待售科目'
+                                % (group_id, code))
+        account = accounts.get(code)
+        if account is None:
+            raise ContractError('处置组 %s 的科目 %s 不在当期科目表' % (group_id, code))
+        if account.category == '资产':
+            assets[(code, sub)] = amount
+        elif account.category == '负债':
+            liabilities[(code, sub)] = amount
+        else:
+            raise ContractError('处置组 %s 含 %s 类科目 %s: 损益先结转, 权益不入组'
+                                % (group_id, account.category, code))
+    if not assets and not liabilities:
+        raise ContractError('处置组 %s 在 %s 没有任何带该标记的资产或负债'
+                            % (group_id, day))
+    return assets, liabilities
+
+
+def group_holding(ledger: Ledger, group_id: str,
+                  day: date) -> tuple[Decimal, Decimal, Decimal]:
+    """处置组当前(资产, 负债, 已计提减值), 资产与负债都按正数返回。"""
+    tag = group_tag(group_id)
+    assets = liabilities = impairment = Decimal('0.00')
+    for voucher in ledger.vouchers:
+        if voucher.date > day:
+            continue
+        for line in voucher.lines:
+            if tag not in line.aux:
+                continue
+            if line.account == ASSET_ACCOUNT:
+                assets += line.amount
+            elif line.account == LIABILITY_ACCOUNT:
+                liabilities -= line.amount
+            elif line.account == IMPAIRMENT_ACCOUNT:
+                impairment -= line.amount
+    return money(assets), money(liabilities), money(impairment)
+
+
+def classify_group(book: Book, ledger: Ledger, day: date, group_id: str,
+                   fair_value: Decimal, costs_to_sell: Decimal = Decimal('0.00'),
+                   evidence: str = '') -> List[Voucher]:
+    """把处置组划分为持有待售: 资产转 1481、负债转 2245, 再按净资产孰低计提减值。
+
+    减值按整个处置组的净资产(资产 + 负债)与"公允价值 − 出售费用"比, 差额记在
+    1482(组级备抵), 不再往下分摊到单项资产 —— 分摊口径属于 CAS 42 第十六条的判断,
+    组级一笔可追溯, 也不会把存货、金融资产错摊进去。
+    """
+    if day.day != _month_end(day).day:
+        raise ContractError('持有待售分类日应为月末, 实为 %s' % day)
+    tag = group_tag(group_id)
+    stamp = day.strftime('%Y%m%d')
+    doc_id = 'HFSG-%s-%s' % (group_id, stamp)
+    if ledger.submitted(doc_id):
+        return []                       # 同一分类日已入账: 幂等, 不再重算
+    _require_account(book, ledger, day, ASSET_ACCOUNT)
+    _require_account(book, ledger, day, IMPAIRMENT_ACCOUNT)
+    assets, liabilities = group_balances(book, ledger, day, group_id)
+    if liabilities:
+        _require_account(book, ledger, day, LIABILITY_ACCOUNT)
+
+    out: List[Voucher] = []
+    lines: List[Line] = []
+    for (code, sub), amount in assets.items():
+        lines.append(Line(code, -amount, sub, aux=(tag,)))
+        lines.append(Line(ASSET_ACCOUNT, amount, sub, aux=(tag,)))
+    for (code, sub), amount in liabilities.items():
+        lines.append(Line(code, -amount, sub, aux=(tag,)))
+        lines.append(Line(LIABILITY_ACCOUNT, amount, sub, aux=(tag,)))
+    voucher = Voucher(no='待售组-%s-%s' % (group_id, stamp), doc_id=doc_id, date=day,
+                      memo='处置组划分为持有待售: %s' % group_id, lines=tuple(lines),
+                      source='企业会计准则第42号(2017) 第十三条/第二十三条'
+                             + ('; 举证: %s' % evidence if evidence else ''))
+    ledger.post(voucher)
+    out.append(voucher)
+
+    net = sum(assets.values(), Decimal('0.00')) + sum(liabilities.values(), Decimal('0.00'))
+    loss = net - (fair_value - costs_to_sell)
+    impair_id = 'HFSG-IMP-%s-%s' % (group_id, stamp)
+    if loss > 0 and not ledger.submitted(impair_id):
+        voucher = Voucher(no='待售组减-%s-%s' % (group_id, stamp), doc_id=impair_id,
+                          date=day, memo='持有待售处置组减值: %s' % group_id,
+                          lines=(Line(LOSS_ACCOUNT, money(loss), '持有待售减值',
+                                      aux=(tag,)),
+                                 Line(IMPAIRMENT_ACCOUNT, -money(loss), '', aux=(tag,))),
+                          source='企业会计准则第42号(2017) 第十六条'
+                                 + ('; 举证: %s' % evidence if evidence else ''))
+        ledger.post(voucher)
+        out.append(voucher)
+    return out
+
+
+def sell_group(book: Book, ledger: Ledger, day: date, group_id: str,
+               proceeds: Decimal, evidence: str = '') -> Voucher | None:
+    """出售整个处置组: 买断价款 + 承接负债 与 组内净资产 的差额进处置损益。"""
+    stamp = day.strftime('%Y%m%d')
+    doc_id = 'HFSG-SELL-%s-%s' % (group_id, stamp)
+    if ledger.submitted(doc_id):
+        return None
+    assets, liabilities, impairment = group_holding(ledger, group_id, day)
+    if assets == 0:
+        raise ContractError('处置组 %s 不在持有待售科目上, 不能出售' % group_id)
+    tag = group_tag(group_id)
+    gain_account, loss_account = _disposal_accounts(book, ledger, day)
+    result = money(proceeds + liabilities + impairment - assets)
+    lines = [Line('1002', proceeds)]
+    if liabilities:
+        lines.append(Line(LIABILITY_ACCOUNT, liabilities, '', aux=(tag,)))
+    if impairment:
+        lines.append(Line(IMPAIRMENT_ACCOUNT, impairment, '', aux=(tag,)))
+    lines.append(Line(ASSET_ACCOUNT, -assets, '', aux=(tag,)))
+    if result > 0:
+        lines.append(Line(gain_account, -result, '持有待售处置', aux=(tag,)))
+    elif result < 0:
+        lines.append(Line(loss_account, -result, '持有待售处置', aux=(tag,)))
+    voucher = Voucher(no='待售组售-%s-%s' % (group_id, stamp), doc_id=doc_id, date=day,
+                      memo='出售持有待售处置组: %s' % group_id, lines=tuple(lines),
                       source='企业会计准则第42号(2017) 第十九条'
                              + ('; 举证: %s' % evidence if evidence else ''))
     ledger.post(voucher)

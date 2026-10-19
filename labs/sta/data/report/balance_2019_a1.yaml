@@ -19,6 +19,7 @@ assets:
 liabilities:
   - {label: 短期借款, accounts: ["2001"]}
   - {label: 应付款项, accounts: ["2201", "2202", "2241"]}
+  - {label: 持有待售负债, accounts: ["2245"]}
   - {label: 预收款项, accounts: ["2203"]}
   - {label: 合同负债, accounts: ["2204"]}
   - {label: 应付职工薪酬, accounts: ["2211"]}

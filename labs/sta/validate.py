@@ -4039,6 +4039,104 @@ def check_a111(book: Book) -> list[str]:
     return errs
 
 
+def check_a112(book: Book) -> list[str]:
+    """A112 含负债的处置组: 按辅助核算归集, 资产转 1481、负债转 2245, 报表分列。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .held_for_sale import classify_group, group_holding, group_tag, sell_group
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import balance_sheet
+
+    errs = []
+    day, later = date(2026, 6, 30), date(2026, 9, 30)
+    tag = group_tag('GRP-RETAIL')
+
+    def setup() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'SH-01'
+        open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
+        ledger.post(Voucher(no='G', doc_id='G', date=date(2026, 1, 10), memo='零售业务线',
+                            lines=(Line('1405', Decimal('30000.00'), '', aux=(tag,)),
+                                   Line('1601', Decimal('20000.00'), '', aux=(tag,)),
+                                   Line('2202', Decimal('-8000.00'), '', aux=(tag,)),
+                                   Line('1002', Decimal('-42000.00')))))
+        ledger.post(Voucher(no='O', doc_id='O', date=date(2026, 2, 10), memo='其他业务',
+                            lines=(Line('1405', Decimal('10000.00')),
+                                   Line('1002', Decimal('-10000.00')))))
+        return ledger
+
+    ledger = setup()
+    classify_group(book, ledger, day, 'GRP-RETAIL', Decimal('45000.00'),
+                   Decimal('1000.00'), evidence='董事会决议 BG-2026-07')
+    assets, liabilities, impairment = group_holding(ledger, 'GRP-RETAIL', day)
+    for label, actual, expected in (('组内资产', assets, Decimal('50000.00')),
+                                    ('组内负债', liabilities, Decimal('8000.00')),
+                                    ('组内减值', impairment, Decimal('0.00'))):
+        if actual != expected:
+            errs.append('A112 %s = %s ≠ %s' % (label, actual, expected))
+    if ledger.balance_of('1405', day) != Decimal('10000.00'):
+        errs.append('A112 组外存货被误转: %s' % ledger.balance_of('1405', day))
+    if ledger.balance_of('2202', day) != 0 or ledger.balance_of('1601', day) != 0:
+        errs.append('A112 组内负债或固定资产未清零')
+    if ledger.balance_of('1481', day) != Decimal('50000.00') or \
+            ledger.balance_of('2245', day) != Decimal('-8000.00'):
+        errs.append('A112 待售资产/负债科目余额不符: %s / %s'
+                    % (ledger.balance_of('1481', day), ledger.balance_of('2245', day)))
+    if classify_group(book, ledger, day, 'GRP-RETAIL', Decimal('45000.00'), Decimal('1000.00')):
+        errs.append('A112 同一分类日重复分类又生成了凭证')
+
+    # 报表分列: 持有待售资产(净额) 与 持有待售负债
+    ledger.adoption = 'a2'
+    rows = {r.label: r.amount for _, section in balance_sheet(book, ledger, day).sections
+            for r in section}
+    for label, amount in (('持有待售资产', Decimal('50000.00')),
+                          ('持有待售负债', Decimal('8000.00'))):
+        if rows.get(label) != amount:
+            errs.append('A112 报表 %s = %s ≠ %s' % (label, rows.get(label), amount))
+
+    # 减值: 净资产 42000 高于 37000, 计提 5000 并列在待售资产净额里
+    ledger2 = setup()
+    classify_group(book, ledger2, day, 'GRP-RETAIL', Decimal('38000.00'),
+                   Decimal('1000.00'))
+    if group_holding(ledger2, 'GRP-RETAIL', day)[2] != Decimal('5000.00'):
+        errs.append('A112 处置组减值 %s ≠ 5000'
+                    % (group_holding(ledger2, 'GRP-RETAIL', day)[2]))
+    ledger2.adoption = 'a2'
+    rows2 = {r.label: r.amount for _, section in balance_sheet(book, ledger2, day).sections
+             for r in section}
+    if rows2.get('持有待售资产') != Decimal('45000.00'):
+        errs.append('A112 减值后待售资产净额 %s ≠ 45000' % rows2.get('持有待售资产'))
+
+    # 出售: 价款 40000 + 承接负债 8000 + 已提减值 5000 − 资产 50000 = 收益 3000
+    voucher = sell_group(book, ledger2, later, 'GRP-RETAIL', Decimal('40000.00'))
+    if voucher is None:
+        errs.append('A112 出售处置组未生成凭证')
+    if group_holding(ledger2, 'GRP-RETAIL', later) != (Decimal('0'), Decimal('0'),
+                                                       Decimal('0')):
+        errs.append('A112 出售后待售科目未清零')
+    if ledger2.balance_of('6115', later) != Decimal('-3000.00'):
+        errs.append('A112 处置组出售损益 %s ≠ -3000' % ledger2.balance_of('6115', later))
+    if sell_group(book, ledger2, later, 'GRP-RETAIL', Decimal('40000.00')):
+        errs.append('A112 重复出售又生成了凭证')
+
+    # 组内不得含现金、损益与权益; 空标记直接拒绝
+    bad = Ledger()
+    bad.org = 'SH-01'
+    open_books(book, bad, date(2007, 1, 1), Decimal('1000.00'))
+    bad.post(Voucher(no='C', doc_id='C', date=date(2026, 1, 10), memo='组内现金',
+                     lines=(Line('1002', Decimal('100.00'), '', aux=(tag,)),
+                            Line('6001', Decimal('-100.00'), '', aux=(tag,)))))
+    for label, group_id in (('组内现金与损益', 'GRP-RETAIL'), ('空处置组', 'NOPE')):
+        try:
+            classify_group(book, bad, day, group_id, Decimal('100.00'))
+        except ContractError:
+            continue
+        errs.append('A112 %s 未被拒绝' % label)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6033,7 +6131,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A108 完整商誉', check_a108),
           ('A109 合并导出', check_a109),
           ('A110 多层权益变动表', check_a110),
-          ('A111 待售转回与出售', check_a111)]
+          ('A111 待售转回与出售', check_a111),
+          ('A112 含负债的处置组', check_a112)]
 
 
 if __name__ == '__main__':

@@ -27,6 +27,7 @@ liabilities:
   - {label: 应付职工薪酬, accounts: ["2211"]}
   - {label: 应交税费, accounts: ["2221"]}
   - {label: 其他应付款, accounts: ["2241"]}
+  - {label: 持有待售负债, accounts: ["2245"]}
   - {label: 长期借款, accounts: ["2501"]}
   - {label: 应付债券, accounts: ["2502"]}
   - {label: 租赁负债, accounts: ["2703"]}

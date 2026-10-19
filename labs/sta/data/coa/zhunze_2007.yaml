@@ -573,6 +573,14 @@
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
   verified: false
+- code: "2245"
+  name: 持有待售负债
+  category: 负债
+  direction: 贷
+  effective:
+    from: 2017-05-28
+  source: 企业会计准则第42号(2017) 第二十三条; 科目编号见财会〔2026〕11号 附录
+  verified: false
 - code: "2401"
   name: 递延收益
   category: 负债
