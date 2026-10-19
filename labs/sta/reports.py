@@ -63,11 +63,13 @@ def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
 
 
 def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
-                  oci: Decimal | None = None, title: str | None = None) -> Report:
+                  oci: Decimal | None = None, title: str | None = None,
+                  extra_assets=()) -> Report:
     """资产负债表: 负债类科目出现借方余额时重分类到资产侧(留抵税额)。
 
     `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
-    不传时直接从账簿取数。
+    不传时直接从账簿取数。`extra_assets` 是外部送入的资产列项(如合并时按主体划分出来、
+    不与其他主体应交税费抵消的留抵税额), 只加在资产侧, 不参与科目映射。
     """
     regime = ledger.accounting_regime(as_of)
     mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed'),
@@ -101,6 +103,9 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
 
     if oci:
         buckets['所有者权益'].append(Row('外币报表折算差额', -oci))
+    for label, amount in extra_assets:
+        if amount:
+            buckets['资产'].append(Row(label, amount))
     assets = sum((r.amount for r in buckets['资产']), Decimal('0.00'))
     liabilities = sum((r.amount for r in buckets['负债']), Decimal('0.00'))
     equity = sum((r.amount for r in buckets['所有者权益']), Decimal('0.00'))

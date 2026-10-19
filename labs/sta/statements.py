@@ -32,14 +32,22 @@ def target_of(ledger: Ledger, currency: str | None = None) -> str:
     return currency or getattr(ledger, 'management_currency', '') or ledger.currency
 
 
-def _aggregate(balances: dict) -> tuple[dict, Decimal]:
+def _aggregate(balances: dict) -> tuple[dict, Decimal, list]:
+    """把(科目, 明细)余额并成"科目 -> 金额", 并把按主体拆出的留抵税额单列。"""
+    from .multi import TAX_ASSET
+
     oci = balances.get(OCI_FX, Decimal('0.00'))
     out: dict[str, Decimal] = {}
-    for (code, _sub), amount in balances.items():
+    extras: dict[str, Decimal] = {}
+    for (code, sub), amount in balances.items():
         if code == OCI_FX[0]:
             continue
+        if sub == TAX_ASSET:
+            # 各主体自己的留抵, 不与其他主体的应交税费对冲
+            extras['留抵税额'] = extras.get('留抵税额', Decimal('0.00')) + amount
+            continue
         out[code] = out.get(code, Decimal('0.00')) + amount
-    return out, oci
+    return out, oci, list(extras.items())
 
 
 def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = None,
@@ -51,8 +59,9 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = 
     if fx is None:
         raise ValueError('折算到 %s 需要汇率表' % target)
     balances, _ = translate_balances(book, ledger, day, fx, target)
-    aggregated, oci = _aggregate(balances)
+    aggregated, oci, extras = _aggregate(balances)
     return _balance_sheet(book, ledger, day, balances=aggregated, oci=oci,
+                          extra_assets=extras,
                           title='资产负债表 %s (%s)' % (day, target))
 
 
@@ -152,8 +161,9 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
     sample = next(iter(ledgers.values()))
     if spec is None:
-        aggregated, oci = _aggregate(balances)
+        aggregated, oci, extras = _aggregate(balances)
         return _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
+                              extra_assets=extras,
                               title='合并资产负债表 %s (%s)' % (day, currency))
 
     from .consolidation import worksheet
@@ -168,8 +178,9 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     if split.get('remeasure'):
         key = ('1511', '')
         balances[key] = balances.get(key, Decimal('0.00')) + split['remeasure']
-    aggregated, _ = _aggregate(balances)
+    aggregated, _, extras = _aggregate(balances)
     report = _balance_sheet(book, sample, day, balances=aggregated, oci=None,
+                            extra_assets=extras,
                             title='合并资产负债表 %s (%s)' % (day, currency))
     equity_rows = [Row(name, amount) for name, amount, _code in split['parent_rows']]
     equity_rows.append(Row('少数股东权益', split['nci']))

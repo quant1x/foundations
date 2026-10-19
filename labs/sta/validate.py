@@ -3657,14 +3657,13 @@ def check_a107(book: Book) -> list[str]:
         if money(row['external'] + row['internal']) != row['revenue']:
             errs.append('A107 %s 对外收入 + 分部间收入 ≠ 分部收入合计' % entity)
 
-    # 内部销售 11300 含税、税率 13% -> 抵销 10000; 资产与负债两侧抵销额始终对称
+    # 内部销售 11300 含税、税率 13% -> 抵销 10000; 资产与负债两侧都只抵内部往来 5300
     if note['elimination']['revenue'] != Decimal('10000.00'):
         errs.append('A107 收入抵销 %s ≠ 10000' % note['elimination']['revenue'])
-    if note['elimination']['assets'] != note['elimination']['liabilities']:
-        errs.append('A107 资产抵销 %s ≠ 负债抵销 %s'
-                    % (note['elimination']['assets'], note['elimination']['liabilities']))
-    if note['elimination']['assets'] < Decimal('5300.00'):
-        errs.append('A107 资产抵销 %s 小于内部往来 5300' % note['elimination']['assets'])
+    for key in ('assets', 'liabilities'):
+        if note['elimination'][key] != Decimal('5300.00'):
+            errs.append('A107 %s 抵销 %s ≠ 内部往来 5300'
+                        % (key, note['elimination'][key]))
     for key in ('revenue', 'assets', 'liabilities'):
         if money(note['total'][key] - note['elimination'][key]) != note['consolidated'][key]:
             errs.append('A107 %s 分部合计 − 抵销 ≠ 合并数' % key)
@@ -4134,6 +4133,50 @@ def check_a112(book: Book) -> list[str]:
         except ContractError:
             continue
         errs.append('A112 %s 未被拒绝' % label)
+    return errs
+
+
+def check_a113(book: Book) -> list[str]:
+    """A113 合并税额不抵消: 一方留抵、一方应交, 资产与负债各列各的, 不互相轧差。"""
+    from decimal import Decimal
+
+    from .documents import load_documents
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .reports import balance_sheet
+    from .rules import RuleBook
+    from .statements import consolidated_balance_sheet
+
+    errs = []
+    fx, day = FxBook.load(), date(2026, 12, 31)
+    ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
+                            load_flows(), load_entities(), fx=fx)
+    # 单主体口径不变: 上海是留抵资产, 北京是应交负债
+    sh = {r.label: r.amount for _, section in balance_sheet(book, ledgers['SH-01'], day).sections
+          for r in section}
+    bj = {r.label: r.amount for _, section in balance_sheet(book, ledgers['BJ-01'], day).sections
+          for r in section}
+    if sh.get('应交税费(留抵税额)') != Decimal('1552.32'):
+        errs.append('A113 上海留抵 %s ≠ 1552.32' % sh.get('应交税费(留抵税额)'))
+    if bj.get('应交税费') != Decimal('5892.56'):
+        errs.append('A113 北京应交税费 %s ≠ 5892.56' % bj.get('应交税费'))
+
+    # 合并口径: 留抵单列资产, 应交按毛额列负债, 两者不轧差
+    sheet = consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('留抵税额') != Decimal('1552.32'):
+        errs.append('A113 合并留抵资产 %s ≠ 1552.32' % rows.get('留抵税额'))
+    if rows.get('应交税费') != Decimal('5892.56'):
+        errs.append('A113 合并应交税费 %s ≠ 5892.56' % rows.get('应交税费'))
+    if totals['资产合计'] != Decimal('331414.82'):
+        errs.append('A113 合并资产 %s ≠ 331414.82' % totals['资产合计'])
+    if totals['负债合计'] != Decimal('27192.56'):
+        errs.append('A113 合并负债 %s ≠ 27192.56' % totals['负债合计'])
+    if totals['资产合计'] - totals['负债合计'] != totals['所有者权益合计']:
+        errs.append('A113 合并资产负债表不平')
     return errs
 
 
@@ -6132,7 +6175,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A109 合并导出', check_a109),
           ('A110 多层权益变动表', check_a110),
           ('A111 待售转回与出售', check_a111),
-          ('A112 含负债的处置组', check_a112)]
+          ('A112 含负债的处置组', check_a112),
+          ('A113 合并税额不抵消', check_a113)]
 
 
 if __name__ == '__main__':

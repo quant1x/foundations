@@ -161,6 +161,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
 
 INTERNAL_SUB = '内部往来'
 NET_INVESTMENT = '净投资'          # Line.aux 标记: 该内部往来构成对境外经营的净投资
+TAX_ASSET = '留抵税额'             # 合并时按主体拆出的应交税费借方净额, 不与其他主体对冲
 
 
 def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
@@ -217,11 +218,17 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
                          % ', '.join(sorted(foreign)))
 
     total: Dict[tuple, Decimal] = {}
+    # 应交税费按主体先轧差: 借方净额是该主体的留抵资产, 不能与别的主体应交负债对冲
+    tax_codes = ({a.code for a in book.coa(day) if '应交税费' in a.name or '应交税金' in a.name}
+                 if book is not None and day is not None else {'2221', '2171'})
     for ledger in ledgers.values():
         # 给了 day 就按那一天取余额: 合并报表可能不是年末, 不能悄悄用"当前"余额
         balances = (translate_balances(book, ledger, day, fx, target)[0]
                     if foreign else ledger.trial_balance(day))
-        for key, amount in balances.items():
+        tax = sum((v for (code, _), v in balances.items() if code in tax_codes),
+                  Decimal('0.00'))
+        for (code, sub), amount in balances.items():
+            key = ((code, TAX_ASSET) if tax > 0 and code in tax_codes else (code, sub))
             total[key] = total.get(key, Decimal('0.00')) + amount
 
     internal = [amount for (code, sub), amount in total.items() if sub == INTERNAL_SUB]
