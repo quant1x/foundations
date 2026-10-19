@@ -190,8 +190,9 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
 
     注册地源在当前 mopr 里覆盖不到该币对时, 退到币种所属官方源, 并用
     `cross_jurisdiction=True` 留痕: 这笔价不来自记账主体所在辖区, 披露时要能看见。
-    覆盖不到不等于当地没有官方价 —— 人行经 CFETS 就公布 CNY/GHS 的中间价、参考汇率与
-    即期价, 只是 mopr 的 PBOC 源尚未接这一列; 补齐后会自动回到 PBOC, 无需改调用方。
+    覆盖不到不等于当地没有官方价 —— 人行经 CFETS 公布 CNY/GHS 的中间价、参考汇率
+    (11:00)与即期价(11:30), 只是 mopr 的 PBOC 源尚未接这一列; 补齐后会自动回到 PBOC,
+    无需改调用方。
     数据断层 (`DataGapError`) 原样抛出, 不拿别的源或陈旧数据顶替。
 
     `value_date` 是实际取到价的那个定盘日(周末/节假日自然前溯), `publish_timestamp`
