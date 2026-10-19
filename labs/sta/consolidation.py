@@ -124,8 +124,8 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if group.root in ledgers:
         participants[group.root] = Decimal('1')
 
-    profit = period_profit = equity = Decimal('0.00')
-    parent_profit = nci_profit = nci_equity = Decimal('0.00')
+    profit = period_profit = Decimal('0.00')
+    parent_profit = nci_profit = Decimal('0.00')
     parent_period = nci_period = Decimal('0.00')
     rows = {}
     for entity_id, stake in participants.items():
@@ -139,18 +139,18 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         member_equity = dict((r.label, r.amount) for r in sheet.totals)['所有者权益合计']
         profit += member_profit
         period_profit += member_period
-        equity += member_equity
         parent_profit += member_profit * stake
         nci_profit += member_profit * (Decimal('1') - stake)
         parent_period += member_period * stake
         nci_period += member_period * (Decimal('1') - stake)
-        nci_equity += member_equity * (Decimal('1') - stake)
         rows[entity_id] = {'stake': stake, 'profit': member_profit,
                            'equity': member_equity}
 
-    investment = investment_in_children(group, day, set(participants))
-    total_equity = money(equity - investment)
-    nci_equity = money(nci_equity)
+    book_value = worksheet(book, ledgers, spec, day, fx, ownership=group,
+                           currency=target)
+    investment = book_value['investment']
+    total_equity = book_value['total']
+    nci_equity = book_value['nci']
     parent_profit = money(parent_profit)
     nci_profit = money(profit - parent_profit)
     parent_period = money(parent_period)
@@ -163,18 +163,34 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         'profit_period': {'total': money(period_profit), 'parent': parent_period,
                           'nci': nci_period},
         'equity': {'investment': money(investment), 'total': total_equity,
-                   'parent': money(total_equity - nci_equity), 'nci': nci_equity},
+                   'parent': book_value['parent'], 'nci': nci_equity},
     }
 
 
-def equity_breakdown(book: Book, ledgers: dict, spec: Consolidation, day: date,
-                     fx=None, ownership: GroupOwnership | None = None,
-                     currency: str | None = None) -> dict:
-    """合并权益按科目拆成"归母"与"少数股东", 并给出投资抵销额。
+def _equity_items(book: Book, ledger: Ledger, day: date, fx,
+                  target: str) -> tuple[dict, Decimal]:
+    """单主体权益科目(贷方为正)与外币报表折算差额。"""
+    balances, reserve = translate_balances(book, ledger, day, fx, target)
+    accounts = {a.code: a for a in ledger.coa(book, day)}
+    items = {}
+    for (code, _sub), amount in balances.items():
+        account = accounts.get(code)
+        if account is None or account.category != '所有者权益':
+            continue
+        value = -amount
+        if value != 0:
+            items[code] = (account.name, value)
+    return items, -reserve
 
-    只支持**扁平股权**(子公司之间不再互相持股): 实体母公司取自身权益科目, 虚拟根取
-    各成员权益科目 × 有效持股; 少数股东取成员权益 × 少数股东比例。多层嵌套的逐科目
-    抵销需要完整工作底稿, 这里显式拒绝。
+
+def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
+              fx=None, ownership: GroupOwnership | None = None,
+              currency: str | None = None) -> dict:
+    """合并权益工作底稿: 自下而上抵销投资, 算归母与少数股东。
+
+    对每个节点: 调整后权益 = 自身权益 + Σ(持股 × 子公司调整后权益 − 投资)。
+    子公司的少数股东按 (1−持股) × 子公司调整后权益计算, 并逐层累加。
+    这样多层持股不会把子公司的投资重复计入, 也不会漏掉间接少数股东。
     """
     groups = ({ownership.group: ownership} if ownership is not None
               else load_ownership())
@@ -194,66 +210,64 @@ def equity_breakdown(book: Book, ledgers: dict, spec: Consolidation, day: date,
     for member in spec.members:
         if member == group.root:
             continue
-        stake = stakes.get(member, Decimal('0.00'))
-        if stake <= 0:
+        if stakes.get(member, Decimal('0.00')) <= 0:
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
-        participants[member] = stake
+        participants[member] = stakes[member]
     root_has_ledger = group.root in ledgers
-    if root_has_ledger:
-        participants[group.root] = Decimal('1')
+    participants[group.root] = Decimal('1')      # 虚拟根也要参与图遍历
 
-    # 扁平股权: 除根以外, 不允许成员再持有成员
+    children = {}
     for edge in group.edges:
         if not edge.span.covers(day):
             continue
-        if edge.parent in participants and edge.parent != group.root                 and edge.child in participants:
-            raise ValueError('多层持股(%s -> %s)的权益行拆分尚未接入'
-                             % (edge.parent, edge.child))
+        if edge.parent in participants and edge.child in participants:
+            children.setdefault(edge.parent, []).append(edge)
 
-    parent_items = {}
-    names = {}
-    nci = Decimal('0.00')
-    for entity_id, stake in participants.items():
-        ledger = ledgers[entity_id]
-        balances, reserve = translate_balances(book, ledger, day, fx, target)
-        accounts = {a.code: a for a in ledger.coa(book, day)}
+    cache = {}
+
+    def visit(node: str, path: tuple) -> tuple:
+        if node in path:
+            raise ValueError('股权图存在环: %s' % ' -> '.join(path + (node,)))
+        if node not in cache:
+            items, oci = (_equity_items(book, ledgers[node], day, fx, target)
+                          if node in ledgers else ({}, Decimal('0.00')))
+            total = sum((v for _, v in items.values()), Decimal('0.00')) + oci
+            nci = Decimal('0.00')
+            for edge in children.get(node, []):
+                child_total, child_nci, _, _ = visit(edge.child, path + (node,))
+                share = edge.stake / Decimal('100')
+                total += share * child_total - edge.investment
+                nci += (Decimal('1') - share) * child_total + child_nci
+            cache[node] = (total, nci, items, oci)
+        return cache[node]
+
+    parent, nci, root_items, root_oci = visit(group.root, ())
+    investment = sum((edge.investment for rows in children.values() for edge in rows),
+                     Decimal('0.00'))
+    flat = all(parent_id == group.root for parent_id in children)
+
+    rows = []
+    if flat:
         if root_has_ledger:
-            # 实体母公司: 母公司权益全额保留, 子公司权益整体抵销, 只留少数股东份额
-            parent_share = Decimal('1') if entity_id == group.root else Decimal('0')
-            nci_share = Decimal('0') if entity_id == group.root                 else Decimal('1') - stake
+            rows = [(name, money(amount), code)
+                    for code, (name, amount) in sorted(root_items.items())]
+            if root_oci:
+                rows.append(('外币报表折算差额', money(root_oci), 'OCI-FX'))
         else:
-            parent_share = stake
-            nci_share = Decimal('1') - stake
-        for (code, _sub), amount in balances.items():
-            account = accounts.get(code)
-            if account is None or account.category != '所有者权益':
-                continue
-            value = -amount                       # 贷方余额为正列示
-            if value == 0:
-                continue
-            names[code] = account.name
-            if parent_share:
-                parent_items[code] = parent_items.get(code, Decimal('0.00'))                     + value * parent_share
-            if nci_share:
-                nci += value * nci_share
-        if reserve:
-            names['OCI-FX'] = '外币报表折算差额'
-            value = -reserve
-            if parent_share:
-                parent_items['OCI-FX'] = parent_items.get('OCI-FX', Decimal('0.00'))                     + value * parent_share
-            if nci_share:
-                nci += value * nci_share
+            merged, names = {}, {}
+            for edge in children.get(group.root, []):
+                items, oci = cache[edge.child][2], cache[edge.child][3]
+                share = edge.stake / Decimal('100')
+                for code, (name, amount) in items.items():
+                    merged[code] = merged.get(code, Decimal('0.00')) + amount * share
+                    names[code] = name
+                if oci:
+                    merged['OCI-FX'] = merged.get('OCI-FX', Decimal('0.00')) + oci * share
+                    names['OCI-FX'] = '外币报表折算差额'
+            rows = [(names[code], money(amount), code)
+                    for code, amount in sorted(merged.items())]
+    else:
+        rows = [('归属于母公司所有者权益合计', money(parent), '')]
 
-    investment = investment_in_children(group, day, set(participants))
-    parent_total = money(sum(parent_items.values(), Decimal('0.00')))
-    nci = money(nci)
-    expected = allocate(book, ledgers, spec, day, fx,
-                        ownership=group, currency=target)['equity']['total']
-    if parent_total + nci != expected:
-        raise ValueError('归母 %s + 少数股东 %s ≠ 合并权益 %s: '
-                         '投资与应享有净资产份额不一致(商誉/负商誉尚未接入)'
-                         % (parent_total, nci, expected))
-    rows = [(names[code], money(amount), code) for code, amount in sorted(parent_items.items())]
-    return {'parent_rows': rows, 'parent_total': parent_total,
-            'nci': nci, 'total': money(parent_total + nci),
-            'investment': investment}
+    return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
+            'total': money(parent + nci), 'investment': money(investment)}

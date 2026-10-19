@@ -2560,6 +2560,37 @@ def check_a92(book: Book) -> list[str]:
                    if name == '所有者权益' for r in rows}
     if equity_rows.get('实收资本') != Decimal('1920.00'):
         errs.append('A92 实体母公司权益未按自身科目列示: %s' % equity_rows)
+
+    # 多层持股: A 80% B, B 70% C; 归母 100, 少数股东 20 + 30 = 50
+    def chain_ledger(org: str, invest: Decimal = Decimal('0.00')) -> Ledger:
+        ledger = Ledger()
+        ledger.org = org
+        open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
+        if invest:
+            ledger.post(Voucher(no='I' + org, doc_id='I' + org, date=start, memo='投资',
+                                lines=(Line('1511', invest),
+                                       Line('1002', -invest))))
+        return ledger
+
+    a, b, c = chain_ledger('A', Decimal('80.00')), chain_ledger('B', Decimal('70.00')),         chain_ledger('C')
+    chain = GroupOwnership('CHAIN', 'A', (
+        Edge('A', 'B', Span(start, None), Decimal('80'), Decimal('80'),
+             investment=Decimal('80.00')),
+        Edge('B', 'C', Span(start, None), Decimal('70'), Decimal('70'),
+             investment=Decimal('70.00'))))
+    chain_spec = Consolidation(id='CHAIN', name='CHAIN', presentation_currency='CNY',
+                               secondary_currency=None, members=('B', 'C'))
+    chain_sheet = consolidated_balance_sheet(book, {'A': a, 'B': b, 'C': c}, day,
+                                             'CNY', None, spec=chain_spec,
+                                             ownership=chain)
+    chain_totals = {r.label: r.amount for r in chain_sheet.totals}
+    for label, amount in (('资产合计', Decimal('150.00')),
+                          ('归属于母公司所有者权益合计', Decimal('100.00')),
+                          ('少数股东权益', Decimal('50.00')),
+                          ('所有者权益合计', Decimal('150.00'))):
+        if chain_totals.get(label) != amount:
+            errs.append('A92 多层持股 %s = %s ≠ %s'
+                        % (label, chain_totals.get(label), amount))
     return errs
 
 

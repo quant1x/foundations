@@ -137,9 +137,9 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
         return _balance_sheet(book, sample, day, balances=aggregated, oci=oci,
                               title='合并资产负债表 %s (%s)' % (day, currency))
 
-    from .consolidation import equity_breakdown
-    split = equity_breakdown(book, ledgers, spec, day, fx, ownership=ownership,
-                             currency=currency)
+    from .consolidation import worksheet
+    split = worksheet(book, ledgers, spec, day, fx, ownership=ownership,
+                      currency=currency)
     if split['investment']:
         key = ('1511', '')
         balances[key] = balances.get(key, Decimal('0.00')) - split['investment']
@@ -157,7 +157,7 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
                          % (split['total'], assets, liabilities))
     return Report(title=report.title, sections=sections,
                   totals=(Row('资产合计', assets), Row('负债合计', liabilities),
-                           Row('归属于母公司所有者权益合计', split['parent_total']),
+                           Row('归属于母公司所有者权益合计', split['parent']),
                            Row('少数股东权益', split['nci']),
                            Row('所有者权益合计', split['total']),
                            Row('负债和所有者权益合计', liabilities + split['total'])))
