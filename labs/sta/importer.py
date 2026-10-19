@@ -147,7 +147,8 @@ class Importer:
         # 5. 分类
         contract = self._contracts.get(doc.contract) if doc.contract else None
         try:
-            lines, memo = self._classify(doc, bool(contract and contract.net_investment))
+            lines, memo = self._classify(doc, bool(contract and contract.net_investment),
+                                         self.ledger.accounting_regime(doc.issued))
         except ContractError as e:
             return str(e)
 
@@ -168,8 +169,9 @@ class Importer:
                                           original_fx_ * sign, line.amount, doc.issued)
         return voucher
 
-    def _classify(self, doc: Document, net_investment: bool = False):
-        return build_lines(self.book, self.rules, doc, net_investment)
+    def _classify(self, doc: Document, net_investment: bool = False,
+                  accounting_regime: str = 'cas'):
+        return build_lines(self.book, self.rules, doc, net_investment, accounting_regime)
 
     # --- 批次 ---------------------------------------------------------------
     def import_batch(self, docs: Sequence[Document]) -> ImportReport:

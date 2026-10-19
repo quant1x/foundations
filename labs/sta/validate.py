@@ -1482,6 +1482,59 @@ def check_a78(book: Book) -> list[str]:
     return errs
 
 
+def check_a79(book: Book) -> list[str]:
+    """A79 小企业科目映射: 同一张票在小企业账套产出 5xxx 科目, 且全部在科目表内。"""
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .documents import Document, money
+    from .importer import Importer
+    from .ledger import Ledger
+    from .profile import ProfileEra
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+    era = ProfileEra(span=parse_span({'from': '2013-01-01'}, 'A79'),
+                     legal_form='llc', industry='retail', scale='small',
+                     vat_status='general')
+
+    def document():
+        return Document(id='A79-S1', kind='none', issued=date(2026, 6, 1),
+                        amount=money(1000), rate=Decimal('0'), purpose='sale',
+                        event='sales', entity='SH-01')
+
+    def post(ledger):
+        return Importer(book, rules, ledger, flows=([], []), currency='CNY',
+                        org='SH-01').import_one(document())
+
+    small, cas = Ledger(), Ledger()
+    for ledger in (small, cas):
+        ledger.currency, ledger.org = 'CNY', 'SH-01'
+    small.profile_eras = (era,)
+    small_voucher, cas_voucher = post(small), post(cas)
+    errs = []
+    if not hasattr(small_voucher, 'lines'):
+        return ['A79 小企业账套入账失败: %s' % small_voucher]
+    codes = {line.account for line in small_voucher.lines}
+    if '5001' not in codes or '6001' in codes:
+        errs.append('A79 小企业账套未按 5001 确认收入: %s' % sorted(codes))
+    allowed = {acc.code for acc in book.coa(date(2026, 6, 1), 'small_enterprise')}
+    unknown = codes - allowed
+    if unknown:
+        errs.append('A79 小企业分录含科目表外科目: %s' % sorted(unknown))
+    if hasattr(cas_voucher, 'lines'):
+        if '6001' not in {line.account for line in cas_voucher.lines}:
+            errs.append('A79 同一张票在 CAS 账套未回到 6001, 准则上下文未隔离')
+    else:
+        errs.append('A79 CAS 账套入账失败: %s' % cas_voucher)
+
+    base = set(rules.events)
+    small_rules = set(rules.small)
+    if small_rules != base:
+        errs.append('A79 小企业规则未覆盖全部业务: 缺 %s' % sorted(base - small_rules))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3441,7 +3494,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A75 申报接口季度', check_a75),
           ('A76 生命周期', check_a76),
           ('A77 分类词表', check_a77),
-          ('A78 准则与科目表', check_a78)]
+          ('A78 准则与科目表', check_a78),
+          ('A79 小企业科目映射', check_a79)]
 
 
 if __name__ == '__main__':

@@ -14,7 +14,7 @@
       employees: 40
       revenue: 30000000.00
       assets: 20000000.00
-      note: 演示账套——小企业准则科目表已收录, 但业务规则与报表行项目仍按 CAS 科目编码, 暂按 medium 走 CAS; 映射完成后改回 small
+      note: 演示账套——小企业准则科目表与业务规则已接入, 但报表行项目仍按 CAS 编码, 暂按 medium 走 CAS; 报表映射完成后改回 small
 
 - entity: BJ-01
   eras:
@@ -27,4 +27,4 @@
       employees: 12
       revenue: 8000000.00
       assets: 6000000.00
-      note: 演示账套——同 SH-01, 小企业科目表已收录但规则与报表映射未切换, 暂按 medium 走 CAS, 完成后改回 small
+      note: 演示账套——同 SH-01, 小企业科目表与业务规则已接入但报表映射未切换, 暂按 medium 走 CAS, 完成后改回 small

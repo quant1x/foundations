@@ -1,0 +1,17 @@
+event: stamp_duty
+
+# 印花税: 2016-05-01 起从管理费用改列税金及附加(财会〔2016〕22 号)
+eras:
+  - effective:
+      from: 2013-01-01
+      to: 2016-04-30
+    source: 小企业会计准则 附录 会计科目表
+    accounts:
+      expense: "5602"
+      tax: "2221"
+  - effective:
+      from: 2016-05-01
+    source: 财会〔2016〕22号; 小企业会计准则 附录 会计科目表
+    accounts:
+      expense: "5403"
+      tax: "2221"

@@ -1,0 +1,13 @@
+event: internal_sale
+
+# 小企业会计准则科目映射; 政策沿用基础规则, 这里只换科目
+eras:
+  - effective:
+      from: 2013-01-01
+    source: 小企业会计准则 附录 会计科目表
+    accounts:
+      receivable: "1122"
+      revenue: "5001"
+      output_tax: "2221"
+      cost: "5401"
+      inventory: "1405"

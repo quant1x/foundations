@@ -118,12 +118,15 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
     """按主体分账: 建账、导入、结转, 地方口径取各自 region。"""
     entities = entities or load_entities()
     from .lifecycle import load_lifecycles
+    from .profile import load_profiles
     lifecycles = load_lifecycles()
+    profiles = load_profiles()
     out: Dict[str, Ledger] = {}
     for entity in entities:
         ledger = Ledger()
         ledger.currency = entity.currency
         ledger.org = entity.id
+        ledger.profile_eras = profiles.get(entity.id, ())
         ledger.management_currency = entity.reporting_currency
         ledger.listed = entity.listed
         ledger.listing = entity.listing_scope

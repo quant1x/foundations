@@ -1,0 +1,11 @@
+event: fx_credit_purchase
+
+# 小企业会计准则科目映射; 政策沿用基础规则, 这里只换科目
+eras:
+  - effective:
+      from: 2013-01-01
+    source: 小企业会计准则 附录 会计科目表
+    accounts:
+      payable: "2202"
+      inventory: "1403"
+      expense: "5603"

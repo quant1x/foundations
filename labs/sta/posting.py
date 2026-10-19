@@ -217,10 +217,16 @@ INTERNAL_EVENTS = ('internal_sale', 'internal_purchase',
 
 
 def build_lines(book: Book, rules: RuleBook, doc: Document,
-                net_investment: bool = False) -> Tuple[List[Line], str]:
+                net_investment: bool = False,
+                accounting_regime: str = 'cas') -> Tuple[List[Line], str]:
+    from .rules import reset_regime, use_regime
     handler = HANDLERS.get(doc.event)
     if handler is None:
         raise KeyError('未实现的业务类型: %s' % doc.event)
-    if doc.event in INTERNAL_EVENTS:
-        return handler(book, rules, doc, net_investment)
-    return handler(book, rules, doc)
+    token = use_regime(accounting_regime)
+    try:
+        if doc.event in INTERNAL_EVENTS:
+            return handler(book, rules, doc, net_investment)
+        return handler(book, rules, doc)
+    finally:
+        reset_regime(token)

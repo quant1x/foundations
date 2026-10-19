@@ -80,11 +80,19 @@ class Ledger:
         self.currency = 'CNY'     # 记账本位币; 由建账方按主体设置
         self.org = ''             # 所属会计主体; 由建账方设置
         self.management_currency = ''   # 内部报表币种; 空表示同账簿币种
+        self.profile_eras = ()          # 主体画像; 决定按哪套准则记账
         self.listed = False             # 是否上市公司; 决定报表格式适用范围
         self.listing = 'non_listed'     # listed_abroad / listed_domestic / non_listed
         self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
 
     # --- 期间 ---------------------------------------------------------------
+    def accounting_regime(self, day: date) -> str:
+        """该日按哪套准则记账; 未挂主体画像时保持企业会计准则。"""
+        if not self.profile_eras:
+            return 'cas'
+        from .profile import regime_at
+        return regime_at(self.profile_eras, day)
+
     def is_closed(self, year: int, month: int) -> bool:
         return (year, month) in self.closed
 
