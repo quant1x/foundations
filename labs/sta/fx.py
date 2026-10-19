@@ -167,8 +167,8 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
     间接标价法混用（USDGHS 是 1 USD 兑多少 GHS，CNY/TRY 是 1 CNY 兑多少 TRY），mopr 已
     归一为"外币对本位币"，调用方不再判断方向。
 
-    当前 mopr 的 BOG 源以 GHS 为本币，`CNY/GHS` 直连会报不支持；这时退回单源换算
-    （`GHS/CNY` 取倒数），仍不跨源拼价。返回的 `symbol` / `inverted` 记录原生方向。
+    当前 mopr 的 BOG 源以 GHS 为本币（该库已确认是 bug、正在修复），`CNY/GHS` 直连会报
+    不支持；修复前退回单源换算（`GHS/CNY` 取倒数），修复后直连自动生效，调用方不改。返回的 `symbol` / `inverted` 记录原生方向。
 
     `ExchangeRateQuote` 已经把"价 + 定盘日 + 在岸场所"绑定在一起，这里原样带出。
     """
