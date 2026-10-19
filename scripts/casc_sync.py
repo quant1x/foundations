@@ -38,6 +38,7 @@ import zipfile
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
+from pathlib import Path
 from xml.etree import ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -345,6 +346,44 @@ def save_state(state):
         json.dump(state, fh, ensure_ascii=False, indent=0, sort_keys=True)
 
 
+def render_attachment_index():
+    """由各条目的「附件」段反查生成 attachments/README.md 的文件索引。"""
+    rows, missing = [], []
+    for md in sorted(Path(OUT_DIR).glob('*.md')):
+        if md.name in ('README.md',):
+            continue
+        text = md.read_text(encoding='utf-8')
+        title = text.splitlines()[0].lstrip('# ').strip() if text else md.stem
+        for m in re.finditer(r'- \[(.+)\]\((attachments/[^)]+)\) 原文: <([^>]+)> 更新时间: (.+)',
+                             text):
+            rows.append((md.name, m.group(2), m.group(1), title, m.group(3), m.group(4).strip()))
+        for m in re.finditer(r'- ([^\n]+) 原文: <([^>]+)>\n\n- 附件取回失败：([^\n]+)', text):
+            missing.append((md.name, m.group(1), title, m.group(2), m.group(3)))
+    out = ['# attachments', '',
+           '`cas/` 下各条目引用的原件（PDF / DOCX / DOC / XLSX），以及未归档清单。',
+           '',
+           '- 文件名 `<条目 slug>_att<N>.<ext>`，与条目的附件段一一对应；不要手工改名。',
+           '- 原件优先于转换文本：影印件、旧版 .doc 等以本目录原件为准。',
+           '- 本索引由 `scripts/casc_sync.py` 根据条目正文生成，不要手改。',
+           '', '## 索引', '']
+    if rows:
+        out += ['| 文件 | 所属条目 | 原文 | 更新时间 |', '| --- | --- | --- | --- |']
+        for md_name, path, name, title, url, mtime in sorted(rows):
+            out.append('| [%s](%s) | [%s](../%s) | <%s> | %s |'
+                       % (name, Path(path).name, title, md_name, url, mtime))
+    else:
+        out.append('（暂无归档附件）')
+    out += ['', '## 未归档', '']
+    if missing:
+        out += ['| 所属条目 | 附件 | 原文 | 原因 |', '| --- | --- | --- | --- |']
+        for md_name, name, title, url, reason in sorted(missing):
+            out.append('| [%s](../%s) | %s | <%s> | %s |' % (title, md_name, name, url, reason))
+    else:
+        out.append('（无）')
+    out.append('')
+    return '\n'.join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
@@ -407,6 +446,8 @@ def main():
             print('README %s' % save(README, new, args.dry_run))
         else:
             print('README 缺 %s / %s 标记, 跳过索引更新' % (BEGIN, END))
+    print('附件索引 %s' % save(os.path.join(ATT_DIR, 'README.md'),
+                               render_attachment_index(), args.dry_run))
     if not args.dry_run:
         save_state(state)
     print('统计: 新增 %d / 更新 %d / 未变 %d / 失败 %d'
