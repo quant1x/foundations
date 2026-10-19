@@ -2388,8 +2388,9 @@ def check_a91(book: Book) -> list[str]:
     if effective_stakes(virtual, day)['S-01'] != Decimal('0.8'):
         errs.append('A91 有效持股应为 0.8')
     got = allocate(book, {'S-01': sub}, spec('V-GROUP'), day, ownership=virtual)
-    if got['profit'] != {'total': Decimal('400.00'), 'parent': Decimal('320.00'),
-                         'nci': Decimal('80.00')}:
+    if any(got['profit'][k] != v for k, v in
+           (('total', Decimal('400.00')), ('parent', Decimal('320.00')),
+            ('nci', Decimal('80.00')))):
         errs.append('A91 虚拟根损益拆分不符: %s' % got['profit'])
     if got['equity'] != {'investment': Decimal('0.00'), 'total': Decimal('2400.00'),
                          'parent': Decimal('1920.00'), 'nci': Decimal('480.00')}:
@@ -2401,7 +2402,8 @@ def check_a91(book: Book) -> list[str]:
     real = GroupOwnership('R-GROUP', 'P-01', (real_edge,))
     got_real = allocate(book, {'P-01': parent, 'S-01': sub}, spec('R-GROUP'), day,
                         ownership=real)
-    if got_real['profit'] != got['profit']:
+    if any(got_real['profit'][k] != got['profit'][k]
+           for k in ('total', 'parent', 'nci')):
         errs.append('A91 实体母公司与虚拟根的损益结果不一致')
     for key in ('total', 'parent', 'nci'):
         if got_real['equity'][key] != got['equity'][key]:
@@ -2655,8 +2657,8 @@ def check_a93(book: Book) -> list[str]:
         if rows.get('商誉') != goodwill:
             errs.append('A93 %s 商誉 %s ≠ %s' % (basis, rows.get('商誉'), goodwill))
 
-    # 负商誉: 对价低于应享有可辨认净资产份额
-    cheap = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+    # 负商誉: 对价 70、应享有 80, 差额 10 计入取得当期损益
+    cheap = Edge('P', 'S', Span(date(2026, 1, 1), None), Decimal('80'), Decimal('80'),
                  method='acquisition', investment=Decimal('70.00'),
                  consideration=Decimal('70.00'),
                  identifiable_net_assets=Decimal('100.00'),
@@ -2664,14 +2666,24 @@ def check_a93(book: Book) -> list[str]:
     group = GroupOwnership('NEG', 'P', (cheap,))
     spec = Consolidation(id='NEG', name='NEG', presentation_currency='CNY',
                          secondary_currency=None, members=('S',))
-    try:
-        consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day, 'CNY',
-                                   None, spec=spec, ownership=group)
-    except ValueError as e:
-        if '负商誉' not in str(e):
-            errs.append('A93 负商誉的拒绝理由不清晰: %s' % e)
-    else:
-        errs.append('A93 负商誉未被拒绝')
+    from .statements import consolidated_income_statement
+    neg_sheet = consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day,
+                                           'CNY', None, spec=spec, ownership=group)
+    neg_totals = {r.label: r.amount for r in neg_sheet.totals}
+    for label, amount in (('资产合计', Decimal('130.00')),
+                          ('归属于母公司所有者权益合计', Decimal('110.00')),
+                          ('少数股东权益', Decimal('20.00'))):
+        if neg_totals.get(label) != amount:
+            errs.append('A93 负商誉 %s = %s ≠ %s'
+                        % (label, neg_totals.get(label), amount))
+    neg_income = consolidated_income_statement(book, {'P': parent(), 'S': sub()}, [],
+                                               2026, 12, 'CNY', None, spec=spec,
+                                               ownership=group)
+    neg_net = {r.label: r.amount for r in neg_income.totals}
+    if neg_net.get('净利润(本年累计)') != Decimal('10.00'):
+        errs.append('A93 负商誉未计入损益: %s' % neg_net.get('净利润(本年累计)'))
+    if neg_net.get('少数股东损益(本年累计)') != 0:
+        errs.append('A93 负商誉不应分配给少数股东')
 
     # 完整商誉缺少 NCI 公允价值: 加载期拒绝
     with TemporaryDirectory() as root:

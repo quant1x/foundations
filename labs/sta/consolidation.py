@@ -149,6 +149,21 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     investment = book_value['investment']
     total_equity = book_value['total']
     nci_equity = book_value['nci']
+
+    # 负商誉在购买日计入损益; 只在本期/本年取得时进入利润表
+    bargain = book_value['bargain']
+    if period is None:
+        p_start = date(day.year, day.month, 1)
+        p_end = day
+    else:
+        p_start, p_end = period.start, period.end
+    starts = [e.span.start for e in acquisition_edges(group, day)]
+    gain_ytd = bargain if any(d >= date(day.year, 1, 1) for d in starts) else Decimal('0.00')
+    gain_cur = bargain if any(p_start <= d <= p_end for d in starts) else Decimal('0.00')
+    profit += gain_ytd
+    period_profit += gain_cur
+    parent_profit += gain_cur if gain_cur else gain_ytd
+    parent_period += gain_cur
     parent_profit = money(parent_profit)
     nci_profit = money(profit - parent_profit)
     parent_period = money(parent_period)
@@ -157,9 +172,10 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         'group': spec.id, 'root': group.root, 'as_of': day.isoformat(),
         'currency': target,
         'participants': rows,
-        'profit': {'total': money(profit), 'parent': parent_profit, 'nci': nci_profit},
+        'profit': {'total': money(profit), 'parent': parent_profit, 'nci': nci_profit,
+                   'bargain': gain_ytd},
         'profit_period': {'total': money(period_profit), 'parent': parent_period,
-                          'nci': nci_period},
+                          'nci': nci_period, 'bargain': gain_cur},
         'equity': {'investment': money(investment), 'total': total_equity,
                    'parent': book_value['parent'], 'nci': nci_equity},
     }
@@ -251,16 +267,18 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                     ina = edge.identifiable_net_assets or Decimal('0.00')
                     parent_goodwill = edge.consideration - share * ina
                     if edge.nci_basis == 'fair_value':
+                        full_goodwill = (edge.consideration + edge.nci_fair_value - ina)
+                        if full_goodwill < 0:
+                            raise ValueError('%s -> %s 为完整商誉下的负商誉 %s, '
+                                             '尚未接入' % (edge.parent, edge.child,
+                                                         full_goodwill))
                         nci += (edge.nci_fair_value
                                 + (Decimal('1') - share) * (child_total - ina)
                                 + child_nci)
                     else:
                         nci += (Decimal('1') - share) * child_total + child_nci
-                    if parent_goodwill < 0:
-                        raise ValueError('%s -> %s 为负商誉 %s, 尚未接入'
-                                         % (edge.parent, edge.child, parent_goodwill))
                     investment = edge.investment or edge.consideration
-                    total += share * child_total + parent_goodwill - investment
+                    total += share * child_total + max(parent_goodwill, Decimal('0.00'))                         - investment
                 else:
                     total += share * child_total - edge.investment
                     nci += (Decimal('1') - share) * child_total + child_nci
@@ -273,6 +291,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                       for rows in children.values() for edge in rows),
                      Decimal('0.00'))
     goodwill = Decimal('0.00')
+    bargain = Decimal('0.00')
     for rows in children.values():
         for edge in rows:
             if edge.method != 'acquisition':
@@ -280,9 +299,12 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             ina = edge.identifiable_net_assets or Decimal('0.00')
             share = edge.stake / Decimal('100')
             if edge.nci_basis == 'fair_value':
-                goodwill += edge.consideration + edge.nci_fair_value - ina
+                goodwill += max(edge.consideration + edge.nci_fair_value - ina,
+                                Decimal('0.00'))
             else:
-                goodwill += edge.consideration - share * ina
+                parent_goodwill = edge.consideration - share * ina
+                goodwill += max(parent_goodwill, Decimal('0.00'))
+                bargain += max(-parent_goodwill, Decimal('0.00'))
     flat = all(parent_id == group.root for parent_id in children)
 
     rows = []
@@ -310,4 +332,4 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
             'total': money(parent + nci), 'investment': money(investment),
-            'goodwill': money(goodwill)}
+            'goodwill': money(goodwill), 'bargain': money(bargain)}

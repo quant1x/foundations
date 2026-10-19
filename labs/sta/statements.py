@@ -276,8 +276,21 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
         from .consolidation import allocate
         split = allocate(book, ledgers, spec, end, fx, period=period,
                          ownership=ownership, currency=currency)
+        gain_cur = split['profit_period'].get('bargain', Decimal('0.00'))
+        gain_ytd = split['profit'].get('bargain', Decimal('0.00'))
+        net_cur += gain_cur
+        net_ytd += gain_ytd
+        for item in totals_list:
+            if item[0] == '净利润(本期)':
+                item[1] = net_cur
+            elif item[0] == '净利润(本年累计)':
+                item[1] = net_ytd
         nci_cur = split['profit_period']['nci']
         nci_ytd = split['profit']['nci']
+        if gain_cur:
+            totals_list.insert(-1, ['其中：负商誉收益(本期)', gain_cur])
+        if gain_ytd:
+            totals_list.append(['其中：负商誉收益(本年累计)', gain_ytd])
         totals_list += [
             ['归属于母公司所有者的净利润(本期)', net_cur - nci_cur],
             ['少数股东损益(本期)', nci_cur],
