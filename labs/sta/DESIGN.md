@@ -240,6 +240,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | A81 | 终止经营 | 业务线按生效日打标记；损益单列，不重复计入持续经营；判定依据是决议 |
 | A82 | 2027 附注 | 管理层业绩指标有定义/来源/调节表，能从准则口径回算到指标值 |
 | A83 | 汇率元数据 | 每条报价带辖区/机制/定盘时点；期末折算只认 official，拒绝 market_proxy |
+| A84 | 汇率来源 | 即期价由 mopr 提供：价、定盘日、发布场所一并返回，周末/节假日自然前溯 |
 
 ## 9. TODO（暂不做）
 
@@ -313,7 +314,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | 接口层 | `api.py` | 完成（stdlib HTTP：报表/试算/申报/现金流读接口 + 录票写接口；单页控制台） |
 | 身份与权限 | `auth.py` | 完成（Bearer token + sha256 存储；角色取用户表不信请求头；账套级主体范围，读写都校验） |
 | 递延所得税 | `deferred.py` + `assets.tax_accumulated` | 完成（账面价值 vs 计税基础；会计 5 年 / 税法 10 年，差异按 25% 确认并逐年转回；2006 年无此科目） |
-| 自检 | `validate.py` | A0–A83 全部通过 |
+| 自检 | `validate.py` | A0–A84 全部通过 |
 
 待办：附注的关联方与或有事项披露、大数据量下的性能压测；折算口径对 CAS 19 的逐条对齐（当前留存收益按期末汇率，见 `translation.py` 说明）；**2006 年前的属地沿革与跨变更日拆段**（如重庆 1997-06-18 直辖，需先取得当年四川/重庆费率原文，当前不做）；合并现金流量的净投资标记见 §13.5。
 
@@ -361,6 +362,11 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 只按「币种 + 日期」缓存，换辖区或换机制会串价。`mechanism` 取值 `official`（法定机制）与
 `market_proxy`（平行市场，仅作披露用，不得用于合并关账）。资本管制币种若报告日无法定
 机制可兑换，走 IAS 21 长期不可兑换判定，不得静默取平行价。
+
+即期价的来源是 `mopr.data.finance.exchange_rate`：返回 `rate` + `publish_date`（价所属
+定盘日）+ 在岸场所（USD/HKD 为人行 PBOC，GHS 为加纳银行 BOG），`sta.fx.quote_from_mopr`
+统一换算成"1 外币 = ? CNY"。`scripts/fx_sync.py` 可按年生成快照；**当前 `rates.yaml`
+仍是示例快照**，换成真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
 
 `data/fx/rates.yaml` 的每条报价都已带这三列；`close_rate` 走 `official_rate`，遇到
 `market_proxy` 直接拒绝（A83）。GHS 的定盘时点尚未核实，字段留空并标注待核。

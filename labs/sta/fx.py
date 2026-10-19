@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import calendar
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Dict, List
@@ -49,6 +49,7 @@ class FxRate:
     jurisdiction: str = 'CN'
     mechanism: str = 'official'      # official(法定机制) / market_proxy(退而求其次, 须披露)
     fixing_time: str = ''            # 央行定盘时点, 如 '09:15'
+    publish_date: str = ''           # 牌价所属定盘日(价与日绑定; mopr 返回的 publish_date)
 
 
 class FxBook:
@@ -71,7 +72,8 @@ class FxBook:
                                source=str(item.get('source', '')),
                                jurisdiction=str(item.get('jurisdiction', 'CN')),
                                mechanism=str(item.get('mechanism', 'official')),
-                               fixing_time=str(item.get('fixing_time', '')))
+                               fixing_time=str(item.get('fixing_time', '')),
+                               publish_date=str(item.get('publish_date', '')))
                 if quote.mechanism not in MECHANISMS:
                     raise ContractError('fx:%s[%d] 机制 %s 不在 %s 内'
                                         % (code, i, quote.mechanism, MECHANISMS))
@@ -150,3 +152,31 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
                       source='企业会计准则第19号——外币折算')
     ledger.post(voucher)
     return voucher
+
+
+def quote_from_mopr(day: date, currency: str) -> dict:
+    """从 mopr 取即期报价(1 外币 = ? 人民币), 连定盘日与发布场所一并返回。
+
+    mopr 的 `ExchangeRateQuote` 已经绑定"价 + 定盘日 + 在岸场所"; GHS 由加纳银行(BOG)
+    以 GHS 为本币报价, 这里取倒数换成"1 GHS = ? CNY", 其余走人行(PBOC)的 CNY 直接报价。
+    """
+    try:
+        from mopr.base.timestamp import Timestamp
+        from mopr.data.finance import exchange_rate
+    except Exception as e:                        # mopr 未安装时不猜价
+        raise ContractError('mopr 不可用: %s' % e) from None
+    ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
+    if currency == 'GHS':
+        quote = exchange_rate('GHS', 'CNY', ts)
+        rate = Decimal('1') / Decimal(str(quote.rate))
+        jurisdiction = 'GH'
+    else:
+        quote = exchange_rate('CNY', currency, ts)
+        rate = Decimal(str(quote.rate))
+        jurisdiction = 'CN'
+    return {'rate': rate.quantize(Decimal('0.000001')),
+            'publish_date': quote.publish_date,
+            'source': quote.display_name or '',
+            'jurisdiction': jurisdiction,
+            'mechanism': 'official',
+            'fixing_time': ''}

@@ -1723,6 +1723,36 @@ def check_a83(book: Book) -> list[str]:
     return errs
 
 
+def check_a84(book: Book) -> list[str]:
+    """A84 汇率来源: 即期价由 mopr 提供, 价、定盘日与发布场所一并返回。"""
+    from .fx import quote_from_mopr
+
+    errs = []
+    for currency, jurisdiction, venue in (('USD', 'CN', 'PBOC'), ('HKD', 'CN', 'PBOC'),
+                                          ('GHS', 'GH', 'BOG')):
+        try:
+            quote = quote_from_mopr(date(2026, 9, 30), currency)
+        except Exception as e:
+            errs.append('A84 mopr 取 %s 失败: %s' % (currency, e))
+            continue
+        if quote['rate'] <= 0:
+            errs.append('A84 %s 汇率为非正数: %s' % (currency, quote['rate']))
+        if quote['jurisdiction'] != jurisdiction:
+            errs.append('A84 %s 的辖区 %s ≠ %s'
+                        % (currency, quote['jurisdiction'], jurisdiction))
+        if venue not in quote['source']:
+            errs.append('A84 %s 的发布场所 %s 不是 %s'
+                        % (currency, quote['source'], venue))
+        if quote['mechanism'] != 'official':
+            errs.append('A84 %s 的报价机制不是 official' % currency)
+        if not quote['publish_date']:
+            errs.append('A84 %s 缺少定盘日' % currency)
+        weekend = quote_from_mopr(date(2026, 10, 4), currency)
+        if weekend['publish_date'] > '2026-10-04':
+            errs.append('A84 %s 的定盘日越过了查询日' % currency)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3687,7 +3717,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A80 小企业全链路', check_a80),
           ('A81 终止经营', check_a81),
           ('A82 2027附注', check_a82),
-          ('A83 汇率元数据', check_a83)]
+          ('A83 汇率元数据', check_a83),
+          ('A84 汇率来源', check_a84)]
 
 
 if __name__ == '__main__':
