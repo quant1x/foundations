@@ -49,7 +49,8 @@ class FxRate:
     jurisdiction: str = 'CN'
     mechanism: str = 'official'      # official(法定机制) / market_proxy(退而求其次, 须披露)
     fixing_time: str = ''            # 央行定盘时点, 如 '09:15'
-    publish_date: str = ''           # 牌价所属定盘日(价与日绑定; mopr 返回的 publish_date)
+    publish_date: str = ''           # 牌价所属定盘日(价与日绑定; mopr 返回的 value_date)
+    formation: str = ''              # DIRECT / INVERSE / CROSS_LOCAL / CROSS_USD
 
 
 class FxBook:
@@ -73,7 +74,8 @@ class FxBook:
                                jurisdiction=str(item.get('jurisdiction', 'CN')),
                                mechanism=str(item.get('mechanism', 'official')),
                                fixing_time=str(item.get('fixing_time', '')),
-                               publish_date=str(item.get('publish_date', '')))
+                               publish_date=str(item.get('publish_date', '')),
+                               formation=str(item.get('formation', '')))
                 if quote.mechanism not in MECHANISMS:
                     raise ContractError('fx:%s[%d] 机制 %s 不在 %s 内'
                                         % (code, i, quote.mechanism, MECHANISMS))
@@ -154,52 +156,76 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
     return voucher
 
 
-BASE_SOURCES = {'CNY': 'pboc', 'GHS': 'bog', 'USD': 'fed', 'HKD': 'hkma', 'EUR': 'ecb'}
-BASE_JURISDICTION = {'CNY': 'CN', 'GHS': 'GH', 'USD': 'US', 'HKD': 'HK', 'EUR': 'EU'}
+OFFICIAL_SOURCES = {'CNY': 'pboc', 'USD': 'fed', 'HKD': 'hkma', 'EUR': 'ecb', 'GHS': 'bog'}
+SOURCE_CURRENCY = {v: k for k, v in OFFICIAL_SOURCES.items()}
+JURISDICTIONS = {'CNY': 'CN', 'USD': 'US', 'HKD': 'HK', 'EUR': 'EU', 'GHS': 'GH'}
 
 
 def quote_from_mopr(day: date, currency: str, base: str = 'CNY') -> dict:
-    """从 mopr 取即期报价(1 外币 = ? 本位币), base 就是记账主体的本位币。
+    """从 mopr 取定盘收盘价, 返回 **1 单位 currency = ? 单位 base**; base 是记账本位币。
 
-    mopr 的口径是 `exchange_rate(base, foreign)` = **1 foreign 值多少 base**，汇率取自
-    **base 所属国的官方数据**。`source` 按 base 自动绑定：CNY→人行(PBOC)、GHS→加纳银行
-    (BOG)、USD→美联储(FED)、HKD→金管局(HKMA)、EUR→欧央行(ECB)。市场上直接标价法与
-    间接标价法混用（USDGHS 是 1 USD 兑多少 GHS，CNY/TRY 是 1 CNY 兑多少 TRY），mopr 已
-    归一为"外币对本位币"，调用方不再判断方向。
+    mopr 新接口的口径是 `exchange_rate(base, quote)` = **1 base = ? quote**（base 是表达
+    式中等于 1 的那一侧), 与旧版相反。换算方向由 mopr 归一, 这里只按"外币对本位币"调用:
+    `exchange_rate(currency, base)` 直接得到 1 外币折多少本位币, 不再自己取倒数。
 
-    当前 mopr 的 BOG 源以 GHS 为本币（该库已确认是 bug、正在修复），`CNY/GHS` 直连会报
-    不支持；修复前退回单源换算（`GHS/CNY` 取倒数），修复后直连自动生效，调用方不改。返回的 `symbol` / `inverted` 记录原生方向。
+    报价形成方式 (`formation`) 一并带出, 它是审计口径: `DIRECT` 官方直接挂牌、`INVERSE`
+    取官方反向挂牌的倒数、`CROSS_LOCAL` 经本币锚套算、`CROSS_USD` 经美元锚套算。数值相同
+    不代表可信度相同, 调用方按 formation 决定用途, 不能都当直接挂牌价。
 
-    `ExchangeRateQuote` 已经把"价 + 定盘日 + 在岸场所"绑定在一起，这里原样带出。
+    源的选择: 先让 mopr 按币对自动路由; 若该路由的源未挂牌这个币对, 依次退到外币所属
+    官方源、本位币所属官方源。只换源, 不跨源拼价; 数据断层 (`DataGapError`) 原样抛出,
+    不拿别的源或陈旧数据顶上。
+
+    `value_date` 是实际取到价的那个定盘日(周末/节假日自然前溯), `publish_timestamp`
+    是官方发布时间(源未给时为 0), 两者不混用。
     """
+    if currency == base:
+        return {'rate': Decimal('1'), 'base': base, 'foreign': currency,
+                'symbol': '%s%s' % (currency, base), 'inverted': False,
+                'formation': 'IDENTITY', 'pivot': '', 'legs': (),
+                'publish_date': day.isoformat(), 'value_date': day.isoformat(),
+                'source': '本位币', 'source_code': '', 'publisher': '',
+                'jurisdiction': JURISDICTIONS.get(base, ''), 'mechanism': 'official',
+                'fixing_time': '', 'stale': False}
+
     try:
         from mopr.base.timestamp import Timestamp
         from mopr.data.finance import exchange_rate
     except Exception as e:                        # mopr 未安装时不猜价
         raise ContractError('mopr 不可用: %s' % e) from None
-    source = BASE_SOURCES.get(base)
-    if source is None:
-        raise ContractError('本位币 %s 尚未接入官方汇率源' % base)
-    ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
-    foreign = currency
     try:
-        quote = exchange_rate(base, foreign, ts, source=source)
-        rate = Decimal(str(quote.rate))
-        inverted = False
-    except ValueError:
-        if base == 'CNY' and currency == 'GHS':
-            base, foreign = 'GHS', 'CNY'
-            quote = exchange_rate(base, foreign, ts)
-            rate = Decimal('1') / Decimal(str(quote.rate))
-            inverted = True
-        else:
-            raise
-    return {'rate': rate.quantize(Decimal('0.000001')),
-            'base': base, 'foreign': foreign,
-            'symbol': '%s%s' % (foreign, base),
-            'inverted': inverted,
-            'publish_date': quote.publish_date,
-            'source': quote.display_name or '',
-            'jurisdiction': BASE_JURISDICTION[base],
+        from mopr.data.contrib.forex.quote import (UnsupportedCurrencyError,
+                                                   UnsupportedSourceError)
+    except ImportError:                           # 老版本没有细分异常, 退回基类
+        UnsupportedCurrencyError = UnsupportedSourceError = ValueError
+
+    ts = Timestamp.from_datetime(datetime(day.year, day.month, day.day), 'Asia/Shanghai')
+    quote, failure = None, None
+    for source in (None, OFFICIAL_SOURCES.get(currency), OFFICIAL_SOURCES.get(base)):
+        try:
+            quote = exchange_rate(currency, base, as_of=ts, source=source)
+            break
+        except (UnsupportedCurrencyError, UnsupportedSourceError) as e:
+            failure = e
+    if quote is None:
+        raise failure
+
+    formation = getattr(quote.formation, 'name', str(quote.formation))
+    rate = Decimal(str(quote.rate)).quantize(Decimal('0.000001'))
+    # 辖区跟着**报价的发布方**走, 不跟本位币走: GHS 折 CNY 由 BOG 挂牌, 辖区是 GH
+    publisher_currency = SOURCE_CURRENCY.get(quote.source, '')
+    return {'rate': rate, 'base': base, 'foreign': currency,
+            'symbol': '%s%s' % (currency, base),
+            'inverted': formation == 'INVERSE',
+            'formation': formation,
+            'pivot': quote.pivot_currency or '',
+            'legs': tuple(quote.source_legs or ()),
+            'publish_date': quote.value_date.isoformat(),
+            'value_date': quote.value_date.isoformat(),
+            'source': quote.display_name or quote.publisher_name,
+            'source_code': quote.source,
+            'publisher': quote.publisher_name,
+            'jurisdiction': JURISDICTIONS.get(publisher_currency, ''),
             'mechanism': 'official',
-            'fixing_time': ''}
+            'fixing_time': '',
+            'stale': bool(quote.is_stale)}

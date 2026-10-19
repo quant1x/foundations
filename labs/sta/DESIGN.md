@@ -240,7 +240,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | A81 | 终止经营 | 业务线按生效日打标记；损益单列，不重复计入持续经营；判定依据是决议 |
 | A82 | 2027 附注 | 管理层业绩指标有定义/来源/调节表，能从准则口径回算到指标值 |
 | A83 | 汇率元数据 | 每条报价带辖区/机制/定盘时点；期末折算只认 official，拒绝 market_proxy |
-| A84 | 汇率来源 | 即期价由 mopr 提供：价、定盘日、发布场所一并返回，周末/节假日自然前溯 |
+| A84 | 汇率来源 | mopr 新口径（1 base = ? quote）：价、形成方式、定盘日、发布方一并返回，周末/节假日自然前溯 |
 
 ## 9. TODO（暂不做）
 
@@ -363,14 +363,20 @@ fixing_time, source)`。`FxBook.quote(day, currency)` 返回完整报价，缓�
 `market_proxy`（平行市场，仅作披露用，不得用于合并关账）。资本管制币种若报告日无法定
 机制可兑换，走 IAS 21 长期不可兑换判定，不得静默取平行价。
 
-即期价的来源是 `mopr.data.finance.exchange_rate`：返回 `rate` + `publish_date`（价所属
-定盘日）+ 在岸场所（USD/HKD 为人行 PBOC，GHS 为加纳银行 BOG），`sta.fx.quote_from_mopr`
-统一换算成"1 外币 = ? 本位币"，base 就是记账主体的本位币。mopr 的 `exchange_rate(base, foreign)` 恒为 **1 foreign
-值多少 base**，汇率取自 base 国官方数据；市场里直接标价法（USDGHS）与间接标价法
-（CNY/TRY）混用，方向已由 mopr 归一，调用方不再判断。GHS 以 base=GHS 单源取价后
-取倒数，返回里带 `symbol=CNYGHS` 与 `inverted=true` 留痕。`source` 按 base 自动绑定（CNY→PBOC、GHS→BOG、USD→FED、HKD→HKMA）；
-`scripts/fx_sync.py` 可按年生成快照；**当前 `rates.yaml`
-仍是示例快照**，换成真实快照会改变所有 FX 断言的基线，需单独做一轮再切换。
+即期价的来源是 `mopr.data.finance.exchange_rate`，口径为 `exchange_rate(base, quote)` =
+**1 base = ? quote**（base 是表达式中等于 1 的那一侧）。`sta.fx.quote_from_mopr` 统一按
+「1 外币 = ? 本位币」调用，base 就是记账主体的本位币；方向由 mopr 归一，调用方不自己取倒数。
+
+返回的 `formation` 是审计口径：`DIRECT` 官方直接挂牌、`INVERSE` 取反向挂牌的倒数、
+`CROSS_LOCAL` 经本币锚套算、`CROSS_USD` 经美元锚套算——数值相同不代表可信度相同，须随
+报价留痕。`value_date` 是实际取到价的定盘日（周末/节假日自然前溯），`publish_timestamp`
+是官方发布时间，两者不混用；数据断层抛 `DataGapError`，不退到别的源或陈旧数据顶替。
+
+源的选择交给 mopr 按币对路由，未挂牌时依次退到外币、本位币所属官方源，只换源不拼价。
+USD/HKD 由 PBOC 直接挂牌；GHS 由 BOG 挂 `CNY/GHS`，因此 1 GHS 折 CNY 是 `INVERSE`，
+辖区跟发布方走（GH）而不是跟本位币走。`scripts/fx_sync.py` 可按年生成快照并写入
+`formation`；**当前 `rates.yaml` 仍是示例快照**，换成真实快照会改变所有 FX 断言的基线，
+需单独做一轮再切换。
 
 `data/fx/rates.yaml` 的每条报价都已带这三列；`close_rate` 走 `official_rate`，遇到
 `market_proxy` 直接拒绝（A83）。GHS 的定盘时点尚未核实，字段留空并标注待核。

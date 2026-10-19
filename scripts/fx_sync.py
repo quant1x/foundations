@@ -12,8 +12,11 @@
 口径:
     - 每年取 12-31 的定盘价, 形成"年"粒度的区间快照; 要精确到日请用
       `sta.fx.quote_from_mopr(day, currency)`;
-    - USD/HKD 走人行(PBOC)的 CNY 直接报价; GHS 走加纳银行(BOG)的 GHS 报价并取倒数;
-    - 价与定盘日绑定, `publish_date` 是 mopr 实际取到价的那天(节假日会前溯);
+    - mopr 新接口口径为 `exchange_rate(base, quote)` = 1 base = ? quote; 这里统一取
+      "1 外币 = ? CNY", 方向由 mopr 归一, 不再自己取倒数;
+    - USD/HKD 由人行(PBOC)直接挂牌; GHS 由加纳银行(BOG)挂 CNY/GHS, 返回 `INVERSE`;
+    - `formation`(DIRECT/INVERSE/CROSS_*) 一并写入, 它是审计口径, 数值相同不代表可信度相同;
+    - 价与定盘日绑定, `publish_date` 是 mopr 实际取到价的那天(`value_date`, 节假日会前溯);
     - 只写事实, 不做插值、不跨源拼价。
 """
 from __future__ import annotations
@@ -34,6 +37,7 @@ HEADER = '''# 即期汇率: 1 单位外币 = ? 人民币(CNY); 人民币为本�
 # 本文件由 scripts/fx_sync.py 从 mopr 生成, 每年取 12-31 的定盘价
 # 任意币种之间按 CNY 套算: amount × rate(source) ÷ rate(target)
 # 区间不得重叠; publish_date 是价所属的定盘日(节假日会前溯)
+# formation 是报价形成方式(DIRECT/INVERSE/CROSS_LOCAL/CROSS_USD), 直接挂牌与套算价不混用
 currencies:'''
 
 
@@ -52,6 +56,7 @@ def build(start: int, end: int) -> str:
                       '      jurisdiction: %s' % quote['jurisdiction'],
                       '      mechanism: %s' % quote['mechanism'],
                       '      fixing_time: ""',
+                      '      formation: %s' % quote['formation'],
                       '      publish_date: "%s"' % quote['publish_date']]
         lines.append('')
     return '\n'.join(lines).rstrip() + '\n'

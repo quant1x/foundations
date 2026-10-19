@@ -1724,53 +1724,56 @@ def check_a83(book: Book) -> list[str]:
 
 
 def check_a84(book: Book) -> list[str]:
-    """A84 汇率来源: mopr 供价, 价/定盘日/场所绑定; GHS 直连与单源回退都接受。"""
+    """A84 汇率来源: mopr 新接口(1 base = ? quote), 价/形成方式/定盘日/场所一并校验。"""
     from decimal import Decimal
 
     from .fx import quote_from_mopr
 
     errs = []
-    for currency, jurisdiction, venue in (('USD', 'CN', 'PBOC'), ('HKD', 'CN', 'PBOC')):
-        quote = quote_from_mopr(date(2026, 9, 30), currency)
+    day = date(2026, 9, 30)
+
+    def check(quote, currency, base, formation, source_code, jurisdiction):
+        tag = '%s/%s' % (currency, base)
         if quote['rate'] <= 0:
-            errs.append('A84 %s 汇率为非正数: %s' % (currency, quote['rate']))
+            errs.append('A84 %s 汇率为非正数: %s' % (tag, quote['rate']))
+        if quote['base'] != base or quote['foreign'] != currency:
+            errs.append('A84 %s 的币对方向记错: %s' % (tag, quote))
+        if quote['symbol'] != currency + base:
+            errs.append('A84 %s 的报价符号 %s 错误' % (tag, quote['symbol']))
+        if quote['formation'] != formation:
+            errs.append('A84 %s 的形成方式 %s ≠ %s' % (tag, quote['formation'], formation))
+        if quote['inverted'] != (formation == 'INVERSE'):
+            errs.append('A84 %s 的换算方向与形成方式不一致: %s' % (tag, quote))
+        if quote['source_code'] != source_code:
+            errs.append('A84 %s 的报价源 %s ≠ %s' % (tag, quote['source_code'], source_code))
         if quote['jurisdiction'] != jurisdiction:
-            errs.append('A84 %s 的辖区 %s ≠ %s'
-                        % (currency, quote['jurisdiction'], jurisdiction))
-        if venue not in quote['source']:
-            errs.append('A84 %s 的发布场所 %s 不是 %s'
-                        % (currency, quote['source'], venue))
-        if quote['base'] != 'CNY' or quote['inverted']:
-            errs.append('A84 %s 应按 CNY 直接报价: %s' % (currency, quote))
-        if quote['symbol'] != currency + 'CNY':
-            errs.append('A84 %s 的报价符号 %s 错误' % (currency, quote['symbol']))
-        if not quote['publish_date']:
-            errs.append('A84 %s 缺少定盘日' % currency)
-        weekend = quote_from_mopr(date(2026, 10, 4), currency)
-        if weekend['publish_date'] > '2026-10-04':
-            errs.append('A84 %s 的定盘日越过了查询日' % currency)
+            errs.append('A84 %s 的辖区 %s ≠ %s' % (tag, quote['jurisdiction'], jurisdiction))
+        if quote['mechanism'] != 'official':
+            errs.append('A84 %s 的报价机制不是 official' % tag)
+        if not quote['value_date'] or quote['value_date'] > day.isoformat():
+            errs.append('A84 %s 的定盘日 %s 缺失或越过查询日' % (tag, quote['value_date']))
 
-    # GHS: mopr 修复后应直连 CNY/GHS(BOG), 修复前退回 GHS/CNY 取倒数; 两种都接受
-    ghs = quote_from_mopr(date(2026, 9, 30), 'GHS')
-    if ghs['jurisdiction'] != 'GH' or 'BOG' not in ghs['source']:
-        errs.append('A84 GHS 未走加纳银行口径: %s' % ghs['source'])
-    if ghs['mechanism'] != 'official':
-        errs.append('A84 GHS 的报价机制不是 official')
-    if ghs['inverted'] != (ghs['symbol'] == 'CNYGHS'):
-        errs.append('A84 GHS 的报价符号与换算方向不一致: %s' % ghs)
-    if not ghs['inverted'] and ghs['symbol'] != 'GHSCNY':
-        errs.append('A84 GHS 直连口径的符号应为 GHSCNY: %s' % ghs['symbol'])
-    if not (Decimal('0.05') < ghs['rate'] < Decimal('5')):
-        errs.append('A84 1 GHS 折人民币的汇率不合理: %s' % ghs['rate'])
-    if not ghs['publish_date']:
-        errs.append('A84 GHS 缺少定盘日')
+    check(quote_from_mopr(day, 'USD'), 'USD', 'CNY', 'DIRECT', 'pboc', 'CN')
+    check(quote_from_mopr(day, 'HKD'), 'HKD', 'CNY', 'DIRECT', 'pboc', 'CN')
+    # BOG 只挂 CNY/GHS, 取 1 GHS = ? CNY 必然是反向挂牌取倒数
+    check(quote_from_mopr(day, 'GHS'), 'GHS', 'CNY', 'INVERSE', 'bog', 'GH')
+    # 本位币换成 GHS, 同一对价的方向跟着翻转: 1 USD = ? GHS 是 BOG 的直接挂牌
+    check(quote_from_mopr(day, 'USD', base='GHS'), 'USD', 'GHS', 'DIRECT', 'bog', 'GH')
 
-    # source 跟着记账主体的本位币走: GHS 本位币看美元, 取 BOG 的 USDGHS
-    ghs_book = quote_from_mopr(date(2026, 9, 30), 'USD', base='GHS')
-    if ghs_book['base'] != 'GHS' or ghs_book['symbol'] != 'USDGHS':
-        errs.append('A84 本位币 GHS 未按 USDGHS 口径取价: %s' % ghs_book)
-    if 'BOG' not in ghs_book['source'] or ghs_book['jurisdiction'] != 'GH':
-        errs.append('A84 本位币 GHS 未走加纳银行口径: %s' % ghs_book['source'])
+    if not (Decimal('0.05') < quote_from_mopr(day, 'GHS')['rate'] < Decimal('5')):
+        errs.append('A84 1 GHS 折人民币的汇率不合理')
+    if not (Decimal('5') < quote_from_mopr(day, 'USD', base='GHS')['rate'] < Decimal('30')):
+        errs.append('A84 1 USD 折塞地的汇率不合理')
+
+    # 周末/节假日: mopr 自行前溯到最近定盘日, 但不许越过查询日
+    weekend = quote_from_mopr(date(2026, 10, 4), 'USD')
+    if weekend['value_date'] > '2026-10-04':
+        errs.append('A84 周末取价越过了查询日: %s' % weekend['value_date'])
+
+    # 同币种不触网, 直接恒等
+    same = quote_from_mopr(day, 'USD', base='USD')
+    if same['rate'] != Decimal('1') or same['formation'] != 'IDENTITY':
+        errs.append('A84 同币种未返回恒等报价: %s' % same)
     return errs
 
 
