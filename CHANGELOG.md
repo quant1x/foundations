@@ -3,6 +3,39 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-10-20
+### Changed
+- fix[python]:合并报表不再跨主体抵消应交税费
+  - consolidated 先按主体把应交税费轧差, 借方净额改记 TAX-ASSET 明细, 不与他人对冲
+  - 报表层把该明细单列为「留抵税额」资产项, 应交税费按毛额列负债, 两侧同增
+  - 报表 API 新增 extra_assets, 只用于外部送入的资产列项, 不参与科目映射
+  - A107 收紧: 资产/负债抵销各等于内部往来 5300, 不再含税额轧差
+  - 新增 A113: 上海留抵 1552.32 与北京应交 5892.56 各列一侧, 合并合计 331414.82/27192.56
+  - 验证: python scripts/sta_check.py 通过(A0-A113 共 114 项)
+- fix[python]:外币中间层投资按折算后金额抵销
+  - worksheet 抵销改用 investment_at: 持有方为外币时, 长期投资按期末汇率折算,
+    与资产负债表上那笔投资同口径; 此前用记账金额抵销, 资产与权益差一个折算差
+  - translate_balances 增加 rate_day 参数, 供"取得日余额按当期汇率再折一次"使用
+  - 外币多层持股的成分分列仍未放开: 增量口径把取得日净资产的折算差留在合并价差,
+    注释写明, equity 侧继续显式拒绝
+  - 验证: python scripts/sta_check.py 通过(A0-A113 共 114 项)
+- feat[python]:成分归属改为按功能货币拆分后折算
+  - 新增 attribute_components: 每个主体先取本币成分, 减取得日成分, 再按成分汇率折一次
+  - 取得日净资产按取得日汇率固化, 其重折差归 OCI, 不再落进合并价差
+  - 折算差额剔除被抵销内部投资自身的折算差, 避免同一笔汇率变动重复计量
+  - worksheet 统一调用该函数, 删掉原"子节点成分差"递归与单币种分支
+  - 单层/同币种自然退化: 折算率为 1、无可剔投资, 三层人民币用例与旧口径逐分相同
+  - 新增 A114: 人民币基线逐分不变; 外币两层合并价差 = 商誉 280; 取得日留存只把汇率变动计入 OCI
+  - 验证: python scripts/sta_check.py 通过(A0-A114 共 115 项)
+- feat[python]:账面价值法投资偏差告警
+  - 新增 check_book_value: 投资与"持股×取得日净资产"偏离超 10% 时发
+    BookValueDivergence 告警, 不阻塞运行, 打出投资、应享净资产、持股与偏差百分比
+  - 注释补上 OCI 的构成示例: 0.8×(50−35) + 0.56×50 = 12 + 28 = 40
+  - A114 增加两条断言: 一致边只有商誉告警, 折价收购边必须报 -33.3%
+  - DESIGN 写明告警阈值与"合并价差 -98"的拆解
+  - 验证: python scripts/sta_check.py 通过(A0-A114 共 115 项)
+- release version 0.1.6
+
 ## [0.1.5] - 2026-10-20
 ### Changed
 - feat[python]:新增合并现金流量表附注
@@ -1090,7 +1123,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.5...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.6...HEAD
+[0.1.6]: https://codeberg.org/quant1x/foundations/compare/v0.1.5...v0.1.6
 [0.1.5]: https://codeberg.org/quant1x/foundations/compare/v0.1.4...v0.1.5
 [0.1.4]: https://codeberg.org/quant1x/foundations/compare/v0.1.3...v0.1.4
 [0.1.3]: https://codeberg.org/quant1x/foundations/compare/v0.1.2...v0.1.3
