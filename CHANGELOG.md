@@ -3,6 +3,614 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-10-19
+### Changed
+- feat[python]:新增 labs/sta 全栈财务系统与 40 项契约自检
+  - 契约层按日期解析制度/科目/税率/地方政策/票种/报表格式, 代码不写年份分支
+  - 票据驱动: 导入管线、五类业务分录、四流勾对、稽查断言、哈希链操作日志
+  - 账务: 期间锁、月末结转、年结、制度切换重分类、红冲、反结账重放
+  - 核算: 附加税费、增值税申报表栏次、固定资产折旧与处置、印花税、所得税、外币折算
+  - 报告: 资产负债表、利润表、现金流量表、附注、多年度比较、多主体合并与内部抵消
+  - 持久化: SQLite 存票据/凭证/期间/外币头寸; 期初余额导入
+  - 验收: python -m labs.sta.validate 的 A0-A39 全部通过
+- docs[multi]:README 目录布局补 labs 与 STA 项目说明
+  - README 目录树加入 labs/ 与 labs/sta
+  - 说明实验室收纳完整可运行项目, 与 panshi 契约层分离
+- feat[python]:新增 STA HTTP 接口层与 A40 接口自检
+  - api.py: stdlib HTTP, 读接口覆盖资产负债表/利润表/试算平衡/增值税申报/现金流量表, 数字直接取自 reports/filing/cashflow, 不另设口径
+  - 写接口 POST /api/entities/<id>/documents 走同一导入管线, 期间锁/查重/权限/主体一致性逐层拦截; 票据与凭证经 store.save_import 一次提交
+  - 单页控制台只调接口, 不内嵌数据
+  - documents.document_from 抽出供 YAML 与 JSON 共用; importer.remember 登记历史票据; 权限矩阵补 import 动作
+  - 自检 A40: 接口报表与内存报表逐项一致, 401/404/409/422 各路径生效
+  - 验证: python -m labs.sta.validate A0-A40 全绿
+- feat[python]:STA 增加递延所得税与 A41 自检
+  - deferred.py: 资产负债表债务法, 暂时性差异 = 固定资产账面价值 - 计税基础, 按 25% 确认递延所得税资产
+  - assets: 卡片增加 tax_years(税法最低年限) 与 tax_accumulated; 会计 5 年 / 税法 10 年形成可抵扣差异并逐年转回
+  - 科目表补 1811 递延所得税资产、2901 递延所得税负债; 2006 年无此科目, 依科目表存在性判断而非年份分支
+  - period: 年末结转前补提或冲回; 所得税累计预提剔除递延凭证
+  - 附注增加第六节; A38 拆分当期与递延; A24 白名单补 DEFTAX-
+  - 自检 A41: 2006 不适用, 2026 差异与科目余额、报表一致
+  - 验证: python -m labs.sta.validate A0-A41 全绿
+- feat[python]:STA 增加 token 鉴权与账套级权限
+  - auth.py: Bearer token, 用户表只存 sha256; 角色与可访问主体取自用户表, 不再信任请求头自称的身份
+  - api.py: 读写接口统一校验主体范围, 主体列表按范围过滤; 未配置用户表时退回本机无鉴权模式并提示
+  - 命令行建用户: python -m labs.sta.auth --user ... --role ... --entities ...
+  - 用户表 labs/sta/data/auth/users.yaml 加入 .gitignore, 明文 token 不落库
+  - 自检 A42: 无 token 或伪造 token 401, 跨主体 403, 审核角色越权 403, 列表按范围过滤, 用户表仅存哈希
+  - 验证: python -m labs.sta.validate A0-A42 全绿
+- feat[python]:STA 持久化增加 WAL 与版本号乐观锁
+  - store: 开启 WAL 与 busy_timeout, 新增 ledger_state 版本表; 写账套前校验版本, 过期抛 StoreConflict
+  - ledger: 增加 version 字段, 由 Store 维护, 不参与 digest
+  - api: 录票前预检版本, 落库冲突返回 409 并以库为准丢弃内存改动, 避免内存与库分叉
+  - store 演示入口清理 -wal/-shm 残留
+  - 自检 A43: 两连接各持旧版本, 后写者被拒且不落库, 版本号递增, WAL 生效
+  - 验证: python -m labs.sta.validate A0-A43 全绿
+- feat[python]:STA 账簿增加记账本位币维, 支持多币种票据
+  - fx: 汇率表改为多币种(USD/HKD), 以 CNY 为报价基准, 任意两币种按 CNY 套算; rate/convert 显式带币种
+  - Entity 增加 currency(默认 CNY), 库表随之迁移; 建账时写入 Ledger.currency
+  - importer: 原币与本位币不同才折算, 外币头寸按原币登记; 本位币业务不产生头寸
+  - revalue/close_all: 按账套本位币重估; close_all 新增 until, 可把期间推进到指定年份
+  - multi: 发现不同本位币的合并直接报错, 不静默相加(报表折算列入待办)
+  - 自检 A44: USD 本位币实体收 CNY 10000 与 HKD 50000, 验证折算、头寸、期末重估与报表平衡
+  - 验证: python -m labs.sta.validate A0-A44 全绿
+- feat[python]:STA 增加合并报表折算与 A45 自检
+  - translation.py: 资产/负债按期末汇率、实收资本按历史汇率、损益按期间平均汇率折成列报币种
+  - 折算差额列「外币报表折算差额」(其他综合收益), 只在合并工作底稿列示, 不回写账簿
+  - multi.consolidated: 混币主体先折算再相加; 内部往来因汇率产生的差额转入折算储备, 同币种仍严格轧平
+  - multi.consolidated_summary: 收入/成本/利润按平均汇率、存货按期末汇率, 输出 translation_reserve
+  - 自检 A45: USD 子公司折 CNY, 资本用历史汇率 6.9、差额 10200, 合并试算归零, 汇总折算储备一致
+  - 验证: python -m labs.sta.validate A0-A45 全绿
+- fix[python]:STA 控制台补 token 输入, 适配鉴权模式
+  - 页面顶部增加 token 输入, 存 localStorage, 所有请求带 Authorization 头
+  - 401 时提示输入 token 而不是静默失败; 初始化失败落到错误区
+  - README 补充启用鉴权后的使用说明
+  - 验证: python -m labs.sta.validate A0-A45 全绿; 页面返回并含 token 逻辑
+- docs[python]:更新 STA 定位为溯源式记账引擎
+  - 标题与概述改为 Source-Traceable Accounting / 溯源式记账引擎, 无源不入账, 入账必可溯
+  - 补充溯源链: Document.id -> Voucher.doc_id -> Line.account -> Report.Row
+  - labs 索引与根 README 目录说明同步新定位
+  - 修正 README 中验收清单范围的陈旧引用(A0-A12 -> A0-A45)
+- docs[python]:补充 STA 的自适应原则: 历史凭证与报表用当时制度
+  - DESIGN 新增「双约束: 溯源 + 自适应」: 溯源管来源, 自适应管版本
+  - 明确自适应是会计事实的还原要求, 不是兼容多版本的技术开关
+  - 落法: 凭证日期决定制度/科目/税率/票种/报表格式; 无"当前版本"入口与最新版兜底; 废止封口不删除
+  - README 同步一句原则说明
+- docs[python]:细化自适应的定义: 当时当地的财税法规与官方指导意见
+  - 自适应从"按当时制度"扩为"当时当地": 会计制度、科目、报表格式、税种税率、地方优惠、票种、征管口径
+  - 时间维度由凭证日期决定, 地域维度由主体属地决定, 两者都命中才取规则
+  - 补两条硬约束: 无"按最新/按全国"兜底; 地方仅在 delegated 税目内调整
+  - README 与根目录说明同步
+- docs[python]:把「自适应」统一为「时点适用」, 贴合会计与审计语汇
+  - README 第二条原则改写: 适用业务发生时点与主体所属地的有效制度, 不以现行准则重述历史
+  - 能力条目 制度自适应 -> 制度时点适用; 目录注释 按日期解析 -> 按时点解析
+  - DESIGN 双约束改名, 正文与核心命题统一为"业务发生时点", 去掉"套用/自适应"的技术感
+  - 代码 docstring 与接口页标题同步: asof/contracts/reports/rules/__init__/api
+  - 验证: python -m labs.sta.validate A0-A45 全绿; 页面无"自适应"残留
+- fix[python]:STA 修复主体隔离缺口, 资产/合同/付款/票据归属不再跨账套
+  - 固定资产卡片加 org, 折旧按主体计提; 附注只列本主体卡片
+  - 合同与付款加 org, 印花税、四流一致、合同闸门均按主体取数
+  - 票据 entity 改为必填, 导入时校验票据主体与账套一致
+  - comparison 演示不再把两主体票据混进一本账, 也不再硬编码 310000
+  - A20 增加反向断言: 北京合同的印花税不得计到上海主体
+  - 验证: python -m labs.sta.validate A0-A45 全绿
+- feat[python]:STA 增加注册地/本币与合并列报币种
+  - jurisdiction.py + data/jurisdictions.yaml: 本币按财税口径取注册地法定货币(CNY/HKD/GHS/USD), 记账本位币必须一致
+  - Entity 增加 jurisdiction 与 functional_currency, 库表迁移补列
+  - 合同/付款/票据必带币种; 新增 fx_rate 录入汇率, 折算时优先于汇率表; 印花税按合同币种折算
+  - consolidation.py + data/consolidations.yaml: 列报币种与第二币种属于合并口径, 不挂在会计主体上; 加纳虚拟汇总配置 GHS + CNY
+  - 合同与发票币种不一致由四流一致检出
+  - 自检 A46/A47: 注册地与本币约束、录入汇率生效、双币合并各自归零
+  - 验证: python -m labs.sta.validate A0-A47 全绿
+- feat[python]:STA 会计主体支持双币口径, 法定货币记账 + 管理货币报表
+  - Entity 改为 jurisdiction(决定法定货币) + management_currency(内部报表), 去掉 functional_currency
+  - 账簿本位币恒为注册地法定货币(财税合规); 管理货币只用于内部报表, 不写回账簿
+  - 新增 management.py: 余额表与损益的只读折算, 折算差额单列
+  - store/api 同步字段, 旧库迁移补 management_currency 列
+  - A46 调整: 法定货币随注册地, 管理货币可另约但必须在汇率表/注册地表内
+  - A48: 账簿余额不被改写, 管理口径余额表归零, 指定回法定货币可还原
+  - 验证: python -m labs.sta.validate A0-A48 全绿
+- feat[python]:STA 管理币种三张报表, 纯展示层折算
+  - reports: balance_sheet 支持只读余额视图与折算差额行; income_statement 支持展示汇率
+  - management: 资产负债表/利润表/现金流量表按管理货币输出, 资产按期末、损益按平均、现金按各自时点
+  - 折算只发生在渲染阶段, 不生成凭证、不改账簿
+  - A49: 管理口径资产 = 法定口径 / 期末汇率, 报表平衡, 账簿凭证与摘要不变
+  - 文档同步 A0-A49
+  - 验证: python -m labs.sta.validate A0-A49 全绿
+- feat[python]:STA 报表统一出口, 三张表可任意切换币种
+  - statements.py: 资产负债表/利润表/现金流量表接受 currency 参数, 缺省用账簿本位币
+  - 折算口径: 资产按期末、资本按历史、损益按平均、现金按各自时点
+  - consolidated_balance_sheet: 合并资产负债表同样按列报币种出, 含折算差额
+  - A50: 同一本账按 CNY/USD/GHS 出表, 三张表与合并报表均平衡, 账簿不变
+  - 文档同步 A0-A50
+  - 验证: python -m labs.sta.validate A0-A50 全绿
+- feat[python]:STA 接口层统一三货币, 报表与合并接口接受 currency
+  - /api/entities/<id>/{balance-sheet,income-statement,cashflow} 支持 currency, 走 statements 同一出口
+  - 新增 /api/consolidations 与 /api/consolidations/<id>/balance-sheet?currency=, 按列报币种出合并表
+  - 模块级 ContractError 映射为 400, 未知合并口径 404
+  - A51: 接口 USD/GHS 报表与内存一致, 合并表两币种均平, 账簿不变
+  - 文档同步 A0-A51
+  - 验证: python -m labs.sta.validate A0-A51 全绿
+- feat[python]:STA 补齐合并利润表与合并现金流量表
+  - statements.consolidated_income_statement: 各主体按平均汇率折算后逐行相加, 扣内部收入成本与未实现利润
+  - statements.consolidated_cashflow: 各主体按列报币种折算后相加
+  - API 新增 /api/consolidations/<id>/income-statement 与 /cashflow, 支持 currency
+  - A52: 合并净利润与汇总勾稽, GHS 口径折算一致, 合并现金=各主体合计, 接口可用
+  - 文档同步 A0-A52
+  - 验证: python -m labs.sta.validate A0-A52 全绿
+- docs[multi]:登记 CAS 待补原文清单
+  - 新增 docs/finance/cas/PENDING.md, 列出 2027-01-01 上市公司新列报规则及其应用指南
+  - 明确现有 CAS 30 的 2006/2014 版本不能替代新规, 契约需标 verified: false
+  - 补录要求: 命名、索引登记、契约状态同步
+- feat[python]:STA 增加 A53 科目时点完整性检查
+  - 同一制度内同一编码的生效区间不得重叠, 科目区间不得越出所属制度
+  - 未来生效的科目版本合法, 不要求落在当前日期之前
+  - 为 CAS 全量科目与 2027 列报新规的版本轴提供机器化护栏
+  - 文档同步 A0-A53
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- docs[multi]:登记应用指南附录缺失, 全量科目暂不可落
+  - PENDING 增加《企业会计准则——应用指南》附录(会计科目和主要账务处理)
+  - 现有语料只有准则正文与解释, 无科目表附录, 按项目规则不得凭印象补录
+- feat[python]:补齐企业会计制度资产类科目(批次 1)
+  - 按 2006-01-01 生效的企业会计制度补资产类科目, 仅补缺失编码, 不覆盖既有记录
+  - 新记录带 effective 区间与来源, 未逐字核对原文的标 verified: false
+  - 科目总数增加, A0-A53 全绿
+- feat[python]:补齐企业会计制度负债/权益/成本/损益科目(批次 2-5)
+  - 按 2006-01-01 生效的企业会计制度补 2xxx/3xxx/4xxx/5xxx 科目, 仅补缺失编码
+  - 每条带 effective 区间与来源, 未逐字核对原文的标 verified: false
+  - 2211 在 2006 与 2007 含义不同(预计负债/应付职工薪酬), 本批暂不收录, 待按名称维度处理
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- fix[python]:A1 越界判定改为编码加名称, 恢复 2006 年 2211 预计负债
+  - 编码可跨制度重名(2006 的 2211 是预计负债, 2007 的是应付职工薪酬), 仅按编码判越界会误报
+  - 探针改为 (编码, 名称) 命中才判越界; 恢复 2211 收录
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:补齐 2007 准则资产类科目(批次 7)
+  - 按应用指南附录补 1xxx 一般企业常用科目, 仅补缺失编码
+  - effective 自 2007-01-01 起无终止日, 未逐字核对原文的标 verified: false
+  - 金融/保险等特殊行业科目未纳入本批
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:补齐 2007 准则负债类科目(批次 8)
+  - 补 2xxx 一般企业常用科目, 仅补缺失编码
+  - 2702 未确认融资费用为负债类备抵, 方向记借
+  - 未逐字核对原文的标 verified: false
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:补齐 2007 准则权益/成本/损益/共同类科目(批次 9-12)
+  - 补 4xxx/5xxx/6xxx/3xxx 一般企业常用科目, 仅补缺失编码
+  - 新增资本公积、盈余公积、库存股、研发支出、其他业务收支、公允价值变动、投资收益、资产减值损失等
+  - 未逐字核对原文的标 verified: false; 金融保险专用科目仍不在本批
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:补充新收入准则的合同资产与合同负债(批次 13)
+  - 1124 合同资产、2204 合同负债, effective 自 2021-01-01(非上市企业执行日)
+  - 仅收录可确认的编码, 未逐字核对原文的标 verified: false
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:2019 报表格式补齐其他收益/信用减值损失/资产处置收益
+  - 按 2019 一般企业财务报表格式增加三个行项目
+  - 科目映射暂空, 编码待应用指南附录确认后回填; 不做猜测
+  - A22 增加三行存在性校验
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:2014 修订报表格式, 增加其他综合收益行
+  - formats 拆出 fmt_2014(2014-07-01 ~ 2018-12-31), 对应 CAS 30 2014 修订
+  - 新增 zhunze_2014.yaml, 在 2007 格式基础上增加"其他综合收益的税后净额"
+  - 科目映射暂空, 待应用指南确认后回填
+  - A22 增加 2014/2006 格式边界断言
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:2017 修订报表格式, 增加其他收益/信用减值/资产处置收益
+  - formats 增加 fmt_2017(2018 全年), 对应财会〔2017〕30 号一般企业报表格式
+  - 新增 zhunze_2017.yaml, 在 2014 格式上增加三行
+  - 科目映射暂空, 待应用指南确认
+  - 验证: python -m labs.sta.validate A0-A53 全绿
+- feat[python]:报表格式增加适用范围 scope, 按主体是否上市命中
+  - Entity/Ledger 增加 listed; formats 支持 scope: listed|all
+  - _format_of 按日期与适用范围筛选, 同区间优先命中 listed 专用版本
+  - fmt_2017 标记 scope: listed, fmt_2014 覆盖到 2018-12-31 兜底
+  - A54: 2018 年上市公司命中 2017 版, 非上市仍用 2014 版; 2019 统一
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- fix[python]:P0 修复 listed 未入库与合并两表接口越权
+  - store.entities 增加 listed 列并做迁移, 保存/重载保留上市属性
+  - 合并利润表/现金流量表接口补 Auth.scope 校验, 与合并资产负债表一致
+  - 空行项目映射仍待科目编码, 不属本次修复
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- docs[multi]:收录应用指南附录会计科目原文(待结构化)
+- feat[python]:按应用指南附录补齐 2007 全部 156 个会计科目
+  - 从财会〔2006〕18 号附录 PDF 解析出 156 个科目(资产/负债/共同/权益/成本/损益)
+  - 与现有科目表比对后补入 59 个缺失编码, 含金融、保险等专用科目
+  - 方向按科目性质推断: 备抵记贷、未确认融资费用记借、库存股记借、收入收益记贷
+  - 全部标 verified: false, 待逐条对照原文复核
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- docs[multi]:应用指南附录状态更新为已结构化
+- feat[python]:补入新租赁准则科目, 编码采用系统自定并注明来源
+  - 指南只规定科目名称与账务处理, 不规定编号; 按项目规则不冒充官方编码
+  - 新增使用权资产/累计折旧/减值准备、租赁负债、融资租赁资产、应收融资租赁款等
+  - effective 自 2021-01-01(非上市企业执行日), source 注明编码为本系统自定
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- fix[python]:修正 5402 工程结算方向为贷
+  - 按应用指南“主要账务处理”核对 118 个科目的期末余额方向, 117 条一致
+  - 5402 工程结算应为贷方余额, 原按成本类统一判为借, 现修正
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- docs[multi]:归档应用指南附录 PDF 并补充修订来源
+- feat[python]:补 2014/2017 新增科目并回填报表映射
+  - 其他综合收益 4003、其他收益 6117、资产处置收益 6115、信用减值损失 6702
+  - 编码按项目规则由系统自定, source 注明指南未规定编号
+  - 2014/2017/2019 报表中对应行项目的空映射回填为实际科目
+  - 验证: python -m labs.sta.validate A0-A54 全绿
+- docs[multi]:收录会计科目修订征求意见稿及起草说明
+- feat[python]:新增准则巡检脚本与 cas 资料入口索引
+- docs[multi]:登记 CAS 30 2026 修订及分层施行时间
+- feat[python]:主体范围扩为三档, 报表格式按上市地命中
+- feat[python]:属地按 ISO 3166-2 建表并支持按日期解析
+- feat[python]:票据按发生日期取主体属地, 支持属地沿革
+- feat[python]:结转按月取主体属地, 附加税费随属地沿革切换
+- feat[python]:税率增加税务机关与国库字段, 分录增加属地留痕
+- docs[multi]:收录2019年度一般企业财务报表格式两份附件
+- feat[python]:主体增加新准则执行状态维度, 供2019两版格式命中
+- feat[python]:按2019年两份附件拆分 a1/a2 利润表格式
+- feat[python]:分录增加辅助核算维度, 研发费用与利息收支按辅助核算取数
+- feat[python]:新增利息支出与研发费用事件, 分录按辅助核算打标
+- test[python]:补2019年利息与研发费用票据
+- fix[python]:报表其中项标记 memo, 不参与合计避免重复计算
+- test[python]:增加A56辅助核算断言
+- feat[python]:损益科目增加类别维度并加A57覆盖率断言
+- fix[python]:补齐剩余损益科目类别, A57转绿
+- feat[python]:利润表按损益类别汇总, 加A58勾稽
+- feat[python]:新增分类口径利润表并加A59, 与旧格式勾稽
+- feat[python]:2027三档格式接入分类利润表, 修正格式优先级
+- test[python]:A60 补齐非上市2030分层断言
+- feat[python]:新增2027资产负债表项目映射与渲染
+- fix[python]:2027映射承接重分类规则, A61恢复合计断言
+- fix[python]:留抵税额列示其他流动资产, A61收紧零未映射断言
+- docs[python]:同步2027列报与A0-A61进度
+- chore[python]:新增STA自检门禁脚本
+- feat[python]:2019资产负债表接入项目映射, 加A62勾稽
+- feat[python]:2019附件2资产负债表项目名对齐
+- test[python]:增加A63合并现金流量表勾稽
+- chore[python]:新增凭证量级压测脚本
+- fix[python]:压测脚本补齐仓库根路径
+- feat[python]:合并现金流量表增加内部收付抵消与A64校验
+  - 新增 internal_receipt / internal_payment 业务与规则表, 双边各记货币资金与内部往来, 不确认损益
+  - 新增 data/flows/internal_settlements.yaml 台账, 逐笔绑定 payer_doc / payee_doc, 抵消必须落到双边凭证
+  - statements.consolidated_cashflow 按两侧各自分类分别扣减, CashFlow 携带 offsets 抵消明细
+  - A64 校验双边凭证溯源、分类合计与期末现金不受抵消影响; A49 折算比较放行 1 分钱进位差
+  - 验证: python scripts/sta_check.py 65 项全绿
+- refactor[python]:删除 internal_balances 重复定义并校正设计文档现状
+  - multi.py 同名函数重复两遍, 删除后者, 行为不变
+  - DESIGN.md 验收清单补齐 A54–A64, 与 validate.py 的 65 项一致
+  - 多主体条目去掉"未做内部往来抵消", 改述内部往来/内部交易/内部收付三类抵消
+  - TODO 去掉已完成的"单法人、本币起做", 改为尚未接入的合并深度与框架维度
+  - 验证: python scripts/sta_check.py 65 项全绿
+- refactor[python]:A64 补分类与完整性校验并清理死代码
+  - A64 按台账年份逐年验证, 不再硬编码 2026
+  - A64 核对凭证实际归类与台账两侧分类是否一致, 台账不能把经营收付写成投资
+  - A64 反向检查: 带内部往来的现金凭证未登记台账即失败, 漏一笔就少抵消一笔
+  - cashflow._classify 更名 classify, 供校验复用
+  - 删除 multi.py 无引用的 _same_currency 与未使用的 Iterable
+  - README/DESIGN 验收编号统一为 A0–A64
+  - 验证: python scripts/sta_check.py 65 项全绿
+- refactor[python]:内部收付抵消改按原币单次折算
+  - 同一张原始票据两侧原币金额必然相同, 抵消按台账原币折一次, 两侧抵消同一个数
+  - 删除按各主体本位币分别折算再折列报币种的路径, 跨币种时不再折出两个金额
+  - CashOffset 由 outflow/inflow 收敛为单一 amount; 两侧分类仍分别扣减
+  - A64 改按原币核对: 凭证本位币金额折回台账原币再比, 并校验收付方向
+  - 验证: python scripts/sta_check.py 65 项全绿
+- feat[python]:现金流量表补汇率变动影响行并新增A65
+  - CashFlow 增加 fx_effect, 净增加额 = 三类净额 + 汇率影响
+  - 折算口径: 流量按期间汇率、现金余额按报表日官方即期(经人民币套算), 差额单列
+  - 合并按凭证原币汇总, 内部收付抵消单一原币金额, 出表时才折列报币种
+  - A37/A63/A64 恒等式改为含汇率影响; 本位币报表与同币种合并断言其为零
+  - A65 用年中变动的即期曲线验证: 期末按收盘价、期初按期初价、差额可勾稽
+  - 接口返回 fx_effect / change / internal_offsets
+  - 文档验收编号统一到 A0–A65, DESIGN 待办移除已完成的汇率影响行
+  - 验证: python scripts/sta_check.py 66 项全绿
+- feat[python]:落地合并现金流量表折算契约并新增A66
+  - 流量折算政策显式化: rate_policy 取 period_average(默认) / txn_date_spot, 随报表披露
+  - txn_date_spot 逐张凭证按发生日即期折算, 大额离散项目不被期间均值抹平
+  - FxRate 增 jurisdiction/mechanism/fixing_time, quote() 返回完整报价与缓存键
+  - CashFlow 增 rate_policy 与 change, 渲染补汇率影响行与政策脚注
+  - A66 校验: 未知政策被拒、余额不随政策变、汇率影响 = 期末−期初−流量、与 OCI 分通道
+  - 接口接受并回显 rate_policy
+  - DESIGN 新增 §13: 三档职责、计算契约、报价服务键、四条不变量、净投资边界
+  - 文档验收编号统一到 A0–A66
+  - 验证: python scripts/sta_check.py 67 项全绿
+- feat[python]:净投资标记落合同主数据并按IAS21.45分流折算差
+  - 合同主数据增 type / net_investment / counterparty_entity / effective_from / evidence
+  - 内部收付台账必填 contract_id 并校验合同引用; 内部合同对两边主体都可见
+  - 内部往来分录按合同打 aux「净投资」标记, 台账不再自填性质
+  - 合并折算差分流: 净投资进 OCI, 普通往来进损益(期末结转利润分配), 现金影响行只由现金桥接决定
+  - 修正内部往来轧差补偿的方向错误(旧代码只在 offset=0 的样例下通过, 从未被触发)
+  - 内部合同不是对外应税凭证, 印花税计提跳过
+  - A67 用跨境内部借贷造数验证两支分流与现金行隔离
+  - DESIGN §13.4/13.5 同步为合同层口径
+  - 验证: python scripts/sta_check.py 68 项全绿
+- docs[python]:补充普通往来汇兑差额在合并利润表的列示缺口
+  - DESIGN §13.5 记录: 该差额当前按已结转损益列在利润分配, 利润表未单列
+  - 验证: 仅文档, 不影响 python scripts/sta_check.py 的 68 项结果
+- feat[python]:合并利润表单列内部往来汇兑差额并新增A68
+  - 合并利润表本年累计增行「内部往来汇兑差额」, 取数与合并资产负债表同一口径
+  - 只有普通往来的折算差入表, 净投资那一支仍进 OCI, 不在利润表出现
+  - 净利润按费用口径扣减该行, 汇兑收益为负
+  - A68 用同一组跨境造数跑 net_investment 两支: 一支有行并入净利润, 一支无行
+  - DESIGN 验收清单与 §13.5 同步, 文档编号统一到 A0–A68
+  - 验证: python scripts/sta_check.py 69 项全绿
+- feat[python]:报告期间参数化并让汇兑差额按期间增量列示
+  - asof 增 Period 与 parse_period: 年 / 季 / 半年 / 月 / 单日 / 起..止(生命周期末段)
+  - 利润表(单体与合并)接受 period: 本期按期间取数, 累计按会计年度起点取数
+  - 合并利润表的内部交易、未实现利润、汇兑差额都按各自期间抵消, 不再写死本年累计
+  - 汇兑差额按期间增量计算: 期末累计 − 期初前一日累计; 本期与累计各用各自区间
+  - 本期净利润改由调整后的收入合计与成本费用合计勾稽
+  - 接口 income-statement 与合并利润表接受 period 参数, 非法期间返回 400
+  - A67-A69 共用一套跨境造数; A69 验证 Q3 本期/累计、9 月本期为零、自定义区间
+  - 验证: python scripts/sta_check.py 70 项全绿
+- feat[python]:现金流量表接入报告期间并新增A70
+  - cashflow.build 接受 period: 期初取期间起始日前一日余额, 期末取期间结束日
+  - 折算口径按期初/期末即期, 期间平均改为任意区间的月末即期均值(period_average_rate)
+  - 合并现金流量表: 内部收付只抵消落在本期间的部分, 期间外不重复扣减
+  - 管理币种现金流量表同步支持 period
+  - 接口 cashflow 与合并现金流接受 period 并回显
+  - A70 校验: 期初期末边界、折算后勾稽、相邻期间首尾相接、Q3 不再抵消 Q2 收付
+  - DESIGN 清单与 §13.5、README 同步, 编号 A0–A70
+  - 验证: python scripts/sta_check.py 71 项全绿
+- chore[multi]:补齐 Rust 侧 labs 与 mpr 模块声明
+  - lib.rs 增加 pub mod labs / pub mod mpr, 与 Python 侧同名包对齐
+  - 两个 mod.rs 先留空, 模块内容属下一阶段
+  - 验证: cargo check 通过
+- docs[multi]:提交规范语言枚举去掉 go 并补上 rust
+  - language 取值改为 python / rust / multi, 对齐本仓 python 为 spec、rust 为生产实现的现状
+  - 明确 go 代码只是寄存在 mpr/scoring, 日后迁出, 不参与本仓语言标注
+  - 跨语言示例统一改为 python,rust
+  - 验证: 文档变更, 不影响 python scripts/sta_check.py 的 71 项结果
+- chore[python]:pyproject 按优先级分组重排版
+  - 分组顺序: 构建 → 项目元数据(名称/许可/作者/依赖) → 项目链接 → 可选依赖 → 工具
+  - 作者段并入元数据组, [project.urls] 前移到可选依赖之前
+  - 仅调整段落顺序与空行, 注释与键值一字未改
+  - 验证: tomllib 解析前后完全一致, 注释行 diff 为空
+- chore[python]:requires-python 移出许可与作者段
+  - 运行环境要求与运行时依赖归为一组, 不再紧贴 PEP 639 许可声明
+  - 仅移动位置与空行, 注释与键值未改
+  - 验证: tomllib 解析与上一版完全一致, 注释行 diff 为空
+- chore[python]:为 requires-python 补一行运行环境注释
+  - 说明最低支持 Python 3.12, 低版本不保证可用
+  - 仅新增一行注释, 键值未改
+  - 验证: tomllib 解析通过
+- fix[python]:持久化补回分录辅助核算与属地，A35 覆盖
+  - store 写凭证时只序列化 科目/金额/辅助, 丢掉 aux 与 jurisdiction, 读回后辅助核算全空
+  - 补写 aux/jurisdiction, 读回时恢复; 旧库缺字段按空值兼容
+  - ledger.digest 纳入 aux/jurisdiction, A35 的存盘往返比对不再漏项
+  - 反向验证: 故意丢 aux 时 A35 报"凭证内容与存盘前不一致"
+  - 验证: python scripts/sta_check.py 71 项全绿
+- feat[python]:期间覆盖分类与管理口径，合并成员缺席显式报错
+  - reports.income_statement 增 rate_ytd: 本期与累计各用各自区间的平均汇率
+  - profit_by_class / _classified_income 接受 period, 2027 分类表不再只认年度累计
+  - statements.income_statement、income_statement_by_class、management.income_statement 同步支持 period
+  - consolidation.members_missing + 接口: 合并范围成员不在账套时返回 409, 不再静默出空表
+  - A71 验证分类三季度 = 累计差、两栏汇率分离、管理币种累计按累计区间
+  - A72 验证成员缺席识别与虚拟合并显式报错
+  - 文档验收编号统一到 A0–A72
+  - 验证: python scripts/sta_check.py 73 项全绿
+- perf[python]:内部往来差额只折算往来科目，凭证按doc_id增量写入
+  - 合并利润表算期间汇兑差额时不再整本账折算三次, 改为只取内部往来余额 × 期末即期
+  - multi 增 internal_fx_split 与带 as_of 的净投资余额, consolidated 与报表共用同一口径
+  - store._write_ledger 改为按 doc_id 增量同步: 内容未变不重写, 只处理新增/变更/删除
+  - 逐票录入时每存一次从"全表删除重插"降为"读一次 doc_id + 写一张凭证"
+  - 验证: python scripts/sta_check.py 73 项全绿
+- fix[python]:内部收付台账校验收付双方与合同对方一致
+  - load_settlements 传入合同主数据时, 除存在性外还比对 counterparty_entity 与收付双方
+  - A67 增加错配合同的反向用例: 对方主体对不上必须拒绝
+  - 明确 contract_id 的职责: 溯源与对方校验; 净投资性质仍由余额侧单据所挂合同决定
+  - 验证: python scripts/sta_check.py 73 项全绿
+- feat[python]:新增主体画像与准则适用路径规则（A73）
+  - profile.py: 法律形式/行业/规模/增值税身份按生效区间版本化, 准则口径由规则推导
+  - 划型按《中小企业划型标准规定》(工信部联企业〔2011〕300号), 大型为中型上限之上
+  - 准则适用路径: 中途达标次年 1 月 1 日转 CAS, 已转不回退, 金融/公开交易/集团内直接 CAS
+  - 收购主体按被收购时形态作为首段画像, 不补算从小做起的历次升级
+  - 个体工商户不参与划型, 走个体工商户会计制度; 小规模纳税人原则上按季申报
+  - data/entity_profiles.yaml 收录 SH-01/BJ-01 当前画像
+  - A73 覆盖个体户/小微/升级次年生效/不回退/收购大型银行/公开交易/非法取值
+  - DESIGN 新增 §14, 文档编号统一到 A0–A73
+  - 验证: python scripts/sta_check.py 74 项全绿
+- feat[python]:增值税支持季度申报期与小规模优惠时点判定（A74）
+  - filing 增 span/quarter: 任意申报区间按期初前一日留抵 + 区间合计计算
+  - of() 改走 span, 单月与季度共用同一套聚合, 申报表销售额按区间取数
+  - 新增 data/tax/vat_small.yaml: 月10万/季30万免征、3%减按1%, 2023-01-01 至 2027-12-31
+  - small_scale_policy 按 as-of 解析, 优惠期外不豁免也不报错; 免征按季度销售额整体判定
+  - A74 校验季度与三个月聚合一致、期初留抵衔接、应纳额恒等式、免征边界 30 万/30 万零 1 分
+  - DESIGN §14 与验收清单同步, 编号 A0–A74
+  - 验证: python scripts/sta_check.py 75 项全绿
+- feat[python]:增值税申报接口支持季度期间（A75）
+  - vat-return 接受 period: 季度/半年/自定义区间走 filing.span, 不传时仍按 year+month
+  - 响应回显期间标签(2026Q2 / 2026-03), 早于账套首票的区间返回 404
+  - 申报表渲染标题按区间显示, 不再固定写成月份
+  - A75 校验接口与 filing.quarter 同源、按月路径保持兼容、早期区间 404
+  - DESIGN 清单与 README 同步, 编号 A0–A75
+  - 验证: python scripts/sta_check.py 76 项全绿
+- feat[python]:新增主体生命周期状态机（A76）
+  - lifecycle.py: active/migrated/deregistered/revoked/merged 按生效区间版本化
+  - 迁移只换属地、账簿延续; 注销/吊销/被合并后不得记账
+  - 终期取终止当年 1 月 1 日至终止日; merged 必须写承接主体, migrated 必须写新属地
+  - 状态按 as-of 解析, 区间重叠或未封口直接拒绝
+  - data/lifecycles.yaml 收录 SH-01/BJ-01 在营状态
+  - A76 覆盖注销前后、终期边界、迁移延续与属地切换、合并终止、重叠与缺字段
+  - DESIGN 新增 §15, 文档编号统一到 A0–A76
+  - 验证: python scripts/sta_check.py 77 项全绿
+- feat[python]:分类词表按时点版本化（A77）
+  - taxonomy.py + data/taxonomy.yaml: 法律形式/增值税身份/划型标准/会计制度各自带生效区间
+  - 词表只回答某日存在哪些取值; 归属判断仍由 profile 负责
+  - 画像加载时校验取值在区间内存在: 1990 年的小规模纳税人、1987 年前的个体工商户直接拒绝
+  - 准则口径落到当日施行的制度: 2006 小型→小企业会计制度, 2013 起→小企业会计准则;
+    2006 中型→企业会计制度, 2007 起→企业会计准则
+  - 个体工商户 1987-09-01 起才有法定形态, 词条注明 2011 年条例更替
+  - A77 覆盖 1994/1987/1994-07/2003/2011-06 各边界与超时代码拒绝
+  - DESIGN §14 增分类词表区间表, 编号 A0–A77
+  - 验证: python scripts/sta_check.py 78 项全绿
+- feat[python]:记账闸门接入生命周期并按准则选择科目表（A78）
+  - Importer 增 lifecycle: 注销/吊销/被合并之后的新票直接拒绝, 迁移期间照常入账
+  - build_ledgers 与录票接口按主体传入生命周期, 不再绕过闸门
+  - Book.coa 增 accounting_regime: 准则决定取哪套科目表, 与制度时间轴正交
+  - 已收录: 企业会计准则(含 2006 企业会计制度); 小企业/个体户/金融未收录时显式报错, 不回退 CAS
+  - A78 校验: 2006 可取企业会计制度、2007 起禁止、未收录准则报错、注销前后与迁移当日
+  - DESIGN §14/§15 与 README 同步, 编号 A0–A78
+  - 验证: python scripts/sta_check.py 79 项全绿
+- chore[python]:演示账套画像暂标 medium 对齐 CAS 科目表
+  - SH-01 / BJ-01 的 scale 由 small 改为 medium, 与当前只收录 CAS 科目表的现实对齐
+  - ProfileEra 增 note 字段, 两条画像写明"演示账套, 待小企业科目表到位后改回 small"
+  - A73 改为断言演示账套走 CAS、规模为 medium 且必须带原因注解, 防止画像与账套假一致
+  - DESIGN §14 记录临时口径与回退条件
+  - 验证: python scripts/sta_check.py 79 项全绿
+- feat[python]:收录小企业会计准则科目表并接入准则选表
+  - 从财政部附录 PDF 提取 66 个科目, 编号/名称照录, 标注类别/余额方向/损益分类
+  - data/coa/accounting.yaml 登记准则到科目表; Book.coa(day, small_enterprise) 2013 起可取
+  - 未收录准则(个体工商户/金融)仍显式报错; 2013 年前取小企业科目表报未施行
+  - A78 校验 66 个科目、关键科目名称与生效边界
+  - 演示账套仍按 medium/CAS: 业务规则与报表行项目未按 5xxx 科目映射, 直接切换会产出科目表里不存在的账
+  - 画像注解与 DESIGN §14 同步为"科目表已收录, 待规则与报表映射"
+  - 验证: python scripts/sta_check.py 79 项全绿
+- fix[python]:小企业 5403 按 2016-05-01 补更名区间（A78）
+  - 5403 拆成两段: 2013-01-01~2016-04-30 营业税金及附加; 2016-05-01 起税金及附加
+  - 依据财会〔2016〕22号: 科目名称调整, 房产税/土地使用税/车船税/印花税改列本科目
+  - A78 增加更名前后的名称边界断言, 防止只写新名或只写旧名
+  - DESIGN §2 明确原则: 规则本身必须带生效区间, 不论大小、不论是否只是更名
+  - 验证: python scripts/sta_check.py 79 项全绿
+- docs[multi]:重构 docs 索引并按四个来源同步准则附件
+  - docs 每级目录补 README 索引: docs/、finance/、cas/、cas/attachments/
+  - CAS ↔ IFRS 转换调整分录移入 cas/，索引同步
+  - CAS 文档索引从 finance/README 下沉到 cas/README，同步脚本改写该处标记位
+  - casc_sync 增「工作通知」栏目: 关键词筛选、征求意见稿标效力、末页 404 容错
+  - 小企业准则按工作通知来源收录，附件改用财政部官方 PDF（正文 + 科目表）
+  - 附件改为下载归档到 cas/attachments/，多附件逐个登记，已归档不重复下载
+  - casc_watch 关键词补小企业、个体工商户、金融企业、财务报表格式
+  - 已归档 106 个附件（约 27MB），正文/索引/附件链接校验 0 缺失
+  - 验证: casc_sync --dry-run 156 项未变，casc_watch 正常输出
+- docs[multi]:更新时间按文件时间记录，同步默认复用附件并限速
+  - 更新时间优先取 HTTP Last-Modified，缺失时用本次抓取时刻，统一为 YYYY-MM-DD HH:MM:SS
+  - html 页面的时间落在索引表「更新时间」列，附件落在条目的附件行
+  - 同步默认复用已归档附件，只有新增或 --refresh 才重新下载
+  - 条目间隔默认 0.6 秒；遇 403/429 立即停止本次抓取，避免被封 IP
+  - 抓取失败不抹掉已有索引行，该行时间标「抓取失败」
+  - 全量校验 156 条未变、105 个附件链接 0 缺失
+- docs[multi]:为 attachments 生成文件索引并对上准则条目
+  - docs/finance/cas/attachments/README.md 由脚本按各条目附件段生成: 文件 → 所属条目 → 原文 → 更新时间
+  - 未归档（源站 404）单列，附所属条目与失败原因
+  - 索引正则兼容附件名内含方括号的情况（如“财会[2016]22号”）
+  - 105 个已归档附件全部入索引，0 个链接缺失
+  - 索引随 casc_sync 每次同步重建，不手写
+- feat[python]:接入小企业会计准则业务规则并守护科目映射（A79）
+  - data/rules/small_enterprise 覆盖 21 类业务的 5xxx 科目映射，政策沿用基础规则
+  - RuleBook 支持准则上下文：小企业账套取 5xxx 规则，其余仍走 CAS
+  - Importer 按 ledger.accounting_regime(doc.issued) 选择规则；build_ledgers 挂主体画像
+  - A79 校验：小企业票产出 5001、分录科目 ⊆ 小企业科目表、CAS 上下文不被污染、规则全覆盖
+  - 演示账套仍为 medium/CAS：报表行项目映射尚未按 5xxx 接入
+  - DESIGN/README 同步，编号 A0–A79
+  - 验证：python scripts/sta_check.py 80 项全绿
+- feat[python]:打通小企业准则的科目取用、报表映射与全链路（A80）
+  - book.coa 的调用点改按 ledger.accounting_regime(day) 取表：报表、结转、税金、资产、折算
+  - 新增小企业资产负债表/利润表行项目映射（small_balance.yaml / small_income.yaml）
+  - close_all 按年度设置准则上下文，小企业不确认递延所得税
+  - A80 用独立主体跑通建账→入账→结转→出表：5xxx 科目、报表平衡、净利润 7500
+  - 演示主体 SH-01/BJ-01 保持 medium/CAS：已执行 CAS 按财会〔2011〕17号不得转回小企业
+  - 修正 opening.validate 的签名，期初校验按账套准则取科目表
+  - DESIGN/README/画像注解同步，编号 A0–A80
+  - 验证：python scripts/sta_check.py 81 项全绿
+- feat[python]:终止经营业务线按生效日标记并单列损益（A81）
+  - Document 增 business 字段；data/discontinued.yaml 登记主体+业务线+生效日
+  - posting 给该业务线的损益行打 aux「终止经营」，资产负债行不动
+  - 分类利润表把带标记的损益归入「终止经营」，不重复计入经营
+  - 利润表增加「其中：终止经营损益」备忘行，本期与累计各按区间汇总
+  - A81 校验：生效日前不标、生效日后标、其他业务线不误标、分类与利润表金额
+  - DESIGN 新增 §16，README/清单同步，编号 A0–A81
+  - 验证：python scripts/sta_check.py 82 项全绿
+- feat[python]:2027 附注补管理层业绩指标与调节表（A82）
+  - data/report/mpm.yaml: 指标定义、来源、准则口径基础与逐项调节(科目+方向)
+  - notes.management_measures 按科目区间算调节项, 输出「基础→调节→指标值」可回算表
+  - 附注新增「七、管理层业绩指标」; 指标不回写报表, 只是补充口径
+  - A82 校验: 基础=利润总额、调节表可回算、定义/来源非空、附注确实披露
+  - DESIGN 新增 §17, README/清单同步, 编号 A0–A82
+  - 验证: python scripts/sta_check.py 83 项全绿
+- feat[python]:汇率报价补齐辖区/机制/定盘时点并强制法定折算（A83）
+  - data/fx/rates.yaml 每条报价增加 jurisdiction / mechanism / fixing_time
+  - FxBook.official_rate: only official 可用于法定折算, market_proxy 直接拒绝
+  - translation.close_rate 改走 official_rate, 期间平均与期末折算一并受约束
+  - GHS 定盘时点未核实, 字段留空并标注待核; 其余人民币报价记 09:15
+  - A83 校验: 辖区/机制/出处齐备、rate 与 quote 一致、market_proxy 被拒
+  - DESIGN §13.2 与 README 同步, 编号 A0–A83
+  - 验证: python scripts/sta_check.py 84 项全绿
+- feat[python]:即期汇率接入 mopr 报价并生成年度快照（A84）
+  - sta.fx.quote_from_mopr: USD/HKD 走人行 PBOC, GHS 走加纳银行 BOG 并取倒数
+  - 返回 rate + publish_date(定盘日) + 发布场所 + 辖区, 价与日绑定
+  - FxRate 增 publish_date 字段并支持 YAML 解析
+  - scripts/fx_sync.py: 按年生成汇率快照, 默认只预览, --write 才覆写; 未来日期取最新可得价
+  - A84 校验: 三币种汇率/辖区/场所/机制/定盘日, 周末查询自然前溯
+  - 当前 rates.yaml 仍为示例快照; 换真实快照会改变 FX 断言基线, 需单独一轮
+  - DESIGN §13.2 与 README 同步, 编号 A0–A84
+  - 验证: python scripts/sta_check.py 85 项全绿
+- refactor[python]:明确 mopr 报价方向与直接/间接标价法口径（A84）
+  - quote_from_mopr 注释写明 base 是报价币、汇率取自 base 国官方、mopr 已归一到 1 foreign = ? base
+  - 返回增加 symbol 与 inverted, 记录原生报价方向(USDCNY 直接 / CNYGHS 取倒数)
+  - GHS 仍以 base=GHS 单源取价后取倒数, 不跨源拼价
+  - A84 增加报价符号与换算方向断言
+  - DESIGN §13.2 补充直接标价法/间接标价法说明
+  - 验证: python scripts/sta_check.py 85 项全绿
+- refactor[python]:汇率报价按记账主体本位币选源（A84）
+  - quote_from_mopr 增加 base 参数: base 就是记账主体本位币, 返回 1 外币 = ? base
+  - source 按 base 自动绑定: CNY→PBOC/GHS→BOG/USD→FED/HKD→HKMA/EUR→ECB
+  - 保留 BOG 以 GHS 为本币的单源回退(CNY 直连 GHS 时取倒数), 不跨源拼价
+  - symbol / inverted 记录原生报价方向; 辖区随 base 走
+  - A84 增加 GHS 本位币看美元(USDGHS/BOG)的用例
+  - DESIGN §13.2 同步本位币与 source 映射
+  - 验证: python scripts/sta_check.py 85 项全绿
+- refactor[python]:A84 兼容 GHS 直连与修复前的单源回退
+  - mopr 的 BOG/GHS 方向问题已确认是库 bug、正在修; 回退只作临时兼容
+  - A84 改为校验语义不变量: GHS 价来自 BOG、辖区 GH、符号与换算方向一致、汇率合理
+  - 直连(GHSCNY)与回退(CNYGHS 取倒数)两种路径都通过, 修复后无需改测试
+  - fx.py 注释标明回退会随 mopr 修复自动失效
+  - 验证: python scripts/sta_check.py 85 项全绿
+- fix[python]:适配 mopr 新版汇率接口
+  - mopr 0.0.102 起 exchange_rate(base, quote) 口径为 1 base = ? quote，
+    as_of/source 改为关键字参数；旧调用（1 外币 = ? 本币 + 位置时间戳）已失效
+  - quote_from_mopr 改按「1 外币 = ? 本位币」调用 exchange_rate(currency, base)，
+    不再手工取倒数；同币种直接返回恒等报价
+  - 源按币对自动路由，未挂牌时依次退到外币、本位币所属官方源，只换源不拼价；
+    DataGapError 原样抛出，不退到别的源或陈旧数据
+  - 带出 formation（DIRECT/INVERSE/CROSS_LOCAL/CROSS_USD）与 value_date、
+    发布方；辖区跟发布方走（GHS 折 CNY 由 BOG 挂牌，辖区 GH）
+  - FxRate 增加 formation 字段，fx_sync 生成快照时写入
+  - A84 重写：校验币对方向、形成方式、换算方向、报价源、辖区、定盘日与同币种恒等
+  - 验证：python scripts/sta_check.py，85 项全绿
+- fix[python]:按 mopr 签名显式传 base/quote
+  - mopr 签名为 exchange_rate(base, quote) = 1 base = ? quote，base 是表达式中
+    等于 1 的一侧，quote 是折算结果
+  - 本函数要「1 外币 = ? 本位币」，对应 mopr.base=外币、mopr.quote=本位币；
+    两套命名里的 base 不是同一个东西，改为关键字传参并注明映射
+  - A84 增加本位币 USD 的方向用例：1 CNY = ? USD 由美联储挂牌，
+    与 CNY 本位币下 1 USD = ? CNY 由人行挂牌互为反向，参数写反即失败
+  - 验证：python scripts/sta_check.py，85 项全绿
+- feat[python]:汇率源由注册地确定并支持交叉套算
+  - jurisdictions.yaml 增加 fx_source（CN→pboc、HK→hkma、GH→bog、US→fed），
+    注册地成为汇率源的唯一事实源，不再让 mopr 按币对自动猜源
+  - quote_from_mopr 增加 jurisdiction 参数；显式按该源取价，交叉盘由该源
+    本币锚套算（CROSS_LOCAL），本币锚缺格才降美元锚（CROSS_USD）
+  - 该源无腿可套时才退到币种所属官方源，以 cross_jurisdiction 留痕；
+    同时返回 book_jurisdiction / source_jurisdiction / pivot / source_legs
+  - 同一 EUR/USD：CN 主体经人行 CNY 锚得 1.134741（CROSS_LOCAL），
+    US 主体经美联储直盘得 1.133600（DIRECT），差异可解释、可追溯
+  - fx_sync 显式以 CN 主体生成快照；GHS 的辖区按发布方为 GH 而非本位币所在 CN
+  - A84 重写：注册地定源、交叉盘锚点、跨辖区回退、未登记注册地直接拒绝
+  - 验证：python scripts/sta_check.py，85 项全绿
+- docs[python]:修正人行 GHS 与定盘路径的表述
+  - 人行经 CFETS 实际公布 CNY/GHS 的中间价、参考汇率与即期价，
+    此前「PBOC 无 GHS」的说法不成立；退到 BOG 是 mopr 的 PBOC 源未接该列，
+    补齐后会自动回到 PBOC
+  - 记录三条公布路径：中间价 / 参考汇率 09:15、即期 11:30，
+    数值相同但口径与公布路径不同
+  - 法定收盘价取中间价；fixing_time 不写死，mopr 的 publish_timestamp
+    目前是抓取时刻而非官方定盘时刻
+  - 仅改注释与设计文档，行为不变；验证 python scripts/sta_check.py，85 项全绿
+- docs[python]:记录人民币参考汇率的公布路径与 GHS 样本
+  - 人行经 CFETS 三条路径：中间价 09:15（主要挂牌货币）、参考汇率 11:00
+    （含 GHS 等未进中间价表的货币）、即期 11:30（CFETS 口径，与中间价同值）
+  - 法定收盘价取中间价；中间价未覆盖的币种取参考汇率
+  - 记录样本：2026-09-30 CNY/GHS = 1.7312（参考汇率），折 1 GHS = 0.577634 CNY；
+    当日 BOG 为 0.573625，相差约 0.7%，用来说明退源必须带 cross_jurisdiction
+  - fixing_time 仍不写死：mopr 的 publish_timestamp 是抓取时刻，不是官方定盘时刻
+  - 仅改注释与设计文档，行为不变；验证 python scripts/sta_check.py，85 项全绿
+- release version 0.1.4
+
 ## [0.1.3] - 2026-10-18
 ### Changed
 - docs[multi]:新增 docs/finance 并收录 CAS_IFRS 转换调整分录手册
@@ -154,7 +762,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.3...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.4...HEAD
+[0.1.4]: https://codeberg.org/quant1x/foundations/compare/v0.1.3...v0.1.4
 [0.1.3]: https://codeberg.org/quant1x/foundations/compare/v0.1.2...v0.1.3
 [0.1.2]: https://codeberg.org/quant1x/foundations/compare/v0.1.1...v0.1.2
 [0.1.1]: https://codeberg.org/quant1x/foundations/compare/v0.1.0...v0.1.1
