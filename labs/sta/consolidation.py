@@ -108,11 +108,6 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
                          % (spec.id, ', '.join(missing)))
-    for edge in acquisition_edges(group, day):
-        if edge.span.start > date(day.year, 1, 1):
-            raise ValueError('%s -> %s 为期中取得, 损益分段尚未接入'
-                             % (edge.parent, edge.child))
-
     target = currency or spec.presentation_currency
     stakes = effective_stakes(group, day)
     participants = {}
@@ -132,8 +127,9 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     rows = {}
     for entity_id, stake in participants.items():
         ledger = ledgers[entity_id]
+        since = acquisition_since(spec, entity_id, day, ownership=group)
         income = income_statement(book, ledger, day.year, day.month,
-                                  target, fx, period=period)
+                                  target, fx, period=period, since=since)
         income_totals = dict((r.label, r.amount) for r in income.totals)
         member_profit = income_totals['净利润(本年累计)']
         member_period = income_totals['净利润(本期)']
@@ -185,6 +181,19 @@ def _equity_items(book: Book, ledger: Ledger, day: date, fx,
     return items, -reserve
 
 
+def acquisition_since(spec: Consolidation, child: str, day: date,
+                      ownership: GroupOwnership | None = None) -> date | None:
+    """成员在购买法下的并表起点; 同一控制/账面价值返回 None(按年初)。"""
+    groups = ({ownership.group: ownership} if ownership is not None
+              else load_ownership())
+    group = groups.get(spec.id)
+    if group is None:
+        return None
+    dates = [e.span.start for e in group.edges
+             if e.child == child and e.method == 'acquisition' and e.span.covers(day)]
+    return max(dates) if dates else None
+
+
 def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
               fx=None, ownership: GroupOwnership | None = None,
               currency: str | None = None) -> dict:
@@ -203,11 +212,6 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
                          % (spec.id, ', '.join(missing)))
-    for edge in acquisition_edges(group, day):
-        if edge.span.start > date(day.year, 1, 1):
-            raise ValueError('%s -> %s 为期中取得, 权益分段尚未接入'
-                             % (edge.parent, edge.child))
-
     target = currency or spec.presentation_currency
     stakes = effective_stakes(group, day)
     participants = {}

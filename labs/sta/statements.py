@@ -58,13 +58,14 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      currency: str | None = None, fx=None,
-                     period=None) -> Report:
+                     period=None, since: date | None = None) -> Report:
     """利润表: 本期与累计各用各自区间的平均汇率折算。"""
     import calendar as _cal
 
     target = target_of(ledger, currency)
     if target == ledger.currency:
-        return _income_statement(book, ledger, year, month, period=period)
+        return _income_statement(book, ledger, year, month, period=period,
+                                 since=since)
     if period is None:
         start = date(year, month, 1)
         end = date(year, month, _cal.monthrange(year, month)[1])
@@ -215,8 +216,12 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     year, month = end.year, end.month
     ytd_start = date(year, 1, 1)
 
-    reports = [income_statement(book, ledger, year, month, currency, fx, period)
-               for ledger in ledgers.values()]
+    from .consolidation import acquisition_since
+    since_by = {entity_id: acquisition_since(spec, entity_id, end, ownership=ownership)
+                for entity_id in ledgers} if spec is not None else {}
+    reports = [income_statement(book, ledger, year, month, currency, fx, period,
+                                since=since_by.get(entity_id))
+               for entity_id, ledger in ledgers.items()]
     merged, order = _merge_reports(reports)
 
     def conv(amount: Decimal) -> Decimal:
@@ -225,7 +230,8 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
         return money(amount * average_rate(fx, year, month, 'CNY', currency))
 
     def episode(lo: date, hi: date) -> tuple[Decimal, Decimal]:
-        subset = [d for d in docs if lo <= d.issued <= hi]
+        subset = [d for d in docs if lo <= d.issued <= hi
+                  and d.issued >= (since_by.get(d.entity) or date.min)]
         net = sum((d.net for d in subset if d.event == 'internal_sale'), Decimal('0.00'))
         _, unreal = eliminations(book, subset, hi)
         return conv(net), conv(unreal)

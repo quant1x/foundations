@@ -2673,24 +2673,6 @@ def check_a93(book: Book) -> list[str]:
     else:
         errs.append('A93 负商誉未被拒绝')
 
-    # 期中取得: 损益/权益分段未接
-    mid = GroupOwnership('MID', 'P', (
-        Edge('P', 'S', Span(date(2026, 7, 1), None), Decimal('80'), Decimal('80'),
-             method='acquisition', investment=Decimal('100.00'),
-             consideration=Decimal('100.00'),
-             identifiable_net_assets=Decimal('100.00'),
-             nci_basis='proportionate'),))
-    mid_spec = Consolidation(id='MID', name='MID', presentation_currency='CNY',
-                             secondary_currency=None, members=('S',))
-    try:
-        consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day, 'CNY',
-                                   None, spec=mid_spec, ownership=mid)
-    except ValueError as e:
-        if '期中取得' not in str(e):
-            errs.append('A93 期中取得的拒绝理由不清晰: %s' % e)
-    else:
-        errs.append('A93 期中取得未被拒绝')
-
     # 完整商誉缺少 NCI 公允价值: 加载期拒绝
     with TemporaryDirectory() as root:
         path = Path(root) / 'ownership.yaml'
@@ -2713,6 +2695,73 @@ def check_a93(book: Book) -> list[str]:
                 errs.append('A93 完整商誉缺 NCI 公允价值的报错不清晰: %s' % e)
         else:
             errs.append('A93 完整商誉缺 NCI 公允价值未被拒绝')
+    return errs
+
+
+def check_a94(book: Book) -> list[str]:
+    """A94 期中取得: 只并入取得日后的损益, 权益按取得日商誉与期末净资产计算。"""
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    for month, amount in ((1, 250), (8, 300)):
+        sub.post(Voucher(no='R%d' % month, doc_id='R%d' % month,
+                         date=date(2026, month, 20), memo='收入',
+                         lines=(Line('1002', Decimal(str(amount))),
+                                Line('6001', Decimal(str(-amount))))))
+        close_month(book, sub, 2026, month)
+
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('1000.00')),
+                               Line('1002', Decimal('-1000.00')))))
+
+    edge = Edge('P', 'S', Span(date(2026, 7, 1), None), Decimal('80'), Decimal('80'),
+                method='acquisition', investment=Decimal('1000.00'),
+                consideration=Decimal('1000.00'),
+                identifiable_net_assets=Decimal('1250.00'),
+                nci_basis='proportionate')
+    group = GroupOwnership('MID', 'P', (edge,))
+    spec = Consolidation(id='MID', name='MID', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [], 2026, 12,
+                                           'CNY', None, spec=spec, ownership=group)
+    totals = {r.label: r.amount for r in income.totals}
+    if totals.get('净利润(本年累计)') != Decimal('300.00'):
+        errs.append('A94 只应并入取得日后的 300, 实为 %s'
+                    % totals.get('净利润(本年累计)'))
+    if totals.get('归属于母公司所有者的净利润(本年累计)') != Decimal('240.00'):
+        errs.append('A94 归母净利润应为 240, 实为 %s'
+                    % totals.get('归属于母公司所有者的净利润(本年累计)'))
+    if totals.get('少数股东损益(本年累计)') != Decimal('60.00'):
+        errs.append('A94 少数股东损益应为 60, 实为 %s'
+                    % totals.get('少数股东损益(本年累计)'))
+
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       None, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('1550.00')),
+                          ('归属于母公司所有者权益合计', Decimal('1240.00')),
+                          ('少数股东权益', Decimal('310.00')),
+                          ('所有者权益合计', Decimal('1550.00'))):
+        if st.get(label) != amount:
+            errs.append('A94 %s = %s ≠ %s' % (label, st.get(label), amount))
+    if st.get('资产合计') != st.get('负债和所有者权益合计'):
+        errs.append('A94 合并资产负债表不平')
     return errs
 
 
@@ -4690,7 +4739,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A90 导出期间', check_a90),
           ('A91 归母少数股东', check_a91),
           ('A92 合并报表NCI行', check_a92),
-          ('A93 购买法商誉', check_a93)]
+          ('A93 购买法商誉', check_a93),
+          ('A94 期中取得', check_a94)]
 
 
 if __name__ == '__main__':
