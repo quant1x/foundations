@@ -64,7 +64,9 @@ class InternalSettlement:
     合并时按它折一次、两侧抵消同一个数, 不各按各的本位币再折一遍 —— 那样会折出两个
     金额, 凭空多出或少掉一截现金流。
     `payer_doc` / `payee_doc` 指向两本账里各自的凭证来源单据 —— 台账不可自说自话,
-    必须能落到双边凭证上。`*_category` 是该侧凭证在单体现金流量表中的归类, 两方可以
+    必须能落到双边凭证上。`contract_id` 指向合同主数据, 用于校验收付双方与合同对方
+    是否一致; **净投资性质作用在余额侧**, 由内部往来单据所挂的合同决定, 不在这里判定。
+    `*_category` 是该侧凭证在单体现金流量表中的归类, 两方可以
     不同(如内部借款: 借入方筹资、借出方投资), 这正是合并抵消要改分类合计的原因。
     """
     id: str
@@ -127,7 +129,7 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
-    known = {c.id for c in contracts} if contracts is not None else None
+    known = {c.id: c for c in contracts} if contracts is not None else None
     out: List[InternalSettlement] = []
     for i, r in enumerate(raw):
         where = '%s[%d]' % (Path(path).name, i)
@@ -154,8 +156,16 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
                              % where)
         if not settlement.contract_id:
             raise ValueError('%s: 缺少 contract_id, 净投资性质无处判定' % where)
-        if known is not None and settlement.contract_id not in known:
-            raise ValueError('%s: 合同 %s 不在合同主数据' % (where, settlement.contract_id))
+        if known is not None:
+            contract = known.get(settlement.contract_id)
+            if contract is None:
+                raise ValueError('%s: 合同 %s 不在合同主数据' % (where, settlement.contract_id))
+            # 合同的对方主体必须是这笔收付的两端之一, 否则引用串行了
+            if contract.counterparty_entity and contract.counterparty_entity not in (
+                    settlement.payer, settlement.payee):
+                raise ValueError('%s: 合同 %s 的对方主体 %s 与收付双方 %s/%s 不符'
+                                 % (where, contract.id, contract.counterparty_entity,
+                                    settlement.payer, settlement.payee))
         out.append(settlement)
     return out
 

@@ -730,6 +730,16 @@ def check_a67(book: Book) -> list[str]:
         pass
     else:
         errs.append('A67 台账引用合同主数据之外的合同却未被拒绝')
+    if ic is not None:
+        from .flows import Contract
+        mismatched = Contract(id=ic.id, party=ic.party, signed=ic.signed,
+                              amount=ic.amount, counterparty_entity='ZZ')
+        try:
+            load_settlements(contracts=[mismatched])
+        except ValueError:
+            pass
+        else:
+            errs.append('A67 合同对方主体与收付双方不符却未被拒绝')
 
     def build(net_investment: bool):
         ledgers, _, results = _interco_case(book, fx, net_investment)
