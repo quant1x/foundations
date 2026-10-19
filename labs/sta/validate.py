@@ -1436,6 +1436,12 @@ def check_a78(book: Book) -> list[str]:
                        ('5602', '管理费用'), ('5801', '所得税费用')):
         if names.get(code) != name:
             errs.append('A78 小企业科目 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+    renamed = {a.code: a.name for a in book.coa(date(2016, 4, 30), 'small_enterprise')}
+    renamed_after = {a.code: a.name for a in book.coa(date(2016, 5, 1), 'small_enterprise')}
+    if renamed.get('5403') != '营业税金及附加':
+        errs.append('A78 2016-04-30 的 5403 应为营业税金及附加')
+    if renamed_after.get('5403') != '税金及附加':
+        errs.append('A78 2016-05-01 的 5403 应更名为税金及附加')
     try:
         book.coa(date(2012, 12, 31), 'small_enterprise')
     except ContractError:
