@@ -130,7 +130,8 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     """合并资产负债表: 列报币种随参数, 内部往来已抵消。
 
     给出 `spec` 时按股权图拆归母/少数股东: 实体母公司取自身权益科目, 虚拟根取成员
-    权益 × 有效持股; 长期股权投资从资产侧剔除。多层持股与商誉尚未接入, 显式拒绝。
+    权益 × 有效持股; 长期股权投资从资产侧剔除, 购买法商誉加到资产侧, 权益侧按
+    工作底稿重建。多层持股由 `worksheet` 自下而上逐层抵销, 不在这里另算。
     """
     from .reports import Row
 

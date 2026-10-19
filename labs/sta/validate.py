@@ -2432,7 +2432,7 @@ def check_a91(book: Book) -> list[str]:
         else:
             errs.append('A91 购买法缺 PPA 未被拒绝')
 
-    # 购买法尚未接入合并计算: 显式拒绝, 不静默按账面价值
+    # 购买法必须有实体母公司账套: 虚拟汇总节点没有可承载对价的账簿, 直接拒绝
     acq = GroupOwnership('A-GROUP', 'A-HOLD',
                          (Edge('A-HOLD', 'S-01', Span(start, None), Decimal('80'),
                                Decimal('80'), method='acquisition',
