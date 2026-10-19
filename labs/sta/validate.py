@@ -1095,8 +1095,10 @@ def check_a73(book: Book) -> list[str]:
     else:
         current = era_of(sh, date(2026, 12, 31))
         regime = base_regime(current, date(2026, 12, 31))
-        if regime != 'small_enterprise':
-            errs.append('A73 SH-01 当前应为小企业准则, 实为 %s' % regime)
+        if regime != 'cas':
+            errs.append('A73 演示账套应按企业会计准则运行, 实为 %s' % regime)
+        if current.scale != 'medium' or '演示' not in current.note:
+            errs.append('A73 演示账套画像应标 medium 并注明原因(待小企业科目表到位后改回)')
         if vat_filing_period(current) != 'monthly':
             errs.append('A73 一般纳税人应按月申报')
 

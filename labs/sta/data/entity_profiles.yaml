@@ -9,11 +9,12 @@
         from: 2006-01-01
       legal_form: llc
       industry: wholesale
-      scale: small
+      scale: medium
       vat_status: general
       employees: 40
       revenue: 30000000.00
       assets: 20000000.00
+      note: 演示账套——科目表目前只收录企业会计准则, 暂按 medium 走 CAS; 按 3000 万营收实为小型, 小企业准则科目表到位后改回 small
 
 - entity: BJ-01
   eras:
@@ -21,8 +22,9 @@
         from: 2006-01-01
       legal_form: llc
       industry: other
-      scale: small
+      scale: medium
       vat_status: general
       employees: 12
       revenue: 8000000.00
       assets: 6000000.00
+      note: 演示账套——同 SH-01, 暂按 medium 走 CAS, 待小企业准则科目表到位后改回 small

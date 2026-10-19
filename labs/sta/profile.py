@@ -58,6 +58,7 @@ class ProfileEra:
     assets: Decimal = Decimal('0.00')
     listed_public: bool = False     # 股票或债券在市场上公开交易
     in_group: bool = False          # 企业集团内的母公司或子公司
+    note: str = ''                  # 口径说明(如演示账套的临时标记)
 
 
 def _require(value: str, allowed, where: str) -> str:
@@ -86,7 +87,8 @@ def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...
                 revenue=money(row.get('revenue', 0)),
                 assets=money(row.get('assets', 0)),
                 listed_public=bool(row.get('listed_public', False)),
-                in_group=bool(row.get('in_group', False)))
+                in_group=bool(row.get('in_group', False)),
+                note=str(row.get('note', '')))
             if era.legal_form == 'individual_business' and era.scale != 'micro':
                 raise ContractError('%s: 个体工商户不参与企业划型, 规模只能是 micro' % site)
             # 分类本身有时点: 1994 年前没有小规模纳税人, 1987 年前没有个体工商户
