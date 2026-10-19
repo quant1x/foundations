@@ -2594,6 +2594,128 @@ def check_a92(book: Book) -> list[str]:
     return errs
 
 
+def check_a93(book: Book) -> list[str]:
+    """A93 购买法: 商誉按对价与可辨认净资产计量, 两种 NCI 基础都平衡。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from .asof import ContractError, Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership, load_ownership
+    from .period import open_books
+    from .statements import consolidated_balance_sheet
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+
+    def parent() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'P'
+        open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
+        ledger.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                            lines=(Line('1511', Decimal('100.00')),
+                                   Line('1002', Decimal('-100.00')))))
+        return ledger
+
+    def sub() -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'S'
+        open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
+        return ledger
+
+    def sheet(nci_basis: str, nci_fair_value=None):
+        edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+                    method='acquisition', investment=Decimal('100.00'),
+                    consideration=Decimal('100.00'),
+                    identifiable_net_assets=Decimal('100.00'),
+                    nci_basis=nci_basis, nci_fair_value=nci_fair_value)
+        group = GroupOwnership('ACQ', 'P', (edge,))
+        spec = Consolidation(id='ACQ', name='ACQ', presentation_currency='CNY',
+                             secondary_currency=None, members=('S',))
+        return consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day,
+                                          'CNY', None, spec=spec, ownership=group)
+
+    for basis, nci_fv, goodwill, nci in (
+            ('proportionate', None, Decimal('20.00'), Decimal('20.00')),
+            ('fair_value', Decimal('30.00'), Decimal('30.00'), Decimal('30.00'))):
+        report = sheet(basis, nci_fv)
+        totals = {r.label: r.amount for r in report.totals}
+        if totals.get('资产合计') != Decimal('100.00') + goodwill:
+            errs.append('A93 %s 资产 ≠ 子公司净资产 + 商誉: %s'
+                        % (basis, totals.get('资产合计')))
+        if totals.get('归属于母公司所有者权益合计') != Decimal('100.00'):
+            errs.append('A93 %s 归母权益不符: %s'
+                        % (basis, totals.get('归属于母公司所有者权益合计')))
+        if totals.get('少数股东权益') != nci:
+            errs.append('A93 %s 少数股东权益不符: %s' % (basis, totals.get('少数股东权益')))
+        rows = {r.label: r.amount for name, section in report.sections
+                if name == '资产' for r in section}
+        if rows.get('商誉') != goodwill:
+            errs.append('A93 %s 商誉 %s ≠ %s' % (basis, rows.get('商誉'), goodwill))
+
+    # 负商誉: 对价低于应享有可辨认净资产份额
+    cheap = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+                 method='acquisition', investment=Decimal('70.00'),
+                 consideration=Decimal('70.00'),
+                 identifiable_net_assets=Decimal('100.00'),
+                 nci_basis='proportionate')
+    group = GroupOwnership('NEG', 'P', (cheap,))
+    spec = Consolidation(id='NEG', name='NEG', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    try:
+        consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day, 'CNY',
+                                   None, spec=spec, ownership=group)
+    except ValueError as e:
+        if '负商誉' not in str(e):
+            errs.append('A93 负商誉的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A93 负商誉未被拒绝')
+
+    # 期中取得: 损益/权益分段未接
+    mid = GroupOwnership('MID', 'P', (
+        Edge('P', 'S', Span(date(2026, 7, 1), None), Decimal('80'), Decimal('80'),
+             method='acquisition', investment=Decimal('100.00'),
+             consideration=Decimal('100.00'),
+             identifiable_net_assets=Decimal('100.00'),
+             nci_basis='proportionate'),))
+    mid_spec = Consolidation(id='MID', name='MID', presentation_currency='CNY',
+                             secondary_currency=None, members=('S',))
+    try:
+        consolidated_balance_sheet(book, {'P': parent(), 'S': sub()}, day, 'CNY',
+                                   None, spec=mid_spec, ownership=mid)
+    except ValueError as e:
+        if '期中取得' not in str(e):
+            errs.append('A93 期中取得的拒绝理由不清晰: %s' % e)
+    else:
+        errs.append('A93 期中取得未被拒绝')
+
+    # 完整商誉缺少 NCI 公允价值: 加载期拒绝
+    with TemporaryDirectory() as root:
+        path = Path(root) / 'ownership.yaml'
+        path.write_text("""- group: X
+  root: R
+  edges:
+    - parent: R
+      child: C
+      effective: {from: 2026-01-01}
+      stake: 80
+      method: acquisition
+      consideration: 100
+      identifiable_net_assets: 100
+      nci_basis: fair_value
+""", encoding='utf-8')
+        try:
+            load_ownership(path)
+        except ContractError as e:
+            if 'nci_fair_value' not in str(e):
+                errs.append('A93 完整商誉缺 NCI 公允价值的报错不清晰: %s' % e)
+        else:
+            errs.append('A93 完整商誉缺 NCI 公允价值未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4567,7 +4689,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A89 持有待售', check_a89),
           ('A90 导出期间', check_a90),
           ('A91 归母少数股东', check_a91),
-          ('A92 合并报表NCI行', check_a92)]
+          ('A92 合并报表NCI行', check_a92),
+          ('A93 购买法商誉', check_a93)]
 
 
 if __name__ == '__main__':

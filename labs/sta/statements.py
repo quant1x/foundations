@@ -143,6 +143,9 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     if split['investment']:
         key = ('1511', '')
         balances[key] = balances.get(key, Decimal('0.00')) - split['investment']
+    if split['goodwill']:
+        key = ('1711', '')
+        balances[key] = balances.get(key, Decimal('0.00')) + split['goodwill']
     aggregated, _ = _aggregate(balances)
     report = _balance_sheet(book, sample, day, balances=aggregated, oci=None,
                             title='合并资产负债表 %s (%s)' % (day, currency))

@@ -45,6 +45,7 @@ class Edge:
     consideration: Decimal | None = None
     identifiable_net_assets: Decimal | None = None
     nci_basis: str = ''
+    nci_fair_value: Decimal | None = None
     source: str = ''
 
 
@@ -85,6 +86,8 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
                                          if row.get('identifiable_net_assets') is not None
                                          else None),
                 nci_basis=str(row.get('nci_basis', '')),
+                nci_fair_value=(money(row['nci_fair_value'])
+                                if row.get('nci_fair_value') is not None else None),
                 source=str(row.get('source', '')))
             if edge.method == 'acquisition':
                 if edge.consideration is None or edge.identifiable_net_assets is None:
@@ -93,6 +96,8 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
                 if edge.nci_basis not in NCI_BASIS:
                     raise ContractError('%s: 购买法必须给出 nci_basis(%s)'
                                         % (site, NCI_BASIS))
+                if edge.nci_basis == 'fair_value' and edge.nci_fair_value is None:
+                    raise ContractError('%s: 完整商誉必须给出 nci_fair_value' % site)
             edges.append(edge)
         if not edges:
             raise ContractError('%s: edges 为空' % where)

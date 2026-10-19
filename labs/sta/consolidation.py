@@ -104,12 +104,14 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     group: GroupOwnership | None = groups.get(spec.id)
     if group is None:
         raise ValueError('合并口径 %s 没有股权图' % spec.id)
-    if acquisition_edges(group, day):
-        raise ValueError('合并口径 %s 含购买法边, 商誉与 PPA 调整尚未接入' % spec.id)
     missing = members_missing(spec, ledgers)
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
                          % (spec.id, ', '.join(missing)))
+    for edge in acquisition_edges(group, day):
+        if edge.span.start > date(day.year, 1, 1):
+            raise ValueError('%s -> %s 为期中取得, 损益分段尚未接入'
+                             % (edge.parent, edge.child))
 
     target = currency or spec.presentation_currency
     stakes = effective_stakes(group, day)
@@ -197,12 +199,14 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     group = groups.get(spec.id)
     if group is None:
         raise ValueError('合并口径 %s 没有股权图' % spec.id)
-    if acquisition_edges(group, day):
-        raise ValueError('合并口径 %s 含购买法边, 商誉与 PPA 调整尚未接入' % spec.id)
     missing = members_missing(spec, ledgers)
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
                          % (spec.id, ', '.join(missing)))
+    for edge in acquisition_edges(group, day):
+        if edge.span.start > date(day.year, 1, 1):
+            raise ValueError('%s -> %s 为期中取得, 权益分段尚未接入'
+                             % (edge.parent, edge.child))
 
     target = currency or spec.presentation_currency
     stakes = effective_stakes(group, day)
@@ -236,14 +240,45 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             for edge in children.get(node, []):
                 child_total, child_nci, _, _ = visit(edge.child, path + (node,))
                 share = edge.stake / Decimal('100')
-                total += share * child_total - edge.investment
-                nci += (Decimal('1') - share) * child_total + child_nci
+                if edge.method == 'acquisition':
+                    if node not in ledgers:
+                        raise ValueError('购买法边 %s -> %s 需要实体母公司账套'
+                                         % (edge.parent, edge.child))
+                    ina = edge.identifiable_net_assets or Decimal('0.00')
+                    parent_goodwill = edge.consideration - share * ina
+                    if edge.nci_basis == 'fair_value':
+                        nci += (edge.nci_fair_value
+                                + (Decimal('1') - share) * (child_total - ina)
+                                + child_nci)
+                    else:
+                        nci += (Decimal('1') - share) * child_total + child_nci
+                    if parent_goodwill < 0:
+                        raise ValueError('%s -> %s 为负商誉 %s, 尚未接入'
+                                         % (edge.parent, edge.child, parent_goodwill))
+                    investment = edge.investment or edge.consideration
+                    total += share * child_total + parent_goodwill - investment
+                else:
+                    total += share * child_total - edge.investment
+                    nci += (Decimal('1') - share) * child_total + child_nci
             cache[node] = (total, nci, items, oci)
         return cache[node]
 
     parent, nci, root_items, root_oci = visit(group.root, ())
-    investment = sum((edge.investment for rows in children.values() for edge in rows),
+    investment = sum((edge.investment or (edge.consideration if edge.method == 'acquisition'
+                                          else Decimal('0.00'))
+                      for rows in children.values() for edge in rows),
                      Decimal('0.00'))
+    goodwill = Decimal('0.00')
+    for rows in children.values():
+        for edge in rows:
+            if edge.method != 'acquisition':
+                continue
+            ina = edge.identifiable_net_assets or Decimal('0.00')
+            share = edge.stake / Decimal('100')
+            if edge.nci_basis == 'fair_value':
+                goodwill += edge.consideration + edge.nci_fair_value - ina
+            else:
+                goodwill += edge.consideration - share * ina
     flat = all(parent_id == group.root for parent_id in children)
 
     rows = []
@@ -270,4 +305,5 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
         rows = [('归属于母公司所有者权益合计', money(parent), '')]
 
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
-            'total': money(parent + nci), 'investment': money(investment)}
+            'total': money(parent + nci), 'investment': money(investment),
+            'goodwill': money(goodwill)}
