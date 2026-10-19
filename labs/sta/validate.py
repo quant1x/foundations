@@ -1074,6 +1074,79 @@ def check_a72(book: Book) -> list[str]:
     return errs
 
 
+def check_a73(book: Book) -> list[str]:
+    """A73 主体画像: 划型与准则适用按路径规则解析, 次年生效、CAS 不退回、高起点直接定档。"""
+    from .asof import ContractError, parse_span
+    from .profile import (ProfileEra, base_regime, era_of, load_profiles, regime_at,
+                          vat_filing_period)
+
+    def era(start, legal='llc', industry='retail', scale='micro', vat='small_scale',
+            end=None, listed_public=False, in_group=False):
+        span = parse_span({'from': start, 'to': end} if end else {'from': start}, 'A73')
+        return ProfileEra(span=span, legal_form=legal, industry=industry,
+                          scale=scale, vat_status=vat,
+                          listed_public=listed_public, in_group=in_group)
+
+    errs = []
+    profiles = load_profiles()
+    sh = profiles.get('SH-01')
+    if not sh:
+        errs.append('A73 缺少 SH-01 的主体画像')
+    else:
+        current = era_of(sh, date(2026, 12, 31))
+        if base_regime(current) != 'small_enterprise':
+            errs.append('A73 SH-01 当前应为小企业准则, 实为 %s' % base_regime(current))
+        if vat_filing_period(current) != 'monthly':
+            errs.append('A73 一般纳税人应按月申报')
+
+    individual = (era('2020-01-01', legal='individual_business', industry='catering'),)
+    if regime_at(individual, date(2021, 6, 30)) != 'individual_business':
+        errs.append('A73 个体工商户未适用个体工商户会计制度')
+    if vat_filing_period(era_of(individual, date(2021, 6, 30))) != 'quarterly':
+        errs.append('A73 小规模纳税人应按季申报')
+
+    micro = (era('2020-01-01'),)
+    if regime_at(micro, date(2020, 6, 1)) != 'small_enterprise':
+        errs.append('A73 微型公司未适用小企业会计准则')
+
+    grow = (era('2020-01-01', scale='small', vat='general'),
+            era('2023-01-01', scale='medium', vat='general'))
+    if regime_at(grow, date(2022, 12, 31)) != 'small_enterprise':
+        errs.append('A73 升级前未按小企业准则')
+    if regime_at(grow, date(2023, 12, 31)) != 'small_enterprise':
+        errs.append('A73 升级当年不应立即转企业会计准则')
+    if regime_at(grow, date(2024, 1, 1)) != 'cas':
+        errs.append('A73 升级次年 1 月 1 日未转企业会计准则')
+
+    shrink = (era('2020-01-01', scale='medium', vat='general'),
+              era('2026-01-01', scale='small', vat='general'))
+    if regime_at(shrink, date(2026, 12, 31)) != 'cas':
+        errs.append('A73 已执行企业会计准则的主体被退回小企业准则')
+
+    bank = (era('2024-01-01', industry='bank', scale='large', vat='general'),)
+    if regime_at(bank, date(2024, 1, 2)) != 'cas':
+        errs.append('A73 收购来的大型银行未直接适用企业会计准则')
+
+    listed = (era('2021-01-01', listed_public=True),)
+    if regime_at(listed, date(2021, 6, 1)) != 'cas':
+        errs.append('A73 股票/债券公开交易未直接适用企业会计准则')
+
+    from pathlib import Path
+
+    bad = Path('temp/a73-profiles.yaml')
+    bad.write_text('- entity: X\n  eras:\n    - effective: {from: 2020-01-01}\n'
+                   '      legal_form: no_such_form\n      industry: retail\n',
+                   encoding='utf-8')
+    try:
+        load_profiles(bad)
+    except ContractError:
+        pass
+    else:
+        errs.append('A73 非法法律形式未被拒绝')
+    bad.unlink()
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3027,7 +3100,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A69 期间口径', check_a69),
           ('A70 现金流期间', check_a70),
           ('A71 期间覆盖', check_a71),
-          ('A72 合并成员校验', check_a72)]
+          ('A72 合并成员校验', check_a72),
+          ('A73 主体画像', check_a73)]
 
 
 if __name__ == '__main__':

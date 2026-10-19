@@ -1,0 +1,147 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""主体画像: 法律形式 / 行业 / 规模 / 增值税身份, 全部按生效区间解析。
+
+规模划型按《中小企业划型标准规定》(工信部联企业〔2011〕300 号): 中型、小型、微型;
+中型上限之上即大型。个体工商户不在企业划型内, 参照执行, 但会计与税务口径单独一套。
+
+准则适用是**路径依赖**的, 不能只看当期规模:
+- 执行小企业会计准则的企业, 因规模或性质变化成为大中型/金融企业, 从**次年 1 月 1 日**
+  起转执行企业会计准则 (财会〔2011〕17 号 第三条);
+- 已执行企业会计准则的, 即使规模回落也不得转回小企业会计准则 (同条第四款);
+- 股票/债券公开交易、金融机构、企业集团内母子公司, 直接适用企业会计准则。
+
+收购来的主体不是从零开始: 它的第一段画像就是被收购时的形态 (例如大型银行), 后续仍按
+同一套规则演化。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+import yaml
+
+from .asof import ContractError, Span, parse_span
+from .documents import money
+
+PROFILES_PATH = Path(__file__).parent / 'data' / 'entity_profiles.yaml'
+
+LEGAL_FORMS = ('individual_business', 'sole_proprietorship', 'partnership',
+               'llc', 'jsc')
+SCALES = ('micro', 'small', 'medium', 'large')
+VAT_STATUS = ('small_scale', 'general')
+FINANCIAL_INDUSTRIES = ('bank', 'securities', 'insurance')
+INDUSTRIES = ('agriculture', 'industry', 'construction', 'wholesale', 'retail',
+              'transport', 'warehouse', 'postal', 'accommodation', 'catering',
+              'telecom', 'software', 'realestate', 'property', 'leasing', 'other',
+              'bank', 'securities', 'insurance')
+
+
+@dataclass(frozen=True)
+class ProfileEra:
+    """一段时期内主体的事实画像; 会计/税务口径由规则推导, 不在数据里写死。"""
+    span: Span
+    legal_form: str
+    industry: str
+    scale: str
+    vat_status: str
+    employees: int = 0
+    revenue: Decimal = Decimal('0.00')
+    assets: Decimal = Decimal('0.00')
+    listed_public: bool = False     # 股票或债券在市场上公开交易
+    in_group: bool = False          # 企业集团内的母公司或子公司
+
+
+def _require(value: str, allowed, where: str) -> str:
+    if value not in allowed:
+        raise ContractError('%s: 取值 %s 不在 %s 内' % (where, value, allowed))
+    return value
+
+
+def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...]]:
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    out: Dict[str, Tuple[ProfileEra, ...]] = {}
+    for i, item in enumerate(raw):
+        entity = str(item['entity'])
+        where = '%s[%d]' % (Path(path).name, i)
+        eras: List[ProfileEra] = []
+        for j, row in enumerate(item.get('eras') or ()):
+            site = '%s.eras[%d]' % (where, j)
+            era = ProfileEra(
+                span=parse_span(row.get('effective'), site),
+                legal_form=_require(str(row['legal_form']), LEGAL_FORMS, site),
+                industry=_require(str(row['industry']), INDUSTRIES, site),
+                scale=_require(str(row.get('scale', 'micro')), SCALES, site),
+                vat_status=_require(str(row.get('vat_status', 'small_scale')),
+                                    VAT_STATUS, site),
+                employees=int(row.get('employees', 0)),
+                revenue=money(row.get('revenue', 0)),
+                assets=money(row.get('assets', 0)),
+                listed_public=bool(row.get('listed_public', False)),
+                in_group=bool(row.get('in_group', False)))
+            if era.legal_form == 'individual_business' and era.scale != 'micro':
+                raise ContractError('%s: 个体工商户不参与企业划型, 规模只能是 micro' % site)
+            eras.append(era)
+        if not eras:
+            raise ContractError('%s: eras 为空' % where)
+        eras.sort(key=lambda e: e.span.start)
+        for left, right in zip(eras, eras[1:]):
+            if left.span.end is None or right.span.start <= left.span.end:
+                raise ContractError('%s: 画像区间重叠或未封口' % where)
+        out[entity] = tuple(eras)
+    return out
+
+
+def era_of(eras: Tuple[ProfileEra, ...], day: date) -> ProfileEra:
+    hits = [era for era in eras if era.span.covers(day)]
+    if len(hits) != 1:
+        raise ContractError('主体画像在 %s 命中 %d 段(应为 1)' % (day, len(hits)))
+    return hits[0]
+
+
+def base_regime(era: ProfileEra) -> str:
+    """当期事实直接决定的准则口径, 不含"次年生效"与"不得转回"的路径规则。"""
+    if era.legal_form == 'individual_business':
+        return 'individual_business'      # 个体工商户会计制度
+    if era.industry in FINANCIAL_INDUSTRIES or era.listed_public or era.in_group:
+        return 'cas'                      # 金融企业 / 公开交易 / 集团母子公司
+    if era.scale in ('medium', 'large'):
+        return 'cas'
+    return 'small_enterprise'             # 小型企业; 微型企业参照执行
+
+
+def regime_at(eras: Tuple[ProfileEra, ...], day: date) -> str:
+    """按路径规则解析 day 适用的准则口径。
+
+    - 首段就满足 CAS 条件(新设即大型/金融/上市, 或收购来的高起点主体) → 当期即 CAS;
+    - 中途因规模或性质变化达标 → 次年 1 月 1 日起转 CAS;
+    - 一旦 CAS, 后续规模回落也不退回小企业准则。
+    """
+    if not eras:
+        raise ContractError('主体画像为空')
+    first = eras[0]
+    current = None
+    for era in eras:
+        if era.span.start > day:
+            break
+        if base_regime(era) != 'cas':
+            current = base_regime(era)
+            continue
+        if era is first or day >= date(era.span.start.year + 1, 1, 1):
+            return 'cas'
+        # 中途达标的当年仍按原口径, 次年 1 月 1 日才转
+        return current or 'small_enterprise'
+    if current is None:
+        raise ContractError('主体画像在 %s 无适用区间' % day)
+    return current
+
+
+def vat_filing_period(era: ProfileEra) -> str:
+    """增值税申报期限: 小规模原则上按季, 一般纳税人按月。"""
+    return 'quarterly' if era.vat_status == 'small_scale' else 'monthly'

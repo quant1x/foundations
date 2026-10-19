@@ -1,0 +1,28 @@
+# 主体画像: 法律形式 / 行业 / 规模 / 增值税身份, 按生效区间版本化
+#
+# 规模按《中小企业划型标准规定》(工信部联企业〔2011〕300 号): micro / small / medium,
+# medium 上限之上即 large; 个体工商户不参与企业划型, scale 只能是 micro。
+# 会计与税务口径不在这里写, 由 profile.py 的规则推导 —— 写死会跟准则变。
+- entity: SH-01
+  eras:
+    - effective:
+        from: 2006-01-01
+      legal_form: llc
+      industry: wholesale
+      scale: small
+      vat_status: general
+      employees: 40
+      revenue: 30000000.00
+      assets: 20000000.00
+
+- entity: BJ-01
+  eras:
+    - effective:
+        from: 2006-01-01
+      legal_form: llc
+      industry: other
+      scale: small
+      vat_status: general
+      employees: 12
+      revenue: 8000000.00
+      assets: 6000000.00
