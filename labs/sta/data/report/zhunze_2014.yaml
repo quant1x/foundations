@@ -20,6 +20,9 @@ income:
   - label: 财务费用
     accounts: ["6603"]
     side: debit
+  - label: 投资收益
+    accounts: ["6111"]
+    side: credit
   - label: 营业外收入
     accounts: ["6301"]
     side: credit

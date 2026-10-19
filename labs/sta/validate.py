@@ -3042,6 +3042,35 @@ def check_a96(book: Book) -> list[str]:
     return errs
 
 
+def check_a97(book: Book) -> list[str]:
+    """A97 投资收益进入利润表: 2007+ 用 6111, 2006 用 5201, 不再漏行。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import income_statement
+
+    errs = []
+    for year, code in ((2026, '6111'), (2006, '5201')):
+        ledger = Ledger()
+        ledger.org = 'SH-01'
+        open_books(book, ledger, date(year, 1, 1), Decimal('1000.00'))
+        ledger.post(Voucher(no='INV', doc_id='INV', date=date(year, 6, 30),
+                            memo='投资收益',
+                            lines=(Line('1002', Decimal('100.00')),
+                                   Line(code, Decimal('-100.00')))))
+        report = income_statement(book, ledger, year, 12)
+        ytd = dict(report.sections)['本年累计']
+        rows = {r.label: r.amount for r in ytd}
+        if rows.get('投资收益') != Decimal('100.00'):
+            errs.append('A97 %d 年投资收益未进利润表: %s' % (year, rows.get('投资收益')))
+        totals = {r.label: r.amount for r in report.totals}
+        if totals.get('净利润(本年累计)') != Decimal('100.00'):
+            errs.append('A97 %d 年净利润未包含投资收益: %s'
+                        % (year, totals.get('净利润(本年累计)')))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5019,7 +5048,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A93 购买法商誉', check_a93),
           ('A94 期中取得', check_a94),
           ('A95 全处置', check_a95),
-          ('A96 保留股权', check_a96)]
+          ('A96 保留股权', check_a96),
+          ('A97 投资收益列报', check_a97)]
 
 
 if __name__ == '__main__':
