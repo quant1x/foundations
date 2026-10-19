@@ -4180,6 +4180,129 @@ def check_a113(book: Book) -> list[str]:
     return errs
 
 
+def check_a114(book: Book) -> list[str]:
+    """A114 成分归属: 三层人民币逐位等价旧口径; 两层外币按功能货币归属、只差商誉。"""
+    from decimal import Decimal
+
+    from .asof import Span, parse_span
+    from .consolidation import Consolidation, worksheet
+    from .fx import FxBook, FxRate
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+
+    def three_level():
+        top = Ledger()
+        top.org = 'P'
+        open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        top.post(Voucher(no='I1', doc_id='I1', date=start, memo='投资 S1',
+                         lines=(Line('1511', Decimal('800.00')),
+                                Line('1002', Decimal('-800.00')))))
+        mid = Ledger()
+        mid.org = 'S1'
+        open_books(book, mid, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        mid.post(Voucher(no='I2', doc_id='I2', date=start, memo='投资 S2',
+                         lines=(Line('1511', Decimal('700.00')),
+                                Line('1002', Decimal('-700.00')))))
+        low = Ledger()
+        low.org = 'S2'
+        open_books(book, low, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        low.post(Voucher(no='R', doc_id='R', date=date(2026, 6, 20), memo='收入',
+                         lines=(Line('1002', Decimal('100.00')),
+                                Line('6001', Decimal('-100.00')))))
+        close_month(book, low, 2026, 6)
+        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+                      method='book_value', investment=Decimal('800.00')),
+                 Edge('S1', 'S2', Span(start, None), Decimal('70'), Decimal('70'),
+                      method='book_value', investment=Decimal('700.00')))
+        spec = Consolidation(id='3L', name='3L', presentation_currency='CNY',
+                             secondary_currency=None, members=('S1', 'S2'))
+        return {'P': top, 'S1': mid, 'S2': low}, GroupOwnership('3L', 'P', edges), spec
+
+    # 基线: 全人民币时新算法必须与旧口径逐分相同(没有折算、没有可剔的内部投资折算差)
+    ledgers, group, spec = three_level()
+    ws = worksheet(book, ledgers, spec, day, ownership=group)
+    rows = {code: amount for _name, amount, code in ws['parent_rows']}
+    for code, amount in (('4001', Decimal('1000.00')), ('4103', Decimal('56.00'))):
+        if rows.get(code) != amount:
+            errs.append('A114 人民币基线 %s = %s ≠ %s' % (code, rows.get(code), amount))
+    if any(code == 'ELIM' for _n, _a, code in ws['parent_rows']):
+        errs.append('A114 人民币基线不该出现合并价差')
+    if ws['parent'] != Decimal('1056.00') or ws['nci'] != Decimal('544.00'):
+        errs.append('A114 人民币基线 归母/少数 = %s / %s' % (ws['parent'], ws['nci']))
+
+    # 两层外币: S1 持 S2 70%, P 持 S1 80%, 期末 7.0(取得日 6.5)
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2025-12-31'}, 'A114'),
+               rate=Decimal('6.50'), source='A114 造数'),
+        FxRate(span=parse_span({'from': '2026-01-01'}, 'A114'),
+               rate=Decimal('7.00'), source='A114 造数')]})
+
+    def two_level(acq_at: date, pre_re: Decimal):
+        top = Ledger()
+        top.org = 'P'
+        open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        top.post(Voucher(no='I1', doc_id='I1', date=start, memo='投资 S1',
+                         lines=(Line('1511', Decimal('800.00')),
+                                Line('1002', Decimal('-800.00')))))
+        mid = Ledger()
+        mid.org = 'S1'
+        mid.currency = 'USD'
+        open_books(book, mid, start, Decimal('100.00'), cash=Decimal('0.00'))
+        mid.post(Voucher(no='I2', doc_id='I2', date=start, memo='投资 S2',
+                         lines=(Line('1511', Decimal('70.00')),
+                                Line('1002', Decimal('-70.00')))))
+        low = Ledger()
+        low.org = 'S2'
+        low.currency = 'USD'
+        open_books(book, low, start, Decimal('100.00'), cash=Decimal('0.00'))
+        if pre_re:
+            low.post(Voucher(no='PRE', doc_id='PRE', date=date(2010, 6, 30),
+                             memo='取得前留存',
+                             lines=(Line('1002', pre_re), Line('6001', -pre_re))))
+            close_month(book, low, 2010, 6)
+        low.post(Voucher(no='R', doc_id='R', date=date(2026, 6, 20), memo='收入',
+                         lines=(Line('1002', Decimal('100.00')),
+                                Line('6001', Decimal('-100.00')))))
+        close_month(book, low, 2026, 6)
+        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+                      method='book_value', investment=Decimal('800.00')),
+                 Edge('S1', 'S2', Span(acq_at, None), Decimal('70'), Decimal('70'),
+                      method='book_value', investment=Decimal('455.00')))
+        spec = Consolidation(id='FX2', name='FX2', presentation_currency='CNY',
+                             secondary_currency=None, members=('S1', 'S2'))
+        return ({'P': top, 'S1': mid, 'S2': low},
+                GroupOwnership('FX2', 'P', edges), spec)
+
+    # 取得日无留存: 归母 = 资本 1000 + 取得后留存 392 + CTA 40, 差额只剩商誉 280
+    ledgers2, group2, spec2 = two_level(start, Decimal('0.00'))
+    result = worksheet(book, ledgers2, spec2, day, fx, ownership=group2, currency='CNY')
+    got = {code: amount for _name, amount, code in result['parent_rows']}
+    if result['parent'] != Decimal('1152.00'):
+        errs.append('A114 外币两层归母 %s ≠ 1152' % result['parent'])
+    for code, amount in (('4001', Decimal('1000.00')), ('4103', Decimal('392.00')),
+                         ('OCI-FX', Decimal('40.00')), ('ELIM', Decimal('-280.00'))):
+        if got.get(code) != amount:
+            errs.append('A114 外币两层 %s = %s ≠ %s' % (code, got.get(code), amount))
+    if sum(got.values(), Decimal('0.00')) != result['parent']:
+        errs.append('A114 外币两层成分之和 ≠ 归母合计')
+
+    # 取得日已有留存 50 USD: 那 50 美元按取得日汇率固化, 只有汇率变动进 OCI;
+    # 取得日之后的 100 美元才进未分配利润
+    ledgers3, group3, spec3 = two_level(date(2015, 1, 1), Decimal('50.00'))
+    result3 = worksheet(book, ledgers3, spec3, day, fx, ownership=group3, currency='CNY')
+    got3 = {code: amount for _name, amount, code in result3['parent_rows']}
+    for code, amount in (('4103', Decimal('392.00')), ('OCI-FX', Decimal('54.00'))):
+        if got3.get(code) != amount:
+            errs.append('A114 取得日留存 %s = %s ≠ %s' % (code, got3.get(code), amount))
+    if sum(got3.values(), Decimal('0.00')) != result3['parent']:
+        errs.append('A114 取得日留存的成分之和 ≠ 归母合计')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6176,7 +6299,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A110 多层权益变动表', check_a110),
           ('A111 待售转回与出售', check_a111),
           ('A112 含负债的处置组', check_a112),
-          ('A113 合并税额不抵消', check_a113)]
+          ('A113 合并税额不抵消', check_a113),
+          ('A114 成分归属', check_a114)]
 
 
 if __name__ == '__main__':
