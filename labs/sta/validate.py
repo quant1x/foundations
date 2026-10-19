@@ -3618,6 +3618,67 @@ def check_a106(book: Book) -> list[str]:
     return errs
 
 
+def check_a107(book: Book) -> list[str]:
+    """A107 分部报告: 地区分部按主体归集, 分部间抵销后与合并报表逐分相等。"""
+    from decimal import Decimal
+
+    from .consolidation import load_consolidations
+    from .documents import load_documents, money
+    from .flows import load_flows
+    from .fx import FxBook
+    from .importer import FIXTURE
+    from .multi import build_ledgers, load_entities
+    from .notes import render_segments, segment_note
+    from .rules import RuleBook
+
+    errs = []
+    fx = FxBook.load()
+    docs = load_documents(FIXTURE)
+    entities = load_entities()
+    ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), entities, fx=fx)
+    spec = next(c for c in load_consolidations() if c.id == 'CN-GROUP')
+    members = {k: v for k, v in ledgers.items() if k in spec.members}
+    note = segment_note(book, members, entities, spec, date(2026, 12, 31), 2026,
+                        'CNY', fx, docs)
+
+    rows = {r['entity']: r for r in note['rows']}
+    if set(rows) != {'SH-01', 'BJ-01'}:
+        errs.append('A107 分部清单不符: %s' % sorted(rows))
+    for entity, row in rows.items():
+        if money(row['external'] + row['internal']) != row['revenue']:
+            errs.append('A107 %s 对外收入 + 分部间收入 ≠ 分部收入合计' % entity)
+
+    # 内部销售 11300 含税、税率 13% -> 抵销 10000; 资产与负债两侧抵销额始终对称
+    if note['elimination']['revenue'] != Decimal('10000.00'):
+        errs.append('A107 收入抵销 %s ≠ 10000' % note['elimination']['revenue'])
+    if note['elimination']['assets'] != note['elimination']['liabilities']:
+        errs.append('A107 资产抵销 %s ≠ 负债抵销 %s'
+                    % (note['elimination']['assets'], note['elimination']['liabilities']))
+    if note['elimination']['assets'] < Decimal('5300.00'):
+        errs.append('A107 资产抵销 %s 小于内部往来 5300' % note['elimination']['assets'])
+    for key in ('revenue', 'assets', 'liabilities'):
+        if money(note['total'][key] - note['elimination'][key]) != note['consolidated'][key]:
+            errs.append('A107 %s 分部合计 − 抵销 ≠ 合并数' % key)
+
+    text = render_segments(note)
+    for row in note['rows']:
+        if row['name'] not in text:
+            errs.append('A107 分部 %s 未出现在附注里' % row['name'])
+
+    from .api import Service
+
+    service = Service(book, RuleBook.load(), fx, entities, ledgers,
+                      {e.id: [d for d in docs if d.entity == e.id] for e in entities},
+                      load_flows())
+    status, body, _ = service.route('GET', '/api/consolidations/CN-GROUP/segment-note',
+                                    {'as_of': ['2026-12-31']}, None, None)
+    if status != 200 or body.get('elimination', {}).get('revenue') != Decimal('10000.00'):
+        errs.append('A107 分部附注接口返回不符: %s' % status)
+    if '分部报告' not in body.get('markdown', ''):
+        errs.append('A107 分部附注接口未返回正文')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5605,7 +5666,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A103 境外经营处置', check_a103),
           ('A104 关联方附注', check_a104),
           ('A105 或有事项附注', check_a105),
-          ('A106 日后事项附注', check_a106)]
+          ('A106 日后事项附注', check_a106),
+          ('A107 分部报告', check_a107)]
 
 
 if __name__ == '__main__':

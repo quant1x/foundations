@@ -389,6 +389,22 @@ class Service:
                     self.book, members, year, currency, self.fx,
                     rate_policy=policy, period=period)}
 
+    def consolidation_segment_note(self, consolidation_id: str, query: dict,
+                                   headers=None) -> dict:
+        """分部报告(地区分部): 按主体归集收入与资产负债, 抵销后勾稽合并数。"""
+        from .notes import render_segments, segment_note
+
+        spec, members, docs = self._consolidation(consolidation_id, headers)
+        year, _ = _period(query)
+        currency = _optional(query, 'currency') or spec.presentation_currency
+        note = segment_note(self.book, members, load_entities(), spec,
+                            _day(query), year, currency, self.fx, docs)
+        return {'consolidation': spec.id, 'year': year, 'currency': currency,
+                'as_of': note['as_of'], 'rows': note['rows'],
+                'total': note['total'], 'elimination': note['elimination'],
+                'consolidated': note['consolidated'],
+                'markdown': render_segments(note)}
+
     def _consolidation(self, consolidation_id: str, headers=None):
         from .consolidation import load_consolidations, members_missing
         spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
@@ -506,7 +522,8 @@ class Service:
             route = {'balance-sheet': self.consolidation_sheet,
                      'income-statement': self.consolidation_income,
                      'cashflow': self.consolidation_cashflow,
-                     'cashflow-note': self.consolidation_cashflow_note}.get(parts[3])
+                     'cashflow-note': self.consolidation_cashflow_note,
+                     'segment-note': self.consolidation_segment_note}.get(parts[3])
             if route is None:
                 raise ApiError(404, '未知合并资源 %s' % parts[3])
             if parts[3] == 'balance-sheet':

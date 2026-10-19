@@ -298,6 +298,89 @@ def subsequent_note(ledger: Ledger, day: date,
     return rows, approved
 
 
+def segment_note(book: Book, ledgers: dict, entities, spec, day: date, year: int,
+                 currency: str, fx=None, docs=(), ownership=None) -> dict:
+    """地区分部(CAS 35): 以会计主体为分部, 收入与资产负债按主体归集。
+
+    分部不是凭业务线硬拆出来的 —— 账上没有经营分部的内部报告结构, 硬拆就是编数。
+    以法人主体、以其注册地为地区分部, 是这套账唯一有据可依的口径; 分部间交易取内部
+    票据, 抵销列 = 分部合计 − 合并数, 差额必须与内部交易、内部往来逐分对上。
+    """
+    from .reports import balance_sheet, income_statement
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+    from .translation import average_rate, close_rate
+
+    info = {e.id: e for e in (entities if not isinstance(entities, dict)
+                              else entities.values())}
+    revenue_rows = ('营业收入', '主营业务收入')
+    internal = {}
+    for doc in docs:
+        if doc.event != 'internal_sale' or doc.entity not in ledgers:
+            continue
+        rate = (Decimal('1') if doc.currency == currency
+                else average_rate(fx, year, 12, doc.currency, currency))
+        internal[doc.entity] = money(internal.get(doc.entity, Decimal('0.00'))
+                                     + doc.net * rate)
+
+    rows = []
+    for entity_id, ledger in ledgers.items():
+        income = income_statement(book, ledger, year, 12)
+        ytd = dict(income.sections).get('本年累计', ())
+        revenue = money(sum((r.amount for r in ytd if r.label in revenue_rows),
+                            Decimal('0.00')))
+        sheet = dict((r.label, r.amount) for r in
+                     balance_sheet(book, ledger, day).totals)
+        entity = info.get(entity_id)
+        rows.append({'entity': entity_id, 'name': entity.name if entity else entity_id,
+                     'region': entity.region if entity else '',
+                     'internal': internal.get(entity_id, Decimal('0.00')),
+                     'revenue': revenue,
+                     'external': money(revenue - internal.get(entity_id, Decimal('0.00'))),
+                     'assets': sheet['资产合计'], 'liabilities': sheet['负债合计']})
+
+    totals = {key: money(sum((r[key] for r in rows), Decimal('0.00')))
+              for key in ('revenue', 'external', 'internal', 'assets', 'liabilities')}
+    income = consolidated_income_statement(book, ledgers, list(docs), year, 12,
+                                           currency, fx, spec=spec,
+                                           ownership=ownership)
+    merged = dict(income.sections).get('本年累计', ())
+    revenue = money(sum((r.amount for r in merged if r.label in revenue_rows),
+                        Decimal('0.00')))
+    sheet = dict((r.label, r.amount) for r in consolidated_balance_sheet(
+        book, ledgers, day, currency, fx, spec=spec, ownership=ownership).totals)
+    consolidated_totals = {'revenue': revenue, 'assets': sheet['资产合计'],
+                           'liabilities': sheet['负债合计']}
+    elimination = {key: money(totals[key] - consolidated_totals[key])
+                   for key in consolidated_totals}
+    elimination['internal'] = totals['internal']    # 分部间收入全部抵销, 合并数为零
+    return {'currency': currency, 'as_of': day.isoformat(), 'year': year,
+            'rows': rows, 'total': totals, 'elimination': elimination,
+            'consolidated': consolidated_totals}
+
+
+def render_segments(note: dict) -> str:
+    """把分部数据渲染成附注表格; 数字全部来自 segment_note, 不另算。"""
+    head = ('| 分部 | 属地 | 对外交易收入 | 分部间交易收入 | 分部收入合计 | 资产总额 | 负债总额 |')
+    lines = ['# 分部报告（地区分部）· %s (%s)' % (note['year'], note['currency']), '',
+             head, '| --- | --- | --- | --- | --- | --- | --- |']
+    lines += ['| %s | %s | %s | %s | %s | %s | %s |'
+              % (r['name'], r['region'], r['external'], r['internal'], r['revenue'],
+                 r['assets'], r['liabilities']) for r in note['rows']]
+    total, off, merged = note['total'], note['elimination'], note['consolidated']
+    lines += ['| 分部合计 | — | %s | %s | %s | %s | %s |'
+              % (total['external'], total['internal'], total['revenue'],
+                 total['assets'], total['liabilities']),
+              '| 分部间抵销 | — | — | %s | %s | %s | %s |'
+              % (-off['internal'], -off['revenue'], -off['assets'], -off['liabilities']),
+              '| 合并合计 | — | %s | 0.00 | %s | %s | %s |'
+              % (merged['revenue'], merged['revenue'], merged['assets'],
+                 merged['liabilities']), '',
+              '分部口径: 以会计主体为经营分部、以其注册地为地区分部; 分部间收入取内部票据, '
+              '抵销后与合并报表逐分相等。', '']
+    return chr(10).join(lines)
+
+
 def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -> str:
     regime = book.regime(as_of)
     out = ['# 财务报表附注', '', '## 一、编制基础', '',
