@@ -17,6 +17,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import List, Sequence
+import warnings
 
 import yaml
 
@@ -296,7 +297,9 @@ def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
                 rate = close_rate(fx, since or day, source, target)
             add(code, name, stake * delta * rate)
 
-        # 折算差额: 取期末累计, 剔除被抵销投资自身的折算差, 再减去取得日同口径
+        # 折算差额: 取期末累计, 剔除被抵销投资自身的折算差, 再减去取得日同口径。
+        # 例: P(CNY)→S1(USD) 80%、S1→S2(USD) 70%, S1 的 CTA 50 里有 35 是对 S2 投资的
+        # 折算差, 剔除后只剩 15(货币性项目); OCI = 0.8×15 + 0.56×50 = 12 + 28 = 40
         _, cta_now = _equity_items(book, ledger, day, fx, target)
         inv_fx = sum((investment_at(edge, day) - (edge.investment or Decimal('0.00'))
                       for edge in group.edges
@@ -335,6 +338,42 @@ def _equity_fc(ledger: Ledger, accounts: dict, day: date) -> dict:
         value = -amount
         if value:
             out[code] = (account.name, out.get(code, (account.name, Decimal('0.00')))[1] + value)
+    return out
+
+
+class BookValueDivergence(UserWarning):
+    """账面价值法的前提被打破: 投资金额与应享有取得日净资产偏离过大。"""
+
+
+def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
+                     target: str, threshold: Decimal = Decimal('0.10')) -> list:
+    """book_value 边的前提是"投资 ≈ 持股 × 取得日净资产"。
+
+    偏离过大时只告警、不阻塞: 溢价是商誉, 折价会把差额直接抬进合并权益(表现为
+    「合并价差」不是纯商誉)。把它打出来, 让人自己决定换购买法(给出 INA)还是接受。
+    """
+    out = []
+    for rows in children.values():
+        for edge in rows:
+            if edge.method != 'book_value' or not edge.investment:
+                continue
+            child = ledgers.get(edge.child)
+            if child is None:
+                continue
+            items, oci = _equity_items(book, child, edge.span.start, fx, target)
+            equity = sum((v for _, v in items.values()), Decimal('0.00')) + oci
+            expected = money(equity * edge.stake / Decimal('100'))
+            if not expected:
+                continue
+            dev = money(edge.investment - expected)
+            if abs(dev) <= abs(expected) * threshold:
+                continue
+            message = ('book_value 边 %s->%s: 投资 %s, 应享有取得日净资产 %s(持股 %s%%), '
+                       '偏差 %+.1f%%; 偏差较大时改用购买法并给出可辨认净资产公允价值'
+                       % (edge.parent, edge.child, money(edge.investment), expected,
+                          edge.stake, float(dev / expected * 100)))
+            out.append(message)
+            warnings.warn(message, BookValueDivergence, stacklevel=3)
     return out
 
 
@@ -500,6 +539,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     impairment = sum((e.impairment for rows in children.values() for e in rows
                       if e.method == 'acquisition'), Decimal('0.00'))
+    check_book_value(book, ledgers, children, day, fx, target)
     return {'parent_rows': rows, 'parent': money(parent), 'nci': money(nci),
             'total': money(parent + nci), 'investment': money(investment),
             'goodwill': money(goodwill), 'bargain': money(bargain),

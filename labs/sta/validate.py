@@ -4185,7 +4185,9 @@ def check_a114(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .asof import Span, parse_span
-    from .consolidation import Consolidation, worksheet
+    import warnings
+
+    from .consolidation import BookValueDivergence, Consolidation, worksheet
     from .fx import FxBook, FxRate
     from .ledger import Ledger, Line, Voucher
     from .ownership import Edge, GroupOwnership
@@ -4279,7 +4281,14 @@ def check_a114(book: Book) -> list[str]:
 
     # 取得日无留存: 归母 = 资本 1000 + 取得后留存 392 + CTA 40, 差额只剩商誉 280
     ledgers2, group2, spec2 = two_level(start, Decimal('0.00'))
-    result = worksheet(book, ledgers2, spec2, day, fx, ownership=group2, currency='CNY')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = worksheet(book, ledgers2, spec2, day, fx, ownership=group2,
+                           currency='CNY')
+    notes = [str(w.message) for w in caught
+             if isinstance(w.message, BookValueDivergence)]
+    if len(notes) != 1 or 'P->S1' not in notes[0]:
+        errs.append('A114 账面价值法偏差告警不符: %s' % notes)
     got = {code: amount for _name, amount, code in result['parent_rows']}
     if result['parent'] != Decimal('1152.00'):
         errs.append('A114 外币两层归母 %s ≠ 1152' % result['parent'])
@@ -4293,7 +4302,14 @@ def check_a114(book: Book) -> list[str]:
     # 取得日已有留存 50 USD: 那 50 美元按取得日汇率固化, 只有汇率变动进 OCI;
     # 取得日之后的 100 美元才进未分配利润
     ledgers3, group3, spec3 = two_level(date(2015, 1, 1), Decimal('50.00'))
-    result3 = worksheet(book, ledgers3, spec3, day, fx, ownership=group3, currency='CNY')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result3 = worksheet(book, ledgers3, spec3, day, fx, ownership=group3,
+                            currency='CNY')
+    notes3 = [str(w.message) for w in caught
+              if isinstance(w.message, BookValueDivergence)]
+    if not any('S1->S2' in n and '-33.3%' in n for n in notes3):
+        errs.append('A114 折价收购未告警: %s' % notes3)
     got3 = {code: amount for _name, amount, code in result3['parent_rows']}
     for code, amount in (('4103', Decimal('392.00')), ('OCI-FX', Decimal('54.00'))):
         if got3.get(code) != amount:
