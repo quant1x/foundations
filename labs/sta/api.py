@@ -142,6 +142,8 @@ class Service:
         self.store = store
         self.auth = auth               # None 表示未配置用户表, 退回本机无鉴权模式
         self.lock = threading.RLock()
+        from .lifecycle import load_lifecycles
+        self.lifecycles = load_lifecycles()
 
     # --- 装载 ---------------------------------------------------------------
     @classmethod
@@ -369,7 +371,8 @@ class Service:
             if self.store and self.store.version_of(entity_id) != ledger.version:
                 raise ApiError(409, '账套已被其他进程修改, 请重新加载后再提交')
             importer = Importer(self.book, self.rules, ledger, region=entity.region,
-                                flows=self.flows, fx=self.fx, org=entity_id)
+                                flows=self.flows, fx=self.fx, org=entity_id,
+                                lifecycle=self.lifecycles.get(entity_id))
             importer.remember(self.docs[entity_id])
             result = importer.import_one(doc)
             if result == 'DUP':

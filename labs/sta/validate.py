@@ -1393,6 +1393,72 @@ def check_a77(book: Book) -> list[str]:
     return errs
 
 
+def check_a78(book: Book) -> list[str]:
+    """A78 准则与科目表: 未收录的准则科目表直接报错; 终止后的新票被记账闸门拦住。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, parse_span
+    from .documents import Document, money
+    from .importer import Importer
+    from .ledger import Ledger
+    from .lifecycle import LifecycleEra
+    from .rules import RuleBook
+
+    def era(state, start, end=None):
+        raw = {'from': start, 'to': end} if end else {'from': start}
+        return LifecycleEra(span=parse_span(raw, 'A78'), state=state)
+
+    errs = []
+    if not book.coa(date(2006, 12, 31), 'enterprise_system'):
+        errs.append('A78 2006 年企业会计制度科目表取不到')
+    try:
+        book.coa(date(2007, 1, 1), 'enterprise_system')
+    except ContractError:
+        pass
+    else:
+        errs.append('A78 2007 年起仍可取企业会计制度科目表')
+    for regime in ('small_enterprise', 'small_enterprise_system', 'individual_business'):
+        try:
+            book.coa(date(2026, 12, 31), regime)
+        except ContractError as e:
+            if '尚未收录' not in str(e):
+                errs.append('A78 %s 未收录时的报错不清晰: %s' % (regime, e))
+        else:
+            errs.append('A78 %s 科目表未收录却返回了 CAS 科目' % regime)
+    if not book.coa(date(2026, 12, 31), 'cas'):
+        errs.append('A78 企业会计准则科目表取不到')
+
+    rules = RuleBook.load()
+
+    def doc(day):
+        return Document(id='T-%s' % day, kind='none', issued=day, amount=money(100),
+                        rate=Decimal('0'), purpose='tax', event='tax', entity='SH-01')
+
+    closed = (era('active', '2006-01-01', '2026-06-30'),
+              era('deregistered', '2026-07-01'))
+    ledger = Ledger()
+    ledger.currency = 'CNY'
+    importer = Importer(book, rules, ledger, flows=([], []), currency='CNY',
+                        org='SH-01', lifecycle=closed)
+    before = importer.import_one(doc(date(2026, 6, 30)))
+    if not hasattr(before, 'lines'):
+        errs.append('A78 注销前一日应可入账: %s' % before)
+    after = importer.import_one(doc(date(2026, 7, 1)))
+    if hasattr(after, 'lines') or 'A76' not in str(after):
+        errs.append('A78 注销后的票据未被记账闸门拦住')
+
+    migrated = (era('active', '2006-01-01', '2019-06-17'),
+                era('migrated', '2019-06-18', '2019-12-31'),
+                era('active', '2020-01-01'))
+    moving = Ledger()
+    moving.currency = 'CNY'
+    moving_importer = Importer(book, rules, moving, flows=([], []), currency='CNY',
+                               org='SH-01', lifecycle=migrated)
+    if not hasattr(moving_importer.import_one(doc(date(2019, 6, 18))), 'lines'):
+        errs.append('A78 迁移当日应可继续记账')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -3351,7 +3417,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A74 申报期间', check_a74),
           ('A75 申报接口季度', check_a75),
           ('A76 生命周期', check_a76),
-          ('A77 分类词表', check_a77)]
+          ('A77 分类词表', check_a77),
+          ('A78 准则与科目表', check_a78)]
 
 
 if __name__ == '__main__':

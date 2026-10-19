@@ -234,9 +234,20 @@ class Book:
     def regime(self, day: date) -> Regime:
         return resolve_dated(self.regimes, day, '制度')
 
-    def coa(self, day: date) -> List[Account]:
-        """当日生效的科目(同一编码可在制度内分段更名, 这里按区间过滤)。"""
-        return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
+    def coa(self, day: date, accounting_regime: str | None = None) -> List[Account]:
+        """当日生效的科目(同一编码可在制度内分段更名, 这里按区间过滤)。
+
+        `accounting_regime` 是准则口径(企业会计准则/小企业会计准则/个体工商户会计制度…),
+        与制度时间轴正交。目前只收录了企业会计准则(含 2006 企业会计制度)的科目表; 其余
+        准则的科目表需要原文附录, 未收录时**直接报错**, 不拿 CAS 科目顶替。
+        """
+        if accounting_regime in (None, 'cas'):
+            return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
+        if accounting_regime == 'enterprise_system':
+            if day > date(2006, 12, 31):
+                raise ContractError('企业会计制度在 %s 已不再施行, 不能取该科目表' % day)
+            return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
+        raise ContractError('会计制度 %s 的科目表尚未收录(需该准则附录原文)' % accounting_regime)
 
     def all_accounts(self) -> List[Account]:
         """全部科目记录(含同一编码的多个时段), 供契约校验用。"""

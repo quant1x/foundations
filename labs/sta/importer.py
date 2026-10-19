@@ -54,7 +54,7 @@ class ImportReport:
 class Importer:
     def __init__(self, book: Book, rules: RuleBook, ledger: Ledger,
                  region: str | None = None, flows=None, fx=None, currency: str = 'CNY',
-                 org: str | None = None):
+                 org: str | None = None, lifecycle=None):
         self.book = book
         self.rules = rules
         self.ledger = ledger
@@ -62,6 +62,7 @@ class Importer:
         self.fx = fx
         self.currency = currency      # 账套记账本位币
         self.org = org                # 账套所属会计主体
+        self.lifecycle = lifecycle    # 主体生命周期; 注销/吊销/被合并后拒绝新票
         self.contracts, self.payments = flows if flows else ([], [])
         self._contracts = {c.id: c for c in self.contracts}
         self._seen: set[str] = set()
@@ -78,6 +79,11 @@ class Importer:
             return '票据缺少会计主体'
         if self.org and doc.entity != self.org:
             return '票据主体 %s 不属于账套 %s' % (doc.entity, self.org)
+        if self.lifecycle is not None:
+            from .lifecycle import postable, state_at
+            if not postable(self.lifecycle, doc.issued):
+                state = state_at(self.lifecycle, doc.issued).state
+                return 'A76 主体在 %s 已不可记账(状态 %s)' % (doc.issued, state)
         # 原币金额: fx_amount 缺省时取 amount; 与原币不同币种才折算
         original_fx_ = doc.fx_amount if doc.fx_amount > 0 else doc.amount
         original_currency_ = doc.currency

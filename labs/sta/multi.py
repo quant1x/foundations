@@ -117,6 +117,8 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
                   entities: Sequence[Entity] | None = None, fx=None) -> Dict[str, Ledger]:
     """按主体分账: 建账、导入、结转, 地方口径取各自 region。"""
     entities = entities or load_entities()
+    from .lifecycle import load_lifecycles
+    lifecycles = load_lifecycles()
     out: Dict[str, Ledger] = {}
     for entity in entities:
         ledger = Ledger()
@@ -139,7 +141,8 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
             groups.setdefault(entity.region_on(doc.issued), []).append(doc)
         for region, batch in groups.items():
             Importer(book, rules, ledger, region=region, flows=scoped_flows, fx=fx,
-                     currency=entity.currency, org=entity.id).import_batch(batch)
+                     currency=entity.currency, org=entity.id,
+                     lifecycle=lifecycles.get(entity.id)).import_batch(batch)
         opening_day, opening_lines = load_opening(entity.id)
         if opening_lines:
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
