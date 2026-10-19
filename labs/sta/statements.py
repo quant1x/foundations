@@ -58,14 +58,15 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      currency: str | None = None, fx=None,
-                     period=None, since: date | None = None) -> Report:
+                     period=None, since: date | None = None,
+                     until: date | None = None) -> Report:
     """利润表: 本期与累计各用各自区间的平均汇率折算。"""
     import calendar as _cal
 
     target = target_of(ledger, currency)
     if target == ledger.currency:
         return _income_statement(book, ledger, year, month, period=period,
-                                 since=since)
+                                 since=since, until=until)
     if period is None:
         start = date(year, month, 1)
         end = date(year, month, _cal.monthrange(year, month)[1])
@@ -131,6 +132,20 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     """
     from .reports import Row
 
+    if spec is not None:
+        from .ownership import effective_stakes, load_ownership
+        group = (ownership if ownership is not None
+                 else load_ownership().get(spec.id))
+        if group is None:
+            raise ValueError('合并口径 %s 没有股权图' % spec.id)
+        stakes = effective_stakes(group, day)
+        ledgers = {entity_id: ledger for entity_id, ledger in ledgers.items()
+                   if entity_id == group.root or stakes.get(entity_id, 0) > 0}
+        members = tuple(m for m in spec.members if m in ledgers)
+        spec = type(spec)(id=spec.id, name=spec.name,
+                          presentation_currency=spec.presentation_currency,
+                          secondary_currency=spec.secondary_currency,
+                          members=members)
     balances = consolidated(ledgers, book=book, day=day, fx=fx, target=currency)
     sample = next(iter(ledgers.values()))
     if spec is None:
@@ -219,8 +234,22 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     from .consolidation import acquisition_since
     since_by = {entity_id: acquisition_since(spec, entity_id, end, ownership=ownership)
                 for entity_id in ledgers} if spec is not None else {}
+    group = None
+    until_by = {}
+    if spec is not None:
+        from .ownership import load_ownership
+        group = ownership if ownership is not None else load_ownership().get(spec.id)
+        if group is None:
+            raise ValueError('合并口径 %s 没有股权图' % spec.id)
+        for entity_id in ledgers:
+            ends = [e.span.end for e in group.edges
+                    if e.child == entity_id and e.span.end is not None
+                    and e.span.end < end]
+            if ends:
+                until_by[entity_id] = min(ends)
     reports = [income_statement(book, ledger, year, month, currency, fx, period,
-                                since=since_by.get(entity_id))
+                                since=since_by.get(entity_id),
+                                until=until_by.get(entity_id))
                for entity_id, ledger in ledgers.items()]
     merged, order = _merge_reports(reports)
 
@@ -231,7 +260,8 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
 
     def episode(lo: date, hi: date) -> tuple[Decimal, Decimal]:
         subset = [d for d in docs if lo <= d.issued <= hi
-                  and d.issued >= (since_by.get(d.entity) or date.min)]
+                  and d.issued >= (since_by.get(d.entity) or date.min)
+                  and d.issued <= (until_by.get(d.entity) or date.max)]
         net = sum((d.net for d in subset if d.event == 'internal_sale'), Decimal('0.00'))
         _, unreal = eliminations(book, subset, hi)
         return conv(net), conv(unreal)
@@ -268,10 +298,53 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     expense_cur = acc['成本费用合计(本期)'] + cur_unreal - cur_net + fx_cur
     net_cur = income_cur - expense_cur
     net_ytd = acc['净利润(本年累计)'] - ytd_unreal - fx_ytd
+
+    # 全处置: 用合并处置损益替换母公司已确认的处置损益
+    disposal_cur = disposal_ytd = Decimal('0.00')
+    if spec is not None and group is not None:
+        for edge in group.edges:
+            if edge.span.end is None or edge.span.end > end:
+                continue
+            if edge.child not in ledgers:
+                continue
+            if edge.stake != 100 or edge.disposal_proceeds is None:
+                raise ValueError('%s 的处置只支持全处置且需给出 disposal_proceeds'
+                                 % edge.child)
+            parent = ledgers.get(edge.parent)
+            tag = '处置:%s' % edge.child
+            if parent is None or not any(tag == line.sub
+                                        for voucher in parent.vouchers
+                                        for line in voucher.lines):
+                raise ValueError('%s -> %s 的处置损益缺少 sub=%s 标记'
+                                 % (edge.parent, edge.child, tag))
+            child_equity = dict(
+                (r.label, r.amount) for r in balance_sheet(
+                    book, ledgers[edge.child], edge.span.end, currency, fx).totals
+            )['所有者权益合计']
+            share = edge.stake / Decimal('100')
+            goodwill = max((edge.consideration or Decimal('0.00'))
+                           - share * (edge.identifiable_net_assets or Decimal('0.00')),
+                           Decimal('0.00'))
+            group_gain = edge.disposal_proceeds - share * child_equity - goodwill
+            parent_gain = edge.disposal_proceeds - (edge.investment
+                                                   or edge.consideration
+                                                   or Decimal('0.00'))
+            adjustment = group_gain - parent_gain
+            if start <= edge.span.end <= end:
+                disposal_cur += adjustment
+            if ytd_start <= edge.span.end <= end:
+                disposal_ytd += adjustment
+        net_cur += disposal_cur
+        net_ytd += disposal_ytd
+
     totals_list = [['收入合计(本期)', income_cur],
                    ['成本费用合计(本期)', expense_cur],
                    ['净利润(本期)', net_cur],
                    ['净利润(本年累计)', net_ytd]]
+    if disposal_cur:
+        totals_list.insert(2, ['处置损益调整(本期)', disposal_cur])
+    if disposal_ytd:
+        totals_list.insert(2, ['处置损益调整(本年累计)', disposal_ytd])
     if spec is not None:
         from .consolidation import allocate
         split = allocate(book, ledgers, spec, end, fx, period=period,

@@ -46,6 +46,7 @@ class Edge:
     identifiable_net_assets: Decimal | None = None
     nci_basis: str = ''
     nci_fair_value: Decimal | None = None
+    disposal_proceeds: Decimal | None = None
     source: str = ''
 
 
@@ -88,6 +89,8 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
                 nci_basis=str(row.get('nci_basis', '')),
                 nci_fair_value=(money(row['nci_fair_value'])
                                 if row.get('nci_fair_value') is not None else None),
+                disposal_proceeds=(money(row['disposal_proceeds'])
+                                   if row.get('disposal_proceeds') is not None else None),
                 source=str(row.get('source', '')))
             if edge.method == 'acquisition':
                 if edge.consideration is None or edge.identifiable_net_assets is None:

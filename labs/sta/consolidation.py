@@ -116,6 +116,10 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
             continue
         stake = stakes.get(member, Decimal('0.00'))
         if stake <= 0:
+            disposed = any(e.child == member and e.span.end is not None
+                           and e.span.end < day for e in group.edges)
+            if disposed:
+                continue
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
         participants[member] = stake
     if group.root in ledgers:
@@ -234,9 +238,14 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     for member in spec.members:
         if member == group.root:
             continue
-        if stakes.get(member, Decimal('0.00')) <= 0:
+        stake = stakes.get(member, Decimal('0.00'))
+        if stake <= 0:
+            disposed = any(e.child == member and e.span.end is not None
+                           and e.span.end < day for e in group.edges)
+            if disposed:
+                continue
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
-        participants[member] = stakes[member]
+        participants[member] = stake
     root_has_ledger = group.root in ledgers
     participants[group.root] = Decimal('1')      # 虚拟根也要参与图遍历
 

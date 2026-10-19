@@ -176,7 +176,8 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      rate: Decimal = Decimal('1'),
                      period: Period | None = None,
                      rate_ytd: Decimal | None = None,
-                     since: date | None = None) -> Report:
+                     since: date | None = None,
+                     until: date | None = None) -> Report:
     """利润表: 本期与本年累计两栏。`rate`/`rate_ytd` 仅用于展示币种折算。
 
     `period` 决定"本期"是哪一段: 月度、季度、半年、年度或企业生命周期末段都只是不同的
@@ -196,10 +197,13 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
         label = str(period)
     if since is not None:
         start = max(start, since)
+    if until is not None:
+        end = min(end, until)
     fmt = _format_of(book, end, getattr(ledger, 'listing', 'non_listed'),
                      getattr(ledger, 'adoption', ''), ledger.accounting_regime(end))
     if fmt.get('basis') == 'classified':
-        return _classified_income(book, ledger, year, month, rate, period, since)
+        return _classified_income(book, ledger, year, month, rate, period, since,
+                                  until)
     year_start = date(end.year, 1, 1)
     if since is not None:
         year_start = max(year_start, since)
@@ -277,7 +281,8 @@ if __name__ == '__main__':
 
 def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
                     period: Period | None = None,
-                    since: date | None = None) -> dict:
+                    since: date | None = None,
+                    until: date | None = None) -> dict:
     """按损益类别汇总: 经营/投资/筹资/所得税/终止经营(贷方为正)。
 
     `period` 给出时按该区间取数; 缺省为年初至 `year/month` 月末(年度累计口径)。
@@ -303,10 +308,11 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
 
 def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
                        rate: Decimal, period: Period | None = None,
-                       since: date | None = None) -> Report:
+                       since: date | None = None,
+                       until: date | None = None) -> Report:
     classes = {k: money(v * rate)
                for k, v in profit_by_class(book, ledger, year, month, period,
-                                           since).items()}
+                                           since, until).items()}
     op = classes['经营']
     op_inv = money(op + classes['投资'])
     cont = money(op_inv + classes['筹资'])

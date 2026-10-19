@@ -2777,6 +2777,96 @@ def check_a94(book: Book) -> list[str]:
     return errs
 
 
+def check_a95(book: Book) -> list[str]:
+    """A95 全处置: 处置前损益并入, 母公司处置损益替换为合并口径, 处置后出表。"""
+    from decimal import Decimal
+
+    from .asof import ContractError, Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day, disposal = date(2007, 1, 1), date(2026, 12, 31), date(2026, 6, 30)
+
+    def build(proceeds: Decimal = Decimal('1200.00'), tag: bool = True):
+        sub = Ledger()
+        sub.org = 'S'
+        open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        sub.post(Voucher(no='R', doc_id='R', date=date(2026, 3, 20), memo='收入',
+                         lines=(Line('1002', Decimal('200.00')),
+                                Line('6001', Decimal('-200.00')))))
+        close_month(book, sub, 2026, 6)
+        parent = Ledger()
+        parent.org = 'P'
+        open_books(book, parent, start, Decimal('1000.00'), cash=Decimal('0.00'))
+        parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                            lines=(Line('1511', Decimal('1000.00')),
+                                   Line('1002', Decimal('-1000.00')))))
+        parent.post(Voucher(no='D', doc_id='D', date=disposal, memo='处置 S',
+                            lines=(Line('1002', proceeds),
+                                   Line('1511', Decimal('-1000.00')),
+                                   Line('6301', -proceeds + Decimal('1000.00'),
+                                        '处置:S' if tag else ''))))
+        close_month(book, parent, 2026, 6)
+        edge = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+                    method='book_value', investment=Decimal('1000.00'),
+                    disposal_proceeds=proceeds)
+        return parent, sub, GroupOwnership('DISP', 'P', (edge,))
+
+    parent, sub, group = build()
+    spec = Consolidation(id='DISP', name='DISP', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', None, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    if it.get('净利润(本年累计)') != Decimal('200.00'):
+        errs.append('A95 处置年度净利润应为 200, 实为 %s'
+                    % it.get('净利润(本年累计)'))
+    if it.get('归属于母公司所有者的净利润(本年累计)') != Decimal('200.00'):
+        errs.append('A95 归母净利润应为 200, 实为 %s'
+                    % it.get('归属于母公司所有者的净利润(本年累计)'))
+    if it.get('少数股东损益(本年累计)') != 0:
+        errs.append('A95 全处置不应有少数股东损益')
+
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       None, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('资产合计', Decimal('1200.00')),
+                          ('归属于母公司所有者权益合计', Decimal('1200.00')),
+                          ('少数股东权益', Decimal('0.00')),
+                          ('所有者权益合计', Decimal('1200.00'))):
+        if st.get(label) != amount:
+            errs.append('A95 %s = %s ≠ %s' % (label, st.get(label), amount))
+
+    # 处置价款高于应享有净资产: 合并处置收益 100, 母公司 300, 调整 -200
+    parent2, sub2, group2 = build(Decimal('1300.00'))
+    income2 = consolidated_income_statement(book, {'P': parent2, 'S': sub2}, [],
+                                            2026, 12, 'CNY', None, spec=spec,
+                                            ownership=group2)
+    it2 = {r.label: r.amount for r in income2.totals}
+    if it2.get('净利润(本年累计)') != Decimal('300.00'):
+        errs.append('A95 处置收益场景净利润应为 300, 实为 %s'
+                    % it2.get('净利润(本年累计)'))
+
+    # 缺少处置标记: 拒绝
+    parent3, sub3, group3 = build(tag=False)
+    try:
+        consolidated_income_statement(book, {'P': parent3, 'S': sub3}, [],
+                                      2026, 12, 'CNY', None, spec=spec,
+                                      ownership=group3)
+    except ValueError as e:
+        if '标记' not in str(e):
+            errs.append('A95 缺少处置标记的报错不清晰: %s' % e)
+    else:
+        errs.append('A95 缺少处置标记未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -4752,7 +4842,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A91 归母少数股东', check_a91),
           ('A92 合并报表NCI行', check_a92),
           ('A93 购买法商誉', check_a93),
-          ('A94 期中取得', check_a94)]
+          ('A94 期中取得', check_a94),
+          ('A95 全处置', check_a95)]
 
 
 if __name__ == '__main__':
