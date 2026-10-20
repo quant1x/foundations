@@ -397,6 +397,19 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
             label = '其他-%s' % acc.name
             other[key][label] = other[key].get(label, Decimal('0.00')) + value
 
+    # 到期期限重分类: 行上声明 maturity_long_to 的, 把超过 1 年的部分挪到长期项目
+    for item in mapping.get('assets') or []:
+        long_label = item.get('maturity_long_to')
+        if not long_label:
+            continue
+        label = str(item['label'])
+        for code in item.get('accounts') or ():
+            _, long_term = ledger.maturity_split(str(code), as_of)
+            if not long_term:
+                continue
+            sums['assets'][label] = sums['assets'].get(label, Decimal('0.00')) - long_term
+            sums['assets'][long_label] = sums['assets'].get(long_label, Decimal('0.00')) + long_term
+
     if oci:
         other['equity']['外币报表折算差额'] = other['equity'].get(
             '外币报表折算差额', Decimal('0.00')) - oci

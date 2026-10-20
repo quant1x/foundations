@@ -13,11 +13,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 from .documents import money
+
+
+def _parse_date(text: str) -> date:
+    """把 `到期日=2027-06-30` 里的值转成日期; 解析不了就当作远期(不影响 1 年内那一段)。"""
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return date.max
 
 
 class LedgerError(ValueError):
@@ -205,6 +213,48 @@ class Ledger:
     def balance_of(self, account: str, as_of: date | None = None) -> Decimal:
         return sum((v for (code, _), v in self.trial_balance(as_of).items() if code == account),
                    Decimal('0.00'))
+
+    def balance_by(self, account: str, dim: str, as_of: date | None = None) -> Dict[str, Decimal]:
+        """按辅助核算维度汇总某科目余额, 维度取自分录的 `键=值` 标签(如 航线=国内)。"""
+        out: Dict[str, Decimal] = {}
+        for voucher in self.vouchers:
+            if as_of is not None and voucher.date > as_of:
+                continue
+            for line in voucher.lines:
+                if line.account != account:
+                    continue
+                for tag in line.aux:
+                    key, sep, value = str(tag).partition('=')
+                    if sep and key == dim:
+                        out[value] = out.get(value, Decimal('0.00')) + line.amount
+        return out
+
+    def maturity_split(self, account: str, as_of: date,
+                       dim: str = '到期日') -> Tuple[Decimal, Decimal]:
+        """按到期日把科目余额拆成(1 年内到期, 超过 1 年)。
+
+        没有标到期日的分录整体算 1 年内——与制度正文"委托贷款应视同短期投资进行核算"一致,
+        只有明确知道超过 1 年的才转长期。
+        """
+        current = long_term = Decimal('0.00')
+        limit = as_of + timedelta(days=365)
+        for voucher in self.vouchers:
+            if voucher.date > as_of:
+                continue
+            for line in voucher.lines:
+                if line.account != account:
+                    continue
+                due = ''
+                for tag in line.aux:
+                    key, sep, value = str(tag).partition('=')
+                    if sep and key == dim:
+                        due = value
+                        break
+                if due and _parse_date(due) > limit:
+                    long_term += line.amount
+                else:
+                    current += line.amount
+        return current, long_term
 
     def total(self, as_of: date | None = None) -> Tuple[Decimal, Decimal]:
         """全账借方与贷方合计, 用于 A4 平衡校验。"""

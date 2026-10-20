@@ -6056,6 +6056,34 @@ def check_a143(book: Book) -> list[str]:
     return errs
 
 
+def check_a144(book: Book) -> list[str]:
+    """A144 到期期限重分类: 委托贷款按到期日拆到短期/长期, 没标到期日的按短期。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import balance_sheet
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A144'
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    for no, amount, aux in (('A', '5000.00', ('到期日=2006-12-31',)),
+                            ('B', '10000.00', ('到期日=2009-06-30',)),
+                            ('C', '2000.00', ())):
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2006, 3, 1), memo='委托贷款',
+                            lines=(Line('1431', Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    rows = {row.label: row.amount
+            for section in balance_sheet(book, ledger, date(2006, 6, 30)).sections
+            for row in section[1]}
+    if rows.get('短期投资') != Decimal('7000.00'):
+        errs.append('A144 短期投资 = %s ≠ 7000.00' % rows.get('短期投资'))
+    if rows.get('长期债权投资') != Decimal('10000.00'):
+        errs.append('A144 长期债权投资 = %s ≠ 10000.00' % rows.get('长期债权投资'))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8097,7 +8125,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A140 跨制度切换拦截搁浅余额', check_a140),
           ('A141 企业自设科目', check_a141),
           ('A142 施工 1993→2001 迁移', check_a142),
-          ('A143 民航 1993→2001→2003', check_a143)]
+          ('A143 民航 1993→2001→2003', check_a143),
+          ('A144 到期期限重分类', check_a144)]
 
 
 if __name__ == '__main__':
