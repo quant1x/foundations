@@ -18,4 +18,6 @@
 
 - `data/report/balance_2001.yaml`（会企 01 表）与 `qiye_kuaiji_2001.yaml`（会企 02 表）
   的行项目按本制度附录编制；
-- 1993→2001 迁移表（`data/coa/migrations/liangze_1993_to_2001.yaml`）的目标科目取自本表。
+- 1993→2001 迁移表（`data/coa/migrations/liangze_1993_to_2001.yaml`）的目标科目取自本表，
+  工业 60 个一级科目逐条有归宿；本制度没有对等科目的行业科目登记在
+  `data/coa/industry_specific_accounts.yaml`（民航航材类、金融信托类）。

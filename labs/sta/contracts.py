@@ -141,6 +141,7 @@ class Book:
         self._coa = {k: list(v) for k, v in coa.items()}
         self._accounting = {k: list(v) for k, v in (accounting or {}).items()}
         self.overlays: dict[str, list] = {}
+        self.root = DATA_DIR       # 契约目录, 供按目录读表的校验用
         self.taxes = list(taxes)
         self.doc_kinds = list(doc_kinds)
         self.local = list(local)
@@ -181,6 +182,7 @@ class Book:
                 accounting[rid] = [cls._account(a, '%s#%d' % (rid, j), span)
                                    for j, a in enumerate(rows)]
         book = cls(regimes, coa, taxes, kinds, local, accounting)
+        book.root = root
         overlay_dir = Path(root) / 'coa' / 'overlays'
         if overlay_dir.exists():
             for path in sorted(overlay_dir.glob('*.yaml')):
@@ -300,6 +302,10 @@ class Book:
     def all_accounts(self) -> List[Account]:
         """全部科目记录(含同一编码的多个时段), 供契约校验用。"""
         return [a for accounts in self._coa.values() for a in accounts]
+
+    def coa_of(self, regime_id: str) -> List[Account]:
+        """某个制度版本的整张科目表(不按日过滤), 供契约校验用。"""
+        return list(self._coa[regime_id])
 
     def account(self, day: date, code: str) -> Account:
         for acc in self.coa(day):

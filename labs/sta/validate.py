@@ -5632,6 +5632,101 @@ def check_a136(book: Book) -> list[str]:
     return errs
 
 
+def check_a137(book: Book) -> list[str]:
+    """A137 迁移表与行业特有科目: 旧表全覆盖、名称对得上、目标在切换日真的存在。"""
+    import yaml
+
+    errs = []
+    strategies = {'merge', 'split', 'industry_ext', 'out_of_scope', 'unmappable'}
+    book_regimes = {r.id: r for r in book.regimes}
+    root = book.root / 'coa'
+
+    linked = set()
+    for path in sorted((root / 'migrations').glob('*.yaml')):
+        for table in yaml.safe_load(path.read_text(encoding='utf-8')) or []:
+            where = '%s %s→%s/%s' % (path.name, table.get('from'), table.get('to'),
+                                     table.get('industry'))
+            old, new = book_regimes.get(table.get('from')), book_regimes.get(table.get('to'))
+            if old is None or new is None:
+                errs.append('A137 %s: 制度 id 不存在' % where)
+                continue
+            if old.industry != table.get('industry'):
+                errs.append('A137 %s: 行业标注与制度不符(制度为 %s)'
+                            % (where, old.industry or '通用'))
+            src = {a.code: a for a in book.coa_of(old.id)}
+            dst = {a.code: a for a in book.coa_of(new.id)}
+            switch = new.span.start
+            covered = set()
+            for row in table['accounts']:
+                code = str(row['source_code'])
+                covered.add(code)
+                if code not in src:
+                    errs.append('A137 %s: 旧制度没有科目 %s' % (where, code))
+                elif src[code].name != row.get('source_name'):
+                    errs.append('A137 %s: %s 在旧制度叫 %s, 表里写 %s'
+                                % (where, code, src[code].name, row.get('source_name')))
+                strategy = row.get('strategy')
+                if strategy not in strategies:
+                    errs.append('A137 %s: %s 的 strategy 未定义 %s' % (where, code, strategy))
+                target = str(row.get('target_code') or '')
+                if not target:
+                    if strategy not in ('out_of_scope', 'unmappable'):
+                        errs.append('A137 %s: %s 用 %s 却没有目标科目' % (where, code, strategy))
+                    continue
+                acc = dst.get(target)
+                if acc is None:
+                    errs.append('A137 %s: 新制度没有科目 %s' % (where, target))
+                    continue
+                if acc.name != row.get('target_name'):
+                    errs.append('A137 %s: %s 在新制度叫 %s, 表里写 %s'
+                                % (where, target, acc.name, row.get('target_name')))
+                if not acc.span.covers(switch):
+                    errs.append('A137 %s: 目标 %s 在切换日 %s 不生效'
+                                % (where, target, switch))
+                linked.add((old.id, code))
+            for acc in src.values():
+                if acc.code not in covered:
+                    errs.append('A137 %s: 旧科目 %s %s 没有迁移规则'
+                                % (where, acc.code, acc.name))
+
+    path = root / 'industry_specific_accounts.yaml'
+    for i, item in enumerate(yaml.safe_load(path.read_text(encoding='utf-8')) or []):
+        where = 'industry_specific[%d] %s' % (i, item.get('name'))
+        rid, code = item.get('regime'), str(item.get('code'))
+        if rid not in book_regimes:
+            errs.append('A137 %s: 制度 %s 不存在' % (where, rid))
+            continue
+        acc = {a.code: a for a in book.coa_of(rid)}.get(code)
+        if acc is None:
+            errs.append('A137 %s: %s 没有科目 %s' % (where, rid, code))
+        elif acc.name != item.get('name'):
+            errs.append('A137 %s: %s 在 %s 叫 %s' % (where, code, rid, acc.name))
+        strategy = item.get('strategy')
+        if strategy not in strategies:
+            errs.append('A137 %s: strategy 未定义 %s' % (where, strategy))
+        targets = item.get('targets') or []
+        if strategy in ('merge', 'split', 'industry_ext') and not targets:
+            errs.append('A137 %s: %s 策略必须给出目标科目' % (where, strategy))
+        for t in targets:
+            trid = t.get('regime')
+            if not trid:
+                continue      # 目标表尚未归档(如 2003 办法), 只登记来源文号
+            if strategy in ('out_of_scope', 'unmappable'):
+                errs.append('A137 %s: %s 却指向了 %s 的科目' % (where, strategy, trid))
+            if trid not in book_regimes:
+                errs.append('A137 %s: 目标制度 %s 不存在' % (where, trid))
+                continue
+            target = {a.code: a for a in book.coa_of(trid)}.get(str(t.get('code')))
+            if target is None:
+                errs.append('A137 %s: %s 没有科目 %s' % (where, trid, t.get('code')))
+            elif target.name != t.get('name'):
+                errs.append('A137 %s: %s 的 %s 叫 %s, 表里写 %s'
+                            % (where, trid, t.get('code'), target.name, t.get('name')))
+        if (rid, code) in linked:
+            errs.append('A137 %s: 与迁移表重复登记' % where)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7666,7 +7761,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A133 外商投资参照行业', check_a133),
           ('A134 行业映射完整性', check_a134),
           ('A135 2001 制度报表格式', check_a135),
-          ('A136 1993→2001 迁移', check_a136)]
+          ('A136 1993→2001 迁移', check_a136),
+          ('A137 迁移表与行业特有科目', check_a137)]
 
 
 if __name__ == '__main__':

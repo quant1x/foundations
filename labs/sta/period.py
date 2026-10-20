@@ -84,11 +84,16 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
     lines: list[Line] = []
     if mapping:
         # 显式映射: 按(旧制度, 行业)给的表搬, 不按代码猜同码不同义
-        for src, dst in mapping.items():
-            balance = ledger.balance_of(src, prev)
+        for row in mapping:
+            balance = ledger.balance_of(row.source, prev)
             if balance == 0:
                 continue
-            lines += [Line(src, -balance), Line(dst, balance)]
+            if not row.target:
+                # out_of_scope / unmappable: 旧科目有余额却无处可去, 拒绝而不是硬塞
+                raise ClosingError('%s 的 %s %s 不能迁入 %s(%s): %s'
+                                   % (old.name, row.source, row.source_name, new.name,
+                                      row.strategy, row.note))
+            lines += [Line(row.source, -balance), Line(row.target, balance)]
         if not lines:
             return None
         voucher = Voucher(no='重-%s' % day.strftime('%Y%m%d'), doc_id='MIGRATE-%s' % day,
@@ -120,21 +125,55 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
 def _migration(book: Book, old: str, new: str, industry: str):
     """按(旧制度, 新制度, 行业)取显式迁移表; 没有就返回 None, 退回科目自带的 lineage。"""
     from .asof import ContractError
-    path = Path(__file__).parent / 'data' / 'coa' / 'migrations'
+    path = Path(book.root) / 'coa' / 'migrations'
     for item in sorted(path.glob('*.yaml')) if path.exists() else []:
         raw = yaml.safe_load(item.read_text(encoding='utf-8')) or []
         for row in raw:
             if (row.get('from'), row.get('to'), row.get('industry')) == (old, new, industry):
-                table = _MigrationTable(dict(row['accounts']), row.get('source', ''))
+                where = '%s %s→%s/%s' % (item.name, old, new, industry)
+                table = _MigrationTable([_row(r, where) for r in row['accounts']],
+                                        row.get('source', ''))
                 return table
     return None
 
 
-class _MigrationTable(dict):
-    """迁移表: 就是 旧码 → 新码, 附带来源说明。"""
+# merge 就近合并 / split 拆到多个新科目 / industry_ext 行业办法专设 /
+# out_of_scope 不属本制度边界 / unmappable 需人工决策
+_STRATEGIES = {'merge', 'split', 'industry_ext', 'out_of_scope', 'unmappable'}
+_NO_TARGET = {'out_of_scope', 'unmappable'}
 
-    def __init__(self, accounts: dict, source: str):
-        super().__init__({str(k): str(v) for k, v in accounts.items()})
+
+@dataclass(frozen=True)
+class _MigrationRow:
+    """一条迁移规则: 旧科目去哪、用什么策略、为什么。"""
+    source: str
+    source_name: str
+    target: str
+    target_name: str
+    strategy: str
+    note: str = ''
+
+
+def _row(raw: dict, where: str) -> _MigrationRow:
+    from .asof import ContractError
+    strategy = str(raw.get('strategy') or 'merge')
+    if strategy not in _STRATEGIES:
+        raise ContractError('%s: 未知 strategy %s(仅 %s)'
+                            % (where, strategy, '/'.join(sorted(_STRATEGIES))))
+    target = str(raw.get('target_code') or '')
+    if not target and strategy not in _NO_TARGET:
+        raise ContractError('%s: %s 策略的科目 %s 缺 target_code'
+                            % (where, strategy, raw.get('source_code')))
+    return _MigrationRow(source=str(raw['source_code']), source_name=str(raw.get('source_name', '')),
+                         target=target, target_name=str(raw.get('target_name', '')),
+                         strategy=strategy, note=str(raw.get('note', '')))
+
+
+class _MigrationTable(list):
+    """迁移表: 一组旧码 → 新码的规则, 附带来源说明。"""
+
+    def __init__(self, rows, source: str):
+        super().__init__(rows)
         self.source = source
 
 
