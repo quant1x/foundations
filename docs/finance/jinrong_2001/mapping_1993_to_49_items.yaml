@@ -111,10 +111,10 @@
     - {code: "117", name: 委托投资, role: trustee, strategy: no_item, note: 受托人维度——代理业务, 49 号无委托投资科目, 按自设科目核算}
     - {code: "118", name: 短期投资, clause: 第十一条, item: 短期投资, strategy: itemize}
     - {code: "121", name: 自营库存证券, clause: 第十一条, item: 自营证券, strategy: itemize}
-    - {code: "122", name: 代发行证券, clause: 第十一条, item: 代发行证券, strategy: itemize}
-    - {code: "123", name: 代兑付债券, clause: 第十一条, item: 代兑付债券, strategy: itemize}
-    - {code: "124", name: 代售证券, strategy: no_item, note: 49 号只列负债侧的代买卖证券款}
-    - {code: "125", name: 代购证券, strategy: no_item, note: 同上}
+    - {code: "122", name: 代发行证券, role: trustee, clause: 第十一条, item: 代发行证券, strategy: itemize, note: 受托人维度——代理发行证券业务; 第十一条只把它列为流动资产构成, 不等于金融企业的自营资产; 负债侧见 221}
+    - {code: "123", name: 代兑付债券, role: trustee, clause: 第十一条, item: 代兑付债券, strategy: itemize, note: 受托人维度——代理兑付债券业务; 第十一条列举项, 金融企业不确认代兑付债券的投资收益; 负债侧见 222}
+    - {code: "124", name: 代售证券, role: trustee, strategy: no_item, note: 受托人维度——代理买卖证券业务, 49 号只列负债侧的代买卖证券款}
+    - {code: "125", name: 代购证券, role: trustee, strategy: no_item, note: 同上, 代理买卖证券业务的资产侧}
     - {code: "126", name: 买入返售证券, clause: 第十一条, item: 买入返售证券, strategy: itemize}
     - {code: "127", name: 存出证券, strategy: no_item, note: 49 号列存出保证金, 未列存出证券}
     - {code: "131", name: 证券交易清算, clause: 第十一条, item: 清算备付金, strategy: itemize}
@@ -145,12 +145,12 @@
     - {code: "206", name: 应付利润, strategy: no_item, note: 49 号无应付股利科目}
     - {code: "207", name: 预提费用, clause: 第六十三条, item: 预提费用, strategy: itemize}
     - {code: "211", name: 拆入资金, clause: 第六十三条, item: 同业拆入, strategy: itemize}
-    - {code: "212", name: 信托存款, clause: 第一百五十八条, item: 资金信托, strategy: category_only, note: 信托资产来源类别, 非科目编号}
+    - {code: "212", name: 信托存款, role: trustee, clause: 第一百五十八条, item: 资金信托, strategy: category_only, note: 受托人维度——信托资产来源类别, 科目由信托投资公司自设, 不是金融企业的自营负债}
     - {code: "213", name: 委托存款, role: trustee, strategy: no_item, note: 受托人维度——委托资金尚未贷出的部分, 是代管负债; 49 号第 13 条只规范委托贷款的核算}
-    - {code: "221", name: 代发行证券款, clause: 第六十三条, item: 代发行证券款, strategy: itemize}
-    - {code: "222", name: 代兑付债券款, clause: 第六十三条, item: 代兑付债券款, strategy: itemize}
-    - {code: "223", name: 代售证券款, clause: 第六十三条, item: 代买卖证券款, strategy: itemize}
-    - {code: "224", name: 代购证券款, clause: 第六十三条, item: 代买卖证券款, strategy: itemize}
+    - {code: "221", name: 代发行证券款, role: trustee, clause: 第六十三条, item: 代发行证券款, strategy: itemize, note: 受托人维度——代理发行证券的负债侧; 第六十三条是流动负债列举, 与 122 成对登记}
+    - {code: "222", name: 代兑付债券款, role: trustee, clause: 第六十三条, item: 代兑付债券款, strategy: itemize, note: 受托人维度——代理兑付债券的负债侧, 与 123 成对登记}
+    - {code: "223", name: 代售证券款, role: trustee, clause: 第六十三条, item: 代买卖证券款, strategy: itemize, note: 受托人维度——代理买卖证券的负债侧, 对应 124 代售证券}
+    - {code: "224", name: 代购证券款, role: trustee, clause: 第六十三条, item: 代买卖证券款, strategy: itemize, note: 受托人维度——代理买卖证券的负债侧, 对应 125 代购证券}
     - {code: "225", name: 卖出回购证券款, clause: 第六十三条, item: 卖出回购证券款, strategy: itemize}
     - {code: "231", name: 租赁保证金, clause: 第六十三条, item: 存入保证金, strategy: itemize}
     - {code: "232", name: 应付转租赁租金, clause: 第六十三条, item: 应付款项, strategy: itemize}

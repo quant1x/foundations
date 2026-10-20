@@ -5747,6 +5747,11 @@ def check_a138(book: Book) -> list[str]:
             role = row.get('role')
             if role and role not in ('trustee', 'principal'):
                 errs.append('%s: role 只能是 trustee / principal, 写的是 %s' % (where, role))
+            if role == 'trustee' and row.get('clause') in ('第十一条', '第六十三条'):
+                # 这两条是报表项目列举, 不是业务定性: 引用它们必须同时说明代理/受托性质,
+                # 否则会把代理业务当成金融企业的自营资产/负债
+                if '代理' not in str(row.get('note') or ''):
+                    errs.append('%s: 受托人科目引报表列举条, note 必须写明代理业务性质' % where)
             clause, item = row.get('clause'), row.get('item')
             if strategy == 'no_item':
                 if clause or item:
