@@ -1,0 +1,15 @@
+# 农会 02 表 损益表(1993 农业) —— 财农字〔1992〕344 号
+# 与旅游制度同构: 营业收入 − 营业成本 − 营业费用 − 营业税金及附加 = 主营业务利润,
+# 再减管理费用、财务费用得营业利润, 加投资收益与营业外收支得利润总额。
+income:
+  - {label: 营业收入, accounts: ["501"], side: credit}
+  - {label: 营业成本, accounts: ["502"], side: debit}
+  - {label: 营业费用, accounts: ["503"], side: debit}
+  - {label: 营业税金及附加, accounts: ["504"], side: debit}
+  - {label: 其他业务收入, accounts: ["511"], side: credit}
+  - {label: 其他业务支出, accounts: ["512"], side: debit}
+  - {label: 管理费用, accounts: ["521"], side: debit}
+  - {label: 财务费用, accounts: ["522"], side: debit}
+  - {label: 投资收益, accounts: ["531"], side: credit}
+  - {label: 营业外收入, accounts: ["541"], side: credit}
+  - {label: 营业外支出, accounts: ["542"], side: debit}

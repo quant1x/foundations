@@ -1,0 +1,42 @@
+# 农会 01 表 资产负债表(1993 农业) —— 财农字〔1992〕344 号
+# 农业特有: 应收家庭农场款、应付家庭农场款、待转家庭农场上交款、专项应付款、应交包干利润。
+# 该制度没有"预收帐款"科目, 报表上的预收帐款行在账上并入应收帐款, 故不单列映射。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 应收家庭农场款, accounts: ["116"]}
+  - {label: 其他应收款, accounts: ["118", "119"]}
+  - {label: 存货, accounts: ["121", "123", "128", "129", "131", "132", "133", "134", "136", "137", "401", "411", "421", "431", "441", "450"]}
+  - {label: 待摊费用, accounts: ["139"]}
+  - {label: 待处理流动资产净损失, accounts: ["181"]}
+  - {label: 长期投资, accounts: ["141"]}
+  - {label: 固定资产净值, accounts: ["151", "155"]}
+  - {label: 固定资产清理, accounts: ["156"]}
+  - {label: 在建工程, accounts: ["159"]}
+  - {label: 无形资产, accounts: ["161"]}
+  - {label: 递延资产, accounts: ["171"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 应付家庭农场款, accounts: ["204"]}
+  - {label: 待转家庭农场上交款, accounts: ["205"]}
+  - {label: 专项应付款, accounts: ["206"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未交包干利润, accounts: ["222"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}
