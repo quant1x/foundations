@@ -4821,6 +4821,61 @@ def check_a121(book: Book) -> list[str]:
     return errs
 
 
+def check_a122(book: Book) -> list[str]:
+    """A122 1993 旅游饮食服务制度: 47 个科目、无成本类、会服 01/02 报表按行业取。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'SVC-01'
+    ledger.industry = '旅游饮食服务'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 3, 10), memo='采购原材料',
+                        lines=(Line('121', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='营业',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='结转成本',
+                        lines=(Line('502', Decimal('20000.00')),
+                               Line('121', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 47:
+        errs.append('A122 旅游饮食服务科目表应有 47 个科目, 实为 %d' % len(accounts))
+    if any(a.category == '成本' for a in accounts):
+        errs.append('A122 该制度没有成本类科目')
+    names = {a.code: a.name for a in accounts}
+    if names.get('501') != '营业收入' or names.get('532') != '营业外支出':
+        errs.append('A122 收入/营业外支出科目名不符: %s / %s'
+                    % (names.get('501'), names.get('532')))
+
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('存货') != Decimal('10000.00'):
+        errs.append('A122 会服01 存货 %s ≠ 10000' % rows.get('存货'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A122 会服01 资产负债表不平')
+
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('营业收入', Decimal('40000.00')),
+                          ('营业成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A122 会服02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '旅游饮食服务').get('id')             != 'fmt_1993_service':
+        errs.append('A122 未取到会服表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6840,7 +6895,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A118 比较期间每股收益', check_a118),
           ('A119 合并每股收益', check_a119),
           ('A120 1993 工业企业制度', check_a120),
-          ('A121 1993 商品流通制度', check_a121)]
+          ('A121 1993 商品流通制度', check_a121),
+          ('A122 1993 旅游饮食服务制度', check_a122)]
 
 
 if __name__ == '__main__':
