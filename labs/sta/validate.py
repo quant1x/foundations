@@ -5421,6 +5421,76 @@ def check_a132(book: Book) -> list[str]:
     return errs
 
 
+def check_a133(book: Book) -> list[str]:
+    """A133 外商投资: 不另立行业科目表, 参照行业科目 + 三金增设科目(制度第 70 条)。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import balance_sheet
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'FI-01'
+    ledger.industry = '工业'
+    ledger.foreign_invested = True
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 3, 10), memo='销售',
+                        lines=(Line('102', Decimal('40000.00')),
+                               Line('501', Decimal('-40000.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 3, 10), memo='结转成本',
+                        lines=(Line('502', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 3)
+
+    # 提取三金: 储备基金 3000、企业发展基金 2000、职工奖励及福利基金 1000
+    ledger.post(Voucher(no='A', doc_id='A', date=day, memo='提取三项基金',
+                        lines=(Line('322', Decimal('6000.00')),
+                               Line('314', Decimal('-3000.00')),
+                               Line('315', Decimal('-2000.00')),
+                               Line('215', Decimal('-1000.00')))))
+
+    names = {a.code: a.name for a in ledger.coa(book, day)}
+    if names.get('314') != '储备基金' or names.get('315') != '企业发展基金':
+        errs.append('A133 融资权益科目未叠加: %s' % [names.get('314'), names.get('315')])
+    if names.get('215') != '职工奖励及福利基金':
+        errs.append('A133 职工奖励及福利基金未按负债叠加')
+
+    # 普通工业账套不该有这三科, 报表也不该多出这些行
+    plain = Ledger()
+    plain.org = 'IND-X'
+    plain.industry = '工业'
+    plain_names = {a.code: a.name for a in plain.coa(book, day)}
+    if '314' in plain_names or '215' in plain_names:
+        errs.append('A133 普通工业账套被叠加了外商投资科目')
+    if '储备基金' in {r.label for _, section in
+                      balance_sheet(book, plain, day).sections for r in section}:
+        errs.append('A133 普通工业账套的报表出现了储备基金行')
+
+    # 外商投资账套的报表: 三金分别列项
+    rows = {r.label: r.amount for _, section in balance_sheet(book, ledger, day).sections
+            for r in section}
+    for label, amount in (('储备基金', Decimal('3000.00')),
+                          ('企业发展基金', Decimal('2000.00')),
+                          ('职工奖励及福利基金', Decimal('1000.00'))):
+        if rows.get(label) != amount:
+            errs.append('A133 报表 %s = %s ≠ %s' % (label, rows.get(label), amount))
+    totals = {r.label: r.amount for r in balance_sheet(book, ledger, day).totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A133 外商投资资产负债表不平')
+
+    # 制度解析: "外商投资"不是一个行业, 拿它当行业取表必须报错
+    try:
+        book.coa(day, industry='外商投资')
+    except ContractError:
+        pass
+    else:
+        errs.append('A133 "外商投资"被当成了行业, 制度第70条明确参照行业科目')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7451,7 +7521,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A129 1993 民航制度', check_a129),
           ('A130 1993 邮电制度', check_a130),
           ('A131 1993 金融(银行)制度', check_a131),
-          ('A132 1993 金融(金融性公司)制度', check_a132)]
+          ('A132 1993 金融(金融性公司)制度', check_a132),
+          ('A133 外商投资参照行业', check_a133)]
 
 
 if __name__ == '__main__':

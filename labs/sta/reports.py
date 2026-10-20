@@ -345,12 +345,18 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
     """按报表项目归集, 并承接旧口径的重分类: 资产贷方余额转负债、应交税费借方余额转资产。"""
     order = {'assets': [], 'liabilities': [], 'equity': []}
     item_of = {}
+    present = {acc.code for acc in ledger.coa(book, as_of)}
     for key in order:
         for item in mapping.get(key) or []:
+            codes = [str(c) for c in item.get('accounts') or ()]
+            # 科目在本期科目表里根本不存在时整行不列示: 分行业/增设科目(如外商投资的三金)
+            # 只在适用的账套上出现, 普通账套不会多出一排 0.00
+            if codes and not (present & set(codes)):
+                continue
             label = str(item['label'])
             order[key].append(label)
-            for code in item.get('accounts') or ():
-                item_of[str(code)] = (key, label)
+            for code in codes:
+                item_of[code] = (key, label)
 
     sums = {k: {l: Decimal('0.00') for l in order[k]} for k in order}
     other = {k: {} for k in order}

@@ -33,8 +33,12 @@ liabilities:
   - {label: 长期借款, accounts: ["241"]}
   - {label: 应付债券, accounts: ["251"]}
   - {label: 长期应付款, accounts: ["261"]}
+  - {label: 职工奖励及福利基金, accounts: ["215"]}
 equity:
   - {label: 实收资本, accounts: ["301"]}
   - {label: 资本公积, accounts: ["311"]}
   - {label: 盈余公积, accounts: ["313"]}
   - {label: 未分配利润, accounts: ["321", "322"]}
+  # 外商投资企业的增设科目(财会字〔1992〕33号): 普通工业账套没有这两个科目, 整行不列示
+  - {label: 储备基金, accounts: ["314"]}
+  - {label: 企业发展基金, accounts: ["315"]}

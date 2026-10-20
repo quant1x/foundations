@@ -85,6 +85,7 @@ class Ledger:
         self.listing = 'non_listed'     # listed_abroad / listed_domestic / non_listed
         self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
         self.industry = ''              # 分行业制度的行业口径(如 工业); 空表示不限
+        self.foreign_invested = False   # 外商投资企业: 行业科目 + 三金增设科目
 
     # --- 期间 ---------------------------------------------------------------
     def accounting_regime(self, day: date) -> str:
@@ -95,9 +96,17 @@ class Ledger:
         return regime_at(self.profile_eras, day)
 
     def coa(self, book, day: date):
-        """本账套在该日适用的科目表(按准则口径取); 分行业制度按账套登记的行业取。"""
-        return book.coa(day, self.accounting_regime(day),
-                        industry=getattr(self, 'industry', ''))
+        """本账套在该日适用的科目表(按准则口径取)。
+
+        分行业制度按账套登记的行业取; 外商投资企业**不另立行业科目表**(制度第 70 条:
+        参照行业设置), 只在行业科目上叠加"三金"增设科目。
+        """
+        accounts = book.coa(day, self.accounting_regime(day),
+                            industry=getattr(self, 'industry', ''))
+        if getattr(self, 'foreign_invested', False):
+            accounts = list(accounts) + [a for a in book.overlays.get('foreign_invested', ())
+                                         if a.span.covers(day)]
+        return accounts
 
     def is_closed(self, year: int, month: int) -> bool:
         return (year, month) in self.closed

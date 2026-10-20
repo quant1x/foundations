@@ -140,6 +140,7 @@ class Book:
         self.regimes = list(regimes)
         self._coa = {k: list(v) for k, v in coa.items()}
         self._accounting = {k: list(v) for k, v in (accounting or {}).items()}
+        self.overlays: dict[str, list] = {}
         self.taxes = list(taxes)
         self.doc_kinds = list(doc_kinds)
         self.local = list(local)
@@ -180,6 +181,14 @@ class Book:
                 accounting[rid] = [cls._account(a, '%s#%d' % (rid, j), span)
                                    for j, a in enumerate(rows)]
         book = cls(regimes, coa, taxes, kinds, local, accounting)
+        overlay_dir = Path(root) / 'coa' / 'overlays'
+        if overlay_dir.exists():
+            for path in sorted(overlay_dir.glob('*.yaml')):
+                rows = _load(root, 'coa/overlays/%s' % path.name)
+                book.overlays[path.stem] = [
+                    cls._account(a, 'overlay:%s#%d' % (path.stem, i),
+                                 parse_span(a.get('effective') or {'from': '1900-01-01'}, path.name))
+                    for i, a in enumerate(rows)]
         book._validate_spans()
         return book
 
