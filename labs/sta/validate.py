@@ -4444,6 +4444,97 @@ def check_a116(book: Book) -> list[str]:
     return errs
 
 
+def check_a117(book: Book) -> list[str]:
+    """A117 每股收益: 分母按天加权, 分子取归母; 没有普通股的主体一律不适用。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import yaml as _yaml
+
+    from .asof import ContractError
+    from .eps import earnings_per_share, load_shares, shares_at, weighted_average
+    from .ledger import Ledger, Line, Voucher
+    from .notes import eps_note, render
+    from .period import close_month, open_books
+    from .reports import income_statement
+
+    errs = []
+    year, day = 2026, date(2026, 12, 31)
+    ledger = Ledger()
+    ledger.org = 'JSC-01'
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='R', doc_id='R', date=date(2026, 3, 20), memo='收入',
+                        lines=(Line('1002', Decimal('10000.00')),
+                               Line('6001', Decimal('-10000.00')))))
+    close_month(book, ledger, 2026, 3)
+    net = dict((r.label, r.amount) for r in
+               income_statement(book, ledger, year, 12).totals)['净利润(本年累计)']
+    if net != Decimal('10000.00'):
+        errs.append('A117 造数: 净利润 %s ≠ 10000' % net)
+
+    register = None
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'shares.yaml'
+        path.write_text(_yaml.safe_dump([{
+            'entity': 'JSC-01', 'par_value': '1.00', 'dilutive_shares': '0.00',
+            'changes': [{'date': '2006-01-01', 'shares': '1000.00'},
+                        {'date': '2026-07-01', 'shares': '1200.00'}]}],
+            allow_unicode=True), encoding='utf-8')
+        registers = load_shares(path)
+        register = registers['JSC-01']
+
+        # 1-6 月 1000 股(181 天), 7-12 月 1200 股(184 天)
+        expected = (Decimal('1000') * 181 + Decimal('1200') * 184) / Decimal('365')
+        if weighted_average(register, date(year, 1, 1), day) != expected:
+            errs.append('A117 加权平均股数 %s ≠ %s'
+                        % (weighted_average(register, date(year, 1, 1), day), expected))
+        result = earnings_per_share(net, register, date(year, 1, 1), day)
+        if result['basic'] != Decimal('9.08'):
+            errs.append('A117 基本每股收益 %s ≠ 9.08' % result['basic'])
+        if result['diluted'] != result['basic']:
+            errs.append('A117 无稀释性潜在普通股时稀释 EPS 应等于基本 EPS')
+
+        diluted = dict(_yaml.safe_load(path.read_text(encoding='utf-8'))[0])
+        diluted['dilutive_shares'] = '100.00'
+        path.write_text(_yaml.safe_dump([diluted], allow_unicode=True), encoding='utf-8')
+        reg2 = load_shares(path)['JSC-01']
+        if earnings_per_share(net, reg2, date(year, 1, 1), day)['diluted'] != Decimal('8.33'):
+            errs.append('A117 稀释每股收益 %s ≠ 8.33'
+                        % earnings_per_share(net, reg2, date(year, 1, 1), day)['diluted'])
+
+        # 变更日必须递增; 期初之前没有登记直接拒绝
+        bad = [{'entity': 'JSC-01', 'changes': [
+            {'date': '2026-07-01', 'shares': '1000'}, {'date': '2026-01-01', 'shares': '900'}]}]
+        path.write_text(_yaml.safe_dump(bad, allow_unicode=True), encoding='utf-8')
+        try:
+            load_shares(path)
+        except ContractError:
+            pass
+        else:
+            errs.append('A117 变更日倒序未被拒绝')
+        try:
+            shares_at(register, date(2005, 12, 31))
+        except ContractError:
+            pass
+        else:
+            errs.append('A117 登记日之前取股数未被拒绝')
+
+    # 附注: 有登记就出表, 没有就写"不适用"(演示主体都是有限责任公司)
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'shares.yaml'
+        path.write_text(_yaml.safe_dump([{
+            'entity': 'JSC-01', 'changes': [{'date': '2006-01-01', 'shares': '1000'}]}],
+            allow_unicode=True), encoding='utf-8')
+        note = eps_note(book, ledger, year, end=day, shares=load_shares(path))
+        if note is None or note['basic'] != Decimal('10.00'):
+            errs.append('A117 附注每股收益不符: %s' % note)
+        text = render(book, ledger, day, region='310000')
+        if '不适用: 本主体未发行普通股' not in text:
+            errs.append('A117 无普通股的主体未在附注里写"不适用"')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6443,7 +6534,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A113 合并税额不抵消', check_a113),
           ('A114 成分归属', check_a114),
           ('A115 退出持有待售', check_a115),
-          ('A116 未实现利润结存比例', check_a116)]
+          ('A116 未实现利润结存比例', check_a116),
+          ('A117 每股收益', check_a117)]
 
 
 if __name__ == '__main__':

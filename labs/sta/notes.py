@@ -381,6 +381,28 @@ def render_segments(note: dict) -> str:
     return chr(10).join(lines)
 
 
+def eps_note(book: Book, ledger: Ledger, year: int, end: date | None = None,
+             shares=None) -> dict | None:
+    """每股收益: 有普通股登记才列报, 没有就返回 None(附注里写"不适用")。
+
+    分子取归母普通股股东的净利润; 单主体没有少数股东, 就是净利润本身。
+    """
+    from .eps import earnings_per_share, load_shares
+    from .reports import income_statement
+
+    entity = getattr(ledger, 'org', '')
+    registers = load_shares() if shares is None else shares
+    register = registers.get(entity)
+    if register is None:
+        return None
+    end = end or date(year, 12, 31)
+    income = income_statement(book, ledger, year, end.month)
+    profit = dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
+    result = earnings_per_share(profit, register, date(year, 1, 1), end)
+    result['start'] = date(year, 1, 1)
+    return result
+
+
 def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -> str:
     regime = book.regime(as_of)
     out = ['# 财务报表附注', '', '## 一、编制基础', '',
@@ -494,6 +516,19 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
         out += ['| %s | %s | %s | %s | %s | %s |'
                 % (e['id'], e['date'], NATURE_LABELS[e['nature']], e['amount'],
                    e['event'], e['source']) for e in events]
+
+    eps = eps_note(book, ledger, as_of.year, end=as_of)
+    out += ['', '## 十一、每股收益', '']
+    if eps is None:
+        out.append('- 不适用: 本主体未发行普通股。')
+    else:
+        out += ['| 项目 | %s-01-01~%s |' % (as_of.year, as_of), '| --- | --- |',
+                '| 归属于普通股股东的净利润 | %s |' % eps['profit'],
+                '| 发行在外普通股加权平均数 | %s |' % eps['weighted'],
+                '| 基本每股收益 | %s |' % eps['basic'],
+                '| 稀释每股收益 | %s |' % eps['diluted'], '',
+                '分母按天数加权: 期内股数变更从变更当日起计入新数; 稀释性潜在普通股 '
+                '%s 股。' % eps['dilutive_shares']]
     return '\n'.join(out) + '\n'
 
 
