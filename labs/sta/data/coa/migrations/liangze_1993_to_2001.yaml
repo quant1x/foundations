@@ -2049,3 +2049,337 @@
       target_code: "5601"
       target_name: 营业外支出
       strategy: merge
+
+# 邮电通信企业: 63 个一级科目。两处要点: 收支差额 → 本年利润/利润分配(2003 年电信办法
+# 明确改为利润核算); 营业款结算、特准储备、共同费用在 2001 通用表没有编码, 走 extension。
+- industry: 邮电
+  from: liangze_1993_post
+  to: qiye_kuaiji_2001
+  source: 财会〔2000〕25 号 会计科目表
+  accounts:
+    - source_code: "101"
+      source_name: 现金
+      target_code: "1001"
+      target_name: 现金
+      strategy: merge
+    - source_code: "102"
+      source_name: 银行存款
+      target_code: "1002"
+      target_name: 银行存款
+      strategy: merge
+    - source_code: "109"
+      source_name: 其他货币资金
+      target_code: "1009"
+      target_name: 其他货币资金
+      strategy: merge
+    - source_code: "111"
+      source_name: 短期投资
+      target_code: "1101"
+      target_name: 短期投资
+      strategy: merge
+    - source_code: "112"
+      source_name: 应收票据
+      target_code: "1111"
+      target_name: 应收票据
+      strategy: merge
+    - source_code: "113"
+      source_name: 应收帐款
+      target_code: "1131"
+      target_name: 应收账款
+      strategy: merge
+      note: 名称统一为"应收账款"
+    - source_code: "114"
+      source_name: 坏帐准备
+      target_code: "1141"
+      target_name: 坏账准备
+      strategy: merge
+      note: 名称统一为"坏账准备"
+    - source_code: "116"
+      source_name: 营业款结算
+      strategy: extension
+      note: 自设科目, 建议 parent=1131 应收账款; 2003 起改挂 1132 营业款结算
+    - source_code: "117"
+      source_name: 备用金
+      target_code: "1133"
+      target_name: 其他应收款
+      strategy: merge
+      note: 备用金并入其他应收款
+    - source_code: "119"
+      source_name: 其他应收款
+      target_code: "1133"
+      target_name: 其他应收款
+      strategy: merge
+    - source_code: "121"
+      source_name: 在途材料
+      target_code: "1201"
+      target_name: 物资采购
+      strategy: merge
+      note: 在途材料 → 物资采购
+    - source_code: "122"
+      source_name: 材料采购
+      target_code: "1201"
+      target_name: 物资采购
+      strategy: merge
+      note: 材料采购 → 物资采购
+    - source_code: "123"
+      source_name: 库存材料
+      target_code: "1211"
+      target_name: 原材料
+      strategy: merge
+      note: 库存材料 → 原材料
+    - source_code: "129"
+      source_name: 低值易耗品
+      target_code: "1231"
+      target_name: 低值易耗品
+      strategy: merge
+    - source_code: "131"
+      source_name: 材料成本差异
+      target_code: "1232"
+      target_name: 材料成本差异
+      strategy: merge
+    - source_code: "133"
+      source_name: 委托加工材料
+      target_code: "1251"
+      target_name: 委托加工物资
+      strategy: merge
+      note: 委托加工材料 → 委托加工物资
+    - source_code: "134"
+      source_name: 附属生产
+      target_code: "4101"
+      target_name: 生产成本
+      strategy: merge
+      note: 附属生产 → 生产成本
+    - source_code: "136"
+      source_name: 集邮商品
+      target_code: "1243"
+      target_name: 库存商品
+      strategy: merge
+      note: 集邮商品 → 库存商品
+    - source_code: "139"
+      source_name: 待摊费用
+      target_code: "1301"
+      target_name: 待摊费用
+      strategy: merge
+    - source_code: "151"
+      source_name: 长期投资
+      target_code: "1401"
+      target_name: 长期股权投资
+      strategy: split
+      note: 2001 拆为 1401 长期股权投资 / 1402 长期债权投资; 无明细时整体归 1401
+    - source_code: "152"
+      source_name: 拨付所属资金
+      strategy: extension
+      note: 自设科目, 建议 parent=1401 长期股权投资; 2003 后电信办法允许企业自设拨付所属资金
+    - source_code: "161"
+      source_name: 固定资产
+      target_code: "1501"
+      target_name: 固定资产
+      strategy: merge
+    - source_code: "165"
+      source_name: 累计折旧
+      target_code: "1502"
+      target_name: 累计折旧
+      strategy: merge
+    - source_code: "166"
+      source_name: 固定资产清理
+      target_code: "1701"
+      target_name: 固定资产清理
+      strategy: merge
+    - source_code: "169"
+      source_name: 在建工程
+      target_code: "1603"
+      target_name: 在建工程
+      strategy: merge
+    - source_code: "171"
+      source_name: 无形资产
+      target_code: "1801"
+      target_name: 无形资产
+      strategy: merge
+    - source_code: "181"
+      source_name: 递延资产
+      target_code: "1901"
+      target_name: 长期待摊费用
+      strategy: merge
+      note: 递延资产 → 长期待摊费用
+    - source_code: "184"
+      source_name: 特准储备物资
+      strategy: extension
+      note: 自设科目, 建议 parent=1211 原材料; 2003 起改挂 1902 特准储备物资
+    - source_code: "191"
+      source_name: 待处理财产损溢
+      target_code: "1911"
+      target_name: 待处理财产损溢
+      strategy: merge
+    - source_code: "201"
+      source_name: 短期借款
+      target_code: "2101"
+      target_name: 短期借款
+      strategy: merge
+    - source_code: "202"
+      source_name: 应付票据
+      target_code: "2111"
+      target_name: 应付票据
+      strategy: merge
+    - source_code: "203"
+      source_name: 应付帐款
+      target_code: "2121"
+      target_name: 应付账款
+      strategy: merge
+      note: 名称统一为"应付账款"
+    - source_code: "204"
+      source_name: 预收帐款
+      target_code: "2131"
+      target_name: 预收账款
+      strategy: merge
+      note: 名称统一为"预收账款"
+    - source_code: "209"
+      source_name: 其他应付款
+      target_code: "2181"
+      target_name: 其他应付款
+      strategy: merge
+    - source_code: "211"
+      source_name: 应付工资
+      target_code: "2151"
+      target_name: 应付工资
+      strategy: merge
+    - source_code: "214"
+      source_name: 应付福利费
+      target_code: "2153"
+      target_name: 应付福利费
+      strategy: merge
+    - source_code: "221"
+      source_name: 应交税金
+      target_code: "2171"
+      target_name: 应交税金
+      strategy: merge
+    - source_code: "223"
+      source_name: 应付利润
+      target_code: "2161"
+      target_name: 应付股利
+      strategy: merge
+      note: 应付利润 → 应付股利
+    - source_code: "224"
+      source_name: 应交上级收支差额
+      strategy: extension
+      note: 自设科目(负债类), 建议 parent=2181 其他应付款; 收支差额概念取消后无对应
+    - source_code: "225"
+      source_name: 所属上交收支差额
+      strategy: extension
+      note: 自设科目, 建议 parent=1133 其他应收款; 收支差额概念取消后无对应
+    - source_code: "229"
+      source_name: 其他应交款
+      target_code: "2176"
+      target_name: 其他应交款
+      strategy: merge
+    - source_code: "231"
+      source_name: 预提费用
+      target_code: "2191"
+      target_name: 预提费用
+      strategy: merge
+    - source_code: "241"
+      source_name: 长期借款
+      target_code: "2301"
+      target_name: 长期借款
+      strategy: merge
+    - source_code: "251"
+      source_name: 应付债券
+      target_code: "2311"
+      target_name: 应付债券
+      strategy: merge
+    - source_code: "261"
+      source_name: 长期应付款
+      target_code: "2321"
+      target_name: 长期应付款
+      strategy: merge
+    - source_code: "271"
+      source_name: 特准储备基金
+      strategy: extension
+      note: 自设科目(负债类), 建议 parent=2331 专项应付款
+    - source_code: "301"
+      source_name: 实收资本
+      target_code: "3101"
+      target_name: 实收资本
+      strategy: merge
+    - source_code: "311"
+      source_name: 资本公积
+      target_code: "3111"
+      target_name: 资本公积
+      strategy: merge
+    - source_code: "313"
+      source_name: 盈余公积
+      target_code: "3121"
+      target_name: 盈余公积
+      strategy: merge
+    - source_code: "319"
+      source_name: 上级拨入资金
+      strategy: extension
+      note: 自设科目(权益类), 建议 parent=3101 实收资本; 电信办法允许企业自设上级拨入资金
+    - source_code: "321"
+      source_name: 收支差额
+      target_code: "3131"
+      target_name: 本年利润
+      strategy: merge
+      note: 收支差额 → 本年利润; 2003 年电信办法明确改为利润核算
+    - source_code: "322"
+      source_name: 收支差额分配
+      target_code: "3141"
+      target_name: 利润分配
+      strategy: merge
+      note: 收支差额分配 → 利润分配
+    - source_code: "501"
+      source_name: 通信业务收入
+      target_code: "5101"
+      target_name: 主营业务收入
+      strategy: merge
+      note: 通信业务收入 → 主营业务收入
+    - source_code: "502"
+      source_name: 共同费用
+      strategy: extension
+      note: 自设科目, 建议 parent=5401 主营业务成本; 2003 起改挂 5403 共同费用
+    - source_code: "503"
+      source_name: 通信业务成本
+      target_code: "5401"
+      target_name: 主营业务成本
+      strategy: merge
+      note: 通信业务成本 → 主营业务成本
+    - source_code: "504"
+      source_name: 营业税金及附加
+      target_code: "5402"
+      target_name: 主营业务税金及附加
+      strategy: merge
+      note: 营业税金及附加 → 主营业务税金及附加
+    - source_code: "511"
+      source_name: 其他业务收入
+      target_code: "5102"
+      target_name: 其他业务收入
+      strategy: merge
+    - source_code: "512"
+      source_name: 其他业务支出
+      target_code: "5405"
+      target_name: 其他业务支出
+      strategy: merge
+    - source_code: "521"
+      source_name: 管理费用
+      target_code: "5502"
+      target_name: 管理费用
+      strategy: merge
+    - source_code: "522"
+      source_name: 财务费用
+      target_code: "5503"
+      target_name: 财务费用
+      strategy: merge
+    - source_code: "531"
+      source_name: 投资收益
+      target_code: "5201"
+      target_name: 投资收益
+      strategy: merge
+    - source_code: "541"
+      source_name: 营业外收入
+      target_code: "5301"
+      target_name: 营业外收入
+      strategy: merge
+    - source_code: "542"
+      source_name: 营业外支出
+      target_code: "5601"
+      target_name: 营业外支出
+      strategy: merge
