@@ -1,0 +1,16 @@
+# 会铁 02 表 损益表(1993 铁路) —— 财会字〔1993〕8 号
+# 铁路没有成本类科目: 运输支出、工附业支出、代办业务支出都直接进损益表。
+income:
+  - {label: 运输收入, accounts: ["401"], side: credit}
+  - {label: 完成工作清算, accounts: ["403"], side: credit}
+  - {label: 运输支出, accounts: ["404"], side: debit}
+  - {label: 运输税金及附加, accounts: ["411"], side: debit}
+  - {label: 内部供应和销售收入, accounts: ["412"], side: credit}
+  - {label: 内部供应和销售支出, accounts: ["413"], side: debit}
+  - {label: 工附业支出, accounts: ["414"], side: debit}
+  - {label: 代办业务支出, accounts: ["415"], side: debit}
+  - {label: 管理费用, accounts: ["421"], side: debit}
+  - {label: 财务费用, accounts: ["422"], side: debit}
+  - {label: 投资收益, accounts: ["431"], side: credit}
+  - {label: 营业外收入, accounts: ["441"], side: credit}
+  - {label: 营业外支出, accounts: ["442"], side: debit}

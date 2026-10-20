@@ -1,0 +1,46 @@
+# 会铁 01 表 资产负债表(1993 铁路) —— 财会字〔1993〕8 号
+# 铁路特有: 制服垫款(120)、拨付所属投资(153)、特准储备物资(185)、
+# 上下级往来(236)、运输收入往来(238)、特准储备资金(271) 等系统内科目单列或并入。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 预付帐款, accounts: ["115"]}
+  - {label: 其他应收款, accounts: ["119", "120"]}
+  - {label: 存货, accounts: ["121", "124", "125", "129", "133", "135", "136"]}
+  - {label: 待摊费用, accounts: ["139"]}
+  - {label: 待处理流动资产净损失, accounts: ["191"]}
+  - {label: 长期投资, accounts: ["151", "153"]}
+  - {label: 特准储备物资, accounts: ["185"]}
+  - {label: 固定资产净值, accounts: ["161", "165"]}
+  - {label: 固定资产清理, accounts: ["166"]}
+  - {label: 在建工程, accounts: ["169"]}
+  - {label: 无形资产, accounts: ["171"]}
+  - {label: 递延资产, accounts: ["181"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 预收帐款, accounts: ["204"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 上下级往来, accounts: ["236"]}
+  - {label: 运输收入往来, accounts: ["238"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+  - {label: 特准储备资金, accounts: ["271"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 上级拨入投资, accounts: ["302"]}
+  - {label: 铁路建设基金, accounts: ["303"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 所属上交利润, accounts: ["315"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}

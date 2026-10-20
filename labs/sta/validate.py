@@ -5053,6 +5053,55 @@ def check_a125(book: Book) -> list[str]:
     return errs
 
 
+def check_a126(book: Book) -> list[str]:
+    """A126 1993 铁路运输制度: 66 个科目、无成本类、会铁 01/02 报表。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'RW-01'
+    ledger.industry = '铁路'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='运输收入',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('401', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='E', doc_id='E', date=date(1995, 6, 20), memo='运输支出',
+                        lines=(Line('404', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 66:
+        errs.append('A126 铁路科目表应有 66 个科目, 实为 %d' % len(accounts))
+    if any(a.category == '成本' for a in accounts):
+        errs.append('A126 铁路制度没有成本类科目')
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('120', '制服垫款'), ('236', '上下级往来'), ('303', '铁路建设基金'),
+                       ('401', '运输收入'), ('404', '运输支出')):
+        if names.get(code) != name:
+            errs.append('A126 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    sheet = balance_sheet(book, ledger, day)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A126 会铁01 资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('运输收入', Decimal('40000.00')),
+                          ('运输支出', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A126 会铁02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '铁路').get('id') != 'fmt_1993_railway':
+        errs.append('A126 未取到会铁表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7076,7 +7125,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A122 1993 旅游饮食服务制度', check_a122),
           ('A123 1993 施工企业制度', check_a123),
           ('A124 1993 房地产开发制度', check_a124),
-          ('A125 1993 交通运输制度', check_a125)]
+          ('A125 1993 交通运输制度', check_a125),
+          ('A126 1993 铁路运输制度', check_a126)]
 
 
 if __name__ == '__main__':
