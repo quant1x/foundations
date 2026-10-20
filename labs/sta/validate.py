@@ -6075,13 +6075,51 @@ def check_a144(book: Book) -> list[str]:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2006, 3, 1), memo='委托贷款',
                             lines=(Line('1431', Decimal(amount), aux=aux),
                                    Line('1002', -Decimal(amount)))))
+    for no, amount, aux in (('E', '3000.00', ('到期日=2006-09-30',)),
+                            ('F', '6000.00', ('到期日=2010-06-30',))):
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2006, 3, 2), memo='长期债权投资',
+                            lines=(Line('1402', Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
     rows = {row.label: row.amount
             for section in balance_sheet(book, ledger, date(2006, 6, 30)).sections
             for row in section[1]}
     if rows.get('短期投资') != Decimal('8000.00'):
         errs.append('A144 短期投资 = %s ≠ 8000.00(含满 12 个月的 1000)' % rows.get('短期投资'))
-    if rows.get('长期债权投资') != Decimal('10000.00'):
-        errs.append('A144 长期债权投资 = %s ≠ 10000.00' % rows.get('长期债权投资'))
+    if rows.get('一年内到期的长期债权投资') != Decimal('3000.00'):
+        errs.append('A144 一年内到期的长期债权投资 = %s ≠ 3000.00'
+                    % rows.get('一年内到期的长期债权投资'))
+    if rows.get('长期债权投资') != Decimal('16000.00'):
+        errs.append('A144 长期债权投资 = %s ≠ 16000.00(1431 长期 10000 + 1402 长期 6000)'
+                    % rows.get('长期债权投资'))
+    return errs
+
+
+def check_a145(book: Book) -> list[str]:
+    """A145 负债侧期限重分类: 12 个月内到期的长期借款转列"一年内到期的长期负债"。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import balance_sheet
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A145'
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    for no, amount, aux in (('A', '-30000.00', ('到期日=2006-12-31',)),
+                            ('B', '-70000.00', ('到期日=2009-06-30',)),
+                            ('C', '-10000.00', ())):
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2006, 3, 1), memo='长期借款',
+                            lines=(Line('1002', -Decimal(amount)),
+                                   Line('2301', Decimal(amount), aux=aux))))
+    rows = {row.label: row.amount
+            for section in balance_sheet(book, ledger, date(2006, 6, 30)).sections
+            for row in section[1]}
+    if rows.get('一年内到期的长期负债') != Decimal('40000.00'):
+        errs.append('A145 一年内到期的长期负债 = %s ≠ 40000.00(含未标到期日的 10000)'
+                    % rows.get('一年内到期的长期负债'))
+    if rows.get('长期借款') != Decimal('70000.00'):
+        errs.append('A145 长期借款 = %s ≠ 70000.00' % rows.get('长期借款'))
     return errs
 
 
@@ -8127,7 +8165,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A141 企业自设科目', check_a141),
           ('A142 施工 1993→2001 迁移', check_a142),
           ('A143 民航 1993→2001→2003', check_a143),
-          ('A144 到期期限重分类', check_a144)]
+          ('A144 到期期限重分类(资产)', check_a144),
+          ('A145 到期期限重分类(负债)', check_a145)]
 
 
 if __name__ == '__main__':

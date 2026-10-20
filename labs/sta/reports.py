@@ -397,7 +397,23 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
             label = '其他-%s' % acc.name
             other[key][label] = other[key].get(label, Decimal('0.00')) + value
 
-    # 到期期限重分类: 行上声明 maturity_long_to 的, 把超过 1 年的部分挪到长期项目
+    # 长期项目里 12 个月内到期的部分, 转列"一年内到期的长期资产/负债"
+    for section, sign in (('assets', 1), ('liabilities', -1)):
+        for item in mapping.get(section) or []:
+            short_label = item.get('maturity_short_to')
+            if not short_label:
+                continue
+            label = str(item['label'])
+            for code in item.get('accounts') or ():
+                current, _ = ledger.maturity_split(str(code), as_of)
+                if not current:
+                    continue
+                move = sign * current     # 负债是贷方余额(负数), 取反后才是要挪出的正数
+                sums[section][label] = sums[section].get(label, Decimal('0.00')) - move
+                sums[section][short_label] = sums[section].get(
+                    short_label, Decimal('0.00')) + move
+
+    # 到期期限重分类: 行上声明 maturity_long_to 的, 把超过 12 个月的部分挪到长期项目
     for item in mapping.get('assets') or []:
         long_label = item.get('maturity_long_to')
         if not long_label:

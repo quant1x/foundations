@@ -17,7 +17,8 @@ assets:
   - {label: 存货, accounts: ["1201", "1211", "1221", "1231", "1232", "1241", "1243", "1244", "1251", "1261", "1271", "1281", "1291", "4101", "4105", "4107"]}
   - {label: 待摊费用, accounts: ["1301"]}
   - {label: 长期股权投资, accounts: ["1401", "1421"]}
-  - {label: 长期债权投资, accounts: ["1402"]}
+  - {label: 一年内到期的长期债权投资, accounts: []}
+  - {label: 长期债权投资, accounts: ["1402"], maturity_short_to: 一年内到期的长期债权投资}
   - {label: 固定资产净值, accounts: ["1501", "1502", "1505"]}
   - {label: 工程物资, accounts: ["1601"]}
   - {label: 在建工程, accounts: ["1603", "1605"]}
@@ -40,11 +41,12 @@ liabilities:
   - {label: 预提费用, accounts: ["2191"]}
   - {label: 待转资产价值, accounts: ["2201"]}
   - {label: 预计负债, accounts: ["2211"]}
-  - {label: 长期借款, accounts: ["2301"]}
-  - {label: 应付债券, accounts: ["2311"]}
+  - {label: 一年内到期的长期负债, accounts: []}
+  - {label: 长期借款, accounts: ["2301"], maturity_short_to: 一年内到期的长期负债}
+  - {label: 应付债券, accounts: ["2311"], maturity_short_to: 一年内到期的长期负债}
   # T2: 1815 未确认融资费用是长期应付款的备抵(借方余额), 按净额列示; 会企 01 未单列该项目,
   # 按备抵性质并入。依据待原文复核, 见 DESIGN §9 T2。
-  - {label: 长期应付款, accounts: ["2321", "1815"]}
+  - {label: 长期应付款, accounts: ["2321", "1815"], maturity_short_to: 一年内到期的长期负债}
   - {label: 专项应付款, accounts: ["2331"]}
   - {label: 递延税款贷项, accounts: ["2341"]}
 equity:
