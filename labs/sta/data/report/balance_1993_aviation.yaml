@@ -1,0 +1,40 @@
+# 会航 01 表 资产负债表(1993 民航) —— 财会字〔1993〕12 号
+# 民航特有: 国际/国内票证结算两侧单列, 应交民航基础设施建设基金单列。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 预付帐款, accounts: ["115"]}
+  - {label: 其他应收款, accounts: ["119"]}
+  - {label: 存货, accounts: ["121", "122", "123", "124", "129", "131", "133", "134"]}
+  - {label: 待摊费用, accounts: ["139"]}
+  - {label: 待处理流动资产净损失, accounts: ["191"]}
+  - {label: 长期投资, accounts: ["151"]}
+  - {label: 固定资产净值, accounts: ["161", "165"]}
+  - {label: 固定资产清理, accounts: ["166"]}
+  - {label: 在建工程, accounts: ["169"]}
+  - {label: 无形资产, accounts: ["171"]}
+  - {label: 递延资产, accounts: ["181"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 国际票证结算, accounts: ["204"]}
+  - {label: 国内票证结算, accounts: ["205"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 未交民航基础设施建设基金, accounts: ["224"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}

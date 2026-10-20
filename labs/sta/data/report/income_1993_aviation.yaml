@@ -1,0 +1,15 @@
+# 会航 02 表 损益表(1993 民航) —— 财会字〔1993〕12 号
+# 主营业务收入 = 运输收入 + 通用航空收入 + 机场服务收入;
+# 主营业务成本 = 运输成本 + 通用航空成本 + 机场服务费用。
+income:
+  - {label: 主营业务收入, accounts: ["401", "403", "404"], side: credit}
+  - {label: 主营业务成本, accounts: ["405", "406", "407"], side: debit}
+  - {label: 销售费用, accounts: ["408"], side: debit}
+  - {label: 营业税金及附加, accounts: ["409"], side: debit}
+  - {label: 其他业务收入, accounts: ["411"], side: credit}
+  - {label: 其他业务支出, accounts: ["412"], side: debit}
+  - {label: 管理费用, accounts: ["421"], side: debit}
+  - {label: 财务费用, accounts: ["422"], side: debit}
+  - {label: 投资收益, accounts: ["431"], side: credit}
+  - {label: 营业外收入, accounts: ["441"], side: credit}
+  - {label: 营业外支出, accounts: ["442"], side: debit}
