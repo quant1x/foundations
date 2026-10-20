@@ -5727,6 +5727,71 @@ def check_a137(book: Book) -> list[str]:
     return errs
 
 
+def check_a138(book: Book) -> list[str]:
+    """A138 1993 金融 → 49 号: 目标只能是条文项目, 引用必须能在原文里逐字找到。"""
+    import re
+
+    import yaml
+
+    from pathlib import Path
+
+    errs = []
+    doc_dir = Path(__file__).resolve().parents[2] / 'docs' / 'finance' / 'jinrong_2001'
+    text_path = doc_dir / 'finrong_kuaiji_2001_fulltext.md'
+    map_path = doc_dir / 'mapping_1993_to_49_items.yaml'
+    if not text_path.exists() or not map_path.exists():
+        return ['A138 缺少 49 号原文或对照表: %s' % doc_dir]
+    text = text_path.read_text(encoding='utf-8')
+    text = text[text.index('第一章'):]
+    # 条号含"零": 第一百零三条, 漏了零会把整段并进上一条
+    parts = re.split(r'(?m)^\s*(第[一二三四五六七八九十百零]+条)', text)
+    clauses = {parts[i]: re.sub(r'\s+', ' ', parts[i] + parts[i + 1]).strip()
+               for i in range(1, len(parts), 2)}
+
+    strategies = {'itemize', 'category_only', 'no_item'}
+    seen = set()
+    for block in yaml.safe_load(map_path.read_text(encoding='utf-8')) or []:
+        regime = block.get('regime')
+        if regime not in {r.id for r in book.regimes}:
+            errs.append('A138 制度 %s 不存在' % regime)
+            continue
+        coa = {a.code: a for a in book.coa_of(regime)}
+        for row in block.get('accounts') or []:
+            code, name = str(row.get('code')), row.get('name')
+            where = 'A138 %s/%s %s' % (regime, code, name)
+            if len(code) != 3:
+                errs.append('%s: 1993 科目码应为 3 位, 不是科目级映射' % where)
+            if code not in coa:
+                errs.append('%s: 该制度没有这个科目' % where)
+            elif coa[code].name != name:
+                errs.append('%s: 科目表里叫 %s' % (where, coa[code].name))
+            if (regime, code) in seen:
+                errs.append('%s: 重复登记' % where)
+            seen.add((regime, code))
+            strategy = row.get('strategy')
+            if strategy not in strategies:
+                errs.append('%s: 未知 strategy %s' % (where, strategy))
+            clause, item = row.get('clause'), row.get('item')
+            if strategy == 'no_item':
+                if clause or item:
+                    errs.append('%s: no_item 不应带 clause/item' % where)
+                if not row.get('note'):
+                    errs.append('%s: no_item 必须写明为什么没有对应' % where)
+                continue
+            if not clause or not item:
+                errs.append('%s: %s 必须给 clause 与 item' % (where, strategy))
+                continue
+            body = clauses.get(clause)
+            if body is None:
+                errs.append('%s: 原文没有 %s' % (where, clause))
+            elif item not in body:
+                errs.append('%s: %s 原文里找不到"%s"' % (where, clause, item))
+        for account in coa.values():
+            if (regime, account.code) not in seen:
+                errs.append('A138 %s: 科目 %s %s 没有登记' % (regime, account.code, account.name))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7762,7 +7827,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A134 行业映射完整性', check_a134),
           ('A135 2001 制度报表格式', check_a135),
           ('A136 1993→2001 迁移', check_a136),
-          ('A137 迁移表与行业特有科目', check_a137)]
+          ('A137 迁移表与行业特有科目', check_a137),
+          ('A138 金融 1993→49 号条文项目', check_a138)]
 
 
 if __name__ == '__main__':

@@ -1,0 +1,184 @@
+# 1993 金融企业会计制度 → 财会〔2001〕49 号 条文项目/核算类别 对照
+#
+# 这张表**不是科目级迁移表**: 49 号正文 164 条不附会计科目表, 科目由金融企业自设(第 157 条),
+# 所以目标端只到条文里的列举项目与核算类别, 永远不出现 4 位科目码。
+# 工业那张 liangze_1993_to_2001.yaml 是科目→科目, 两者不可混用。
+#
+# 适用边界: 49 号自 2002-01-01 起**只在上市金融企业范围内**实施, 未上市金融企业继续执行
+# 1993 制度 —— 制度轴上不存在"2001 年全行业切换", 所以本表只描述口径落点, 不驱动 migrate()。
+#
+# strategy:
+#   itemize       49 号条文明确列举该项目
+#   category_only 49 号只给了类别名, 具体科目由企业自设(信托资产来源/运用)
+#   no_item       49 号没有对应列举, 只能按资产/负债定义自设
+#
+# 每条 clause 都可在 jinrong_kuaiji_2001_fulltext.md 中检索到, item 必须是该条原文里的字面词。
+# 校验见 A138。
+
+- regime: liangze_1993_bank
+  accounts:
+    # --- 资产类 ---
+    - {code: "101", name: 现金, clause: 第十一条, item: 库存现金, strategy: itemize}
+    - {code: "102", name: 银行存款, clause: 第十一条, item: 存放款项, strategy: itemize, note: 银行自身的存放款项}
+    - {code: "103", name: 贵金属, strategy: no_item, note: 49 号未列举, 按第九条资产定义自设}
+    - {code: "111", name: 存放中央银行款项, clause: 第十一条, item: 存放款项, strategy: itemize, note: 第 11 条(一)明列}
+    - {code: "112", name: 存放同业款项, clause: 第十一条, item: 存放款项, strategy: itemize}
+    - {code: "113", name: 存放联行款项, strategy: no_item, note: 49 号不设联行科目, 清算并入存放款项/同业存款}
+    - {code: "121", name: 拆放同业, clause: 第十一条, item: 拆放同业, strategy: itemize}
+    - {code: "122", name: 拆放金融性公司, clause: 第十一条, item: 拆放同业, strategy: itemize, note: 拆放同业含对非银行金融机构}
+    - {code: "123", name: 短期贷款, clause: 第十一条, item: 短期贷款, strategy: itemize}
+    - {code: "124", name: 中长期贷款, clause: 第十二条, item: 长期贷款, strategy: itemize, note: 第 12 条按短/中/长期分档}
+    - {code: "125", name: 抵押贷款, clause: 第十二条, item: 抵押贷款, strategy: itemize}
+    - {code: "126", name: 贴现, clause: 第十一条, item: 贴现, strategy: itemize}
+    - {code: "127", name: 逾期贷款, clause: 第十三条, item: 非应计贷款, strategy: itemize, note: 本金或利息逾期 90 天转非应计}
+    - {code: "129", name: 贷款呆帐准备, clause: 第十四条, item: 贷款损失准备, strategy: itemize}
+    - {code: "131", name: 进出口押汇, clause: 第十二条, item: 进出口押汇, strategy: itemize, note: 第 12 条列为短期贷款的一种}
+    - {code: "132", name: 应收利息, clause: 第十一条, item: 应收利息, strategy: itemize}
+    - {code: "138", name: 坏帐准备, clause: 第四十七条, item: 坏账准备, strategy: itemize}
+    - {code: "139", name: 其他应收款, clause: 第四十七条, item: 应收款项, strategy: itemize, note: 其他应收款按应收款项计提坏账}
+    - {code: "141", name: 短期投资, clause: 第十一条, item: 短期投资, strategy: itemize}
+    - {code: "142", name: 长期投资, clause: 第十五条, item: 长期投资, strategy: itemize}
+    - {code: "151", name: 固定资产, clause: 第十九条, item: 固定资产, strategy: itemize}
+    - {code: "152", name: 累计折旧, clause: 第三十一条, item: 折旧, strategy: itemize}
+    - {code: "153", name: 固定资产清理, clause: 第三十三条, item: 固定资产清理, strategy: itemize}
+    - {code: "154", name: 在建工程, clause: 第二十三条, item: 在建工程, strategy: itemize}
+    - {code: "161", name: 无形资产, clause: 第三十七条, item: 无形资产, strategy: itemize}
+    - {code: "162", name: 递延资产, clause: 第四十四条, item: 长期待摊费用, strategy: itemize}
+    - {code: "163", name: 待处理财产损溢, clause: 第三十四条, item: 盘盈, strategy: itemize, note: 盘盈/盘亏分别转营业外收支}
+    # --- 负债类 ---
+    - {code: "201", name: 活期存款, clause: 第六十三条, item: 活期存款, strategy: itemize}
+    - {code: "205", name: 定期存款, clause: 第六十三条, item: 定期存款, strategy: itemize, note: 一年以内定期}
+    - {code: "211", name: 活期存储存款, clause: 第六十三条, item: 活期存款, strategy: itemize, note: 储蓄存款并入活期存款}
+    - {code: "215", name: 定期存储存款, clause: 第六十三条, item: 定期存款, strategy: itemize, note: 一年以上并入第 76 条长期存款}
+    - {code: "221", name: 财政性存款, strategy: no_item, note: 49 号未单列, 并入吸收存款自设明细}
+    - {code: "231", name: 向中央银行借款, clause: 第六十三条, item: 向中央银行借款, strategy: itemize}
+    - {code: "232", name: 同业存放款项, clause: 第六十三条, item: 同业存款, strategy: itemize}
+    - {code: "233", name: 联行存放款项, strategy: no_item, note: 同 113, 联行清算科目 49 号不设}
+    - {code: "241", name: 同业拆入, clause: 第六十三条, item: 同业拆入, strategy: itemize}
+    - {code: "242", name: 金融性公司拆入, clause: 第六十三条, item: 同业拆入, strategy: itemize, note: 拆入对象含非银行金融机构}
+    - {code: "243", name: 应解汇款, clause: 第六十三条, item: 应付款项, strategy: itemize, note: 待解付汇款的暂收性质}
+    - {code: "244", name: 汇出汇款, clause: 第六十三条, item: 应付款项, strategy: itemize}
+    - {code: "251", name: 保证金, clause: 第六十三条, item: 存入保证金, strategy: itemize}
+    - {code: "252", name: 本票, clause: 第六十三条, item: 应付款项, strategy: itemize, note: 开出本票为待结算负债}
+    - {code: "261", name: 应付利息, clause: 第六十三条, item: 应付利息, strategy: itemize}
+    - {code: "262", name: 其他应付款, clause: 第六十三条, item: 应付款项, strategy: itemize}
+    - {code: "263", name: 应付工资, clause: 第六十三条, item: 应付工资, strategy: itemize}
+    - {code: "264", name: 应付福利费, strategy: no_item, note: 49 号不再按工资总额计提福利费, 据实计入营业费用}
+    - {code: "265", name: 应交税金, clause: 第六十三条, item: 应交税金, strategy: itemize}
+    - {code: "266", name: 应付利润, strategy: no_item, note: 49 号无应付股利科目, 待分配利润在利润分配表列示}
+    - {code: "267", name: 预提费用, clause: 第六十三条, item: 预提费用, strategy: itemize}
+    - {code: "271", name: 长期借款, clause: 第七十六条, item: 长期借款, strategy: itemize}
+    - {code: "272", name: 发行债券, clause: 第六十一条, item: 应付债券, strategy: itemize}
+    - {code: "273", name: 长期应付款, clause: 第七十六条, item: 长期应付款, strategy: itemize}
+    - {code: "281", name: 外汇买卖, clause: 第一百零四条, item: 外币买卖, strategy: itemize, note: 外币分账制下各类兑换都走本科目}
+    # --- 所有者权益类 ---
+    - {code: "301", name: 实收资本, clause: 第七十九条, item: 实收资本, strategy: itemize}
+    - {code: "302", name: 资本公积, clause: 第八十一条, item: 资本公积, strategy: itemize}
+    - {code: "303", name: 盈余公积, clause: 第八十二条, item: 盈余公积, strategy: itemize}
+    - {code: "311", name: 本年利润, clause: 第九十七条, item: 净利润, strategy: itemize}
+    - {code: "312", name: 利润分配, clause: 第一百零一条, item: 利润分配, strategy: itemize}
+    # --- 损益类 ---
+    - {code: "501", name: 利息收入, clause: 第八十九条, item: 利息收入, strategy: itemize}
+    - {code: "502", name: 金融企业往来收入, clause: 第八十三条, item: 金融企业往来收入, strategy: itemize}
+    - {code: "511", name: 手续费收入, clause: 第八十六条, item: 手续费收入, strategy: itemize}
+    - {code: "512", name: 其他营业收入, clause: 第八十三条, item: 其他业务收入, strategy: itemize}
+    - {code: "513", name: 汇兑收益, clause: 第八十三条, item: 汇兑收益, strategy: itemize}
+    - {code: "514", name: 投资收益, clause: 第九十七条, item: 投资净收益, strategy: itemize}
+    - {code: "515", name: 营业外收入, clause: 第九十七条, item: 营业外收入, strategy: itemize}
+    - {code: "521", name: 利息支出, clause: 第九十二条, item: 利息支出, strategy: itemize}
+    - {code: "522", name: 金融企业往来支出, clause: 第九十二条, item: 金融企业往来支出, strategy: itemize}
+    - {code: "531", name: 手续费支出, clause: 第九十二条, item: 手续费支出, strategy: itemize}
+    - {code: "532", name: 营业费用, clause: 第九十三条, item: 营业费用, strategy: itemize}
+    - {code: "533", name: 营业税金及附加, clause: 第九十七条, item: 营业税金及附加, strategy: itemize}
+    - {code: "534", name: 其他营业支出, strategy: no_item, note: 49 号营业成本未单列其他营业支出}
+    - {code: "535", name: 汇兑损失, clause: 第九十二条, item: 汇兑损失, strategy: itemize}
+    - {code: "536", name: 营业外支出, clause: 第九十七条, item: 营业外支出, strategy: itemize}
+
+- regime: liangze_1993_nonbank
+  accounts:
+    # --- 资产类 ---
+    - {code: "101", name: 现金, clause: 第十一条, item: 库存现金, strategy: itemize}
+    - {code: "102", name: 银行存款, clause: 第十一条, item: 存放款项, strategy: itemize}
+    - {code: "103", name: 应收帐款, clause: 第四十七条, item: 应收款项, strategy: itemize}
+    - {code: "104", name: 坏帐准备, clause: 第四十七条, item: 坏账准备, strategy: itemize}
+    - {code: "105", name: 其他应收款, clause: 第四十七条, item: 应收款项, strategy: itemize}
+    - {code: "111", name: 拆出资金, clause: 第十一条, item: 拆放同业, strategy: itemize}
+    - {code: "112", name: 信托贷款, clause: 第一百五十九条, item: 短期信托贷款, strategy: category_only, note: 类别名, 科目由信托投资公司自设(第 157 条)}
+    - {code: "113", name: 贷款呆帐准备, clause: 第十四条, item: 贷款损失准备, strategy: itemize}
+    - {code: "114", name: 抵押贷款, clause: 第十二条, item: 抵押贷款, strategy: itemize}
+    - {code: "115", name: 贴现, clause: 第十一条, item: 贴现, strategy: itemize}
+    - {code: "116", name: 委托贷款, clause: 第十三条, item: 委托贷款, strategy: itemize, note: 自营与委托分别核算}
+    - {code: "117", name: 委托投资, strategy: no_item, note: 49 号无委托投资, 代理业务按自设科目核算}
+    - {code: "118", name: 短期投资, clause: 第十一条, item: 短期投资, strategy: itemize}
+    - {code: "121", name: 自营库存证券, clause: 第十一条, item: 自营证券, strategy: itemize}
+    - {code: "122", name: 代发行证券, clause: 第十一条, item: 代发行证券, strategy: itemize}
+    - {code: "123", name: 代兑付债券, clause: 第十一条, item: 代兑付债券, strategy: itemize}
+    - {code: "124", name: 代售证券, strategy: no_item, note: 49 号只列负债侧的代买卖证券款}
+    - {code: "125", name: 代购证券, strategy: no_item, note: 同上}
+    - {code: "126", name: 买入返售证券, clause: 第十一条, item: 买入返售证券, strategy: itemize}
+    - {code: "127", name: 存出证券, strategy: no_item, note: 49 号列存出保证金, 未列存出证券}
+    - {code: "131", name: 证券交易清算, clause: 第十一条, item: 清算备付金, strategy: itemize}
+    - {code: "132", name: 缴存准备金, clause: 第十一条, item: 存放款项, strategy: itemize}
+    - {code: "141", name: 应收租赁款, strategy: no_item, note: 49 号未涉融资租赁应收款}
+    - {code: "142", name: 未实现租赁收益, strategy: no_item, note: 同上}
+    - {code: "143", name: 应收转租赁款, strategy: no_item, note: 同上}
+    - {code: "144", name: 租赁资产, strategy: no_item, note: 同上}
+    - {code: "145", name: 待转租赁资产, strategy: no_item, note: 同上}
+    - {code: "146", name: 经营租赁资产, strategy: no_item, note: 同上}
+    - {code: "147", name: 经营租赁资产折旧, clause: 第三十一条, item: 折旧, strategy: itemize, note: 折旧口径同固定资产}
+    - {code: "151", name: 长期投资, clause: 第十五条, item: 长期投资, strategy: itemize}
+    - {code: "152", name: 投资风险准备, clause: 第四十九条, item: 长期投资, strategy: itemize, note: 长期投资减值口径}
+    - {code: "161", name: 固定资产, clause: 第十九条, item: 固定资产, strategy: itemize}
+    - {code: "162", name: 累计折旧, clause: 第三十一条, item: 折旧, strategy: itemize}
+    - {code: "163", name: 固定资产清理, clause: 第三十三条, item: 固定资产清理, strategy: itemize}
+    - {code: "164", name: 在建工程, clause: 第二十三条, item: 在建工程, strategy: itemize}
+    - {code: "171", name: 无形资产, clause: 第三十七条, item: 无形资产, strategy: itemize}
+    - {code: "172", name: 递延资产, clause: 第四十四条, item: 长期待摊费用, strategy: itemize}
+    - {code: "173", name: 待处理财产损溢, clause: 第三十四条, item: 盘盈, strategy: itemize}
+    - {code: "174", name: 外币兑换, clause: 第一百零四条, item: 外币买卖, strategy: itemize}
+    # --- 负债类 ---
+    - {code: "201", name: 应付帐款, clause: 第六十三条, item: 应付款项, strategy: itemize}
+    - {code: "202", name: 其他应付款, clause: 第六十三条, item: 应付款项, strategy: itemize}
+    - {code: "203", name: 应付工资, clause: 第六十三条, item: 应付工资, strategy: itemize}
+    - {code: "204", name: 应付福利费, strategy: no_item, note: 49 号不再计提, 据实计入营业费用}
+    - {code: "205", name: 应交税金, clause: 第六十三条, item: 应交税金, strategy: itemize}
+    - {code: "206", name: 应付利润, strategy: no_item, note: 49 号无应付股利科目}
+    - {code: "207", name: 预提费用, clause: 第六十三条, item: 预提费用, strategy: itemize}
+    - {code: "211", name: 拆入资金, clause: 第六十三条, item: 同业拆入, strategy: itemize}
+    - {code: "212", name: 信托存款, clause: 第一百五十八条, item: 资金信托, strategy: category_only, note: 信托资产来源类别, 非科目编号}
+    - {code: "213", name: 委托存款, strategy: no_item, note: 代理业务, 49 号第 13 条只规范委托贷款}
+    - {code: "221", name: 代发行证券款, clause: 第六十三条, item: 代发行证券款, strategy: itemize}
+    - {code: "222", name: 代兑付债券款, clause: 第六十三条, item: 代兑付债券款, strategy: itemize}
+    - {code: "223", name: 代售证券款, clause: 第六十三条, item: 代买卖证券款, strategy: itemize}
+    - {code: "224", name: 代购证券款, clause: 第六十三条, item: 代买卖证券款, strategy: itemize}
+    - {code: "225", name: 卖出回购证券款, clause: 第六十三条, item: 卖出回购证券款, strategy: itemize}
+    - {code: "231", name: 租赁保证金, clause: 第六十三条, item: 存入保证金, strategy: itemize}
+    - {code: "232", name: 应付转租赁租金, clause: 第六十三条, item: 应付款项, strategy: itemize}
+    - {code: "241", name: 长期借款, clause: 第七十六条, item: 长期借款, strategy: itemize}
+    - {code: "242", name: 发行债券, clause: 第六十一条, item: 应付债券, strategy: itemize}
+    - {code: "243", name: 长期应付款, clause: 第七十六条, item: 长期应付款, strategy: itemize}
+    # --- 所有者权益类 ---
+    - {code: "301", name: 实收资本, clause: 第七十九条, item: 实收资本, strategy: itemize}
+    - {code: "302", name: 资本公积, clause: 第八十一条, item: 资本公积, strategy: itemize}
+    - {code: "303", name: 盈余公积, clause: 第八十二条, item: 盈余公积, strategy: itemize}
+    - {code: "311", name: 本年利润, clause: 第九十七条, item: 净利润, strategy: itemize}
+    - {code: "312", name: 利润分配, clause: 第一百零一条, item: 利润分配, strategy: itemize}
+    # --- 损益类 ---
+    - {code: "501", name: 利息收入, clause: 第八十九条, item: 利息收入, strategy: itemize}
+    - {code: "502", name: 手续费收入, clause: 第八十六条, item: 手续费收入, strategy: itemize}
+    - {code: "503", name: 证券销售, clause: 第八十八条, item: 证券自营差价收入, strategy: itemize}
+    - {code: "504", name: 证券发行, clause: 第八十七条, item: 证券发行差价收入, strategy: itemize}
+    - {code: "505", name: 租赁收益, clause: 第八十三条, item: 让渡资产使用权, strategy: itemize}
+    - {code: "506", name: 汇兑收益, clause: 第八十三条, item: 汇兑收益, strategy: itemize}
+    - {code: "507", name: 企业其他营业收入, clause: 第八十三条, item: 其他业务收入, strategy: itemize}
+    - {code: "508", name: 金融往来收入, clause: 第八十三条, item: 金融企业往来收入, strategy: itemize}
+    - {code: "509", name: 投资收益, clause: 第九十七条, item: 投资净收益, strategy: itemize}
+    - {code: "510", name: 营业外收益, clause: 第九十七条, item: 营业外收入, strategy: itemize}
+    - {code: "521", name: 利息支出, clause: 第九十二条, item: 利息支出, strategy: itemize}
+    - {code: "522", name: 手续费支出, clause: 第九十二条, item: 手续费支出, strategy: itemize}
+    - {code: "523", name: 营业费用, clause: 第九十三条, item: 营业费用, strategy: itemize}
+    - {code: "524", name: 营业税金及附加, clause: 第九十七条, item: 营业税金及附加, strategy: itemize}
+    - {code: "525", name: 汇兑损失, clause: 第九十二条, item: 汇兑损失, strategy: itemize}
+    - {code: "526", name: 其他营业支出, strategy: no_item, note: 49 号营业成本未单列其他营业支出}
+    - {code: "527", name: 金融企业往来支出, clause: 第九十二条, item: 金融企业往来支出, strategy: itemize}
+    - {code: "528", name: 营业外支出, clause: 第九十七条, item: 营业外支出, strategy: itemize}
