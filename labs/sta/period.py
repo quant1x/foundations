@@ -101,6 +101,8 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
                           source=mapping.source)
         ledger.post(voucher)
         return voucher
+    # 没有任何显式表时, 先看账上有没有更早制度的余额: 中间那次切换没做, 只查当期科目表
+    # 会漏掉它们 —— 余额留在账上却不在任何一张报表里, 是最难发现的一类丢数
     for acc in ledger.coa(book, day):
         for src in acc.migrated_from:
             balance = ledger.balance_of(src, prev)
@@ -108,6 +110,17 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
                 continue
             lines += [Line(src, -balance), Line(acc.code, balance)]
     if not lines:
+        if not mapping:
+            known = {acc.code for acc in ledger.coa(book, day)}
+            stranded = sorted({line.account for v in ledger.vouchers for line in v.lines
+                               if line.account not in known
+                               and ledger.balance_of(line.account, prev) != 0})
+            if stranded:
+                raise ClosingError('%s 切换到 %s 之前有 %d 个科目余额没有去处'
+                                   '(缺迁移表, 或中间那次切换没做): %s'
+                                   % (day, new.name, len(stranded), '/'.join(stranded[:8])))
+            if new.coa_base == old.id:
+                return None   # 只在基表上增设科目, 余额原样结转, 不需要重分类凭证
         # 有余额却没搬: 说明既没有显式迁移表、科目上也没有 lineage。静默跳过会让旧科目
         # 留在新制度里, 报表按新科目表取数时整块读不出来 —— 宁可拒绝
         leftover = [acc for acc in ledger.coa(book, prev) if ledger.balance_of(acc.code, prev)]

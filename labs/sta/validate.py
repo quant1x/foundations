@@ -5871,6 +5871,40 @@ def check_a139(book: Book) -> list[str]:
     return errs
 
 
+def check_a140(book: Book) -> list[str]:
+    """A140 跨制度切换: 中间那次迁移没做时, 旧科目余额必须被拦下, 不能留在账上。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import ClosingError, migrate, open_books
+
+    errs = []
+    # 施工 1993 的账直接切到 2004: 2001 那次没做, 旧科目码在新表里不存在
+    for industry, day in (('施工', date(2004, 1, 1)), ('民航', date(2003, 1, 1))):
+        ledger = Ledger()
+        ledger.org = 'A140'
+        ledger.industry = industry
+        open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+        try:
+            migrate(book, ledger, day)
+        except ClosingError:
+            pass
+        else:
+            errs.append('A140 %s %s: 搁浅的旧科目余额被静默放过' % (industry, day))
+
+    # 基表继承的切换(企业会计制度 → 民航 2003)只是增设科目, 不应生成重分类凭证
+    ledger = Ledger()
+    ledger.org = 'A140B'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(2002, 6, 1), memo='购料',
+                        lines=(Line('1211', Decimal('5000.00')),
+                               Line('1002', Decimal('-5000.00')))))
+    if migrate(book, ledger, date(2003, 1, 1)) is not None:
+        errs.append('A140 基表继承的切换不应生成迁移凭证')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7908,7 +7942,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A136 1993→2001 迁移', check_a136),
           ('A137 迁移表与行业特有科目', check_a137),
           ('A138 金融 1993→49 号条文项目', check_a138),
-          ('A139 民航 2003 办法科目继承', check_a139)]
+          ('A139 行业办法科目继承', check_a139),
+          ('A140 跨制度切换拦截搁浅余额', check_a140)]
 
 
 if __name__ == '__main__':
