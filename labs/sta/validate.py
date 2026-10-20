@@ -6070,15 +6070,16 @@ def check_a144(book: Book) -> list[str]:
     open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
     for no, amount, aux in (('A', '5000.00', ('到期日=2006-12-31',)),
                             ('B', '10000.00', ('到期日=2009-06-30',)),
-                            ('C', '2000.00', ())):
+                            ('C', '2000.00', ()),
+                            ('D', '1000.00', ('到期日=2007-06-30',))):   # 正好满 12 个月算短期
         ledger.post(Voucher(no=no, doc_id=no, date=date(2006, 3, 1), memo='委托贷款',
                             lines=(Line('1431', Decimal(amount), aux=aux),
                                    Line('1002', -Decimal(amount)))))
     rows = {row.label: row.amount
             for section in balance_sheet(book, ledger, date(2006, 6, 30)).sections
             for row in section[1]}
-    if rows.get('短期投资') != Decimal('7000.00'):
-        errs.append('A144 短期投资 = %s ≠ 7000.00' % rows.get('短期投资'))
+    if rows.get('短期投资') != Decimal('8000.00'):
+        errs.append('A144 短期投资 = %s ≠ 8000.00(含满 12 个月的 1000)' % rows.get('短期投资'))
     if rows.get('长期债权投资') != Decimal('10000.00'):
         errs.append('A144 长期债权投资 = %s ≠ 10000.00' % rows.get('长期债权投资'))
     return errs

@@ -20,6 +20,18 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 from .documents import money
 
 
+def _add_months(day: date, months: int) -> date:
+    """按日历加月(官方口径的"1 年"指 12 个月), 月末溢出时退到当月最后一天。"""
+    year = day.year + (day.month - 1 + months) // 12
+    month = (day.month - 1 + months) % 12 + 1
+    for dd in (day.day, 30, 29, 28):
+        try:
+            return date(year, month, dd)
+        except ValueError:
+            continue
+    raise ValueError(day)
+
+
 def _parse_date(text: str) -> date:
     """把 `到期日=2027-06-30` 里的值转成日期; 解析不了就当作远期(不影响 1 年内那一段)。"""
     try:
@@ -233,11 +245,11 @@ class Ledger:
                        dim: str = '到期日') -> Tuple[Decimal, Decimal]:
         """按到期日把科目余额拆成(1 年内到期, 超过 1 年)。
 
-        没有标到期日的分录整体算 1 年内——与制度正文"委托贷款应视同短期投资进行核算"一致,
-        只有明确知道超过 1 年的才转长期。
+        没有标到期日的分录整体算 12 个月内——与制度正文"委托贷款应视同短期投资进行核算"一致,
+        只有明确知道超过 12 个月的才转长期。到期日正好满 12 个月的算短期("1 年内含 1 年")。
         """
         current = long_term = Decimal('0.00')
-        limit = as_of + timedelta(days=365)
+        limit = _add_months(as_of, 12)      # 官方口径是 12 个月, 不是 365 天
         for voucher in self.vouchers:
             if voucher.date > as_of:
                 continue
