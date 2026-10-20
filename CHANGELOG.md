@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-10-20
+### Changed
+- feat[python]:新增每股收益与股本登记
+  - eps.py: 加权平均股数按天算, 股数变更登记"变更后的累计股数", 不写增量
+  - 基本 EPS = 归母净利润 ÷ 加权股数; 稀释按契约 dilutive_shares, 未给则等于基本
+  - data/report/shares.yaml 默认空: 演示主体都是有限责任公司, 附注直接写"不适用"
+  - 附注新增第十一节; 登记日之前取股数、变更日倒序、重复登记一律拒绝
+  - 新增 A117: 1000→1200 股加权 1100.82、基本 9.08、稀释 8.33; 无登记写不适用
+  - 验证: python scripts/sta_check.py 通过(A0-A117 共 118 项)
+- release version 0.1.8
+
 ## [0.1.7] - 2026-10-20
 ### Changed
 - feat[python]:账面价值法偏差按折价/溢价分级
@@ -1148,7 +1159,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.7...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.8...HEAD
+[0.1.8]: https://codeberg.org/quant1x/foundations/compare/v0.1.7...v0.1.8
 [0.1.7]: https://codeberg.org/quant1x/foundations/compare/v0.1.6...v0.1.7
 [0.1.6]: https://codeberg.org/quant1x/foundations/compare/v0.1.5...v0.1.6
 [0.1.5]: https://codeberg.org/quant1x/foundations/compare/v0.1.4...v0.1.5
