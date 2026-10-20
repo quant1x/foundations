@@ -4746,6 +4746,81 @@ def check_a120(book: Book) -> list[str]:
     return errs
 
 
+def check_a121(book: Book) -> list[str]:
+    """A121 1993 商品流通企业会计制度: 与工业同区间并存, 按行业各取各的科目与报表。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'COM-01'
+    ledger.industry = '商品流通'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 3, 10), memo='采购',
+                        lines=(Line('135', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='销售',
+                        lines=(Line('122', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='结转成本',
+                        lines=(Line('511', Decimal('20000.00')),
+                               Line('135', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 65:
+        errs.append('A121 商品流通科目表应有 65 个科目, 实为 %d' % len(accounts))
+    codes = {a.code for a in accounts}
+    for code in ('135', '143', '245', '517', '557'):
+        if code not in codes:
+            errs.append('A121 科目表缺少 %s' % code)
+    if '123' in codes or '405' in codes:
+        errs.append('A121 商品流通科目表里混进了工业科目')
+
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('存货') != Decimal('10000.00'):
+        errs.append('A121 会商01 存货 %s ≠ 10000' % rows.get('存货'))
+    if rows.get('未交税金') != Decimal('5200.00'):
+        errs.append('A121 会商01 未交税金 %s ≠ 5200' % rows.get('未交税金'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A121 会商01 资产负债表不平')
+
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('商品销售收入', Decimal('40000.00')),
+                          ('商品销售成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A121 会商02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '商品流通').get('id') != 'fmt_1993_commerce':
+        errs.append('A121 商品流通主体未取到会商表格式')
+    if _format_of(book, day, 'non_listed', '', 'cas', '工业').get('id') != 'fmt_1993_industry':
+        errs.append('A121 工业主体未取到会工表格式')
+
+    # 行业互斥: 工业账套不能拿商品流通科目
+    industrial = Ledger()
+    industrial.org = 'IND-03'
+    industrial.industry = '工业'
+    try:
+        industrial.coa(book, day)
+    except ContractError:
+        errs.append('A121 工业账套取表失败')
+    # 同码不同义: 135 在工业是"自制半成品", 在商品流通是"库存商品" —— 行业必须进键
+    names = {a.code: a.name for a in industrial.coa(book, day)}
+    if names.get('135') != '自制半成品':
+        errs.append('A121 工业账套的 135 应为自制半成品, 实为 %s' % names.get('135'))
+    if not any(a.code == '135' and a.name == '库存商品' for a in ledger.coa(book, day)):
+        errs.append('A121 商品流通账套的 135 不是库存商品')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6764,7 +6839,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A117 每股收益', check_a117),
           ('A118 比较期间每股收益', check_a118),
           ('A119 合并每股收益', check_a119),
-          ('A120 1993 工业企业制度', check_a120)]
+          ('A120 1993 工业企业制度', check_a120),
+          ('A121 1993 商品流通制度', check_a121)]
 
 
 if __name__ == '__main__':

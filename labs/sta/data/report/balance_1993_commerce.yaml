@@ -1,0 +1,41 @@
+# 会商 01 表 资产负债表(1993 商品流通) —— 财会字〔1992〕69 号
+# 与工业版差异: 存货含受托代销/进销差价/削价准备; 应收帐款是 122、固定资产是 171。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["121"]}
+  - {label: 应收帐款净额, accounts: ["122", "125"]}
+  - {label: 预付帐款, accounts: ["126"]}
+  - {label: 其他应收款, accounts: ["129"]}
+  - {label: 存货, accounts: ["131", "135", "141", "143", "144", "145", "147", "149", "151", "155", "157"]}
+  - {label: 待摊费用, accounts: ["159"]}
+  - {label: 待处理流动资产净损失, accounts: ["191"]}
+  - {label: 长期投资, accounts: ["161"]}
+  - {label: 特准储备物资, accounts: ["165"]}
+  - {label: 固定资产净值, accounts: ["171", "175"]}
+  - {label: 固定资产清理, accounts: ["176"]}
+  - {label: 在建工程, accounts: ["179"]}
+  - {label: 无形资产, accounts: ["181"]}
+  - {label: 递延资产, accounts: ["185"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["203"]}
+  - {label: 应付帐款, accounts: ["204"]}
+  - {label: 预收帐款, accounts: ["206"]}
+  - {label: 代销商品款, accounts: ["209"]}
+  - {label: 其他应付款, accounts: ["211"]}
+  - {label: 应付工资, accounts: ["215"]}
+  - {label: 应付福利费, accounts: ["216"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["225"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 特准储备资金, accounts: ["245"]}
+  - {label: 长期借款, accounts: ["251"]}
+  - {label: 应付债券, accounts: ["261"]}
+  - {label: 长期应付款, accounts: ["271"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}

@@ -53,9 +53,10 @@ class Report:
 
 
 def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
-                     adoption: str = '', regime: str = 'cas') -> dict | None:
+                     adoption: str = '', regime: str = 'cas',
+                     industry: str = '') -> dict | None:
     import yaml as _yaml
-    fmt = _format_of(book, as_of, listing, adoption, regime)
+    fmt = _format_of(book, as_of, listing, adoption, regime, industry)
     if not fmt.get('balance'):
         return None
     path = REPORT_DIR / str(fmt['balance'])
@@ -73,7 +74,8 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
     """
     regime = ledger.accounting_regime(as_of)
     mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed'),
-                               getattr(ledger, 'adoption', ''), regime) \
+                               getattr(ledger, 'adoption', ''), regime,
+                               getattr(ledger, 'industry', '')) \
         if balances is None else None
     if mapping:
         return _mapped_balance(book, ledger, as_of, mapping, oci, title)
@@ -117,7 +119,8 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
 
 
 def _format_of(book: Book, day: date, listing: str = 'non_listed',
-               adoption: str = '', regime: str = 'cas') -> dict:
+               adoption: str = '', regime: str = 'cas',
+               industry: str = '') -> dict:
     """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
     if regime == 'small_enterprise':
         # 小企业准则自带报表格式, 不参与 CAS 的格式通知时间轴
@@ -132,6 +135,9 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
         end_raw = span.get('to')
         end = None if not end_raw else (end_raw if isinstance(end_raw, date) else date.fromisoformat(str(end_raw)))
         if not (start <= day and (end is None or day <= end)):
+            continue
+        wanted_industry = row.get('industry')
+        if wanted_industry and wanted_industry != industry:
             continue
         scope = row.get('scope', 'all')
         listed = listing != 'non_listed'
@@ -153,8 +159,9 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
 
 
 def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
-                    adoption: str = '', regime: str = 'cas') -> list[dict]:
-    fmt = _format_of(book, day, listing, adoption, regime)
+                    adoption: str = '', regime: str = 'cas',
+                    industry: str = '') -> list[dict]:
+    fmt = _format_of(book, day, listing, adoption, regime, industry)
     path = REPORT_DIR / str(fmt['income'])
     if not path.exists():
         return []
@@ -205,7 +212,8 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     if until is not None:
         end = min(end, until)
     fmt = _format_of(book, end, getattr(ledger, 'listing', 'non_listed'),
-                     getattr(ledger, 'adoption', ''), ledger.accounting_regime(end))
+                     getattr(ledger, 'adoption', ''), ledger.accounting_regime(end),
+                     getattr(ledger, 'industry', ''))
     if fmt.get('basis') == 'classified':
         return _classified_income(book, ledger, year, month, rate, period, since,
                                   until)
@@ -218,7 +226,8 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     expense = {'cur': Decimal('0.00'), 'ytd': Decimal('0.00')}
     for item in _income_mapping(book, end, getattr(ledger, 'listing', 'non_listed'),
                                 getattr(ledger, 'adoption', ''),
-                                ledger.accounting_regime(end)):
+                                ledger.accounting_regime(end),
+                                getattr(ledger, 'industry', '')):
         codes = [str(c) for c in item.get('accounts') or ()]
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1

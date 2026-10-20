@@ -143,7 +143,10 @@ class Book:
         self.taxes = list(taxes)
         self.doc_kinds = list(doc_kinds)
         self.local = list(local)
-        check_no_overlap(self.regimes, 'regimes')
+        # 分行业制度可以同期并存: 同一行业内部才要求区间不重叠
+        for industry in {r.industry for r in self.regimes}:
+            check_no_overlap([r for r in self.regimes if r.industry == industry],
+                             'regimes:%s' % (industry or '通用'))
         for rid, accounts in self._coa.items():
             if not accounts:
                 raise ContractError('科目表为空: %s' % rid)
@@ -245,8 +248,20 @@ class Book:
                                         % (acc.name, acc.code, acc.span, regime.id, regime.span))
 
     # --- 查询 ---------------------------------------------------------------
-    def regime(self, day: date) -> Regime:
-        return resolve_dated(self.regimes, day, '制度')
+    def regime(self, day: date, industry: str = '') -> Regime:
+        """按日与行业取制度: 同期可并存多套分行业制度, 行业不符不算命中。"""
+        hits = [r for r in self.regimes if r.span.covers(day)]
+        if not hits:
+            raise ContractError('制度: %s 无生效记录(区间空洞)' % day)
+        exact = [r for r in hits if industry and r.industry == industry]
+        if exact:
+            return exact[0]
+        generic = [r for r in hits if not r.industry]
+        if generic:
+            return generic[0]
+        raise ContractError('%s 适用的制度都限定了行业(%s), 当前主体行业为 %s'
+                            % (day, '/'.join(sorted({r.industry for r in hits})),
+                               industry or '未给出'))
 
     def coa(self, day: date, accounting_regime: str | None = None,
             industry: str = '') -> List[Account]:
@@ -257,11 +272,8 @@ class Book:
         准则的科目表需要原文附录, 未收录时**直接报错**, 不拿 CAS 科目顶替。
         """
         if accounting_regime in (None, 'cas'):
-            regime = self.regime(day)
-            if regime.industry and regime.industry != industry:
-                # 分行业制度: 不按行业取表就是把工业科目套到商业企业上
-                raise ContractError('%s 只适用于%s企业, 当前主体行业为 %s'
-                                    % (regime.name, regime.industry, industry or '未给出'))
+            # 分行业制度: 行业不符直接拒绝, 不把工业科目套到商业企业上
+            regime = self.regime(day, industry)
             return [a for a in self._coa[regime.id] if a.span.covers(day)]
         if accounting_regime == 'enterprise_system':
             if day > date(2006, 12, 31):

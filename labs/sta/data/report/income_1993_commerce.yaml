@@ -1,0 +1,17 @@
+# 会商 02 表 损益表(1993 商品流通) —— 财会字〔1992〕69 号
+# 原表止于「利润总额」; 商品销售收入先减「销售折扣与折让」得净额。
+income:
+  - {label: 商品销售收入, accounts: ["501"], side: credit}
+  - {label: 销售折扣与折让, accounts: ["507"], side: debit}
+  - {label: 商品销售成本, accounts: ["511"], side: debit}
+  - {label: 经营费用, accounts: ["517"], side: debit}
+  - {label: 商品销售税金及附加, accounts: ["521"], side: debit}
+  - {label: 代购代销收入, accounts: ["531"], side: credit}
+  - {label: 其他业务收入, accounts: ["541"], side: credit}
+  - {label: 其他业务支出, accounts: ["545"], side: debit}
+  - {label: 管理费用, accounts: ["551"], side: debit}
+  - {label: 财务费用, accounts: ["555"], side: debit}
+  - {label: 汇兑损益, accounts: ["557"], side: debit}
+  - {label: 投资收益, accounts: ["561"], side: credit}
+  - {label: 营业外收入, accounts: ["571"], side: credit}
+  - {label: 营业外支出, accounts: ["575"], side: debit}

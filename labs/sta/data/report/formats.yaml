@@ -1,11 +1,21 @@
 # 报表格式版本: 行项目随财政部报表格式通知变化, 与会计制度版本解耦
-- id: fmt_1993
+- id: fmt_1993_industry
+  industry: 工业
   effective:
     from: 1993-07-01
     to: 2000-12-31
   income: income_1993.yaml
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
+
+- id: fmt_1993_commerce
+  industry: 商品流通
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_commerce.yaml
+  balance: balance_1993_commerce.yaml
+  source: 财会字〔1992〕69 号 商品流通企业会计制度 会商 01/02 表
 
 - id: fmt_2001
   effective:
