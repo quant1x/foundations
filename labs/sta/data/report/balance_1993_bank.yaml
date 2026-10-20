@@ -1,0 +1,57 @@
+# 会金 01 表 资产负债表(1993 金融·银行) —— 财会字〔1993〕11 号
+assets:
+  - {label: 现金及银行存款, accounts: ["101", "102"]}
+  - {label: 贵金属, accounts: ["103"]}
+  - {label: 存放中央银行款项, accounts: ["111"]}
+  - {label: 存放同业款项, accounts: ["112"]}
+  - {label: 存放联行款项, accounts: ["113"]}
+  - {label: 拆放同业, accounts: ["121"]}
+  - {label: 拆放金融性公司, accounts: ["122"]}
+  - {label: 短期贷款, accounts: ["123"]}
+  - {label: 中长期贷款, accounts: ["124"]}
+  - {label: 抵押贷款, accounts: ["125"]}
+  - {label: 贴现, accounts: ["126"]}
+  - {label: 逾期贷款, accounts: ["127"]}
+  - {label: 减：贷款呆帐准备, accounts: ["129"]}
+  - {label: 进出口押汇, accounts: ["131"]}
+  - {label: 应收利息, accounts: ["132"]}
+  - {label: 其他应收款, accounts: ["138", "139"]}
+  - {label: 短期投资, accounts: ["141"]}
+  - {label: 长期投资, accounts: ["142"]}
+  - {label: 固定资产净值, accounts: ["151", "152"]}
+  - {label: 固定资产清理, accounts: ["153"]}
+  - {label: 在建工程, accounts: ["154"]}
+  - {label: 无形资产, accounts: ["161"]}
+  - {label: 递延资产, accounts: ["162"]}
+  - {label: 待处理财产损溢, accounts: ["163"]}
+liabilities:
+  - {label: 活期存款, accounts: ["201"]}
+  - {label: 定期存款, accounts: ["205"]}
+  - {label: 活期储蓄存款, accounts: ["211"]}
+  - {label: 定期储蓄存款, accounts: ["215"]}
+  - {label: 财政性存款, accounts: ["221"]}
+  - {label: 向中央银行借款, accounts: ["231"]}
+  - {label: 同业存放款项, accounts: ["232"]}
+  - {label: 联行存放款项, accounts: ["233"]}
+  - {label: 同业拆入, accounts: ["241"]}
+  - {label: 金融性公司拆入, accounts: ["242"]}
+  - {label: 应解汇款, accounts: ["243"]}
+  - {label: 汇出汇款, accounts: ["244"]}
+  - {label: 保证金, accounts: ["251"]}
+  - {label: 本票, accounts: ["252"]}
+  - {label: 应付利息, accounts: ["261"]}
+  - {label: 其他应付款, accounts: ["262"]}
+  - {label: 应付工资, accounts: ["263"]}
+  - {label: 应付福利费, accounts: ["264"]}
+  - {label: 应交税金, accounts: ["265"]}
+  - {label: 应付利润, accounts: ["266"]}
+  - {label: 预提费用, accounts: ["267"]}
+  - {label: 长期借款, accounts: ["271"]}
+  - {label: 发行债券, accounts: ["272"]}
+  - {label: 长期应付款, accounts: ["273"]}
+  - {label: 外汇买卖, accounts: ["281"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["302"]}
+  - {label: 盈余公积, accounts: ["303"]}
+  - {label: 未分配利润, accounts: ["311", "312"]}

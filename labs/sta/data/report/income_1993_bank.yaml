@@ -1,0 +1,17 @@
+# 会金 02 表 损益表(1993 金融·银行) —— 财会字〔1993〕11 号
+income:
+  - {label: 利息收入, accounts: ["501"], side: credit}
+  - {label: 金融企业往来收入, accounts: ["502"], side: credit}
+  - {label: 手续费收入, accounts: ["511"], side: credit}
+  - {label: 其他营业收入, accounts: ["512"], side: credit}
+  - {label: 汇兑收益, accounts: ["513"], side: credit}
+  - {label: 投资收益, accounts: ["514"], side: credit}
+  - {label: 营业外收入, accounts: ["515"], side: credit}
+  - {label: 利息支出, accounts: ["521"], side: debit}
+  - {label: 金融企业往来支出, accounts: ["522"], side: debit}
+  - {label: 手续费支出, accounts: ["531"], side: debit}
+  - {label: 营业费用, accounts: ["532"], side: debit}
+  - {label: 营业税金及附加, accounts: ["533"], side: debit}
+  - {label: 其他营业支出, accounts: ["534"], side: debit}
+  - {label: 汇兑损失, accounts: ["535"], side: debit}
+  - {label: 营业外支出, accounts: ["536"], side: debit}

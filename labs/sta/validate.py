@@ -5312,6 +5312,56 @@ def check_a130(book: Book) -> list[str]:
     return errs
 
 
+def check_a131(book: Book) -> list[str]:
+    """A131 1993 金融(银行)制度: 72 个科目、存贷款科目、会金 01/02。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'BK-01'
+    ledger.industry = '银行'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='D', doc_id='D', date=date(1995, 3, 10), memo='吸收活期存款',
+                        lines=(Line('102', Decimal('30000.00')),
+                               Line('201', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='L', doc_id='L', date=date(1995, 6, 20), memo='发放短期贷款',
+                        lines=(Line('123', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(1995, 6, 20), memo='利息收入',
+                        lines=(Line('102', Decimal('5200.00')),
+                               Line('501', Decimal('-5200.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 72:
+        errs.append('A131 银行科目表应有 72 个科目, 实为 %d' % len(accounts))
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('103', '贵金属'), ('111', '存放中央银行款项'), ('127', '逾期贷款'),
+                       ('201', '活期存款'), ('281', '外汇买卖'), ('501', '利息收入')):
+        if names.get(code) != name:
+            errs.append('A131 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('短期贷款') != Decimal('20000.00'):
+        errs.append('A131 会金01 短期贷款 %s ≠ 20000' % rows.get('短期贷款'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A131 会金01 资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    if income.get('利息收入') != Decimal('5200.00'):
+        errs.append('A131 会金02 利息收入 %s ≠ 5200' % income.get('利息收入'))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '银行').get('id') != 'fmt_1993_bank':
+        errs.append('A131 未取到会金表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7340,7 +7390,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A127 1993 农业企业制度', check_a127),
           ('A128 1993 对外经济合作制度', check_a128),
           ('A129 1993 民航制度', check_a129),
-          ('A130 1993 邮电制度', check_a130)]
+          ('A130 1993 邮电制度', check_a130),
+          ('A131 1993 金融(银行)制度', check_a131)]
 
 
 if __name__ == '__main__':
