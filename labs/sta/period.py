@@ -155,9 +155,10 @@ def _migration(book: Book, old: str, new: str, industry: str):
 
 
 # merge 就近合并 / split 拆到多个新科目 / industry_ext 行业办法专设 /
-# out_of_scope 不属本制度边界 / unmappable 需人工决策
-_STRATEGIES = {'merge', 'split', 'industry_ext', 'out_of_scope', 'unmappable'}
-_NO_TARGET = {'out_of_scope', 'unmappable'}
+# extension 由账套自设科目承接(无国家编码) / out_of_scope 不属本制度边界 /
+# unmappable 需人工决策
+_STRATEGIES = {'merge', 'split', 'industry_ext', 'extension', 'out_of_scope', 'unmappable'}
+_NO_TARGET = {'extension', 'out_of_scope', 'unmappable'}
 
 
 @dataclass(frozen=True)

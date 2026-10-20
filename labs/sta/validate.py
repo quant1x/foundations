@@ -5641,7 +5641,8 @@ def check_a137(book: Book) -> list[str]:
     import yaml
 
     errs = []
-    strategies = {'merge', 'split', 'industry_ext', 'out_of_scope', 'unmappable'}
+    strategies = {'merge', 'split', 'industry_ext', 'extension',
+                  'out_of_scope', 'unmappable'}
     book_regimes = {r.id: r for r in book.regimes}
     root = book.root / 'coa'
 
@@ -5674,7 +5675,7 @@ def check_a137(book: Book) -> list[str]:
                     errs.append('A137 %s: %s 的 strategy 未定义 %s' % (where, code, strategy))
                 target = str(row.get('target_code') or '')
                 if not target:
-                    if strategy not in ('out_of_scope', 'unmappable'):
+                    if strategy not in ('extension', 'out_of_scope', 'unmappable'):
                         errs.append('A137 %s: %s 用 %s 却没有目标科目' % (where, code, strategy))
                     continue
                 acc = dst.get(target)
@@ -5934,6 +5935,60 @@ def check_a141(book: Book) -> list[str]:
         errs.append('A141 自设科目不应触发重分类凭证')
     if ledger.balance_of('117', date(2003, 6, 30)) != Decimal('1000.00'):
         errs.append('A141 自设科目余额没有结转过去')
+    return errs
+
+
+def check_a142(book: Book) -> list[str]:
+    """A142 施工 1993→2001: 自设科目原样结转, 未登记时必须拒绝而不是硬塞。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import ClosingError, migrate, open_books
+
+    errs = []
+    extra = (('117', '内部往来', '1133'), ('124', '周转材料', '1231'),
+             ('145', '拨付所属资金', '1133'), ('157', '临时设施', '1501'),
+             ('158', '临时设施摊销', '1502'), ('305', '上级拨入资金', '3101'),
+             ('401', '工程施工', '4101'), ('421', '机械作业', '4101'))
+
+    def build():
+        ledger = Ledger()
+        ledger.org = 'A142'
+        ledger.industry = '施工'
+        return ledger
+
+    ledger = build()
+    for code, name, parent in extra:
+        ledger.extend(code, name, parent)
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 6, 1), memo='搭建临时设施',
+                        lines=(Line('157', Decimal('5000.00')),
+                               Line('102', Decimal('-5000.00')))))
+    ledger.post(Voucher(no='V', doc_id='V', date=date(1995, 7, 1), memo='工程成本',
+                        lines=(Line('401', Decimal('3000.00')),
+                               Line('211', Decimal('-3000.00')))))
+    voucher = migrate(book, ledger, date(2001, 1, 1))
+    if voucher is None:
+        errs.append('A142 施工 1993→2001 没有生成迁移凭证')
+    for code, amount in (('157', Decimal('5000.00')), ('401', Decimal('3000.00')),
+                         ('1002', Decimal('95000.00')), ('2151', Decimal('-3000.00')),
+                         ('3101', Decimal('-101000.00'))):
+        if ledger.balance_of(code, date(2001, 1, 1)) != amount:
+            errs.append('A142 %s = %s ≠ %s'
+                        % (code, ledger.balance_of(code, date(2001, 1, 1)), amount))
+
+    # 同样的账, 不登记自设科目: 临时设施余额没有去处, 必须拒绝
+    other = build()
+    open_books(book, other, date(1993, 7, 1), Decimal('100000.00'))
+    other.post(Voucher(no='P', doc_id='P', date=date(1995, 6, 1), memo='搭建临时设施',
+                       lines=(Line('157', Decimal('5000.00')),
+                              Line('102', Decimal('-5000.00')))))
+    try:
+        migrate(book, other, date(2001, 1, 1))
+    except ClosingError:
+        pass
+    else:
+        errs.append('A142 未登记自设科目时临时设施被硬塞进了别的科目')
     return errs
 
 
@@ -7976,7 +8031,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A138 金融 1993→49 号条文项目', check_a138),
           ('A139 行业办法科目继承', check_a139),
           ('A140 跨制度切换拦截搁浅余额', check_a140),
-          ('A141 企业自设科目', check_a141)]
+          ('A141 企业自设科目', check_a141),
+          ('A142 施工 1993→2001 迁移', check_a142)]
 
 
 if __name__ == '__main__':
