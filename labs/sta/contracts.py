@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Sequence
@@ -24,13 +24,18 @@ DATA_DIR = Path(__file__).parent / 'data'
 
 @dataclass(frozen=True)
 class Regime:
-    """会计制度版本。`industry` 非空表示该制度只适用于某个行业(如两则两制分行业制度)。"""
+    """会计制度版本。`industry` 非空表示该制度只适用于某个行业(如两则两制分行业制度)。
+
+    `coa_base` 非空表示科目表以另一制度为基、本制度只列补充科目(如民航 2003 办法在
+    《企业会计制度》85 个科目上增设 6 个), 继承来的科目按本制度的区间重设生效期。
+    """
     id: str
     name: str
     span: Span
     coa: str
     source: str
     industry: str = ''
+    coa_base: str = ''
 
     def covers(self, day: date) -> bool:
         return self.span.covers(day)
@@ -163,8 +168,20 @@ class Book:
     def load(cls, root: Path = DATA_DIR) -> 'Book':
         root = Path(root)
         regimes = [cls._regime(r, i) for i, r in enumerate(_load(root, 'regimes.yaml'))]
-        coa = {r.id: [cls._account(a, '%s#%d' % (r.id, i), r.span)
-                      for i, a in enumerate(_load(root, r.coa))] for r in regimes}
+        coa = {}
+        for r in regimes:
+            base: List[Account] = []
+            if r.coa_base:
+                if r.coa_base not in coa:
+                    raise ContractError('制度 %s 的基表 %s 尚未定义' % (r.id, r.coa_base))
+                base = [replace(a, span=r.span) for a in coa[r.coa_base]]
+            adds = [cls._account(a, '%s#%d' % (r.id, i), r.span)
+                    for i, a in enumerate(_load(root, r.coa))]
+            taken = {a.code for a in base}
+            for a in adds:
+                if a.code in taken:
+                    raise ContractError('制度 %s 的补充科目 %s 与基表重码' % (r.id, a.code))
+            coa[r.id] = base + adds
         taxes = [cls._tax(t, i) for i, t in enumerate(_load(root, 'tax/rates.yaml'))]
         kinds = [cls._doc(k, i) for i, k in enumerate(_load(root, 'doc_kinds.yaml'))]
         local = []
@@ -200,7 +217,8 @@ class Book:
         return Regime(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
                       span=parse_span(raw.get('effective'), where),
                       coa=_require(raw, 'coa', where), source=_require(raw, 'source', where),
-                      industry=str(raw.get('industry') or ''))
+                      industry=str(raw.get('industry') or ''),
+                      coa_base=str(raw.get('coa_base') or ''))
 
     @staticmethod
     def _account(raw, where, regime_span: Span) -> Account:

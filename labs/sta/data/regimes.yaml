@@ -127,6 +127,16 @@
   coa: coa/qiye_kuaiji_2001.yaml
   source: 财会〔2000〕25 号
 
+- id: minhang_2003
+  name: 民航企业会计核算办法(2003)
+  industry: 民航
+  effective:
+    from: 2003-01-01
+    to: 2006-12-31
+  coa_base: qiye_kuaiji_2001
+  coa: coa/minhang_2003_supplement.yaml
+  source: 财会〔2003〕18 号; 在《企业会计制度》85 个科目上增设 6 个民航专用科目
+
 - id: zhunze_2007
   name: 企业会计准则(2006)
   effective:

@@ -1,0 +1,45 @@
+# 财会〔2003〕18 号《民航企业会计核算办法》在《企业会计制度》基础上增设的科目
+# 只有这 6 个是新增编码; 1232/2181/5101/5102/5405 是既有科目的明细补充, 不在此处造码。
+# 依据: docs/finance/minhang_2003/README.md
+- code: "1215"
+  name: 航材消耗件
+  category: 资产
+  direction: 借
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 领用后一次性消耗、不能反复修理或可反复修理但价值较低的航空器材
+
+- code: "1216"
+  name: 高价周转件
+  category: 资产
+  direction: 借
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 可反复修理使用、价值较高、具有单独序号, 三个条件同时具备
+
+- code: "2126"
+  name: 国内票证结算
+  category: 负债
+  direction: 贷
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 专用于国内运输凭证待结算票款
+
+- code: "2128"
+  name: 国际票证结算
+  category: 负债
+  direction: 贷
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 专用于国际运输凭证待结算票款
+
+- code: "2173"
+  name: 应交民航基础设施建设基金
+  category: 负债
+  direction: 贷
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 计提时借记 5403, 上交时冲减
+
+- code: "5403"
+  name: 民航基础设施建设基金
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  source: 财会〔2003〕18 号 民航企业会计核算办法
+  note: 计提的民航基础设施建设基金计入本科目

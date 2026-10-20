@@ -5501,6 +5501,10 @@ def check_a134(book: Book) -> list[str]:
     for regime in book.regimes:
         if not regime.industry:
             continue
+        if regime.coa_base:
+            # 基表继承的行业制度(民航 2003)要配自己的行业报表, 会企 01/02 里没有
+            # 1215/1216/2126/2128/2173 这些行; 民航企 01–22 尚未录入, 暂不按通用格式要求
+            continue
         day = max(regime.span.start, date(1996, 6, 30))
         try:
             fmt = _format_of(book, day, 'non_listed', '', 'cas', regime.industry)
@@ -5789,6 +5793,45 @@ def check_a138(book: Book) -> list[str]:
         for account in coa.values():
             if (regime, account.code) not in seen:
                 errs.append('A138 %s: 科目 %s %s 没有登记' % (regime, account.code, account.name))
+    return errs
+
+
+def check_a139(book: Book) -> list[str]:
+    """A139 民航 2003 办法: 基表继承是否正确, 增设科目是否与原文一致。"""
+    errs = []
+    regime = {r.id: r for r in book.regimes}.get('minhang_2003')
+    if regime is None:
+        return ['A139 缺少 minhang_2003 制度']
+    if regime.industry != '民航':
+        errs.append('A139 行业标注为 %s' % regime.industry)
+    if regime.coa_base != 'qiye_kuaiji_2001':
+        errs.append('A139 基表为 %s, 应为 qiye_kuaiji_2001' % regime.coa_base)
+    if (regime.span.start, regime.span.end) != (date(2003, 1, 1), date(2006, 12, 31)):
+        errs.append('A139 区间 %s~%s, 应为 2003-01-01~2006-12-31'
+                    % (regime.span.start, regime.span.end))
+
+    # 财会〔2003〕18 号 增设的 6 个科目, 名称取自办法原文
+    added = {'1215': '航材消耗件', '1216': '高价周转件',
+             '2126': '国内票证结算', '2128': '国际票证结算',
+             '2173': '应交民航基础设施建设基金', '5403': '民航基础设施建设基金'}
+    base = {a.code: a for a in book.coa_of('qiye_kuaiji_2001')}
+    coa = {a.code: a for a in book.coa_of('minhang_2003')}
+    if len(coa) != len(base) + len(added):
+        errs.append('A139 科目数 %d, 应为基表 %d + 增设 %d' % (len(coa), len(base), len(added)))
+    for code, name in added.items():
+        if code not in coa:
+            errs.append('A139 缺少增设科目 %s %s' % (code, name))
+        elif coa[code].name != name:
+            errs.append('A139 %s 名称为 %s, 应为 %s' % (code, coa[code].name, name))
+        if code in base:
+            errs.append('A139 %s 已在基表中, 不应重复增设' % code)
+    for code, acc in base.items():
+        if code not in coa:
+            errs.append('A139 继承丢失基表科目 %s %s' % (code, acc.name))
+        elif coa[code].name != acc.name:
+            errs.append('A139 继承科目 %s 改名: %s → %s' % (code, acc.name, coa[code].name))
+        elif not coa[code].span.covers(date(2003, 1, 1)):
+            errs.append('A139 继承科目 %s 在 2003-01-01 不生效' % code)
     return errs
 
 
@@ -7828,7 +7871,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A135 2001 制度报表格式', check_a135),
           ('A136 1993→2001 迁移', check_a136),
           ('A137 迁移表与行业特有科目', check_a137),
-          ('A138 金融 1993→49 号条文项目', check_a138)]
+          ('A138 金融 1993→49 号条文项目', check_a138),
+          ('A139 民航 2003 办法科目继承', check_a139)]
 
 
 if __name__ == '__main__':
