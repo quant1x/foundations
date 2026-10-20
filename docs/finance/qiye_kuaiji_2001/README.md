@@ -21,3 +21,5 @@
 - 1993→2001 迁移表（`data/coa/migrations/liangze_1993_to_2001.yaml`）的目标科目取自本表，
   工业 60 个一级科目逐条有归宿；本制度没有对等科目的行业科目登记在
   `data/coa/industry_specific_accounts.yaml`（民航航材类、金融信托类）。
+- 民航在本制度之上另发《民航企业会计核算办法》（财会〔2003〕18 号）增设 6 个科目，
+  见 `docs/finance/minhang_2003/`；该办法不是独立制度，科目表仍以本表为基。
