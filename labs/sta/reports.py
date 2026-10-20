@@ -361,11 +361,14 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
 
     sums = {k: {l: Decimal('0.00') for l in order[k]} for k in order}
     other = {k: {} for k in order}
+    extensions = getattr(ledger, 'extensions', {})
 
     for acc in ledger.coa(book, as_of):
         balance = ledger.balance_of(acc.code, as_of)
         if not balance:
             continue
+        # 企业自设科目进不了报表行, 按登记的 parent 归并到法定科目
+        code = extensions[acc.code].parent if acc.code in extensions else acc.code
         if acc.category == '资产':
             if acc.direction == '贷' or balance > 0:
                 key, value = 'assets', balance
@@ -387,7 +390,7 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
                 '其他流动资产', Decimal('0.00')) + value
             continue
 
-        target = item_of.get(acc.code)
+        target = item_of.get(code)
         if target and target[0] == key:
             sums[key][target[1]] += value
         else:

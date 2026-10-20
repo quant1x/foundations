@@ -5905,6 +5905,38 @@ def check_a140(book: Book) -> list[str]:
     return errs
 
 
+def check_a141(book: Book) -> list[str]:
+    """A141 企业自设科目: 能进科目表、报表按 parent 归并、换制度时原样结转。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import migrate, open_books
+    from .reports import balance_sheet
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A141'
+    ledger.industry = '民航'
+    ledger.extend('117', '内部往来', '1133')
+    open_books(book, ledger, date(2002, 1, 1), Decimal('100000.00'))
+    if '117' not in {a.code for a in ledger.coa(book, date(2002, 6, 30))}:
+        errs.append('A141 自设科目没有进入科目表')
+    ledger.post(Voucher(no='P', doc_id='P', date=date(2002, 5, 1), memo='内部往来',
+                        lines=(Line('117', Decimal('1000.00')),
+                               Line('1002', Decimal('-1000.00')))))
+    report = balance_sheet(book, ledger, date(2002, 6, 30))
+    rows = {row.label: row.amount for section in report.sections for row in section[1]}
+    if rows.get('其他应收款') != Decimal('1000.00'):
+        errs.append('A141 自设科目未按 parent 归并到其他应收款: %s' % rows.get('其他应收款'))
+    if any(label.startswith('其他-内部往来') for label in rows):
+        errs.append('A141 自设科目被单列成一行, 说明没有归并')
+    if migrate(book, ledger, date(2003, 1, 1)) is not None:
+        errs.append('A141 自设科目不应触发重分类凭证')
+    if ledger.balance_of('117', date(2003, 6, 30)) != Decimal('1000.00'):
+        errs.append('A141 自设科目余额没有结转过去')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7943,7 +7975,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A137 迁移表与行业特有科目', check_a137),
           ('A138 金融 1993→49 号条文项目', check_a138),
           ('A139 行业办法科目继承', check_a139),
-          ('A140 跨制度切换拦截搁浅余额', check_a140)]
+          ('A140 跨制度切换拦截搁浅余额', check_a140),
+          ('A141 企业自设科目', check_a141)]
 
 
 if __name__ == '__main__':

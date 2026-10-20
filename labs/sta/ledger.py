@@ -25,6 +25,20 @@ class LedgerError(ValueError):
 
 
 @dataclass(frozen=True)
+class ExtensionAccount:
+    """企业自设科目: 行业办法允许自行设置、但国家科目表不给编码的那一类。
+
+    典型如施工的"拨付所属资金""内部往来": 2003 年办法写明可以设, 却不给码(办法第 3 条)。
+    `parent` 是报表归并到的法定科目 —— 自设科目进不了报表行, 只能挂在一个法定科目下。
+    """
+    code: str
+    name: str
+    parent: str
+    category: str = '资产'
+    direction: str = '借'
+
+
+@dataclass(frozen=True)
 class Line:
     """一条分录。借方为正, 贷方为负 —— 一张凭证的金额合计必须为 0。"""
     account: str
@@ -86,6 +100,7 @@ class Ledger:
         self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
         self.industry = ''              # 分行业制度的行业口径(如 工业); 空表示不限
         self.foreign_invested = False   # 外商投资企业: 行业科目 + 三金增设科目
+        self.extensions: Dict[str, ExtensionAccount] = {}   # 企业自设科目
 
     # --- 期间 ---------------------------------------------------------------
     def accounting_regime(self, day: date) -> str:
@@ -100,13 +115,27 @@ class Ledger:
 
         分行业制度按账套登记的行业取; 外商投资企业**不另立行业科目表**(制度第 70 条:
         参照行业设置), 只在行业科目上叠加"三金"增设科目。
+        账套自设科目接在末尾, 制度切换时原样结转。
         """
         accounts = book.coa(day, self.accounting_regime(day),
                             industry=getattr(self, 'industry', ''))
         if getattr(self, 'foreign_invested', False):
             accounts = list(accounts) + [a for a in book.overlays.get('foreign_invested', ())
                                          if a.span.covers(day)]
+        if self.extensions:
+            from .contracts import Account
+            span = book.regime(day, getattr(self, 'industry', '')).span
+            accounts = list(accounts) + [
+                Account(code=e.code, name=e.name, category=e.category,
+                        direction=e.direction, source='企业自设', span=span)
+                for e in self.extensions.values()]
         return accounts
+
+    def extend(self, code: str, name: str, parent: str,
+               category: str = '资产', direction: str = '借') -> None:
+        """登记一个企业自设科目: 报表归并到 parent, 换制度时不参与重分类。"""
+        self.extensions[code] = ExtensionAccount(code=code, name=name, parent=parent,
+                                                 category=category, direction=direction)
 
     def is_closed(self, year: int, month: int) -> bool:
         return (year, month) in self.closed

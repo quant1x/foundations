@@ -82,12 +82,15 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
     if ledger.submitted('MIGRATE-%s' % day):
         return None            # 重放时该切换凭证仍在账上, 不能重复生成
     lines: list[Line] = []
+    extensions = getattr(ledger, 'extensions', {})
     if mapping:
         # 显式映射: 按(旧制度, 行业)给的表搬, 不按代码猜同码不同义
         for row in mapping:
             balance = ledger.balance_of(row.source, prev)
             if balance == 0:
                 continue
+            if row.source in extensions:
+                continue      # 自设科目没有法定去处, 原样结转
             if not row.target:
                 # out_of_scope / unmappable: 旧科目有余额却无处可去, 拒绝而不是硬塞
                 raise ClosingError('%s 的 %s %s 不能迁入 %s(%s): %s'
@@ -114,6 +117,7 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
             known = {acc.code for acc in ledger.coa(book, day)}
             stranded = sorted({line.account for v in ledger.vouchers for line in v.lines
                                if line.account not in known
+                               and line.account not in extensions
                                and ledger.balance_of(line.account, prev) != 0})
             if stranded:
                 raise ClosingError('%s 切换到 %s 之前有 %d 个科目余额没有去处'
