@@ -41,9 +41,16 @@ def pnl_codes(book: Book, ledger: Ledger, day: date) -> List[str]:
 
 
 def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
-               bank: str = '1002', cash: Decimal = Decimal('1000.00')) -> Voucher:
+               bank: str = '', cash: Decimal = Decimal('1000.00')) -> Voucher:
     """建账: 期初投入资本(银行 + 备用金)。没有这一步, 资产负债表上资产没有来源。"""
-    cash_code = _code(book, ledger, day, '现金' if book.regime(day).id.startswith('qiye') else '库存现金')
+    # 科目名随制度变: 2001 制度与两则两制叫"现金", 2007 后叫"库存现金"
+    names = {a.name: a.code for a in ledger.coa(book, day)}
+    cash_code = names.get('库存现金') or names.get('现金')
+    if cash_code is None:
+        raise ClosingError('%s 的科目表中找不到现金科目' % day)
+    bank = bank or names.get('银行存款')
+    if bank is None:
+        raise ClosingError('%s 的科目表中找不到银行存款科目' % day)
     line_capital = _code(book, ledger, day, '实收资本')
     voucher = Voucher(no='建-%s' % day.strftime('%Y%m%d'), doc_id='OPENING',
                       date=day, memo='期初投入资本',

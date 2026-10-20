@@ -1,0 +1,15 @@
+# 会工 02 表 损益表(1993) —— 财会字〔1992〕67 号
+# 原表止于「利润总额」: 所得税不在损益表, 在附表 1 利润分配表的「应交所得税」。
+# 引擎按收入/费用两侧汇总, 这里的"净利润"合计在 1993 口径下等于利润总额。
+income:
+  - {label: 产品销售收入, accounts: ["501"], side: credit}
+  - {label: 产品销售成本, accounts: ["502"], side: debit}
+  - {label: 产品销售费用, accounts: ["503"], side: debit}
+  - {label: 产品销售税金及附加, accounts: ["504"], side: debit}
+  - {label: 其他业务收入, accounts: ["511"], side: credit}
+  - {label: 其他业务支出, accounts: ["512"], side: debit}
+  - {label: 管理费用, accounts: ["521"], side: debit}
+  - {label: 财务费用, accounts: ["522"], side: debit}
+  - {label: 投资收益, accounts: ["531"], side: credit}
+  - {label: 营业外收入, accounts: ["541"], side: credit}
+  - {label: 营业外支出, accounts: ["542"], side: debit}

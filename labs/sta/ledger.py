@@ -84,6 +84,7 @@ class Ledger:
         self.listed = False             # 是否上市公司; 决定报表格式适用范围
         self.listing = 'non_listed'     # listed_abroad / listed_domestic / non_listed
         self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
+        self.industry = ''              # 分行业制度的行业口径(如 工业); 空表示不限
 
     # --- 期间 ---------------------------------------------------------------
     def accounting_regime(self, day: date) -> str:
@@ -94,8 +95,9 @@ class Ledger:
         return regime_at(self.profile_eras, day)
 
     def coa(self, book, day: date):
-        """本账套在该日适用的科目表(按准则口径取)。"""
-        return book.coa(day, self.accounting_regime(day))
+        """本账套在该日适用的科目表(按准则口径取); 分行业制度按账套登记的行业取。"""
+        return book.coa(day, self.accounting_regime(day),
+                        industry=getattr(self, 'industry', ''))
 
     def is_closed(self, year: int, month: int) -> bool:
         return (year, month) in self.closed

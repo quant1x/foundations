@@ -24,12 +24,13 @@ DATA_DIR = Path(__file__).parent / 'data'
 
 @dataclass(frozen=True)
 class Regime:
-    """会计制度版本。"""
+    """会计制度版本。`industry` 非空表示该制度只适用于某个行业(如两则两制分行业制度)。"""
     id: str
     name: str
     span: Span
     coa: str
     source: str
+    industry: str = ''
 
     def covers(self, day: date) -> bool:
         return self.span.covers(day)
@@ -184,7 +185,8 @@ class Book:
         where = 'regimes[%d]' % i
         return Regime(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
                       span=parse_span(raw.get('effective'), where),
-                      coa=_require(raw, 'coa', where), source=_require(raw, 'source', where))
+                      coa=_require(raw, 'coa', where), source=_require(raw, 'source', where),
+                      industry=str(raw.get('industry') or ''))
 
     @staticmethod
     def _account(raw, where, regime_span: Span) -> Account:
@@ -246,7 +248,8 @@ class Book:
     def regime(self, day: date) -> Regime:
         return resolve_dated(self.regimes, day, '制度')
 
-    def coa(self, day: date, accounting_regime: str | None = None) -> List[Account]:
+    def coa(self, day: date, accounting_regime: str | None = None,
+            industry: str = '') -> List[Account]:
         """当日生效的科目(同一编码可在制度内分段更名, 这里按区间过滤)。
 
         `accounting_regime` 是准则口径(企业会计准则/小企业会计准则/个体工商户会计制度…),
@@ -254,7 +257,12 @@ class Book:
         准则的科目表需要原文附录, 未收录时**直接报错**, 不拿 CAS 科目顶替。
         """
         if accounting_regime in (None, 'cas'):
-            return [a for a in self._coa[self.regime(day).id] if a.span.covers(day)]
+            regime = self.regime(day)
+            if regime.industry and regime.industry != industry:
+                # 分行业制度: 不按行业取表就是把工业科目套到商业企业上
+                raise ContractError('%s 只适用于%s企业, 当前主体行业为 %s'
+                                    % (regime.name, regime.industry, industry or '未给出'))
+            return [a for a in self._coa[regime.id] if a.span.covers(day)]
         if accounting_regime == 'enterprise_system':
             if day > date(2006, 12, 31):
                 raise ContractError('企业会计制度在 %s 已不再施行, 不能取该科目表' % day)

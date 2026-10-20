@@ -4673,6 +4673,79 @@ def check_a119(book: Book) -> list[str]:
     return errs
 
 
+def check_a120(book: Book) -> list[str]:
+    """A120 1993 工业企业会计制度: 科目按行业取表、凭证能记、报表按会工 01/02 出。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'IND-01'
+    ledger.industry = '工业'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 3, 10), memo='采购',
+                        lines=(Line('123', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='销售',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='结转成本',
+                        lines=(Line('502', Decimal('20000.00')),
+                               Line('123', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 60:
+        errs.append('A120 1993 工业科目表应有 60 个科目, 实为 %d' % len(accounts))
+    codes = {a.code for a in accounts}
+    for code in ('101', '191', '301', '405', '542'):
+        if code not in codes:
+            errs.append('A120 科目表缺少 %s' % code)
+    debit, credit = ledger.total(day)
+    if debit != credit:
+        errs.append('A120 试算不平: %s / %s' % (debit, credit))
+
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('存货') != Decimal('10000.00'):
+        errs.append('A120 会工01 存货 %s ≠ 10000' % rows.get('存货'))
+    if rows.get('未交税金') != Decimal('5200.00'):
+        errs.append('A120 会工01 未交税金 %s ≠ 5200' % rows.get('未交税金'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A120 会工01 资产负债表不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('产品销售收入', Decimal('40000.00')),
+                          ('产品销售成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A120 会工02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    # 行业口径: 没标行业的主体不能套工业科目; 1993-07-01 之前没有制度
+    plain = Ledger()
+    plain.org = 'IND-02'
+    try:
+        plain.coa(book, day)
+    except ContractError:
+        pass
+    else:
+        errs.append('A120 未标行业的主体拿到了工业科目表')
+    try:
+        book.coa(date(1993, 6, 30), industry='工业')
+    except ContractError:
+        pass
+    else:
+        errs.append('A120 1993-07-01 之前不该有可用制度')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6565,7 +6638,8 @@ def main() -> int:
         for item in todo:
             print('   - %s' % item)
     print('制度 %d 个 / 科目 %d 项 / 税率 %d 档 / 票种 %d 个'
-          % (len(book.regimes), sum(len(book.coa(r.span.start)) for r in book.regimes),
+          % (len(book.regimes),
+             sum(len(book.coa(r.span.start, industry=r.industry)) for r in book.regimes),
              len(book.taxes), len(book.doc_kinds)))
     return 1 if failed else 0
 
@@ -6689,7 +6763,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A116 未实现利润结存比例', check_a116),
           ('A117 每股收益', check_a117),
           ('A118 比较期间每股收益', check_a118),
-          ('A119 合并每股收益', check_a119)]
+          ('A119 合并每股收益', check_a119),
+          ('A120 1993 工业企业制度', check_a120)]
 
 
 if __name__ == '__main__':
