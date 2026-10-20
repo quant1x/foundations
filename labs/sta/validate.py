@@ -5583,6 +5583,55 @@ def check_a135(book: Book) -> list[str]:
     return errs
 
 
+def check_a136(book: Book) -> list[str]:
+    """A136 1993→2001 迁移: 按显式映射表搬科目, 缺表时拒绝而不是静默留旧科目。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .ledger import Ledger, Line, Voucher
+    from .period import ClosingError, migrate, open_books
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'MIG-01'
+    ledger.industry = '工业'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 6, 1), memo='采购',
+                        lines=(Line('123', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    voucher = migrate(book, ledger, date(2001, 1, 1))
+    if voucher is None:
+        errs.append('A136 1993→2001 没有生成迁移凭证')
+    else:
+        if sum((line.amount for line in voucher.lines), Decimal('0.00')) != 0:
+            errs.append('A136 迁移凭证自身不平')
+        if '财会〔2000〕25 号' not in (voucher.source or ''):
+            errs.append('A136 迁移凭证未标注来源: %s' % voucher.source)
+    for code in ('123', '102', '301'):
+        if ledger.balance_of(code, date(2001, 1, 1)) != 0:
+            errs.append('A136 旧科目 %s 未清零: %s' % (code, ledger.balance_of(code, date(2001, 1, 1))))
+    for code, amount in (('1211', Decimal('30000.00')), ('1002', Decimal('70000.00')),
+                         ('3101', Decimal('-101000.00'))):
+        if ledger.balance_of(code, date(2001, 1, 1)) != amount:
+            errs.append('A136 新科目 %s = %s ≠ %s'
+                        % (code, ledger.balance_of(code, date(2001, 1, 1)), amount))
+    if migrate(book, ledger, date(2001, 1, 1)) is not None:
+        errs.append('A136 同一切换日重复生成迁移凭证')
+
+    # 没有迁移表的行业(交通运输): 有余额就必须拒绝, 不能把旧科目留在新制度里
+    other = Ledger()
+    other.org = 'MIG-02'
+    other.industry = '交通运输'
+    open_books(book, other, date(1993, 7, 1), Decimal('100000.00'))
+    try:
+        migrate(book, other, date(2001, 1, 1))
+    except (ClosingError, ContractError):
+        pass
+    else:
+        errs.append('A136 缺迁移表的行业被静默跳过')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7616,7 +7665,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A132 1993 金融(金融性公司)制度', check_a132),
           ('A133 外商投资参照行业', check_a133),
           ('A134 行业映射完整性', check_a134),
-          ('A135 2001 制度报表格式', check_a135)]
+          ('A135 2001 制度报表格式', check_a135),
+          ('A136 1993→2001 迁移', check_a136)]
 
 
 if __name__ == '__main__':

@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import calendar
 import sys
+from pathlib import Path
+
+import yaml
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -69,13 +72,30 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
     第一方是上期报表, 第三方是本期期初余额。
     """
     prev = day - timedelta(days=1)
+    industry = getattr(ledger, 'industry', '')
     if day <= min(r.span.start for r in book.regimes):
         return None            # 账套起点, 没有上一制度可搬
-    if book.regime(prev).id == book.regime(day).id:
+    old, new = book.regime(prev, industry), book.regime(day, industry)
+    if old.id == new.id:
         return None
+    mapping = _migration(book, old.id, new.id, industry)
     if ledger.submitted('MIGRATE-%s' % day):
         return None            # 重放时该切换凭证仍在账上, 不能重复生成
     lines: list[Line] = []
+    if mapping:
+        # 显式映射: 按(旧制度, 行业)给的表搬, 不按代码猜同码不同义
+        for src, dst in mapping.items():
+            balance = ledger.balance_of(src, prev)
+            if balance == 0:
+                continue
+            lines += [Line(src, -balance), Line(dst, balance)]
+        if not lines:
+            return None
+        voucher = Voucher(no='重-%s' % day.strftime('%Y%m%d'), doc_id='MIGRATE-%s' % day,
+                          date=day, memo='制度切换重分类', lines=tuple(lines),
+                          source=mapping.source)
+        ledger.post(voucher)
+        return voucher
     for acc in ledger.coa(book, day):
         for src in acc.migrated_from:
             balance = ledger.balance_of(src, prev)
@@ -83,12 +103,39 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
                 continue
             lines += [Line(src, -balance), Line(acc.code, balance)]
     if not lines:
+        # 有余额却没搬: 说明既没有显式迁移表、科目上也没有 lineage。静默跳过会让旧科目
+        # 留在新制度里, 报表按新科目表取数时整块读不出来 —— 宁可拒绝
+        leftover = [acc for acc in ledger.coa(book, prev) if ledger.balance_of(acc.code, prev)]
+        if leftover:
+            raise ClosingError('%s 切换到 %s 缺迁移表(旧制度 %s 仍有 %d 个科目有余额)'
+                               % (day, new.name, old.name, len(leftover)))
         return None
     voucher = Voucher(no='重-%s' % day.strftime('%Y%m%d'), doc_id='MIGRATE-%s' % day,
                       date=day, memo='制度切换重分类', lines=tuple(lines),
                       source='财会〔2006〕3 号 首次执行企业会计准则')
     ledger.post(voucher)
     return voucher
+
+
+def _migration(book: Book, old: str, new: str, industry: str):
+    """按(旧制度, 新制度, 行业)取显式迁移表; 没有就返回 None, 退回科目自带的 lineage。"""
+    from .asof import ContractError
+    path = Path(__file__).parent / 'data' / 'coa' / 'migrations'
+    for item in sorted(path.glob('*.yaml')) if path.exists() else []:
+        raw = yaml.safe_load(item.read_text(encoding='utf-8')) or []
+        for row in raw:
+            if (row.get('from'), row.get('to'), row.get('industry')) == (old, new, industry):
+                table = _MigrationTable(dict(row['accounts']), row.get('source', ''))
+                return table
+    return None
+
+
+class _MigrationTable(dict):
+    """迁移表: 就是 旧码 → 新码, 附带来源说明。"""
+
+    def __init__(self, accounts: dict, source: str):
+        super().__init__({str(k): str(v) for k, v in accounts.items()})
+        self.source = source
 
 
 def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | None:
