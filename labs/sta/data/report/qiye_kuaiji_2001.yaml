@@ -11,7 +11,7 @@ income:
     accounts: ["5402"]
     side: debit
   - label: 营业费用
-    accounts: ["5504"]
+    accounts: ["5501"]
     side: debit
   - label: 管理费用
     accounts: ["5502"]

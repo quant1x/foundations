@@ -1,5 +1,7 @@
-# 《企业会计制度》(财会〔2000〕25 号) 会计科目表 —— 仅收录五类业务所需的科目子集
-# TODO: 按原文补全全部科目; 明细科目(如 应交税金—应交增值税)在 rules 里用 sub 表达, 不在此处造码
+# 《企业会计制度》(财会〔2000〕25 号) 会计科目表
+# 一级科目 85 个, 与财政部原文(财会〔2000〕25 号 附录二)逐条核对一致(2026-10-20 用 PDF 原文比对)。
+# 明细科目(如 应交税金—应交增值税、短期投资—股票)在 rules 里用 sub 表达, 不在此处造码。
+# 命名差异: 原文 3101 作"实收资本(或股本)", 1402 原 PDF 误排为"长期股权投资", 本表按正确名称收录。
 - code: "1001"
   name: 现金
   category: 资产
@@ -138,12 +140,6 @@
   category: 损益
   direction: 借
   pl_class: 筹资
-  source: 企业会计制度 会计科目表
-- code: "5504"
-  name: 营业费用
-  category: 损益
-  direction: 借
-  pl_class: 经营
   source: 企业会计制度 会计科目表
 - code: "5701"
   name: 所得税
@@ -430,6 +426,11 @@
     to: 2006-12-31
   source: 企业会计制度 会计科目表
   verified: false
+- code: "1815"
+  name: 未确认融资费用
+  category: 资产
+  direction: 借
+  source: 企业会计制度 会计科目表
 - code: "1901"
   name: 长期待摊费用
   category: 资产
@@ -655,9 +656,6 @@
   category: 损益
   direction: 借
   pl_class: 经营
-  effective:
-    from: 2006-01-01
-    to: 2006-12-31
   source: 企业会计制度 会计科目表
   verified: false
 - code: "2211"

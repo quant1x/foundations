@@ -190,7 +190,7 @@
   direction: 借
   pl_class: 经营
   source: 企业会计准则应用指南 附录
-  lineage: 5504 营业费用(企业会计制度)
+  lineage: 5501 营业费用(企业会计制度)
 - code: "6602"
   name: 管理费用
   category: 损益
