@@ -18,7 +18,9 @@
 - 后续公允价值回升可转回减值, 上限是已计提的 1482 余额(持有待售期间不计提折旧,
   所以余额本身就是"假定不划分时应有的账面价值"上限);
 - 出售时冲销 1481/1482(处置组还要冲 2245), 差额进处置损益(有 `6115 资产处置收益`
-  用它, 2007 前退回营业外收支)。
+  用它, 2007 前退回营业外收支);
+- 不再满足条件时转回固定资产: 按"假定从未划分"的金额计量 —— 重分类回 1601/1602,
+  持有期间的折旧一次性补提, 已计提的减值随分类转回一并冲掉, 各项走各自的损益科目。
 
 分类日必须是月末: 否则折旧停在哪个月、减值与折旧的先后都说不清。是否满足 CAS 42 的
 划分条件(可立即出售、决议、确定购买承诺、一年内完成)由决议与协议举证, 系统不反推。
@@ -134,6 +136,65 @@ def holding(ledger: Ledger, asset_id: str, day: date) -> tuple[Decimal, Decimal]
         elif code == IMPAIRMENT_ACCOUNT:
             impairment -= amount
     return money(carrying), money(impairment)
+
+
+def unclassify(book: Book, ledger: Ledger, day: date, asset: FixedAsset,
+               rules=None, evidence: str = '') -> List[Voucher]:
+    """不再满足持有待售条件: 转回固定资产, 按"假定从未划分"的金额补提折旧并转回减值。
+
+    CAS 42: 应当假定不划分为持有待售类别情况下本应确认的折旧、摊销或减值进行计量,
+    差额计入当期损益。持有待售期间没提的折旧, 在这里一次性补上; 已计提的减值随分类
+    转回一并冲掉, 两者各自走自己的损益科目, 不混成一张"轧差"凭证。
+    """
+    asset_id = asset.id
+    carrying, impairment = holding(ledger, asset_id, day)
+    if carrying == 0:
+        raise ContractError('%s 不在持有待售科目上, 不能转回"持有待售"之外' % asset_id)
+    stamp = day.strftime('%Y%m%d')
+    out: List[Voucher] = []
+
+    accumulated = accumulated_of(asset, day)
+    at_classify = asset.cost - carrying
+    held_dep = money(accumulated - at_classify)
+
+    move_id = 'HFS-BACK-%s-%s' % (asset_id, stamp)
+    if not ledger.submitted(move_id):
+        voucher = Voucher(no='待售转回固-%s-%s' % (asset_id, stamp), doc_id=move_id,
+                          date=day, memo='不再划分为持有待售: %s' % asset.name,
+                          lines=(Line(FIXED_ACCOUNT, asset.cost, asset_id),
+                                 Line(ACCUMULATED_ACCOUNT, -at_classify, asset_id),
+                                 Line(ASSET_ACCOUNT, -carrying, asset_id)),
+                          source='企业会计准则第42号(2017) 第九条'
+                                 + ('; 举证: %s' % evidence if evidence else ''))
+        ledger.post(voucher)
+        out.append(voucher)
+
+    if held_dep:
+        dep_id = 'HFS-BACK-DEP-%s-%s' % (asset_id, stamp)
+        if not ledger.submitted(dep_id):
+            if rules is None:
+                from .rules import RuleBook
+                rules = RuleBook.load()
+            expense = rules.of('depreciation').era(day).accounts['expense']
+            voucher = Voucher(no='待售补折-%s-%s' % (asset_id, stamp), doc_id=dep_id,
+                              date=day, memo='补提持有待售期间折旧: %s' % asset.name,
+                              lines=(Line(expense, held_dep, '补提折旧'),
+                                     Line(ACCUMULATED_ACCOUNT, -held_dep, asset_id)),
+                              source='企业会计准则第42号(2017) 第九条')
+            ledger.post(voucher)
+            out.append(voucher)
+
+    if impairment:
+        back_id = 'HFS-BACK-IMP-%s-%s' % (asset_id, stamp)
+        if not ledger.submitted(back_id):
+            voucher = Voucher(no='待售转回减-%s-%s' % (asset_id, stamp), doc_id=back_id,
+                              date=day, memo='转回持有待售减值: %s' % asset.name,
+                              lines=(Line(IMPAIRMENT_ACCOUNT, impairment, asset_id),
+                                     Line(LOSS_ACCOUNT, -impairment, '持有待售减值转回')),
+                              source='企业会计准则第42号(2017) 第九条')
+            ledger.post(voucher)
+            out.append(voucher)
+    return out
 
 
 def _disposal_accounts(book: Book, ledger: Ledger, day: date) -> tuple[str, str]:

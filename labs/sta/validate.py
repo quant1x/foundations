@@ -4324,6 +4324,72 @@ def check_a114(book: Book) -> list[str]:
     return errs
 
 
+def check_a115(book: Book) -> list[str]:
+    """A115 不再满足持有待售: 转回固定资产, 补提持有期折旧并转回减值。"""
+    from decimal import Decimal
+
+    from .asof import ContractError
+    from .assets import FixedAsset
+    from .held_for_sale import HeldAsset, classify, holding, unclassify
+    from .ledger import Ledger, Line, Voucher
+    from .notes import accumulated_of
+    from .period import open_books
+    from .rules import RuleBook
+
+    errs = []
+    rules = RuleBook.load()
+    day, back = date(2026, 6, 30), date(2026, 12, 31)
+    asset = FixedAsset(id='HFS-4', name='待售设备', cost=Decimal('60000.00'),
+                       start=date(2024, 6, 10), years=5, salvage_rate=Decimal('0.05'),
+                       tax_years=10, org='SH-01')
+    ledger = Ledger()
+    ledger.org = 'SH-01'
+    open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='B', doc_id='B', date=date(2024, 6, 10), memo='购置',
+                        lines=(Line('1601', Decimal('60000.00')),
+                               Line('1002', Decimal('-60000.00')))))
+    accumulated = accumulated_of(asset, day)
+    ledger.post(Voucher(no='折-202606', doc_id='DEP-202606', date=day, memo='折旧',
+                        lines=(Line('6602', accumulated), Line('1602', -accumulated))))
+    carrying = asset.cost - accumulated
+    classify(book, ledger, day, [HeldAsset(asset, Decimal('32000.00'))])
+    impairment = carrying - Decimal('32000.00')
+    if holding(ledger, asset.id, day) != (carrying, impairment):
+        errs.append('A115 造数: 分类后(原值, 减值)不符')
+
+    # 期末不再满足条件: 假定从未划分, 6 个月应补 5700 折旧, 减值 5200 全额转回
+    vouchers = unclassify(book, ledger, back, asset, rules=rules, evidence='决议 BG-2026-12')
+    if len(vouchers) != 3:
+        errs.append('A115 应生成重分类/补提折旧/转回减值三张凭证, 实为 %d' % len(vouchers))
+    if holding(ledger, asset.id, back) != (Decimal('0.00'), Decimal('0.00')):
+        errs.append('A115 转回后待售科目未清零')
+    if ledger.balance_of('1481', back) or ledger.balance_of('1482', back):
+        errs.append('A115 1481/1482 仍有余额')
+    expected_acc = accumulated_of(asset, back)
+    if ledger.balance_of('1601', back) != asset.cost:
+        errs.append('A115 固定资产原值 %s ≠ %s'
+                    % (ledger.balance_of('1601', back), asset.cost))
+    if ledger.balance_of('1602', back) != -expected_acc:
+        errs.append('A115 累计折旧 %s ≠ %s'
+                    % (ledger.balance_of('1602', back), -expected_acc))
+    # 净值 = 假定从未划分时应有的金额
+    if ledger.balance_of('1601', back) + ledger.balance_of('1602', back) != \
+            asset.cost - expected_acc:
+        errs.append('A115 净值不等于"假定未划分"的金额')
+    if ledger.balance_of('6701', back) != 0:
+        errs.append('A115 减值未转回: 6701 = %s' % ledger.balance_of('6701', back))
+    if ledger.balance_of('6602', back) != expected_acc:
+        errs.append('A115 补提折旧后费用总额 %s ≠ %s'
+                    % (ledger.balance_of('6602', back), expected_acc))
+    try:
+        unclassify(book, ledger, back, asset, rules=rules)
+    except ContractError:
+        pass
+    else:
+        errs.append('A115 已转回的资产再次转回未被拒绝')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6321,7 +6387,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A111 待售转回与出售', check_a111),
           ('A112 含负债的处置组', check_a112),
           ('A113 合并税额不抵消', check_a113),
-          ('A114 成分归属', check_a114)]
+          ('A114 成分归属', check_a114),
+          ('A115 退出持有待售', check_a115)]
 
 
 if __name__ == '__main__':
