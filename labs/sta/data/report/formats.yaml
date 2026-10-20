@@ -8,6 +8,15 @@
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
 
+- id: fmt_1993_foreign
+  industry: 对外经济合作
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_foreign.yaml
+  balance: balance_1993_foreign.yaml
+  source: 财会字〔1993〕3 号 对外经济合作企业会计制度 外经会 01/02 表
+
 - id: fmt_1993_agriculture
   industry: 农业
   effective:

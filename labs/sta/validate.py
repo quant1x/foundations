@@ -5158,6 +5158,57 @@ def check_a127(book: Book) -> list[str]:
     return errs
 
 
+def check_a128(book: Book) -> list[str]:
+    """A128 1993 对外经济合作制度: 68 个科目、五类、递延收入/成本两侧、外经会 01/02。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'FC-01'
+    ledger.industry = '对外经济合作'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='承包工程结算',
+                        lines=(Line('123', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('231', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='结转成本',
+                        lines=(Line('531', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 68:
+        errs.append('A128 外经科目表应有 68 个科目, 实为 %d' % len(accounts))
+    cats = {a.category for a in accounts}
+    if cats != {'资产', '负债', '所有者权益', '成本', '损益'}:
+        errs.append('A128 科目类别不全: %s' % sorted(cats))
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('122', '应收票据贴现'), ('174', '融资租入固定资产'),
+                       ('405', '出国人员费'), ('521', '递延营业收入'),
+                       ('551', '递延营业成本'), ('595', '清算损失')):
+        if names.get(code) != name:
+            errs.append('A128 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    sheet = balance_sheet(book, ledger, day)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A128 外经会01 资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('营业收入', Decimal('40000.00')),
+                          ('营业成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A128 外经会02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '对外经济合作').get('id')             != 'fmt_1993_foreign':
+        errs.append('A128 未取到外经会表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7183,7 +7234,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A124 1993 房地产开发制度', check_a124),
           ('A125 1993 交通运输制度', check_a125),
           ('A126 1993 铁路运输制度', check_a126),
-          ('A127 1993 农业企业制度', check_a127)]
+          ('A127 1993 农业企业制度', check_a127),
+          ('A128 1993 对外经济合作制度', check_a128)]
 
 
 if __name__ == '__main__':

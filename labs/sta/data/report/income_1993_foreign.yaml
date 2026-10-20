@@ -1,0 +1,18 @@
+# 外经会 02 表 损益表(1993 对外经济合作) —— 财会字〔1993〕3 号
+# 收入/成本各分"本期确认"与"递延"两侧, 配清算费用与清算损失。
+income:
+  - {label: 营业收入, accounts: ["501"], side: credit}
+  - {label: 递延营业收入, accounts: ["521"], side: credit}
+  - {label: 营业成本, accounts: ["531"], side: debit}
+  - {label: 递延营业成本, accounts: ["551"], side: debit}
+  - {label: 营业税金, accounts: ["561"], side: debit}
+  - {label: 进货费用, accounts: ["563"], side: debit}
+  - {label: 销售折扣与折让, accounts: ["565"], side: debit}
+  - {label: 销售费用, accounts: ["566"], side: debit}
+  - {label: 管理费用, accounts: ["567"], side: debit}
+  - {label: 财务费用, accounts: ["568"], side: debit}
+  - {label: 投资收益, accounts: ["571"], side: credit}
+  - {label: 营业外收入, accounts: ["581"], side: credit}
+  - {label: 营业外支出, accounts: ["585"], side: debit}
+  - {label: 清算费用, accounts: ["591"], side: debit}
+  - {label: 清算损失, accounts: ["595"], side: debit}

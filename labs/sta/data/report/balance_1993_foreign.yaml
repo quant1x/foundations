@@ -1,0 +1,44 @@
+# 外经会 01 表 资产负债表(1993 对外经济合作) —— 财会字〔1993〕3 号
+# 原表是"金额 + 外币折美元"双栏, 本仓只映射人民币金额列; 外币列属于附注口径。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 有价证券, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["121", "122"]}
+  - {label: 应收帐款净额, accounts: ["123", "124", "125"]}
+  - {label: 预付款, accounts: ["126"]}
+  - {label: 内部往来, accounts: ["127"]}
+  - {label: 备用金, accounts: ["128"]}
+  - {label: 其他应收款, accounts: ["129"]}
+  - {label: 存货, accounts: ["131", "145", "155", "401", "405", "411", "421"]}
+  - {label: 长期投资, accounts: ["161"]}
+  - {label: 固定资产净值, accounts: ["171", "172"]}
+  - {label: 融资租入固定资产净值, accounts: ["174", "175"]}
+  - {label: 固定资产清理, accounts: ["173"]}
+  - {label: 固定资产购建支出, accounts: ["179"]}
+  - {label: 无形资产, accounts: ["181"]}
+  - {label: 递延资产, accounts: ["185"]}
+  - {label: 其他资产, accounts: ["191"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 短期债券, accounts: ["205"]}
+  - {label: 应付票据, accounts: ["211"]}
+  - {label: 应付帐款, accounts: ["212"]}
+  - {label: 预收款, accounts: ["213"]}
+  - {label: 其他应付款, accounts: ["219"]}
+  - {label: 应付工资, accounts: ["221"]}
+  - {label: 应付福利费, accounts: ["222"]}
+  - {label: 应付创汇奖励金, accounts: ["223"]}
+  - {label: 未交税金, accounts: ["231"]}
+  - {label: 其他未交款, accounts: ["239"]}
+  - {label: 未付利润, accounts: ["241"]}
+  - {label: 应付股利, accounts: ["243"]}
+  - {label: 预提费用, accounts: ["251"]}
+  - {label: 递延收益, accounts: ["261"]}
+  - {label: 长期借款, accounts: ["271"]}
+  - {label: 长期债券, accounts: ["277"]}
+  - {label: 长期应付款, accounts: ["279"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["321"]}
+  - {label: 盈余公积, accounts: ["331"]}
+  - {label: 未分配利润, accounts: ["351", "361"]}
