@@ -8,6 +8,15 @@
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
 
+- id: fmt_1993_post
+  industry: 邮电
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_post.yaml
+  balance: balance_1993_post.yaml
+  source: 财会字〔1993〕13 号 邮电通信企业会计制度 会邮 01/02 表
+
 - id: fmt_1993_aviation
   industry: 民航
   effective:

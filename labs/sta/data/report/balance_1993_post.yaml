@@ -1,0 +1,43 @@
+# 会邮 01 表 资产负债表(1993 邮电) —— 财会字〔1993〕13 号
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 营业款结算, accounts: ["116"]}
+  - {label: 备用金, accounts: ["117"]}
+  - {label: 其他应收款, accounts: ["119"]}
+  - {label: 存货, accounts: ["121", "122", "123", "129", "131", "133", "134", "136"]}
+  - {label: 待摊费用, accounts: ["139"]}
+  - {label: 长期投资, accounts: ["151", "152"]}
+  - {label: 特准储备物资, accounts: ["184"]}
+  - {label: 固定资产净值, accounts: ["161", "165"]}
+  - {label: 固定资产清理, accounts: ["166"]}
+  - {label: 在建工程, accounts: ["169"]}
+  - {label: 无形资产, accounts: ["171"]}
+  - {label: 递延资产, accounts: ["181"]}
+  - {label: 待处理财产净损失, accounts: ["191"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 预收帐款, accounts: ["204"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 应交上级收支差额, accounts: ["224"]}
+  - {label: 所属上交收支差额, accounts: ["225"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+  - {label: 特准储备基金, accounts: ["271"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 上级拨入资金, accounts: ["319"]}
+  - {label: 未分配收支差额, accounts: ["321", "322"]}

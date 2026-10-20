@@ -5258,6 +5258,60 @@ def check_a129(book: Book) -> list[str]:
     return errs
 
 
+def check_a130(book: Book) -> list[str]:
+    """A130 1993 邮电制度: 63 个科目、收支差额口径、会邮 01/02, 结账按名称回退。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'POST-01'
+    ledger.industry = '邮电'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='通信业务收入',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='通信业务成本',
+                        lines=(Line('503', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 63:
+        errs.append('A130 邮电科目表应有 63 个科目, 实为 %d' % len(accounts))
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('116', '营业款结算'), ('134', '附属生产'), ('136', '集邮商品'),
+                       ('224', '应交上级收支差额'), ('321', '收支差额'),
+                       ('322', '收支差额分配')):
+        if names.get(code) != name:
+            errs.append('A130 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    # 结账走的是"收支差额", 不是"本年利润": 损益必须已结转
+    if ledger.balance_of('321', day) != Decimal('-20000.00'):
+        errs.append('A130 收支差额结转后余额 %s ≠ -20000' % ledger.balance_of('321', day))
+    if any(ledger.balance_of(a.code, day) for a in accounts if a.category == '损益'):
+        errs.append('A130 损益科目结转后仍有余额')
+
+    sheet = balance_sheet(book, ledger, day)
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A130 会邮01 资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('通信业务收入', Decimal('40000.00')),
+                          ('通信业务成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A130 会邮02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '邮电').get('id') != 'fmt_1993_post':
+        errs.append('A130 未取到会邮表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7285,7 +7339,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A126 1993 铁路运输制度', check_a126),
           ('A127 1993 农业企业制度', check_a127),
           ('A128 1993 对外经济合作制度', check_a128),
-          ('A129 1993 民航制度', check_a129)]
+          ('A129 1993 民航制度', check_a129),
+          ('A130 1993 邮电制度', check_a130)]
 
 
 if __name__ == '__main__':

@@ -29,11 +29,13 @@ class ClosingError(ValueError):
     """结转前置条件不满足。"""
 
 
-def _code(book: Book, ledger: Ledger, day: date, name: str) -> str:
+def _code(book: Book, ledger: Ledger, day: date, name) -> str:
+    """按名称取科目码; 名字随制度变(如邮电的"收支差额"), 所以允许给一组候选名。"""
+    names = (name,) if isinstance(name, str) else tuple(name)
     for acc in ledger.coa(book, day):
-        if acc.name == name:
+        if acc.name in names:
             return acc.code
-    raise ClosingError('%s 的科目表中找不到"%s"' % (day, name))
+    raise ClosingError('%s 的科目表中找不到"%s"' % (day, '/'.join(names)))
 
 
 def pnl_codes(book: Book, ledger: Ledger, day: date) -> List[str]:
@@ -99,7 +101,7 @@ def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | 
     balances = {k: v for k, v in balances.items() if v != 0}
     voucher = None
     if balances:
-        profit = _code(book, ledger, as_of, '本年利润')
+        profit = _code(book, ledger, as_of, ('本年利润', '收支差额'))
         lines = [Line(code, -bal) for code, bal in balances.items()]
         lines.append(Line(profit, sum(balances.values())))
         voucher = Voucher(no='结-%04d%02d' % (year, month),
@@ -116,11 +118,11 @@ def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
     if not ledger.is_closed(year, 12):
         raise ClosingError('%d 年 12 月尚未结转, 不能年结' % year)
     as_of = date(year, 12, 31)
-    profit_code = _code(book, ledger, as_of, '本年利润')
+    profit_code = _code(book, ledger, as_of, ('本年利润', '收支差额'))
     balance = ledger.balance_of(profit_code, as_of)
     if balance == 0:
         return None
-    retained = _code(book, ledger, as_of, '利润分配')
+    retained = _code(book, ledger, as_of, ('利润分配', '收支差额分配'))
     voucher = Voucher(no='年-%04d' % year, doc_id='YEAR-%04d' % year, date=as_of,
                       memo='结转本年利润', lines=(Line(profit_code, -balance),
                                                   Line(retained, balance)),
