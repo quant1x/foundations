@@ -5744,6 +5744,9 @@ def check_a138(book: Book) -> list[str]:
             strategy = row.get('strategy')
             if strategy not in strategies:
                 errs.append('%s: 未知 strategy %s' % (where, strategy))
+            role = row.get('role')
+            if role and role not in ('trustee', 'principal'):
+                errs.append('%s: role 只能是 trustee / principal, 写的是 %s' % (where, role))
             clause, item = row.get('clause'), row.get('item')
             if strategy == 'no_item':
                 if clause or item:

@@ -103,12 +103,12 @@
     - {code: "104", name: 坏帐准备, clause: 第四十七条, item: 坏账准备, strategy: itemize}
     - {code: "105", name: 其他应收款, clause: 第四十七条, item: 应收款项, strategy: itemize}
     - {code: "111", name: 拆出资金, clause: 第十一条, item: 拆放同业, strategy: itemize}
-    - {code: "112", name: 信托贷款, clause: 第一百五十九条, item: 短期信托贷款, strategy: category_only, note: 受托人维度——信托资产运用, 不是金融企业的自营投资; 是类别名, 科目由信托投资公司自设(第 157 条)}
+    - {code: "112", name: 信托贷款, role: trustee, clause: 第一百五十九条, item: 短期信托贷款, strategy: category_only, note: 受托人维度——信托资产运用, 不是金融企业的自营投资; 是类别名, 科目由信托投资公司自设(第 157 条)}
     - {code: "113", name: 贷款呆帐准备, clause: 第十四条, item: 贷款损失准备, strategy: itemize}
     - {code: "114", name: 抵押贷款, clause: 第十二条, item: 抵押贷款, strategy: itemize}
     - {code: "115", name: 贴现, clause: 第十一条, item: 贴现, strategy: itemize}
-    - {code: "116", name: 委托贷款, clause: 第十三条, item: 委托贷款, strategy: itemize, note: 受托人维度——委托人出资、金融企业代理发放, 风险由委托人承担, 不是自营贷款; 第 13 条要求自营与委托分别核算}
-    - {code: "117", name: 委托投资, strategy: no_item, note: 受托人维度——代理业务, 49 号无委托投资科目, 按自设科目核算}
+    - {code: "116", name: 委托贷款, role: trustee, clause: 第十三条, item: 委托贷款, strategy: itemize, note: 受托人维度——委托人出资、金融企业代理发放监督协助收回, 风险由委托人承担, 只收手续费不得代垫; 第十三条(三)要求自营与委托分别核算(第十二条只分短中长期贷款), 不是自营投资}
+    - {code: "117", name: 委托投资, role: trustee, strategy: no_item, note: 受托人维度——代理业务, 49 号无委托投资科目, 按自设科目核算}
     - {code: "118", name: 短期投资, clause: 第十一条, item: 短期投资, strategy: itemize}
     - {code: "121", name: 自营库存证券, clause: 第十一条, item: 自营证券, strategy: itemize}
     - {code: "122", name: 代发行证券, clause: 第十一条, item: 代发行证券, strategy: itemize}
@@ -146,7 +146,7 @@
     - {code: "207", name: 预提费用, clause: 第六十三条, item: 预提费用, strategy: itemize}
     - {code: "211", name: 拆入资金, clause: 第六十三条, item: 同业拆入, strategy: itemize}
     - {code: "212", name: 信托存款, clause: 第一百五十八条, item: 资金信托, strategy: category_only, note: 信托资产来源类别, 非科目编号}
-    - {code: "213", name: 委托存款, strategy: no_item, note: 受托人维度——委托资金尚未贷出的部分, 是代管负债; 49 号第 13 条只规范委托贷款的核算}
+    - {code: "213", name: 委托存款, role: trustee, strategy: no_item, note: 受托人维度——委托资金尚未贷出的部分, 是代管负债; 49 号第 13 条只规范委托贷款的核算}
     - {code: "221", name: 代发行证券款, clause: 第六十三条, item: 代发行证券款, strategy: itemize}
     - {code: "222", name: 代兑付债券款, clause: 第六十三条, item: 代兑付债券款, strategy: itemize}
     - {code: "223", name: 代售证券款, clause: 第六十三条, item: 代买卖证券款, strategy: itemize}
