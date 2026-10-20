@@ -3,6 +3,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-10-20
+### Changed
+- feat[python]:账面价值法偏差按折价/溢价分级
+  - 折价超 10%: 发 BookValueDivergence 告警, 差额会抬进合并权益、污染合并价差
+  - 溢价超 20%: 只记诊断, 不发告警, 差额进商誉、合并价差本身干净
+  - worksheet 返回 diagnostics, 把每条边的方向与偏差留成结构化数据
+  - A114 断言: 溢价场景零告警且诊断只有 premium; 折价场景必须报 S1->S2 -33.3%
+  - DESIGN 改成两级阈值表, 并写明购买法已实现、告警建议可执行
+  - 验证: python scripts/sta_check.py 通过(A0-A114 共 115 项)
+- feat[python]:不再满足条件时退出持有待售
+  - 新增 unclassify: 按"假定从未划分"计量, 重分类回 1601/1602 并冲销 1481
+  - 持有期间未提的折旧一次性补提(折旧费用科目), 已计提减值随分类转回一并冲回
+  - 三张凭证各管一件事, 不轧成一张轧差凭证; 按凭证号幂等, 已转回再转直接拒绝
+  - 新增 A115: 净值等于"假定未划分"的金额, 6701 清零, 重复转回被拒
+  - DESIGN 与模块说明同步, 待办里"不再满足条件转回"一项关闭
+  - 验证: python scripts/sta_check.py 通过(A0-A115 共 116 项)
+- feat[python]:未实现利润按期末结存比例拆分
+  - eliminations 新增 ledgers 参数: 比例 = min(1, 买方期末存货 ÷ 本期内部购入净额)
+  - 同一买方多笔内部采购按比例分摊; 全部售出时不冲回, 全部结存时全额冲回
+  - 拿不到账套时退回旧口径(全额冲回), 不静默变成零
+  - consolidated_summary / 合并利润表 / 年度比较 / A29 四处调用点补传账套
+  - 新增 A116: 存一半冲 2500、全存冲 5000、全售不冲、无账套退回 5000
+  - 验证: python scripts/sta_check.py 通过(A0-A116 共 117 项)
+- release version 0.1.7
+
 ## [0.1.6] - 2026-10-20
 ### Changed
 - fix[python]:合并报表不再跨主体抵消应交税费
@@ -1123,7 +1148,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.6...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.7...HEAD
+[0.1.7]: https://codeberg.org/quant1x/foundations/compare/v0.1.6...v0.1.7
 [0.1.6]: https://codeberg.org/quant1x/foundations/compare/v0.1.5...v0.1.6
 [0.1.5]: https://codeberg.org/quant1x/foundations/compare/v0.1.4...v0.1.5
 [0.1.4]: https://codeberg.org/quant1x/foundations/compare/v0.1.3...v0.1.4
