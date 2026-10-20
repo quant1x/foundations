@@ -4535,6 +4535,54 @@ def check_a117(book: Book) -> list[str]:
     return errs
 
 
+def check_a118(book: Book) -> list[str]:
+    """A118 比较期间每股收益: 逐年加权股数各算各的, 没有普通股就不出这一列。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import yaml as _yaml
+
+    from .comparison import build, render
+    from .eps import load_shares
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'JSC-02'
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    for year in (2025, 2026):
+        ledger.post(Voucher(no='R%d' % year, doc_id='R%d' % year,
+                            date=date(year, 6, 20), memo='收入',
+                            lines=(Line('1002', Decimal('10000.00')),
+                                   Line('6001', Decimal('-10000.00')))))
+        close_month(book, ledger, year, 6)
+
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'shares.yaml'
+        path.write_text(_yaml.safe_dump([{
+            'entity': 'JSC-02',
+            'changes': [{'date': '2006-01-01', 'shares': '1000.00'},
+                        {'date': '2026-07-01', 'shares': '1200.00'}]}],
+            allow_unicode=True), encoding='utf-8')
+        shares = load_shares(path)
+        rows = build(book, ledger, [2025, 2026], shares=shares)
+        if [r.eps for r in rows] != [Decimal('10.00'), Decimal('9.08')]:
+            errs.append('A118 逐年每股收益 %s ≠ [10.00, 9.08]' % [r.eps for r in rows])
+        table = render(rows)
+        if '基本每股收益' not in table or '10.00' not in table or '9.08' not in table:
+            errs.append('A118 比较表未列出每股收益: %s' % table)
+
+    # 没有股本登记: 不出这一列, 也不写空值
+    plain = build(book, ledger, [2025, 2026])
+    if any(r.eps is not None for r in plain):
+        errs.append('A118 无普通股的主体仍给出了每股收益')
+    if '每股收益' in render(plain):
+        errs.append('A118 无普通股时比较表仍留了空列')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6535,7 +6583,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A114 成分归属', check_a114),
           ('A115 退出持有待售', check_a115),
           ('A116 未实现利润结存比例', check_a116),
-          ('A117 每股收益', check_a117)]
+          ('A117 每股收益', check_a117),
+          ('A118 比较期间每股收益', check_a118)]
 
 
 if __name__ == '__main__':

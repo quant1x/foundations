@@ -31,6 +31,7 @@ class YearRow:
     assets: Decimal
     liabilities: Decimal
     equity: Decimal
+    eps: Decimal | None = None        # 只有发行在外普通股的主体才有
 
 
 def _label(rows, names) -> Decimal:
@@ -40,7 +41,10 @@ def _label(rows, names) -> Decimal:
     return Decimal('0.00')
 
 
-def build(book: Book, ledger: Ledger, years: Sequence[int]) -> List[YearRow]:
+def build(book: Book, ledger: Ledger, years: Sequence[int],
+          shares=None) -> List[YearRow]:
+    from .notes import eps_note
+
     out = []
     for year in years:
         day = date(year, 12, 31)
@@ -56,6 +60,7 @@ def build(book: Book, ledger: Ledger, years: Sequence[int]) -> List[YearRow]:
             assets=totals['资产合计'],
             liabilities=totals['负债合计'],
             equity=totals['所有者权益合计'],
+            eps=(eps_note(book, ledger, year, end=day, shares=shares) or {}).get('basic'),
         ))
     return out
 
@@ -84,11 +89,20 @@ def consolidated_years(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Do
 
 
 def render(rows: Sequence[YearRow]) -> str:
+    """逐年并排; 有每股收益时多一列, 没有就不留空列。"""
+    has_eps = any(r.eps is not None for r in rows)
     head = '| 年度 | 营业收入 | 营业成本 | 净利润 | 资产合计 | 负债合计 | 所有者权益 |'
     sep = '| --- | --- | --- | --- | --- | --- | --- |'
-    body = ['| %d | %s | %s | %s | %s | %s | %s |'
-            % (r.year, r.revenue, r.cost, r.profit, r.assets, r.liabilities, r.equity)
-            for r in rows]
+    if has_eps:
+        head += ' 基本每股收益 |'
+        sep += ' --- |'
+    body = []
+    for r in rows:
+        line = '| %d | %s | %s | %s | %s | %s | %s |' % (
+            r.year, r.revenue, r.cost, r.profit, r.assets, r.liabilities, r.equity)
+        if has_eps:
+            line += ' %s |' % (r.eps if r.eps is not None else '—')
+        body.append(line)
     return '\n'.join([head, sep] + body)
 
 
