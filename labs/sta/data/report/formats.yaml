@@ -8,6 +8,15 @@
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
 
+- id: fmt_1993_construction
+  industry: 施工
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_construction.yaml
+  balance: balance_1993_construction.yaml
+  source: 财会字〔1992〕70 号 施工企业会计制度 会施 01/02 表
+
 - id: fmt_1993_service
   industry: 旅游饮食服务
   effective:

@@ -1,0 +1,13 @@
+# 会施 02 表 损益表(1993 施工) —— 财会字〔1992〕70 号
+# 收入侧是「工程结算收入/工程结算成本/工程结算税金及附加」, 与工业、商品流通、旅游都不同。
+income:
+  - {label: 工程结算收入, accounts: ["501"], side: credit}
+  - {label: 工程结算成本, accounts: ["502"], side: debit}
+  - {label: 工程结算税金及附加, accounts: ["504"], side: debit}
+  - {label: 其他业务收入, accounts: ["511"], side: credit}
+  - {label: 其他业务支出, accounts: ["512"], side: debit}
+  - {label: 管理费用, accounts: ["521"], side: debit}
+  - {label: 财务费用, accounts: ["522"], side: debit}
+  - {label: 投资收益, accounts: ["531"], side: credit}
+  - {label: 营业外收入, accounts: ["541"], side: credit}
+  - {label: 营业外支出, accounts: ["542"], side: debit}
