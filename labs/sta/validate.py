@@ -5492,7 +5492,7 @@ def check_a133(book: Book) -> list[str]:
 
 
 # 行业制度已建、但行业版报表格式原文尚未取得——补到格式后从名单里删掉即可
-_REPORT_PENDING = {'shigong_2004', 'tielu_2004', 'dianxin_2003', 'nongye_2005'}
+_REPORT_PENDING = {'shigong_2004', 'tielu_2004', 'dianxin_2003'}
 
 
 def check_a134(book: Book) -> list[str]:

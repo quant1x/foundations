@@ -44,8 +44,8 @@ liabilities:
   - {label: 一年内到期的长期负债, accounts: []}
   - {label: 长期借款, accounts: ["2301"], maturity_short_to: 一年内到期的长期负债}
   - {label: 应付债券, accounts: ["2311"], maturity_short_to: 一年内到期的长期负债}
-  # T2: 1815 未确认融资费用是长期应付款的备抵(借方余额), 按净额列示; 会企 01 未单列该项目,
-  # 按备抵性质并入。依据待原文复核, 见 DESIGN §9 T2。
+  # T2: 1815 未确认融资费用是长期应付款的备抵(借方余额), 按净额列示。
+  # 会企 01 编制说明第 204 页第 39 项已核实: 长期应付款项目按减去未确认融资费用后的金额填列。
   - {label: 长期应付款, accounts: ["2321", "1815"], maturity_short_to: 一年内到期的长期负债}
   - {label: 专项应付款, accounts: ["2331"]}
   - {label: 递延税款贷项, accounts: ["2341"]}
