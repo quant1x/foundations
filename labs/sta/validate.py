@@ -5622,10 +5622,11 @@ def check_a136(book: Book) -> list[str]:
     if migrate(book, ledger, date(2001, 1, 1)) is not None:
         errs.append('A136 同一切换日重复生成迁移凭证')
 
-    # 没有迁移表的行业(交通运输): 有余额就必须拒绝, 不能把旧科目留在新制度里
+    # 没有迁移表的行业(银行: 走 49 号, 不做科目级迁移): 有余额就必须拒绝,
+    # 不能把旧科目留在新制度里
     other = Ledger()
     other.org = 'MIG-02'
-    other.industry = '交通运输'
+    other.industry = '银行'
     open_books(book, other, date(1993, 7, 1), Decimal('100000.00'))
     try:
         migrate(book, other, date(2001, 1, 1))
