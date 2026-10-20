@@ -4994,6 +4994,65 @@ def check_a124(book: Book) -> list[str]:
     return errs
 
 
+def check_a125(book: Book) -> list[str]:
+    """A125 1993 运输(交通)制度: 67 个科目、五个成本类; 报表格式缺失只能出平铺报表。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'TR-01'
+    ledger.industry = '交通运输'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='M', doc_id='M', date=date(1995, 3, 10), memo='采购材料',
+                        lines=(Line('124', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='运输收入',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='运输支出',
+                        lines=(Line('502', Decimal('20000.00')),
+                               Line('124', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 67:
+        errs.append('A125 交通运输科目表应有 67 个科目, 实为 %d' % len(accounts))
+    cost = sorted(a.code for a in accounts if a.category == '成本')
+    if cost != ['401', '411', '421', '424', '427']:
+        errs.append('A125 成本类科目不符: %s' % cost)
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('125', '燃料'), ('126', '轮胎'), ('421', '船舶固定费用'),
+                       ('501', '运输收入'), ('561', '营运税金及附加')):
+        if names.get(code) != name:
+            errs.append('A125 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+    debit, credit = ledger.total(day)
+    if debit != credit:
+        errs.append('A125 试算不平: %s / %s' % (debit, credit))
+
+    # 报表格式缺失是已知缺口: 记账与试算可用, 出表必须报错而不是编一张表
+    try:
+        _format_of(book, day, 'non_listed', '', 'cas', '交通运输')
+    except ValueError as e:
+        if '报表格式' not in str(e):
+            errs.append('A125 缺报表格式的报错不清晰: %s' % e)
+    else:
+        errs.append('A125 缺报表格式时仍在出表, 需补会交 01/02 映射')
+    for callable_ in (balance_sheet,):
+        try:
+            callable_(book, ledger, day)
+        except ValueError:
+            pass
+        else:
+            errs.append('A125 缺报表格式仍生成了报表')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7016,7 +7075,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A121 1993 商品流通制度', check_a121),
           ('A122 1993 旅游饮食服务制度', check_a122),
           ('A123 1993 施工企业制度', check_a123),
-          ('A124 1993 房地产开发制度', check_a124)]
+          ('A124 1993 房地产开发制度', check_a124),
+          ('A125 1993 交通运输制度', check_a125)]
 
 
 if __name__ == '__main__':

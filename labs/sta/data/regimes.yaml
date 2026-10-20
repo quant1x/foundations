@@ -2,6 +2,15 @@
 # 2006 年及以前适用《企业会计制度》; 2007-01-01 起首次执行《企业会计准则》
 # TODO: 2014 修订(2/9/30/33/37 号 + 39/40/41 号)、2017 收入与金融工具、
 #       2019 租赁、2020 保险合同, 待各自施行日拆分新的 regime 与科目表
+- id: liangze_1993_transport
+  name: 运输(交通)企业会计制度(1993)
+  industry: 交通运输
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  coa: coa/liangze_1993_transport.yaml
+  source: 财会字〔1993〕1 号; 废止 2015-02-16; 报表格式待补
+
 - id: liangze_1993_realestate
   name: 房地产开发企业会计制度(1993)
   industry: 房地产
