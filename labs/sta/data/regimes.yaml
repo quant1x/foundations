@@ -137,6 +137,16 @@
   coa: coa/minhang_2003_supplement.yaml
   source: 财会〔2003〕18 号; 在《企业会计制度》85 个科目上增设 6 个民航专用科目
 
+- id: shigong_2004
+  name: 施工企业会计核算办法(2003)
+  industry: 施工
+  effective:
+    from: 2004-01-01
+    to: 2006-12-31
+  coa_base: qiye_kuaiji_2001
+  coa: coa/shigong_2004_supplement.yaml
+  source: 财会〔2003〕27 号; 在《企业会计制度》85 个科目上增设 7 个施工专用科目
+
 - id: zhunze_2007
   name: 企业会计准则(2006)
   effective:

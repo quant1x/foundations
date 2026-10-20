@@ -1,0 +1,51 @@
+# 财会〔2003〕27 号《施工企业会计核算办法》在《企业会计制度》基础上增设的科目
+# 只有这 7 个是新增编码; 1281 存货跌价准备是既有科目下增设"合同预计损失准备"明细, 不在此处造码。
+# 依据: docs/finance/shigong_2004/
+- code: "1233"
+  name: 周转材料
+  category: 资产
+  direction: 借
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 钢模板、木模板、脚手架等; 设"在库/在用/摊销"三个明细
+
+- code: "1506"
+  name: 临时设施
+  category: 资产
+  direction: 借
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 为施工和管理购建的临时设施实际成本
+
+- code: "1507"
+  name: 临时设施摊销
+  category: 资产
+  direction: 贷
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 临时设施累计摊销, 1506 的备抵
+
+- code: "1702"
+  name: 临时设施清理
+  category: 资产
+  direction: 借
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 出售、拆除、报废、毁损的临时设施转入清理
+
+- code: "2123"
+  name: 工程结算
+  category: 负债
+  direction: 贷
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 按完工进度向业主开出结算单的价款, 完工后与工程施工对冲
+
+- code: "4104"
+  name: 工程施工
+  category: 成本
+  direction: 借
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 设"合同成本""合同毛利"两个明细
+
+- code: "4110"
+  name: 机械作业
+  category: 成本
+  direction: 借
+  source: 财会〔2003〕27 号 施工企业会计核算办法
+  note: 自有施工机械和运输设备的作业费用归集
