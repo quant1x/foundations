@@ -5491,6 +5491,10 @@ def check_a133(book: Book) -> list[str]:
     return errs
 
 
+# 行业制度已建、但行业版报表格式原文尚未取得——补到格式后从名单里删掉即可
+_REPORT_PENDING = {'shigong_2004', 'tielu_2004', 'dianxin_2003', 'nongye_2005'}
+
+
 def check_a134(book: Book) -> list[str]:
     """A134 行业报表映射完整性: 映射引用的科目必须在科目表里, 资产负债权益科目必须都有落点。"""
     from .reports import REPORT_DIR, _format_of
@@ -5506,9 +5510,9 @@ def check_a134(book: Book) -> list[str]:
             fmt = _format_of(book, day, 'non_listed', '', 'cas', regime.industry)
         except ValueError:
             continue          # 缺报表格式的行业(如交通运输)由 A125 单独钉住
-        if regime.coa_base and not fmt.get('industry'):
-            # 基表继承的行业制度(施工 2004)增设了通用格式没有的科目, 而它的行业报表原文
-            # 尚未取得; 拿通用会企 01 去要求它, 只会逼出臆造的映射, 等专表补上再纳入
+        if not fmt.get('industry') and regime.id in _REPORT_PENDING:
+            # 行业报表原文尚未取得(O 项), 拿通用会企 01 去要求它只会逼出臆造的映射;
+            # 待补充名单是显式的: 新加行业制度若忘了配格式, 这里会直接报错而不是静默跳过
             continue
         accounts = {a.code: a for a in book.coa(day, industry=regime.industry)}
         # 叠加科目(外商投资三金)只在特定账套出现, 映射里引用它是合法的
