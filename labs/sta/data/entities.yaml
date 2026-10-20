@@ -9,3 +9,15 @@
   jurisdiction: CN
   region: "110000"
   capital: 50000.00
+
+# 加纳经营主体: 本位币 GHS, 合并到 GH-GROUP 后再折 CNY 给中国集团
+- id: GH-01
+  name: 加纳阿克拉
+  jurisdiction: GH
+  region: "GH-AA"
+  capital: 150000.00
+- id: GH-02
+  name: 加纳特马
+  jurisdiction: GH
+  region: "GH-AA"
+  capital: 80000.00

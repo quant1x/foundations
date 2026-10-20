@@ -122,6 +122,9 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
     from .profile import load_profiles
     lifecycles = load_lifecycles()
     profiles = load_profiles()
+    # 账套要推到全部业务的最晚日期: 没有本期业务的主体也要走完制度迁移与年结,
+    # 否则一笔 2026 报表里还挂着 2001 制度的科目(如 3101), 权益整块读不出来
+    until = max((doc.issued for doc in docs), default=None)
     out: Dict[str, Ledger] = {}
     for entity in entities:
         ledger = Ledger()
@@ -154,7 +157,7 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
             open_books(book, ledger, min(d.issued for d in owned), entity.capital)
         close_all(book, ledger, rules=rules, flows=scoped_flows, fx=fx,
                   currency=entity.currency, assets=load_assets(org=entity.id),
-                  region_of=entity.region_on)
+                  region_of=entity.region_on, until=until)
         out[entity.id] = ledger
     return out
 

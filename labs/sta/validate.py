@@ -936,6 +936,7 @@ def check_a70(book: Book) -> list[str]:
                rate=Decimal('7.10'), source='A70 造数')]})
     ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
                             load_entities(), fx=FxBook.load())
+    ledgers = _group_members(ledgers)
     ledger = ledgers['SH-01']
     q2, q3 = parse_period('2026Q2'), parse_period('2026Q3')
     errs = []
@@ -1069,8 +1070,15 @@ def check_a72(book: Book) -> list[str]:
                           secondary_currency=None, members=('SH-01', 'GH-99'))
     if members_missing(bogus, entity_ids) != ['GH-99']:
         errs.append('A72 缺席成员未被识别')
-    if not members_missing(specs.get('GH-GROUP', bogus), entity_ids):
-        errs.append('A72 GH-GROUP 是虚拟合并, 应报成员缺席而不是静默出空表')
+    # 加纳主体已有账簿: 两个合并口径都应当完整; 缺成员要靠构造出来的口径验证
+    for group_id in ('CN-GROUP', 'GH-GROUP'):
+        if members_missing(specs[group_id], entity_ids):
+            errs.append('A72 %s 成员缺失: %s'
+                        % (group_id, members_missing(specs[group_id], entity_ids)))
+    gap = Consolidation(id='Y', name='Y', presentation_currency='CNY',
+                        secondary_currency=None, members=('GH-01', 'ZZ-99'))
+    if members_missing(gap, entity_ids) != ['ZZ-99']:
+        errs.append('A72 残缺口径的缺席成员未被识别')
     return errs
 
 
@@ -1838,6 +1846,7 @@ def check_a85(book: Book) -> list[str]:
                rate=Decimal('7.10'), source='A85 造数')]})
     ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
                             load_flows(), load_entities(), fx=fx)
+    ledgers = _group_members(ledgers)
     usd = Ledger()
     usd.currency, usd.org = 'USD', 'US-01'
     open_books(book, usd, date(2019, 1, 1), Decimal('1000.00'))
@@ -3798,7 +3807,7 @@ def check_a109(book: Book) -> list[str]:
     from tempfile import TemporaryDirectory
 
     from .asof import parse_period
-    from .consolidation import load_consolidations
+    from .consolidation import Consolidation, load_consolidations
     from .documents import load_documents
     from .export import export_consolidation
     from .flows import load_flows, load_settlements
@@ -3839,13 +3848,21 @@ def check_a109(book: Book) -> list[str]:
         if '2026Q3' not in income:
             errs.append('A109 按期间导出未切到 2026Q3')
 
+    # 加纳成员已有账簿: 这个口径也应当能整包导出
+    ghana = next(c for c in load_consolidations() if c.id == 'GH-GROUP')
+    with TemporaryDirectory() as tmp:
+        written = export_consolidation(book, ledgers, ghana, date(2026, 12, 31), Path(tmp))
+        if set(written) != expected:
+            errs.append('A109 加纳口径导出清单不符: %s' % sorted(written))
+
     # 成员不在本账套: 拒绝, 不出全零报表
-    absent = next(c for c in load_consolidations() if c.id == 'GH-GROUP')
+    absent = Consolidation(id='ZZ-GROUP', name='ZZ-GROUP', presentation_currency='CNY',
+                           secondary_currency=None, members=('GH-01', 'ZZ-99'))
     with TemporaryDirectory() as tmp:
         try:
             export_consolidation(book, ledgers, absent, date(2026, 12, 31), Path(tmp))
         except ValueError as e:
-            if 'GH-01' not in str(e):
+            if 'ZZ-99' not in str(e):
                 errs.append('A109 成员缺席的报错不清晰: %s' % e)
         else:
             errs.append('A109 成员缺席未被拒绝')
@@ -4153,6 +4170,7 @@ def check_a113(book: Book) -> list[str]:
     fx, day = FxBook.load(), date(2026, 12, 31)
     ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE),
                             load_flows(), load_entities(), fx=fx)
+    ledgers = _group_members(ledgers)
     # 单主体口径不变: 上海是留抵资产, 北京是应交负债
     sh = {r.label: r.amount for _, section in balance_sheet(book, ledgers['SH-01'], day).sections
           for r in section}
@@ -5031,6 +5049,7 @@ def check_a50(book: Book) -> list[str]:
     fx, day = FxBook.load(), date(2026, 12, 31)
     ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(),
                             load_entities(), fx=fx)
+    ledgers = _group_members(ledgers)
     ledger = ledgers['SH-01']
     before = ledger.digest()
     errs = []
@@ -5871,6 +5890,7 @@ def check_a34(book: Book) -> list[str]:
 
     docs = load_documents(FIXTURE)
     ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities(), fx=FxBook.load())
+    ledgers = _group_members(ledgers)
     years = list(range(2006, 2027))
     rows = consolidated_years(book, ledgers, docs, years)
     errs = []
@@ -6006,6 +6026,7 @@ def check_a29(book: Book) -> list[str]:
     docs = load_documents(FIXTURE)
     ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), load_entities(),
                             fx=FxBook.load())
+    ledgers = _group_members(ledgers)
     day = date(2026, 12, 31)
     merged = consolidated_summary(book, ledgers, docs, day)
 
@@ -6039,6 +6060,16 @@ def check_a29(book: Book) -> list[str]:
     return errs
 
 
+def _group_members(ledgers: dict, group_id: str = 'CN-GROUP') -> dict:
+    """取某个合并口径的成员账套 —— 合并只能吃成员, 不能把别的集团、别的币种一起并进来。"""
+    from .consolidation import load_consolidations
+
+    spec = next((s for s in load_consolidations() if s.id == group_id), None)
+    if spec is None:
+        return dict(ledgers)
+    return {k: v for k, v in ledgers.items() if k in spec.members}
+
+
 def check_a28(book: Book) -> list[str]:
     """A28 内部往来抵消: 各主体内部往来金额相等方向相反, 合并后归零。"""
     from decimal import Decimal
@@ -6053,6 +6084,7 @@ def check_a28(book: Book) -> list[str]:
     books = load_entities()
     ledgers = build_ledgers(book, RuleBook.load(), load_documents(FIXTURE), load_flows(), books,
                             fx=FxBook.load())
+    ledgers = _group_members(ledgers)
     errs = []
     internal = internal_balances(ledgers)
     total = sum(internal.values(), Decimal('0.00'))
