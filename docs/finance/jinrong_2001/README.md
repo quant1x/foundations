@@ -36,7 +36,7 @@
 
 ## 对 1993 迁移的含义
 
-`data/coa/industry_specific_accounts.yaml` 里的 112 信托贷款标 `out_of_scope`：
+`mapping_1993_to_49_items.yaml` 里的 112 信托贷款标 `out_of_scope`（原行业表已并入本表）：
 它属于信托业务这条线（1993 是金融性公司自营科目，2001 之后进信托资产运用表），
 既不迁入《企业会计制度》，也不能写成短期借款或长期债权投资。
 
