@@ -1,0 +1,49 @@
+# 会企 01 表 资产负债表(2001 企业会计制度) —— 财会〔2000〕25 号
+# 行项目按制度附录"会计报表格式"；只映射净额/净损失，避免同一科目重复计入。
+# 2001-01-01~2006-12-31 适用（2007 起交回 CAS 格式）。
+assets:
+  - {label: 货币资金, accounts: ["1001", "1002", "1009"]}
+  - {label: 短期投资, accounts: ["1101", "1102"]}
+  - {label: 应收票据, accounts: ["1111"]}
+  - {label: 应收股利, accounts: ["1121"]}
+  - {label: 应收利息, accounts: ["1122"]}
+  - {label: 应收账款净额, accounts: ["1131", "1141"]}
+  - {label: 其他应收款, accounts: ["1133"]}
+  - {label: 预付账款, accounts: ["1151"]}
+  - {label: 应收补贴款, accounts: ["1161"]}
+  - {label: 存货, accounts: ["1201", "1211", "1221", "1231", "1232", "1241", "1243", "1244", "1251", "1261", "1271", "1281", "1291", "4101", "4105", "4107"]}
+  - {label: 待摊费用, accounts: ["1301"]}
+  - {label: 长期股权投资, accounts: ["1401", "1421"]}
+  - {label: 长期债权投资, accounts: ["1402"]}
+  - {label: 固定资产净值, accounts: ["1501", "1502", "1505"]}
+  - {label: 工程物资, accounts: ["1601"]}
+  - {label: 在建工程, accounts: ["1603", "1605"]}
+  - {label: 固定资产清理, accounts: ["1701"]}
+  - {label: 无形资产, accounts: ["1801", "1805"]}
+  - {label: 长期待摊费用, accounts: ["1901"]}
+  - {label: 待处理财产损溢, accounts: ["1911"]}
+liabilities:
+  - {label: 短期借款, accounts: ["2101"]}
+  - {label: 应付票据, accounts: ["2111"]}
+  - {label: 应付账款, accounts: ["2121"]}
+  - {label: 预收账款, accounts: ["2131"]}
+  - {label: 代销商品款, accounts: ["2141"]}
+  - {label: 应付工资, accounts: ["2151"]}
+  - {label: 应付福利费, accounts: ["2153"]}
+  - {label: 应付股利, accounts: ["2161"]}
+  - {label: 应交税金, accounts: ["2171"]}
+  - {label: 其他应交款, accounts: ["2176"]}
+  - {label: 其他应付款, accounts: ["2181"]}
+  - {label: 预提费用, accounts: ["2191"]}
+  - {label: 待转资产价值, accounts: ["2201"]}
+  - {label: 预计负债, accounts: ["2211"]}
+  - {label: 长期借款, accounts: ["2301"]}
+  - {label: 应付债券, accounts: ["2311"]}
+  - {label: 长期应付款, accounts: ["2321"]}
+  - {label: 专项应付款, accounts: ["2331"]}
+  - {label: 递延税款贷项, accounts: ["2341"]}
+equity:
+  - {label: 实收资本, accounts: ["3101", "3103"]}
+  - {label: 资本公积, accounts: ["3111"]}
+  - {label: 盈余公积, accounts: ["3121"]}
+  - {label: 未分配利润, accounts: ["3131", "3141", "5801"]}

@@ -5539,6 +5539,50 @@ def check_a134(book: Book) -> list[str]:
     return errs
 
 
+def check_a135(book: Book) -> list[str]:
+    """A135 2001 制度报表格式: 会企 01/02 覆盖 2001-2006, 不再退化成平铺报表。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(2003, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'Y2001'
+    open_books(book, ledger, date(2001, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(2003, 6, 20), memo='销售',
+                        lines=(Line('1131', Decimal('45200.00')),
+                               Line('5101', Decimal('-40000.00')),
+                               Line('2171', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(2003, 6, 20), memo='成本',
+                        lines=(Line('5401', Decimal('20000.00')),
+                               Line('1243', Decimal('-20000.00')))))
+    ledger.post(Voucher(no='V', doc_id='V', date=date(2003, 1, 10), memo='进存货',
+                        lines=(Line('1243', Decimal('30000.00')),
+                               Line('1002', Decimal('-30000.00')))))
+    close_month(book, ledger, 2003, 6)
+
+    if _format_of(book, day, 'non_listed', '', 'cas').get('id') != 'fmt_2001':
+        errs.append('A135 2003 年未命中 2001 格式')
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('存货') != Decimal('10000.00'):
+        errs.append('A135 会企01 存货 %s ≠ 10000' % rows.get('存货'))
+    if rows.get('应交税金') != Decimal('5200.00'):
+        errs.append('A135 会企01 应交税金 %s ≠ 5200' % rows.get('应交税金'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A135 会企01 资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 2003, 6).sections[1][1]}
+    for label, amount in (('主营业务收入', Decimal('40000.00')),
+                          ('主营业务成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A135 会企02 %s = %s ≠ %s' % (label, income.get(label), amount))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7571,7 +7615,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A131 1993 金融(银行)制度', check_a131),
           ('A132 1993 金融(金融性公司)制度', check_a132),
           ('A133 外商投资参照行业', check_a133),
-          ('A134 行业映射完整性', check_a134)]
+          ('A134 行业映射完整性', check_a134),
+          ('A135 2001 制度报表格式', check_a135)]
 
 
 if __name__ == '__main__':
