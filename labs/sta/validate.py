@@ -5491,6 +5491,54 @@ def check_a133(book: Book) -> list[str]:
     return errs
 
 
+def check_a134(book: Book) -> list[str]:
+    """A134 行业报表映射完整性: 映射引用的科目必须在科目表里, 资产负债权益科目必须都有落点。"""
+    from .reports import REPORT_DIR, _format_of
+
+    import yaml as _yaml
+
+    errs = []
+    for regime in book.regimes:
+        if not regime.industry:
+            continue
+        day = max(regime.span.start, date(1996, 6, 30))
+        try:
+            fmt = _format_of(book, day, 'non_listed', '', 'cas', regime.industry)
+        except ValueError:
+            continue          # 缺报表格式的行业(如交通运输)由 A125 单独钉住
+        accounts = {a.code: a for a in book.coa(day, industry=regime.industry)}
+        # 叠加科目(外商投资三金)只在特定账套出现, 映射里引用它是合法的
+        overlay = {a.code for rows in book.overlays.values() for a in rows}
+        mapped = set()
+        for key in ('balance', 'income'):
+            name = fmt.get(key)
+            if not name:
+                continue
+            path = REPORT_DIR / str(name)
+            if not path.exists():
+                errs.append('A134 %s 的 %s 映射文件不存在: %s' % (regime.industry, key, name))
+                continue
+            raw = _yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            rows = raw.get('balance') if key == 'balance' else raw.get('income')
+            rows = rows or []
+            if key == 'balance':
+                rows = [row for section in ('assets', 'liabilities', 'equity')
+                        for row in raw.get(section) or []]
+            for row in rows:
+                for code in row.get('accounts') or ():
+                    code = str(code)
+                    mapped.add(code)
+                    if code not in accounts and code not in overlay:
+                        errs.append('A134 %s 的映射引用了不存在的科目 %s(%s)'
+                                    % (regime.industry, code, row.get('label')))
+        missing = sorted(code for code, acc in accounts.items()
+                         if acc.category in ('资产', '负债', '所有者权益') and code not in mapped)
+        if missing:
+            errs.append('A134 %s 有未映射的资产负债权益科目: %s'
+                        % (regime.industry, missing))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -7522,7 +7570,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A130 1993 邮电制度', check_a130),
           ('A131 1993 金融(银行)制度', check_a131),
           ('A132 1993 金融(金融性公司)制度', check_a132),
-          ('A133 外商投资参照行业', check_a133)]
+          ('A133 外商投资参照行业', check_a133),
+          ('A134 行业映射完整性', check_a134)]
 
 
 if __name__ == '__main__':
