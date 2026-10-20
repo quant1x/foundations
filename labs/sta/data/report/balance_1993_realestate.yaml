@@ -1,0 +1,39 @@
+# 会开 01 表 资产负债表(1993 房地产开发) —— 财会字〔1993〕2 号
+# 存货含开发产品/分期收款开发产品/出租开发产品/周转房/开发成本/开发间接费用;
+# 固定资产购建支出(159)在固定资产类单列。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 预付帐款, accounts: ["115"]}
+  - {label: 其他应收款, accounts: ["119"]}
+  - {label: 存货, accounts: ["121", "123", "124", "125", "129", "131", "133", "135", "136", "137", "138", "401", "407"]}
+  - {label: 待摊费用, accounts: ["139"]}
+  - {label: 待处理流动资产净损失, accounts: ["181"]}
+  - {label: 长期投资, accounts: ["141"]}
+  - {label: 固定资产净值, accounts: ["151", "155"]}
+  - {label: 固定资产清理, accounts: ["156"]}
+  - {label: 固定资产购建支出, accounts: ["159"]}
+  - {label: 无形资产, accounts: ["161"]}
+  - {label: 递延资产, accounts: ["171"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 预收帐款, accounts: ["204"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}

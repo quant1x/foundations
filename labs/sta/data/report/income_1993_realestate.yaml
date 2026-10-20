@@ -1,0 +1,14 @@
+# 会开 02 表 损益表(1993 房地产开发) —— 财会字〔1993〕2 号
+# 收入侧是「经营收入/经营成本/销售费用/经营税金及附加」, 与工业、商品流通、旅游、施工都不同。
+income:
+  - {label: 经营收入, accounts: ["501"], side: credit}
+  - {label: 经营成本, accounts: ["502"], side: debit}
+  - {label: 销售费用, accounts: ["503"], side: debit}
+  - {label: 经营税金及附加, accounts: ["504"], side: debit}
+  - {label: 其他业务收入, accounts: ["511"], side: credit}
+  - {label: 其他业务支出, accounts: ["512"], side: debit}
+  - {label: 管理费用, accounts: ["521"], side: debit}
+  - {label: 财务费用, accounts: ["522"], side: debit}
+  - {label: 投资收益, accounts: ["531"], side: credit}
+  - {label: 营业外收入, accounts: ["541"], side: credit}
+  - {label: 营业外支出, accounts: ["542"], side: debit}

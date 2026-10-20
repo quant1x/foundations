@@ -4936,6 +4936,64 @@ def check_a123(book: Book) -> list[str]:
     return errs
 
 
+def check_a124(book: Book) -> list[str]:
+    """A124 1993 房地产开发制度: 61 个科目、开发成本/开发间接费用、会开 01/02。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(1995, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'RE-01'
+    ledger.industry = '房地产'
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='M', doc_id='M', date=date(1995, 3, 10), memo='采购材料',
+                        lines=(Line('124', Decimal('30000.00')),
+                               Line('102', Decimal('-30000.00')))))
+    ledger.post(Voucher(no='D', doc_id='D', date=date(1995, 6, 20), memo='开发成本',
+                        lines=(Line('401', Decimal('20000.00')),
+                               Line('124', Decimal('-20000.00')))))
+    ledger.post(Voucher(no='S', doc_id='S', date=date(1995, 6, 20), memo='销售',
+                        lines=(Line('113', Decimal('45200.00')),
+                               Line('501', Decimal('-40000.00')),
+                               Line('221', Decimal('-5200.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='结转经营成本',
+                        lines=(Line('502', Decimal('20000.00')),
+                               Line('401', Decimal('-20000.00')))))
+    close_month(book, ledger, 1995, 6)
+
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 61:
+        errs.append('A124 房地产科目表应有 61 个科目, 实为 %d' % len(accounts))
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('125', '库存设备'), ('135', '开发产品'), ('138', '周转房'),
+                       ('159', '固定资产购建支出'), ('401', '开发成本'),
+                       ('407', '开发间接费用'), ('501', '经营收入')):
+        if names.get(code) != name:
+            errs.append('A124 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('存货') != Decimal('10000.00'):
+        errs.append('A124 会开01 存货 %s ≠ 10000' % rows.get('存货'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A124 会开01 资产负债表不平')
+
+    income = {r.label: r.amount for r in income_statement(book, ledger, 1995, 6).sections[1][1]}
+    for label, amount in (('经营收入', Decimal('40000.00')),
+                          ('经营成本', Decimal('20000.00'))):
+        if income.get(label) != amount:
+            errs.append('A124 会开02 %s = %s ≠ %s' % (label, income.get(label), amount))
+
+    if _format_of(book, day, 'non_listed', '', 'cas', '房地产').get('id')             != 'fmt_1993_realestate':
+        errs.append('A124 未取到会开表格式')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6957,7 +7015,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A120 1993 工业企业制度', check_a120),
           ('A121 1993 商品流通制度', check_a121),
           ('A122 1993 旅游饮食服务制度', check_a122),
-          ('A123 1993 施工企业制度', check_a123)]
+          ('A123 1993 施工企业制度', check_a123),
+          ('A124 1993 房地产开发制度', check_a124)]
 
 
 if __name__ == '__main__':

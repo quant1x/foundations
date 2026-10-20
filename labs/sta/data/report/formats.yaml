@@ -8,6 +8,15 @@
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
 
+- id: fmt_1993_realestate
+  industry: 房地产
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_realestate.yaml
+  balance: balance_1993_realestate.yaml
+  source: 财会字〔1993〕2 号 房地产开发企业会计制度 会开 01/02 表
+
 - id: fmt_1993_construction
   industry: 施工
   effective:

@@ -1,0 +1,382 @@
+# 《房地产开发企业会计制度》会计科目表 —— 财会字〔1993〕2 号
+# 施行 1993-07-01, 废止 2015-02-16; 覆盖 1993-07-01~2000-12-31。
+# 来源: 上海市财政局转载的财政部原文(含附件全套), 61 个科目, 完整无缺。
+# 房地产特有: 125 库存设备、135 开发产品、136 分期收款开发产品、137 出租开发产品、
+# 138 周转房、159 固定资产购建支出; 成本类只有 401 开发成本 / 407 开发间接费用。
+- code: "101"
+  name: 现金
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "102"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "109"
+  name: 其他货币资金
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "111"
+  name: 短期投资
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "112"
+  name: 应收票据
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "113"
+  name: 应收帐款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "114"
+  name: 坏帐准备
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "115"
+  name: 预付帐款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "119"
+  name: 其他应收款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "121"
+  name: 物资采购
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "123"
+  name: 采购保管费
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "124"
+  name: 库存材料
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "125"
+  name: 库存设备
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "129"
+  name: 低值易耗品
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "131"
+  name: 材料成本差异
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "133"
+  name: 委托加工材料
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "135"
+  name: 开发产品
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "136"
+  name: 分期收款开发产品
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "137"
+  name: 出租开发产品
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "138"
+  name: 周转房
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "139"
+  name: 待摊费用
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "141"
+  name: 长期投资
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "151"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "155"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "156"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "159"
+  name: 固定资产购建支出
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "161"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "171"
+  name: 递延资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "181"
+  name: 待处理财产损溢
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "201"
+  name: 短期借款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "202"
+  name: 应付票据
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "203"
+  name: 应付帐款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "204"
+  name: 预收帐款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "209"
+  name: 其他应付款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "211"
+  name: 应付工资
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "214"
+  name: 应付福利费
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "221"
+  name: 应交税金
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "223"
+  name: 应付利润
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "229"
+  name: 其他应交款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "231"
+  name: 预提费用
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "241"
+  name: 长期借款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "251"
+  name: 应付债券
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "261"
+  name: 长期应付款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "301"
+  name: 实收资本
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "311"
+  name: 资本公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "313"
+  name: 盈余公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "321"
+  name: 本年利润
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "322"
+  name: 利润分配
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "401"
+  name: 开发成本
+  category: 成本
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "407"
+  name: 开发间接费用
+  category: 成本
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "501"
+  name: 经营收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "502"
+  name: 经营成本
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "503"
+  name: 销售费用
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "504"
+  name: 经营税金及附加
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "511"
+  name: 其他业务收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "512"
+  name: 其他业务支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "521"
+  name: 管理费用
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "522"
+  name: 财务费用
+  category: 损益
+  direction: 借
+  pl_class: 筹资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "531"
+  name: 投资收益
+  category: 损益
+  direction: 贷
+  pl_class: 投资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "541"
+  name: 营业外收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
+- code: "542"
+  name: 营业外支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕2号 会计科目表
