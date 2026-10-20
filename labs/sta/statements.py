@@ -280,7 +280,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                   and d.issued >= (since_by.get(d.entity) or date.min)
                   and d.issued <= (until_by.get(d.entity) or date.max)]
         net = sum((d.net for d in subset if d.event == 'internal_sale'), Decimal('0.00'))
-        _, unreal = eliminations(book, subset, hi)
+        _, unreal = eliminations(book, subset, hi, ledgers)
         return conv(net), conv(unreal)
 
     cur_net, cur_unreal = episode(start, end)

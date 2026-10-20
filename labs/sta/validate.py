@@ -4390,6 +4390,60 @@ def check_a115(book: Book) -> list[str]:
     return errs
 
 
+def check_a116(book: Book) -> list[str]:
+    """A116 未实现利润按期末结存比例拆: 卖掉的已实现, 没卖的才冲回。"""
+    from decimal import Decimal
+
+    from .documents import Document, money
+    from .ledger import Ledger, Line, Voucher
+    from .multi import eliminations
+    from .period import open_books
+
+    errs = []
+    day = date(2026, 12, 31)
+    sale = Document(id='IC-1', kind='none', issued=date(2026, 6, 1), amount=money(11300),
+                    rate=Decimal('0.13'), purpose='internal', event='internal_sale',
+                    entity='S', counterparty='B', cost=money(5000))
+    if sale.net != Decimal('10000.00'):
+        errs.append('A116 造数: 内部销售不含税 %s ≠ 10000' % sale.net)
+
+    def buyer(stock: Decimal) -> Ledger:
+        ledger = Ledger()
+        ledger.org = 'B'
+        open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
+        if stock:
+            ledger.post(Voucher(no='P', doc_id='P', date=date(2026, 6, 1), memo='内部采购',
+                                lines=(Line('1405', stock), Line('1002', -stock))))
+        return ledger
+
+    seller = Ledger()
+    seller.org = 'S'
+    open_books(book, seller, date(2007, 1, 1), Decimal('100000.00'))
+
+    # 期末只剩一半: 未实现 5000 × 50% = 2500
+    lines, unrealized = eliminations(book, [sale], day, {'S': seller, 'B': buyer(
+        Decimal('5000.00'))})
+    if unrealized != Decimal('2500.00'):
+        errs.append('A116 期末结存一半时未实现利润 %s ≠ 2500' % unrealized)
+    if sum((line.amount for line in lines), Decimal('0.00')) != 0:
+        errs.append('A116 抵消分录自身不平')
+
+    # 全部结存: 全额冲回; 全部售出: 不冲回
+    _, kept = eliminations(book, [sale], day, {'S': seller,
+                                               'B': buyer(Decimal('10000.00'))})
+    if kept != Decimal('5000.00'):
+        errs.append('A116 全部结存时未实现利润 %s ≠ 5000' % kept)
+    _, gone = eliminations(book, [sale], day, {'S': seller, 'B': buyer(Decimal('0.00'))})
+    if gone != 0:
+        errs.append('A116 全部售出后仍冲回未实现利润 %s' % gone)
+
+    # 拿不到账套时退回旧口径: 全额冲回, 不静默变成 0
+    _, naive = eliminations(book, [sale], day)
+    if naive != Decimal('5000.00'):
+        errs.append('A116 无账套时的保守口径 %s ≠ 5000' % naive)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -5614,7 +5668,7 @@ def check_a34(book: Book) -> list[str]:
                         income_statement(book, ledger, row.year, 12).totals)['净利润(本年累计)']
                    for ledger in ledgers.values()), Decimal('0.00'))
         _, unrealized = eliminations(book, [d for d in docs if d.issued.year == row.year],
-                                     date(row.year, 12, 31))
+                                     date(row.year, 12, 31), ledgers)
         if row.profit != raw - unrealized:
             errs.append('A34 %d 年合并净利润 %s ≠ 主体合计 %s - 未实现利润 %s'
                         % (row.year, row.profit, raw, unrealized))
@@ -5768,7 +5822,7 @@ def check_a29(book: Book) -> list[str]:
     if merged['profit'] != raw_profit - merged['unrealized']:
         errs.append('A29 合并利润 %s ≠ 主体合计 %s - 未实现利润 %s'
                     % (merged['profit'], raw_profit, merged['unrealized']))
-    lines, _ = eliminations(book, docs, day)
+    lines, _ = eliminations(book, docs, day, ledgers)
     if sum((line.amount for line in lines), Decimal('0.00')) != 0:
         errs.append('A29 抵消分录自身不平')
     return errs
@@ -6388,7 +6442,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A112 含负债的处置组', check_a112),
           ('A113 合并税额不抵消', check_a113),
           ('A114 成分归属', check_a114),
-          ('A115 退出持有待售', check_a115)]
+          ('A115 退出持有待售', check_a115),
+          ('A116 未实现利润结存比例', check_a116)]
 
 
 if __name__ == '__main__':

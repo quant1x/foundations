@@ -253,11 +253,13 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
     return total
 
 
-def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[Line], Decimal]:
+def eliminations(book: Book, docs: Sequence[Document], day: date,
+                 ledgers: Dict[str, Ledger] | None = None) -> tuple[List[Line], Decimal]:
     """内部交易抵消分录: 抵消收入成本 + 冲回存货中的未实现利润。
 
-    返回 (分录, 未实现利润)。假定内部购入的货物期末仍在存货中 —— 真做合并要按
-    实际结存比例拆, 当前示例只有这一笔且未对外销售, 因此全额冲回。
+    未实现利润按**期末实际结存比例**拆: 比例 = min(1, 买方期末存货余额 ÷ 本期内部购入
+    净额), 同一买方多笔内部采购按比例分摊。不给 `ledgers` 时退回"全额仍在存货中"的
+    保守假设(全部冲回) —— 那是旧口径, 只在拿不到账套时使用。
     """
     from .ledger import Line as _Line
 
@@ -266,6 +268,21 @@ def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[
     inventory = next(a.code for a in book.coa(day) if a.name in ('库存商品',))
     lines: List[_Line] = []
     unrealized = Decimal('0.00')
+
+    # 买方期末结存比例: 拿不到账套就按 1(全部仍在存货中)处理
+    staying: Dict[str, Decimal] = {}
+    if ledgers:
+        bought: Dict[str, Decimal] = {}
+        for doc in docs:
+            if doc.event == 'internal_sale' and doc.counterparty:
+                bought[doc.counterparty] = bought.get(doc.counterparty,
+                                                      Decimal('0.00')) + doc.net
+        for buyer, net in bought.items():
+            if buyer not in ledgers or net <= 0:
+                continue
+            balance = ledgers[buyer].balance_of(inventory, day)
+            staying[buyer] = max(Decimal('0.00'), min(Decimal('1'), balance / net))
+
     for doc in docs:
         if doc.event != 'internal_sale':
             continue
@@ -274,9 +291,12 @@ def eliminations(book: Book, docs: Sequence[Document], day: date) -> tuple[List[
                   _Line(cost, -net, '内部交易抵消')]
         gain = net - doc.cost
         if gain > 0:
-            lines += [_Line(cost, gain, '未实现利润抵消'),
-                      _Line(inventory, -gain, '未实现利润抵消')]
-            unrealized += gain
+            kept = staying.get(doc.counterparty, Decimal('1'))
+            unrealized_gain = money(gain * kept)
+            if unrealized_gain:
+                lines += [_Line(cost, unrealized_gain, '未实现利润抵消'),
+                          _Line(inventory, -unrealized_gain, '未实现利润抵消')]
+                unrealized += unrealized_gain
     return lines, unrealized
 
 
@@ -318,7 +338,7 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
         if foreign:
             reserve += translate_balances(book, ledger, day, fx, presentation)[1]
 
-    lines, unrealized = eliminations(book, docs, day)
+    lines, unrealized = eliminations(book, docs, day, ledgers)
     internal_net = sum((d.net for d in docs if d.event == 'internal_sale'), Decimal('0.00'))
     return {
         'revenue': money(revenue - internal_net),
