@@ -5501,10 +5501,6 @@ def check_a134(book: Book) -> list[str]:
     for regime in book.regimes:
         if not regime.industry:
             continue
-        if regime.coa_base:
-            # 基表继承的行业制度(民航 2003)要配自己的行业报表, 会企 01/02 里没有
-            # 1215/1216/2126/2128/2173 这些行; 民航企 01–22 尚未录入, 暂不按通用格式要求
-            continue
         day = max(regime.span.start, date(1996, 6, 30))
         try:
             fmt = _format_of(book, day, 'non_listed', '', 'cas', regime.industry)
@@ -5832,6 +5828,31 @@ def check_a139(book: Book) -> list[str]:
             errs.append('A139 继承科目 %s 改名: %s → %s' % (code, acc.name, coa[code].name))
         elif not coa[code].span.covers(date(2003, 1, 1)):
             errs.append('A139 继承科目 %s 在 2003-01-01 不生效' % code)
+
+    # 报表: 民航版会企 01/02 必须单列办法新增的三行负债与一条基金减项
+    from .reports import REPORT_DIR, _format_of
+
+    import yaml as _yaml
+
+    fmt = _format_of(book, date(2003, 1, 1), 'non_listed', '', 'cas', '民航')
+    if fmt.get('id') != 'fmt_2003_aviation':
+        errs.append('A139 民航 2003 取到的报表格式是 %s' % fmt.get('id'))
+    else:
+        raw = _yaml.safe_load((REPORT_DIR / fmt['balance']).read_text(encoding='utf-8'))
+        labels = {row['label']: [str(c) for c in row.get('accounts') or []]
+                  for section in ('assets', 'liabilities', 'equity')
+                  for row in raw.get(section) or []}
+        for label, code in (('国际票证结算', '2128'), ('国内票证结算', '2126'),
+                            ('应交民航基础设施建设基金', '2173')):
+            if code not in labels.get(label, []):
+                errs.append('A139 资产负债表没有单列 %s %s' % (label, code))
+        for code in ('1215', '1216'):
+            if code not in labels.get('存货', []):
+                errs.append('A139 存货未包含 %s' % code)
+        income = _yaml.safe_load((REPORT_DIR / fmt['income']).read_text(encoding='utf-8'))
+        rows = [str(c) for row in income.get('income') or () for c in row.get('accounts') or ()]
+        if '5403' not in rows:
+            errs.append('A139 利润表没有转作民航基础设施建设基金(5403)')
     return errs
 
 

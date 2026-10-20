@@ -1,0 +1,38 @@
+# 会企 02 表 利润表(民航 2003 口径) —— 财会〔2003〕18 号 附件
+# 与 2001 通用会企 02 的差别: 在"主营业务税金及附加"之后增加"转作民航基础设施建设基金"减项(行次 6),
+# 对应 5403 民航基础设施建设基金。原文另有"其中: 民航基础设施建设基金"(行次 2), 是含税的备查口径,
+# 与本表 5101/5403 不重复计入, 这里不单列。
+income:
+  - label: 主营业务收入
+    accounts: ["5101"]
+    side: credit
+  - label: 主营业务成本
+    accounts: ["5401"]
+    side: debit
+  - label: 主营业务税金及附加
+    accounts: ["5402"]
+    side: debit
+  - label: 转作民航基础设施建设基金
+    accounts: ["5403"]
+    side: debit
+  - label: 营业费用
+    accounts: ["5501"]
+    side: debit
+  - label: 管理费用
+    accounts: ["5502"]
+    side: debit
+  - label: 财务费用
+    accounts: ["5503"]
+    side: debit
+  - label: 投资收益
+    accounts: ["5201"]
+    side: credit
+  - label: 营业外收入
+    accounts: ["5301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["5601"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["5701"]
+    side: debit

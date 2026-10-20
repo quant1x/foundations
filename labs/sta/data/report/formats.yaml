@@ -115,6 +115,15 @@
   balance: balance_2001.yaml
   source: 财会〔2000〕25 号 企业会计制度 会企 01/02 表
 
+- id: fmt_2003_aviation
+  industry: 民航
+  effective:
+    from: 2003-01-01
+    to: 2006-12-31
+  income: income_2003_aviation.yaml
+  balance: balance_2003_aviation.yaml
+  source: 财会〔2003〕18 号 民航企业会计核算办法 会企 01/02 表(含民航专列项目)
+
 - id: fmt_2007
   effective:
     from: 2007-01-01
