@@ -1,0 +1,109 @@
+# 财会〔2004〕5 号《农业企业会计核算办法——生物资产和农产品》增设的科目
+# 附件 2《社会性收支》另有 1508 社会性固定资产、1509 社会性固定资产累计折旧、5311 社会性收入、
+# 5611 社会性支出 —— 其中 1508 与本节 1508 成熟生产性生物资产减值准备重码，属原文冲突，
+# 待确认后按 DESIGN §9 T9 处理，暂不并入本表。
+# 依据: docs/finance/nongye_2005/
+- code: "1135"
+  name: 应收家庭农场款
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 应收家庭农场的各项款项
+
+- code: "1246"
+  name: 农产品
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 收获的农产品, 按实际成本入账
+
+- code: "1247"
+  name: 幼畜及育肥畜
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 消耗性生物资产中的牲畜
+
+- code: "1504"
+  name: 生产性生物资产
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 产畜、役畜、经济林木等, 分成熟与未成熟
+
+- code: "1506"
+  name: 生物资产累计折旧
+  category: 资产
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 成熟生产性生物资产的累计折旧
+
+- code: "1508"
+  name: 成熟生产性生物资产减值准备
+  category: 资产
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 一经计提不得转回
+
+- code: "1607"
+  name: 生物性在建工程
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 未成熟生产性生物资产发生的实际成本
+
+- code: "1608"
+  name: 生物性在建工程减值准备
+  category: 资产
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 未成熟生产性生物资产计提的减值
+
+- code: "1821"
+  name: 消耗性林木资产
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 用材林等消耗性林木
+
+- code: "1822"
+  name: 消耗性林木资产跌价准备
+  category: 资产
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 消耗性林木资产计提的跌价准备
+
+- code: "1905"
+  name: 公益林
+  category: 资产
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 防护林、特种用途林等公益林, 与 3151 公益林基金对应
+
+- code: "2183"
+  name: 应付家庭农场款
+  category: 负债
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 应付家庭农场的各项款项
+
+- code: "2221"
+  name: 待转家庭农场上交款
+  category: 负债
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 家庭农场上交利润的过渡科目
+
+- code: "3151"
+  name: 公益林基金
+  category: 所有者权益
+  direction: 贷
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 国家投入的公益林建设资金, 与 1905 对应
+
+- code: "4102"
+  name: 农业生产成本
+  category: 成本
+  direction: 借
+  source: 财会〔2004〕5 号 农业企业会计核算办法
+  note: 种植业、畜牧养殖业、林业、水产业的生产成本
