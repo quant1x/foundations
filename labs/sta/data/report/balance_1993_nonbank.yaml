@@ -1,0 +1,60 @@
+# 会金 01 表 资产负债表(1993 金融·金融性公司) —— 财会字〔1993〕11 号 第四章
+# 与银行版是两张表: 这里是信托/委托/证券/租赁资产, 没有存贷款与联行往来。
+assets:
+  - {label: 现金及银行存款, accounts: ["101", "102"]}
+  - {label: 应收帐款净额, accounts: ["103", "104"]}
+  - {label: 其他应收款, accounts: ["105"]}
+  - {label: 拆出资金, accounts: ["111"]}
+  - {label: 信托贷款, accounts: ["112", "113"]}
+  - {label: 抵押贷款, accounts: ["114"]}
+  - {label: 贴现, accounts: ["115"]}
+  - {label: 委托贷款, accounts: ["116"]}
+  - {label: 委托投资, accounts: ["117"]}
+  - {label: 短期投资, accounts: ["118"]}
+  - {label: 自营库存证券, accounts: ["121"]}
+  - {label: 代发行证券, accounts: ["122"]}
+  - {label: 代兑付债券, accounts: ["123"]}
+  - {label: 代售证券, accounts: ["124"]}
+  - {label: 代购证券, accounts: ["125"]}
+  - {label: 买入返售证券, accounts: ["126"]}
+  - {label: 存出证券, accounts: ["127"]}
+  - {label: 证券交易清算, accounts: ["131"]}
+  - {label: 缴存准备金, accounts: ["132"]}
+  - {label: 应收租赁款, accounts: ["141", "142"]}
+  - {label: 应收转租赁款, accounts: ["143"]}
+  - {label: 租赁资产, accounts: ["144", "145"]}
+  - {label: 经营租赁资产, accounts: ["146", "147"]}
+  - {label: 长期投资, accounts: ["151", "152"]}
+  - {label: 固定资产净值, accounts: ["161", "162"]}
+  - {label: 固定资产清理, accounts: ["163"]}
+  - {label: 在建工程, accounts: ["164"]}
+  - {label: 无形资产, accounts: ["171"]}
+  - {label: 递延资产, accounts: ["172"]}
+  - {label: 待处理财产损溢, accounts: ["173"]}
+  - {label: 外币兑换, accounts: ["174"]}
+liabilities:
+  - {label: 应付帐款, accounts: ["201"]}
+  - {label: 其他应付款, accounts: ["202"]}
+  - {label: 应付工资, accounts: ["203"]}
+  - {label: 应付福利费, accounts: ["204"]}
+  - {label: 应交税金, accounts: ["205"]}
+  - {label: 应付利润, accounts: ["206"]}
+  - {label: 预提费用, accounts: ["207"]}
+  - {label: 拆入资金, accounts: ["211"]}
+  - {label: 信托存款, accounts: ["212"]}
+  - {label: 委托存款, accounts: ["213"]}
+  - {label: 代发行证券款, accounts: ["221"]}
+  - {label: 代兑付债券款, accounts: ["222"]}
+  - {label: 代售证券款, accounts: ["223"]}
+  - {label: 代购证券款, accounts: ["224"]}
+  - {label: 卖出回购证券款, accounts: ["225"]}
+  - {label: 租赁保证金, accounts: ["231"]}
+  - {label: 应付转租赁租金, accounts: ["232"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 发行债券, accounts: ["242"]}
+  - {label: 长期应付款, accounts: ["243"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["302"]}
+  - {label: 盈余公积, accounts: ["303"]}
+  - {label: 未分配利润, accounts: ["311", "312"]}

@@ -1,0 +1,515 @@
+# 《金融企业会计制度》金融性公司会计科目表 —— 财会字〔1993〕11 号 第四章
+# 施行 1993-07-01, 废止 2015-02-16; 覆盖 1993-07-01~2000-12-31。
+# 来源: 中国会计视野法规库全文, 82 个科目完整。
+# **与银行业是两套科目**: 同样是 103, 银行是贵金属, 金融性公司是应收帐款 —— 不能合并成
+# 一套"金融"口径。信托、委托、证券承销/自营、租赁(融资/经营/转租赁)各有专名科目。
+- code: "101"
+  name: 现金
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "102"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "103"
+  name: 应收帐款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "104"
+  name: 坏帐准备
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "105"
+  name: 其他应收款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "111"
+  name: 拆出资金
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "112"
+  name: 信托贷款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "113"
+  name: 贷款呆帐准备
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "114"
+  name: 抵押贷款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "115"
+  name: 贴现
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "116"
+  name: 委托贷款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "117"
+  name: 委托投资
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "118"
+  name: 短期投资
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "121"
+  name: 自营库存证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "122"
+  name: 代发行证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "123"
+  name: 代兑付债券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "124"
+  name: 代售证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "125"
+  name: 代购证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "126"
+  name: 买入返售证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "127"
+  name: 存出证券
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "131"
+  name: 证券交易清算
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "132"
+  name: 缴存准备金
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "141"
+  name: 应收租赁款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "142"
+  name: 未实现租赁收益
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "143"
+  name: 应收转租赁款
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "144"
+  name: 租赁资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "145"
+  name: 待转租赁资产
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "146"
+  name: 经营租赁资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "147"
+  name: 经营租赁资产折旧
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "151"
+  name: 长期投资
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "152"
+  name: 投资风险准备
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "161"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "162"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "163"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "164"
+  name: 在建工程
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "171"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "172"
+  name: 递延资产
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "173"
+  name: 待处理财产损溢
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "174"
+  name: 外币兑换
+  category: 资产
+  direction: 借
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "201"
+  name: 应付帐款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "202"
+  name: 其他应付款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "203"
+  name: 应付工资
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "204"
+  name: 应付福利费
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "205"
+  name: 应交税金
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "206"
+  name: 应付利润
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "207"
+  name: 预提费用
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "211"
+  name: 拆入资金
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "212"
+  name: 信托存款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "213"
+  name: 委托存款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "221"
+  name: 代发行证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "222"
+  name: 代兑付债券款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "223"
+  name: 代售证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "224"
+  name: 代购证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "225"
+  name: 卖出回购证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "231"
+  name: 租赁保证金
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "232"
+  name: 应付转租赁租金
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "241"
+  name: 长期借款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "242"
+  name: 发行债券
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "243"
+  name: 长期应付款
+  category: 负债
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "301"
+  name: 实收资本
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "302"
+  name: 资本公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "303"
+  name: 盈余公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "311"
+  name: 本年利润
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "312"
+  name: 利润分配
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "501"
+  name: 利息收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "502"
+  name: 手续费收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "503"
+  name: 证券销售
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "504"
+  name: 证券发行
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "505"
+  name: 租赁收益
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "506"
+  name: 汇兑收益
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "507"
+  name: 企业其他营业收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "508"
+  name: 金融往来收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "509"
+  name: 投资收益
+  category: 损益
+  direction: 贷
+  pl_class: 投资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "510"
+  name: 营业外收益
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "521"
+  name: 利息支出
+  category: 损益
+  direction: 借
+  pl_class: 筹资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "522"
+  name: 手续费支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "523"
+  name: 营业费用
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "524"
+  name: 营业税金及附加
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "525"
+  name: 汇兑损失
+  category: 损益
+  direction: 借
+  pl_class: 筹资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "526"
+  name: 其他营业支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "527"
+  name: 金融企业往来支出
+  category: 损益
+  direction: 借
+  pl_class: 筹资
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
+- code: "528"
+  name: 营业外支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 1993-07-01, to: 2000-12-31}
+  source: 财会字〔1993〕11号 金融性公司会计科目表
