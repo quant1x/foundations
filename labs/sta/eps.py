@@ -101,6 +101,36 @@ def weighted_average(register: ShareRegister, start: date, end: date) -> Decimal
     return total / Decimal(days)
 
 
+def consolidated_eps(book, ledgers: dict, spec, start: date, end: date, fx=None,
+                     ownership=None, shares=None) -> dict | None:
+    """合并口径每股收益: 分子用**归母净利润**, 分母用**母公司**的加权平均股数。
+
+    子公司股东不是集团的普通股股东, 少数股东损益也不进分子 —— 拿各主体净利润相加去除
+    股数是最常见的错法。股本登记挂在合并根节点上; 根是虚拟汇总节点时它本身没有股本,
+    返回 None(附注写"不适用"), 不替它挑一个成员当上市公司。
+    """
+    from .asof import Period
+    from .consolidation import load_ownership
+    from .statements import consolidated_income_statement
+
+    group = ownership if ownership is not None else load_ownership().get(spec.id)
+    if group is None:
+        raise ContractError('合并口径 %s 没有股权图, 无法确定母公司' % spec.id)
+    registers = load_shares() if shares is None else shares
+    register = registers.get(group.root)
+    if register is None:
+        return None
+    report = consolidated_income_statement(
+        book, ledgers, [], end.year, end.month, spec.presentation_currency, fx,
+        period=Period(start, end), spec=spec, ownership=group)
+    profit = dict((r.label, r.amount) for r in report.totals)[
+        '归属于母公司所有者的净利润(本年累计)']
+    result = earnings_per_share(profit, register, start, end)
+    result['spec'] = spec.id
+    result['root'] = group.root
+    return result
+
+
 def earnings_per_share(net_profit: Decimal, register: ShareRegister,
                        start: date, end: date) -> dict:
     """基本/稀释每股收益; 分子是归母普通股股东的净利润。"""

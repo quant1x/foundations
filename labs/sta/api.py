@@ -373,6 +373,24 @@ class Service:
         return _report(statements.consolidated_balance_sheet(
             self.book, members, _day(query), target, self.fx, spec=spec))
 
+    def consolidation_eps(self, consolidation_id: str, query: dict,
+                          headers=None) -> dict:
+        """合并口径每股收益: 分子归母净利润、分母母公司股数; 无普通股返回不适用。"""
+        from .eps import consolidated_eps
+        import calendar as _cal
+
+        spec, members, _ = self._consolidation(consolidation_id, headers)
+        year, month = _period(query)
+        period = _period_arg(query)
+        start = period.start if period else date(year, 1, 1)
+        end = period.end if period else date(year, month, _cal.monthrange(year, month)[1])
+        result = consolidated_eps(self.book, members, spec, start, end, fx=self.fx)
+        return {'consolidation': spec.id, 'start': start.isoformat(),
+                'end': end.isoformat(), 'applicable': result is not None,
+                'basic': str(result['basic']) if result else None,
+                'diluted': str(result['diluted']) if result else None,
+                'weighted': str(result['weighted']) if result else None}
+
     def consolidation_cashflow_note(self, consolidation_id: str, query: dict,
                                     headers=None) -> dict:
         """合并现金流量表附注(折算政策/汇率来源/调节/抵消), 与主表同源。"""
@@ -523,7 +541,8 @@ class Service:
                      'income-statement': self.consolidation_income,
                      'cashflow': self.consolidation_cashflow,
                      'cashflow-note': self.consolidation_cashflow_note,
-                     'segment-note': self.consolidation_segment_note}.get(parts[3])
+                     'segment-note': self.consolidation_segment_note,
+                     'eps': self.consolidation_eps}.get(parts[3])
             if route is None:
                 raise ApiError(404, '未知合并资源 %s' % parts[3])
             if parts[3] == 'balance-sheet':

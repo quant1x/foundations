@@ -4583,6 +4583,78 @@ def check_a118(book: Book) -> list[str]:
     return errs
 
 
+def check_a119(book: Book) -> list[str]:
+    """A119 合并每股收益: 分子取归母净利润, 分母取母公司股数, 不拿净利润合计去除。"""
+    from decimal import Decimal
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    import yaml as _yaml
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .eps import consolidated_eps, load_shares
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+
+    errs = []
+    start, day = date(2007, 1, 1), date(2026, 12, 31)
+    parent = Ledger()
+    parent.org = 'P-JSC'
+    open_books(book, parent, start, Decimal('100000.00'))
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('100000.00'))
+    for ledger, profit in ((parent, Decimal('10000.00')), (sub, Decimal('20000.00'))):
+        ledger.post(Voucher(no='R', doc_id='R', date=date(2026, 6, 20), memo='收入',
+                            lines=(Line('1002', profit), Line('6001', -profit))))
+        close_month(book, ledger, 2026, 6)
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
+                        lines=(Line('1511', Decimal('80000.00')),
+                               Line('1002', Decimal('-80000.00')))))
+    edge = Edge('P-JSC', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+                method='book_value', investment=Decimal('80000.00'))
+    group = GroupOwnership('EPS-G', 'P-JSC', (edge,))
+    spec = Consolidation(id='EPS-G', name='EPS-G', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'shares.yaml'
+        path.write_text(_yaml.safe_dump([{
+            'entity': 'P-JSC',
+            'changes': [{'date': '2006-01-01', 'shares': '1000.00'}]}],
+            allow_unicode=True), encoding='utf-8')
+        shares = load_shares(path)
+        result = consolidated_eps(book, {'P-JSC': parent, 'S': sub}, spec,
+                                  date(2026, 1, 1), day, ownership=group, shares=shares)
+        # 归母 = 10000 + 0.8×20000 = 26000; 若错用净利润合计 30000, EPS 会是 30.00
+        if result is None or result['profit'] != Decimal('26000.00'):
+            errs.append('A119 合并口径的分子不是归母净利润: %s' % result)
+        elif result['basic'] != Decimal('26.00'):
+            errs.append('A119 合并每股收益 %s ≠ 26.00' % result['basic'])
+        if result and (result['root'] != 'P-JSC' or result['spec'] != 'EPS-G'):
+            errs.append('A119 股本登记主体或合并口径不符: %s' % result)
+
+    # 根是虚拟汇总节点: 没有股本, 返回 None, 不替它挑一个成员当上市公司
+    virtual = GroupOwnership('EPS-V', 'HOLD', (edge,))
+    spec2 = Consolidation(id='EPS-V', name='EPS-V', presentation_currency='CNY',
+                          secondary_currency=None, members=('S',))
+    if consolidated_eps(book, {'P-JSC': parent, 'S': sub}, spec2,
+                        date(2026, 1, 1), day, ownership=virtual) is not None:
+        errs.append('A119 虚拟根不应给出合并每股收益')
+
+    # 接口同口径: 演示的 CN-GROUP 是虚拟根, 应返回"不适用"而不是 0
+    from .api import Service
+
+    status, body, _ = Service.load().route('GET', '/api/consolidations/CN-GROUP/eps',
+                                           {'year': ['2026'], 'month': ['12']},
+                                           None, None)
+    if status != 200 or body.get('applicable') is not False:
+        errs.append('A119 合并 EPS 接口对虚拟根应返回不适用: %s' % body)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -6584,7 +6656,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A115 退出持有待售', check_a115),
           ('A116 未实现利润结存比例', check_a116),
           ('A117 每股收益', check_a117),
-          ('A118 比较期间每股收益', check_a118)]
+          ('A118 比较期间每股收益', check_a118),
+          ('A119 合并每股收益', check_a119)]
 
 
 if __name__ == '__main__':
