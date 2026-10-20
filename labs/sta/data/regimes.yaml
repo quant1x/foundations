@@ -157,6 +157,16 @@
   coa: coa/tielu_2004_supplement.yaml
   source: 财会〔2004〕4 号; 在《企业会计制度》85 个科目上增设 8 个铁路专用科目
 
+- id: dianxin_2003
+  name: 电信企业会计核算办法(2002)
+  industry: 邮电
+  effective:
+    from: 2003-01-01
+    to: 2006-12-31
+  coa_base: qiye_kuaiji_2001
+  coa: coa/dianxin_2003_supplement.yaml
+  source: 财会〔2002〕17 号; 在《企业会计制度》85 个科目上增设 5 个电信专用科目
+
 - id: zhunze_2007
   name: 企业会计准则(2006)
   effective:
