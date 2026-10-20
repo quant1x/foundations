@@ -5992,6 +5992,49 @@ def check_a142(book: Book) -> list[str]:
     return errs
 
 
+def check_a143(book: Book) -> list[str]:
+    """A143 民航 1993→2001→2003: 两次切换, 自设科目一路保留, 报表按 parent 归并。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import migrate, open_books
+    from .reports import balance_sheet
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A143'
+    ledger.industry = '民航'
+    for code, name, parent, kwargs in (
+            ('122', '航材消耗件', '1211', {}),
+            ('204', '国际票证结算', '2121', {'category': '负债', 'direction': '贷'}),
+            ('224', '应交民航基础设施建设基金', '2176', {'category': '负债', 'direction': '贷'})):
+        ledger.extend(code, name, parent, **kwargs)
+    open_books(book, ledger, date(1993, 7, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(1995, 6, 1), memo='购航材',
+                        lines=(Line('122', Decimal('20000.00')),
+                               Line('102', Decimal('-20000.00')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(1995, 7, 1), memo='国际票证',
+                        lines=(Line('204', Decimal('-3000.00')),
+                               Line('102', Decimal('3000.00')))))
+    if migrate(book, ledger, date(2001, 1, 1)) is None:
+        errs.append('A143 民航 1993→2001 没有生成迁移凭证')
+    if migrate(book, ledger, date(2003, 1, 1)) is not None:
+        errs.append('A143 企业会计制度→民航 2003 只是增设科目, 不应生成凭证')
+    for code, amount in (('122', Decimal('20000.00')), ('204', Decimal('-3000.00')),
+                         ('1002', Decimal('83000.00'))):
+        if ledger.balance_of(code, date(2003, 6, 30)) != amount:
+            errs.append('A143 %s = %s ≠ %s'
+                        % (code, ledger.balance_of(code, date(2003, 6, 30)), amount))
+    rows = {row.label: row.amount
+            for section in balance_sheet(book, ledger, date(2003, 6, 30)).sections
+            for row in section[1]}
+    if rows.get('存货') != Decimal('20000.00'):
+        errs.append('A143 航材消耗件没有按 parent 并入存货: %s' % rows.get('存货'))
+    if rows.get('应付账款') != Decimal('3000.00'):
+        errs.append('A143 国际票证结算没有按 parent 并入应付账款: %s' % rows.get('应付账款'))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8032,7 +8075,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A139 行业办法科目继承', check_a139),
           ('A140 跨制度切换拦截搁浅余额', check_a140),
           ('A141 企业自设科目', check_a141),
-          ('A142 施工 1993→2001 迁移', check_a142)]
+          ('A142 施工 1993→2001 迁移', check_a142),
+          ('A143 民航 1993→2001→2003', check_a143)]
 
 
 if __name__ == '__main__':
