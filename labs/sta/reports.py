@@ -1469,3 +1469,78 @@ def minhang_13(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
             text = '%s %s' % (name, label)
             rows.append(((text, str(base + int(key))), (text, str(base + int(key)), values[int(key)])))
     return Matrix(title='任务成本表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 11 收入水平情况表: 周转量、运输收入、吨公里收入水平 ------------------------------
+MINHANG_11_ROWS = (
+    ('1', '运输总周转量'),
+    ('2', '(1)、国内航线运输周转量'), ('3', '客运周转量'), ('4', '专包机客运周转量'),
+    ('5', '货邮运周转量'), ('6', '专包机货邮运周转量'),
+    ('7', '(2)、国际航线运输周转量'), ('8', '客运周转量'), ('9', '专包机客运周转量'),
+    ('10', '货邮运周转量'), ('11', '专包机货邮运周转量'),
+    ('12', '(3)、香港航线运输周转量'), ('13', '客运周转量'), ('14', '专包机客运周转量'),
+    ('15', '货邮运周转量'), ('16', '专包机货邮运周转量'),
+    ('17', '(4)、澳门航线运输周转量'), ('18', '客运周转量'), ('19', '专包机客运周转量'),
+    ('20', '货邮运周转量'), ('21', '专包机货邮运周转量'),
+    ('22', '运输总收入'),
+    ('23', '(1)、国内航线运输收入'), ('24', '客运收入'), ('25', '专包机客运收入'),
+    ('26', '货邮运收入'), ('27', '专包机货邮运收入'),
+    ('28', '(2)、国际航线运输收入'), ('29', '客运收入'), ('30', '专包机客运收入'),
+    ('31', '货邮运收入'), ('32', '专包机货邮运收入'),
+    ('33', '(3)、香港航线运输收入'), ('34', '客运收入'), ('35', '专包机客运收入'),
+    ('36', '货邮运收入'), ('37', '专包机货邮运收入'),
+    ('38', '(4)、澳门航线运输收入'), ('39', '客运收入'), ('40', '专包机客运收入'),
+    ('41', '货邮运收入'), ('42', '专包机货邮运收入'),
+    ('43', '吨公里收入水平'),
+    ('44', '(1)、国内航线收入水平'), ('45', '客运吨公里收入水平'), ('46', '专包机客运吨公里收入水平'),
+    ('47', '货运吨公里收入水平'), ('48', '专包机货邮运吨公里收入水平'),
+    ('49', '(2)、国际航线收入水平'), ('50', '客运吨公里收入水平'), ('51', '专包机客运吨公里收入水平'),
+    ('52', '货运吨公里收入水平'), ('53', '专包机货邮运吨公里收入水平'),
+    ('54', '(3)、香港航线收入水平'), ('55', '客运吨公里收入水平'), ('56', '专包机客运吨公里收入水平'),
+    ('57', '货运吨公里收入水平'), ('58', '专包机货邮运吨公里收入水平'),
+    ('59', '(4)、澳门航线收入水平'), ('60', '客运吨公里收入水平'), ('61', '专包机客运吨公里收入水平'),
+    ('62', '货运吨公里收入水平'), ('63', '专包机货邮运吨公里收入水平'),
+)
+MINHANG_11_ROUTE_BLOCKS = (('2', '国内'), ('7', '国际'), ('12', '香港'), ('17', '澳门'))
+
+
+def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 11 收入水平情况表: 周转量、运输收入, 以及两者的比值(吨公里收入水平)。
+
+    周转量取 `volumes` 的吨公里, 收入取 02 表同一套 `收入项` 标签, 收入水平 = 收入 ÷ 周转量。
+    **专包机相关的 4 组行(专包机客运/货邮运)没有取数来源**: 业务量里分不出专包机, 保持 0。
+    """
+    tons = volumes.by_route('吨公里')
+    pax_tons = volumes.by_route('客运吨公里')
+    cargo_tons = {route: (volumes.by_route('行李吨公里').get(route, Decimal('0'))
+                          + volumes.by_route('货物吨公里').get(route, Decimal('0'))
+                          + volumes.by_route('邮件吨公里').get(route, Decimal('0')))
+                  for route in tons}
+    leaves = ledger.balance_by('5101', '收入项', as_of)
+    revenue = {}
+    for route in ('国内', '国际', '香港', '澳门'):
+        revenue[route] = -(leaves.get('%s航线/客运收入' % route, Decimal('0.00'))
+                           + leaves.get('%s航线/货邮运收入' % route, Decimal('0.00'))
+                           + leaves.get('%s航线/专包机客运收入' % route, Decimal('0.00'))
+                           + leaves.get('%s航线/专包机货邮运收入' % route, Decimal('0.00')))
+    value = {'1': sum(tons.values(), Decimal('0'))}
+    for base_no, route in MINHANG_11_ROUTE_BLOCKS:
+        base = int(base_no)
+        value[str(base)] = tons.get(route, Decimal('0'))
+        value[str(base + 1)] = pax_tons.get(route, Decimal('0'))
+        value[str(base + 3)] = cargo_tons.get(route, Decimal('0'))
+    value['22'] = sum(revenue.values(), Decimal('0'))
+    for base_no, route in (('23', '国内'), ('28', '国际'), ('33', '香港'), ('38', '澳门')):
+        base = int(base_no)
+        value[str(base)] = revenue[route]
+        value[str(base + 1)] = -(leaves.get('%s航线/客运收入' % route, Decimal('0.00')))
+        value[str(base + 3)] = -(leaves.get('%s航线/货邮运收入' % route, Decimal('0.00')))
+    value['43'] = _ratio(value['22'], value['1'])
+    for base_no, route in (('44', '国内'), ('49', '国际'), ('54', '香港'), ('59', '澳门')):
+        base = int(base_no)
+        value[str(base)] = _ratio(revenue[route], tons.get(route, Decimal('0')))
+        value[str(base + 1)] = _ratio(value[str(base - 20)], pax_tons.get(route, Decimal('0')))
+        value[str(base + 3)] = _ratio(value[str(base - 18)], cargo_tons.get(route, Decimal('0')))
+    rows = [((label, line_no), (label, line_no, value.get(line_no, Decimal('0.00'))))
+            for line_no, label in MINHANG_11_ROWS]
+    return Matrix(title='收入水平情况表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
