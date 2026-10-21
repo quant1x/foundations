@@ -6665,6 +6665,35 @@ def check_a162(book: Book) -> list[str]:
     return errs
 
 
+def check_a163(book: Book) -> list[str]:
+    """A163 民航企 15: 借款按种类分组, 年初 + 本年增加 − 本年减少 = 年末。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_15
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A163'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    ledger.post(Voucher(no='A', doc_id='A', date=date(2004, 1, 15), memo='技改借款',
+                        lines=(Line('1002', Decimal('500000')),
+                               Line('2301', Decimal('-500000'), aux=('借款种类=技术改造借款',)))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(2004, 9, 30), memo='归还',
+                        lines=(Line('2301', Decimal('200000'), aux=('借款种类=技术改造借款',)),
+                               Line('1002', Decimal('-200000')))))
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_15(book, ledger, date(2004, 12, 31)).rows}
+    if (rows['16'], rows['17'], rows['20'], rows['21']) != (
+            Decimal('0.00'), Decimal('500000.00'), Decimal('200000.00'), Decimal('300000.00')):
+        errs.append('A163 技改借款 年初/增加/减少/年末 = %s/%s/%s/%s'
+                    % (rows['16'], rows['17'], rows['20'], rows['21']))
+    if rows['16'] + rows['17'] - rows['20'] != rows['21']:
+        errs.append('A163 年初 + 增加 − 减少 ≠ 年末')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8736,7 +8765,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A159 民航企02 主营业务收入', check_a159),
           ('A160 演示账套端到端', check_a160),
           ('A161 民航企10 其他业务与营业外', check_a161),
-          ('A162 民航企12 机型收支', check_a162)]
+          ('A162 民航企12 机型收支', check_a162),
+          ('A163 民航企15 借款表', check_a163)]
 
 
 if __name__ == '__main__':

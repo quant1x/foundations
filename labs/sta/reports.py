@@ -1309,3 +1309,42 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
         cells = [totals[line_no]] + [value[p].get(line_no, Decimal('0.00')) for p in planes]
         rows.append(((label, line_no), (label, line_no) + tuple(cells)))
     return Matrix(title='机型收支明细表 %s' % as_of, columns=columns, rows=tuple(rows))
+
+
+# --- 民航企 15 基建借款及专用借款表: 六类借款, 每类年初/增加/减少/年末 ------------------------
+# (组标题行次, 组名, 年初数行次, 增加数行次, 减少数行次, 年末数行次) —— 原文每组还夹着
+# 借入数/应付利息/外币折差三个子项, 行次不连续, 所以逐组写死
+MINHANG_15_GROUPS = (
+    ('1', '一、拨改贷基建借款', '2', '3', '6', '7'),
+    ('8', '二、其他基本建设借款', '9', '10', '13', '14'),
+    ('15', '三、技术改造借款', '16', '17', '20', '21'),
+    ('22', '四、车船飞机借款', '23', '24', '28', '29'),
+    ('30', '五、日元贷款', '31', '32', '36', '37'),
+    ('38', '六、其他长期借款', '39', '40', '44', '45'),
+)
+
+
+def minhang_15(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 15 基建借款及专用借款表。
+
+    按 `借款种类=` 标签把 2301 长期借款分组; 年初数取年初余额, 本年增加/减少取区间发生额,
+    年末数取期末余额。原文把增加数再拆"借入数 / 应付利息 / 外币折合差额", 这三项要更细的标签,
+    本表只给增加数合计, 不拆。
+    """
+    start = date(as_of.year, 1, 1)
+    opening = ledger.balance_by('2301', '借款种类', start)
+    closing = ledger.balance_by('2301', '借款种类', as_of)
+    flow = ledger.flow_by('2301', '借款种类', start, as_of)
+    rows = []
+    for title_no, title, opening_no, add_no, reduce_no, closing_no in MINHANG_15_GROUPS:
+        kind = title.split('、', 1)[-1]
+        debit, credit = flow.get(kind, (Decimal('0.00'), Decimal('0.00')))
+        rows.append(((title, title_no), (title, title_no, Decimal('0.00'))))
+        for text, line_no, amount in (
+                ('%s 年初未还数' % kind, opening_no, -opening.get(kind, Decimal('0.00'))),
+                ('%s 本年增加数' % kind, add_no, credit),
+                ('%s 本年减少数' % kind, reduce_no, debit),
+                ('%s 年末未还数' % kind, closing_no, -closing.get(kind, Decimal('0.00')))):
+            rows.append(((text, line_no), (text, line_no, amount)))
+    return Matrix(title='基建借款及专用借款表 %s' % as_of,
+                  columns=('项目', '行次', '金额'), rows=tuple(rows))

@@ -252,6 +252,29 @@ class Ledger:
                 out[key] = out.get(key, Decimal('0.00')) + line.amount
         return out
 
+    def flow_by(self, account: str, dim: str, since: date, until: date) -> dict:
+        """区间内某科目的发生额, 按 `键=值` 标签分组: {值: (借方发生额, 贷方发生额)}。
+
+        `balance_by` 只给净额, 借款表要"本年借入多少、归还多少", 得看两侧发生额。
+        """
+        out = {}
+        for voucher in self.vouchers:
+            if voucher.date < since or voucher.date > until:
+                continue
+            for line in voucher.lines:
+                if line.account != account:
+                    continue
+                for tag in line.aux:
+                    key, sep, value = str(tag).partition('=')
+                    if sep and key == dim:
+                        debit, credit = out.get(value, (Decimal('0.00'), Decimal('0.00')))
+                        if line.amount > 0:
+                            debit += line.amount
+                        else:
+                            credit += -line.amount
+                        out[value] = (debit, credit)
+        return out
+
     def maturity_split(self, account: str, as_of: date,
                        dim: str = '到期日') -> Tuple[Decimal, Decimal]:
         """按到期日把科目余额拆成(1 年内到期, 超过 1 年)。
