@@ -746,13 +746,25 @@ MINHANG_03_COUNTED = ('3', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15
                       '17', '18', '19', '20', '21', '22', '23', '24')
 
 
-def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+def _detail_by_plane(ledger, business: str, as_of: date) -> dict:
+    """从 5401 取 {(机型, 费用项): 金额}; 给了 `business` 就只留该业务线的分录。
+
+    运输成本与通用航空成本共用 5401, 不按业务线切开会把同一笔成本同时算进 03 和 04。
+    """
+    if not business:
+        return ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    three = ledger.balance_by('5401', ('机型', '费用项', '业务'), as_of)
+    return {(plane, item): amount for (plane, item, line), amount in three.items()
+            if line == business}
+
+
+def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '') -> Matrix:
     """民航企 03 运输成本表: 行是成本项, 列是机型(末列"所有机型"为各机型之和)。
 
     成本项按 `费用项=` 标签从 5401 取数; 生产指标(飞行小时、周转量)来自 `volumes`,
     按机型汇总。单位成本按"所有机型"那一列的成本除以对应生产指标。
     """
-    detail = ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    detail = _detail_by_plane(ledger, business, as_of)
     planes = list(volumes.planes())
     planes += sorted({plane for (plane, _item) in detail if plane not in planes})
     columns = ('项目', '行次', '所有机型') + tuple(planes)
@@ -940,13 +952,13 @@ MINHANG_04_COUNTED = ('3', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15
                       '17', '18', '19', '20', '21', '22')
 
 
-def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '') -> Matrix:
     """民航企 04 通用航空成本表: 行是通用航空成本项, 列是机型。
 
     取数口径与 03 相同(5401 + `机型=` + `费用项=`), 只是成本项少了国际口径的几行、
     多了作业准备费与作业赔偿费; 单位成本按飞行小时算, 没有吨公里口径。
     """
-    detail = ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    detail = _detail_by_plane(ledger, business, as_of)
     planes = list(volumes.planes())
     planes += sorted({plane for (plane, _item) in detail if plane not in planes})
     columns = ('项目', '行次', '所有机型') + tuple(planes)
@@ -1214,3 +1226,86 @@ def minhang_10(book: Book, ledger: Ledger, as_of: date) -> Matrix:
             for line_no, label in MINHANG_10_ROWS]
     return Matrix(title='其他业务利润、营业外收支明细表 %s' % as_of,
                   columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 12 机型收支明细表: 行是指标, 列是机型 -------------------------------------------
+MINHANG_12_ROWS = (
+    ('1', '一、运输收入(未扣基金收入)'),
+    ('2', '1.国内航线运输收入'), ('3', '2.国际航线运输收入'),
+    ('4', '3.香港航线运输收入'), ('5', '4.澳门航线运输收入'),
+    ('6', '二、通用航空收入'),
+    ('7', '三、机型总成本'), ('8', '1.运输成本'), ('9', '2.通用航空成本'),
+    ('10', '3.营业费用'), ('11', '4.管理费用'), ('12', '5.财务费用'),
+    ('14', '运输飞行总周转量(万吨公里)'),
+    ('15', '1.国内航线'), ('16', '2.国际航线'), ('17', '3.香港航线'), ('18', '4.澳门航线'),
+    ('19', '(二)专业飞行换算吨公里'),
+    ('20', '(三)飞行小时合计'), ('21', '1.生产飞行小时合计'),
+    ('22', '(1)国内运输飞行小时'), ('23', '(2)国际运输飞行小时'),
+    ('24', '(3)香港运输飞行小时'), ('25', '(4)澳门运输飞行小时'),
+    ('26', '(5)通用航空飞行小时'),
+    ('27', '2.熟练飞行小时'), ('28', '3.公务飞行小时'), ('29', '4.训练飞行小时'),
+    ('31', '1.每吨公里运输收入'), ('32', '2.每飞行小时通用航空收入'),
+    ('33', '3.每吨公里机型总成本'), ('34', '4.每飞行小时机型总成本'),
+)
+MINHANG_12_ROUTES = {'2': '国内', '3': '国际', '4': '香港', '5': '澳门'}
+
+
+def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 12 机型收支明细表: 收入、机型总成本、生产情况与四项单位指标, 列按机型。
+
+    收入按(航线, 机型)取 5101, 运输/通用航空成本取 03/04 的行 1, 三项期间费用按各机型吨公里
+    分摊(原文只说"按机型收支明细表的三项费用…分摊", 没给权重, 这里取吨公里并在文档里写明)。
+    """
+    planes = list(volumes.planes())
+    revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
+    three = minhang_03(book, ledger, volumes, as_of, business='运输')
+    four = minhang_04(book, ledger, volumes, as_of, business='通用')
+    cost_of = lambda table, line_no, plane: next(
+        (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
+        Decimal('0.00'))
+    tons = volumes.by_plane('吨公里')
+    weights = {plane: tons.get(plane, Decimal('0')) for plane in planes}
+    period = {}
+    for name, table in (('10', minhang_07(book, ledger, as_of)),
+                        ('11', minhang_08(book, ledger, as_of)),
+                        ('12', minhang_09(book, ledger, as_of))):
+        period[name] = allocate_by(table.rows[-1][1][2], weights)
+
+    value = {}
+    for plane in planes:
+        row = {}
+        routes = {key: -revenue.get((route, plane), Decimal('0.00'))
+                  for key, route in MINHANG_12_ROUTES.items()}
+        for key, amount in routes.items():
+            row[key] = amount
+        row['6'] = -revenue.get(('通用航空', plane), Decimal('0.00'))
+        row['1'] = sum(routes.values()) + row['6']
+        row['8'] = cost_of(three, '1', plane)
+        row['9'] = cost_of(four, '1', plane)
+        row['10'] = period['10'].get(plane, Decimal('0.00'))
+        row['11'] = period['11'].get(plane, Decimal('0.00'))
+        row['12'] = period['12'].get(plane, Decimal('0.00'))
+        row['7'] = row['8'] + row['9'] + row['10'] + row['11'] + row['12']
+        for key, metric in (('14', '吨公里'), ('15', None), ('16', None), ('17', None), ('18', None),
+                            ('19', None), ('20', '飞行小时'), ('21', '飞行小时'),
+                            ('22', None), ('23', None), ('24', None), ('25', None),
+                            ('26', None), ('27', None), ('28', None), ('29', None)):
+            row[key] = volumes.by_plane(metric).get(plane, Decimal('0')) if metric else Decimal('0')
+        row['31'] = _ratio(row['1'], row['14'])
+        row['32'] = _ratio(row['6'], row['26'])
+        row['33'] = _ratio(row['7'], row['14'])
+        row['34'] = _ratio(row['7'], row['20'])
+        value[plane] = row
+    columns = ('项目', '行次', '所有机型') + tuple(planes)
+    totals = {line_no: sum((value[p].get(line_no, Decimal('0.00')) for p in planes), Decimal('0.00'))
+              for line_no, _label in MINHANG_12_ROWS}
+    # 单位指标在"所有机型"列上按合计算, 不是把各机型的比率平均
+    totals['31'] = _ratio(totals['1'], totals['14'])
+    totals['32'] = _ratio(totals['6'], totals['26'])
+    totals['33'] = _ratio(totals['7'], totals['14'])
+    totals['34'] = _ratio(totals['7'], totals['20'])
+    rows = []
+    for line_no, label in MINHANG_12_ROWS:
+        cells = [totals[line_no]] + [value[p].get(line_no, Decimal('0.00')) for p in planes]
+        rows.append(((label, line_no), (label, line_no) + tuple(cells)))
+    return Matrix(title='机型收支明细表 %s' % as_of, columns=columns, rows=tuple(rows))

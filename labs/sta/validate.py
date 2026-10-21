@@ -6627,6 +6627,44 @@ def check_a161(book: Book) -> list[str]:
     return errs
 
 
+def check_a162(book: Book) -> list[str]:
+    """A162 民航企 12: 机型总成本 = 运输 + 通用 + 三项期间费用; 04 只算通用线, 不重复计运输成本。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_12
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A162'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '5101', '-800000', ('航线=国内', '机型=B737')),
+             ('B', '5101', '-200000', ('航线=国际', '机型=B737')),
+             ('C', '5401', '400000', ('航线=国内', '机型=B737', '费用项=航空油料消耗', '业务=运输')),
+             ('D', '5401', '150000', ('机型=B737', '费用项=间接营运费', '业务=运输')),
+             ('E', '5502', '80000', ('费用项=21.其他费用',)))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='机型',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'吨公里': 1800000, '飞行小时': 2000})
+    volumes.put('国际', 'B737', {'吨公里': 800000, '飞行小时': 1200})
+    table = minhang_12(book, ledger, volumes, date(2004, 6, 30))
+    at = {column: i for i, column in enumerate(table.columns)}
+    rows = {line_no: row for (_label, line_no), row in table.rows}
+    checks = (('1', '1000000.00'), ('8', '550000.00'), ('9', '0.00'), ('10', '0.00'),
+              ('11', '80000.00'), ('7', '630000.00'),
+              ('31', '0.384615'), ('33', '0.242308'), ('34', '196.875000'))
+    for line_no, want in checks:
+        if rows[line_no][at['所有机型']] != Decimal(want):
+            errs.append('A162 行%s = %s ≠ %s' % (line_no, rows[line_no][at['所有机型']], want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8697,7 +8735,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A158 民航企05 间接营运费用', check_a158),
           ('A159 民航企02 主营业务收入', check_a159),
           ('A160 演示账套端到端', check_a160),
-          ('A161 民航企10 其他业务与营业外', check_a161)]
+          ('A161 民航企10 其他业务与营业外', check_a161),
+          ('A162 民航企12 机型收支', check_a162)]
 
 
 if __name__ == '__main__':
