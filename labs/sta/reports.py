@@ -1112,8 +1112,8 @@ MINHANG_02_SUM = {
 def _minhang_02_tags() -> dict:
     """02 表的叶子行 → 取数标签。
 
-    表样里"客运收入"在四条航线下面各出现一次, 只按名称取数会互相串,
-    所以标签带上航线前缀: `国内航线/客运收入`。
+    表样里"客运收入"在四条航线下面各出现一次, 只按名称取数会互相串, 所以标签带上分组前缀:
+    `国内航线/客运收入`、`机场服务/国内飞机起降服务收入`。机场服务那一段不编行号, 用项目名更好认。
     """
     tags = {}
     for start, region in ((4, '国内航线'), (9, '国际航线'), (14, '香港航线'), (19, '澳门航线')):
@@ -1125,7 +1125,8 @@ def _minhang_02_tags() -> dict:
                            ('32', '林业飞行收入'), ('33', '其他收入')):
         tags[line_no] = '通用航空/%s' % label
     for line_no in range(35, 53):
-        tags[str(line_no)] = '机场服务/%d' % line_no
+        label = dict(MINHANG_02_ROWS)[str(line_no)].strip()
+        tags[str(line_no)] = '机场服务/%s' % label
     tags['53'] = '代理手续费收入'
     tags['54'] = '其他收入'
     return tags
