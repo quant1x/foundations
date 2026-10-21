@@ -6573,6 +6573,31 @@ def check_a159(book: Book) -> list[str]:
     return errs
 
 
+def check_a160(book: Book) -> list[str]:
+    """A160 演示账套: 造数能把十张民航表跑通, 且三处勾稽成立。
+
+    勾稽: 22 表逐航线 利润 = 收入净额 − 变动成本 − 固定成本; 02 表合计 = 20 表收入 = 5101 贷方合计。
+    """
+    from decimal import Decimal
+
+    from . import demo
+
+    errs = []
+    result = demo.tables(book)
+    for route, values in result['22'].rows:
+        row = dict(zip(result['22'].columns, values))
+        want = row['L28'] - row['L29'] - row['L48']
+        if row['L64'] != want:
+            errs.append('A160 %s 利润 %s ≠ 净额−变动−固定 %s' % (route, row['L64'], want))
+    total20 = sum((row[3] for _key, row in result['20'].rows), Decimal('0.00'))
+    rows02 = {line_no: row[2] for (_label, line_no), row in result['02'].rows}
+    if rows02['55'] != total20:
+        errs.append('A160 02 合计 %s ≠ 20 表收入合计 %s' % (rows02['55'], total20))
+    if total20 != Decimal('1370000.00'):
+        errs.append('A160 演示账套收入合计 %s ≠ 1370000(造数被改动?)' % total20)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8641,7 +8666,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A156 22 表成本项对照', check_a156),
           ('A157 民航企04/06', check_a157),
           ('A158 民航企05 间接营运费用', check_a158),
-          ('A159 民航企02 主营业务收入', check_a159)]
+          ('A159 民航企02 主营业务收入', check_a159),
+          ('A160 演示账套端到端', check_a160)]
 
 
 if __name__ == '__main__':

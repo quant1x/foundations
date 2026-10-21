@@ -1,0 +1,84 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""演示账套: 用造的数据把民航那几张表跑起来。
+
+真实业务数据不进仓库, 但"表能不能出数、勾稽对不对"必须能验证。这里按 YAML 造一套账,
+科目、标签、勾稽关系都照真实业务的结构摆, 换掉数字就是另一套演示。
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import yaml
+
+from .contracts import Book
+from .ledger import Ledger, Line, Voucher
+from .period import open_books
+from .volumes import Volumes
+
+DEMO = Path(__file__).parent / 'data' / 'demo' / 'minhang_2004.yaml'
+
+
+def load(path=DEMO):
+    """读演示账套, 返回 (账簿, 业务量, 截止日)。截止日取最后一笔凭证的日期。"""
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
+    ledger = Ledger()
+    ledger.org = raw['org']
+    ledger.industry = raw['industry']
+    first = min(item['date'] for item in raw['vouchers'])
+    open_books(Book.load(), ledger, date(first.year, 1, 1), Decimal(str(raw['capital'])))
+    last = first
+    for index, item in enumerate(raw['vouchers'], 1):
+        day = date.fromisoformat(str(item['date']))
+        lines = tuple(Line(str(line['account']), Decimal(str(line['amount'])),
+                           aux=tuple(line.get('aux') or ()))
+                      for line in item['lines'])
+        ledger.post(Voucher(no='D%02d' % index, doc_id='D%02d' % index, date=day,
+                            memo=item['memo'], lines=lines))
+        last = max(last, day)
+    volumes = Volumes()
+    for item in raw.get('volumes') or []:
+        row = dict(item)
+        volumes.put(row.pop('航线'), row.pop('机型'), row)
+    return ledger, volumes, last
+
+
+def tables(book: Book = None, path=DEMO) -> dict:
+    """把演示账套能出的表都算一遍, 键是表号。"""
+    from .reports import (minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
+                          minhang_07, minhang_08, minhang_09, minhang_20, minhang_22)
+
+    book = book or Book.load()
+    ledger, volumes, as_of = load(path)
+    return {
+        '02': minhang_02(book, ledger, as_of),
+        '03': minhang_03(book, ledger, volumes, as_of),
+        '04': minhang_04(book, ledger, volumes, as_of),
+        '05': minhang_05(book, ledger, as_of),
+        '06': minhang_06(book, ledger, as_of),
+        '07': minhang_07(book, ledger, as_of),
+        '08': minhang_08(book, ledger, as_of),
+        '09': minhang_09(book, ledger, as_of),
+        '20': minhang_20(book, ledger, as_of),
+        '22': minhang_22(book, ledger, volumes, as_of=as_of),
+    }
+
+
+def main() -> None:
+    result = tables()
+    rows22 = {route: dict(zip(result['22'].columns, values)) for route, values in result['22'].rows}
+    print('%-6s %12s %12s %12s %12s %10s' % ('航线', '收入', '收入净额', '变动成本', '利润', '吨公里收入'))
+    for route, row in rows22.items():
+        print('%-6s %12s %12s %12s %12s %10s' % (route, row['L21'], row['L28'], row['L29'],
+                                                 row['L64'], row['L69']))
+    print('营业费用合计 %s / 管理费用合计 %s / 财务费用合计 %s'
+          % (result['07'].rows[-1][1][2], result['08'].rows[-1][1][2], result['09'].rows[-1][1][2]))
+
+
+if __name__ == '__main__':
+    main()
