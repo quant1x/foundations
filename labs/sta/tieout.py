@@ -41,10 +41,21 @@ def check_minhang(tables: dict) -> list:
         rows = _rows(tables['03'])
         tie('03 运输成本 = 直接 + 间接', rows.get('1', ZERO),
             rows.get('2', ZERO) + rows.get('25', ZERO))
+        detail = ['3'] + [str(i) for i in range(6, 25)]      # 4、5 是 3 的"其中"
+        tie('03 直接营运费 = 明细之和', rows.get('2', ZERO),
+            sum((rows.get(k, ZERO) for k in detail), ZERO))
+    if '05' in tables:
+        rows = _rows(tables['05'])
+        detail = [str(i) for i in range(1, 22) if i not in (2, 3, 4, 12)]
+        tie('05 间接营运费合计 = 明细之和', rows.get('22', ZERO),
+            sum((rows.get(k, ZERO) for k in detail), ZERO))
     if '04' in tables:
         rows = _rows(tables['04'])
         tie('04 通用航空成本 = 直接 + 间接', rows.get('1', ZERO),
             rows.get('2', ZERO) + rows.get('23', ZERO))
+        detail = ['3'] + [str(i) for i in range(6, 23)]
+        tie('04 直接营运费 = 明细之和', rows.get('2', ZERO),
+            sum((rows.get(k, ZERO) for k in detail), ZERO))
     if '10' in tables:
         rows = _rows(tables['10'])
         tie('10 其他业务利润 = 收入 − 支出', rows.get('15', ZERO),
