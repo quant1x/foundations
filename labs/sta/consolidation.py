@@ -256,16 +256,16 @@ def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
                          target: str, investment_at) -> dict:
     """按功能货币归属归母权益成分, 再折成列报币种。
 
-    每个主体先取**本币**权益成分, 减去取得日成分(只对下属于实体的节点), 再按该成分
-    自己的汇率折一次: 实收资本走历史汇率, 其余走期末汇率。于是:
+    每个主体先取**折算后**的权益成分(汇率口径由 `translate_balances` 给: 实收资本/资本公积
+    走历史汇率, 盈余公积/未分配利润按各期平均汇率逐年累计, 其余期末汇率), 减去取得日同口径
+    的成分, 差额才进合并权益。于是:
 
-    - 取得日净资产按**取得日汇率固化**, 取得日之后的变动才进合并权益;
-    - 跨币种时不会把"功能货币下的权益变动"直接乘持股比例 —— 先在本币里拆干净, 再折;
+    - 取得日净资产在取得日折算一次就固化了, 之后的汇率变动归 OCI, 不进合并价差;
+    - 跨币种时不会把"功能货币下的权益变动"直接乘持股比例 —— 先在功能货币里拆干净, 再折;
     - 外币报表折算差额单独归属, 并剔除被抵销内部投资自身的折算差: 同一笔汇率变动
       已经通过子公司净资产的重新折算确认过一次, 不剔除就是重复计量;
     - 单层/同币种时折算率为 1、没有内部投资可剔, 自然退化成直接取数, 不需要分支。
     """
-    from .translation import CAPITAL, capital_date, close_rate
 
     out: dict = {}
 
@@ -279,23 +279,20 @@ def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
         ledger = ledgers.get(node)
         if ledger is None:
             continue
-        source = getattr(ledger, 'currency', 'CNY')
         accounts = {a.code: a for a in ledger.coa(book, day)}
-        now_fc = _equity_fc(ledger, accounts, day)
         acq = acquired_on.get(node)
-        acq_fc = _equity_fc(ledger, accounts, acq) if acq else {}
 
-        for code, (name, value) in now_fc.items():
-            delta = value - acq_fc.get(code, (name, Decimal('0.00')))[1]
+        # 权益成分直接用"折算后的本币权益变动", 不再自己乘汇率: 未分配利润与盈余公积要按
+        # 各期平均汇率逐年累计(CAS 19 第十三条), 实收资本走历史汇率, 这些都在 translate_balances
+        # 里分好了; 这里再乘一次期末汇率会把留存收益又拉回期末口径
+        now_tr = _translated_equity(book, ledger, day, fx, target)
+        acq_tr = _translated_equity(book, ledger, acq, fx, target) if acq else {}
+        for code in sorted(set(now_tr) | set(acq_tr)):
+            delta = now_tr.get(code, Decimal('0.00')) - acq_tr.get(code, Decimal('0.00'))
             if not delta:
                 continue
             account = accounts.get(code)
-            rate = Decimal('1')
-            if source != target:
-                since = (capital_date(ledger, code)
-                         if account is not None and account.name == CAPITAL else None)
-                rate = close_rate(fx, since or day, source, target)
-            add(code, name, stake * delta * rate)
+            add(code, account.name if account is not None else str(code), stake * delta)
 
         # 折算差额: 取期末累计, 剔除被抵销投资自身的折算差, 再减去取得日同口径。
         # 例: P(CNY)→S1(USD) 80%、S1→S2(USD) 70%, S1 的 CTA 50 里有 35 是对 S2 投资的
@@ -315,29 +312,27 @@ def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
             cta_acq = inv_acq = Decimal('0.00')
         add('OCI-FX', '外币报表折算差额', stake * (cta_now - inv_fx - cta_acq + inv_acq))
 
-        # 取得日净资产按取得日汇率固化: 它在取得日汇率与当期汇率之间的差归 OCI,
-        # 不能留在合并价差里。实收资本本来就走历史汇率, 这里只处理其余成分。
-        if acq and source != target:
-            held = sum((value for code, (_name, value) in acq_fc.items()
-                        if code in accounts and accounts[code].name != CAPITAL),
-                       Decimal('0.00'))
-            if held:
-                add('OCI-FX', '外币报表折算差额',
-                    stake * held * (close_rate(fx, day, source, target)
-                                    - close_rate(fx, acq, source, target)))
+        # 取得日净资产按取得日汇率固化这件事, 已由 `_translated_equity` 在取得日折算一次完成:
+        # 那部分按取得日(或当年平均)汇率固定, 后续汇率变动落在 cta 里, 不再单独补一笔,
+        # 否则同一笔汇率变动会在 OCI 里计两次
     return out
 
 
-def _equity_fc(ledger: Ledger, accounts: dict, day: date) -> dict:
-    """本币口径的权益科目余额(贷方为正), 按科目汇总。"""
+def _translated_equity(book: Book, ledger: Ledger, day: date, fx,
+                       target: str) -> dict:
+    """折算后的权益余额(贷方为正, 按科目汇总), 汇率口径由 `translate_balances` 决定。"""
+    if not day:
+        return {}
+    balances, _reserve = translate_balances(book, ledger, day, fx, target)
+    accounts = {a.code: a for a in ledger.coa(book, day)}
     out: dict = {}
-    for (code, _sub), amount in ledger.trial_balance(day).items():
+    for (code, _sub), amount in balances.items():
         account = accounts.get(code)
         if account is None or account.category != '所有者权益':
             continue
         value = -amount
         if value:
-            out[code] = (account.name, out.get(code, (account.name, Decimal('0.00')))[1] + value)
+            out[code] = out.get(code, Decimal('0.00')) + value
     return out
 
 

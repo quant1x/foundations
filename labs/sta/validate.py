@@ -7033,6 +7033,49 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a175(book: Book) -> list[str]:
+    """A175 CAS 19 第十三条: 未分配利润按各期平均汇率逐年累计, 不拿期末余额乘期末汇率。
+
+    造数: 美元账套 2020 年初建账, 资本 1000(汇率 6.6)、2020 年赚 100(全年平均 6.6),
+    2026 年末汇率 7.0。利润分配折算后应为 100×6.6 = 660, 而不是 100×7.0 = 700;
+    差额由折算差额承接(贷方 440 = 7700 − 6600 − 660)。
+    """
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .fx import FxBook, FxRate
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, close_year, open_books
+    from .translation import translate_balances
+
+    errs = []
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2019-12-31'}, 'A175'),
+               rate=Decimal('6.50'), source='A175 造数'),
+        FxRate(span=parse_span({'from': '2020-01-01', 'to': '2020-12-31'}, 'A175'),
+               rate=Decimal('6.60'), source='A175 造数'),
+        FxRate(span=parse_span({'from': '2021-01-01'}, 'A175'),
+               rate=Decimal('7.00'), source='A175 造数')]})
+    ledger = Ledger()
+    ledger.org = 'S'
+    ledger.currency = 'USD'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('1000.00'), cash=Decimal('0.00'))
+    ledger.post(Voucher(no='R', doc_id='R', date=date(2020, 6, 30), memo='收入',
+                        lines=(Line('1002', Decimal('100.00')),
+                               Line('6001', Decimal('-100.00')))))
+    close_month(book, ledger, 2020, 12)
+    close_year(book, ledger, 2020)
+    balances, residual = translate_balances(book, ledger, date(2026, 12, 31), fx, 'CNY')
+    retained = -balances.get(('4104', ''), Decimal('0.00'))      # 余额表借方为正, 取贷方口径
+    if retained != Decimal('660.00'):
+        errs.append('A175 利润分配折算 = %s ≠ 660(100 × 2020 年平均汇率 6.6)'
+                    % retained)
+    reserve = -residual
+    if reserve != Decimal('440.00'):
+        errs.append('A175 折算差额 = %s ≠ 440(7700 − 6600 − 660)' % reserve)
+    return errs
+
+
 def check_a174(book: Book) -> list[str]:
     """A174 部分处置后保留股权: 折算差额只按**处置比例**结转, 保留的那部分不进损益。
 
@@ -9185,7 +9228,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A171 民航企16 架数与比率', check_a171),
           ('A172 跨表勾稽', check_a172),
           ('A173 民航企01 机场服务按业务取数', check_a173),
-          ('A174 部分处置只结转已处置份额的折算差额', check_a174)]
+          ('A174 部分处置只结转已处置份额的折算差额', check_a174),
+          ('A175 未分配利润按各期平均汇率累计', check_a175)]
 
 
 if __name__ == '__main__':

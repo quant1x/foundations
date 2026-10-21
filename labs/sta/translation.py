@@ -7,13 +7,16 @@
 不同记账本位币的主体合并前, 先把各自报表折成集团列报币种:
 
 - 资产、负债: 期末汇率;
-- 实收资本: 历史汇率(该科目最早凭证日);
+- 实收资本、资本公积: 历史汇率(该科目最早凭证日);
+- 盈余公积、未分配利润: 按**各期平均汇率逐年累计**(利润、提取与分配都发生在当年,
+  用当年平均汇率近似发生日汇率)——CAS 19 第十三条要求未分配利润由折算后的利润表累加而来,
+  不是拿期末余额乘期末汇率;
 - 损益(仅合并利润表口径): 期间平均汇率;
 - 折算差额: 其他综合收益—外币报表折算差额, **只在合并工作底稿里列示, 不回写账簿**。
 
-口径说明: 教材做法是留存收益按累积历史汇率折算; 本实现把留存收益并入期末汇率,
-折算差额因此主要反映"实收资本的历史汇率 vs 期末汇率"。差异口径统一、可勾稽,
-但不逐条对标 CAS 19 —— 见 DESIGN 待办。
+盈余公积与未分配利润的逐年累计要求账上留有各年凭证; 只有期初余额、没有历史凭证的主体,
+会把期初那一段按发生当年的平均汇率算, 与"实际发生日汇率"仍有差距 —— 这一点在
+DESIGN §12 的待办里记着。
 """
 
 from __future__ import annotations
@@ -65,11 +68,38 @@ def capital_date(ledger: Ledger, code: str) -> date | None:
     return min(days) if days else None
 
 
+# 走历史汇率的权益项目(投入资本那一类); 其余由利润派生出来的权益按各期平均汇率累计
+HISTORICAL = (CAPITAL, '资本公积')
+# 由利润派生、按各期平均汇率逐年累计的权益项目
+ACCUMULATED = ('盈余公积', '未分配利润', '本年利润', '利润分配')
+
+
+def _accumulated_translation(ledger: Ledger, account: str, day: date, fx,
+                             source: str, target: str) -> Decimal:
+    """某个利润派生权益科目的折算后余额: 各年发生额 × 该年平均汇率, 逐年累加。"""
+    years = sorted({voucher.date.year for voucher in ledger.vouchers
+                    if any(line.account == account for line in voucher.lines)})
+    total = Decimal('0.00')
+    for year in years:
+        start, end = date(year, 1, 1), min(date(year, 12, 31), day)
+        if start > day:
+            continue
+        moved = sum((-line.amount for voucher in ledger.vouchers
+                     if start <= voucher.date <= end
+                     for line in voucher.lines if line.account == account),
+                    Decimal('0.00'))
+        if moved:
+            total += moved * period_average_rate(fx, start, end, source, target)
+    return total
+
+
 def translate_balances(book: Book, ledger: Ledger, day: date, fx,
                        target: str = 'CNY',
                        rate_day: date | None = None) -> tuple[dict, Decimal]:
     """把一本账的余额表折成 target 货币; 返回 (余额表, 折算差额余额, 借方为正)。
 
+    权益分三类折: 实收资本/资本公积走历史汇率, 盈余公积/未分配利润按各期平均汇率逐年累计
+    (CAS 19 第十三条), 其余科目一律期末汇率; 差额全部进折算差额, 不平由 OCI 承接。
     `rate_day` 只给合并成分归属用: 把**取得日**的余额按**当期**汇率再折一次, 好让
     "取得日净资产在取得日汇率与当期汇率之间的差"显形(它归 OCI, 不是合并价差)。
     """
@@ -84,10 +114,16 @@ def translate_balances(book: Book, ledger: Ledger, day: date, fx,
     for (code, sub), amount in balances.items():
         account = accounts.get(code)
         rate = closing
-        if account and account.category == '所有者权益' and account.name == CAPITAL:
-            since = capital_date(ledger, code)
-            if since:
-                rate = close_rate(fx, since, source, target)
+        if account and account.category == '所有者权益':
+            if account.name in HISTORICAL:
+                since = capital_date(ledger, code)
+                if since:
+                    rate = close_rate(fx, since, source, target)
+            elif account.name in ACCUMULATED and rate_day is None:
+                # 余额表是借方为正, 累计函数按贷方为正算, 存回去要换号
+                out[(code, sub)] = money(-_accumulated_translation(
+                    ledger, code, day, fx, source, target))
+                continue
         out[(code, sub)] = money(amount * rate)
 
     residual = money(sum(out.values(), Decimal('0.00')))
