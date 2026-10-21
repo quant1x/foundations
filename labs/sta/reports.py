@@ -596,15 +596,17 @@ def minhang_20(book: Book, ledger: Ledger, as_of: date) -> Matrix:
 # 原文按成本项给权重: 飞行小时、耗油量、旅客人数、最大吨公里、收入比例。权重为零的航线不分摊,
 # 尾差落在权重最大的那条航线上——否则四舍五入会让分项之和与原合计对不上。
 MINHANG_22_WEIGHTS = {
-    '飞行小时费': 'L2', '航材消耗': 'L2', '飞发日常修理费': 'L2',
-    '高价周转件': 'L2', '飞发折旧': 'L2', '飞发保险': 'L2', '经营性租赁': 'L2', '飞行训练费': 'L2',
-    '航油消耗': 'L3',
-    '餐食费': 'L6',
-    '工资': 'L15', '福利费': 'L15', '制服费': 'L15', '其他直接营运费用': 'L15',
-    '间接营运费用': 'L15', '管理费用': 'L15', '租机利息': 'L15', '其他财务费用': 'L15',
-    '飞发大修理费': 'L15', '客舱服务费': 'L15',
-    '行李货物赔偿': 'L8',
-    '客运代理手续费': 'L22', '货运代理手续费': 'L23+L24+L25',
+    '飞行小时费': '飞行小时', '航材消耗': '飞行小时', '飞发日常修理费': '飞行小时',
+    '高价周转件': '飞行小时', '飞发折旧': '飞行小时', '飞发保险': '飞行小时',
+    '经营性租赁': '飞行小时', '飞行训练费': '飞行小时',
+    '航油消耗': '耗油量',
+    '餐食费': '旅客人数',
+    '工资': '最大吨公里', '福利费': '最大吨公里', '制服费': '最大吨公里',
+    '其他直接营运费用': '最大吨公里', '间接营运费用': '最大吨公里', '管理费用': '最大吨公里',
+    '租机利息': '最大吨公里', '其他财务费用': '最大吨公里', '飞发大修理费': '最大吨公里',
+    '客舱服务费': '最大吨公里',
+    '行李货物赔偿': '货邮行运量',
+    '客运代理手续费': '客运收入', '货运代理手续费': '货邮行收入',
 }
 
 
@@ -628,26 +630,20 @@ def allocate_by(total: Decimal, weights: dict) -> dict:
     return out
 
 
-def minhang_22_allocate(costs: dict, volumes: dict) -> dict:
+def minhang_22_allocate(costs: dict, weights: dict) -> dict:
     """把各成本费用表的合计按航线分摊, 返回 {航线: {成本项: 金额}}。
 
-    `costs` 是 {成本项: 合计}, 键取自 MINHANG_22_WEIGHTS; `volumes` 是 {航线: {L2/L3/L6/L15/L8/L22…}}。
-    起降费不在此分摊——原文规定从 20 表直接取数。
+    `costs` 是 {成本项: 合计}, 键取自 MINHANG_22_WEIGHTS;
+    `weights` 是 {权重名: {航线: 数值}} —— 业务量来自 `volumes.by_route()`,
+    收入类权重来自 20 表。起降费不在此分摊: 原文规定从 20 表直接取数。
     """
-    routes = list(volumes)
-    result = {route: {} for route in routes}
-    for item, weight_key in MINHANG_22_WEIGHTS.items():
+    result = {}
+    for item, metric in MINHANG_22_WEIGHTS.items():
         if item not in costs:
             continue
-        weights = {}
-        for route in routes:
-            vol = volumes[route]
-            if weight_key == 'L23+L24+L25':
-                weights[route] = (Decimal(str(vol.get('L23', 0)))
-                                  + Decimal(str(vol.get('L24', 0)))
-                                  + Decimal(str(vol.get('L25', 0))))
-            else:
-                weights[route] = Decimal(str(vol.get(weight_key, 0)))
-        for route, amount in allocate_by(costs[item], weights).items():
-            result[route][item] = amount
+        per_route = weights.get(metric) or {}
+        if not per_route:
+            continue
+        for route, amount in allocate_by(Decimal(str(costs[item])), per_route).items():
+            result.setdefault(route, {})[item] = amount
     return result

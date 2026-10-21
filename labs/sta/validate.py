@@ -6267,11 +6267,39 @@ def check_a151(book: Book) -> list[str]:
     if any(allocate_by(Decimal('100'), {'a': 0, 'b': 0}).values()):
         errs.append('A151 权重全为零时不应平均分摊')
     split = minhang_22_allocate({'工资': '300', '航油消耗': '90'},
-                                {'国内': {'L15': 60, 'L3': 30}, '国际': {'L15': 40, 'L3': 60}})
+                                {'最大吨公里': {'国内': Decimal('60'), '国际': Decimal('40')},
+                                 '耗油量': {'国内': Decimal('30'), '国际': Decimal('60')}})
     if split['国内']['工资'] != Decimal('180.00') or split['国际']['工资'] != Decimal('120.00'):
         errs.append('A151 工资按最大吨公里分摊不对: %s' % split)
     if split['国内']['航油消耗'] != Decimal('30.00') or split['国际']['航油消耗'] != Decimal('60.00'):
         errs.append('A151 航油按耗油量分摊不对: %s' % split)
+    return errs
+
+
+def check_a152(book: Book) -> list[str]:
+    """A152 业务量: 非金额数据不进分录, 按航线汇总后作为 22 表的分摊权重。"""
+    from decimal import Decimal
+
+    from .reports import minhang_22_allocate
+    from .volumes import Volumes
+
+    errs = []
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'班次': 100, '飞行小时': 2000, '最大吨公里': 800, '耗油量': 300})
+    volumes.put('国内', 'A320', {'班次': 50, '飞行小时': 1000, '最大吨公里': 200, '耗油量': 100})
+    volumes.put('国际', 'B787', {'班次': 80, '飞行小时': 3000, '最大吨公里': 1000, '耗油量': 600})
+    if volumes.by_route('最大吨公里') != {'国内': Decimal('1000'), '国际': Decimal('1000')}:
+        errs.append('A152 按航线汇总不对: %s' % (volumes.by_route('最大吨公里'),))
+    if volumes.routes() != ('国内', '国际'):
+        errs.append('A152 航线清单不对: %s' % (volumes.routes(),))
+    try:
+        volumes.put('国内', 'B737', {'不存在的指标': 1})
+        errs.append('A152 未知指标应报错')
+    except ValueError:
+        pass
+    split = minhang_22_allocate({'工资': '200'}, {'最大吨公里': volumes.by_route('最大吨公里')})
+    if split.get('国内', {}).get('工资') != Decimal('100.00'):
+        errs.append('A152 用业务量分摊工资不对: %s' % split)
     return errs
 
 
@@ -8324,7 +8352,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A148 民航企01 矩阵', check_a148),
           ('A149 民航企22 表内公式', check_a149),
           ('A150 民航企20 收入采集', check_a150),
-          ('A151 民航企22 成本分摊', check_a151)]
+          ('A151 民航企22 成本分摊', check_a151),
+          ('A152 业务量数据', check_a152)]
 
 
 if __name__ == '__main__':
