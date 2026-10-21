@@ -6890,6 +6890,14 @@ def check_a169(book: Book) -> list[str]:
     return errs
 
 
+def check_a170(book: Book) -> list[str]:
+    """A170 报表勾稽: 演示账套跑出来的各表, 表内小计与明细要自洽。"""
+    from . import demo
+    from .tieout import check_minhang
+
+    return check_minhang(demo.tables(book))
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8968,7 +8976,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A166 民航企13 任务成本', check_a166),
           ('A167 民航企11 收入水平', check_a167),
           ('A168 期间取数(季度)', check_a168),
-          ('A169 民航企14 工资基金(行次自拟)', check_a169)]
+          ('A169 民航企14 工资基金(行次自拟)', check_a169),
+          ('A170 报表勾稽(表内等式)', check_a170)]
 
 
 if __name__ == '__main__':
