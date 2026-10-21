@@ -606,8 +606,16 @@ MINHANG_22_WEIGHTS = {
     '租机利息': '最大吨公里', '其他财务费用': '最大吨公里', '飞发大修理费': '最大吨公里',
     '客舱服务费': '最大吨公里',
     '行李货物赔偿': '货邮行运量',
+    '其他销售费用': '最大吨公里', '电脑订座费': '旅客人数',
     '客运代理手续费': '客运收入', '货运代理手续费': '货邮行收入',
 }
+
+# 变动成本与固定成本的归类, 照民航企 22 表样 L29 / L48 的栏位
+MINHANG_22_VARIABLE = ('飞行小时费', '航油消耗', '航材消耗', '飞发日常修理费', '餐食费',
+                       '客舱服务费', '行李货物赔偿', '客运代理手续费', '货运代理手续费')
+MINHANG_22_FIXED = ('工资', '福利费', '制服费', '高价周转件', '飞发折旧', '飞发保险', '经营性租赁',
+                    '飞行训练费', '其他直接营运费用', '间接营运费用', '其他销售费用', '管理费用',
+                    '租机利息', '其他财务费用', '飞发大修理费')
 
 
 def allocate_by(total: Decimal, weights: dict) -> dict:
@@ -647,3 +655,67 @@ def minhang_22_allocate(costs: dict, weights: dict) -> dict:
         for route, amount in allocate_by(Decimal(str(costs[item])), per_route).items():
             result.setdefault(route, {})[item] = amount
     return result
+
+
+def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict, as_of: date) -> Matrix:
+    """民航企 22 航线经营成果分析表: 一条航线一行, 94 个栏次。
+
+    输入三块: 20 表(收入侧, 按航线跨机型汇总)、`volumes`(业务量, 按航线汇总)、
+    `costs`(各成本费用表的合计)。成本先按原文权重分摊到航线, 再逐航线跑表内公式。
+    栏次沿用原文的 L1–L94, 列名就是栏号——原文本身就是按栏号写公式的。
+    """
+    table = minhang_20(book, ledger, as_of)
+    revenue, fund, tax, landing = {}, {}, {}, {}
+    by_type = {k: {} for k in ('客运', '行李', '货运', '邮件')}
+    for key, values in table.rows:
+        route = key[0]
+        cols = dict(zip(table.columns, values))
+        revenue[route] = revenue.get(route, Decimal('0.00')) + cols['运输收入合计']
+        fund[route] = fund.get(route, Decimal('0.00')) + cols['民航基金']
+        tax[route] = tax.get(route, Decimal('0.00')) + cols['税金及附加']
+        landing[route] = landing.get(route, Decimal('0.00')) + cols['起降费']
+        for label in by_type:
+            by_type[label][route] = by_type[label].get(route, Decimal('0.00')) + cols[label]
+
+    routes = sorted(set(revenue) | set(volumes.routes()))
+    weights = {metric: volumes.by_route(metric)
+               for metric in ('飞行小时', '耗油量', '旅客人数', '最大吨公里', '货邮行运量')}
+    weights['客运收入'] = by_type['客运']
+    weights['货邮行收入'] = {r: by_type['行李'].get(r, Decimal('0'))
+                             + by_type['货运'].get(r, Decimal('0'))
+                             + by_type['邮件'].get(r, Decimal('0')) for r in routes}
+    allocated = minhang_22_allocate(costs, weights)
+
+    rows = []
+    for route in routes:
+        item = allocated.get(route, {})
+        values = {
+            'L1': volumes.by_route('班次').get(route, 0),
+            'L2': volumes.by_route('飞行小时').get(route, 0),
+            'L3': volumes.by_route('耗油量').get(route, 0),
+            'L4': volumes.by_route('旅客人数').get(route, 0),
+            'L8': volumes.by_route('货邮行运量').get(route, 0),
+            'L9': volumes.by_route('行李运量').get(route, 0),
+            'L10': volumes.by_route('货物运量').get(route, 0),
+            'L11': volumes.by_route('邮件运量').get(route, 0),
+            'L14': volumes.by_route('客公里').get(route, 0),
+            'L15': volumes.by_route('吨公里').get(route, 0),
+            'L21': revenue.get(route, 0),
+            'L22': by_type['客运'].get(route, 0),
+            'L23': by_type['行李'].get(route, 0),
+            'L24': by_type['货运'].get(route, 0),
+            'L25': by_type['邮件'].get(route, 0),
+            'L26': fund.get(route, 0),
+            'L27': tax.get(route, 0),
+            'L38': item.get('客运代理手续费', Decimal('0')) + item.get('货运代理手续费', Decimal('0')),
+            'L39': item.get('客运代理手续费', Decimal('0')),
+            'L42': item.get('货运代理手续费', Decimal('0')),
+            'L29': landing.get(route, Decimal('0')) + sum(item.get(k, Decimal('0'))
+                                                          for k in MINHANG_22_VARIABLE),
+            'L48': sum(item.get(k, Decimal('0')) for k in MINHANG_22_FIXED),
+        }
+        computed = minhang_22_row(values)
+        rows.append((route, (route,) + tuple(computed.get('L%d' % i, Decimal('0'))
+                                             for i in range(1, 95))))
+    columns = ('航线',) + tuple('L%d' % i for i in range(1, 95))
+    return Matrix(title='航线经营成果分析表 %s' % as_of, columns=columns, rows=tuple(rows))

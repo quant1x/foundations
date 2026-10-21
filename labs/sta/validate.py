@@ -6303,6 +6303,54 @@ def check_a152(book: Book) -> list[str]:
     return errs
 
 
+def check_a153(book: Book) -> list[str]:
+    """A153 民航企 22 端到端: 20 表收入 + 业务量 + 成本分摊 → 94 栏。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_22
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A153'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = []
+    for route, pax, bag, fund, tax, landing in (('国内', '-800000', '-100000', '20000', '15000', '30000'),
+                                                ('国际', '-200000', '-20000', '5000', '4000', '10000')):
+        posts += [(route + 'P', '5101', pax, ('航线=' + route, '机型=B737', '运输类型=客运')),
+                  (route + 'B', '5101', bag, ('航线=' + route, '机型=B737', '运输类型=行李')),
+                  (route + 'F', '5403', fund, ('航线=' + route, '机型=B737')),
+                  (route + 'T', '5402', tax, ('航线=' + route, '机型=B737')),
+                  (route + 'L', '5401', landing, ('航线=' + route, '机型=B737', '费用项=起降费'))]
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='航线',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'班次': 100, '飞行小时': 2000, '耗油量': 300000, '旅客人数': 15000,
+                                 '货邮行运量': 500, '客公里': 2000000, '吨公里': 1800000,
+                                 '最大吨公里': 2000000})
+    volumes.put('国际', 'B737', {'班次': 40, '飞行小时': 1200, '耗油量': 200000, '旅客人数': 6000,
+                                 '货邮行运量': 200, '客公里': 900000, '吨公里': 800000,
+                                 '最大吨公里': 1000000})
+    costs = {'工资': '300000', '航油消耗': '500000', '餐食费': '60000', '客运代理手续费': '40000'}
+    matrix = minhang_22(book, ledger, volumes, costs, date(2004, 6, 30))
+    at = {column: i for i, column in enumerate(matrix.columns)}
+    rows = {route: row for route, row in matrix.rows}
+    dom, intl = rows['国内'], rows['国际']
+    checks = ((dom, 'L21', '900000.00'), (dom, 'L28', '865000.00'), (dom, 'L29', '404857.14'),
+              (dom, 'L48', '200000.00'), (dom, 'L64', '260142.86'), (dom, 'L69', '0.500000'),
+              (intl, 'L21', '220000.00'), (intl, 'L29', '235142.86'), (intl, 'L48', '100000.00'),
+              (intl, 'L64', '-124142.86'), (intl, 'L69', '0.275000'))
+    for row, column, want in checks:
+        if row[at[column]] != Decimal(want):
+            errs.append('A153 %s = %s ≠ %s' % (column, row[at[column]], want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8353,7 +8401,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A149 民航企22 表内公式', check_a149),
           ('A150 民航企20 收入采集', check_a150),
           ('A151 民航企22 成本分摊', check_a151),
-          ('A152 业务量数据', check_a152)]
+          ('A152 业务量数据', check_a152),
+          ('A153 民航企22 端到端', check_a153)]
 
 
 if __name__ == '__main__':
