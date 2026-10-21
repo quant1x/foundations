@@ -8411,8 +8411,19 @@ def check_a8(book: Book) -> list[str]:
     return errs
 
 def unverified(book: Book) -> list[str]:
+    """未核实契约: 按制度分组给数量与前几个例子。
+
+    逐条列几百行没人看, 也看不出"哪一批"没核; 分组后一眼能看出是某张科目表整体缺原件,
+    还是零散几条漏标。
+    """
     out = []
-    out += ['科目 %s %s' % (a.code, a.name) for a in book.all_accounts() if not a.verified]
+    for regime in book.regimes:
+        bad = [a for a in book.coa_of(regime.id) if not a.verified]
+        if not bad:
+            continue
+        sample = '、'.join('%s %s' % (a.code, a.name) for a in bad[:3])
+        out.append('科目 %d 条（%s）: %s%s' % (len(bad), regime.id, sample,
+                                             ' …' if len(bad) > 3 else ''))
     out += ['税率 %s' % t.id for t in book.taxes if not t.verified]
     out += ['票种 %s' % d.id for d in book.doc_kinds if not d.verified]
     return out
