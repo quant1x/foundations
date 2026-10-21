@@ -806,7 +806,10 @@ def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
             direct[''] += values[0]
             for i, plane in enumerate(planes):
                 direct[plane] += values[i + 1]
-    indirect = {plane: value_of('间接营运费', plane) for plane in [''] + planes}
+    indirect = {plane: sum((detail.get((p, label), Decimal('0.00'))
+                            for p in (planes if not plane else [plane])
+                            for label in MINHANG_05_LABELS), Decimal('0.00'))
+                for plane in [''] + planes}
     total = {plane: direct[plane] + indirect[plane] for plane in direct}
 
     def line(label, line_no, mapping):
@@ -1016,7 +1019,10 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
         if line_no in MINHANG_04_COUNTED:
             for i, plane in enumerate([''] + planes):
                 direct[plane] += values[i]
-    indirect = {plane: value_of('间接营运费', plane) for plane in [''] + planes}
+    indirect = {plane: sum((detail.get((p, label), Decimal('0.00'))
+                            for p in (planes if not plane else [plane])
+                            for label in MINHANG_05_LABELS), Decimal('0.00'))
+                for plane in [''] + planes}
     total = {plane: direct[plane] + indirect[plane] for plane in direct}
 
     def line(label, line_no, mapping):
@@ -1084,6 +1090,10 @@ MINHANG_05_ROWS = (
     ('21', '17.其他费用'),
 )
 MINHANG_05_SUB = ('2', '3', '4', '12')      # 这四个是"其中"行, 不进合计
+# 03 的"间接营运费"、04 的"间接营运费"就是 05 表这一批明细的合计: 同一个池子只能有一个口径,
+# 所以那两行不再取单列的 `费用项=间接营运费`, 改为按这里的标签名汇总
+MINHANG_05_LABELS = frozenset(label for line_no, label in MINHANG_05_ROWS
+                              if line_no not in MINHANG_05_SUB)
 
 
 def minhang_05(book: Book, ledger: Ledger, as_of: date) -> Matrix:

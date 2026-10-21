@@ -216,6 +216,14 @@ def check_cross(tables: dict) -> list:
         fund22 = sum((dict(zip(tables['22'].columns, values))['L26']
                       for _route, values in tables['22'].rows), ZERO)
         tie('02 应扣基金 = 22 表 L26 合计', rows02.get('23', ZERO), fund22)
+    if '05' in tables and rows03 and rows04:
+        # 05 是 03/04"间接营运费"那一行的明细, 两边的合计必须同源同口径
+        transport = general = ZERO
+        for (_label, no), row in tables['05'].rows:
+            if no == '22':
+                transport, general = row[2], row[3]
+        tie('05 运输成本合计 = 03 表间接营运费', transport, rows03.get('25', ZERO))
+        tie('05 通用航空成本合计 = 04 表间接营运费', general, rows04.get('23', ZERO))
     if rows03 and rows12:
         tie('03 运输成本 = 12 表机型成本中的运输成本', rows03.get('1', ZERO), rows12.get('8', ZERO))
     if rows04 and rows12:
