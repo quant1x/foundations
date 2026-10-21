@@ -56,6 +56,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
 
     book = book or Book.load()
     ledger, volumes, as_of = load(path)
+    prior = (yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}).get('prior') or {}
     return {
         '02': minhang_02(book, ledger, as_of),
         '03': minhang_03(book, ledger, volumes, as_of),
@@ -66,7 +67,8 @@ def tables(book: Book = None, path=DEMO) -> dict:
         '08': minhang_08(book, ledger, as_of),
         '09': minhang_09(book, ledger, as_of),
         '10': minhang_10(book, ledger, as_of),
-        '11': minhang_11(book, ledger, volumes, as_of),
+        '11': minhang_11(book, ledger, volumes, as_of, prior),
+        # 上年对照见 data/demo/minhang_2004.yaml 的 prior 段
         '12': minhang_12(book, ledger, volumes, as_of),
         '13': minhang_13(book, ledger, volumes, as_of),
         '16': minhang_16(book, ledger, volumes, as_of),

@@ -1430,7 +1430,7 @@ def minhang_21(volumes) -> Matrix:
     哪个指标没录就是 0, 与"没有这一栏"是两回事。
     """
     rows = []
-    for (route, plane) in sorted(volumes.rows):
+    for (_period, route, plane) in sorted(volumes.rows):
         region = '国内' if route == '国内' else '国际'
         values = [volumes.get(route, plane, metric) for metric in MINHANG_21_COLUMNS[3:]]
         rows.append(((route, plane), (route, region, plane) + tuple(values)))
@@ -1506,43 +1506,312 @@ MINHANG_11_ROWS = (
 MINHANG_11_ROUTE_BLOCKS = (('2', '国内'), ('7', '国际'), ('12', '香港'), ('17', '澳门'))
 
 
-def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
-    """民航企 11 收入水平情况表: 周转量、运输收入, 以及两者的比值(吨公里收入水平)。
-
-    周转量取 `volumes` 的吨公里, 收入取 02 表同一套 `收入项` 标签, 收入水平 = 收入 ÷ 周转量。
-    **专包机相关的 4 组行(专包机客运/货邮运)没有取数来源**: 业务量里分不出专包机, 保持 0。
-    """
-    tons = volumes.by_route('吨公里')
-    pax_tons = volumes.by_route('客运吨公里')
-    cargo_tons = {route: (volumes.by_route('行李吨公里').get(route, Decimal('0'))
-                          + volumes.by_route('货物吨公里').get(route, Decimal('0'))
-                          + volumes.by_route('邮件吨公里').get(route, Decimal('0')))
-                  for route in tons}
-    leaves = ledger.balance_by('5101', '收入项', as_of)
-    revenue = {}
-    for route in ('国内', '国际', '香港', '澳门'):
-        revenue[route] = -(leaves.get('%s航线/客运收入' % route, Decimal('0.00'))
-                           + leaves.get('%s航线/货邮运收入' % route, Decimal('0.00'))
-                           + leaves.get('%s航线/专包机客运收入' % route, Decimal('0.00'))
-                           + leaves.get('%s航线/专包机货邮运收入' % route, Decimal('0.00')))
+def _minhang_11_values(tons: dict, pax: dict, cargo: dict, revenue: dict,
+                       pax_revenue: dict, cargo_revenue: dict) -> dict:
+    """11 表的一整年数值: 周转量、运输收入、收入水平。本年与上年都走这一套。"""
     value = {'1': sum(tons.values(), Decimal('0'))}
     for base_no, route in MINHANG_11_ROUTE_BLOCKS:
         base = int(base_no)
         value[str(base)] = tons.get(route, Decimal('0'))
-        value[str(base + 1)] = pax_tons.get(route, Decimal('0'))
-        value[str(base + 3)] = cargo_tons.get(route, Decimal('0'))
+        value[str(base + 1)] = pax.get(route, Decimal('0'))
+        value[str(base + 3)] = cargo.get(route, Decimal('0'))
     value['22'] = sum(revenue.values(), Decimal('0'))
     for base_no, route in (('23', '国内'), ('28', '国际'), ('33', '香港'), ('38', '澳门')):
         base = int(base_no)
-        value[str(base)] = revenue[route]
-        value[str(base + 1)] = -(leaves.get('%s航线/客运收入' % route, Decimal('0.00')))
-        value[str(base + 3)] = -(leaves.get('%s航线/货邮运收入' % route, Decimal('0.00')))
+        value[str(base)] = revenue.get(route, Decimal('0'))
+        value[str(base + 1)] = pax_revenue.get(route, Decimal('0'))
+        value[str(base + 3)] = cargo_revenue.get(route, Decimal('0'))
     value['43'] = _ratio(value['22'], value['1'])
     for base_no, route in (('44', '国内'), ('49', '国际'), ('54', '香港'), ('59', '澳门')):
         base = int(base_no)
-        value[str(base)] = _ratio(revenue[route], tons.get(route, Decimal('0')))
-        value[str(base + 1)] = _ratio(value[str(base - 20)], pax_tons.get(route, Decimal('0')))
-        value[str(base + 3)] = _ratio(value[str(base - 18)], cargo_tons.get(route, Decimal('0')))
-    rows = [((label, line_no), (label, line_no, value.get(line_no, Decimal('0.00'))))
+        value[str(base)] = _ratio(revenue.get(route, Decimal('0')), tons.get(route, Decimal('0')))
+        value[str(base + 1)] = _ratio(pax_revenue.get(route, Decimal('0')), pax.get(route, Decimal('0')))
+        value[str(base + 3)] = _ratio(cargo_revenue.get(route, Decimal('0')), cargo.get(route, Decimal('0')))
+    return value
+
+
+def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date, prior: dict = None) -> Matrix:
+    """民航企 11 收入水平情况表: 本年与上年两栏的周转量、运输收入与吨公里收入水平。
+
+    周转量取 `volumes` 的吨公里(含客运/行李/货物/邮件拆分), 收入取 02 表同一套 `收入项` 标签。
+    `prior` 是上年的 {航线: {'吨公里','客运吨公里','货邮吨公里','收入','客运收入','货邮收入'}}。
+    **专包机相关的 4 组行没有取数来源**: 业务量里分不出专包机, 两年都保持 0。
+    """
+    routes = ('国内', '国际', '香港', '澳门')
+    tons = {r: volumes.by_route('吨公里').get(r, Decimal('0')) for r in routes}
+    pax = {r: volumes.by_route('客运吨公里').get(r, Decimal('0')) for r in routes}
+    cargo = {r: (volumes.by_route('行李吨公里').get(r, Decimal('0'))
+                 + volumes.by_route('货物吨公里').get(r, Decimal('0'))
+                 + volumes.by_route('邮件吨公里').get(r, Decimal('0'))) for r in routes}
+    leaves = ledger.balance_by('5101', '收入项', as_of)
+
+    def leaf(route, name):
+        return -(leaves.get('%s航线/%s' % (route, name), Decimal('0.00')))
+
+    pax_revenue = {r: leaf(r, '客运收入') for r in routes}
+    cargo_revenue = {r: leaf(r, '货邮运收入') for r in routes}
+    revenue = {r: pax_revenue[r] + cargo_revenue[r]
+               + leaf(r, '专包机客运收入') + leaf(r, '专包机货邮运收入') for r in routes}
+    current = _minhang_11_values(tons, pax, cargo, revenue, pax_revenue, cargo_revenue)
+
+    def last(route, key):
+        return Decimal(str((prior or {}).get(route, {}).get(key, 0)))
+
+    previous = _minhang_11_values(
+        {r: last(r, '吨公里') for r in routes}, {r: last(r, '客运吨公里') for r in routes},
+        {r: last(r, '货邮吨公里') for r in routes}, {r: last(r, '收入') for r in routes},
+        {r: last(r, '客运收入') for r in routes}, {r: last(r, '货邮收入') for r in routes})
+    rows = [((label, line_no),
+             (label, line_no, current.get(line_no, Decimal('0.00')),
+              previous.get(line_no, Decimal('0.00'))))
             for line_no, label in MINHANG_11_ROWS]
-    return Matrix(title='收入水平情况表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
+    return Matrix(title='收入水平情况表 %s' % as_of,
+                  columns=('项目', '行次', '本年实际数', '上年实际数'), rows=tuple(rows))
+
+
+# --- 民航企 12 机型收支明细表: 行是指标, 列是机型 -------------------------------------------
+MINHANG_12_ROWS = (
+    ('1', '一、运输收入(未扣基金收入)'),
+    ('2', '1.国内航线运输收入'), ('3', '2.国际航线运输收入'),
+    ('4', '3.香港航线运输收入'), ('5', '4.澳门航线运输收入'),
+    ('6', '二、通用航空收入'),
+    ('7', '三、机型总成本'), ('8', '1.运输成本'), ('9', '2.通用航空成本'),
+    ('10', '3.营业费用'), ('11', '4.管理费用'), ('12', '5.财务费用'),
+    ('14', '运输飞行总周转量(万吨公里)'),
+    ('15', '1.国内航线'), ('16', '2.国际航线'), ('17', '3.香港航线'), ('18', '4.澳门航线'),
+    ('19', '(二)专业飞行换算吨公里'),
+    ('20', '(三)飞行小时合计'), ('21', '1.生产飞行小时合计'),
+    ('22', '(1)国内运输飞行小时'), ('23', '(2)国际运输飞行小时'),
+    ('24', '(3)香港运输飞行小时'), ('25', '(4)澳门运输飞行小时'),
+    ('26', '(5)通用航空飞行小时'),
+    ('27', '2.熟练飞行小时'), ('28', '3.公务飞行小时'), ('29', '4.训练飞行小时'),
+    ('31', '1.每吨公里运输收入'), ('32', '2.每飞行小时通用航空收入'),
+    ('33', '3.每吨公里机型总成本'), ('34', '4.每飞行小时机型总成本'),
+)
+MINHANG_12_ROUTES = {'2': '国内', '3': '国际', '4': '香港', '5': '澳门'}
+
+
+def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 12 机型收支明细表: 收入、机型总成本、生产情况与四项单位指标, 列按机型。
+
+    收入按(航线, 机型)取 5101, 运输/通用航空成本取 03/04 的行 1, 三项期间费用按各机型吨公里
+    分摊(原文只说"按机型收支明细表的三项费用…分摊", 没给权重, 这里取吨公里并在文档里写明)。
+    """
+    planes = list(volumes.planes())
+    revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
+    three = minhang_03(book, ledger, volumes, as_of, business='运输')
+    four = minhang_04(book, ledger, volumes, as_of, business='通用')
+    cost_of = lambda table, line_no, plane: next(
+        (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
+        Decimal('0.00'))
+    tons = volumes.by_plane('吨公里')
+    weights = {plane: tons.get(plane, Decimal('0')) for plane in planes}
+    period = {}
+    for name, table in (('10', minhang_07(book, ledger, as_of)),
+                        ('11', minhang_08(book, ledger, as_of)),
+                        ('12', minhang_09(book, ledger, as_of))):
+        period[name] = allocate_by(table.rows[-1][1][2], weights)
+
+    value = {}
+    for plane in planes:
+        row = {}
+        routes = {key: -revenue.get((route, plane), Decimal('0.00'))
+                  for key, route in MINHANG_12_ROUTES.items()}
+        for key, amount in routes.items():
+            row[key] = amount
+        row['6'] = -revenue.get(('通用航空', plane), Decimal('0.00'))
+        row['1'] = sum(routes.values()) + row['6']
+        row['8'] = cost_of(three, '1', plane)
+        row['9'] = cost_of(four, '1', plane)
+        row['10'] = period['10'].get(plane, Decimal('0.00'))
+        row['11'] = period['11'].get(plane, Decimal('0.00'))
+        row['12'] = period['12'].get(plane, Decimal('0.00'))
+        row['7'] = row['8'] + row['9'] + row['10'] + row['11'] + row['12']
+        for key, metric in (('14', '吨公里'), ('15', None), ('16', None), ('17', None), ('18', None),
+                            ('19', None), ('20', '飞行小时'), ('21', '飞行小时'),
+                            ('22', None), ('23', None), ('24', None), ('25', None),
+                            ('26', None), ('27', None), ('28', None), ('29', None)):
+            row[key] = volumes.by_plane(metric).get(plane, Decimal('0')) if metric else Decimal('0')
+        row['31'] = _ratio(row['1'], row['14'])
+        row['32'] = _ratio(row['6'], row['26'])
+        row['33'] = _ratio(row['7'], row['14'])
+        row['34'] = _ratio(row['7'], row['20'])
+        value[plane] = row
+    columns = ('项目', '行次', '所有机型') + tuple(planes)
+    totals = {line_no: sum((value[p].get(line_no, Decimal('0.00')) for p in planes), Decimal('0.00'))
+              for line_no, _label in MINHANG_12_ROWS}
+    # 单位指标在"所有机型"列上按合计算, 不是把各机型的比率平均
+    totals['31'] = _ratio(totals['1'], totals['14'])
+    totals['32'] = _ratio(totals['6'], totals['26'])
+    totals['33'] = _ratio(totals['7'], totals['14'])
+    totals['34'] = _ratio(totals['7'], totals['20'])
+    rows = []
+    for line_no, label in MINHANG_12_ROWS:
+        cells = [totals[line_no]] + [value[p].get(line_no, Decimal('0.00')) for p in planes]
+        rows.append(((label, line_no), (label, line_no) + tuple(cells)))
+    return Matrix(title='机型收支明细表 %s' % as_of, columns=columns, rows=tuple(rows))
+
+
+# --- 民航企 15 基建借款及专用借款表: 六类借款, 每类年初/增加/减少/年末 ------------------------
+# (组标题行次, 组名, 年初数行次, 增加数行次, 减少数行次, 年末数行次) —— 原文每组还夹着
+# 借入数/应付利息/外币折差三个子项, 行次不连续, 所以逐组写死
+MINHANG_15_GROUPS = (
+    ('1', '一、拨改贷基建借款', '2', '3', '6', '7'),
+    ('8', '二、其他基本建设借款', '9', '10', '13', '14'),
+    ('15', '三、技术改造借款', '16', '17', '20', '21'),
+    ('22', '四、车船飞机借款', '23', '24', '28', '29'),
+    ('30', '五、日元贷款', '31', '32', '36', '37'),
+    ('38', '六、其他长期借款', '39', '40', '44', '45'),
+)
+
+
+def minhang_15(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 15 基建借款及专用借款表。
+
+    按 `借款种类=` 标签把 2301 长期借款分组; 年初数取年初余额, 本年增加/减少取区间发生额,
+    年末数取期末余额。原文把增加数再拆"借入数 / 应付利息 / 外币折合差额", 这三项要更细的标签,
+    本表只给增加数合计, 不拆。
+    """
+    start = date(as_of.year, 1, 1)
+    opening = ledger.balance_by('2301', '借款种类', start)
+    closing = ledger.balance_by('2301', '借款种类', as_of)
+    flow = ledger.flow_by('2301', '借款种类', start, as_of)
+    rows = []
+    for title_no, title, opening_no, add_no, reduce_no, closing_no in MINHANG_15_GROUPS:
+        kind = title.split('、', 1)[-1]
+        debit, credit = flow.get(kind, (Decimal('0.00'), Decimal('0.00')))
+        rows.append(((title, title_no), (title, title_no, Decimal('0.00'))))
+        for text, line_no, amount in (
+                ('%s 年初未还数' % kind, opening_no, -opening.get(kind, Decimal('0.00'))),
+                ('%s 本年增加数' % kind, add_no, credit),
+                ('%s 本年减少数' % kind, reduce_no, debit),
+                ('%s 年末未还数' % kind, closing_no, -closing.get(kind, Decimal('0.00')))):
+            rows.append(((text, line_no), (text, line_no, amount)))
+    return Matrix(title='基建借款及专用借款表 %s' % as_of,
+                  columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 16 固定资产、存货及运输生产指标表 ------------------------------------------------
+MINHANG_16_ROWS = (
+    ('1', '一、固定资产情况'), ('2', '(一)固定资产原价'), ('3', '1.年初数'), ('4', '2.本年增加数'),
+    ('5', '(1)购入'), ('6', '(2)融资租入'), ('7', '(3)盘盈'), ('8', '(4)其他'),
+    ('9', '3.本年减少数'), ('10', '(1)报废清理'), ('11', '(2)盘亏'), ('12', '(3)其他'),
+    ('13', '4.年末数'), ('14', '(1)生产用固定资产'), ('15', '其中:飞机'), ('16', '发动机'),
+    ('17', '房屋、建筑物'), ('18', '其中:跑道、滑行道'), ('19', '车辆'), ('20', '设备'),
+    ('21', '其他'), ('22', '(2)非生产用固定资产'), ('23', '其中:房屋、建筑物'), ('24', '车辆'),
+    ('25', '设备'), ('26', '其他'), ('27', '(3)租出固定资产'), ('28', '(4)未使用固定资产'),
+    ('29', '(5)不需用固定资产'), ('30', '(6)土地'), ('31', '(二)年末累计折旧'),
+    ('32', '(三)年末固定资产净值'), ('33', '(四)融资租入固定资产原价'), ('34', '1.飞机'),
+    ('35', '2.发动机'), ('36', '3.设备'), ('37', '其中:模拟机'), ('38', '特种车辆'),
+    ('39', '(五)湿租固定资产价值'), ('40', '二、流动资产'), ('41', '(一)高价周转件'),
+    ('42', '(二)航材消耗件'), ('43', '(三)机上供应品'), ('44', '三、主要生产指标'),
+    ('45', '(一)期末飞机架数'), ('46', '(二)投入座位数(个)'), ('47', '(三)最大吨公里投入(万吨公里)'),
+    ('48', '(四)最大客公里投入(万人公里)'), ('49', '其中:国内'), ('50', '国际'), ('51', '香港'),
+    ('52', '澳门'), ('53', '(五)完成飞行小时'), ('54', '(六)客公里产出(万人公里)'),
+    ('55', '其中:国内'), ('56', '国际'), ('57', '香港'), ('58', '澳门'), ('59', '(七)旅客运输量(万人)'),
+    ('60', '其中:国内'), ('61', '国际'), ('62', '香港'), ('63', '澳门'), ('64', '(八)货邮运输量(吨)'),
+    ('65', '(九)正班客座率(%)'), ('66', '其中:国内'), ('67', '国际'), ('68', '香港'), ('69', '澳门'),
+    ('70', '(十)正班载运率(%)'), ('71', '(十一)飞机日利用率'), ('72', ''),
+)
+# 行次 → (科目, 正负) —— 只有能落到科目的行才在这里; 生产指标行走 volumes
+MINHANG_16_ACCOUNTS = {
+    '13': ('1501', 1), '31': ('1502', -1), '41': ('1216', 1), '42': ('1215', 1),
+}
+# 行次 → (volumes 指标, 航线过滤)
+MINHANG_16_VOLUMES = {
+    '46': ('可供座位', ''), '47': ('最大吨公里', ''), '48': ('最大客公里', ''),
+    '53': ('飞行小时', ''), '54': ('客公里', ''),
+    '59': ('旅客人数', ''), '64': ('货邮行运量', ''),
+    '49': ('吨公里', '国内'), '50': ('吨公里', '国际'), '51': ('吨公里', '香港'), '52': ('吨公里', '澳门'),
+    '55': ('客公里', '国内'), '56': ('客公里', '国际'), '57': ('客公里', '香港'), '58': ('客公里', '澳门'),
+    '60': ('旅客人数', '国内'), '61': ('旅客人数', '国际'), '62': ('旅客人数', '香港'),
+    '63': ('旅客人数', '澳门'),
+}
+
+
+def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 16 固定资产、存货及运输生产指标表。
+
+    能落到科目的行取科目余额(固定资产原价、累计折旧、高价周转件、航材消耗件), 生产指标取
+    `volumes`; **固定资产的增加/减少明细、各类别原价拆分、客座率/载运率/利用率这些行没有取数来源**,
+    保持 0 —— 它们要么需要增减变动的逐笔登记, 要么需要飞机座位数、日利用小时这类生产台账。
+    """
+    def account_value(code, sign):
+        return sign * ledger.balance_of(code, as_of)
+
+    values = {}
+    for line_no, (code, sign) in MINHANG_16_ACCOUNTS.items():
+        values[line_no] = account_value(code, sign)
+    values['32'] = values['13'] - values['31']
+    for line_no, (metric, route) in MINHANG_16_VOLUMES.items():
+        if route:
+            values[line_no] = volumes.by_route(metric).get(route, Decimal('0'))
+        else:
+            values[line_no] = sum(volumes.by_plane(metric).values(), Decimal('0')) \
+                if metric not in ('吨公里',) else sum(volumes.by_route(metric).values(), Decimal('0'))
+    rows = [((label, line_no), (label, line_no, values.get(line_no, Decimal('0.00'))))
+            for line_no, label in MINHANG_16_ROWS]
+    return Matrix(title='固定资产、存货及运输生产指标表 %s' % as_of,
+                  columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 21 生产业务数据采集表: 业务量的行列表 --------------------------------------------
+MINHANG_21_COLUMNS = ('航线', '国内国际', '机型') + (
+    '班次', '飞行小时', '耗油量', '旅客人数', '起降架次', '飞行公里', '可供座位',
+    '货邮行运量', '行李运量', '货物运量', '邮件运量', '最大吨公里', '最大客公里', '客公里', '吨公里',
+    # 栏 16–22: 周转量按客运/行李/货物/邮件拆开
+    '客运客公里', '客运吨公里', '行李吨公里', '货物吨公里', '邮件吨公里')
+
+
+def minhang_21(volumes) -> Matrix:
+    """民航企 21 生产业务数据采集表: 一行一个(航线, 机型), 列是各项业务量。
+
+    全部取 `volumes`, 不碰账簿——这张表本来就是生产口径的录入表。
+    原文栏 16–22 把周转量按客运/行李/货物/邮件再拆四份, 对应 `Volumes` 里那 5 个拆分指标;
+    哪个指标没录就是 0, 与"没有这一栏"是两回事。
+    """
+    rows = []
+    for (_period, route, plane) in sorted(volumes.rows):
+        region = '国内' if route == '国内' else '国际'
+        values = [volumes.get(route, plane, metric) for metric in MINHANG_21_COLUMNS[3:]]
+        rows.append(((route, plane), (route, region, plane) + tuple(values)))
+    return Matrix(title='生产业务数据采集表', columns=MINHANG_21_COLUMNS, rows=tuple(rows))
+
+
+# --- 民航企 13 任务成本表: 成本按航线分摊, 四段结构相同 --------------------------------------
+MINHANG_13_ROUTES = (('1', '国内航线'), ('8', '国际航线'), ('15', '香港航线'), ('22', '澳门航线'))
+
+
+def minhang_13(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 13 任务成本表: 把各成本费用总额按航线运输周转量分摊。
+
+    原文的分摊依据是"总额除以运输飞行总周转量再乘以各航线周转量", 所以权重统一取吨公里。
+    每段七行: 合计、运输成本、其中油料、其中折旧、营业费用、管理费用、财务费用。
+    """
+    weights = volumes.by_route('吨公里')
+    three = minhang_03(book, ledger, volumes, as_of, business='运输')
+    cost_of = {line_no: row[2] for (_label, line_no), row in three.rows}
+    pools = (
+        ('1', '运输成本', cost_of.get('1', Decimal('0.00'))),
+        ('2', '  其中:航空油料消耗', cost_of.get('9', Decimal('0.00'))),
+        ('3', '    飞机、发动机折旧费', cost_of.get('12', Decimal('0.00'))),
+        ('4', '营业费用', minhang_07(book, ledger, as_of).rows[-1][1][2]),
+        ('5', '管理费用', minhang_08(book, ledger, as_of).rows[-1][1][2]),
+        ('6', '财务费用', minhang_09(book, ledger, as_of).rows[-1][1][2]),
+    )
+    split = {key: allocate_by(total, weights) for key, _label, total in pools}
+    rows = []
+    for base_no, name in (('1', '国内航线'), ('8', '国际航线'), ('15', '香港航线'), ('22', '澳门航线')):
+        base = int(base_no)
+        route = name[:-2]
+        values = {int(key): split[key].get(route, Decimal('0.00')) for key, _label, _total in pools}
+        total = values[1] + values[4] + values[5] + values[6]
+        rows.append((('一、%s成本费用合计' % name, str(base)),
+                     ('一、%s成本费用合计' % name, str(base), total)))
+        for key, label, _total in pools:
+            text = '%s %s' % (name, label)
+            rows.append(((text, str(base + int(key))), (text, str(base + int(key)), values[int(key)])))
+    return Matrix(title='任务成本表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 11 收入水平情况表: 周转量、运输收入、吨公里收入水平 ------------------------------

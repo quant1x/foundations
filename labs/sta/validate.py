@@ -6822,6 +6822,14 @@ def check_a167(book: Book) -> list[str]:
     for line_no, want in checks:
         if rows[line_no] != Decimal(want):
             errs.append('A167 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+
+    # 上年栏: 传 prior 后才出数, 不传就是 0
+    prior = {'国内': {'吨公里': 2000000, '客运吨公里': 1700000, '货邮吨公里': 300000,
+                      '收入': 880000, '客运收入': 760000, '货邮收入': 120000}}
+    past = {line_no: row for (_label, line_no), row in
+            minhang_11(book, ledger, volumes, date(2004, 12, 31), prior).rows}
+    if past['43'][3] != Decimal('0.440000') or past['45'][3] != Decimal('0.447059'):
+        errs.append('A167 上年栏不对: 43=%s 45=%s' % (past['43'][3], past['45'][3]))
     return errs
 
 

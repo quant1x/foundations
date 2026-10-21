@@ -28,34 +28,39 @@ class Volumes:
     """(航线, 机型) → {指标: 数量}。缺的指标按 0 处理, 不猜也不插补。"""
     rows: dict = field(default_factory=dict)
 
-    def put(self, route: str, plane: str, values: dict) -> None:
+    def put(self, route: str, plane: str, values: dict, period: str = '本年') -> None:
+        """登记一组业务量。`period` 区分本年/上年——11 表要两栏对比。"""
         unknown = set(values) - set(METRICS)
         if unknown:
             raise ValueError('未知业务量指标: %s' % '/'.join(sorted(unknown)))
-        self.rows[(route, plane)] = {k: Decimal(str(v)) for k, v in values.items()}
+        self.rows[(period, route, plane)] = {k: Decimal(str(v)) for k, v in values.items()}
 
-    def get(self, route: str, plane: str, metric: str) -> Decimal:
-        return self.rows.get((route, plane), {}).get(metric, Decimal('0'))
+    def get(self, route: str, plane: str, metric: str, period: str = '本年') -> Decimal:
+        return self.rows.get((period, route, plane), {}).get(metric, Decimal('0'))
 
-    def by_route(self, metric: str) -> dict:
+    def by_route(self, metric: str, period: str = '本年') -> dict:
         """把各机型的同一指标按航线加总——22 表是按航线看的。"""
         out: dict = {}
-        for (route, _plane), values in self.rows.items():
+        for (row_period, route, _plane), values in self.rows.items():
+            if row_period != period:
+                continue
             out[route] = out.get(route, Decimal('0')) + values.get(metric, Decimal('0'))
         return out
 
-    def by_plane(self, metric: str) -> dict:
+    def by_plane(self, metric: str, period: str = '本年') -> dict:
         """按机型汇总——民航企 03 表是按机型看的。"""
         out: dict = {}
-        for (_route, plane), values in self.rows.items():
+        for (row_period, _route, plane), values in self.rows.items():
+            if row_period != period:
+                continue
             out[plane] = out.get(plane, Decimal('0')) + values.get(metric, Decimal('0'))
         return out
 
-    def planes(self) -> tuple:
-        return tuple(sorted({plane for _, plane in self.rows}))
+    def planes(self, period: str = '本年') -> tuple:
+        return tuple(sorted({plane for (p, _r, plane) in self.rows if p == period}))
 
-    def routes(self) -> tuple:
-        return tuple(sorted({route for route, _ in self.rows}))
+    def routes(self, period: str = '本年') -> tuple:
+        return tuple(sorted({route for (p, route, _) in self.rows if p == period}))
 
 
 def load_volumes(path) -> Volumes:
