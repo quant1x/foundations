@@ -124,7 +124,9 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
                                    '(缺迁移表, 或中间那次切换没做): %s'
                                    % (day, new.name, len(stranded), '/'.join(stranded[:8])))
             if new.coa_base == old.id:
-                return None   # 只在基表上增设科目, 余额原样结转, 不需要重分类凭证
+                # 只增设科目的切换: 余额原样结转; 但本制度新增的科目如果和账套自设科目同名,
+                # 说明办法把这家企业原先只能自设的科目正式编号了, 按名字改挂过去
+                return _adopt_extensions(book, ledger, old, prev, day, extensions, new)
         # 有余额却没搬: 说明既没有显式迁移表、科目上也没有 lineage。静默跳过会让旧科目
         # 留在新制度里, 报表按新科目表取数时整块读不出来 —— 宁可拒绝
         leftover = [acc for acc in ledger.coa(book, prev) if ledger.balance_of(acc.code, prev)]
@@ -135,6 +137,35 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
     voucher = Voucher(no='重-%s' % day.strftime('%Y%m%d'), doc_id='MIGRATE-%s' % day,
                       date=day, memo='制度切换重分类', lines=tuple(lines),
                       source='财会〔2006〕3 号 首次执行企业会计准则')
+    ledger.post(voucher)
+    return voucher
+
+
+def _adopt_extensions(book: Book, ledger, old, prev: date, day: date, extensions, new):
+    """行业办法把原先自设的科目正式编号后, 把同名自设科目的余额改挂到法定科目。
+
+    只按**名称完全相同**匹配, 且只在本次切换新增的科目里找; 一条自设科目对上多个法定科目时拒绝,
+    不做猜测。改挂后自设科目仍然登记着(余额为 0), 报表按 parent 归并不受影响。
+    """
+    old_codes = {acc.code for acc in book.coa_of(old.id)}
+    fresh = [acc for acc in book.coa_of(new.id) if acc.code not in old_codes]
+    lines = []
+    for code, ext in extensions.items():
+        balance = ledger.balance_of(code, prev)
+        if not balance:
+            continue
+        hits = [acc for acc in fresh if acc.name == ext.name]
+        if len(hits) > 1:
+            raise ClosingError('%s 切换到 %s: 自设科目 %s %s 对上了 %d 个同名的法定科目(%s), 无法判断'
+                               % (prev, new.name, code, ext.name, len(hits),
+                                  '/'.join(a.code for a in hits)))
+        if len(hits) == 1:
+            lines += [Line(code, -balance), Line(hits[0].code, balance)]
+    if not lines:
+        return None
+    voucher = Voucher(no='改挂-%s' % day.strftime('%Y%m%d'), doc_id='ADOPT-%s' % day,
+                      date=day, memo='自设科目改挂法定科目', lines=tuple(lines),
+                      source='%s 增设科目' % new.name)
     ledger.post(voucher)
     return voucher
 

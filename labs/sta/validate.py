@@ -5968,12 +5968,16 @@ def check_a142(book: Book) -> list[str]:
     voucher = migrate(book, ledger, date(2001, 1, 1))
     if voucher is None:
         errs.append('A142 施工 1993→2001 没有生成迁移凭证')
-    for code, amount in (('157', Decimal('5000.00')), ('401', Decimal('3000.00')),
+    adopt = migrate(book, ledger, date(2004, 1, 1))
+    if adopt is None or not adopt.no.startswith('改挂'):
+        errs.append('A142 施工 2001→2004 应把临时设施/工程施工改挂到 1506/4104')
+    for code, amount in (('1506', Decimal('5000.00')), ('4104', Decimal('3000.00')),
+                         ('157', Decimal('0.00')), ('401', Decimal('0.00')),
                          ('1002', Decimal('95000.00')), ('2151', Decimal('-3000.00')),
                          ('3101', Decimal('-101000.00'))):
-        if ledger.balance_of(code, date(2001, 1, 1)) != amount:
+        if ledger.balance_of(code, date(2004, 6, 30)) != amount:
             errs.append('A142 %s = %s ≠ %s'
-                        % (code, ledger.balance_of(code, date(2001, 1, 1)), amount))
+                        % (code, ledger.balance_of(code, date(2004, 6, 30)), amount))
 
     # 同样的账, 不登记自设科目: 临时设施余额没有去处, 必须拒绝
     other = build()
@@ -6016,9 +6020,11 @@ def check_a143(book: Book) -> list[str]:
                                Line('102', Decimal('3000.00')))))
     if migrate(book, ledger, date(2001, 1, 1)) is None:
         errs.append('A143 民航 1993→2001 没有生成迁移凭证')
-    if migrate(book, ledger, date(2003, 1, 1)) is not None:
-        errs.append('A143 企业会计制度→民航 2003 只是增设科目, 不应生成凭证')
-    for code, amount in (('122', Decimal('20000.00')), ('204', Decimal('-3000.00')),
+    adopt = migrate(book, ledger, date(2003, 1, 1))
+    if adopt is None or not adopt.no.startswith('改挂'):
+        errs.append('A143 企业会计制度→民航 2003 应把同名自设科目改挂到 1215/2128')
+    for code, amount in (('1215', Decimal('20000.00')), ('2128', Decimal('-3000.00')),
+                         ('122', Decimal('0.00')), ('204', Decimal('0.00')),
                          ('1002', Decimal('83000.00'))):
         if ledger.balance_of(code, date(2003, 6, 30)) != amount:
             errs.append('A143 %s = %s ≠ %s'
@@ -6027,9 +6033,9 @@ def check_a143(book: Book) -> list[str]:
             for section in balance_sheet(book, ledger, date(2003, 6, 30)).sections
             for row in section[1]}
     if rows.get('存货') != Decimal('20000.00'):
-        errs.append('A143 航材消耗件没有按 parent 并入存货: %s' % rows.get('存货'))
-    if rows.get('应付账款') != Decimal('3000.00'):
-        errs.append('A143 国际票证结算没有按 parent 并入应付账款: %s' % rows.get('应付账款'))
+        errs.append('A143 航材消耗件没有进存货: %s' % rows.get('存货'))
+    if rows.get('国际票证结算') != Decimal('3000.00'):
+        errs.append('A143 国际票证结算没有单列: %s' % rows.get('国际票证结算'))
     return errs
 
 
