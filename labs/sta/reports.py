@@ -461,6 +461,9 @@ class Matrix:
 
 MINHANG_COLUMNS = ('国内', '国际', '香港', '澳门', '通用航空', '机场服务')
 
+# 01 表的列按原文是"航线/业务": 前四列按航线取数, 后两列按业务线取数(通用航空在 03/04/05 里叫"通用")
+MINHANG_01_BUSINESS = {'通用航空': '通用', '机场服务': '机场服务'}
+
 MINHANG_01_ROWS = (
     ('主营业务收入', '5101', -1),
     ('民航基础设施建设基金', '5403', 1),
@@ -473,17 +476,25 @@ MINHANG_01_ROWS = (
 
 
 def minhang_01(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """民航企 01 主营业务收支明细表: 项目 × 航线/业务, 按分录的 `航线=` 标签展开。
+    """民航企 01 主营业务收支明细表: 项目 × 航线/业务。
 
-    分录没标航线的不进任何列——不设"未分类"列, 否则看不出明细覆盖到没到。
+    列的取数标签分两类: 国内/国际/香港/澳门 是航线(`航线=`), 通用航空/机场服务 是业务线
+    (`业务=`)——机场服务的收入与成本本来就不挂在某条航线上, 按航线取会永远读成 0。
+    分录没标的维度不进对应列, 不设"未分类"列, 否则看不出明细覆盖到没到。
     收入按贷方余额取正, 成本费用按借方余额取正; 营业利润 = 收入 − 基金 − 成本 − 三项费用 − 税金。
     """
     cols = MINHANG_COLUMNS
     rows = []
     profit = [Decimal('0.00')] * len(cols)
     for label, account, sign in MINHANG_01_ROWS:
-        by = ledger.balance_by(account, '航线', as_of)
-        values = tuple(sign * by.get(col, Decimal('0.00')) for col in cols)
+        by_route = ledger.balance_by(account, '航线', as_of)
+        by_business = ledger.balance_by(account, '业务', as_of)
+        values = []
+        for col in cols:
+            business = MINHANG_01_BUSINESS.get(col)
+            amount = by_business.get(business) if business else by_route.get(col)
+            values.append(sign * (amount if amount is not None else Decimal('0.00')))
+        values = tuple(values)
         rows.append((label, values))
         for i, value in enumerate(values):
             profit[i] += value if label == '主营业务收入' else -value
@@ -1405,11 +1416,13 @@ MINHANG_16_ACCOUNTS = {
     '13': ('1501', 1), '31': ('1502', -1), '41': ('1216', 1), '42': ('1215', 1),
 }
 # 行次 → (volumes 指标, 航线过滤)
+# 49–52 是第 48 行"(四)最大客公里投入"的航线拆分(原文行次紧接 48、在 53 之前), 不是第 47 行的吨公里
 MINHANG_16_VOLUMES = {
     '46': ('可供座位', ''), '47': ('最大吨公里', ''), '48': ('最大客公里', ''),
     '53': ('飞行小时', ''), '54': ('客公里', ''),
     '59': ('旅客人数', ''), '64': ('货邮行运量', ''),
-    '49': ('吨公里', '国内'), '50': ('吨公里', '国际'), '51': ('吨公里', '香港'), '52': ('吨公里', '澳门'),
+    '49': ('最大客公里', '国内'), '50': ('最大客公里', '国际'),
+    '51': ('最大客公里', '香港'), '52': ('最大客公里', '澳门'),
     '55': ('客公里', '国内'), '56': ('客公里', '国际'), '57': ('客公里', '香港'), '58': ('客公里', '澳门'),
     '60': ('旅客人数', '国内'), '61': ('旅客人数', '国际'), '62': ('旅客人数', '香港'),
     '63': ('旅客人数', '澳门'),

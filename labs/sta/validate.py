@@ -6576,7 +6576,7 @@ def check_a159(book: Book) -> list[str]:
 def check_a160(book: Book) -> list[str]:
     """A160 演示账套: 造数能把十张民航表跑通, 且三处勾稽成立。
 
-    勾稽: 22 表逐航线 利润 = 收入净额 − 变动成本 − 固定成本; 02 表合计 = 20 表收入 = 5101 贷方合计。
+    勾稽: 22 表逐航线 利润 = 收入净额 − 变动成本 − 固定成本; 02 表运输收入 = 20 表收入合计。
     """
     from decimal import Decimal
 
@@ -6591,10 +6591,10 @@ def check_a160(book: Book) -> list[str]:
             errs.append('A160 %s 利润 %s ≠ 净额−变动−固定 %s' % (route, row['L64'], want))
     total20 = sum((row[3] for _key, row in result['20'].rows), Decimal('0.00'))
     rows02 = {line_no: row[2] for (_label, line_no), row in result['02'].rows}
-    if rows02['55'] != total20:
-        errs.append('A160 02 合计 %s ≠ 20 表收入合计 %s' % (rows02['55'], total20))
-    if total20 != Decimal('1370000.00'):
-        errs.append('A160 演示账套收入合计 %s ≠ 1370000(造数被改动?)' % total20)
+    if rows02['1'] != total20:
+        errs.append('A160 02 运输收入 %s ≠ 20 表收入合计 %s' % (rows02['1'], total20))
+    if total20 != Decimal('1220000.00'):
+        errs.append('A160 演示账套运输收入合计 %s ≠ 1220000(造数被改动?)' % total20)
     return errs
 
 
@@ -6724,7 +6724,7 @@ def check_a164(book: Book) -> list[str]:
     rows = {line_no: row[2] for (_label, line_no), row in minhang_16(book, ledger, volumes, date(2004, 12, 31)).rows}
     checks = (('13', '1000000.00'), ('31', '100000.00'), ('32', '900000.00'),
               ('41', '300000.00'), ('42', '200000.00'), ('46', '290000'),
-              ('47', '3600000'), ('49', '2100000'), ('50', '800000'),
+              ('47', '3600000'), ('48', '3900000'), ('49', '2800000'), ('50', '1100000'),
               ('53', '3600'), ('59', '24000'), ('64', '800'))
     for line_no, want in checks:
         if rows[line_no] != Decimal(want):
@@ -6931,6 +6931,42 @@ def check_a172(book: Book) -> list[str]:
     from .tieout import check_cross
 
     return check_cross(demo.tables(book))
+
+
+def check_a173(book: Book) -> list[str]:
+    """A173 民航企 01 的"通用航空/机场服务"两列: 按 `业务=` 取数, 不按航线。
+
+    机场服务的收支本就不挂在某条航线上, 早先按 `航线=` 取永远是 0; 通用航空在 03/04/05 里叫"通用"。
+    """
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_01
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A173'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('1000000.00'))
+    posts = (('A', '5101', '-150000', ('业务=机场服务',)),
+             ('B', '5401', '30000', ('业务=机场服务',)),
+             ('C', '5401', '20000', ('业务=通用',)),
+             ('D', '5101', '-90000', ('航线=香港',)))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='业务线',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    cells = {label: values for label, values in minhang_01(book, ledger, date(2004, 6, 30)).rows}
+    columns = ('国内', '国际', '香港', '澳门', '通用航空', '机场服务')
+    checks = (('主营业务收入', '机场服务', '150000.00'), ('主营业务成本', '机场服务', '30000.00'),
+              ('营业利润', '机场服务', '120000.00'), ('主营业务成本', '通用航空', '20000.00'),
+              ('主营业务收入', '香港', '90000.00'))
+    for label, column, want in checks:
+        got = cells[label][columns.index(column)]
+        if got != Decimal(want):
+            errs.append('A173 %s(%s) = %s ≠ %s' % (label, column, got, want))
+    return errs
 
 
 def check_a62(book: Book) -> list[str]:
@@ -9014,7 +9050,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A169 民航企14 工资基金(行次自拟)', check_a169),
           ('A170 报表勾稽(表内等式)', check_a170),
           ('A171 民航企16 架数与比率', check_a171),
-          ('A172 跨表勾稽', check_a172)]
+          ('A172 跨表勾稽', check_a172),
+          ('A173 民航企01 机场服务按业务取数', check_a173)]
 
 
 if __name__ == '__main__':

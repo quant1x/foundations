@@ -19,6 +19,11 @@ def _rows(table) -> dict:
     return {line_no: row[-1] for (_label, line_no), row in table.rows}
 
 
+def _by_label(table) -> dict:
+    """按行名取整行: 01 表的行没有行次, 键就是项目名。"""
+    return {label: values for label, values in table.rows}
+
+
 def check_minhang(tables: dict) -> list:
     """对民航那几张表做表内勾稽, 返回差异说明; 空列表表示全部成立。
 
@@ -130,6 +135,16 @@ def check_minhang(tables: dict) -> list:
             sum((rows.get(str(k), ZERO) for k in range(3, 8)), ZERO))
         tie('14 年末结余 = 年初 + 调整 + 提取 − 支出', rows.get('14', ZERO),
             rows.get('10', ZERO) + rows.get('11', ZERO) + rows.get('12', ZERO) - rows.get('13', ZERO))
+    if '16' in tables:
+        rows = _rows(tables['16'])
+        # 三组"其中"都要等于下方四行航线明细之和; 47 最大吨公里投入原文没有航线拆分, 49–52 属 48
+        for total, parts, name in (('48', ('49', '50', '51', '52'), '最大客公里投入'),
+                                   ('54', ('55', '56', '57', '58'), '客公里产出'),
+                                   ('59', ('60', '61', '62', '63'), '旅客运输量')):
+            tie('16 %s = 四航线之和' % name, rows.get(total, ZERO),
+                sum((rows.get(k, ZERO) for k in parts), ZERO))
+        tie('16 年末净值 = 原价 − 累计折旧', rows.get('32', ZERO),
+            rows.get('13', ZERO) - rows.get('31', ZERO))
     return errs
 
 
@@ -154,8 +169,18 @@ def check_cross(tables: dict) -> list:
     rows09 = _rows(tables['09']) if '09' in tables else {}
 
     if rows02 and '20' in tables:
+        # 20 表只采运输收入(客运/行李/货运/邮件四栏), 不含机场服务与通用航空, 所以对的是 02 的第 1 行
         total20 = sum((row[3] for _key, row in tables['20'].rows), ZERO)
-        tie('02 收入合计 = 20 表运输收入合计', rows02.get('55', ZERO), total20)
+        tie('02 运输收入 = 20 表运输收入合计', rows02.get('1', ZERO), total20)
+    if '01' in tables and rows02:
+        # 01 表按航线/业务分列, 02 表按收入类别分节: 同一个 5101 用两套标签切分, 应当逐列对得上
+        revenue = _by_label(tables['01']).get('主营业务收入', ())
+        for column, line_no in (('国内', '3'), ('国际', '8'), ('香港', '13'), ('澳门', '18'),
+                                ('通用航空', '28'), ('机场服务', '34')):
+            if column not in tables['01'].columns:
+                continue
+            tie('01 表%s收入 = 02 表行%s' % (column, line_no),
+                revenue[tables['01'].columns.index(column)], rows02.get(line_no, ZERO))
     if rows03 and rows12:
         tie('03 运输成本 = 12 表机型成本中的运输成本', rows03.get('1', ZERO), rows12.get('8', ZERO))
     if rows04 and rows12:
@@ -182,11 +207,19 @@ def check_cross(tables: dict) -> list:
                 want = agg.get(route, ZERO)
                 got = dict(zip(tables['22'].columns, values))[cell]
                 tie('21 表%s(%s) = 22 表 %s' % (metric, route, cell), got, want)
-    if '11' in tables and '16' in tables:
-        rows16 = _rows(tables['16'])
-        total16 = sum((rows16.get(k, ZERO) for k in ('49', '50', '51', '52')), ZERO)
+    if '11' in tables and '21' in tables:
+        # 16 表 49–52 是最大客公里投入的航线拆分, 不再有分航线吨公里; 总周转量只能跟 21 表的吨公里合计对
+        col = {name: i for i, name in enumerate(tables['21'].columns)}
         this_year = {no: row[-2] for (_label, no), row in tables['11'].rows}
-        tie('11 表总周转量 = 16 表四条航线吨公里之和', this_year.get('1', ZERO), total16)
+        tie('11 表总周转量 = 21 表吨公里合计', this_year.get('1', ZERO),
+            sum((row[col['吨公里']] for _key, row in tables['21'].rows), ZERO))
+    if '16' in tables and '21' in tables:
+        rows16 = _rows(tables['16'])
+        col = {name: i for i, name in enumerate(tables['21'].columns)}
+        for line_no, metric in (('47', '最大吨公里'), ('53', '飞行小时'), ('54', '客公里'),
+                                ('59', '旅客人数'), ('64', '货邮行运量')):
+            tie('16 行%s = 21 表%s合计' % (line_no, metric), rows16.get(line_no, ZERO),
+                sum((row[col[metric]] for _key, row in tables['21'].rows), ZERO))
     if '20' in tables and '22' in tables:
         col = {name: i for i, name in enumerate(tables['20'].columns)}
         by_route = {}

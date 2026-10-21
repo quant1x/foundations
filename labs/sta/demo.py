@@ -50,7 +50,7 @@ def load(path=DEMO):
 
 def tables(book: Book = None, path=DEMO) -> dict:
     """把演示账套能出的表都算一遍, 键是表号。"""
-    from .reports import (minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
+    from .reports import (minhang_01, minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
                           minhang_07, minhang_08, minhang_09, minhang_10, minhang_12,
                           minhang_11, minhang_13, minhang_14, minhang_16, minhang_20, minhang_21, minhang_22)
 
@@ -58,6 +58,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
     ledger, volumes, as_of = load(path)
     prior = (yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}).get('prior') or {}
     return {
+        '01': minhang_01(book, ledger, as_of),
         '02': minhang_02(book, ledger, as_of),
         '03': minhang_03(book, ledger, volumes, as_of),
         '04': minhang_04(book, ledger, volumes, as_of),
