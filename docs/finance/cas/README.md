@@ -9,6 +9,11 @@
 `minhang_2003/`、`shigong_2004/`、`tielu_2004/`、`dianxin_2003/`、`nongye_2005/`。
 各自的来源、底稿、转换稿与缺口见各子目录 README 与 [source_gaps.md](source_gaps.md)。
 
+## 降级副本源
+
+财政部原文残缺或下架时的兜底：江苏财经信息网行业会计、正保会计网校法规库。
+入口、编码特征与已存档页面见 [mirrors/README.md](mirrors/README.md)。
+
 ## 官方检索入口
 
 | 栏目 | 地址 | 用途 |
