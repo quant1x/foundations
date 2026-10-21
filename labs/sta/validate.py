@@ -6860,6 +6860,36 @@ def check_a168(book: Book) -> list[str]:
     return errs
 
 
+def check_a169(book: Book) -> list[str]:
+    """A169 民航企 14(行次自拟): 工资总额取五项构成之和, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_14
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A169'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '-300000', '岗位工资'), ('B', '-200000', '绩效工资'),
+             ('C', '-100000', '年初数'), ('D', '-50000', '本年提取数'), ('E', '80000', '本年支出数'))
+    for no, amount, item in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='工资',
+                            lines=(Line('2151', Decimal(amount), aux=('项目=%s' % item,)),
+                                   Line('1002', -Decimal(amount)))))
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_14(book, ledger, date(2004, 12, 31)).rows}
+    checks = (('1', '500000.00'), ('3', '300000.00'), ('4', '200000.00'),
+              ('10', '100000.00'), ('12', '50000.00'), ('13', '80000.00'), ('14', '70000.00'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A169 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    if rows['14'] != rows['10'] + rows['11'] + rows['12'] - rows['13']:
+        errs.append('A169 年末结余 ≠ 年初 + 调整 + 提取 − 支出')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8937,7 +8967,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A165 民航企21 业务量采集', check_a165),
           ('A166 民航企13 任务成本', check_a166),
           ('A167 民航企11 收入水平', check_a167),
-          ('A168 期间取数(季度)', check_a168)]
+          ('A168 期间取数(季度)', check_a168),
+          ('A169 民航企14 工资基金(行次自拟)', check_a169)]
 
 
 if __name__ == '__main__':

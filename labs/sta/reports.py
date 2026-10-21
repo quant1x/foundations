@@ -1816,3 +1816,40 @@ def minhang_13(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
 
 
 # --- 民航企 11 收入水平情况表: 周转量、运输收入、吨公里收入水平 ------------------------------
+
+
+# --- 民航企 14 工资总额及工资基金表 ----------------------------------------------------------
+# 注意: 三份全文(卫税/维基/汇报书)都只有编制说明、没有表样网格, **行次是本仓按说明的项目顺序自拟的**。
+# 拿到原文表样后只需核对行次, 项目名称与口径是按说明写的。
+MINHANG_14_ROWS = (
+    ('1', '一、职工工资总额'),
+    ('2', '(一)工资总额主要构成'), ('3', '1.岗位工资'), ('4', '2.绩效工资'),
+    ('5', '3.年功工资'), ('6', '4.基础工资'), ('7', '5.加班加点工资'),
+    ('8', '(二)各类人员工资'),
+    ('9', '二、工资基金'), ('10', '年初数'), ('11', '工资总额调整数'),
+    ('12', '本年提取数'), ('13', '本年支出数'), ('14', '年末结余'),
+)
+
+
+def minhang_14(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 14 工资总额及工资基金表（**行次自拟**，原文表样未取得）。
+
+    工资总额的五项构成与工资基金的五个项目按 `项目=` 标签从 2151 应付工资取数;
+    工资总额合计与年末结余按说明的关系算: 结余 = 年初 + 调整 + 提取 − 支出。
+    """
+    detail = ledger.balance_by('2151', '项目', as_of)
+    def raw(name):
+        return -detail.get(name, Decimal('0.00'))      # 应付工资是贷方, 取正
+    value = {line_no: raw(label.split('.', 1)[-1]) if line_no in
+             ('3', '4', '5', '6', '7', '8', '10', '11', '12', '14') else Decimal('0.00')
+             for line_no, label in MINHANG_14_ROWS}
+    # 本年支出数是借方发生(实际发放), 取正; 其余工资基金项目都是贷方余额
+    value['13'] = detail.get('本年支出数', Decimal('0.00'))
+    value['1'] = sum(value[k] for k in ('3', '4', '5', '6', '7'))
+    value['2'] = value['1']
+    if not value['14']:
+        value['14'] = value['10'] + value['11'] + value['12'] - value['13']
+    rows = [((label, line_no), (label, line_no, value.get(line_no, Decimal('0.00'))))
+            for line_no, label in MINHANG_14_ROWS]
+    return Matrix(title='工资总额及工资基金表 %s（行次自拟）' % as_of,
+                  columns=('项目', '行次', '金额'), rows=tuple(rows))
