@@ -6543,6 +6543,36 @@ def check_a158(book: Book) -> list[str]:
     return errs
 
 
+def check_a159(book: Book) -> list[str]:
+    """A159 民航企 02: 四条航线下的同名项目靠标签前缀区分, 小计自下而上, 行1 = 行2 − 行23。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_02
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A159'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '-500000', '国内航线/客运收入'), ('B', '-100000', '国内航线/货邮运收入'),
+             ('C', '-80000', '国际航线/客运收入'), ('D', '-50000', '应扣基金/国内航线'),
+             ('E', '-200000', '通用航空/航空摄影收入'), ('F', '-300000', '机场服务/35'),
+             ('G', '-70000', '代理手续费收入'))
+    for no, amount, item in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='收入',
+                            lines=(Line('5101', Decimal(amount), aux=('收入项=%s' % item,)),
+                                   Line('1002', -Decimal(amount)))))
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_02(book, ledger, date(2004, 6, 30)).rows}
+    checks = (('3', '600000.00'), ('2', '680000.00'), ('23', '50000.00'), ('1', '630000.00'),
+              ('28', '200000.00'), ('34', '300000.00'), ('53', '70000.00'), ('55', '1200000.00'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A159 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8610,7 +8640,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A155 民航企07/08/09 费用表', check_a155),
           ('A156 22 表成本项对照', check_a156),
           ('A157 民航企04/06', check_a157),
-          ('A158 民航企05 间接营运费用', check_a158)]
+          ('A158 民航企05 间接营运费用', check_a158),
+          ('A159 民航企02 主营业务收入', check_a159)]
 
 
 if __name__ == '__main__':
