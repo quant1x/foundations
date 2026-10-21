@@ -258,10 +258,12 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
         group = ownership if ownership is not None else load_ownership().get(spec.id)
         if group is None:
             raise ValueError('合并口径 %s 没有股权图' % spec.id)
+        # 持股下调不是退出合并: 前一段边的结束日不能用来截断该成员的损益
+        cut_edges = {prev for prev, _cur in stake_cuts(group, end)}
         for entity_id in ledgers:
             ends = [e.span.end for e in group.edges
                     if e.child == entity_id and e.span.end is not None
-                    and e.span.end < end]
+                    and e.span.end < end and e not in cut_edges]
             if ends:
                 until_by[entity_id] = min(ends)
     reports = [income_statement(book, ledger, year, month, currency, fx, period,
@@ -319,13 +321,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     # 全处置: 用合并处置损益替换母公司已确认的处置损益
     disposal_cur = disposal_ytd = Decimal('0.00')
     if spec is not None and group is not None:
-        cuts = stake_cuts(group, end)
-        if cuts:
-            raise ValueError(
-                '%s -> %s 的持股比例于 %s 下调但未丧失控制权(不丧失控制权的部分处置), '
-                '合并口径尚未实现: 差额应调整资本公积, 折算差额按处置比例结转, '
-                '现在出数会把处置价款当损益——宁可不做, 也不出战错表'
-                % (cuts[0][0].parent, cuts[0][0].child, cuts[0][0].span.end))
+        partial_to = {prev: cur for prev, cur in stake_cuts(group, end)}
         for edge in group.edges:
             if edge.span.end is None or edge.span.end > end:
                 continue
@@ -340,6 +336,19 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                                         for line in voucher.lines):
                 raise ValueError('%s -> %s 的处置损益缺少 sub=%s 标记'
                                  % (edge.parent, edge.child, tag))
+            reserve = translation_reserve(book, ledgers[edge.child], edge.span.end,
+                                          fx, currency)
+            if edge in partial_to:
+                disposed = edge.stake - partial_to[edge].stake
+                cost = ((edge.investment or edge.consideration or Decimal('0.00'))
+                        * disposed / edge.stake)
+                adjustment = (money(reserve * disposed / Decimal('100'))
+                              - (edge.disposal_proceeds - cost))
+                if start <= edge.span.end <= end:
+                    disposal_cur += adjustment
+                if ytd_start <= edge.span.end <= end:
+                    disposal_ytd += adjustment
+                continue
             child_equity = dict(
                 (r.label, r.amount) for r in balance_sheet(
                     book, ledgers[edge.child], edge.span.end, currency, fx).totals
@@ -350,8 +359,6 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                            Decimal('0.00'))
             # 境外经营: 累计折算差额随处置从其他综合收益转入损益(CAS 19 第十四条),
             # **只转处置掉的那部分**: 保留的股权继续留在其他综合收益里, 等它将来处置时再转
-            reserve = translation_reserve(book, ledgers[edge.child], edge.span.end,
-                                          fx, currency)
             disposed = (edge.stake - edge.retained_stake
                         if edge.retained_stake > 0 else edge.stake)
             recycled = money(reserve * disposed / Decimal('100'))

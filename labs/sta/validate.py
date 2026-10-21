@@ -7034,11 +7034,14 @@ def check_a173(book: Book) -> list[str]:
 
 
 def check_a177(book: Book) -> list[str]:
-    """A177 不丧失控制权的部分处置: 尚未实现, 必须显式拒绝, 不能默默出一张错表。
+    """A177 不丧失控制权的部分处置: 权益性交易不确认损益, 差额调资本公积。
 
-    造数: P 持 S 80%, 2026-06-30 卖掉 10 个点(价款 200, 对应成本 100), 仍控制 70%。
-    正确的合并口径是把 200 − 10%×1100 = 90 调资本公积、母公司账上的 100 处置收益剔除;
-    现在两条查询路径都直接报错, 并说明原因。
+    造数: P 持 S 80%(投资 800), 2026-06-30 卖 10 个点得 200、对应成本 100, 仍控制 70%;
+    S 当年赚 100, 处置日净资产 1100。合并口径应为:
+    - 净利润 100(S 的利润), 归母 70 / 少数 30 —— 母公司那 100 处置收益不进损益;
+    - 权益性交易差额 200 − 10%×1100 = 90 调资本公积;
+    - 处置掉那 10 个点对应的留存 10(=10%×100) 补回, 留存 80;
+    - 实收资本 800 + 资本公积 90 + 留存 80 = 970, 少数股东 330, 资产 1300。
     """
     from decimal import Decimal
 
@@ -7079,20 +7082,31 @@ def check_a177(book: Book) -> list[str]:
                          secondary_currency=None, members=('S',))
     if len(stake_cuts(group, day)) != 1:
         errs.append('A177 持股下调没被识别出来')
-    for label, call in (
-            ('合并利润表', lambda: consolidated_income_statement(
-                book, {'P': parent, 'S': sub}, [], 2026, 12, 'CNY', None,
-                spec=spec, ownership=group)),
-            ('合并资产负债表', lambda: consolidated_balance_sheet(
-                book, {'P': parent, 'S': sub}, day, 'CNY', None,
-                spec=spec, ownership=group))):
-        try:
-            call()
-        except ValueError as error:
-            if '资本公积' not in str(error):
-                errs.append('A177 %s 的报错没说清处置口径: %s' % (label, error))
-        else:
-            errs.append('A177 %s 没拒绝不丧失控制权的部分处置' % label)
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', None, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    for label, amount in (('净利润(本年累计)', Decimal('100.00')),
+                          ('归属于母公司所有者的净利润(本年累计)', Decimal('70.00')),
+                          ('少数股东损益(本年累计)', Decimal('30.00')),
+                          ('处置损益调整(本年累计)', Decimal('-100.00'))):
+        if it.get(label) != amount:
+            errs.append('A177 合并利润表 %s = %s ≠ %s' % (label, it.get(label), amount))
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       None, spec=spec, ownership=group)
+    rows = {r.label: r.amount for name, section in sheet.sections
+            if name == '所有者权益' for r in section}
+    for label, amount in (('实收资本', Decimal('800.00')),
+                          ('资本公积', Decimal('90.00')),
+                          ('本年利润', Decimal('80.00')),
+                          ('少数股东权益', Decimal('330.00'))):
+        if rows.get(label) != amount:
+            errs.append('A177 合并权益 %s = %s ≠ %s' % (label, rows.get(label), amount))
+    totals = {r.label: r.amount for r in sheet.totals}
+    if totals.get('资产合计') != Decimal('1300.00'):
+        errs.append('A177 资产合计 = %s ≠ 1300' % totals.get('资产合计'))
+    if totals.get('归属于母公司所有者权益合计') != Decimal('970.00'):
+        errs.append('A177 归母权益 = %s ≠ 970' % totals.get('归属于母公司所有者权益合计'))
     return errs
 
 

@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import List, Sequence
@@ -384,6 +384,60 @@ def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
     return out
 
 
+RETURNED = ('盈余公积', '未分配利润', '本年利润', '利润分配')
+
+
+def _retained_translated(book: Book, ledger: Ledger, day: date, fx, target: str) -> Decimal:
+    """折算后的留存类权益合计(贷方为正)。"""
+    accounts = {a.code: a for a in ledger.coa(book, day)}
+    return sum((amount for code, amount in
+                _translated_equity(book, ledger, day, fx, target).items()
+                if accounts.get(code) is not None
+                and accounts[code].name in RETURNED), Decimal('0.00'))
+
+
+def stake_cut_rows(book: Book, ledgers: dict, group: GroupOwnership, day: date,
+                   fx, target: str) -> list:
+    """不丧失控制权的持股下调要动的账: [(母公司, 资本公积调整, 留存调整)]。
+
+    以 P 持 S 80%、卖 10 个点(价款 200、对应成本 100、处置日 S 净资产 1100、
+    取得日以来留存 100)为例:
+    - 权益性交易差额 = 200 − 10%×1100 = 90, 进资本公积(CAS 33 第四十九条);
+    - 母公司账上确认了 100 的处置收益, 合并层要剔除 —— 它不是损益;
+    - 归属按**期末持股**算留存, 处置掉的那 10 个点对应的 10(=10%×100) 要补回留存。
+      三笔合起来: 资本公积 +90、留存 −100+10 = −90, 权益总额不变。
+    """
+    out = []
+    for prev, cur in stake_cuts(group, day):
+        child, parent = ledgers.get(prev.child), ledgers.get(prev.parent)
+        if child is None or parent is None:
+            continue
+        if prev.disposal_proceeds is None:
+            raise ValueError('%s -> %s 的持股下调必须给出 disposal_proceeds'
+                             % (prev.parent, prev.child))
+        cut_day = cur.span.start
+        disposed = prev.stake - cur.stake
+        cost = ((prev.investment or prev.consideration or Decimal('0.00'))
+                * disposed / prev.stake)
+        gain_parent = prev.disposal_proceeds - cost
+        net_assets = sum(_translated_equity(book, child, cut_day, fx, target).values(),
+                         Decimal('0.00'))
+        equity_txn = prev.disposal_proceeds - disposed / Decimal('100') * net_assets
+        kept = (_retained_translated(book, child, cut_day, fx, target)
+                - _retained_translated(book, child, prev.span.start, fx, target))
+        out.append((prev.parent, money(equity_txn),
+                    money(disposed / Decimal('100') * kept - gain_parent)))
+    return out
+
+
+def _equity_code(book: Book, ledger: Ledger, day: date, name: str) -> str:
+    for account in ledger.coa(book, day):
+        if account.name == name and account.category == '所有者权益':
+            return account.code
+    raise ValueError('%s 的科目表里没有"%s", 无法列示权益性交易'
+                     % (getattr(ledger, 'org', '?'), name))
+
+
 def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
               fx=None, ownership: GroupOwnership | None = None,
               currency: str | None = None) -> dict:
@@ -398,12 +452,6 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     group = groups.get(spec.id)
     if group is None:
         raise ValueError('合并口径 %s 没有股权图' % spec.id)
-    cuts = stake_cuts(group, day)
-    if cuts:
-        raise ValueError(
-            '%s -> %s 的持股比例于 %s 下调但未丧失控制权, 合并底稿尚未实现: '
-            '权益性交易的差额应调整资本公积, 现在出数会把它挤进合并价差'
-            % (cuts[0][0].parent, cuts[0][0].child, cuts[0][0].span.end))
     missing = members_missing(spec, ledgers)
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
@@ -529,18 +577,47 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                 bargain += max(-parent_goodwill, Decimal('0.00'))
     # 取得日: 只有"上面还有实体母公司"的节点才需要减取得日成分; 虚拟根的直属成员
     # 本身就是集团的顶层, 全额并入(否则成员实收资本会被当取得前净资产减掉)
+    def holding_start(edge) -> date:
+        """这条边代表的持股从哪天开始: 持股下调会拆成多条边, 取得日不能被重置成下调日。"""
+        start = edge.span.start
+        moved = True
+        while moved:
+            moved = False
+            for other in group.edges:
+                if (other.parent != edge.parent or other.child != edge.child
+                        or other.span.end is None or other.span.start >= start):
+                    continue
+                if start <= other.span.end + timedelta(days=1):
+                    start, moved = other.span.start, True
+        return start
+
     acquired_on: dict = {}
     for edge in group.edges:
         if not edge.span.covers(day) or edge.child not in participants:
             continue
         if edge.parent in ledgers:
-            acquired_on[edge.child] = min(acquired_on.get(edge.child, edge.span.start),
-                                          edge.span.start)
+            acquired_on[edge.child] = min(acquired_on.get(edge.child, day),
+                                          holding_start(edge))
         else:
             acquired_on.setdefault(edge.child, None)
 
     merged = attribute_components(book, ledgers, group, participants, acquired_on,
                                   day, fx, target, investment_at)
+    # 持股下调(不丧失控制权)是权益性交易: 差额进资本公积, 母公司那笔处置收益从留存里剔除
+    for parent_id, capital_txn, retained_adj in stake_cut_rows(book, ledgers, group,
+                                                               day, fx, target):
+        holder = ledgers.get(parent_id)
+        if capital_txn:
+            code = _equity_code(book, holder, day, '资本公积')
+            slot = merged.setdefault(code, ['资本公积', Decimal('0.00')])
+            slot[1] = money(slot[1] + capital_txn)
+        if retained_adj:
+            # 本年利润还没结转就调它, 已经结转到利润分配的调利润分配 —— 别凭空多出一行
+            current = _equity_code(book, holder, day, '本年利润')
+            name = '本年利润' if merged.get(current) else '利润分配'
+            code = current if name == '本年利润' else _equity_code(book, holder, day, name)
+            slot = merged.setdefault(code, [name, Decimal('0.00')])
+            slot[1] = money(slot[1] + retained_adj)
     rows = [(name, money(amount), code)
             for code, (name, amount) in sorted(merged.items()) if money(amount)]
     # 投资与应享有取得日权益不等(合并价差)、剩余股权重计量都单列, 不平掉不藏
