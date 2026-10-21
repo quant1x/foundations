@@ -1300,6 +1300,8 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
 
     收入按(航线, 机型)取 5101, 运输/通用航空成本取 03/04 的行 1, 三项期间费用按各机型吨公里
     分摊(原文只说"按机型收支明细表的三项费用…分摊", 没给权重, 这里取吨公里并在文档里写明)。
+    生产情况按(航线, 机型)取业务量: 15–18 是四航线的吨公里、22–25 是飞行小时, 14 = 四航线之和;
+    19 专业飞行换算吨公里(需换算系数)、27–29 熟练/公务/训练小时没有取数来源, 保持 0。
     """
     planes = list(volumes.planes())
     revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
@@ -1331,11 +1333,16 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
         row['11'] = period['11'].get(plane, Decimal('0.00'))
         row['12'] = period['12'].get(plane, Decimal('0.00'))
         row['7'] = row['8'] + row['9'] + row['10'] + row['11'] + row['12']
-        for key, metric in (('14', '吨公里'), ('15', None), ('16', None), ('17', None), ('18', None),
-                            ('19', None), ('20', '飞行小时'), ('21', '飞行小时'),
-                            ('22', None), ('23', None), ('24', None), ('25', None),
-                            ('26', None), ('27', None), ('28', None), ('29', None)):
-            row[key] = volumes.by_plane(metric).get(plane, Decimal('0')) if metric else Decimal('0')
+        for offset, (_key, route) in enumerate(sorted(MINHANG_12_ROUTES.items())):
+            row[str(15 + offset)] = volumes.get(route, plane, '吨公里')
+            row[str(22 + offset)] = volumes.get(route, plane, '飞行小时')
+        row['26'] = volumes.get('通用航空', plane, '飞行小时')
+        # 运输飞行总周转量只含四条运输航线, 专业飞行(通用航空)在 19 行单独列
+        row['14'] = sum((row[str(k)] for k in range(15, 19)), Decimal('0'))
+        row['20'] = volumes.by_plane('飞行小时').get(plane, Decimal('0'))
+        row['21'] = sum((row[str(k)] for k in range(22, 27)), Decimal('0'))
+        for key in ('19', '27', '28', '29'):
+            row[key] = Decimal('0')      # 换算吨公里与熟练/公务/训练小时没有取数来源
         row['31'] = _ratio(row['1'], row['14'])
         row['32'] = _ratio(row['6'], row['26'])
         row['33'] = _ratio(row['7'], row['14'])

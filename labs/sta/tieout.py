@@ -103,8 +103,16 @@ def check_minhang(tables: dict) -> list:
                 sum((this_year.get(str(start + k), ZERO) for k in (1, 2, 3, 4)), ZERO))
     if '12' in tables:
         rows = _rows(tables['12'])
-        tie('12 机型总成本 = 运输 + 通用 + 三项费用', rows.get('7', ZERO),
+        tie('12 运输收入 = 四航线 + 通用航空', rows.get('1', ZERO),
+            sum((rows.get(k, ZERO) for k in ('2', '3', '4', '5', '6')), ZERO))
+        tie('12 机型总成本 = 运输 + 通用 + 三项期间费用', rows.get('7', ZERO),
             sum((rows.get(k, ZERO) for k in ('8', '9', '10', '11', '12')), ZERO))
+        tie('12 运输飞行总周转量 = 四航线之和', rows.get('14', ZERO),
+            sum((rows.get(k, ZERO) for k in ('15', '16', '17', '18')), ZERO))
+        tie('12 飞行小时合计 = 生产 + 熟练 + 公务 + 训练', rows.get('20', ZERO),
+            sum((rows.get(k, ZERO) for k in ('21', '27', '28', '29')), ZERO))
+        tie('12 生产飞行小时 = 运输四航线 + 通用航空', rows.get('21', ZERO),
+            sum((rows.get(k, ZERO) for k in ('22', '23', '24', '25', '26')), ZERO))
     if '13' in tables:
         rows = _rows(tables['13'])
         for base in (1, 8, 15, 22):
@@ -195,6 +203,14 @@ def check_cross(tables: dict) -> list:
         tie('03 运输成本 = 12 表机型成本中的运输成本', rows03.get('1', ZERO), rows12.get('8', ZERO))
     if rows04 and rows12:
         tie('04 通用航空成本 = 12 表通用航空成本', rows04.get('1', ZERO), rows12.get('9', ZERO))
+    if rows12 and '11' in tables:
+        # 12 表按机型、11 表按航线, 总量应当一致
+        this_year = {no: row[-2] for (_label, no), row in tables['11'].rows}
+        tie('12 各机型周转量之和 = 11 表运输总周转量', rows12.get('14', ZERO),
+            this_year.get('1', ZERO))
+    if rows12 and '16' in tables:
+        tie('12 各机型飞行小时之和 = 16 表完成飞行小时',
+            rows12.get('20', ZERO), _rows(tables['16']).get('53', ZERO))
     for line_no, source, label in (('10', rows07, '营业费用'), ('11', rows08, '管理费用'),
                                    ('12', rows09, '财务费用')):
         if source and rows12:
