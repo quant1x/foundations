@@ -187,7 +187,21 @@ def check_cross(tables: dict) -> list:
         total16 = sum((rows16.get(k, ZERO) for k in ('49', '50', '51', '52')), ZERO)
         this_year = {no: row[-2] for (_label, no), row in tables['11'].rows}
         tie('11 表总周转量 = 16 表四条航线吨公里之和', this_year.get('1', ZERO), total16)
+    if '20' in tables and '22' in tables:
+        col = {name: i for i, name in enumerate(tables['20'].columns)}
+        by_route = {}
+        for key, row in tables['20'].rows:
+            by_route[key[0]] = by_route.get(key[0], ZERO) + row[col['运输收入合计']]
+        for route, values in tables['22'].rows:
+            tie('20 表%s收入 = 22 表 %s 的 L21' % (route, route),
+                by_route.get(route, ZERO), dict(zip(tables['22'].columns, values))['L21'])
     if rows13 and rows03:
+        tie('13 四段油料之和 = 03 表航空油料消耗', sum((rows13.get(k, ZERO) for k in
+                                                     ('3', '10', '17', '24')), ZERO),
+            rows03.get('9', ZERO))
+        tie('13 四段折旧之和 = 03 表飞发折旧费', sum((rows13.get(k, ZERO) for k in
+                                                  ('4', '11', '18', '25')), ZERO),
+            rows03.get('12', ZERO))
         shared = sum((rows13.get(str(base), ZERO) for base in (1, 8, 15, 22)), ZERO)
         expected = (rows03.get('1', ZERO) + rows07.get('50', ZERO)
                     + rows08.get('38', ZERO) + rows09.get('13', ZERO))
