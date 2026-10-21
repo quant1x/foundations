@@ -6898,6 +6898,33 @@ def check_a170(book: Book) -> list[str]:
     return check_minhang(demo.tables(book))
 
 
+def check_a171(book: Book) -> list[str]:
+    """A171 民航企 16 的架数与三项比率: 客座率 = 客公里/最大客公里, 载运率 = 吨公里/最大吨公里。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger
+    from .period import open_books
+    from .reports import minhang_16
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A171'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'飞机架数': 10, '客公里': 2400000, '最大客公里': 3000000,
+                                 '吨公里': 2100000, '最大吨公里': 2600000, '飞行小时': 2400})
+    rows = {line_no: row[2] for (_label, line_no), row
+            in minhang_16(book, ledger, volumes, date(2004, 12, 31)).rows}
+    checks = (('45', '10'), ('65', '80.000000'), ('66', '80.000000'),
+              ('70', '80.769200'), ('71', '0.657534'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A171 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8977,7 +9004,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A167 民航企11 收入水平', check_a167),
           ('A168 期间取数(季度)', check_a168),
           ('A169 民航企14 工资基金(行次自拟)', check_a169),
-          ('A170 报表勾稽(表内等式)', check_a170)]
+          ('A170 报表勾稽(表内等式)', check_a170),
+          ('A171 民航企16 架数与比率', check_a171)]
 
 
 if __name__ == '__main__':
