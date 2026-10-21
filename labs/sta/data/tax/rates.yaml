@@ -39,12 +39,23 @@
     from: 2006-01-01
   source: 征收教育费附加的暂行规定
 
-- id: surtax_local_edu
+- id: surtax_local_edu_pre2011
   tax: surtax_local_edu
   rate: 0.02
   delegated: true
   effective:
     from: 2006-01-01
+    to: 2010-12-31
   source: 各省开征地方教育附加的规定
   verified: false
-  note: 各省开征时间与费率不一, 上海按 2% 口径, 起始日待核
+  note: 2011 年前各省自定(有的未开征、有的低于 2%), 此行按 2% 占位以保持区间连续, 实际以地方口径为准
+
+- id: surtax_local_edu
+  tax: surtax_local_edu
+  rate: 0.02
+  delegated: true
+  effective:
+    from: 2011-01-01
+  source: 财综〔2010〕98 号 关于统一地方教育附加政策有关问题的通知
+  verified: true
+  note: 全国统一按「三税」实缴税额的 2% 征收, 各省最迟 2010-12-31 报批开征方案
