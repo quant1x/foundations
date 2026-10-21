@@ -7033,6 +7033,56 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a176(book: Book) -> list[str]:
+    """A176 期初余额的折算: 用**结转日**即期汇率, 不用建账当年的平均汇率。
+
+    造数: 2020-01-01 期初带入利润分配 100 美元(当天 6.60), 2020 年又赚 100 美元
+    (全年平均 (6.6 + 11×6.8)/12 = 6.783333), 2026 年末 7.0。
+    利润分配应为 100×6.6 + 100×6.783333 = 1338.33, 而不是 200×6.783333 = 1356.67。
+    顺带守住期初导入与建账并存: 两者原先都用 doc_id=OPENING, 第二笔会被当成重复票据拒收。
+    """
+    from decimal import Decimal
+
+    from .asof import parse_span
+    from .fx import FxBook, FxRate
+    from .ledger import Ledger, Line, Voucher
+    from .opening import OpeningLine, import_opening
+    from .period import close_month, close_year, open_books
+    from .translation import translate_balances
+
+    errs = []
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2019-12-31'}, 'A176'),
+               rate=Decimal('6.50'), source='A176 造数'),
+        FxRate(span=parse_span({'from': '2020-01-01', 'to': '2020-01-31'}, 'A176'),
+               rate=Decimal('6.60'), source='A176 造数'),
+        FxRate(span=parse_span({'from': '2020-02-01', 'to': '2020-12-31'}, 'A176'),
+               rate=Decimal('6.80'), source='A176 造数'),
+        FxRate(span=parse_span({'from': '2021-01-01'}, 'A176'),
+               rate=Decimal('7.00'), source='A176 造数')]})
+    ledger = Ledger()
+    ledger.org = 'S'
+    ledger.currency = 'USD'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('1000.00'), cash=Decimal('0.00'))
+    import_opening(book, ledger, date(2020, 1, 1),
+                   (OpeningLine('1002', Decimal('100.00')),
+                    OpeningLine('4104', Decimal('-100.00'))))
+    ledger.post(Voucher(no='R', doc_id='R', date=date(2020, 6, 30), memo='收入',
+                        lines=(Line('1002', Decimal('100.00')),
+                               Line('6001', Decimal('-100.00')))))
+    close_month(book, ledger, 2020, 12)
+    close_year(book, ledger, 2020)
+    balances, residual = translate_balances(book, ledger, date(2026, 12, 31), fx, 'CNY')
+    retained = -balances.get(('4104', ''), Decimal('0.00'))
+    if retained != Decimal('1338.33'):
+        errs.append('A176 利润分配折算 = %s ≠ 1338.33(期初按 6.6, 当年利润按 6.783333)'
+                    % retained)
+    reserve = -residual
+    if reserve != Decimal('461.67'):
+        errs.append('A176 折算差额 = %s ≠ 461.67(8400 − 6600 − 1338.33)' % reserve)
+    return errs
+
+
 def check_a175(book: Book) -> list[str]:
     """A175 CAS 19 第十三条: 未分配利润按各期平均汇率逐年累计, 不拿期末余额乘期末汇率。
 
@@ -9229,7 +9279,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A172 跨表勾稽', check_a172),
           ('A173 民航企01 机场服务按业务取数', check_a173),
           ('A174 部分处置只结转已处置份额的折算差额', check_a174),
-          ('A175 未分配利润按各期平均汇率累计', check_a175)]
+          ('A175 未分配利润按各期平均汇率累计', check_a175),
+          ('A176 期初余额按结转日汇率折算', check_a176)]
 
 
 if __name__ == '__main__':

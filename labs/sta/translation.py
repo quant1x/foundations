@@ -14,9 +14,9 @@
 - 损益(仅合并利润表口径): 期间平均汇率;
 - 折算差额: 其他综合收益—外币报表折算差额, **只在合并工作底稿里列示, 不回写账簿**。
 
-盈余公积与未分配利润的逐年累计要求账上留有各年凭证; 只有期初余额、没有历史凭证的主体,
-会把期初那一段按发生当年的平均汇率算, 与"实际发生日汇率"仍有差距 —— 这一点在
-DESIGN §12 的待办里记着。
+盈余公积与未分配利润的逐年累计要求账上留有各年凭证; 期初余额导入那一笔(`doc_id` 以
+`OPENING` 开头)是以前年度累计的结转, 没有逐年发生日汇率, 按**结转日的即期汇率**折,
+不用建账当年的平均汇率。
 """
 
 from __future__ import annotations
@@ -76,7 +76,11 @@ ACCUMULATED = ('盈余公积', '未分配利润', '本年利润', '利润分配'
 
 def _accumulated_translation(ledger: Ledger, account: str, day: date, fx,
                              source: str, target: str) -> Decimal:
-    """某个利润派生权益科目的折算后余额: 各年发生额 × 该年平均汇率, 逐年累加。"""
+    """某个利润派生权益科目的折算后余额: 各年发生额 × 该年平均汇率, 逐年累加。
+
+    期初余额导入那笔(voucher 的 doc_id 是 `OPENING`)例外: 它是以前年度累计的结转,
+    没有逐年的发生日汇率, 用**结转日的即期汇率**比用建账当年的平均汇率更贴近事实。
+    """
     years = sorted({voucher.date.year for voucher in ledger.vouchers
                     if any(line.account == account for line in voucher.lines)})
     total = Decimal('0.00')
@@ -84,12 +88,17 @@ def _accumulated_translation(ledger: Ledger, account: str, day: date, fx,
         start, end = date(year, 1, 1), min(date(year, 12, 31), day)
         if start > day:
             continue
-        moved = sum((-line.amount for voucher in ledger.vouchers
-                     if start <= voucher.date <= end
-                     for line in voucher.lines if line.account == account),
-                    Decimal('0.00'))
-        if moved:
-            total += moved * period_average_rate(fx, start, end, source, target)
+        average = period_average_rate(fx, start, end, source, target)
+        for voucher in ledger.vouchers:
+            if not start <= voucher.date <= end:
+                continue
+            moved = -sum((line.amount for line in voucher.lines
+                          if line.account == account), Decimal('0.00'))
+            if not moved:
+                continue
+            rate = (close_rate(fx, voucher.date, source, target)
+                    if voucher.doc_id.startswith('OPENING') else average)
+            total += moved * rate
     return total
 
 

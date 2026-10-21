@@ -71,7 +71,7 @@ def import_opening(book: Book, ledger: Ledger, day: date, lines: Sequence[Openin
     if not lines:
         raise OpeningError('期初为空')
     validate(book, ledger, day, lines)
-    voucher = Voucher(no='初-%s' % day.strftime('%Y%m%d'), doc_id='OPENING', date=day,
+    voucher = Voucher(no='初-%s' % day.strftime('%Y%m%d'), doc_id='OPENING-BALANCE', date=day,
                       memo='期初余额导入', lines=tuple(Line(l.account, l.amount, l.sub)
                                                   for l in lines),
                       source=source)
