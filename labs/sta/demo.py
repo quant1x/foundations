@@ -52,7 +52,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
     """把演示账套能出的表都算一遍, 键是表号。"""
     from .reports import (minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
                           minhang_07, minhang_08, minhang_09, minhang_10, minhang_12,
-                          minhang_16, minhang_20, minhang_21, minhang_22)
+                          minhang_13, minhang_16, minhang_20, minhang_21, minhang_22)
 
     book = book or Book.load()
     ledger, volumes, as_of = load(path)
@@ -67,6 +67,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
         '09': minhang_09(book, ledger, as_of),
         '10': minhang_10(book, ledger, as_of),
         '12': minhang_12(book, ledger, volumes, as_of),
+        '13': minhang_13(book, ledger, volumes, as_of),
         '16': minhang_16(book, ledger, volumes, as_of),
         '21': minhang_21(volumes),
         '20': minhang_20(book, ledger, as_of),

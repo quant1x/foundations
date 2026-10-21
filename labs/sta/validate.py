@@ -6759,6 +6759,41 @@ def check_a165(book: Book) -> list[str]:
     return errs
 
 
+def check_a166(book: Book) -> list[str]:
+    """A166 民航企 13: 成本按航线周转量分摊, 各航线合计之和等于成本费用总额。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_13
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A166'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '5401', '400000', ('机型=B737', '费用项=航空油料消耗', '业务=运输')),
+             ('B', '5401', '100000', ('机型=B737', '费用项=飞机、发动机折旧费', '业务=运输')),
+             ('C', '5502', '70000', ('费用项=21.其他费用',)))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='任务',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'吨公里': 2100000})
+    volumes.put('国际', 'B737', {'吨公里': 800000})
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_13(book, ledger, volumes, date(2004, 12, 31)).rows}
+    checks = (('2', '362068.97'), ('3', '289655.17'), ('4', '72413.79'), ('6', '50689.66'),
+              ('1', '412758.63'), ('9', '137931.03'), ('8', '157241.37'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A166 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    if rows['1'] + rows['8'] != Decimal('570000.00'):
+        errs.append('A166 两条航线成本合计 %s ≠ 成本费用总额 570000' % (rows['1'] + rows['8']))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8833,7 +8868,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A162 民航企12 机型收支', check_a162),
           ('A163 民航企15 借款表', check_a163),
           ('A164 民航企16 固定资产与生产指标', check_a164),
-          ('A165 民航企21 业务量采集', check_a165)]
+          ('A165 民航企21 业务量采集', check_a165),
+          ('A166 民航企13 任务成本', check_a166)]
 
 
 if __name__ == '__main__':

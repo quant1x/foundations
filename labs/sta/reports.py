@@ -1433,3 +1433,39 @@ def minhang_21(volumes) -> Matrix:
         values = [volumes.get(route, plane, metric) for metric in MINHANG_21_COLUMNS[3:]]
         rows.append(((route, plane), (route, region, plane) + tuple(values)))
     return Matrix(title='生产业务数据采集表', columns=MINHANG_21_COLUMNS, rows=tuple(rows))
+
+
+# --- 民航企 13 任务成本表: 成本按航线分摊, 四段结构相同 --------------------------------------
+MINHANG_13_ROUTES = (('1', '国内航线'), ('8', '国际航线'), ('15', '香港航线'), ('22', '澳门航线'))
+
+
+def minhang_13(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 13 任务成本表: 把各成本费用总额按航线运输周转量分摊。
+
+    原文的分摊依据是"总额除以运输飞行总周转量再乘以各航线周转量", 所以权重统一取吨公里。
+    每段七行: 合计、运输成本、其中油料、其中折旧、营业费用、管理费用、财务费用。
+    """
+    weights = volumes.by_route('吨公里')
+    three = minhang_03(book, ledger, volumes, as_of, business='运输')
+    cost_of = {line_no: row[2] for (_label, line_no), row in three.rows}
+    pools = (
+        ('1', '运输成本', cost_of.get('1', Decimal('0.00'))),
+        ('2', '  其中:航空油料消耗', cost_of.get('9', Decimal('0.00'))),
+        ('3', '    飞机、发动机折旧费', cost_of.get('12', Decimal('0.00'))),
+        ('4', '营业费用', minhang_07(book, ledger, as_of).rows[-1][1][2]),
+        ('5', '管理费用', minhang_08(book, ledger, as_of).rows[-1][1][2]),
+        ('6', '财务费用', minhang_09(book, ledger, as_of).rows[-1][1][2]),
+    )
+    split = {key: allocate_by(total, weights) for key, _label, total in pools}
+    rows = []
+    for base_no, name in (('1', '国内航线'), ('8', '国际航线'), ('15', '香港航线'), ('22', '澳门航线')):
+        base = int(base_no)
+        route = name[:-2]
+        values = {int(key): split[key].get(route, Decimal('0.00')) for key, _label, _total in pools}
+        total = values[1] + values[4] + values[5] + values[6]
+        rows.append((('一、%s成本费用合计' % name, str(base)),
+                     ('一、%s成本费用合计' % name, str(base), total)))
+        for key, label, _total in pools:
+            text = '%s %s' % (name, label)
+            rows.append(((text, str(base + int(key))), (text, str(base + int(key)), values[int(key)])))
+    return Matrix(title='任务成本表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
