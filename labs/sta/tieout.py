@@ -142,11 +142,14 @@ def check_minhang(tables: dict) -> list:
                 rows.get(closing, ZERO),
                 rows.get(opening, ZERO) + rows.get(added, ZERO) - rows.get(reduced, ZERO))
     if '14' in tables:
+        # 模拟表样: 工资总额按构成与按人员类别两种切法, 都要等于行 1; 基金段落算年末结余
         rows = _rows(tables['14'])
         tie('14 工资总额 = 五项构成之和', rows.get('1', ZERO),
             sum((rows.get(str(k), ZERO) for k in range(3, 8)), ZERO))
-        tie('14 年末结余 = 年初 + 调整 + 提取 − 支出', rows.get('14', ZERO),
-            rows.get('10', ZERO) + rows.get('11', ZERO) + rows.get('12', ZERO) - rows.get('13', ZERO))
+        tie('14 工资总额 = 五类人员之和', rows.get('1', ZERO),
+            sum((rows.get(str(k), ZERO) for k in range(9, 14)), ZERO))
+        tie('14 年末结余 = 年初 + 调整 + 提取 − 支出', rows.get('19', ZERO),
+            rows.get('15', ZERO) + rows.get('16', ZERO) + rows.get('17', ZERO) - rows.get('18', ZERO))
     if '16' in tables:
         rows = _rows(tables['16'])
         tie('16 年末数 = 年初 + 增加 − 减少', rows.get('13', ZERO),

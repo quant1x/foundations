@@ -6910,7 +6910,7 @@ def check_a168(book: Book) -> list[str]:
 
 
 def check_a169(book: Book) -> list[str]:
-    """A169 民航企 14(行次自拟): 工资总额取五项构成之和, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
+    """A169 民航企 14(**模拟表样**): 工资总额的两种切法都等于行 1, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6922,20 +6922,29 @@ def check_a169(book: Book) -> list[str]:
     ledger.org = 'A169'
     ledger.industry = '民航'
     open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
-    posts = (('A', '-300000', '岗位工资'), ('B', '-200000', '绩效工资'),
-             ('C', '-100000', '年初数'), ('D', '-50000', '本年提取数'), ('E', '80000', '本年支出数'))
-    for no, amount, item in posts:
+    posts = (('A', '-300000', ('项目=岗位工资',)), ('B', '-200000', ('项目=绩效工资',)),
+             ('C', '-100000', ('项目=年初数',)), ('D', '-50000', ('项目=本年提取数',)),
+             ('E', '80000', ('项目=本年支出数',)),
+             ('F', '-250000', ('人员=空勤人员',)), ('G', '-250000', ('人员=地勤人员',)))
+    for no, amount, aux in posts:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='工资',
-                            lines=(Line('2151', Decimal(amount), aux=('项目=%s' % item,)),
+                            lines=(Line('2151', Decimal(amount), aux=aux),
                                    Line('1002', -Decimal(amount)))))
     rows = {line_no: row[2] for (_label, line_no), row in minhang_14(book, ledger, date(2004, 12, 31)).rows}
     checks = (('1', '500000.00'), ('3', '300000.00'), ('4', '200000.00'),
-              ('10', '100000.00'), ('12', '50000.00'), ('13', '80000.00'), ('14', '70000.00'))
+              ('9', '250000.00'), ('10', '250000.00'),
+              ('15', '100000.00'), ('17', '50000.00'), ('18', '80000.00'),
+              ('19', '70000.00'), ('14', '70000.00'))
     for line_no, want in checks:
         if rows[line_no] != Decimal(want):
             errs.append('A169 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
-    if rows['14'] != rows['10'] + rows['11'] + rows['12'] - rows['13']:
+    if rows['19'] != rows['15'] + rows['16'] + rows['17'] - rows['18']:
         errs.append('A169 年末结余 ≠ 年初 + 调整 + 提取 − 支出')
+    if sum((rows[str(k)] for k in range(9, 14)), Decimal('0.00')) != rows['1']:
+        errs.append('A169 按人员类别之和 ≠ 工资总额')
+    if '模拟表样' not in minhang_14(book, ledger, date(2004, 12, 31)).title:
+        errs.append('A169 表标题应注明「模拟表样」: %s'
+                    % minhang_14(book, ledger, date(2004, 12, 31)).title)
     return errs
 
 
