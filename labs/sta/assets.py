@@ -41,6 +41,12 @@ class FixedAsset:
     tax_years: int = 10            # 税法最低折旧年限, 用于计税基础
     org: str = ''                  # 所属会计主体
     disposed: date | None = None   # 处置日, 处置后不再计提
+    # 以下四项给固定资产明细表(民航企 16 表)用: 一张卡片就是一行台账
+    category: str = '设备'         # 飞机/发动机/房屋建筑物/跑道滑行道/车辆/设备/模拟机/特种车辆/其他
+    usage: str = '生产用'          # 生产用/非生产用/租出/未使用/不需用/土地
+    acquired: str = '购入'         # 购入/融资租入/盘盈/其他
+    disposal_kind: str = '报废清理'  # 报废清理/盘亏/其他
+    wet_lease: bool = False        # 湿租(连人带机租入), 原值单列一行
 
     @property
     def depreciable(self) -> Decimal:
@@ -91,16 +97,25 @@ class FixedAsset:
         return money(self.depreciable - self.monthly * (self.months - 1))
 
 
-def load_assets(path: Path = ASSETS_PATH, org: str | None = None) -> List[FixedAsset]:
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
-    cards = [FixedAsset(id=str(r['id']), name=str(r['name']), cost=money(r['cost']),
+def assets_from_rows(rows) -> List[FixedAsset]:
+    """把 YAML 里的卡片字典转成 `FixedAsset`; 台账既可以在独立文件里, 也可以挂在账套文件的 `assets:` 段。"""
+    return [FixedAsset(id=str(r['id']), name=str(r['name']), cost=money(r['cost']),
                        start=as_date(r['start']), years=int(r['years']),
                        salvage_rate=Decimal(str(r['salvage_rate'])),
                        tax_years=int(r.get('tax_years', 10)),
                        org=str(r.get('org', '')),
-                       disposed=as_date(r['disposed']) if r.get('disposed') else None)
-            for r in raw]
-    return [c for c in cards if not org or c.org == org]
+                       disposed=as_date(r['disposed']) if r.get('disposed') else None,
+                       category=str(r.get('category', '设备')),
+                       usage=str(r.get('usage', '生产用')),
+                       acquired=str(r.get('acquired', '购入')),
+                       disposal_kind=str(r.get('disposal_kind', '报废清理')),
+                       wet_lease=bool(r.get('wet_lease', False)))
+            for r in rows or []]
+
+
+def load_assets(path: Path = ASSETS_PATH, org: str | None = None) -> List[FixedAsset]:
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    return [c for c in assets_from_rows(raw) if not org or c.org == org]
 
 
 def accrue_depreciation(book: Book, rules: RuleBook, ledger: Ledger,

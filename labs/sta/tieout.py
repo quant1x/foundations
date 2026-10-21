@@ -149,6 +149,20 @@ def check_minhang(tables: dict) -> list:
             rows.get('10', ZERO) + rows.get('11', ZERO) + rows.get('12', ZERO) - rows.get('13', ZERO))
     if '16' in tables:
         rows = _rows(tables['16'])
+        tie('16 年末数 = 年初 + 增加 − 减少', rows.get('13', ZERO),
+            rows.get('3', ZERO) + rows.get('4', ZERO) - rows.get('9', ZERO))
+        tie('16 本年增加 = 购入 + 融资租入 + 盘盈 + 其他', rows.get('4', ZERO),
+            sum((rows.get(k, ZERO) for k in ('5', '6', '7', '8')), ZERO))
+        tie('16 本年减少 = 报废 + 盘亏 + 其他', rows.get('9', ZERO),
+            sum((rows.get(k, ZERO) for k in ('10', '11', '12')), ZERO))
+        tie('16 年末原价 = 生产用 + 非生产用 + 租出 + 未使用 + 不需用 + 土地', rows.get('13', ZERO),
+            sum((rows.get(k, ZERO) for k in ('14', '22', '27', '28', '29', '30')), ZERO))
+        tie('16 生产用 = 飞机 + 发动机 + 房屋 + 车辆 + 设备 + 其他', rows.get('14', ZERO),
+            sum((rows.get(k, ZERO) for k in ('15', '16', '17', '19', '20', '21')), ZERO))
+        tie('16 非生产用 = 房屋 + 车辆 + 设备 + 其他', rows.get('22', ZERO),
+            sum((rows.get(k, ZERO) for k in ('23', '24', '25', '26')), ZERO))
+        tie('16 融资租入原价 = 飞机 + 发动机 + 设备 + 特种车辆', rows.get('33', ZERO),
+            sum((rows.get(k, ZERO) for k in ('34', '35', '36', '38')), ZERO))
         # 三组"其中"都要等于下方四行航线明细之和; 47 最大吨公里投入原文没有航线拆分, 49–52 属 48
         for total, parts, name in (('48', ('49', '50', '51', '52'), '最大客公里投入'),
                                    ('54', ('55', '56', '57', '58'), '客公里产出'),

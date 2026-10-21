@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from .assets import assets_from_rows
 from .contracts import Book
 from .ledger import Ledger, Line, Voucher
 from .period import open_books
@@ -25,7 +26,7 @@ DEMO = Path(__file__).parent / 'data' / 'demo' / 'minhang_2004.yaml'
 
 
 def load(path=DEMO):
-    """读演示账套, 返回 (账簿, 业务量, 截止日)。截止日取最后一笔凭证的日期。"""
+    """读演示账套, 返回 (账簿, 业务量, 固定资产台账, 截止日)。截止日取最后一笔凭证的日期。"""
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
     ledger = Ledger()
     ledger.org = raw['org']
@@ -45,7 +46,7 @@ def load(path=DEMO):
     for item in raw.get('volumes') or []:
         row = dict(item)
         volumes.put(row.pop('航线'), row.pop('机型'), row)
-    return ledger, volumes, last
+    return ledger, volumes, assets_from_rows(raw.get('assets')), last
 
 
 def tables(book: Book = None, path=DEMO) -> dict:
@@ -55,7 +56,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
                           minhang_11, minhang_13, minhang_14, minhang_16, minhang_20, minhang_21, minhang_22)
 
     book = book or Book.load()
-    ledger, volumes, as_of = load(path)
+    ledger, volumes, assets, as_of = load(path)
     prior = (yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}).get('prior') or {}
     return {
         '01': minhang_01(book, ledger, as_of),
@@ -73,7 +74,7 @@ def tables(book: Book = None, path=DEMO) -> dict:
         '12': minhang_12(book, ledger, volumes, as_of),
         '13': minhang_13(book, ledger, volumes, as_of),
         '14': minhang_14(book, ledger, as_of),
-        '16': minhang_16(book, ledger, volumes, as_of),
+        '16': minhang_16(book, ledger, volumes, as_of, assets),
         '21': minhang_21(volumes),
         '20': minhang_20(book, ledger, as_of),
         '22': minhang_22(book, ledger, volumes, as_of=as_of),

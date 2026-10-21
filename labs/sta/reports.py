@@ -1441,13 +1441,77 @@ MINHANG_16_VOLUMES = {
     '63': ('旅客人数', '澳门'),
 }
 
+# 用途 → 行次: 这几类是独立一类, 不再按类别细化
+MINHANG_16_USAGE = {'租出': '27', '未使用': '28', '不需用': '29', '土地': '30'}
+# 类别 → 行次(元组里第二个是"其中"行: 房屋建筑物含跑道、滑行道, 设备含模拟机, 车辆含特种车辆)
+MINHANG_16_PRODUCTION = {
+    '飞机': ('15',), '发动机': ('16',), '房屋建筑物': ('17',), '跑道滑行道': ('17', '18'),
+    '车辆': ('19',), '特种车辆': ('19',), '设备': ('20',), '模拟机': ('20',), '其他': ('21',),
+}
+MINHANG_16_NONPRODUCTION = {
+    '房屋建筑物': ('23',), '车辆': ('24',), '特种车辆': ('24',),
+    '设备': ('25',), '模拟机': ('25',), '其他': ('26',),
+}
+# 融资租入原价(33–38): 与上面的类别拆分是同一批卡片, 只是按取得方式再筛一遍
+MINHANG_16_LEASED = {'飞机': ('34',), '发动机': ('35',), '设备': ('36',), '模拟机': ('36', '37'),
+                     '特种车辆': ('38',)}
 
-def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+
+def minhang_16_assets(assets, as_of: date) -> dict:
+    """民航企 16 表的固定资产段(行 3–30、33–39): 由固定资产台账汇总。
+
+    一张卡片就是一条台账, 原值口径与 1501 一致(台账是 1501 的明细账); 这里只汇总, 不插补。
+    行 3 年初数 = 年初已在账上的卡片, 行 4/9 本年增加/减少按启用日与处置日落在本年判断,
+    行 13 年末数 = 已启用且未处置的卡片; 行 14–30 是年末数按用途与类别的拆分。
+    """
+    start = date(as_of.year, 1, 1)
+    zero = Decimal('0.00')
+    # 31/32 是累计折旧与净值, 取 1502/1501, 不由台账汇总
+    value = {str(k): zero for k in list(range(3, 31)) + list(range(33, 40))}
+    add_line = {'购入': '5', '融资租入': '6', '盘盈': '7', '其他': '8'}
+    reduce_line = {'报废清理': '10', '盘亏': '11', '其他': '12'}
+    for asset in assets:
+        if asset.start > as_of:                      # 还没取得
+            continue
+        disposed = asset.disposed is not None and asset.disposed <= as_of
+        if asset.start < start:
+            if not (asset.disposed is not None and asset.disposed < start):
+                value['3'] += asset.cost
+        else:
+            value[add_line.get(asset.acquired, '8')] += asset.cost
+            value['4'] += asset.cost
+        if disposed and asset.disposed >= start:
+            value[reduce_line.get(asset.disposal_kind, '12')] += asset.cost
+            value['9'] += asset.cost
+        if disposed:
+            continue
+        value['13'] += asset.cost
+        if asset.wet_lease:
+            value['39'] += asset.cost
+        if asset.acquired == '融资租入':
+            for line_no in MINHANG_16_LEASED.get(asset.category, ('36',)):
+                value[line_no] += asset.cost
+        usage_line = MINHANG_16_USAGE.get(asset.usage)
+        if usage_line:
+            value[usage_line] += asset.cost
+            continue
+        production = asset.usage != '非生产用'
+        table = MINHANG_16_PRODUCTION if production else MINHANG_16_NONPRODUCTION
+        for line_no in table.get(asset.category, ('21',) if production else ('26',)):
+            value[line_no] += asset.cost
+    value['14'] = sum((value[k] for k in ('15', '16', '17', '19', '20', '21')), zero)
+    value['22'] = sum((value[k] for k in ('23', '24', '25', '26')), zero)
+    value['33'] = sum((value[k] for k in ('34', '35', '36', '38')), zero)
+    return value
+
+
+def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date, assets=None) -> Matrix:
     """民航企 16 固定资产、存货及运输生产指标表。
 
-    能落到科目的行取科目余额(固定资产原价、累计折旧、高价周转件、航材消耗件), 生产指标取
-    `volumes`; **固定资产的增加/减少明细、各类别原价拆分、客座率/载运率/利用率这些行没有取数来源**,
-    保持 0 —— 它们要么需要增减变动的逐笔登记, 要么需要飞机座位数、日利用小时这类生产台账。
+    给了固定资产台账(`assets`)时, 行 3–30、33–39 的原价与增减明细由台账汇总(台账是 1501 的明细账,
+    两者应当相等); 不给就只出 1501 的原价, 明细留 0——不凭余额反推增减。
+    累计折旧取 1502、高价周转件/航材消耗件取 1216/1215; 生产指标取 `volumes`。
+    客座率/载运率/日利用率的公式原文没给, 按民航统计的通用口径算; 飞机架数来自业务量。
     """
     def account_value(code, sign):
         return sign * ledger.balance_of(code, as_of)
@@ -1455,6 +1519,8 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
     values = {}
     for line_no, (code, sign) in MINHANG_16_ACCOUNTS.items():
         values[line_no] = account_value(code, sign)
+    if assets is not None:
+        values.update(minhang_16_assets(assets, as_of))
     values['32'] = values['13'] - values['31']
     for line_no, (metric, route) in MINHANG_16_VOLUMES.items():
         if route:

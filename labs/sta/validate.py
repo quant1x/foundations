@@ -6739,6 +6739,42 @@ def check_a164(book: Book) -> list[str]:
             errs.append('A164 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
     if rows['32'] != rows['13'] - rows['31']:
         errs.append('A164 净值 ≠ 原价 − 累计折旧')
+
+    # 台账口径: 给了固定资产卡片, 增减明细与类别拆分由卡片汇总, 合计应与 1501 一致
+    from .assets import FixedAsset
+
+    def card(no, cost, start, **kwargs):
+        return FixedAsset(id=no, name=no, cost=Decimal(cost), start=start, years=10,
+                          salvage_rate=Decimal('0.05'), **kwargs)
+
+    cards = (card('R1', '24000000', date(2003, 6, 30), category='飞机'),
+             card('R2', '3000000', date(2004, 2, 1), category='房屋建筑物'),
+             card('R3', '500000', date(2004, 1, 10), category='模拟机', acquired='融资租入'),
+             card('R4', '1200000', date(2003, 6, 30), category='发动机',
+                  disposed=date(2004, 3, 20)),
+             card('R5', '2000000', date(2003, 6, 30), category='房屋建筑物', usage='非生产用'),
+             card('R6', '1500000', date(2003, 6, 30), category='跑道滑行道'),
+             card('R7', '6000000', date(2004, 1, 1), category='飞机', wet_lease=True))
+    register = Ledger()
+    register.org = 'A164R'
+    register.industry = '民航'
+    open_books(book, register, date(2004, 1, 1), Decimal('5000000.00'))
+    register.post(Voucher(no='R', doc_id='R', date=date(2004, 1, 1), memo='固定资产',
+                          lines=(Line('1501', Decimal('37000000')),
+                                 Line('1002', Decimal('-37000000')))))
+    got = {line_no: row[2] for (_label, line_no), row
+           in minhang_16(book, register, volumes, date(2004, 12, 31), cards).rows}
+    register_checks = (('3', '28700000'), ('4', '9500000'), ('5', '9000000'), ('6', '500000'),
+                       ('9', '1200000'), ('10', '1200000'), ('13', '37000000'),
+                       ('14', '35000000'), ('15', '30000000'), ('17', '4500000'), ('18', '1500000'),
+                       ('20', '500000'), ('22', '2000000'), ('23', '2000000'),
+                       ('33', '500000'), ('36', '500000'), ('37', '500000'), ('39', '6000000'))
+    for line_no, want in register_checks:
+        if got[line_no] != Decimal(want):
+            errs.append('A164 台账 行%s = %s ≠ %s' % (line_no, got[line_no], want))
+    if got['13'] != register.balance_of('1501', date(2004, 12, 31)):
+        errs.append('A164 台账年末原价 %s ≠ 1501 余额 %s'
+                    % (got['13'], register.balance_of('1501', date(2004, 12, 31))))
     return errs
 
 
