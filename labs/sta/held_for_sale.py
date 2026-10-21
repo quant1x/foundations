@@ -17,7 +17,7 @@
   `1482 持有待售资产减值准备`; 不低于则不确认;
 - 后续公允价值回升可转回减值, 上限是已计提的 1482 余额(持有待售期间不计提折旧,
   所以余额本身就是"假定不划分时应有的账面价值"上限);
-- 出售时冲销 1481/1482(处置组还要冲 2245), 差额进处置损益(有 `6115 资产处置收益`
+- 出售时冲销 1481/1482(处置组还要冲 2245), 差额进处置损益(有 `6115 资产处置损益`
   用它, 2007 前退回营业外收支);
 - 不再满足条件时转回固定资产: 按"假定从未划分"的金额计量 —— 重分类回 1601/1602,
   持有期间的折旧一次性补提, 已计提的减值随分类转回一并冲掉, 各项走各自的损益科目。
@@ -198,10 +198,13 @@ def unclassify(book: Book, ledger: Ledger, day: date, asset: FixedAsset,
 
 
 def _disposal_accounts(book: Book, ledger: Ledger, day: date) -> tuple[str, str]:
-    """处置损益科目: 有"资产处置收益"就用它, 2007 前退回营业外收支。"""
+    """处置损益科目: 有 6115"资产处置损益"就用它, 2007 前退回营业外收支。
+
+    科目名是"损益"(财政部会计司 2018-03-14 解读), 利润表行名才是"资产处置收益"(30 号格式)。
+    """
     names = {a.name: a.code for a in ledger.coa(book, day)}
-    gain = names.get('资产处置收益') or names.get('营业外收入')
-    loss = names.get('资产处置损失') or names.get('资产处置收益') \
+    gain = names.get('资产处置损益') or names.get('营业外收入')
+    loss = names.get('资产处置损失') or names.get('资产处置损益') \
         or names.get('营业外支出')
     if not gain or not loss:
         raise ContractError('科目表缺处置损益科目, 无法确认持有待售处置损益')

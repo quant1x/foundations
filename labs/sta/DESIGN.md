@@ -387,7 +387,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | 模块 | 文件 | 状态 |
 | --- | --- | --- |
 | 区间与 as-of | `asof.py` | 完成 |
-| 契约加载与查询 | `contracts.py` + `data/regimes.yaml`、`data/coa/`、`data/tax/`、`data/doc_kinds.yaml` | 完成（CAS 156 个一级科目已按 2006 附录逐条核对，另有 15 个后续修订新增科目待核） |
+| 契约加载与查询 | `contracts.py` + `data/regimes.yaml`、`data/coa/`、`data/tax/`、`data/doc_kinds.yaml` | 完成（CAS 156 个一级科目已按 2006 附录逐条核对；后续修订新增的 15 个科目中，1481/1482/2245/6115 已按财政部会计司 2018-03-14《关于持有待售准则有关问题的解读》核到编号与名称，另有 11 个待核——那 11 个的编号取决于应用指南附录，尚未取得） |
 | 地方政策分层 | `data/tax/local/<区划>.yaml` + `assert_delegated` | 完成（示例：上海六税两费减半，2019 与 2022 两段） |
 | 票据模型 | `documents.py` | 完成（指纹查重、价税分离） |
 | 业务规则 | `rules.py` + `data/rules/*.yaml` | 完成五类业务：办公采买、采购、销售、发薪、纳税 |
