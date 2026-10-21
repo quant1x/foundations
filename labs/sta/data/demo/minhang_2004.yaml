@@ -84,6 +84,27 @@ vouchers:
       - {account: "5503", amount: 45000.00, aux: ["费用项=       租机利息支出"]}
       - {account: "1002", amount: -45000.00}
 
+  - date: 2004-03-31
+    memo: 其他业务收入-价拨材料
+    lines:
+      - {account: "5102", amount: -30000.00, aux: ["项目=价拨材料收入"]}
+      - {account: "1002", amount: 30000.00}
+  - date: 2004-03-31
+    memo: 其他业务支出-价拨材料
+    lines:
+      - {account: "5405", amount: 12000.00, aux: ["项目=价拨材料支出"]}
+      - {account: "1002", amount: -12000.00}
+  - date: 2004-03-31
+    memo: 营业外收入-罚款
+    lines:
+      - {account: "5301", amount: -5000.00, aux: ["项目=罚款收入"]}
+      - {account: "1002", amount: 5000.00}
+  - date: 2004-03-31
+    memo: 营业外支出-罚款
+    lines:
+      - {account: "5601", amount: 2000.00, aux: ["项目=罚款支出"]}
+      - {account: "1002", amount: -2000.00}
+
 # 业务量: 非金额, 按(航线, 机型)登记
 volumes:
   - {航线: 国内, 机型: B737, 班次: 120, 飞行小时: 2400, 耗油量: 480000, 旅客人数: 18000,

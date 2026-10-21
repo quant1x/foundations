@@ -6598,6 +6598,35 @@ def check_a160(book: Book) -> list[str]:
     return errs
 
 
+def check_a161(book: Book) -> list[str]:
+    """A161 民航企 10: 其他业务利润 = 收入 − 支出, 营业外净额 = 收入 − 支出, "其中"行不进合计。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_10
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A161'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '5102', '-50000', '价拨材料收入'), ('B', '5102', '-10000', '出租飞机收入'),
+             ('C', '5405', '20000', '价拨材料支出'), ('D', '5301', '-8000', '罚款收入'),
+             ('E', '5601', '3000', '罚款支出'), ('F', '5601', '1000', '其中：工资、奖金、津贴和补贴'))
+    for no, account, amount, item in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='其他与营业外',
+                            lines=(Line(account, Decimal(amount), aux=('项目=%s' % item,)),
+                                   Line('1002', -Decimal(amount)))))
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_10(book, ledger, date(2004, 6, 30)).rows}
+    checks = (('2', '60000.00'), ('8', '20000.00'), ('15', '40000.00'), ('1', '40000.00'),
+              ('16', '8000.00'), ('26', '3000.00'), ('38', '5000.00'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A161 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8667,7 +8696,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A157 民航企04/06', check_a157),
           ('A158 民航企05 间接营运费用', check_a158),
           ('A159 民航企02 主营业务收入', check_a159),
-          ('A160 演示账套端到端', check_a160)]
+          ('A160 演示账套端到端', check_a160),
+          ('A161 民航企10 其他业务与营业外', check_a161)]
 
 
 if __name__ == '__main__':
