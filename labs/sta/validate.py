@@ -6694,6 +6694,46 @@ def check_a163(book: Book) -> list[str]:
     return errs
 
 
+def check_a164(book: Book) -> list[str]:
+    """A164 民航企 16: 固定资产/存货取科目余额, 生产指标取业务量, 净值 = 原价 − 累计折旧。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_16
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A164'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', (Line('1501', Decimal('1000000')), Line('1002', Decimal('-1000000')))),
+             ('B', (Line('5502', Decimal('100000')), Line('1502', Decimal('-100000')))),
+             ('C', (Line('1215', Decimal('200000')), Line('1002', Decimal('-200000')))),
+             ('D', (Line('1216', Decimal('300000')), Line('1002', Decimal('-300000')))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='资产', lines=lines))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'可供座位': 200000, '最大吨公里': 2600000, '最大客公里': 2800000,
+                                 '飞行小时': 2400, '客公里': 2400000, '旅客人数': 18000,
+                                 '货邮行运量': 600, '吨公里': 2100000})
+    volumes.put('国际', 'B737', {'可供座位': 90000, '最大吨公里': 1000000, '最大客公里': 1100000,
+                                 '飞行小时': 1200, '客公里': 900000, '旅客人数': 6000,
+                                 '货邮行运量': 200, '吨公里': 800000})
+    rows = {line_no: row[2] for (_label, line_no), row in minhang_16(book, ledger, volumes, date(2004, 12, 31)).rows}
+    checks = (('13', '1000000.00'), ('31', '100000.00'), ('32', '900000.00'),
+              ('41', '300000.00'), ('42', '200000.00'), ('46', '290000'),
+              ('47', '3600000'), ('49', '2100000'), ('50', '800000'),
+              ('53', '3600'), ('59', '24000'), ('64', '800'))
+    for line_no, want in checks:
+        if rows[line_no] != Decimal(want):
+            errs.append('A164 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
+    if rows['32'] != rows['13'] - rows['31']:
+        errs.append('A164 净值 ≠ 原价 − 累计折旧')
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8766,7 +8806,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A160 演示账套端到端', check_a160),
           ('A161 民航企10 其他业务与营业外', check_a161),
           ('A162 民航企12 机型收支', check_a162),
-          ('A163 民航企15 借款表', check_a163)]
+          ('A163 民航企15 借款表', check_a163),
+          ('A164 民航企16 固定资产与生产指标', check_a164)]
 
 
 if __name__ == '__main__':
