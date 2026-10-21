@@ -6389,6 +6389,46 @@ def check_a154(book: Book) -> list[str]:
     return errs
 
 
+def check_a155(book: Book) -> list[str]:
+    """A155 民航企 07/08/09: 合计取科目余额(含未打标签的部分), 明细按 `费用项=` 取。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_07, minhang_08, minhang_09
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A155'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('1000000.00'))
+    posts = (('A', '5501', '30000', ('费用项=1.工资、奖金、津贴和补贴',)),
+             ('B', '5501', '5000', ('费用项=13.代理业务手续费',)),
+             ('C', '5501', '2000', ()),
+             ('D', '5502', '40000', ('费用项=21.其他费用',)),
+             ('E', '5503', '60000', ('费用项=       租机利息支出',)),
+             ('F', '5503', '10000', ('费用项=三、金融机构手续费支出',)))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='费用',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    at = date(2004, 6, 30)
+    seven = {label: row for (label, _no), row in minhang_07(book, ledger, at).rows}
+    if seven['营业费用合计'][2] != Decimal('37000.00'):
+        errs.append('A155 07 合计 = %s ≠ 37000(应含未打标签的 2000)' % seven['营业费用合计'][2])
+    if seven['1.工资、奖金、津贴和补贴'][2] != Decimal('30000.00'):
+        errs.append('A155 07 工资行 = %s' % seven['1.工资、奖金、津贴和补贴'][2])
+    eight = {label: row for (label, _no), row in minhang_08(book, ledger, at).rows}
+    if eight['管理费用合计'][2] != Decimal('40000.00'):
+        errs.append('A155 08 合计 = %s' % eight['管理费用合计'][2])
+    nine = {label: row for (label, _no), row in minhang_09(book, ledger, at).rows}
+    if nine['合计'][2] != Decimal('70000.00'):
+        errs.append('A155 09 合计 = %s' % nine['合计'][2])
+    if nine['       租机利息支出'][2] != Decimal('60000.00'):
+        errs.append('A155 09 租机利息 = %s' % nine['       租机利息支出'][2])
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8441,7 +8481,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A151 民航企22 成本分摊', check_a151),
           ('A152 业务量数据', check_a152),
           ('A153 民航企22 端到端', check_a153),
-          ('A154 民航企03 运输成本表', check_a154)]
+          ('A154 民航企03 运输成本表', check_a154),
+          ('A155 民航企07/08/09 费用表', check_a155)]
 
 
 if __name__ == '__main__':
