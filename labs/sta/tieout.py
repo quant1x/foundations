@@ -108,6 +108,28 @@ def check_minhang(tables: dict) -> list:
             tie('22 %s 收入净额' % route, row['L28'], row['L21'] - row['L26'] - row['L27'])
             tie('22 %s 贡献毛益' % route, row['L46'], row['L28'] - row['L29'])
             tie('22 %s 利润' % route, row['L64'], row['L46'] - row['L48'])
+            # 小计 = 分项, 这几栏在公式里已保证, 但没被断言覆盖
+            tie('22 %s 客公里成本小计' % route, row['L75'], row['L76'] + row['L77'])
+            tie('22 %s 每班次成本小计' % route, row['L81'], row['L82'] + row['L83'])
+            tie('22 %s 飞行小时成本小计' % route, row['L85'], row['L86'] + row['L87'])
+            tie('22 %s 代理费合计 = 客运 + 货运' % route, row['L38'],
+                row['L39'] + row['L42'])
+    if '15' in tables:
+        rows = _rows(tables['15'])
+        # (段首行, 年初, 增加, 减少, 年末) —— 每组中间夹着借入数/利息/汇差, 行次不连续, 逐段写死
+        for base, opening, added, reduced, closing in (
+                ('1', '2', '3', '6', '7'), ('8', '9', '10', '13', '14'),
+                ('15', '16', '17', '20', '21'), ('22', '23', '24', '28', '29'),
+                ('30', '31', '32', '36', '37'), ('38', '39', '40', '44', '45')):
+            tie('15 第 %s 段: 年初 + 增加 − 减少 = 年末' % base,
+                rows.get(closing, ZERO),
+                rows.get(opening, ZERO) + rows.get(added, ZERO) - rows.get(reduced, ZERO))
+    if '14' in tables:
+        rows = _rows(tables['14'])
+        tie('14 工资总额 = 五项构成之和', rows.get('1', ZERO),
+            sum((rows.get(str(k), ZERO) for k in range(3, 8)), ZERO))
+        tie('14 年末结余 = 年初 + 调整 + 提取 − 支出', rows.get('14', ZERO),
+            rows.get('10', ZERO) + rows.get('11', ZERO) + rows.get('12', ZERO) - rows.get('13', ZERO))
     return errs
 
 
