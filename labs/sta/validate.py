@@ -6164,6 +6164,60 @@ def check_a147(book: Book) -> list[str]:
     return errs
 
 
+def check_a148(book: Book) -> list[str]:
+    """A148 民航企 01 矩阵: 项目 × 航线, 收入按贷方取正、成本按借方取正, 营业利润逐列算。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_01
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A148'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('1000000.00'))
+    for no, account, amount, route in (('A', '5101', '-800000', '国内'),
+                                       ('B', '5101', '-200000', '国际'),
+                                       ('C', '5401', '600000', '国内'),
+                                       ('D', '5401', '150000', '国际')):
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='航线',
+                            lines=(Line(account, Decimal(amount), aux=('航线=%s' % route,)),
+                                   Line('1002', -Decimal(amount)))))
+    cells = {label: values for label, values in minhang_01(book, ledger, date(2004, 6, 30)).rows}
+    if cells['主营业务收入'][0] != Decimal('800000.00') or cells['主营业务收入'][1] != Decimal('200000.00'):
+        errs.append('A148 主营业务收入按航线不对: %s' % (cells['主营业务收入'],))
+    if cells['营业利润'][0] != Decimal('200000.00') or cells['营业利润'][1] != Decimal('50000.00'):
+        errs.append('A148 营业利润按航线不对: %s' % (cells['营业利润'],))
+    if cells['主营业务成本'][2] != Decimal('0.00'):
+        errs.append('A148 没有明细的航线应留空, 不应兜底')
+    return errs
+
+
+def check_a149(book: Book) -> list[str]:
+    """A149 民航企 22 表内公式: 收入净额/贡献毛益/利润/各项水平值按原文栏号算对。"""
+    from decimal import Decimal
+
+    from .reports import minhang_22_row
+
+    errs = []
+    row = minhang_22_row({'L1': 100, 'L2': 2000, 'L3': 300000, 'L4': 15000,
+                          'L9': 5, 'L10': 20, 'L11': 1, 'L14': 2000000, 'L15': 1800000,
+                          'L21': 1800000, 'L22': 1600000, 'L23': 80000, 'L24': 100000, 'L25': 20000,
+                          'L26': 50000, 'L27': 60000, 'L29': 900000, 'L38': 60000, 'L39': 40000,
+                          'L42': 20000, 'L48': 500000})
+    checks = (('L28', '1690000'), ('L46', '790000'), ('L64', '290000'),
+              ('L69', '1.000000'), ('L47', '43.888900'), ('L93', '16.111100'),
+              ('L91', '150.000000'), ('L75', '0.700000'))
+    for key, want in checks:
+        if row[key] != Decimal(want):
+            errs.append('A149 %s = %s ≠ %s' % (key, row[key], want))
+    zero = minhang_22_row({'L21': 0, 'L15': 0})
+    if zero['L69'] != Decimal('0.000000'):
+        errs.append('A149 分母为 0 时应给 0, 实为 %s' % zero['L69'])
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8209,7 +8263,9 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A144 到期期限重分类(资产)', check_a144),
           ('A145 到期期限重分类(负债)', check_a145),
           ('A146 成本类科目进资产负债表', check_a146),
-          ('A147 维度汇总(一维/二维)', check_a147)]
+          ('A147 维度汇总(一维/二维)', check_a147),
+          ('A148 民航企01 矩阵', check_a148),
+          ('A149 民航企22 表内公式', check_a149)]
 
 
 if __name__ == '__main__':

@@ -445,3 +445,107 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
                   totals=(Row('资产合计', assets), Row('负债合计', liabilities),
                           Row('所有者权益合计', equity),
                           Row('负债和所有者权益合计', liabilities + equity)))
+
+
+@dataclass(frozen=True)
+class Matrix:
+    """矩阵表: 行是项目或航线, 列是表样里的栏次。
+
+    民航企 01/22 这类行业管理表就是这种形状——列固定、行按航线或项目展开。
+    矩阵不出合计: 不同列之间不可加(吨公里收入与旅客人数没有共同分母)。
+    """
+    title: str
+    columns: tuple
+    rows: tuple            # ((行名, (值1, 值2, ...)), ...)
+
+
+MINHANG_COLUMNS = ('国内', '国际', '香港', '澳门', '通用航空', '机场服务')
+
+MINHANG_01_ROWS = (
+    ('主营业务收入', '5101', -1),
+    ('民航基础设施建设基金', '5403', 1),
+    ('主营业务成本', '5401', 1),
+    ('营业费用', '5501', 1),
+    ('管理费用', '5502', 1),
+    ('财务费用', '5503', 1),
+    ('主营业务税金及附加', '5402', 1),
+)
+
+
+def minhang_01(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 01 主营业务收支明细表: 项目 × 航线/业务, 按分录的 `航线=` 标签展开。
+
+    分录没标航线的不进任何列——不设"未分类"列, 否则看不出明细覆盖到没到。
+    收入按贷方余额取正, 成本费用按借方余额取正; 营业利润 = 收入 − 基金 − 成本 − 三项费用 − 税金。
+    """
+    cols = MINHANG_COLUMNS
+    rows = []
+    profit = [Decimal('0.00')] * len(cols)
+    for label, account, sign in MINHANG_01_ROWS:
+        by = ledger.balance_by(account, '航线', as_of)
+        values = tuple(sign * by.get(col, Decimal('0.00')) for col in cols)
+        rows.append((label, values))
+        for i, value in enumerate(values):
+            profit[i] += value if label == '主营业务收入' else -value
+    rows.append(('营业利润', tuple(profit)))
+    return Matrix(title='主营业务收支明细表 %s' % as_of, columns=cols, rows=tuple(rows))
+
+
+# --- 民航企 22 航线经营成果分析表: 表内公式 -------------------------------------------------
+# 栏号沿用原文: L1..L94。输入栏是业务量与成本费用(来自 20/21 表与 03/07/09/12 表分摊),
+# 这里只实现"表内公式"部分——跨表的分摊模型需要 03/20/21 的数据, 不在本函数里编造。
+MINHANG_22_INPUTS = (
+    'L1', 'L2', 'L3', 'L4', 'L9', 'L10', 'L11', 'L14', 'L15',
+    'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L29', 'L38', 'L39', 'L42', 'L48',
+)
+
+
+def _ratio(numerator: Decimal, denominator: Decimal) -> Decimal:
+    """比率类栏次: 分母为 0 时给 0, 不用 None 污染整行; 四舍五入到 6 位。"""
+    if not denominator:
+        return Decimal('0.000000')
+    return (numerator / denominator).quantize(Decimal('0.000001'))
+
+
+def minhang_22_row(values: dict) -> dict:
+    """算民航企 22 表的一行(一条航线)的表内公式。
+
+    `values` 传 L1..L48 里的输入栏(业务量、收入、成本), 返回全部输入栏 + 计算栏。
+    公式照原文: L28 收入净额、L46 贡献毛益、L47 贡献毛益率、L64 利润, 以及 L65–L94 的各项水平值。
+    """
+    v = {key: Decimal(str(values.get(key, 0))) for key in MINHANG_22_INPUTS}
+    v['L28'] = v['L21'] - v['L26'] - v['L27']                 # 收入净额
+    v['L46'] = v['L28'] - v['L29']                            # 贡献毛益
+    v['L47'] = _ratio(v['L46'], v['L21']) * 100               # 贡献毛益率(%)
+    v['L64'] = v['L46'] - v['L48']                            # 利润
+    v['L65'] = _ratio(v['L21'], v['L4'])                      # 人均票价
+    v['L66'] = _ratio(v['L23'], v['L9'] * 1000)
+    v['L67'] = _ratio(v['L24'], v['L10'] * 1000)
+    v['L68'] = _ratio(v['L25'], v['L11'] * 1000)
+    v['L69'] = _ratio(v['L21'], v['L15'])
+    v['L70'] = _ratio(v['L29'], v['L15'])
+    v['L71'] = _ratio(v['L48'], v['L15'])
+    v['L72'] = _ratio(v['L46'], v['L15'])
+    v['L73'] = _ratio(v['L64'], v['L15'])
+    v['L74'] = _ratio(v['L22'], v['L14'])
+    v['L76'] = _ratio(v['L29'], v['L14'])
+    v['L77'] = _ratio(v['L48'], v['L14'])
+    v['L75'] = v['L76'] + v['L77']
+    v['L78'] = _ratio(v['L46'], v['L14'])
+    v['L79'] = _ratio(v['L64'], v['L14'])
+    v['L80'] = _ratio(v['L21'], v['L1'])
+    v['L82'] = _ratio(v['L29'], v['L1'])
+    v['L83'] = _ratio(v['L48'], v['L1'])
+    v['L81'] = v['L82'] + v['L83']
+    v['L84'] = _ratio(v['L21'], v['L2'])
+    v['L86'] = _ratio(v['L29'], v['L2'])
+    v['L87'] = _ratio(v['L48'], v['L2'])
+    v['L85'] = v['L86'] + v['L87']
+    v['L88'] = _ratio(v['L38'], v['L21']) * 100
+    v['L89'] = _ratio(v['L39'], v['L22']) * 100
+    v['L90'] = _ratio(v['L42'], v['L23'] + v['L24'] + v['L25']) * 100
+    v['L91'] = _ratio(v['L3'], v['L2'])
+    v['L92'] = _ratio(v['L3'], v['L15'])
+    v['L93'] = _ratio(v['L64'], v['L21']) * 100
+    v['L94'] = _ratio(v['L64'], v['L29'] + v['L48']) * 100
+    return v
