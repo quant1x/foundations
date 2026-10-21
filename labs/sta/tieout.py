@@ -108,6 +108,28 @@ def check_cross(tables: dict) -> list:
         if source and rows12:
             tie('12 表%s = %s表合计' % (label, label), rows12.get(line_no, ZERO), source.get(
                 {'营业费用': '50', '管理费用': '38', '财务费用': '13'}[label], ZERO))
+    if '20' in tables and '22' in tables:
+        col = {name: i for i, name in enumerate(tables['20'].columns)}
+        landing20 = sum((row[col['起降费']] for _key, row in tables['20'].rows), ZERO)
+        landing22 = sum((dict(zip(tables['22'].columns, values))['L34']
+                         for _route, values in tables['22'].rows), ZERO)
+        tie('20 表起降费合计 = 22 表 L34 合计', landing20, landing22)
+    if '21' in tables and '22' in tables:
+        col = {name: i for i, name in enumerate(tables['21'].columns)}
+        for metric, cell in (('班次', 'L1'), ('飞行小时', 'L2'), ('耗油量', 'L3'),
+                             ('旅客人数', 'L4'), ('吨公里', 'L15')):
+            agg = {}
+            for _key, row in tables['21'].rows:
+                agg[row[0]] = agg.get(row[0], ZERO) + row[col[metric]]
+            for route, values in tables['22'].rows:
+                want = agg.get(route, ZERO)
+                got = dict(zip(tables['22'].columns, values))[cell]
+                tie('21 表%s(%s) = 22 表 %s' % (metric, route, cell), got, want)
+    if '11' in tables and '16' in tables:
+        rows16 = _rows(tables['16'])
+        total16 = sum((rows16.get(k, ZERO) for k in ('49', '50', '51', '52')), ZERO)
+        this_year = {no: row[-2] for (_label, no), row in tables['11'].rows}
+        tie('11 表总周转量 = 16 表四条航线吨公里之和', this_year.get('1', ZERO), total16)
     if rows13 and rows03:
         shared = sum((rows13.get(str(base), ZERO) for base in (1, 8, 15, 22)), ZERO)
         expected = (rows03.get('1', ZERO) + rows07.get('50', ZERO)

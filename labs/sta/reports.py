@@ -496,7 +496,7 @@ def minhang_01(book: Book, ledger: Ledger, as_of: date) -> Matrix:
 # 这里只实现"表内公式"部分——跨表的分摊模型需要 03/20/21 的数据, 不在本函数里编造。
 MINHANG_22_INPUTS = (
     'L1', 'L2', 'L3', 'L4', 'L9', 'L10', 'L11', 'L14', 'L15',
-    'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L29', 'L38', 'L39', 'L42', 'L48',
+    'L21', 'L22', 'L23', 'L24', 'L25', 'L26', 'L27', 'L29', 'L34', 'L38', 'L39', 'L42', 'L48',
 )
 
 
@@ -572,7 +572,12 @@ def minhang_20(book: Book, ledger: Ledger, as_of: date, since: date = None) -> M
     split = ledger.balance_by('5101', ('航线', '机型', '运输类型'), as_of, since)
     fund = ledger.balance_by('5403', ('航线', '机型'), as_of, since)
     tax = ledger.balance_by('5402', ('航线', '机型'), as_of, since)
-    landing = ledger.balance_by('5401', ('航线', '机型', '费用项'), as_of, since)
+    # 起降费在 03 表里分成"国内机场起降服务费"和"国外机场起降服务费"两项, 20 表只列合计
+    by_item = ledger.balance_by('5401', ('航线', '机型', '费用项'), as_of, since)
+    landing = {}
+    for (route, plane, item), amount in by_item.items():
+        if '起降' in str(item):
+            landing[(route, plane)] = landing.get((route, plane), Decimal('0.00')) + amount
     for source in (revenue, fund, tax):
         keys |= set(source)
     rows = []
@@ -583,7 +588,7 @@ def minhang_20(book: Book, ledger: Ledger, as_of: date, since: date = None) -> M
                    for label, tag in MINHANG_20_TYPES}
         fund_value = fund.get(key, Decimal('0.00'))
         tax_value = tax.get(key, Decimal('0.00'))
-        landing_value = landing.get((route, plane, '起降费'), Decimal('0.00'))
+        landing_value = landing.get((route, plane), Decimal('0.00'))
         net = total - fund_value - tax_value
         region = '国内' if route == '国内' else '国际'   # 港澳按原文含在国际
         rows.append(((route, plane), (route, region, plane, total,
@@ -718,6 +723,7 @@ def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict = None, as_of: d
             'L38': item.get('客运代理手续费', Decimal('0')) + item.get('货运代理手续费', Decimal('0')),
             'L39': item.get('客运代理手续费', Decimal('0')),
             'L42': item.get('货运代理手续费', Decimal('0')),
+            'L34': landing.get(route, Decimal('0')),
             'L29': landing.get(route, Decimal('0')) + sum(item.get(k, Decimal('0'))
                                                           for k in MINHANG_22_VARIABLE),
             'L48': sum(item.get(k, Decimal('0')) for k in MINHANG_22_FIXED),
