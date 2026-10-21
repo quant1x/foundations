@@ -27,20 +27,31 @@
 
 ## 文档解析工具链
 
-本目录的原文多为财政部网页、Word 附件与带文本层的 PDF，解析路径按「原生格式优先、OCR 兜底」：
+本目录的原文是财政部网页、Word 附件和带文本层的 PDF，**都不需要 OCR**。现有链路全部用 pip 装得上的库：
 
-| 层 | 工具 | 状态 |
+| 层 | 工具 | 用途 |
 | --- | --- | --- |
-| 原生 PDF 文本与坐标 | `pymupdf` 1.28、`pdfplumber` 0.11 | 已装；会企 01/02 行次就是从 PDF 文本层取的 |
-| Word 附件（.doc，UTF-16LE） | 无第三方依赖，按中文连续段正则抽取 | 已用（施工、农业、民航的附件都走这条） |
-| HTML 转载页 | 去标签 + 空白折叠 | 已用 |
-| 图像预处理、红章分离 | `opencv-python-headless` 5.0 | 已装 |
-| 中文大写金额转数字 | `cn2num` | 已装 |
-| OCR 引擎 | PaddleOCR / MinerU / torch | **本机装不了**：当前 Python 3.15 没有 `paddlepaddle`、`torch` 的轮子（`pip index versions` 均无匹配），`paddleocr` 包本身能装但依赖的推理框架装不上 |
-| Tesseract | `pytesseract` 已装，**缺 `tesseract` 可执行文件** | 需要系统级安装（管理员），未做 |
+| 原生 PDF 文本与坐标 | `pymupdf` 1.28、`pdfplumber` 0.11 | 会企 01/02 的行次就是从 PDF 文本层取的 |
+| Word 附件（.doc，UTF-16LE） | 标准库 + 正则 | 施工、农业、民航的 .doc 都走这条 |
+| HTML 转载页 | 标准库 + 正则 | 铁路、电信的网页存档 |
+| 图像预处理、红章分离 | `opencv-python-headless` 5.0 | 扫描件进来时才有用 |
+| 中文大写金额转数字 | `cn2num` | 回单金额交叉校验用 |
 
-结论：带文本层的 PDF 与 Word 附件不需要 OCR，现有工具够用；扫描件与拍照件要么换 Python 3.11 的独立环境装
-PaddleOCR，要么在本机装 Tesseract，要么走 Windows 自带 OCR。**不建议**接云端 VLM——财务单据不出本机。
+**OCR 引擎在 Python 3.15 上装不了**（环境固定为 3.15.0，只走 pip）：
+
+```
+pip install torch          → No matching distribution found
+pip install onnxruntime    → No matching distribution found
+pip install openvino       → No matching distribution found
+pip install paddlepaddle   → No matching distribution found
+```
+
+清华源与官方源（`--index-url https://pypi.org/simple`）都试过，结论一致：PaddleOCR、RapidOCR、EasyOCR
+这些包本身能装，但它们的推理后端（paddle / onnxruntime / torch / openvino）都还没有 3.15 的轮子。
+`pytesseract` 是纯 Python 包装，缺系统级 `tesseract` 二进制，也已卸载。
+
+所以扫描件与拍照件**暂不接入**：等后端发布 3.15 轮子后直接 `pip install`，不需要改现有链路。
+在此之前，凡是带文本层的政府文件、Word 附件、电子对账单，用上面四个库就够。
 
 ## 制度时间轴
 
