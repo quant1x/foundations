@@ -341,15 +341,17 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             goodwill = max((edge.consideration or Decimal('0.00'))
                            - share * (edge.identifiable_net_assets or Decimal('0.00')),
                            Decimal('0.00'))
-            # 境外经营: 累计折算差额随处置从其他综合收益转入损益(IAS 21.48),
-            # 只转归母份额; 少数股东那一份随少数股东权益一并出表, 不进损益
-            recycled = money(translation_reserve(book, ledgers[edge.child],
-                                                 edge.span.end, fx, currency) * share)
+            # 境外经营: 累计折算差额随处置从其他综合收益转入损益(CAS 19 第十四条),
+            # **只转处置掉的那部分**: 保留的股权继续留在其他综合收益里, 等它将来处置时再转
+            reserve = translation_reserve(book, ledgers[edge.child], edge.span.end,
+                                          fx, currency)
+            disposed = (edge.stake - edge.retained_stake
+                        if edge.retained_stake > 0 else edge.stake)
+            recycled = money(reserve * disposed / Decimal('100'))
             if edge.retained_stake > 0:
                 if edge.retained_fair_value is None:
                     raise ValueError('%s 保留股权必须给出 retained_fair_value'
                                      % edge.child)
-                disposed = edge.stake - edge.retained_stake
                 group_gain = (edge.disposal_proceeds + edge.retained_fair_value
                               - share * child_equity - goodwill + recycled)
                 parent_gain = (edge.disposal_proceeds

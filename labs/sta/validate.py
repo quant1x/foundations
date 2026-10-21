@@ -7033,6 +7033,75 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a174(book: Book) -> list[str]:
+    """A174 部分处置后保留股权: 折算差额只按**处置比例**结转, 保留的那部分不进损益。
+
+    CAS 19 第十四条: 部分处置的, 按处置的比例计算处置部分的折算差额转入当期损益。
+    造数: S 资本 1000 美元(7.00 折算后 7000), 累计折算差额 500; P 持 80%, 卖 50 个点
+    (proceeds 3500)、留 30%(FV 2100)。处置部分的差额 = 500 × 50% = 250。
+    """
+    from decimal import Decimal
+
+    from .asof import Span, parse_span
+    from .consolidation import Consolidation
+    from .fx import FxBook, FxRate
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership
+    from .period import close_month, open_books
+    from .statements import (consolidated_balance_sheet,
+                             consolidated_income_statement)
+
+    errs = []
+    start, day, disposal = date(2019, 1, 1), date(2026, 12, 31), date(2026, 6, 30)
+    fx = FxBook({'USD': [
+        FxRate(span=parse_span({'from': '2006-01-01', 'to': '2025-12-31'}, 'A174'),
+               rate=Decimal('6.50'), source='A174 造数'),
+        FxRate(span=parse_span({'from': '2026-01-01'}, 'A174'),
+               rate=Decimal('7.00'), source='A174 造数')]})
+
+    sub = Ledger()
+    sub.org = 'S'
+    sub.currency = 'USD'
+    open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('5200.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资 S',
+                        lines=(Line('1511', Decimal('5200.00')),
+                               Line('1002', Decimal('-5200.00')))))
+    parent.post(Voucher(no='D', doc_id='D', date=disposal, memo='处置 S 的 50 个点',
+                        lines=(Line('1002', Decimal('3500.00')),
+                               Line('1511', Decimal('-3250.00')),
+                               Line('6301', Decimal('-250.00'), '处置:S'))))
+    close_month(book, parent, 2026, 6)
+    edge = Edge('P', 'S', Span(start, disposal), Decimal('80'), Decimal('80'),
+                method='book_value', investment=Decimal('5200.00'),
+                disposal_proceeds=Decimal('3500.00'),
+                retained_stake=Decimal('30'), retained_fair_value=Decimal('2100.00'))
+    spec = Consolidation(id='FXD2', name='FXD2', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    group = GroupOwnership('FXD2', 'P', (edge,))
+    income = consolidated_income_statement(book, {'P': parent, 'S': sub}, [],
+                                           2026, 12, 'CNY', fx, spec=spec,
+                                           ownership=group)
+    it = {r.label: r.amount for r in income.totals}
+    for label, amount in (('净利润(本年累计)', Decimal('250.00')),
+                          ('归属于母公司所有者的净利润(本年累计)', Decimal('250.00'))):
+        if it.get(label) != amount:
+            errs.append('A174 %s = %s ≠ %s(只转处置的 50 个点, 不是全部 80 个点)'
+                        % (label, it.get(label), amount))
+    if it.get('少数股东损益(本年累计)') != 0:
+        errs.append('A174 少数股东损益应为 0, 实为 %s' % it.get('少数股东损益(本年累计)'))
+
+    sheet = consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY',
+                                       fx, spec=spec, ownership=group)
+    st = {r.label: r.amount for r in sheet.totals}
+    if st.get('资产合计') != st.get('负债和所有者权益合计'):
+        errs.append('A174 处置后资产负债表不平: 资产 %s ≠ 负债和权益 %s'
+                    % (st.get('资产合计'), st.get('负债和所有者权益合计')))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -9115,7 +9184,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A170 报表勾稽(表内等式)', check_a170),
           ('A171 民航企16 架数与比率', check_a171),
           ('A172 跨表勾稽', check_a172),
-          ('A173 民航企01 机场服务按业务取数', check_a173)]
+          ('A173 民航企01 机场服务按业务取数', check_a173),
+          ('A174 部分处置只结转已处置份额的折算差额', check_a174)]
 
 
 if __name__ == '__main__':

@@ -163,4 +163,4 @@ python -m labs.sta.auth --user amy --role bookkeeper --entities SH-01   # 建用
 ## 状态
 
 契约层、五类业务（办公采买 / 采购 / 销售 / 发薪 / 纳税）、结转、报表、四流、稽查断言均已跑通，
-`validate` 的 A0–A173 全部通过。待办见 DESIGN.md 第 9 节。
+`validate` 的 A0–A174 全部通过。待办见 DESIGN.md 第 9 节。
