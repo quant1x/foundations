@@ -6556,13 +6556,16 @@ def check_a159(book: Book) -> list[str]:
     ledger.org = 'A159'
     ledger.industry = '民航'
     open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
-    posts = (('A', '-500000', '国内航线/客运收入'), ('B', '-100000', '国内航线/货邮运收入'),
-             ('C', '-80000', '国际航线/客运收入'), ('D', '-50000', '应扣基金/国内航线'),
-             ('E', '-200000', '通用航空/航空摄影收入'), ('F', '-300000', '机场服务/国内飞机起降服务收入'),
-             ('G', '-70000', '代理手续费收入'))
-    for no, amount, item in posts:
+    posts = (('A', '5101', '-500000', ('收入项=国内航线/客运收入',)),
+             ('B', '5101', '-100000', ('收入项=国内航线/货邮运收入',)),
+             ('C', '5101', '-80000', ('收入项=国际航线/客运收入',)),
+             ('E', '5101', '-200000', ('收入项=通用航空/航空摄影收入',)),
+             ('F', '5101', '-300000', ('收入项=机场服务/国内飞机起降服务收入',)),
+             ('G', '5101', '-70000', ('收入项=代理手续费收入',)),
+             ('D', '5403', '50000', ('航线=国内',)))       # 应扣基金走 5403 计提, 不是 5101 的收入项
+    for no, account, amount, aux in posts:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='收入',
-                            lines=(Line('5101', Decimal(amount), aux=('收入项=%s' % item,)),
+                            lines=(Line(account, Decimal(amount), aux=aux),
                                    Line('1002', -Decimal(amount)))))
     rows = {line_no: row[2] for (_label, line_no), row in minhang_02(book, ledger, date(2004, 6, 30)).rows}
     checks = (('3', '600000.00'), ('2', '680000.00'), ('23', '50000.00'), ('1', '630000.00'),
@@ -6591,8 +6594,11 @@ def check_a160(book: Book) -> list[str]:
             errs.append('A160 %s 利润 %s ≠ 净额−变动−固定 %s' % (route, row['L64'], want))
     total20 = sum((row[3] for _key, row in result['20'].rows), Decimal('0.00'))
     rows02 = {line_no: row[2] for (_label, line_no), row in result['02'].rows}
-    if rows02['1'] != total20:
-        errs.append('A160 02 运输收入 %s ≠ 20 表收入合计 %s' % (rows02['1'], total20))
+    if rows02['2'] != total20:
+        errs.append('A160 02 未扣基金收入 %s ≠ 20 表收入合计 %s' % (rows02['2'], total20))
+    if rows02['1'] != rows02['2'] - rows02['23']:
+        errs.append('A160 02 运输收入 %s ≠ 未扣基金 %s − 应扣基金 %s'
+                    % (rows02['1'], rows02['2'], rows02['23']))
     if total20 != Decimal('1270000.00'):
         errs.append('A160 演示账套运输收入合计 %s ≠ 1270000(造数被改动?)' % total20)
     return errs

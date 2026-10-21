@@ -173,9 +173,10 @@ def check_cross(tables: dict) -> list:
     rows09 = _rows(tables['09']) if '09' in tables else {}
 
     if rows02 and '20' in tables:
-        # 20 表只采运输收入(客运/行李/货运/邮件四栏), 不含机场服务与通用航空, 所以对的是 02 的第 1 行
+        # 20 表只采运输收入(客运/行李/货运/邮件四栏), 不含机场服务与通用航空; 02 表行 1 已扣基金,
+        # 所以对的是行 2"未扣基金的收入"
         total20 = sum((row[3] for _key, row in tables['20'].rows), ZERO)
-        tie('02 运输收入 = 20 表运输收入合计', rows02.get('1', ZERO), total20)
+        tie('02 未扣基金收入 = 20 表运输收入合计', rows02.get('2', ZERO), total20)
     if '01' in tables and rows02:
         # 01 表按航线/业务分列, 02 表按收入类别分节: 同一个 5101 用两套标签切分, 应当逐列对得上
         revenue = _by_label(tables['01']).get('主营业务收入', ())
@@ -185,6 +186,11 @@ def check_cross(tables: dict) -> list:
                 continue
             tie('01 表%s收入 = 02 表行%s' % (column, line_no),
                 revenue[tables['01'].columns.index(column)], rows02.get(line_no, ZERO))
+    if rows02 and '22' in tables:
+        # 应扣基金两边都取 5403: 02 表按航线汇总成一行, 22 表逐航线一栏
+        fund22 = sum((dict(zip(tables['22'].columns, values))['L26']
+                      for _route, values in tables['22'].rows), ZERO)
+        tie('02 应扣基金 = 22 表 L26 合计', rows02.get('23', ZERO), fund22)
     if rows03 and rows12:
         tie('03 运输成本 = 12 表机型成本中的运输成本', rows03.get('1', ZERO), rows12.get('8', ZERO))
     if rows04 and rows12:

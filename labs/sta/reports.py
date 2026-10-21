@@ -1151,13 +1151,12 @@ def _minhang_02_tags() -> dict:
 
     表样里"客运收入"在四条航线下面各出现一次, 只按名称取数会互相串, 所以标签带上分组前缀:
     `国内航线/客运收入`、`机场服务/国内飞机起降服务收入`。机场服务那一段不编行号, 用项目名更好认。
+    应扣基金(24–27)不在这里——它是 5403 的计提额, 不是 5101 的收入项, 见 `MINHANG_02_FUND`。
     """
     tags = {}
     for start, region in ((4, '国内航线'), (9, '国际航线'), (14, '香港航线'), (19, '澳门航线')):
         for offset, label in enumerate(('客运收入', '货邮运收入', '专包机客运收入', '专包机货邮运收入')):
             tags[str(start + offset)] = '%s/%s' % (region, label)
-    for line_no, label in (('24', '国内航线'), ('25', '国际航线'), ('26', '香港航线'), ('27', '澳门航线')):
-        tags[line_no] = '应扣基金/%s' % label
     for line_no, label in (('29', '航空摄影收入'), ('30', '石油勘探收入'), ('31', '农业飞行收入'),
                            ('32', '林业飞行收入'), ('33', '其他收入')):
         tags[line_no] = '通用航空/%s' % label
@@ -1169,6 +1168,9 @@ def _minhang_02_tags() -> dict:
     return tags
 
 
+# 行次 → 航线: 应扣基金是 5403 按 `航线=` 计提的, 与 5101 的收入项标签无关
+MINHANG_02_FUND = {'24': '国内', '25': '国际', '26': '香港', '27': '澳门'}
+
 MINHANG_02_TAGS = _minhang_02_tags()
 
 
@@ -1176,11 +1178,15 @@ def minhang_02(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     """民航企 02 主营业务收入表: 55 行按收入类别展开, 金额取 5101 的 `收入项=` 标签。
 
     叶子行的标签见 `MINHANG_02_TAGS`(机场服务那一段用行号做尾缀, 因为表样的项目名太长);
+    应扣基金(行 23–27)取 5403 的余额而不是 5101——基金是计提, 账上不冲收入项, 取 5101 会恒为 0。
     小计自下而上累加, 行 1"运输收入" = 行 2 未扣基金的收入 − 行 23 应扣基金。
     """
     leaves = ledger.balance_by('5101', '收入项', as_of)
+    fund = ledger.balance_by('5403', '航线', as_of)
     value = {line_no: -leaves.get(MINHANG_02_TAGS[line_no], Decimal('0.00'))
              for line_no in MINHANG_02_TAGS}
+    for line_no, route in MINHANG_02_FUND.items():
+        value[line_no] = fund.get(route, Decimal('0.00'))
     for line_no in ('3', '8', '13', '18', '2', '23', '28', '34'):
         value[line_no] = sum((value.get(child, Decimal('0.00'))
                               for child in MINHANG_02_SUM[line_no]), Decimal('0.00'))
