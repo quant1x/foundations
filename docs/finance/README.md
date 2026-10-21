@@ -7,6 +7,10 @@
 - 新增资料请同步登记到**所在目录**的 README 索引，并写明主题与来源。
 - 准则类资料由 `python scripts/casc_sync.py` 抓取，索引写入 `cas/README.md` 的 `casc-index` 标记位，不要手改标记之间的内容。
 
+## 原文缺口
+
+哪些资料不完整、缺在哪一节、影响哪个 TODO，统一登记在 [source_gaps.md](source_gaps.md)。
+
 ## 索引
 
 | 目录 | 主题 | 说明 |
