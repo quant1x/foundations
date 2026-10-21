@@ -138,7 +138,7 @@
   effective:
     from: 2005-01-01
     to: 2006-12-31
-  income: qiye_kuaiji_2001.yaml
+  income: income_2005_nongye.yaml
   balance: balance_2005_nongye.yaml
   source: 财会〔2004〕5 号 附件1 三、补充报表格式及编制说明(在会企 01 上增设生物资产等项目)
 

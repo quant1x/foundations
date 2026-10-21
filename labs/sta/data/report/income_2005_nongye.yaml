@@ -1,0 +1,41 @@
+# 会企 02 表(农业 2005 口径) —— 财会〔2004〕5 号
+# 在通用会企 02 上补 附件2 的两个社会性收支项目。原文要求"社会性收入与社会性支出的差额,
+# 在利润表中单独列示", 这里按收入、支出两行列示, 净额由两行相减得到。
+# 未做: 附件1 要求的第 12 行"家庭农场实际上交利润"(没有对应科目)。
+income:
+  - label: 主营业务收入
+    accounts: ["5101"]
+    side: credit
+  - label: 主营业务成本
+    accounts: ["5401"]
+    side: debit
+  - label: 主营业务税金及附加
+    accounts: ["5402"]
+    side: debit
+  - label: 营业费用
+    accounts: ["5501"]
+    side: debit
+  - label: 管理费用
+    accounts: ["5502"]
+    side: debit
+  - label: 财务费用
+    accounts: ["5503"]
+    side: debit
+  - label: 投资收益
+    accounts: ["5201"]
+    side: credit
+  - label: 营业外收入
+    accounts: ["5301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["5601"]
+    side: debit
+  - label: 社会性收入
+    accounts: ["5311"]
+    side: credit
+  - label: 社会性支出
+    accounts: ["5611"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["5701"]
+    side: debit
