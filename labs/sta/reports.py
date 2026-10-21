@@ -1480,7 +1480,8 @@ def minhang_21(volumes) -> Matrix:
 
     全部取 `volumes`, 不碰账簿——这张表本来就是生产口径的录入表。
     原文栏 16–22 把周转量按客运/行李/货物/邮件再拆四份, 对应 `Volumes` 里那 5 个拆分指标;
-    哪个指标没录就是 0, 与"没有这一栏"是两回事。
+    哪个指标没录就是 0, 与"没有这一栏"是两回事。专包机的两项周转量原文没有栏位, 21 表不列,
+    只给 11 表用。
     """
     rows = []
     for (_period, route, plane) in sorted(volumes.rows):
@@ -1559,61 +1560,78 @@ MINHANG_11_ROWS = (
 MINHANG_11_ROUTE_BLOCKS = (('2', '国内'), ('7', '国际'), ('12', '香港'), ('17', '澳门'))
 
 
-def _minhang_11_values(tons: dict, pax: dict, cargo: dict, revenue: dict,
-                       pax_revenue: dict, cargo_revenue: dict) -> dict:
-    """11 表的一整年数值: 周转量、运输收入、收入水平。本年与上年都走这一套。"""
-    value = {'1': sum(tons.values(), Decimal('0'))}
+def _minhang_11_values(tonnes: dict, revenues: dict) -> dict:
+    """11 表的一整年数值: 周转量、运输收入、收入水平。本年与上年都走这一套。
+
+    两个入参都是 `{航线: (合计, 客运, 专包机客运, 货邮, 专包机货邮)}`——原文把专包机从客运/货邮里
+    单列, 所以五项各自独立, 合计不重复包含。周转量段的行次是 base..base+4, 收入段与收入水平段
+    用同一套偏移: 1=客运、2=专包机客运、3=货邮、4=专包机货邮。
+    """
+    def at(source, route, offset):
+        row = source.get(route)
+        return row[offset] if row else Decimal('0')
+
+    value = {'1': sum((row[0] for row in tonnes.values()), Decimal('0'))}
     for base_no, route in MINHANG_11_ROUTE_BLOCKS:
         base = int(base_no)
-        value[str(base)] = tons.get(route, Decimal('0'))
-        value[str(base + 1)] = pax.get(route, Decimal('0'))
-        value[str(base + 3)] = cargo.get(route, Decimal('0'))
-    value['22'] = sum(revenue.values(), Decimal('0'))
+        for offset in range(5):
+            value[str(base + offset)] = at(tonnes, route, offset)
+    value['22'] = sum((row[0] for row in revenues.values()), Decimal('0'))
     for base_no, route in (('23', '国内'), ('28', '国际'), ('33', '香港'), ('38', '澳门')):
         base = int(base_no)
-        value[str(base)] = revenue.get(route, Decimal('0'))
-        value[str(base + 1)] = pax_revenue.get(route, Decimal('0'))
-        value[str(base + 3)] = cargo_revenue.get(route, Decimal('0'))
+        for offset in range(5):
+            value[str(base + offset)] = at(revenues, route, offset)
     value['43'] = _ratio(value['22'], value['1'])
     for base_no, route in (('44', '国内'), ('49', '国际'), ('54', '香港'), ('59', '澳门')):
         base = int(base_no)
-        value[str(base)] = _ratio(revenue.get(route, Decimal('0')), tons.get(route, Decimal('0')))
-        value[str(base + 1)] = _ratio(pax_revenue.get(route, Decimal('0')), pax.get(route, Decimal('0')))
-        value[str(base + 3)] = _ratio(cargo_revenue.get(route, Decimal('0')), cargo.get(route, Decimal('0')))
+        for offset in (1, 2, 3, 4):
+            value[str(base + offset)] = _ratio(at(revenues, route, offset), at(tonnes, route, offset))
     return value
 
 
 def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date, prior: dict = None) -> Matrix:
     """民航企 11 收入水平情况表: 本年与上年两栏的周转量、运输收入与吨公里收入水平。
 
-    周转量取 `volumes` 的吨公里(含客运/行李/货物/邮件拆分), 收入取 02 表同一套 `收入项` 标签。
-    `prior` 是上年的 {航线: {'吨公里','客运吨公里','货邮吨公里','收入','客运收入','货邮收入'}}。
-    **专包机相关的 4 组行没有取数来源**: 业务量里分不出专包机, 两年都保持 0。
+    周转量取 `volumes` 的吨公里(含客运/专包机客运/行李/货物/邮件/专包机货邮拆分), 收入取 02 表
+    同一套 `收入项` 标签。专包机是独立口径: 它的周转量与收入都不含在客运/货邮里, 但含在航线合计里。
+    `prior` 是上年的 {航线: {'吨公里','客运吨公里','专包机客运吨公里','货邮吨公里',
+    '专包机货邮吨公里','收入','客运收入','专包机客运收入','货邮收入','专包机货邮收入'}}。
     """
     routes = ('国内', '国际', '香港', '澳门')
-    tons = {r: volumes.by_route('吨公里').get(r, Decimal('0')) for r in routes}
-    pax = {r: volumes.by_route('客运吨公里').get(r, Decimal('0')) for r in routes}
-    cargo = {r: (volumes.by_route('行李吨公里').get(r, Decimal('0'))
-                 + volumes.by_route('货物吨公里').get(r, Decimal('0'))
-                 + volumes.by_route('邮件吨公里').get(r, Decimal('0'))) for r in routes}
     leaves = ledger.balance_by('5101', '收入项', as_of)
+    by = {metric: volumes.by_route(metric) for metric in
+          ('吨公里', '客运吨公里', '专包机客运吨公里', '行李吨公里', '货物吨公里', '邮件吨公里',
+           '专包机货邮吨公里')}
 
     def leaf(route, name):
         return -(leaves.get('%s航线/%s' % (route, name), Decimal('0.00')))
 
-    pax_revenue = {r: leaf(r, '客运收入') for r in routes}
-    cargo_revenue = {r: leaf(r, '货邮运收入') for r in routes}
-    revenue = {r: pax_revenue[r] + cargo_revenue[r]
-               + leaf(r, '专包机客运收入') + leaf(r, '专包机货邮运收入') for r in routes}
-    current = _minhang_11_values(tons, pax, cargo, revenue, pax_revenue, cargo_revenue)
+    tonnes = {}
+    money = {}
+    for route in routes:
+        cargo = sum((by[metric].get(route, Decimal('0'))
+                     for metric in ('行李吨公里', '货物吨公里', '邮件吨公里')), Decimal('0'))
+        tonnes[route] = (by['吨公里'].get(route, Decimal('0')),
+                         by['客运吨公里'].get(route, Decimal('0')),
+                         by['专包机客运吨公里'].get(route, Decimal('0')),
+                         cargo,
+                         by['专包机货邮吨公里'].get(route, Decimal('0')))
+        pax_revenue = leaf(route, '客运收入')
+        pax_charter = leaf(route, '专包机客运收入')
+        cargo_revenue = leaf(route, '货邮运收入')
+        cargo_charter = leaf(route, '专包机货邮运收入')
+        money[route] = (pax_revenue + pax_charter + cargo_revenue + cargo_charter,
+                        pax_revenue, pax_charter, cargo_revenue, cargo_charter)
+    current = _minhang_11_values(tonnes, money)
 
-    def last(route, key):
+    def past(route, key):
         return Decimal(str((prior or {}).get(route, {}).get(key, 0)))
 
     previous = _minhang_11_values(
-        {r: last(r, '吨公里') for r in routes}, {r: last(r, '客运吨公里') for r in routes},
-        {r: last(r, '货邮吨公里') for r in routes}, {r: last(r, '收入') for r in routes},
-        {r: last(r, '客运收入') for r in routes}, {r: last(r, '货邮收入') for r in routes})
+        {r: (past(r, '吨公里'), past(r, '客运吨公里'), past(r, '专包机客运吨公里'),
+             past(r, '货邮吨公里'), past(r, '专包机货邮吨公里')) for r in routes},
+        {r: (past(r, '收入'), past(r, '客运收入'), past(r, '专包机客运收入'),
+             past(r, '货邮收入'), past(r, '专包机货邮收入')) for r in routes})
     rows = [((label, line_no),
              (label, line_no, current.get(line_no, Decimal('0.00')),
               previous.get(line_no, Decimal('0.00'))))

@@ -92,11 +92,15 @@ def check_minhang(tables: dict) -> list:
             sum((rows.get(k, ZERO) for k in ('1', '14', '15', '16', '17')), ZERO)
             + sum((rows.get(str(k), ZERO) for k in range(22, 38)), ZERO))
     if '11' in tables:
-        rows = _rows(tables['11'])
-        # 本年栏是倒数第二列, 上年是最后一列; 只核本年
-        this_year = {no: row[-2] for (label, no), row in tables['11'].rows}
+        # 本年栏是倒数第二列; 四段周转量与四段收入都是"合计 = 客运 + 专包机客运 + 货邮 + 专包机货邮"
+        this_year = {no: row[-2] for (_label, no), row in tables['11'].rows}
         tie('11 运输总收入 = 四条航线之和', this_year.get('22', ZERO),
             sum((this_year.get(k, ZERO) for k in ('23', '28', '33', '38')), ZERO))
+        for base in ('2', '7', '12', '17', '23', '28', '33', '38'):
+            start = int(base)
+            tie('11 行%s = 客运 + 专包机客运 + 货邮 + 专包机货邮' % base,
+                this_year.get(base, ZERO),
+                sum((this_year.get(str(start + k), ZERO) for k in (1, 2, 3, 4)), ZERO))
     if '12' in tables:
         rows = _rows(tables['12'])
         tie('12 机型总成本 = 运输 + 通用 + 三项费用', rows.get('7', ZERO),

@@ -6593,8 +6593,8 @@ def check_a160(book: Book) -> list[str]:
     rows02 = {line_no: row[2] for (_label, line_no), row in result['02'].rows}
     if rows02['1'] != total20:
         errs.append('A160 02 运输收入 %s ≠ 20 表收入合计 %s' % (rows02['1'], total20))
-    if total20 != Decimal('1220000.00'):
-        errs.append('A160 演示账套运输收入合计 %s ≠ 1220000(造数被改动?)' % total20)
+    if total20 != Decimal('1270000.00'):
+        errs.append('A160 演示账套运输收入合计 %s ≠ 1270000(造数被改动?)' % total20)
     return errs
 
 
@@ -6809,16 +6809,21 @@ def check_a167(book: Book) -> list[str]:
     ledger.industry = '民航'
     open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
     for no, amount, item in (('A', '-800000', '国内航线/客运收入'),
-                             ('B', '-120000', '国内航线/货邮运收入')):
+                             ('B', '-120000', '国内航线/货邮运收入'),
+                             ('C', '-40000', '国内航线/专包机客运收入'),
+                             ('D', '-10000', '国内航线/专包机货邮运收入')):
         ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='收入',
                             lines=(Line('5101', Decimal(amount), aux=('收入项=%s' % item,)),
                                    Line('1002', -Decimal(amount)))))
     volumes = Volumes()
-    volumes.put('国内', 'B737', {'吨公里': 2100000, '客运吨公里': 1800000,
+    volumes.put('国内', 'B737', {'吨公里': 2180000, '客运吨公里': 1800000, '专包机客运吨公里': 60000,
+                                 '专包机货邮吨公里': 20000,
                                  '行李吨公里': 100000, '货物吨公里': 150000, '邮件吨公里': 50000})
     rows = {line_no: row[2] for (_label, line_no), row in minhang_11(book, ledger, volumes, date(2004, 12, 31)).rows}
-    checks = (('1', '2100000'), ('3', '1800000'), ('5', '300000'), ('22', '920000.00'),
-              ('43', '0.438095'), ('45', '0.444444'), ('47', '0.400000'))
+    checks = (('1', '2180000'), ('3', '1800000'), ('4', '60000'), ('5', '300000'), ('6', '20000'),
+              ('22', '970000.00'), ('25', '40000.00'), ('27', '10000.00'),
+              ('43', '0.444954'), ('45', '0.444444'), ('46', '0.666667'),
+              ('47', '0.400000'), ('48', '0.500000'))
     for line_no, want in checks:
         if rows[line_no] != Decimal(want):
             errs.append('A167 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
