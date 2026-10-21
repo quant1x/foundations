@@ -6833,6 +6833,33 @@ def check_a167(book: Book) -> list[str]:
     return errs
 
 
+def check_a168(book: Book) -> list[str]:
+    """A168 期间取数: 给 since 就只算区间内发生额, 不给就是从建账起的累计。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_20
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A168'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('1000000.00'))
+    for no, day, amount in (('A', date(2004, 2, 28), '-100000'), ('B', date(2004, 5, 31), '-200000')):
+        ledger.post(Voucher(no=no, doc_id=no, date=day, memo='收入',
+                            lines=(Line('5101', Decimal(amount),
+                                        aux=('航线=国内', '机型=B737', '运输类型=客运')),
+                                   Line('1002', -Decimal(amount)))))
+    full = dict(minhang_20(book, ledger, date(2004, 6, 30)).rows)[('国内', 'B737')]
+    if full[3] != Decimal('300000.00'):
+        errs.append('A168 累计口径收入 = %s ≠ 300000' % full[3])
+    quarter = dict(minhang_20(book, ledger, date(2004, 6, 30), since=date(2004, 4, 1)).rows)[('国内', 'B737')]
+    if quarter[3] != Decimal('200000.00'):
+        errs.append('A168 二季度收入 = %s ≠ 200000' % quarter[3])
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8909,7 +8936,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A164 民航企16 固定资产与生产指标', check_a164),
           ('A165 民航企21 业务量采集', check_a165),
           ('A166 民航企13 任务成本', check_a166),
-          ('A167 民航企11 收入水平', check_a167)]
+          ('A167 民航企11 收入水平', check_a167),
+          ('A168 期间取数(季度)', check_a168)]
 
 
 if __name__ == '__main__':

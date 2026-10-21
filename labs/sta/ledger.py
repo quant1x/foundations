@@ -226,7 +226,7 @@ class Ledger:
         return sum((v for (code, _), v in self.trial_balance(as_of).items() if code == account),
                    Decimal('0.00'))
 
-    def balance_by(self, account: str, dim, as_of: date | None = None):
+    def balance_by(self, account: str, dim, as_of: date | None = None, since: date | None = None):
         """按辅助核算维度汇总某科目余额。
 
         `dim` 传一个维度名返回 `{值: 金额}`(如 `航线` → `{'国内': …}`);
@@ -237,6 +237,8 @@ class Ledger:
         out = {}
         for voucher in self.vouchers:
             if as_of is not None and voucher.date > as_of:
+                continue
+            if since is not None and voucher.date < since:
                 continue
             for line in voucher.lines:
                 if line.account != account:
