@@ -9,7 +9,7 @@
 
 ## 原文缺口
 
-哪些资料不完整、缺在哪一节、影响哪个 TODO，统一登记在 [source_gaps.md](source_gaps.md)。
+哪些资料不完整、缺在哪一节、影响哪个 TODO，统一登记在 [cas/source_gaps.md](cas/source_gaps.md)。
 
 ## 索引
 
@@ -24,6 +24,23 @@
 | [tielu_2004](tielu_2004/) | 铁路运输企业会计核算办法（2004） | 财会〔2004〕4 号；增设 8 个铁路专用科目 |
 | [dianxin_2003](dianxin_2003/) | 电信企业会计核算办法（2002） | 财会〔2002〕17 号；增设 5 个电信专用科目，替代 1993 邮电通信制度 |
 | [nongye_2005](nongye_2005/) | 农业企业会计核算办法（2004） | 财会〔2004〕5 号两份附件；附件间 1508 重码待确认 |
+
+## 文档解析工具链
+
+本目录的原文多为财政部网页、Word 附件与带文本层的 PDF，解析路径按「原生格式优先、OCR 兜底」：
+
+| 层 | 工具 | 状态 |
+| --- | --- | --- |
+| 原生 PDF 文本与坐标 | `pymupdf` 1.28、`pdfplumber` 0.11 | 已装；会企 01/02 行次就是从 PDF 文本层取的 |
+| Word 附件（.doc，UTF-16LE） | 无第三方依赖，按中文连续段正则抽取 | 已用（施工、农业、民航的附件都走这条） |
+| HTML 转载页 | 去标签 + 空白折叠 | 已用 |
+| 图像预处理、红章分离 | `opencv-python-headless` 5.0 | 已装 |
+| 中文大写金额转数字 | `cn2num` | 已装 |
+| OCR 引擎 | PaddleOCR / MinerU / torch | **本机装不了**：当前 Python 3.15 没有 `paddlepaddle`、`torch` 的轮子（`pip index versions` 均无匹配），`paddleocr` 包本身能装但依赖的推理框架装不上 |
+| Tesseract | `pytesseract` 已装，**缺 `tesseract` 可执行文件** | 需要系统级安装（管理员），未做 |
+
+结论：带文本层的 PDF 与 Word 附件不需要 OCR，现有工具够用；扫描件与拍照件要么换 Python 3.11 的独立环境装
+PaddleOCR，要么在本机装 Tesseract，要么走 Windows 自带 OCR。**不建议**接云端 VLM——财务单据不出本机。
 
 ## 制度时间轴
 
