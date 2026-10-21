@@ -657,13 +657,20 @@ def minhang_22_allocate(costs: dict, weights: dict) -> dict:
     return result
 
 
-def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict, as_of: date) -> Matrix:
+def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict = None, as_of: date = None,
+               tables: tuple = None) -> Matrix:
     """民航企 22 航线经营成果分析表: 一条航线一行, 94 个栏次。
 
     输入三块: 20 表(收入侧, 按航线跨机型汇总)、`volumes`(业务量, 按航线汇总)、
     `costs`(各成本费用表的合计)。成本先按原文权重分摊到航线, 再逐航线跑表内公式。
     栏次沿用原文的 L1–L94, 列名就是栏号——原文本身就是按栏号写公式的。
     """
+    if costs is None:
+        # 不传成本就从 03/08/09 现取; `tables` 是已经算好的 (03, 08, 09), 免得重复算
+        three, eight, nine = tables if tables else (minhang_03(book, ledger, volumes, as_of),
+                                                    minhang_08(book, ledger, as_of),
+                                                    minhang_09(book, ledger, as_of))
+        costs = minhang_22_costs(three, eight, nine)
     table = minhang_20(book, ledger, as_of)
     revenue, fund, tax, landing = {}, {}, {}, {}
     by_type = {k: {} for k in ('客运', '行李', '货运', '邮件')}
@@ -871,3 +878,49 @@ def minhang_09(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     """民航企 09 财务费用表。"""
     return _expense_table(ledger, '5503', MINHANG_09_ROWS, MINHANG_09_TOTAL,
                           '财务费用表 %s' % as_of, as_of)
+
+
+# --- 22 表的成本项 ← 03/08/09 的行次 --------------------------------------------------------
+# 两套表对同一项成本的叫法不一样(03 叫"飞机、发动机折旧费", 22 叫"飞发折旧"), 直接按名字匹配会全漏,
+# 所以显式列一张对照。元组里是 (03 行次, 系数): 工资按原文是"行3 工资奖金 − 行6 飞行小时费"。
+MINHANG_22_FROM_03 = {
+    '飞行小时费': (('6', 1),),
+    '福利费': (('7', 1),),
+    '制服费': (('8', 1),),
+    '航油消耗': (('9', 1),),
+    '航材消耗': (('10', 1),),
+    '高价周转件': (('11', 1),),
+    '飞发折旧': (('12', 1),),
+    '飞发大修理费': (('13', 1),),
+    '飞发日常修理费': (('14', 1),),
+    '飞发保险': (('15', 1),),
+    '经营性租赁': (('16', 1),),
+    '餐食费': (('19', 1), ('20', 1)),          # 国内 + 国际餐食供应品费
+    '飞行训练费': (('21', 1),),
+    '客舱服务费': (('22', 1),),
+    '行李货物赔偿': (('23', 1),),
+    '其他直接营运费用': (('24', 1),),
+    '间接营运费用': (('25', 1),),
+    '工资': (('3', 1), ('6', -1)),             # 工资奖金 − 飞行小时费, 原文 [M3]3行−6行
+}
+
+
+def minhang_22_costs(three: Matrix, eight: Matrix = None, nine: Matrix = None) -> dict:
+    """从 03(运输成本)、08(管理费用)、09(财务费用) 的矩阵里取出 22 表要的成本项合计。
+
+    07 的代理费口径依赖"国内/国际 × 客/货 × BSP/CASS"的明细交叉, 这里不猜, 需要时由调用方
+    显式传进来。起降费也不在这里: 22 表规定从 20 表直接取。
+    """
+    cost_of = {line_no: row[2] for (_label, line_no), row in three.rows}
+    costs = {}
+    for item, parts in MINHANG_22_FROM_03.items():
+        costs[item] = sum((cost_of.get(line_no, Decimal('0.00')) * sign
+                           for line_no, sign in parts), Decimal('0.00'))
+    if eight is not None:
+        costs['管理费用'] = eight.rows[-1][1][2]
+    if nine is not None:
+        total = nine.rows[-1][1][2]
+        interest = next((row[2] for (label, _no), row in nine.rows if '租机利息支出' in label), Decimal('0.00'))
+        costs['租机利息'] = interest
+        costs['其他财务费用'] = total - interest
+    return costs

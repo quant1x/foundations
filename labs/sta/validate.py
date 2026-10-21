@@ -6429,6 +6429,47 @@ def check_a155(book: Book) -> list[str]:
     return errs
 
 
+def check_a156(book: Book) -> list[str]:
+    """A156 22 表的成本项从 03/08/09 取数: 叫法不同靠显式对照, 工资是"行3 − 行6"。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_03, minhang_08, minhang_09, minhang_22_costs
+    from .volumes import Volumes
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A156'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '5401', '50000', ('机型=B737', '费用项=工资、奖金、津贴和补贴')),
+             ('B', '5401', '20000', ('机型=B737', '费用项=飞行小时费')),
+             ('C', '5401', '300000', ('机型=B737', '费用项=航空油料消耗')),
+             ('D', '5401', '100000', ('机型=B737', '费用项=飞机、发动机折旧费')),
+             ('E', '5401', '50000', ('机型=B737', '费用项=间接营运费')),
+             ('F', '5502', '40000', ('费用项=21.其他费用',)),
+             ('G', '5503', '60000', ('费用项=       租机利息支出',)),
+             ('H', '5503', '10000', ('费用项=三、金融机构手续费支出',)))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='成本',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'飞行小时': 2000, '吨公里': 1800000, '最大吨公里': 2000000,
+                                 '耗油量': 300000, '旅客人数': 15000})
+    at = date(2004, 6, 30)
+    costs = minhang_22_costs(minhang_03(book, ledger, volumes, at),
+                             minhang_08(book, ledger, at), minhang_09(book, ledger, at))
+    checks = (('工资', '30000.00'), ('飞行小时费', '20000.00'), ('航油消耗', '300000.00'),
+              ('飞发折旧', '100000.00'), ('间接营运费用', '50000.00'),
+              ('管理费用', '40000.00'), ('租机利息', '60000.00'), ('其他财务费用', '10000.00'))
+    for item, want in checks:
+        if costs.get(item) != Decimal(want):
+            errs.append('A156 %s = %s ≠ %s' % (item, costs.get(item), want))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8482,7 +8523,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A152 业务量数据', check_a152),
           ('A153 民航企22 端到端', check_a153),
           ('A154 民航企03 运输成本表', check_a154),
-          ('A155 民航企07/08/09 费用表', check_a155)]
+          ('A155 民航企07/08/09 费用表', check_a155),
+          ('A156 22 表成本项对照', check_a156)]
 
 
 if __name__ == '__main__':
