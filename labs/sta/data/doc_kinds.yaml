@@ -17,21 +17,21 @@
   effective:
     from: 2015-12-01
   source: 国家税务总局公告 2015 年第 84 号
-  verified: false
-  note: 全面推行的起始月份待核
+  verified: true
+  note: 公告第七条, 自 2015-12-01 起全国推行; 票样监制章经 2018 年第 31 号 修改
 
 - id: vat_e_special
   name: 增值税电子专用发票
   effective:
     from: 2020-12-21
   source: 国家税务总局公告 2020 年第 22 号
-  verified: false
-  note: 分批试点, 起始日与批次待核
+  verified: true
+  note: 自 2020-12-21 起在 11 个地区的新办纳税人中实行, 2021-01-21 扩至 25 个地区, 受票方范围为全国
 
 - id: fully_digital
   name: 全面数字化的电子发票
   effective:
     from: 2024-12-01
   source: 国家税务总局公告 2024 年第 11 号
-  verified: false
-  note: 全国推广日待核, 试点更早
+  verified: true
+  note: 公告第十二条, 自 2024-12-01 起全国推广; 2021-12-01 起在广东、上海、内蒙古试点
