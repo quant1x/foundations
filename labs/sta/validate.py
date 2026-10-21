@@ -6734,6 +6734,31 @@ def check_a164(book: Book) -> list[str]:
     return errs
 
 
+def check_a165(book: Book) -> list[str]:
+    """A165 民航企 21: 业务量按(航线, 机型)成行, 列即各项业务量, 不碰账簿。"""
+    from decimal import Decimal
+
+    from .reports import minhang_21
+    from .volumes import Volumes
+
+    errs = []
+    volumes = Volumes()
+    volumes.put('国内', 'B737', {'班次': 120, '飞行小时': 2400, '耗油量': 480000,
+                                 '旅客人数': 18000, '货邮行运量': 600, '吨公里': 2100000})
+    volumes.put('国际', 'B737', {'班次': 40, '飞行小时': 1200, '耗油量': 260000 })
+    matrix = minhang_21(volumes)
+    at = {column: i for i, column in enumerate(matrix.columns)}
+    rows = dict(matrix.rows)
+    dom = rows[('国内', 'B737')]
+    if (dom[at['国内国际']], dom[at['班次']], dom[at['飞行小时']], dom[at['吨公里']]) != (
+            '国内', Decimal('120'), Decimal('2400'), Decimal('2100000')):
+        errs.append('A165 国内行不对: %s' % (dom,))
+    intl = rows[('国际', 'B737')]
+    if intl[at['国内国际']] != '国际' or intl[at['旅客人数']] != Decimal('0'):
+        errs.append('A165 国际行国内国际列或缺失指标不对: %s' % (intl,))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8807,7 +8832,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A161 民航企10 其他业务与营业外', check_a161),
           ('A162 民航企12 机型收支', check_a162),
           ('A163 民航企15 借款表', check_a163),
-          ('A164 民航企16 固定资产与生产指标', check_a164)]
+          ('A164 民航企16 固定资产与生产指标', check_a164),
+          ('A165 民航企21 业务量采集', check_a165)]
 
 
 if __name__ == '__main__':

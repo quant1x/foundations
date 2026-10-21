@@ -1412,3 +1412,24 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
             for line_no, label in MINHANG_16_ROWS]
     return Matrix(title='固定资产、存货及运输生产指标表 %s' % as_of,
                   columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 21 生产业务数据采集表: 业务量的行列表 --------------------------------------------
+MINHANG_21_COLUMNS = ('航线', '国内国际', '机型') + (
+    '班次', '飞行小时', '耗油量', '旅客人数', '起降架次', '飞行公里', '可供座位',
+    '货邮行运量', '行李运量', '货物运量', '邮件运量', '最大吨公里', '最大客公里', '客公里', '吨公里')
+
+
+def minhang_21(volumes) -> Matrix:
+    """民航企 21 生产业务数据采集表: 一行一个(航线, 机型), 列是各项业务量。
+
+    全部取 `volumes`, 不碰账簿——这张表本来就是生产口径的录入表。
+    原文栏 16–22 把周转量按客运/行李/货物/邮件再拆四份, 本仓的 `Volumes` 只有周转量合计,
+    所以不列那几栏, 而不是填 0 冒充。
+    """
+    rows = []
+    for (route, plane) in sorted(volumes.rows):
+        region = '国内' if route == '国内' else '国际'
+        values = [volumes.get(route, plane, metric) for metric in MINHANG_21_COLUMNS[3:]]
+        rows.append(((route, plane), (route, region, plane) + tuple(values)))
+    return Matrix(title='生产业务数据采集表', columns=MINHANG_21_COLUMNS, rows=tuple(rows))
