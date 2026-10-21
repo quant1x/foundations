@@ -226,19 +226,30 @@ class Ledger:
         return sum((v for (code, _), v in self.trial_balance(as_of).items() if code == account),
                    Decimal('0.00'))
 
-    def balance_by(self, account: str, dim: str, as_of: date | None = None) -> Dict[str, Decimal]:
-        """按辅助核算维度汇总某科目余额, 维度取自分录的 `键=值` 标签(如 航线=国内)。"""
-        out: Dict[str, Decimal] = {}
+    def balance_by(self, account: str, dim, as_of: date | None = None):
+        """按辅助核算维度汇总某科目余额。
+
+        `dim` 传一个维度名返回 `{值: 金额}`(如 `航线` → `{'国内': …}`);
+        传多个维度名返回 `{(值1, 值2): 金额}`, 键的顺序与传入顺序一致(如 `('航线', '机型')`)。
+        分录没有该维度标签的不计入——不做"未分类"兜底, 否则看不出明细覆盖得全不全。
+        """
+        dims = (dim,) if isinstance(dim, str) else tuple(dim)
+        out = {}
         for voucher in self.vouchers:
             if as_of is not None and voucher.date > as_of:
                 continue
             for line in voucher.lines:
                 if line.account != account:
                     continue
+                found = {}
                 for tag in line.aux:
                     key, sep, value = str(tag).partition('=')
-                    if sep and key == dim:
-                        out[value] = out.get(value, Decimal('0.00')) + line.amount
+                    if sep and key in dims:
+                        found[key] = value
+                if len(found) < len(dims):
+                    continue
+                key = found[dims[0]] if len(dims) == 1 else tuple(found[d] for d in dims)
+                out[key] = out.get(key, Decimal('0.00')) + line.amount
         return out
 
     def maturity_split(self, account: str, as_of: date,
