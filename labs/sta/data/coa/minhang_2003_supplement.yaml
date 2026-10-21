@@ -1,6 +1,6 @@
 # 财会〔2003〕18 号《民航企业会计核算办法》在《企业会计制度》基础上增设的科目
 # 只有这 6 个是新增编码; 1232/2181/5101/5102/5405 是既有科目的明细补充, 不在此处造码。
-# 依据: docs/finance/minhang_2003/README.md
+# 依据: docs/finance/cas/minhang_2003/README.md
 - code: "1215"
   name: 航材消耗件
   category: 资产

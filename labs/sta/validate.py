@@ -5709,7 +5709,7 @@ def check_a138(book: Book) -> list[str]:
     from pathlib import Path
 
     errs = []
-    doc_dir = Path(__file__).resolve().parents[2] / 'docs' / 'finance' / 'jinrong_2001'
+    doc_dir = Path(__file__).resolve().parents[2] / 'docs' / 'finance' / 'cas' / 'jinrong_2001'
     text_path = doc_dir / 'finrong_kuaiji_2001_fulltext.md'
     map_path = doc_dir / 'mapping_1993_to_49_items.yaml'
     if not text_path.exists() or not map_path.exists():
