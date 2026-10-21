@@ -6254,6 +6254,27 @@ def check_a150(book: Book) -> list[str]:
     return errs
 
 
+def check_a151(book: Book) -> list[str]:
+    """A151 民航企 22 的分摊: 分项之和等于原合计, 零权重不分摊, 权重比例正确。"""
+    from decimal import Decimal
+
+    from .reports import allocate_by, minhang_22_allocate
+
+    errs = []
+    parts = allocate_by(Decimal('100'), {'a': 1, 'b': 1, 'c': 1})
+    if sum(parts.values()) != Decimal('100.00'):
+        errs.append('A151 三等分后合计 %s ≠ 100(尾差没落对)' % sum(parts.values()))
+    if any(allocate_by(Decimal('100'), {'a': 0, 'b': 0}).values()):
+        errs.append('A151 权重全为零时不应平均分摊')
+    split = minhang_22_allocate({'工资': '300', '航油消耗': '90'},
+                                {'国内': {'L15': 60, 'L3': 30}, '国际': {'L15': 40, 'L3': 60}})
+    if split['国内']['工资'] != Decimal('180.00') or split['国际']['工资'] != Decimal('120.00'):
+        errs.append('A151 工资按最大吨公里分摊不对: %s' % split)
+    if split['国内']['航油消耗'] != Decimal('30.00') or split['国际']['航油消耗'] != Decimal('60.00'):
+        errs.append('A151 航油按耗油量分摊不对: %s' % split)
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8302,7 +8323,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A147 维度汇总(一维/二维)', check_a147),
           ('A148 民航企01 矩阵', check_a148),
           ('A149 民航企22 表内公式', check_a149),
-          ('A150 民航企20 收入采集', check_a150)]
+          ('A150 民航企20 收入采集', check_a150),
+          ('A151 民航企22 成本分摊', check_a151)]
 
 
 if __name__ == '__main__':
