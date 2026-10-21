@@ -6218,6 +6218,42 @@ def check_a149(book: Book) -> list[str]:
     return errs
 
 
+def check_a150(book: Book) -> list[str]:
+    """A150 民航企 20: 一行一个(航线, 机型), 收入按运输类型拆栏, 净额减基金与税金。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_20
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A150'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('1000000.00'))
+    posts = (('A', '5101', '-500000', ('航线=国内', '机型=B737', '运输类型=客运')),
+             ('B', '5101', '-100000', ('航线=国内', '机型=B737', '运输类型=行李')),
+             ('C', '5101', '-200000', ('航线=国内', '机型=B737', '运输类型=货运')),
+             ('D', '5403', '20000', ('航线=国内', '机型=B737')),
+             ('E', '5402', '15000', ('航线=国内', '机型=B737')),
+             ('F', '5401', '30000', ('航线=国内', '机型=B737', '费用项=起降费')))
+    for no, account, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='航线',
+                            lines=(Line(account, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    rows = dict(minhang_20(book, ledger, date(2004, 6, 30)).rows)
+    row = rows.get(('国内', 'B737'))
+    if row is None:
+        return ['A150 没有出(国内, B737)这一行']
+    want = ('国内', '国内', 'B737', Decimal('800000.00'), Decimal('500000.00'),
+            Decimal('100000.00'), Decimal('200000.00'), Decimal('0.00'),
+            Decimal('20000.00'), Decimal('15000.00'), Decimal('765000.00'), Decimal('30000.00'))
+    for i, (got, exp) in enumerate(zip(row, want)):
+        if got != exp:
+            errs.append('A150 第 %d 栏 = %s ≠ %s' % (i, got, exp))
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8265,7 +8301,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A146 成本类科目进资产负债表', check_a146),
           ('A147 维度汇总(一维/二维)', check_a147),
           ('A148 民航企01 矩阵', check_a148),
-          ('A149 民航企22 表内公式', check_a149)]
+          ('A149 民航企22 表内公式', check_a149),
+          ('A150 民航企20 收入采集', check_a150)]
 
 
 if __name__ == '__main__':

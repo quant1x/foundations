@@ -549,3 +549,44 @@ def minhang_22_row(values: dict) -> dict:
     v['L93'] = _ratio(v['L64'], v['L21']) * 100
     v['L94'] = _ratio(v['L64'], v['L29'] + v['L48']) * 100
     return v
+
+
+# --- 民航企 20 分航线、机型收入数据采集表 ---------------------------------------------------
+# 表样栏次 0–11: 航线 / 国内国际 / 机型 / 运输收入合计 / 客运 / 行李 / 货运 / 邮件 /
+#                民航基金 / 税金及附加 / 收入净额 / 起降费
+# 收入四栏靠 `运输类型=` 标签拆开, 基金与税金按(航线, 机型), 起降费按(航线, 机型, 费用项=起降费)。
+MINHANG_20_COLUMNS = ('航线', '国内国际', '机型', '运输收入合计', '客运', '行李', '货运', '邮件',
+                      '民航基金', '税金及附加', '收入净额', '起降费')
+MINHANG_20_TYPES = (('客运', '客运'), ('行李', '行李'), ('货运', '货运'), ('邮件', '邮件'))
+
+
+def minhang_20(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 20: 一行一个(航线, 机型), 收入按运输类型拆四栏。
+
+    收入类科目是贷方余额, 取正; 基金与税金是借方科目(计提), 也取正; 起降费从成本明细里取。
+    某个(航线, 机型)只在任一来源出现过就出行——不做笛卡尔积, 免得凭空造出没有业务的组合。
+    """
+    keys = set()
+    revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
+    split = ledger.balance_by('5101', ('航线', '机型', '运输类型'), as_of)
+    fund = ledger.balance_by('5403', ('航线', '机型'), as_of)
+    tax = ledger.balance_by('5402', ('航线', '机型'), as_of)
+    landing = ledger.balance_by('5401', ('航线', '机型', '费用项'), as_of)
+    for source in (revenue, fund, tax):
+        keys |= set(source)
+    rows = []
+    for key in sorted(keys):
+        route, plane = key
+        total = -revenue.get(key, Decimal('0.00'))
+        by_type = {label: -(split.get((route, plane, tag), Decimal('0.00')))
+                   for label, tag in MINHANG_20_TYPES}
+        fund_value = fund.get(key, Decimal('0.00'))
+        tax_value = tax.get(key, Decimal('0.00'))
+        landing_value = landing.get((route, plane, '起降费'), Decimal('0.00'))
+        net = total - fund_value - tax_value
+        region = '国内' if route == '国内' else '国际'   # 港澳按原文含在国际
+        rows.append(((route, plane), (route, region, plane, total,
+                                      by_type['客运'], by_type['行李'], by_type['货运'], by_type['邮件'],
+                                      fund_value, tax_value, net, landing_value)))
+    return Matrix(title='分航线、机型收入数据采集表 %s' % as_of,
+                  columns=MINHANG_20_COLUMNS, rows=tuple(rows))
