@@ -5492,7 +5492,7 @@ def check_a133(book: Book) -> list[str]:
 
 
 # 行业制度已建、但行业版报表格式原文尚未取得——补到格式后从名单里删掉即可
-_REPORT_PENDING = {'shigong_2004', 'tielu_2004', 'dianxin_2003'}
+_REPORT_PENDING = {'tielu_2004', 'dianxin_2003'}
 
 
 def check_a134(book: Book) -> list[str]:
@@ -6096,6 +6096,33 @@ def check_a145(book: Book) -> list[str]:
                     % rows.get('一年内到期的长期负债'))
     if rows.get('长期借款') != Decimal('70000.00'):
         errs.append('A145 长期借款 = %s ≠ 70000.00' % rows.get('长期借款'))
+    return errs
+
+
+def check_a146(book: Book) -> list[str]:
+    """A146 成本类科目余额必须进资产负债表(未完工成本属存货), 且两侧仍然平衡。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import balance_sheet
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A146'
+    ledger.industry = '工业'
+    open_books(book, ledger, date(2006, 1, 1), Decimal('100000.00'))
+    ledger.post(Voucher(no='P', doc_id='P', date=date(2006, 3, 1), memo='在产品',
+                        lines=(Line('4101', Decimal('7000.00')),
+                               Line('1002', Decimal('-7000.00')))))
+    report = balance_sheet(book, ledger, date(2006, 6, 30))
+    rows = {row.label: row.amount for section in report.sections for row in section[1]}
+    if rows.get('存货') != Decimal('7000.00'):
+        errs.append('A146 存货 = %s ≠ 7000.00(生产成本没进资产负债表)' % rows.get('存货'))
+    assets, _, _, total = report.totals
+    if assets.amount != total.amount:
+        errs.append('A146 资产合计 %s ≠ 负债和所有者权益合计 %s'
+                    % (assets.amount, total.amount))
     return errs
 
 
@@ -8142,7 +8169,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A142 施工 1993→2001 迁移', check_a142),
           ('A143 民航 1993→2001→2003', check_a143),
           ('A144 到期期限重分类(资产)', check_a144),
-          ('A145 到期期限重分类(负债)', check_a145)]
+          ('A145 到期期限重分类(负债)', check_a145),
+          ('A146 成本类科目进资产负债表', check_a146)]
 
 
 if __name__ == '__main__':

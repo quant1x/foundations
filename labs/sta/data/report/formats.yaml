@@ -124,6 +124,15 @@
   balance: balance_2003_aviation.yaml
   source: 财会〔2003〕18 号 民航企业会计核算办法 会企 01/02 表(含民航专列项目)
 
+- id: fmt_2004_shigong
+  industry: 施工
+  effective:
+    from: 2004-01-01
+    to: 2006-12-31
+  income: qiye_kuaiji_2001.yaml
+  balance: balance_2004_shigong.yaml
+  source: 财会〔2003〕27 号 补充报表项目及编制说明(在会企 01 上增设已完工尚未结算款、临时设施等项目)
+
 - id: fmt_2005_nongye
   industry: 农业
   effective:

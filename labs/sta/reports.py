@@ -369,7 +369,8 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
             continue
         # 企业自设科目进不了报表行, 按登记的 parent 归并到法定科目
         code = extensions[acc.code].parent if acc.code in extensions else acc.code
-        if acc.category == '资产':
+        if acc.category in ('资产', '成本'):
+            # 成本类科目期末余额是未完工成本, 按存货列示; 之前直接跳过, 会让资产少一块
             if acc.direction == '贷' or balance > 0:
                 key, value = 'assets', balance
             else:
