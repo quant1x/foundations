@@ -1,7 +1,9 @@
 # 《企业会计准则——应用指南》(财会〔2006〕18 号) 附录 会计科目表 —— 五类业务所需子集
 # 与 2001 制度的关键差异: 应交税金→应交税费, 应付工资/应付福利费→应付职工薪酬,
 # 营业费用→销售费用, 主营业务税金及附加→营业税金及附加, 所得税→所得税费用
-# TODO: 2014/2017/2019 修订后新增或更名的科目(其他综合收益、合同负债、使用权资产等)待补
+# 官方 2006 附录为 156 个一级科目, 本表全部收录(2026-10-21 用 cas_appendix_2006.pdf 的表格逐条比对);
+# 另有 15 个后续修订新增的科目(合同资产/合同负债/使用权资产/租赁负债/其他综合收益等), 标 verified: false;
+# 6403 官方 2006 叫「营业税金及附加」, 本表按 2016 年财会〔2016〕22 号 改名后的「税金及附加」收录。
 - code: "1001"
   name: 库存现金
   category: 资产
@@ -212,7 +214,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1101"
   name: 交易性金融资产
   category: 资产
@@ -220,7 +221,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1121"
   name: 应收票据
   category: 资产
@@ -228,7 +228,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1131"
   name: 应收股利
   category: 资产
@@ -236,7 +235,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1132"
   name: 应收利息
   category: 资产
@@ -244,7 +242,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1221"
   name: 其他应收款
   category: 资产
@@ -252,7 +249,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1231"
   name: 坏账准备
   category: 资产
@@ -260,7 +256,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1401"
   name: 材料采购
   category: 资产
@@ -268,7 +263,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1402"
   name: 在途物资
   category: 资产
@@ -276,7 +270,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1404"
   name: 材料成本差异
   category: 资产
@@ -284,7 +277,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1406"
   name: 发出商品
   category: 资产
@@ -292,7 +284,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1407"
   name: 商品进销差价
   category: 资产
@@ -300,7 +291,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1408"
   name: 委托加工物资
   category: 资产
@@ -308,7 +298,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1411"
   name: 周转材料
   category: 资产
@@ -316,7 +305,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1421"
   name: 消耗性生物资产
   category: 资产
@@ -324,7 +312,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1471"
   name: 存货跌价准备
   category: 资产
@@ -332,7 +319,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1481"
   name: 持有待售资产
   category: 资产
@@ -341,6 +327,7 @@
     from: 2017-05-28
   source: 企业会计准则第42号(2017) 第二十三条; 科目编号见财会〔2026〕11号 附录
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1482"
   name: 持有待售资产减值准备
   category: 资产
@@ -349,6 +336,7 @@
     from: 2017-05-28
   source: 企业会计准则第42号(2017) 第十三条; 科目编号见财会〔2026〕11号 附录
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1501"
   name: 持有至到期投资
   category: 资产
@@ -356,7 +344,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1502"
   name: 持有至到期投资减值准备
   category: 资产
@@ -364,7 +351,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1503"
   name: 可供出售金融资产
   category: 资产
@@ -372,7 +358,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1511"
   name: 长期股权投资
   category: 资产
@@ -380,7 +365,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1512"
   name: 长期股权投资减值准备
   category: 资产
@@ -388,7 +372,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1521"
   name: 投资性房地产
   category: 资产
@@ -396,7 +379,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1531"
   name: 长期应收款
   category: 资产
@@ -404,7 +386,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1532"
   name: 未实现融资收益
   category: 资产
@@ -412,7 +393,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1603"
   name: 固定资产减值准备
   category: 资产
@@ -420,7 +400,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1604"
   name: 在建工程
   category: 资产
@@ -428,7 +407,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1605"
   name: 工程物资
   category: 资产
@@ -436,7 +414,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1621"
   name: 生产性生物资产
   category: 资产
@@ -444,7 +421,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1622"
   name: 生产性生物资产累计折旧
   category: 资产
@@ -452,7 +428,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1623"
   name: 公益性生物资产
   category: 资产
@@ -460,7 +435,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1631"
   name: 油气资产
   category: 资产
@@ -468,7 +442,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1632"
   name: 累计折耗
   category: 资产
@@ -476,7 +449,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1701"
   name: 无形资产
   category: 资产
@@ -484,7 +456,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1702"
   name: 累计摊销
   category: 资产
@@ -492,7 +463,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1703"
   name: 无形资产减值准备
   category: 资产
@@ -500,7 +470,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1711"
   name: 商誉
   category: 资产
@@ -508,7 +477,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1801"
   name: 长期待摊费用
   category: 资产
@@ -516,7 +484,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1901"
   name: 待处理财产损溢
   category: 资产
@@ -524,7 +491,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2001"
   name: 短期借款
   category: 负债
@@ -532,7 +498,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2101"
   name: 交易性金融负债
   category: 负债
@@ -540,7 +505,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2201"
   name: 应付票据
   category: 负债
@@ -548,7 +512,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2231"
   name: 应付利息
   category: 负债
@@ -556,7 +519,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2232"
   name: 应付股利
   category: 负债
@@ -564,7 +526,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2241"
   name: 其他应付款
   category: 负债
@@ -572,7 +533,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2245"
   name: 持有待售负债
   category: 负债
@@ -581,6 +541,7 @@
     from: 2017-05-28
   source: 企业会计准则第42号(2017) 第二十三条; 科目编号见财会〔2026〕11号 附录
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "2401"
   name: 递延收益
   category: 负债
@@ -588,7 +549,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2501"
   name: 长期借款
   category: 负债
@@ -596,7 +556,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2502"
   name: 应付债券
   category: 负债
@@ -604,7 +563,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2701"
   name: 长期应付款
   category: 负债
@@ -612,7 +570,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2702"
   name: 未确认融资费用
   category: 负债
@@ -620,7 +577,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2711"
   name: 专项应付款
   category: 负债
@@ -628,7 +584,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "2801"
   name: 预计负债
   category: 负债
@@ -636,7 +591,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "4002"
   name: 资本公积
   category: 所有者权益
@@ -644,7 +598,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "4101"
   name: 盈余公积
   category: 所有者权益
@@ -652,7 +605,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "4201"
   name: 库存股
   category: 所有者权益
@@ -660,7 +612,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "5001"
   name: 生产成本
   category: 成本
@@ -668,7 +619,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "5101"
   name: 制造费用
   category: 成本
@@ -676,7 +626,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "5201"
   name: 劳务成本
   category: 成本
@@ -684,7 +633,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "5301"
   name: 研发支出
   category: 成本
@@ -692,7 +640,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6051"
   name: 其他业务收入
   category: 损益
@@ -701,7 +648,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6061"
   name: 汇兑损益
   category: 损益
@@ -710,7 +656,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6101"
   name: 公允价值变动损益
   category: 损益
@@ -719,7 +664,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6111"
   name: 投资收益
   category: 损益
@@ -728,7 +672,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6402"
   name: 其他业务成本
   category: 损益
@@ -737,7 +680,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "6701"
   name: 资产减值损失
   category: 损益
@@ -746,7 +688,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "3001"
   name: 清算资金往来
   category: 共同
@@ -754,7 +695,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "3002"
   name: 货币兑换
   category: 共同
@@ -762,7 +702,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "3101"
   name: 衍生工具
   category: 共同
@@ -770,7 +709,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "3201"
   name: 套期工具
   category: 共同
@@ -778,7 +716,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "3202"
   name: 被套期项目
   category: 共同
@@ -786,7 +723,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录
-  verified: false
 - code: "1124"
   name: 合同资产
   category: 资产
@@ -795,6 +731,7 @@
     from: 2021-01-01
   source: 企业会计准则第14号——收入(2017 修订)及应用指南
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "2204"
   name: 合同负债
   category: 负债
@@ -803,6 +740,7 @@
     from: 2021-01-01
   source: 企业会计准则第14号——收入(2017 修订)及应用指南
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1003"
   name: 存放中央银行款项
   category: 资产
@@ -810,7 +748,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1011"
   name: 存放同业
   category: 资产
@@ -818,7 +755,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1021"
   name: 结算备付金
   category: 资产
@@ -826,7 +762,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1031"
   name: 存出保证金
   category: 资产
@@ -834,7 +769,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1111"
   name: 买入返售金融资产
   category: 资产
@@ -842,7 +776,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1201"
   name: 应收代位追偿款
   category: 资产
@@ -850,7 +783,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1211"
   name: 应收分保账款
   category: 资产
@@ -858,7 +790,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1212"
   name: 应收分保合同准备金
   category: 资产
@@ -866,7 +797,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1301"
   name: 贴现资产
   category: 资产
@@ -874,7 +804,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1302"
   name: 拆出资金
   category: 资产
@@ -882,7 +811,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1303"
   name: 贷款
   category: 资产
@@ -890,7 +818,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1304"
   name: 贷款损失准备
   category: 资产
@@ -898,7 +825,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1311"
   name: 代理兑付证券
   category: 资产
@@ -906,7 +832,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1321"
   name: 代理业务资产
   category: 资产
@@ -914,7 +839,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1431"
   name: 贵金属
   category: 资产
@@ -922,7 +846,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1441"
   name: 抵债资产
   category: 资产
@@ -930,7 +853,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1451"
   name: 损余物资
   category: 资产
@@ -938,7 +860,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1461"
   name: 融资租赁资产
   category: 资产
@@ -946,7 +867,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1541"
   name: 存出资本保证金
   category: 资产
@@ -954,7 +874,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1611"
   name: 未担保余值
   category: 资产
@@ -962,7 +881,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1821"
   name: 独立账户资产
   category: 资产
@@ -970,7 +888,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2002"
   name: 存入保证金
   category: 负债
@@ -978,7 +895,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2003"
   name: 拆入资金
   category: 负债
@@ -986,7 +902,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2004"
   name: 向中央银行借款
   category: 负债
@@ -994,7 +909,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2011"
   name: 吸收存款
   category: 负债
@@ -1002,7 +916,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2012"
   name: 同业存放
   category: 负债
@@ -1010,7 +923,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2021"
   name: 贴现负债
   category: 负债
@@ -1018,7 +930,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2111"
   name: 卖出回购金融资产款
   category: 负债
@@ -1026,7 +937,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2251"
   name: 应付保单红利
   category: 负债
@@ -1034,7 +944,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2261"
   name: 应付分保账款
   category: 负债
@@ -1042,7 +951,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2311"
   name: 代理买卖证券款
   category: 负债
@@ -1050,7 +958,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2312"
   name: 代理承销证券款
   category: 负债
@@ -1058,7 +965,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2313"
   name: 代理兑付证券款
   category: 负债
@@ -1066,7 +972,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2314"
   name: 代理业务负债
   category: 负债
@@ -1074,7 +979,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2601"
   name: 未到期责任准备金
   category: 负债
@@ -1082,7 +986,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2602"
   name: 保险责任准备金
   category: 负债
@@ -1090,7 +993,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2611"
   name: 保户储金
   category: 负债
@@ -1098,7 +1000,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "2621"
   name: 独立账户负债
   category: 负债
@@ -1106,7 +1007,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "4102"
   name: 一般风险准备
   category: 所有者权益
@@ -1114,7 +1014,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "5401"
   name: 工程施工
   category: 成本
@@ -1122,7 +1021,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "5402"
   name: 工程结算
   category: 成本
@@ -1130,7 +1028,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "5403"
   name: 机械作业
   category: 成本
@@ -1138,7 +1035,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6011"
   name: 利息收入
   category: 损益
@@ -1147,7 +1043,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6021"
   name: 手续费及佣金收入
   category: 损益
@@ -1156,7 +1051,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6031"
   name: 保费收入
   category: 损益
@@ -1165,7 +1059,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6041"
   name: 租赁收入
   category: 损益
@@ -1174,7 +1067,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6201"
   name: 摊回保险责任准备金
   category: 损益
@@ -1183,7 +1075,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6202"
   name: 摊回赔付支出
   category: 损益
@@ -1192,7 +1083,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6203"
   name: 摊回分保费用
   category: 损益
@@ -1201,7 +1091,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6411"
   name: 利息支出
   category: 损益
@@ -1210,7 +1099,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6421"
   name: 手续费及佣金支出
   category: 损益
@@ -1219,7 +1107,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6501"
   name: 提取未到期责任准备金
   category: 损益
@@ -1228,7 +1115,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6502"
   name: 提取保险责任准备金
   category: 损益
@@ -1237,7 +1123,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6511"
   name: 赔付支出
   category: 损益
@@ -1246,7 +1131,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6521"
   name: 保单红利支出
   category: 损益
@@ -1255,7 +1139,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6531"
   name: 退保金
   category: 损益
@@ -1264,7 +1147,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6541"
   name: 分出保费
   category: 损益
@@ -1273,7 +1155,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6542"
   name: 分保费用
   category: 损益
@@ -1282,7 +1163,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "6604"
   name: 勘探费用
   category: 损益
@@ -1291,7 +1171,6 @@
   effective:
     from: 2007-01-01
   source: 企业会计准则应用指南 附录 会计科目和主要账务处理
-  verified: false
 - code: "1612"
   name: 使用权资产累计折旧
   category: 资产
@@ -1300,6 +1179,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1613"
   name: 使用权资产减值准备
   category: 资产
@@ -1308,6 +1188,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1614"
   name: 融资租赁资产
   category: 资产
@@ -1316,6 +1197,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1615"
   name: 应收融资租赁款
   category: 资产
@@ -1324,6 +1206,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "1616"
   name: 应收融资租赁款减值准备
   category: 资产
@@ -1332,6 +1215,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "2703"
   name: 租赁负债
   category: 负债
@@ -1340,6 +1224,7 @@
     from: 2021-01-01
   source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "4003"
   name: 其他综合收益
   category: 所有者权益
@@ -1348,6 +1233,7 @@
     from: 2014-07-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "6117"
   name: 其他收益
   category: 损益
@@ -1357,6 +1243,7 @@
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "6115"
   name: 资产处置收益
   category: 损益
@@ -1366,6 +1253,7 @@
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
 - code: "6702"
   name: 信用减值损失
   category: 损益
@@ -1375,3 +1263,4 @@
     from: 2018-01-01
   source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
   verified: false
+  note: 2014/2017/2019 修订新增, 未逐一核对原文
