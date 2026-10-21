@@ -1019,3 +1019,41 @@ def minhang_06(book: Book, ledger: Ledger, as_of: date) -> Matrix:
         rows.append(((label, line_no), (label, line_no, amount)))
     rows.append((('机场服务费用合计', '27'), ('机场服务费用合计', '27', total)))
     return Matrix(title='机场服务费用表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 民航企 05 间接营运费用明细表: 运输成本 / 通用航空成本 两列 ---------------------------------
+# 行按费用性质细分(工资、福利、制服、折旧、维修……), 与 03/04 的"间接营运费"一行是明细与合计的关系。
+# 明细要求分录带 `业务=运输` 或 `业务=通用`, 外加 05 自己的费用项名称。
+MINHANG_05_ROWS = (
+    ('1', '1.工资、奖金、津贴和补贴'), ('2', '  其中：空勤伙食费'), ('3', '       地勤伙食费'),
+    ('4', '       飞行小时费'), ('5', '2.福利费'), ('6', '3.制服费'), ('7', '4.折旧费'),
+    ('8', '5.维修费'), ('9', '6.办公费'), ('10', '7.水电费'), ('11', '8.差旅费'),
+    ('12', '  其中：空勤人员误餐补助'), ('13', '9.保险费'), ('14', '10.租赁费'),
+    ('15', '11.机务料消耗'), ('16', '12.劳动保护费'), ('17', '13.警卫消防费'),
+    ('18', '14.地面运输费'), ('19', '15.环境绿化费'), ('20', '16.职工教育经费'),
+    ('21', '17.其他费用'),
+)
+MINHANG_05_SUB = ('2', '3', '4', '12')      # 这四个是"其中"行, 不进合计
+
+
+def minhang_05(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 05 间接营运费用明细表: 行是费用性质, 列是运输成本 / 通用航空成本 / 合计。
+
+    合计取明细之和; 与 03 的"间接营运费"、04 的"间接营运费"是否对得上, 由调用方交叉核对——
+    这里不替它兜底, 差异说明有的费用没打 `业务=` 或 `费用项=` 标签。
+    """
+    detail = ledger.balance_by('5401', ('业务', '费用项'), as_of)
+    rows = []
+    totals = {'运输': Decimal('0.00'), '通用': Decimal('0.00')}
+    for line_no, label in MINHANG_05_ROWS:
+        transport = detail.get(('运输', label), Decimal('0.00'))
+        general = detail.get(('通用', label), Decimal('0.00'))
+        if line_no not in MINHANG_05_SUB:
+            totals['运输'] += transport
+            totals['通用'] += general
+        rows.append(((label, line_no), (label, line_no, transport, general, transport + general)))
+    rows.append((('间接营运费合计', '22'),
+                 ('间接营运费合计', '22', totals['运输'], totals['通用'],
+                  totals['运输'] + totals['通用'])))
+    return Matrix(title='间接营运费用明细表 %s' % as_of,
+                  columns=('项目', '行次', '运输成本', '通用航空成本', '合计'), rows=tuple(rows))

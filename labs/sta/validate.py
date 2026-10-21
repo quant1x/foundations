@@ -6512,6 +6512,37 @@ def check_a157(book: Book) -> list[str]:
     return errs
 
 
+def check_a158(book: Book) -> list[str]:
+    """A158 民航企 05 间接营运费用明细: 按业务线分列, "其中"行不进合计。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import minhang_05
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A158'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
+    posts = (('A', '20000', ('业务=运输', '费用项=1.工资、奖金、津贴和补贴')),
+             ('B', '5000', ('业务=运输', '费用项=2.福利费')),
+             ('C', '8000', ('业务=通用', '费用项=1.工资、奖金、津贴和补贴')),
+             ('D', '2000', ('业务=通用', '费用项=2.其中：空勤伙食费')))
+    for no, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='间接费用',
+                            lines=(Line('5401', Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    rows = {line_no: row for (_label, line_no), row in minhang_05(book, ledger, date(2004, 6, 30)).rows}
+    total = rows['22']
+    if (total[2], total[3], total[4]) != (Decimal('25000.00'), Decimal('8000.00'), Decimal('33000.00')):
+        errs.append('A158 合计 (运输/通用/合计) = %s/%s/%s，应为 25000/8000/33000'
+                    % (total[2], total[3], total[4]))
+    if rows['5'][2] != Decimal('5000.00'):
+        errs.append('A158 运输侧福利费(行5) = %s' % rows['5'][2])
+    return errs
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -8567,7 +8598,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A154 民航企03 运输成本表', check_a154),
           ('A155 民航企07/08/09 费用表', check_a155),
           ('A156 22 表成本项对照', check_a156),
-          ('A157 民航企04/06', check_a157)]
+          ('A157 民航企04/06', check_a157),
+          ('A158 民航企05 间接营运费用', check_a158)]
 
 
 if __name__ == '__main__':
