@@ -7033,6 +7033,69 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a177(book: Book) -> list[str]:
+    """A177 不丧失控制权的部分处置: 尚未实现, 必须显式拒绝, 不能默默出一张错表。
+
+    造数: P 持 S 80%, 2026-06-30 卖掉 10 个点(价款 200, 对应成本 100), 仍控制 70%。
+    正确的合并口径是把 200 − 10%×1100 = 90 调资本公积、母公司账上的 100 处置收益剔除;
+    现在两条查询路径都直接报错, 并说明原因。
+    """
+    from decimal import Decimal
+
+    from .asof import Span
+    from .consolidation import Consolidation
+    from .ledger import Ledger, Line, Voucher
+    from .ownership import Edge, GroupOwnership, stake_cuts
+    from .period import close_month, open_books
+    from .statements import consolidated_balance_sheet, consolidated_income_statement
+
+    errs = []
+    start, cut, day = date(2020, 1, 1), date(2026, 6, 30), date(2026, 12, 31)
+    sub = Ledger()
+    sub.org = 'S'
+    open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
+    sub.post(Voucher(no='R', doc_id='R', date=date(2026, 6, 30), memo='收入',
+                     lines=(Line('1002', Decimal('100.00')),
+                            Line('6001', Decimal('-100.00')))))
+    close_month(book, sub, 2026, 6)
+    parent = Ledger()
+    parent.org = 'P'
+    open_books(book, parent, start, Decimal('800.00'), cash=Decimal('0.00'))
+    parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资 S',
+                        lines=(Line('1511', Decimal('800.00')),
+                               Line('1002', Decimal('-800.00')))))
+    parent.post(Voucher(no='D', doc_id='D', date=cut, memo='卖 10 个点',
+                        lines=(Line('1002', Decimal('200.00')),
+                               Line('1511', Decimal('-100.00')),
+                               Line('6301', Decimal('-100.00'), '处置:S'))))
+    close_month(book, parent, 2026, 6)
+    edges = (Edge('P', 'S', Span(start, date(2026, 6, 29)), Decimal('80'), Decimal('80'),
+                  method='book_value', investment=Decimal('800.00'),
+                  disposal_proceeds=Decimal('200.00')),
+             Edge('P', 'S', Span(cut, None), Decimal('70'), Decimal('70'),
+                  method='book_value', investment=Decimal('700.00')))
+    group = GroupOwnership('CUT', 'P', edges)
+    spec = Consolidation(id='CUT', name='CUT', presentation_currency='CNY',
+                         secondary_currency=None, members=('S',))
+    if len(stake_cuts(group, day)) != 1:
+        errs.append('A177 持股下调没被识别出来')
+    for label, call in (
+            ('合并利润表', lambda: consolidated_income_statement(
+                book, {'P': parent, 'S': sub}, [], 2026, 12, 'CNY', None,
+                spec=spec, ownership=group)),
+            ('合并资产负债表', lambda: consolidated_balance_sheet(
+                book, {'P': parent, 'S': sub}, day, 'CNY', None,
+                spec=spec, ownership=group))):
+        try:
+            call()
+        except ValueError as error:
+            if '资本公积' not in str(error):
+                errs.append('A177 %s 的报错没说清处置口径: %s' % (label, error))
+        else:
+            errs.append('A177 %s 没拒绝不丧失控制权的部分处置' % label)
+    return errs
+
+
 def check_a176(book: Book) -> list[str]:
     """A176 期初余额的折算: 用**结转日**即期汇率, 不用建账当年的平均汇率。
 
@@ -9280,7 +9343,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A173 民航企01 机场服务按业务取数', check_a173),
           ('A174 部分处置只结转已处置份额的折算差额', check_a174),
           ('A175 未分配利润按各期平均汇率累计', check_a175),
-          ('A176 期初余额按结转日汇率折算', check_a176)]
+          ('A176 期初余额按结转日汇率折算', check_a176),
+          ('A177 持股下调显式拒绝', check_a177)]
 
 
 if __name__ == '__main__':

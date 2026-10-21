@@ -165,5 +165,25 @@ def investment_in_children(group: GroupOwnership, day: date,
     return money(total)
 
 
+def stake_cuts(group: GroupOwnership, day: date) -> List[Tuple[Edge, Edge]]:
+    """持股比例下调、但股权图里这条路径没断: 不丧失控制权的部分处置。
+
+    用两条相邻的边表示: 前一段 [..., D−1] 持 80%, 后一段 [D, ...] 持 70%, 且后一段在
+    `day` 仍有效。返回 [(前一段, 后一段)]。这不是"处置退出", 处置损益的处理口径完全不同
+    (CAS 33 第四十九条: 差额调整资本公积), 所以调用方不能把它当全处置来算。
+    """
+    out: List[Tuple[Edge, Edge]] = []
+    for edge in group.edges:
+        if edge.span.end is None:
+            continue
+        for other in group.edges:
+            if (other.parent == edge.parent and other.child == edge.child
+                    and other.span.start > edge.span.start
+                    and other.span.covers(day)
+                    and other.stake < edge.stake):
+                out.append((edge, other))
+    return out
+
+
 def acquisition_edges(group: GroupOwnership, day: date) -> List[Edge]:
     return [e for e in group.edges if e.span.covers(day) and e.method == 'acquisition']

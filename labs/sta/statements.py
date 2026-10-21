@@ -254,7 +254,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     group = None
     until_by = {}
     if spec is not None:
-        from .ownership import load_ownership
+        from .ownership import load_ownership, stake_cuts
         group = ownership if ownership is not None else load_ownership().get(spec.id)
         if group is None:
             raise ValueError('合并口径 %s 没有股权图' % spec.id)
@@ -319,6 +319,13 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     # 全处置: 用合并处置损益替换母公司已确认的处置损益
     disposal_cur = disposal_ytd = Decimal('0.00')
     if spec is not None and group is not None:
+        cuts = stake_cuts(group, end)
+        if cuts:
+            raise ValueError(
+                '%s -> %s 的持股比例于 %s 下调但未丧失控制权(不丧失控制权的部分处置), '
+                '合并口径尚未实现: 差额应调整资本公积, 折算差额按处置比例结转, '
+                '现在出数会把处置价款当损益——宁可不做, 也不出战错表'
+                % (cuts[0][0].parent, cuts[0][0].child, cuts[0][0].span.end))
         for edge in group.edges:
             if edge.span.end is None or edge.span.end > end:
                 continue

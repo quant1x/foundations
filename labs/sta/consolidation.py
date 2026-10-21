@@ -26,7 +26,7 @@ from .documents import money
 from .ledger import Ledger
 from .multi import consolidated, consolidated_summary
 from .ownership import (GroupOwnership, acquisition_edges, effective_stakes,
-                        investment_in_children, load_ownership)
+                        investment_in_children, load_ownership, stake_cuts)
 from .translation import close_rate, translate_balances
 
 CONSOLIDATIONS_PATH = Path(__file__).parent / 'data' / 'consolidations.yaml'
@@ -398,6 +398,12 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     group = groups.get(spec.id)
     if group is None:
         raise ValueError('合并口径 %s 没有股权图' % spec.id)
+    cuts = stake_cuts(group, day)
+    if cuts:
+        raise ValueError(
+            '%s -> %s 的持股比例于 %s 下调但未丧失控制权, 合并底稿尚未实现: '
+            '权益性交易的差额应调整资本公积, 现在出数会把它挤进合并价差'
+            % (cuts[0][0].parent, cuts[0][0].child, cuts[0][0].span.end))
     missing = members_missing(spec, ledgers)
     if missing:
         raise ValueError('合并口径 %s 的成员 %s 不在本账套'
