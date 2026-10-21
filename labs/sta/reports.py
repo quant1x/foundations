@@ -924,3 +924,98 @@ def minhang_22_costs(three: Matrix, eight: Matrix = None, nine: Matrix = None) -
         costs['租机利息'] = interest
         costs['其他财务费用'] = total - interest
     return costs
+
+
+# --- 民航企 04 通用航空成本表: 结构与 03 同, 行次换成本表的项目 ------------------------------
+MINHANG_04_DETAIL = (
+    ('3', '工资、奖金、津贴和补贴'), ('4', '其中：空勤伙食费'), ('5', '地勤伙食费'),
+    ('6', '飞行小时费'), ('7', '福利费'), ('8', '制服费'),
+    ('9', '航空油料消耗'), ('10', '航材消耗件消耗'), ('11', '高价周转件摊销'),
+    ('12', '飞机、发动机折旧费'), ('13', '飞机、发动机大修修理费'), ('14', '飞机、发动机日常修理费'),
+    ('15', '飞机、发动机保险费'), ('16', '经营性租赁费'), ('17', '国内机场起降服务费'),
+    ('18', '国内航线餐食供应品费'), ('19', '作业准备费'), ('20', '作业赔偿费'),
+    ('21', '飞行训练费'), ('22', '其他直接营运费'),
+)
+MINHANG_04_COUNTED = ('3', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16',
+                      '17', '18', '19', '20', '21', '22')
+
+
+def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 04 通用航空成本表: 行是通用航空成本项, 列是机型。
+
+    取数口径与 03 相同(5401 + `机型=` + `费用项=`), 只是成本项少了国际口径的几行、
+    多了作业准备费与作业赔偿费; 单位成本按飞行小时算, 没有吨公里口径。
+    """
+    detail = ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    planes = list(volumes.planes())
+    planes += sorted({plane for (plane, _item) in detail if plane not in planes})
+    columns = ('项目', '行次', '所有机型') + tuple(planes)
+
+    def value_of(item, plane):
+        if plane:
+            return detail.get((plane, item), Decimal('0.00'))
+        return sum((detail.get((p, item), Decimal('0.00')) for p in planes), Decimal('0.00'))
+
+    hours = volumes.by_plane('飞行小时')
+    fuel = volumes.by_plane('耗油量')
+    rows = []
+    direct = {plane: Decimal('0.00') for plane in [''] + planes}
+    for line_no, label in MINHANG_04_DETAIL:
+        values = [value_of(label, plane) for plane in [''] + planes]
+        rows.append(((label, line_no), (label, line_no) + tuple(values)))
+        if line_no in MINHANG_04_COUNTED:
+            for i, plane in enumerate([''] + planes):
+                direct[plane] += values[i]
+    indirect = {plane: value_of('间接营运费', plane) for plane in [''] + planes}
+    total = {plane: direct[plane] + indirect[plane] for plane in direct}
+
+    def line(label, line_no, mapping):
+        return ((label, line_no), (label, line_no) + tuple(mapping[p] for p in [''] + planes))
+
+    rows.insert(0, line('一、通用航空成本', '1', total))
+    rows.insert(1, line('1.直接营运费', '2', direct))
+    rows.append(line('2.间接营运费', '23', indirect))
+
+    def hours_of(plane):
+        return hours.get(plane, Decimal('0')) if plane else sum(hours.values(), Decimal('0'))
+
+    def fuel_of(plane):
+        return fuel.get(plane, Decimal('0')) if plane else sum(fuel.values(), Decimal('0'))
+
+    rows.append(line('二、通用航空飞行小时(小时)', '24', {p: hours_of(p) for p in [''] + planes}))
+    rows.append(line('1.每飞行小时成本(元)', '26',
+                     {p: _ratio(total[p], hours_of(p)) for p in [''] + planes}))
+    rows.append(line('2.每飞行小时耗油量(公斤)', '27',
+                     {p: _ratio(fuel_of(p), hours_of(p)) for p in [''] + planes}))
+    return Matrix(title='通用航空成本表 %s' % as_of, columns=columns, rows=tuple(rows))
+
+
+# --- 民航企 06 机场服务费用表: 项目 × 金额 ---------------------------------------------------
+MINHANG_06_ROWS = (
+    ('1', '1.工资、奖金、津贴和补贴'), ('2', '  其中：空勤伙食费'), ('3', '       地勤伙食费'),
+    ('4', '       飞行小时费'), ('5', '2.福利费'), ('6', '3.制服费'),
+    ('7', '4.各种燃料及动力'), ('8', '5.器材、配件和工具'), ('9', '6.低值易耗品'),
+    ('10', '7.水电消耗'), ('11', '8.折旧费'), ('12', '9.修理费'), ('13', '10.租赁费'),
+    ('14', '11.保险费'), ('15', '12.办公费'), ('16', '13.业务费'), ('17', '14.差旅费'),
+    ('18', '15.急救费'), ('19', '16.防汛、防灾、防火、防疫费'), ('20', '17.绿化、环卫费'),
+    ('21', '18.排污及污水处理费'), ('22', '19.行李、货物赔偿费'), ('23', '20.运输费'),
+    ('24', '21.专用线路维护费'), ('25', '22.劳动保护费'), ('26', '23.其他费用'),
+)
+
+
+def minhang_06(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """民航企 06 机场服务费用表: 行是费用项, 只有金额一列。
+
+    机场服务费用是 5401 里按业务线分出来的一段, 所以要求分录带 `业务=机场服务` 标签;
+    合计取该业务线的成本小计, 明细取 `费用项=` 标签。
+    """
+    detail = ledger.balance_by('5401', ('业务', '费用项'), as_of)
+    rows = []
+    total = Decimal('0.00')
+    for line_no, label in MINHANG_06_ROWS:
+        amount = detail.get(('机场服务', label), Decimal('0.00'))
+        if line_no != '2' and line_no != '3' and line_no != '4':   # 2–4 是 1 的"其中"
+            total += amount
+        rows.append(((label, line_no), (label, line_no, amount)))
+    rows.append((('机场服务费用合计', '27'), ('机场服务费用合计', '27', total)))
+    return Matrix(title='机场服务费用表 %s' % as_of, columns=('项目', '行次', '金额'), rows=tuple(rows))
