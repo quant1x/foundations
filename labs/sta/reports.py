@@ -867,16 +867,33 @@ MINHANG_09_ROWS = (
 MINHANG_09_TOTAL = ('13', '合计')
 
 
-def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as_of: date) -> Matrix:
+MINHANG_07_SUBTOTALS = {
+    '14': ('15', '17', '19', '21'),
+    '1': tuple(str(k) for k in list(range(2, 15))) + ('23', '24', '25'),
+    '38': ('39', '41', '43', '45'),
+    '26': tuple(str(k) for k in list(range(27, 39))) + ('47', '48', '49'),
+}
+MINHANG_08_SUBTOTALS = {
+    '17': ('18', '19', '20', '21'),
+    '1': ('2',) + tuple(str(k) for k in range(6, 14)),
+}
+
+
+def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as_of: date,
+                   subtotals: dict = None) -> Matrix:
     """费用类表: 一行一个费用项, 按 `费用项=` 标签从费用科目取数。
 
     合计取科目总账余额; 小计行(如 07 的"一、国内销售机构费用")与"其中"行按标签取,
     不自动累加——原文的层级是"小计 + 其中", 自动累加容易把其中项算两遍。
     """
     detail = ledger.balance_by(account, '费用项', as_of)
-    out = []
-    for line_no, label in rows:
-        out.append(((label, line_no), (label, line_no, detail.get(label, Decimal('0.00')))))
+    value = {line_no: detail.get(label, Decimal('0.00')) for line_no, label in rows}
+    # 小计行按明细累加(顺序即依赖顺序: 代理业务手续费先算, 再算它所在一级段)
+    for line_no, children in (subtotals or {}).items():
+        value[line_no] = sum((value.get(child, Decimal('0.00')) for child in children),
+                             Decimal('0.00'))
+    out = [((label, line_no), (label, line_no, value.get(line_no, Decimal('0.00'))))
+           for line_no, label in rows]
     # 合计取科目余额, 不取明细行之和: 两者不等就说明有费用没打 `费用项=` 标签,
     # 差额会直接暴露在表上, 比把差额摊进某一行诚实
     total = ledger.balance_of(account, as_of)      # 费用类借方为正
@@ -887,13 +904,13 @@ def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as
 def minhang_07(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     """民航企 07 营业费用表。"""
     return _expense_table(ledger, '5501', MINHANG_07_ROWS, MINHANG_07_TOTAL,
-                          '营业费用表 %s' % as_of, as_of)
+                          '营业费用表 %s' % as_of, as_of, MINHANG_07_SUBTOTALS)
 
 
 def minhang_08(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     """民航企 08 管理费用表。"""
     return _expense_table(ledger, '5502', MINHANG_08_ROWS, MINHANG_08_TOTAL,
-                          '管理费用表 %s' % as_of, as_of)
+                          '管理费用表 %s' % as_of, as_of, MINHANG_08_SUBTOTALS)
 
 
 def minhang_09(book: Book, ledger: Ledger, as_of: date) -> Matrix:

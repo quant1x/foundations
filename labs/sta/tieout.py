@@ -62,6 +62,30 @@ def check_minhang(tables: dict) -> list:
             rows.get('2', ZERO) - rows.get('8', ZERO))
         tie('10 营业外净额 = 收入 − 支出', rows.get('38', ZERO),
             rows.get('16', ZERO) - rows.get('26', ZERO))
+    if '07' in tables:
+        rows = _rows(tables['07'])
+        tie('07 国内销售机构费用 = 明细之和', rows.get('1', ZERO),
+            sum((rows.get(str(k), ZERO) for k in list(range(2, 15))), ZERO)
+            + sum((rows.get(k, ZERO) for k in ('23', '24', '25')), ZERO))
+        tie('07 国内代理业务手续费 = 四类之和', rows.get('14', ZERO),
+            sum((rows.get(k, ZERO) for k in ('15', '17', '19', '21')), ZERO))
+        tie('07 驻外办事处费用 = 明细之和', rows.get('26', ZERO),
+            sum((rows.get(str(k), ZERO) for k in list(range(27, 39))), ZERO)
+            + sum((rows.get(k, ZERO) for k in ('47', '48', '49')), ZERO))
+        tie('07 驻外代理业务手续费 = 四类之和', rows.get('38', ZERO),
+            sum((rows.get(k, ZERO) for k in ('39', '41', '43', '45')), ZERO))
+        tie('07 营业费用合计 = 国内 + 驻外', rows.get('50', ZERO),
+            rows.get('1', ZERO) + rows.get('26', ZERO))
+    if '08' in tables:
+        rows = _rows(tables['08'])
+        tie('08 公司经费 = 工资 + 福利..其他公司经费', rows.get('1', ZERO),
+            rows.get('2', ZERO)
+            + sum((rows.get(str(k), ZERO) for k in range(6, 14)), ZERO))
+        tie('08 税金 = 四税之和', rows.get('17', ZERO),
+            sum((rows.get(str(k), ZERO) for k in range(18, 22)), ZERO))
+        tie('08 管理费用合计 = 各项之和', rows.get('38', ZERO),
+            sum((rows.get(k, ZERO) for k in ('1', '14', '15', '16', '17')), ZERO)
+            + sum((rows.get(str(k), ZERO) for k in range(22, 38)), ZERO))
     if '11' in tables:
         rows = _rows(tables['11'])
         # 本年栏是倒数第二列, 上年是最后一列; 只核本年
