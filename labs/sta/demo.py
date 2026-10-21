@@ -77,14 +77,20 @@ def tables(book: Book = None, path=DEMO) -> dict:
 
 
 def main() -> None:
+    """跑一遍演示账套: 先看 22 表的逐航线结果, 再看各表的行数与末行合计。"""
     result = tables()
     rows22 = {route: dict(zip(result['22'].columns, values)) for route, values in result['22'].rows}
-    print('%-6s %12s %12s %12s %12s %10s' % ('航线', '收入', '收入净额', '变动成本', '利润', '吨公里收入'))
+    print('%-6s %12s %12s %12s %12s %10s'
+          % ('航线', '收入', '收入净额', '变动成本', '利润', '吨公里收入'))
     for route, row in rows22.items():
         print('%-6s %12s %12s %12s %12s %10s' % (route, row['L21'], row['L28'], row['L29'],
                                                  row['L64'], row['L69']))
-    print('营业费用合计 %s / 管理费用合计 %s / 财务费用合计 %s'
-          % (result['07'].rows[-1][1][2], result['08'].rows[-1][1][2], result['09'].rows[-1][1][2]))
+    print()
+    print('%-4s %-30s %5s %5s' % ('表', '名称', '行数', '列数'))
+    for key in sorted(result):
+        table = result[key]
+        name = table.title.split(' 20')[0]
+        print('%-4s %-30s %5d %5d' % (key, name, len(table.rows), len(table.columns)))
 
 
 if __name__ == '__main__':
