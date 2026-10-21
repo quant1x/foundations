@@ -752,14 +752,17 @@ def _detail_by_plane(ledger, business: str, as_of: date) -> dict:
 
     运输成本与通用航空成本共用 5401, 不按业务线切开会把同一笔成本同时算进 03 和 04。
     """
-    if not business:
-        return ledger.balance_by('5401', ('机型', '费用项'), as_of)
     three = ledger.balance_by('5401', ('机型', '费用项', '业务'), as_of)
+    if not three:
+        # 一条业务线标签都没有: 这张账没按业务线分工, 沿用不分业务的旧口径
+        return ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    # 一旦账上出现了业务线标签, 就严格按业务线过滤: 漏打标签的分录不进任何一条线,
+    # 差额会由跨表勾稽暴露出来, 比"猜它属于哪条线"诚实
     return {(plane, item): amount for (plane, item, line), amount in three.items()
             if line == business}
 
 
-def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '') -> Matrix:
+def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '运输') -> Matrix:
     """民航企 03 运输成本表: 行是成本项, 列是机型(末列"所有机型"为各机型之和)。
 
     成本项按 `费用项=` 标签从 5401 取数; 生产指标(飞行小时、周转量)来自 `volumes`,
@@ -953,7 +956,7 @@ MINHANG_04_COUNTED = ('3', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15
                       '17', '18', '19', '20', '21', '22')
 
 
-def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '') -> Matrix:
+def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str = '通用') -> Matrix:
     """民航企 04 通用航空成本表: 行是通用航空成本项, 列是机型。
 
     取数口径与 03 相同(5401 + `机型=` + `费用项=`), 只是成本项少了国际口径的几行、

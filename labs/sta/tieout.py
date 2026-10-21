@@ -74,3 +74,43 @@ def check_minhang(tables: dict) -> list:
             tie('22 %s 贡献毛益' % route, row['L46'], row['L28'] - row['L29'])
             tie('22 %s 利润' % route, row['L64'], row['L46'] - row['L48'])
     return errs
+
+
+def check_cross(tables: dict) -> list:
+    """跨表勾稽: 同一笔金额在不同表里应当对得上。
+
+    这几条是财务系统最容易出错的地方——单表内部平, 表与表之间差一块。
+    """
+    errs = []
+
+    def tie(name, left, right):
+        if left != right:
+            errs.append('%s: %s ≠ %s' % (name, left, right))
+
+    rows02 = _rows(tables['02']) if '02' in tables else {}
+    rows03 = _rows(tables['03']) if '03' in tables else {}
+    rows04 = _rows(tables['04']) if '04' in tables else {}
+    rows12 = _rows(tables['12']) if '12' in tables else {}
+    rows13 = _rows(tables['13']) if '13' in tables else {}
+    rows07 = _rows(tables['07']) if '07' in tables else {}
+    rows08 = _rows(tables['08']) if '08' in tables else {}
+    rows09 = _rows(tables['09']) if '09' in tables else {}
+
+    if rows02 and '20' in tables:
+        total20 = sum((row[3] for _key, row in tables['20'].rows), ZERO)
+        tie('02 收入合计 = 20 表运输收入合计', rows02.get('55', ZERO), total20)
+    if rows03 and rows12:
+        tie('03 运输成本 = 12 表机型成本中的运输成本', rows03.get('1', ZERO), rows12.get('8', ZERO))
+    if rows04 and rows12:
+        tie('04 通用航空成本 = 12 表通用航空成本', rows04.get('1', ZERO), rows12.get('9', ZERO))
+    for line_no, source, label in (('10', rows07, '营业费用'), ('11', rows08, '管理费用'),
+                                   ('12', rows09, '财务费用')):
+        if source and rows12:
+            tie('12 表%s = %s表合计' % (label, label), rows12.get(line_no, ZERO), source.get(
+                {'营业费用': '50', '管理费用': '38', '财务费用': '13'}[label], ZERO))
+    if rows13 and rows03:
+        shared = sum((rows13.get(str(base), ZERO) for base in (1, 8, 15, 22)), ZERO)
+        expected = (rows03.get('1', ZERO) + rows07.get('50', ZERO)
+                    + rows08.get('38', ZERO) + rows09.get('13', ZERO))
+        tie('13 四段合计之和 = 运输成本 + 三项费用', shared, expected)
+    return errs

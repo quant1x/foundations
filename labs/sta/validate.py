@@ -6925,6 +6925,14 @@ def check_a171(book: Book) -> list[str]:
     return errs
 
 
+def check_a172(book: Book) -> list[str]:
+    """A172 跨表勾稽: 同一金额在 02/20、03/04/12、07/08/09/13 之间要对得上。"""
+    from . import demo
+    from .tieout import check_cross
+
+    return check_cross(demo.tables(book))
+
+
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
     from decimal import Decimal
@@ -9005,7 +9013,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A168 期间取数(季度)', check_a168),
           ('A169 民航企14 工资基金(行次自拟)', check_a169),
           ('A170 报表勾稽(表内等式)', check_a170),
-          ('A171 民航企16 架数与比率', check_a171)]
+          ('A171 民航企16 架数与比率', check_a171),
+          ('A172 跨表勾稽', check_a172)]
 
 
 if __name__ == '__main__':

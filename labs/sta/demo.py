@@ -89,11 +89,11 @@ def main() -> None:
         print('%-6s %12s %12s %12s %12s %10s' % (route, row['L21'], row['L28'], row['L29'],
                                                  row['L64'], row['L69']))
     print()
-    from .tieout import check_minhang
-    ties = check_minhang(result)
-    print('表内勾稽: %s' % ('无差异' if not ties else '%d 处差异' % len(ties)))
-    for item in ties:
-        print('   - %s' % item)
+    from .tieout import check_cross, check_minhang
+    for label, errs in (('表内', check_minhang(result)), ('跨表', check_cross(result))):
+        print('%s勾稽: %s' % (label, '无差异' if not errs else '%d 处差异' % len(errs)))
+        for item in errs:
+            print('   - %s' % item)
     print()
     print('%-4s %-30s %5s %5s' % ('表', '名称', '行数', '列数'))
     for key in sorted(result):
