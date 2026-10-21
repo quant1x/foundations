@@ -719,3 +719,73 @@ def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict, as_of: date) ->
                                              for i in range(1, 95))))
     columns = ('航线',) + tuple('L%d' % i for i in range(1, 95))
     return Matrix(title='航线经营成果分析表 %s' % as_of, columns=columns, rows=tuple(rows))
+
+
+# --- 民航企 03 运输成本表 -------------------------------------------------------------------
+# 行次照原文: 1 运输成本 = 2 直接营运费 + 25 间接营运费; 3、6–24 构成直接营运费;
+# 4 空勤伙食费、5 地勤伙食费是 3 的"其中"项, 不重复计入; 26–31 是生产指标与单位成本。
+MINHANG_03_DETAIL = (
+    ('3', '工资、奖金、津贴和补贴'), ('4', '其中：空勤伙食费'), ('5', '地勤伙食费'),
+    ('6', '飞行小时费'), ('7', '福利费'), ('8', '制服费'),
+    ('9', '航空油料消耗'), ('10', '航材消耗件消耗'), ('11', '高价周转件摊销'),
+    ('12', '飞机、发动机折旧费'), ('13', '飞机、发动机大修修理费'), ('14', '飞机、发动机日常修理费'),
+    ('15', '飞机、发动机保险费'), ('16', '经营性租赁费'),
+    ('17', '国内机场起降服务费'), ('18', '国外机场起降服务费'),
+    ('19', '国内航线餐食供应品费'), ('20', '国际航线餐食供应品费'),
+    ('21', '飞行训练费'), ('22', '客舱服务费'), ('23', '行李、货物、邮件赔偿费'),
+    ('24', '其他直接营运费'),
+)
+MINHANG_03_COUNTED = ('3', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16',
+                      '17', '18', '19', '20', '21', '22', '23', '24')
+
+
+def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
+    """民航企 03 运输成本表: 行是成本项, 列是机型(末列"所有机型"为各机型之和)。
+
+    成本项按 `费用项=` 标签从 5401 取数; 生产指标(飞行小时、周转量)来自 `volumes`,
+    按机型汇总。单位成本按"所有机型"那一列的成本除以对应生产指标。
+    """
+    detail = ledger.balance_by('5401', ('机型', '费用项'), as_of)
+    planes = list(volumes.planes())
+    planes += sorted({plane for (plane, _item) in detail if plane not in planes})
+    columns = ('项目', '行次', '所有机型') + tuple(planes)
+    def value_of(item, plane):
+        if plane:
+            return detail.get((plane, item), Decimal('0.00'))
+        return sum((detail.get((p, item), Decimal('0.00')) for p in planes), Decimal('0.00'))
+
+    hours = volumes.by_plane('飞行小时')
+    tons = volumes.by_plane('吨公里')
+    rows = []
+    direct = {plane: Decimal('0.00') for plane in [''] + planes}
+    for line_no, label in MINHANG_03_DETAIL:
+        values = [sum((value_of(label, plane) for plane in planes), Decimal('0.00'))]
+        values += [value_of(label, plane) for plane in planes]
+        rows.append(((label, line_no), (label, line_no) + tuple(values)))
+        if line_no in MINHANG_03_COUNTED:
+            direct[''] += values[0]
+            for i, plane in enumerate(planes):
+                direct[plane] += values[i + 1]
+    indirect = {plane: value_of('间接营运费', plane) for plane in [''] + planes}
+    total = {plane: direct[plane] + indirect[plane] for plane in direct}
+
+    def line(label, line_no, mapping):
+        return ((label, line_no), (label, line_no) + tuple(mapping[p] for p in [''] + planes))
+
+    rows.insert(0, line('一、运输成本', '1', total))
+    rows.insert(1, line('1、直接营运费', '2', direct))
+    rows.append(line('2、间接营运费', '25', indirect))
+
+    def hours_of(plane):
+        return hours.get(plane, Decimal('0')) if plane else sum(hours.values(), Decimal('0'))
+
+    def tons_of(plane):
+        return tons.get(plane, Decimal('0')) if plane else sum(tons.values(), Decimal('0'))
+
+    rows.append(line('二、运输飞行小时(小时)', '26', {p: hours_of(p) for p in [''] + planes}))
+    rows.append(line('三、运输总周转量(万吨公里)', '27', {p: tons_of(p) for p in [''] + planes}))
+    rows.append(line('1、每飞行小时成本(元)', '29',
+                     {p: _ratio(total[p], hours_of(p)) for p in [''] + planes}))
+    rows.append(line('2、每吨公里成本(元)', '30',
+                     {p: _ratio(total[p], tons_of(p)) for p in [''] + planes}))
+    return Matrix(title='运输成本表 %s' % as_of, columns=columns, rows=tuple(rows))

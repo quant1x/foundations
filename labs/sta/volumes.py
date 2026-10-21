@@ -42,6 +42,16 @@ class Volumes:
             out[route] = out.get(route, Decimal('0')) + values.get(metric, Decimal('0'))
         return out
 
+    def by_plane(self, metric: str) -> dict:
+        """按机型汇总——民航企 03 表是按机型看的。"""
+        out: dict = {}
+        for (_route, plane), values in self.rows.items():
+            out[plane] = out.get(plane, Decimal('0')) + values.get(metric, Decimal('0'))
+        return out
+
+    def planes(self) -> tuple:
+        return tuple(sorted({plane for _, plane in self.rows}))
+
     def routes(self) -> tuple:
         return tuple(sorted({route for route, _ in self.rows}))
 
