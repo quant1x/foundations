@@ -1059,8 +1059,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 应收款项
-    tertiary: 应收及预付款项类
+    sub_category: 存货
+    tertiary: 存货类
     liquidity: 流动资产
     scope: 通用
     keywords: []
@@ -1094,8 +1094,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 应收款项
-    tertiary: 应收及预付款项类
+    sub_category: 存货
+    tertiary: 存货类
     liquidity: 流动资产
     scope: 通用
     keywords: []
@@ -3959,8 +3959,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 应收款项
-    tertiary: 应收及预付款项类
+    sub_category: 应付款项
+    tertiary: 应付款项类
     liquidity: 流动负债
     scope: 通用
     keywords: []
@@ -5377,8 +5377,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 固定资产
-    tertiary: 长期应付款类
+    sub_category: 应付款项
+    tertiary: 应付款项类
     liquidity: 非流动负债
     scope: 通用
     keywords: []
