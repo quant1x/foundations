@@ -44,7 +44,8 @@ BODY_HEAD = """# COA 科目本体
 #   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
 #   报表归类不会因为找不到科目而丢金额。
 # 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / direction / scope / keywords(旧名) / map{制度: [{code, name, from}]}
+# 每条: name / category / direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
+#       scope / keywords(旧名) / map{制度: [{code, name, from}]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 """
 
@@ -60,7 +61,9 @@ def to_sections(bodies: list) -> dict:
         slot = slots.get(code)
         if slot is None:
             slots[code] = {'name': body['name'], 'category': body['category'],
-                           'direction': body['direction'], 'scope': body.get('scope', ''),
+                           'direction': body['direction'],
+                           'pl_class': body.get('pl_class', ''),
+                           'scope': body.get('scope', ''),
                            'keywords': list(body.get('keywords') or []),
                            'map': {k: list(v) for k, v in (body.get('map') or {}).items()}}
             continue
@@ -68,6 +71,8 @@ def to_sections(bodies: list) -> dict:
             slot['map'].setdefault(regime, []).extend(entries)
         slot['keywords'] = sorted(set(slot['keywords']) | {body['name']}
                                   | set(body.get('keywords') or []))
+        if not slot.get('pl_class') and body.get('pl_class'):
+            slot['pl_class'] = body['pl_class']
         latest, latest_from = slot['name'], ''
         for entries in slot['map'].values():
             for entry in entries:
@@ -114,6 +119,7 @@ def main() -> int:
             'name': canon.name,
             'category': canon.category,
             'direction': canon.direction,
+            'pl_class': canon.pl_class,      # 损益类别: 经营/投资/筹资/所得税(非损益科目为空)
             'scope': '通用' if 'zhunze_2007' in regimes or len(regimes) > 2 else regimes[0],
             'keywords': [n for n in names if n != canon.name],
             'regimes': regimes,

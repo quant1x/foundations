@@ -4,7 +4,8 @@
 #   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
 #   报表归类不会因为找不到科目而丢金额。
 # 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / direction / scope / keywords(旧名) / map{制度: [{code, name, from}]}
+# 每条: name / category / direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
+#       scope / keywords(旧名) / map{制度: [{code, name, from}]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 '1':
   name: 资产
@@ -17,6 +18,7 @@
     name: 库存现金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 现金
@@ -105,6 +107,7 @@
     name: 银行存款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -192,6 +195,7 @@
     name: 存放中央银行款项
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -207,6 +211,7 @@
     name: 存放同业
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -218,6 +223,7 @@
     name: 其他货币资金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -297,6 +303,7 @@
     name: 结算备付金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -308,6 +315,7 @@
     name: 存出保证金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -319,6 +327,7 @@
     name: 交易性金融资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 短期投资
@@ -403,6 +412,7 @@
     name: 短期投资跌价准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -434,6 +444,7 @@
     name: 买入返售金融资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -445,6 +456,7 @@
     name: 应收票据
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -520,6 +532,7 @@
     name: 应收账款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 应收帐款
@@ -604,6 +617,7 @@
     name: 预付账款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 预付帐款
@@ -668,6 +682,7 @@
     name: 应收股利
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -703,6 +718,7 @@
     name: 营业款结算
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 营业款结算
@@ -750,6 +766,7 @@
     name: 应收家庭农场款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -765,6 +782,7 @@
     name: 应收补贴款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -796,6 +814,7 @@
     name: 应收代位追偿款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 物资采购
@@ -840,6 +859,7 @@
     name: 应收分保账款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -851,6 +871,7 @@
     name: 应收分保合同准备金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -878,6 +899,7 @@
     name: 航材消耗件
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -893,6 +915,7 @@
     name: 高价周转件
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -908,6 +931,7 @@
     name: 包装物
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 包装物
@@ -1020,6 +1044,7 @@
     name: 坏账准备
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 坏帐准备
@@ -1157,6 +1182,7 @@
     name: 自制半成品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1192,6 +1218,7 @@
     name: 出租商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: dianxin_2003
     keywords: []
     map:
@@ -1207,6 +1234,7 @@
     name: 农产品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -1218,6 +1246,7 @@
     name: 幼畜及育肥畜
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -1233,6 +1262,7 @@
     name: 委托代销商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1264,6 +1294,7 @@
     name: 受托代销商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1299,6 +1330,7 @@
     name: 分期收款发出商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1338,6 +1370,7 @@
     name: 贴现资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1417,6 +1450,7 @@
     name: 拆出资金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1432,6 +1466,7 @@
     name: 贷款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1443,6 +1478,7 @@
     name: 贷款损失准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1454,6 +1490,7 @@
     name: 代理兑付证券
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1465,6 +1502,7 @@
     name: 代理业务资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1476,6 +1514,7 @@
     name: 材料采购
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1507,6 +1546,7 @@
     name: 在途物资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 长期债权投资
@@ -1547,6 +1587,7 @@
     name: 原材料
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1594,6 +1635,7 @@
     name: 材料成本差异
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1653,6 +1695,7 @@
     name: 库存商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1700,6 +1743,7 @@
     name: 发出商品
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1711,6 +1755,7 @@
     name: 商品进销差价
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1754,6 +1799,7 @@
     name: 委托加工物资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1793,6 +1839,7 @@
     name: 周转材料
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1812,6 +1859,7 @@
     name: 消耗性生物资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 长期投资减值准备
@@ -1848,6 +1896,7 @@
     name: 贵金属
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1891,6 +1940,7 @@
     name: 抵债资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1902,6 +1952,7 @@
     name: 损余物资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1913,6 +1964,7 @@
     name: 拨付所属投资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -1928,6 +1980,7 @@
     name: 融资租赁资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1939,6 +1992,7 @@
     name: 合同资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1950,6 +2004,7 @@
     name: 存货跌价准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1985,6 +2040,7 @@
     name: 持有待售资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -1996,6 +2052,7 @@
     name: 持有待售资产减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2007,6 +2064,7 @@
     name: 债权投资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 持有至到期投资
@@ -2022,6 +2080,7 @@
     name: 债权投资减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 持有至到期投资减值准备
@@ -2037,6 +2096,7 @@
     name: 其他债权投资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 可供出售金融资产
@@ -2052,6 +2112,7 @@
     name: 其他权益工具投资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2063,6 +2124,7 @@
     name: 生物资产累计折旧
     category: 资产
     direction: 借
+    pl_class: ''
     scope: liangze_1993_construction
     keywords: []
     map:
@@ -2082,6 +2144,7 @@
     name: 临时设施摊销
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_construction
     keywords: []
     map:
@@ -2097,6 +2160,7 @@
     name: 成熟生产性生物资产减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -2108,6 +2172,7 @@
     name: 长期股权投资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2143,6 +2208,7 @@
     name: 长期股权投资减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2154,6 +2220,7 @@
     name: 投资性房地产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2165,6 +2232,7 @@
     name: 长期应收款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2176,6 +2244,7 @@
     name: 未实现融资收益
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2187,6 +2256,7 @@
     name: 存出资本保证金
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2198,6 +2268,7 @@
     name: 固定资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2285,6 +2356,7 @@
     name: 累计折旧
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2372,6 +2444,7 @@
     name: 固定资产减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2407,6 +2480,7 @@
     name: 在建工程
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2482,6 +2556,7 @@
     name: 工程物资
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 工程物资
@@ -2536,6 +2611,7 @@
     name: 固定资产清理
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2623,6 +2699,7 @@
     name: 生物性在建工程
     category: 资产
     direction: 借
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -2634,6 +2711,7 @@
     name: 生物性在建工程减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -2645,6 +2723,7 @@
     name: 使用权资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords:
     - 未担保余值
@@ -2660,6 +2739,7 @@
     name: 使用权资产累计折旧
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2671,6 +2751,7 @@
     name: 使用权资产减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2682,6 +2763,7 @@
     name: 应收融资租赁款
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2693,6 +2775,7 @@
     name: 应收融资租赁款减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2704,6 +2787,7 @@
     name: 生产性生物资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2719,6 +2803,7 @@
     name: 生产性生物资产累计折旧
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2730,6 +2815,7 @@
     name: 公益性生物资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2741,6 +2827,7 @@
     name: 油气资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2752,6 +2839,7 @@
     name: 累计折耗
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2763,6 +2851,7 @@
     name: 无形资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2850,6 +2939,7 @@
     name: 累计摊销
     category: 资产
     direction: 借
+    pl_class: ''
     scope: shigong_2004
     keywords: []
     map:
@@ -2865,6 +2955,7 @@
     name: 无形资产减值准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2900,6 +2991,7 @@
     name: 商誉
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2911,6 +3003,7 @@
     name: 长期待摊费用
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2946,6 +3039,7 @@
     name: 递延所得税资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -2957,6 +3051,7 @@
     name: 独立账户资产
     category: 资产
     direction: 借
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -2972,6 +3067,7 @@
     name: 消耗性林木资产跌价准备
     category: 资产
     direction: 贷
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -2983,6 +3079,7 @@
     name: 待处理财产损溢
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3066,6 +3163,7 @@
     name: 特准储备物资
     category: 资产
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3093,6 +3191,7 @@
     name: 公益林
     category: 资产
     direction: 借
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -3119,6 +3218,7 @@
     name: 短期借款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3198,6 +3298,7 @@
     name: 存入保证金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3209,6 +3310,7 @@
     name: 拆入资金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3224,6 +3326,7 @@
     name: 向中央银行借款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3239,6 +3342,7 @@
     name: 吸收存款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3250,6 +3354,7 @@
     name: 同业存放
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3261,6 +3366,7 @@
     name: 贴现负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3272,6 +3378,7 @@
     name: 交易性金融负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3283,6 +3390,7 @@
     name: 卖出回购金融资产款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3294,6 +3402,7 @@
     name: 国内票证结算
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -3309,6 +3418,7 @@
     name: 国际票证结算
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -3324,6 +3434,7 @@
     name: 代销商品款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3359,6 +3470,7 @@
     name: 应付工资
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3442,6 +3554,7 @@
     name: 应付福利费
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3525,6 +3638,7 @@
     name: 应交税金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3608,6 +3722,7 @@
     name: 应交民航基础设施建设基金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -3623,6 +3738,7 @@
     name: 其他应交款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3698,6 +3814,7 @@
     name: 应交铁路建设基金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: tielu_2004
     keywords: []
     map:
@@ -3709,6 +3826,7 @@
     name: 应付家庭农场款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -3724,6 +3842,7 @@
     name: 运输进款结算
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: tielu_2004
     keywords: []
     map:
@@ -3735,6 +3854,7 @@
     name: 预提费用
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -3818,6 +3938,7 @@
     name: 待转资产价值
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 待转资产价值
@@ -3912,6 +4033,7 @@
     name: 应付账款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 应付帐款
@@ -3996,6 +4118,7 @@
     name: 预收账款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 预收帐款
@@ -4060,6 +4183,7 @@
     name: 合同负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4071,6 +4195,7 @@
     name: 应付职工薪酬
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4082,6 +4207,7 @@
     name: 应交税费
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 待转家庭农场上交款
@@ -4102,6 +4228,7 @@
     name: 应付利息
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4117,6 +4244,7 @@
     name: 应付股利
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4156,6 +4284,7 @@
     name: 内部往来
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4179,6 +4308,7 @@
     name: 其他应付款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4266,6 +4396,7 @@
     name: 持有待售负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4277,6 +4408,7 @@
     name: 应付保单红利
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4288,6 +4420,7 @@
     name: 应付分保账款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4299,6 +4432,7 @@
     name: 代理买卖证券款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4310,6 +4444,7 @@
     name: 代理承销证券款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4321,6 +4456,7 @@
     name: 代理兑付证券款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4332,6 +4468,7 @@
     name: 代理业务负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4343,6 +4480,7 @@
     name: 特准储备资金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4362,6 +4500,7 @@
     name: 递延税款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4393,6 +4532,7 @@
     name: 递延收益
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4408,6 +4548,7 @@
     name: 长期借款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4495,6 +4636,7 @@
     name: 应付债券
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4570,6 +4712,7 @@
     name: 未到期责任准备金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4581,6 +4724,7 @@
     name: 保险责任准备金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4592,6 +4736,7 @@
     name: 保户储金
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4603,6 +4748,7 @@
     name: 独立账户负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4614,6 +4760,7 @@
     name: 长期应付款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4701,6 +4848,7 @@
     name: 未确认融资费用
     category: 负债
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4736,6 +4884,7 @@
     name: 租赁负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4747,6 +4896,7 @@
     name: 专项应付款
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4786,6 +4936,7 @@
     name: 预计负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4821,6 +4972,7 @@
     name: 递延所得税负债
     category: 负债
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4847,6 +4999,7 @@
     name: 清算资金往来
     category: 共同
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4858,6 +5011,7 @@
     name: 货币兑换
     category: 共同
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4869,6 +5023,7 @@
     name: 衍生工具
     category: 共同
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4880,6 +5035,7 @@
     name: 上级拨入投资
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -4895,6 +5051,7 @@
     name: 已归还投资
     category: 所有者权益
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4926,6 +5083,7 @@
     name: 公益林基金
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: nongye_2005
     keywords: []
     map:
@@ -4937,6 +5095,7 @@
     name: 套期工具
     category: 共同
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4948,6 +5107,7 @@
     name: 被套期项目
     category: 共同
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -4974,6 +5134,7 @@
     name: 实收资本
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5061,6 +5222,7 @@
     name: 资本公积
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5148,6 +5310,7 @@
     name: 其他综合收益
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5159,6 +5322,7 @@
     name: 盈余公积
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5246,6 +5410,7 @@
     name: 一般风险准备
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords:
     - 农业生产成本
@@ -5266,6 +5431,7 @@
     name: 本年利润
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5349,6 +5515,7 @@
     name: 利润分配
     category: 所有者权益
     direction: 贷
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5428,6 +5595,7 @@
     name: 库存股
     category: 所有者权益
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5454,6 +5622,7 @@
     name: 生产成本
     category: 成本
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5497,6 +5666,7 @@
     name: 制造费用
     category: 成本
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5540,6 +5710,7 @@
     name: 完成工作清算
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -5555,6 +5726,7 @@
     name: 劳务成本
     category: 成本
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5590,6 +5762,7 @@
     name: 补贴收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5621,6 +5794,7 @@
     name: 研发支出
     category: 成本
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5632,6 +5806,7 @@
     name: 社会性收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: nongye_2005
     keywords: []
     map:
@@ -5643,6 +5818,7 @@
     name: 工程施工
     category: 成本
     direction: 借
+    pl_class: ''
     scope: 通用
     keywords: []
     map:
@@ -5662,6 +5838,7 @@
     name: 工程结算
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords:
     - 工程结算
@@ -5701,6 +5878,7 @@
     name: 机械作业
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: dianxin_2003
     keywords:
     - 民航基础设施建设基金
@@ -5733,6 +5911,7 @@
     name: 其他业务支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5796,6 +5975,7 @@
     name: 营业费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5843,6 +6023,7 @@
     name: 社会性支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: nongye_2005
     keywords: []
     map:
@@ -5854,6 +6035,7 @@
     name: 所得税
     category: 损益
     direction: 借
+    pl_class: 所得税
     scope: 通用
     keywords: []
     map:
@@ -5900,6 +6082,7 @@
     name: 主营业务收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5935,6 +6118,7 @@
     name: 利息收入
     category: 损益
     direction: 贷
+    pl_class: 投资
     scope: 通用
     keywords: []
     map:
@@ -5954,6 +6138,7 @@
     name: 手续费及佣金收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5965,6 +6150,7 @@
     name: 保费收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5976,6 +6162,7 @@
     name: 租赁收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -5987,6 +6174,7 @@
     name: 其他业务收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6054,6 +6242,7 @@
     name: 汇兑损益
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6069,6 +6258,7 @@
     name: 公允价值变动损益
     category: 损益
     direction: 贷
+    pl_class: 投资
     scope: 通用
     keywords: []
     map:
@@ -6080,6 +6270,7 @@
     name: 投资收益
     category: 损益
     direction: 贷
+    pl_class: 投资
     scope: 通用
     keywords: []
     map:
@@ -6167,6 +6358,7 @@
     name: 资产处置损益
     category: 损益
     direction: 贷
+    pl_class: 投资
     scope: 通用
     keywords: []
     map:
@@ -6178,6 +6370,7 @@
     name: 其他收益
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6189,6 +6382,7 @@
     name: 摊回保险责任准备金
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6200,6 +6394,7 @@
     name: 摊回赔付支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6211,6 +6406,7 @@
     name: 摊回分保费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6222,6 +6418,7 @@
     name: 营业外收入
     category: 损益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6305,6 +6502,7 @@
     name: 主营业务成本
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6340,6 +6538,7 @@
     name: 其他业务成本
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6351,6 +6550,7 @@
     name: 税金及附加
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords:
     - 营业税金及附加
@@ -6390,6 +6590,7 @@
     name: 利息支出
     category: 损益
     direction: 借
+    pl_class: 筹资
     scope: 通用
     keywords: []
     map:
@@ -6409,6 +6610,7 @@
     name: 手续费及佣金支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6420,6 +6622,7 @@
     name: 提取未到期责任准备金
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6431,6 +6634,7 @@
     name: 提取保险责任准备金
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6442,6 +6646,7 @@
     name: 赔付支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6453,6 +6658,7 @@
     name: 保单红利支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6464,6 +6670,7 @@
     name: 退保金
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6475,6 +6682,7 @@
     name: 分出保费
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6486,6 +6694,7 @@
     name: 分保费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6497,6 +6706,7 @@
     name: 销售费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6520,6 +6730,7 @@
     name: 管理费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6599,6 +6810,7 @@
     name: 财务费用
     category: 损益
     direction: 借
+    pl_class: 筹资
     scope: 通用
     keywords: []
     map:
@@ -6678,6 +6890,7 @@
     name: 勘探费用
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6689,6 +6902,7 @@
     name: 资产减值损失
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6700,6 +6914,7 @@
     name: 信用减值损失
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6711,6 +6926,7 @@
     name: 营业外支出
     category: 损益
     direction: 借
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
@@ -6798,6 +7014,7 @@
     name: 所得税费用
     category: 损益
     direction: 借
+    pl_class: 所得税
     scope: 通用
     keywords: []
     map:
@@ -6809,6 +7026,7 @@
     name: 以前年度损益调整
     category: 所有者权益
     direction: 贷
+    pl_class: 经营
     scope: 通用
     keywords: []
     map:
