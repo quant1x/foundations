@@ -1,5 +1,46 @@
 # 本体归并 TODO: 第一轮自动产出候选, 全部留人工决策
 # 候选只按"类别/方向一致 + 名称相似度"排序, 相似度不做自动合并
+- name: 农业生产成本
+  category: 成本
+  direction: 借
+  first_seen: liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '401'
+      name: 农业生产成本
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '4102'
+      name: 农业生产成本
+      from: '2005-01-01'
+  candidates:
+  - score: 1.0
+    code: '4202'
+    name: 农业生产成本
+  - score: 0.8
+    code: '5001'
+    name: 生产成本
+  - score: 0.4
+    code: '5201'
+    name: 劳务成本
+  status: todo
+- name: 农业生产成本
+  code: '4202'
+  category: 成本
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '401'
+      name: 农业生产成本
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '4102'
+      name: 农业生产成本
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 出国人员费
   category: 成本
   direction: 借
@@ -21,6 +62,9 @@
       name: 工业生产
       from: '1993-07-01'
   candidates:
+  - score: 0.6
+    code: '4202'
+    name: 农业生产成本
   - score: 0.5
     code: '5001'
     name: 生产成本
@@ -35,6 +79,9 @@
       name: 工业生产成本
       from: '1993-07-01'
   candidates:
+  - score: 0.833
+    code: '4202'
+    name: 农业生产成本
   - score: 0.8
     code: '5001'
     name: 生产成本
@@ -42,6 +89,41 @@
     code: '5201'
     name: 劳务成本
   status: todo
+- name: 工程结算
+  category: 成本
+  direction: 贷
+  first_seen: shigong_2004
+  map:
+    shigong_2004:
+    - code: '2123'
+      name: 工程结算
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '5402'
+      name: 工程结算
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '5702'
+    name: 工程结算
+  status: todo
+- name: 工程结算
+  code: '5702'
+  category: 成本
+  direction: 贷
+  first_seen: ''
+  map:
+    shigong_2004:
+    - code: '2123'
+      name: 工程结算
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '5402'
+      name: 工程结算
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 建造费用
   category: 成本
   direction: 借
@@ -72,6 +154,9 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
+  - score: 0.4
+    code: '4202'
+    name: 农业生产成本
   status: todo
 - name: 开发间接费用
   category: 成本
@@ -107,6 +192,49 @@
     code: '5001'
     name: 生产成本
   status: todo
+- name: 机械作业
+  category: 成本
+  direction: 借
+  first_seen: liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '421'
+      name: 机械作业
+      from: '1993-07-01'
+    shigong_2004:
+    - code: '4110'
+      name: 机械作业
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '5403'
+      name: 机械作业
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '5703'
+    name: 机械作业
+  status: todo
+- name: 机械作业
+  code: '5703'
+  category: 成本
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_construction:
+    - code: '421'
+      name: 机械作业
+      from: '1993-07-01'
+    shigong_2004:
+    - code: '4110'
+      name: 机械作业
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '5403'
+      name: 机械作业
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 船舶固定费用
   category: 成本
   direction: 借
@@ -162,6 +290,9 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
+  - score: 0.4
+    code: '4202'
+    name: 农业生产成本
   status: todo
 - name: 辅助生产成本
   category: 成本
@@ -176,6 +307,9 @@
   - score: 0.8
     code: '5001'
     name: 生产成本
+  - score: 0.667
+    code: '4202'
+    name: 农业生产成本
   - score: 0.4
     code: '5201'
     name: 劳务成本
@@ -231,6 +365,9 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
+  - score: 0.4
+    code: '4202'
+    name: 农业生产成本
   status: todo
 - name: 集装箱固定费用
   category: 成本
@@ -246,6 +383,36 @@
     code: '5101'
     name: 制造费用
   status: todo
+- name: 一般风险准备
+  code: '4102'
+  category: 所有者权益
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '4102'
+      name: 一般风险准备
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 上级拨入投资
+  code: '3102'
+  category: 所有者权益
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_railway:
+    - code: '302'
+      name: 上级拨入投资
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '3102'
+      name: 上级拨入投资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 上级拨入资金
   category: 所有者权益
   direction: 贷
@@ -264,6 +431,89 @@
     code: '3102'
     name: 上级拨入投资
   status: todo
+- name: 以前年度损益调整
+  code: '6901'
+  category: 所有者权益
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5801'
+      name: 以前年度损益调整
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '6901'
+      name: 以前年度损益调整
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 公益林基金
+  code: '3151'
+  category: 所有者权益
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '3151'
+      name: 公益林基金
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 已归还投资
+  code: '3103'
+  category: 所有者权益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '3103'
+      name: 已归还投资
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '3103'
+      name: 已归还投资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '3103'
+      name: 已归还投资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '3103'
+      name: 已归还投资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '3103'
+      name: 已归还投资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '3103'
+      name: 已归还投资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 所属上交利润
   category: 所有者权益
   direction: 贷
@@ -323,6 +573,91 @@
     code: '4103'
     name: 本年利润
   status: todo
+- name: 本年利润
+  code: '4103'
+  category: 所有者权益
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '3131'
+      name: 本年利润
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '311'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '351'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '311'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '321'
+      name: 本年利润
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '3131'
+      name: 本年利润
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '3131'
+      name: 本年利润
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '3131'
+      name: 本年利润
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '3131'
+      name: 本年利润
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '3131'
+      name: 本年利润
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '4103'
+      name: 本年利润
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 铁路建设基金
   category: 所有者权益
   direction: 贷
@@ -337,6 +672,39 @@
     code: '3151'
     name: 公益林基金
   status: todo
+- name: 主营业务税金及附加
+  code: '5402'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5402'
+      name: 主营业务税金及附加
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 产品销售成本
   category: 损益
   direction: 借
@@ -384,6 +752,9 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
+  - score: 0.556
+    code: '5402'
+    name: 主营业务税金及附加
   status: todo
 - name: 产品销售费用
   category: 损益
@@ -505,6 +876,114 @@
     code: '6001'
     name: 主营业务收入
   status: todo
+- name: 保单红利支出
+  code: '6521'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6521'
+      name: 保单红利支出
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 保费收入
+  code: '6031'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6031'
+      name: 保费收入
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 共同费用
+  code: '5403'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5403'
+      name: 共同费用
+      from: '2003-01-01'
+    liangze_1993_post:
+    - code: '502'
+      name: 共同费用
+      from: '1993-07-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 其他业务支出
+  code: '5405'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '512'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '412'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '545'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '512'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '512'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '512'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '512'
+      name: 其他业务支出
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '552'
+      name: 其他业务支出
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5405'
+      name: 其他业务支出
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 其他营业支出
   category: 损益
   direction: 借
@@ -571,6 +1050,87 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 分保费用
+  code: '6542'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6542'
+      name: 分保费用
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 分出保费
+  code: '6541'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6541'
+      name: 分出保费
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 利息支出
+  code: '6411'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_bank:
+    - code: '521'
+      name: 利息支出
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '521'
+      name: 利息支出
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '6411'
+      name: 利息支出
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 利息收入
+  code: '6011'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_bank:
+    - code: '501'
+      name: 利息收入
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '501'
+      name: 利息收入
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '6011'
+      name: 利息收入
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 勘探费用
+  code: '6604'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6604'
+      name: 勘探费用
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 商品销售成本
   category: 损益
   direction: 借
@@ -618,6 +1178,9 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
+  - score: 0.556
+    code: '5402'
+    name: 主营业务税金及附加
   status: todo
 - name: 堆存支出
   category: 损益
@@ -659,6 +1222,23 @@
     code: '6011'
     name: 利息收入
   status: todo
+- name: 完成工作清算
+  code: '5103'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_railway:
+    - code: '403'
+      name: 完成工作清算
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '5103'
+      name: 完成工作清算
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 工程结算成本
   category: 损益
   direction: 借
@@ -668,10 +1248,7 @@
     - code: '502'
       name: 工程结算成本
       from: '1993-07-01'
-  candidates:
-  - score: 0.8
-    code: '5402'
-    name: 工程结算
+  candidates: []
   status: todo
 - name: 工程结算收入
   category: 损益
@@ -706,9 +1283,9 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
-  - score: 0.615
+  - score: 0.556
     code: '5402'
-    name: 工程结算
+    name: 主营业务税金及附加
   status: todo
 - name: 工附业支出
   category: 损益
@@ -730,6 +1307,65 @@
     code: '6511'
     name: 赔付支出
   status: todo
+- name: 所得税
+  code: '5701'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5701'
+      name: 所得税
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '5701'
+      name: 所得税
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5701'
+      name: 所得税
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5701'
+      name: 所得税
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5701'
+      name: 所得税
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5701'
+      name: 所得税
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 手续费及佣金支出
+  code: '6421'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6421'
+      name: 手续费及佣金支出
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 手续费及佣金收入
+  code: '6021'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6021'
+      name: 手续费及佣金收入
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 手续费支出
   category: 损益
   direction: 借
@@ -778,6 +1414,71 @@
     code: '6041'
     name: 租赁收入
   status: todo
+- name: 提取保险责任准备金
+  code: '6502'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6502'
+      name: 提取保险责任准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 提取未到期责任准备金
+  code: '6501'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6501'
+      name: 提取未到期责任准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 摊回保险责任准备金
+  code: '6201'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6201'
+      name: 摊回保险责任准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 摊回分保费用
+  code: '6203'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6203'
+      name: 摊回分保费用
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 摊回赔付支出
+  code: '6202'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6202'
+      name: 摊回赔付支出
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 机场服务收入
   category: 损益
   direction: 贷
@@ -818,6 +1519,33 @@
     code: '6602'
     name: 管理费用
   status: todo
+- name: 民航基础设施建设基金
+  category: 损益
+  direction: 借
+  first_seen: minhang_2003
+  map:
+    minhang_2003:
+    - code: '5403'
+      name: 民航基础设施建设基金
+      from: '2003-01-01'
+  candidates:
+  - score: 1.0
+    code: '5704'
+    name: 民航基础设施建设基金
+  status: todo
+- name: 民航基础设施建设基金
+  code: '5704'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    minhang_2003:
+    - code: '5403'
+      name: 民航基础设施建设基金
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 汇兑损失
   category: 损益
   direction: 借
@@ -839,6 +1567,23 @@
     code: '6701'
     name: 资产减值损失
   status: todo
+- name: 汇兑损益
+  code: '6061'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_commerce:
+    - code: '557'
+      name: 汇兑损益
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '6061'
+      name: 汇兑损益
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 汇兑收益
   category: 损益
   direction: 贷
@@ -940,6 +1685,45 @@
     code: '6041'
     name: 租赁收入
   status: todo
+- name: 社会性支出
+  code: '5611'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '5611'
+      name: 社会性支出
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 社会性收入
+  code: '5311'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '5311'
+      name: 社会性收入
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 租赁收入
+  code: '6041'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6041'
+      name: 租赁收入
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 租赁收益
   category: 损益
   direction: 贷
@@ -1010,6 +1794,9 @@
   - score: 0.833
     code: '6403'
     name: 税金及附加
+  - score: 0.75
+    code: '5402'
+    name: 主营业务税金及附加
   status: todo
 - name: 经营费用
   category: 损益
@@ -1117,16 +1904,65 @@
       name: 营业税金
       from: '1993-07-01'
   candidates:
+  - score: 0.615
+    code: '5402'
+    name: 主营业务税金及附加
   - score: 0.5
     code: '5501'
     name: 营业费用
   - score: 0.444
     code: '6711'
     name: 营业外支出
-  - score: 0.444
-    code: '6403'
-    name: 税金及附加
   status: todo
+- name: 营业费用
+  code: '5501'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5501'
+      name: 营业费用
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '503'
+      name: 营业费用
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '532'
+      name: 营业费用
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '523'
+      name: 营业费用
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '503'
+      name: 营业费用
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '5501'
+      name: 营业费用
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5501'
+      name: 营业费用
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5501'
+      name: 营业费用
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5501'
+      name: 营业费用
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5501'
+      name: 营业费用
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 营运税金及附加
   category: 损益
   direction: 借
@@ -1140,7 +1976,43 @@
   - score: 0.833
     code: '6403'
     name: 税金及附加
+  - score: 0.75
+    code: '5402'
+    name: 主营业务税金及附加
   status: todo
+- name: 补贴收入
+  code: '5203'
+  category: 损益
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '5203'
+      name: 补贴收入
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '5203'
+      name: 补贴收入
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '5203'
+      name: 补贴收入
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '5203'
+      name: 补贴收入
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '5203'
+      name: 补贴收入
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '5203'
+      name: 补贴收入
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 装卸支出
   category: 损益
   direction: 借
@@ -1203,6 +2075,19 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 赔付支出
+  code: '6511'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6511'
+      name: 赔付支出
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 运输支出
   category: 损益
   direction: 借
@@ -1268,6 +2153,9 @@
   - score: 0.833
     code: '6403'
     name: 税金及附加
+  - score: 0.625
+    code: '5402'
+    name: 主营业务税金及附加
   status: todo
 - name: 进货费用
   category: 损益
@@ -1289,6 +2177,19 @@
     code: '6602'
     name: 管理费用
   status: todo
+- name: 退保金
+  code: '6531'
+  category: 损益
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '6531'
+      name: 退保金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 递延营业成本
   category: 损益
   direction: 借
@@ -1553,6 +2454,58 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+- name: 代理业务负债
+  code: '2314'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2314'
+      name: 代理业务负债
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 代理买卖证券款
+  code: '2311'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2311'
+      name: 代理买卖证券款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 代理兑付证券款
+  code: '2313'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2313'
+      name: 代理兑付证券款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 代理承销证券款
+  code: '2312'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2312'
+      name: 代理承销证券款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 代购证券款
   category: 负债
   direction: 贷
@@ -1573,6 +2526,56 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+- name: 代销商品款
+  code: '2141'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2141'
+      name: 代销商品款
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '209'
+      name: 代销商品款
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2141'
+      name: 代销商品款
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2141'
+      name: 代销商品款
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2141'
+      name: 代销商品款
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2141'
+      name: 代销商品款
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2141'
+      name: 代销商品款
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 保户储金
+  code: '2611'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2611'
+      name: 保户储金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 保证金
   category: 负债
   direction: 贷
@@ -1593,6 +2596,19 @@
     code: '2602'
     name: 保险责任准备金
   status: todo
+- name: 保险责任准备金
+  code: '2602'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2602'
+      name: 保险责任准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 信托存款
   category: 负债
   direction: 贷
@@ -1607,6 +2623,108 @@
     code: '2011'
     name: 吸收存款
   status: todo
+- name: 其他应交款
+  code: '2176'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2176'
+      name: 其他应交款
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '239'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '229'
+      name: 其他应交款
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2176'
+      name: 其他应交款
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2176'
+      name: 其他应交款
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2176'
+      name: 其他应交款
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2176'
+      name: 其他应交款
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2176'
+      name: 其他应交款
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 内部往来
+  code: '2236'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '118'
+      name: 内部往来
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '117'
+      name: 内部往来
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '127'
+      name: 内部往来
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '2236'
+      name: 内部往来
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 卖出回购证券款
   category: 负债
   direction: 贷
@@ -1627,6 +2745,19 @@
     code: '2313'
     name: 代理兑付证券款
   status: todo
+- name: 卖出回购金融资产款
+  code: '2111'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2111'
+      name: 卖出回购金融资产款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 发行债券
   category: 负债
   direction: 贷
@@ -1645,6 +2776,19 @@
     code: '2502'
     name: 应付债券
   status: todo
+- name: 同业存放
+  code: '2012'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2012'
+      name: 同业存放
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 同业存放款项
   category: 负债
   direction: 贷
@@ -1679,6 +2823,70 @@
     code: '2003'
     name: 拆入资金
   status: todo
+- name: 向中央银行借款
+  code: '2004'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_bank:
+    - code: '231'
+      name: 向中央银行借款
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '2004'
+      name: 向中央银行借款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 吸收存款
+  code: '2011'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2011'
+      name: 吸收存款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 国内票证结算
+  code: '2126'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_aviation:
+    - code: '205'
+      name: 国内票证结算
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2126'
+      name: 国内票证结算
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 国际票证结算
+  code: '2128'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_aviation:
+    - code: '204'
+      name: 国际票证结算
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2128'
+      name: 国际票证结算
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 外汇买卖
   category: 负债
   direction: 贷
@@ -1707,6 +2915,19 @@
     code: '2011'
     name: 吸收存款
   status: todo
+- name: 存入保证金
+  code: '2002'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2002'
+      name: 存入保证金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 定期存储存款
   category: 负债
   direction: 贷
@@ -1778,6 +2999,147 @@
     code: '2221'
     name: 应交税费
   status: todo
+- name: 应交民航基础设施建设基金
+  code: '2173'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_aviation:
+    - code: '224'
+      name: 应交民航基础设施建设基金
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2173'
+      name: 应交民航基础设施建设基金
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应交税金
+  code: '2171'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2171'
+      name: 应交税金
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '265'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '231'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '205'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '221'
+      name: 应交税金
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2171'
+      name: 应交税金
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2171'
+      name: 应交税金
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2171'
+      name: 应交税金
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2171'
+      name: 应交税金
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2171'
+      name: 应交税金
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应交铁路建设基金
+  code: '2178'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    tielu_2004:
+    - code: '2178'
+      name: 应交铁路建设基金
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应付保单红利
+  code: '2251'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2251'
+      name: 应付保单红利
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应付分保账款
+  code: '2261'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2261'
+      name: 应付分保账款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 应付创汇奖励金
   category: 负债
   direction: 贷
@@ -1866,6 +3228,193 @@
     code: '2153'
     name: 应付福利费
   status: todo
+- name: 应付家庭农场款
+  code: '2183'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '204'
+      name: 应付家庭农场款
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '2183'
+      name: 应付家庭农场款
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应付工资
+  code: '2151'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2151'
+      name: 应付工资
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '263'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '215'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '221'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '203'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '211'
+      name: 应付工资
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2151'
+      name: 应付工资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2151'
+      name: 应付工资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2151'
+      name: 应付工资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2151'
+      name: 应付工资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2151'
+      name: 应付工资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应付福利费
+  code: '2153'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2153'
+      name: 应付福利费
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '264'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '216'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '222'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '204'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '214'
+      name: 应付福利费
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2153'
+      name: 应付福利费
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2153'
+      name: 应付福利费
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2153'
+      name: 应付福利费
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2153'
+      name: 应付福利费
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2153'
+      name: 应付福利费
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 应付转租赁租金
   category: 负债
   direction: 贷
@@ -1917,6 +3466,111 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 待转家庭农场上交款
+  category: 负债
+  direction: 贷
+  first_seen: liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '205'
+      name: 待转家庭农场上交款
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '2221'
+      name: 待转家庭农场上交款
+      from: '2005-01-01'
+  candidates:
+  - score: 1.0
+    code: '2902'
+    name: 待转家庭农场上交款
+  - score: 0.625
+    code: '2183'
+    name: 应付家庭农场款
+  status: todo
+- name: 待转家庭农场上交款
+  code: '2902'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '205'
+      name: 待转家庭农场上交款
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '2221'
+      name: 待转家庭农场上交款
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 待转资产价值
+  category: 负债
+  direction: 贷
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '2903'
+    name: 待转资产价值
+  status: todo
+- name: 待转资产价值
+  code: '2903'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2201'
+      name: 待转资产价值
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 所属上交收支差额
   category: 负债
   direction: 贷
@@ -1928,6 +3582,73 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 拆入资金
+  code: '2003'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_nonbank:
+    - code: '211'
+      name: 拆入资金
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '2003'
+      name: 拆入资金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 未到期责任准备金
+  code: '2601'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2601'
+      name: 未到期责任准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 未确认融资费用
+  code: '2702'
+  category: 负债
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1815'
+      name: 未确认融资费用
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '2702'
+      name: 未确认融资费用
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 本票
   category: 负债
   direction: 贷
@@ -2010,6 +3731,40 @@
     code: '2601'
     name: 未到期责任准备金
   status: todo
+- name: 特准储备资金
+  code: '2332'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_commerce:
+    - code: '245'
+      name: 特准储备资金
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '271'
+      name: 特准储备资金
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '2332'
+      name: 特准储备资金
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 独立账户负债
+  code: '2621'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2621'
+      name: 独立账户负债
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 短期债券
   category: 负债
   direction: 贷
@@ -2078,6 +3833,19 @@
     code: '2011'
     name: 吸收存款
   status: todo
+- name: 贴现负债
+  code: '2021'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '2021'
+      name: 贴现负债
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 运输收入往来
   category: 负债
   direction: 贷
@@ -2092,6 +3860,52 @@
     code: '2236'
     name: 内部往来
   status: todo
+- name: 运输进款结算
+  code: '2185'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    tielu_2004:
+    - code: '2185'
+      name: 运输进款结算
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 递延税款
+  code: '2341'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2341'
+      name: 递延税款
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '2341'
+      name: 递延税款
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2341'
+      name: 递延税款
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2341'
+      name: 递延税款
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2341'
+      name: 递延税款
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2341'
+      name: 递延税款
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 金融性公司拆入
   category: 负债
   direction: 贷
@@ -2126,6 +3940,91 @@
     code: '2701'
     name: 长期应付款
   status: todo
+- name: 预提费用
+  code: '2191'
+  category: 负债
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '2191'
+      name: 预提费用
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '267'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '251'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '207'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '231'
+      name: 预提费用
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '2191'
+      name: 预提费用
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '2191'
+      name: 预提费用
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '2191'
+      name: 预提费用
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '2191'
+      name: 预提费用
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '2191'
+      name: 预提费用
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 预收款
   category: 负债
   direction: 贷
@@ -2154,6 +4053,9 @@
       from: '1993-07-01'
   candidates:
   - score: 0.4
+    code: '1908'
+    name: 工程物资
+  - score: 0.4
     code: '1604'
     name: 在建工程
   status: todo
@@ -2173,10 +4075,57 @@
   - score: 0.571
     code: '1303'
     name: 贷款
-  - score: 0.364
-    code: '1801'
-    name: 长期待摊费用
+  - score: 0.444
+    code: '1431'
+    name: 委托贷款
   status: todo
+- name: 临时设施
+  code: '1506'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_construction:
+    - code: '157'
+      name: 临时设施
+      from: '1993-07-01'
+    shigong_2004:
+    - code: '1506'
+      name: 临时设施
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 临时设施摊销
+  code: '1507'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    liangze_1993_construction:
+    - code: '158'
+      name: 临时设施摊销
+      from: '1993-07-01'
+    shigong_2004:
+    - code: '1507'
+      name: 临时设施摊销
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 临时设施清理
+  code: '1702'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    shigong_2004:
+    - code: '1702'
+      name: 临时设施清理
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 买入返售证券
   category: 资产
   direction: 借
@@ -2191,6 +4140,19 @@
     code: '1111'
     name: 买入返售金融资产
   status: todo
+- name: 买入返售金融资产
+  code: '1111'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1111'
+      name: 买入返售金融资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 产成品
   category: 资产
   direction: 借
@@ -2254,6 +4216,32 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+- name: 代理业务资产
+  code: '1321'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1321'
+      name: 代理业务资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 代理兑付证券
+  code: '1311'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1311'
+      name: 代理兑付证券
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 代购证券
   category: 资产
   direction: 借
@@ -2268,6 +4256,92 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+- name: 低值易耗品
+  code: '1231'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '157'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '124'
+      name: 低值易耗品
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '129'
+      name: 低值易耗品
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1231'
+      name: 低值易耗品
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 使用权资产减值准备
+  code: '1613'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1613'
+      name: 使用权资产减值准备
+      from: '2021-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 信托贷款
   category: 资产
   direction: 借
@@ -2278,10 +4352,68 @@
       name: 信托贷款
       from: '1993-07-01'
   candidates:
+  - score: 0.75
+    code: '1431'
+    name: 委托贷款
   - score: 0.667
     code: '1303'
     name: 贷款
   status: todo
+- name: 债权投资减值准备
+  code: '1502'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1502'
+      name: 债权投资减值准备
+      from: '2018-01-01'
+    - code: '1502'
+      name: 持有至到期投资减值准备
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 公益性生物资产
+  code: '1623'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1623'
+      name: 公益性生物资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 公益林
+  code: '1905'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1905'
+      name: 公益林
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 其他权益工具投资
+  code: '1504'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1504'
+      name: 其他权益工具投资
+      from: '2018-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 其他资产
   category: 资产
   direction: 借
@@ -2299,9 +4431,22 @@
     code: '1012'
     name: 其他货币资金
   - score: 0.5
-    code: '1701'
-    name: 无形资产
+    code: '1917'
+    name: 贴现资产
   status: todo
+- name: 农产品
+  code: '1246'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1246'
+      name: 农产品
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 农用材料
   category: 资产
   direction: 借
@@ -2322,6 +4467,23 @@
     code: '1401'
     name: 材料采购
   status: todo
+- name: 出租商品
+  code: '1245'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1245'
+      name: 出租商品
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '147'
+      name: 出租商品
+      from: '1993-07-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 出租开发产品
   category: 资产
   direction: 借
@@ -2362,6 +4524,47 @@
     code: '1291'
     name: 分期收款发出商品
   status: todo
+- name: 分期收款发出商品
+  code: '1291'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '149'
+      name: 分期收款发出商品
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '138'
+      name: 分期收款发出商品
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1291'
+      name: 分期收款发出商品
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 分期收款开发产品
   category: 资产
   direction: 借
@@ -2413,6 +4616,126 @@
     code: '1245'
     name: 出租商品
   status: todo
+- name: 包装物
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1221'
+      name: 包装物
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '155'
+      name: 包装物
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '128'
+      name: 包装物
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1221'
+      name: 包装物
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1221'
+      name: 包装物
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1221'
+      name: 包装物
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1221'
+      name: 包装物
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1221'
+      name: 包装物
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1906'
+    name: 包装物
+  status: todo
+- name: 包装物
+  code: '1906'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1221'
+      name: 包装物
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '155'
+      name: 包装物
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '128'
+      name: 包装物
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1221'
+      name: 包装物
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1221'
+      name: 包装物
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1221'
+      name: 包装物
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1221'
+      name: 包装物
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1221'
+      name: 包装物
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 受托代销商品
+  code: '1271'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '141'
+      name: 受托代销商品
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1271'
+      name: 受托代销商品
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 周转房
   category: 资产
   direction: 借
@@ -2470,6 +4793,51 @@
     code: '1102'
     name: 短期投资跌价准备
   status: todo
+- name: 商品进销差价
+  code: '1407'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '134'
+      name: 商品进销差价
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '143'
+      name: 商品进销差价
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1244'
+      name: 商品进销差价
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1407'
+      name: 商品进销差价
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 商品采购
   category: 资产
   direction: 借
@@ -2481,15 +4849,28 @@
       from: '1993-07-01'
   candidates:
   - score: 0.5
+    code: '1910'
+    name: 物资采购
+  - score: 0.5
     code: '1406'
     name: 发出商品
   - score: 0.5
     code: '1405'
     name: 库存商品
-  - score: 0.5
-    code: '1401'
-    name: 材料采购
   status: todo
+- name: 商誉
+  code: '1711'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1711'
+      name: 商誉
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 器材成本差异
   category: 资产
   direction: 借
@@ -2517,6 +4898,9 @@
   - score: 0.75
     code: '1401'
     name: 材料采购
+  - score: 0.5
+    code: '1910'
+    name: 物资采购
   status: todo
 - name: 固定资产购建支出
   category: 资产
@@ -2539,6 +4923,39 @@
     code: '1606'
     name: 固定资产清理
   status: todo
+- name: 在建工程减值准备
+  code: '1605'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1605'
+      name: 在建工程减值准备
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 在途商品
   category: 资产
   direction: 借
@@ -2579,6 +4996,191 @@
     code: '1402'
     name: 在途物资
   status: todo
+- name: 坏账准备
+  category: 资产
+  direction: 贷
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1141'
+      name: 坏账准备
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '138'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '125'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '125'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '104'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1141'
+      name: 坏账准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1141'
+      name: 坏账准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1141'
+      name: 坏账准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1141'
+      name: 坏账准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1141'
+      name: 坏账准备
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1231'
+      name: 坏账准备
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1907'
+    name: 坏账准备
+  - score: 0.4
+    code: '1471'
+    name: 存货跌价准备
+  - score: 0.4
+    code: '1304'
+    name: 贷款损失准备
+  status: todo
+- name: 坏账准备
+  code: '1907'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1141'
+      name: 坏账准备
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '138'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '125'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '125'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '104'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '114'
+      name: 坏帐准备
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1141'
+      name: 坏账准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1141'
+      name: 坏账准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1141'
+      name: 坏账准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1141'
+      name: 坏账准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1141'
+      name: 坏账准备
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1231'
+      name: 坏账准备
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 备用金
   category: 资产
   direction: 借
@@ -2600,6 +5202,9 @@
   - score: 0.5
     code: '1021'
     name: 结算备付金
+  - score: 0.4
+    code: '1912'
+    name: 现金
   status: todo
 - name: 外币兑换
   category: 资产
@@ -2612,6 +5217,39 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 委托代销商品
+  code: '1261'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1261'
+      name: 委托代销商品
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 委托加工器材
   category: 资产
   direction: 借
@@ -2625,6 +5263,9 @@
   - score: 0.667
     code: '1408'
     name: 委托加工物资
+  - score: 0.4
+    code: '1431'
+    name: 委托贷款
   status: todo
 - name: 委托加工材料
   category: 资产
@@ -2659,9 +5300,50 @@
     code: '1403'
     name: 原材料
   - score: 0.4
-    code: '1411'
-    name: 周转材料
+    code: '1431'
+    name: 委托贷款
   status: todo
+- name: 委托加工物资
+  code: '1408'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2003-01-01'
+    liangze_1993_construction:
+    - code: '133'
+      name: 委托加工物资
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1251'
+      name: 委托加工物资
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1408'
+      name: 委托加工物资
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 委托投资
   category: 资产
   direction: 借
@@ -2676,12 +5358,62 @@
     code: '1408'
     name: 委托加工物资
   - score: 0.5
+    code: '1914'
+    name: 短期投资
+  - score: 0.5
     code: '1501'
     name: 债权投资
-  - score: 0.4
-    code: '1521'
-    name: 投资性房地产
   status: todo
+- name: 委托贷款
+  code: '1431'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1431'
+      name: 委托贷款
+      from: '2003-01-01'
+    liangze_1993_nonbank:
+    - code: '116'
+      name: 委托贷款
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1431'
+      name: 委托贷款
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1431'
+      name: 委托贷款
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1431'
+      name: 委托贷款
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1431'
+      name: 委托贷款
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1431'
+      name: 委托贷款
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 存出保证金
+  code: '1031'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1031'
+      name: 存出保证金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 存出证券
   category: 资产
   direction: 借
@@ -2702,6 +5434,49 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+- name: 存出资本保证金
+  code: '1541'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1541'
+      name: 存出资本保证金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 存放中央银行款项
+  code: '1003'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_bank:
+    - code: '111'
+      name: 存放中央银行款项
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '1003'
+      name: 存放中央银行款项
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 存放同业
+  code: '1011'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1011'
+      name: 存放同业
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 存放同业款项
   category: 资产
   direction: 借
@@ -2753,6 +5528,67 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 工程物资
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1601'
+      name: 工程物资
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1601'
+      name: 工程物资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1601'
+      name: 工程物资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1601'
+      name: 工程物资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1601'
+      name: 工程物资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1601'
+      name: 工程物资
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1605'
+      name: 工程物资
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1908'
+    name: 工程物资
+  - score: 0.6
+    code: '1408'
+    name: 委托加工物资
+  - score: 0.5
+    code: '1910'
+    name: 物资采购
+  status: todo
+- name: 幼畜及育肥畜
+  code: '1247'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '136'
+      name: 幼畜及育肥畜
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '1247'
+      name: 幼畜及育肥畜
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 库存产品
   category: 资产
   direction: 借
@@ -2770,8 +5606,8 @@
     code: '1246'
     name: 农产品
   - score: 0.5
-    code: '1001'
-    name: 库存现金
+    code: '1212'
+    name: 库存材料
   status: todo
 - name: 库存产成品
   category: 资产
@@ -2790,9 +5626,34 @@
     code: '1246'
     name: 农产品
   - score: 0.444
-    code: '1001'
-    name: 库存现金
+    code: '1212'
+    name: 库存材料
   status: todo
+- name: 库存材料
+  code: '1212'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1212'
+      name: 库存材料
+      from: '2003-01-01'
+    liangze_1993_construction:
+    - code: '123'
+      name: 库存材料
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '123'
+      name: 库存材料
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '124'
+      name: 库存材料
+      from: '1993-07-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 库存设备
   category: 资产
   direction: 借
@@ -2807,9 +5668,126 @@
     code: '1405'
     name: 库存商品
   - score: 0.5
+    code: '1212'
+    name: 库存材料
+  - score: 0.5
     code: '1001'
     name: 库存现金
   status: todo
+- name: 应收代位追偿款
+  code: '1201'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1201'
+      name: 应收代位追偿款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收分保合同准备金
+  category: 资产
+  direction: 借
+  first_seen: zhunze_2007
+  map:
+    zhunze_2007:
+    - code: '1212'
+      name: 应收分保合同准备金
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1909'
+    name: 应收分保合同准备金
+  - score: 0.533
+    code: '1211'
+    name: 应收分保账款
+  status: todo
+- name: 应收分保合同准备金
+  code: '1909'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1212'
+      name: 应收分保合同准备金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收分保账款
+  code: '1211'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1211'
+      name: 应收分保账款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收利息
+  code: '1132'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1122'
+      name: 应收利息
+      from: '2003-01-01'
+    liangze_1993_bank:
+    - code: '132'
+      name: 应收利息
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1122'
+      name: 应收利息
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1122'
+      name: 应收利息
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1122'
+      name: 应收利息
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1122'
+      name: 应收利息
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1122'
+      name: 应收利息
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1132'
+      name: 应收利息
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收家庭农场款
+  code: '1135'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_agriculture:
+    - code: '116'
+      name: 应收家庭农场款
+      from: '1993-07-01'
+    nongye_2005:
+    - code: '1135'
+      name: 应收家庭农场款
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 应收票据贴现
   category: 资产
   direction: 贷
@@ -2841,6 +5819,102 @@
     code: '1531'
     name: 长期应收款
   status: todo
+- name: 应收股利
+  code: '1131'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1121'
+      name: 应收股利
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1121'
+      name: 应收股利
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1121'
+      name: 应收股利
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1121'
+      name: 应收股利
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1121'
+      name: 应收股利
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1121'
+      name: 应收股利
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1131'
+      name: 应收股利
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收融资租赁款
+  code: '1615'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1615'
+      name: 应收融资租赁款
+      from: '2021-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收融资租赁款减值准备
+  code: '1616'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1616'
+      name: 应收融资租赁款减值准备
+      from: '2021-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 应收补贴款
+  code: '1161'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1161'
+      name: 应收补贴款
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 应收转租赁款
   category: 资产
   direction: 借
@@ -2878,6 +5952,168 @@
     code: '1406'
     name: 发出商品
   status: todo
+- name: 待处理财产损溢
+  code: '1901'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '181'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '163'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '181'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '173'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '181'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '181'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '191'
+      name: 待处理财产损溢
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1911'
+      name: 待处理财产损溢
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1901'
+      name: 待处理财产损溢
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 待摊费用
+  code: '1301'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1301'
+      name: 待摊费用
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '159'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '131'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '131'
+      name: 待摊费用
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '139'
+      name: 待摊费用
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1301'
+      name: 待摊费用
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1301'
+      name: 待摊费用
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1301'
+      name: 待摊费用
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1301'
+      name: 待摊费用
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1301'
+      name: 待摊费用
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 待转租赁资产
   category: 资产
   direction: 贷
@@ -2892,6 +6128,32 @@
     code: '1482'
     name: 持有待售资产减值准备
   status: todo
+- name: 成熟生产性生物资产减值准备
+  code: '1508'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1508'
+      name: 成熟生产性生物资产减值准备
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 投资性房地产
+  code: '1521'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1521'
+      name: 投资性房地产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 投资风险准备
   category: 资产
   direction: 贷
@@ -2903,15 +6165,28 @@
       from: '1993-07-01'
   candidates:
   - score: 0.571
+    code: '1920'
+    name: 长期投资减值准备
+  - score: 0.571
     code: '1502'
     name: 债权投资减值准备
   - score: 0.571
     code: '1102'
     name: 短期投资跌价准备
-  - score: 0.5
-    code: '1512'
-    name: 长期股权投资减值准备
   status: todo
+- name: 抵债资产
+  code: '1441'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1441'
+      name: 抵债资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 抵押贷款
   category: 资产
   direction: 借
@@ -2929,7 +6204,27 @@
   - score: 0.667
     code: '1303'
     name: 贷款
+  - score: 0.5
+    code: '1431'
+    name: 委托贷款
   status: todo
+- name: 拆出资金
+  code: '1302'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_nonbank:
+    - code: '111'
+      name: 拆出资金
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '1302'
+      name: 拆出资金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 拆放同业
   category: 资产
   direction: 借
@@ -2958,6 +6253,23 @@
     code: '1302'
     name: 拆出资金
   status: todo
+- name: 拨付所属投资
+  code: '1453'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_railway:
+    - code: '153'
+      name: 拨付所属投资
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '1453'
+      name: 拨付所属投资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 拨付所属资金
   category: 资产
   direction: 借
@@ -2982,6 +6294,32 @@
     code: '1021'
     name: 结算备付金
   status: todo
+- name: 持有待售资产减值准备
+  code: '1482'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1482'
+      name: 持有待售资产减值准备
+      from: '2017-05-28'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 损余物资
+  code: '1451'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1451'
+      name: 损余物资
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 普通器材
   category: 资产
   direction: 借
@@ -3021,6 +6359,19 @@
     code: '1532'
     name: 未实现融资收益
   status: todo
+- name: 未实现融资收益
+  code: '1532'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1532'
+      name: 未实现融资收益
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 机上供应品
   category: 资产
   direction: 借
@@ -3056,6 +6407,67 @@
     code: '1401'
     name: 材料采购
   status: todo
+- name: 材料成本差异
+  code: '1404'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '131'
+      name: 材料成本差异
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '132'
+      name: 材料成本差异
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '131'
+      name: 材料成本差异
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '131'
+      name: 材料成本差异
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '131'
+      name: 材料成本差异
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '131'
+      name: 材料成本差异
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1232'
+      name: 材料成本差异
+      from: '2004-01-01'
+    zhunze_2007:
+    - code: '1404'
+      name: 材料成本差异
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 材料物资
   category: 资产
   direction: 借
@@ -3070,12 +6482,64 @@
     code: '1403'
     name: 原材料
   - score: 0.5
-    code: '1451'
-    name: 损余物资
+    code: '1910'
+    name: 物资采购
   - score: 0.5
-    code: '1411'
-    name: 周转材料
+    code: '1908'
+    name: 工程物资
   status: todo
+- name: 油气资产
+  code: '1631'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1631'
+      name: 油气资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 消耗性林木资产
+  code: '1821'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1821'
+      name: 消耗性林木资产
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 消耗性林木资产跌价准备
+  code: '1822'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1822'
+      name: 消耗性林木资产跌价准备
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 消耗性生物资产
+  code: '1421'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1421'
+      name: 消耗性生物资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 燃料
   category: 资产
   direction: 借
@@ -3109,6 +6573,608 @@
       from: '1993-07-01'
   candidates: []
   status: todo
+- name: 物资采购
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1201'
+      name: 物资采购
+      from: '2003-01-01'
+    liangze_1993_construction:
+    - code: '121'
+      name: 物资采购
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '121'
+      name: 物资采购
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1201'
+      name: 物资采购
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1201'
+      name: 物资采购
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1201'
+      name: 物资采购
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1201'
+      name: 物资采购
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1201'
+      name: 物资采购
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1910'
+    name: 物资采购
+  - score: 0.5
+    code: '1908'
+    name: 工程物资
+  - score: 0.5
+    code: '1451'
+    name: 损余物资
+  status: todo
+- name: 物资采购
+  code: '1910'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1201'
+      name: 物资采购
+      from: '2003-01-01'
+    liangze_1993_construction:
+    - code: '121'
+      name: 物资采购
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '121'
+      name: 物资采购
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1201'
+      name: 物资采购
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1201'
+      name: 物资采购
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1201'
+      name: 物资采购
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1201'
+      name: 物资采购
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1201'
+      name: 物资采购
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 特准储备物资
+  code: '1902'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1902'
+      name: 特准储备物资
+      from: '2003-01-01'
+    liangze_1993_commerce:
+    - code: '165'
+      name: 特准储备物资
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '184'
+      name: 特准储备物资
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '185'
+      name: 特准储备物资
+      from: '1993-07-01'
+    tielu_2004:
+    - code: '1902'
+      name: 特准储备物资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 独立账户资产
+  category: 资产
+  direction: 借
+  first_seen: zhunze_2007
+  map:
+    zhunze_2007:
+    - code: '1821'
+      name: 独立账户资产
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1911'
+    name: 独立账户资产
+  - score: 0.4
+    code: '1917'
+    name: 贴现资产
+  - score: 0.4
+    code: '1701'
+    name: 无形资产
+  status: todo
+- name: 独立账户资产
+  code: '1911'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1821'
+      name: 独立账户资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 现金
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1001'
+      name: 现金
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1001'
+      name: 现金
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1001'
+      name: 现金
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1001'
+      name: 现金
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1001'
+      name: 现金
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1001'
+      name: 现金
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1912'
+    name: 现金
+  - score: 0.667
+    code: '1001'
+    name: 库存现金
+  - score: 0.4
+    code: '1918'
+    name: 贵金属
+  status: todo
+- name: 现金
+  code: '1912'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1001'
+      name: 现金
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '101'
+      name: 现金
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1001'
+      name: 现金
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1001'
+      name: 现金
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1001'
+      name: 现金
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1001'
+      name: 现金
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1001'
+      name: 现金
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 生产性生物资产累计折旧
+  code: '1622'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1622'
+      name: 生产性生物资产累计折旧
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 生物性在建工程
+  code: '1607'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1607'
+      name: 生物性在建工程
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 生物性在建工程减值准备
+  code: '1608'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1608'
+      name: 生物性在建工程减值准备
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 生物资产累计折旧
+  category: 资产
+  direction: 贷
+  first_seen: nongye_2005
+  map:
+    nongye_2005:
+    - code: '1506'
+      name: 生物资产累计折旧
+      from: '2005-01-01'
+  candidates:
+  - score: 1.0
+    code: '1913'
+    name: 生物资产累计折旧
+  - score: 0.842
+    code: '1622'
+    name: 生产性生物资产累计折旧
+  - score: 0.706
+    code: '1612'
+    name: 使用权资产累计折旧
+  status: todo
+- name: 生物资产累计折旧
+  code: '1913'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    nongye_2005:
+    - code: '1506'
+      name: 生物资产累计折旧
+      from: '2005-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 短期投资
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1101'
+      name: 短期投资
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '141'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '118'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1101'
+      name: 短期投资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1101'
+      name: 短期投资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1101'
+      name: 短期投资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1101'
+      name: 短期投资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1101'
+      name: 短期投资
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1914'
+    name: 短期投资
+  - score: 0.6
+    code: '1919'
+    name: 长期债权投资
+  - score: 0.6
+    code: '1511'
+    name: 长期股权投资
+  status: todo
+- name: 短期投资
+  code: '1914'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1101'
+      name: 短期投资
+      from: '2003-01-01'
+    liangze_1993_agriculture:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_bank:
+    - code: '141'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_commerce:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_construction:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '118'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '111'
+      name: 短期投资
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1101'
+      name: 短期投资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1101'
+      name: 短期投资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1101'
+      name: 短期投资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1101'
+      name: 短期投资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1101'
+      name: 短期投资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 短期投资跌价准备
+  code: '1102'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1102'
+      name: 短期投资跌价准备
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 短期贷款
   category: 资产
   direction: 借
@@ -3122,9 +7188,12 @@
   - score: 0.667
     code: '1303'
     name: 贷款
-  - score: 0.444
-    code: '1531'
-    name: 长期应收款
+  - score: 0.5
+    code: '1914'
+    name: 短期投资
+  - score: 0.5
+    code: '1431'
+    name: 委托贷款
   status: todo
 - name: 租赁资产
   category: 资产
@@ -3140,11 +7209,44 @@
     code: '1461'
     name: 融资租赁资产
   - score: 0.5
+    code: '1917'
+    name: 贴现资产
+  - score: 0.5
     code: '1701'
     name: 无形资产
+  status: todo
+- name: 累计折耗
+  code: '1632'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1632'
+      name: 累计折耗
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 累计摊销
+  category: 资产
+  direction: 贷
+  first_seen: zhunze_2007
+  map:
+    zhunze_2007:
+    - code: '1702'
+      name: 累计摊销
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1915'
+    name: 累计摊销
   - score: 0.5
-    code: '1631'
-    name: 油气资产
+    code: '1632'
+    name: 累计折耗
+  - score: 0.5
+    code: '1602'
+    name: 累计折旧
   status: todo
 - name: 经营租赁资产
   category: 资产
@@ -3160,11 +7262,11 @@
     code: '1461'
     name: 融资租赁资产
   - score: 0.4
+    code: '1917'
+    name: 贴现资产
+  - score: 0.4
     code: '1701'
     name: 无形资产
-  - score: 0.4
-    code: '1631'
-    name: 油气资产
   status: todo
 - name: 经营租赁资产折旧
   category: 资产
@@ -3176,6 +7278,9 @@
       name: 经营租赁资产折旧
       from: '1993-07-01'
   candidates:
+  - score: 0.5
+    code: '1913'
+    name: 生物资产累计折旧
   - score: 0.471
     code: '1612'
     name: 使用权资产累计折旧
@@ -3183,6 +7288,19 @@
     code: '1622'
     name: 生产性生物资产累计折旧
   status: todo
+- name: 结算备付金
+  code: '1021'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1021'
+      name: 结算备付金
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 缴存准备金
   category: 资产
   direction: 借
@@ -3194,15 +7312,52 @@
       from: '1993-07-01'
   candidates:
   - score: 0.444
-    code: '1231'
-    name: 坏账准备
-  - score: 0.444
     code: '1001'
     name: 库存现金
   - score: 0.429
-    code: '1212'
+    code: '1909'
     name: 应收分保合同准备金
+  - score: 0.4
+    code: '1031'
+    name: 存出保证金
   status: todo
+- name: 自制半成品
+  code: '1241'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1241'
+      name: 自制半成品
+      from: '2003-01-01'
+    liangze_1993_industry:
+    - code: '135'
+      name: 自制半成品
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1241'
+      name: 自制半成品
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1241'
+      name: 自制半成品
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1241'
+      name: 自制半成品
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1241'
+      name: 自制半成品
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1241'
+      name: 自制半成品
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 自营库存证券
   category: 资产
   direction: 借
@@ -3217,12 +7372,67 @@
     code: '1405'
     name: 库存商品
   - score: 0.4
+    code: '1212'
+    name: 库存材料
+  - score: 0.4
     code: '1001'
     name: 库存现金
-  - score: 0.364
-    code: '1031'
-    name: 存出保证金
   status: todo
+- name: 航材消耗件
+  code: '1215'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_aviation:
+    - code: '122'
+      name: 航材消耗件
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1215'
+      name: 航材消耗件
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 营业款结算
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1132'
+      name: 营业款结算
+      from: '2003-01-01'
+    liangze_1993_post:
+    - code: '116'
+      name: 营业款结算
+      from: '1993-07-01'
+  candidates:
+  - score: 1.0
+    code: '1916'
+    name: 营业款结算
+  - score: 0.4
+    code: '1021'
+    name: 结算备付金
+  status: todo
+- name: 营业款结算
+  code: '1916'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1132'
+      name: 营业款结算
+      from: '2003-01-01'
+    liangze_1993_post:
+    - code: '116'
+      name: 营业款结算
+      from: '1993-07-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 融资租入固定资产
   category: 资产
   direction: 借
@@ -3253,16 +7463,29 @@
       name: 融资租入固定资产累计折旧
       from: '1993-07-01'
   candidates:
+  - score: 0.6
+    code: '1913'
+    name: 生物资产累计折旧
   - score: 0.571
     code: '1612'
     name: 使用权资产累计折旧
   - score: 0.522
     code: '1622'
     name: 生产性生物资产累计折旧
-  - score: 0.5
-    code: '1602'
-    name: 累计折旧
   status: todo
+- name: 融资租赁资产
+  code: '1461'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1461'
+      name: 融资租赁资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 证券交易清算
   category: 资产
   direction: 借
@@ -3289,9 +7512,96 @@
       from: '1993-07-01'
   candidates:
   - score: 0.667
-    code: '1301'
+    code: '1917'
     name: 贴现资产
+  - score: 0.5
+    code: '1912'
+    name: 现金
   status: todo
+- name: 贴现资产
+  category: 资产
+  direction: 借
+  first_seen: zhunze_2007
+  map:
+    zhunze_2007:
+    - code: '1301'
+      name: 贴现资产
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1917'
+    name: 贴现资产
+  - score: 0.5
+    code: '1701'
+    name: 无形资产
+  - score: 0.5
+    code: '1631'
+    name: 油气资产
+  status: todo
+- name: 贴现资产
+  code: '1917'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1301'
+      name: 贴现资产
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 贵金属
+  category: 资产
+  direction: 借
+  first_seen: liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '103'
+      name: 贵金属
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '1431'
+      name: 贵金属
+      from: '2007-01-01'
+  candidates:
+  - score: 1.0
+    code: '1918'
+    name: 贵金属
+  - score: 0.4
+    code: '1912'
+    name: 现金
+  status: todo
+- name: 贵金属
+  code: '1918'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_bank:
+    - code: '103'
+      name: 贵金属
+      from: '1993-07-01'
+    zhunze_2007:
+    - code: '1431'
+      name: 贵金属
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 贷款
+  code: '1303'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1303'
+      name: 贷款
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 贷款呆帐准备
   category: 资产
   direction: 贷
@@ -3309,10 +7619,26 @@
   - score: 0.667
     code: '1304'
     name: 贷款损失准备
+  - score: 0.4
+    code: '1907'
+    name: 坏账准备
   - score: 0.353
     code: '1616'
     name: 应收融资租赁款减值准备
   status: todo
+- name: 贷款损失准备
+  code: '1304'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1304'
+      name: 贷款损失准备
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 轮胎
   category: 资产
   direction: 借
@@ -3397,11 +7723,11 @@
     code: '1811'
     name: 递延所得税资产
   - score: 0.5
+    code: '1917'
+    name: 贴现资产
+  - score: 0.5
     code: '1701'
     name: 无形资产
-  - score: 0.5
-    code: '1631'
-    name: 油气资产
   status: todo
 - name: 逾期贷款
   category: 资产
@@ -3416,6 +7742,9 @@
   - score: 0.667
     code: '1303'
     name: 贷款
+  - score: 0.5
+    code: '1431'
+    name: 委托贷款
   - score: 0.444
     code: '1531'
     name: 长期应收款
@@ -3435,9 +7764,85 @@
       from: '1993-07-01'
   candidates:
   - score: 0.444
+    code: '1910'
+    name: 物资采购
+  - score: 0.444
     code: '1401'
     name: 材料采购
   status: todo
+- name: 长期债权投资
+  category: 资产
+  direction: 借
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1919'
+    name: 长期债权投资
+  - score: 0.833
+    code: '1511'
+    name: 长期股权投资
+  - score: 0.8
+    code: '1501'
+    name: 债权投资
+  status: todo
+- name: 长期债权投资
+  code: '1919'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1402'
+      name: 长期债权投资
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 长期投资
   category: 资产
   direction: 借
@@ -3497,15 +7902,101 @@
       from: '1993-07-01'
   candidates:
   - score: 0.8
+    code: '1919'
+    name: 长期债权投资
+  - score: 0.8
     code: '1511'
     name: 长期股权投资
-  - score: 0.5
-    code: '1501'
-    name: 债权投资
-  - score: 0.444
-    code: '1531'
-    name: 长期应收款
+  - score: 0.75
+    code: '1914'
+    name: 短期投资
   status: todo
+- name: 长期投资减值准备
+  category: 资产
+  direction: 贷
+  first_seen: dianxin_2003
+  map:
+    dianxin_2003:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2004-01-01'
+  candidates:
+  - score: 1.0
+    code: '1920'
+    name: 长期投资减值准备
+  - score: 0.889
+    code: '1512'
+    name: 长期股权投资减值准备
+  - score: 0.75
+    code: '1502'
+    name: 债权投资减值准备
+  status: todo
+- name: 长期投资减值准备
+  code: '1920'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    dianxin_2003:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2003-01-01'
+    minhang_2003:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2003-01-01'
+    nongye_2005:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2005-01-01'
+    qiye_kuaiji_2001:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2001-01-01'
+    shigong_2004:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2004-01-01'
+    tielu_2004:
+    - code: '1421'
+      name: 长期投资减值准备
+      from: '2004-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
+- name: 长期股权投资减值准备
+  code: '1512'
+  category: 资产
+  direction: 贷
+  first_seen: ''
+  map:
+    zhunze_2007:
+    - code: '1512'
+      name: 长期股权投资减值准备
+      from: '2007-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category
 - name: 附属生产
   category: 资产
   direction: 借
@@ -3563,3 +8054,20 @@
     code: '1303'
     name: 贷款
   status: todo
+- name: 高价周转件
+  code: '1216'
+  category: 资产
+  direction: 借
+  first_seen: ''
+  map:
+    liangze_1993_aviation:
+    - code: '123'
+      name: 高价周转件
+      from: '1993-07-01'
+    minhang_2003:
+    - code: '1216'
+      name: 高价周转件
+      from: '2003-01-01'
+  candidates: []
+  candidate_note: ''
+  status: missing_sub_category

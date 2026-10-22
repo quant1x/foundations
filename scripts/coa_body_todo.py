@@ -89,6 +89,13 @@ def main() -> int:
             'candidate_note': '',
             'status': 'duplicate_body_code',
         })
+    for body in bodies:
+        if not body.get('sub_category'):
+            todo.append({'name': body['name'], 'code': body['code'],
+                         'category': body['category'], 'direction': body['direction'],
+                         'first_seen': '', 'map': body.get('map') or {},
+                         'candidates': [], 'candidate_note': '',
+                         'status': 'missing_sub_category'})
     todo.sort(key=lambda t: (t['category'], t['name']))
     OUT.write_text(
         '# 本体归并 TODO: 第一轮自动产出候选, 全部留人工决策\n'
@@ -97,9 +104,9 @@ def main() -> int:
     conflicts = sum(1 for t in todo if t['status'] == 'conflict')
     with_options = sum(1 for t in todo if t['candidates'])
     dup = sum(1 for t in todo if t['status'] == 'duplicate_body_code')
-    print('TODO %d 条(归并 %d + 结构冲突 %d + 本体码重复 %d), 其中给出候选的 %d 条, 无候选 %d 条'
-          % (len(todo), len(todo) - conflicts - dup, conflicts, dup, with_options,
-             len(todo) - conflicts - with_options))
+    missing = sum(1 for t in todo if t['status'] == 'missing_sub_category')
+    print('TODO %d 条(归并 %d + 冲突 %d + 重复码 %d + 缺二级类别 %d)'
+          % (len(todo), len(todo) - conflicts - dup - missing, conflicts, dup, missing))
     return 0
 
 
