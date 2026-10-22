@@ -4847,8 +4847,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: ''
-    tertiary: ''
+    sub_category: 内部往来
+    tertiary: 集团内往来
     liquidity: 流动负债
     scope: 通用
     keywords: []

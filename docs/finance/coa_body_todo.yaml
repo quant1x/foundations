@@ -1715,31 +1715,6 @@
     code: '2011'
     name: 吸收存款
   status: todo
-- name: 内部往来
-  code: '2236'
-  category: 负债
-  direction: 贷
-  first_seen: ''
-  map:
-    liangze_1993_agriculture:
-    - code: '118'
-      name: 内部往来
-      from: '1993-07-01'
-    liangze_1993_construction:
-    - code: '117'
-      name: 内部往来
-      from: '1993-07-01'
-    liangze_1993_foreign:
-    - code: '127'
-      name: 内部往来
-      from: '1993-07-01'
-    tielu_2004:
-    - code: '2236'
-      name: 内部往来
-      from: '2004-01-01'
-  candidates: []
-  candidate_note: ''
-  status: missing_sub_category
 - name: 卖出回购证券款
   category: 负债
   direction: 贷
