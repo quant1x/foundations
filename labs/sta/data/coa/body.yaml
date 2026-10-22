@@ -1,13 +1,10 @@
 # COA 科目本体
-# 第一层是数字大类节点 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益:
-#   大类本身也是科目节点(is_group: true), 可以挂余额;
-#   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
-#   报表归类不会因为找不到科目而丢金额。
-# 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / sub_category(会计分类: 逻辑聚合, 不是科目层级) /
-#       tertiary(更细分类) / liquidity(报表流动/非流动, 与会计分类分开) /
-#       direction / pl_class(损益类别) / scope / keywords(旧名) / map{制度: [...]}
-# 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
+# 第一层是数字大类 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益;
+#   大类本身也是科目节点(is_group), 每个大类下有「其他」兜底(is_default)。
+# 第二层是本体码 → 科目(map, 同一级不会重复)。
+# 编码以 2021 口径为本体码; 2027 只换码不换名, 作为同一 map 的后续段(按日期取)。
+# 每条: name / category / sub_category(会计分类) / tertiary / liquidity(报表属性) /
+#       direction / pl_class / scope / keywords / map{制度: [{code, name, from}]}
 '1':
   name: 资产
   category: 资产
@@ -20,101 +17,24 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 现金
+    keywords: []
     map:
       zhunze_2007:
       - code: '1001'
         name: 库存现金
         from: '2007-01-01'
-      dianxin_2003:
-      - code: '1001'
-        name: 现金
-        from: '2003-01-01'
-      liangze_1993_agriculture:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_aviation:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_bank:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_commerce:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_construction:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_foreign:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_industry:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_nonbank:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_post:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_railway:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_realestate:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_service:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_transport:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      minhang_2003:
-      - code: '1001'
-        name: 现金
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1001'
-        name: 现金
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1001'
-        name: 现金
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1001'
-        name: 现金
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1001'
-        name: 现金
-        from: '2004-01-01'
   '1002':
     name: 银行存款
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -203,9 +123,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -222,9 +142,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -237,9 +157,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -320,9 +240,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -335,9 +255,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -350,97 +270,24 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 交易性金融资产类
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 短期投资
+    keywords: []
     map:
       zhunze_2007:
       - code: '1101'
         name: 交易性金融资产
         from: '2007-01-01'
-      dianxin_2003:
-      - code: '1101'
-        name: 短期投资
-        from: '2003-01-01'
-      liangze_1993_agriculture:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_aviation:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_bank:
-      - code: '141'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_commerce:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_construction:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_industry:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_nonbank:
-      - code: '118'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_post:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_railway:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_realestate:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_service:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      liangze_1993_transport:
-      - code: '111'
-        name: 短期投资
-        from: '1993-07-01'
-      minhang_2003:
-      - code: '1101'
-        name: 短期投资
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1101'
-        name: 短期投资
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1101'
-        name: 短期投资
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1101'
-        name: 短期投资
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1101'
-        name: 短期投资
-        from: '2004-01-01'
   '1102':
     name: 短期投资跌价准备
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -473,9 +320,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -488,9 +335,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -567,9 +414,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
+    liquidity: 流动资产
     scope: 通用
     keywords:
     - 应收帐款
@@ -655,9 +502,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
+    liquidity: 流动资产
     scope: 通用
     keywords:
     - 预付帐款
@@ -723,9 +570,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -758,23 +605,19 @@
         name: 应收股利
         from: '2007-01-01'
   '1132':
-    name: 营业款结算
+    name: 应收利息
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 营业款结算
+    keywords: []
     map:
       dianxin_2003:
       - code: '1122'
         name: 应收利息
-        from: '2003-01-01'
-      - code: '1132'
-        name: 营业款结算
         from: '2003-01-01'
       liangze_1993_bank:
       - code: '132'
@@ -804,18 +647,14 @@
       - code: '1132'
         name: 应收利息
         from: '2007-01-01'
-      liangze_1993_post:
-      - code: '116'
-        name: 营业款结算
-        from: '1993-07-01'
   '1135':
     name: 应收家庭农场款
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -832,9 +671,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -867,57 +706,24 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 物资采购
+    keywords: []
     map:
       zhunze_2007:
       - code: '1201'
         name: 应收代位追偿款
         from: '2007-01-01'
-      dianxin_2003:
-      - code: '1201'
-        name: 物资采购
-        from: '2003-01-01'
-      liangze_1993_construction:
-      - code: '121'
-        name: 物资采购
-        from: '1993-07-01'
-      liangze_1993_realestate:
-      - code: '121'
-        name: 物资采购
-        from: '1993-07-01'
-      minhang_2003:
-      - code: '1201'
-        name: 物资采购
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1201'
-        name: 物资采购
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1201'
-        name: 物资采购
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1201'
-        name: 物资采购
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1201'
-        name: 物资采购
-        from: '2004-01-01'
   '1211':
     name: 应收分保账款
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -926,13 +732,13 @@
         name: 应收分保账款
         from: '2007-01-01'
   '1212':
-    name: 应收分保合同准备金
+    name: 库存材料
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -952,18 +758,14 @@
       - code: '124'
         name: 库存材料
         from: '1993-07-01'
-      zhunze_2007:
-      - code: '1212'
-        name: 应收分保合同准备金
-        from: '2007-01-01'
   '1215':
     name: 航材消耗件
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -980,9 +782,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -995,23 +797,19 @@
         name: 高价周转件
         from: '2003-01-01'
   '1221':
-    name: 包装物
+    name: 其他应收款
     category: 资产
     direction: 借
     pl_class: ''
+    sub_category: 流动资产
+    tertiary: 应收及预付款项类
     liquidity: 流动资产
-    sub_category: ''
-    tertiary: ''
     scope: 通用
-    keywords:
-    - 包装物
+    keywords: []
     map:
       dianxin_2003:
       - code: '1133'
         name: 其他应收款
-        from: '2003-01-01'
-      - code: '1221'
-        name: 包装物
         from: '2003-01-01'
       liangze_1993_agriculture:
       - code: '119'
@@ -1029,9 +827,6 @@
       - code: '129'
         name: 其他应收款
         from: '1993-07-01'
-      - code: '155'
-        name: 包装物
-        from: '1993-07-01'
       liangze_1993_construction:
       - code: '119'
         name: 其他应收款
@@ -1043,9 +838,6 @@
       liangze_1993_industry:
       - code: '119'
         name: 其他应收款
-        from: '1993-07-01'
-      - code: '128'
-        name: 包装物
         from: '1993-07-01'
       liangze_1993_nonbank:
       - code: '105'
@@ -1075,190 +867,109 @@
       - code: '1133'
         name: 其他应收款
         from: '2003-01-01'
-      - code: '1221'
-        name: 包装物
-        from: '2003-01-01'
       nongye_2005:
       - code: '1133'
         name: 其他应收款
-        from: '2005-01-01'
-      - code: '1221'
-        name: 包装物
         from: '2005-01-01'
       qiye_kuaiji_2001:
       - code: '1133'
         name: 其他应收款
         from: '2001-01-01'
-      - code: '1221'
-        name: 包装物
-        from: '2001-01-01'
       shigong_2004:
       - code: '1133'
         name: 其他应收款
         from: '2004-01-01'
-      - code: '1221'
-        name: 包装物
-        from: '2004-01-01'
       tielu_2004:
       - code: '1133'
         name: 其他应收款
-        from: '2004-01-01'
-      - code: '1221'
-        name: 包装物
         from: '2004-01-01'
       zhunze_2007:
       - code: '1221'
         name: 其他应收款
         from: '2007-01-01'
   '1231':
-    name: 坏账准备
+    name: 低值易耗品
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 坏帐准备
-    - 坏账准备
+    keywords: []
     map:
       dianxin_2003:
       - code: '1231'
         name: 低值易耗品
         from: '2003-01-01'
-      - code: '1141'
-        name: 坏账准备
-        from: '2003-01-01'
       liangze_1993_agriculture:
       - code: '129'
         name: 低值易耗品
-        from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
         from: '1993-07-01'
       liangze_1993_aviation:
       - code: '129'
         name: 低值易耗品
         from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
-        from: '1993-07-01'
       liangze_1993_commerce:
       - code: '157'
         name: 低值易耗品
-        from: '1993-07-01'
-      - code: '125'
-        name: 坏帐准备
         from: '1993-07-01'
       liangze_1993_construction:
       - code: '129'
         name: 低值易耗品
         from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
-        from: '1993-07-01'
       liangze_1993_industry:
       - code: '129'
         name: 低值易耗品
-        from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
         from: '1993-07-01'
       liangze_1993_post:
       - code: '129'
         name: 低值易耗品
         from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
-        from: '1993-07-01'
       liangze_1993_railway:
       - code: '129'
         name: 低值易耗品
-        from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
         from: '1993-07-01'
       liangze_1993_realestate:
       - code: '129'
         name: 低值易耗品
         from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
-        from: '1993-07-01'
       liangze_1993_service:
       - code: '124'
         name: 低值易耗品
-        from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
         from: '1993-07-01'
       liangze_1993_transport:
       - code: '129'
         name: 低值易耗品
         from: '1993-07-01'
-      - code: '114'
-        name: 坏帐准备
-        from: '1993-07-01'
       minhang_2003:
       - code: '1231'
         name: 低值易耗品
-        from: '2003-01-01'
-      - code: '1141'
-        name: 坏账准备
         from: '2003-01-01'
       nongye_2005:
       - code: '1231'
         name: 低值易耗品
         from: '2005-01-01'
-      - code: '1141'
-        name: 坏账准备
-        from: '2005-01-01'
       qiye_kuaiji_2001:
       - code: '1231'
         name: 低值易耗品
-        from: '2001-01-01'
-      - code: '1141'
-        name: 坏账准备
         from: '2001-01-01'
       shigong_2004:
       - code: '1231'
         name: 低值易耗品
         from: '2004-01-01'
-      - code: '1141'
-        name: 坏账准备
-        from: '2004-01-01'
       tielu_2004:
       - code: '1231'
         name: 低值易耗品
         from: '2004-01-01'
-      - code: '1141'
-        name: 坏账准备
-        from: '2004-01-01'
-      liangze_1993_bank:
-      - code: '138'
-        name: 坏帐准备
-        from: '1993-07-01'
-      liangze_1993_foreign:
-      - code: '125'
-        name: 坏帐准备
-        from: '1993-07-01'
-      liangze_1993_nonbank:
-      - code: '104'
-        name: 坏帐准备
-        from: '1993-07-01'
-      zhunze_2007:
-      - code: '1231'
-        name: 坏账准备
-        from: '2007-01-01'
   '1241':
     name: 自制半成品
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1295,10 +1006,10 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
-    scope: dianxin_2003
+    liquidity: 流动资产
+    scope: liangze_1993_commerce
     keywords: []
     map:
       dianxin_2003:
@@ -1314,9 +1025,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -1329,9 +1040,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -1348,9 +1059,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1383,9 +1094,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1422,9 +1133,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1461,13 +1172,13 @@
         name: 分期收款发出商品
         from: '2004-01-01'
   '1301':
-    name: 贴现资产
+    name: 待摊费用
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1539,18 +1250,14 @@
       - code: '1301'
         name: 待摊费用
         from: '2004-01-01'
-      zhunze_2007:
-      - code: '1301'
-        name: 贴现资产
-        from: '2007-01-01'
   '1302':
     name: 拆出资金
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1567,9 +1274,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1582,9 +1289,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1597,9 +1304,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1612,9 +1319,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1627,9 +1334,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1662,12 +1369,11 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 长期债权投资
+    keywords: []
     map:
       liangze_1993_foreign:
       - code: '155'
@@ -1677,38 +1383,14 @@
       - code: '1402'
         name: 在途物资
         from: '2007-01-01'
-      dianxin_2003:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2003-01-01'
-      minhang_2003:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1402'
-        name: 长期债权投资
-        from: '2004-01-01'
   '1403':
     name: 原材料
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1757,9 +1439,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1820,9 +1502,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1871,9 +1553,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1886,9 +1568,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1933,9 +1615,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1976,9 +1658,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -1999,49 +1681,24 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
-    keywords:
-    - 长期投资减值准备
+    keywords: []
     map:
       zhunze_2007:
       - code: '1421'
         name: 消耗性生物资产
         from: '2007-01-01'
-      dianxin_2003:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2003-01-01'
-      minhang_2003:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1421'
-        name: 长期投资减值准备
-        from: '2004-01-01'
   '1431':
-    name: 贵金属
+    name: 委托贷款
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2073,22 +1730,14 @@
       - code: '1431'
         name: 委托贷款
         from: '2004-01-01'
-      liangze_1993_bank:
-      - code: '103'
-        name: 贵金属
-        from: '1993-07-01'
-      zhunze_2007:
-      - code: '1431'
-        name: 贵金属
-        from: '2007-01-01'
   '1441':
     name: 抵债资产
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2101,9 +1750,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2116,9 +1765,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -2135,9 +1784,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2150,9 +1799,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2165,9 +1814,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2204,9 +1853,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 其他流动类
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2219,9 +1868,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2234,9 +1883,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 非流动资产
     tertiary: 债权投资类
+    liquidity: 流动资产
     scope: 通用
     keywords:
     - 持有至到期投资
@@ -2253,9 +1902,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords:
     - 持有至到期投资减值准备
@@ -2272,9 +1921,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: 非流动资产
     tertiary: 债权投资类
+    liquidity: 流动资产
     scope: 通用
     keywords:
     - 可供出售金融资产
@@ -2291,9 +1940,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 流动资产
     scope: 通用
     keywords: []
     map:
@@ -2302,13 +1951,13 @@
         name: 其他权益工具投资
         from: '2018-01-01'
   '1506':
-    name: 生物资产累计折旧
+    name: 临时设施
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: liangze_1993_construction
     keywords: []
     map:
@@ -2320,18 +1969,14 @@
       - code: '1506'
         name: 临时设施
         from: '2004-01-01'
-      nongye_2005:
-      - code: '1506'
-        name: 生物资产累计折旧
-        from: '2005-01-01'
   '1507':
     name: 临时设施摊销
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: liangze_1993_construction
     keywords: []
     map:
@@ -2348,9 +1993,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -2363,9 +2008,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 股权投资类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2402,9 +2047,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2417,9 +2062,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2432,9 +2077,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2447,9 +2092,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2462,9 +2107,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2477,9 +2122,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2568,9 +2213,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2659,9 +2304,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2698,9 +2343,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2773,71 +2418,48 @@
         name: 在建工程
         from: '2007-01-01'
   '1605':
-    name: 工程物资
+    name: 在建工程减值准备
     category: 资产
     direction: 贷
     pl_class: ''
+    sub_category: ''
+    tertiary: ''
     liquidity: 非流动资产
-    sub_category: 非流动资产
-    tertiary: 固定资产类
     scope: 通用
-    keywords:
-    - 工程物资
+    keywords: []
     map:
       dianxin_2003:
       - code: '1605'
         name: 在建工程减值准备
         from: '2003-01-01'
-      - code: '1601'
-        name: 工程物资
-        from: '2003-01-01'
       minhang_2003:
       - code: '1605'
         name: 在建工程减值准备
-        from: '2003-01-01'
-      - code: '1601'
-        name: 工程物资
         from: '2003-01-01'
       nongye_2005:
       - code: '1605'
         name: 在建工程减值准备
         from: '2005-01-01'
-      - code: '1601'
-        name: 工程物资
-        from: '2005-01-01'
       qiye_kuaiji_2001:
       - code: '1605'
         name: 在建工程减值准备
-        from: '2001-01-01'
-      - code: '1601'
-        name: 工程物资
         from: '2001-01-01'
       shigong_2004:
       - code: '1605'
         name: 在建工程减值准备
         from: '2004-01-01'
-      - code: '1601'
-        name: 工程物资
-        from: '2004-01-01'
       tielu_2004:
       - code: '1605'
         name: 在建工程减值准备
         from: '2004-01-01'
-      - code: '1601'
-        name: 工程物资
-        from: '2004-01-01'
-      zhunze_2007:
-      - code: '1605'
-        name: 工程物资
-        from: '2007-01-01'
   '1606':
     name: 固定资产清理
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2926,9 +2548,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -2941,9 +2563,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -2956,9 +2578,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
+    liquidity: 非流动资产
     scope: 通用
     keywords:
     - 未担保余值
@@ -2975,9 +2597,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -2990,9 +2612,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3005,9 +2627,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3020,9 +2642,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3035,9 +2657,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 生产性生物资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3054,9 +2676,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3069,9 +2691,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3084,9 +2706,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3099,9 +2721,9 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3114,9 +2736,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 无形资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3201,13 +2823,13 @@
         name: 无形资产
         from: '2007-01-01'
   '1702':
-    name: 累计摊销
+    name: 临时设施清理
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: shigong_2004
     keywords: []
     map:
@@ -3215,18 +2837,14 @@
       - code: '1702'
         name: 临时设施清理
         from: '2004-01-01'
-      zhunze_2007:
-      - code: '1702'
-        name: 累计摊销
-        from: '2007-01-01'
   '1703':
     name: 无形资产减值准备
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 无形资产类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3263,9 +2881,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3278,9 +2896,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 长期待摊费用类
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3317,9 +2935,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: 递延所得税
     tertiary: 可抵扣暂时性差异
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3328,13 +2946,13 @@
         name: 递延所得税资产
         from: '2007-01-01'
   '1821':
-    name: 独立账户资产
+    name: 消耗性林木资产
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -3342,18 +2960,14 @@
       - code: '1821'
         name: 消耗性林木资产
         from: '2005-01-01'
-      zhunze_2007:
-      - code: '1821'
-        name: 独立账户资产
-        from: '2007-01-01'
   '1822':
     name: 消耗性林木资产跌价准备
     category: 资产
     direction: 贷
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -3366,9 +2980,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3453,9 +3067,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: 通用
     keywords: []
     map:
@@ -3484,9 +3098,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    liquidity: 非流动资产
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动资产
     scope: nongye_2005
     keywords: []
     map:
@@ -3494,6 +3108,576 @@
       - code: '1905'
         name: 公益林
         from: '2005-01-01'
+  '1906':
+    name: 包装物
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1221'
+        name: 包装物
+        from: '2003-01-01'
+      liangze_1993_commerce:
+      - code: '155'
+        name: 包装物
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '128'
+        name: 包装物
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1221'
+        name: 包装物
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1221'
+        name: 包装物
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1221'
+        name: 包装物
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1221'
+        name: 包装物
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1221'
+        name: 包装物
+        from: '2004-01-01'
+  '1907':
+    name: 坏账准备
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords:
+    - 坏帐准备
+    map:
+      dianxin_2003:
+      - code: '1141'
+        name: 坏账准备
+        from: '2003-01-01'
+      liangze_1993_agriculture:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_aviation:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_bank:
+      - code: '138'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_commerce:
+      - code: '125'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_construction:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_foreign:
+      - code: '125'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '104'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_post:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_railway:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_service:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      liangze_1993_transport:
+      - code: '114'
+        name: 坏帐准备
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1141'
+        name: 坏账准备
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1141'
+        name: 坏账准备
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1141'
+        name: 坏账准备
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1141'
+        name: 坏账准备
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1141'
+        name: 坏账准备
+        from: '2004-01-01'
+      zhunze_2007:
+      - code: '1231'
+        name: 坏账准备
+        from: '2007-01-01'
+  '1908':
+    name: 工程物资
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 非流动资产
+    tertiary: 固定资产类
+    liquidity: 非流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1601'
+        name: 工程物资
+        from: '2003-01-01'
+      minhang_2003:
+      - code: '1601'
+        name: 工程物资
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1601'
+        name: 工程物资
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1601'
+        name: 工程物资
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1601'
+        name: 工程物资
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1601'
+        name: 工程物资
+        from: '2004-01-01'
+      zhunze_2007:
+      - code: '1605'
+        name: 工程物资
+        from: '2007-01-01'
+  '1909':
+    name: 应收分保合同准备金
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      zhunze_2007:
+      - code: '1212'
+        name: 应收分保合同准备金
+        from: '2007-01-01'
+  '1910':
+    name: 物资采购
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1201'
+        name: 物资采购
+        from: '2003-01-01'
+      liangze_1993_construction:
+      - code: '121'
+        name: 物资采购
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '121'
+        name: 物资采购
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1201'
+        name: 物资采购
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1201'
+        name: 物资采购
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1201'
+        name: 物资采购
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1201'
+        name: 物资采购
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1201'
+        name: 物资采购
+        from: '2004-01-01'
+  '1911':
+    name: 独立账户资产
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 非流动资产
+    scope: 通用
+    keywords: []
+    map:
+      zhunze_2007:
+      - code: '1821'
+        name: 独立账户资产
+        from: '2007-01-01'
+  '1912':
+    name: 现金
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1001'
+        name: 现金
+        from: '2003-01-01'
+      liangze_1993_agriculture:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_aviation:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_bank:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_commerce:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_construction:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_foreign:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_post:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_railway:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_service:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_transport:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1001'
+        name: 现金
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1001'
+        name: 现金
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1001'
+        name: 现金
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-01-01'
+  '1913':
+    name: 生物资产累计折旧
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 非流动资产
+    scope: nongye_2005
+    keywords: []
+    map:
+      nongye_2005:
+      - code: '1506'
+        name: 生物资产累计折旧
+        from: '2005-01-01'
+  '1914':
+    name: 短期投资
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1101'
+        name: 短期投资
+        from: '2003-01-01'
+      liangze_1993_agriculture:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_aviation:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_bank:
+      - code: '141'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_commerce:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_construction:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '118'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_post:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_railway:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_service:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      liangze_1993_transport:
+      - code: '111'
+        name: 短期投资
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1101'
+        name: 短期投资
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1101'
+        name: 短期投资
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1101'
+        name: 短期投资
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1101'
+        name: 短期投资
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1101'
+        name: 短期投资
+        from: '2004-01-01'
+  '1915':
+    name: 累计摊销
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: 非流动资产
+    tertiary: 无形资产类
+    liquidity: 非流动资产
+    scope: 通用
+    keywords: []
+    map:
+      zhunze_2007:
+      - code: '1702'
+        name: 累计摊销
+        from: '2007-01-01'
+  '1916':
+    name: 营业款结算
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: liangze_1993_post
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1132'
+        name: 营业款结算
+        from: '2003-01-01'
+      liangze_1993_post:
+      - code: '116'
+        name: 营业款结算
+        from: '1993-07-01'
+  '1917':
+    name: 贴现资产
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      zhunze_2007:
+      - code: '1301'
+        name: 贴现资产
+        from: '2007-01-01'
+  '1918':
+    name: 贵金属
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      liangze_1993_bank:
+      - code: '103'
+        name: 贵金属
+        from: '1993-07-01'
+      zhunze_2007:
+      - code: '1431'
+        name: 贵金属
+        from: '2007-01-01'
+  '1919':
+    name: 长期债权投资
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2003-01-01'
+      minhang_2003:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2004-01-01'
+  '1920':
+    name: 长期投资减值准备
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2003-01-01'
+      minhang_2003:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2004-01-01'
   其他:
     name: 其他
     category: 资产
@@ -3514,9 +3698,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 短期借款类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3597,9 +3781,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3612,9 +3796,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3631,9 +3815,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3650,9 +3834,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3665,9 +3849,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3680,9 +3864,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3695,9 +3879,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 交易性金融负债类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3710,9 +3894,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3725,9 +3909,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -3744,9 +3928,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -3763,9 +3947,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3802,9 +3986,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3889,9 +4073,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -3976,9 +4160,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4063,9 +4247,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: liangze_1993_aviation
     keywords: []
     map:
@@ -4082,9 +4266,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4161,9 +4345,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: tielu_2004
     keywords: []
     map:
@@ -4176,9 +4360,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: liangze_1993_agriculture
     keywords: []
     map:
@@ -4195,9 +4379,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: tielu_2004
     keywords: []
     map:
@@ -4210,9 +4394,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4293,23 +4477,19 @@
         name: 预提费用
         from: '2004-01-01'
   '2201':
-    name: 待转资产价值
+    name: 应付票据
     category: 负债
     direction: 贷
     pl_class: ''
+    sub_category: 流动负债
+    tertiary: 应付票据类
     liquidity: 流动负债
-    sub_category: ''
-    tertiary: ''
     scope: 通用
-    keywords:
-    - 待转资产价值
+    keywords: []
     map:
       dianxin_2003:
       - code: '2111'
         name: 应付票据
-        from: '2003-01-01'
-      - code: '2201'
-        name: 待转资产价值
         from: '2003-01-01'
       liangze_1993_agriculture:
       - code: '202'
@@ -4355,36 +4535,21 @@
       - code: '2111'
         name: 应付票据
         from: '2003-01-01'
-      - code: '2201'
-        name: 待转资产价值
-        from: '2003-01-01'
       nongye_2005:
       - code: '2111'
         name: 应付票据
-        from: '2005-01-01'
-      - code: '2201'
-        name: 待转资产价值
         from: '2005-01-01'
       qiye_kuaiji_2001:
       - code: '2111'
         name: 应付票据
         from: '2001-01-01'
-      - code: '2201'
-        name: 待转资产价值
-        from: '2001-01-01'
       shigong_2004:
       - code: '2111'
         name: 应付票据
         from: '2004-01-01'
-      - code: '2201'
-        name: 待转资产价值
-        from: '2004-01-01'
       tielu_2004:
       - code: '2111'
         name: 应付票据
-        from: '2004-01-01'
-      - code: '2201'
-        name: 待转资产价值
         from: '2004-01-01'
       zhunze_2007:
       - code: '2201'
@@ -4395,9 +4560,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
+    liquidity: 流动负债
     scope: 通用
     keywords:
     - 应付帐款
@@ -4483,9 +4648,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
+    liquidity: 流动负债
     scope: 通用
     keywords:
     - 预收帐款
@@ -4551,9 +4716,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4566,9 +4731,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付职工薪酬类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4581,33 +4746,24 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应交税费类
+    liquidity: 流动负债
     scope: 通用
-    keywords:
-    - 待转家庭农场上交款
+    keywords: []
     map:
       zhunze_2007:
       - code: '2221'
         name: 应交税费
         from: '2007-01-01'
-      liangze_1993_agriculture:
-      - code: '205'
-        name: 待转家庭农场上交款
-        from: '1993-07-01'
-      nongye_2005:
-      - code: '2221'
-        name: 待转家庭农场上交款
-        from: '2005-01-01'
   '2231':
     name: 应付利息
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4624,9 +4780,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 留存收益
     tertiary: 利润分配
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4667,9 +4823,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4694,9 +4850,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4785,9 +4941,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4800,9 +4956,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4815,9 +4971,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4830,9 +4986,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4845,9 +5001,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4860,9 +5016,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4875,9 +5031,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4890,9 +5046,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4913,9 +5069,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4948,9 +5104,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 递延收益类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -4967,9 +5123,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 长期借款类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -5058,9 +5214,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 应付债券类
+    liquidity: 流动负债
     scope: 通用
     keywords: []
     map:
@@ -5137,9 +5293,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5152,9 +5308,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5167,9 +5323,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5182,9 +5338,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5197,9 +5353,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 长期应付款类
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5288,9 +5444,9 @@
     category: 负债
     direction: 借
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: ''
     tertiary: ''
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5327,9 +5483,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 租赁负债类
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5342,9 +5498,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 其他非流动负债类
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5385,9 +5541,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 预计负债类
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5424,9 +5580,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    liquidity: 非流动负债
     sub_category: 递延所得税
     tertiary: 应纳税暂时性差异
+    liquidity: 非流动负债
     scope: 通用
     keywords: []
     map:
@@ -5434,6 +5590,60 @@
       - code: '2901'
         name: 递延所得税负债
         from: '2007-01-01'
+  '2902':
+    name: 待转家庭农场上交款
+    category: 负债
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动负债
+    scope: liangze_1993_agriculture
+    keywords: []
+    map:
+      liangze_1993_agriculture:
+      - code: '205'
+        name: 待转家庭农场上交款
+        from: '1993-07-01'
+      nongye_2005:
+      - code: '2221'
+        name: 待转家庭农场上交款
+        from: '2005-01-01'
+  '2903':
+    name: 待转资产价值
+    category: 负债
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 流动负债
+    scope: 通用
+    keywords: []
+    map:
+      dianxin_2003:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2003-01-01'
+      minhang_2003:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2004-01-01'
   其他:
     name: 其他
     category: 负债
@@ -5454,9 +5664,9 @@
     category: 共同
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: 清算结算类
     tertiary: 清算资金往来
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5469,9 +5679,9 @@
     category: 共同
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: 清算结算类
     tertiary: 货币兑换
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5484,9 +5694,9 @@
     category: 共同
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: 衍生工具类
     tertiary: 衍生工具
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5499,9 +5709,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 共同类
     sub_category: ''
     tertiary: ''
+    liquidity: 共同类
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -5518,9 +5728,9 @@
     category: 所有者权益
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: ''
     tertiary: ''
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5553,9 +5763,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 共同类
     sub_category: ''
     tertiary: ''
+    liquidity: 共同类
     scope: nongye_2005
     keywords: []
     map:
@@ -5568,9 +5778,9 @@
     category: 共同
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: 套期工具类
     tertiary: 套期工具
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5583,9 +5793,9 @@
     category: 共同
     direction: 借
     pl_class: ''
-    liquidity: 共同类
     sub_category: 被套期项目类
     tertiary: 被套期项目
+    liquidity: 共同类
     scope: 通用
     keywords: []
     map:
@@ -5613,9 +5823,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 投入资本
     tertiary: 实收资本
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -5704,9 +5914,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 投入资本
     tertiary: 资本公积
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -5795,9 +6005,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 其他综合收益
     tertiary: 其他综合收益
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -5810,9 +6020,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 留存收益
     tertiary: 盈余公积
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -5901,33 +6111,24 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: ''
     tertiary: ''
+    liquidity: 所有者权益
     scope: 通用
-    keywords:
-    - 农业生产成本
+    keywords: []
     map:
       zhunze_2007:
       - code: '4102'
         name: 一般风险准备
         from: '2007-01-01'
-      liangze_1993_agriculture:
-      - code: '401'
-        name: 农业生产成本
-        from: '1993-07-01'
-      nongye_2005:
-      - code: '4102'
-        name: 农业生产成本
-        from: '2005-01-01'
   '4103':
     name: 本年利润
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: ''
     tertiary: ''
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -6012,9 +6213,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 留存收益
     tertiary: 未分配利润
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -6095,9 +6296,9 @@
     category: 所有者权益
     direction: 借
     pl_class: ''
-    liquidity: 所有者权益
     sub_category: 留存收益
     tertiary: 库存股
+    liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
@@ -6105,6 +6306,25 @@
       - code: '4201'
         name: 库存股
         from: '2007-01-01'
+  '4202':
+    name: 农业生产成本
+    category: 成本
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 所有者权益
+    scope: liangze_1993_agriculture
+    keywords: []
+    map:
+      liangze_1993_agriculture:
+      - code: '401'
+        name: 农业生产成本
+        from: '1993-07-01'
+      nongye_2005:
+      - code: '4102'
+        name: 农业生产成本
+        from: '2005-01-01'
   其他:
     name: 其他
     category: 所有者权益
@@ -6125,9 +6345,9 @@
     category: 成本
     direction: 借
     pl_class: ''
-    liquidity: 成本
     sub_category: 制造成本
     tertiary: 直接材料
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6172,9 +6392,9 @@
     category: 成本
     direction: 借
     pl_class: ''
-    liquidity: 成本
     sub_category: 制造成本
     tertiary: 制造费用
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6219,9 +6439,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: liangze_1993_railway
     keywords: []
     map:
@@ -6238,9 +6458,9 @@
     category: 成本
     direction: 借
     pl_class: ''
-    liquidity: 成本
     sub_category: 劳务成本
     tertiary: 提供劳务成本
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6277,9 +6497,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6312,9 +6532,9 @@
     category: 成本
     direction: 借
     pl_class: ''
-    liquidity: 成本
     sub_category: 研发成本
     tertiary: 费用化研发支出
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6327,9 +6547,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: nongye_2005
     keywords: []
     map:
@@ -6342,9 +6562,9 @@
     category: 成本
     direction: 借
     pl_class: ''
-    liquidity: 成本
     sub_category: 工程施工类
     tertiary: 合同成本
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6361,16 +6581,15 @@
         name: 工程施工
         from: '2007-01-01'
   '5402':
-    name: 工程结算
+    name: 主营业务税金及附加
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: 通用
-    keywords:
-    - 工程结算
+    keywords: []
     map:
       dianxin_2003:
       - code: '5402'
@@ -6392,28 +6611,20 @@
       - code: '5402'
         name: 主营业务税金及附加
         from: '2004-01-01'
-      - code: '2123'
-        name: 工程结算
-        from: '2004-01-01'
       tielu_2004:
       - code: '5402'
         name: 主营业务税金及附加
         from: '2004-01-01'
-      zhunze_2007:
-      - code: '5402'
-        name: 工程结算
-        from: '2007-01-01'
   '5403':
-    name: 机械作业
+    name: 共同费用
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
-    scope: dianxin_2003
-    keywords:
-    - 民航基础设施建设基金
+    liquidity: 成本
+    scope: liangze_1993_post
+    keywords: []
     map:
       dianxin_2003:
       - code: '5403'
@@ -6423,30 +6634,14 @@
       - code: '502'
         name: 共同费用
         from: '1993-07-01'
-      liangze_1993_construction:
-      - code: '421'
-        name: 机械作业
-        from: '1993-07-01'
-      shigong_2004:
-      - code: '4110'
-        name: 机械作业
-        from: '2004-01-01'
-      zhunze_2007:
-      - code: '5403'
-        name: 机械作业
-        from: '2007-01-01'
-      minhang_2003:
-      - code: '5403'
-        name: 民航基础设施建设基金
-        from: '2003-01-01'
   '5405':
     name: 其他业务支出
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6511,9 +6706,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6562,9 +6757,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: nongye_2005
     keywords: []
     map:
@@ -6577,9 +6772,9 @@
     category: 损益
     direction: 借
     pl_class: 所得税
-    liquidity: 成本
     sub_category: ''
     tertiary: ''
+    liquidity: 成本
     scope: 通用
     keywords: []
     map:
@@ -6607,6 +6802,63 @@
       - code: '5701'
         name: 所得税
         from: '2004-01-01'
+  '5702':
+    name: 工程结算
+    category: 成本
+    direction: 贷
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 成本
+    scope: 通用
+    keywords: []
+    map:
+      shigong_2004:
+      - code: '2123'
+        name: 工程结算
+        from: '2004-01-01'
+      zhunze_2007:
+      - code: '5402'
+        name: 工程结算
+        from: '2007-01-01'
+  '5703':
+    name: 机械作业
+    category: 成本
+    direction: 借
+    pl_class: ''
+    sub_category: ''
+    tertiary: ''
+    liquidity: 成本
+    scope: 通用
+    keywords: []
+    map:
+      liangze_1993_construction:
+      - code: '421'
+        name: 机械作业
+        from: '1993-07-01'
+      shigong_2004:
+      - code: '4110'
+        name: 机械作业
+        from: '2004-01-01'
+      zhunze_2007:
+      - code: '5403'
+        name: 机械作业
+        from: '2007-01-01'
+  '5704':
+    name: 民航基础设施建设基金
+    category: 损益
+    direction: 借
+    pl_class: 经营
+    sub_category: ''
+    tertiary: ''
+    liquidity: 成本
+    scope: minhang_2003
+    keywords: []
+    map:
+      minhang_2003:
+      - code: '5403'
+        name: 民航基础设施建设基金
+        from: '2003-01-01'
   其他:
     name: 其他
     category: 成本
@@ -6627,9 +6879,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 主营业务收入
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6666,9 +6918,9 @@
     category: 损益
     direction: 贷
     pl_class: 投资
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6689,9 +6941,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6704,9 +6956,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6719,9 +6971,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6734,9 +6986,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 其他业务收入
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6805,9 +7057,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6824,9 +7076,9 @@
     category: 损益
     direction: 贷
     pl_class: 投资
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 公允价值变动损益
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6839,9 +7091,9 @@
     category: 损益
     direction: 贷
     pl_class: 投资
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 投资收益
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6930,9 +7182,9 @@
     category: 损益
     direction: 贷
     pl_class: 投资
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 资产处置损益
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6945,9 +7197,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: 收入类
     tertiary: 其他收益
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6960,9 +7212,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6975,9 +7227,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -6990,9 +7242,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7005,9 +7257,9 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外收入
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7092,9 +7344,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 营业成本
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7131,9 +7383,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 营业成本
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7146,9 +7398,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 税金及附加
+    liquidity: 损益
     scope: 通用
     keywords:
     - 营业税金及附加
@@ -7189,9 +7441,9 @@
     category: 损益
     direction: 借
     pl_class: 筹资
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7212,9 +7464,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7227,9 +7479,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7242,9 +7494,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7257,9 +7509,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7272,9 +7524,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7287,9 +7539,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7302,9 +7554,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7317,9 +7569,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7332,9 +7584,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-销售费用
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7359,9 +7611,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-管理费用
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7442,9 +7694,9 @@
     category: 损益
     direction: 借
     pl_class: 筹资
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-财务费用
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7525,9 +7777,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7540,9 +7792,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 资产减值损失
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7555,9 +7807,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 信用减值损失
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7570,9 +7822,9 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    liquidity: 损益
     sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外支出
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7661,9 +7913,9 @@
     category: 损益
     direction: 借
     pl_class: 所得税
-    liquidity: 损益
     sub_category: 费用类
     tertiary: 所得税费用
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:
@@ -7676,9 +7928,9 @@
     category: 所有者权益
     direction: 贷
     pl_class: 经营
-    liquidity: 损益
     sub_category: ''
     tertiary: ''
+    liquidity: 损益
     scope: 通用
     keywords: []
     map:

@@ -2,22 +2,24 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""COA 本体草案生成器（只读产出，不接入 loader）。
+"""COA 本体生成器：把 20 套制度的科目表归并成"科目本体 + 各期映射"。
 
-思路: 20 套制度的 1575 条科目行里只有 441 个不同名称 —— 名称是身份, 编码是载体。
-按名称归并成"科目本体"，编号沿用 CAS 四位码; 1993 的三位码科目若找不到四位码对应,
-单列到 pending，等人工裁决同义名(产成品 → 库存商品、产品销售收入 → 主营业务收入…)。
+三条规则（都是踩过坑之后定下来的）：
+1. **按名称归并**：名称是身份，编码只是载体；同名跨制度天然是同一条本体。
+2. **同码只在同一制度内、时间不重叠时合并**：1501 持有至到期(→2017) 与 债权投资(2018→)
+   是分段更名；而 2001 的 1221 包装物 与 CAS 的 1221 其他应收款 是两个科目。
+3. **跨制度同码不同科目，自主新增本体码**：COA 是我们自己的，保留原科目与编码，
+   给撞码的那条分配一个该大类下未占用的新号，登记到 coa_code_extensions.yaml。
 
-用法(仓库根执行):
-    python scripts/coa_body_draft.py
-产出:
-    labs/sta/data/coa/body.yaml          本体(大类 → 编码 两层 map)
-    docs/finance/coa_body_pending.yaml   待定编号的条目
+用法(仓库根执行): python scripts/coa_body_draft.py
+产出: labs/sta/data/coa/body.yaml、docs/finance/coa_body_pending.yaml、
+      docs/finance/coa_code_extensions.yaml
 """
 from __future__ import annotations
 
 import sys
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -27,102 +29,43 @@ sys.path.insert(0, str(ROOT / 'labs'))
 
 from sta.contracts import Book          # noqa: E402
 
-PREF = ('zhunze_2007', 'qiye_kuaiji_2001')   # 编号优先取这两套(四位码)
-OUT = ROOT / 'docs' / 'finance'
-
-
-def norm(name: str) -> str:
-    """异体字与空格归一: 帐/账 在制度文本里长期混用。"""
-    return name.replace('帐', '账').replace(' ', '').strip()
-
-
-LEVELS_FILE = ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'sub_categories.yaml'
-LEVELS = {k: tuple(v) for k, v in (yaml.safe_load(LEVELS_FILE.read_text(encoding='utf-8')) or {}).items()}
-
+PREF = ('zhunze_2007', 'qiye_kuaiji_2001')
 SECTIONS = {'1': ('资产', '借'), '2': ('负债', '贷'), '3': ('共同', '双向'),
             '4': ('所有者权益', '贷'), '5': ('成本', '借'), '6': ('损益', '双向')}
-BODY_HEAD = """# COA 科目本体
-# 第一层是数字大类节点 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益:
-#   大类本身也是科目节点(is_group: true), 可以挂余额;
-#   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
-#   报表归类不会因为找不到科目而丢金额。
-# 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / sub_category(会计分类: 逻辑聚合, 不是科目层级) /
-#       tertiary(更细分类) / liquidity(报表流动/非流动, 与会计分类分开) /
-#       direction / pl_class(损益类别) / scope / keywords(旧名) / map{制度: [...]}
-# 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
-"""
+OUT_COA = ROOT / 'labs' / 'sta' / 'data' / 'coa'
+LEVELS = {k: tuple(v) for k, v in (yaml.safe_load(
+    (ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'sub_categories.yaml').read_text(encoding='utf-8')) or {}).items()}
 
-def sub_category(code: str) -> str:
-    """一级大类下的**二级类别**: 报表归类靠它判断流动/非流动, 也是"这个科目算什么"的指引。
 
-    按编码段落推: 资产 1xxx 里 1505 以前是流动、1505 起非流动(持有待售 1481/1482 归流动);
-    负债 2xxx 里 2505 以前是流动、2505 起非流动。其余大类本身就是自己的类别。
-    推不准的(如持有待售是否算流动、租赁负债是否全非流动)在 TODO 里单列, 由人改。
-    """
-    num = code[0]
-    if num == '1':
+def liquidity(code: str) -> str:
+    """报表属性(流动/非流动): 与会计分类分开, 由编码段推。"""
+    if code[0] == '1':
         if code in ('1481', '1482'):
             return '流动资产'
         return '流动资产' if int(code) < 1505 else '非流动资产'
-    if num == '2':
+    if code[0] == '2':
         return '流动负债' if int(code) < 2505 else '非流动负债'
-    return {'3': '共同类', '4': '所有者权益', '5': '成本', '6': '损益'}.get(num, '')
+    return {'3': '共同类', '4': '所有者权益', '5': '成本', '6': '损益'}.get(code[0], '')
 
 
-def to_sections(bodies: list) -> dict:
-    """展平列表 → "大类 → 编码" 两层 map。
+HEAD = ('# COA 科目本体\n'
+        '# 第一层是数字大类 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益;\n'
+        '#   大类本身也是科目节点(is_group), 每个大类下有「其他」兜底(is_default)。\n'
+        '# 第二层是本体码 → 科目(map, 同一级不会重复)。\n'
+        '# 编码以 2021 口径为本体码; 2027 只换码不换名, 作为同一 map 的后续段(按日期取)。\n'
+        '# 每条: name / category / sub_category(会计分类) / tertiary / liquidity(报表属性) /\n'
+        '#       direction / pl_class / scope / keywords / map{制度: [{code, name, from}]}\n')
 
-    同一编码只能占一个槽(结构上不允许重复): 撞码的按"最新一段的写法"定 name,
-    其余名称进 keywords, map 按制度合并 —— 各期该叫什么由 map 说话。
-    """
-    slots = {}
-    for body in bodies:
-        code = str(body['code'])
-        slot = slots.get(code)
-        if slot is None:
-            slots[code] = {'name': body['name'], 'category': body['category'],
-                           'direction': body['direction'],
-                           'pl_class': body.get('pl_class', ''),
-                           'liquidity': sub_category(str(body['code'])),
-                           'sub_category': LEVELS.get(body['name'], ('', ''))[0],
-                           'tertiary': LEVELS.get(body['name'], ('', ''))[1],
-                           'scope': body.get('scope', ''),
-                           'keywords': list(body.get('keywords') or []),
-                           'map': {k: list(v) for k, v in (body.get('map') or {}).items()}}
-            continue
-        for regime, entries in (body.get('map') or {}).items():
-            slot['map'].setdefault(regime, []).extend(entries)
-        slot['keywords'] = sorted(set(slot['keywords']) | {body['name']}
-                                  | set(body.get('keywords') or []))
-        if not slot.get('pl_class') and body.get('pl_class'):
-            slot['pl_class'] = body['pl_class']
-        latest, latest_from = slot['name'], ''
-        for entries in slot['map'].values():
-            for entry in entries:
-                if isinstance(entry, dict) and entry.get('from', '') >= latest_from:
-                    latest, latest_from = entry.get('name', latest), entry.get('from', '')
-        slot['name'] = latest
-        slot['keywords'] = [k for k in slot['keywords'] if k != latest]
 
-    out = {}
-    for code in sorted(slots):
-        num = code[0]
-        if num not in SECTIONS:
-            continue
-        name, direction = SECTIONS[num]
-        node = out.setdefault(num, {'name': name, 'category': name, 'direction': direction,
-                                    'level': '一级', 'is_group': True, 'fallback': '其他'})
-        node[code] = slots[code]
-    for num, node in out.items():
-        node.setdefault('其他', {'name': '其他', 'category': node['name'],
-                                 'direction': node['direction'], 'level': '一级',
-                                 'is_default': True, 'keywords': [], 'map': {}})
-    return out
+def norm(name: str) -> str:
+    return name.replace('帐', '账').replace(' ', '').strip()
 
 
 def main() -> int:
     book = Book.load()
+    truth = {(r.id, a.code, a.name): a for r in book.regimes for a in book.coa_of(r.id)}
+    span_of = {(r.id, a.code, a.name): a.span for r in book.regimes for a in book.coa_of(r.id)}
+
     groups = defaultdict(list)
     for regime in book.regimes:
         for account in book.coa_of(regime.id):
@@ -130,63 +73,115 @@ def main() -> int:
 
     bodies, pending = [], []
     for _name, items in sorted(groups.items()):
-        by_regime = {}
+        by_regime = defaultdict(list)
         for regime_id, account in items:
-            by_regime.setdefault(regime_id, []).append(account)
+            by_regime[regime_id].append(account)
         canon = next((by_regime[p][0] for p in PREF if p in by_regime), items[-1][1])
-        cats = {(a.category, a.direction) for _r, a in items}
-        names = sorted({a.name for _r, a in items})
-        regimes = sorted(by_regime)
         code = canon.code if len(canon.code) == 4 else ''
         body = {
-            'code': code,
-            'name': canon.name,
-            'category': canon.category,
-            'direction': canon.direction,
-            'pl_class': canon.pl_class,      # 损益类别: 经营/投资/筹资/所得税(非损益科目为空)
-            'scope': '通用' if 'zhunze_2007' in regimes or len(regimes) > 2 else regimes[0],
-            'keywords': [n for n in names if n != canon.name],
-            'regimes': regimes,
+            'code': code, 'name': canon.name, 'category': canon.category,
+            'direction': canon.direction, 'pl_class': canon.pl_class,
+            'liquidity': liquidity(code) if code else '',
+            'sub_category': LEVELS.get(canon.name, ('', ''))[0],
+            'tertiary': LEVELS.get(canon.name, ('', ''))[1],
+            'scope': '通用' if 'zhunze_2007' in by_regime or len(by_regime) > 2 else next(iter(by_regime)),
+            'keywords': sorted({a.name for _r, a in items} - {canon.name}),
+            'regimes': sorted(by_regime),
             'map': {r: [{'code': a.code, 'name': a.name, 'from': str(a.span.start)}
-                         for a in by_regime[r]] for r in regimes},
+                        for a in by_regime[r]] for r in sorted(by_regime)},
         }
-        if len(cats) > 1:
-            body['conflict'] = sorted('%s/%s' % c for c in cats)
         (bodies if code else pending).append(body)
 
-    # 同码且落在同一制度里的, 是**分段更名**的同一个科目(1501 持有至到期投资 → 债权投资),
-    # 合并成一条: map 各段保留, 名称取最后一段, 旧名进 keywords。
-    merged, rest = {}, []
+    # 同码合并：同制度 + 时间不重叠 = 分段更名
+    def disjoint(a: dict, b: dict) -> bool:
+        shared = set(a['map']) & set(b['map'])
+        if not shared:
+            return False
+        for regime in shared:
+            for e1 in a['map'][regime]:
+                for e2 in b['map'][regime]:
+                    s1 = span_of.get((regime, e1['code'], e1['name']))
+                    s2 = span_of.get((regime, e2['code'], e2['name']))
+                    if s1 is None or s2 is None:
+                        continue
+                    end1, end2 = s1.end or date.max, s2.end or date.max
+                    if s1.start <= end2 and s2.start <= end1:
+                        return False
+        return True
+
+    merged = {}
     for body in bodies:
         key = body['code']
-        if key in merged and set(merged[key]['regimes']) & set(body['regimes']):
-            keep = merged[key]
-            keep['regimes'] = sorted(set(keep['regimes']) | set(body['regimes']))
-            for regime, entries in body['map'].items():
-                keep['map'].setdefault(regime, []).extend(entries)
-            keep['keywords'] = sorted(set(keep['keywords']) | {body['name']} | set(body['keywords']))
-            if max((e.get('from', '') for e in body['map'].get(list(body['map'])[0], [])),
-                   default='') >= max((e.get('from', '') for e in keep['map'].get(list(keep['map'])[0], [])),
-                                      default=''):
-                keep['name'] = body['name']
-        else:
+        current = merged.get(key)
+        if current is None:
             merged[key] = body
-            rest.append(body)
-    bodies = rest
+        elif disjoint(current, body):
+            current['regimes'] = sorted(set(current['regimes']) | set(body['regimes']))
+            for regime, entries in body['map'].items():
+                current['map'].setdefault(regime, []).extend(entries)
+            current['keywords'] = sorted(set(current['keywords']) | {body['name']} | set(body['keywords']))
+            latest = max((e['from'], e['name']) for entries in current['map'].values() for e in entries)
+            current['name'] = latest[1]
+            current['keywords'] = [k for k in current['keywords'] if k != latest[1]]
+        else:
+            pending.append(body)          # 同码不同科目：下一步扩码
 
-    # 排版: 本体按四位码升序(1xxx 资产 → 2xxx 负债 → 4xxx 权益 → 5xxx/6xxx 损益),
-    # 待定条目没有编号, 按 类别 → 名称 排
+    # 扩码：撞码的另一条自主新增本体码(该大类最大号 +1)，原有科目与编码不动
+    extensions = {}
+    taken = set(merged)
+    for body in pending:
+        if not body.get('code'):
+            continue
+        code = body['code']
+        if code in merged:
+            section = code[0]
+            used = [int(c) for c in taken if c[0] == section]
+            body['code'] = str(max(used) + 1)
+            extensions[body['name']] = [code, body['code']]
+            taken.add(body['code'])
+    bodies = [b for b in list(merged.values()) + pending if b.get('code')]
+
+    # 剪枝：map 段落必须与该制度科目表里的"码 + 名称"对得上(剔除合并时串进来的别家段)
+    for body in bodies:
+        for regime, entries in list(body['map'].items()):
+            keep = [e for e in entries if (regime, e['code'], e['name']) in truth]
+            if keep:
+                body['map'][regime] = keep
+            else:
+                body['map'].pop(regime)
+        body['map'] = {r: v for r, v in body['map'].items() if v}
+    bodies = [b for b in bodies if b['map']]
+
     bodies.sort(key=lambda b: (b['code'], b['name']))
-    pending.sort(key=lambda b: (b['category'], b['name']))
+    sectioned = {}
+    for body in bodies:
+        num = body['code'][0]
+        name, direction = SECTIONS[num]
+        node = sectioned.setdefault(num, {'name': name, 'category': name, 'direction': direction,
+                                          'level': '一级', 'is_group': True, 'fallback': '其他'})
+        node[body['code']] = {'name': body['name'], 'category': body['category'],
+                              'direction': body['direction'], 'pl_class': body['pl_class'],
+                              'sub_category': body['sub_category'], 'tertiary': body['tertiary'],
+                              'liquidity': body['liquidity'],
+                              'scope': body['scope'], 'keywords': body['keywords'],
+                              'map': body['map']}
+    for num, node in sectioned.items():
+        node.setdefault('其他', {'name': '其他', 'category': node['name'],
+                                 'direction': node['direction'], 'level': '一级',
+                                 'is_default': True, 'keywords': [], 'map': {}})
 
-    (ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'body.yaml').write_text(
-        BODY_HEAD + yaml.safe_dump(to_sections(bodies), allow_unicode=True, sort_keys=False),
+    (OUT_COA / 'body.yaml').write_text(
+        HEAD + yaml.safe_dump(sectioned, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    (ROOT / 'docs' / 'finance' / 'coa_body_pending.yaml').write_text(
+        chr(10).join(['# 待定编号的本体条目', yaml.safe_dump(pending, allow_unicode=True, sort_keys=False)]),
         encoding='utf-8')
-    (OUT / 'coa_body_pending.yaml').write_text(
-        '# 待定编号的本体条目: 1993 三位码科目里找不到四位码对应的部分, 需人工归并同义名\n'
-        + yaml.safe_dump(pending, allow_unicode=True, sort_keys=False), encoding='utf-8')
-    print('本体条目 %d 条, 待定 %d 条, 其中结构冲突 %d 条'
-          % (len(bodies), len(pending), sum(1 for b in bodies if 'conflict' in b)))
+    (ROOT / 'docs' / 'finance' / 'coa_code_extensions.yaml').write_text(
+        chr(10).join(['# 自主新增的本体码: 原码被另一科目占用时给这条分配新号',
+                      '# 科目名称: [原码, 本体新码]',
+                      yaml.safe_dump(extensions, allow_unicode=True, sort_keys=False)]),
+        encoding='utf-8')
+
+    print('本体 %d 条, 待定 %d 条, 扩码 %d 个' % (len(bodies), len(pending), len(extensions)))
     return 0
 
 
