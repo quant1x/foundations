@@ -5,7 +5,7 @@ assets:
   - {label: 应收款项, accounts: ["1121", "1122", "1221", "1131", "1132"]}
   - {label: 预付款项, accounts: ["1123", "1151"]}
   - {label: 存货, accounts: ["1401", "1402", "1403", "1404", "1405", "1406", "1408", "1411", "1471"]}
-  - {label: 合同资产, accounts: ["1124"]}
+  - {label: 合同资产, accounts: ["1462"]}
   - {label: 持有待售资产, accounts: ["1481", "1482"]}
   - {label: 长期股权投资, accounts: ["1511", "1512"]}
   - {label: 投资性房地产, accounts: ["1521"]}
@@ -21,7 +21,7 @@ liabilities:
   - {label: 应付款项, accounts: ["2201", "2202", "2241"]}
   - {label: 持有待售负债, accounts: ["2245"]}
   - {label: 预收款项, accounts: ["2203"]}
-  - {label: 合同负债, accounts: ["2204"]}
+  - {label: 合同负债, accounts: ["2205"]}
   - {label: 应付职工薪酬, accounts: ["2211"]}
   - {label: 应交税费, accounts: ["2221"]}
   - {label: 长期借款, accounts: ["2501"]}
