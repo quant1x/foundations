@@ -1176,54 +1176,54 @@
   direction: 贷
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(一)承租人使用的相关会计科目"使用权资产累计折旧"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "1613"
   name: 使用权资产减值准备
   category: 资产
   direction: 贷
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(一)承租人使用的相关会计科目"使用权资产减值准备"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "1614"
   name: 融资租赁资产
   category: 资产
   direction: 借
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(二)出租人使用的相关会计科目"融资租赁资产"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "1615"
   name: 应收融资租赁款
   category: 资产
   direction: 借
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(二)出租人使用的相关会计科目"应收融资租赁款"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "1616"
   name: 应收融资租赁款减值准备
   category: 资产
   direction: 贷
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(二)出租人使用的相关会计科目"应收融资租赁款减值准备"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "2703"
   name: 租赁负债
   category: 负债
   direction: 贷
   effective:
     from: 2021-01-01
-  source: 企业会计准则第21号——租赁 应用指南(2019); 指南未规定科目编号, 编码为本系统自定
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(一)承租人使用的相关会计科目"租赁负债"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "4003"
   name: 其他综合收益
   category: 所有者权益
