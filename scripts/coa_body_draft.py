@@ -61,7 +61,8 @@ def main() -> int:
             'scope': '通用' if 'zhunze_2007' in regimes or len(regimes) > 2 else regimes[0],
             'keywords': [n for n in names if n != canon.name],
             'regimes': regimes,
-            'map': {r: [a.code for a in by_regime[r]] for r in regimes},
+            'map': {r: [{'code': a.code, 'name': a.name, 'from': str(a.span.start)}
+                         for a in by_regime[r]] for r in regimes},
         }
         if len(cats) > 1:
             body['conflict'] = sorted('%s/%s' % c for c in cats)

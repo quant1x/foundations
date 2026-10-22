@@ -34,11 +34,12 @@ def project(regime_id: str) -> list:
     body = yaml.safe_load(BODY.read_text(encoding='utf-8')) or []
     out = []
     for item in body:
-        codes = (item.get('map') or {}).get(regime_id)
-        if not codes:
-            continue
-        for code in codes:
-            out.append({'code': str(code), 'name': item['name'],
+        entries = (item.get('map') or {}).get(regime_id) or []
+        for entry in entries:
+            # 名称按**该期写法**投影: 1993 是"应收帐款", 本体存的是标准字形"应收账款"
+            code = str(entry['code']) if isinstance(entry, dict) else str(entry)
+            name = entry.get('name', item['name']) if isinstance(entry, dict) else item['name']
+            out.append({'code': code, 'name': name,
                         'category': item['category'], 'direction': item['direction']})
     if not out:
         raise Unprojected('%s: 本体里没有一条映射到这个制度, 拒绝投影' % regime_id)
