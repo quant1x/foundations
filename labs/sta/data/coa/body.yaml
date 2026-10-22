@@ -4,9 +4,9 @@
 #   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
 #   报表归类不会因为找不到科目而丢金额。
 # 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / sub_category(二级类别: 流动资产/非流动资产、流动负债/非流动负债…) /
-#       direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
-#       scope / keywords(旧名) / map{制度: [{code, name, from}]}
+# 每条: name / category / sub_category(会计分类: 逻辑聚合, 不是科目层级) /
+#       tertiary(更细分类) / liquidity(报表流动/非流动, 与会计分类分开) /
+#       direction / pl_class(损益类别) / scope / keywords(旧名) / map{制度: [...]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 '1':
   name: 资产
@@ -20,6 +20,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
     scope: 通用
@@ -111,6 +112,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
     scope: 通用
@@ -201,7 +203,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -219,7 +222,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -233,6 +237,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 货币资金类
     scope: 通用
@@ -315,7 +320,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -329,7 +335,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -343,6 +350,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 交易性金融资产类
     scope: 通用
@@ -430,7 +438,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -464,7 +473,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -478,6 +488,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
     scope: 通用
@@ -556,6 +567,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
     scope: 通用
@@ -643,6 +655,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 应收及预付款项类
     scope: 通用
@@ -710,7 +723,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -748,7 +762,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -798,7 +813,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_agriculture
     keywords: []
@@ -816,7 +832,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -850,7 +867,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -897,7 +915,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -911,7 +930,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -941,7 +961,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_aviation
     keywords: []
@@ -959,7 +980,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_aviation
     keywords: []
@@ -977,7 +999,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -1092,7 +1115,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -1232,7 +1256,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1270,7 +1295,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: dianxin_2003
     keywords: []
@@ -1288,7 +1314,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -1302,7 +1329,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_agriculture
     keywords: []
@@ -1320,7 +1348,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1354,7 +1383,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1392,7 +1422,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1434,7 +1465,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1516,7 +1548,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1534,7 +1567,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1548,7 +1582,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1562,7 +1597,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1576,7 +1612,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1590,6 +1627,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1624,6 +1662,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1667,6 +1706,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1717,7 +1757,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1779,6 +1820,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1829,6 +1871,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1843,7 +1886,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1889,7 +1933,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -1931,6 +1976,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -1953,7 +1999,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -1992,7 +2039,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2038,7 +2086,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2052,7 +2101,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2066,7 +2116,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_railway
     keywords: []
@@ -2084,7 +2135,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2098,6 +2150,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -2112,6 +2165,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 存货类
     scope: 通用
@@ -2150,6 +2204,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 流动资产
     tertiary: 其他流动类
     scope: 通用
@@ -2164,7 +2219,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2178,6 +2234,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 非流动资产
     tertiary: 债权投资类
     scope: 通用
@@ -2196,7 +2253,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -2214,6 +2272,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 流动资产
     sub_category: 非流动资产
     tertiary: 债权投资类
     scope: 通用
@@ -2232,7 +2291,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    liquidity: 流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2246,7 +2306,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_construction
     keywords: []
@@ -2268,7 +2329,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_construction
     keywords: []
@@ -2286,7 +2348,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -2300,6 +2363,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 股权投资类
     scope: 通用
@@ -2338,7 +2402,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2352,7 +2417,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2366,6 +2432,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
     scope: 通用
@@ -2380,7 +2447,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2394,7 +2462,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2408,6 +2477,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2498,6 +2568,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2588,6 +2659,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2626,6 +2698,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2704,6 +2777,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2761,6 +2835,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 固定资产类
     scope: 通用
@@ -2851,7 +2926,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -2865,7 +2941,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -2879,6 +2956,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
     scope: 通用
@@ -2897,6 +2975,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 其他非流动类
     scope: 通用
@@ -2911,7 +2990,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2925,7 +3005,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2939,7 +3020,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2953,6 +3035,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 生产性生物资产类
     scope: 通用
@@ -2971,7 +3054,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2985,7 +3069,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -2999,7 +3084,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3013,7 +3099,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3027,6 +3114,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 无形资产类
     scope: 通用
@@ -3117,7 +3205,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: shigong_2004
     keywords: []
@@ -3135,6 +3224,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 无形资产类
     scope: 通用
@@ -3173,7 +3263,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3187,6 +3278,7 @@
     category: 资产
     direction: 借
     pl_class: ''
+    liquidity: 非流动资产
     sub_category: 非流动资产
     tertiary: 长期待摊费用类
     scope: 通用
@@ -3225,8 +3317,9 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
-    tertiary: 递延所得税类
+    liquidity: 非流动资产
+    sub_category: 递延所得税
+    tertiary: 可抵扣暂时性差异
     scope: 通用
     keywords: []
     map:
@@ -3239,7 +3332,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -3257,7 +3351,8 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -3271,7 +3366,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3357,7 +3453,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3387,7 +3484,8 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    liquidity: 非流动资产
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -3416,6 +3514,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 短期借款类
     scope: 通用
@@ -3498,7 +3597,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3512,7 +3612,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3530,7 +3631,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3548,7 +3650,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3562,7 +3665,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3576,7 +3680,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3590,6 +3695,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 交易性金融负债类
     scope: 通用
@@ -3604,7 +3710,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3618,7 +3725,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_aviation
     keywords: []
@@ -3636,7 +3744,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_aviation
     keywords: []
@@ -3654,7 +3763,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3692,7 +3802,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3778,7 +3889,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3864,7 +3976,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -3950,7 +4063,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_aviation
     keywords: []
@@ -3968,7 +4082,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4046,7 +4161,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: tielu_2004
     keywords: []
@@ -4060,7 +4176,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_agriculture
     keywords: []
@@ -4078,7 +4195,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: tielu_2004
     keywords: []
@@ -4092,7 +4210,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4178,7 +4297,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -4275,6 +4395,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
     scope: 通用
@@ -4362,6 +4483,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
     scope: 通用
@@ -4429,6 +4551,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付账款及预收类
     scope: 通用
@@ -4443,6 +4566,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应付职工薪酬类
     scope: 通用
@@ -4457,6 +4581,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 应交税费类
     scope: 通用
@@ -4480,6 +4605,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
     scope: 通用
@@ -4498,8 +4624,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
-    tertiary: 其他流动负债类
+    liquidity: 流动负债
+    sub_category: 留存收益
+    tertiary: 利润分配
     scope: 通用
     keywords: []
     map:
@@ -4540,7 +4667,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4566,6 +4694,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
     scope: 通用
@@ -4656,6 +4785,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 流动负债
     tertiary: 其他流动负债类
     scope: 通用
@@ -4670,7 +4800,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4684,7 +4815,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4698,7 +4830,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4712,7 +4845,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4726,7 +4860,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4740,7 +4875,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4754,7 +4890,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4776,7 +4913,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    liquidity: 流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -4810,6 +4948,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 递延收益类
     scope: 通用
@@ -4828,6 +4967,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 长期借款类
     scope: 通用
@@ -4918,6 +5058,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 流动负债
     sub_category: 非流动负债
     tertiary: 应付债券类
     scope: 通用
@@ -4996,7 +5137,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    liquidity: 非流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5010,7 +5152,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    liquidity: 非流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5024,7 +5167,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    liquidity: 非流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5038,7 +5182,8 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    liquidity: 非流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5052,6 +5197,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 长期应付款类
     scope: 通用
@@ -5142,7 +5288,8 @@
     category: 负债
     direction: 借
     pl_class: ''
-    sub_category: 非流动负债
+    liquidity: 非流动负债
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5180,6 +5327,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 租赁负债类
     scope: 通用
@@ -5194,6 +5342,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 其他非流动负债类
     scope: 通用
@@ -5236,6 +5385,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
+    liquidity: 非流动负债
     sub_category: 非流动负债
     tertiary: 预计负债类
     scope: 通用
@@ -5274,8 +5424,9 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
-    tertiary: 递延所得税类
+    liquidity: 非流动负债
+    sub_category: 递延所得税
+    tertiary: 应纳税暂时性差异
     scope: 通用
     keywords: []
     map:
@@ -5303,6 +5454,7 @@
     category: 共同
     direction: 借
     pl_class: ''
+    liquidity: 共同类
     sub_category: 清算结算类
     tertiary: 清算资金往来
     scope: 通用
@@ -5317,6 +5469,7 @@
     category: 共同
     direction: 借
     pl_class: ''
+    liquidity: 共同类
     sub_category: 清算结算类
     tertiary: 货币兑换
     scope: 通用
@@ -5331,6 +5484,7 @@
     category: 共同
     direction: 借
     pl_class: ''
+    liquidity: 共同类
     sub_category: 衍生工具类
     tertiary: 衍生工具
     scope: 通用
@@ -5345,7 +5499,8 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    sub_category: 共同类
+    liquidity: 共同类
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_railway
     keywords: []
@@ -5363,7 +5518,8 @@
     category: 所有者权益
     direction: 借
     pl_class: ''
-    sub_category: 共同类
+    liquidity: 共同类
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5397,7 +5553,8 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    sub_category: 共同类
+    liquidity: 共同类
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -5411,6 +5568,7 @@
     category: 共同
     direction: 借
     pl_class: ''
+    liquidity: 共同类
     sub_category: 套期工具类
     tertiary: 套期工具
     scope: 通用
@@ -5425,6 +5583,7 @@
     category: 共同
     direction: 借
     pl_class: ''
+    liquidity: 共同类
     sub_category: 被套期项目类
     tertiary: 被套期项目
     scope: 通用
@@ -5454,6 +5613,7 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
+    liquidity: 所有者权益
     sub_category: 投入资本
     tertiary: 实收资本
     scope: 通用
@@ -5544,6 +5704,7 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
+    liquidity: 所有者权益
     sub_category: 投入资本
     tertiary: 资本公积
     scope: 通用
@@ -5634,6 +5795,7 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
+    liquidity: 所有者权益
     sub_category: 其他综合收益
     tertiary: 其他综合收益
     scope: 通用
@@ -5648,6 +5810,7 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
+    liquidity: 所有者权益
     sub_category: 留存收益
     tertiary: 盈余公积
     scope: 通用
@@ -5738,7 +5901,8 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    sub_category: 所有者权益
+    liquidity: 所有者权益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -5761,7 +5925,8 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
-    sub_category: 所有者权益
+    liquidity: 所有者权益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -5847,6 +6012,7 @@
     category: 所有者权益
     direction: 贷
     pl_class: ''
+    liquidity: 所有者权益
     sub_category: 留存收益
     tertiary: 未分配利润
     scope: 通用
@@ -5929,7 +6095,8 @@
     category: 所有者权益
     direction: 借
     pl_class: ''
-    sub_category: 库存股
+    liquidity: 所有者权益
+    sub_category: 留存收益
     tertiary: 库存股
     scope: 通用
     keywords: []
@@ -5958,6 +6125,7 @@
     category: 成本
     direction: 借
     pl_class: ''
+    liquidity: 成本
     sub_category: 制造成本
     tertiary: 直接材料
     scope: 通用
@@ -6004,6 +6172,7 @@
     category: 成本
     direction: 借
     pl_class: ''
+    liquidity: 成本
     sub_category: 制造成本
     tertiary: 制造费用
     scope: 通用
@@ -6050,7 +6219,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: liangze_1993_railway
     keywords: []
@@ -6068,6 +6238,7 @@
     category: 成本
     direction: 借
     pl_class: ''
+    liquidity: 成本
     sub_category: 劳务成本
     tertiary: 提供劳务成本
     scope: 通用
@@ -6106,7 +6277,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6140,6 +6312,7 @@
     category: 成本
     direction: 借
     pl_class: ''
+    liquidity: 成本
     sub_category: 研发成本
     tertiary: 费用化研发支出
     scope: 通用
@@ -6154,7 +6327,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -6168,6 +6342,7 @@
     category: 成本
     direction: 借
     pl_class: ''
+    liquidity: 成本
     sub_category: 工程施工类
     tertiary: 合同成本
     scope: 通用
@@ -6190,7 +6365,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords:
@@ -6232,7 +6408,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: dianxin_2003
     keywords:
@@ -6267,7 +6444,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6333,7 +6511,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6383,7 +6562,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: nongye_2005
     keywords: []
@@ -6397,7 +6577,8 @@
     category: 损益
     direction: 借
     pl_class: 所得税
-    sub_category: 成本
+    liquidity: 成本
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6446,6 +6627,7 @@
     category: 损益
     direction: 贷
     pl_class: 经营
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 主营业务收入
     scope: 通用
@@ -6484,7 +6666,8 @@
     category: 损益
     direction: 贷
     pl_class: 投资
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6506,7 +6689,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6520,7 +6704,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6534,7 +6719,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6548,6 +6734,7 @@
     category: 损益
     direction: 贷
     pl_class: 经营
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 其他业务收入
     scope: 通用
@@ -6618,7 +6805,8 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6636,6 +6824,7 @@
     category: 损益
     direction: 贷
     pl_class: 投资
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 公允价值变动损益
     scope: 通用
@@ -6650,6 +6839,7 @@
     category: 损益
     direction: 贷
     pl_class: 投资
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 投资收益
     scope: 通用
@@ -6740,6 +6930,7 @@
     category: 损益
     direction: 贷
     pl_class: 投资
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 资产处置损益
     scope: 通用
@@ -6754,6 +6945,7 @@
     category: 损益
     direction: 贷
     pl_class: 经营
+    liquidity: 损益
     sub_category: 收入类
     tertiary: 其他收益
     scope: 通用
@@ -6768,7 +6960,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6782,7 +6975,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6796,7 +6990,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -6810,6 +7005,7 @@
     category: 损益
     direction: 贷
     pl_class: 经营
+    liquidity: 损益
     sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外收入
     scope: 通用
@@ -6896,6 +7092,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 营业成本
     scope: 通用
@@ -6934,6 +7131,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 营业成本
     scope: 通用
@@ -6948,6 +7146,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 税金及附加
     scope: 通用
@@ -6990,7 +7189,8 @@
     category: 损益
     direction: 借
     pl_class: 筹资
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7012,7 +7212,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7026,7 +7227,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7040,7 +7242,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7054,7 +7257,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7068,7 +7272,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7082,7 +7287,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7096,7 +7302,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7110,7 +7317,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7124,6 +7332,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-销售费用
     scope: 通用
@@ -7150,6 +7359,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-管理费用
     scope: 通用
@@ -7232,6 +7442,7 @@
     category: 损益
     direction: 借
     pl_class: 筹资
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 期间费用-财务费用
     scope: 通用
@@ -7314,7 +7525,8 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []
@@ -7328,6 +7540,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 资产减值损失
     scope: 通用
@@ -7342,6 +7555,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 信用减值损失
     scope: 通用
@@ -7356,6 +7570,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
+    liquidity: 损益
     sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外支出
     scope: 通用
@@ -7446,6 +7661,7 @@
     category: 损益
     direction: 借
     pl_class: 所得税
+    liquidity: 损益
     sub_category: 费用类
     tertiary: 所得税费用
     scope: 通用
@@ -7460,7 +7676,8 @@
     category: 所有者权益
     direction: 贷
     pl_class: 经营
-    sub_category: 损益
+    liquidity: 损益
+    sub_category: ''
     tertiary: ''
     scope: 通用
     keywords: []

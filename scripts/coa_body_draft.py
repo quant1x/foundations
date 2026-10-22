@@ -47,9 +47,9 @@ BODY_HEAD = """# COA 科目本体
 #   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
 #   报表归类不会因为找不到科目而丢金额。
 # 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / sub_category(二级类别: 流动资产/非流动资产、流动负债/非流动负债…) /
-#       direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
-#       scope / keywords(旧名) / map{制度: [{code, name, from}]}
+# 每条: name / category / sub_category(会计分类: 逻辑聚合, 不是科目层级) /
+#       tertiary(更细分类) / liquidity(报表流动/非流动, 与会计分类分开) /
+#       direction / pl_class(损益类别) / scope / keywords(旧名) / map{制度: [...]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 """
 
@@ -84,7 +84,8 @@ def to_sections(bodies: list) -> dict:
             slots[code] = {'name': body['name'], 'category': body['category'],
                            'direction': body['direction'],
                            'pl_class': body.get('pl_class', ''),
-                           'sub_category': LEVELS.get(body['name'], (sub_category(str(body['code'])), ''))[0],
+                           'liquidity': sub_category(str(body['code'])),
+                           'sub_category': LEVELS.get(body['name'], ('', ''))[0],
                            'tertiary': LEVELS.get(body['name'], ('', ''))[1],
                            'scope': body.get('scope', ''),
                            'keywords': list(body.get('keywords') or []),
