@@ -32,7 +32,18 @@ class UnsupportedForBody(ContractError):
 
 
 def load_body(path: Path = BODY_PATH) -> list:
-    return yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    """读本体并展平: 文件是"大类 → 编码 → 科目"的两层 map, 这里统一成 [{code, ...}]。
+
+    用 map 而不是 list, 同一大类下编码在结构上就不可能重复。
+    """
+    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    out = []
+    for section, entries in raw.items():
+        for code, item in (entries or {}).items():
+            row = {'code': str(code), 'section': section}
+            row.update(item)
+            out.append(row)
+    return out
 
 
 def project(regime_id: str, since: date, body: list | None = None) -> list:
