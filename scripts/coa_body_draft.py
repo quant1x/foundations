@@ -68,6 +68,31 @@ def main() -> int:
             body['conflict'] = sorted('%s/%s' % c for c in cats)
         (bodies if code else pending).append(body)
 
+    # 同码且落在同一制度里的, 是**分段更名**的同一个科目(1501 持有至到期投资 → 债权投资),
+    # 合并成一条: map 各段保留, 名称取最后一段, 旧名进 keywords。
+    merged, rest = {}, []
+    for body in bodies:
+        key = body['code']
+        if key in merged and set(merged[key]['regimes']) & set(body['regimes']):
+            keep = merged[key]
+            keep['regimes'] = sorted(set(keep['regimes']) | set(body['regimes']))
+            for regime, entries in body['map'].items():
+                keep['map'].setdefault(regime, []).extend(entries)
+            keep['keywords'] = sorted(set(keep['keywords']) | {body['name']} | set(body['keywords']))
+            if max((e.get('from', '') for e in body['map'].get(list(body['map'])[0], [])),
+                   default='') >= max((e.get('from', '') for e in keep['map'].get(list(keep['map'])[0], [])),
+                                      default=''):
+                keep['name'] = body['name']
+        else:
+            merged[key] = body
+            rest.append(body)
+    bodies = rest
+
+    # 排版: 本体按四位码升序(1xxx 资产 → 2xxx 负债 → 4xxx 权益 → 5xxx/6xxx 损益),
+    # 待定条目没有编号, 按 类别 → 名称 排
+    bodies.sort(key=lambda b: (b['code'], b['name']))
+    pending.sort(key=lambda b: (b['category'], b['name']))
+
     (OUT / 'coa_body_draft.yaml').write_text(
         '# COA 本体草案(只读产出, 未接入 loader)\n'
         '# 按名称归并 20 套科目表; 编号沿用 CAS 四位码; 无四位码对应的进 coa_body_pending.yaml\n'

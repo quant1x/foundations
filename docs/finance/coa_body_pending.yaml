@@ -1,15 +1,220 @@
 # 待定编号的本体条目: 1993 三位码科目里找不到四位码对应的部分, 需人工归并同义名
 - code: ''
-  name: 上下级往来
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_railway
+  name: 出国人员费
+  category: 成本
+  direction: 借
+  scope: liangze_1993_foreign
   keywords: []
   regimes:
-  - liangze_1993_railway
+  - liangze_1993_foreign
   map:
-    liangze_1993_railway:
-    - '236'
+    liangze_1993_foreign:
+    - code: '405'
+      name: 出国人员费
+      from: '1993-07-01'
+- code: ''
+  name: 工业生产
+  category: 成本
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '411'
+      name: 工业生产
+      from: '1993-07-01'
+- code: ''
+  name: 工业生产成本
+  category: 成本
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '411'
+      name: 工业生产成本
+      from: '1993-07-01'
+- code: ''
+  name: 建造费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '411'
+      name: 建造费用
+      from: '1993-07-01'
+- code: ''
+  name: 开发成本
+  category: 成本
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '401'
+      name: 开发成本
+      from: '1993-07-01'
+- code: ''
+  name: 开发间接费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '407'
+      name: 开发间接费用
+      from: '1993-07-01'
+- code: ''
+  name: 施工成本
+  category: 成本
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '431'
+      name: 施工成本
+      from: '1993-07-01'
+- code: ''
+  name: 船舶固定费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '421'
+      name: 船舶固定费用
+      from: '1993-07-01'
+- code: ''
+  name: 船舶维护费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '424'
+      name: 船舶维护费用
+      from: '1993-07-01'
+- code: ''
+  name: 营运间接费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '411'
+      name: 营运间接费用
+      from: '1993-07-01'
+- code: ''
+  name: 辅助生产
+  category: 成本
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '431'
+      name: 辅助生产
+      from: '1993-07-01'
+- code: ''
+  name: 辅助生产成本
+  category: 成本
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '441'
+      name: 辅助生产成本
+      from: '1993-07-01'
+- code: ''
+  name: 辅助生产费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '421'
+      name: 辅助生产费用
+      from: '1993-07-01'
+- code: ''
+  name: 辅助营运费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '401'
+      name: 辅助营运费用
+      from: '1993-07-01'
+- code: ''
+  name: 运输成本
+  category: 成本
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  - liangze_1993_aviation
+  map:
+    liangze_1993_agriculture:
+    - code: '421'
+      name: 运输成本
+      from: '1993-07-01'
+    liangze_1993_aviation:
+    - code: '405'
+      name: 运输成本
+      from: '1993-07-01'
+  conflict:
+  - 成本/借
+  - 损益/借
+- code: ''
+  name: 集装箱固定费用
+  category: 成本
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '427'
+      name: 集装箱固定费用
+      from: '1993-07-01'
 - code: ''
   name: 上级拨入资金
   category: 所有者权益
@@ -21,42 +226,78 @@
   - liangze_1993_post
   map:
     liangze_1993_construction:
-    - '305'
+    - code: '305'
+      name: 上级拨入资金
+      from: '1993-07-01'
     liangze_1993_post:
-    - '319'
+    - code: '319'
+      name: 上级拨入资金
+      from: '1993-07-01'
 - code: ''
-  name: 专项工程支出
-  category: 资产
-  direction: 借
-  scope: liangze_1993_construction
+  name: 所属上交利润
+  category: 所有者权益
+  direction: 贷
+  scope: liangze_1993_railway
   keywords: []
   regimes:
-  - liangze_1993_construction
+  - liangze_1993_railway
   map:
-    liangze_1993_construction:
-    - '159'
+    liangze_1993_railway:
+    - code: '315'
+      name: 所属上交利润
+      from: '1993-07-01'
 - code: ''
-  name: 中长期贷款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_bank
+  name: 收支差额
+  category: 所有者权益
+  direction: 贷
+  scope: liangze_1993_post
   keywords: []
   regimes:
-  - liangze_1993_bank
+  - liangze_1993_post
   map:
-    liangze_1993_bank:
-    - '124'
+    liangze_1993_post:
+    - code: '321'
+      name: 收支差额
+      from: '1993-07-01'
 - code: ''
-  name: 买入返售证券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
+  name: 收支差额分配
+  category: 所有者权益
+  direction: 贷
+  scope: liangze_1993_post
   keywords: []
   regimes:
-  - liangze_1993_nonbank
+  - liangze_1993_post
   map:
-    liangze_1993_nonbank:
-    - '126'
+    liangze_1993_post:
+    - code: '322'
+      name: 收支差额分配
+      from: '1993-07-01'
+- code: ''
+  name: 未分配利润
+  category: 所有者权益
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '361'
+      name: 未分配利润
+      from: '1993-07-01'
+- code: ''
+  name: 铁路建设基金
+  category: 所有者权益
+  direction: 贷
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '303'
+      name: 铁路建设基金
+      from: '1993-07-01'
 - code: ''
   name: 产品销售成本
   category: 损益
@@ -67,7 +308,9 @@
   - liangze_1993_industry
   map:
     liangze_1993_industry:
-    - '502'
+    - code: '502'
+      name: 产品销售成本
+      from: '1993-07-01'
 - code: ''
   name: 产品销售收入
   category: 损益
@@ -78,7 +321,9 @@
   - liangze_1993_industry
   map:
     liangze_1993_industry:
-    - '501'
+    - code: '501'
+      name: 产品销售收入
+      from: '1993-07-01'
 - code: ''
   name: 产品销售税金及附加
   category: 损益
@@ -89,7 +334,9 @@
   - liangze_1993_industry
   map:
     liangze_1993_industry:
-    - '504'
+    - code: '504'
+      name: 产品销售税金及附加
+      from: '1993-07-01'
 - code: ''
   name: 产品销售费用
   category: 损益
@@ -100,43 +347,9 @@
   - liangze_1993_industry
   map:
     liangze_1993_industry:
-    - '503'
-- code: ''
-  name: 产成品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  - liangze_1993_industry
-  map:
-    liangze_1993_agriculture:
-    - '137'
-    liangze_1993_industry:
-    - '137'
-- code: ''
-  name: 代兑付债券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '123'
-- code: ''
-  name: 代兑付债券款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '222'
+    - code: '503'
+      name: 产品销售费用
+      from: '1993-07-01'
 - code: ''
   name: 代办业务支出
   category: 损益
@@ -147,51 +360,9 @@
   - liangze_1993_railway
   map:
     liangze_1993_railway:
-    - '415'
-- code: ''
-  name: 代发行证券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '122'
-- code: ''
-  name: 代发行证券款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '221'
-- code: ''
-  name: 代售证券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '124'
-- code: ''
-  name: 代售证券款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '223'
+    - code: '415'
+      name: 代办业务支出
+      from: '1993-07-01'
 - code: ''
   name: 代理业务支出
   category: 损益
@@ -202,7 +373,9 @@
   - liangze_1993_transport
   map:
     liangze_1993_transport:
-    - '532'
+    - code: '532'
+      name: 代理业务支出
+      from: '1993-07-01'
 - code: ''
   name: 代理业务收入
   category: 损益
@@ -213,7 +386,9 @@
   - liangze_1993_transport
   map:
     liangze_1993_transport:
-    - '531'
+    - code: '531'
+      name: 代理业务收入
+      from: '1993-07-01'
 - code: ''
   name: 代购代销收入
   category: 损益
@@ -224,29 +399,9 @@
   - liangze_1993_commerce
   map:
     liangze_1993_commerce:
-    - '531'
-- code: ''
-  name: 代购证券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '125'
-- code: ''
-  name: 代购证券款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '224'
+    - code: '531'
+      name: 代购代销收入
+      from: '1993-07-01'
 - code: ''
   name: 企业其他营业收入
   category: 损益
@@ -257,40 +412,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '507'
-- code: ''
-  name: 保证金
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '251'
-- code: ''
-  name: 信托存款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '212'
-- code: ''
-  name: 信托贷款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '112'
+    - code: '507'
+      name: 企业其他营业收入
+      from: '1993-07-01'
 - code: ''
   name: 其他营业支出
   category: 损益
@@ -302,9 +426,13 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '534'
+    - code: '534'
+      name: 其他营业支出
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '526'
+    - code: '526'
+      name: 其他营业支出
+      from: '1993-07-01'
 - code: ''
   name: 其他营业收入
   category: 损益
@@ -315,18 +443,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '512'
-- code: ''
-  name: 其他资产
-  category: 资产
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '191'
+    - code: '512'
+      name: 其他营业收入
+      from: '1993-07-01'
 - code: ''
   name: 内部供应和销售支出
   category: 损益
@@ -337,7 +456,9 @@
   - liangze_1993_railway
   map:
     liangze_1993_railway:
-    - '413'
+    - code: '413'
+      name: 内部供应和销售支出
+      from: '1993-07-01'
 - code: ''
   name: 内部供应和销售收入
   category: 损益
@@ -348,76 +469,12 @@
   - liangze_1993_railway
   map:
     liangze_1993_railway:
-    - '412'
+    - code: '412'
+      name: 内部供应和销售收入
+      from: '1993-07-01'
 - code: ''
-  name: 农用材料
-  category: 资产
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - '128'
-- code: ''
-  name: 出国人员费
-  category: 成本
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '405'
-- code: ''
-  name: 出租开发产品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '137'
-- code: ''
-  name: 分期应收帐款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '124'
-- code: ''
-  name: 分期收款开发产品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '136'
-- code: ''
-  name: 制服垫款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '120'
-- code: ''
-  name: 加工商品
-  category: 资产
+  name: 商品销售成本
+  category: 损益
   direction: 借
   scope: liangze_1993_commerce
   keywords: []
@@ -425,7 +482,763 @@
   - liangze_1993_commerce
   map:
     liangze_1993_commerce:
-    - '145'
+    - code: '511'
+      name: 商品销售成本
+      from: '1993-07-01'
+- code: ''
+  name: 商品销售收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '501'
+      name: 商品销售收入
+      from: '1993-07-01'
+- code: ''
+  name: 商品销售税金及附加
+  category: 损益
+  direction: 借
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '521'
+      name: 商品销售税金及附加
+      from: '1993-07-01'
+- code: ''
+  name: 堆存支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '522'
+      name: 堆存支出
+      from: '1993-07-01'
+- code: ''
+  name: 堆存收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '521'
+      name: 堆存收入
+      from: '1993-07-01'
+- code: ''
+  name: 工程结算成本
+  category: 损益
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '502'
+      name: 工程结算成本
+      from: '1993-07-01'
+- code: ''
+  name: 工程结算收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '501'
+      name: 工程结算收入
+      from: '1993-07-01'
+- code: ''
+  name: 工程结算税金及附加
+  category: 损益
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '504'
+      name: 工程结算税金及附加
+      from: '1993-07-01'
+- code: ''
+  name: 工附业支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '414'
+      name: 工附业支出
+      from: '1993-07-01'
+- code: ''
+  name: 手续费支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_bank:
+    - code: '531'
+      name: 手续费支出
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '522'
+      name: 手续费支出
+      from: '1993-07-01'
+- code: ''
+  name: 手续费收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_bank:
+    - code: '511'
+      name: 手续费收入
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '502'
+      name: 手续费收入
+      from: '1993-07-01'
+- code: ''
+  name: 机场服务收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '404'
+      name: 机场服务收入
+      from: '1993-07-01'
+- code: ''
+  name: 机场服务费用
+  category: 损益
+  direction: 借
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '407'
+      name: 机场服务费用
+      from: '1993-07-01'
+- code: ''
+  name: 汇兑损失
+  category: 损益
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_bank:
+    - code: '535'
+      name: 汇兑损失
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '525'
+      name: 汇兑损失
+      from: '1993-07-01'
+- code: ''
+  name: 汇兑收益
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_bank:
+    - code: '513'
+      name: 汇兑收益
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '506'
+      name: 汇兑收益
+      from: '1993-07-01'
+- code: ''
+  name: 清算损失
+  category: 损益
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '595'
+      name: 清算损失
+      from: '1993-07-01'
+- code: ''
+  name: 清算费用
+  category: 损益
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '591'
+      name: 清算费用
+      from: '1993-07-01'
+- code: ''
+  name: 港务管理支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '542'
+      name: 港务管理支出
+      from: '1993-07-01'
+- code: ''
+  name: 港务管理收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '541'
+      name: 港务管理收入
+      from: '1993-07-01'
+- code: ''
+  name: 租赁收益
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '505'
+      name: 租赁收益
+      from: '1993-07-01'
+- code: ''
+  name: 经营成本
+  category: 损益
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '502'
+      name: 经营成本
+      from: '1993-07-01'
+- code: ''
+  name: 经营收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '501'
+      name: 经营收入
+      from: '1993-07-01'
+- code: ''
+  name: 经营税金及附加
+  category: 损益
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '504'
+      name: 经营税金及附加
+      from: '1993-07-01'
+- code: ''
+  name: 经营费用
+  category: 损益
+  direction: 借
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '517'
+      name: 经营费用
+      from: '1993-07-01'
+- code: ''
+  name: 营业外收益
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '510'
+      name: 营业外收益
+      from: '1993-07-01'
+- code: ''
+  name: 营业成本
+  category: 损益
+  direction: 借
+  scope: 通用
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  - liangze_1993_foreign
+  - liangze_1993_service
+  map:
+    liangze_1993_agriculture:
+    - code: '502'
+      name: 营业成本
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '531'
+      name: 营业成本
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '502'
+      name: 营业成本
+      from: '1993-07-01'
+- code: ''
+  name: 营业收入
+  category: 损益
+  direction: 贷
+  scope: 通用
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  - liangze_1993_foreign
+  - liangze_1993_service
+  map:
+    liangze_1993_agriculture:
+    - code: '501'
+      name: 营业收入
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '501'
+      name: 营业收入
+      from: '1993-07-01'
+    liangze_1993_service:
+    - code: '501'
+      name: 营业收入
+      from: '1993-07-01'
+- code: ''
+  name: 营业税金
+  category: 损益
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '561'
+      name: 营业税金
+      from: '1993-07-01'
+- code: ''
+  name: 营运税金及附加
+  category: 损益
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '561'
+      name: 营运税金及附加
+      from: '1993-07-01'
+- code: ''
+  name: 装卸支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '512'
+      name: 装卸支出
+      from: '1993-07-01'
+- code: ''
+  name: 装卸收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_transport
+  keywords: []
+  regimes:
+  - liangze_1993_transport
+  map:
+    liangze_1993_transport:
+    - code: '511'
+      name: 装卸收入
+      from: '1993-07-01'
+- code: ''
+  name: 证券发行
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '504'
+      name: 证券发行
+      from: '1993-07-01'
+- code: ''
+  name: 证券销售
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '503'
+      name: 证券销售
+      from: '1993-07-01'
+- code: ''
+  name: 运输支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  - liangze_1993_transport
+  map:
+    liangze_1993_railway:
+    - code: '404'
+      name: 运输支出
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '502'
+      name: 运输支出
+      from: '1993-07-01'
+- code: ''
+  name: 运输收入
+  category: 损益
+  direction: 贷
+  scope: 通用
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  - liangze_1993_railway
+  - liangze_1993_transport
+  map:
+    liangze_1993_aviation:
+    - code: '401'
+      name: 运输收入
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '401'
+      name: 运输收入
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '501'
+      name: 运输收入
+      from: '1993-07-01'
+- code: ''
+  name: 运输税金及附加
+  category: 损益
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '411'
+      name: 运输税金及附加
+      from: '1993-07-01'
+- code: ''
+  name: 进货费用
+  category: 损益
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '563'
+      name: 进货费用
+      from: '1993-07-01'
+- code: ''
+  name: 递延营业成本
+  category: 损益
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '551'
+      name: 递延营业成本
+      from: '1993-07-01'
+- code: ''
+  name: 递延营业收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '521'
+      name: 递延营业收入
+      from: '1993-07-01'
+- code: ''
+  name: 通信业务成本
+  category: 损益
+  direction: 借
+  scope: liangze_1993_post
+  keywords: []
+  regimes:
+  - liangze_1993_post
+  map:
+    liangze_1993_post:
+    - code: '503'
+      name: 通信业务成本
+      from: '1993-07-01'
+- code: ''
+  name: 通信业务收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_post
+  keywords: []
+  regimes:
+  - liangze_1993_post
+  map:
+    liangze_1993_post:
+    - code: '501'
+      name: 通信业务收入
+      from: '1993-07-01'
+- code: ''
+  name: 通用航空成本
+  category: 损益
+  direction: 借
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '406'
+      name: 通用航空成本
+      from: '1993-07-01'
+- code: ''
+  name: 通用航空收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '403'
+      name: 通用航空收入
+      from: '1993-07-01'
+- code: ''
+  name: 金融企业往来支出
+  category: 损益
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_bank:
+    - code: '522'
+      name: 金融企业往来支出
+      from: '1993-07-01'
+    liangze_1993_nonbank:
+    - code: '527'
+      name: 金融企业往来支出
+      from: '1993-07-01'
+- code: ''
+  name: 金融企业往来收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '502'
+      name: 金融企业往来收入
+      from: '1993-07-01'
+- code: ''
+  name: 金融往来收入
+  category: 损益
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '508'
+      name: 金融往来收入
+      from: '1993-07-01'
+- code: ''
+  name: 销售折扣与折让
+  category: 损益
+  direction: 借
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  - liangze_1993_foreign
+  map:
+    liangze_1993_commerce:
+    - code: '507'
+      name: 销售折扣与折让
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '565'
+      name: 销售折扣与折让
+      from: '1993-07-01'
+- code: ''
+  name: 上下级往来
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '236'
+      name: 上下级往来
+      from: '1993-07-01'
+- code: ''
+  name: 代兑付债券款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '222'
+      name: 代兑付债券款
+      from: '1993-07-01'
+- code: ''
+  name: 代发行证券款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '221'
+      name: 代发行证券款
+      from: '1993-07-01'
+- code: ''
+  name: 代售证券款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '223'
+      name: 代售证券款
+      from: '1993-07-01'
+- code: ''
+  name: 代购证券款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '224'
+      name: 代购证券款
+      from: '1993-07-01'
+- code: ''
+  name: 保证金
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '251'
+      name: 保证金
+      from: '1993-07-01'
+- code: ''
+  name: 信托存款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '212'
+      name: 信托存款
+      from: '1993-07-01'
 - code: ''
   name: 卖出回购证券款
   category: 负债
@@ -436,7 +1249,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '225'
+    - code: '225'
+      name: 卖出回购证券款
+      from: '1993-07-01'
 - code: ''
   name: 发行债券
   category: 负债
@@ -448,9 +1263,13 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '272'
+    - code: '272'
+      name: 发行债券
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '242'
+    - code: '242'
+      name: 发行债券
+      from: '1993-07-01'
 - code: ''
   name: 同业存放款项
   category: 负债
@@ -461,7 +1280,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '232'
+    - code: '232'
+      name: 同业存放款项
+      from: '1993-07-01'
 - code: ''
   name: 同业拆入
   category: 负债
@@ -472,192 +1293,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '241'
-- code: ''
-  name: 周转房
-  category: 资产
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '138'
-- code: ''
-  name: 商品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '136'
-- code: ''
-  name: 商品削价准备
-  category: 资产
-  direction: 贷
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '144'
-- code: ''
-  name: 商品采购
-  category: 资产
-  direction: 借
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '131'
-- code: ''
-  name: 商品销售成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '511'
-- code: ''
-  name: 商品销售收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '501'
-- code: ''
-  name: 商品销售税金及附加
-  category: 损益
-  direction: 借
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '521'
-- code: ''
-  name: 器材成本差异
-  category: 资产
-  direction: 借
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '131'
-- code: ''
-  name: 器材采购
-  category: 资产
-  direction: 借
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '121'
-- code: ''
-  name: 固定资产购建支出
-  category: 资产
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  - liangze_1993_realestate
-  map:
-    liangze_1993_foreign:
-    - '179'
-    liangze_1993_realestate:
-    - '159'
-- code: ''
-  name: 在途商品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - '132'
-- code: ''
-  name: 在途材料
-  category: 资产
-  direction: 借
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '121'
-- code: ''
-  name: 堆存支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '522'
-- code: ''
-  name: 堆存收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '521'
-- code: ''
-  name: 备用金
-  category: 资产
-  direction: 借
-  scope: 通用
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  - liangze_1993_foreign
-  - liangze_1993_post
-  map:
-    liangze_1993_construction:
-    - '118'
-    liangze_1993_foreign:
-    - '128'
-    liangze_1993_post:
-    - '117'
-- code: ''
-  name: 外币兑换
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '174'
+    - code: '241'
+      name: 同业拆入
+      from: '1993-07-01'
 - code: ''
   name: 外汇买卖
   category: 负债
@@ -668,41 +1306,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '281'
-- code: ''
-  name: 委托加工器材
-  category: 资产
-  direction: 借
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '133'
-- code: ''
-  name: 委托加工材料
-  category: 资产
-  direction: 借
-  scope: 通用
-  keywords: []
-  regimes:
-  - liangze_1993_industry
-  - liangze_1993_post
-  - liangze_1993_railway
-  - liangze_1993_realestate
-  - liangze_1993_transport
-  map:
-    liangze_1993_industry:
-    - '133'
-    liangze_1993_post:
-    - '133'
-    liangze_1993_railway:
-    - '133'
-    liangze_1993_realestate:
-    - '133'
-    liangze_1993_transport:
-    - '133'
+    - code: '281'
+      name: 外汇买卖
+      from: '1993-07-01'
 - code: ''
   name: 委托存款
   category: 负债
@@ -713,62 +1319,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '213'
-- code: ''
-  name: 委托投资
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '117'
-- code: ''
-  name: 存出证券
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '127'
-- code: ''
-  name: 存放同业款项
-  category: 资产
-  direction: 借
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '112'
-- code: ''
-  name: 存放联行款项
-  category: 资产
-  direction: 借
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '113'
-- code: ''
-  name: 存货
-  category: 资产
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '145'
+    - code: '213'
+      name: 委托存款
+      from: '1993-07-01'
 - code: ''
   name: 定期存储存款
   category: 负债
@@ -779,7 +1332,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '215'
+    - code: '215'
+      name: 定期存储存款
+      from: '1993-07-01'
 - code: ''
   name: 定期存款
   category: 负债
@@ -790,106 +1345,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '205'
-- code: ''
-  name: 工业生产
-  category: 成本
-  direction: 借
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '411'
-- code: ''
-  name: 工业生产成本
-  category: 成本
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - '411'
-- code: ''
-  name: 工程结算成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '502'
-- code: ''
-  name: 工程结算收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '501'
-- code: ''
-  name: 工程结算税金及附加
-  category: 损益
-  direction: 借
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '504'
-- code: ''
-  name: 工附业支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '414'
-- code: ''
-  name: 库存产品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '135'
-- code: ''
-  name: 库存产成品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '137'
-- code: ''
-  name: 库存设备
-  category: 资产
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '125'
+    - code: '205'
+      name: 定期存款
+      from: '1993-07-01'
 - code: ''
   name: 应交上级收支差额
   category: 负债
@@ -900,7 +1358,9 @@
   - liangze_1993_post
   map:
     liangze_1993_post:
-    - '224'
+    - code: '224'
+      name: 应交上级收支差额
+      from: '1993-07-01'
 - code: ''
   name: 应交包干利润
   category: 负债
@@ -911,7 +1371,9 @@
   - liangze_1993_agriculture
   map:
     liangze_1993_agriculture:
-    - '222'
+    - code: '222'
+      name: 应交包干利润
+      from: '1993-07-01'
 - code: ''
   name: 应付创汇奖励金
   category: 负债
@@ -922,7 +1384,9 @@
   - liangze_1993_foreign
   map:
     liangze_1993_foreign:
-    - '223'
+    - code: '223'
+      name: 应付创汇奖励金
+      from: '1993-07-01'
 - code: ''
   name: 应付利润
   category: 负债
@@ -945,31 +1409,57 @@
   - liangze_1993_transport
   map:
     liangze_1993_agriculture:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_aviation:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_bank:
-    - '266'
+    - code: '266'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_commerce:
-    - '225'
+    - code: '225'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_construction:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_foreign:
-    - '241'
+    - code: '241'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_industry:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '206'
+    - code: '206'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_post:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_railway:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_realestate:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_service:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
     liangze_1993_transport:
-    - '223'
+    - code: '223'
+      name: 应付利润
+      from: '1993-07-01'
 - code: ''
   name: 应付转租赁租金
   category: 负债
@@ -980,40 +1470,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '232'
-- code: ''
-  name: 应收票据贴现
-  category: 资产
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '122'
-- code: ''
-  name: 应收租赁款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '141'
-- code: ''
-  name: 应收转租赁款
-  category: 资产
-  direction: 借
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '143'
+    - code: '232'
+      name: 应付转租赁租金
+      from: '1993-07-01'
 - code: ''
   name: 应解汇款
   category: 负债
@@ -1024,51 +1483,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '243'
-- code: ''
-  name: 建造费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '411'
-- code: ''
-  name: 开发产品
-  category: 资产
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '135'
-- code: ''
-  name: 开发成本
-  category: 成本
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '401'
-- code: ''
-  name: 开发间接费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '407'
+    - code: '243'
+      name: 应解汇款
+      from: '1993-07-01'
 - code: ''
   name: 待扣税金
   category: 负债
@@ -1079,29 +1496,9 @@
   - liangze_1993_industry
   map:
     liangze_1993_industry:
-    - '233'
-- code: ''
-  name: 待转租赁资产
-  category: 资产
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '145'
-- code: ''
-  name: 所属上交利润
-  category: 所有者权益
-  direction: 贷
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '315'
+    - code: '233'
+      name: 待扣税金
+      from: '1993-07-01'
 - code: ''
   name: 所属上交收支差额
   category: 负债
@@ -1112,35 +1509,764 @@
   - liangze_1993_post
   map:
     liangze_1993_post:
-    - '225'
+    - code: '225'
+      name: 所属上交收支差额
+      from: '1993-07-01'
 - code: ''
-  name: 手续费支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_bank:
-    - '531'
-    liangze_1993_nonbank:
-    - '522'
-- code: ''
-  name: 手续费收入
-  category: 损益
+  name: 本票
+  category: 负债
   direction: 贷
   scope: liangze_1993_bank
   keywords: []
   regimes:
   - liangze_1993_bank
-  - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '511'
+    - code: '252'
+      name: 本票
+      from: '1993-07-01'
+- code: ''
+  name: 汇出汇款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '244'
+      name: 汇出汇款
+      from: '1993-07-01'
+- code: ''
+  name: 活期存储存款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '211'
+      name: 活期存储存款
+      from: '1993-07-01'
+- code: ''
+  name: 活期存款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '201'
+      name: 活期存款
+      from: '1993-07-01'
+- code: ''
+  name: 特准储备基金
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_post
+  keywords: []
+  regimes:
+  - liangze_1993_post
+  map:
+    liangze_1993_post:
+    - code: '271'
+      name: 特准储备基金
+      from: '1993-07-01'
+- code: ''
+  name: 短期债券
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '205'
+      name: 短期债券
+      from: '1993-07-01'
+- code: ''
+  name: 租赁保证金
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
     liangze_1993_nonbank:
-    - '502'
+    - code: '231'
+      name: 租赁保证金
+      from: '1993-07-01'
+- code: ''
+  name: 联行存放款项
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '233'
+      name: 联行存放款项
+      from: '1993-07-01'
+- code: ''
+  name: 财政性存款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '221'
+      name: 财政性存款
+      from: '1993-07-01'
+- code: ''
+  name: 运输收入往来
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '238'
+      name: 运输收入往来
+      from: '1993-07-01'
+- code: ''
+  name: 金融性公司拆入
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '242'
+      name: 金融性公司拆入
+      from: '1993-07-01'
+- code: ''
+  name: 长期债券
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '277'
+      name: 长期债券
+      from: '1993-07-01'
+- code: ''
+  name: 预收款
+  category: 负债
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '213'
+      name: 预收款
+      from: '1993-07-01'
+- code: ''
+  name: 专项工程支出
+  category: 资产
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '159'
+      name: 专项工程支出
+      from: '1993-07-01'
+- code: ''
+  name: 中长期贷款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '124'
+      name: 中长期贷款
+      from: '1993-07-01'
+- code: ''
+  name: 买入返售证券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '126'
+      name: 买入返售证券
+      from: '1993-07-01'
+- code: ''
+  name: 产成品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  - liangze_1993_industry
+  map:
+    liangze_1993_agriculture:
+    - code: '137'
+      name: 产成品
+      from: '1993-07-01'
+    liangze_1993_industry:
+    - code: '137'
+      name: 产成品
+      from: '1993-07-01'
+- code: ''
+  name: 代兑付债券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '123'
+      name: 代兑付债券
+      from: '1993-07-01'
+- code: ''
+  name: 代发行证券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '122'
+      name: 代发行证券
+      from: '1993-07-01'
+- code: ''
+  name: 代售证券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '124'
+      name: 代售证券
+      from: '1993-07-01'
+- code: ''
+  name: 代购证券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '125'
+      name: 代购证券
+      from: '1993-07-01'
+- code: ''
+  name: 信托贷款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '112'
+      name: 信托贷款
+      from: '1993-07-01'
+- code: ''
+  name: 其他资产
+  category: 资产
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '191'
+      name: 其他资产
+      from: '1993-07-01'
+- code: ''
+  name: 农用材料
+  category: 资产
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '128'
+      name: 农用材料
+      from: '1993-07-01'
+- code: ''
+  name: 出租开发产品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '137'
+      name: 出租开发产品
+      from: '1993-07-01'
+- code: ''
+  name: 分期应收帐款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '124'
+      name: 分期应收帐款
+      from: '1993-07-01'
+- code: ''
+  name: 分期收款开发产品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '136'
+      name: 分期收款开发产品
+      from: '1993-07-01'
+- code: ''
+  name: 制服垫款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '120'
+      name: 制服垫款
+      from: '1993-07-01'
+- code: ''
+  name: 加工商品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '145'
+      name: 加工商品
+      from: '1993-07-01'
+- code: ''
+  name: 周转房
+  category: 资产
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '138'
+      name: 周转房
+      from: '1993-07-01'
+- code: ''
+  name: 商品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '136'
+      name: 商品
+      from: '1993-07-01'
+- code: ''
+  name: 商品削价准备
+  category: 资产
+  direction: 贷
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '144'
+      name: 商品削价准备
+      from: '1993-07-01'
+- code: ''
+  name: 商品采购
+  category: 资产
+  direction: 借
+  scope: liangze_1993_commerce
+  keywords: []
+  regimes:
+  - liangze_1993_commerce
+  map:
+    liangze_1993_commerce:
+    - code: '131'
+      name: 商品采购
+      from: '1993-07-01'
+- code: ''
+  name: 器材成本差异
+  category: 资产
+  direction: 借
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '131'
+      name: 器材成本差异
+      from: '1993-07-01'
+- code: ''
+  name: 器材采购
+  category: 资产
+  direction: 借
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '121'
+      name: 器材采购
+      from: '1993-07-01'
+- code: ''
+  name: 固定资产购建支出
+  category: 资产
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  - liangze_1993_realestate
+  map:
+    liangze_1993_foreign:
+    - code: '179'
+      name: 固定资产购建支出
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '159'
+      name: 固定资产购建支出
+      from: '1993-07-01'
+- code: ''
+  name: 在途商品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_agriculture
+  keywords: []
+  regimes:
+  - liangze_1993_agriculture
+  map:
+    liangze_1993_agriculture:
+    - code: '132'
+      name: 在途商品
+      from: '1993-07-01'
+- code: ''
+  name: 在途材料
+  category: 资产
+  direction: 借
+  scope: liangze_1993_post
+  keywords: []
+  regimes:
+  - liangze_1993_post
+  map:
+    liangze_1993_post:
+    - code: '121'
+      name: 在途材料
+      from: '1993-07-01'
+- code: ''
+  name: 备用金
+  category: 资产
+  direction: 借
+  scope: 通用
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  - liangze_1993_foreign
+  - liangze_1993_post
+  map:
+    liangze_1993_construction:
+    - code: '118'
+      name: 备用金
+      from: '1993-07-01'
+    liangze_1993_foreign:
+    - code: '128'
+      name: 备用金
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '117'
+      name: 备用金
+      from: '1993-07-01'
+- code: ''
+  name: 外币兑换
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '174'
+      name: 外币兑换
+      from: '1993-07-01'
+- code: ''
+  name: 委托加工器材
+  category: 资产
+  direction: 借
+  scope: liangze_1993_aviation
+  keywords: []
+  regimes:
+  - liangze_1993_aviation
+  map:
+    liangze_1993_aviation:
+    - code: '133'
+      name: 委托加工器材
+      from: '1993-07-01'
+- code: ''
+  name: 委托加工材料
+  category: 资产
+  direction: 借
+  scope: 通用
+  keywords: []
+  regimes:
+  - liangze_1993_industry
+  - liangze_1993_post
+  - liangze_1993_railway
+  - liangze_1993_realestate
+  - liangze_1993_transport
+  map:
+    liangze_1993_industry:
+    - code: '133'
+      name: 委托加工材料
+      from: '1993-07-01'
+    liangze_1993_post:
+    - code: '133'
+      name: 委托加工材料
+      from: '1993-07-01'
+    liangze_1993_railway:
+    - code: '133'
+      name: 委托加工材料
+      from: '1993-07-01'
+    liangze_1993_realestate:
+    - code: '133'
+      name: 委托加工材料
+      from: '1993-07-01'
+    liangze_1993_transport:
+    - code: '133'
+      name: 委托加工材料
+      from: '1993-07-01'
+- code: ''
+  name: 委托投资
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '117'
+      name: 委托投资
+      from: '1993-07-01'
+- code: ''
+  name: 存出证券
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '127'
+      name: 存出证券
+      from: '1993-07-01'
+- code: ''
+  name: 存放同业款项
+  category: 资产
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '112'
+      name: 存放同业款项
+      from: '1993-07-01'
+- code: ''
+  name: 存放联行款项
+  category: 资产
+  direction: 借
+  scope: liangze_1993_bank
+  keywords: []
+  regimes:
+  - liangze_1993_bank
+  map:
+    liangze_1993_bank:
+    - code: '113'
+      name: 存放联行款项
+      from: '1993-07-01'
+- code: ''
+  name: 存货
+  category: 资产
+  direction: 借
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '145'
+      name: 存货
+      from: '1993-07-01'
+- code: ''
+  name: 库存产品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_railway
+  keywords: []
+  regimes:
+  - liangze_1993_railway
+  map:
+    liangze_1993_railway:
+    - code: '135'
+      name: 库存产品
+      from: '1993-07-01'
+- code: ''
+  name: 库存产成品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_construction
+  keywords: []
+  regimes:
+  - liangze_1993_construction
+  map:
+    liangze_1993_construction:
+    - code: '137'
+      name: 库存产成品
+      from: '1993-07-01'
+- code: ''
+  name: 库存设备
+  category: 资产
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '125'
+      name: 库存设备
+      from: '1993-07-01'
+- code: ''
+  name: 应收票据贴现
+  category: 资产
+  direction: 贷
+  scope: liangze_1993_foreign
+  keywords: []
+  regimes:
+  - liangze_1993_foreign
+  map:
+    liangze_1993_foreign:
+    - code: '122'
+      name: 应收票据贴现
+      from: '1993-07-01'
+- code: ''
+  name: 应收租赁款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '141'
+      name: 应收租赁款
+      from: '1993-07-01'
+- code: ''
+  name: 应收转租赁款
+  category: 资产
+  direction: 借
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '143'
+      name: 应收转租赁款
+      from: '1993-07-01'
+- code: ''
+  name: 开发产品
+  category: 资产
+  direction: 借
+  scope: liangze_1993_realestate
+  keywords: []
+  regimes:
+  - liangze_1993_realestate
+  map:
+    liangze_1993_realestate:
+    - code: '135'
+      name: 开发产品
+      from: '1993-07-01'
+- code: ''
+  name: 待转租赁资产
+  category: 资产
+  direction: 贷
+  scope: liangze_1993_nonbank
+  keywords: []
+  regimes:
+  - liangze_1993_nonbank
+  map:
+    liangze_1993_nonbank:
+    - code: '145'
+      name: 待转租赁资产
+      from: '1993-07-01'
 - code: ''
   name: 投资风险准备
   category: 资产
@@ -1151,7 +2277,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '152'
+    - code: '152'
+      name: 投资风险准备
+      from: '1993-07-01'
 - code: ''
   name: 抵押贷款
   category: 资产
@@ -1163,9 +2291,13 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '125'
+    - code: '125'
+      name: 抵押贷款
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '114'
+    - code: '114'
+      name: 抵押贷款
+      from: '1993-07-01'
 - code: ''
   name: 拆放同业
   category: 资产
@@ -1176,7 +2308,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '121'
+    - code: '121'
+      name: 拆放同业
+      from: '1993-07-01'
 - code: ''
   name: 拆放金融性公司
   category: 资产
@@ -1187,7 +2321,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '122'
+    - code: '122'
+      name: 拆放金融性公司
+      from: '1993-07-01'
 - code: ''
   name: 拨付所属资金
   category: 资产
@@ -1199,42 +2335,13 @@
   - liangze_1993_post
   map:
     liangze_1993_construction:
-    - '145'
+    - code: '145'
+      name: 拨付所属资金
+      from: '1993-07-01'
     liangze_1993_post:
-    - '152'
-- code: ''
-  name: 收支差额
-  category: 所有者权益
-  direction: 贷
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '321'
-- code: ''
-  name: 收支差额分配
-  category: 所有者权益
-  direction: 贷
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '322'
-- code: ''
-  name: 施工成本
-  category: 成本
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - '431'
+    - code: '152'
+      name: 拨付所属资金
+      from: '1993-07-01'
 - code: ''
   name: 普通器材
   category: 资产
@@ -1245,7 +2352,9 @@
   - liangze_1993_aviation
   map:
     liangze_1993_aviation:
-    - '124'
+    - code: '124'
+      name: 普通器材
+      from: '1993-07-01'
 - code: ''
   name: 有价证券
   category: 资产
@@ -1256,18 +2365,9 @@
   - liangze_1993_foreign
   map:
     liangze_1993_foreign:
-    - '111'
-- code: ''
-  name: 未分配利润
-  category: 所有者权益
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '361'
+    - code: '111'
+      name: 有价证券
+      from: '1993-07-01'
 - code: ''
   name: 未实现租赁收益
   category: 资产
@@ -1278,18 +2378,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '142'
-- code: ''
-  name: 本票
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '252'
+    - code: '142'
+      name: 未实现租赁收益
+      from: '1993-07-01'
 - code: ''
   name: 机上供应品
   category: 资产
@@ -1300,29 +2391,9 @@
   - liangze_1993_aviation
   map:
     liangze_1993_aviation:
-    - '134'
-- code: ''
-  name: 机场服务收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '404'
-- code: ''
-  name: 机场服务费用
-  category: 损益
-  direction: 借
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '407'
+    - code: '134'
+      name: 机上供应品
+      from: '1993-07-01'
 - code: ''
   name: 材料
   category: 资产
@@ -1334,9 +2405,13 @@
   - liangze_1993_transport
   map:
     liangze_1993_railway:
-    - '124'
+    - code: '124'
+      name: 材料
+      from: '1993-07-01'
     liangze_1993_transport:
-    - '124'
+    - code: '124'
+      name: 材料
+      from: '1993-07-01'
 - code: ''
   name: 材料物资
   category: 资产
@@ -1347,112 +2422,9 @@
   - liangze_1993_commerce
   map:
     liangze_1993_commerce:
-    - '151'
-- code: ''
-  name: 汇兑损失
-  category: 损益
-  direction: 借
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_bank:
-    - '535'
-    liangze_1993_nonbank:
-    - '525'
-- code: ''
-  name: 汇兑收益
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_bank:
-    - '513'
-    liangze_1993_nonbank:
-    - '506'
-- code: ''
-  name: 汇出汇款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '244'
-- code: ''
-  name: 活期存储存款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '211'
-- code: ''
-  name: 活期存款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '201'
-- code: ''
-  name: 清算损失
-  category: 损益
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '595'
-- code: ''
-  name: 清算费用
-  category: 损益
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '591'
-- code: ''
-  name: 港务管理支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '542'
-- code: ''
-  name: 港务管理收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '541'
+    - code: '151'
+      name: 材料物资
+      from: '1993-07-01'
 - code: ''
   name: 燃料
   category: 资产
@@ -1465,11 +2437,17 @@
   - liangze_1993_transport
   map:
     liangze_1993_railway:
-    - '125'
+    - code: '125'
+      name: 燃料
+      from: '1993-07-01'
     liangze_1993_service:
-    - '122'
+    - code: '122'
+      name: 燃料
+      from: '1993-07-01'
     liangze_1993_transport:
-    - '125'
+    - code: '125'
+      name: 燃料
+      from: '1993-07-01'
 - code: ''
   name: 物料用品
   category: 资产
@@ -1480,29 +2458,9 @@
   - liangze_1993_service
   map:
     liangze_1993_service:
-    - '126'
-- code: ''
-  name: 特准储备基金
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '271'
-- code: ''
-  name: 短期债券
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '205'
+    - code: '126'
+      name: 物料用品
+      from: '1993-07-01'
 - code: ''
   name: 短期贷款
   category: 资产
@@ -1513,29 +2471,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '123'
-- code: ''
-  name: 租赁保证金
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '231'
-- code: ''
-  name: 租赁收益
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '505'
+    - code: '123'
+      name: 短期贷款
+      from: '1993-07-01'
 - code: ''
   name: 租赁资产
   category: 资产
@@ -1546,29 +2484,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '144'
-- code: ''
-  name: 经营成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '502'
-- code: ''
-  name: 经营收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '501'
+    - code: '144'
+      name: 租赁资产
+      from: '1993-07-01'
 - code: ''
   name: 经营租赁资产
   category: 资产
@@ -1579,7 +2497,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '146'
+    - code: '146'
+      name: 经营租赁资产
+      from: '1993-07-01'
 - code: ''
   name: 经营租赁资产折旧
   category: 资产
@@ -1590,29 +2510,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '147'
-- code: ''
-  name: 经营税金及附加
-  category: 损益
-  direction: 借
-  scope: liangze_1993_realestate
-  keywords: []
-  regimes:
-  - liangze_1993_realestate
-  map:
-    liangze_1993_realestate:
-    - '504'
-- code: ''
-  name: 经营费用
-  category: 损益
-  direction: 借
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - '517'
+    - code: '147'
+      name: 经营租赁资产折旧
+      from: '1993-07-01'
 - code: ''
   name: 缴存准备金
   category: 资产
@@ -1623,18 +2523,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '132'
-- code: ''
-  name: 联行存放款项
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '233'
+    - code: '132'
+      name: 缴存准备金
+      from: '1993-07-01'
 - code: ''
   name: 自营库存证券
   category: 资产
@@ -1645,107 +2536,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '121'
-- code: ''
-  name: 船舶固定费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '421'
-- code: ''
-  name: 船舶维护费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '424'
-- code: ''
-  name: 营业外收益
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '510'
-- code: ''
-  name: 营业成本
-  category: 损益
-  direction: 借
-  scope: 通用
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  - liangze_1993_foreign
-  - liangze_1993_service
-  map:
-    liangze_1993_agriculture:
-    - '502'
-    liangze_1993_foreign:
-    - '531'
-    liangze_1993_service:
-    - '502'
-- code: ''
-  name: 营业收入
-  category: 损益
-  direction: 贷
-  scope: 通用
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  - liangze_1993_foreign
-  - liangze_1993_service
-  map:
-    liangze_1993_agriculture:
-    - '501'
-    liangze_1993_foreign:
-    - '501'
-    liangze_1993_service:
-    - '501'
-- code: ''
-  name: 营业税金
-  category: 损益
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '561'
-- code: ''
-  name: 营运税金及附加
-  category: 损益
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '561'
-- code: ''
-  name: 营运间接费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '411'
+    - code: '121'
+      name: 自营库存证券
+      from: '1993-07-01'
 - code: ''
   name: 融资租入固定资产
   category: 资产
@@ -1756,7 +2549,9 @@
   - liangze_1993_foreign
   map:
     liangze_1993_foreign:
-    - '174'
+    - code: '174'
+      name: 融资租入固定资产
+      from: '1993-07-01'
 - code: ''
   name: 融资租入固定资产累计折旧
   category: 资产
@@ -1767,29 +2562,9 @@
   - liangze_1993_foreign
   map:
     liangze_1993_foreign:
-    - '175'
-- code: ''
-  name: 装卸支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '512'
-- code: ''
-  name: 装卸收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '511'
+    - code: '175'
+      name: 融资租入固定资产累计折旧
+      from: '1993-07-01'
 - code: ''
   name: 证券交易清算
   category: 资产
@@ -1800,40 +2575,9 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_nonbank:
-    - '131'
-- code: ''
-  name: 证券发行
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '504'
-- code: ''
-  name: 证券销售
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '503'
-- code: ''
-  name: 财政性存款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '221'
+    - code: '131'
+      name: 证券交易清算
+      from: '1993-07-01'
 - code: ''
   name: 贴现
   category: 资产
@@ -1845,9 +2589,13 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '126'
+    - code: '126'
+      name: 贴现
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '115'
+    - code: '115'
+      name: 贴现
+      from: '1993-07-01'
 - code: ''
   name: 贷款呆帐准备
   category: 资产
@@ -1859,9 +2607,13 @@
   - liangze_1993_nonbank
   map:
     liangze_1993_bank:
-    - '129'
+    - code: '129'
+      name: 贷款呆帐准备
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '113'
+    - code: '113'
+      name: 贷款呆帐准备
+      from: '1993-07-01'
 - code: ''
   name: 轮胎
   category: 资产
@@ -1872,121 +2624,9 @@
   - liangze_1993_transport
   map:
     liangze_1993_transport:
-    - '126'
-- code: ''
-  name: 辅助生产
-  category: 成本
-  direction: 借
-  scope: liangze_1993_construction
-  keywords: []
-  regimes:
-  - liangze_1993_construction
-  map:
-    liangze_1993_construction:
-    - '431'
-- code: ''
-  name: 辅助生产成本
-  category: 成本
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - '441'
-- code: ''
-  name: 辅助生产费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '421'
-- code: ''
-  name: 辅助营运费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '401'
-- code: ''
-  name: 运输成本
-  category: 成本
-  direction: 借
-  scope: liangze_1993_agriculture
-  keywords: []
-  regimes:
-  - liangze_1993_agriculture
-  - liangze_1993_aviation
-  map:
-    liangze_1993_agriculture:
-    - '421'
-    liangze_1993_aviation:
-    - '405'
-  conflict:
-  - 成本/借
-  - 损益/借
-- code: ''
-  name: 运输支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  - liangze_1993_transport
-  map:
-    liangze_1993_railway:
-    - '404'
-    liangze_1993_transport:
-    - '502'
-- code: ''
-  name: 运输收入
-  category: 损益
-  direction: 贷
-  scope: 通用
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  - liangze_1993_railway
-  - liangze_1993_transport
-  map:
-    liangze_1993_aviation:
-    - '401'
-    liangze_1993_railway:
-    - '401'
-    liangze_1993_transport:
-    - '501'
-- code: ''
-  name: 运输收入往来
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '238'
-- code: ''
-  name: 运输税金及附加
-  category: 损益
-  direction: 借
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '411'
+    - code: '126'
+      name: 轮胎
+      from: '1993-07-01'
 - code: ''
   name: 进出口押汇
   category: 资产
@@ -1997,40 +2637,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '131'
-- code: ''
-  name: 进货费用
-  category: 损益
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '563'
-- code: ''
-  name: 递延营业成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '551'
-- code: ''
-  name: 递延营业收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '521'
+    - code: '131'
+      name: 进出口押汇
+      from: '1993-07-01'
 - code: ''
   name: 递延资产
   category: 资产
@@ -2053,75 +2662,57 @@
   - liangze_1993_transport
   map:
     liangze_1993_agriculture:
-    - '171'
+    - code: '171'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_aviation:
-    - '181'
+    - code: '181'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_bank:
-    - '162'
+    - code: '162'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_commerce:
-    - '185'
+    - code: '185'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_construction:
-    - '171'
+    - code: '171'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_foreign:
-    - '185'
+    - code: '185'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_industry:
-    - '181'
+    - code: '181'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '172'
+    - code: '172'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_post:
-    - '181'
+    - code: '181'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_railway:
-    - '181'
+    - code: '181'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_realestate:
-    - '171'
+    - code: '171'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_service:
-    - '171'
+    - code: '171'
+      name: 递延资产
+      from: '1993-07-01'
     liangze_1993_transport:
-    - '181'
-- code: ''
-  name: 通信业务成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '503'
-- code: ''
-  name: 通信业务收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_post
-  keywords: []
-  regimes:
-  - liangze_1993_post
-  map:
-    liangze_1993_post:
-    - '501'
-- code: ''
-  name: 通用航空成本
-  category: 损益
-  direction: 借
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '406'
-- code: ''
-  name: 通用航空收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_aviation
-  keywords: []
-  regimes:
-  - liangze_1993_aviation
-  map:
-    liangze_1993_aviation:
-    - '403'
+    - code: '181'
+      name: 递延资产
+      from: '1993-07-01'
 - code: ''
   name: 逾期贷款
   category: 资产
@@ -2132,7 +2723,9 @@
   - liangze_1993_bank
   map:
     liangze_1993_bank:
-    - '127'
+    - code: '127'
+      name: 逾期贷款
+      from: '1993-07-01'
 - code: ''
   name: 采购保管费
   category: 资产
@@ -2144,92 +2737,13 @@
   - liangze_1993_realestate
   map:
     liangze_1993_construction:
-    - '122'
+    - code: '122'
+      name: 采购保管费
+      from: '1993-07-01'
     liangze_1993_realestate:
-    - '123'
-- code: ''
-  name: 金融企业往来支出
-  category: 损益
-  direction: 借
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_bank:
-    - '522'
-    liangze_1993_nonbank:
-    - '527'
-- code: ''
-  name: 金融企业往来收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '502'
-- code: ''
-  name: 金融往来收入
-  category: 损益
-  direction: 贷
-  scope: liangze_1993_nonbank
-  keywords: []
-  regimes:
-  - liangze_1993_nonbank
-  map:
-    liangze_1993_nonbank:
-    - '508'
-- code: ''
-  name: 金融性公司拆入
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_bank
-  keywords: []
-  regimes:
-  - liangze_1993_bank
-  map:
-    liangze_1993_bank:
-    - '242'
-- code: ''
-  name: 铁路建设基金
-  category: 所有者权益
-  direction: 贷
-  scope: liangze_1993_railway
-  keywords: []
-  regimes:
-  - liangze_1993_railway
-  map:
-    liangze_1993_railway:
-    - '303'
-- code: ''
-  name: 销售折扣与折让
-  category: 损益
-  direction: 借
-  scope: liangze_1993_commerce
-  keywords: []
-  regimes:
-  - liangze_1993_commerce
-  - liangze_1993_foreign
-  map:
-    liangze_1993_commerce:
-    - '507'
-    liangze_1993_foreign:
-    - '565'
-- code: ''
-  name: 长期债券
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '277'
+    - code: '123'
+      name: 采购保管费
+      from: '1993-07-01'
 - code: ''
   name: 长期投资
   category: 资产
@@ -2252,31 +2766,57 @@
   - liangze_1993_transport
   map:
     liangze_1993_agriculture:
-    - '141'
+    - code: '141'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_aviation:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_bank:
-    - '142'
+    - code: '142'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_commerce:
-    - '161'
+    - code: '161'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_construction:
-    - '141'
+    - code: '141'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_foreign:
-    - '161'
+    - code: '161'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_industry:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_nonbank:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_post:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_railway:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_realestate:
-    - '141'
+    - code: '141'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_service:
-    - '141'
+    - code: '141'
+      name: 长期投资
+      from: '1993-07-01'
     liangze_1993_transport:
-    - '151'
+    - code: '151'
+      name: 长期投资
+      from: '1993-07-01'
 - code: ''
   name: 附属生产
   category: 资产
@@ -2287,18 +2827,9 @@
   - liangze_1993_post
   map:
     liangze_1993_post:
-    - '134'
-- code: ''
-  name: 集装箱固定费用
-  category: 成本
-  direction: 借
-  scope: liangze_1993_transport
-  keywords: []
-  regimes:
-  - liangze_1993_transport
-  map:
-    liangze_1993_transport:
-    - '427'
+    - code: '134'
+      name: 附属生产
+      from: '1993-07-01'
 - code: ''
   name: 集邮商品
   category: 资产
@@ -2309,7 +2840,9 @@
   - liangze_1993_post
   map:
     liangze_1993_post:
-    - '136'
+    - code: '136'
+      name: 集邮商品
+      from: '1993-07-01'
 - code: ''
   name: 预付款
   category: 资产
@@ -2320,15 +2853,6 @@
   - liangze_1993_foreign
   map:
     liangze_1993_foreign:
-    - '126'
-- code: ''
-  name: 预收款
-  category: 负债
-  direction: 贷
-  scope: liangze_1993_foreign
-  keywords: []
-  regimes:
-  - liangze_1993_foreign
-  map:
-    liangze_1993_foreign:
-    - '213'
+    - code: '126'
+      name: 预付款
+      from: '1993-07-01'

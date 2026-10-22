@@ -68,14 +68,34 @@ def main() -> int:
             'conflict': body['conflict'],
             'status': 'conflict',
         })
+    # 本体码重复(同码不同义/同义不同名): 一个码只能有一个本体, 重复的必须人工资并或按 scope 拆
+    from collections import Counter
+    counts = Counter(b['code'] for b in bodies)
+    for code, times in sorted(counts.items()):
+        if times < 2:
+            continue
+        names = [b['name'] for b in bodies if b['code'] == code]
+        todo.append({
+            'name': ' / '.join(names),
+            'code': code,
+            'category': '/'.join(sorted({b['category'] for b in bodies if b['code'] == code})),
+            'direction': '/'.join(sorted({b['direction'] for b in bodies if b['code'] == code})),
+            'first_seen': '',
+            'map': {},
+            'candidates': [],
+            'candidate_note': '',
+            'status': 'duplicate_body_code',
+        })
+    todo.sort(key=lambda t: (t['category'], t['name']))
     OUT.write_text(
         '# 本体归并 TODO: 第一轮自动产出候选, 全部留人工决策\n'
         '# 候选只按"类别/方向一致 + 名称相似度"排序, 相似度不做自动合并\n'
         + yaml.safe_dump(todo, allow_unicode=True, sort_keys=False), encoding='utf-8')
     conflicts = sum(1 for t in todo if t['status'] == 'conflict')
     with_options = sum(1 for t in todo if t['candidates'])
-    print('TODO %d 条(归并 %d + 结构冲突 %d), 其中给出候选的 %d 条, 无候选 %d 条'
-          % (len(todo), len(todo) - conflicts, conflicts, with_options,
+    dup = sum(1 for t in todo if t['status'] == 'duplicate_body_code')
+    print('TODO %d 条(归并 %d + 结构冲突 %d + 本体码重复 %d), 其中给出候选的 %d 条, 无候选 %d 条'
+          % (len(todo), len(todo) - conflicts - dup, conflicts, dup, with_options,
              len(todo) - conflicts - with_options))
     return 0
 

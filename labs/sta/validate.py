@@ -7053,7 +7053,8 @@ def check_a181(book: Book) -> list[str]:
     for regime in book.regimes:
         if regime.span.start < SUPPORTED_FROM:
             continue
-        projected = {(p['code'], p['name']) for p in project(regime.id, regime.span.start)}
+        rows = project(regime.id, regime.span.start)
+        projected = {(p['code'], p['name']) for p in rows}
         actual = {(a.code, a.name) for a in book.coa_of(regime.id)}
         if projected != actual:
             missing = sorted(actual - projected)[:3]
