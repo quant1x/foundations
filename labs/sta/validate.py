@@ -7039,6 +7039,39 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a181(book: Book) -> list[str]:
+    """A181 COA 本体投影: 2001 起的制度必须逐条还原, 1993 必须显式拒绝。
+
+    本体 = 科目身份(固定四位码 + 标准名) + 各期 map(编码 + 该期名称 + 起始日)。
+    投影结果与原科目表逐条比对, 一致才算覆盖住; 1993 两则两制不在范围内
+    (SUPPORTED_FROM = 2001-01-01), 投影要报 UnsupportedForBody, 不能拿 2001 的口径去顶。
+    """
+    from .coa_body import SUPPORTED_FROM, UnsupportedForBody, project
+
+    errs = []
+    covered = 0
+    for regime in book.regimes:
+        if regime.span.start < SUPPORTED_FROM:
+            continue
+        projected = {(p['code'], p['name']) for p in project(regime.id, regime.span.start)}
+        actual = {(a.code, a.name) for a in book.coa_of(regime.id)}
+        if projected != actual:
+            missing = sorted(actual - projected)[:3]
+            extra = sorted(projected - actual)[:3]
+            errs.append('A181 %s 投影不一致: 缺 %s / 多 %s'
+                        % (regime.id, missing, extra))
+        covered += 1
+    if covered < 7:
+        errs.append('A181 只覆盖了 %d 套制度, 预期 7 套' % covered)
+    try:
+        project('liangze_1993_industry', date(1993, 7, 1))
+    except UnsupportedForBody:
+        pass
+    else:
+        errs.append('A181 1993 的制度没被拒绝, 本体覆盖范围形同虚设')
+    return errs
+
+
 def check_a180(book: Book) -> list[str]:
     """A180 按名称/关键字找科目: 编码可以撞, 名称不会。
 
@@ -9490,7 +9523,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A177 不丧失控制权的部分处置', check_a177),
           ('A178 科目身份层 key/别名', check_a178),
           ('A179 规则里的科目引用同期存在', check_a179),
-          ('A180 按名称与关键字检索科目', check_a180)]
+          ('A180 按名称与关键字检索科目', check_a180),
+          ('A181 COA 本体投影等价回放', check_a181)]
 
 
 if __name__ == '__main__':

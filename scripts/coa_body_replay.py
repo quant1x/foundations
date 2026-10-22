@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'labs'))
 
 from sta.contracts import Book          # noqa: E402
+from sta.coa_body import UnsupportedForBody, project as project_body   # noqa: E402
 
 BODY = ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'body.yaml'
 
@@ -31,16 +32,11 @@ class Unprojected(ValueError):
 
 
 def project(regime_id: str) -> list:
-    body = yaml.safe_load(BODY.read_text(encoding='utf-8')) or []
-    out = []
-    for item in body:
-        entries = (item.get('map') or {}).get(regime_id) or []
-        for entry in entries:
-            # 名称按**该期写法**投影: 1993 是"应收帐款", 本体存的是标准字形"应收账款"
-            code = str(entry['code']) if isinstance(entry, dict) else str(entry)
-            name = entry.get('name', item['name']) if isinstance(entry, dict) else item['name']
-            out.append({'code': code, 'name': name,
-                        'category': item['category'], 'direction': item['direction']})
+    book = Book.load()
+    regime = next((r for r in book.regimes if r.id == regime_id), None)
+    if regime is None:
+        raise Unprojected('没有这套制度: %s' % regime_id)
+    out = project_body(regime_id, regime.span.start)
     if not out:
         raise Unprojected('%s: 本体里没有一条映射到这个制度, 拒绝投影' % regime_id)
     return out
@@ -52,6 +48,9 @@ def main(argv) -> int:
     actual = [(a.code, a.name) for a in book.coa_of(regime_id)]
     try:
         projected = project(regime_id)
+    except UnsupportedForBody as error:
+        print('[UNSUPPORTED] %s' % error)
+        return 3
     except Unprojected as error:
         print('[BLOCKED] %s' % error)
         return 2
