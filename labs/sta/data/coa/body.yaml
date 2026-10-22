@@ -5303,8 +5303,8 @@
     category: 共同
     direction: 借
     pl_class: ''
-    sub_category: 共同类
-    tertiary: 清算/结算类
+    sub_category: 清算结算类
+    tertiary: 清算资金往来
     scope: 通用
     keywords: []
     map:
@@ -5317,8 +5317,8 @@
     category: 共同
     direction: 借
     pl_class: ''
-    sub_category: 共同类
-    tertiary: 清算/结算类
+    sub_category: 清算结算类
+    tertiary: 货币兑换
     scope: 通用
     keywords: []
     map:
@@ -5331,8 +5331,8 @@
     category: 共同
     direction: 借
     pl_class: ''
-    sub_category: 共同类
-    tertiary: 衍生工具类
+    sub_category: 衍生工具类
+    tertiary: 衍生工具
     scope: 通用
     keywords: []
     map:
@@ -5411,8 +5411,8 @@
     category: 共同
     direction: 借
     pl_class: ''
-    sub_category: 共同类
-    tertiary: 套期工具类
+    sub_category: 套期工具类
+    tertiary: 套期工具
     scope: 通用
     keywords: []
     map:
@@ -5425,8 +5425,8 @@
     category: 共同
     direction: 借
     pl_class: ''
-    sub_category: 共同类
-    tertiary: 被套期项目类
+    sub_category: 被套期项目类
+    tertiary: 被套期项目
     scope: 通用
     keywords: []
     map:
@@ -6810,7 +6810,7 @@
     category: 损益
     direction: 贷
     pl_class: 经营
-    sub_category: 利得和损失
+    sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外收入
     scope: 通用
     keywords: []
@@ -7356,7 +7356,7 @@
     category: 损益
     direction: 借
     pl_class: 经营
-    sub_category: 利得和损失
+    sub_category: 直接计入当期利润的利得和损失
     tertiary: 营业外支出
     scope: 通用
     keywords: []
