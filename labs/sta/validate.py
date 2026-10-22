@@ -7039,6 +7039,38 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a180(book: Book) -> list[str]:
+    """A180 按名称/关键字找科目: 编码可以撞, 名称不会。
+
+    两个例子: ①库存现金能按旧名"现金"、英文"cash"检索到; ②5403 在民航是
+    "民航基础设施建设基金", 在电信是"共同费用"——同一编码两个意思, 只能按制度+名称区分。
+    """
+    from datetime import date as _date
+
+    from .contracts import find_by_name
+
+    errs = []
+    day = _date(2026, 1, 1)
+    for text, code in (('库存现金', '1001'), ('现金', '1001'), ('cash', '1001'),
+                       ('合同资产', '1462'), ('OCI', '4004')):
+        hits = book.find(day, text)
+        if [a.code for a in hits] != [code]:
+            errs.append('A180 按"%s"检索得到 %s, 应为 %s'
+                        % (text, [a.code for a in hits], code))
+
+    minhang = book.coa_of('minhang_2003')
+    dianxin = book.coa_of('dianxin_2003')
+    hit_m = find_by_name(minhang, '5403', _date(2004, 6, 1))
+    hit_d = find_by_name(dianxin, '5403', _date(2004, 6, 1))
+    if [a.name for a in hit_m] != ['民航基础设施建设基金']:
+        errs.append('A180 民航 5403 检索得到 %s' % [a.name for a in hit_m])
+    if [a.name for a in hit_d] != ['共同费用']:
+        errs.append('A180 电信 5403 检索得到 %s' % [a.name for a in hit_d])
+    if hit_m and hit_d and hit_m[0].code == hit_d[0].code and hit_m[0].name == hit_d[0].name:
+        errs.append('A180 两套制度的 5403 不该是同一个科目')
+    return errs
+
+
 def check_a179(book: Book) -> list[str]:
     """A179 规则里的科目引用必须在同期的科目表里存在。
 
@@ -9457,7 +9489,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A176 期初余额按结转日汇率折算', check_a176),
           ('A177 不丧失控制权的部分处置', check_a177),
           ('A178 科目身份层 key/别名', check_a178),
-          ('A179 规则里的科目引用同期存在', check_a179)]
+          ('A179 规则里的科目引用同期存在', check_a179),
+          ('A180 按名称与关键字检索科目', check_a180)]
 
 
 if __name__ == '__main__':

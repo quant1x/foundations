@@ -9,11 +9,17 @@
   category: 资产
   direction: 借
   source: 企业会计准则应用指南 附录
+  scope: 通用
+  keywords: ["现金", "cash"]
+
 - code: "1002"
   name: 银行存款
   category: 资产
   direction: 借
   source: 企业会计准则应用指南 附录
+  scope: 通用
+  keywords: ["bank", "银行存款"]
+
 - code: "1122"
   name: 应收账款
   category: 资产
@@ -770,6 +776,9 @@
   source: 《企业会计准则应用指南（2021年版）》——1462 合同资产; 名称与核算内容另见《收入》应用指南 三、(十)
   verified: true
   note: 原写 1124 是错的(最终版应用指南里没有 1124, 且与预付账款减值准备撞号); 2026-10-22 按用户提供的口径改为 1462
+  scope: 通用
+  keywords: ["contract asset"]
+
 - code: "2205"
   name: 合同负债
   key: contract_liability
@@ -780,6 +789,9 @@
   source: 《企业会计准则应用指南（2021年版）》——2205 合同负债; 名称与核算内容另见《收入》应用指南 三、(十二)
   verified: true
   note: 原写 2204 是错的; 2026-10-22 按用户提供的口径改为 2205(负债类, 核算已收或应收对价而尚未转让商品的义务)
+  scope: 通用
+  keywords: ["contract liability"]
+
 - code: "1003"
   name: 存放中央银行款项
   category: 资产
@@ -908,6 +920,9 @@
   source: 《企业会计准则应用指南汇编 2024》"第二十一章 租赁"——1461 融资租赁资产
   verified: true
   note: 本仓曾另立 1614 融资租赁资产(2021 起), 与 1461 重复, 2026-10-22 删去
+  scope: 通用
+  keywords: ["finance lease asset"]
+
 - code: "1541"
   name: 存出资本保证金
   category: 资产
@@ -1281,6 +1296,9 @@
   source: 《企业会计准则应用指南汇编 2024》"第三章 长期股权投资"等（4004 其他综合收益）; 见 docs/finance/cas/raw/maoyanqing_科目表_权益与租赁.md
   verified: true
   note: 原写 4003 是错的——该表所有者权益类里没有 4003, 其他综合收益是 4004; 2026-10-22 更正。财办会〔2026〕35号 征求意见稿拟改为 4501, 届时加一行别名即可(报表行已按 key 取数)
+  scope: 通用
+  keywords: ["OCI", "other comprehensive income"]
+
 - code: "6117"
   name: 其他收益
   category: 损益
@@ -1309,3 +1327,5 @@
     from: 2018-01-01
   source: 《企业会计准则第22号——金融工具确认和计量》应用指南(2018) 四、关于应设置的会计科目 第23项——"6702 信用减值损失"
   verified: true
+  scope: 通用
+  keywords: ["credit impairment loss"]

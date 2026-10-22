@@ -73,6 +73,10 @@ class Account:
     migrated_from: tuple[str, ...] = ()   # 制度切换时, 余额从哪些旧科目搬过来
     key: str = ''                          # 稳定身份; 空则取首个编码
     aliases: tuple[AccountAlias, ...] = ()  # 该科目在其它时期的编码
+    # 适用范围(通用/民航/铁路/电信/施工/农业/金融/小企业…)与检索关键字(旧名、行业叫法、英文名):
+    # 政策文件只写名称, 所以**按名称与关键字检索**才是主路, 编码只做导入导出的载体
+    scope: str = ''
+    keywords: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,6 +149,28 @@ def _primary_covers(account, day: date) -> bool:
     if not account.span.covers(day):
         return False
     return not any(alias.span.covers(day) for alias in account.aliases)
+
+
+def find_by_name(accounts, text: str, day: date) -> list:
+    """按名称 / 关键字 / 编码 / 别名找科目, 返回命中的 Account 列表。
+
+    政策文件写的是名称, 外部账套导入时也常见"库存现金""现金"混用 —— 先按名称精确匹配,
+    再退到关键字与编码, 全部命中都返回, 由调用方按制度与日期消歧, 不在这里替它挑一个。
+    """
+    text = str(text).strip()
+    exact, loose = [], []
+    for account in accounts:
+        if not account.span.covers(day):
+            continue
+        names = (account.key, account.name)
+        if text in names:
+            exact.append(account)
+        elif text == account.code or text in account.keywords or any(
+                alias.code == text and alias.span.covers(day) for alias in account.aliases):
+            exact.append(account)
+        elif text and (text in account.name or any(text in k for k in account.keywords)):
+            loose.append(account)
+    return exact or loose
 
 
 def resolve_key(accounts, code: str, day: date) -> str:
@@ -310,6 +336,8 @@ class Book:
                        migrated_from=tuple(str(x) for x in (raw.get('from') or ())),
                        code_source=str(raw.get('code_source', '')),
                        key=str(raw.get('key') or _require(raw, 'code', where)),
+                       scope=str(raw.get('scope', '')),
+                       keywords=tuple(str(k) for k in (raw.get('keywords') or ())),
                        aliases=tuple(AccountAlias(code=str(item['code']),
                                                   span=parse_span(item.get('effective'),
                                                                    '%s.aliases' % where),
@@ -421,6 +449,10 @@ class Book:
     def code_of(self, day: date, key: str) -> str:
         """身份 → 当期编码。"""
         return code_for(self.coa(day), key, day)
+
+    def find(self, day: date, text: str) -> list:
+        """按名称/关键字/编码找科目(可能多命中, 由调用方消歧)。"""
+        return find_by_name(self.coa(day), text, day)
 
     def tax(self, day: date, tax: str = 'vat', region: str | None = None) -> EffectiveTax:
         """全国法定税率 + 地方执行口径。
