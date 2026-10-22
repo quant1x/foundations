@@ -722,6 +722,7 @@
   source: 企业会计准则应用指南 附录
 - code: "1462"
   name: 合同资产
+  key: contract_asset
   category: 资产
   direction: 借
   effective:
@@ -731,6 +732,7 @@
   note: 原写 1124 是错的(最终版应用指南里没有 1124, 且与预付账款减值准备撞号); 2026-10-22 按用户提供的口径改为 1462
 - code: "2205"
   name: 合同负债
+  key: contract_liability
   category: 负债
   direction: 贷
   effective:

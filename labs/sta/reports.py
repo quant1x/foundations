@@ -170,6 +170,27 @@ def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
     return raw.get('income') or []
 
 
+def _resolve_codes(ledger, book: Book, day: date, keys) -> list:
+    """报表映射里写的是**科目身份 key**, 这里换成当期编码。
+
+    映射写 key 而不是编码: 科目换号(1462 → 别的号)只改别名表, 不用回来改报表格式。
+    用 `ledger.coa()` 而不是 `book.coa()`: 分行业科目表(1993 会工/会商…)只在对应行业生效,
+    拿通用科目表解析会把行业专用科目全丢掉。
+    本期不存在的科目直接跳过 —— 分行业/增设科目只在该行业账套上出现。
+    """
+    from .asof import ContractError
+    from .contracts import code_for
+
+    accounts = ledger.coa(book, day)
+    out = []
+    for key in keys:
+        try:
+            out.append(code_for(accounts, str(key), day))
+        except ContractError:
+            continue
+    return out
+
+
 def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
                aux: str | None = None) -> Decimal:
     total = Decimal('0.00')
@@ -229,7 +250,7 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                                 getattr(ledger, 'adoption', ''),
                                 ledger.accounting_regime(end),
                                 getattr(ledger, 'industry', '')):
-        codes = [str(c) for c in item.get('accounts') or ()]
+        codes = _resolve_codes(ledger, book, end, item.get('accounts') or ())
         credit_side = item.get('side') == 'credit'
         sign = -1 if credit_side else 1
         aux = item.get('aux')
@@ -349,7 +370,7 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
     present = {acc.code for acc in ledger.coa(book, as_of)}
     for key in order:
         for item in mapping.get(key) or []:
-            codes = [str(c) for c in item.get('accounts') or ()]
+            codes = _resolve_codes(ledger, book, as_of, item.get('accounts') or ())
             # 科目在本期科目表里根本不存在时整行不列示: 分行业/增设科目(如外商投资的三金)
             # 只在适用的账套上出现, 普通账套不会多出一排 0.00
             if codes and not (present & set(codes)):
@@ -405,7 +426,7 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
             if not short_label:
                 continue
             label = str(item['label'])
-            for code in item.get('accounts') or ():
+            for code in _resolve_codes(ledger, book, as_of, item.get('accounts') or ()):
                 current, _ = ledger.maturity_split(str(code), as_of)
                 if not current:
                     continue
@@ -420,7 +441,7 @@ def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
         if not long_label:
             continue
         label = str(item['label'])
-        for code in item.get('accounts') or ():
+        for code in _resolve_codes(ledger, book, as_of, item.get('accounts') or ()):
             _, long_term = ledger.maturity_split(str(code), as_of)
             if not long_term:
                 continue
