@@ -36,6 +36,9 @@ def norm(name: str) -> str:
     return name.replace('帐', '账').replace(' ', '').strip()
 
 
+LEVELS_FILE = ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'sub_categories.yaml'
+LEVELS = {k: tuple(v) for k, v in (yaml.safe_load(LEVELS_FILE.read_text(encoding='utf-8')) or {}).items()}
+
 SECTIONS = {'1': ('资产', '借'), '2': ('负债', '贷'), '3': ('共同', '双向'),
             '4': ('所有者权益', '贷'), '5': ('成本', '借'), '6': ('损益', '双向')}
 BODY_HEAD = """# COA 科目本体
@@ -81,7 +84,8 @@ def to_sections(bodies: list) -> dict:
             slots[code] = {'name': body['name'], 'category': body['category'],
                            'direction': body['direction'],
                            'pl_class': body.get('pl_class', ''),
-                           'sub_category': sub_category(str(body['code'])),
+                           'sub_category': LEVELS.get(body['name'], (sub_category(str(body['code'])), ''))[0],
+                           'tertiary': LEVELS.get(body['name'], ('', ''))[1],
                            'scope': body.get('scope', ''),
                            'keywords': list(body.get('keywords') or []),
                            'map': {k: list(v) for k, v in (body.get('map') or {}).items()}}
