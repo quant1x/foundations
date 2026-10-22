@@ -44,10 +44,28 @@ BODY_HEAD = """# COA 科目本体
 #   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
 #   报表归类不会因为找不到科目而丢金额。
 # 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
-# 每条: name / category / direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
+# 每条: name / category / sub_category(二级类别: 流动资产/非流动资产、流动负债/非流动负债…) /
+#       direction / pl_class(损益类别: 经营/投资/筹资/所得税) /
 #       scope / keywords(旧名) / map{制度: [{code, name, from}]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 """
+
+def sub_category(code: str) -> str:
+    """一级大类下的**二级类别**: 报表归类靠它判断流动/非流动, 也是"这个科目算什么"的指引。
+
+    按编码段落推: 资产 1xxx 里 1505 以前是流动、1505 起非流动(持有待售 1481/1482 归流动);
+    负债 2xxx 里 2505 以前是流动、2505 起非流动。其余大类本身就是自己的类别。
+    推不准的(如持有待售是否算流动、租赁负债是否全非流动)在 TODO 里单列, 由人改。
+    """
+    num = code[0]
+    if num == '1':
+        if code in ('1481', '1482'):
+            return '流动资产'
+        return '流动资产' if int(code) < 1505 else '非流动资产'
+    if num == '2':
+        return '流动负债' if int(code) < 2505 else '非流动负债'
+    return {'3': '共同类', '4': '所有者权益', '5': '成本', '6': '损益'}.get(num, '')
+
 
 def to_sections(bodies: list) -> dict:
     """展平列表 → "大类 → 编码" 两层 map。
@@ -63,6 +81,7 @@ def to_sections(bodies: list) -> dict:
             slots[code] = {'name': body['name'], 'category': body['category'],
                            'direction': body['direction'],
                            'pl_class': body.get('pl_class', ''),
+                           'sub_category': sub_category(str(body['code'])),
                            'scope': body.get('scope', ''),
                            'keywords': list(body.get('keywords') or []),
                            'map': {k: list(v) for k, v in (body.get('map') or {}).items()}}
