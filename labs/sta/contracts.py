@@ -54,6 +54,9 @@ class Account:
     lineage: str | None = None
     pl_class: str = ''        # 损益类别: 经营/投资/筹资/所得税
     note: str = ''
+    # 编号的来源: 空表示与名称同源(原文给了编号); "本系统自定"表示原文只给名称与核算内容,
+    # 4 位编号是我们按现有体系续编的 —— 名称可核、编号不可核, 两件事不能混成一个 verified
+    code_source: str = ''
     migrated_from: tuple[str, ...] = ()   # 制度切换时, 余额从哪些旧科目搬过来
 
 
@@ -231,7 +234,8 @@ class Book:
                        verified=bool(raw.get('verified', True)),
                        lineage=raw.get('lineage'), note=str(raw.get('note', '')),
                        pl_class=str(raw.get('pl_class', '')),
-                       migrated_from=tuple(str(x) for x in (raw.get('from') or ())))
+                       migrated_from=tuple(str(x) for x in (raw.get('from') or ())),
+                       code_source=str(raw.get('code_source', '')))
 
     @staticmethod
     def _tax(raw, i) -> TaxRate:

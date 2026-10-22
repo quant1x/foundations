@@ -9170,6 +9170,16 @@ def unverified(book: Book) -> list[str]:
     out += ['票种 %s' % d.id for d in book.doc_kinds if not d.verified]
     return out
 
+def assumed_codes(book: Book) -> list:
+    """名称有原文、4 位编号是本系统自定的科目: 不算未核实, 但也不能当成原文给的编号引用。"""
+    out = []
+    for regime in book.regimes:
+        for account in book.coa_of(regime.id):
+            if account.verified and account.code_source:
+                out.append('%s %s' % (account.code, account.name))
+    return sorted(set(out))
+
+
 def main() -> int:
     book = Book.load()
     failed = 0
@@ -9182,6 +9192,10 @@ def main() -> int:
         for e in errs:
             print('   - %s' % e)
         failed += bool(errs)
+    assumed = assumed_codes(book)
+    if assumed:
+        print('[INFO] 科目编号自定 %d 条（原文只给名称与核算内容）: %s%s'
+              % (len(assumed), '、'.join(assumed[:3]), ' …' if len(assumed) > 3 else ''))
     todo = unverified(book)
     if todo:
         print('[WARN] 未核实契约 %d 条:' % len(todo))

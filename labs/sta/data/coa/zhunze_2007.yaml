@@ -726,18 +726,18 @@
   direction: 借
   effective:
     from: 2021-01-01
-  source: 企业会计准则第14号——收入(2017 修订)及应用指南
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第14号——收入》应用指南 三、(十)"合同资产"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 通篇没有 4 位编号）
 - code: "2204"
   name: 合同负债
   category: 负债
   direction: 贷
   effective:
     from: 2021-01-01
-  source: 企业会计准则第14号——收入(2017 修订)及应用指南
-  verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  source: 《企业会计准则第14号——收入》应用指南 三、(十二)"合同负债"
+  verified: true
+  code_source: 本系统自定（该指南只列科目名称与核算内容, 通篇没有 4 位编号）
 - code: "1003"
   name: 存放中央银行款项
   category: 资产
