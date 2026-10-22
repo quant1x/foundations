@@ -1,4 +1,5 @@
 # 本体归并 TODO: 第一轮自动产出候选, 全部留人工决策
+# candidate_note 填 合并/拆分/新建/废弃; 23 条无候选的默认标 no_cas_equivalent_candidate
 # 候选只按"类别/方向一致 + 名称相似度"排序, 相似度不做自动合并
 - name: 上下级往来
   category: 负债
@@ -12,6 +13,7 @@
     code: '2236'
     name: 内部往来
   status: todo
+  candidate_note: ''
 - name: 上级拨入资金
   category: 所有者权益
   direction: 贷
@@ -26,6 +28,7 @@
     code: '3102'
     name: 上级拨入投资
   status: todo
+  candidate_note: ''
 - name: 专项工程支出
   category: 资产
   direction: 借
@@ -41,6 +44,7 @@
     code: '1604'
     name: 在建工程
   status: todo
+  candidate_note: ''
 - name: 中长期贷款
   category: 资产
   direction: 借
@@ -59,6 +63,7 @@
     code: '1431'
     name: 委托贷款
   status: todo
+  candidate_note: ''
 - name: 买入返售证券
   category: 资产
   direction: 借
@@ -71,6 +76,7 @@
     code: '1111'
     name: 买入返售金融资产
   status: todo
+  candidate_note: ''
 - name: 产品销售成本
   category: 损益
   direction: 借
@@ -83,6 +89,7 @@
     code: '6601'
     name: 销售费用
   status: todo
+  candidate_note: ''
 - name: 产品销售收入
   category: 损益
   direction: 贷
@@ -101,6 +108,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 产品销售税金及附加
   category: 损益
   direction: 借
@@ -119,6 +127,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 产品销售费用
   category: 损益
   direction: 借
@@ -137,6 +146,7 @@
     code: '6603'
     name: 财务费用
   status: todo
+  candidate_note: ''
 - name: 产成品
   category: 资产
   direction: 借
@@ -154,6 +164,7 @@
     code: '1241'
     name: 自制半成品
   status: todo
+  candidate_note: ''
 - name: 代兑付债券
   category: 资产
   direction: 借
@@ -166,6 +177,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 代兑付债券款
   category: 负债
   direction: 贷
@@ -184,6 +196,7 @@
     code: '2312'
     name: 代理承销证券款
   status: todo
+  candidate_note: ''
 - name: 代办业务支出
   category: 损益
   direction: 借
@@ -202,6 +215,7 @@
     code: '6511'
     name: 赔付支出
   status: todo
+  candidate_note: ''
 - name: 代发行证券
   category: 资产
   direction: 借
@@ -214,6 +228,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 代发行证券款
   category: 负债
   direction: 贷
@@ -232,6 +247,7 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+  candidate_note: ''
 - name: 代售证券
   category: 资产
   direction: 借
@@ -244,6 +260,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 代售证券款
   category: 负债
   direction: 贷
@@ -262,6 +279,7 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+  candidate_note: ''
 - name: 代理业务支出
   category: 损益
   direction: 借
@@ -280,6 +298,7 @@
     code: '6511'
     name: 赔付支出
   status: todo
+  candidate_note: ''
 - name: 代理业务收入
   category: 损益
   direction: 贷
@@ -298,6 +317,7 @@
     code: '6301'
     name: 营业外收入
   status: todo
+  candidate_note: ''
 - name: 代购代销收入
   category: 损益
   direction: 贷
@@ -316,6 +336,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 代购证券
   category: 资产
   direction: 借
@@ -328,6 +349,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 代购证券款
   category: 负债
   direction: 贷
@@ -346,6 +368,7 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+  candidate_note: ''
 - name: 企业其他营业收入
   category: 损益
   direction: 贷
@@ -364,6 +387,7 @@
     code: '6001'
     name: 主营业务收入
   status: todo
+  candidate_note: ''
 - name: 保证金
   category: 负债
   direction: 贷
@@ -382,6 +406,7 @@
     code: '2602'
     name: 保险责任准备金
   status: todo
+  candidate_note: ''
 - name: 信托存款
   category: 负债
   direction: 贷
@@ -394,6 +419,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 信托贷款
   category: 资产
   direction: 借
@@ -409,6 +435,7 @@
     code: '1303'
     name: 贷款
   status: todo
+  candidate_note: ''
 - name: 其他营业支出
   category: 损益
   direction: 借
@@ -429,6 +456,7 @@
     code: '6402'
     name: 其他业务成本
   status: todo
+  candidate_note: ''
 - name: 其他营业收入
   category: 损益
   direction: 贷
@@ -447,6 +475,7 @@
     code: '6001'
     name: 主营业务收入
   status: todo
+  candidate_note: ''
 - name: 其他资产
   category: 资产
   direction: 借
@@ -465,6 +494,7 @@
     code: '1701'
     name: 无形资产
   status: todo
+  candidate_note: ''
 - name: 内部供应和销售支出
   category: 损益
   direction: 借
@@ -473,7 +503,8 @@
     liangze_1993_railway:
     - '413'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 内部供应和销售收入
   category: 损益
   direction: 贷
@@ -482,7 +513,8 @@
     liangze_1993_railway:
     - '412'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 农用材料
   category: 资产
   direction: 借
@@ -501,6 +533,7 @@
     code: '1401'
     name: 材料采购
   status: todo
+  candidate_note: ''
 - name: 出国人员费
   category: 成本
   direction: 借
@@ -509,7 +542,8 @@
     liangze_1993_foreign:
     - '405'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 出租开发产品
   category: 资产
   direction: 借
@@ -528,6 +562,7 @@
     code: '1406'
     name: 发出商品
   status: todo
+  candidate_note: ''
 - name: 分期应收帐款
   category: 资产
   direction: 借
@@ -546,6 +581,7 @@
     code: '1291'
     name: 分期收款发出商品
   status: todo
+  candidate_note: ''
 - name: 分期收款开发产品
   category: 资产
   direction: 借
@@ -564,6 +600,7 @@
     code: '1246'
     name: 农产品
   status: todo
+  candidate_note: ''
 - name: 制服垫款
   category: 资产
   direction: 借
@@ -572,7 +609,8 @@
     liangze_1993_railway:
     - '120'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 加工商品
   category: 资产
   direction: 借
@@ -591,6 +629,7 @@
     code: '1245'
     name: 出租商品
   status: todo
+  candidate_note: ''
 - name: 卖出回购证券款
   category: 负债
   direction: 贷
@@ -609,6 +648,7 @@
     code: '2313'
     name: 代理兑付证券款
   status: todo
+  candidate_note: ''
 - name: 发行债券
   category: 负债
   direction: 贷
@@ -623,6 +663,7 @@
     code: '2502'
     name: 应付债券
   status: todo
+  candidate_note: ''
 - name: 同业存放款项
   category: 负债
   direction: 贷
@@ -638,6 +679,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 同业拆入
   category: 负债
   direction: 贷
@@ -653,6 +695,7 @@
     code: '2003'
     name: 拆入资金
   status: todo
+  candidate_note: ''
 - name: 周转房
   category: 资产
   direction: 借
@@ -668,6 +711,7 @@
     code: '1216'
     name: 高价周转件
   status: todo
+  candidate_note: ''
 - name: 商品
   category: 资产
   direction: 借
@@ -686,6 +730,7 @@
     code: '1245'
     name: 出租商品
   status: todo
+  candidate_note: ''
 - name: 商品削价准备
   category: 资产
   direction: 贷
@@ -704,6 +749,7 @@
     code: '1102'
     name: 短期投资跌价准备
   status: todo
+  candidate_note: ''
 - name: 商品采购
   category: 资产
   direction: 借
@@ -722,6 +768,7 @@
     code: '1401'
     name: 材料采购
   status: todo
+  candidate_note: ''
 - name: 商品销售成本
   category: 损益
   direction: 借
@@ -734,6 +781,7 @@
     code: '6601'
     name: 销售费用
   status: todo
+  candidate_note: ''
 - name: 商品销售收入
   category: 损益
   direction: 贷
@@ -752,6 +800,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 商品销售税金及附加
   category: 损益
   direction: 借
@@ -770,6 +819,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 器材成本差异
   category: 资产
   direction: 借
@@ -782,6 +832,7 @@
     code: '1404'
     name: 材料成本差异
   status: todo
+  candidate_note: ''
 - name: 器材采购
   category: 资产
   direction: 借
@@ -797,6 +848,7 @@
     code: '1201'
     name: 物资采购
   status: todo
+  candidate_note: ''
 - name: 固定资产购建支出
   category: 资产
   direction: 借
@@ -814,6 +866,7 @@
     code: '1606'
     name: 固定资产清理
   status: todo
+  candidate_note: ''
 - name: 在途商品
   category: 资产
   direction: 借
@@ -832,6 +885,7 @@
     code: '1402'
     name: 在途物资
   status: todo
+  candidate_note: ''
 - name: 在途材料
   category: 资产
   direction: 借
@@ -850,6 +904,7 @@
     code: '1402'
     name: 在途物资
   status: todo
+  candidate_note: ''
 - name: 堆存支出
   category: 损益
   direction: 借
@@ -868,6 +923,7 @@
     code: '6711'
     name: 营业外支出
   status: todo
+  candidate_note: ''
 - name: 堆存收入
   category: 损益
   direction: 贷
@@ -886,6 +942,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 备用金
   category: 资产
   direction: 借
@@ -905,6 +962,7 @@
     code: '1001'
     name: 现金
   status: todo
+  candidate_note: ''
 - name: 外币兑换
   category: 资产
   direction: 借
@@ -913,7 +971,8 @@
     liangze_1993_nonbank:
     - '174'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 外汇买卖
   category: 负债
   direction: 贷
@@ -926,6 +985,7 @@
     code: '2311'
     name: 代理买卖证券款
   status: todo
+  candidate_note: ''
 - name: 委托加工器材
   category: 资产
   direction: 借
@@ -941,6 +1001,7 @@
     code: '1431'
     name: 委托贷款
   status: todo
+  candidate_note: ''
 - name: 委托加工材料
   category: 资产
   direction: 借
@@ -967,6 +1028,7 @@
     code: '1431'
     name: 委托贷款
   status: todo
+  candidate_note: ''
 - name: 委托存款
   category: 负债
   direction: 贷
@@ -979,6 +1041,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 委托投资
   category: 资产
   direction: 借
@@ -997,6 +1060,7 @@
     code: '1431'
     name: 委托贷款
   status: todo
+  candidate_note: ''
 - name: 存出证券
   category: 资产
   direction: 借
@@ -1015,6 +1079,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 存放同业款项
   category: 资产
   direction: 借
@@ -1033,6 +1098,7 @@
     code: '1002'
     name: 银行存款
   status: todo
+  candidate_note: ''
 - name: 存放联行款项
   category: 资产
   direction: 借
@@ -1051,6 +1117,7 @@
     code: '1002'
     name: 银行存款
   status: todo
+  candidate_note: ''
 - name: 存货
   category: 资产
   direction: 借
@@ -1059,7 +1126,8 @@
     liangze_1993_foreign:
     - '145'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 定期存储存款
   category: 负债
   direction: 贷
@@ -1078,6 +1146,7 @@
     code: '2001'
     name: 短期借款
   status: todo
+  candidate_note: ''
 - name: 定期存款
   category: 负债
   direction: 贷
@@ -1096,6 +1165,7 @@
     code: '2001'
     name: 短期借款
   status: todo
+  candidate_note: ''
 - name: 工业生产
   category: 成本
   direction: 借
@@ -1111,6 +1181,7 @@
     code: '5001'
     name: 生产成本
   status: todo
+  candidate_note: ''
 - name: 工业生产成本
   category: 成本
   direction: 借
@@ -1129,6 +1200,7 @@
     code: '5201'
     name: 劳务成本
   status: todo
+  candidate_note: ''
 - name: 工程结算成本
   category: 损益
   direction: 借
@@ -1137,7 +1209,8 @@
     liangze_1993_construction:
     - '502'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 工程结算收入
   category: 损益
   direction: 贷
@@ -1156,6 +1229,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 工程结算税金及附加
   category: 损益
   direction: 借
@@ -1174,6 +1248,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 工附业支出
   category: 损益
   direction: 借
@@ -1192,6 +1267,7 @@
     code: '6511'
     name: 赔付支出
   status: todo
+  candidate_note: ''
 - name: 库存产品
   category: 资产
   direction: 借
@@ -1210,6 +1286,7 @@
     code: '1212'
     name: 库存材料
   status: todo
+  candidate_note: ''
 - name: 库存产成品
   category: 资产
   direction: 借
@@ -1228,6 +1305,7 @@
     code: '1212'
     name: 库存材料
   status: todo
+  candidate_note: ''
 - name: 库存设备
   category: 资产
   direction: 借
@@ -1246,6 +1324,7 @@
     code: '1001'
     name: 库存现金
   status: todo
+  candidate_note: ''
 - name: 应交上级收支差额
   category: 负债
   direction: 贷
@@ -1254,7 +1333,8 @@
     liangze_1993_post:
     - '224'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 应交包干利润
   category: 负债
   direction: 贷
@@ -1273,6 +1353,7 @@
     code: '2221'
     name: 应交税费
   status: todo
+  candidate_note: ''
 - name: 应付创汇奖励金
   category: 负债
   direction: 贷
@@ -1291,6 +1372,7 @@
     code: '2231'
     name: 应付利息
   status: todo
+  candidate_note: ''
 - name: 应付利润
   category: 负债
   direction: 贷
@@ -1333,6 +1415,7 @@
     code: '2153'
     name: 应付福利费
   status: todo
+  candidate_note: ''
 - name: 应付转租赁租金
   category: 负债
   direction: 贷
@@ -1351,6 +1434,7 @@
     code: '2232'
     name: 应付股利
   status: todo
+  candidate_note: ''
 - name: 应收票据贴现
   category: 资产
   direction: 贷
@@ -1359,7 +1443,8 @@
     liangze_1993_foreign:
     - '122'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 应收租赁款
   category: 资产
   direction: 借
@@ -1378,6 +1463,7 @@
     code: '1531'
     name: 长期应收款
   status: todo
+  candidate_note: ''
 - name: 应收转租赁款
   category: 资产
   direction: 借
@@ -1396,6 +1482,7 @@
     code: '1531'
     name: 长期应收款
   status: todo
+  candidate_note: ''
 - name: 应解汇款
   category: 负债
   direction: 贷
@@ -1414,6 +1501,7 @@
     code: '2701'
     name: 长期应付款
   status: todo
+  candidate_note: ''
 - name: 建造费用
   category: 成本
   direction: 借
@@ -1426,6 +1514,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 开发产品
   category: 资产
   direction: 借
@@ -1441,6 +1530,7 @@
     code: '1406'
     name: 发出商品
   status: todo
+  candidate_note: ''
 - name: 开发成本
   category: 成本
   direction: 借
@@ -1459,6 +1549,7 @@
     code: '4102'
     name: 农业生产成本
   status: todo
+  candidate_note: ''
 - name: 开发间接费用
   category: 成本
   direction: 借
@@ -1471,6 +1562,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 待扣税金
   category: 负债
   direction: 借
@@ -1479,7 +1571,8 @@
     liangze_1993_industry:
     - '233'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 待转租赁资产
   category: 资产
   direction: 贷
@@ -1492,6 +1585,7 @@
     code: '1482'
     name: 持有待售资产减值准备
   status: todo
+  candidate_note: ''
 - name: 所属上交利润
   category: 所有者权益
   direction: 贷
@@ -1507,6 +1601,7 @@
     code: '4103'
     name: 本年利润
   status: todo
+  candidate_note: ''
 - name: 所属上交收支差额
   category: 负债
   direction: 贷
@@ -1515,7 +1610,8 @@
     liangze_1993_post:
     - '225'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 手续费支出
   category: 损益
   direction: 借
@@ -1536,6 +1632,7 @@
     code: '6411'
     name: 利息支出
   status: todo
+  candidate_note: ''
 - name: 手续费收入
   category: 损益
   direction: 贷
@@ -1556,6 +1653,7 @@
     code: '6041'
     name: 租赁收入
   status: todo
+  candidate_note: ''
 - name: 投资风险准备
   category: 资产
   direction: 贷
@@ -1574,6 +1672,7 @@
     code: '1102'
     name: 短期投资跌价准备
   status: todo
+  candidate_note: ''
 - name: 抵押贷款
   category: 资产
   direction: 借
@@ -1591,6 +1690,7 @@
     code: '1431'
     name: 委托贷款
   status: todo
+  candidate_note: ''
 - name: 拆放同业
   category: 资产
   direction: 借
@@ -1603,6 +1703,7 @@
     code: '1011'
     name: 存放同业
   status: todo
+  candidate_note: ''
 - name: 拆放金融性公司
   category: 资产
   direction: 借
@@ -1615,6 +1716,7 @@
     code: '1302'
     name: 拆出资金
   status: todo
+  candidate_note: ''
 - name: 拨付所属资金
   category: 资产
   direction: 借
@@ -1635,6 +1737,7 @@
     code: '1021'
     name: 结算备付金
   status: todo
+  candidate_note: ''
 - name: 收支差额
   category: 所有者权益
   direction: 贷
@@ -1643,7 +1746,8 @@
     liangze_1993_post:
     - '321'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 收支差额分配
   category: 所有者权益
   direction: 贷
@@ -1656,6 +1760,7 @@
     code: '4104'
     name: 利润分配
   status: todo
+  candidate_note: ''
 - name: 施工成本
   category: 成本
   direction: 借
@@ -1674,6 +1779,7 @@
     code: '5001'
     name: 生产成本
   status: todo
+  candidate_note: ''
 - name: 普通器材
   category: 资产
   direction: 借
@@ -1682,7 +1788,8 @@
     liangze_1993_aviation:
     - '124'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 有价证券
   category: 资产
   direction: 借
@@ -1695,6 +1802,7 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
+  candidate_note: ''
 - name: 未分配利润
   category: 所有者权益
   direction: 贷
@@ -1710,6 +1818,7 @@
     code: '4103'
     name: 本年利润
   status: todo
+  candidate_note: ''
 - name: 未实现租赁收益
   category: 资产
   direction: 贷
@@ -1722,6 +1831,7 @@
     code: '1532'
     name: 未实现融资收益
   status: todo
+  candidate_note: ''
 - name: 本票
   category: 负债
   direction: 贷
@@ -1730,7 +1840,8 @@
     liangze_1993_bank:
     - '252'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 机上供应品
   category: 资产
   direction: 借
@@ -1739,7 +1850,8 @@
     liangze_1993_aviation:
     - '134'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 机场服务收入
   category: 损益
   direction: 贷
@@ -1758,6 +1870,7 @@
     code: '6041'
     name: 租赁收入
   status: todo
+  candidate_note: ''
 - name: 机场服务费用
   category: 损益
   direction: 借
@@ -1776,6 +1889,7 @@
     code: '6602'
     name: 管理费用
   status: todo
+  candidate_note: ''
 - name: 材料
   category: 资产
   direction: 借
@@ -1796,6 +1910,7 @@
     code: '1401'
     name: 材料采购
   status: todo
+  candidate_note: ''
 - name: 材料物资
   category: 资产
   direction: 借
@@ -1814,6 +1929,7 @@
     code: '1451'
     name: 损余物资
   status: todo
+  candidate_note: ''
 - name: 汇兑损失
   category: 损益
   direction: 借
@@ -1831,6 +1947,7 @@
     code: '6701'
     name: 资产减值损失
   status: todo
+  candidate_note: ''
 - name: 汇兑收益
   category: 损益
   direction: 贷
@@ -1851,6 +1968,7 @@
     code: '6111'
     name: 投资收益
   status: todo
+  candidate_note: ''
 - name: 汇出汇款
   category: 负债
   direction: 贷
@@ -1859,7 +1977,8 @@
     liangze_1993_bank:
     - '244'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 活期存储存款
   category: 负债
   direction: 贷
@@ -1878,6 +1997,7 @@
     code: '2001'
     name: 短期借款
   status: todo
+  candidate_note: ''
 - name: 活期存款
   category: 负债
   direction: 贷
@@ -1896,6 +2016,7 @@
     code: '2001'
     name: 短期借款
   status: todo
+  candidate_note: ''
 - name: 清算损失
   category: 损益
   direction: 借
@@ -1911,6 +2032,7 @@
     code: '6701'
     name: 资产减值损失
   status: todo
+  candidate_note: ''
 - name: 清算费用
   category: 损益
   direction: 借
@@ -1929,6 +2051,7 @@
     code: '6602'
     name: 管理费用
   status: todo
+  candidate_note: ''
 - name: 港务管理支出
   category: 损益
   direction: 借
@@ -1947,6 +2070,7 @@
     code: '6511'
     name: 赔付支出
   status: todo
+  candidate_note: ''
 - name: 港务管理收入
   category: 损益
   direction: 贷
@@ -1965,6 +2089,7 @@
     code: '6041'
     name: 租赁收入
   status: todo
+  candidate_note: ''
 - name: 燃料
   category: 资产
   direction: 借
@@ -1981,6 +2106,7 @@
     code: '1403'
     name: 原材料
   status: todo
+  candidate_note: ''
 - name: 物料用品
   category: 资产
   direction: 借
@@ -1989,7 +2115,8 @@
     liangze_1993_service:
     - '126'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 特准储备基金
   category: 负债
   direction: 贷
@@ -2008,6 +2135,7 @@
     code: '2601'
     name: 未到期责任准备金
   status: todo
+  candidate_note: ''
 - name: 短期债券
   category: 负债
   direction: 贷
@@ -2023,6 +2151,7 @@
     code: '2001'
     name: 短期借款
   status: todo
+  candidate_note: ''
 - name: 短期贷款
   category: 资产
   direction: 借
@@ -2041,6 +2170,7 @@
     code: '1101'
     name: 短期投资
   status: todo
+  candidate_note: ''
 - name: 租赁保证金
   category: 负债
   direction: 贷
@@ -2059,6 +2189,7 @@
     code: '2611'
     name: 保户储金
   status: todo
+  candidate_note: ''
 - name: 租赁收益
   category: 损益
   direction: 贷
@@ -2077,6 +2208,7 @@
     code: '6111'
     name: 投资收益
   status: todo
+  candidate_note: ''
 - name: 租赁资产
   category: 资产
   direction: 借
@@ -2095,6 +2227,7 @@
     code: '1631'
     name: 油气资产
   status: todo
+  candidate_note: ''
 - name: 经营成本
   category: 损益
   direction: 借
@@ -2110,6 +2243,7 @@
     code: '6402'
     name: 其他业务成本
   status: todo
+  candidate_note: ''
 - name: 经营收入
   category: 损益
   direction: 贷
@@ -2128,6 +2262,7 @@
     code: '6041'
     name: 租赁收入
   status: todo
+  candidate_note: ''
 - name: 经营租赁资产
   category: 资产
   direction: 借
@@ -2146,6 +2281,7 @@
     code: '1631'
     name: 油气资产
   status: todo
+  candidate_note: ''
 - name: 经营租赁资产折旧
   category: 资产
   direction: 贷
@@ -2164,6 +2300,7 @@
     code: '1622'
     name: 生产性生物资产累计折旧
   status: todo
+  candidate_note: ''
 - name: 经营税金及附加
   category: 损益
   direction: 借
@@ -2182,6 +2319,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 经营费用
   category: 损益
   direction: 借
@@ -2200,6 +2338,7 @@
     code: '6603'
     name: 财务费用
   status: todo
+  candidate_note: ''
 - name: 缴存准备金
   category: 资产
   direction: 借
@@ -2218,6 +2357,7 @@
     code: '1031'
     name: 存出保证金
   status: todo
+  candidate_note: ''
 - name: 联行存放款项
   category: 负债
   direction: 贷
@@ -2233,6 +2373,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 自营库存证券
   category: 资产
   direction: 借
@@ -2251,6 +2392,7 @@
     code: '1001'
     name: 库存现金
   status: todo
+  candidate_note: ''
 - name: 船舶固定费用
   category: 成本
   direction: 借
@@ -2263,6 +2405,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 船舶维护费用
   category: 成本
   direction: 借
@@ -2275,6 +2418,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 营业外收益
   category: 损益
   direction: 贷
@@ -2293,6 +2437,7 @@
     code: '6117'
     name: 其他收益
   status: todo
+  candidate_note: ''
 - name: 营业成本
   category: 损益
   direction: 借
@@ -2315,6 +2460,7 @@
     code: '5501'
     name: 营业费用
   status: todo
+  candidate_note: ''
 - name: 营业收入
   category: 损益
   direction: 贷
@@ -2337,6 +2483,7 @@
     code: '6051'
     name: 其他业务收入
   status: todo
+  candidate_note: ''
 - name: 营业税金
   category: 损益
   direction: 借
@@ -2355,6 +2502,7 @@
     code: '5501'
     name: 营业费用
   status: todo
+  candidate_note: ''
 - name: 营运税金及附加
   category: 损益
   direction: 借
@@ -2373,6 +2521,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 营运间接费用
   category: 成本
   direction: 借
@@ -2385,6 +2534,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 融资租入固定资产
   category: 资产
   direction: 借
@@ -2403,6 +2553,7 @@
     code: '1606'
     name: 固定资产清理
   status: todo
+  candidate_note: ''
 - name: 融资租入固定资产累计折旧
   category: 资产
   direction: 贷
@@ -2421,6 +2572,7 @@
     code: '1622'
     name: 生产性生物资产累计折旧
   status: todo
+  candidate_note: ''
 - name: 装卸支出
   category: 损益
   direction: 借
@@ -2439,6 +2591,7 @@
     code: '6711'
     name: 营业外支出
   status: todo
+  candidate_note: ''
 - name: 装卸收入
   category: 损益
   direction: 贷
@@ -2457,6 +2610,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 证券交易清算
   category: 资产
   direction: 借
@@ -2465,7 +2619,8 @@
     liangze_1993_nonbank:
     - '131'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 证券发行
   category: 损益
   direction: 贷
@@ -2474,7 +2629,8 @@
     liangze_1993_nonbank:
     - '504'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 证券销售
   category: 损益
   direction: 贷
@@ -2483,7 +2639,8 @@
     liangze_1993_nonbank:
     - '503'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 财政性存款
   category: 负债
   direction: 贷
@@ -2496,6 +2653,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 贴现
   category: 资产
   direction: 借
@@ -2513,6 +2671,7 @@
     code: '1001'
     name: 现金
   status: todo
+  candidate_note: ''
 - name: 贷款呆帐准备
   category: 资产
   direction: 贷
@@ -2533,6 +2692,7 @@
     code: '1616'
     name: 应收融资租赁款减值准备
   status: todo
+  candidate_note: ''
 - name: 轮胎
   category: 资产
   direction: 借
@@ -2541,7 +2701,8 @@
     liangze_1993_transport:
     - '126'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 辅助生产
   category: 成本
   direction: 借
@@ -2557,6 +2718,7 @@
     code: '4102'
     name: 农业生产成本
   status: todo
+  candidate_note: ''
 - name: 辅助生产成本
   category: 成本
   direction: 借
@@ -2575,6 +2737,7 @@
     code: '5201'
     name: 劳务成本
   status: todo
+  candidate_note: ''
 - name: 辅助生产费用
   category: 成本
   direction: 借
@@ -2590,6 +2753,7 @@
     code: '5001'
     name: 生产成本
   status: todo
+  candidate_note: ''
 - name: 辅助营运费用
   category: 成本
   direction: 借
@@ -2602,6 +2766,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 运输成本
   category: 成本
   direction: 借
@@ -2622,6 +2787,7 @@
     code: '4102'
     name: 农业生产成本
   status: todo
+  candidate_note: ''
 - name: 运输支出
   category: 损益
   direction: 借
@@ -2642,6 +2808,7 @@
     code: '6711'
     name: 营业外支出
   status: todo
+  candidate_note: ''
 - name: 运输收入
   category: 损益
   direction: 贷
@@ -2664,6 +2831,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 运输收入往来
   category: 负债
   direction: 贷
@@ -2676,6 +2844,7 @@
     code: '2236'
     name: 内部往来
   status: todo
+  candidate_note: ''
 - name: 运输税金及附加
   category: 损益
   direction: 借
@@ -2694,6 +2863,7 @@
     code: '5402'
     name: 主营业务税金及附加
   status: todo
+  candidate_note: ''
 - name: 进出口押汇
   category: 资产
   direction: 借
@@ -2702,7 +2872,8 @@
     liangze_1993_bank:
     - '131'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 进货费用
   category: 损益
   direction: 借
@@ -2721,6 +2892,7 @@
     code: '6602'
     name: 管理费用
   status: todo
+  candidate_note: ''
 - name: 递延营业成本
   category: 损益
   direction: 借
@@ -2739,6 +2911,7 @@
     code: '5501'
     name: 营业费用
   status: todo
+  candidate_note: ''
 - name: 递延营业收入
   category: 损益
   direction: 贷
@@ -2757,6 +2930,7 @@
     code: '6051'
     name: 其他业务收入
   status: todo
+  candidate_note: ''
 - name: 递延资产
   category: 资产
   direction: 借
@@ -2799,6 +2973,7 @@
     code: '1631'
     name: 油气资产
   status: todo
+  candidate_note: ''
 - name: 通信业务成本
   category: 损益
   direction: 借
@@ -2814,6 +2989,7 @@
     code: '6401'
     name: 主营业务成本
   status: todo
+  candidate_note: ''
 - name: 通信业务收入
   category: 损益
   direction: 贷
@@ -2832,6 +3008,7 @@
     code: '6301'
     name: 营业外收入
   status: todo
+  candidate_note: ''
 - name: 通用航空成本
   category: 损益
   direction: 借
@@ -2840,7 +3017,8 @@
     liangze_1993_aviation:
     - '406'
   candidates: []
-  status: todo
+  status: no_cas_equivalent_candidate
+  candidate_note: ''
 - name: 通用航空收入
   category: 损益
   direction: 贷
@@ -2859,6 +3037,7 @@
     code: '6011'
     name: 利息收入
   status: todo
+  candidate_note: ''
 - name: 逾期贷款
   category: 资产
   direction: 借
@@ -2877,6 +3056,7 @@
     code: '1531'
     name: 长期应收款
   status: todo
+  candidate_note: ''
 - name: 采购保管费
   category: 资产
   direction: 借
@@ -2894,6 +3074,7 @@
     code: '1201'
     name: 物资采购
   status: todo
+  candidate_note: ''
 - name: 金融企业往来支出
   category: 损益
   direction: 借
@@ -2914,6 +3095,7 @@
     code: '6421'
     name: 手续费及佣金支出
   status: todo
+  candidate_note: ''
 - name: 金融企业往来收入
   category: 损益
   direction: 贷
@@ -2932,6 +3114,7 @@
     code: '6001'
     name: 主营业务收入
   status: todo
+  candidate_note: ''
 - name: 金融往来收入
   category: 损益
   direction: 贷
@@ -2950,6 +3133,7 @@
     code: '6031'
     name: 保费收入
   status: todo
+  candidate_note: ''
 - name: 金融性公司拆入
   category: 负债
   direction: 贷
@@ -2962,6 +3146,7 @@
     code: '2003'
     name: 拆入资金
   status: todo
+  candidate_note: ''
 - name: 铁路建设基金
   category: 所有者权益
   direction: 贷
@@ -2974,6 +3159,7 @@
     code: '3151'
     name: 公益林基金
   status: todo
+  candidate_note: ''
 - name: 销售折扣与折让
   category: 损益
   direction: 借
@@ -2988,6 +3174,7 @@
     code: '6601'
     name: 销售费用
   status: todo
+  candidate_note: ''
 - name: 长期债券
   category: 负债
   direction: 贷
@@ -3006,6 +3193,7 @@
     code: '2701'
     name: 长期应付款
   status: todo
+  candidate_note: ''
 - name: 长期投资
   category: 资产
   direction: 借
@@ -3048,6 +3236,7 @@
     code: '1101'
     name: 短期投资
   status: todo
+  candidate_note: ''
 - name: 附属生产
   category: 资产
   direction: 借
@@ -3066,6 +3255,7 @@
     code: '1421'
     name: 消耗性生物资产
   status: todo
+  candidate_note: ''
 - name: 集装箱固定费用
   category: 成本
   direction: 借
@@ -3078,6 +3268,7 @@
     code: '5101'
     name: 制造费用
   status: todo
+  candidate_note: ''
 - name: 集邮商品
   category: 资产
   direction: 借
@@ -3096,6 +3287,7 @@
     code: '1245'
     name: 出租商品
   status: todo
+  candidate_note: ''
 - name: 预付款
   category: 资产
   direction: 借
@@ -3111,6 +3303,7 @@
     code: '1303'
     name: 贷款
   status: todo
+  candidate_note: ''
 - name: 预收款
   category: 负债
   direction: 贷
@@ -3126,6 +3319,7 @@
     code: '2011'
     name: 吸收存款
   status: todo
+  candidate_note: ''
 - name: 内部往来
   category: 负债/资产
   direction: 贷/借
@@ -3144,6 +3338,7 @@
   - 负债/贷
   - 资产/借
   status: conflict
+  candidate_note: ''
 - name: 工程结算
   category: 成本/负债
   direction: 贷/贷
@@ -3158,6 +3353,7 @@
   - 成本/贷
   - 负债/贷
   status: conflict
+  candidate_note: ''
 - name: 未确认融资费用
   category: 负债/资产
   direction: 借/借
@@ -3182,6 +3378,7 @@
   - 负债/借
   - 资产/借
   status: conflict
+  candidate_note: ''
 - name: 汇兑损益
   category: 损益/损益
   direction: 借/贷
@@ -3196,3 +3393,4 @@
   - 损益/借
   - 损益/贷
   status: conflict
+  candidate_note: ''
