@@ -7039,6 +7039,33 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a179(book: Book) -> list[str]:
+    """A179 规则里的科目引用必须在同期的科目表里存在。
+
+    规则文件按 era 写着 role → 编码; 科目一旦换号或改名(1124 那类), 规则会静默指空。
+    这里按每个 era 的起始日核对编码, 缺一个就报出来 —— 让换号必须同步改规则。
+    """
+    import yaml
+
+    from .asof import as_date
+    from .rules import RULES_DIR
+
+    errs = []
+    for path in sorted(RULES_DIR.glob('*.yaml')):
+        raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        for i, era in enumerate(raw.get('eras') or ()):
+            accounts = era.get('accounts') or {}
+            day = as_date((era.get('effective') or {}).get('from'))
+            if day is None or not accounts:
+                continue
+            present = {a.code for a in book.coa(day)}
+            for role, code in sorted(accounts.items()):
+                if str(code) not in present:
+                    errs.append('A179 %s 第%d段 %s=%s 在 %s 的科目表里不存在'
+                                % (path.name, i + 1, role, code, day))
+    return errs
+
+
 def check_a178(book: Book) -> list[str]:
     """A178 科目身份层: 编码是别名, `key` 才是身份。
 
@@ -9429,7 +9456,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A175 未分配利润按各期平均汇率累计', check_a175),
           ('A176 期初余额按结转日汇率折算', check_a176),
           ('A177 不丧失控制权的部分处置', check_a177),
-          ('A178 科目身份层 key/别名', check_a178)]
+          ('A178 科目身份层 key/别名', check_a178),
+          ('A179 规则里的科目引用同期存在', check_a179)]
 
 
 if __name__ == '__main__':
