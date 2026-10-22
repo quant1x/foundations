@@ -1264,16 +1264,16 @@
   source: 《企业会计准则第21号——租赁》应用指南(2019) 三、(一)承租人使用的相关会计科目"租赁负债"
   verified: true
   code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
-- code: "4003"
+- code: "4004"
   name: 其他综合收益
   key: other_comprehensive_income
   category: 所有者权益
   direction: 贷
   effective:
     from: 2014-07-01
-  source: 《企业会计准则第30号——财务报表列报》(2014 修订) 第三十三条给出定义; **编号无原文依据**
-  verified: false
-  note: 编号在实务中不统一——会计百科用 4004(且把 4003 给了"上级拨入资金"), 财办会〔2026〕35号 附录用 4501, 本仓暂用 4003 并保留待核; 见 docs/finance/cas/raw/dongkuaiji_其他综合收益_编号冲突.md
+  source: 《企业会计准则应用指南汇编 2024》"第三章 长期股权投资"等（4004 其他综合收益）; 见 docs/finance/cas/raw/maoyanqing_科目表_权益与租赁.md
+  verified: true
+  note: 原写 4003 是错的——该表所有者权益类里没有 4003, 其他综合收益是 4004; 2026-10-22 更正。财办会〔2026〕35号 征求意见稿拟改为 4501, 届时加一行别名即可(报表行已按 key 取数)
 - code: "6117"
   name: 其他收益
   category: 损益

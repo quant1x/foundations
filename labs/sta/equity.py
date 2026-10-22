@@ -25,7 +25,7 @@ from .reports import income_statement
 COMPONENTS = (
     ('实收资本', ('4001',)),
     ('资本公积', ('4002',)),
-    ('其他综合收益', ('4003',)),
+    ('其他综合收益', ('other_comprehensive_income',)),
     ('盈余公积', ('4101',)),
     ('未分配利润', ('4103', '4104')),
 )
@@ -45,10 +45,22 @@ class EquityStatement:
         return '\n'.join([self.title, head, sep] + body)
 
 
-def _balances(ledger: Ledger, day: date) -> Dict[str, Decimal]:
-    return {name: money(-sum((ledger.balance_of(code, day) for code in codes),
-                             Decimal('0.00')))
-            for name, codes in COMPONENTS}
+def _balances(book: Book, ledger: Ledger, day: date) -> Dict[str, Decimal]:
+    """按科目身份 key 取数: 换号时这张表不用跟着改。"""
+    from .asof import ContractError
+    from .contracts import code_for
+
+    accounts = ledger.coa(book, day)
+    out: Dict[str, Decimal] = {}
+    for name, keys in COMPONENTS:
+        total = Decimal('0.00')
+        for key in keys:
+            try:
+                total += ledger.balance_of(code_for(accounts, key, day), day)
+            except ContractError:
+                continue
+        out[name] = money(-total)
+    return out
 
 
 def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityStatement:
@@ -58,8 +70,8 @@ def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityState
     for account in ledger.coa(book, end):
         if account.category == '损益' and ledger.balance_of(account.code, end) != 0:
             raise ValueError('损益尚未结转, 先结账再出所有者权益变动表')
-    opening = _balances(ledger, start - timedelta(days=1))
-    closing = _balances(ledger, end)
+    opening = _balances(book, ledger, start - timedelta(days=1))
+    closing = _balances(book, ledger, end)
     income = income_statement(book, ledger, end.year, end.month)
     net = dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
 

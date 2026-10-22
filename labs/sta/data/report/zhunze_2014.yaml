@@ -34,6 +34,6 @@ income:
     side: debit
   # CAS 30(2014 修订)要求列示其他综合收益的税后净额; 科目映射待确认
   - label: 其他综合收益的税后净额
-    accounts: ["4003"]
+    accounts: ["other_comprehensive_income"]
     side: credit
     memo: true

@@ -49,7 +49,7 @@ income:
     accounts: ["6801"]
     side: debit
   - label: 其他综合收益的税后净额
-    accounts: ["4003"]
+    accounts: ["other_comprehensive_income"]
     side: credit
     memo: true
   - label: 利息费用
