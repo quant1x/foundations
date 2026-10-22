@@ -36,6 +36,6 @@ liabilities:
 equity:
   - {label: 实收资本, accounts: ["4001"]}
   - {label: 资本公积, accounts: ["4002"]}
-  - {label: 其他综合收益, accounts: ["4003"]}
+  - {label: 其他综合收益, accounts: ["other_comprehensive_income"]}
   - {label: 盈余公积, accounts: ["4101"]}
   - {label: 未分配利润, accounts: ["4104"]}
