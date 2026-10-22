@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""COA 本体草案生成器（只读产出，不接入 loader）。
+
+思路: 20 套制度的 1575 条科目行里只有 441 个不同名称 —— 名称是身份, 编码是载体。
+按名称归并成"科目本体"，编号沿用 CAS 四位码; 1993 的三位码科目若找不到四位码对应,
+单列到 pending，等人工裁决同义名(产成品 → 库存商品、产品销售收入 → 主营业务收入…)。
+
+用法(仓库根执行):
+    python scripts/coa_body_draft.py
+产出:
+    docs/finance/coa_body_draft.yaml     可立本体的条目(带 regimes/map/conflict)
+    docs/finance/coa_body_pending.yaml   待定编号的条目
+"""
+from __future__ import annotations
+
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'labs'))
+
+from sta.contracts import Book          # noqa: E402
+
+PREF = ('zhunze_2007', 'qiye_kuaiji_2001')   # 编号优先取这两套(四位码)
+OUT = ROOT / 'docs' / 'finance'
+
+
+def norm(name: str) -> str:
+    """异体字与空格归一: 帐/账 在制度文本里长期混用。"""
+    return name.replace('帐', '账').replace(' ', '').strip()
+
+
+def main() -> int:
+    book = Book.load()
+    groups = defaultdict(list)
+    for regime in book.regimes:
+        for account in book.coa_of(regime.id):
+            groups[norm(account.name)].append((regime.id, account))
+
+    bodies, pending = [], []
+    for _name, items in sorted(groups.items()):
+        by_regime = {}
+        for regime_id, account in items:
+            by_regime.setdefault(regime_id, []).append(account)
+        canon = next((by_regime[p][0] for p in PREF if p in by_regime), items[-1][1])
+        cats = {(a.category, a.direction) for _r, a in items}
+        names = sorted({a.name for _r, a in items})
+        regimes = sorted(by_regime)
+        code = canon.code if len(canon.code) == 4 else ''
+        body = {
+            'code': code,
+            'name': canon.name,
+            'category': canon.category,
+            'direction': canon.direction,
+            'scope': '通用' if 'zhunze_2007' in regimes or len(regimes) > 2 else regimes[0],
+            'keywords': [n for n in names if n != canon.name],
+            'regimes': regimes,
+            'map': {r: [a.code for a in by_regime[r]] for r in regimes},
+        }
+        if len(cats) > 1:
+            body['conflict'] = sorted('%s/%s' % c for c in cats)
+        (bodies if code else pending).append(body)
+
+    (OUT / 'coa_body_draft.yaml').write_text(
+        '# COA 本体草案(只读产出, 未接入 loader)\n'
+        '# 按名称归并 20 套科目表; 编号沿用 CAS 四位码; 无四位码对应的进 coa_body_pending.yaml\n'
+        + yaml.safe_dump(bodies, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    (OUT / 'coa_body_pending.yaml').write_text(
+        '# 待定编号的本体条目: 1993 三位码科目里找不到四位码对应的部分, 需人工归并同义名\n'
+        + yaml.safe_dump(pending, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    print('本体条目 %d 条, 待定 %d 条, 其中结构冲突 %d 条'
+          % (len(bodies), len(pending), sum(1 for b in bodies if 'conflict' in b)))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
