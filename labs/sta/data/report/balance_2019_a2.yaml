@@ -16,7 +16,7 @@ assets:
   - {label: 投资性房地产, accounts: ["1521"]}
   - {label: 固定资产, accounts: ["1601", "1602", "1603"]}
   - {label: 在建工程, accounts: ["1604", "1605"]}
-  - {label: 使用权资产, accounts: ["1611", "1612", "1613"]}
+  - {label: 使用权资产, accounts: ["right_of_use_asset", "1612", "1613"]}
   - {label: 无形资产, accounts: ["1701", "1702", "1703"]}
   - {label: 商誉, accounts: ["1711"]}
   - {label: 长期待摊费用, accounts: ["1801"]}
