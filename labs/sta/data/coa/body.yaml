@@ -17,7 +17,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 货币资金
     tertiary: 货币资金类
     liquidity: 流动资产
     scope: 通用
@@ -32,7 +32,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 货币资金
     tertiary: 货币资金类
     liquidity: 流动资产
     scope: 通用
@@ -414,7 +414,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 应收款项
     tertiary: 应收及预付款项类
     liquidity: 流动资产
     scope: 通用
@@ -801,7 +801,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 应收款项
     tertiary: 应收及预付款项类
     liquidity: 流动资产
     scope: 通用
@@ -1502,7 +1502,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 存货
     tertiary: 存货类
     liquidity: 流动资产
     scope: 通用
@@ -1826,7 +1826,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 流动资产
+    sub_category: 存货
     tertiary: 存货类
     liquidity: 流动资产
     scope: 通用
@@ -2089,7 +2089,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 应收款项
     tertiary: 其他非流动类
     liquidity: 非流动资产
     scope: 通用
@@ -2134,7 +2134,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 固定资产
     tertiary: 固定资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2225,7 +2225,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 固定资产
     tertiary: 固定资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2316,7 +2316,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 固定资产
     tertiary: 固定资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2469,7 +2469,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 固定资产
     tertiary: 固定资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2748,7 +2748,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 无形资产
     tertiary: 无形资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2854,7 +2854,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 无形资产
     tertiary: 无形资产类
     liquidity: 非流动资产
     scope: 通用
@@ -2908,7 +2908,7 @@
     category: 资产
     direction: 借
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 固定资产
     tertiary: 长期待摊费用类
     liquidity: 非流动资产
     scope: 通用
@@ -3557,7 +3557,7 @@
     category: 资产
     direction: 贷
     pl_class: ''
-    sub_category: 非流动资产
+    sub_category: 无形资产
     tertiary: 无形资产类
     liquidity: 非流动资产
     scope: 通用
@@ -3710,7 +3710,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    sub_category: 借款
     tertiary: 短期借款类
     liquidity: 流动负债
     scope: 通用
@@ -4572,7 +4572,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    sub_category: 应付款项
     tertiary: 应付账款及预收类
     liquidity: 流动负债
     scope: 通用
@@ -4755,7 +4755,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    sub_category: 应付款项
     tertiary: 应付职工薪酬类
     liquidity: 流动负债
     scope: 通用
@@ -4785,7 +4785,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    sub_category: 应付款项
     tertiary: 其他流动负债类
     liquidity: 流动负债
     scope: 通用
@@ -4874,7 +4874,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 流动负债
+    sub_category: 应付款项
     tertiary: 其他流动负债类
     liquidity: 流动负债
     scope: 通用
@@ -5147,7 +5147,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    sub_category: 借款
     tertiary: 长期借款类
     liquidity: 流动负债
     scope: 通用
@@ -5377,7 +5377,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    sub_category: 固定资产
     tertiary: 长期应付款类
     liquidity: 非流动负债
     scope: 通用
@@ -5522,7 +5522,7 @@
     category: 负债
     direction: 贷
     pl_class: ''
-    sub_category: 非流动负债
+    sub_category: 应付款项
     tertiary: 其他非流动负债类
     liquidity: 非流动负债
     scope: 通用
