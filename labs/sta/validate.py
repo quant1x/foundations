@@ -7039,6 +7039,49 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+def check_a178(book: Book) -> list[str]:
+    """A178 科目身份层: 编码是别名, `key` 才是身份。
+
+    造一个"1001 库存现金 → 2027 起改叫 cash"的例子: 换号前后都解析到同一个 key,
+    出表时按当期取对应编码; 两个科目同时占用一个编码则直接报错, 不允许猜。
+    """
+    from .asof import ContractError, Span
+    from .contracts import Account, AccountAlias, _check_alias_collisions, code_for, resolve_key
+
+    def card(code, name, key, category='资产', direction='借', aliases=()):
+        return Account(code=code, name=name, category=category, direction=direction,
+                       source='A178 造数', span=Span(date(1993, 7, 1), None), key=key,
+                       aliases=tuple(aliases))
+
+    early, late = date(2010, 1, 1), date(2028, 1, 1)
+    cash = card('1001', '库存现金', 'cash',
+                aliases=(AccountAlias('cash', Span(date(2027, 1, 1), None), 'A178 造数'),))
+    errs = []
+    checks = (('旧编码解析到身份', resolve_key([cash], '1001', early), 'cash'),
+              ('新编码解析到同一身份', resolve_key([cash], 'cash', late), 'cash'),
+              ('旧期间出表用旧编码', code_for([cash], 'cash', early), '1001'),
+              ('新期间出表用新编码', code_for([cash], 'cash', late), 'cash'))
+    for label, got, want in checks:
+        if got != want:
+            errs.append('A178 %s: %s ≠ %s' % (label, got, want))
+    try:
+        resolve_key([cash], '1001', late)
+    except ContractError:
+        pass
+    else:
+        errs.append('A178 旧编码在新期间应当查不到')
+
+    thief = card('1002', '银行存款', 'bank',
+                 aliases=(AccountAlias('cash', Span(date(2027, 1, 1), None), 'A178 造数'),))
+    try:
+        _check_alias_collisions([cash, thief], 'A178')
+    except ContractError:
+        pass
+    else:
+        errs.append('A178 两个科目同时占用 cash 应当报错')
+    return errs
+
+
 def check_a177(book: Book) -> list[str]:
     """A177 不丧失控制权的部分处置: 权益性交易不确认损益, 差额调资本公积。
 
@@ -9385,7 +9428,8 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A174 部分处置只结转已处置份额的折算差额', check_a174),
           ('A175 未分配利润按各期平均汇率累计', check_a175),
           ('A176 期初余额按结转日汇率折算', check_a176),
-          ('A177 持股下调显式拒绝', check_a177)]
+          ('A177 不丧失控制权的部分处置', check_a177),
+          ('A178 科目身份层 key/别名', check_a178)]
 
 
 if __name__ == '__main__':

@@ -42,8 +42,21 @@ class Regime:
 
 
 @dataclass(frozen=True)
+class AccountAlias:
+    """科目在某一时期的另一个编码。编码是别名, 不是身份。"""
+    code: str
+    span: Span
+    source: str = ''
+
+
+@dataclass(frozen=True)
 class Account:
-    """会计科目: 编码只在所属制度内唯一, 跨制度可能同名不同码、同码不同名。"""
+    """会计科目: 编码只在所属制度内唯一, 跨制度可能同名不同码、同码不同名。
+
+    身份是 `key`(稳定标识, 默认取首个编码), 编码只是别名: 同一科目换号(1001 → cash)、
+    同一编码换义(1124 归预付账款减值准备)都不改变 `key`。`code` 仍是运行期句柄,
+    内部取数暂时沿用; 对外进出口径用 `resolve_key()` / `code_for()` 做一次转换。
+    """
     code: str
     name: str
     category: str
@@ -58,6 +71,8 @@ class Account:
     # 4 位编号是我们按现有体系续编的 —— 名称可核、编号不可核, 两件事不能混成一个 verified
     code_source: str = ''
     migrated_from: tuple[str, ...] = ()   # 制度切换时, 余额从哪些旧科目搬过来
+    key: str = ''                          # 稳定身份; 空则取首个编码
+    aliases: tuple[AccountAlias, ...] = ()  # 该科目在其它时期的编码
 
 
 @dataclass(frozen=True)
@@ -119,6 +134,63 @@ class DocKind:
     source: str
     verified: bool = True
     note: str = ''
+
+
+def _primary_covers(account, day: date) -> bool:
+    """主编码在 day 是否有效: 落在科目的生效区间内, 且没有被同名别名段顶替。
+
+    科目换号后主编码就退役了 —— 1001 库存现金 2027 起改叫 cash, 2027 年以后再用 1001
+    就是查不到, 而不是"还认"。
+    """
+    if not account.span.covers(day):
+        return False
+    return not any(alias.span.covers(day) for alias in account.aliases)
+
+
+def resolve_key(accounts, code: str, day: date) -> str:
+    """对外口径的编码 → 内部身份 key。编码是别名, 同一时期只能指向一个科目。"""
+    hits = []
+    for account in accounts:
+        if account.code == code and _primary_covers(account, day):
+            hits.append(account)
+        for alias in account.aliases:
+            if alias.code == code and alias.span.covers(day):
+                hits.append(account)
+    if not hits:
+        raise ContractError('编码 %s 在 %s 没有对应科目' % (code, day))
+    keys = {a.key for a in hits}
+    if len(keys) > 1:
+        raise ContractError('编码 %s 在 %s 同时指向 %s —— 别名撞车, 必须用更细的期间区分'
+                            % (code, day, '/'.join(sorted(keys))))
+    return hits[0].key
+
+
+def code_for(accounts, key: str, day: date) -> str:
+    """内部身份 key → 当期该科目的编码。"""
+    for account in accounts:
+        if account.key != key:
+            continue
+        if _primary_covers(account, day):
+            return account.code
+        for alias in account.aliases:
+            if alias.span.covers(day):
+                return alias.code
+    raise ContractError('科目 %s 在 %s 没有编码(该期停用或未启用)' % (key, day))
+
+
+def _check_alias_collisions(accounts, regime_id: str) -> None:
+    """同一时期、同一编码不能指向两个不同身份: 编码可以被换掉, 但不能被两个科目同时占用。"""
+    seen = []      # (code, span, key)
+    for account in accounts:
+        seen.append((account.code, account.span, account.key))
+        seen += [(alias.code, alias.span, account.key) for alias in account.aliases]
+    for i, (code, span, key) in enumerate(seen):
+        for other_code, other_span, other_key in seen[i + 1:]:
+            if code != other_code or key == other_key:
+                continue
+            if span.start <= (other_span.end or date.max) and                     other_span.start <= (span.end or date.max):
+                raise ContractError('制度 %s 的编码 %s 同时指向 %s 与 %s'
+                                    % (regime_id, code, key, other_key))
 
 
 def _load(root: Path, name: str):
@@ -184,6 +256,7 @@ class Book:
             for a in adds:
                 if a.code in taken:
                     raise ContractError('制度 %s 的补充科目 %s 与基表重码' % (r.id, a.code))
+            _check_alias_collisions(base + adds, r.id)
             coa[r.id] = base + adds
         taxes = [cls._tax(t, i) for i, t in enumerate(_load(root, 'tax/rates.yaml'))]
         kinds = [cls._doc(k, i) for i, k in enumerate(_load(root, 'doc_kinds.yaml'))]
@@ -235,7 +308,13 @@ class Book:
                        lineage=raw.get('lineage'), note=str(raw.get('note', '')),
                        pl_class=str(raw.get('pl_class', '')),
                        migrated_from=tuple(str(x) for x in (raw.get('from') or ())),
-                       code_source=str(raw.get('code_source', '')))
+                       code_source=str(raw.get('code_source', '')),
+                       key=str(raw.get('key') or _require(raw, 'code', where)),
+                       aliases=tuple(AccountAlias(code=str(item['code']),
+                                                  span=parse_span(item.get('effective'),
+                                                                   '%s.aliases' % where),
+                                                  source=str(item.get('source', '')))
+                                     for item in (raw.get('aliases') or ())))
 
     @staticmethod
     def _tax(raw, i) -> TaxRate:
@@ -334,6 +413,14 @@ class Book:
             if acc.code == code:
                 return acc
         raise ContractError('科目 %s 在 %s 不适用(当期科目表无此编码)' % (code, day))
+
+    def key_of(self, day: date, code: str) -> str:
+        """编码 → 身份; 支持别名(1001 / cash 都指向同一科目)。"""
+        return resolve_key(self.coa(day), code, day)
+
+    def code_of(self, day: date, key: str) -> str:
+        """身份 → 当期编码。"""
+        return code_for(self.coa(day), key, day)
 
     def tax(self, day: date, tax: str = 'vat', region: str | None = None) -> EffectiveTax:
         """全国法定税率 + 地方执行口径。
