@@ -63,6 +63,21 @@ def norm(name: str) -> str:
 
 def main() -> int:
     book = Book.load()
+    # 护栏: body.yaml 里已有带 tier 的分档别名段时, 拒绝重跑 —— 本生成器不产出这类段,
+    # 直接覆盖会把 1462/2205 的 2027/2029/2030 段静默抹掉(A181 只比制度起始日, 抓不到)。
+    # 正确做法是先把别名迁到 data/coa/code_aliases.yaml, 由生成器合并进来。
+    _cur = yaml.safe_load((OUT_COA / 'body.yaml').read_text(encoding='utf-8')) or {}
+    _has_tier = False
+    for _node in _cur.values():
+        for _item in _node.values():
+            if not isinstance(_item, dict):
+                continue
+            for _entries in (_item.get('map') or {}).values():
+                for _e in _entries:
+                    if isinstance(_e, dict) and _e.get('tier'):
+                        _has_tier = True
+    if _has_tier:
+        raise SystemExit('body.yaml 里已有带 tier 的分档别名段, 重跑会抹掉; 先迁到 code_aliases.yaml')
     truth = {(r.id, a.code, a.name): a for r in book.regimes for a in book.coa_of(r.id)}
     span_of = {(r.id, a.code, a.name): a.span for r in book.regimes for a in book.coa_of(r.id)}
 
