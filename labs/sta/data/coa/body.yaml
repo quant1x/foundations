@@ -1,8 +1,8 @@
 # COA 科目本体：第一层是大类(1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益),
-# 第二层是四位码 → 科目。**同一大类下编码唯一, 用 map 而不是 list, 结构上不可能重复**。
-# 每条: name(标准名, 取最新一段) / category / direction / scope / keywords(旧名) /
+# 第二层是四位码 → 科目。同一大类下编码唯一, 用 map 而不是 list, 结构上不可能重复。
+# 每条: name(标准名) / category / direction / scope / keywords(旧名) /
 #       map{制度: [{code, name, from}]}(各期编码与写法, 如 1001 在 2007 前叫"现金")
-# 覆盖范围: 2001-01-01 起; 待定/冲突见 coa_body_todo.yaml
+# 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 资产:
   '1001':
     name: 库存现金

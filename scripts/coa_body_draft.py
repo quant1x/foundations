@@ -11,7 +11,7 @@
 用法(仓库根执行):
     python scripts/coa_body_draft.py
 产出:
-    docs/finance/coa_body_draft.yaml     可立本体的条目(带 regimes/map/conflict)
+    labs/sta/data/coa/body.yaml          本体(大类 → 编码 两层 map)
     docs/finance/coa_body_pending.yaml   待定编号的条目
 """
 from __future__ import annotations
@@ -34,6 +34,49 @@ OUT = ROOT / 'docs' / 'finance'
 def norm(name: str) -> str:
     """异体字与空格归一: 帐/账 在制度文本里长期混用。"""
     return name.replace('帐', '账').replace(' ', '').strip()
+
+
+SECTIONS = {'1': '资产', '2': '负债', '3': '共同', '4': '所有者权益', '5': '成本', '6': '损益'}
+BODY_HEAD = """# COA 科目本体：第一层是大类(1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益),
+# 第二层是四位码 → 科目。同一大类下编码唯一, 用 map 而不是 list, 结构上不可能重复。
+# 每条: name(标准名) / category / direction / scope / keywords(旧名) /
+#       map{制度: [{code, name, from}]}(各期编码与写法, 如 1001 在 2007 前叫"现金")
+# 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
+"""
+
+def to_sections(bodies: list) -> dict:
+    """展平列表 → "大类 → 编码" 两层 map。
+
+    同一编码只能占一个槽(结构上不允许重复): 撞码的按"最新一段的写法"定 name,
+    其余名称进 keywords, map 按制度合并 —— 各期该叫什么由 map 说话。
+    """
+    slots = {}
+    for body in bodies:
+        code = str(body['code'])
+        slot = slots.get(code)
+        if slot is None:
+            slots[code] = {'name': body['name'], 'category': body['category'],
+                           'direction': body['direction'], 'scope': body.get('scope', ''),
+                           'keywords': list(body.get('keywords') or []),
+                           'map': {k: list(v) for k, v in (body.get('map') or {}).items()}}
+            continue
+        for regime, entries in (body.get('map') or {}).items():
+            slot['map'].setdefault(regime, []).extend(entries)
+        slot['keywords'] = sorted(set(slot['keywords']) | {body['name']}
+                                  | set(body.get('keywords') or []))
+        latest, latest_from = slot['name'], ''
+        for entries in slot['map'].values():
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get('from', '') >= latest_from:
+                    latest, latest_from = entry.get('name', latest), entry.get('from', '')
+        slot['name'] = latest
+        slot['keywords'] = [k for k in slot['keywords'] if k != latest]
+
+    out = {}
+    for code in sorted(slots):
+        section = SECTIONS.get(code[0], '其他')
+        out.setdefault(section, {})[code] = slots[code]
+    return out
 
 
 def main() -> int:
@@ -93,10 +136,9 @@ def main() -> int:
     bodies.sort(key=lambda b: (b['code'], b['name']))
     pending.sort(key=lambda b: (b['category'], b['name']))
 
-    (OUT / 'coa_body_draft.yaml').write_text(
-        '# COA 本体草案(只读产出, 未接入 loader)\n'
-        '# 按名称归并 20 套科目表; 编号沿用 CAS 四位码; 无四位码对应的进 coa_body_pending.yaml\n'
-        + yaml.safe_dump(bodies, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    (ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'body.yaml').write_text(
+        BODY_HEAD + yaml.safe_dump(to_sections(bodies), allow_unicode=True, sort_keys=False),
+        encoding='utf-8')
     (OUT / 'coa_body_pending.yaml').write_text(
         '# 待定编号的本体条目: 1993 三位码科目里找不到四位码对应的部分, 需人工归并同义名\n'
         + yaml.safe_dump(pending, allow_unicode=True, sort_keys=False), encoding='utf-8')

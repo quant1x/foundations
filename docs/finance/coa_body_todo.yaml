@@ -21,9 +21,6 @@
       name: 工业生产
       from: '1993-07-01'
   candidates:
-  - score: 0.6
-    code: '4102'
-    name: 农业生产成本
   - score: 0.5
     code: '5001'
     name: 生产成本
@@ -38,9 +35,6 @@
       name: 工业生产成本
       from: '1993-07-01'
   candidates:
-  - score: 0.833
-    code: '4102'
-    name: 农业生产成本
   - score: 0.8
     code: '5001'
     name: 生产成本
@@ -78,9 +72,6 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
-  - score: 0.4
-    code: '4102'
-    name: 农业生产成本
   status: todo
 - name: 开发间接费用
   category: 成本
@@ -171,9 +162,6 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
-  - score: 0.4
-    code: '4102'
-    name: 农业生产成本
   status: todo
 - name: 辅助生产成本
   category: 成本
@@ -188,9 +176,6 @@
   - score: 0.8
     code: '5001'
     name: 生产成本
-  - score: 0.667
-    code: '4102'
-    name: 农业生产成本
   - score: 0.4
     code: '5201'
     name: 劳务成本
@@ -246,9 +231,6 @@
   - score: 0.5
     code: '5001'
     name: 生产成本
-  - score: 0.4
-    code: '4102'
-    name: 农业生产成本
   status: todo
 - name: 集装箱固定费用
   category: 成本
@@ -264,51 +246,6 @@
     code: '5101'
     name: 制造费用
   status: todo
-- name: 一般风险准备 / 农业生产成本
-  code: '4102'
-  category: 成本/所有者权益
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 主营业务税金及附加 / 工程结算
-  code: '5402'
-  category: 成本/损益
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 共同费用 / 机械作业 / 民航基础设施建设基金
-  code: '5403'
-  category: 成本/损益
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 工程结算
-  category: 成本/负债
-  direction: 贷/贷
-  first_seen: shigong_2004
-  map:
-    shigong_2004:
-    - code: '2123'
-      name: 工程结算
-      from: '2004-01-01'
-    zhunze_2007:
-    - code: '5402'
-      name: 工程结算
-      from: '2007-01-01'
-  candidates: []
-  conflict:
-  - 成本/贷
-  - 负债/贷
-  status: conflict
 - name: 上级拨入资金
   category: 所有者权益
   direction: 贷
@@ -447,12 +384,6 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
-  - score: 0.625
-    code: '6403'
-    name: 营业税金及附加
-  - score: 0.556
-    code: '5402'
-    name: 主营业务税金及附加
   status: todo
 - name: 产品销售费用
   category: 损益
@@ -687,12 +618,6 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
-  - score: 0.625
-    code: '6403'
-    name: 营业税金及附加
-  - score: 0.556
-    code: '5402'
-    name: 主营业务税金及附加
   status: todo
 - name: 堆存支出
   category: 损益
@@ -743,7 +668,10 @@
     - code: '502'
       name: 工程结算成本
       from: '1993-07-01'
-  candidates: []
+  candidates:
+  - score: 0.8
+    code: '5402'
+    name: 工程结算
   status: todo
 - name: 工程结算收入
   category: 损益
@@ -778,12 +706,9 @@
   - score: 0.714
     code: '6403'
     name: 税金及附加
-  - score: 0.625
-    code: '6403'
-    name: 营业税金及附加
-  - score: 0.556
+  - score: 0.615
     code: '5402'
-    name: 主营业务税金及附加
+    name: 工程结算
   status: todo
 - name: 工附业支出
   category: 损益
@@ -1035,15 +960,6 @@
     code: '6111'
     name: 投资收益
   status: todo
-- name: 税金及附加 / 营业税金及附加
-  code: '6403'
-  category: 损益
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 经营成本
   category: 损益
   direction: 借
@@ -1091,15 +1007,9 @@
       name: 经营税金及附加
       from: '1993-07-01'
   candidates:
-  - score: 0.857
-    code: '6403'
-    name: 营业税金及附加
   - score: 0.833
     code: '6403'
     name: 税金及附加
-  - score: 0.75
-    code: '5402'
-    name: 主营业务税金及附加
   status: todo
 - name: 经营费用
   category: 损益
@@ -1207,15 +1117,15 @@
       name: 营业税金
       from: '1993-07-01'
   candidates:
-  - score: 0.727
-    code: '6403'
-    name: 营业税金及附加
-  - score: 0.615
-    code: '5402'
-    name: 主营业务税金及附加
   - score: 0.5
     code: '5501'
     name: 营业费用
+  - score: 0.444
+    code: '6711'
+    name: 营业外支出
+  - score: 0.444
+    code: '6403'
+    name: 税金及附加
   status: todo
 - name: 营运税金及附加
   category: 损益
@@ -1227,15 +1137,9 @@
       name: 营运税金及附加
       from: '1993-07-01'
   candidates:
-  - score: 0.857
-    code: '6403'
-    name: 营业税金及附加
   - score: 0.833
     code: '6403'
     name: 税金及附加
-  - score: 0.75
-    code: '5402'
-    name: 主营业务税金及附加
   status: todo
 - name: 装卸支出
   category: 损益
@@ -1364,12 +1268,6 @@
   - score: 0.833
     code: '6403'
     name: 税金及附加
-  - score: 0.714
-    code: '6403'
-    name: 营业税金及附加
-  - score: 0.625
-    code: '5402'
-    name: 主营业务税金及附加
   status: todo
 - name: 进货费用
   category: 损益
@@ -1581,24 +1479,6 @@
     code: '6601'
     name: 销售费用
   status: todo
-- name: 汇兑损益
-  category: 损益/损益
-  direction: 借/贷
-  first_seen: liangze_1993_commerce
-  map:
-    liangze_1993_commerce:
-    - code: '557'
-      name: 汇兑损益
-      from: '1993-07-01'
-    zhunze_2007:
-    - code: '6061'
-      name: 汇兑损益
-      from: '2007-01-01'
-  candidates: []
-  conflict:
-  - 损益/借
-  - 损益/贷
-  status: conflict
 - name: 上下级往来
   category: 负债
   direction: 贷
@@ -1898,15 +1778,6 @@
     code: '2221'
     name: 应交税费
   status: todo
-- name: 应交税费 / 待转家庭农场上交款
-  code: '2221'
-  category: 负债
-  direction: 贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 应付创汇奖励金
   category: 负债
   direction: 贷
@@ -1995,15 +1866,6 @@
     code: '2153'
     name: 应付福利费
   status: todo
-- name: 应付票据 / 待转资产价值
-  code: '2201'
-  category: 负债
-  direction: 贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 应付转租赁租金
   category: 负债
   direction: 贷
@@ -2281,70 +2143,6 @@
     code: '2011'
     name: 吸收存款
   status: todo
-- name: 内部往来
-  category: 负债/资产
-  direction: 贷/借
-  first_seen: liangze_1993_agriculture
-  map:
-    liangze_1993_agriculture:
-    - code: '118'
-      name: 内部往来
-      from: '1993-07-01'
-    liangze_1993_construction:
-    - code: '117'
-      name: 内部往来
-      from: '1993-07-01'
-    liangze_1993_foreign:
-    - code: '127'
-      name: 内部往来
-      from: '1993-07-01'
-    tielu_2004:
-    - code: '2236'
-      name: 内部往来
-      from: '2004-01-01'
-  candidates: []
-  conflict:
-  - 负债/贷
-  - 资产/借
-  status: conflict
-- name: 未确认融资费用
-  category: 负债/资产
-  direction: 借/借
-  first_seen: dianxin_2003
-  map:
-    dianxin_2003:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2003-01-01'
-    minhang_2003:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2003-01-01'
-    nongye_2005:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2005-01-01'
-    qiye_kuaiji_2001:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2001-01-01'
-    shigong_2004:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2004-01-01'
-    tielu_2004:
-    - code: '1815'
-      name: 未确认融资费用
-      from: '2004-01-01'
-    zhunze_2007:
-    - code: '2702'
-      name: 未确认融资费用
-      from: '2007-01-01'
-  candidates: []
-  conflict:
-  - 负债/借
-  - 资产/借
-  status: conflict
 - name: 专项工程支出
   category: 资产
   direction: 借
@@ -2355,9 +2153,6 @@
       name: 专项工程支出
       from: '1993-07-01'
   candidates:
-  - score: 0.4
-    code: '1605'
-    name: 工程物资
   - score: 0.4
     code: '1604'
     name: 在建工程
@@ -2378,28 +2173,10 @@
   - score: 0.571
     code: '1303'
     name: 贷款
-  - score: 0.444
-    code: '1431'
-    name: 委托贷款
+  - score: 0.364
+    code: '1801'
+    name: 长期待摊费用
   status: todo
-- name: 临时设施 / 生物资产累计折旧
-  code: '1506'
-  category: 资产
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 临时设施清理 / 累计摊销
-  code: '1702'
-  category: 资产
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 买入返售证券
   category: 资产
   direction: 借
@@ -2414,15 +2191,6 @@
     code: '1111'
     name: 买入返售金融资产
   status: todo
-- name: 交易性金融资产 / 短期投资
-  code: '1101'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 产成品
   category: 资产
   direction: 借
@@ -2500,24 +2268,6 @@
     code: '1311'
     name: 代理兑付证券
   status: todo
-- name: 低值易耗品 / 坏账准备
-  code: '1231'
-  category: 资产
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 使用权资产 / 未担保余值
-  code: '1611'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 信托贷款
   category: 资产
   direction: 借
@@ -2528,49 +2278,10 @@
       name: 信托贷款
       from: '1993-07-01'
   candidates:
-  - score: 0.75
-    code: '1431'
-    name: 委托贷款
   - score: 0.667
     code: '1303'
     name: 贷款
   status: todo
-- name: 债权投资 / 持有至到期投资
-  code: '1501'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 债权投资减值准备 / 持有至到期投资减值准备
-  code: '1502'
-  category: 资产
-  direction: 贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 其他债权投资 / 可供出售金融资产
-  code: '1503'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 其他应收款 / 包装物
-  code: '1221'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 其他资产
   category: 资产
   direction: 借
@@ -2806,9 +2517,6 @@
   - score: 0.75
     code: '1401'
     name: 材料采购
-  - score: 0.5
-    code: '1201'
-    name: 物资采购
   status: todo
 - name: 固定资产购建支出
   category: 资产
@@ -2831,15 +2539,6 @@
     code: '1606'
     name: 固定资产清理
   status: todo
-- name: 在建工程减值准备 / 工程物资
-  code: '1605'
-  category: 资产
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 在途商品
   category: 资产
   direction: 借
@@ -2880,15 +2579,6 @@
     code: '1402'
     name: 在途物资
   status: todo
-- name: 在途物资 / 长期债权投资
-  code: '1402'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 备用金
   category: 资产
   direction: 借
@@ -2910,9 +2600,6 @@
   - score: 0.5
     code: '1021'
     name: 结算备付金
-  - score: 0.4
-    code: '1001'
-    name: 现金
   status: todo
 - name: 外币兑换
   category: 资产
@@ -2938,9 +2625,6 @@
   - score: 0.667
     code: '1408'
     name: 委托加工物资
-  - score: 0.4
-    code: '1431'
-    name: 委托贷款
   status: todo
 - name: 委托加工材料
   category: 资产
@@ -2975,8 +2659,8 @@
     code: '1403'
     name: 原材料
   - score: 0.4
-    code: '1431'
-    name: 委托贷款
+    code: '1411'
+    name: 周转材料
   status: todo
 - name: 委托投资
   category: 资产
@@ -2994,19 +2678,10 @@
   - score: 0.5
     code: '1501'
     name: 债权投资
-  - score: 0.5
-    code: '1431'
-    name: 委托贷款
+  - score: 0.4
+    code: '1521'
+    name: 投资性房地产
   status: todo
-- name: 委托贷款 / 贵金属
-  code: '1431'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 存出证券
   category: 资产
   direction: 借
@@ -3095,8 +2770,8 @@
     code: '1246'
     name: 农产品
   - score: 0.5
-    code: '1212'
-    name: 库存材料
+    code: '1001'
+    name: 库存现金
   status: todo
 - name: 库存产成品
   category: 资产
@@ -3115,27 +2790,9 @@
     code: '1246'
     name: 农产品
   - score: 0.444
-    code: '1212'
-    name: 库存材料
+    code: '1001'
+    name: 库存现金
   status: todo
-- name: 库存材料 / 应收分保合同准备金
-  code: '1212'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 库存现金 / 现金
-  code: '1001'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 库存设备
   category: 资产
   direction: 借
@@ -3150,30 +2807,9 @@
     code: '1405'
     name: 库存商品
   - score: 0.5
-    code: '1212'
-    name: 库存材料
-  - score: 0.5
     code: '1001'
     name: 库存现金
   status: todo
-- name: 应收代位追偿款 / 物资采购
-  code: '1201'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 应收利息 / 营业款结算
-  code: '1132'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 应收票据贴现
   category: 资产
   direction: 贷
@@ -3242,15 +2878,6 @@
     code: '1406'
     name: 发出商品
   status: todo
-- name: 待摊费用 / 贴现资产
-  code: '1301'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 待转租赁资产
   category: 资产
   direction: 贷
@@ -3279,11 +2906,11 @@
     code: '1502'
     name: 债权投资减值准备
   - score: 0.571
-    code: '1421'
-    name: 长期投资减值准备
-  - score: 0.571
     code: '1102'
     name: 短期投资跌价准备
+  - score: 0.5
+    code: '1512'
+    name: 长期股权投资减值准备
   status: todo
 - name: 抵押贷款
   category: 资产
@@ -3302,9 +2929,6 @@
   - score: 0.667
     code: '1303'
     name: 贷款
-  - score: 0.5
-    code: '1431'
-    name: 委托贷款
   status: todo
 - name: 拆放同业
   category: 资产
@@ -3446,30 +3070,12 @@
     code: '1403'
     name: 原材料
   - score: 0.5
-    code: '1605'
-    name: 工程物资
-  - score: 0.5
     code: '1451'
     name: 损余物资
+  - score: 0.5
+    code: '1411'
+    name: 周转材料
   status: todo
-- name: 消耗性林木资产 / 独立账户资产
-  code: '1821'
-  category: 资产
-  direction: 借
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
-- name: 消耗性生物资产 / 长期投资减值准备
-  code: '1421'
-  category: 资产
-  direction: 借/贷
-  first_seen: ''
-  map: {}
-  candidates: []
-  candidate_note: ''
-  status: duplicate_body_code
 - name: 燃料
   category: 资产
   direction: 借
@@ -3516,12 +3122,9 @@
   - score: 0.667
     code: '1303'
     name: 贷款
-  - score: 0.5
-    code: '1431'
-    name: 委托贷款
-  - score: 0.5
-    code: '1101'
-    name: 短期投资
+  - score: 0.444
+    code: '1531'
+    name: 长期应收款
   status: todo
 - name: 租赁资产
   category: 资产
@@ -3573,9 +3176,6 @@
       name: 经营租赁资产折旧
       from: '1993-07-01'
   candidates:
-  - score: 0.5
-    code: '1506'
-    name: 生物资产累计折旧
   - score: 0.471
     code: '1612'
     name: 使用权资产累计折旧
@@ -3594,14 +3194,14 @@
       from: '1993-07-01'
   candidates:
   - score: 0.444
+    code: '1231'
+    name: 坏账准备
+  - score: 0.444
     code: '1001'
     name: 库存现金
   - score: 0.429
     code: '1212'
     name: 应收分保合同准备金
-  - score: 0.4
-    code: '1031'
-    name: 存出保证金
   status: todo
 - name: 自营库存证券
   category: 资产
@@ -3617,11 +3217,11 @@
     code: '1405'
     name: 库存商品
   - score: 0.4
-    code: '1212'
-    name: 库存材料
-  - score: 0.4
     code: '1001'
     name: 库存现金
+  - score: 0.364
+    code: '1031'
+    name: 存出保证金
   status: todo
 - name: 融资租入固定资产
   category: 资产
@@ -3653,15 +3253,15 @@
       name: 融资租入固定资产累计折旧
       from: '1993-07-01'
   candidates:
-  - score: 0.6
-    code: '1506'
-    name: 生物资产累计折旧
   - score: 0.571
     code: '1612'
     name: 使用权资产累计折旧
   - score: 0.522
     code: '1622'
     name: 生产性生物资产累计折旧
+  - score: 0.5
+    code: '1602'
+    name: 累计折旧
   status: todo
 - name: 证券交易清算
   category: 资产
@@ -3691,9 +3291,6 @@
   - score: 0.667
     code: '1301'
     name: 贴现资产
-  - score: 0.5
-    code: '1001'
-    name: 现金
   status: todo
 - name: 贷款呆帐准备
   category: 资产
@@ -3712,9 +3309,6 @@
   - score: 0.667
     code: '1304'
     name: 贷款损失准备
-  - score: 0.4
-    code: '1231'
-    name: 坏账准备
   - score: 0.353
     code: '1616'
     name: 应收融资租赁款减值准备
@@ -3822,9 +3416,6 @@
   - score: 0.667
     code: '1303'
     name: 贷款
-  - score: 0.5
-    code: '1431'
-    name: 委托贷款
   - score: 0.444
     code: '1531'
     name: 长期应收款
@@ -3846,9 +3437,6 @@
   - score: 0.444
     code: '1401'
     name: 材料采购
-  - score: 0.444
-    code: '1201'
-    name: 物资采购
   status: todo
 - name: 长期投资
   category: 资产
@@ -3911,12 +3499,12 @@
   - score: 0.8
     code: '1511'
     name: 长期股权投资
-  - score: 0.8
-    code: '1402'
-    name: 长期债权投资
-  - score: 0.75
-    code: '1101'
-    name: 短期投资
+  - score: 0.5
+    code: '1501'
+    name: 债权投资
+  - score: 0.444
+    code: '1531'
+    name: 长期应收款
   status: todo
 - name: 附属生产
   category: 资产

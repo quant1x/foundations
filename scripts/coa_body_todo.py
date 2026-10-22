@@ -23,7 +23,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DRAFT = ROOT / 'docs' / 'finance' / 'coa_body_draft.yaml'
+BODY = ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'body.yaml'
 PENDING = ROOT / 'docs' / 'finance' / 'coa_body_pending.yaml'
 OUT = ROOT / 'docs' / 'finance' / 'coa_body_todo.yaml'
 
@@ -40,7 +40,9 @@ def candidates(item: dict, bodies: list, limit: int = 3) -> list:
 
 
 def main() -> int:
-    bodies = yaml.safe_load(DRAFT.read_text(encoding='utf-8')) or []
+    raw = yaml.safe_load(BODY.read_text(encoding='utf-8')) or {}
+    bodies = [dict(item, code=code) for section in raw.values()
+              for code, item in section.items()]
     pending = yaml.safe_load(PENDING.read_text(encoding='utf-8')) or []
     todo = []
     for item in pending:
