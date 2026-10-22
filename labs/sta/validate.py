@@ -7055,7 +7055,8 @@ def check_a181(book: Book) -> list[str]:
             continue
         rows = project(regime.id, regime.span.start)
         projected = {(p['code'], p['name']) for p in rows}
-        actual = {(a.code, a.name) for a in book.coa_of(regime.id)}
+        actual = {(a.code, a.name) for a in book.coa_of(regime.id)
+                  if a.span.covers(regime.span.start)}
         if projected != actual:
             missing = sorted(actual - projected)[:3]
             extra = sorted(projected - actual)[:3]

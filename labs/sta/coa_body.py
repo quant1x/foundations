@@ -19,7 +19,7 @@ from pathlib import Path
 
 import yaml
 
-from .asof import ContractError
+from .asof import ContractError, as_date
 
 BODY_PATH = Path(__file__).parent / 'data' / 'coa' / 'body.yaml'
 
@@ -59,7 +59,10 @@ def project(regime_id: str, since: date, body: list | None = None) -> list:
             % (since, SUPPORTED_FROM))
     out = []
     for item in (body if body is not None else load_body()):
-        for entry in (item.get('map') or {}).get(regime_id) or []:
+        entries = (item.get('map') or {}).get(regime_id) or []
+        entries = [e for e in entries if as_date(e['from']) <= since]
+        entries = sorted(entries, key=lambda e: as_date(e['from']))[-1:]
+        for entry in entries:
             code = str(entry['code']) if isinstance(entry, dict) else str(entry)
             name = entry.get('name', item['name']) if isinstance(entry, dict) else item['name']
             out.append({'code': code, 'name': name,
