@@ -48,7 +48,8 @@ def load_body(path: Path = BODY_PATH) -> list:
     return out
 
 
-def project(regime_id: str, since: date, body: list | None = None) -> list:
+def project(regime_id: str, since: date, body: list | None = None,
+            tier: str | None = None) -> list:
     """把本体投影成某套制度、某个时点起的科目表: [{code, name, category, direction}]。
 
     `since` 早于 SUPPORTED_FROM 直接报错——1993 的缺口没补完，不能拿 2001 的口径去顶。
@@ -61,6 +62,9 @@ def project(regime_id: str, since: date, body: list | None = None) -> list:
     for item in (body if body is not None else load_body()):
         entries = (item.get('map') or {}).get(regime_id) or []
         entries = [e for e in entries if as_date(e['from']) <= since]
+        if tier is not None:      # 档位闸: 非上市企业 2027 不提前换码
+            entries = [e for e in entries
+                       if not e.get('tier') or e['tier'] == tier]
         entries = sorted(entries, key=lambda e: as_date(e['from']))[-1:]
         for entry in entries:
             code = str(entry['code']) if isinstance(entry, dict) else str(entry)
