@@ -10,6 +10,9 @@ assets:
   - {label: 合同资产, accounts: ["contract_asset"]}
   - {label: 持有待售资产, accounts: ["1481", "1482"]}
   - {label: 长期股权投资, accounts: ["1511", "1512"]}
+  - {label: 债权投资, accounts: ["1501", "1502"]}
+  - {label: 其他债权投资, accounts: ["1503"]}
+  - {label: 其他权益工具投资, accounts: ["1504"]}
   - {label: 投资性房地产, accounts: ["1521"]}
   - {label: 固定资产, accounts: ["1601", "1602", "1603"]}
   - {label: 在建工程, accounts: ["1604", "1605"]}
