@@ -1541,7 +1541,14 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date, assets=None) ->
     # 架数与三个比率: 原文表样只列项目名、没给公式, 这里按民航统计的通用口径算
     #   客座率 = 客公里产出 ÷ 最大客公里投入; 载运率 = 吨公里产出 ÷ 最大吨公里投入;
     #   日利用率 = 飞行小时 ÷ (飞机架数 × 日历天数)
-    planes = sum(volumes.by_plane('飞机架数').values(), Decimal('0'))
+    # 架数是机队存量: 同一机型飞多条航线时, 各航线登记的是同一批飞机, 只能取最大值不能相加
+    fleet = {}
+    for (period, _route, plane), metrics in volumes.rows.items():
+        if period != '本年':
+            continue
+        fleet[plane] = max(fleet.get(plane, Decimal('0')),
+                           metrics.get('飞机架数', Decimal('0')))
+    planes = sum(fleet.values(), Decimal('0'))
     values['45'] = planes
     values['65'] = _ratio(values.get('54', Decimal('0')), values.get('48', Decimal('0'))) * 100
     values['70'] = _ratio(sum(volumes.by_route('吨公里').values(), Decimal('0')),
