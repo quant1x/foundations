@@ -1266,13 +1266,14 @@
   code_source: 本系统自定（该指南只列科目名称与核算内容, 没有 4 位编号）
 - code: "4003"
   name: 其他综合收益
+  key: other_comprehensive_income
   category: 所有者权益
   direction: 贷
   effective:
     from: 2014-07-01
-  source: 具体准则应用指南(2014/2017); 指南未规定编号, 编码为本系统自定
+  source: 《企业会计准则第30号——财务报表列报》(2014 修订) 第三十三条给出定义; **编号无原文依据**
   verified: false
-  note: 2014/2017/2019 修订新增, 未逐一核对原文
+  note: 编号在实务中不统一——会计百科用 4004(且把 4003 给了"上级拨入资金"), 财办会〔2026〕35号 附录用 4501, 本仓暂用 4003 并保留待核; 见 docs/finance/cas/raw/dongkuaiji_其他综合收益_编号冲突.md
 - code: "6117"
   name: 其他收益
   category: 损益
