@@ -45,7 +45,9 @@ def project(regime_id: str) -> list:
 def main(argv) -> int:
     regime_id = argv[1] if len(argv) > 1 else 'zhunze_2007'
     book = Book.load()
-    actual = [(a.code, a.name) for a in book.coa_of(regime_id)]
+    _regime = next(r for r in book.regimes if r.id == regime_id)
+    actual = [(a.code, a.name) for a in book.coa_of(regime_id)
+              if a.span.covers(_regime.span.start)]
     try:
         projected = project(regime_id)
     except UnsupportedForBody as error:

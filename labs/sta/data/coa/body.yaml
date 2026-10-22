@@ -1809,6 +1809,18 @@
       - code: '1462'
         name: 合同资产
         from: '2021-01-01'
+      - code: '1125'
+        name: 合同资产
+        from: '2027-01-01'
+        tier: listed_overseas
+      - code: '1125'
+        name: 合同资产
+        from: '2029-01-01'
+        tier: listed_domestic
+      - code: '1125'
+        name: 合同资产
+        from: '2030-01-01'
+        tier: non_listed
   '1471':
     name: 存货跌价准备
     category: 资产
@@ -4726,6 +4738,18 @@
       - code: '2205'
         name: 合同负债
         from: '2021-01-01'
+      - code: '2204'
+        name: 合同负债
+        from: '2027-01-01'
+        tier: listed_overseas
+      - code: '2204'
+        name: 合同负债
+        from: '2029-01-01'
+        tier: listed_domestic
+      - code: '2204'
+        name: 合同负债
+        from: '2030-01-01'
+        tier: non_listed
   '2211':
     name: 应付职工薪酬
     category: 负债
