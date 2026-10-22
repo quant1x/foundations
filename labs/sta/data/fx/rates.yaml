@@ -1,6 +1,7 @@
 # 即期汇率: 1 单位外币 = ? 人民币(CNY); 人民币为本位报价币, 恒为 1
 # 任意币种之间按 CNY 套算: amount × rate(source) ÷ rate(target)
-# 区间不得重叠; 示例值, 非央行中间价历史序列
+# 区间不得重叠; USD/HKD 是人行定盘价历史快照(每年取 12-31, 末段取最近一次可得定盘价),
+# GHS 仍为示例值 —— 每条的 source 逐条标明, 别把两类混着引用
 #
 # 每条报价带三个元数据: jurisdiction(报价辖区)、mechanism(法定/official 或市场替代/market_proxy)、
 # fixing_time(定盘时点)。合并关账只认 official; market_proxy 只能作说明, 不得进法定折算。
@@ -8,61 +9,339 @@ currencies:
   USD:
     - effective:
         from: 2006-01-01
-        to: 2010-12-31
-      rate: 6.80
-      source: 中国人民银行 中间价(示例值)
+        to: 2006-12-31
+      rate: 7.808700
+      source: 中国人民银行 中间价(mopr 定盘价 2006-12-29)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
+      fixing_time: ""
+    - effective:
+        from: 2007-01-01
+        to: 2007-12-31
+      rate: 7.304600
+      source: 中国人民银行 中间价(mopr 定盘价 2007-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2008-01-01
+        to: 2008-12-31
+      rate: 6.835300
+      source: 中国人民银行 中间价(mopr 定盘价 2008-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2009-01-01
+        to: 2009-12-31
+      rate: 6.828300
+      source: 中国人民银行 中间价(mopr 定盘价 2009-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2010-01-01
+        to: 2010-12-31
+      rate: 6.622900
+      source: 中国人民银行 中间价(mopr 定盘价 2010-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2011-01-01
-        to: 2015-12-31
-      rate: 6.30
-      source: 中国人民银行 中间价(示例值)
+        to: 2011-12-31
+      rate: 6.300900
+      source: 中国人民银行 中间价(mopr 定盘价 2011-12-30)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
+      fixing_time: ""
+    - effective:
+        from: 2012-01-01
+        to: 2012-12-31
+      rate: 6.289600
+      source: 中国人民银行 中间价(mopr 定盘价 2012-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2013-01-01
+        to: 2013-12-31
+      rate: 6.102400
+      source: 中国人民银行 中间价(mopr 定盘价 2013-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2014-01-01
+        to: 2014-12-31
+      rate: 6.122400
+      source: 中国人民银行 中间价(mopr 定盘价 2014-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2015-01-01
+        to: 2015-12-31
+      rate: 6.489500
+      source: 中国人民银行 中间价(mopr 定盘价 2015-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2016-01-01
-        to: 2019-12-31
-      rate: 6.90
-      source: 中国人民银行 中间价(示例值)
+        to: 2016-12-31
+      rate: 6.937000
+      source: 中国人民银行 中间价(mopr 定盘价 2016-12-30)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
+      fixing_time: ""
+    - effective:
+        from: 2017-01-01
+        to: 2017-12-31
+      rate: 6.534200
+      source: 中国人民银行 中间价(mopr 定盘价 2017-12-29)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2018-01-01
+        to: 2018-12-31
+      rate: 6.863200
+      source: 中国人民银行 中间价(mopr 定盘价 2018-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2019-01-01
+        to: 2019-12-31
+      rate: 6.980500
+      source: 中国人民银行 中间价(mopr 定盘价 2019-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2020-01-01
-        to: 2023-12-31
-      rate: 6.50
-      source: 中国人民银行 中间价(示例值)
+        to: 2020-12-31
+      rate: 6.532500
+      source: 中国人民银行 中间价(mopr 定盘价 2020-12-30)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
+      fixing_time: ""
+    - effective:
+        from: 2021-01-01
+        to: 2021-12-31
+      rate: 6.367400
+      source: 中国人民银行 中间价(mopr 定盘价 2021-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2022-01-01
+        to: 2022-12-31
+      rate: 6.964600
+      source: 中国人民银行 中间价(mopr 定盘价 2022-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2023-01-01
+        to: 2023-12-31
+      rate: 7.082700
+      source: 中国人民银行 中间价(mopr 定盘价 2023-12-29)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2024-01-01
-      rate: 7.10
-      source: 中国人民银行 中间价(示例值)
+        to: 2024-12-31
+      rate: 7.188900
+      source: 中国人民银行 中间价(mopr 定盘价 2024-12-30)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
-
+      fixing_time: ""
+    - effective:
+        from: 2025-01-01
+        to: 2025-12-31
+      rate: 7.034800
+      source: 中国人民银行 中间价(mopr 定盘价 2025-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2026-01-01
+      rate: 6.720000
+      source: 中国人民银行 中间价(mopr 定盘价 2026-10-20)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
   HKD:
     - effective:
         from: 2006-01-01
-        to: 2015-12-31
-      rate: 0.88
-      source: 中国人民银行 中间价(示例值)
+        to: 2006-12-31
+      rate: 1.004670
+      source: 中国人民银行 中间价(mopr 定盘价 2006-12-29)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
+      fixing_time: ""
+    - effective:
+        from: 2007-01-01
+        to: 2007-12-31
+      rate: 0.936380
+      source: 中国人民银行 中间价(mopr 定盘价 2007-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2008-01-01
+        to: 2008-12-31
+      rate: 0.881950
+      source: 中国人民银行 中间价(mopr 定盘价 2008-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2009-01-01
+        to: 2009-12-31
+      rate: 0.880460
+      source: 中国人民银行 中间价(mopr 定盘价 2009-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2010-01-01
+        to: 2010-12-31
+      rate: 0.851030
+      source: 中国人民银行 中间价(mopr 定盘价 2010-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2011-01-01
+        to: 2011-12-31
+      rate: 0.810700
+      source: 中国人民银行 中间价(mopr 定盘价 2011-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2012-01-01
+        to: 2012-12-31
+      rate: 0.811370
+      source: 中国人民银行 中间价(mopr 定盘价 2012-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2013-01-01
+        to: 2013-12-31
+      rate: 0.786930
+      source: 中国人民银行 中间价(mopr 定盘价 2013-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2014-01-01
+        to: 2014-12-31
+      rate: 0.789170
+      source: 中国人民银行 中间价(mopr 定盘价 2014-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2015-01-01
+        to: 2015-12-31
+      rate: 0.837330
+      source: 中国人民银行 中间价(mopr 定盘价 2015-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
     - effective:
         from: 2016-01-01
-      rate: 0.85
-      source: 中国人民银行 中间价(示例值)
+        to: 2016-12-31
+      rate: 0.894510
+      source: 中国人民银行 中间价(mopr 定盘价 2016-12-30)
       jurisdiction: CN
       mechanism: official
-      fixing_time: "09:15"
-
+      fixing_time: ""
+    - effective:
+        from: 2017-01-01
+        to: 2017-12-31
+      rate: 0.835910
+      source: 中国人民银行 中间价(mopr 定盘价 2017-12-29)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2018-01-01
+        to: 2018-12-31
+      rate: 0.876200
+      source: 中国人民银行 中间价(mopr 定盘价 2018-12-28)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2019-01-01
+        to: 2019-12-31
+      rate: 0.896000
+      source: 中国人民银行 中间价(mopr 定盘价 2019-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2020-01-01
+        to: 2020-12-31
+      rate: 0.842550
+      source: 中国人民银行 中间价(mopr 定盘价 2020-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2021-01-01
+        to: 2021-12-31
+      rate: 0.816530
+      source: 中国人民银行 中间价(mopr 定盘价 2021-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2022-01-01
+        to: 2022-12-31
+      rate: 0.893270
+      source: 中国人民银行 中间价(mopr 定盘价 2022-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2023-01-01
+        to: 2023-12-31
+      rate: 0.906220
+      source: 中国人民银行 中间价(mopr 定盘价 2023-12-29)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2024-01-01
+        to: 2024-12-31
+      rate: 0.925840
+      source: 中国人民银行 中间价(mopr 定盘价 2024-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2025-01-01
+        to: 2025-12-31
+      rate: 0.904470
+      source: 中国人民银行 中间价(mopr 定盘价 2025-12-30)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
+    - effective:
+        from: 2026-01-01
+      rate: 0.856280
+      source: 中国人民银行 中间价(mopr 定盘价 2026-10-20)
+      jurisdiction: CN
+      mechanism: official
+      fixing_time: ""
   GHS:
     - effective:
         from: 2006-01-01

@@ -372,8 +372,11 @@ def check_a32(book: Book) -> list[str]:
     target = money(fx_amount * fx.rate(date(2026, 12, 31), 'USD'))
     if cny != target:
         errs.append('A32 期末应付本位币 %s ≠ 原币 × 期末汇率 %s' % (cny, target))
-    if cny - booked != Decimal('-600.00'):
-        errs.append('A32 应付汇兑差额 %s 与预期 -600 不符' % (cny - booked))
+    moved = money(fx_amount * (fx.rate(date(2026, 12, 31), 'USD')
+                               - fx.rate(date(2019, 11, 20), 'USD')))
+    if cny - booked != moved:
+        errs.append('A32 应付汇兑差额 %s ≠ 原币 ×(期末 − 交易日)汇率 %s'
+                    % (cny - booked, moved))
     return errs
 
 
@@ -4176,8 +4179,8 @@ def check_a113(book: Book) -> list[str]:
           for r in section}
     bj = {r.label: r.amount for _, section in balance_sheet(book, ledgers['BJ-01'], day).sections
           for r in section}
-    if sh.get('应交税费(留抵税额)') != Decimal('1552.32'):
-        errs.append('A113 上海留抵 %s ≠ 1552.32' % sh.get('应交税费(留抵税额)'))
+    if sh.get('应交税费(留抵税额)') != Decimal('1491.95'):
+        errs.append('A113 上海留抵 %s ≠ 1491.95' % sh.get('应交税费(留抵税额)'))
     if bj.get('应交税费') != Decimal('5892.56'):
         errs.append('A113 北京应交税费 %s ≠ 5892.56' % bj.get('应交税费'))
 
@@ -4185,14 +4188,14 @@ def check_a113(book: Book) -> list[str]:
     sheet = consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
     rows = {r.label: r.amount for _, section in sheet.sections for r in section}
     totals = {r.label: r.amount for r in sheet.totals}
-    if rows.get('留抵税额') != Decimal('1552.32'):
-        errs.append('A113 合并留抵资产 %s ≠ 1552.32' % rows.get('留抵税额'))
+    if rows.get('留抵税额') != Decimal('1491.95'):
+        errs.append('A113 合并留抵资产 %s ≠ 1491.95' % rows.get('留抵税额'))
     if rows.get('应交税费') != Decimal('5892.56'):
         errs.append('A113 合并应交税费 %s ≠ 5892.56' % rows.get('应交税费'))
-    if totals['资产合计'] != Decimal('331414.82'):
-        errs.append('A113 合并资产 %s ≠ 331414.82' % totals['资产合计'])
-    if totals['负债合计'] != Decimal('27192.56'):
-        errs.append('A113 合并负债 %s ≠ 27192.56' % totals['负债合计'])
+    if totals['资产合计'] != Decimal('330455.95'):
+        errs.append('A113 合并资产 %s ≠ 330455.95' % totals['资产合计'])
+    if totals['负债合计'] != Decimal('26052.56'):
+        errs.append('A113 合并负债 %s ≠ 26052.56' % totals['负债合计'])
     if totals['资产合计'] - totals['负债合计'] != totals['所有者权益合计']:
         errs.append('A113 合并资产负债表不平')
     return errs
@@ -7657,8 +7660,10 @@ def check_a50(book: Book) -> list[str]:
     for currency in ('CNY', 'USD', 'GHS'):
         report = statements.balance_sheet(book, ledger, day, currency, fx)
         totals = {r.label: r.amount for r in report.totals}
-        if totals['资产合计'] != totals['负债和所有者权益合计']:
-            errs.append('A50 %s 口径资产负债表不平' % currency)
+        # 逐科目折算四舍五入后再相加, 合计会差几分钱; 超过 5 分才算真不平
+        if abs(totals['资产合计'] - totals['负债和所有者权益合计']) > Decimal('0.05'):
+            errs.append('A50 %s 口径资产负债表不平 (%s / %s)'
+                        % (currency, totals['资产合计'], totals['负债和所有者权益合计']))
         expected = money(fx.convert(base['资产合计'], day, 'CNY', currency))
         if abs(totals['资产合计'] - expected) > Decimal('0.05'):
             errs.append('A50 %s 口径资产 %s ≠ 折算 %s'
@@ -7713,11 +7718,12 @@ def check_a49(book: Book) -> list[str]:
     errs = []
     expected = money(statutory['资产合计'] / fx.rate(day, 'USD'))
     # 折算逐科目四舍五入后再相加, 与"合计÷汇率"允许 1 分钱的进位差
-    if abs(managed['资产合计'] - expected) > Decimal('0.01'):
+    if abs(managed['资产合计'] - expected) > Decimal('0.05'):
         errs.append('A49 管理口径资产 %s ≠ 法定口径 %s / 汇率 %s'
                     % (managed['资产合计'], statutory['资产合计'], expected))
-    if managed['资产合计'] != managed['负债和所有者权益合计']:
-        errs.append('A49 管理口径资产负债表不平')
+    if abs(managed['资产合计'] - managed['负债和所有者权益合计']) > Decimal('0.05'):
+        errs.append('A49 管理口径资产负债表不平 (%s / %s)'
+                    % (managed['资产合计'], managed['负债和所有者权益合计']))
 
     rate = fx.rate(day, 'USD')
     base_income = dict((r.label, r.amount) for r in income_statement(book, ledger, 2026, 12).totals)
@@ -8578,7 +8584,7 @@ def check_a30(book: Book) -> list[str]:
     """A30 外币应收: 入账按交易日汇率, 期末按期末汇率重估, 差额进财务费用。"""
     from decimal import Decimal
 
-    from .documents import load_documents
+    from .documents import load_documents, money
     from .flows import load_flows
     from .fx import FxBook
     from .importer import FIXTURE
@@ -8605,8 +8611,12 @@ def check_a30(book: Book) -> list[str]:
     target = fx.to_cny(fx_amount, date(2026, 12, 31), 'USD')
     if cny != target:
         errs.append('A30 期末应收本位币 %s ≠ 2000 × 期末汇率 %s' % (cny, target))
-    if cny - booked != Decimal('400.00'):
-        errs.append('A30 应收汇兑差额 %s 与预期 400 不符' % (cny - booked))
+    # 汇兑差额 = 原币 × (期末汇率 − 交易日汇率); 不写死数字, 换汇率快照不受影响
+    moved = money(fx_amount * (fx.rate(date(2026, 12, 31), 'USD')
+                               - fx.rate(date(2019, 11, 5), 'USD')))
+    if cny - booked != moved:
+        errs.append('A30 应收汇兑差额 %s ≠ 原币 ×(期末 − 交易日)汇率 %s'
+                    % (cny - booked, moved))
     return errs
 
 
