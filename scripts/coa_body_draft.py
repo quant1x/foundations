@@ -36,11 +36,15 @@ def norm(name: str) -> str:
     return name.replace('帐', '账').replace(' ', '').strip()
 
 
-SECTIONS = {'1': '资产', '2': '负债', '3': '共同', '4': '所有者权益', '5': '成本', '6': '损益'}
-BODY_HEAD = """# COA 科目本体：第一层是大类(1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益),
-# 第二层是四位码 → 科目。同一大类下编码唯一, 用 map 而不是 list, 结构上不可能重复。
-# 每条: name(标准名) / category / direction / scope / keywords(旧名) /
-#       map{制度: [{code, name, from}]}(各期编码与写法, 如 1001 在 2007 前叫"现金")
+SECTIONS = {'1': ('资产', '借'), '2': ('负债', '贷'), '3': ('共同', '双向'),
+            '4': ('所有者权益', '贷'), '5': ('成本', '借'), '6': ('损益', '双向')}
+BODY_HEAD = """# COA 科目本体
+# 第一层是数字大类节点 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益:
+#   大类本身也是科目节点(is_group: true), 可以挂余额;
+#   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
+#   报表归类不会因为找不到科目而丢金额。
+# 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
+# 每条: name / category / direction / scope / keywords(旧名) / map{制度: [{code, name, from}]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
 """
 
@@ -74,8 +78,17 @@ def to_sections(bodies: list) -> dict:
 
     out = {}
     for code in sorted(slots):
-        section = SECTIONS.get(code[0], '其他')
-        out.setdefault(section, {})[code] = slots[code]
+        num = code[0]
+        if num not in SECTIONS:
+            continue
+        name, direction = SECTIONS[num]
+        node = out.setdefault(num, {'name': name, 'category': name, 'direction': direction,
+                                    'level': '一级', 'is_group': True, 'fallback': '其他'})
+        node[code] = slots[code]
+    for num, node in out.items():
+        node.setdefault('其他', {'name': '其他', 'category': node['name'],
+                                 'direction': node['direction'], 'level': '一级',
+                                 'is_default': True, 'keywords': [], 'map': {}})
     return out
 
 

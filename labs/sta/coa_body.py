@@ -40,6 +40,8 @@ def load_body(path: Path = BODY_PATH) -> list:
     out = []
     for section, entries in raw.items():
         for code, item in (entries or {}).items():
+            if not isinstance(item, dict) or 'map' not in item:
+                continue          # 大类节点自己的元数据(name/direction/fallback…), 不是明细科目
             row = {'code': str(code), 'section': section}
             row.update(item)
             out.append(row)

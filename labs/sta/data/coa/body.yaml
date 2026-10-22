@@ -1,9 +1,18 @@
-# COA 科目本体：第一层是大类(1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益),
-# 第二层是四位码 → 科目。同一大类下编码唯一, 用 map 而不是 list, 结构上不可能重复。
-# 每条: name(标准名) / category / direction / scope / keywords(旧名) /
-#       map{制度: [{code, name, from}]}(各期编码与写法, 如 1001 在 2007 前叫"现金")
+# COA 科目本体
+# 第一层是数字大类节点 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益:
+#   大类本身也是科目节点(is_group: true), 可以挂余额;
+#   每个大类下固定有一个"其他"(is_default: true), 归不进具体科目的退到这里,
+#   报表归类不会因为找不到科目而丢金额。
+# 第二层是四位码 → 科目(map 而不是 list, 同一级不可能重复)。
+# 每条: name / category / direction / scope / keywords(旧名) / map{制度: [{code, name, from}]}
 # 由 scripts/coa_body_draft.py 生成; 覆盖范围 2001-01-01 起; 待定见 coa_body_todo.yaml
-资产:
+'1':
+  name: 资产
+  category: 资产
+  direction: 借
+  level: 一级
+  is_group: true
+  fallback: 其他
   '1001':
     name: 库存现金
     category: 资产
@@ -3091,7 +3100,21 @@
       - code: '1905'
         name: 公益林
         from: '2005-01-01'
-负债:
+  其他:
+    name: 其他
+    category: 资产
+    direction: 借
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}
+'2':
+  name: 负债
+  category: 负债
+  direction: 贷
+  level: 一级
+  is_group: true
+  fallback: 其他
   '2001':
     name: 短期借款
     category: 负债
@@ -4805,7 +4828,21 @@
       - code: '2901'
         name: 递延所得税负债
         from: '2007-01-01'
-共同:
+  其他:
+    name: 其他
+    category: 负债
+    direction: 贷
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}
+'3':
+  name: 共同
+  category: 共同
+  direction: 双向
+  level: 一级
+  is_group: true
+  fallback: 其他
   '3001':
     name: 清算资金往来
     category: 共同
@@ -4918,7 +4955,21 @@
       - code: '3202'
         name: 被套期项目
         from: '2007-01-01'
-所有者权益:
+  其他:
+    name: 其他
+    category: 共同
+    direction: 双向
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}
+'4':
+  name: 所有者权益
+  category: 所有者权益
+  direction: 贷
+  level: 一级
+  is_group: true
+  fallback: 其他
   '4001':
     name: 实收资本
     category: 所有者权益
@@ -5384,7 +5435,21 @@
       - code: '4201'
         name: 库存股
         from: '2007-01-01'
-成本:
+  其他:
+    name: 其他
+    category: 所有者权益
+    direction: 贷
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}
+'5':
+  name: 成本
+  category: 成本
+  direction: 借
+  level: 一级
+  is_group: true
+  fallback: 其他
   '5001':
     name: 生产成本
     category: 成本
@@ -5816,7 +5881,21 @@
       - code: '5701'
         name: 所得税
         from: '2004-01-01'
-损益:
+  其他:
+    name: 其他
+    category: 成本
+    direction: 借
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}
+'6':
+  name: 损益
+  category: 损益
+  direction: 双向
+  level: 一级
+  is_group: true
+  fallback: 其他
   '6001':
     name: 主营业务收入
     category: 损益
@@ -6761,3 +6840,11 @@
       - code: '6901'
         name: 以前年度损益调整
         from: '2007-01-01'
+  其他:
+    name: 其他
+    category: 损益
+    direction: 双向
+    level: 一级
+    is_default: true
+    keywords: []
+    map: {}

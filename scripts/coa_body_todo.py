@@ -42,7 +42,8 @@ def candidates(item: dict, bodies: list, limit: int = 3) -> list:
 def main() -> int:
     raw = yaml.safe_load(BODY.read_text(encoding='utf-8')) or {}
     bodies = [dict(item, code=code) for section in raw.values()
-              for code, item in section.items()]
+              for code, item in section.items()
+              if isinstance(item, dict) and item.get('map')]
     pending = yaml.safe_load(PENDING.read_text(encoding='utf-8')) or []
     todo = []
     for item in pending:
