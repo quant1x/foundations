@@ -3565,3 +3565,192 @@ def zhengquan_consolidated_balance(balances: dict, day: date, opening: dict | No
     return Matrix(title='合并资产负债表(会证合01表) %s' % day,
                   columns=('资产', '行次', '年初数', '期末数', '负债和所有者权益', '行次', '年初数', '期末数'),
                   rows=tuple(rows))
+
+
+# --- 证券 会证合 02/03: 合并利润表、合并现金流量表(1999 口径) ---------------------------------
+# 与会证合 01 同一原则: **只做呈现**, 合并数(含抵销与少数股东损益)由合并流程给, 这里只管排版。
+CONSOLIDATED_INCOME_ROWS = (
+    ('2', '其中：1．手续费收入'), ('3', '2．自营证券差价收入'), ('4', '3．证券发行收入'),
+    ('5', '4．利息收入'), ('6', '5．金融企业往来收入'), ('7', '6．买入返售证券收入'),
+    ('8', '7．其他业务收入'), ('9', '8．汇兑收益'),
+    ('15', '其中：1．手续费支出'), ('16', '2．利息支出'), ('17', '3．金融企业往来支出'),
+    ('19', '4．卖出回购证券支出'), ('20', '5．自营证券跌价损失'), ('21', '6．营业费用'),
+    ('22', '7．其他业务支出'), ('23', '8．汇兑损失'), ('24', '9．营业税金及附加'),
+    ('32', '加：投资收益'), ('33', '营业外收入'), ('34', '减：营业外支出'),
+    ('36', '减：所得税'),
+)
+CONSOLIDATED_INCOME_EXPENSE = ('15', '16', '17', '19', '20', '21', '22', '23', '24')
+
+
+def zhengquan_consolidated_income(parts: dict, nci_profit: Decimal = Decimal('0.00'),
+                                  unrecognized: Decimal = Decimal('0.00')) -> Matrix:
+    """会证合 02 合并利润表: 收 22 个明细行次的金额, 算三段利润, 再减少数股东损益。
+
+    `parts` 是合并后的明细数 {行次: 金额}(已抵销内部交易); `nci_profit` 是少数股东损益,
+    `unrecognized` 是未确认的投资损失。行次与 1999 表样一致: 支出段从 15 起、18 号空缺。
+    """
+    zero = Decimal('0.00')
+    value = {no: Decimal(str(parts.get(no, 0))) for no, _label in CONSOLIDATED_INCOME_ROWS}
+    value['1'] = sum((value[no] for no in ('2', '3', '4', '5', '6', '7', '8', '9')), zero)
+    value['14'] = sum((value[no] for no in CONSOLIDATED_INCOME_EXPENSE), zero)
+    value['31'] = value['1'] - value['14']
+    value['35'] = value['31'] + value['32'] + value['33'] - value['34']
+    value['37'] = Decimal(str(nci_profit))
+    value['38'] = Decimal(str(unrecognized))
+    value['39'] = value['35'] - value['36'] - value['37'] + value['38']
+
+    label_of = {no: label for no, label in CONSOLIDATED_INCOME_ROWS}
+    label_of.update({'1': '一、营业收入', '14': '二、营业支出', '31': '三、营业利润',
+                     '35': '四、利润总额', '37': '减：少数股东损益',
+                     '38': '加：未确认的投资损失', '39': '五、净利润'})
+    order = ('1', '2', '3', '4', '5', '6', '7', '8', '9', '14', '15', '16', '17', '19',
+             '20', '21', '22', '23', '24', '31', '32', '33', '34', '35', '36', '37', '38', '39')
+    out = [((label_of[no], no), (label_of[no], no, money(value[no])))
+           for no in order]
+    return Matrix(title='合并利润表(会证合02表)', columns=('项目', '行次', '金额'), rows=tuple(out))
+
+
+def zhengquan_consolidated_cashflow(parts: dict) -> Matrix:
+    """会证合 03 合并现金流量表: 行项目与 1999 会证 03 相同, 数由合并流程给。"""
+    zero = Decimal('0.00')
+    value = {code: Decimal(str(parts.get(code, 0))) for code, _label in CASHFLOW_2000_ROWS}
+    for _label, inflow_codes, outflow_codes, in_no, out_no, net_no in CASHFLOW_2000_SECTIONS:
+        value[in_no] = sum((value[c] for c in inflow_codes), zero)
+        value[out_no] = sum((value[c] for c in outflow_codes), zero)
+        value[net_no] = value[in_no] - value[out_no]
+    value['85'] = value['39'] + value['60'] + value['83'] + value['84']
+    out = [((label, code), (label, code, money(value[code]))) for code, label in CASHFLOW_2000_ROWS]
+    return Matrix(title='合并现金流量表(会证合03表)', columns=('项目', '行次', '金额'), rows=tuple(out))
+
+
+# --- 会金融 04: 所有者权益变动表(证券公司版, 2019 起) ----------------------------------------
+# 矩阵式: 行是变动原因, 列是权益项目(本年金额一组; 上年金额只留表头位置, 不重算)。
+# 列口径: 实收资本 4001 / 资本公积 4002 / 减:库存股 4201 / 其他综合收益 4004 /
+#         盈余公积 4101 / 一般风险准备 4102 / 未分配利润 4103+4104+3141+3151。
+# 其他权益工具(优先股/永续债)本仓科目表没有, 单列成空列, 保留表样列位。
+EQUITY_COLUMNS = (
+    ('实收资本（或股本）', ('4001',), -1),
+    ('其他权益工具', (), -1),
+    ('资本公积', ('4002',), -1),
+    ('减：库存股', ('4201',), -1),
+    ('其他综合收益', ('4004',), -1),
+    ('盈余公积', ('4101',), -1),
+    ('一般风险准备', ('4102',), -1),
+    ('未分配利润', ('4103', '4104', '3141', '3151'), -1),
+)
+EQUITY_CHANGE_ROWS = (
+    ('一、上年年末余额', 'open'),
+    ('加：会计政策变更', 'policy'),
+    ('　　　前期差错更正', 'error'),
+    ('　　　其他', 'other'),
+    ('二、本年年初余额', 'begin'),
+    ('三、本年增减变动金额（减少以“-”号填列）', 'delta'),
+    ('（一）综合收益总额', 'total_income'),
+    ('（二）所有者投入和减少资本', 'contributed'),
+    ('　　1．所有者投入的普通股', 'share_issue'),
+    ('　　2．其他权益工具持有者投入资本', 'other_tool'),
+    ('　　3．股份支付计入所有者权益的金额', 'share_based'),
+    ('　　4．其他', 'contributed_other'),
+    ('（三）利润分配', 'distribution'),
+    ('　　1．提取盈余公积', 'to_surplus'),
+    ('　　2．提取一般风险准备', 'to_reserve'),
+    ('　　3．对所有者（或股东）的分配', 'dividend'),
+    ('　　4．其他', 'distribution_other'),
+    ('（四）所有者权益内部结转', 'internal'),
+    ('　　1．资本公积转增资本（或股本）', 'capital_to_share'),
+    ('　　2．盈余公积转增资本（或股本）', 'surplus_to_share'),
+    ('　　3．盈余公积弥补亏损', 'surplus_to_loss'),
+    ('　　4．设定受益计划变动额结转留存收益', 'benefit_to_retained'),
+    ('　　5．其他综合收益结转留存收益', 'oci_to_retained'),
+    ('　　6．其他', 'internal_other'),
+    ('四、本年年末余额', 'close'),
+)
+
+
+def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会金融 04 所有者权益变动表(证券公司版): 每列按科目余额出年初/变动/年末, 行按变动原因拆。"""
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
+
+    columns = {}
+    for label, codes, sign in EQUITY_COLUMNS:
+        opened = sum((ledger.balance_of(c, opening_day) for c in codes), Decimal('0.00')) * sign
+        closed = sum((ledger.balance_of(c, end) for c in codes), Decimal('0.00')) * sign
+        columns[label] = {'open': opened, 'close': closed}
+
+    # 利润分配: 用 3151 的标签拆到"提取盈余公积 / 提取一般风险准备 / 分配股利"三行
+    # 利润分配的科目编码随制度变(1999 是 3151, CAS 是 4104), 按名称取
+    retained = next((a.code for a in ledger.coa(book, end) if a.name == '利润分配'), '4104')
+
+    def tag_sum(tag):
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == retained and ('利润分配=%s' % tag) in (getattr(line, 'aux', ()) or ()):
+                    total += line.amount
+        return total
+
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    profit = net.get('净利润(本年累计)', Decimal('0.00'))
+    to_surplus = tag_sum('提取法定盈余公积')
+    to_reserve = tag_sum('提取一般风险准备')
+    dividend = tag_sum('应付普通股股利')
+
+    table = {row_label: {col_label: Decimal('0.00') for col_label, _c, _s in EQUITY_COLUMNS}
+             for row_label, _k in EQUITY_CHANGE_ROWS}
+    for label, _codes, _sign in EQUITY_COLUMNS:
+        opened, closed = columns[label]['open'], columns[label]['close']
+        delta = closed - opened
+        table['一、上年年末余额'][label] = opened
+        table['加：会计政策变更'][label] = Decimal('0.00')
+        table['　　　前期差错更正'][label] = Decimal('0.00')
+        table['　　　其他'][label] = Decimal('0.00')
+        table['二、本年年初余额'][label] = opened
+        table['三、本年增减变动金额（减少以“-”号填列）'][label] = delta
+        if label == '未分配利润':
+            table['（一）综合收益总额'][label] = profit
+            table['（三）利润分配'][label] = -(to_surplus + to_reserve + dividend)
+            table['　　1．提取盈余公积'][label] = -to_surplus
+            table['　　2．提取一般风险准备'][label] = -to_reserve
+            table['　　3．对所有者（或股东）的分配'][label] = -dividend
+        elif label == '盈余公积':
+            table['（一）综合收益总额'][label] = Decimal('0.00')
+            table['（三）利润分配'][label] = to_surplus
+            table['　　1．提取盈余公积'][label] = to_surplus
+        elif label == '一般风险准备':
+            table['（一）综合收益总额'][label] = Decimal('0.00')
+            table['（三）利润分配'][label] = to_reserve
+            table['　　2．提取一般风险准备'][label] = to_reserve
+        elif label == '其他综合收益':
+            table['（一）综合收益总额'][label] = delta
+            table['（三）利润分配'][label] = Decimal('0.00')
+        else:
+            table['（一）综合收益总额'][label] = Decimal('0.00')
+            table['（三）利润分配'][label] = Decimal('0.00')
+        allocated = table['（一）综合收益总额'][label] + table['（三）利润分配'][label]
+        table['（二）所有者投入和减少资本'][label] = delta - allocated
+        for key in ('　　1．所有者投入的普通股', '　　2．其他权益工具持有者投入资本',
+                    '　　3．股份支付计入所有者权益的金额', '　　4．其他'):
+            table[key][label] = Decimal('0.00')
+        for key in ('（四）所有者权益内部结转', '　　1．资本公积转增资本（或股本）',
+                    '　　2．盈余公积转增资本（或股本）', '　　3．盈余公积弥补亏损',
+                    '　　4．设定受益计划变动额结转留存收益', '　　5．其他综合收益结转留存收益',
+                    '　　6．其他'):
+            table[key][label] = Decimal('0.00')
+        table['四、本年年末余额'][label] = closed
+
+    order = [label for label, _codes, _sign in EQUITY_COLUMNS]
+    rows = []
+    for row_label, _key in EQUITY_CHANGE_ROWS:
+        cells = [row_label]
+        total = Decimal('0.00')
+        for label in order:
+            amount = money(table[row_label][label])
+            cells.append(amount)
+            total += amount
+        cells.append(money(total))
+        rows.append(((row_label, ''), tuple(cells)))
+    return Matrix(title='所有者权益变动表(会金融04表, 证券公司版) %d' % year,
+                  columns=tuple(['项目'] + order + ['所有者权益合计']), rows=tuple(rows))

@@ -7083,6 +7083,66 @@ def check_a181(book: Book) -> list[str]:
     return errs
 
 
+def check_a207(book: Book) -> list[str]:
+    """A207 会金融 04(证券版): 每列年初+变动=年末, 利润分配在盈余公积与未分配之间对冲为零。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import jinrong_equity_change
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A207'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('5000.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2020, 6, 20), memo='手续费',
+                        lines=(Line('1002', Decimal('1000')), Line('6021', Decimal('-1000')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2020, 12, 31), memo='提取盈余公积',
+                        lines=(Line('4104', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
+                               Line('4101', Decimal('-80')))))
+    close_month(book, ledger, 2020, 6)
+    table = jinrong_equity_change(book, ledger, 2020)
+    cols = list(table.columns)
+    rows = {v[0]: dict(zip(cols, v)) for _k, v in table.rows}
+    for row, col, want in (('四、本年年末余额', '实收资本（或股本）', '6000.00'),
+                           ('四、本年年末余额', '盈余公积', '80.00'),
+                           ('四、本年年末余额', '未分配利润', '920.00'),
+                           ('四、本年年末余额', '所有者权益合计', '7000.00'),
+                           ('（一）综合收益总额', '未分配利润', '1000.00'),
+                           ('（三）利润分配', '盈余公积', '80.00'),
+                           ('（三）利润分配', '未分配利润', '-80.00'),
+                           ('（三）利润分配', '所有者权益合计', '0.00')):
+        if rows[row].get(col) != Decimal(want):
+            errs.append('A207 %s/%s = %s ≠ %s' % (row[:8], col, rows[row].get(col), want))
+    for col in cols[1:]:
+        if rows['二、本年年初余额'][col] + rows['三、本年增减变动金额（减少以“-”号填列）'][col] != rows['四、本年年末余额'][col]:
+            errs.append('A207 %s 列不勾稽' % col)
+    return errs
+
+
+def check_a206(book: Book) -> list[str]:
+    """A206 会证合 02/03: 合并利润表的三段利润与少数股东损益、合并现金流量表的分段小计。"""
+    from decimal import Decimal
+
+    from .reports import zhengquan_consolidated_cashflow, zhengquan_consolidated_income
+
+    errs = []
+    income = zhengquan_consolidated_income({'2': 1000, '15': 200, '20': 100, '36': 150},
+                                          nci_profit=Decimal('50.00'))
+    rows = {v[1]: v[2] for _k, v in income.rows}
+    for code, want in (('1', '1000.00'), ('14', '300.00'), ('31', '700.00'),
+                       ('35', '700.00'), ('37', '50.00'), ('39', '500.00')):
+        if rows.get(code) != Decimal(want):
+            errs.append('A206 利润表行%s = %s ≠ %s' % (code, rows.get(code), want))
+    cash = zhengquan_consolidated_cashflow({'1': 5000, '18': 3000, '5': 1000, '29': 800})
+    crow = {v[1]: v[2] for _k, v in cash.rows}
+    for code, want in (('17', '6000.00'), ('38', '3800.00'), ('39', '2200.00'), ('85', '2200.00')):
+        if crow.get(code) != Decimal(want):
+            errs.append('A206 现金流量表行%s = %s ≠ %s' % (code, crow.get(code), want))
+    return errs
+
+
 def check_a205(book: Book) -> list[str]:
     """A205 会证合 01 合并资产负债表: 只做呈现(合并数由外部给), 双栏平衡、合并价差单列。"""
     from decimal import Decimal
@@ -10503,7 +10563,9 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A202 会证股分部营业利润和资产表', check_a202),
           ('A203 会证股 01/02', check_a203),
           ('A204 会证股附表1', check_a204),
-          ('A205 会证合01', check_a205)]
+          ('A205 会证合01', check_a205),
+          ('A206 会证合02/03', check_a206),
+          ('A207 会金融04(证券版)', check_a207)]
 
 
 if __name__ == '__main__':
