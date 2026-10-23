@@ -3804,3 +3804,179 @@ def insurance_equity_change(book: Book, ledger: Ledger, year: int, month: int = 
     """会保险 04 所有者权益变动表(保险公司版): 与金险版共用计算, 行少"其他"一行。"""
     return jinrong_equity_change(book, ledger, year, month, rows=INSURANCE_EQUITY_ROWS,
                                  title='所有者权益变动表(会保险04表, 保险公司版) %d' % year)
+
+
+# --- 民航 会企 02 表附表: 利润分配表(财会〔2003〕18 号) ---------------------------------------
+# 行项目照四益方转载的表样(行次 1/2/4/5/6/8/9..17/18/19..22/25/26), 民航特有:
+# 应拨调节费(5)、其他调整因素(6)、利润归还投资(14)、补充流动资本(15)、单项留用利润(16)、
+# 应交调节费(17)、以及"应由以后年度税前利润弥补的亏损"(26)。
+# 提取与分配类明细取 3151 利润分配的借方发生额, 靠 `利润分配=<项目名>` 标签区分。
+MINHANG_DIST_ROWS = (
+    ('1', '一、净利润', 'net'),
+    ('2', '加：年初未分配利润', 'opening'),
+    ('4', '其他转入', 'tag:其他转入'),
+    ('5', '应拨调节费', 'tag:应拨调节费'),
+    ('6', '其他调整因素', 'tag:其他调整因素'),
+    ('8', '二、可供分配的利润', 'distributable'),
+    ('9', '减：提取法定盈余公积', 'tag:提取法定盈余公积'),
+    ('10', '提取法定公益金', 'tag:提取法定公益金'),
+    ('11', '提取职工奖励及福利基金', 'tag:提取职工奖励及福利基金'),
+    ('12', '提取储备基金', 'tag:提取储备基金'),
+    ('13', '提取企业发展基金', 'tag:提取企业发展基金'),
+    ('14', '利润归还投资', 'tag:利润归还投资'),
+    ('15', '补充流动资本', 'tag:补充流动资本'),
+    ('16', '单项留用利润', 'tag:单项留用利润'),
+    ('17', '应交调节费', 'tag:应交调节费'),
+    ('18', '三、可供投资者分配的利润', 'for_investors'),
+    ('19', '减：应付优先股股利', 'tag:应付优先股股利'),
+    ('20', '提取任意盈余公积', 'tag:提取任意盈余公积'),
+    ('21', '应付普通股股利', 'tag:应付普通股股利'),
+    ('22', '转作资本（或股本）的普通股股利', 'tag:转作资本（或股本）的普通股股利'),
+    ('25', '四、未分配利润', 'closing'),
+    ('26', '其中：应由以后年度税前利润弥补的亏损', 'tag:应由以后年度税前利润弥补的亏损'),
+)
+MINHANG_DIST_DEDUCT = ('9', '10', '11', '12', '13', '14', '15', '16', '17')
+MINHANG_DIST_AFTER = ('19', '20', '21', '22')
+
+
+def minhang_profit_distribution(book: Book, ledger: Ledger, year: int,
+                                month: int = 12) -> Matrix:
+    """民航 会企 02 表附表 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配。"""
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
+    # 科目编码随制度变(2001 制度 3131 本年利润 / 3141 利润分配; 证券 1999 是 3141 / 3151),
+    # 一律按名称取, 不写死编码
+    names = {a.name: a.code for a in ledger.coa(book, end)}
+    retained = names.get('利润分配', '3141')
+    current = names.get('本年利润', '3131')
+
+    def tag_sum(tag):
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == retained and ('利润分配=%s' % tag) in (getattr(line, 'aux', ()) or ()):
+                    total += line.amount
+        return total
+
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    value = {'net': net.get('净利润(本年累计)', Decimal('0.00')),
+             'opening': (-(ledger.balance_of(current, opening_day)
+                           + ledger.balance_of(retained, opening_day))) or Decimal('0.00')}
+    for no, _label, kind in MINHANG_DIST_ROWS:
+        if kind.startswith('tag:'):
+            value[no] = tag_sum(kind[4:])
+    value['distributable'] = (value['net'] + value['opening'] + value['4']
+                              + value['5'] + value['6'])
+    value['for_investors'] = value['distributable'] - sum((value[n] for n in MINHANG_DIST_DEDUCT),
+                                                          Decimal('0.00'))
+    value['closing'] = value['for_investors'] - sum((value[n] for n in MINHANG_DIST_AFTER),
+                                                    Decimal('0.00'))
+    out = []
+    for no, label, kind in MINHANG_DIST_ROWS:
+        if kind in ('distributable', 'for_investors', 'closing'):
+            amount = value[kind]
+        elif kind.startswith('tag:'):
+            amount = value[no]
+        else:
+            amount = value[kind]
+        out.append(((label, no), (label, no, money(amount), Decimal('0.00'))))
+    return Matrix(title='利润分配表(会企02表附表) %d' % year,
+                  columns=('项目', '行次', '本年实际', '上年实际'), rows=tuple(out))
+
+
+# --- 会企 01 表附表 4: 应上交及应弥补款项表(民航 2003 年办法列为附表) -----------------------
+# 这是**通用财政决算表**, 不是民航独创: 1986 年工业企业"会工01-1 表"一路沿革下来, 现行决算体系里
+# 叫"应上交应弥补款项表"(财企07表); 财会〔2003〕18 号把它编成"会企01表附表4", 民航单位按年报送。
+# 表样来自道客巴巴那份 2 页文档的首页截图(raw/payable_table_p1.png): 105 行、三组"项目/行次/金额"。
+# 款项识别靠 `税种=<名>` 标签(挂在"应交税金/其他应交款"科目上): 应交=贷方发生额、已交=借方发生额、
+# 年初/年末取余额。增值税"应交增值税"专栏(行 3–14)需要专栏数据, 本仓没建, 留 0。
+PAYABLE_ROWS = {1: '一、增值税', 2: '（一）一般纳税人填报部分', 3: '1、应交增值税',
+                4: '（1）年初未抵扣数（用“-”号表示）', 5: '（2）销项税额', 6: '出口退税',
+                7: '进项税额转出', 8: '转出多交增值税', 9: '（3）进项税额', 10: '已交税金',
+                11: '减免税款', 12: '出口抵减内销产品应纳税额', 13: '转出未交增值税',
+                14: '（4）年末未交数（用“-”表示）', 15: '2、未交增值税',
+                16: '年初未交数（多交数以“-”填列）', 17: '本年转入数（多交数以“-”填列）',
+                18: '本年已交数', 19: '年末未交数（多交数以“-”填列）',
+                20: '（二）小规模纳税人填报部分', 21: '年初未交数', 22: '本年应交数',
+                23: '本年已交数', 24: '年末未交数',
+                25: '二、消费税', 30: '三、营业税', 35: '四、资源税', 40: '五、城建税',
+                45: '六、教育费附加', 50: '七、农牧业税', 55: '八、关税', 58: '九、企业所得税',
+                63: '十、其他各税', 68: '十一、财政拨款', 69: '年初结余', 70: '本年拨入',
+                71: '本年支出', 72: '本年节余', 73: '十二、储备粮油差价款：',
+                79: '年初未补数', 80: '本年应补数', 81: '本年已补数', 82: '年末未补数',
+                78: '十三、预算弥补亏损及补贴：', 83: '十四、国有资产收益：',
+                88: '十五、基本养老保险：', 93: '十六、失业保险：', 98: '十七、基本医疗保险',
+                103: '补充资料：', 104: '一、本年应交税金总额', 105: '二、本年实际上交税金总额'}
+PAYABLE_DETAIL = ('年初未交数', '本年应交数', '本年已交数', '年末未交数')
+# (行次, 税种标签) —— 每组四行: 年初未交/本年应交/本年已交/年末未交
+PAYABLE_BLOCKS = ((25, '消费税'), (30, '营业税'), (35, '资源税'), (40, '城建税'),
+                  (45, '教育费附加'), (50, '农牧业税'), (58, '企业所得税'), (63, '其他各税'),
+                  (73, '储备粮油差价款'), (83, '国有资产收益'), (88, '基本养老保险'),
+                  (93, '失业保险'), (98, '基本医疗保险'))
+
+
+def payable_table(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """民航 会企 01 附表 4 应上交及应弥补款项表: 105 行、三栏并排。
+
+    没打 `税种=` 标签的税款进不了本表(会和 0 混在一起), 这是覆盖度提示;
+    增值税的"应交增值税"专栏行(3–14)要专栏数据, 本仓没有, 恒 0。
+    """
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
+    names = {a.name: a.code for a in ledger.coa(book, end)}
+    tax_accounts = {names.get('应交税金'), names.get('应交税费'), names.get('其他应交款')} - {None}
+
+    def tax_values(tax):
+        open_amt = due = paid = close_amt = Decimal('0.00')
+        tag = '税种=%s' % tax
+        for voucher in ledger.vouchers:
+            for line in voucher.lines:
+                if line.account not in tax_accounts or tag not in (getattr(line, 'aux', ()) or ()):
+                    continue
+                if voucher.date <= opening_day:
+                    open_amt += line.amount
+                if voucher.date <= end:
+                    close_amt += line.amount
+                if start <= voucher.date <= end and not voucher.doc_id.startswith(CLOSING_PREFIX):
+                    if line.amount < 0:
+                        due += -line.amount
+                    else:
+                        paid += line.amount
+        return -open_amt, due, paid, -close_amt
+
+    cells = {code: Decimal('0.00') for code in range(1, 106)}
+    labels = dict(PAYABLE_ROWS)
+    total_due = total_paid = Decimal('0.00')
+    for base, tax in PAYABLE_BLOCKS:
+        opened, due, paid, closed = tax_values(tax)
+        for offset, amount in enumerate((opened, due, paid, closed), start=1):
+            cells[base + offset] = amount
+            labels[base + offset] = PAYABLE_DETAIL[offset - 1]
+        total_due += due
+        total_paid += paid
+    for base, tax in ((16, '增值税'), (21, '增值税小规模')):
+        opened, due, paid, closed = tax_values(tax)
+        for offset, amount in enumerate((opened, due, paid, closed)):
+            cells[base + offset] = amount
+            labels[base + offset] = PAYABLE_DETAIL[offset]
+        total_due += due
+        total_paid += paid
+    # 关税两行只记已交(进口/出口), 没有年初年末口径
+    _, _, import_paid, _ = tax_values('关税进口')
+    _, _, export_paid, _ = tax_values('关税出口')
+    cells[56], labels[56] = import_paid, '本年已交进口关税'
+    cells[57], labels[57] = export_paid, '本年已交出口关税'
+    total_paid += import_paid + export_paid
+    cells[104], cells[105] = total_due, total_paid
+
+    rows = []
+    for i in range(1, 36):
+        values = []
+        for code in (i, i + 35, i + 70):
+            values += [labels.get(code, ''), str(code), money(cells[code])]
+        rows.append(((values[0], ''), tuple(values)))
+    return Matrix(title='应上交及应弥补款项表(会企01附表4) %d' % year,
+                  columns=('项目', '行次', '金额', '项目', '行次', '金额', '项目', '行次', '金额'),
+                  rows=tuple(rows))

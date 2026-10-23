@@ -309,7 +309,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 `minhang_20()`（航线×机型收入采集，A150）、`minhang_22_row()`（L21–L94 表内公式，A149）、
 `allocate_by`/`minhang_22_allocate`（按原文权重的成本分摊，A151）、`volumes.Volumes`（业务量，A152）、
 `minhang_22()`（端到端：20 表收入 + 业务量 + 成本分摊 → 94 栏，A153）、
-`minhang_03()`（运输成本表：24 个成本项 × 机型，A154）、`minhang_07/08/09()`（营业/管理/财务费用表，A155）、`minhang_22_costs()`（22 的成本项从 03/08/09 取，A156）、`minhang_04/06()`（通用航空成本、机场服务费用，A157）、`minhang_05()`（间接营运费用明细，A158）、`minhang_02()`（主营业务收入表，A159）、`minhang_12()`（机型收支，A162）、`minhang_15()`（借款表，A163）、`minhang_16()`（固定资产与生产指标，含固定资产台账口径，A164）、`minhang_21()`（业务量采集，A165）、`minhang_13()`（任务成本，A166）、`minhang_11()`（收入水平，A167）、`minhang_14()`（工资总额及工资基金 46 行，A169）、`dianxin_02_4/5()`（电信会企 02 附表 4/5，A187）、`dianxin_segment()`（电信分部报表附表 2/3，A190）、`zhengquan_cashflow()` / `zhengquan_cashflow_2000()`（证券会证 03 两版，A191/A198）、`jinrong_cashflow()`（会金融 03 证券版，A199）、`insurance_cashflow()`（会保险 03，A201）、`zhengquan_segment_region()`（会证股分部营业利润和资产表，A202）、`zhengquan_stock_balance/income()`（会证股 01/02，A203）、`zhengquan_stock_equity/profit_dist()`（会证股附表 1，A204）、`zhengquan_consolidated_balance/income/cashflow()`（会证合 01–03 呈现层，A205/A206）、`jinrong_equity_change()` / `insurance_equity_change()`（会金融/会保险 04，A207/A208）、`zhengquan_consolidated_profit_dist()`（会证合 02 附表 1，A208）、`zhengquan_impairment()`（会证01附表1，A192）、`zhengquan_profit_distribution()`（会证02附表1，A193）、`zhengquan_segment()`（会证02附表2/3，A194）、`zhengquan_trust_account()`（会证01附表3，A195）、`zhengquan_equity_change()`（会证01附表2，A196）；`demo.py` + `data/demo/minhang_2004.yaml`（造数演示账套，A160）；`tieout.py` 对任意账套跑表内与跨表恒等式（A170/A172）。01 的「通用航空/机场服务」两列按业务线取数（机场服务的收支不挂航线），16 的 49–52 归第 48 行最大客公里投入而非吨公里（A173）。02 表的应扣基金 24–27 取 5403 的计提额、不取 5101 的收入项。
+`minhang_03()`（运输成本表：24 个成本项 × 机型，A154）、`minhang_07/08/09()`（营业/管理/财务费用表，A155）、`minhang_22_costs()`（22 的成本项从 03/08/09 取，A156）、`minhang_04/06()`（通用航空成本、机场服务费用，A157）、`minhang_05()`（间接营运费用明细，A158）、`minhang_02()`（主营业务收入表，A159）、`minhang_12()`（机型收支，A162）、`minhang_15()`（借款表，A163）、`minhang_16()`（固定资产与生产指标，含固定资产台账口径，A164）、`minhang_21()`（业务量采集，A165）、`minhang_13()`（任务成本，A166）、`minhang_11()`（收入水平，A167）、`minhang_14()`（工资总额及工资基金 46 行，A169）、`dianxin_02_4/5()`（电信会企 02 附表 4/5，A187）、`dianxin_segment()`（电信分部报表附表 2/3，A190）、`zhengquan_cashflow()` / `zhengquan_cashflow_2000()`（证券会证 03 两版，A191/A198）、`jinrong_cashflow()`（会金融 03 证券版，A199）、`insurance_cashflow()`（会保险 03，A201）、`zhengquan_segment_region()`（会证股分部营业利润和资产表，A202）、`zhengquan_stock_balance/income()`（会证股 01/02，A203）、`zhengquan_stock_equity/profit_dist()`（会证股附表 1，A204）、`zhengquan_consolidated_balance/income/cashflow()`（会证合 01–03 呈现层，A205/A206）、`jinrong_equity_change()` / `insurance_equity_change()`（会金融/会保险 04，A207/A208）、`zhengquan_consolidated_profit_dist()`（会证合 02 附表 1，A208）、`minhang_profit_distribution()`（民航利润分配表，A211）、`payable_table()`（应上交及应弥补款项表，通用表，A212）、`zhengquan_impairment()`（会证01附表1，A192）、`zhengquan_profit_distribution()`（会证02附表1，A193）、`zhengquan_segment()`（会证02附表2/3，A194）、`zhengquan_trust_account()`（会证01附表3，A195）、`zhengquan_equity_change()`（会证01附表2，A196）；`demo.py` + `data/demo/minhang_2004.yaml`（造数演示账套，A160）；`tieout.py` 对任意账套跑表内与跨表恒等式（A170/A172）。01 的「通用航空/机场服务」两列按业务线取数（机场服务的收支不挂航线），16 的 49–52 归第 48 行最大客公里投入而非吨公里（A173）。02 表的应扣基金 24–27 取 5403 的计提额、不取 5101 的收入项。
 
 - ~~1993 两则两制~~：13 个行业会计制度已全部归档（A120–A133），12 个有独立科目表，
   外商投资按第 70 条「参照行业 + 三金叠加」（A133）。施工、交通运输、民航三份各有不完整处，
@@ -372,9 +372,9 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
   **银行、保险**没有主表模板，只能沿用会企 01/02 行次并按 49 号分类拆细；**证券有**——
   财会〔2003〕32 号就是 49 号的证券配套格式，9 张表（会证 01/02/03、附表 1–3、会证 02 附表 1–3、
   合并 4 张），2004-01-01～2015-02-16 有效，前身是财会〔1999〕45 号，两份都已归档到
-  `docs/finance/cas/zhengquan_2000|2004/`；两段制度与会证 01/02 已落地（A182），本体节点已并入（A181 覆盖），03 表与附表未做；
+  `docs/finance/cas/zhengquan_2000|2004/`；两段制度与全部报表已落地：会证 01/02（A182）、03 两版（A191/A198）、资产减值/利润分配/分部/受托/权益变动/股东权益（A192–A196）、会证股 6 张（A202–A204）、会证合 4 张（A205/A206/A208），本体节点已并入（A181 覆盖）；
   **2015-02-16 废止后**改用财会〔2018〕36 号《金融企业财务报表格式》，证券版会金融 01/02 已落
-  `fmt_2018_zhengquan`（2019-01-01 起，A183），03/04 未落；
+  `fmt_2018_zhengquan`（2019-01-01 起，A183）、会金融 03/04 证券版（A199/A207）；银行版与保险版 01/02 也已落地（A209/A210）；
 - **OCR**（环境限制）：Python 3.15 没有 paddle/torch/onnxruntime 的轮子，扫描件暂不接入；
   带文本层的 PDF、Word 附件、网页转载已够用，见 `docs/finance/README.md`；
 - ~~真实汇率快照~~：USD/HKD 已换成 mopr 取到的人行定盘价（2006–2025 每年 12-31，末段用 2026-10-20 的最近一次），GHS 仍是示例值、逐条 source 已标明；A30/A32 的汇兑差额改为按同一 FxBook 的公式核对，不再写死数字；
@@ -469,7 +469,7 @@ Document（票据）  ──>  分类/勾对  ──>  Entry（凭证）  ──
 | 接口层 | `api.py` | 完成（stdlib HTTP：报表/试算/申报/现金流读接口 + 录票写接口；单页控制台） |
 | 身份与权限 | `auth.py` | 完成（Bearer token + sha256 存储；角色取用户表不信请求头；账套级主体范围，读写都校验） |
 | 递延所得税 | `deferred.py` + `assets.tax_accumulated` | 完成（账面价值 vs 计税基础；会计 5 年 / 税法 10 年，差异按 25% 确认并逐年转回；2006 年无此科目） |
-| 自检 | `validate.py` | A0–A210 全部通过（211 项） |
+| 自检 | `validate.py` | A0–A212 全部通过（213 项） |
 | 压测 | `scripts/sta_bench.py` | 2 万张：过账 18 万张/秒、落库 10 万张/秒、回读 10 万张/秒（`--store`） |
 
 折算口径已按 CAS 19 第十三条对齐：资产/负债期末汇率、实收资本与资本公积历史汇率、**盈余公积与未分配利润按各期平均汇率逐年累计**（不再拿期末余额乘期末汇率，A175）；期初余额导入那笔按**结转日即期汇率**折（A176）；期初导入与建账的凭证号也不再撞（原先都用 `OPENING`）。待办：**2006 年前的属地沿革与跨变更日拆段**（如重庆 1997-06-18 直辖，需先取得当年四川/重庆费率原文，当前不做）；合并现金流量的净投资标记见 §13.5。
@@ -659,8 +659,8 @@ mopr 返回的 `publish_timestamp` 目前是抓取时刻而非官方定盘时刻
 科目表（66 个）、21 类业务规则与报表行项目映射都已接入，用独立主体跑全链路验证（A80：
 建账→入账→结转→出表，报表平衡、不确认递延所得税）；两个演示主体保持 `medium`/CAS。
 
-尚未接入：个体工商户会计制度；金融 2018 格式只做了证券版 01/02（`fmt_2018_zhengquan`），
-银行版、保险版与会金融 03/04 仍是空的。
+尚未接入：个体工商户会计制度。金融 2018 格式的证券/银行/保险三版 01/02 与会金融 03/04 均已落地
+（A183/A199/A207/A209/A210），银行与保险自己的 03/04 只差按行业拆分行项目。
 
 ## 15. 主体生命周期
 

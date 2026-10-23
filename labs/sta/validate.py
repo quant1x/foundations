@@ -7083,6 +7083,71 @@ def check_a181(book: Book) -> list[str]:
     return errs
 
 
+def check_a212(book: Book) -> list[str]:
+    """A212 民航应上交及应弥补款项表: 105 行三栏并排, 应交/已交按贷方/借方发生额归集。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import payable_table
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A212'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2003, 1, 1), Decimal('5000.00'))
+    ledger.post(Voucher(no='A', doc_id='A', date=date(2003, 3, 31), memo='计提城建税',
+                        lines=(Line('5402', Decimal('100')), Line('2171', Decimal('-100'),
+                                                                  aux=('税种=城建税',)))))
+    ledger.post(Voucher(no='B', doc_id='B', date=date(2003, 4, 10), memo='缴税',
+                        lines=(Line('2171', Decimal('100'), aux=('税种=城建税',)),
+                               Line('1002', Decimal('-100')))))
+    table = payable_table(book, ledger, 2003)
+    if len(table.rows) != 35 or len(table.columns) != 9:
+        errs.append('A212 表形应为 35 行 × 9 列, 实为 %d × %d' % (len(table.rows), len(table.columns)))
+    cells = {}
+    for _k, v in table.rows:
+        for chunk in (v[0:3], v[3:6], v[6:9]):
+            cells[chunk[1]] = (chunk[0], chunk[2])
+    for code, want in (('42', '100.00'), ('43', '100.00'), ('44', '0.00'),
+                       ('104', '100.00'), ('105', '100.00')):
+        if cells.get(code, ('', None))[1] != Decimal(want):
+            errs.append('A212 行%s = %s ≠ %s' % (code, cells.get(code), want))
+    if cells.get('40', ('', ''))[0] != '五、城建税':
+        errs.append('A212 行 40 应为"五、城建税"')
+    return errs
+
+
+def check_a211(book: Book) -> list[str]:
+    """A211 民航利润分配表: 计提后在 9/18/25 三行体现, 净利润与未分配利润自洽。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import minhang_profit_distribution
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A211'
+    ledger.industry = '民航'
+    open_books(book, ledger, date(2003, 1, 1), Decimal('5000.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2003, 6, 20), memo='收入',
+                        lines=(Line('1002', Decimal('1000')), Line('5101', Decimal('-1000')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2003, 12, 31), memo='提取盈余公积',
+                        lines=(Line('3141', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
+                               Line('3121', Decimal('-80')))))
+    close_month(book, ledger, 2003, 6)
+    rows = {v[1]: v[2] for _k, v in minhang_profit_distribution(book, ledger, 2003).rows}
+    for code, want in (('1', '1000.00'), ('8', '1000.00'), ('9', '80.00'),
+                       ('18', '920.00'), ('25', '920.00')):
+        if rows.get(code) != Decimal(want):
+            errs.append('A211 行%s = %s ≠ %s' % (code, rows.get(code), want))
+    if rows['25'] != rows['18'] - sum((rows.get(c, Decimal('0')) for c in
+                                      ('19', '20', '21', '22')), Decimal('0.00')):
+        errs.append('A211 未分配利润与可供投资者分配不勾稽')
+    return errs
+
+
 def check_a210(book: Book) -> list[str]:
     """A210 会金融 01/02 保险版: 2019–2022 命中 fmt_2018_baoxian, 2023 起切会保险格式。"""
     from decimal import Decimal
@@ -10683,7 +10748,9 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A207 会金融04(证券版)', check_a207),
           ('A208 会证合附表1/会保险04', check_a208),
           ('A209 会金融银行版', check_a209),
-          ('A210 会金融保险版', check_a210)]
+          ('A210 会金融保险版', check_a210),
+          ('A211 民航利润分配表', check_a211),
+          ('A212 民航应上交及应弥补款项表', check_a212)]
 
 
 if __name__ == '__main__':

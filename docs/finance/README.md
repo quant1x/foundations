@@ -14,4 +14,5 @@
 | `README.md` | 文件 | 本说明 |
 | `cas/` | 目录 | 中国会计准则体系的全部资料，见 [cas/README.md](cas/README.md) |
 | `net_investment_u8.md` | 文件 | 境外经营净投资折算差额的 U8 落地口径与本仓映射（4003 → 4004） |
+| `decai/` | 目录 | 企业财务决算报表（国资委口径），含企财07 应上交应弥补款项表说明，见 [decai/README.md](decai/README.md) |
 | `tax/` | 目录 | 税费法规原文：`tax/surtax_edu/`（教育费附加 1986–2011 四版）、`tax/local_edu/`（地方教育附加 2011 年前省级口径，含两张原始电子表格） |
