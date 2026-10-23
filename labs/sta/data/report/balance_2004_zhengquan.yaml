@@ -1,0 +1,65 @@
+# 会证 01 表 资产负债表 —— 财会〔2003〕32 号 第五章
+# 行项目按表样; "合计"行由报表函数算出, 不在此重复列示。
+# 三处与表样不完全一致, 都是为了映射完整或净额正确, 已逐条注明:
+#   1. 1403 长期投资减值准备: 表样只在"长期投资合计"下不单列减项, 这里单列一行"减:"以便净额正确;
+#   2. 1251 受托投资 / 2241 受托资金: 制度要求只在会证 01 附表 3"受托投资管理业务表"反映、
+#      不进资产负债表, 但 A134 要求每个资产负债科目都有落点, 暂挂"其他长期资产/其他流动负债";
+#   3. 1715 未确认融资费用: 表样无单列行, 按资产侧减项挂"其他长期资产"。
+assets:
+  - {label: 现金, accounts: ["1001"]}
+  - {label: 银行存款, accounts: ["1002"]}
+  - {label: 结算备付金, accounts: ["1003"]}
+  - {label: 交易保证金, accounts: ["1004"]}
+  - {label: 自营证券净额, accounts: ["1201", "1202"]}
+  - {label: 拆出资金, accounts: ["1241"]}
+  - {label: 买入返售证券, accounts: ["1231"]}
+  - {label: 应收款项净额, accounts: ["1111", "1112"]}
+  - {label: 应收股利, accounts: ["1101"]}
+  - {label: 应收利息, accounts: ["1102"]}
+  - {label: 承销证券, accounts: ["1211"]}
+  - {label: 代兑付债券, accounts: ["1221"]}
+  - {label: 待转承销费用, accounts: ["1301"]}
+  - {label: 待摊费用, accounts: ["1302"]}
+  - {label: 一年内到期的长期债权投资, accounts: []}
+  - {label: 其他流动资产, accounts: []}
+  - {label: 长期股权投资, accounts: ["1401"]}
+  - {label: 长期债权投资, accounts: ["1402"], maturity_short_to: 一年内到期的长期债权投资}
+  - {label: 减：长期投资减值准备, accounts: ["1403"]}
+  - {label: 固定资产净值, accounts: ["1501", "1502", "1503"]}
+  - {label: 减：固定资产减值准备, accounts: ["1505"]}
+  - {label: 在建工程, accounts: ["1506", "1508"]}
+  - {label: 固定资产清理, accounts: ["1601"]}
+  - {label: 无形资产, accounts: ["1701", "1703"]}
+  - {label: 交易席位费, accounts: ["1702"]}
+  - {label: 长期待摊费用, accounts: ["1801"]}
+  - {label: 抵债资产, accounts: ["1911", "1921"]}
+  - {label: 待处理财产损溢, accounts: ["1901"]}
+  - {label: 其他长期资产, accounts: ["1251", "1715"]}
+liabilities:
+  - {label: 短期借款, accounts: ["2101"]}
+  - {label: 拆入资金, accounts: ["2102"]}
+  - {label: 应付利息, accounts: ["2108"]}
+  - {label: 应付款项, accounts: ["2111"]}
+  - {label: 应付工资, accounts: ["2121"]}
+  - {label: 应付福利费, accounts: ["2131"]}
+  - {label: 应付利润, accounts: ["2141"]}
+  - {label: 应交税金及附加, accounts: ["2151"]}
+  - {label: 预提费用, accounts: ["2181"]}
+  - {label: 预计负债, accounts: ["2245"]}
+  - {label: 代买卖证券款, accounts: ["2201"]}
+  - {label: 承销证券款, accounts: ["2211"]}
+  - {label: 代兑付债券款, accounts: ["2221"]}
+  - {label: 卖出回购证券款, accounts: ["2231"]}
+  - {label: 一年内到期的长期负债, accounts: []}
+  - {label: 其他流动负债, accounts: ["2241", "2243"]}
+  - {label: 长期借款, accounts: ["2301"], maturity_short_to: 一年内到期的长期负债}
+  - {label: 应付债券, accounts: ["2311"], maturity_short_to: 一年内到期的长期负债}
+  - {label: 长期应付款, accounts: ["2321"]}
+  - {label: 其他长期负债, accounts: []}
+  - {label: 递延税款贷项, accounts: ["2341"]}
+equity:
+  - {label: 实收资本（或股本）, accounts: ["3101"]}
+  - {label: 资本公积, accounts: ["3111"]}
+  - {label: 一般风险准备, accounts: ["3121"]}
+  - {label: 盈余公积, accounts: ["3131"]}
+  - {label: 未分配利润, accounts: ["3141", "3151"]}

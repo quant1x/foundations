@@ -1,0 +1,23 @@
+# 会金融 02 表 利润表(证券公司版) —— 财会〔2018〕36 号
+# 只收"通用项目 + 证券公司专用项目"(角标 1); 保险(角标 2)的行不进来。
+# 表样的"营业总收入/营业总支出/营业利润/利润总额/净利润/综合收益总额"是计算行, 不在此列。
+# 6603 财务费用在金融企业一般不用, 若账上出现并入"业务及管理费"行, 免得掉进"其他-"行。
+income:
+  - {label: 利息收入, accounts: ["6011"], side: credit}
+  - {label: 手续费及佣金收入, accounts: ["6021"], side: credit}
+  - {label: 投资收益, accounts: ["6111"], side: credit}
+  - {label: 其他收益, accounts: ["6117"], side: credit}
+  - {label: 公允价值变动收益, accounts: ["6101"], side: credit}
+  - {label: 汇兑收益, accounts: ["6061"], side: credit}
+  - {label: 其他业务收入, accounts: ["6051"], side: credit}
+  - {label: 资产处置收益, accounts: ["6115"], side: credit}
+  - {label: 利息支出, accounts: ["6411"], side: debit}
+  - {label: 手续费及佣金支出, accounts: ["6421"], side: debit}
+  - {label: 税金及附加, accounts: ["6403"], side: debit}
+  - {label: 业务及管理费, accounts: ["6602", "6603"], side: debit}
+  - {label: 信用减值损失, accounts: ["6702"], side: debit}
+  - {label: 其他资产减值损失, accounts: ["6701"], side: debit}
+  - {label: 其他业务成本, accounts: ["6402"], side: debit}
+  - {label: 营业外收入, accounts: ["6301"], side: credit}
+  - {label: 营业外支出, accounts: ["6711"], side: debit}
+  - {label: 所得税费用, accounts: ["6801"], side: debit}

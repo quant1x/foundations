@@ -1,0 +1,524 @@
+# zhengquan 2004 —— 财会〔2003〕32号
+# 施行 2004-01-01 ~ 2015-02-15; 独立制度(不继承《企业会计制度》85 个科目)。
+# 来源: docs/finance/cas/zhengquan_2004 第三章(维基文库稿)。
+# 方向: 资产类借方, 备抵(跌价/坏账/减值/累计折旧)记贷; 负债与权益贷方; 损益 41–44 贷、45–49 借。
+- code: "1001"
+  name: 现金
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1002"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1003"
+  name: 结算备付金
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1004"
+  name: 交易保证金
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1101"
+  name: 应收股利
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1102"
+  name: 应收利息
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1111"
+  name: 应收款项
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1112"
+  name: 坏账准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1201"
+  name: 自营证券
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1202"
+  name: 自营证券跌价准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1211"
+  name: 承销证券
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1221"
+  name: 代兑付债券
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1231"
+  name: 买入返售证券
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1241"
+  name: 拆出资金
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1251"
+  name: 受托投资
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1301"
+  name: 待转承销费用
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1302"
+  name: 待摊费用
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1401"
+  name: 长期股权投资
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1402"
+  name: 长期债权投资
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1403"
+  name: 长期投资减值准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1501"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1502"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1503"
+  name: 经营租入固定资产改良
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1505"
+  name: 固定资产减值准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1506"
+  name: 在建工程
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1508"
+  name: 在建工程减值准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1601"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1701"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1702"
+  name: 交易席位费
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1703"
+  name: 无形资产减值准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1715"
+  name: 未确认融资费用
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1801"
+  name: 长期待摊费用
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1901"
+  name: 待处理财产损溢
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1911"
+  name: 抵债资产
+  category: 资产
+  direction: 借
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "1921"
+  name: 抵债资产减值准备
+  category: 资产
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2101"
+  name: 短期借款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2102"
+  name: 拆入资金
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2108"
+  name: 应付利息
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2111"
+  name: 应付款项
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2121"
+  name: 应付工资
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2131"
+  name: 应付福利费
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2141"
+  name: 应付利润
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2151"
+  name: 应交税金及附加
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2181"
+  name: 预提费用
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2201"
+  name: 代买卖证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2211"
+  name: 承销证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2221"
+  name: 代兑付债券款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2231"
+  name: 卖出回购证券款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2241"
+  name: 受托资金
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2243"
+  name: 待转资产价值
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2245"
+  name: 预计负债
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2301"
+  name: 长期借款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2311"
+  name: 应付债券
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2321"
+  name: 长期应付款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "2341"
+  name: 递延税款
+  category: 负债
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3101"
+  name: 实收资本或股本
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3111"
+  name: 资本公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3121"
+  name: 一般风险准备
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3131"
+  name: 盈余公积
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3141"
+  name: 本年利润
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "3151"
+  name: 利润分配
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4101"
+  name: 手续费收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4102"
+  name: 证券销售
+  category: 损益
+  direction: 贷
+  pl_class: 投资
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4103"
+  name: 证券承销
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4104"
+  name: 利息收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4105"
+  name: 买入返售证券收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4106"
+  name: 金融企业往来收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4201"
+  name: 受托投资管理收益
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4211"
+  name: 其他业务收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4301"
+  name: 投资收益
+  category: 损益
+  direction: 贷
+  pl_class: 投资
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4302"
+  name: 汇兑损益
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4401"
+  name: 营业外收入
+  category: 损益
+  direction: 贷
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4501"
+  name: 手续费支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4502"
+  name: 利息支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4503"
+  name: 卖出回购证券支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4504"
+  name: 金融企业往来支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4505"
+  name: 营业税金及附加
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4506"
+  name: 其他业务支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4602"
+  name: 营业费用
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4701"
+  name: 营业外支出
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4711"
+  name: 资产减值损失
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4801"
+  name: 所得税
+  category: 损益
+  direction: 借
+  pl_class: 所得税
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表
+- code: "4901"
+  name: 以前年度损益调整
+  category: 损益
+  direction: 借
+  pl_class: 经营
+  effective: {from: 2004-01-01, to: 2015-02-15}
+  source: 财会〔2003〕32号 证券公司会计科目表

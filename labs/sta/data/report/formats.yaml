@@ -115,6 +115,67 @@
   balance: balance_2001.yaml
   source: 财会〔2000〕25 号 企业会计制度 会企 01/02 表
 
+- id: fmt_2003_dianxin
+  industry: 邮电
+  effective:
+    from: 2003-01-01
+    to: 2006-12-31
+  income: qiye_kuaiji_2001.yaml
+  balance: balance_2003_dianxin.yaml
+  source: 财会〔2002〕17 号 电信企业会计核算办法 四(会企 01/02 行项目不变, 只把增设科目挂到既有行)
+
+- id: fmt_2004_tielu
+  industry: 铁路
+  effective:
+    from: 2004-01-01
+    to: 2006-12-31
+  income: qiye_kuaiji_2001.yaml
+  balance: balance_2004_tielu.yaml
+  source: 财会〔2004〕4 号 三(二) 补充会计科目在会计报表中的披露(会企 01 增列 8 个项目, 会企 02 不变)
+
+- id: fmt_2004_baoxian_zhongjie
+  industry: 保险中介
+  effective:
+    from: 2004-09-20
+    to: 2006-12-31
+  income: income_2004_baoxian_zhongjie.yaml
+  balance: balance_2004_baoxian_zhongjie.yaml
+  source: 财会〔2004〕10 号 保险中介公司会计核算办法 三(在会企 01/02 上增加存出营业保证金与四类佣金收入)
+
+- id: fmt_2000_zhengquan
+  industry: 证券
+  effective:
+    from: 2000-01-01
+    to: 2003-12-31
+  income: income_2000_zhengquan.yaml
+  balance: balance_2000_zhengquan.yaml
+  source: 财会〔1999〕45 号 证券公司会计制度 会证 01/02 表(一般证券公司)
+
+- id: fmt_2004_zhengquan
+  industry: 证券
+  effective:
+    from: 2004-01-01
+    to: 2015-02-15
+  income: income_2004_zhengquan.yaml
+  balance: balance_2004_zhengquan.yaml
+  source: 财会〔2003〕32 号 证券公司会计科目与会计报表 会证 01/02 表
+
+- id: fmt_2023_insurance
+  industry: 保险
+  effective:
+    from: 2023-01-01
+  income: income_2023_insurance.yaml
+  balance: balance_2023_insurance.yaml
+  source: 财会〔2022〕37 号 2023 年度保险公司财务报表格式 会保险 01/02 表(2022-12-27 发布)
+
+- id: fmt_2018_zhengquan
+  industry: 证券
+  effective:
+    from: 2019-01-01
+  income: income_2018_zhengquan.yaml
+  balance: balance_2018_zhengquan.yaml
+  source: 财会〔2018〕36 号 2018 年度金融企业财务报表格式 会金融 01/02 表(证券公司项目); 文件 2018-12-26 发布, 2018 年度起适用, 本仓从 2019-01-01 起挂
+
 - id: fmt_2003_aviation
   industry: 民航
   effective:

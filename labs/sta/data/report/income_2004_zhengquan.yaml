@@ -1,0 +1,25 @@
+# 会证 02 表 利润表 —— 财会〔2003〕32 号 第五章
+# 表样的"营业收入/营业支出/营业利润/扣除资产减值损失后利润总额/净利润"是计算行, 不在此列。
+# 汇兑收益与 1999 版同样按 4302 净额列一行。
+income:
+  - {label: 手续费收入, accounts: ["4101"], side: credit}
+  - {label: 自营证券差价收入, accounts: ["4102"], side: credit}
+  - {label: 证券承销收入, accounts: ["4103"], side: credit}
+  - {label: 受托投资管理收益, accounts: ["4201"], side: credit}
+  - {label: 利息收入, accounts: ["4104"], side: credit}
+  - {label: 金融企业往来收入, accounts: ["4106"], side: credit}
+  - {label: 买入返售证券收入, accounts: ["4105"], side: credit}
+  - {label: 其他业务收入, accounts: ["4211"], side: credit}
+  - {label: 汇兑收益, accounts: ["4302"], side: credit}
+  - {label: 投资收益, accounts: ["4301"], side: credit}
+  - {label: 营业外收入, accounts: ["4401"], side: credit}
+  - {label: 手续费支出, accounts: ["4501"], side: debit}
+  - {label: 利息支出, accounts: ["4502"], side: debit}
+  - {label: 金融企业往来支出, accounts: ["4504"], side: debit}
+  - {label: 卖出回购证券支出, accounts: ["4503"], side: debit}
+  - {label: 营业费用, accounts: ["4602"], side: debit}
+  - {label: 其他业务支出, accounts: ["4506"], side: debit}
+  - {label: 营业税金及附加, accounts: ["4505"], side: debit}
+  - {label: 营业外支出, accounts: ["4701"], side: debit}
+  - {label: 资产减值损失, accounts: ["4711"], side: debit}
+  - {label: 所得税, accounts: ["4801"], side: debit}

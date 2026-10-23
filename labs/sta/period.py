@@ -56,7 +56,8 @@ def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
     bank = bank or names.get('银行存款')
     if bank is None:
         raise ClosingError('%s 的科目表中找不到银行存款科目' % day)
-    line_capital = _code(book, ledger, day, '实收资本')
+    # 证券 2003 号(财会〔2003〕32 号)的科目表把它叫"实收资本或股本"
+    line_capital = _code(book, ledger, day, ('实收资本', '实收资本或股本'))
     voucher = Voucher(no='建-%s' % day.strftime('%Y%m%d'), doc_id='OPENING',
                       date=day, memo='期初投入资本',
                       lines=(Line(bank, capital), Line(cash_code, cash),

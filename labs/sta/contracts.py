@@ -275,7 +275,11 @@ class Book:
             if r.coa_base:
                 if r.coa_base not in coa:
                     raise ContractError('制度 %s 的基表 %s 尚未定义' % (r.id, r.coa_base))
-                base = [replace(a, span=r.span) for a in coa[r.coa_base]]
+                # 继承的是"基表在本制度起始日的有效科目", 不是基表的全部历史:
+                # CAS 基表里 1611 既是 2007–2020 的未担保余值、又是 2021 起的使用权资产,
+                # 全量继承会把两段同名同码一起拉进来, 触发别名撞车。
+                base = [replace(a, span=r.span) for a in coa[r.coa_base]
+                        if a.span.covers(r.span.start)]
             adds = [cls._account(a, '%s#%d' % (r.id, i), r.span)
                     for i, a in enumerate(_load(root, r.coa))]
             taken = {a.code for a in base}

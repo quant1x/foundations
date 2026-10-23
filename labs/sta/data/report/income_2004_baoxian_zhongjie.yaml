@@ -1,0 +1,55 @@
+# 会企 02 表 利润表(保险中介公司口径) —— 财会〔2004〕10 号 三
+# 在 2001 会企 02 的"主营业务收入"下增加四个"其中"行: 代理佣金/经纪佣金/咨询费/公估费收入。
+# 四个"其中"是 5101 的二级明细, 靠辅助核算标签取数; 标 memo 不进合计(否则与主营业务收入重复)。
+# side: credit 表示该科目贷方余额为收入, debit 表示借方为费用
+income:
+  - label: 主营业务收入
+    accounts: ["5101"]
+    side: credit
+  - label: 其中：代理佣金收入
+    accounts: ["5101"]
+    side: credit
+    aux: '收入项=代理佣金收入'
+    memo: true
+  - label: 其中：经纪佣金收入
+    accounts: ["5101"]
+    side: credit
+    aux: '收入项=经纪佣金收入'
+    memo: true
+  - label: 其中：咨询费收入
+    accounts: ["5101"]
+    side: credit
+    aux: '收入项=咨询费收入'
+    memo: true
+  - label: 其中：公估费收入
+    accounts: ["5101"]
+    side: credit
+    aux: '收入项=公估费收入'
+    memo: true
+  - label: 主营业务成本
+    accounts: ["5401"]
+    side: debit
+  - label: 主营业务税金及附加
+    accounts: ["5402"]
+    side: debit
+  - label: 营业费用
+    accounts: ["5501"]
+    side: debit
+  - label: 管理费用
+    accounts: ["5502"]
+    side: debit
+  - label: 财务费用
+    accounts: ["5503"]
+    side: debit
+  - label: 投资收益
+    accounts: ["5201"]
+    side: credit
+  - label: 营业外收入
+    accounts: ["5301"]
+    side: credit
+  - label: 营业外支出
+    accounts: ["5601"]
+    side: debit
+  - label: 所得税费用
+    accounts: ["5701"]
+    side: debit

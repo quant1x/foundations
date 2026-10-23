@@ -1,0 +1,25 @@
+# 江西 地方教育附加(2011 年统一前) —— 替代"中小学校舍修建附加费"
+# 财综函〔2010〕2 号: 2010 年才开征, 费率 2%, 省级统筹; 2010-07-01 起计征。
+# 全国统一 2% 自 2010-11-07 起, 本文件只覆盖之前的区间。
+- id: 360000_local_edu_exempt_before
+  region: "360000"
+  tax: surtax_local_edu
+  action: exempt
+  effective:
+    from: 1995-09-01
+    to: 2010-06-30
+  source: 财综函〔2010〕2 号(江西 2010 年才开征地方教育附加)
+  verified: true
+  note: 开征前征的是"中小学校舍修建附加费", 不是地方教育附加
+
+- id: 360000_local_edu_rate
+  region: "360000"
+  tax: surtax_local_edu
+  action: rate
+  value: 0.02
+  effective:
+    from: 2010-07-01
+    to: 2010-11-06
+  source: 财综函〔2010〕2 号 https://jiangxi.gov.cn/jxsrmzf/zcwj103/pc/content/content_1754336799571251200.html
+  verified: true
+  note: 省级统筹, 替代中小学校舍修建附加费

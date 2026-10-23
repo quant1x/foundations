@@ -1,0 +1,59 @@
+# 会金融 01 表 资产负债表(证券公司版) —— 财会〔2018〕36 号
+# 只收"通用项目 + 证券公司专用项目"(角标 1), 保险(角标 2)与银行(角标 3)的行不进来;
+# 表样里带方括号的项目, 正式使用时去掉方括号, 这里直接用项目名做 label。
+# 科目取 CAS 科目表(zhunze_2007): 证券专用科目 1021 结算备付金、1031 存出保证金、
+# 1111 买入返售、1302 拆出资金、2311/2312 代理买卖/承销证券款等。
+# 表样里"融出资金""衍生金融资产/负债""合同资产/负债""其他综合收益"在 CAS 科目表里
+# 没有对应科目, 先留空行; "其中：客户备付金"是 1021 的明细, 账上没有明细标签。
+assets:
+  - {label: 货币资金, accounts: ["1001", "1002"]}
+  - {label: 结算备付金, accounts: ["1021"]}
+  - {label: 其中：客户备付金, accounts: []}
+  - {label: 贵金属, accounts: ["1431"]}
+  - {label: 拆出资金, accounts: ["1302"]}
+  - {label: 融出资金, accounts: []}
+  - {label: 衍生金融资产, accounts: []}
+  - {label: 存出保证金, accounts: ["1031"]}
+  - {label: 应收款项, accounts: ["1122", "1231"]}
+  - {label: 合同资产, accounts: []}
+  - {label: 买入返售金融资产, accounts: ["1111"]}
+  - {label: 持有待售资产, accounts: ["1481", "1482"]}
+  - {label: 交易性金融资产, accounts: ["1101"]}
+  - {label: 债权投资, accounts: ["1501", "1502"]}
+  - {label: 其他债权投资, accounts: ["1503"]}
+  - {label: 其他权益工具投资, accounts: ["1504"]}
+  - {label: 长期股权投资, accounts: ["1511", "1512"]}
+  - {label: 投资性房地产, accounts: ["1521"]}
+  - {label: 固定资产, accounts: ["1601", "1602", "1603"]}
+  - {label: 在建工程, accounts: ["1604"]}
+  - {label: 无形资产, accounts: ["1701", "1702", "1703"]}
+  - {label: 递延所得税资产, accounts: ["1811"]}
+  - {label: 其他资产, accounts: ["1901", "1441"]}
+liabilities:
+  - {label: 短期借款, accounts: ["2001"]}
+  - {label: 应付短期融资款, accounts: []}
+  - {label: 拆入资金, accounts: ["2003"]}
+  - {label: 交易性金融负债, accounts: ["2101"]}
+  - {label: 衍生金融负债, accounts: []}
+  - {label: 卖出回购金融资产款, accounts: ["2111"]}
+  - {label: 代理买卖证券款, accounts: ["2311"]}
+  - {label: 代理承销证券款, accounts: ["2312"]}
+  - {label: 应付职工薪酬, accounts: ["2211"]}
+  - {label: 应交税费, accounts: ["2221"]}
+  - {label: 应付款项, accounts: ["2202", "2241"]}
+  - {label: 合同负债, accounts: []}
+  - {label: 持有待售负债, accounts: ["2245"]}
+  - {label: 预计负债, accounts: ["2801"]}
+  - {label: 长期借款, accounts: ["2501"]}
+  - {label: 应付债券, accounts: ["2502"]}
+  - {label: 递延所得税负债, accounts: ["2901"]}
+  - {label: 其他负债, accounts: ["2313", "2314"]}
+equity:
+  - {label: 实收资本（或股本）, accounts: ["4001"]}
+  - {label: 其他权益工具, accounts: []}
+  - {label: 资本公积, accounts: ["4002"]}
+  - {label: 减：库存股, accounts: ["4201"]}
+  - {label: 其他综合收益, accounts: []}
+  - {label: 盈余公积, accounts: ["4101"]}
+  - {label: 一般风险准备, accounts: ["4102"]}
+  - {label: 未分配利润, accounts: ["4103", "4104"]}

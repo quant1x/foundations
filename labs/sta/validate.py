@@ -4179,8 +4179,10 @@ def check_a113(book: Book) -> list[str]:
           for r in section}
     bj = {r.label: r.amount for _, section in balance_sheet(book, ledgers['BJ-01'], day).sections
           for r in section}
-    if sh.get('应交税费(留抵税额)') != Decimal('1491.95'):
-        errs.append('A113 上海留抵 %s ≠ 1491.95' % sh.get('应交税费(留抵税额)'))
+    # 2026-10-23: 上海 2011 年前不计地方教育附加(见 tax/local/310000_local_edu_2011.yaml),
+    # 2006–2010 少计提 2% 后留抵由 1491.95 变为 1556.55
+    if sh.get('应交税费(留抵税额)') != Decimal('1556.55'):
+        errs.append('A113 上海留抵 %s ≠ 1556.55' % sh.get('应交税费(留抵税额)'))
     if bj.get('应交税费') != Decimal('5892.56'):
         errs.append('A113 北京应交税费 %s ≠ 5892.56' % bj.get('应交税费'))
 
@@ -4188,12 +4190,12 @@ def check_a113(book: Book) -> list[str]:
     sheet = consolidated_balance_sheet(book, ledgers, day, 'CNY', fx)
     rows = {r.label: r.amount for _, section in sheet.sections for r in section}
     totals = {r.label: r.amount for r in sheet.totals}
-    if rows.get('留抵税额') != Decimal('1491.95'):
-        errs.append('A113 合并留抵资产 %s ≠ 1491.95' % rows.get('留抵税额'))
+    if rows.get('留抵税额') != Decimal('1556.55'):
+        errs.append('A113 合并留抵资产 %s ≠ 1556.55' % rows.get('留抵税额'))
     if rows.get('应交税费') != Decimal('5892.56'):
         errs.append('A113 合并应交税费 %s ≠ 5892.56' % rows.get('应交税费'))
-    if totals['资产合计'] != Decimal('330455.95'):
-        errs.append('A113 合并资产 %s ≠ 330455.95' % totals['资产合计'])
+    if totals['资产合计'] != Decimal('330520.55'):
+        errs.append('A113 合并资产 %s ≠ 330520.55' % totals['资产合计'])
     if totals['负债合计'] != Decimal('26052.56'):
         errs.append('A113 合并负债 %s ≠ 26052.56' % totals['负债合计'])
     if totals['资产合计'] - totals['负债合计'] != totals['所有者权益合计']:
@@ -5494,8 +5496,9 @@ def check_a133(book: Book) -> list[str]:
     return errs
 
 
-# 行业制度已建、但行业版报表格式原文尚未取得——补到格式后从名单里删掉即可
-_REPORT_PENDING = {'tielu_2004', 'dianxin_2003'}
+# 行业制度已建、但行业版报表格式还没落——补到 formats 后从名单里删掉即可。
+# 2026-10-22 已清空: tielu_2004 与 dianxin_2003 都补了 formats(balance_2004_tielu / balance_2003_dianxin)。
+_REPORT_PENDING: set[str] = set()
 
 
 def check_a134(book: Book) -> list[str]:
@@ -5812,6 +5815,8 @@ def check_a139(book: Book) -> list[str]:
                          '2183': '应付家庭农场款', '2221': '待转家庭农场上交款',
                          '3151': '公益林基金', '4102': '农业生产成本',
                          '5311': '社会性收入', '5611': '社会性支出'}),
+        'baoxian_zhongjie_2004': ('保险中介', date(2004, 9, 20), date(2006, 12, 31),
+                                  {'1905': '存出营业保证金'}),
     }
     base = {a.code: a for a in book.coa_of('qiye_kuaiji_2001')}
     for rid, (industry, start, end, added) in expected.items():
@@ -6919,7 +6924,7 @@ def check_a168(book: Book) -> list[str]:
 
 
 def check_a169(book: Book) -> list[str]:
-    """A169 民航企 14(**模拟表样**): 工资总额的两种切法都等于行 1, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
+    """A169 民航企 14: 46 行表样; 两种切法的合计都等于行 1, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6934,26 +6939,25 @@ def check_a169(book: Book) -> list[str]:
     posts = (('A', '-300000', ('项目=岗位工资',)), ('B', '-200000', ('项目=绩效工资',)),
              ('C', '-100000', ('项目=年初数',)), ('D', '-50000', ('项目=本年提取数',)),
              ('E', '80000', ('项目=本年支出数',)),
-             ('F', '-250000', ('人员=空勤人员',)), ('G', '-250000', ('人员=地勤人员',)))
+             ('F', '-250000', ('人员=运输空勤人员',)), ('G', '-250000', ('人员=机务维修人员',)))
     for no, amount, aux in posts:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='工资',
                             lines=(Line('2151', Decimal(amount), aux=aux),
                                    Line('1002', -Decimal(amount)))))
-    rows = {line_no: row[2] for (_label, line_no), row in minhang_14(book, ledger, date(2004, 12, 31)).rows}
-    checks = (('1', '500000.00'), ('3', '300000.00'), ('4', '200000.00'),
-              ('9', '250000.00'), ('10', '250000.00'),
-              ('15', '100000.00'), ('17', '50000.00'), ('18', '80000.00'),
-              ('19', '70000.00'), ('14', '70000.00'))
+    table = minhang_14(book, ledger, date(2004, 12, 31))
+    rows = {line_no: row[2] for (_label, line_no), row in table.rows}
+    checks = (('1', '500000.00'), ('3', '300000.00'), ('4', '200000.00'), ('9', '500000.00'),
+              ('11', '250000.00'), ('17', '250000.00'), ('29', '500000.00'),
+              ('31', '100000.00'), ('33', '50000.00'), ('39', '80000.00'), ('46', '70000.00'))
     for line_no, want in checks:
         if rows[line_no] != Decimal(want):
             errs.append('A169 行%s = %s ≠ %s' % (line_no, rows[line_no], want))
-    if rows['19'] != rows['15'] + rows['16'] + rows['17'] - rows['18']:
+    if len(table.rows) != 46:
+        errs.append('A169 14 表应为 46 行, 实为 %d 行' % len(table.rows))
+    if rows['1'] != rows['9'] or rows['1'] != rows['29']:
+        errs.append('A169 两种切法的合计应都等于行 1')
+    if rows['46'] != rows['31'] + rows['32'] + rows['33'] - rows['39']:
         errs.append('A169 年末结余 ≠ 年初 + 调整 + 提取 − 支出')
-    if sum((rows[str(k)] for k in range(9, 14)), Decimal('0.00')) != rows['1']:
-        errs.append('A169 按人员类别之和 ≠ 工资总额')
-    if '模拟表样' not in minhang_14(book, ledger, date(2004, 12, 31)).title:
-        errs.append('A169 表标题应注明「模拟表样」: %s'
-                    % minhang_14(book, ledger, date(2004, 12, 31)).title)
     return errs
 
 
@@ -7039,10 +7043,13 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
+# 本体投影待补: 证券两套制度 2026-10-22 建档, 本体节点要跟生成器解冻(计划 #14)一起加——
+# 新增节点会破坏现有 238 条"二级/三级类别全量"的状态, 所以先显式跳过, 不静默放行。
+_PROJECTION_PENDING: set[str] = set()
+
+
 def check_a181(book: Book) -> list[str]:
     """A181 COA 本体投影: 2001 起的制度必须逐条还原, 1993 必须显式拒绝。
-
-    本体 = 科目身份(固定四位码 + 标准名) + 各期 map(编码 + 该期名称 + 起始日)。
     投影结果与原科目表逐条比对, 一致才算覆盖住; 1993 两则两制不在范围内
     (SUPPORTED_FROM = 2001-01-01), 投影要报 UnsupportedForBody, 不能拿 2001 的口径去顶。
     """
@@ -7052,6 +7059,8 @@ def check_a181(book: Book) -> list[str]:
     covered = 0
     for regime in book.regimes:
         if regime.span.start < SUPPORTED_FROM:
+            continue
+        if regime.id in _PROJECTION_PENDING:
             continue
         rows = project(regime.id, regime.span.start)
         projected = {(p['code'], p['name']) for p in rows}
@@ -7071,6 +7080,945 @@ def check_a181(book: Book) -> list[str]:
         pass
     else:
         errs.append('A181 1993 的制度没被拒绝, 本体覆盖范围形同虚设')
+    return errs
+
+
+def check_a205(book: Book) -> list[str]:
+    """A205 会证合 01 合并资产负债表: 只做呈现(合并数由外部给), 双栏平衡、合并价差单列。"""
+    from decimal import Decimal
+
+    from .reports import zhengquan_consolidated_balance
+
+    balances = {('1001', ''): Decimal('300.00'), ('1002', ''): Decimal('700.00'),
+                ('1201', ''): Decimal('1000.00'), ('1202', ''): Decimal('-100.00'),
+                ('2151', ''): Decimal('-50.00'), ('2101', ''): Decimal('-200.00'),
+                ('3101', ''): Decimal('-1000.00'), ('3151', ''): Decimal('-650.00')}
+    table = zhengquan_consolidated_balance(balances, date(2002, 12, 31), goodwill=Decimal('40.00'))
+    left, right = {}, {}
+    for _key, v in table.rows:
+        if v[0]:
+            left[v[0]] = (v[2], v[3])
+        if v[4]:
+            right[v[4]] = (v[6], v[7])
+    errs = []
+    if left['自营证券净额'][1] != Decimal('900.00'):
+        errs.append('A205 自营证券净额 = %s ≠ 900' % left['自营证券净额'][1])
+    if left['资产总计'][1] != Decimal('1900.00'):
+        errs.append('A205 资产总计 = %s ≠ 1900' % left['资产总计'][1])
+    if right['负债合计'][1] != Decimal('250.00'):
+        errs.append('A205 负债合计 = %s ≠ 250' % right['负债合计'][1])
+    if right['所有者权益合计'][1] != Decimal('1650.00'):
+        errs.append('A205 所有者权益合计 = %s ≠ 1650' % right['所有者权益合计'][1])
+    if left['资产总计'][1] != right['负债和所有者权益总计'][1]:
+        errs.append('A205 合并表不平: %s / %s'
+                    % (left['资产总计'][1], right['负债和所有者权益总计'][1]))
+    if left.get('  其中：合并价差', (None, None))[1] != Decimal('40.00'):
+        errs.append('A205 合并价差未单列或金额不符')
+    if len(table.columns) != 8:
+        errs.append('A205 会证合 01 应为 8 列, 实为 %d' % len(table.columns))
+    return errs
+
+
+def check_a204(book: Book) -> list[str]:
+    """A204 会证股 01 附表 1 / 02 附表 1: 股东权益增减变动与利润分配, 结转后两者自洽。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import zhengquan_stock_equity, zhengquan_stock_profit_dist
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A204'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('5000.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='手续费',
+                        lines=(Line('1002', Decimal('1000')), Line('4101', Decimal('-1000')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取盈余公积',
+                        lines=(Line('3151', Decimal('80'),
+                                    aux=('权益变动=提取法定盈余公积', '利润分配=提取法定盈余公积')),
+                               Line('3131', Decimal('-80'), aux=('权益变动=从净利润中提取数',)))))
+    close_month(book, ledger, 2002, 6)
+    equity = {v[1]: v for _k, v in zhengquan_stock_equity(book, ledger, 2002).rows if v[1]}
+    for no, want in (('7', '6000.00'), ('24', '80.00'), ('28', '80.00'),
+                     ('38', '1000.00'), ('39', '80.00'), ('40', '920.00')):
+        if equity[no][3] != Decimal(want):
+            errs.append('A204 权益表行%s = %s ≠ %s' % (no, equity[no][3], want))
+    dist = {v[1]: v for _k, v in zhengquan_stock_profit_dist(book, ledger, 2002).rows if v[1]}
+    for no, want in (('1', '1000.00'), ('8', '1000.00'), ('10', '80.00'),
+                     ('12', '920.00'), ('21', '920.00')):
+        if dist[no][2] != Decimal(want):
+            errs.append('A204 利润分配表行%s = %s ≠ %s' % (no, dist[no][2], want))
+    if equity['40'][3] != dist['21'][2]:
+        errs.append('A204 两张表的未分配利润不一致: %s / %s' % (equity['40'][3], dist['21'][2]))
+    return errs
+
+
+def check_a203(book: Book) -> list[str]:
+    """A203 会证股 01/02: 股份公司资产负债表与利润表, 资产端净额口径、权益段"股本"。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import zhengquan_stock_balance, zhengquan_stock_income
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A203'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('5000.00'))
+    posts = (('A', (('1201', '1000'), ('1002', '-1000'))),
+             ('B', (('4601', '100'), ('1202', '-100'))),
+             ('C', (('1002', '1000'), ('4101', '-1000'))),
+             ('D', (('4602', '200'), ('1002', '-200'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    income = {v[1]: v for _k, v in zhengquan_stock_income(book, ledger, 2002, 6).rows}
+    for no, label, want in (('1', '营业收入', '1000.00'), ('14', '营业支出', '300.00'),
+                            ('31', '营业利润', '700.00'), ('37', '净利润', '700.00')):
+        if income[no][3] != Decimal(want):
+            errs.append('A203 利润表行%s %s = %s ≠ %s' % (no, label, income[no][3], want))
+    close_month(book, ledger, 2002, 6)
+    sheet = zhengquan_stock_balance(book, ledger, date(2002, 6, 30))
+    cells = {}
+    for _key, v in sheet.rows:
+        if v[0]:
+            cells[v[0]] = (v[2], v[3])
+        if v[4]:
+            cells[v[4]] = (v[6], v[7])
+    if cells['自营证券净额'][1] != Decimal('900.00'):
+        errs.append('A203 自营证券净额 = %s ≠ 900' % cells['自营证券净额'][1])
+    if cells['资产总计'][1] != cells['负债和股东权益总计'][1]:
+        errs.append('A203 资产负债表不平: %s / %s'
+                    % (cells['资产总计'][1], cells['负债和股东权益总计'][1]))
+    if cells['股本'][1] != Decimal('6000.00'):
+        errs.append('A203 股本 = %s ≠ 6000(建账资本 + 现金)' % cells['股本'][1])
+    if len(sheet.columns) != 8:
+        errs.append('A203 会证股 01 应为 8 列(双栏), 实为 %d' % len(sheet.columns))
+    return errs
+
+
+def check_a202(book: Book) -> list[str]:
+    """A202 会证股 02 附表 2 分部营业利润和资产表: 地区取自主体档案 region, 按主体汇总。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .multi import load_entities
+    from .period import open_books
+    from .reports import zhengquan_segment_region
+
+    def build(org, fee, opex):
+        ledger = Ledger()
+        ledger.org = org
+        ledger.industry = '证券'
+        open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+        ledger.post(Voucher(no='A' + org, doc_id='A' + org, date=date(2002, 6, 20), memo='手续费',
+                            lines=(Line('1002', Decimal(fee)), Line('4101', Decimal(-fee)))))
+        ledger.post(Voucher(no='B' + org, doc_id='B' + org, date=date(2002, 6, 20), memo='营业费用',
+                            lines=(Line('4602', Decimal(opex)), Line('1002', Decimal(-opex)))))
+        return ledger
+
+    ledger_map = {'SH-01': build('SH', 1000, 200), 'BJ-01': build('BJ', 500, 100)}
+    table = zhengquan_segment_region(book, ledger_map, 2002, 6, load_entities())
+    cells = {vals[0]: dict(zip(table.columns, vals)) for _key, vals in table.rows}
+    errs = []
+    for label, fee, cost, profit in (('上海', '1000.00', '200.00', '800.00'),
+                                     ('北京', '500.00', '100.00', '400.00'),
+                                     ('合计', '1500.00', '300.00', '1200.00')):
+        if cells[label]['营业收入合计'] != Decimal(fee):
+            errs.append('A202 %s 收入 = %s ≠ %s' % (label, cells[label]['营业收入合计'], fee))
+        if cells[label]['营业支出合计'] != Decimal(cost):
+            errs.append('A202 %s 支出 = %s ≠ %s' % (label, cells[label]['营业支出合计'], cost))
+        if cells[label]['营业利润或亏损'] != Decimal(profit):
+            errs.append('A202 %s 利润 = %s ≠ %s' % (label, cells[label]['营业利润或亏损'], profit))
+    if len(table.columns) != 19:
+        errs.append('A202 表宽应为 19 列, 实为 %d' % len(table.columns))
+    return errs
+
+
+def check_a201(book: Book) -> list[str]:
+    """A201 会保险 03(保险公司版): 保费/赔款/保单质押贷款三行按新准则口径归集, 净增加额自洽。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import insurance_cashflow
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A201'
+    ledger.industry = '保险'
+    open_books(book, ledger, date(2024, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '1000'), ('6031', '-1000'))),
+             ('B', (('6511', '400'), ('1002', '-400'))),
+             ('C', (('1303', '200'), ('1002', '-200'))),
+             ('D', (('2211', '100'), ('1002', '-100'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2024, 6, 20), memo='保险业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    rows = {vals[0]: vals[2] for _key, vals in insurance_cashflow(book, ledger, 2024, 6).rows}
+    for label, want in (('收到签发保险合同保费取得的现金', '1000.00'),
+                        ('支付签发保险合同赔款的现金', '400.00'),
+                        ('保单质押贷款净增加额', '200.00'),
+                        ('支付给职工及为职工支付的现金', '100.00'),
+                        ('经营活动产生的现金流量净额', '300.00'),
+                        ('现金及现金等价物净增加额', '1300.00'),
+                        ('六、期末现金及现金等价物余额', '1300.00')):
+        if rows.get(label) != Decimal(want):
+            errs.append('A201 %s = %s ≠ %s' % (label, rows.get(label), want))
+    net = rows['现金及现金等价物净增加额']
+    if net != rows['六、期末现金及现金等价物余额'] - rows['加：期初现金及现金等价物余额']:
+        errs.append('A201 净增加额 ≠ 期末 − 期初')
+    return errs
+
+
+def check_a200(book: Book) -> list[str]:
+    """A200 净投资折算差额处置转回: 部分处置按比例、剩余留在 4004、全部处置清零。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .net_investment import balance, recycle
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A200'
+    ledger.industry = ''
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2020, 12, 31), memo='外币报表折算',
+                        lines=(Line('4004', Decimal('-600'),
+                                    aux=('净投资项目=A公司', '业务类型=期末折算')),
+                               Line('4002', Decimal('600')))))
+    if balance(ledger, 'A公司', date(2021, 1, 1)) != Decimal('600.00'):
+        errs.append('A200 初始累计差额 = %s ≠ 600' % balance(ledger, 'A公司', date(2021, 1, 1)))
+    first = recycle(ledger, book, 'A公司', Decimal('0.6'), date(2021, 6, 30))
+    if first != Decimal('360.00'):
+        errs.append('A200 60%% 处置应转回 360, 实为 %s' % first)
+    if balance(ledger, 'A公司', date(2021, 6, 30)) != Decimal('240.00'):
+        errs.append('A200 部分处置后余额 = %s ≠ 240' % balance(ledger, 'A公司', date(2021, 6, 30)))
+    second = recycle(ledger, book, 'A公司', Decimal('1'), date(2021, 7, 1))
+    if second != Decimal('240.00'):
+        errs.append('A200 剩余全部处置应转回 240, 实为 %s' % second)
+    if balance(ledger, 'A公司', date(2021, 7, 1)) != Decimal('0.00'):
+        errs.append('A200 全部处置后 4004 未清零')
+    if -ledger.balance_of('6111', date(2021, 7, 1)) != Decimal('600.00'):
+        errs.append('A200 投资收益累计 = %s ≠ 600' % -ledger.balance_of('6111', date(2021, 7, 1)))
+    try:
+        recycle(ledger, book, 'A公司', Decimal('0'), date(2021, 8, 1))
+    except ValueError:
+        pass
+    else:
+        errs.append('A200 处置比例为 0 应报错')
+    return errs
+
+
+def check_a199(book: Book) -> list[str]:
+    """A199 证券 2019 起会金融 03(现金流量表): 余额净增加额与凭证归集两种口径不重复计。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import jinrong_cashflow
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A199'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('1000.00'))
+    posts = (('A', (('1002', '10000'), ('2311', '-10000'))),
+             ('B', (('1002', '2000'), ('2003', '-2000'))),
+             ('C', (('2211', '800'), ('1002', '-800'))),
+             ('D', (('1002', '500'), ('6021', '-500'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2020, 6, 20), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    rows = {vals[0]: vals[2] for _key, vals in jinrong_cashflow(book, ledger, 2020, 6).rows}
+    for label, want in (('拆入资金净增加额', '2000.00'),
+                        ('代理买卖证券收到的现金净额', '10000.00'),
+                        ('收取利息、手续费及佣金的现金', '500.00'),
+                        ('支付给职工及为职工支付的现金', '800.00'),
+                        ('经营活动产生的现金流量净额', '11700.00'),
+                        ('筹资活动产生的现金流量净额', '2000.00'),
+                        ('现金及现金等价物净增加额', '13700.00'),
+                        ('六、期末现金及现金等价物余额', '13700.00')):
+        if rows.get(label) != Decimal(want):
+            errs.append('A199 %s = %s ≠ %s' % (label, rows.get(label), want))
+    if rows['支付给职工及为职工支付的现金'] < 0:
+        errs.append('A199 流出行应按正数列示')
+    return errs
+
+
+def check_a198(book: Book) -> list[str]:
+    """A198 证券会证 03(1999 版): 拆入/拆出、金融企业往来独有行, 与 2004 版行次不共用。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_cashflow_2000
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A198'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '2000'), ('2102', '-2000'))),        # 拆入资金
+             ('B', (('2102', '500'), ('1002', '-500'))),          # 偿还拆入
+             ('C', (('1002', '300'), ('4106', '-300'))),          # 金融企业往来收入
+             ('D', (('1241', '400'), ('1002', '-400'))),          # 拆出资金
+             ('E', (('1002', '150'), ('1241', '-150'))))          # 收回拆出
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='拆借',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    rows = {vals[1]: vals[2] for _key, vals in zhengquan_cashflow_2000(book, ledger, 2002, 6).rows}
+    for code, want in (('6', '2000.00'), ('24', '500.00'), ('8', '300.00'),
+                       ('23', '400.00'), ('7', '150.00'),
+                       ('17', '2450.00'), ('38', '900.00'), ('39', '1550.00')):
+        if rows.get(code) != Decimal(want):
+            errs.append('A198 行%s = %s ≠ %s' % (code, rows.get(code), want))
+    if '6' not in rows:
+        errs.append('A198 1999 版应有"拆入资金收到的现金"行')
+    return errs
+
+
+def check_a197(book: Book) -> list[str]:
+    """A197 地方教育附加 2011 年前: 基准 0% + 省级政策(1%/2%/未开征), 2010-11-07 起全国 2%。"""
+    errs = []
+    cases = (
+        ('330000', date(2006, 6, 30), 0.0),      # 浙江 2006-07-01 才开征
+        ('330000', date(2006, 7, 1), 0.02),      # 全国唯二的 2%
+        ('320000', date(2006, 2, 1), 0.01),      # 江苏 1%
+        ('110000', date(2008, 1, 1), 0.0),       # 北京 2011 年才开征
+        ('650000', date(2010, 7, 1), 0.0),       # 新疆 2010-08-01 才开征
+        ('650000', date(2010, 9, 30), 0.01),
+        ('310000', date(2008, 1, 1), 0.0),       # 上海 2011 年前无此费目
+        ('310000', date(2011, 6, 30), 0.02),     # 全国统一
+        ('440000', date(2009, 1, 1), 0.0),
+        ('420000', date(2008, 6, 1), 0.0),        # 湖北 2008-06-02 才开征
+        ('420000', date(2008, 6, 2), 0.015),      # 湖北 1.5%, 不是 1% 也不是 2%
+        ('360000', date(2010, 6, 30), 0.0),       # 江西 2010 年才开征
+        ('360000', date(2010, 7, 1), 0.02),
+        ('XJBT', date(2008, 1, 1), 0.01),         # 兵团 1%
+        ('XJBT', date(2011, 1, 1), 0.02),         # 全国统一后随 2%
+    )
+    for region, day, want in cases:
+        got = book.tax(day, 'surtax_local_edu', region).rate
+        if abs(got - want) > 1e-9:
+            errs.append('A197 %s %s 地方教育附加率 %s ≠ %s' % (region, day, got, want))
+    if book.tax(date(2000, 1, 1), 'surtax_local_edu', '110000').rate != 0.0:
+        errs.append('A197 2006 年前北京应按 0(2011 年才开征)')
+    if not any(t.id == 'surtax_local_edu_pre2006' for t in book.taxes):
+        errs.append('A197 缺少 surtax_local_edu_pre2006 基准行')
+    return errs
+
+
+def check_a196(book: Book) -> list[str]:
+    """A196 证券会证 01 附表 2 所有者权益增减变动表: 各段年初+增加-减少=年末, 未分配三段自洽。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_equity_change
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A196'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('1000.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='收入',
+                        lines=(Line('1002', Decimal('800')), Line('4101', Decimal('-800')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取',
+                        lines=(Line('3151', Decimal('80'), aux=('权益变动=提取法定盈余公积',)),
+                               Line('3131', Decimal('-80'), aux=('权益变动=从净利润中提取数',)))))
+    table = zhengquan_equity_change(book, ledger, 2002)
+    rows = {vals[1]: vals[2] for _key, vals in table.rows if vals[1]}
+    for code, want in (('2', '2000.00'), ('15', '2000.00'), ('53', '80.00'),
+                       ('54', '80.00'), ('68', '80.00'), ('83', '800.00')):
+        if rows.get(code) != Decimal(want):
+            errs.append('A196 行%s = %s ≠ %s' % (code, rows.get(code), want))
+    if rows.get('85') != rows.get('82', Decimal('0')) + rows.get('83', Decimal('0')) - rows.get('84', Decimal('0')):
+        errs.append('A196 年末未分配 ≠ 年初 + 净利润 - 利润分配')
+    for open_no, add_no, less_no, close_no in (('1', '2', '10', '15'), ('16', '17', '40', '45'),
+                                               ('46', '47', '49', '51'), ('52', '53', '63', '68')):
+        if rows.get(open_no, 0) + rows.get(add_no, 0) - rows.get(less_no, 0) != rows.get(close_no):
+            errs.append('A196 段 %s 不勾稽: %s + %s - %s ≠ %s'
+                        % (open_no, rows.get(open_no), rows.get(add_no),
+                           rows.get(less_no), rows.get(close_no)))
+    return errs
+
+
+def check_a195(book: Book) -> list[str]:
+    """A195 证券会证 01 附表 3 受托投资管理业务表: 受托资产按用途拆, 不进资产负债表。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import balance_sheet, zhengquan_trust_account
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A195'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    ledger.post(Voucher(no='A', doc_id='A', date=date(2002, 5, 1), memo='受托',
+                        lines=(Line('1251', Decimal('8000'), aux=('受托投资=银行',)),
+                               Line('1251', Decimal('2000'), aux=('受托投资=备付金',)),
+                               Line('2241', Decimal('-10000')))))
+    rows = {vals[1]: vals for _key, vals in
+            zhengquan_trust_account(book, ledger, date(2002, 6, 30)).rows}
+    for code, want in (('1', '8000.00'), ('2', '2000.00'), ('5', '10000.00'),
+                       ('6', '10000.00'), ('7', '10000.00')):
+        if rows[code][3] != Decimal(want):
+            errs.append('A195 行%s 期末数 = %s ≠ %s' % (code, rows[code][3], want))
+    total = sum((rows[c][3] for c in ('1', '2', '3', '4')), Decimal('0.00'))
+    if rows['5'][3] != total:
+        errs.append('A195 受托资产总计 ≠ 四行之和')
+    # 受托投资不并入资产负债表: 1251/2241 在会证 01 里挂"其他", 但受托业务本身应单独看
+    if rows['6'][3] != rows['5'][3]:
+        errs.append('A195 受托资金与受托资产总计不配比: %s / %s' % (rows['6'][3], rows['5'][3]))
+    return errs
+
+
+def check_a194(book: Book) -> list[str]:
+    """A194 证券分部报表(会证 02 附表 2/3): 按业务分部/地区分部出 10 行, 五组列各有本年/上年。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_segment
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A194'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '1000'), ('4101', '-1000')), ('业务分部=经纪', '地区分部=华东')),
+             ('B', (('4602', '200'), ('1002', '-200')), ('业务分部=经纪', '地区分部=华东')),
+             ('C', (('1002', '500'), ('4102', '-500')), ('业务分部=自营', '地区分部=华南')),
+             ('D', (('1002', '300'), ('4301', '-300')), ('业务分部=自营', '地区分部=华南')),
+             ('E', (('1002', '4000'), ('3101', '-4000')), ('业务分部=经纪', '地区分部=华东')))
+    for no, lines, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='分部',
+                            lines=tuple(Line(code, Decimal(amount), aux=aux) for code, amount in lines)))
+    table = zhengquan_segment(book, ledger, 2002, 6)
+    if len(table.rows) != 10 or len(table.columns) != 13:
+        errs.append('A194 附表 2 应为 10 行 × 13 列, 实为 %d × %d' % (len(table.rows), len(table.columns)))
+    cells = {vals[0]: dict(zip(table.columns, vals)) for _key, vals in table.rows}
+    for row, col, want in (('一、营业收入合计', '经纪本年', '1000.00'),
+                           ('一、营业收入合计', '合计本年', '1500.00'),
+                           ('二、营业支出合计', '经纪本年', '200.00'),
+                           ('三、投资收益合计', '自营本年', '300.00'),
+                           ('四、营业利润合计', '经纪本年', '800.00'),
+                           ('四、营业利润合计', '合计本年', '1600.00'),
+                           ('五、资产总额', '经纪本年', '4800.00')):
+        if cells[row][col] != Decimal(want):
+            errs.append('A194 %s/%s = %s ≠ %s' % (row, col, cells[row][col], want))
+    by_region = zhengquan_segment(book, ledger, 2002, 6, dim='地区分部')
+    region = {vals[0]: dict(zip(by_region.columns, vals)) for _key, vals in by_region.rows}
+    if region['一、营业收入合计']['华东本年'] != Decimal('1000.00'):
+        errs.append('A194 附表 3 华东收入 = %s' % region['一、营业收入合计']['华东本年'])
+    return errs
+
+
+def check_a193(book: Book) -> list[str]:
+    """A193 证券会证 02 附表 1 利润分配表: 净利润→可供分配→可供投资者→未分配, 明细靠标签。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_profit_distribution
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A193'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='收入',
+                        lines=(Line('1002', Decimal('1000')), Line('4101', Decimal('-1000')))))
+    ledger.post(Voucher(no='E', doc_id='E', date=date(2002, 6, 21), memo='费用',
+                        lines=(Line('4602', Decimal('200')), Line('1002', Decimal('-200')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取',
+                        lines=(Line('3151', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
+                               Line('3131', Decimal('-80')))))
+    rows = {vals[1]: vals[2] for _key, vals in
+            zhengquan_profit_distribution(book, ledger, 2002).rows}
+    for code, want in (('1', '800.00'), ('7', '800.00'), ('9', '80.00'),
+                       ('16', '720.00'), ('25', '720.00')):
+        if rows[code] != Decimal(want):
+            errs.append('A193 行%s = %s ≠ %s' % (code, rows[code], want))
+    if rows['7'] != rows['1'] + rows['2'] + rows['3'] + rows['4']:
+        errs.append('A193 可供分配利润 ≠ 净利润 + 年初 + 转入')
+    return errs
+
+
+def check_a192(book: Book) -> list[str]:
+    """A192 证券会证 01 附表 1 资产减值准备明细表: 增加/转回按对方科目拆, 年末=年初+增加-减少。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_impairment
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A192'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    posts = (('P', (('4601', '300'), ('1202', '-300'))),      # 自营证券计提
+             ('Q', (('4601', '400'), ('1231', '-400'))),      # 坏账计提
+             ('R', (('1231', '200'), ('4601', '-200'))))      # 坏账转回
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='减值',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    rows = {vals[1]: vals for _key, vals in zhengquan_impairment(book, ledger, 2002, 6).rows}
+    for code, want in (('1', ('0.00', '400.00', '200.00', '0.00', '200.00', '200.00')),
+                       ('2', ('0.00', '300.00', '0.00', '0.00', '0.00', '300.00')),
+                       ('13', ('0.00', '700.00', '200.00', '0.00', '200.00', '500.00'))):
+        got = tuple(str(x) for x in rows[code][2:])
+        if got != want:
+            errs.append('A192 行%s = %s ≠ %s' % (code, got, want))
+    return errs
+
+
+def check_a191(book: Book) -> list[str]:
+    """A191 证券会证 03 现金流量表(2004 版): 直接法按对方科目归行, 三段小计与现金净增加额自洽。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import zhengquan_cashflow
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A191'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '5000'), ('1201', '-4500'), ('4301', '-500'))),
+             ('B', (('1201', '3000'), ('1002', '-3000'))),
+             ('C', (('1002', '1000'), ('4101', '-1000'))),
+             ('D', (('2121', '800'), ('1002', '-800'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    rows = {vals[1]: vals[2] for _key, vals in zhengquan_cashflow(book, ledger, 2002, 6).rows}
+    for code, want in (('1', '5000.00'), ('5', '1000.00'), ('18', '3000.00'), ('29', '800.00'),
+                       ('17', '6000.00'), ('38', '3800.00'), ('39', '2200.00'),
+                       ('63', '1000.00'), ('69', '1000.00'), ('83', '1000.00'),
+                       ('85', '3200.00')):
+        if rows[code] != Decimal(want):
+            errs.append('A191 行%s = %s ≠ %s' % (code, rows[code], want))
+    if rows['85'] != rows['39'] + rows['60'] + rows['83'] + rows['84']:
+        errs.append('A191 现金净增加额 ≠ 三段净额之和')
+    return errs
+
+
+def check_a190(book: Book) -> list[str]:
+    """A190 电信分部报表(会企 02 附表 2/3): 按通信网/子公司出 10 行, 期间费用按成本占比分摊。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import dianxin_segment
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A190'
+    ledger.industry = '邮电'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('0.00'))
+    posts = (('A', '5101', '-1000', ('通信网=固定本地电话网', '分部=对外', '子公司=甲')),
+             ('B', '5101', '-200', ('通信网=固定本地电话网', '分部=分部间', '子公司=甲')),
+             ('C', '5101', '-800', ('通信网=移动通信网', '分部=对外', '子公司=乙')),
+             ('D', '5401', '400', ('通信网=固定本地电话网', '子公司=甲')),
+             ('E', '5401', '300', ('通信网=移动通信网', '子公司=乙')),
+             ('F', '5502', '70', ()),
+             ('G', '1002', '5000', ('通信网=固定本地电话网', '子公司=甲')),
+             ('H', '2101', '-2000', ('通信网=固定本地电话网', '子公司=甲')))
+    for no, code, amount, aux in posts:
+        counter = Line('1002', -Decimal(amount)) if code != '1002' else Line('3101', -Decimal(amount))
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 6, 20), memo='电信分部',
+                            lines=(Line(code, Decimal(amount), aux=aux), counter)))
+    table = dianxin_segment(book, ledger, 2004, 6)
+    if len(table.rows) != 10 or len(table.columns) != 11:
+        errs.append('A190 附表 2 应为 10 行 × 11 列, 实为 %d × %d' % (len(table.rows), len(table.columns)))
+    cells = {vals[0]: dict(zip(table.columns, vals)) for _key, vals in table.rows}
+    checks = (('一、营业收入合计', '固定本地电话网本年', '1200.00'),
+              ('一、营业收入合计', '移动通信网本年', '800.00'),
+              ('其中：对外营业收入', '固定本地电话网本年', '1000.00'),
+              ('分部间营业收入', '固定本地电话网本年', '200.00'),
+              ('二、销售成本合计', '固定本地电话网本年', '400.00'),
+              ('三、期间费用合计', '固定本地电话网本年', '40.00'),
+              ('三、期间费用合计', '移动通信网本年', '30.00'),
+              ('四、营业利润合计', '合计本年', '1230.00'),
+              ('五、资产总额', '固定本地电话网本年', '5000.00'),
+              ('六、负债总额', '固定本地电话网本年', '2000.00'),
+              ('一、营业收入合计', '合计本年', '2000.00'))
+    for row, col, want in checks:
+        got = cells[row][col]
+        if got != Decimal(want):
+            errs.append('A190 %s/%s = %s ≠ %s' % (row, col, got, want))
+    by_sub = dianxin_segment(book, ledger, 2004, 6, dim='子公司')
+    if len(by_sub.columns) != 11:
+        errs.append('A190 附表 3(两个子公司) 应为 11 列(2×2 + 抵消/未分配/合计 各2), 实为 %d'
+                    % len(by_sub.columns))
+    sub_cells = {vals[0]: dict(zip(by_sub.columns, vals)) for _key, vals in by_sub.rows}
+    if sub_cells['一、营业收入合计']['甲本年'] != Decimal('1200.00'):
+        errs.append('A190 附表 3 甲本年收入 = %s' % sub_cells['一、营业收入合计']['甲本年'])
+    return errs
+
+
+def check_a189(book: Book) -> list[str]:
+    """A189 保险公司 2023 格式: 会保险 01/02 命中, 新旧准则科目的取数对, 报表平衡, 表样行齐全。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(2024, 6, 30)
+    if _format_of(book, day, 'non_listed', '', 'cas', '保险').get('id') != 'fmt_2023_insurance':
+        errs.append('A189 2024 年未命中 fmt_2023_insurance')
+    ledger = Ledger()
+    ledger.org = 'A189'
+    ledger.industry = '保险'
+    open_books(book, ledger, date(2024, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '100000'), ('6031', '-100000'))),
+             ('B', (('6511', '40000'), ('1002', '-40000'))),
+             ('C', (('1002', '30000'), ('2601', '-30000'))),
+             ('D', (('1541', '5000'), ('1002', '-5000'))),
+             ('E', (('1614', '8000'), ('1002', '-8000'))),
+             ('F', (('1002', '2000'), ('2612', '-2000'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2024, 6, 20), memo='保险业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    income = income_statement(book, ledger, 2024, 6)
+    profit = {r.label: r.amount for r in income.sections[1][1]}
+    net = {t.label: t.amount for t in income.totals}
+    close_month(book, ledger, 2024, 6)
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, amount in (('保险服务收入', '100000.00'), ('保险服务费用', '40000.00'),
+                          ('存出资本保证金', '5000.00'), ('保险合同资产', '8000.00'),
+                          ('保险合同负债', '32000.00')):
+        got = profit.get(label) if label in profit else rows.get(label)
+        if got != Decimal(amount):
+            errs.append('A189 %s = %s ≠ %s' % (label, got, amount))
+    if net.get('净利润(本期)') != Decimal('60000.00'):
+        errs.append('A189 净利润 = %s ≠ 60000' % net.get('净利润(本期)'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A189 会保险 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    # 报表只列有金额的行, 空行不会出现; 表样完整性改为核对映射文件本身
+    import yaml as _yaml
+
+    from .reports import REPORT_DIR
+
+    mapping = _yaml.safe_load((REPORT_DIR / 'balance_2023_insurance.yaml').read_text(encoding='utf-8'))
+    labels = {row['label'] for section in ('assets', 'liabilities', 'equity')
+              for row in mapping.get(section) or []}
+    for label in ('保险合同资产', '分出再保险合同资产', '分出再保险合同负债', '保险合同负债'):
+        if label not in labels:
+            errs.append('A189 映射里缺表样行: %s' % label)
+    return errs
+
+
+def check_a188(book: Book) -> list[str]:
+    """A188 生成器解冻: body.yaml 必须能由 sub_categories.yaml 回填二级/三级类别, 两边不漂移。"""
+    import yaml as _yaml
+
+    errs = []
+    body_path = book.root / 'coa' / 'body.yaml'
+    levels_path = book.root / 'coa' / 'sub_categories.yaml'
+    body = _yaml.safe_load(body_path.read_text(encoding='utf-8')) or {}
+    levels = _yaml.safe_load(levels_path.read_text(encoding='utf-8')) or {}
+    items = [(code, item) for node in body.values() for code, item in node.items() if code.isdigit()]
+    if len(items) != 259:
+        errs.append('A188 本体应为 259 条(238 基础 + 4 保险 + 17 证券/中介专用), 实为 %d' % len(items))
+    for code, item in items:
+        want = levels.get(item['name'])
+        if want is None:
+            errs.append('A188 sub_categories.yaml 缺科目 %s %s' % (code, item['name']))
+            continue
+        if [item.get('sub_category') or '', item.get('tertiary') or ''] != [str(x) for x in want]:
+            errs.append('A188 %s %s 的二级/三级与 sub_categories.yaml 不一致: %s vs %s'
+                        % (code, item['name'],
+                           [item.get('sub_category'), item.get('tertiary')], want))
+    return errs
+
+
+def check_a187(book: Book) -> list[str]:
+    """A187 电信会企 02 附表 4/5: 按通信网+收入项/费用项取数, 未打标签的不进附表。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import open_books
+    from .reports import dianxin_02_4, dianxin_02_5
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A187'
+    ledger.industry = '邮电'
+    open_books(book, ledger, date(2004, 1, 1), Decimal('0.00'))
+    posts = (('A', '5101', '-12000', ('通信网=固定本地电话网', '收入项=本地电话业务收入')),
+             ('B', '5101', '-3000', ('通信网=固定本地电话网', '收入项=装移机收入')),
+             ('C', '5101', '-8000', ('通信网=移动通信网', '收入项=月租费收入')),
+             ('D', '5101', '-5000', ('收入项=未标签收入',)),
+             ('E', '5401', '4000', ('通信网=固定本地电话网', '费用项=工资')),
+             ('F', '5401', '1000', ('通信网=固定本地电话网', '费用项=折旧费')),
+             ('G', '5401', '2500', ('通信网=移动通信网', '费用项=工资')))
+    for no, code, amount, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 6, 20), memo='电信业务',
+                            lines=(Line(code, Decimal(amount), aux=aux),
+                                   Line('1002', -Decimal(amount)))))
+    table = dianxin_02_4(book, ledger, 2004, 6)
+    if len(table.rows) != 54:
+        errs.append('A187 附表 4 应有 54 行(行次 1–54, 合计 + 七段 + 明细), 实为 %d' % len(table.rows))
+    rows = {v[1]: v for _key, v in table.rows}
+    for line_no, amount in (('1', '23000.00'), ('2', '15000.00'), ('3', '12000.00'),
+                            ('10', '0.00'), ('27', '8000.00')):
+        if rows[line_no][2] != Decimal(amount):
+            errs.append('A187 附表4 行%s = %s ≠ %s' % (line_no, rows[line_no][2], amount))
+    cost = dianxin_02_5(book, ledger, 2004, 6)
+    first = cost.rows[0][1]
+    if first[15] != Decimal('7500.00'):
+        errs.append('A187 附表5 合计本期 = %s ≠ 7500' % first[15])
+    if first[1] != Decimal('5000.00'):
+        errs.append('A187 附表5 固定本地电话网本期 = %s ≠ 5000' % first[1])
+    return errs
+
+
+def check_a186(book: Book) -> list[str]:
+    """A186 铁路 2004 报表披露: 会企 01 增列 8 个项目, 取自 1453/3102/1902/2185/2178/2332/2236。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet
+
+    errs = []
+    day = date(2005, 6, 30)
+    if _format_of(book, day, 'non_listed', '', 'cas', '铁路').get('id') != 'fmt_2004_tielu':
+        errs.append('A186 2005 年未命中 fmt_2004_tielu')
+    ledger = Ledger()
+    ledger.org = 'A186'
+    ledger.industry = '铁路'
+    open_books(book, ledger, date(2005, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1453', '10000'), ('1002', '-10000'))),
+             ('B', (('1002', '5000'), ('3102', '-5000'))),
+             ('C', (('1902', '3000'), ('1002', '-3000'))),
+             ('D', (('1002', '2000'), ('2185', '-2000'))),
+             ('E', (('1002', '700'), ('2178', '-700'))),
+             ('F', (('1002', '400'), ('2332', '-400'))),
+             ('G', (('1002', '900'), ('2236', '-900'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2005, 6, 20), memo='铁路业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    close_month(book, ledger, 2005, 6)
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    checks = (('拨付所属投资', '10000.00'), ('上级拨入投资', '5000.00'),
+              ('其中：特准储备物资', '3000.00'), ('其中：运输进款结算', '2000.00'),
+              ('其中：应交铁路建设基金', '700.00'), ('其中：特准储备资金', '400.00'),
+              ('其中：内部往来', '900.00'))
+    for label, amount in checks:
+        if rows.get(label) != Decimal(amount):
+            errs.append('A186 %s = %s ≠ %s' % (label, rows.get(label), amount))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A186 会企 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    return errs
+
+
+def check_a185(book: Book) -> list[str]:
+    """A185 教育费附加费率沿革: 1%(1986-07-01) → 2%(1990-08-01) → 3%(2005-10-01), 边界日各取对侧。"""
+    errs = []
+    cases = ((date(1988, 1, 1), 0.01), (date(1990, 7, 31), 0.01), (date(1990, 8, 1), 0.02),
+             (date(2005, 9, 30), 0.02), (date(2005, 10, 1), 0.03), (date(2020, 1, 1), 0.03))
+    for day, want in cases:
+        got = book.tax(day, 'surtax_edu').rate
+        if abs(got - want) > 1e-9:
+            errs.append('A185 %s 教育费附加率 %s ≠ %s' % (day, got, want))
+    if '60' not in book.tax(date(1995, 1, 1), 'surtax_edu').base.source:
+        errs.append('A185 1990 年那档应注明国务院令第 60 号')
+    if '448' not in book.tax(date(2010, 1, 1), 'surtax_edu').base.source:
+        errs.append('A185 2005 年那档应注明国务院令第 448 号')
+    return errs
+
+
+def check_a184(book: Book) -> list[str]:
+    """A184 保险中介 2004 办法: 只增设 1905, 会企 01/02 增列存出营业保证金与四类佣金收入。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(2005, 6, 30)
+    regime = next((r for r in book.regimes if r.id == 'baoxian_zhongjie_2004'), None)
+    if regime is None:
+        return ['A184 缺少制度 baoxian_zhongjie_2004']
+    if regime.industry != '保险中介':
+        errs.append('A184 行业标注为 %s' % regime.industry)
+    if len(book.coa_of('baoxian_zhongjie_2004')) != 86:
+        errs.append('A184 科目数应为 85 + 1')
+    if _format_of(book, day, 'non_listed', '', 'cas', '保险中介').get('id') != 'fmt_2004_baoxian_zhongjie':
+        errs.append('A184 2005 年未命中 fmt_2004_baoxian_zhongjie')
+
+    ledger = Ledger()
+    ledger.org = 'A184'
+    ledger.industry = '保险中介'
+    open_books(book, ledger, date(2005, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1905', '5000'), ('1002', '-5000')), ()),
+             ('B', (('1131', '10000'), ('5101', '-10000')), ('收入项=代理佣金收入',)),
+             ('C', (('5501', '1000'), ('1002', '-1000')), ()))
+    for no, lines, aux in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2005, 6, 20), memo='保险中介业务',
+                            lines=tuple(Line(code, Decimal(amount), aux=aux) for code, amount in lines)))
+    profit = {r.label: r.amount for r in income_statement(book, ledger, 2005, 6).sections[1][1]}
+    close_month(book, ledger, 2005, 6)
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, amount, got in (('主营业务收入', '10000.00', profit.get('主营业务收入')),
+                               ('其中：代理佣金收入', '10000.00', profit.get('其中：代理佣金收入')),
+                               ('存出营业保证金', '5000.00', rows.get('存出营业保证金'))):
+        if got != Decimal(amount):
+            errs.append('A184 %s = %s ≠ %s' % (label, got, amount))
+    net = {t.label: t.amount for t in income_statement(book, ledger, 2005, 6).totals}
+    if net.get('净利润(本期)') != Decimal('9000.00'):
+        errs.append('A184 净利润 = %s ≠ 9000' % net.get('净利润(本期)'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A184 会企 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    return errs
+
+
+def check_a183(book: Book) -> list[str]:
+    """A183 证券 2019 起用会金融 01/02(财会〔2018〕36 号): 格式命中、只保留通用与证券公司项目、报表平衡。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    day = date(2020, 6, 30)
+    fmt = _format_of(book, day, 'non_listed', '', 'cas', '证券')
+    if fmt.get('id') != 'fmt_2018_zhengquan':
+        errs.append('A183 证券 2020 年取到的格式是 %s' % fmt.get('id'))
+    ledger = Ledger()
+    ledger.org = 'A183'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '100000'), ('2311', '-100000'))),
+             ('B', (('1021', '40000'), ('1002', '-40000'))),
+             ('C', (('1101', '50000'), ('1002', '-50000'))),
+             ('D', (('1002', '3000'), ('6021', '-3000'))),
+             ('E', (('6602', '800'), ('1002', '-800'))),
+             ('F', (('6702', '200'), ('1231', '-200'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2020, 6, 20), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    profit = {r.label: r.amount for r in income_statement(book, ledger, 2020, 6).sections[1][1]}
+    close_month(book, ledger, 2020, 6)
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, amount, got in (('手续费及佣金收入', '3000.00', profit.get('手续费及佣金收入')),
+                               ('业务及管理费', '800.00', profit.get('业务及管理费')),
+                               ('信用减值损失', '200.00', profit.get('信用减值损失')),
+                               ('结算备付金', '40000.00', rows.get('结算备付金')),
+                               ('代理买卖证券款', '100000.00', rows.get('代理买卖证券款'))):
+        if got != Decimal(amount):
+            errs.append('A183 %s = %s ≠ %s' % (label, got, amount))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A183 会金融 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    # 角标规则: 保险(2)/银行(3)专用行不能混进证券公司版
+    for label in ('退保金', '吸收存款', '向中央银行借款', '现金及存放中央银行款项'):
+        if label in rows or label in profit:
+            errs.append('A183 证券公司版混进了非证券专用行: %s' % label)
+    return errs
+
+
+def check_a182(book: Book) -> list[str]:
+    """A182 证券两套制度: 科目数与区间、会证 01/02 格式命中、报表能出数且资产负债平衡。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    want = {'zhengquan_2000': (72, date(2000, 1, 1), date(2003, 12, 31), 'fmt_2000_zhengquan'),
+            'zhengquan_2004': (83, date(2004, 1, 1), date(2015, 2, 15), 'fmt_2004_zhengquan')}
+    for rid, (count, start, end, fmt_id) in want.items():
+        regime = next((r for r in book.regimes if r.id == rid), None)
+        if regime is None:
+            errs.append('A182 缺少制度 %s' % rid)
+            continue
+        if regime.industry != '证券':
+            errs.append('A182 %s 行业标注为 %s, 应为 证券' % (rid, regime.industry))
+        if (regime.span.start, regime.span.end) != (start, end):
+            errs.append('A182 %s 区间 %s~%s, 应为 %s~%s'
+                        % (rid, regime.span.start, regime.span.end, start, end))
+        if len(book.coa_of(rid)) != count:
+            errs.append('A182 %s 科目数 %d, 应为 %d' % (rid, len(book.coa_of(rid)), count))
+        got = _format_of(book, start, 'non_listed', '', 'cas', '证券').get('id')
+        if got != fmt_id:
+            errs.append('A182 %s 取到的报表格式是 %s, 应为 %s' % (rid, got, fmt_id))
+
+    # 2000 版: 备抵并净额(1202→自营证券净额, 1112→应收款项净额), 代买卖证券款在负债侧
+    ledger = Ledger()
+    ledger.org = 'A182'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
+    posts = (('A', (('1002', '100000'), ('2201', '-100000'))),
+             ('B', (('1201', '50000'), ('1002', '-50000'))),
+             ('C', (('4601', '5000'), ('1202', '-5000'))),
+             ('D', (('1111', '10000'), ('1002', '-10000'))),
+             ('E', (('4601', '800'), ('1112', '-800'))),
+             ('F', (('1002', '2000'), ('4101', '-2000'))),
+             ('G', (('4602', '500'), ('1002', '-500'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2002, 6, 20), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    profit = {r.label: r.amount for r in income_statement(book, ledger, 2002, 6).sections[1][1]}
+    close_month(book, ledger, 2002, 6)
+    sheet = balance_sheet(book, ledger, date(2002, 6, 30))
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, amount, got in (('手续费收入', '2000.00', profit.get('手续费收入')),
+                               ('自营证券跌价损失', '5800.00', profit.get('自营证券跌价损失')),
+                               ('自营证券净额', '45000.00', rows.get('自营证券净额')),
+                               ('应收款项净额', '9200.00', rows.get('应收款项净额')),
+                               ('代买卖证券款', '100000.00', rows.get('代买卖证券款'))):
+        if got != Decimal(amount):
+            errs.append('A182 2000 版%s = %s ≠ %s' % (label, got, amount))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A182 2000 版会证 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+
+    # 2004 版: 抵债资产带减值准备, 实收资本科目名为"实收资本或股本"也要能建账
+    ledger = Ledger()
+    ledger.org = 'A182B'
+    ledger.industry = '证券'
+    open_books(book, ledger, date(2010, 1, 1), Decimal('0.00'))
+    for no, lines in (('A', (('1002', '70000'), ('2201', '-70000'))),
+                      ('B', (('1911', '30000'), ('1002', '-30000'))),
+                      ('C', (('4711', '2000'), ('1921', '-2000')))):
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2010, 3, 1), memo='证券业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    close_month(book, ledger, 2010, 3)
+    sheet = balance_sheet(book, ledger, date(2010, 12, 31))
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    if rows.get('抵债资产') != Decimal('28000.00'):
+        errs.append('A182 2004 版抵债资产 = %s ≠ 28000' % rows.get('抵债资产'))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A182 2004 版会证 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
     return errs
 
 
@@ -7764,7 +8712,9 @@ def check_a51(book: Book) -> list[str]:
             status, payload = call('/api/consolidations/CN-GROUP/balance-sheet'
                                    '?as_of=2026-12-31&currency=%s' % currency)
             totals = {r['label']: Decimal(r['amount']) for r in payload.get('totals', [])}
-            if status != 200 or totals.get('资产合计') != totals.get('负债和所有者权益合计'):
+            tolerance = Decimal('0.00') if currency == 'CNY' else Decimal('0.05')
+            if status != 200 or abs(totals.get('资产合计', Decimal('0'))
+                                    - totals.get('负债和所有者权益合计', Decimal('0'))) > tolerance:
                 errs.append('A51 合并资产负债表 %s 口径不平' % currency)
 
         if call('/api/consolidations/NOPE/balance-sheet')[0] != 404:
@@ -7825,8 +8775,11 @@ def check_a50(book: Book) -> list[str]:
     merged_ghs = statements.consolidated_balance_sheet(book, ledgers, day, 'GHS', fx)
     for label, report in (('CNY', merged_cny), ('GHS', merged_ghs)):
         totals = {r.label: r.amount for r in report.totals}
-        if totals['资产合计'] != totals['负债和所有者权益合计']:
-            errs.append('A50 合并 %s 资产负债表不平' % label)
+        # 逐科目折算后再加总, 非本币口径会有分币级尾差; 与上面单账套口径同一容忍度
+        tolerance = Decimal('0.00') if label == 'CNY' else Decimal('0.05')
+        if abs(totals['资产合计'] - totals['负债和所有者权益合计']) > tolerance:
+            errs.append('A50 合并 %s 资产负债表不平 (%s / %s)'
+                        % (label, totals['资产合计'], totals['负债和所有者权益合计']))
 
     if ledger.digest() != before:
         errs.append('A50 报表切换币种改写了账簿')
@@ -9514,7 +10467,7 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A166 民航企13 任务成本', check_a166),
           ('A167 民航企11 收入水平', check_a167),
           ('A168 期间取数(季度)', check_a168),
-          ('A169 民航企14 工资基金(行次自拟)', check_a169),
+          ('A169 民航企14 工资总额及工资基金(46 行)', check_a169),
           ('A170 报表勾稽(表内等式)', check_a170),
           ('A171 民航企16 架数与比率', check_a171),
           ('A172 跨表勾稽', check_a172),
@@ -9526,7 +10479,31 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A178 科目身份层 key/别名', check_a178),
           ('A179 规则里的科目引用同期存在', check_a179),
           ('A180 按名称与关键字检索科目', check_a180),
-          ('A181 COA 本体投影等价回放', check_a181)]
+          ('A181 COA 本体投影等价回放', check_a181),
+          ('A182 证券两套制度与会证 01/02', check_a182),
+          ('A183 证券 2019 起会金融 01/02', check_a183),
+          ('A184 保险中介 2004 办法', check_a184),
+          ('A185 教育费附加费率沿革', check_a185),
+          ('A186 铁路 2004 报表披露', check_a186),
+          ('A187 电信会企02附表4/5', check_a187),
+          ('A188 本体与层级表同步', check_a188),
+          ('A189 保险公司 2023 格式', check_a189),
+          ('A190 电信分部报表', check_a190),
+          ('A191 证券会证03 现金流量表', check_a191),
+          ('A192 证券资产减值准备明细表', check_a192),
+          ('A193 证券利润分配表', check_a193),
+          ('A194 证券分部报表', check_a194),
+          ('A195 证券受托投资管理业务表', check_a195),
+          ('A196 证券所有者权益增减变动表', check_a196),
+          ('A197 地方教育附加省级口径', check_a197),
+          ('A198 证券会证03(1999 版)', check_a198),
+          ('A199 证券会金融03', check_a199),
+          ('A200 净投资折算差额转回', check_a200),
+          ('A201 会保险03(保险公司版)', check_a201),
+          ('A202 会证股分部营业利润和资产表', check_a202),
+          ('A203 会证股 01/02', check_a203),
+          ('A204 会证股附表1', check_a204),
+          ('A205 会证合01', check_a205)]
 
 
 if __name__ == '__main__':

@@ -21,8 +21,101 @@
     tertiary: 货币资金类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 现金
     map:
+      baoxian_2023:
+      - code: '1001'
+        name: 库存现金
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-09-20'
+      dianxin_2003:
+      - code: '1001'
+        name: 现金
+        from: '2003-01-01'
+      liangze_1993_agriculture:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_aviation:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_bank:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_commerce:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_construction:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_foreign:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_post:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_railway:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_service:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      liangze_1993_transport:
+      - code: '101'
+        name: 现金
+        from: '1993-07-01'
+      minhang_2003:
+      - code: '1001'
+        name: 现金
+        from: '2003-01-01'
+      nongye_2005:
+      - code: '1001'
+        name: 现金
+        from: '2005-01-01'
+      qiye_kuaiji_2001:
+      - code: '1001'
+        name: 现金
+        from: '2001-01-01'
+      shigong_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-01-01'
+      tielu_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1001'
+        name: 现金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1001'
+        name: 现金
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1001'
         name: 库存现金
@@ -38,6 +131,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1002'
+        name: 银行存款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1002'
+        name: 银行存款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1002'
         name: 银行存款
@@ -114,6 +215,14 @@
       - code: '1002'
         name: 银行存款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1002'
+        name: 银行存款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1002'
+        name: 银行存款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1002'
         name: 银行存款
@@ -129,6 +238,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1003'
+        name: 存放中央银行款项
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '111'
         name: 存放中央银行款项
@@ -148,6 +261,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1011'
+        name: 存放同业
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1011'
         name: 存放同业
@@ -163,6 +280,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1012'
+        name: 其他货币资金
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1009'
+        name: 其他货币资金
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1009'
         name: 其他货币资金
@@ -244,8 +369,21 @@
     tertiary: 货币资金类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 清算备付金
     map:
+      baoxian_2023:
+      - code: '1021'
+        name: 结算备付金
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '1003'
+        name: 清算备付金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1003'
+        name: 结算备付金
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1021'
         name: 结算备付金
@@ -259,8 +397,21 @@
     tertiary: 货币资金类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 交易保证金
     map:
+      baoxian_2023:
+      - code: '1031'
+        name: 存出保证金
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '1004'
+        name: 交易保证金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1004'
+        name: 交易保证金
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1031'
         name: 存出保证金
@@ -274,8 +425,21 @@
     tertiary: 交易性金融资产
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 自营证券
     map:
+      baoxian_2023:
+      - code: '1101'
+        name: 交易性金融资产
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '1201'
+        name: 自营证券
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1201'
+        name: 自营证券
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1101'
         name: 交易性金融资产
@@ -291,6 +455,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1102'
+        name: 短期投资跌价准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1102'
         name: 短期投资跌价准备
@@ -324,8 +492,25 @@
     tertiary: 应收及预付款项类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 买入返售证券
     map:
+      baoxian_2023:
+      - code: '1111'
+        name: 买入返售金融资产
+        from: '2023-01-01'
+      liangze_1993_nonbank:
+      - code: '126'
+        name: 买入返售证券
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '1231'
+        name: 买入返售证券
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1231'
+        name: 买入返售证券
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1111'
         name: 买入返售金融资产
@@ -341,6 +526,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1121'
+        name: 应收票据
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1111'
+        name: 应收票据
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1111'
         name: 应收票据
@@ -420,7 +613,16 @@
     scope: 通用
     keywords:
     - 应收帐款
+    - 应收款项
     map:
+      baoxian_2023:
+      - code: '1122'
+        name: 应收账款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1131'
+        name: 应收账款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1131'
         name: 应收账款
@@ -493,6 +695,14 @@
       - code: '1131'
         name: 应收账款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1111'
+        name: 应收款项
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1111'
+        name: 应收款项
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1122'
         name: 应收账款
@@ -509,6 +719,14 @@
     keywords:
     - 预付帐款
     map:
+      baoxian_2023:
+      - code: '1123'
+        name: 预付账款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1151'
+        name: 预付账款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1151'
         name: 预付账款
@@ -576,6 +794,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1131'
+        name: 应收股利
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1121'
+        name: 应收股利
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1121'
         name: 应收股利
@@ -600,6 +826,14 @@
       - code: '1121'
         name: 应收股利
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1101'
+        name: 应收股利
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1101'
+        name: 应收股利
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1131'
         name: 应收股利
@@ -615,6 +849,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1132'
+        name: 应收利息
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1122'
+        name: 应收利息
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1122'
         name: 应收利息
@@ -641,6 +883,14 @@
         from: '2004-01-01'
       tielu_2004:
       - code: '1122'
+        name: 应收利息
+        from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1102'
+        name: 应收利息
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1102'
         name: 应收利息
         from: '2004-01-01'
       zhunze_2007:
@@ -677,6 +927,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1161'
+        name: 应收补贴款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1161'
         name: 应收补贴款
@@ -712,25 +966,52 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1201'
+        name: 应收代位追偿款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1201'
         name: 应收代位追偿款
         from: '2007-01-01'
+  '1202':
+    name: 自营证券跌价准备
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: 投资
+    tertiary: 投资类
+    liquidity: 流动资产
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '1202'
+        name: 自营证券跌价准备
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1202'
+        name: 自营证券跌价准备
+        from: '2004-01-01'
   '1211':
-    name: 应收分保账款
+    name: 代发行证券
     category: 资产
     direction: 借
     pl_class: ''
     sub_category: 应收款项
     tertiary: 应收及预付款项类
     liquidity: 流动资产
-    scope: 通用
+    scope: liangze_1993_nonbank
     keywords: []
     map:
-      zhunze_2007:
+      liangze_1993_nonbank:
+      - code: '122'
+        name: 代发行证券
+        from: '1993-07-01'
+      zhengquan_2000:
       - code: '1211'
-        name: 应收分保账款
-        from: '2007-01-01'
+        name: 代发行证券
+        from: '2000-01-01'
   '1212':
     name: 库存材料
     category: 资产
@@ -807,6 +1088,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1221'
+        name: 其他应收款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1133'
+        name: 其他应收款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1133'
         name: 其他应收款
@@ -898,6 +1187,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1231'
+        name: 低值易耗品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1231'
         name: 低值易耗品
@@ -973,6 +1266,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1241'
+        name: 自制半成品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1241'
         name: 自制半成品
@@ -1054,6 +1351,26 @@
       - code: '1247'
         name: 幼畜及育肥畜
         from: '2005-01-01'
+  '1251':
+    name: 受托投资
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 其他资产
+    tertiary: 其他
+    liquidity: 流动资产
+    scope: zhengquan_2000
+    keywords:
+    - 受托资产
+    map:
+      zhengquan_2000:
+      - code: '1251'
+        name: 受托资产
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1251'
+        name: 受托投资
+        from: '2004-01-01'
   '1261':
     name: 委托代销商品
     category: 资产
@@ -1065,6 +1382,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1261'
+        name: 委托代销商品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1261'
         name: 委托代销商品
@@ -1100,6 +1421,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1271'
+        name: 受托代销商品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1271'
         name: 受托代销商品
@@ -1139,6 +1464,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1291'
+        name: 分期收款发出商品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1291'
         name: 分期收款发出商品
@@ -1182,6 +1511,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1301'
+        name: 待摊费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1301'
         name: 待摊费用
@@ -1250,6 +1583,14 @@
       - code: '1301'
         name: 待摊费用
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1302'
+        name: 待摊费用
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1302'
+        name: 待摊费用
+        from: '2004-01-01'
   '1302':
     name: 拆出资金
     category: 资产
@@ -1261,10 +1602,22 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1302'
+        name: 拆出资金
+        from: '2023-01-01'
       liangze_1993_nonbank:
       - code: '111'
         name: 拆出资金
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '1241'
+        name: 拆出资金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1241'
+        name: 拆出资金
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1302'
         name: 拆出资金
@@ -1280,6 +1633,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1303'
+        name: 贷款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1303'
         name: 贷款
@@ -1295,6 +1652,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1304'
+        name: 贷款损失准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1304'
         name: 贷款损失准备
@@ -1308,8 +1669,25 @@
     tertiary: 应收及预付款项类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 代兑付债券
     map:
+      baoxian_2023:
+      - code: '1311'
+        name: 代理兑付证券
+        from: '2023-01-01'
+      liangze_1993_nonbank:
+      - code: '123'
+        name: 代兑付债券
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '1221'
+        name: 代兑付债券
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1221'
+        name: 代兑付债券
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1311'
         name: 代理兑付证券
@@ -1325,6 +1703,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1321'
+        name: 代理业务资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1321'
         name: 代理业务资产
@@ -1340,6 +1722,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1401'
+        name: 材料采购
+        from: '2023-01-01'
       liangze_1993_agriculture:
       - code: '121'
         name: 材料采购
@@ -1375,6 +1761,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1402'
+        name: 在途物资
+        from: '2023-01-01'
       liangze_1993_foreign:
       - code: '155'
         name: 在途物资
@@ -1394,6 +1784,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1403'
+        name: 原材料
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1211'
+        name: 原材料
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1211'
         name: 原材料
@@ -1445,6 +1843,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1404'
+        name: 材料成本差异
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1232'
+        name: 材料成本差异
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1232'
         name: 材料成本差异
@@ -1508,6 +1914,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1405'
+        name: 库存商品
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1243'
+        name: 库存商品
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1243'
         name: 库存商品
@@ -1559,6 +1973,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1406'
+        name: 发出商品
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1406'
         name: 发出商品
@@ -1574,6 +1992,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1407'
+        name: 商品进销差价
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1244'
+        name: 商品进销差价
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1244'
         name: 商品进销差价
@@ -1621,6 +2047,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1408'
+        name: 委托加工物资
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1251'
+        name: 委托加工物资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1251'
         name: 委托加工物资
@@ -1664,6 +2098,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1411'
+        name: 周转材料
+        from: '2023-01-01'
       liangze_1993_construction:
       - code: '124'
         name: 周转材料
@@ -1687,6 +2125,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1421'
+        name: 消耗性生物资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1421'
         name: 消耗性生物资产
@@ -1702,6 +2144,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1431'
+        name: 委托贷款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1431'
         name: 委托贷款
@@ -1741,6 +2187,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1441'
+        name: 抵债资产
+        from: '2023-01-01'
+      zhengquan_2004:
+      - code: '1911'
+        name: 抵债资产
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1441'
         name: 抵债资产
@@ -1756,6 +2210,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1451'
+        name: 损余物资
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1451'
         name: 损余物资
@@ -1790,6 +2248,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1461'
+        name: 融资租赁资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1461'
         name: 融资租赁资产
@@ -1805,6 +2267,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1462'
+        name: 合同资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1462'
         name: 合同资产
@@ -1832,6 +2298,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1471'
+        name: 存货跌价准备
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1281'
+        name: 存货跌价准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1281'
         name: 存货跌价准备
@@ -1871,6 +2345,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1481'
+        name: 持有待售资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1481'
         name: 持有待售资产
@@ -1886,6 +2364,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1482'
+        name: 持有待售资产减值准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1482'
         name: 持有待售资产减值准备
@@ -1902,6 +2384,10 @@
     keywords:
     - 持有至到期投资
     map:
+      baoxian_2023:
+      - code: '1501'
+        name: 债权投资
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1501'
         name: 债权投资
@@ -1921,6 +2407,10 @@
     keywords:
     - 持有至到期投资减值准备
     map:
+      baoxian_2023:
+      - code: '1502'
+        name: 债权投资减值准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1502'
         name: 债权投资减值准备
@@ -1940,6 +2430,10 @@
     keywords:
     - 可供出售金融资产
     map:
+      baoxian_2023:
+      - code: '1503'
+        name: 其他债权投资
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1503'
         name: 其他债权投资
@@ -1958,6 +2452,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1504'
+        name: 其他权益工具投资
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1504'
         name: 其他权益工具投资
@@ -2026,6 +2524,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1511'
+        name: 长期股权投资
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1401'
+        name: 长期股权投资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1401'
         name: 长期股权投资
@@ -2050,6 +2556,14 @@
       - code: '1401'
         name: 长期股权投资
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1401'
+        name: 长期股权投资
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1401'
+        name: 长期股权投资
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1511'
         name: 长期股权投资
@@ -2065,6 +2579,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1512'
+        name: 长期股权投资减值准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1512'
         name: 长期股权投资减值准备
@@ -2080,6 +2598,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1521'
+        name: 投资性房地产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1521'
         name: 投资性房地产
@@ -2095,6 +2617,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1531'
+        name: 长期应收款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1531'
         name: 长期应收款
@@ -2110,6 +2636,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1532'
+        name: 未实现融资收益
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1532'
         name: 未实现融资收益
@@ -2125,6 +2655,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1541'
+        name: 存出资本保证金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1541'
         name: 存出资本保证金
@@ -2140,6 +2674,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1601'
+        name: 固定资产
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1501'
+        name: 固定资产
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1501'
         name: 固定资产
@@ -2216,6 +2758,14 @@
       - code: '1501'
         name: 固定资产
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1501'
+        name: 固定资产
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1501'
+        name: 固定资产
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1601'
         name: 固定资产
@@ -2231,6 +2781,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1602'
+        name: 累计折旧
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1502'
+        name: 累计折旧
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1502'
         name: 累计折旧
@@ -2307,6 +2865,14 @@
       - code: '1502'
         name: 累计折旧
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1502'
+        name: 累计折旧
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1502'
+        name: 累计折旧
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1602'
         name: 累计折旧
@@ -2322,6 +2888,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1603'
+        name: 固定资产减值准备
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1505'
+        name: 固定资产减值准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1505'
         name: 固定资产减值准备
@@ -2346,6 +2920,10 @@
       - code: '1505'
         name: 固定资产减值准备
         from: '2004-01-01'
+      zhengquan_2004:
+      - code: '1505'
+        name: 固定资产减值准备
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1603'
         name: 固定资产减值准备
@@ -2361,6 +2939,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1604'
+        name: 在建工程
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1603'
+        name: 在建工程
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1603'
         name: 在建工程
@@ -2425,6 +3011,14 @@
       - code: '1603'
         name: 在建工程
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1506'
+        name: 在建工程
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1506'
+        name: 在建工程
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1604'
         name: 在建工程
@@ -2440,6 +3034,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1605'
+        name: 在建工程减值准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1605'
         name: 在建工程减值准备
@@ -2464,6 +3062,10 @@
       - code: '1605'
         name: 在建工程减值准备
         from: '2004-01-01'
+      zhengquan_2004:
+      - code: '1508'
+        name: 在建工程减值准备
+        from: '2004-01-01'
   '1606':
     name: 固定资产清理
     category: 资产
@@ -2475,6 +3077,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1606'
+        name: 固定资产清理
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1701'
+        name: 固定资产清理
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1701'
         name: 固定资产清理
@@ -2551,6 +3161,14 @@
       - code: '1701'
         name: 固定资产清理
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1601'
+        name: 固定资产清理
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1601'
+        name: 固定资产清理
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1606'
         name: 固定资产清理
@@ -2597,6 +3215,10 @@
     keywords:
     - 未担保余值
     map:
+      baoxian_2023:
+      - code: '1611'
+        name: 使用权资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1611'
         name: 使用权资产
@@ -2615,6 +3237,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1612'
+        name: 使用权资产累计折旧
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1612'
         name: 使用权资产累计折旧
@@ -2630,10 +3256,29 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1613'
+        name: 使用权资产减值准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1613'
         name: 使用权资产减值准备
         from: '2021-01-01'
+  '1614':
+    name: 保险合同资产
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 保险合同资产
+    tertiary: 保险合同资产
+    liquidity: 非流动资产
+    scope: baoxian_2023
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '1614'
+        name: 保险合同资产
+        from: '2023-01-01'
   '1615':
     name: 应收融资租赁款
     category: 资产
@@ -2645,6 +3290,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1615'
+        name: 应收融资租赁款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1615'
         name: 应收融资租赁款
@@ -2660,10 +3309,29 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1616'
+        name: 应收融资租赁款减值准备
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1616'
         name: 应收融资租赁款减值准备
         from: '2021-01-01'
+  '1617':
+    name: 分出再保险合同资产
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 分出再保险合同资产
+    tertiary: 分出再保险合同资产
+    liquidity: 非流动资产
+    scope: baoxian_2023
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '1617'
+        name: 分出再保险合同资产
+        from: '2023-01-01'
   '1621':
     name: 生产性生物资产
     category: 资产
@@ -2675,6 +3343,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1621'
+        name: 生产性生物资产
+        from: '2023-01-01'
       nongye_2005:
       - code: '1504'
         name: 生产性生物资产
@@ -2694,6 +3366,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1622'
+        name: 生产性生物资产累计折旧
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1622'
         name: 生产性生物资产累计折旧
@@ -2709,6 +3385,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1623'
+        name: 公益性生物资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1623'
         name: 公益性生物资产
@@ -2724,6 +3404,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1631'
+        name: 油气资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1631'
         name: 油气资产
@@ -2739,6 +3423,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1632'
+        name: 累计折耗
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1632'
         name: 累计折耗
@@ -2754,6 +3442,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1701'
+        name: 无形资产
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1801'
+        name: 无形资产
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1801'
         name: 无形资产
@@ -2830,6 +3526,14 @@
       - code: '1801'
         name: 无形资产
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1701'
+        name: 无形资产
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1701'
+        name: 无形资产
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1701'
         name: 无形资产
@@ -2860,6 +3564,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1703'
+        name: 无形资产减值准备
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1805'
+        name: 无形资产减值准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1805'
         name: 无形资产减值准备
@@ -2882,6 +3594,10 @@
         from: '2004-01-01'
       tielu_2004:
       - code: '1805'
+        name: 无形资产减值准备
+        from: '2004-01-01'
+      zhengquan_2004:
+      - code: '1703'
         name: 无形资产减值准备
         from: '2004-01-01'
       zhunze_2007:
@@ -2899,6 +3615,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1711'
+        name: 商誉
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1711'
         name: 商誉
@@ -2914,6 +3634,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1801'
+        name: 长期待摊费用
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1901'
+        name: 长期待摊费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1901'
         name: 长期待摊费用
@@ -2938,6 +3666,14 @@
       - code: '1901'
         name: 长期待摊费用
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1801'
+        name: 长期待摊费用
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1801'
+        name: 长期待摊费用
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1801'
         name: 长期待摊费用
@@ -2953,6 +3689,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1811'
+        name: 递延所得税资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1811'
         name: 递延所得税资产
@@ -2998,6 +3738,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1901'
+        name: 待处理财产损溢
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1911'
+        name: 待处理财产损溢
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1911'
         name: 待处理财产损溢
@@ -3070,6 +3818,14 @@
       - code: '1911'
         name: 待处理财产损溢
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1901'
+        name: 待处理财产损溢
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1901'
+        name: 待处理财产损溢
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1901'
         name: 待处理财产损溢
@@ -3120,7 +3876,41 @@
       - code: '1905'
         name: 公益林
         from: '2005-01-01'
-  '1906':
+  '1921':
+    name: 抵债资产减值准备
+    category: 资产
+    direction: 贷
+    pl_class: ''
+    sub_category: 其他资产
+    tertiary: 其他
+    liquidity: 非流动资产
+    scope: zhengquan_2004
+    keywords: []
+    map:
+      zhengquan_2004:
+      - code: '1921'
+        name: 抵债资产减值准备
+        from: '2004-01-01'
+  '1922':
+    name: 交易席位费
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 无形资产
+    tertiary: 无形资产类
+    liquidity: 非流动资产
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '1702'
+        name: 交易席位费
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1702'
+        name: 交易席位费
+        from: '2004-01-01'
+  '1923':
     name: 包装物
     category: 资产
     direction: 借
@@ -3131,6 +3921,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1221'
+        name: 包装物
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1221'
         name: 包装物
@@ -3163,7 +3957,7 @@
       - code: '1221'
         name: 包装物
         from: '2004-01-01'
-  '1907':
+  '1924':
     name: 坏账准备
     category: 资产
     direction: 贷
@@ -3175,6 +3969,14 @@
     keywords:
     - 坏帐准备
     map:
+      baoxian_2023:
+      - code: '1231'
+        name: 坏账准备
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1141'
+        name: 坏账准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1141'
         name: 坏账准备
@@ -3251,11 +4053,34 @@
       - code: '1141'
         name: 坏账准备
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1112'
+        name: 坏账准备
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1112'
+        name: 坏账准备
+        from: '2004-01-01'
       zhunze_2007:
       - code: '1231'
         name: 坏账准备
         from: '2007-01-01'
-  '1908':
+  '1925':
+    name: 存出营业保证金
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 其他资产
+    tertiary: 其他
+    liquidity: 非流动资产
+    scope: baoxian_zhongjie_2004
+    keywords: []
+    map:
+      baoxian_zhongjie_2004:
+      - code: '1905'
+        name: 存出营业保证金
+        from: '2004-09-20'
+  '1926':
     name: 工程物资
     category: 资产
     direction: 借
@@ -3266,6 +4091,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1605'
+        name: 工程物资
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1601'
+        name: 工程物资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1601'
         name: 工程物资
@@ -3294,7 +4127,7 @@
       - code: '1605'
         name: 工程物资
         from: '2007-01-01'
-  '1909':
+  '1927':
     name: 应收分保合同准备金
     category: 资产
     direction: 借
@@ -3305,11 +4138,69 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1212'
+        name: 应收分保合同准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1212'
         name: 应收分保合同准备金
         from: '2007-01-01'
-  '1910':
+  '1928':
+    name: 应收分保账款
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 应收款项
+    tertiary: 应收及预付款项类
+    liquidity: 流动资产
+    scope: 通用
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '1211'
+        name: 应收分保账款
+        from: '2023-01-01'
+      zhunze_2007:
+      - code: '1211'
+        name: 应收分保账款
+        from: '2007-01-01'
+  '1929':
+    name: 待转承销费用
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 待摊费用
+    tertiary: 长期待摊费用类
+    liquidity: 流动资产
+    scope: zhengquan_2000
+    keywords:
+    - 待转发行费用
+    map:
+      zhengquan_2000:
+      - code: '1301'
+        name: 待转发行费用
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1301'
+        name: 待转承销费用
+        from: '2004-01-01'
+  '1930':
+    name: 承销证券
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 投资
+    tertiary: 投资类
+    liquidity: 流动资产
+    scope: zhengquan_2004
+    keywords: []
+    map:
+      zhengquan_2004:
+      - code: '1211'
+        name: 承销证券
+        from: '2004-01-01'
+  '1931':
     name: 物资采购
     category: 资产
     direction: 借
@@ -3320,6 +4211,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1201'
+        name: 物资采购
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1201'
         name: 物资采购
@@ -3352,7 +4247,7 @@
       - code: '1201'
         name: 物资采购
         from: '2004-01-01'
-  '1911':
+  '1932':
     name: 独立账户资产
     category: 资产
     direction: 借
@@ -3363,98 +4258,15 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1821'
+        name: 独立账户资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1821'
         name: 独立账户资产
         from: '2007-01-01'
-  '1912':
-    name: 现金
-    category: 资产
-    direction: 借
-    pl_class: ''
-    sub_category: 货币资金
-    tertiary: 货币资金类
-    liquidity: 流动资产
-    scope: 通用
-    keywords: []
-    map:
-      dianxin_2003:
-      - code: '1001'
-        name: 现金
-        from: '2003-01-01'
-      liangze_1993_agriculture:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_aviation:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_bank:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_commerce:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_construction:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_foreign:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_industry:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_nonbank:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_post:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_railway:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_realestate:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_service:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      liangze_1993_transport:
-      - code: '101'
-        name: 现金
-        from: '1993-07-01'
-      minhang_2003:
-      - code: '1001'
-        name: 现金
-        from: '2003-01-01'
-      nongye_2005:
-      - code: '1001'
-        name: 现金
-        from: '2005-01-01'
-      qiye_kuaiji_2001:
-      - code: '1001'
-        name: 现金
-        from: '2001-01-01'
-      shigong_2004:
-      - code: '1001'
-        name: 现金
-        from: '2004-01-01'
-      tielu_2004:
-      - code: '1001'
-        name: 现金
-        from: '2004-01-01'
-  '1913':
+  '1933':
     name: 生物资产累计折旧
     category: 资产
     direction: 贷
@@ -3469,7 +4281,7 @@
       - code: '1506'
         name: 生物资产累计折旧
         from: '2005-01-01'
-  '1914':
+  '1934':
     name: 短期投资
     category: 资产
     direction: 借
@@ -3480,6 +4292,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '1101'
+        name: 短期投资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1101'
         name: 短期投资
@@ -3552,7 +4368,7 @@
       - code: '1101'
         name: 短期投资
         from: '2004-01-01'
-  '1915':
+  '1935':
     name: 累计摊销
     category: 资产
     direction: 贷
@@ -3563,11 +4379,30 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1702'
+        name: 累计摊销
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1702'
         name: 累计摊销
         from: '2007-01-01'
-  '1916':
+  '1936':
+    name: 经营租入固定资产改良
+    category: 资产
+    direction: 借
+    pl_class: ''
+    sub_category: 固定资产
+    tertiary: 固定资产类
+    liquidity: 流动资产
+    scope: zhengquan_2004
+    keywords: []
+    map:
+      zhengquan_2004:
+      - code: '1503'
+        name: 经营租入固定资产改良
+        from: '2004-01-01'
+  '1937':
     name: 营业款结算
     category: 资产
     direction: 借
@@ -3586,7 +4421,7 @@
       - code: '116'
         name: 营业款结算
         from: '1993-07-01'
-  '1917':
+  '1938':
     name: 贴现资产
     category: 资产
     direction: 借
@@ -3597,11 +4432,15 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1301'
+        name: 贴现资产
+        from: '2023-01-01'
       zhunze_2007:
       - code: '1301'
         name: 贴现资产
         from: '2007-01-01'
-  '1918':
+  '1939':
     name: 贵金属
     category: 资产
     direction: 借
@@ -3612,6 +4451,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '1431'
+        name: 贵金属
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '103'
         name: 贵金属
@@ -3620,7 +4463,7 @@
       - code: '1431'
         name: 贵金属
         from: '2007-01-01'
-  '1919':
+  '1940':
     name: 长期债权投资
     category: 资产
     direction: 借
@@ -3629,8 +4472,13 @@
     tertiary: 投资类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 长期债券投资
     map:
+      baoxian_zhongjie_2004:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1402'
         name: 长期债权投资
@@ -3655,7 +4503,15 @@
       - code: '1402'
         name: 长期债权投资
         from: '2004-01-01'
-  '1920':
+      zhengquan_2000:
+      - code: '1402'
+        name: 长期债券投资
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1402'
+        name: 长期债权投资
+        from: '2004-01-01'
+  '1941':
     name: 长期投资减值准备
     category: 资产
     direction: 贷
@@ -3664,12 +4520,21 @@
     tertiary: 投资类
     liquidity: 流动资产
     scope: 通用
-    keywords: []
+    keywords:
+    - 投资风险准备
     map:
+      baoxian_zhongjie_2004:
+      - code: '1421'
+        name: 长期投资减值准备
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1421'
         name: 长期投资减值准备
         from: '2003-01-01'
+      liangze_1993_nonbank:
+      - code: '152'
+        name: 投资风险准备
+        from: '1993-07-01'
       minhang_2003:
       - code: '1421'
         name: 长期投资减值准备
@@ -3688,6 +4553,14 @@
         from: '2004-01-01'
       tielu_2004:
       - code: '1421'
+        name: 长期投资减值准备
+        from: '2004-01-01'
+      zhengquan_2000:
+      - code: '1403'
+        name: 投资风险准备
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '1403'
         name: 长期投资减值准备
         from: '2004-01-01'
   其他:
@@ -3714,8 +4587,17 @@
     tertiary: 短期借款类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 质押借款
     map:
+      baoxian_2023:
+      - code: '2001'
+        name: 短期借款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2101'
+        name: 短期借款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2101'
         name: 短期借款
@@ -3784,6 +4666,14 @@
       - code: '2101'
         name: 短期借款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2101'
+        name: 质押借款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2101'
+        name: 短期借款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2001'
         name: 短期借款
@@ -3799,6 +4689,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2002'
+        name: 存入保证金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2002'
         name: 存入保证金
@@ -3814,10 +4708,22 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2003'
+        name: 拆入资金
+        from: '2023-01-01'
       liangze_1993_nonbank:
       - code: '211'
         name: 拆入资金
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '2102'
+        name: 拆入资金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2102'
+        name: 拆入资金
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2003'
         name: 拆入资金
@@ -3833,6 +4739,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2004'
+        name: 向中央银行借款
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '231'
         name: 向中央银行借款
@@ -3852,6 +4762,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2011'
+        name: 吸收存款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2011'
         name: 吸收存款
@@ -3867,6 +4781,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2012'
+        name: 同业存放
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2012'
         name: 同业存放
@@ -3882,6 +4800,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2021'
+        name: 贴现负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2021'
         name: 贴现负债
@@ -3897,6 +4819,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2101'
+        name: 交易性金融负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2101'
         name: 交易性金融负债
@@ -3910,8 +4836,25 @@
     tertiary: 借款类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 卖出回购证券款
     map:
+      baoxian_2023:
+      - code: '2111'
+        name: 卖出回购金融资产款
+        from: '2023-01-01'
+      liangze_1993_nonbank:
+      - code: '225'
+        name: 卖出回购证券款
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '2231'
+        name: 卖出回购证券款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2231'
+        name: 卖出回购证券款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2111'
         name: 卖出回购金融资产款
@@ -3965,6 +4908,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2141'
+        name: 代销商品款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2141'
         name: 代销商品款
@@ -4004,6 +4951,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2151'
+        name: 应付工资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2151'
         name: 应付工资
@@ -4080,6 +5031,14 @@
       - code: '2151'
         name: 应付工资
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2121'
+        name: 应付工资
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2121'
+        name: 应付工资
+        from: '2004-01-01'
   '2153':
     name: 应付福利费
     category: 负债
@@ -4091,6 +5050,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2153'
+        name: 应付福利费
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2153'
         name: 应付福利费
@@ -4167,6 +5130,14 @@
       - code: '2153'
         name: 应付福利费
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2131'
+        name: 应付福利费
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2131'
+        name: 应付福利费
+        from: '2004-01-01'
   '2171':
     name: 应交税金
     category: 负债
@@ -4178,6 +5149,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2171'
+        name: 应交税金
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2171'
         name: 应交税金
@@ -4284,6 +5259,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2176'
+        name: 其他应交款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2176'
         name: 其他应交款
@@ -4412,6 +5391,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2191'
+        name: 预提费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2191'
         name: 预提费用
@@ -4488,6 +5471,14 @@
       - code: '2191'
         name: 预提费用
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2181'
+        name: 预提费用
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2181'
+        name: 预提费用
+        from: '2004-01-01'
   '2201':
     name: 应付票据
     category: 负债
@@ -4499,6 +5490,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2201'
+        name: 应付票据
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2111'
+        name: 应付票据
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2111'
         name: 应付票据
@@ -4578,7 +5577,16 @@
     scope: 通用
     keywords:
     - 应付帐款
+    - 应付款项
     map:
+      baoxian_2023:
+      - code: '2202'
+        name: 应付账款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2121'
+        name: 应付账款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2121'
         name: 应付账款
@@ -4651,6 +5659,14 @@
       - code: '2121'
         name: 应付账款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2111'
+        name: 应付款项
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2111'
+        name: 应付款项
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2202'
         name: 应付账款
@@ -4667,6 +5683,14 @@
     keywords:
     - 预收帐款
     map:
+      baoxian_2023:
+      - code: '2203'
+        name: 预收账款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2131'
+        name: 预收账款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2131'
         name: 预收账款
@@ -4734,6 +5758,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2205'
+        name: 合同负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2205'
         name: 合同负债
@@ -4761,6 +5789,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2211'
+        name: 应付职工薪酬
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2211'
         name: 应付职工薪酬
@@ -4774,8 +5806,21 @@
     tertiary: 应交税费类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 应交税金及附加
     map:
+      baoxian_2023:
+      - code: '2221'
+        name: 应交税费
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '2151'
+        name: 应交税金及附加
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2151'
+        name: 应交税金及附加
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2221'
         name: 应交税费
@@ -4791,10 +5836,18 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2231'
+        name: 应付利息
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '261'
         name: 应付利息
         from: '1993-07-01'
+      zhengquan_2004:
+      - code: '2108'
+        name: 应付利息
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2231'
         name: 应付利息
@@ -4808,15 +5861,75 @@
     tertiary: 利润分配
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 应付利润
     map:
+      baoxian_2023:
+      - code: '2232'
+        name: 应付股利
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2161'
+        name: 应付股利
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2161'
         name: 应付股利
         from: '2003-01-01'
+      liangze_1993_agriculture:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_aviation:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_bank:
+      - code: '266'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_commerce:
+      - code: '225'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_construction:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
       liangze_1993_foreign:
+      - code: '241'
+        name: 应付利润
+        from: '1993-07-01'
       - code: '243'
         name: 应付股利
+        from: '1993-07-01'
+      liangze_1993_industry:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '206'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_post:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_railway:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_realestate:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_service:
+      - code: '223'
+        name: 应付利润
+        from: '1993-07-01'
+      liangze_1993_transport:
+      - code: '223'
+        name: 应付利润
         from: '1993-07-01'
       minhang_2003:
       - code: '2161'
@@ -4837,6 +5950,14 @@
       tielu_2004:
       - code: '2161'
         name: 应付股利
+        from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2141'
+        name: 应付利润
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2141'
+        name: 应付利润
         from: '2004-01-01'
       zhunze_2007:
       - code: '2232'
@@ -4880,6 +6001,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2241'
+        name: 其他应付款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2181'
+        name: 其他应付款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2181'
         name: 其他应付款
@@ -4971,6 +6100,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2245'
+        name: 持有待售负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2245'
         name: 持有待售负债
@@ -4986,6 +6119,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2251'
+        name: 应付保单红利
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2251'
         name: 应付保单红利
@@ -5001,6 +6138,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2261'
+        name: 应付分保账款
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2261'
         name: 应付分保账款
@@ -5014,8 +6155,21 @@
     tertiary: 应收及预付款项类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 代买卖证券款
     map:
+      baoxian_2023:
+      - code: '2311'
+        name: 代理买卖证券款
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '2201'
+        name: 代买卖证券款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2201'
+        name: 代买卖证券款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2311'
         name: 代理买卖证券款
@@ -5029,8 +6183,26 @@
     tertiary: 应付款项类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 代发行证券款
+    - 承销证券款
     map:
+      baoxian_2023:
+      - code: '2312'
+        name: 代理承销证券款
+        from: '2023-01-01'
+      liangze_1993_nonbank:
+      - code: '221'
+        name: 代发行证券款
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '2211'
+        name: 代发行证券款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2211'
+        name: 承销证券款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2312'
         name: 代理承销证券款
@@ -5044,8 +6216,25 @@
     tertiary: 应收及预付款项类
     liquidity: 流动负债
     scope: 通用
-    keywords: []
+    keywords:
+    - 代兑付债券款
     map:
+      baoxian_2023:
+      - code: '2313'
+        name: 代理兑付证券款
+        from: '2023-01-01'
+      liangze_1993_nonbank:
+      - code: '222'
+        name: 代兑付债券款
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '2221'
+        name: 代兑付债券款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2221'
+        name: 代兑付债券款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2313'
         name: 代理兑付证券款
@@ -5061,6 +6250,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2314'
+        name: 代理业务负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2314'
         name: 代理业务负债
@@ -5099,6 +6292,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2341'
+        name: 递延税款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2341'
         name: 递延税款
@@ -5123,6 +6320,14 @@
       - code: '2341'
         name: 递延税款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2341'
+        name: 递延税款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2341'
+        name: 递延税款
+        from: '2004-01-01'
   '2401':
     name: 递延收益
     category: 负债
@@ -5134,6 +6339,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2401'
+        name: 递延收益
+        from: '2023-01-01'
       liangze_1993_foreign:
       - code: '261'
         name: 递延收益
@@ -5153,6 +6362,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2501'
+        name: 长期借款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2301'
+        name: 长期借款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2301'
         name: 长期借款
@@ -5229,6 +6446,14 @@
       - code: '2301'
         name: 长期借款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2301'
+        name: 长期借款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2301'
+        name: 长期借款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2501'
         name: 长期借款
@@ -5244,6 +6469,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2502'
+        name: 应付债券
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2311'
+        name: 应付债券
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2311'
         name: 应付债券
@@ -5308,6 +6541,14 @@
       - code: '2311'
         name: 应付债券
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2311'
+        name: 应付债券
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2311'
+        name: 应付债券
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2502'
         name: 应付债券
@@ -5323,6 +6564,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2601'
+        name: 未到期责任准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2601'
         name: 未到期责任准备金
@@ -5338,6 +6583,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2602'
+        name: 保险责任准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2602'
         name: 保险责任准备金
@@ -5353,10 +6602,44 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2611'
+        name: 保户储金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2611'
         name: 保户储金
         from: '2007-01-01'
+  '2612':
+    name: 保险合同负债
+    category: 负债
+    direction: 贷
+    pl_class: ''
+    sub_category: 保险合同负债
+    tertiary: 保险合同负债
+    liquidity: 非流动负债
+    scope: baoxian_2023
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '2612'
+        name: 保险合同负债
+        from: '2023-01-01'
+  '2613':
+    name: 分出再保险合同负债
+    category: 负债
+    direction: 贷
+    pl_class: ''
+    sub_category: 分出再保险合同负债
+    tertiary: 分出再保险合同负债
+    liquidity: 非流动负债
+    scope: baoxian_2023
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '2613'
+        name: 分出再保险合同负债
+        from: '2023-01-01'
   '2621':
     name: 独立账户负债
     category: 负债
@@ -5368,6 +6651,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2621'
+        name: 独立账户负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2621'
         name: 独立账户负债
@@ -5383,6 +6670,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2701'
+        name: 长期应付款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2321'
+        name: 长期应付款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2321'
         name: 长期应付款
@@ -5459,6 +6754,14 @@
       - code: '2321'
         name: 长期应付款
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '2321'
+        name: 长期应付款
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2321'
+        name: 长期应付款
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2701'
         name: 长期应付款
@@ -5474,6 +6777,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2702'
+        name: 未确认融资费用
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '1815'
+        name: 未确认融资费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '1815'
         name: 未确认融资费用
@@ -5498,6 +6809,10 @@
       - code: '1815'
         name: 未确认融资费用
         from: '2004-01-01'
+      zhengquan_2004:
+      - code: '1715'
+        name: 未确认融资费用
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2702'
         name: 未确认融资费用
@@ -5513,6 +6828,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2703'
+        name: 租赁负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2703'
         name: 租赁负债
@@ -5528,6 +6847,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2711'
+        name: 专项应付款
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2331'
+        name: 专项应付款
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2331'
         name: 专项应付款
@@ -5571,6 +6898,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2801'
+        name: 预计负债
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '2211'
+        name: 预计负债
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2211'
         name: 预计负债
@@ -5595,6 +6930,10 @@
       - code: '2211'
         name: 预计负债
         from: '2004-01-01'
+      zhengquan_2004:
+      - code: '2245'
+        name: 预计负债
+        from: '2004-01-01'
       zhunze_2007:
       - code: '2801'
         name: 预计负债
@@ -5610,11 +6949,34 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '2901'
+        name: 递延所得税负债
+        from: '2023-01-01'
       zhunze_2007:
       - code: '2901'
         name: 递延所得税负债
         from: '2007-01-01'
   '2902':
+    name: 受托资金
+    category: 负债
+    direction: 贷
+    pl_class: ''
+    sub_category: 其他负债
+    tertiary: 其他
+    liquidity: 流动负债
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '2241'
+        name: 受托资金
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '2241'
+        name: 受托资金
+        from: '2004-01-01'
+  '2903':
     name: 待转家庭农场上交款
     category: 负债
     direction: 贷
@@ -5633,7 +6995,7 @@
       - code: '2221'
         name: 待转家庭农场上交款
         from: '2005-01-01'
-  '2903':
+  '2904':
     name: 待转资产价值
     category: 负债
     direction: 贷
@@ -5644,6 +7006,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '2201'
+        name: 待转资产价值
+        from: '2004-09-20'
       dianxin_2003:
       - code: '2201'
         name: 待转资产价值
@@ -5666,6 +7032,10 @@
         from: '2004-01-01'
       tielu_2004:
       - code: '2201'
+        name: 待转资产价值
+        from: '2004-01-01'
+      zhengquan_2004:
+      - code: '2243'
         name: 待转资产价值
         from: '2004-01-01'
   其他:
@@ -5694,6 +7064,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '3001'
+        name: 清算资金往来
+        from: '2023-01-01'
       zhunze_2007:
       - code: '3001'
         name: 清算资金往来
@@ -5709,6 +7083,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '3002'
+        name: 货币兑换
+        from: '2023-01-01'
       zhunze_2007:
       - code: '3002'
         name: 货币兑换
@@ -5724,6 +7102,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '3101'
+        name: 衍生工具
+        from: '2023-01-01'
       zhunze_2007:
       - code: '3101'
         name: 衍生工具
@@ -5758,6 +7140,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '3103'
+        name: 已归还投资
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3103'
         name: 已归还投资
@@ -5808,6 +7194,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '3201'
+        name: 套期工具
+        from: '2023-01-01'
       zhunze_2007:
       - code: '3201'
         name: 套期工具
@@ -5823,6 +7213,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '3202'
+        name: 被套期项目
+        from: '2023-01-01'
       zhunze_2007:
       - code: '3202'
         name: 被套期项目
@@ -5851,8 +7245,17 @@
     tertiary: 实收资本
     liquidity: 所有者权益
     scope: 通用
-    keywords: []
+    keywords:
+    - 实收资本或股本
     map:
+      baoxian_2023:
+      - code: '4001'
+        name: 实收资本
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '3101'
+        name: 实收资本
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3101'
         name: 实收资本
@@ -5929,6 +7332,14 @@
       - code: '3101'
         name: 实收资本
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '3101'
+        name: 实收资本
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3101'
+        name: 实收资本或股本
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4001'
         name: 实收资本
@@ -5944,6 +7355,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4002'
+        name: 资本公积
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '3111'
+        name: 资本公积
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3111'
         name: 资本公积
@@ -6020,6 +7439,14 @@
       - code: '3111'
         name: 资本公积
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '3111'
+        name: 资本公积
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3111'
+        name: 资本公积
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4002'
         name: 资本公积
@@ -6035,6 +7462,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4004'
+        name: 其他综合收益
+        from: '2023-01-01'
       zhunze_2007:
       - code: '4004'
         name: 其他综合收益
@@ -6050,6 +7481,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4101'
+        name: 盈余公积
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '3121'
+        name: 盈余公积
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3121'
         name: 盈余公积
@@ -6126,6 +7565,14 @@
       - code: '3121'
         name: 盈余公积
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '3131'
+        name: 盈余公积
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3131'
+        name: 盈余公积
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4101'
         name: 盈余公积
@@ -6141,6 +7588,18 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4102'
+        name: 一般风险准备
+        from: '2023-01-01'
+      zhengquan_2000:
+      - code: '3121'
+        name: 一般风险准备
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3121'
+        name: 一般风险准备
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4102'
         name: 一般风险准备
@@ -6156,6 +7615,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4103'
+        name: 本年利润
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '3131'
+        name: 本年利润
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3131'
         name: 本年利润
@@ -6228,6 +7695,14 @@
       - code: '3131'
         name: 本年利润
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '3141'
+        name: 本年利润
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3141'
+        name: 本年利润
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4103'
         name: 本年利润
@@ -6243,6 +7718,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '4104'
+        name: 利润分配
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '3141'
+        name: 利润分配
+        from: '2004-09-20'
       dianxin_2003:
       - code: '3141'
         name: 利润分配
@@ -6311,26 +7794,137 @@
       - code: '3141'
         name: 利润分配
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '3151'
+        name: 利润分配
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '3151'
+        name: 利润分配
+        from: '2004-01-01'
       zhunze_2007:
       - code: '4104'
         name: 利润分配
         from: '2007-01-01'
-  '4201':
-    name: 库存股
-    category: 所有者权益
-    direction: 借
-    pl_class: ''
-    sub_category: 留存收益
-    tertiary: 库存股
+  '4105':
+    name: 买入返售证券收入
+    category: 损益
+    direction: 贷
+    pl_class: 经营
+    sub_category: 收入类
+    tertiary: 收入类
+    liquidity: 所有者权益
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '4105'
+        name: 买入返售证券收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4105'
+        name: 买入返售证券收入
+        from: '2004-01-01'
+  '4106':
+    name: 金融企业往来收入
+    category: 损益
+    direction: 贷
+    pl_class: 经营
+    sub_category: 收入类
+    tertiary: 收入类
     liquidity: 所有者权益
     scope: 通用
     keywords: []
     map:
-      zhunze_2007:
+      liangze_1993_bank:
+      - code: '502'
+        name: 金融企业往来收入
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4106'
+        name: 金融企业往来收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4106'
+        name: 金融企业往来收入
+        from: '2004-01-01'
+  '4201':
+    name: 受托投资管理收益
+    category: 损益
+    direction: 贷
+    pl_class: 经营
+    sub_category: 收入类
+    tertiary: 收入类
+    liquidity: 所有者权益
+    scope: zhengquan_2004
+    keywords: []
+    map:
+      zhengquan_2004:
       - code: '4201'
-        name: 库存股
-        from: '2007-01-01'
-  '4202':
+        name: 受托投资管理收益
+        from: '2004-01-01'
+  '4503':
+    name: 卖出回购证券支出
+    category: 损益
+    direction: 借
+    pl_class: 经营
+    sub_category: 期间费用
+    tertiary: 期间费用类
+    liquidity: 所有者权益
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '4503'
+        name: 卖出回购证券支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4503'
+        name: 卖出回购证券支出
+        from: '2004-01-01'
+  '4504':
+    name: 金融企业往来支出
+    category: 损益
+    direction: 借
+    pl_class: 经营
+    sub_category: 期间费用
+    tertiary: 期间费用类
+    liquidity: 所有者权益
+    scope: 通用
+    keywords: []
+    map:
+      liangze_1993_bank:
+      - code: '522'
+        name: 金融企业往来支出
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '527'
+        name: 金融企业往来支出
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4504'
+        name: 金融企业往来支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4504'
+        name: 金融企业往来支出
+        from: '2004-01-01'
+  '4601':
+    name: 自营证券跌价损失
+    category: 损益
+    direction: 借
+    pl_class: 经营
+    sub_category: 费用类
+    tertiary: 资产减值损失
+    liquidity: 所有者权益
+    scope: zhengquan_2000
+    keywords: []
+    map:
+      zhengquan_2000:
+      - code: '4601'
+        name: 自营证券跌价损失
+        from: '2000-01-01'
+  '4602':
     name: 农业生产成本
     category: 成本
     direction: 借
@@ -6349,6 +7943,72 @@
       - code: '4102'
         name: 农业生产成本
         from: '2005-01-01'
+  '4603':
+    name: 库存股
+    category: 所有者权益
+    direction: 借
+    pl_class: ''
+    sub_category: 留存收益
+    tertiary: 库存股
+    liquidity: 所有者权益
+    scope: 通用
+    keywords: []
+    map:
+      baoxian_2023:
+      - code: '4201'
+        name: 库存股
+        from: '2023-01-01'
+      zhunze_2007:
+      - code: '4201'
+        name: 库存股
+        from: '2007-01-01'
+  '4604':
+    name: 证券承销
+    category: 损益
+    direction: 贷
+    pl_class: 经营
+    sub_category: 收入类
+    tertiary: 收入类
+    liquidity: 所有者权益
+    scope: 通用
+    keywords:
+    - 证券发行
+    map:
+      liangze_1993_nonbank:
+      - code: '504'
+        name: 证券发行
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4103'
+        name: 证券发行
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4103'
+        name: 证券承销
+        from: '2004-01-01'
+  '4605':
+    name: 证券销售
+    category: 损益
+    direction: 贷
+    pl_class: 投资
+    sub_category: 收入类
+    tertiary: 投资收益
+    liquidity: 所有者权益
+    scope: 通用
+    keywords: []
+    map:
+      liangze_1993_nonbank:
+      - code: '503'
+        name: 证券销售
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4102'
+        name: 证券销售
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4102'
+        name: 证券销售
+        from: '2004-01-01'
   其他:
     name: 其他
     category: 所有者权益
@@ -6375,6 +8035,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5001'
+        name: 生产成本
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '4101'
+        name: 生产成本
+        from: '2004-09-20'
       dianxin_2003:
       - code: '4101'
         name: 生产成本
@@ -6422,6 +8090,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5101'
+        name: 制造费用
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '4105'
+        name: 制造费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '4105'
         name: 制造费用
@@ -6488,6 +8164,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5201'
+        name: 劳务成本
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '4107'
+        name: 劳务成本
+        from: '2004-09-20'
       dianxin_2003:
       - code: '4107'
         name: 劳务成本
@@ -6527,6 +8211,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '5203'
+        name: 补贴收入
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5203'
         name: 补贴收入
@@ -6562,6 +8250,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5301'
+        name: 研发支出
+        from: '2023-01-01'
       zhunze_2007:
       - code: '5301'
         name: 研发支出
@@ -6592,6 +8284,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5401'
+        name: 工程施工
+        from: '2023-01-01'
       liangze_1993_construction:
       - code: '401'
         name: 工程施工
@@ -6615,6 +8311,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '5402'
+        name: 主营业务税金及附加
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5402'
         name: 主营业务税金及附加
@@ -6669,6 +8369,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '5405'
+        name: 其他业务支出
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5405'
         name: 其他业务支出
@@ -6725,6 +8429,14 @@
       - code: '5405'
         name: 其他业务支出
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4506'
+        name: 其他业务支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4506'
+        name: 其他业务支出
+        from: '2004-01-01'
   '5501':
     name: 营业费用
     category: 损益
@@ -6736,6 +8448,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '5501'
+        name: 营业费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5501'
         name: 营业费用
@@ -6776,6 +8492,14 @@
       - code: '5501'
         name: 营业费用
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4602'
+        name: 营业费用
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4602'
+        name: 营业费用
+        from: '2004-01-01'
   '5611':
     name: 社会性支出
     category: 损益
@@ -6802,6 +8526,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_zhongjie_2004:
+      - code: '5701'
+        name: 所得税
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5701'
         name: 所得税
@@ -6826,6 +8554,14 @@
       - code: '5701'
         name: 所得税
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4801'
+        name: 所得税
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4801'
+        name: 所得税
+        from: '2004-01-01'
   '5702':
     name: 工程结算
     category: 成本
@@ -6837,6 +8573,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5402'
+        name: 工程结算
+        from: '2023-01-01'
       shigong_2004:
       - code: '2123'
         name: 工程结算
@@ -6856,6 +8596,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '5403'
+        name: 机械作业
+        from: '2023-01-01'
       liangze_1993_construction:
       - code: '421'
         name: 机械作业
@@ -6909,6 +8653,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6001'
+        name: 主营业务收入
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5101'
+        name: 主营业务收入
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5101'
         name: 主营业务收入
@@ -6948,6 +8700,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6011'
+        name: 利息收入
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '501'
         name: 利息收入
@@ -6956,6 +8712,14 @@
       - code: '501'
         name: 利息收入
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4104'
+        name: 利息收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4104'
+        name: 利息收入
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6011'
         name: 利息收入
@@ -6969,8 +8733,29 @@
     tertiary: 收入类
     liquidity: 损益
     scope: 通用
-    keywords: []
+    keywords:
+    - 手续费收入
     map:
+      baoxian_2023:
+      - code: '6021'
+        name: 手续费及佣金收入
+        from: '2023-01-01'
+      liangze_1993_bank:
+      - code: '511'
+        name: 手续费收入
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '502'
+        name: 手续费收入
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4101'
+        name: 手续费收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4101'
+        name: 手续费收入
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6021'
         name: 手续费及佣金收入
@@ -6986,6 +8771,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6031'
+        name: 保费收入
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6031'
         name: 保费收入
@@ -7001,6 +8790,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6041'
+        name: 租赁收入
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6041'
         name: 租赁收入
@@ -7016,6 +8809,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6051'
+        name: 其他业务收入
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5102'
+        name: 其他业务收入
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5102'
         name: 其他业务收入
@@ -7072,6 +8873,14 @@
       - code: '5102'
         name: 其他业务收入
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4201'
+        name: 其他业务收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4211'
+        name: 其他业务收入
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6051'
         name: 其他业务收入
@@ -7087,10 +8896,22 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6061'
+        name: 汇兑损益
+        from: '2023-01-01'
       liangze_1993_commerce:
       - code: '557'
         name: 汇兑损益
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4302'
+        name: 汇兑损益
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4302'
+        name: 汇兑损益
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6061'
         name: 汇兑损益
@@ -7106,6 +8927,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6101'
+        name: 公允价值变动损益
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6101'
         name: 公允价值变动损益
@@ -7121,6 +8946,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6111'
+        name: 投资收益
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5201'
+        name: 投资收益
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5201'
         name: 投资收益
@@ -7197,6 +9030,14 @@
       - code: '5201'
         name: 投资收益
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4301'
+        name: 投资收益
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4301'
+        name: 投资收益
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6111'
         name: 投资收益
@@ -7212,6 +9053,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6115'
+        name: 资产处置损益
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6115'
         name: 资产处置损益
@@ -7227,6 +9072,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6117'
+        name: 其他收益
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6117'
         name: 其他收益
@@ -7242,6 +9091,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6201'
+        name: 摊回保险责任准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6201'
         name: 摊回保险责任准备金
@@ -7257,6 +9110,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6202'
+        name: 摊回赔付支出
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6202'
         name: 摊回赔付支出
@@ -7272,6 +9129,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6203'
+        name: 摊回分保费用
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6203'
         name: 摊回分保费用
@@ -7287,6 +9148,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6301'
+        name: 营业外收入
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5301'
+        name: 营业外收入
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5301'
         name: 营业外收入
@@ -7359,6 +9228,14 @@
       - code: '5301'
         name: 营业外收入
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4401'
+        name: 营业外收入
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4401'
+        name: 营业外收入
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6301'
         name: 营业外收入
@@ -7374,6 +9251,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6401'
+        name: 主营业务成本
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5401'
+        name: 主营业务成本
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5401'
         name: 主营业务成本
@@ -7413,12 +9298,16 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6402'
+        name: 其他业务成本
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6402'
         name: 其他业务成本
         from: '2007-01-01'
   '6403':
-    name: 税金及附加
+    name: 营业税金及附加
     category: 损益
     direction: 借
     pl_class: 经营
@@ -7427,15 +9316,12 @@
     liquidity: 损益
     scope: 通用
     keywords:
-    - 营业税金及附加
+    - 税金及附加
     map:
-      zhunze_2007:
+      baoxian_2023:
       - code: '6403'
         name: 税金及附加
-        from: '2016-05-01'
-      - code: '6403'
-        name: 营业税金及附加
-        from: '2007-01-01'
+        from: '2023-01-01'
       liangze_1993_agriculture:
       - code: '504'
         name: 营业税金及附加
@@ -7460,6 +9346,21 @@
       - code: '504'
         name: 营业税金及附加
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4505'
+        name: 营业税金及附加
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4505'
+        name: 营业税金及附加
+        from: '2004-01-01'
+      zhunze_2007:
+      - code: '6403'
+        name: 营业税金及附加
+        from: '2007-01-01'
+      - code: '6403'
+        name: 税金及附加
+        from: '2016-05-01'
   '6411':
     name: 利息支出
     category: 损益
@@ -7471,6 +9372,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6411'
+        name: 利息支出
+        from: '2023-01-01'
       liangze_1993_bank:
       - code: '521'
         name: 利息支出
@@ -7479,6 +9384,14 @@
       - code: '521'
         name: 利息支出
         from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4502'
+        name: 利息支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4502'
+        name: 利息支出
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6411'
         name: 利息支出
@@ -7492,8 +9405,29 @@
     tertiary: 期间费用类
     liquidity: 损益
     scope: 通用
-    keywords: []
+    keywords:
+    - 手续费支出
     map:
+      baoxian_2023:
+      - code: '6421'
+        name: 手续费及佣金支出
+        from: '2023-01-01'
+      liangze_1993_bank:
+      - code: '531'
+        name: 手续费支出
+        from: '1993-07-01'
+      liangze_1993_nonbank:
+      - code: '522'
+        name: 手续费支出
+        from: '1993-07-01'
+      zhengquan_2000:
+      - code: '4501'
+        name: 手续费支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4501'
+        name: 手续费支出
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6421'
         name: 手续费及佣金支出
@@ -7509,6 +9443,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6501'
+        name: 提取未到期责任准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6501'
         name: 提取未到期责任准备金
@@ -7524,6 +9462,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6502'
+        name: 提取保险责任准备金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6502'
         name: 提取保险责任准备金
@@ -7539,6 +9481,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6511'
+        name: 赔付支出
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6511'
         name: 赔付支出
@@ -7554,6 +9500,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6521'
+        name: 保单红利支出
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6521'
         name: 保单红利支出
@@ -7569,6 +9519,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6531'
+        name: 退保金
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6531'
         name: 退保金
@@ -7584,6 +9538,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6541'
+        name: 分出保费
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6541'
         name: 分出保费
@@ -7599,6 +9557,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6542'
+        name: 分保费用
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6542'
         name: 分保费用
@@ -7614,6 +9576,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6601'
+        name: 销售费用
+        from: '2023-01-01'
       liangze_1993_aviation:
       - code: '408'
         name: 销售费用
@@ -7641,6 +9607,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6602'
+        name: 管理费用
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5502'
+        name: 管理费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5502'
         name: 管理费用
@@ -7724,6 +9698,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6603'
+        name: 财务费用
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5503'
+        name: 财务费用
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5503'
         name: 财务费用
@@ -7807,6 +9789,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6604'
+        name: 勘探费用
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6604'
         name: 勘探费用
@@ -7822,6 +9808,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6701'
+        name: 资产减值损失
+        from: '2023-01-01'
+      zhengquan_2004:
+      - code: '4711'
+        name: 资产减值损失
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6701'
         name: 资产减值损失
@@ -7837,6 +9831,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6702'
+        name: 信用减值损失
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6702'
         name: 信用减值损失
@@ -7852,6 +9850,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6711'
+        name: 营业外支出
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5601'
+        name: 营业外支出
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5601'
         name: 营业外支出
@@ -7928,6 +9934,14 @@
       - code: '5601'
         name: 营业外支出
         from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4701'
+        name: 营业外支出
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4701'
+        name: 营业外支出
+        from: '2004-01-01'
       zhunze_2007:
       - code: '6711'
         name: 营业外支出
@@ -7943,6 +9957,10 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6801'
+        name: 所得税费用
+        from: '2023-01-01'
       zhunze_2007:
       - code: '6801'
         name: 所得税费用
@@ -7958,6 +9976,14 @@
     scope: 通用
     keywords: []
     map:
+      baoxian_2023:
+      - code: '6901'
+        name: 以前年度损益调整
+        from: '2023-01-01'
+      baoxian_zhongjie_2004:
+      - code: '5801'
+        name: 以前年度损益调整
+        from: '2004-09-20'
       dianxin_2003:
       - code: '5801'
         name: 以前年度损益调整
@@ -7980,6 +10006,14 @@
         from: '2004-01-01'
       tielu_2004:
       - code: '5801'
+        name: 以前年度损益调整
+        from: '2004-01-01'
+      zhengquan_2000:
+      - code: '4901'
+        name: 以前年度损益调整
+        from: '2000-01-01'
+      zhengquan_2004:
+      - code: '4901'
         name: 以前年度损益调整
         from: '2004-01-01'
       zhunze_2007:

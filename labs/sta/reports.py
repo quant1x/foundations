@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import calendar
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -1757,33 +1758,71 @@ def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date, prior: dict = N
                   columns=('项目', '行次', '本年实际数', '上年实际数'), rows=tuple(rows))
 
 
-# --- 民航企 14 工资总额及工资基金表: **模拟表样**(原文未取得, 行次与项目自拟) ------------------
-# 18 号文只给了编制说明(五项工资构成 + 五类人员 + 五项工资基金), 没有表样。这里的行次、项目名称和
-# 两层结构都是本仓按说明自拟的, 表标题里带「模拟表样」, 拿到原件后整表替换, 不要当规范引用。
+# --- 民航企 14 工资总额及工资基金表: 46 行, 照 18 号文表样 -------------------------------------
+# 表样在本仓归档的两份全文里, 行次与项目名逐行一致:
+#   docs/finance/cas/minhang_2003/minhang_2003_18_fulltext.md:2208-2234(卫税科技版, 双栏排成一行一栏)
+#   docs/finance/cas/minhang_2003/minhang_2003_18_wikisource.md:2052-2149(维基文库版, 分栏表格)
+# 汇报书版只有编制说明、没有表样。原文是双栏版式(左栏 1–23 行: 工资总额, 右栏 24–46 行:
+# 人员类别续 + 工资基金), 本仓按行次拉平成一列, 项目名与行次照抄, 不改写也不合并。
+# 45 行两份都只有行次、没有项目名(原文即空行), 这里留空。
 MINHANG_14_ROWS = (
     ('1', '一、职工工资总额'),
-    ('2', '(一)按构成'), ('3', '1.岗位工资'), ('4', '2.绩效工资'), ('5', '3.年功工资'),
-    ('6', '4.基础工资'), ('7', '5.加班加点工资'),
-    ('8', '(二)按人员类别'), ('9', '1.空勤人员'), ('10', '2.地勤人员'), ('11', '3.机务人员'),
-    ('12', '4.管理人员'), ('13', '5.其他人员'),
-    ('14', '二、工资基金'), ('15', '年初数'), ('16', '工资总额调整数'),
-    ('17', '本年提取数'), ('18', '本年支出数'), ('19', '年末结余'),
+    ('2', '  (一)工资总额主要构成'),
+    ('3', '    1.岗位工资'), ('4', '    2.绩效工资'), ('5', '    3.年功工资'),
+    ('6', '    4.基础工资'), ('7', '    5.加班加点工资'), ('8', '    6.其他'),
+    ('9', '    合计'),
+    ('10', '  (二)各类人员工资'),
+    ('11', '    1.运输空勤人员工资'),
+    ('12', '      其中:空勤人员伙食费'), ('13', '      飞行小时费'),
+    ('14', '    2.通用航空人员工资'),
+    ('15', '      其中:空勤人员伙食费'), ('16', '      飞行小时费'),
+    ('17', '    3.机务维修人员工资'),
+    ('18', '      其中:地勤人员伙食费'),
+    ('19', '    4.运输服务人员工资'),
+    ('20', '    5.空中交通管制人员工资'),
+    ('21', '    6.通信导航人员工资'),
+    ('22', '    7.气象人员工资'),
+    ('23', '    8.场务车辆人员工资'),
+    ('24', '    9.油料人员工资'),
+    ('25', '      其中:地勤人员伙食费'),
+    ('26', '    10.管理人员工资'),
+    ('27', '    11.其他人员工资'),
+    ('28', '      其中:临时工工资'),
+    ('29', '    合计'),
+    ('30', '二、工资基金'),
+    ('31', '  (一)年初数'), ('32', '  (二)工资总额调整数'), ('33', '  (三)本年提取数'),
+    ('34', '    1.挂钩工资'),
+    ('35', '      其中:飞行小时费'),
+    ('36', '    2.空勤人员伙食费'), ('37', '    3.地勤人员伙食费'), ('38', '    4.其他'),
+    ('39', '  (四)本年支出数'),
+    ('40', '    1.挂钩工资'),
+    ('41', '      其中:飞行小时费'),
+    ('42', '    2.空勤人员伙食费'), ('43', '    3.地勤人员伙食费'), ('44', '    4.其他'),
+    ('45', ''),
+    ('46', '  (五)年末结余'),
 )
-# 行次 → 2151 的 `项目=` 标签; 15–17、19 是工资基金的贷方余额, 18 是本年借方发生额
+# 行次 → 2151 的 `项目=` 标签; 31–33、46 是工资基金的贷方余额, 39 是本年借方发生额
 MINHANG_14_ITEMS = {
     '3': '岗位工资', '4': '绩效工资', '5': '年功工资', '6': '基础工资', '7': '加班加点工资',
-    '15': '年初数', '16': '工资总额调整数', '17': '本年提取数', '19': '年末结余',
+    '8': '其他',
+    '31': '年初数', '32': '工资总额调整数', '33': '本年提取数',
 }
 # 行次 → 2151 的 `人员=` 标签: 与"按构成"是同一笔工资总额的两种切法
-MINHANG_14_PEOPLE = {'9': '空勤人员', '10': '地勤人员', '11': '机务人员',
-                     '12': '管理人员', '13': '其他人员'}
+MINHANG_14_PEOPLE = {'11': '运输空勤人员', '14': '通用航空人员', '17': '机务维修人员',
+                     '19': '运输服务人员', '20': '空中交通管制人员', '21': '通信导航人员',
+                     '22': '气象人员', '23': '场务车辆人员', '24': '油料人员',
+                     '26': '管理人员', '27': '其他人员'}
 
 
 def minhang_14(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """民航企 14 工资总额及工资基金表（**模拟表样**: 行次与项目自拟, 原文未取得）。
+    """民航企 14 工资总额及工资基金表（46 行, 表样照 18 号文）。
 
-    工资总额按两种切法各列一遍: `项目=` 的五项构成、`人员=` 的五类人员, 两者应当都等于行 1;
-    工资基金的年末结余 = 年初 + 调整 + 提取 − 支出, 支出取本年借方发生额(实际发放)。
+    工资总额按两种切法各列一遍: `项目=` 的五项构成 + 其他(行 3–8, 合计行 9)、`人员=` 的十一类
+    人员(行 11–27, 合计行 29), 两者都应等于行 1; 工资基金年末结余(46) = 年初(31) + 调整(32)
+    + 提取(33) − 支出(39), 支出取本年借方发生额(实际发放)。
+
+    22 行的"其中"明细(12/13/15/16/18/25/28)与基金提取/支出的分解(34–38、40–44)暂不拆:
+    伙食费与飞行小时费分属两类人员、提取与支出又同名, 要拆得先约定更细的辅助核算标签。
     """
     zero = Decimal('0.00')
     items = ledger.balance_by('2151', '项目', as_of)
@@ -1793,12 +1832,1736 @@ def minhang_14(book: Book, ledger: Ledger, as_of: date) -> Matrix:
         value[line_no] = -items.get(name, zero)        # 应付工资是贷方科目, 取正
     for line_no, name in MINHANG_14_PEOPLE.items():
         value[line_no] = -people.get(name, zero)
-    value['18'] = items.get('本年支出数', zero)        # 借方发生额, 本身即为正数
-    value['1'] = sum((value[k] for k in ('3', '4', '5', '6', '7')), zero)
-    value['2'] = value['1']
-    value['19'] = value['15'] + value['16'] + value['17'] - value['18']
-    value['14'] = value['19']
+    value['39'] = items.get('本年支出数', zero)        # 借方发生额, 本身即为正数
+    value['9'] = sum((value[k] for k in ('3', '4', '5', '6', '7', '8')), zero)
+    value['1'] = value['9']
+    value['29'] = sum((value[k] for k in MINHANG_14_PEOPLE), zero)
+    value['46'] = value['31'] + value['32'] + value['33'] - value['39']
     rows = [((label, line_no), (label, line_no, value.get(line_no, zero)))
             for line_no, label in MINHANG_14_ROWS]
-    return Matrix(title='工资总额及工资基金表 %s（模拟表样：行次与项目自拟, 原文未取得）' % as_of,
+    return Matrix(title='工资总额及工资基金表 %s' % as_of,
                   columns=('项目', '行次', '金额'), rows=tuple(rows))
+
+
+# --- 电信 会企 02 附表 4/5: 按通信网拆分收入与成本 -------------------------------------------
+# 附表 2/3(分部报表)还要按通信网分摊资产负债、填"抵消/未分配"两栏, 并要子公司维度,
+# 账套模型没有这两样输入, 暂不实现。
+DIANXIN_NETS = ('固定本地电话网', '长途电话网', '数据通信网', '移动通信网',
+                '卫星通信网', '无线寻呼网', '专用通信网')
+
+# (网, 小计行次, [(行次, 项目)]) —— 行次与项目名照 附表 4 表样;
+# 12/22/34/53 行原文缺字(际电话/业内网间/租设备/数据业务收), 这里按语义补全, 见归档稿头注
+DIANXIN_INCOME_ROWS = (
+    ('固定本地电话网', '2', [('3', '本地电话业务收入'), ('4', '企业内网间结算收入'),
+                            ('5', '企业间网间结算收入'), ('6', '出租电路及网元业务收入'),
+                            ('7', '出租设备业务收入'), ('8', '装移机收入'), ('9', '其他收入')]),
+    ('长途电话网', '10', [('11', '国内长途电话业务收入'), ('12', '国际电话业务收入'),
+                         ('13', '港澳台电话业务收入'), ('14', '企业内网间结算收入'),
+                         ('15', '企业间网间结算收入'), ('16', '出租电路及网元业务收入'),
+                         ('17', '出租设备业务收入'), ('18', '其他收入')]),
+    ('数据通信网', '19', [('20', '国内数据业务收入'), ('21', '国际及港澳台数据业务收入'),
+                         ('22', '企业内网间结算收入'), ('23', '企业间网间结算收入'),
+                         ('24', '出租电路及网元业务收入'), ('25', '出租设备业务收入'),
+                         ('26', '其他收入')]),
+    ('移动通信网', '27', [('28', '基本通话业务收入'), ('29', '月租费收入'),
+                         ('30', '移动数据业务收入'), ('31', '企业内网间结算收入'),
+                         ('32', '企业间网间结算收入'), ('33', '出租电路及网元业务收入'),
+                         ('34', '出租设备业务收入'), ('35', '其他收入')]),
+    ('卫星通信网', '36', [('37', '出租电路及网元业务收入'), ('38', '卫星固定通信业务收入'),
+                         ('39', '卫星移动通信业务收入'), ('40', '企业内网间结算收入'),
+                         ('41', '企业间网间结算收入'), ('42', '出租设备业务收入'),
+                         ('43', '其他收入')]),
+    ('无线寻呼网', '44', [('45', '无线寻呼收入'), ('46', '电话信息收入'),
+                         ('47', '计算机信息收入'), ('48', '其他收入')]),
+    ('专用通信网', '49', [('50', '本地电话业务收入'), ('51', '国内长途电话业务收入'),
+                         ('52', '国际及港澳台电话业务收入'), ('53', '数据业务收入'),
+                         ('54', '其他收入')]),
+)
+
+# 附表 5 的成本项目(行), 列是七个网 + 合计, 每列再分本期/本年累计
+DIANXIN_COST_ITEMS = ('工资', '职工福利费', '折旧费', '修理费', '低值易耗品摊销',
+                      '业务费', '电路及网元租赁费')
+
+
+def _sum_tags(ledger: Ledger, code: str, tags: tuple, start: date, end: date) -> Decimal:
+    """取某科目在期间内、且分录同时带齐全部辅助标签的金额合计(借方为正)。"""
+    total = Decimal('0.00')
+    for voucher in ledger.vouchers:
+        if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        for line in voucher.lines:
+            if line.account != code:
+                continue
+            aux = tuple(getattr(line, 'aux', ()) or ())
+            if all(tag in aux for tag in tags):
+                total += line.amount
+    return total
+
+
+def dianxin_02_4(book: Book, ledger: Ledger, year: int, month: int = 12,
+                 since: date | None = None) -> Matrix:
+    """会企 02 附表 4 主营业务收入明细表(电信): 54 行, 按通信网分段小计。
+
+    取数: 5101 贷方, 分录同时带 `通信网=<网>` 与 `收入项=<项目>`; 小计与合计按叶子汇总,
+    不打标签的收入进不了本表(会在 02 表主营业务收入里, 两张表差额即未标签部分)。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1) if since is None else max(date(year, 1, 1), since)
+    a = start
+    b = end
+
+    def amount(net, item, s, e):
+        return -_sum_tags(ledger, '5101', ('通信网=%s' % net, '收入项=%s' % item), s, e)
+
+    rows, total_c, total_y = [], Decimal('0.00'), Decimal('0.00')
+    net_c, net_y = {}, {}
+    for net, sub_no, items in DIANXIN_INCOME_ROWS:
+        rows.append((('%s业务收入' % net, sub_no), None))     # 占位, 稍后回填
+        net_c[sub_no] = Decimal('0.00')
+        net_y[sub_no] = Decimal('0.00')
+        for no, item in items:
+            cur = amount(net, item, a, b)
+            ytd = amount(net, item, date(year, 1, 1), b)
+            net_c[sub_no] += cur
+            net_y[sub_no] += ytd
+            rows.append(((item, no), (cur, ytd)))
+        total_c += net_c[sub_no]
+        total_y += net_y[sub_no]
+    filled = []
+    for key, value in rows:
+        if value is None:
+            filled.append((key, (net_c[key[1]], net_y[key[1]])))
+        else:
+            filled.append((key, value))
+    filled.insert(0, (('一、主营业务收入合计', '1'), (total_c, total_y)))
+    return Matrix(title='主营业务收入明细表 %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本期数', '本年累计数'),
+                  rows=tuple((key, (key[0], key[1], v[0], v[1])) for key, v in filled))
+
+
+def dianxin_02_5(book: Book, ledger: Ledger, year: int, month: int = 12,
+                 since: date | None = None) -> Matrix:
+    """会企 02 附表 5 主营业务成本明细表(电信): 成本项目 × 七个通信网, 每网本期/累计 + 合计。
+
+    取数: 5401 借方, 分录带 `通信网=<网>` 与 `费用项=<成本项目>`; "主营业务成本合计"按项目汇总。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1) if since is None else max(date(year, 1, 1), since)
+    year_start = date(year, 1, 1)
+    columns = ['项目']
+    for net in DIANXIN_NETS:
+        columns += ['%s本期数' % net, '%s本年累计数' % net]
+    columns += ['合计本期数', '合计本年累计数']
+
+    def amount(net, item, s, e):
+        return _sum_tags(ledger, '5401', ('通信网=%s' % net, '费用项=%s' % item), s, e)
+
+    rows, col_c, col_y = [], {net: Decimal('0.00') for net in DIANXIN_NETS}, \
+        {net: Decimal('0.00') for net in DIANXIN_NETS}
+    for item in DIANXIN_COST_ITEMS:
+        values = []
+        for net in DIANXIN_NETS:
+            cur = amount(net, item, start, end)
+            ytd = amount(net, item, year_start, end)
+            values += [cur, ytd]
+            col_c[net] += cur
+            col_y[net] += ytd
+        row = {'label': item}
+        for i, net in enumerate(DIANXIN_NETS):
+            row[net] = (values[2 * i], values[2 * i + 1])
+        rows.append(row)
+    total_row = {'label': '主营业务成本合计'}
+    for net in DIANXIN_NETS:
+        total_row[net] = (col_c[net], col_y[net])
+    rows.insert(0, total_row)
+
+    out = []
+    for row in rows:
+        cells = [row['label']]
+        for net in DIANXIN_NETS:
+            cells += [row[net][0], row[net][1]]
+        cells += [sum((col_c[n] for n in DIANXIN_NETS), Decimal('0.00')),
+                  sum((col_y[n] for n in DIANXIN_NETS), Decimal('0.00'))]
+        out.append(((row['label'], ''), tuple(cells)))
+    return Matrix(title='主营业务成本明细表 %d-%02d' % (year, month),
+                  columns=tuple(columns), rows=tuple(out))
+
+
+# --- 电信 会企 02 附表 2/3: 分部报表 ---------------------------------------------------------
+# 附表 2 按通信网分, 附表 3 按子公司分, 两张表行项目相同(10 行), 列都是
+#   <分部>本年 / <分部>上年 ... + 抵消本年/上年 + 未分配本年/上年 + 合计本年/上年。
+# 取数约定(本仓自定, 原文只描述口径没给标签):
+#   `通信网=<网>` 或 `子公司=<名>` 标在任意分录行上 —— 收入/成本按 5101/5401 取,
+#   资产/负债按科目类别取期末余额;  `分部=对外`/`分部=分部间` 区分对外与分部间,
+#   没打这个标签的一律当对外(总额减分部间即对外);  `分部=抵消`/`分部=未分配` 进对应两栏。
+# 期间费用按编制说明"按各通信网成本占总成本比例分摊": 没打分公司标签的费用按成本占比摊。
+SEGMENT_ROWS = ('一、营业收入合计', '其中：对外营业收入', '分部间营业收入',
+                '二、销售成本合计', '其中：对外销售成本', '分部间销售成本',
+                '三、期间费用合计', '四、营业利润合计', '五、资产总额', '六、负债总额')
+SEGMENT_EXPENSE_ACCOUNTS = ('5501', '5502', '5503')
+SEGMENT_COST_ACCOUNT = '5401'
+SEGMENT_INCOME_ACCOUNT = '5101'
+
+
+def _lines_in(ledger: Ledger, start: date, end: date, accounts: set):
+    for voucher in ledger.vouchers:
+        if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        for line in voucher.lines:
+            if line.account in accounts:
+                yield line
+
+
+def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
+                    dim: str = '通信网', prior: dict | None = None,
+                    since: date | None = None) -> Matrix:
+    """会企 02 附表 2/3 分部报表: dim='通信网' 是附表 2, dim='子公司' 是附表 3。
+
+    行是 10 个经营指标, 列是各分部(本年/上年) + 抵消 + 未分配 + 合计(各两栏)。
+    `prior` 给 {(分部, 行名): 上年数}; 不给时上年栏为 0。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    year_start = date(year, 1, 1) if since is None else max(date(year, 1, 1), since)
+    span = (year_start, end)
+    coa = {a.code: a for a in ledger.coa(book, end)}
+    asset_codes = {c for c, a in coa.items() if a.category == '资产'}
+    liab_codes = {c for c, a in coa.items() if a.category == '负债'}
+    income_codes = {SEGMENT_INCOME_ACCOUNT}
+    cost_codes = {SEGMENT_COST_ACCOUNT}
+    expense_codes = set(SEGMENT_EXPENSE_ACCOUNTS)
+
+    def amount(accounts, prefix, value, extra=(), sign=1):
+        tag = '%s=%s' % (prefix, value)
+        total = Decimal('0.00')
+        for line in _lines_in(ledger, span[0], span[1], accounts):
+            aux = tuple(getattr(line, 'aux', ()) or ())
+            if tag not in aux or any(t not in aux for t in extra):
+                continue
+            total += sign * line.amount
+        return total
+
+    def column(prefix, value):
+        rev = -amount(income_codes, prefix, value)
+        rev_ext = -amount(income_codes, prefix, value, extra=('分部=对外',))
+        rev_int = -amount(income_codes, prefix, value, extra=('分部=分部间',))
+        if not rev_ext and not rev_int:
+            rev_ext = rev                     # 没打对外/分部间标签时整体算对外
+        cost = amount(cost_codes, prefix, value)
+        cost_ext = amount(cost_codes, prefix, value, extra=('分部=对外',)) or cost
+        cost_int = amount(cost_codes, prefix, value, extra=('分部=分部间',))
+        assets = amount(asset_codes, prefix, value)
+        liabs = -amount(liab_codes, prefix, value)
+        return {'rev': rev, 'rev_ext': rev_ext, 'rev_int': rev_int,
+                'cost': cost, 'cost_ext': cost_ext, 'cost_int': cost_int,
+                'assets': assets, 'liabs': liabs}
+
+    values = {g: column(dim, g) for g in _segment_groups(ledger, dim)}
+    offset = column('分部', '抵消')
+    unalloc = column('分部', '未分配')
+
+    # 期间费用: 总额按各分部成本占总成本的比例分摊(编制说明口径)
+    total_expense = sum((line.amount for line in _lines_in(ledger, span[0], span[1], expense_codes)),
+                        Decimal('0.00'))
+    total_cost = sum((v['cost'] for v in values.values()), Decimal('0.00'))
+    for group, v in values.items():
+        share = (v['cost'] / total_cost) if total_cost else Decimal('0.00')
+        v['expense'] = money(total_expense * share)
+    offset['expense'] = Decimal('0.00')
+    unalloc['expense'] = Decimal('0.00')
+    for v in values.values():
+        v['profit'] = money(v['rev'] - v['cost'] - v['expense'])
+    for v in (offset, unalloc):
+        v['profit'] = money(v['rev'] - v['cost'])
+    keys = ('rev', 'rev_ext', 'rev_int', 'cost', 'cost_ext', 'cost_int',
+            'expense', 'profit', 'assets', 'liabs')
+    total = {k: sum((v.get(k, Decimal('0.00')) for v in values.values()), Decimal('0.00'))
+             + offset.get(k, Decimal('0.00')) + unalloc.get(k, Decimal('0.00')) for k in keys}
+    total['expense'] = money(total_expense)
+
+    columns = ['项目']
+    order = list(values) + ['抵消', '未分配', '合计']
+    for name in order:
+        columns += ['%s本年' % name, '%s上年' % name]
+    rows = []
+    for label in SEGMENT_ROWS:
+        key = _segment_key(label)
+        cells = [label]
+        for name in order:
+            if name == '合计':
+                cur = total.get(key, Decimal('0.00'))
+            else:
+                cur = (offset if name == '抵消' else unalloc if name == '未分配'
+                       else values[name]).get(key, Decimal('0.00'))
+            prev = Decimal(str(((prior or {}).get((name, key), 0))))
+            cells += [cur, prev]
+        rows.append(((label, ''), tuple(cells)))
+    title = '分部报表(按%s)%d-%02d' % ('通信网分类' if dim == '通信网' else '子公司划分', year, month)
+    return Matrix(title=title, columns=tuple(columns), rows=tuple(rows))
+
+
+def _segment_key(label: str) -> str:
+    if label.startswith('一、营业收入'):
+        return 'rev'
+    if label.startswith('其中：对外营业收入'):
+        return 'rev_ext'
+    if label.startswith('分部间营业收入'):
+        return 'rev_int'
+    if label.startswith('二、销售成本'):
+        return 'cost'
+    if label.startswith('其中：对外销售成本'):
+        return 'cost_ext'
+    if label.startswith('分部间销售成本'):
+        return 'cost_int'
+    if label.startswith('三、期间费用'):
+        return 'expense'
+    if label.startswith('四、营业利润'):
+        return 'profit'
+    if label.startswith('五、资产总额'):
+        return 'assets'
+    return 'liabs'
+
+
+def _segment_groups(ledger: Ledger, dim: str) -> list[str]:
+    """从分录的辅助标签里取出分部清单, 保持首次出现的顺序。"""
+    prefix = '%s=' % dim
+    seen = []
+    for voucher in ledger.vouchers:
+        for line in voucher.lines:
+            for aux in getattr(line, 'aux', ()) or ():
+                if aux.startswith(prefix):
+                    name = aux[len(prefix):]
+                    if name not in seen:
+                        seen.append(name)
+    return seen
+
+
+# --- 证券 会证 03 现金流量表(2004 版) ---------------------------------------------------------
+# 直接法: 每张凭证里现金科目的净变动算一笔现金流, 按"对方科目"匹配到表样行。
+# 对方科目同时出现在流入/流出两行时, 用现金净额的正负选方向(买自营 vs 卖自营都是 1201)。
+# 一张凭证有多个对方科目时按 ROW_OF_CODE 的顺序取第一个命中的行, 不按比例拆分——这是简化,
+# 拆分会把"卖证券同时确认投资收益"这类凭证切碎, 反而不可核对。
+CASH_ACCOUNTS = {'1001', '1002', '1009'}
+
+# 行次 -> 名称(照 2004 版表样); 带 None 的是计算行
+CASHFLOW_2004_ROWS = (
+    ('1', '自营证券收到的现金净额'), ('2', '代买卖证券收到的现金净额'),
+    ('3', '承销证券收到的现金净额'), ('4', '代兑付债券收到的现金净额'),
+    ('5', '手续费收入收到的现金'), ('8', '资金存款利息收入收到的现金'),
+    ('9', '卖出回购证券收到的现金'), ('10', '买入返售证券到期返售收到的现金'),
+    ('16', '收到的其他与经营活动有关的现金'), ('17', '现金流入小计'),
+    ('18', '自营证券支付的现金净额'), ('19', '代买卖证券支付的现金净额'),
+    ('20', '承销证券支付的现金净额'), ('21', '代兑付债券支付的现金净额'),
+    ('22', '手续费支出支付的现金'), ('23', '客户支出资金存款利息支付的现金'),
+    ('26', '买入返售证券支付的现金'), ('27', '卖出回购证券到期回购支付的现金'),
+    ('29', '支付给职工以及为职工支付的现金'), ('30', '以现金支付的营业费用'),
+    ('31', '支付的营业税金及附加'), ('32', '支付的所得税款'),
+    ('37', '支付的其他与经营活动有关的现金'), ('38', '现金流出小计'),
+    ('39', '经营活动产生的现金流量净额'),
+    ('40', '收回对外投资收到的现金'), ('42', '分得股利或利润收到的现金'),
+    ('43', '取得债权投资利息收入收到的现金'),
+    ('46', '处置固定资产、无形资产和其他长期资产而收回的现金净额'),
+    ('48', '收到的其他与投资活动有关的现金'), ('49', '现金流入小计'),
+    ('50', '权益性投资支付的现金'), ('51', '债权性投资支付的现金'),
+    ('52', '购建固定资产、无形资产和其他长期资产支付的现金'),
+    ('53', '处置固定资产、无形资产和其他长期资产支付的现金净额'),
+    ('58', '支付的其他与投资活动有关的现金'), ('59', '现金流出小计'),
+    ('60', '投资活动产生的现金流量净额'),
+    ('61', '借款收到的现金'), ('63', '吸收权益性投资收到的现金'),
+    ('64', '发行债券收到的现金'), ('68', '收到的其他与筹资活动有关的的现金'),
+    ('69', '现金流入小计'), ('70', '偿还债务支付的现金'),
+    ('72', '发生筹资费用支付的现金'), ('73', '分配股利或利润支付的现金'),
+    ('74', '偿还利息支付的现金'), ('75', '融资租赁支付的现金'),
+    ('76', '减少注册资本支付的现金'), ('81', '支付的其他与筹资活动有关的现金'),
+    ('82', '现金流出小计'), ('83', '筹资活动产生的现金流量净额'),
+    ('84', '汇率变动对现金的影响'), ('85', '现金净增加额'),
+)
+
+# 对方科目 -> (流入行次, 流出行次); 顺序即匹配优先级
+CASHFLOW_2004_MAP = (
+    (('1201',), '1', '18'),
+    (('2201',), '2', '19'),
+    (('1211', '2211'), '3', '20'),
+    (('1221', '2221'), '4', '21'),
+    (('4101',), '5', None),
+    (('4104',), '8', None),
+    (('2231',), '9', '27'),
+    (('1231',), '10', '26'),
+    (('4501', '4502'), None, '22'),
+    (('2121',), None, '29'),
+    (('4602',), None, '30'),
+    (('4505',), None, '31'),
+    (('4801',), None, '32'),
+    (('1131', '4301'), '42', None),
+    (('1401', '1402', '1501', '1503', '1504'), '40', '50'),
+    (('1601', '1701', '1901'), '46', '52'),
+    (('2502',), '64', '70'),
+    (('2101', '2301'), '61', '70'),
+    (('3101', '4001'), '63', '76'),
+    (('2232',), None, '73'),
+)
+
+# (名称, 流入行次, 流出行次, 流入小计, 流出小计, 净额)
+CASHFLOW_SECTIONS = (
+    ('经营', ('1', '2', '3', '4', '5', '8', '9', '10', '16'),
+     ('18', '19', '20', '21', '22', '23', '26', '27', '29', '30', '31', '32', '37'),
+     '17', '38', '39'),
+    ('投资', ('40', '42', '43', '46', '48'), ('50', '51', '52', '53', '58'), '49', '59', '60'),
+    ('筹资', ('61', '63', '64', '68'), ('70', '72', '73', '74', '75', '76', '81'), '69', '82', '83'),
+)
+
+
+def zhengquan_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12,
+                       prior: dict | None = None) -> Matrix:
+    """会证 03 现金流量表(2004 版): 直接法, 按对方科目归行, 本年/上年两栏。
+
+    `prior` 给 {行次: 上年数}; 计算行(小计/净额)由本年各行的口径重算上年会有偏差,
+    所以上年栏只填明细行, 小计类直接用 prior 里的值(不给就是 0)。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    rows = _cashflow_direct(ledger, date(year, 1, 1), end,
+                            CASHFLOW_2004_ROWS, CASHFLOW_2004_MAP, CASHFLOW_SECTIONS)
+    out = []
+    for code, name in CASHFLOW_2004_ROWS:
+        prev = Decimal(str(((prior or {}).get(code, 0))))
+        out.append(((name, code), (name, code, money(rows[code]), prev)))
+    return Matrix(title='现金流量表(会证03表) %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))
+
+
+CASHFLOW_2000_ROWS = (
+    ('1', '自营证券收到的现金净额'), ('2', '代买卖证券收到的现金净额'),
+    ('3', '代发行证券收到的现金净额'), ('4', '代兑付债券收到的现金净额'),
+    ('5', '手续费收入收到的现金'), ('6', '拆入资金收到的现金'),
+    ('7', '收回拆出资金收到的现金'), ('8', '金融企业往来收入收到的现金'),
+    ('9', '卖出回购证券收到的现金'), ('10', '买入返售证券到期返售收到的现金'),
+    ('11', '受托资产管理收到的现金净额'), ('16', '收到的其他与经营活动有关的现金'),
+    ('17', '现金流入小计'),
+    ('18', '自营证券支付的现金净额'), ('19', '代买卖证券支付的现金净额'),
+    ('20', '代发行证券支付的现金净额'), ('21', '代兑付债券支付的现金净额'),
+    ('22', '手续费支出支付的现金'), ('23', '拆出资金支付的现金'),
+    ('24', '偿还拆入资金支付的现金'), ('25', '金融企业往来支出支付的现金'),
+    ('26', '买入返售证券支付的现金'), ('27', '卖出回购证券到期回购支付的现金'),
+    ('28', '受托资产管理支付的现金净额'), ('29', '支付给职工以及为职工支付的现金'),
+    ('30', '以现金支付的营业费用'), ('31', '支付的营业税金及附加'),
+    ('32', '支付的所得税款'), ('37', '支付的其他与经营活动有关的现金'),
+    ('38', '现金流出小计'), ('39', '经营活动产生的现金流量净额'),
+    ('40', '收回对外投资收到的现金'), ('41', '分得股利或利润收到的现金'),
+    ('42', '取得长期债券投资利息收入收到的现金'),
+    # 表样抽取时这一行缺行次, 按上下文取 43(2004 版同位置是 46)
+    ('43', '处置固定资产、无形资产和其他长期资产而收回的现金净额'),
+    ('48', '收到的其他与投资活动有关的现金'), ('49', '现金流入小计'),
+    ('50', '权益性投资支付的现金'), ('51', '债权性投资支付的现金'),
+    ('52', '购建固定资产、无形资产和其他长期资产支付的现金'),
+    ('53', '处置固定资产、无形资产和其他长期资产支付的现金净额'),
+    ('58', '支付的其他与投资活动有关的现金'), ('59', '现金流出小计'),
+    ('60', '投资活动产生的现金流量净额'),
+    ('61', '借款收到的现金'), ('62', '吸收权益性投资收到的现金'),
+    ('63', '发行债券收到的现金'), ('68', '收到的其他与筹资活动有关的现金'),
+    ('69', '现金流入小计'), ('70', '偿还债务支付的现金'),
+    ('71', '发生筹资费用支付的现金'), ('72', '分配利润支付的现金'),
+    ('73', '偿付利息支付的现金'), ('74', '融资租赁支付的现金'),
+    ('75', '减少注册资本支付的现金'), ('81', '支付的其他与筹资活动有关的现金'),
+    ('82', '现金流出小计'), ('83', '筹资活动产生的现金流量净额'),
+    ('84', '汇率变动对现金的影响'), ('85', '现金净增加额'),
+)
+
+CASHFLOW_2000_MAP = (
+    (('1201',), '1', '18'),
+    (('2201',), '2', '19'),
+    (('1211', '2211'), '3', '20'),
+    (('1221', '2221'), '4', '21'),
+    (('4101',), '5', None),
+    (('2102',), '6', '24'),
+    (('1241',), '7', '23'),
+    (('4106',), '8', None),
+    (('2231',), '9', '27'),
+    (('1231',), '10', '26'),
+    (('1251', '2241'), '11', '28'),
+    (('4501',), None, '22'),
+    (('4504',), None, '25'),
+    (('2121',), None, '29'),
+    (('4602',), None, '30'),
+    (('4505',), None, '31'),
+    (('4801',), None, '32'),
+    (('1101', '4301'), '41', None),
+    (('4104',), '42', None),
+    (('1401', '1402'), '40', '50'),
+    (('1601', '1701', '1901'), '43', '52'),
+    (('2311',), '63', '70'),
+    (('2101', '2301'), '61', '70'),
+    (('3101',), '62', '75'),
+    (('2141',), None, '72'),
+)
+
+CASHFLOW_2000_SECTIONS = (
+    ('经营', ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '16'),
+     ('18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31', '32', '37'),
+     '17', '38', '39'),
+    ('投资', ('40', '41', '42', '43', '48'), ('50', '51', '52', '53', '58'), '49', '59', '60'),
+    ('筹资', ('61', '62', '63', '68'), ('70', '71', '72', '73', '74', '75', '81'), '69', '82', '83'),
+)
+
+
+def zhengquan_cashflow_2000(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会证 03 现金流量表(1999 版): 单"金额"栏。
+
+    与 2004 版的行项目不同——多了拆入/拆出资金、金融企业往来收支、受托资产管理几行,
+    2004 版把它们并掉、换成"资金存款利息"。两版各用各的映射表, 不共用行次。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    rows = _cashflow_direct(ledger, date(year, 1, 1), end,
+                            CASHFLOW_2000_ROWS, CASHFLOW_2000_MAP, CASHFLOW_2000_SECTIONS)
+    out = [((name, code), (name, code, money(rows[code])))
+           for code, name in CASHFLOW_2000_ROWS]
+    return Matrix(title='现金流量表(会证03表, 1999 版) %d-%02d' % (year, month),
+                  columns=('项目', '行次', '金额'), rows=tuple(out))
+
+
+def _cashflow_direct(ledger: Ledger, start: date, end: date, rows_spec, map_spec,
+                     sections) -> dict:
+    """直接法通用内核: 现金净变动按对方科目归行, 再按分段清单算小计/净额/现金净增加额。"""
+    rows = {code: Decimal('0.00') for code, _name in rows_spec}
+    for voucher in ledger.vouchers:
+        if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        cash = sum((line.amount for line in voucher.lines if line.account in CASH_ACCOUNTS),
+                   Decimal('0.00'))
+        if not cash:
+            continue
+        counters = {line.account for line in voucher.lines if line.account not in CASH_ACCOUNTS}
+        target = None
+        for codes, inflow, outflow in map_spec:
+            if counters & set(codes):
+                target = inflow if cash > 0 else outflow
+                break
+        if target is None:
+            target = sections[0][3] if cash > 0 else sections[0][4]
+        if target:
+            rows[target] += cash if cash > 0 else -cash
+    for _label, inflow_codes, outflow_codes, in_no, out_no, net_no in sections:
+        inflow = sum((rows.get(c, Decimal('0.00')) for c in inflow_codes), Decimal('0.00'))
+        outflow = sum((rows.get(c, Decimal('0.00')) for c in outflow_codes), Decimal('0.00'))
+        rows[in_no] = inflow
+        rows[out_no] = outflow
+        rows[net_no] = inflow - outflow
+    rows['85'] = rows['39'] + rows['60'] + rows['83'] + rows['84']
+    return rows
+
+
+# --- 证券 会证 01 附表 1: 资产减值准备明细表 ------------------------------------------------
+# 备抵科目贷方余额为正列示; 本年增加取贷方发生额, 减少取借方发生额。
+# 减少再分"价值回升转回"与"其他原因转出": 对方科目含资产减值损失类科目(4601/6701/4711)的算转回,
+# 其余(核销、处置)算转出 —— 原文没给拆分规则, 按对方科目判是最接近的近似。
+IMPAIRMENT_ROWS = (
+    ('1', '一、坏账准备合计', ('1231',)),
+    ('2', '二、自营证券跌价准备合计', ('1202',)),
+    ('5', '三、长期投资减值准备合计', ('1403',)),
+    ('8', '四、固定资产减值准备合计', ('1505',)),
+    ('10', '五、无形资产减值准备合计', ('1703',)),
+    ('11', '六、在建工程减值准备合计', ('1508',)),
+    ('12', '七、抵债资产减值准备合计', ('1921',)),
+)
+IMPAIRMENT_LOSS_ACCOUNTS = {'4601', '6701', '4711'}
+
+
+def zhengquan_impairment(book: Book, ledger: Ledger, year: int, month: int = 12,
+                         prior: dict | None = None) -> Matrix:
+    """会证 01 附表 1 资产减值准备明细表: 七类准备 × 年初/增加/转回/转出/合计/年末。
+
+    表样里的"其中：股票投资/长期股权投资/房屋建筑物"三行是明细口径, 本仓科目表没有对应明细,
+    恒为 0 但保留行次, 免得与原文行号错位。
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    open_day = date(year - 1, 12, 31)
+
+    def balance(code, day):
+        return -ledger.balance_of(code, day)
+
+    rows, total_open, total_add, total_back, total_out, total_close = [], \
+        Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00')
+    for code, name, accounts in IMPAIRMENT_ROWS:
+        opened = sum((balance(c, open_day) for c in accounts), Decimal('0.00'))
+        closed = sum((balance(c, end) for c in accounts), Decimal('0.00'))
+        added = Decimal('0.00')
+        back = Decimal('0.00')
+        other = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            hits = [ln for ln in voucher.lines if ln.account in accounts]
+            if not hits:
+                continue
+            counter = {ln.account for ln in voucher.lines if ln.account not in accounts}
+            for line in hits:
+                if line.amount < 0:
+                    added += -line.amount
+                elif line.amount > 0:
+                    if counter & IMPAIRMENT_LOSS_ACCOUNTS:
+                        back += line.amount
+                    else:
+                        other += line.amount
+        reduced = back + other
+        rows.append(((name, code), (name, code, money(opened), money(added),
+                                    money(back), money(other), money(reduced), money(closed))))
+        total_open += opened
+        total_add += added
+        total_back += back
+        total_out += other
+        total_close += closed
+    # 明细"其中"行(3/4/6/7/9)插在合计行之后, 全 0
+    detail = {'2': [('3', '其中：股票投资'), ('4', '债券投资')],
+              '5': [('6', '其中：长期股权投资'), ('7', '长期债权投资')],
+              '8': [('9', '其中：房屋建筑物')]}
+    out = []
+    for (name, code), values in rows:
+        out.append(((name, code), values))
+        for sub_code, sub_name in detail.get(code, []):
+            out.append(((sub_name, sub_code), (sub_name, sub_code, Decimal('0.00'), Decimal('0.00'),
+                                              Decimal('0.00'), Decimal('0.00'), Decimal('0.00'),
+                                              Decimal('0.00'))))
+    out.append((('八、总计', '13'), ('八、总计', '13', money(total_open), money(total_add),
+                                    money(total_back), money(total_out), money(total_back + total_out),
+                                    money(total_close))))
+    return Matrix(title='资产减值准备明细表 %d-%02d' % (year, month),
+                  columns=('项目', '行次', '年初余额', '本年增加数', '因资产价值回升转回数',
+                           '其他原因转出数', '合　计', '年末余额'),
+                  rows=tuple(out))
+
+
+# --- 证券 会证 02 附表 1: 利润分配表 --------------------------------------------------------
+# 明细行(提取法定盈余公积等)取 3151 利润分配的借方发生额, 靠 `利润分配=<项目名>` 标签区分;
+# 净利润取利润表本年累计, 年初/年末未分配利润取 3151 的年初/年末贷方余额。
+PROFIT_DIST_ROWS = (
+    ('1', '一、净利润', 'net_profit'),
+    ('2', '加：年初未分配利润', 'opening'),
+    ('3', '一般风险准备转入', 'from_reserve'),
+    ('4', '其他转入', 'other_in'),
+    ('7', '二、可供分配的利润', 'distributable'),
+    ('8', '减：提取一般风险准备', 'to_reserve'),
+    ('9', '提取法定盈余公积', 'to_statutory'),
+    ('10', '提取法定公益金', 'to_public'),
+    ('11', '提取职工奖励及福利基金', 'to_staff'),
+    ('12', '提取储备基金', 'to_reserve_fund'),
+    ('13', '提取企业发展基金', 'to_develop'),
+    ('16', '三、可供投资者分配的利润', 'for_investors'),
+    ('17', '减：应付优先股股利', 'preferred'),
+    ('18', '提取任意盈余公积', 'to_discretionary'),
+    ('19', '应付普通股股利', 'common'),
+    ('20', '转作资本（或股本）的普通股股利', 'to_capital'),
+    ('25', '四、未分配利润', 'closing'),
+)
+PROFIT_DIST_TAGS = {
+    'from_reserve': '一般风险准备转入', 'other_in': '其他转入',
+    'to_reserve': '提取一般风险准备', 'to_statutory': '提取法定盈余公积',
+    'to_public': '提取法定公益金', 'to_staff': '提取职工奖励及福利基金',
+    'to_reserve_fund': '提取储备基金', 'to_develop': '提取企业发展基金',
+    'preferred': '应付优先股股利', 'to_discretionary': '提取任意盈余公积',
+    'common': '应付普通股股利', 'to_capital': '转作资本(或股本)的普通股股利',
+}
+
+
+def zhengquan_profit_distribution(book: Book, ledger: Ledger, year: int,
+                                  month: int = 12, prior: dict | None = None) -> Matrix:
+    """会证 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配利润。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    value = {'net_profit': net.get('净利润(本年累计)', Decimal('0.00')),
+             'opening': (-(ledger.balance_of('3141', date(year - 1, 12, 31))
+                           + ledger.balance_of('3151', date(year - 1, 12, 31)))) or Decimal('0.00')}
+    for key, tag in PROFIT_DIST_TAGS.items():
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == '3151' and ('利润分配=%s' % tag) in (getattr(line, 'aux', ()) or ()):
+                    total += line.amount
+        value[key] = total
+    value['distributable'] = value['net_profit'] + value['opening'] + value['from_reserve'] + value['other_in']
+    value['for_investors'] = value['distributable'] - sum(
+        value[k] for k in ('to_reserve', 'to_statutory', 'to_public', 'to_staff',
+                           'to_reserve_fund', 'to_develop'))
+    value['closing'] = value['for_investors'] - sum(
+        value[k] for k in ('preferred', 'to_discretionary', 'common', 'to_capital'))
+    out = []
+    for code, name, key in PROFIT_DIST_ROWS:
+        prev = Decimal(str(((prior or {}).get(code, 0))))
+        out.append(((name, code), (name, code, money(value[key]), prev)))
+    return Matrix(title='利润分配表 %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))
+
+
+# --- 证券 会证 02 附表 2/3: 分部报表(业务分部 / 地区分部) ------------------------------------
+# 10 行 × (各分部本年/上年 + 其他本年/上年 + 抵销 + 未分配项目 + 合计)。
+# 分部归属靠 `业务分部=<名>` 或 `地区分部=<名>` 标签; 抵销/未分配分别用 `分部=抵销`/`分部=未分配`。
+# 收入取收益类贷方, 营业支出取费用类借方(不含投资收益), 投资收益单列; 资产负债按类别取余额。
+ZHENGQUAN_SEGMENT_ROWS = ('一、营业收入合计', '其中：对外营业收入', '分部间营业收入',
+                          '二、营业支出合计', '其中：对外营业支出', '分部间营业支出',
+                          '三、投资收益合计', '四、营业利润合计', '五、资产总额', '六、负债总额')
+ZHENGQUAN_SEG_INCOME = ('4101', '4102', '4103', '4104', '4105', '4106', '4201', '4211')
+ZHENGQUAN_SEG_EXPENSE = ('4501', '4502', '4503', '4504', '4505', '4506', '4602')
+ZHENGQUAN_SEG_INVEST = '4301'
+
+
+def zhengquan_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
+                      dim: str = '业务分部', prior: dict | None = None) -> Matrix:
+    """会证 02 附表 2/3 分部报表: dim='业务分部' 出附表 2, '地区分部' 出附表 3。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    coa = {a.code: a for a in ledger.coa(book, end)}
+    asset_codes = {c for c, a in coa.items() if a.category == '资产'}
+    liab_codes = {c for c, a in coa.items() if a.category == '负债'}
+
+    def lines_in(accounts):
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account in accounts:
+                    yield line
+
+    def column(prefix, value):
+        tag = '%s=%s' % (prefix, value)
+        def take(accounts, sign):
+            return sum((sign * ln.amount for ln in lines_in(accounts)
+                        if tag in (getattr(ln, 'aux', ()) or ())), Decimal('0.00'))
+        rev = take(set(ZHENGQUAN_SEG_INCOME), -1)
+        rev_ext = sum((-ln.amount for ln in lines_in(set(ZHENGQUAN_SEG_INCOME))
+                       if tag in (getattr(ln, 'aux', ()) or ())
+                       and '分部=对外' in (getattr(ln, 'aux', ()) or ())), Decimal('0.00'))
+        rev_int = sum((-ln.amount for ln in lines_in(set(ZHENGQUAN_SEG_INCOME))
+                       if tag in (getattr(ln, 'aux', ()) or ())
+                       and '分部=分部间' in (getattr(ln, 'aux', ()) or ())), Decimal('0.00'))
+        if not rev_ext and not rev_int:
+            rev_ext = rev
+        cost = take(set(ZHENGQUAN_SEG_EXPENSE), 1)
+        cost_ext = sum((ln.amount for ln in lines_in(set(ZHENGQUAN_SEG_EXPENSE))
+                        if tag in (getattr(ln, 'aux', ()) or ())
+                        and '分部=对外' in (getattr(ln, 'aux', ()) or ())), Decimal('0.00')) or cost
+        cost_int = sum((ln.amount for ln in lines_in(set(ZHENGQUAN_SEG_EXPENSE))
+                        if tag in (getattr(ln, 'aux', ()) or ())
+                        and '分部=分部间' in (getattr(ln, 'aux', ()) or ())), Decimal('0.00'))
+        invest = take({ZHENGQUAN_SEG_INVEST}, -1)
+        return {'rev': rev, 'rev_ext': rev_ext, 'rev_int': rev_int,
+                'cost': cost, 'cost_ext': cost_ext, 'cost_int': cost_int,
+                'invest': invest, 'profit': rev - cost + invest,
+                'assets': take(asset_codes, 1), 'liabs': take(liab_codes, -1)}
+
+    groups = []
+    for voucher in ledger.vouchers:
+        for line in voucher.lines:
+            for aux in getattr(line, 'aux', ()) or ():
+                if aux.startswith('%s=' % dim):
+                    name = aux[len(dim) + 1:]
+                    if name not in groups:
+                        groups.append(name)
+    values = {g: column(dim, g) for g in groups}
+    other = column('分部', '其他')
+    offset = column('分部', '抵销')
+    unalloc = column('分部', '未分配')
+    keys = ('rev', 'rev_ext', 'rev_int', 'cost', 'cost_ext', 'cost_int',
+            'invest', 'profit', 'assets', 'liabs')
+    total = {k: sum((v[k] for v in values.values()), Decimal('0.00'))
+             + other[k] + offset[k] + unalloc[k] for k in keys}
+    label_of = {'rev': '一、营业收入合计', 'rev_ext': '其中：对外营业收入',
+                'rev_int': '分部间营业收入', 'cost': '二、营业支出合计',
+                'cost_ext': '其中：对外营业支出', 'cost_int': '分部间营业支出',
+                'invest': '三、投资收益合计', 'profit': '四、营业利润合计',
+                'assets': '五、资产总额', 'liabs': '六、负债总额'}
+    columns = ['项目']
+    for name in list(values) + ['其他', '抵销', '未分配项目', '合计']:
+        columns += ['%s本年' % name, '%s上年' % name]
+    out = []
+    for key in keys:
+        cells = [label_of[key]]
+        for name in list(values) + ['其他', '抵销', '未分配项目', '合计']:
+            if name == '合计':
+                cur = total[key]
+            elif name == '其他':
+                cur = other[key]
+            elif name == '抵销':
+                cur = offset[key]
+            elif name == '未分配项目':
+                cur = unalloc[key]
+            else:
+                cur = values[name][key]
+            cells += [cur, Decimal(str(((prior or {}).get((name, key), 0))))]
+        out.append(((label_of[key], ''), tuple(cells)))
+    return Matrix(title='分部报表(按%s)%d-%02d' % (dim, year, month),
+                  columns=tuple(columns), rows=tuple(out))
+
+
+# --- 证券 会证 01 附表 3: 受托投资管理业务表 -------------------------------------------------
+# 受托资产/负债单独反映, 不进资产负债表。四行资产按 1251 受托投资的用途拆:
+#   `受托投资=银行` 存入银行、`受托投资=备付金` 存入结算备付金账户、
+#   `受托投资=成本` 受托资金成本、`受托投资=损益` 已实现未结算损益; 负债取 2241 受托资金。
+# 不打标签的受托投资余额不进 1–4 行, 会体现为 5 行合计小于 1251 总账 —— 这是有意的提示。
+TRUST_ASSET_ROWS = (
+    ('1', '存入银行的受托资金', '受托投资=银行'),
+    ('2', '存入结算备付金账户的受托资金', '受托投资=备付金'),
+    ('3', '受托资金成本', '受托投资=成本'),
+    ('4', '已实现未结算的损益', '受托投资=损益'),
+)
+
+
+def zhengquan_trust_account(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """会证 01 附表 3 受托投资管理业务表: 年初数/期末数两栏, 资产 1–5、负债 6–7。"""
+    opening = date(as_of.year - 1, 12, 31)
+
+    def tagged(tag, day):
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if voucher.date > day or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == '1251' and tag in (getattr(line, 'aux', ()) or ()):
+                    total += line.amount
+        return total
+
+    rows = []
+    total_open = total_close = Decimal('0.00')
+    for code, name, tag in TRUST_ASSET_ROWS:
+        o, c = tagged(tag, opening), tagged(tag, as_of)
+        total_open += o
+        total_close += c
+        rows.append(((name, code), (name, code, money(o), money(c))))
+    rows.append((('受托资产总计', '5'), ('受托资产总计', '5', money(total_open), money(total_close))))
+    rows.append((('受托负债：', ''), ('', '', Decimal('0.00'), Decimal('0.00'))))
+    fund_o = -ledger.balance_of('2241', opening)
+    fund_c = -ledger.balance_of('2241', as_of)
+    rows.append((('受托资金', '6'), ('受托资金', '6', money(fund_o), money(fund_c))))
+    rows.append((('受托负债总计', '7'), ('受托负债总计', '7', money(fund_o), money(fund_c))))
+    return Matrix(title='受托投资管理业务表 %s' % as_of,
+                  columns=('项目', '行次', '年初数', '期末数'), rows=tuple(rows))
+
+
+# --- 证券 会证 01 附表 2: 所有者权益(或股东权益)增减变动表 -----------------------------------
+# 六段: 实收资本/资本公积/一般风险准备/法定和任意盈余公积/法定公益金/未分配利润。
+# 年初年末取科目余额(贷方为正), 本年增加取贷方发生额、减少取借方发生额;
+# "其中"行靠 `权益变动=<项目名>` 标签拆分。2004 科目表没有"法定公益金"这个科目,
+# 该段整段留 0 并保留行次(公益金在 2005 年后取消, 不必再造科目)。
+EQUITY_SECTIONS = (
+    ('一、实收资本（或股本）：', '3101', '1', '2', '10', '15',
+     (('3', '资本公积转入'), ('4', '盈余公积转入'), ('5', '利润分配转入'),
+      ('6', '新增资本（或股本）'), ('10', None))),
+    ('二、资本公积：', '3111', '16', '17', '40', '45',
+     (('18', '资本（或股本）溢价'), ('19', '接受非现金资产捐赠准备'), ('20', '接受现金捐赠'),
+      ('21', '股权投资准备'), ('22', '外币资本折算差额'), ('23', '关联交易差价'),
+      ('30', '其他资本公积'), ('41', '转增股本'))),
+    ('三、一般风险准备：', '3121', '46', '47', '49', '51',
+     (('48', '从净利润中提取数'), ('50', '弥补亏损'))),
+    ('四、法定和任意盈余公积：', '3131', '52', '53', '63', '68',
+     (('54', '从净利润中提取数'), ('55', '法定盈余公积'), ('56', '任意盈余公积'),
+      ('57', '储备基金'), ('58', '企业发展基金'), ('62', '法定公益金转入数'),
+      ('64', '弥补亏损'), ('65', '转增资本（或股本）'), ('66', '分派现金股利或利润'),
+      ('67', '分派股票股利'), ('70', '法定盈余公积'), ('71', '任意盈余公积'),
+      ('72', '储备基金'), ('73', '企业发展基金'))),
+)
+
+
+def zhengquan_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12,
+                            prior: dict | None = None) -> Matrix:
+    """会证 01 附表 2 所有者权益增减变动表: 各权益项目的年初/增加/减少/年末 + 其中明细。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    opening_day = date(year - 1, 12, 31)
+
+    def move(code, tag):
+        added = reduced = added_tag = reduced_tag = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account != code:
+                    continue
+                tagged = tag and ('权益变动=%s' % tag) in (getattr(line, 'aux', ()) or ())
+                if line.amount < 0:
+                    added += -line.amount
+                    if tagged:
+                        added_tag += -line.amount
+                elif line.amount > 0:
+                    reduced += line.amount
+                    if tagged:
+                        reduced_tag += line.amount
+        return added, reduced, added_tag, reduced_tag
+
+    out = []
+    for title, code, open_no, add_no, less_no, close_no, details in EQUITY_SECTIONS:
+        opened = -ledger.balance_of(code, opening_day)
+        closed = -ledger.balance_of(code, end)
+        added, reduced, _a, _r = move(code, None)
+        out.append(((title, ''), (title, '', money(opened), Decimal('0.00'))))
+        out.append((('年初余额', open_no), ('年初余额', open_no, money(opened), Decimal('0.00'))))
+        out.append((('本年增加数', add_no), ('本年增加数', add_no, money(added), Decimal('0.00'))))
+        for no, name in details:
+            if no in (open_no, add_no, less_no, close_no) or name is None:
+                continue
+            _add, _red, tag_add, tag_red = move(code, name)
+            value = tag_add if tag_add else tag_red
+            out.append((('其中：%s' % name, no), ('其中：%s' % name, no, money(value), Decimal('0.00'))))
+        out.append((('本年减少数', less_no), ('本年减少数', less_no, money(reduced), Decimal('0.00'))))
+        out.append((('年末余额', close_no), ('年末余额', close_no, money(closed), Decimal('0.00'))))
+
+    # 五、法定公益金: 科目表无此项目, 整段留 0 但保留行次
+    out.append((('五、法定公益金：', ''), ('五、法定公益金：', '', Decimal('0.00'), Decimal('0.00'))))
+    for no, name in (('76', '年初余额'), ('77', '本年增加数'), ('78', '其中：从净利润中提取数'),
+                     ('79', '本年减少数'), ('80', '其中：集体福利支出'), ('81', '年末余额')):
+        out.append(((name, no), (name, no, Decimal('0.00'), Decimal('0.00'))))
+
+    # 六、未分配利润: 年初/年末取 3151, 净利润取利润表, 利润分配为差额
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    # 3141 本年利润在年末才结转到 3151, 月度只看 3151 会漏掉已结转未分配的部分
+    opened = -(ledger.balance_of('3141', opening_day) + ledger.balance_of('3151', opening_day))
+    closed = -(ledger.balance_of('3141', end) + ledger.balance_of('3151', end))
+    profit = net.get('净利润(本年累计)', Decimal('0.00'))
+    distributed = profit - (closed - opened)
+    out.append((('六、未分配利润：', ''), ('六、未分配利润：', '', Decimal('0.00'), Decimal('0.00'))))
+    for no, name, value in (('82', '年初未分配利润', opened), ('83', '本年净利润', profit),
+                            ('84', '本年利润分配', distributed), ('85', '年末未分配利润', closed)):
+        prev = Decimal(str(((prior or {}).get(no, 0))))
+        out.append(((name, no), (name, no, money(value), prev)))
+    return Matrix(title='所有者权益增减变动表 %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))
+
+
+# --- 会金融 03 现金流量表(证券版, 2019 起) ---------------------------------------------------
+# 两种口径混用, 和旧会证 03 不一样:
+#   ① 资产负债表类项目(拆入/拆出/回购/返售/交易性金融资产/代理买卖款)按 **余额净增加额** 算,
+#      流入为正、流出为负由科目方向决定, 不看单笔凭证;
+#   ② 损益类项目(利息/手续费、职工薪酬、税费、投资、固定资产)按 **现金对方科目** 归行。
+# 未归集的差额进"收到/支付其他与经营活动有关的现金", 保证净增加额与账面现金变动一致。
+JINRONG_CASHFLOW_LABELS = (
+    '销售商品、提供劳务收到的现金',
+    '向其他金融机构拆入资金净增加额',
+    '收取利息、手续费及佣金的现金',
+    '拆入资金净增加额',
+    '回购业务资金净增加额',
+    '代理买卖证券收到的现金净额',
+    '收到其他与经营活动有关的现金',
+    '经营活动现金流入小计',
+    '为交易目的而持有的金融资产净增加额',
+    '拆出资金净增加额',
+    '返售业务资金净增加额',
+    '支付利息、手续费及佣金的现金',
+    '支付给职工及为职工支付的现金',
+    '支付的各项税费',
+    '支付其他与经营活动有关的现金',
+    '经营活动现金流出小计',
+    '经营活动产生的现金流量净额',
+    '收回投资收到的现金',
+    '取得投资收益收到的现金',
+    '处置固定资产、无形资产和其他长期资产收回的现金净额',
+    '收到其他与投资活动有关的现金',
+    '投资活动现金流入小计',
+    '投资支付的现金',
+    '购建固定资产、无形资产和其他长期资产支付的现金',
+    '支付其他与投资活动有关的现金',
+    '投资活动现金流出小计',
+    '投资活动产生的现金流量净额',
+    '吸收投资收到的现金',
+    '取得借款收到的现金',
+    '发行债券收到的现金',
+    '收到其他与筹资活动有关的现金',
+    '筹资活动现金流入小计',
+    '偿还债务支付的现金',
+    '分配股利、利润或偿付利息支付的现金',
+    '支付其他与筹资活动有关的现金',
+    '筹资活动现金流出小计',
+    '筹资活动产生的现金流量净额',
+    '汇率变动对现金及现金等价物的影响',
+    '现金及现金等价物净增加额',
+    '加：期初现金及现金等价物余额',
+    '六、期末现金及现金等价物余额',
+)
+
+# 余额净增加额口径: 行名 -> (科目, 该科目余额增加时算流入还是流出)
+JINRONG_CASHFLOW_BALANCE = {
+    '拆入资金净增加额': ('2003', 'in'),
+    '回购业务资金净增加额': ('2111', 'in'),
+    '代理买卖证券收到的现金净额': ('2311', 'in'),
+    '为交易目的而持有的金融资产净增加额': ('1101', 'out'),
+    '拆出资金净增加额': ('1302', 'out'),
+    '返售业务资金净增加额': ('1111', 'out'),
+}
+
+# 现金对方科目口径: 行名 -> (对方科目集合, 流入/流出)
+JINRONG_CASHFLOW_FLOW = (
+    ('收取利息、手续费及佣金的现金', ('6011', '6021'), 'in'),
+    ('销售商品、提供劳务收到的现金', ('6001',), 'in'),
+    ('支付利息、手续费及佣金的现金', ('6411', '6421'), 'out'),
+    ('支付给职工及为职工支付的现金', ('2211',), 'out'),
+    ('支付的各项税费', ('2221',), 'out'),
+    ('收回投资收到的现金', ('1501', '1503', '1504', '1511'), 'in'),
+    ('取得投资收益收到的现金', ('6111',), 'in'),
+    ('处置固定资产、无形资产和其他长期资产收回的现金净额', ('1601', '1701'), 'in'),
+    ('投资支付的现金', ('1501', '1511'), 'out'),
+    ('购建固定资产、无形资产和其他长期资产支付的现金', ('1604', '1701'), 'out'),
+    ('吸收投资收到的现金', ('4001',), 'in'),
+    ('取得借款收到的现金', ('2001', '2501'), 'in'),
+    ('发行债券收到的现金', ('2502',), 'in'),
+    ('偿还债务支付的现金', ('2001', '2501', '2502'), 'out'),
+    ('分配股利、利润或偿付利息支付的现金', ('2231', '2232'), 'out'),
+)
+
+
+def _mixed_cashflow(ledger: Ledger, start: date, end: date, opening: date,
+                    labels, balance_map, flow_map, sections, *,
+                    other_in, other_out, fx_line, net_line, opening_line, closing_line) -> dict:
+    """混合口径现金流: 余额净增加额 + 现金对方科目, 差额进"其他", 保证净增加额等于现金变动。
+
+    `balance_map`: 行名 -> (科目, 'in'/'out'); `flow_map`: 序列 [(行名, 对方科目集, 'in'/'out')];
+    `sections`: [(流入小计行, 流出小计行, 净额行, 流入行名元组, 流出行名元组), ...]。
+    """
+    values = {label: Decimal('0.00') for label in labels}
+    known = Decimal('0.00')
+    delta_accounts = set()
+    for label, (code, direction) in balance_map.items():
+        delta = -ledger.balance_of(code, end) + ledger.balance_of(code, opening)
+        signed = delta if direction == 'in' else -delta
+        values[label] += signed
+        known += signed if direction == 'in' else -signed
+        delta_accounts.add(code)
+
+    cash_change = Decimal('0.00')
+    for voucher in ledger.vouchers:
+        if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+            continue
+        cash = sum((line.amount for line in voucher.lines if line.account in CASH_ACCOUNTS),
+                   Decimal('0.00'))
+        if not cash:
+            continue
+        cash_change += cash
+        counters = {line.account for line in voucher.lines if line.account not in CASH_ACCOUNTS}
+        if counters & delta_accounts:
+            continue
+        for label, codes, direction in flow_map:
+            if counters & set(codes) and (cash > 0) == (direction == 'in'):
+                values[label] += cash if direction == 'in' else -cash
+                known += cash
+                break
+
+    residual = cash_change - known
+    if residual > 0:
+        values[other_in] += residual
+    elif residual < 0:
+        values[other_out] += -residual
+
+    for inflow, outflow, net, inflow_labels, outflow_labels in sections:
+        values[inflow] = sum((values[l] for l in inflow_labels), Decimal('0.00'))
+        values[outflow] = sum((values[l] for l in outflow_labels), Decimal('0.00'))
+        values[net] = values[inflow] - values[outflow]
+    values[net_line] = (sum((values[l] for l in labels
+                             if l.endswith('产生的现金流量净额')), Decimal('0.00'))
+                        + values[fx_line])
+    values[opening_line] = sum((ledger.balance_of(code, opening) for code in CASH_ACCOUNTS),
+                               Decimal('0.00'))
+    values[closing_line] = values[opening_line] + values[net_line]
+    return values
+
+
+def jinrong_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会金融 03 现金流量表(证券公司版): 通用项目 + 角标 1 项目, 本期/上期两栏。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    values = _mixed_cashflow(
+        ledger, date(year, 1, 1), end, date(year - 1, 12, 31),
+        JINRONG_CASHFLOW_LABELS, JINRONG_CASHFLOW_BALANCE, JINRONG_CASHFLOW_FLOW,
+        (('经营活动现金流入小计', '经营活动现金流出小计', '经营活动产生的现金流量净额',
+          ('销售商品、提供劳务收到的现金', '向其他金融机构拆入资金净增加额',
+           '收取利息、手续费及佣金的现金', '拆入资金净增加额', '回购业务资金净增加额',
+           '代理买卖证券收到的现金净额', '收到其他与经营活动有关的现金'),
+          ('为交易目的而持有的金融资产净增加额', '拆出资金净增加额', '返售业务资金净增加额',
+           '支付利息、手续费及佣金的现金', '支付给职工及为职工支付的现金', '支付的各项税费',
+           '支付其他与经营活动有关的现金')),
+         ('投资活动现金流入小计', '投资活动现金流出小计', '投资活动产生的现金流量净额',
+          ('收回投资收到的现金', '取得投资收益收到的现金',
+           '处置固定资产、无形资产和其他长期资产收回的现金净额', '收到其他与投资活动有关的现金'),
+          ('投资支付的现金', '购建固定资产、无形资产和其他长期资产支付的现金',
+           '支付其他与投资活动有关的现金')),
+         ('筹资活动现金流入小计', '筹资活动现金流出小计', '筹资活动产生的现金流量净额',
+          ('吸收投资收到的现金', '取得借款收到的现金', '发行债券收到的现金',
+           '收到其他与筹资活动有关的现金'),
+          ('偿还债务支付的现金', '分配股利、利润或偿付利息支付的现金',
+           '支付其他与筹资活动有关的现金'))),
+        other_in='收到其他与经营活动有关的现金',
+        other_out='支付其他与经营活动有关的现金',
+        fx_line='汇率变动对现金及现金等价物的影响',
+        net_line='现金及现金等价物净增加额',
+        opening_line='加：期初现金及现金等价物余额',
+        closing_line='六、期末现金及现金等价物余额')
+    out = [((label, ''), (label, '', money(values[label]))) for label in JINRONG_CASHFLOW_LABELS]
+    return Matrix(title='现金流量表(会金融03表, 证券公司版) %d-%02d' % (year, month),
+                  columns=('项目', '本期金额'), rows=tuple(out))
+
+
+# --- 会保险 03 现金流量表(保险公司版, 2023 起) -----------------------------------------------
+# 与会金融 03 同一套混合口径内核: 拆入/拆出、返售、回购、保单质押贷款按余额净增加额;
+# 保费、赔款、分出再保险、手续费、职工、税费、投资、固定资产按现金对方科目。
+INSURANCE_CASHFLOW_LABELS = (
+    '销售商品、提供劳务收到的现金',
+    '向其他金融机构拆入资金净增加额',
+    '收到签发保险合同保费取得的现金',
+    '收到分入再保险合同的现金净额',
+    '拆入资金净增加额',
+    '收到其他与经营活动有关的现金',
+    '经营活动现金流入小计',
+    '支付签发保险合同赔款的现金',
+    '支付分出再保险合同的现金净额',
+    '保单质押贷款净增加额',
+    '拆出资金净增加额',
+    '支付手续费及佣金的现金',
+    '支付给职工及为职工支付的现金',
+    '支付的各项税费',
+    '支付其他与经营活动有关的现金',
+    '经营活动现金流出小计',
+    '经营活动产生的现金流量净额',
+    '收回投资收到的现金',
+    '取得投资收益和利息收入收到的现金',
+    '处置固定资产、无形资产和其他长期资产收回的现金净额',
+    '收到其他与投资活动有关的现金',
+    '投资活动现金流入小计',
+    '投资支付的现金',
+    '返售业务资金净增加额',
+    '购建固定资产、无形资产和其他长期资产支付的现金',
+    '支付其他与投资活动有关的现金',
+    '投资活动现金流出小计',
+    '投资活动产生的现金流量净额',
+    '吸收投资收到的现金',
+    '取得借款收到的现金',
+    '发行债券收到的现金',
+    '回购业务资金净增加额',
+    '收到其他与筹资活动有关的现金',
+    '筹资活动现金流入小计',
+    '偿还债务支付的现金',
+    '分配股利、利润或偿付利息支付的现金',
+    '支付其他与筹资活动有关的现金',
+    '筹资活动现金流出小计',
+    '筹资活动产生的现金流量净额',
+    '汇率变动对现金及现金等价物的影响',
+    '现金及现金等价物净增加额',
+    '加：期初现金及现金等价物余额',
+    '六、期末现金及现金等价物余额',
+)
+
+INSURANCE_CASHFLOW_BALANCE = {
+    '拆入资金净增加额': ('2003', 'in'),
+    '保单质押贷款净增加额': ('1303', 'out'),
+    '拆出资金净增加额': ('1302', 'out'),
+    '返售业务资金净增加额': ('1111', 'out'),
+    '回购业务资金净增加额': ('2111', 'in'),
+}
+
+INSURANCE_CASHFLOW_FLOW = (
+    ('销售商品、提供劳务收到的现金', ('6001', '6051'), 'in'),
+    ('收到签发保险合同保费取得的现金', ('6031',), 'in'),
+    ('支付签发保险合同赔款的现金', ('6511',), 'out'),
+    ('支付分出再保险合同的现金净额', ('6541',), 'out'),
+    ('支付手续费及佣金的现金', ('6421',), 'out'),
+    ('支付给职工及为职工支付的现金', ('2211',), 'out'),
+    ('支付的各项税费', ('2221',), 'out'),
+    ('收回投资收到的现金', ('1501', '1503', '1504', '1511'), 'in'),
+    ('取得投资收益和利息收入收到的现金', ('6111', '6011'), 'in'),
+    ('处置固定资产、无形资产和其他长期资产收回的现金净额', ('1601', '1701'), 'in'),
+    ('投资支付的现金', ('1501', '1511'), 'out'),
+    ('购建固定资产、无形资产和其他长期资产支付的现金', ('1604', '1701'), 'out'),
+    ('吸收投资收到的现金', ('4001',), 'in'),
+    ('取得借款收到的现金', ('2001', '2501'), 'in'),
+    ('发行债券收到的现金', ('2502',), 'in'),
+    ('偿还债务支付的现金', ('2001', '2501', '2502'), 'out'),
+    ('分配股利、利润或偿付利息支付的现金', ('2231', '2232'), 'out'),
+)
+
+
+def insurance_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会保险 03 现金流量表(保险公司版): 保费/赔款/分出再保险三行是保险特有项目。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    values = _mixed_cashflow(
+        ledger, date(year, 1, 1), end, date(year - 1, 12, 31),
+        INSURANCE_CASHFLOW_LABELS, INSURANCE_CASHFLOW_BALANCE, INSURANCE_CASHFLOW_FLOW,
+        (('经营活动现金流入小计', '经营活动现金流出小计', '经营活动产生的现金流量净额',
+          ('销售商品、提供劳务收到的现金', '向其他金融机构拆入资金净增加额',
+           '收到签发保险合同保费取得的现金', '收到分入再保险合同的现金净额',
+           '拆入资金净增加额', '收到其他与经营活动有关的现金'),
+          ('支付签发保险合同赔款的现金', '支付分出再保险合同的现金净额', '保单质押贷款净增加额',
+           '拆出资金净增加额', '支付手续费及佣金的现金', '支付给职工及为职工支付的现金',
+           '支付的各项税费', '支付其他与经营活动有关的现金')),
+         ('投资活动现金流入小计', '投资活动现金流出小计', '投资活动产生的现金流量净额',
+          ('收回投资收到的现金', '取得投资收益和利息收入收到的现金',
+           '处置固定资产、无形资产和其他长期资产收回的现金净额', '收到其他与投资活动有关的现金'),
+          ('投资支付的现金', '返售业务资金净增加额',
+           '购建固定资产、无形资产和其他长期资产支付的现金', '支付其他与投资活动有关的现金')),
+         ('筹资活动现金流入小计', '筹资活动现金流出小计', '筹资活动产生的现金流量净额',
+          ('吸收投资收到的现金', '取得借款收到的现金', '发行债券收到的现金',
+           '回购业务资金净增加额', '收到其他与筹资活动有关的现金'),
+          ('偿还债务支付的现金', '分配股利、利润或偿付利息支付的现金',
+           '支付其他与筹资活动有关的现金'))),
+        other_in='收到其他与经营活动有关的现金',
+        other_out='支付其他与经营活动有关的现金',
+        fx_line='汇率变动对现金及现金等价物的影响',
+        net_line='现金及现金等价物净增加额',
+        opening_line='加：期初现金及现金等价物余额',
+        closing_line='六、期末现金及现金等价物余额')
+    out = [((label, ''), (label, '', money(values[label]))) for label in INSURANCE_CASHFLOW_LABELS]
+    return Matrix(title='现金流量表(会保险03表, 保险公司版) %d-%02d' % (year, month),
+                  columns=('项目', '本期金额'), rows=tuple(out))
+
+
+# --- 证券 会证股 02 附表 2: 分部营业利润和资产表 ----------------------------------------------
+# 表样的行是"地区：/……/合计"空白行, 不是写死的项目 —— 地区来自**记账主体档案**的 region,
+# 分部/分支机构本身就是一个主体, 所以按主体分组即可, 不需要在分录上再挂地区标签。
+REGION_LABELS = {'110000': '北京', '310000': '上海', '320000': '江苏', '330000': '浙江',
+                 '440000': '广东', '510000': '四川', 'GH-AA': '加纳阿克拉地区'}
+
+SEGMENT_ASSET_COLUMNS = (
+    '项目', '营业收入合计', '手续费收入', '自营证券差价收入', '证券发行收入', '其他收入',
+    '营业支出合计', '手续费支出', '利息支出', '金融企业往来支出', '自营证券跌价损失',
+    '营业费用', '营业税金及附加', '其他支出', '营业利润或亏损', '资产总额',
+    '经营活动现金流量', '投资活动现金流量', '筹资活动现金流量',
+)
+
+
+def zhengquan_segment_region(book: Book, ledgers: dict, year: int, month: int = 12,
+                             entities=None) -> Matrix:
+    """会证股 02 附表 2 分部营业利润和资产表: 每个记账主体一行, 按 region 合并同名地区。
+
+    `ledgers` 是 {主体 id: Ledger}; 地区取主体档案的 `region`(没有就退回主体 id)。
+    """
+    import calendar as _cal
+
+    from .multi import load_entities
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    info = {e.id: e for e in (entities or load_entities())}
+    groups: dict = {}
+    for entity_id, ledger in ledgers.items():
+        entity = info.get(entity_id)
+        region = getattr(entity, 'region', '') or entity_id
+        groups.setdefault(region, []).append(ledger)
+
+    def credit(ledger, code):
+        return -ledger.balance_of(code, end)
+
+    rows = []
+    totals = [Decimal('0.00')] * (len(SEGMENT_ASSET_COLUMNS) - 1)
+    for region, members in sorted(groups.items()):
+        values = [Decimal('0.00')] * (len(SEGMENT_ASSET_COLUMNS) - 1)
+        for ledger in members:
+            fee_in = credit(ledger, '4101')
+            deal_in = credit(ledger, '4102')
+            issue_in = credit(ledger, '4103')
+            other_in = sum((credit(ledger, c) for c in ('4104', '4105', '4106', '4201')),
+                           Decimal('0.00'))
+            fee_out = ledger.balance_of('4501', end)
+            interest_out = ledger.balance_of('4502', end)
+            inter_out = ledger.balance_of('4504', end)
+            impair = ledger.balance_of('4601', end)
+            opex = ledger.balance_of('4602', end)
+            tax = ledger.balance_of('4505', end)
+            other_out = sum((ledger.balance_of(c, end) for c in ('4503', '4506')),
+                            Decimal('0.00'))
+            assets = sum((ledger.balance_of(a.code, end) for a in ledger.coa(book, end)
+                          if a.category == '资产'), Decimal('0.00'))
+            cash = zhengquan_cashflow_2000(book, ledger, year, month)
+            cash_rows = {v[1]: v[2] for _k, v in cash.rows}
+            part = [fee_in + deal_in + issue_in + other_in, fee_in, deal_in, issue_in, other_in,
+                    fee_out + interest_out + inter_out + impair + opex + tax + other_out,
+                    fee_out, interest_out, inter_out, impair, opex, tax, other_out,
+                    0, assets, cash_rows.get('39', Decimal('0.00')),
+                    cash_rows.get('60', Decimal('0.00')), cash_rows.get('83', Decimal('0.00'))]
+            part[13] = part[0] - part[5]
+            values = [a + b for a, b in zip(values, part)]
+        totals = [a + b for a, b in zip(totals, values)]
+        rows.append((REGION_LABELS.get(region, region), values))
+    rows.append(('合计', totals))
+    out = [(('', label), tuple([label] + [money(v) for v in values])) for label, values in rows]
+    return Matrix(title='分部营业利润和资产表(会证股02表附表2) %d-%02d' % (year, month),
+                  columns=SEGMENT_ASSET_COLUMNS, rows=tuple(out))
+
+
+# --- 证券 会证股 01/02: 股份有限公司资产负债表、利润表(1999 口径) ------------------------------
+# 与一般会证 01/02 的差别: 股东权益段叫"股本", 资产端多"客户资金存款/客户备付金/交易保证金/
+# 自营证券净额/代发行证券/受托资产/交易席位费", 利润表把收入拆成 8 项、支出拆成 9 项。
+# 行次与项目名照 `zhengquan_2000` 归档稿 975–1062 行; 明细行(客户资金存款等)本仓科目表没有, 恒 0。
+STOCK_ASSET_ROWS = (
+    ('1', '现金', ('1001',)),
+    ('2', '银行存款', ('1002',)),
+    ('3', '其中：客户资金存款', ()),
+    ('4', '清算备付金', ('1003',)),
+    ('5', '其中：客户备付金', ()),
+    ('6', '交易保证金', ('1004',)),
+    ('7', '自营证券', ('1201',)),
+    ('8', '减：自营证券跌价准备', ('1202',)),
+    ('10', '拆出资金', ('1241',)),
+    ('11', '买入返售证券', ('1231',)),
+    ('12', '应收款项', ('1111',)),
+    ('13', '减：坏账准备', ('1112',)),
+    ('15', '应收股利', ('1101',)),
+    ('16', '应收利息', ('1102',)),
+    ('17', '代发行证券', ('1211',)),
+    ('18', '代兑付债券', ('1221',)),
+    ('19', '受托资产', ('1251',)),
+    ('20', '待转发行费用', ('1301',)),
+    ('21', '待摊费用', ('1302',)),
+    ('22', '待处理流动资产净损失', ('1901',)),
+    ('28', '长期股权投资', ('1401',)),
+    ('29', '长期债券投资', ('1402',)),
+    ('31', '减：长期投资减值准备', ('1403',)),
+    ('33', '固定资产原价', ('1501',)),
+    ('34', '减：累计折旧', ('1502',)),
+    ('36', '在建工程', ('1506',)),
+    ('37', '固定资产清理', ('1601',)),
+    ('41', '无形资产', ('1701',)),
+    ('42', '交易席位费', ('1702',)),
+    ('44', '长期待摊费用', ('1801',)),
+    ('47', '递延税款借项', ()),
+)
+STOCK_LIAB_ROWS = (
+    ('51', '质押借款', ('2101',)),
+    ('52', '拆入资金', ('2102',)),
+    ('53', '卖出回购证券款', ('2231',)),
+    ('54', '应付款项', ('2111',)),
+    ('55', '应付工资', ('2121',)),
+    ('56', '应付福利费', ('2131',)),
+    ('57', '应付利润', ('2141',)),
+    ('58', '应交税金及附加', ('2151',)),
+    ('59', '预提费用', ('2181',)),
+    ('61', '代买卖证券款', ('2201',)),
+    ('62', '代发行证券款', ('2211',)),
+    ('63', '代兑付债券款', ('2221',)),
+    ('64', '受托资金', ('2241',)),
+    ('71', '长期借款', ('2301',)),
+    ('72', '应付债券', ('2311',)),
+    ('73', '长期应付款', ('2321',)),
+    ('79', '递延税款贷项', ('2341',)),
+    ('82', '股本', ('3101',)),
+    ('83', '资本公积', ('3111',)),
+    ('84', '一般风险准备', ('3121',)),
+    ('85', '盈余公积', ('3131',)),
+    ('86', '其中：法定公益金', ()),
+    ('87', '未分配利润', ('3141', '3151')),
+)
+
+
+def _stock_value(ledger, accounts, sign, day):
+    total = sum((ledger.balance_of(code, day) for code in accounts), Decimal('0.00'))
+    return total * sign
+
+
+def zhengquan_stock_balance(book: Book, ledger: Ledger, as_of: date) -> Matrix:
+    """会证股 01 资产负债表(股份有限公司): 左资产 / 右负债与股东权益, 各带年初/期末。"""
+    opening = date(as_of.year - 1, 12, 31)
+    left = {}
+    for no, label, accounts in STOCK_ASSET_ROWS:
+        left[label] = (no, _stock_value(ledger, accounts, 1, opening),
+                       _stock_value(ledger, accounts, 1, as_of))
+    left['自营证券净额'] = ('9', left['自营证券'][1] + left['减：自营证券跌价准备'][1],
+                            left['自营证券'][2] + left['减：自营证券跌价准备'][2])
+    left['应收款项净额'] = ('14', left['应收款项'][1] + left['减：坏账准备'][1],
+                            left['应收款项'][2] + left['减：坏账准备'][2])
+    # 只加叶子行(净额已经扣过备抵, 不能再把"自营证券"与"自营证券净额"同时计入)
+    current = ('现金', '银行存款', '其中：客户资金存款', '清算备付金', '其中：客户备付金',
+               '交易保证金', '自营证券净额', '拆出资金', '买入返售证券', '应收款项净额',
+               '应收股利', '应收利息', '代发行证券', '代兑付债券', '受托资产', '待转发行费用',
+               '待摊费用', '待处理流动资产净损失')
+    left['流动资产合计'] = ('27', sum(left[k][1] for k in current),
+                            sum(left[k][2] for k in current))
+    left['长期投资合计'] = ('30', left['长期股权投资'][1] + left['长期债券投资'][1],
+                            left['长期股权投资'][2] + left['长期债券投资'][2])
+    left['长期投资净额'] = ('32', left['长期投资合计'][1] + left['减：长期投资减值准备'][1],
+                            left['长期投资合计'][2] + left['减：长期投资减值准备'][2])
+    left['固定资产净值'] = ('35', left['固定资产原价'][1] + left['减：累计折旧'][1],
+                            left['固定资产原价'][2] + left['减：累计折旧'][2])
+    left['固定资产合计'] = ('39', left['固定资产净值'][1] + left['在建工程'][1] + left['固定资产清理'][1],
+                            left['固定资产净值'][2] + left['在建工程'][2] + left['固定资产清理'][2])
+    left['无形资产及其他资产合计'] = ('46', left['无形资产'][1] + left['交易席位费'][1] + left['长期待摊费用'][1],
+                                      left['无形资产'][2] + left['交易席位费'][2] + left['长期待摊费用'][2])
+    left['资产总计'] = ('50', left['流动资产合计'][1] + left['长期投资净额'][1]
+                        + left['固定资产合计'][1] + left['无形资产及其他资产合计'][1] + left['递延税款借项'][1],
+                        left['流动资产合计'][2] + left['长期投资净额'][2]
+                        + left['固定资产合计'][2] + left['无形资产及其他资产合计'][2] + left['递延税款借项'][2])
+
+    right = {}
+    for no, label, accounts in STOCK_LIAB_ROWS:
+        right[label] = (no, _stock_value(ledger, accounts, -1, opening),
+                        _stock_value(ledger, accounts, -1, as_of))
+    right['流动负债合计'] = ('70', sum(v[1] for k, v in right.items()
+                                    if k in ('质押借款', '拆入资金', '卖出回购证券款', '应付款项',
+                                             '应付工资', '应付福利费', '应付利润', '应交税金及附加',
+                                             '预提费用', '代买卖证券款', '代发行证券款',
+                                             '代兑付债券款', '受托资金')),
+                            sum(v[2] for k, v in right.items()
+                                if k in ('质押借款', '拆入资金', '卖出回购证券款', '应付款项',
+                                         '应付工资', '应付福利费', '应付利润', '应交税金及附加',
+                                         '预提费用', '代买卖证券款', '代发行证券款',
+                                         '代兑付债券款', '受托资金')))
+    right['长期负债合计'] = ('78', right['长期借款'][1] + right['应付债券'][1] + right['长期应付款'][1],
+                            right['长期借款'][2] + right['应付债券'][2] + right['长期应付款'][2])
+    right['负债合计'] = ('81', right['流动负债合计'][1] + right['长期负债合计'][1] + right['递延税款贷项'][1],
+                        right['流动负债合计'][2] + right['长期负债合计'][2] + right['递延税款贷项'][2])
+    right['股东权益合计'] = ('91', sum(v[1] for k, v in right.items()
+                                    if k in ('股本', '资本公积', '一般风险准备', '盈余公积',
+                                             '未分配利润')),
+                            sum(v[2] for k, v in right.items()
+                                if k in ('股本', '资本公积', '一般风险准备', '盈余公积', '未分配利润')))
+    right['负债和股东权益总计'] = ('92', right['负债合计'][1] + right['股东权益合计'][1],
+                                  right['负债合计'][2] + right['股东权益合计'][2])
+
+    order_left = ('现金', '银行存款', '其中：客户资金存款', '清算备付金', '其中：客户备付金',
+                  '交易保证金', '自营证券', '减：自营证券跌价准备', '自营证券净额', '拆出资金',
+                  '买入返售证券', '应收款项', '减：坏账准备', '应收款项净额', '应收股利', '应收利息',
+                  '代发行证券', '代兑付债券', '受托资产', '待转发行费用', '待摊费用',
+                  '待处理流动资产净损失', '流动资产合计', '长期股权投资', '长期债券投资',
+                  '长期投资合计', '减：长期投资减值准备', '长期投资净额', '固定资产原价',
+                  '减：累计折旧', '固定资产净值', '在建工程', '固定资产清理', '固定资产合计',
+                  '无形资产', '交易席位费', '长期待摊费用', '无形资产及其他资产合计',
+                  '递延税款借项', '资产总计')
+    order_right = ('质押借款', '拆入资金', '卖出回购证券款', '应付款项', '应付工资', '应付福利费',
+                   '应付利润', '应交税金及附加', '预提费用', '代买卖证券款', '代发行证券款',
+                   '代兑付债券款', '受托资金', '流动负债合计', '长期借款', '应付债券',
+                   '长期应付款', '长期负债合计', '递延税款贷项', '负债合计', '股本', '资本公积',
+                   '一般风险准备', '盈余公积', '其中：法定公益金', '未分配利润',
+                   '股东权益合计', '负债和股东权益总计')
+    rows = []
+    for i in range(max(len(order_left), len(order_right))):
+        llabel = order_left[i] if i < len(order_left) else ''
+        rlabel = order_right[i] if i < len(order_right) else ''
+        lno, lo, lc = left.get(llabel, ('', Decimal('0.00'), Decimal('0.00')))
+        rno, ro, rc = right.get(rlabel, ('', Decimal('0.00'), Decimal('0.00')))
+        rows.append(((llabel, lno), (llabel, lno, money(lo), money(lc),
+                                     rlabel, rno, money(ro), money(rc))))
+    return Matrix(title='资产负债表(会证股01表) %s' % as_of,
+                  columns=('资产', '行次', '年初数', '期末数', '负债和股东权益', '行次', '年初数', '期末数'),
+                  rows=tuple(rows))
+
+
+STOCK_INCOME_ROWS = (
+    ('2', '其中：1．手续费收入', ('4101',), -1),
+    ('3', '2．自营证券差价收入', ('4102',), -1),
+    ('4', '3．证券发行收入', ('4103',), -1),
+    ('5', '4．利息收入', ('4104',), -1),
+    ('6', '5．金融企业往来收入', ('4106',), -1),
+    ('7', '6．买入返售证券收入', ('4105',), -1),
+    ('8', '7．其他业务收入', ('4201',), -1),
+    ('9', '8．汇兑收益', ('4302',), -1),
+    ('15', '其中：1．手续费支出', ('4501',), 1),
+    ('16', '2．利息支出', ('4502',), 1),
+    ('17', '3．金融企业往来支出', ('4504',), 1),
+    ('18', '4．卖出回购证券支出', ('4503',), 1),
+    ('19', '5．自营证券跌价损失', ('4601',), 1),
+    ('20', '6．营业费用', ('4602',), 1),
+    ('21', '7．其他业务支出', ('4506',), 1),
+    ('22', '8．汇兑损失', (), 1),
+    ('23', '9．营业税金及附加', ('4505',), 1),
+    ('32', '加：投资收益', ('4301',), -1),
+    ('33', '营业外收入', ('4401',), -1),
+    ('34', '减：营业外支出', ('4701',), 1),
+    ('36', '减：所得税', ('4801',), 1),
+)
+
+
+def zhengquan_stock_income(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会证股 02 利润表(股份有限公司): 收入 8 项、支出 9 项, 本月数 + 本年累计数。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    month_start = date(year, month, 1)
+    year_start = date(year, 1, 1)
+
+    def amount(codes, sign, start, stop):
+        if not codes:
+            return Decimal('0.00')
+        return sign * _sum_range(ledger, codes, start, stop)
+
+    def both(codes, sign):
+        return amount(codes, sign, month_start, end), amount(codes, sign, year_start, end)
+
+    values = {}
+    for no, label, codes, sign in STOCK_INCOME_ROWS:
+        values[no] = both(codes, sign)
+
+    def total(no, parts, sign=1):
+        values[no] = (sum((values[p][0] for p in parts), Decimal('0.00')) * sign,
+                      sum((values[p][1] for p in parts), Decimal('0.00')) * sign)
+
+    total('1', [str(n) for n in (2, 3, 4, 5, 6, 7, 8, 9)])
+    total('14', [str(n) for n in (15, 16, 17, 18, 19, 20, 21, 22, 23)])
+    values['31'] = (values['1'][0] - values['14'][0], values['1'][1] - values['14'][1])
+    values['35'] = (values['31'][0] + values['32'][0] + values['33'][0] - values['34'][0],
+                    values['31'][1] + values['32'][1] + values['33'][1] - values['34'][1])
+    values['37'] = (values['35'][0] - values['36'][0], values['35'][1] - values['36'][1])
+
+    label_of = {no: label for no, label, _c, _s in STOCK_INCOME_ROWS}
+    label_of.update({'1': '一、营业收入', '14': '二、营业支出', '31': '三、营业利润',
+                     '35': '四、利润总额', '37': '五、净利润'})
+    order = ('1', '2', '3', '4', '5', '6', '7', '8', '9', '14', '15', '16', '17', '18',
+             '19', '20', '21', '22', '23', '31', '32', '33', '34', '35', '36', '37')
+    out = [((label_of[no], no), (label_of[no], no, money(values[no][0]), money(values[no][1])))
+           for no in order]
+    return Matrix(title='利润表(会证股02表) %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本月数', '本年累计数'), rows=tuple(out))
+
+
+# --- 证券 会证股 01 附表 1 / 02 附表 1: 股东权益增减变动表、利润分配表(1999 口径) --------------
+STOCK_EQUITY_SECTIONS = (
+    ('一、股本：', '3101', '1', '2', '6', '7',
+     (('3', '资本公积转入'), ('4', '盈余公积转入'), ('5', '利润分配转入'))),
+    ('二、资本公积：', '3111', '8', '9', '14', '15',
+     (('10', '股本溢价'), ('11', '资产评估增值'), ('12', '接受捐赠资产'), ('13', '投资准备'))),
+    ('三、一般风险准备：', '3121', '16', '17', '19', '21',
+     (('18', '从净利润中提取数'), ('20', '弥补亏损'))),
+    ('四、法定和任意盈余公积：', '3131', '22', '23', '25', '28',
+     (('24', '从净利润中提取数'), ('26', '弥补亏损'), ('27', '转增股本'),
+      ('29', '其中：法定盈余公积'))),
+)
+
+
+def zhengquan_stock_equity(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会证股 01 附表 1 股东权益增减变动表: 股本/资本公积/一般风险准备/盈余公积/公益金/未分配。"""
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
+
+    def move(code, tag):
+        added = reduced = tagged = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account != code:
+                    continue
+                hit = tag and ('权益变动=%s' % tag) in (getattr(line, 'aux', ()) or ())
+                if line.amount < 0:
+                    added += -line.amount
+                    if hit:
+                        tagged += -line.amount
+                elif line.amount > 0:
+                    reduced += line.amount
+                    if hit:
+                        tagged -= line.amount
+        return added, reduced, tagged
+
+    out = []
+    for title, code, open_no, add_no, less_no, close_no, details in STOCK_EQUITY_SECTIONS:
+        opened = -ledger.balance_of(code, opening_day)
+        closed = -ledger.balance_of(code, end)
+        added, reduced, _ = move(code, None)
+        # 上年栏留 0: 重算上年要再跑一遍上年账, 与 04 表同样处理, 由调用方补
+        out.append(((title, ''), (title, '', Decimal('0.00'), money(closed))))
+        out.append((('年初余额', open_no), ('年初余额', open_no, Decimal('0.00'), money(opened))))
+        out.append((('本年增加数', add_no), ('本年增加数', add_no, Decimal('0.00'), money(added))))
+        for no, name in details:
+            _a, _r, tagged = move(code, name.replace('其中：', ''))
+            label = name if name.startswith('其中') else '其中：%s' % name
+            out.append(((label, no), (label, no, Decimal('0.00'), money(tagged))))
+        out.append((('本年减少数', less_no), ('本年减少数', less_no, Decimal('0.00'), money(reduced))))
+        out.append((('年末余额', close_no), ('年末余额', close_no, Decimal('0.00'), money(closed))))
+
+    out.append((('五、法定公益金：', ''), ('五、法定公益金：', '', Decimal('0.00'), Decimal('0.00'))))
+    for no, name in (('30', '年初余额'), ('31', '本年增加数'), ('32', '其中：从净利润中提取数'),
+                     ('33', '本年减少数'), ('34', '其中：集体福利支出'), ('35', '年末余额')):
+        out.append(((name, no), (name, no, Decimal('0.00'), Decimal('0.00'))))
+
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    # 3141 本年利润在年末才结转到 3151, 月度只看 3151 会漏掉已结转未分配的部分
+    opened = -(ledger.balance_of('3141', opening_day) + ledger.balance_of('3151', opening_day))
+    closed = -(ledger.balance_of('3141', end) + ledger.balance_of('3151', end))
+    profit = net.get('净利润(本年累计)', Decimal('0.00'))
+    distributed = profit - (closed - opened)
+    out.append((('六、未分配利润：', ''), ('六、未分配利润：', '', Decimal('0.00'), Decimal('0.00'))))
+    for no, name, value in (('37', '年初未分配利润', opened),
+                            ('38', '本年净利润（净亏损以“-”号填列）', profit),
+                            ('39', '本年利润分配', distributed),
+                            ('40', '年末未分配利润（未弥补亏损以“-”号填列）', closed)):
+        out.append(((name, no), (name, no, Decimal('0.00'), money(value))))
+    return Matrix(title='股东权益增减变动表 %d-%02d' % (year, month),
+                  columns=('项目', '行次', '上年数', '本年数'), rows=tuple(out))
+
+
+STOCK_PROFIT_DIST_ROWS = (
+    ('1', '一、净利润', 'net'),
+    ('2', '加：年初未分配利润', 'opening'),
+    ('3', '一般风险准备转入', 'from_reserve'),
+    ('4', '盈余公积转入', 'from_surplus'),
+    ('8', '二、可供分配的利润', 'distributable'),
+    ('9', '减：提取一般风险准备', 'to_reserve'),
+    ('10', '提取法定盈余公积', 'to_statutory'),
+    ('11', '提取法定公益金', 'to_public'),
+    ('12', '三、可供股东分配的利润', 'for_shareholders'),
+    ('13', '减：应付优先股股利', 'preferred'),
+    ('14', '提取任意盈余公积', 'to_discretionary'),
+    ('15', '应付普通股股利', 'common'),
+    ('16', '转作股本的普通股股利', 'to_capital'),
+    ('21', '四、未分配利润', 'closing'),
+)
+
+STOCK_PROFIT_DIST_TAGS = {
+    'from_reserve': '一般风险准备转入', 'from_surplus': '盈余公积转入',
+    'to_reserve': '提取一般风险准备', 'to_statutory': '提取法定盈余公积',
+    'to_public': '提取法定公益金', 'preferred': '应付优先股股利',
+    'to_discretionary': '提取任意盈余公积', 'common': '应付普通股股利',
+    'to_capital': '转作股本的普通股股利',
+}
+
+
+def zhengquan_stock_profit_dist(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会证股 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供股东分配 → 未分配利润。"""
+    end = date(year, month, calendar.monthrange(year, month)[1])
+    start = date(year, 1, 1)
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    value = {'net': net.get('净利润(本年累计)', Decimal('0.00')),
+             'opening': (-(ledger.balance_of('3141', date(year - 1, 12, 31))
+                           + ledger.balance_of('3151', date(year - 1, 12, 31)))) or Decimal('0.00')}
+    for key, tag in STOCK_PROFIT_DIST_TAGS.items():
+        total = Decimal('0.00')
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == '3151' and ('利润分配=%s' % tag) in (getattr(line, 'aux', ()) or ()):
+                    total += line.amount
+        value[key] = total
+    value['distributable'] = value['net'] + value['opening'] + value['from_reserve'] + value['from_surplus']
+    value['for_shareholders'] = value['distributable'] - sum(
+        value[k] for k in ('to_reserve', 'to_statutory', 'to_public'))
+    value['closing'] = value['for_shareholders'] - sum(
+        value[k] for k in ('preferred', 'to_discretionary', 'common', 'to_capital'))
+    out = [((label, no), (label, no, money(value[key]), Decimal('0.00')))
+           for no, label, key in STOCK_PROFIT_DIST_ROWS]
+    return Matrix(title='利润分配表(会证股02表附表1) %d-%02d' % (year, month),
+                  columns=('项目', '行次', '本年实际', '上年实际'), rows=tuple(out))
+
+
+# --- 证券 会证合 01: 合并资产负债表(1999 口径) ------------------------------------------------
+# 只做**呈现**: 合并数(含抵销、合并价差、少数股东权益)由合并流程给出, 这里按 1999 行项目排版。
+# 为什么不在这里算合并: 抵销投资/往来、算合并价差与少数股东权益是 `consolidation.worksheet`
+# 的职责, 两处各算一遍必然对不上(A103/A174 已经守着合并口径)。
+CONSOLIDATED_EQUITY_ROWS = (
+    ('82', '实收资本', ('3101',), -1),
+    ('83', '资本公积', ('3111',), -1),
+    ('84', '一般风险准备', ('3121',), -1),
+    ('85', '盈余公积', ('3131',), -1),
+    ('86', '其中：法定公益金', (), -1),
+    ('87', '未确认的投资损失', (), -1),
+    ('88', '未分配利润', ('3141', '3151'), -1),
+    ('89', '外币报表折算差额', (), -1),
+)
+
+
+def zhengquan_consolidated_balance(balances: dict, day: date, opening: dict | None = None,
+                                   nci: Decimal = Decimal('0.00'),
+                                   goodwill: Decimal = Decimal('0.00')) -> Matrix:
+    """会证合 01 合并资产负债表: 左资产 / 右负债与所有者权益, 双栏 8 列。
+
+    `balances` 是合并后的试算余额 {(科目, 明细): 金额}, 由 `multi.consolidated()` +
+    `consolidation.worksheet()` 提供; `nci` 是少数股东权益, `goodwill` 进"其中：合并价差"。
+    """
+    open_bal = opening or {}
+    zero = Decimal('0.00')
+
+    def value(codes, sign, source):
+        return sum((source.get((c, ''), zero) for c in codes), zero) * sign
+
+    left = {}
+    for no, label, codes in STOCK_ASSET_ROWS:
+        left[label] = (no, value(codes, 1, open_bal), value(codes, 1, balances))
+    left['自营证券净额'] = ('9', left['自营证券'][1] + left['减：自营证券跌价准备'][1],
+                            left['自营证券'][2] + left['减：自营证券跌价准备'][2])
+    left['应收款项净额'] = ('14', left['应收款项'][1] + left['减：坏账准备'][1],
+                            left['应收款项'][2] + left['减：坏账准备'][2])
+    current = ('现金', '银行存款', '其中：客户资金存款', '清算备付金', '其中：客户备付金',
+               '交易保证金', '自营证券净额', '拆出资金', '买入返售证券', '应收款项净额',
+               '应收股利', '应收利息', '代发行证券', '代兑付债券', '受托资产', '待转发行费用',
+               '待摊费用', '待处理流动资产净损失')
+    left['流动资产合计'] = ('27', sum(left[k][1] for k in current), sum(left[k][2] for k in current))
+    left['长期投资合计'] = ('30', left['长期股权投资'][1] + left['长期债券投资'][1],
+                            left['长期股权投资'][2] + left['长期债券投资'][2])
+    left['长期投资净额'] = ('32', left['长期投资合计'][1] + left['减：长期投资减值准备'][1],
+                            left['长期投资合计'][2] + left['减：长期投资减值准备'][2])
+    left['固定资产净值'] = ('35', left['固定资产原价'][1] + left['减：累计折旧'][1],
+                            left['固定资产原价'][2] + left['减：累计折旧'][2])
+    left['固定资产合计'] = ('39', left['固定资产净值'][1] + left['在建工程'][1] + left['固定资产清理'][1],
+                            left['固定资产净值'][2] + left['在建工程'][2] + left['固定资产清理'][2])
+    left['无形资产及其他资产合计'] = ('45', left['无形资产'][1] + left['交易席位费'][1] + left['长期待摊费用'][1],
+                                      left['无形资产'][2] + left['交易席位费'][2] + left['长期待摊费用'][2])
+    left['资产总计'] = ('50', left['流动资产合计'][1] + left['长期投资净额'][1]
+                        + left['固定资产合计'][1] + left['无形资产及其他资产合计'][1] + left['递延税款借项'][1],
+                        left['流动资产合计'][2] + left['长期投资净额'][2]
+                        + left['固定资产合计'][2] + left['无形资产及其他资产合计'][2] + left['递延税款借项'][2])
+
+    right = {}
+    for no, label, codes in STOCK_LIAB_ROWS:
+        if label in ('股本', '资本公积', '一般风险准备', '盈余公积', '其中：法定公益金',
+                     '未分配利润'):
+            continue
+        right[label] = (no, value(codes, -1, open_bal), value(codes, -1, balances))
+    current_liab = ('质押借款', '拆入资金', '卖出回购证券款', '应付款项', '应付工资', '应付福利费',
+                    '应付利润', '应交税金及附加', '预提费用', '代买卖证券款', '代发行证券款',
+                    '代兑付债券款', '受托资金')
+    right['流动负债合计'] = ('70', sum(right[k][1] for k in current_liab), sum(right[k][2] for k in current_liab))
+    right['长期负债合计'] = ('78', right['长期借款'][1] + right['应付债券'][1] + right['长期应付款'][1],
+                            right['长期借款'][2] + right['应付债券'][2] + right['长期应付款'][2])
+    right['负债合计'] = ('80', right['流动负债合计'][1] + right['长期负债合计'][1] + right['递延税款贷项'][1],
+                        right['流动负债合计'][2] + right['长期负债合计'][2] + right['递延税款贷项'][2])
+    right['少数股东权益'] = ('81', zero, nci)
+    for no, label, codes, sign in CONSOLIDATED_EQUITY_ROWS:
+        right[label] = (no, value(codes, sign, open_bal), value(codes, sign, balances))
+    right['所有者权益合计'] = ('91', sum(right[l][1] for _n, l, _c, _s in CONSOLIDATED_EQUITY_ROWS),
+                              sum(right[l][2] for _n, l, _c, _s in CONSOLIDATED_EQUITY_ROWS))
+    right['负债和所有者权益总计'] = ('92', right['负债合计'][1] + right['少数股东权益'][1] + right['所有者权益合计'][1],
+                                  right['负债合计'][2] + right['少数股东权益'][2] + right['所有者权益合计'][2])
+
+    order_left = ('现金', '银行存款', '其中：客户资金存款', '清算备付金', '其中：客户备付金',
+                  '交易保证金', '自营证券', '减：自营证券跌价准备', '自营证券净额', '拆出资金',
+                  '买入返售证券', '应收款项', '减：坏账准备', '应收款项净额', '应收股利', '应收利息',
+                  '代发行证券', '代兑付债券', '受托资产', '待转发行费用', '待摊费用',
+                  '待处理流动资产净损失', '流动资产合计', '长期股权投资', '长期债券投资',
+                  '长期投资合计', '减：长期投资减值准备', '长期投资净额', '固定资产原价',
+                  '减：累计折旧', '固定资产净值', '在建工程', '固定资产清理', '固定资产合计',
+                  '无形资产', '交易席位费', '长期待摊费用', '无形资产及其他资产合计',
+                  '递延税款借项', '资产总计')
+    order_right = ('质押借款', '拆入资金', '卖出回购证券款', '应付款项', '应付工资', '应付福利费',
+                   '应付利润', '应交税金及附加', '预提费用', '代买卖证券款', '代发行证券款',
+                   '代兑付债券款', '受托资金', '流动负债合计', '长期借款', '应付债券',
+                   '长期应付款', '长期负债合计', '递延税款贷项', '负债合计', '少数股东权益',
+                   '实收资本', '资本公积', '一般风险准备', '盈余公积', '其中：法定公益金',
+                   '未确认的投资损失', '未分配利润', '外币报表折算差额', '所有者权益合计',
+                   '负债和所有者权益总计')
+    rows = []
+    for i in range(max(len(order_left), len(order_right))):
+        llabel = order_left[i] if i < len(order_left) else ''
+        rlabel = order_right[i] if i < len(order_right) else ''
+        lno, lo, lc = left.get(llabel, ('', zero, zero))
+        rno, ro, rc = right.get(rlabel, ('', zero, zero))
+        rows.append(((llabel, lno), (llabel, lno, money(lo), money(lc),
+                                     rlabel, rno, money(ro), money(rc))))
+    # 合并价差: 表样在"长期投资净额"下面单列, 这里补一行(不占行次)
+    for index, (_key, values) in enumerate(rows):
+        if values[0] == '长期投资净额':
+            rows.insert(index + 1, (('  其中：合并价差', ''), ('  其中：合并价差', '', zero,
+                                                               money(goodwill), '', '', zero, zero)))
+            break
+    return Matrix(title='合并资产负债表(会证合01表) %s' % day,
+                  columns=('资产', '行次', '年初数', '期末数', '负债和所有者权益', '行次', '年初数', '期末数'),
+                  rows=tuple(rows))

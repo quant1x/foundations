@@ -179,9 +179,46 @@
   coa: coa/nongye_2005_supplement.yaml
   source: 财会〔2004〕5 号 附件1 生物资产和农产品; 在《企业会计制度》上增设 15 个科目
 
+- id: zhengquan_2000
+  name: 证券公司会计制度(1999)
+  industry: 证券
+  effective:
+    from: 2000-01-01
+    to: 2003-12-31
+  coa: coa/zhengquan_2000.yaml
+  source: 财会〔1999〕45 号; 独立制度 72 个科目, 1993 金融制度中的证券业务规定同时废止
+
+- id: zhengquan_2004
+  name: 金融企业会计制度——证券公司会计科目与会计报表(2003)
+  industry: 证券
+  effective:
+    from: 2004-01-01
+    to: 2015-02-15
+  coa: coa/zhengquan_2004.yaml
+  source: 财会〔2003〕32 号; 《金融企业会计制度》的证券配套格式, 独立 83 个科目; 废止 2015-02-16
+
+- id: baoxian_zhongjie_2004
+  name: 保险中介公司会计核算办法(2004)
+  industry: 保险中介
+  effective:
+    from: 2004-09-20
+    to: 2006-12-31
+  coa_base: qiye_kuaiji_2001
+  coa: coa/baoxian_zhongjie_2004_supplement.yaml
+  source: 财会〔2004〕10 号; 在《企业会计制度》85 个科目上增设 1 个科目(1905 存出营业保证金), 原文未载施行日, 按发布日
+
 - id: zhunze_2007
   name: 企业会计准则(2006)
   effective:
     from: 2007-01-01
   coa: coa/zhunze_2007.yaml
   source: 财会〔2006〕3 号
+
+- id: baoxian_2023
+  name: 保险合同准则配套(2023 保险公司报表口径)
+  industry: 保险
+  effective:
+    from: 2023-01-01
+  coa_base: zhunze_2007
+  coa: coa/baoxian_2023_supplement.yaml
+  source: 财会〔2020〕20 号 新保险准则 + 财会〔2022〕37 号 2023 年度保险公司财务报表格式; 在 CAS 科目表上增设 4 个保险专用科目

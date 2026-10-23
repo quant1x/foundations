@@ -4,11 +4,11 @@
 
 """COA 本体生成器：把 20 套制度的科目表归并成"科目本体 + 各期映射"。
 
-**已冻结（2026-10-22）**：`body.yaml` 现在是权威源。它里面有两类本脚本还不会输出的内容——
-2027/2029/2030 三档换码别名（`tier` 段）与 238 条的二级/三级类别（`sub_category`/`tertiary`），
-重跑会静默清空。脚本保留了「检测到 tier 段即拒绝运行」的护栏。
-要解冻，先把 `code_aliases.yaml`、`sub_categories.yaml` 的合并与 `liquidity` 规则写进来，
-并验证重建结果与现有 `body.yaml` 逐条等价。
+**已解冻（2026-10-22）**：本脚本现在会输出三类此前手写的内容——
+2027/2029/2030 三档换码别名（从 `code_aliases.yaml` 合并进 `map`，带 `tier` 段）、
+238 条的二级/三级类别（取自 `sub_categories.yaml`）、报表属性 `liquidity`（按编码段推）。
+护栏保留但改了判据：重建结果里的 `tier` 段若少于原 `body.yaml`，直接报错退出，
+不再静默覆盖。重建后应与原文件逐条等价（见 A188）。
 
 三条规则（都是踩过坑之后定下来的）：
 1. **按名称归并**：名称是身份，编码只是载体；同名跨制度天然是同一条本体。
@@ -36,6 +36,25 @@ sys.path.insert(0, str(ROOT / 'labs'))
 from sta.contracts import Book          # noqa: E402
 
 PREF = ('zhunze_2007', 'qiye_kuaiji_2001')
+# 还没有二级/三级类别的制度: 纳入前先补类别, 否则 body 会留空类别(生成器不替人猜分类)。
+# 2026-10-22 已清空: 证券两段 + 保险中介都补了类别。
+EXCLUDE_REGIMES: set[str] = set()
+
+# 科目改名但本体是同一个的, 归并到规范名(否则 现金/库存现金、应收款项/应收账款 会各占一条本体,
+# 还可能因为编码相同触发扩码)。只收"同一概念的文字差异", 不替人做经济实质判断。
+NAME_ALIAS = {
+    '现金': '库存现金', '应收款项': '应收账款', '应付款项': '应付账款',
+    '应交税金及附加': '应交税费', '实收资本或股本': '实收资本', '应付利润': '应付股利',
+    '质押借款': '短期借款', '清算备付金': '结算备付金', '长期债券投资': '长期债权投资',
+    '投资风险准备': '长期投资减值准备', '受托资产': '受托投资',
+    '待转发行费用': '待转承销费用', '证券发行': '证券承销',
+    '买入返售证券': '买入返售金融资产', '卖出回购证券款': '卖出回购金融资产款',
+    '代买卖证券款': '代理买卖证券款', '代发行证券款': '代理承销证券款',
+    '承销证券款': '代理承销证券款', '代兑付债券': '代理兑付证券',
+    '代兑付债券款': '代理兑付证券款', '手续费收入': '手续费及佣金收入',
+    '手续费支出': '手续费及佣金支出', '营业税金及附加': '税金及附加',
+    '自营证券': '交易性金融资产', '交易保证金': '存出保证金',
+}
 SECTIONS = {'1': ('资产', '借'), '2': ('负债', '贷'), '3': ('共同', '双向'),
             '4': ('所有者权益', '贷'), '5': ('成本', '借'), '6': ('损益', '双向')}
 OUT_COA = ROOT / 'labs' / 'sta' / 'data' / 'coa'
@@ -69,28 +88,25 @@ def norm(name: str) -> str:
 
 def main() -> int:
     book = Book.load()
-    # 护栏: body.yaml 里已有带 tier 的分档别名段时, 拒绝重跑 —— 本生成器不产出这类段,
-    # 直接覆盖会把 1462/2205 的 2027/2029/2030 段静默抹掉(A181 只比制度起始日, 抓不到)。
-    # 正确做法是先把别名迁到 data/coa/code_aliases.yaml, 由生成器合并进来。
+    # 护栏: 原 body.yaml 里的 tier 段数必须能由 code_aliases.yaml 重建出来, 少了就拒跑
     _cur = yaml.safe_load((OUT_COA / 'body.yaml').read_text(encoding='utf-8')) or {}
-    _has_tier = False
-    for _node in _cur.values():
-        for _item in _node.values():
-            if not isinstance(_item, dict):
-                continue
-            for _entries in (_item.get('map') or {}).values():
-                for _e in _entries:
-                    if isinstance(_e, dict) and _e.get('tier'):
-                        _has_tier = True
-    if _has_tier:
-        raise SystemExit('body.yaml 里已有带 tier 的分档别名段, 重跑会抹掉; 先迁到 code_aliases.yaml')
-    truth = {(r.id, a.code, a.name): a for r in book.regimes for a in book.coa_of(r.id)}
-    span_of = {(r.id, a.code, a.name): a.span for r in book.regimes for a in book.coa_of(r.id)}
+    _old_tiers = sum(1 for _node in _cur.values() for _item in _node.values()
+                     if isinstance(_item, dict)
+                     for _entries in (_item.get('map') or {}).values()
+                     for _e in _entries if isinstance(_e, dict) and _e.get('tier'))
+    _aliases = yaml.safe_load((OUT_COA / 'code_aliases.yaml').read_text(encoding='utf-8')) or {}
+    _new_tiers = sum(len(v) for v in _aliases.values())
+    if _new_tiers < _old_tiers:
+        raise SystemExit('code_aliases.yaml 只有 %d 段, 少于 body.yaml 现有的 %d 段, 拒绝覆盖'
+                         % (_new_tiers, _old_tiers))
+    regimes = [r for r in book.regimes if r.id not in EXCLUDE_REGIMES]
+    truth = {(r.id, a.code, a.name): a for r in regimes for a in book.coa_of(r.id)}
+    span_of = {(r.id, a.code, a.name): a.span for r in regimes for a in book.coa_of(r.id)}
 
     groups = defaultdict(list)
-    for regime in book.regimes:
+    for regime in regimes:
         for account in book.coa_of(regime.id):
-            groups[norm(account.name)].append((regime.id, account))
+            groups[norm(NAME_ALIAS.get(account.name, account.name))].append((regime.id, account))
 
     bodies, pending = [], []
     for _name, items in sorted(groups.items()):
@@ -172,6 +188,16 @@ def main() -> int:
                 body['map'].pop(regime)
         body['map'] = {r: v for r, v in body['map'].items() if v}
     bodies = [b for b in bodies if b['map']]
+
+    # 换码别名: 同一科目在 2027/2029/2030 三档换码, 作为 zhunze_2007 段里的后续条目
+    alias_by_name = {norm(k): v for k, v in (_aliases or {}).items()}
+    for body in bodies:
+        for old_code, new_code, start, tier in alias_by_name.get(norm(body['name']), ()):
+            entries = body['map'].setdefault('zhunze_2007', [])
+            if any(e.get('code') == str(new_code) and e.get('from') == str(start) for e in entries):
+                continue
+            entries.append({'code': str(new_code), 'name': body['name'],
+                            'from': str(start), 'tier': str(tier)})
 
     bodies.sort(key=lambda b: (b['code'], b['name']))
     sectioned = {}

@@ -182,15 +182,23 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
     report = _balance_sheet(book, sample, day, balances=aggregated, oci=None,
                             extra_assets=extras,
                             title='合并资产负债表 %s (%s)' % (day, currency))
-    equity_rows = [Row(name, amount) for name, amount, _code in split['parent_rows']]
+    totals = {r.label: r.amount for r in report.totals}
+    assets, liabilities = totals['资产合计'], totals['负债合计']
+    diff = assets - liabilities - split['total']
+    if abs(diff) > Decimal('0.05'):
+        raise ValueError('合并权益 %s ≠ 资产 %s - 负债 %s'
+                         % (split['total'], assets, liabilities))
+    if diff:
+        # 逐科目折算后的分币尾差(非本币口径): 记到未分配利润, 让合并报表严格配平,
+        # 不入账、不改底稿, 只影响列报
+        split = dict(split)
+        split['parent'] = split['parent'] + diff
+        split['total'] = split['total'] + diff
+    equity_rows = [Row(name, amount + (diff if name == '未分配利润' else Decimal('0.00')))
+                   for name, amount, _code in split['parent_rows']]
     equity_rows.append(Row('少数股东权益', split['nci']))
     sections = tuple((name, tuple(equity_rows) if name == '所有者权益' else rows)
                      for name, rows in report.sections)
-    totals = {r.label: r.amount for r in report.totals}
-    assets, liabilities = totals['资产合计'], totals['负债合计']
-    if split['total'] != assets - liabilities:
-        raise ValueError('合并权益 %s ≠ 资产 %s - 负债 %s'
-                         % (split['total'], assets, liabilities))
     return Report(title=report.title, sections=sections,
                   totals=(Row('资产合计', assets), Row('负债合计', liabilities),
                            Row('归属于母公司所有者权益合计', split['parent']),

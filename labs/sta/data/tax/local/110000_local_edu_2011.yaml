@@ -1,0 +1,23 @@
+# 北京 地方教育附加(2011 年统一前) —— 财综〔2010〕98 号之前的省级口径
+# 全国统一 2% 自 2010-11-07 起(见 rates.yaml 的 surtax_local_edu), 本文件只覆盖之前的区间。
+# 数据来源: 地方教育附加_2011年前各省征收规定表.xlsx (财政部批复汇总), 见 docs/finance/tax/local_edu/。
+- id: 110000_local_edu_exempt_before
+  region: "110000"
+  tax: surtax_local_edu
+  action: exempt
+  effective:
+    from: 1995-09-01
+    to: 2005-12-31
+  source: 2011 年才开征(财综函〔2011〕1 号), 此前无此费目(开征前无此费目)
+  verified: true
+  note: 开征前不计征地方教育附加
+- id: 110000_local_edu_exempt
+  region: "110000"
+  tax: surtax_local_edu
+  action: exempt
+  effective:
+    from: 2006-01-01
+    to: 2010-11-06
+  source: 2011 年才开征(财综函〔2011〕1 号), 此前无此费目
+  verified: true
+  note: 2011 年前未开征地方教育附加, 按 0 处理

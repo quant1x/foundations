@@ -1,0 +1,23 @@
+# 河北 地方教育附加(2011 年统一前) —— 财综〔2010〕98 号之前的省级口径
+# 全国统一 2% 自 2010-11-07 起(见 rates.yaml 的 surtax_local_edu), 本文件只覆盖之前的区间。
+# 数据来源: 地方教育附加_2011年前各省征收规定表.xlsx (财政部批复汇总), 见 docs/finance/tax/local_edu/。
+- id: 130000_local_edu_exempt_before
+  region: "130000"
+  tax: surtax_local_edu
+  action: exempt
+  effective:
+    from: 1995-09-01
+    to: 2003-11-30
+  source: 河北省人民政府令第 8 号(开征前无此费目)
+  verified: true
+  note: 开征前不计征地方教育附加
+- id: 130000_local_edu_rate
+  region: "130000"
+  tax: surtax_local_edu
+  action: rate
+  value: 0.01
+  effective:
+    from: 2003-12-01
+    to: 2010-11-06
+  source: 河北省人民政府令第 8 号
+  verified: true

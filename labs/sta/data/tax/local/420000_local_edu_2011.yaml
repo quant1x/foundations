@@ -1,0 +1,26 @@
+# 湖北 地方教育附加(2011 年统一前) —— 替代原"地方教育发展费"
+# 财综函〔2008〕7 号: 2008-06-02 批复, 费率 1.5%(不是 1% 也不是 2%), 缴入地方同级国库,
+# 不得提取代征手续费。注意: 财综函〔2007〕45 号是另一件批复, 不是湖北地方教育附加的落地文号。
+# 全国统一 2% 自 2010-11-07 起, 本文件只覆盖之前的区间。
+- id: 420000_local_edu_exempt_before
+  region: "420000"
+  tax: surtax_local_edu
+  action: exempt
+  effective:
+    from: 1995-09-01
+    to: 2008-06-01
+  source: 财综函〔2008〕7 号(2008-06-02 前湖北未开征地方教育附加)
+  verified: true
+  note: 开征前不计征
+
+- id: 420000_local_edu_rate
+  region: "420000"
+  tax: surtax_local_edu
+  action: rate
+  value: 0.015
+  effective:
+    from: 2008-06-02
+    to: 2010-11-06
+  source: 财综函〔2008〕7 号 https://zhs.mof.gov.cn/zhengcefabu/200808/t20080801_60453.htm
+  verified: true
+  note: 替代"地方教育发展费"; 缴入地方同级国库; 不得提取代征手续费
