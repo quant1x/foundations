@@ -1,0 +1,23 @@
+# 会金融 02 表 利润表(银行版) —— 财会〔2018〕36 号
+# 通用项目 + 银行专用项目(角标 3); 银行特有的"利息净收入/手续费及佣金净收入"是计算行,
+# 明细仍落 利息收入/支出、手续费及佣金收入/支出, 与证券版同一张科目映射。
+# 与证券版差异只在报表行(净收入行), 映射本身一致, 所以本文件与证券版内容相同。
+income:
+  - {label: 利息收入, accounts: ["6011"], side: credit}
+  - {label: 手续费及佣金收入, accounts: ["6021"], side: credit}
+  - {label: 投资收益, accounts: ["6111"], side: credit}
+  - {label: 其他收益, accounts: ["6117"], side: credit}
+  - {label: 公允价值变动收益, accounts: ["6101"], side: credit}
+  - {label: 汇兑收益, accounts: ["6061"], side: credit}
+  - {label: 其他业务收入, accounts: ["6051"], side: credit}
+  - {label: 资产处置收益, accounts: ["6115"], side: credit}
+  - {label: 利息支出, accounts: ["6411"], side: debit}
+  - {label: 手续费及佣金支出, accounts: ["6421"], side: debit}
+  - {label: 税金及附加, accounts: ["6403"], side: debit}
+  - {label: 业务及管理费, accounts: ["6602", "6603"], side: debit}
+  - {label: 信用减值损失, accounts: ["6702"], side: debit}
+  - {label: 其他资产减值损失, accounts: ["6701"], side: debit}
+  - {label: 其他业务成本, accounts: ["6402"], side: debit}
+  - {label: 营业外收入, accounts: ["6301"], side: credit}
+  - {label: 营业外支出, accounts: ["6711"], side: debit}
+  - {label: 所得税费用, accounts: ["6801"], side: debit}

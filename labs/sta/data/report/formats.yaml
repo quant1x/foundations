@@ -168,6 +168,23 @@
   balance: balance_2023_insurance.yaml
   source: 财会〔2022〕37 号 2023 年度保险公司财务报表格式 会保险 01/02 表(2022-12-27 发布)
 
+- id: fmt_2018_baoxian
+  industry: 保险
+  effective:
+    from: 2019-01-01
+    to: 2022-12-31
+  income: income_2018_baoxian.yaml
+  balance: balance_2018_baoxian.yaml
+  source: 财会〔2018〕36 号 会金融 01/02 表(保险版, 角标 2); 2023 起由会保险格式取代
+
+- id: fmt_2018_yinhang
+  industry: 银行
+  effective:
+    from: 2019-01-01
+  income: income_2018_yinhang.yaml
+  balance: balance_2018_yinhang.yaml
+  source: 财会〔2018〕36 号 会金融 01/02 表(银行版, 角标 3)
+
 - id: fmt_2018_zhengquan
   industry: 证券
   effective:

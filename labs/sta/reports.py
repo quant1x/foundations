@@ -3667,7 +3667,8 @@ EQUITY_CHANGE_ROWS = (
 )
 
 
-def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12,
+                          rows=EQUITY_CHANGE_ROWS, title: str | None = None) -> Matrix:
     """会金融 04 所有者权益变动表(证券公司版): 每列按科目余额出年初/变动/年末, 行按变动原因拆。"""
     end = date(year, month, calendar.monthrange(year, month)[1])
     start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
@@ -3699,14 +3700,15 @@ def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12
     dividend = tag_sum('应付普通股股利')
 
     table = {row_label: {col_label: Decimal('0.00') for col_label, _c, _s in EQUITY_COLUMNS}
-             for row_label, _k in EQUITY_CHANGE_ROWS}
+             for row_label, _k in rows}
     for label, _codes, _sign in EQUITY_COLUMNS:
         opened, closed = columns[label]['open'], columns[label]['close']
         delta = closed - opened
         table['一、上年年末余额'][label] = opened
         table['加：会计政策变更'][label] = Decimal('0.00')
         table['　　　前期差错更正'][label] = Decimal('0.00')
-        table['　　　其他'][label] = Decimal('0.00')
+        if '　　　其他' in table:
+            table['　　　其他'][label] = Decimal('0.00')
         table['二、本年年初余额'][label] = opened
         table['三、本年增减变动金额（减少以“-”号填列）'][label] = delta
         if label == '未分配利润':
@@ -3742,8 +3744,8 @@ def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12
         table['四、本年年末余额'][label] = closed
 
     order = [label for label, _codes, _sign in EQUITY_COLUMNS]
-    rows = []
-    for row_label, _key in EQUITY_CHANGE_ROWS:
+    out = []
+    for row_label, _key in rows:
         cells = [row_label]
         total = Decimal('0.00')
         for label in order:
@@ -3751,6 +3753,54 @@ def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12
             cells.append(amount)
             total += amount
         cells.append(money(total))
-        rows.append(((row_label, ''), tuple(cells)))
-    return Matrix(title='所有者权益变动表(会金融04表, 证券公司版) %d' % year,
-                  columns=tuple(['项目'] + order + ['所有者权益合计']), rows=tuple(rows))
+        out.append(((row_label, ''), tuple(cells)))
+    return Matrix(title=title or ('所有者权益变动表(会金融04表, 证券公司版) %d' % year),
+                  columns=tuple(['项目'] + order + ['所有者权益合计']), rows=tuple(out))
+
+
+# --- 证券 会证合 02 附表 1: 合并利润分配表(1999 口径) -----------------------------------------
+CONSOLIDATED_DIST_ROWS = (
+    ('1', '一、净利润', 'net'),
+    ('2', '加：年初未分配利润', 'opening'),
+    ('3', '风险准备转入', 'from_reserve'),
+    ('4', '盈余公积转入', 'from_surplus'),
+    ('8', '二、可供分配的利润', 'distributable'),
+    ('9', '减：提取一般风险准备', 'to_reserve'),
+    ('10', '提取法定盈余公积', 'to_statutory'),
+    ('11', '提取法定公益金', 'to_public'),
+    ('15', '三、可供股东分配的利润', 'for_shareholders'),
+    ('16', '减：提取任意盈余公积', 'to_discretionary'),
+    ('17', '应付利润', 'dividend'),
+    ('18', '转增资本的利润', 'to_capital'),
+    ('25', '四、未分配利润', 'closing'),
+)
+
+
+def zhengquan_consolidated_profit_dist(parts: dict) -> Matrix:
+    """会证合 02 附表 1 合并利润分配表: 与合并利润表同为呈现层, 数由合并流程给。
+
+    `parts` 给明细行次(1/2/3/4/9/10/11/16/17/18), 8/15/25 三个合计行由本函数算。
+    """
+    zero = Decimal('0.00')
+    value = {key: Decimal(str(parts.get(no, parts.get(key, 0))))
+             for no, _label, key in CONSOLIDATED_DIST_ROWS}
+    value['distributable'] = value['net'] + value['opening'] + value['from_reserve'] + value['from_surplus']
+    value['for_shareholders'] = value['distributable'] - (
+        value['to_reserve'] + value['to_statutory'] + value['to_public'])
+    value['closing'] = value['for_shareholders'] - (
+        value['to_discretionary'] + value['dividend'] + value['to_capital'])
+    out = [((label, no), (label, no, money(value[key]), zero))
+           for no, label, key in CONSOLIDATED_DIST_ROWS]
+    return Matrix(title='合并利润分配表(会证合02表附表1)',
+                  columns=('项目', '行次', '本年实际', '上年实际'), rows=tuple(out))
+
+
+# 会保险 04 的行与金险版同构, 只少一行"其他"(会计政策变更那一组); 保险特有的
+# "保险合同金融变动"等 OCI 细分不在本仓科目表里, 所以没有单列行。
+INSURANCE_EQUITY_ROWS = tuple(r for r in EQUITY_CHANGE_ROWS if r[1] != 'other')
+
+
+def insurance_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会保险 04 所有者权益变动表(保险公司版): 与金险版共用计算, 行少"其他"一行。"""
+    return jinrong_equity_change(book, ledger, year, month, rows=INSURANCE_EQUITY_ROWS,
+                                 title='所有者权益变动表(会保险04表, 保险公司版) %d' % year)

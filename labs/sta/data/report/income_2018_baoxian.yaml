@@ -1,0 +1,34 @@
+# 会金融 02 表 利润表(保险版) —— 财会〔2018〕36 号
+# 通用项目 + 保险专用项目(角标 2); 2019–2022 年用, 2023 起改会保险格式。
+# 表样的"已赚保费""营业总收入/营业总支出"是计算行, 不在此列 —— 这里落明细:
+#   保险业务收入 6031 / 分出保费 6541 / 提取未到期责任准备金 6501 /
+#   退保金 6531 / 赔付支出 6511 / 提取保险责任准备金 6502 / 保单红利支出 6521 / 分保费用 6542
+# 摊回三项(6201/6202/6203)是支出减项, 现有映射引擎只有 credit/debit 两桶, 塞进 credit 会被
+# 算成收入, 所以留空并在 README 说明, 不硬凑。
+income:
+  - {label: 利息收入, accounts: ["6011"], side: credit}
+  - {label: 保险业务收入, accounts: ["6031"], side: credit}
+  - {label: 手续费及佣金收入, accounts: ["6021"], side: credit}
+  - {label: 投资收益, accounts: ["6111"], side: credit}
+  - {label: 其他收益, accounts: ["6117"], side: credit}
+  - {label: 公允价值变动收益, accounts: ["6101"], side: credit}
+  - {label: 汇兑收益, accounts: ["6061"], side: credit}
+  - {label: 其他业务收入, accounts: ["6051"], side: credit}
+  - {label: 资产处置收益, accounts: ["6115"], side: credit}
+  - {label: 减：分出保费, accounts: ["6541"], side: debit}
+  - {label: 减：提取未到期责任准备金, accounts: ["6501"], side: debit}
+  - {label: 利息支出, accounts: ["6411"], side: debit}
+  - {label: 手续费及佣金支出, accounts: ["6421"], side: debit}
+  - {label: 退保金, accounts: ["6531"], side: debit}
+  - {label: 赔付支出, accounts: ["6511"], side: debit}
+  - {label: 提取保险责任准备金, accounts: ["6502"], side: debit}
+  - {label: 保单红利支出, accounts: ["6521"], side: debit}
+  - {label: 分保费用, accounts: ["6542"], side: debit}
+  - {label: 税金及附加, accounts: ["6403"], side: debit}
+  - {label: 业务及管理费, accounts: ["6602", "6603"], side: debit}
+  - {label: 信用减值损失, accounts: ["6702"], side: debit}
+  - {label: 其他资产减值损失, accounts: ["6701"], side: debit}
+  - {label: 其他业务成本, accounts: ["6402"], side: debit}
+  - {label: 营业外收入, accounts: ["6301"], side: credit}
+  - {label: 营业外支出, accounts: ["6711"], side: debit}
+  - {label: 所得税费用, accounts: ["6801"], side: debit}

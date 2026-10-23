@@ -58,7 +58,8 @@
 - **已落会证合 02/03**：`reports.zhengquan_consolidated_income(parts, nci_profit, unrecognized)`、
   `reports.zhengquan_consolidated_cashflow(parts)`——同样是呈现层：合并利润表把少数股东损益
   单列一行(37)、净利润落到 39；合并现金流量表的行项目与 1999 会证 03 完全一致，只换标题。A206；
-- **尚未落**：会证合 02 附表 1 合并利润分配表。
+- **已落会证合 02 附表 1**：`reports.zhengquan_consolidated_profit_dist(parts)`，三段分配自算，
+  明细行次由合并流程给（A208）。**会证合 4 张至此全部落地**。
 - 三套报表的取舍：这张制度按公司类型给了三套格式，先落"一般证券公司"的 01/02——它覆盖绝大多数账套，
   股份公司与合并两套结构相近，等有实际报送需求再补。
 - 与后续制度的衔接见 [`../zhengquan_2004/`](../zhengquan_2004/)（财会〔2003〕32 号，2004-01-01 起接替本制度）。

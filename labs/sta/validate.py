@@ -7083,6 +7083,121 @@ def check_a181(book: Book) -> list[str]:
     return errs
 
 
+def check_a210(book: Book) -> list[str]:
+    """A210 会金融 01/02 保险版: 2019–2022 命中 fmt_2018_baoxian, 2023 起切会保险格式。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A210'
+    ledger.industry = '保险'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('5000.00'))
+    posts = (('A', (('1002', '1000'), ('6031', '-1000'))),
+             ('B', (('6511', '400'), ('1002', '-400'))),
+             ('C', (('6501', '100'), ('2601', '-100'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2020, 7, 20), memo='保险业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    close_month(book, ledger, 2020, 7)
+    day = date(2020, 7, 31)
+    if _format_of(book, day, 'non_listed', '', 'cas', '保险').get('id') != 'fmt_2018_baoxian':
+        errs.append('A210 2020 年保险未命中 fmt_2018_baoxian')
+    if _format_of(book, date(2023, 1, 1), 'non_listed', '', 'cas', '保险').get('id') != 'fmt_2023_insurance':
+        errs.append('A210 2023 起应切到 fmt_2023_insurance')
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _n, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, want in (('未到期责任准备金', '100.00'), ('实收资本（或股本）', '6000.00'),
+                        ('未分配利润', '500.00')):
+        if rows.get(label) != Decimal(want):
+            errs.append('A210 %s = %s ≠ %s' % (label, rows.get(label), want))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A210 保险版资产负债表不平')
+    income = {r.label: r.amount for r in income_statement(book, ledger, 2020, 7).sections[1][1]}
+    for label, want in (('保险业务收入', '1000.00'), ('赔付支出', '400.00'),
+                        ('减：提取未到期责任准备金', '100.00')):
+        if income.get(label) != Decimal(want):
+            errs.append('A210 %s = %s ≠ %s' % (label, income.get(label), want))
+    return errs
+
+
+def check_a209(book: Book) -> list[str]:
+    """A209 会金融 01/02 银行版: 命中 fmt_2018_yinhang, 吸收存款/发放贷款和垫款落位, 报表平衡。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import _format_of, balance_sheet, income_statement
+
+    errs = []
+    ledger = Ledger()
+    ledger.org = 'A209'
+    ledger.industry = '银行'
+    open_books(book, ledger, date(2020, 1, 1), Decimal('5000.00'))
+    posts = (('A', (('1002', '3000'), ('2011', '-3000'))),
+             ('B', (('1303', '2000'), ('1002', '-2000'))),
+             ('C', (('1002', '400'), ('6011', '-400'))))
+    for no, lines in posts:
+        ledger.post(Voucher(no=no, doc_id=no, date=date(2020, 6, 20), memo='银行业务',
+                            lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
+    close_month(book, ledger, 2020, 6)
+    day = date(2020, 6, 30)
+    if _format_of(book, day, 'non_listed', '', 'cas', '银行').get('id') != 'fmt_2018_yinhang':
+        errs.append('A209 2020 年银行未命中 fmt_2018_yinhang')
+    sheet = balance_sheet(book, ledger, day)
+    rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
+    totals = {r.label: r.amount for r in sheet.totals}
+    for label, want in (('吸收存款', '3000.00'), ('发放贷款和垫款', '2000.00'),
+                        ('实收资本（或股本）', '6000.00'), ('未分配利润', '400.00')):
+        if rows.get(label) != Decimal(want):
+            errs.append('A209 %s = %s ≠ %s' % (label, rows.get(label), want))
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A209 银行版资产负债表不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    income = {r.label: r.amount for r in income_statement(book, ledger, 2020, 6).sections[1][1]}
+    if income.get('利息收入') != Decimal('400.00'):
+        errs.append('A209 利息收入 = %s ≠ 400' % income.get('利息收入'))
+    return errs
+
+
+def check_a208(book: Book) -> list[str]:
+    """A208 会证合 02 附表 1 与会保险 04: 合并利润分配三段, 保险权益变动表少"其他"行。"""
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, open_books
+    from .reports import insurance_equity_change, zhengquan_consolidated_profit_dist
+
+    errs = []
+    dist = {v[1]: v[2] for _k, v in zhengquan_consolidated_profit_dist(
+        {'1': 1000, '2': 200, '9': 50, '10': 80, '16': 30, '17': 100}).rows}
+    for code, want in (('8', '1200.00'), ('15', '1070.00'), ('25', '940.00')):
+        if dist.get(code) != Decimal(want):
+            errs.append('A208 合并利润分配表行%s = %s ≠ %s' % (code, dist.get(code), want))
+
+    ledger = Ledger()
+    ledger.org = 'A208'
+    ledger.industry = '保险'
+    open_books(book, ledger, date(2024, 1, 1), Decimal('5000.00'))
+    ledger.post(Voucher(no='I', doc_id='I', date=date(2024, 6, 20), memo='保费',
+                        lines=(Line('1002', Decimal('800')), Line('6031', Decimal('-800')))))
+    close_month(book, ledger, 2024, 6)
+    table = insurance_equity_change(book, ledger, 2024)
+    if len(table.rows) != 24:
+        errs.append('A208 会保险 04 应为 24 行(比金险版少"其他"), 实为 %d' % len(table.rows))
+    rows = {v[0]: dict(zip(table.columns, v)) for _k, v in table.rows}
+    if rows['四、本年年末余额']['所有者权益合计'] != Decimal('6800.00'):
+        errs.append('A208 保险权益合计 = %s ≠ 6800'
+                    % rows['四、本年年末余额']['所有者权益合计'])
+    if rows['二、本年年初余额']['所有者权益合计'] + rows['三、本年增减变动金额（减少以“-”号填列）']['所有者权益合计'] != rows['四、本年年末余额']['所有者权益合计']:
+        errs.append('A208 保险权益变动表不勾稽')
+    return errs
+
+
 def check_a207(book: Book) -> list[str]:
     """A207 会金融 04(证券版): 每列年初+变动=年末, 利润分配在盈余公积与未分配之间对冲为零。"""
     from decimal import Decimal
@@ -10565,7 +10680,10 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A204 会证股附表1', check_a204),
           ('A205 会证合01', check_a205),
           ('A206 会证合02/03', check_a206),
-          ('A207 会金融04(证券版)', check_a207)]
+          ('A207 会金融04(证券版)', check_a207),
+          ('A208 会证合附表1/会保险04', check_a208),
+          ('A209 会金融银行版', check_a209),
+          ('A210 会金融保险版', check_a210)]
 
 
 if __name__ == '__main__':
