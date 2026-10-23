@@ -3,6 +3,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-10-23
+### Changed
+- feat[python]:补齐会证合与证券会金融格式, 新增权益变动表(会金融04)
+  - 会证合 01–03: 合并资产负债表/利润表/现金流量表, 只做呈现(合并数由 worksheet 提供);
+    利润表单列少数股东损益(37)与未确认投资损失(38), 现金流量表沿用 1999 会证 03 行项目(A205/A206)
+  - 会证股 01/02 与两张附表: 股本口径、自营证券净额、股东权益增减变动、利润分配(A203/A204)
+  - 会金融 04 证券版: 矩阵式 25 行 × 8 列, 利润分配在盈余公积与未分配之间对冲, 按名称取"利润分配"
+    科目编码以适配 1999(3151)与 CAS(4104)(A207)
+  - 修正: 未分配利润取数改为 3141+3151(月末结转只到本年利润, 只看 3151 会漏), 同步修正
+    2004 版权益变动表与利润分配表
+  - 计划表 #23 状态与下一步同步(A191–A207)
+  - 验证: python -m labs.sta.validate → A0–A207 全部通过(208 项)
+- feat[python]:补齐会证合附表1、会保险04与银行/保险版会金融, 证券金融格式收口
+  - 会证合 02 附表 1: 合并利润分配表, 三段分配自算(A208), 会证合 4 张全齐
+  - 会保险 04: 与金险版共用计算, 行少"其他"一行(24 行)(A208), 会保险 01–04 全齐
+  - 会金融 01/02 银行版: 去掉证券专用行, 加存 放同业/发放贷款和垫款/吸收存款/同业存放
+    (fmt_2018_yinhang, A209)
+  - 会金融 01/02 保险版: 存出资本保证金/未到期责任准备金/保户储金/独立账户, 2019–2022 适用,
+    2023 起自动切会保险格式(A210)
+  - 摊回三项(6201/6202/6203)仍留空: 费用减项, 映射引擎只有 credit/debit 两桶
+  - 计划表: #23 移入已完成, 进行中与待办清空
+  - 验证: python -m labs.sta.validate → A0–A210 全部通过(211 项)
+- release version 0.1.10
+
 ## [0.1.9] - 2026-10-23
 ### Changed
 - feat[python]:比较期间列示每股收益
@@ -2568,7 +2592,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.9...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...HEAD
+[0.1.10]: https://codeberg.org/quant1x/foundations/compare/v0.1.9...v0.1.10
 [0.1.9]: https://codeberg.org/quant1x/foundations/compare/v0.1.8...v0.1.9
 [0.1.8]: https://codeberg.org/quant1x/foundations/compare/v0.1.7...v0.1.8
 [0.1.7]: https://codeberg.org/quant1x/foundations/compare/v0.1.6...v0.1.7
