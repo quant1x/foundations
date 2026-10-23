@@ -3,6 +3,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-10-24
+### Changed
+- feat[python]:新增应上交及应弥补款项表与民航利润分配表, 归档制度原文三份
+  - 新增 payable_table()（A212）：会企 01 表附表 4，105 行三栏并排，按 `税种=` 标签在
+    应交税金/其他应交款上取数（应交=贷方发生额、已交=借方发生额、年初年末=余额），
+    增值税应交增值税专栏行与关税仅已交行按表样留空
+  - 新增 minhang_profit_distribution()（A211）：民航 会企 02 表附表利润分配表，22 行，
+    含应拨调节费、利润归还投资、补充流动资本、单项留用利润、应交调节费等民航特有行；
+    本年利润/利润分配科目按名称取，不再写死 3141/3151（2001 制度与 1999 证券编码不同）
+  - 归档 1993 年民航企业会计制度报表格式（厦大转载，含会航 01 完整行次）、
+    2001 年企业会计制度全文（中华会计网校 Word 版，antiword 抽取，第四章报表格式原文即「(略)」）、
+    国资委 2020 年度决算编制说明中「应上交应弥补款项表（企财07 表）」一节
+  - 更正此前判断：附表 4 不是民航独创，也非 1993 民航制度或 2001 制度正文的附表，
+    而是全国通用财政决算表（会工01-1 表 → 会附表1 → 企财07 表），民航只是列为附表 4
+  - 文档：minhang_tables_inventory 记五源核查与来路结论，新增 docs/finance/decai/ 目录说明
+  - 验证：python -m labs.sta.validate，A0–A212 共 213 项通过
+- release version 0.1.11
+
 ## [0.1.10] - 2026-10-23
 ### Changed
 - feat[python]:补齐会证合与证券会金融格式, 新增权益变动表(会金融04)
@@ -2592,7 +2610,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...HEAD
+[0.1.11]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...v0.1.11
 [0.1.10]: https://codeberg.org/quant1x/foundations/compare/v0.1.9...v0.1.10
 [0.1.9]: https://codeberg.org/quant1x/foundations/compare/v0.1.8...v0.1.9
 [0.1.8]: https://codeberg.org/quant1x/foundations/compare/v0.1.7...v0.1.8
