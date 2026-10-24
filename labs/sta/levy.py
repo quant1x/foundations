@@ -21,6 +21,7 @@ from .asof import ContractError
 from .documents import money
 from .filing import of as vat_period
 from .ledger import Ledger, Line, Voucher
+from .relief import Taxpayer, apply as apply_relief
 from .rules import RuleBook
 
 SURTAXES = ('surtax_city', 'surtax_edu', 'surtax_local_edu')
@@ -52,8 +53,13 @@ def vat_of(ledger: Ledger, year: int, month: int) -> VatReturn:
 
 
 def accrue_surcharges(book: Book, rules: RuleBook, ledger: Ledger,
-                      year: int, month: int, region: str | None = None) -> Voucher | None:
-    """按当期地方口径计提附加税费; 无应纳税额则不生成凭证。"""
+                      year: int, month: int, region: str | None = None,
+                      taxpayer: Taxpayer | None = None) -> Voucher | None:
+    """按当期地方口径计提附加税费; 无应纳税额则不生成凭证。
+
+    `taxpayer` 给出纳税人与销售额后, 起征点/减半/留抵退税扣除按 `relief.py` 的规则表叠加;
+    不给则按法定费率全额计提(与旧行为一致)。
+    """
     period = vat_period(ledger, year, month)
     payable = period.payable if period else Decimal('0.00')
     if payable <= 0:
@@ -63,11 +69,14 @@ def accrue_surcharges(book: Book, rules: RuleBook, ledger: Ledger,
     expense, tax = era.accounts['expense'], era.accounts['tax']
 
     parts: List[tuple[str, Decimal, str]] = []
+    sources = [era.source]
     for tax_id, sub in zip(SURTAXES, (SUB_CITY, SUB_EDU, SUB_LOCAL)):
-        rate = Decimal(str(book.tax(day, tax_id, region).rate))
-        amount = money(payable * rate)
+        rate = book.tax(day, tax_id, region).rate
+        applied = apply_relief(tax_id, day, payable, rate, taxpayer)
+        amount = money(applied.amount)
         if amount > 0:
             parts.append((sub, amount, tax_id))
+        sources += [r.source for r in applied.hits if r.source not in sources]
     if not parts:
         return None
 
@@ -77,7 +86,7 @@ def accrue_surcharges(book: Book, rules: RuleBook, ledger: Ledger,
     voucher = Voucher(no='计-%04d%02d' % (year, month),
                       doc_id='SURTAX-%04d%02d' % (year, month), date=day,
                       memo='计提附加税费', lines=tuple(lines),
-                      source=era.source)
+                      source='; '.join(sources))
     ledger.post(voucher)
     return voucher
 

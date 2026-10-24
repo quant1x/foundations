@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>财政法规管理系统</title>
+	<meta name="renderer" content="webkit">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=0">
+	<script src="../../../start/layui/layui.js"></script> 
+	<link rel="icon" href="../../style/images/titleIcon.png">
+	<link rel="stylesheet" href="../../style/admin.css" media="all">
+	<link rel="stylesheet" href="../../style/common-new.css" media="all">
+</head>
+<script>
+function doPrint() { 
+bdhtml=window.document.body.innerHTML; 
+sprnstr="<!--startprint-->"; //开始打印标识字符串有17个字符
+eprnstr="<!--endprint-->"; //结束打印标识字符串
+prnhtml=bdhtml.substr(bdhtml.indexOf(sprnstr)+17); //从开始打印标识之后的内容
+prnhtml=prnhtml.substring(0,prnhtml.indexOf(eprnstr)); //截取开始标识和结束标识之间的内容
+window.document.body.innerHTML=prnhtml; //把需要打印的指定内容赋给body.innerHTML
+window.print(); //调用浏览器的打印功能打印指定区域
+window.document.body.innerHTML=bdhtml;//重新给页面内容赋值；
+}
+</script>
+<body style="overflow: auto;">
+<div class="publicForms_top">
+        <div class="publicForms_toplogo">
+                <h1 ><img src="/ui/src/style/images/titleIcon.png" />
+                     财政部法规库
+                </h1>
+        </div>
+        <div class="download-but">
+            <a id="a" style="cursor:pointer;text-decoration:none;">下载文字版</a>
+            <a id="imgA" style="cursor:pointer;text-decoration:none;">下载图片版</a>
+        </div>
+    </div>
+<div class="publicForms_box">
+    <div class="publicForms_withinbox">
+        <p class="publicForms_title" >关于印发《个体工商户会计制度（试行）》的通知</p>
+        <input type="hidden" id="lfgcc" value="历史数据库">
+                <p class="publicForms_time" >（财会字〔1997〕19号）</p>
+
+        <div class="publicForms_sign">
+            <table>
+                <tbody>
+                    <tr>
+                        <td class="table_title">【时 效 性】</td>
+                        <td class="table_content">
+                        	 有效
+                        </td>
+                        <td class="table_title">【颁布日期】</td>
+                        <td class="table_content">1997年04月30日</td>
+                    </tr>
+                    <tr>
+                        <td>【颁布单位】</td>
+                        <td>财政部/国家税务局</td>
+                        <td>【实施日期】</td>
+                        <td>1997年01月01日</td>
+                    </tr>
+                    <tr>
+                        <td>【法规层次】</td>
+                        <td>历史数据库</td>
+                        <td>【文　　号】</td>
+                        <td>财会字〔1997〕19号</td>
+                    </tr>
+                    <tr>
+                        <td>【首选类别】</td>
+                        <td>会计管理</td>
+                        <td>【关 键 字】</td>
+                        <td>国务院关于批转国家税务总局加强个体私营经济税收征管强化查帐征收工作意见的通知</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="publicForms_operation">
+            <!--<i class="layui-icon layui-icon-edit">摘抄</i>
+            <i class="layui-icon layui-icon-print">打印</i>
+            <i class="layui-icon layui-icon-form">生成题注</i>-->
+            <i class="layui-icon layui-icon-print" onClick="doPrint()">全文打印</i>
+            <i class="layui-icon layui-icon-export" id="word"><a id="a" style="text-decoration: none;color:inherit;">导出WORD</a></i> 
+            <i class="layui-icon layui-icon-close-fill" onclick="javascript:window.close()">关闭</i>
+            【字体：<span id="large">大</span><span id="secondary">中</span><span id="small">小</span>】
+        </div>
+        <!--startprint-->
+        <div class="publicForms_text">
+        <html>
+ <head></head> 
+ <body> 
+  <x> 
+  </x> 
+  <p id="p1" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a1"></a><input id="cb1" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">各省、自治区、直辖市、计划单列市财政厅（局）、国家税务局、地方税务局： </span></p> 
+  <x> 
+  </x> 
+  <p id="p2" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a2"></a><input id="cb2" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">　 　为了贯彻落实《国务院关于批转国家税务总局加强个体私营经济税收征管强化查帐征收工作意见的通知》，规范个体工商户生产经营活动的会计核算，根据《中华 人民共和国会计法》和《个体工商户个人所得税计税办法（试行）》的规定，我们制定了《个体工商户会计制度（试行）》，现印发给你们，请布置执行。执行中有 何问题，请随时函告我们。</span></p> 
+  <x> 
+  </x> 
+  <p id="p3" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a3"></a><input id="cb3" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">　　附件：个体工商户会计制度（试行）</span></p> 
+  <x> 
+  </x> 
+  <p id="p4" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a4"></a><input id="cb4" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">附件：</span></p> 
+  <x> 
+  </x> 
+  <p id="p5" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a5"></a><input id="cb5" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">个体工商户会计制度（试行）</span></p> 
+  <x> 
+  </x> 
+  <p id="p6" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a6"></a><input id="cb6" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">一、总则</span></p> 
+  <x> 
+  </x> 
+  <p id="p7" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a7"></a><input id="cb7" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（一）为了规范个体工商户生产经营活动的会计核算，根据《中华人民共和国会计 法》、《国务院关于批转国家税务总局加强个体私营经济税收征管强化查帐征收工作意见的通知》及《个体工商户个人所得税计税办法（试行）》等规定，制定本制度。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p8" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a8"></a><input id="cb8" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（二）本制度适用于中华人民共和国境内所有按规定需要建帐的个体工商户（以下简 称“个体户”）。规模较小或业务比较简单的个体户，可按照《个体工商户简易会计制度》执行。</span></p> 
+  <x> 
+  </x> 
+  <p id="p9" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a9"></a><input id="cb9" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（三）个体户应按规定配备必要的专职或兼职会计人员，办理个体户的财务会计工 作。没有条件配备会计人员的，应聘请有关社会中介机构代理记帐。</span></p> 
+  <x> 
+  </x> 
+  <p id="p10" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a10"></a><input id="cb10" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（四）个体户的会计核算应当划分会计期间，按年结 算帐目和编制会计报表。会计年度自公历1月1日起至12月31日止。</span></p> 
+  <x> 
+  </x> 
+  <p id="p11" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a11"></a><input id="cb11" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（五）个体户会计记帐应采用借贷记帐法。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p12" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a12"></a><input id="cb12" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（六）个体户应设置日记帐、总分类帐和明细分类帐 三种主要帐簿以及必要的辅助性帐簿。</span></p> 
+  <x> 
+  </x> 
+  <p id="p13" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a13"></a><input id="cb13" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">各种帐簿应当根据审核无误的原始凭证和记帐凭证进 行登记，做到登记及时、内容完整、数字准确、摘要清楚。</span></p> 
+  <x> 
+  </x> 
+  <p id="p14" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a14"></a><input id="cb14" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（七）个体户应按本制度的规定设置和使用会计科 目，在不影响会计核算要求和正确计算个人所得税的前提下，可以根据实际情况自行增加、减少或合并某些会计科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p15" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a15"></a><input id="cb15" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（八）个体户应按本制度的规定编制资产负债表和应 税所得表（执行《个体工商户简易会计制度》的个体户，可只编制应税所得表），并按年报送当地财税机关。留存利润表由个体户参照本制度的规定自行编制。各地财税机关要求按季 或按月报送会计报表的，可从其规定。</span></p> 
+  <x> 
+  </x> 
+  <p id="p16" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a16"></a><input id="cb16" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">年度会计报表应于年度终了后30天内报出。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p17" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a17"></a><input id="cb17" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">会计报表的填列以人民币“元”为金额单位，“元” 以下填至“分”。</span></p> 
+  <x> 
+  </x> 
+  <p id="p18" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a18"></a><input id="cb18" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">个体户向外报出的会计报表应依次编定页数，加具封 面，装订成册，加盖公章。封面应注明：个体户名称、地址、开业年份、报表所属年度、送出日期等，并由业主和会计主管人员（或代理记帐机构负责人）签名或盖章。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p19" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a19"></a><input id="cb19" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（九）本制度由中华人民共和国财政部、国家税务总 局制定；需要变更时，由财政部会同国家税务总局修订。</span></p> 
+  <x> 
+  </x> 
+  <p id="p20" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a20"></a><input id="cb20" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（十）本制度自1997年1月1日起执行。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p21" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a21"></a><input id="cb21" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">二、个体工商户会计制度</span></p> 
+  <x> 
+  </x> 
+  <p id="p22" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a22"></a><input id="cb22" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">（一）会计科目</span></p> 
+  <x> 
+  </x> 
+  <p id="p23" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a23"></a><input id="cb23" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">1.</span><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">会计科目表</span></p> 
+  <x> 
+  </x> 
+  <table border="0"> 
+   <tbody> 
+    <tr> 
+     <td> 
+      <div align="center" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"> 
+       <table style="border: medium none ; border-collapse: collapse;" border="1" cellpadding="0" cellspacing="0"> 
+        <tbody> 
+         <tr> 
+          <td style="border-style: solid solid solid none; border-color: windowtext 
+windowtext windowtext rgb(212, 208, 200); border-width: 0.75pt 0.75pt 0.75pt 
+medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">顺序号</span></p></td> 
+          <td style="border-style: solid solid solid none; border-color: windowtext 
+windowtext windowtext rgb(212, 208, 200); border-width: 0.75pt 0.75pt 0.75pt 
+medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">编号</span></p></td> 
+          <td style="border-style: solid solid solid none; border-color: windowtext 
+windowtext windowtext rgb(212, 208, 200); border-width: 0.75pt 0.75pt 0.75pt 
+medium; padding: 0cm 1.4pt; width: 114pt; background-color: transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">科目名称</span></p></td> 
+          <td style="border-style: solid solid solid none; border-color: windowtext 
+windowtext windowtext rgb(212, 208, 200); border-width: 0.75pt 0.75pt 0.75pt 
+medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">顺序号</span></p></td> 
+          <td style="border-style: solid solid solid none; border-color: windowtext 
+windowtext windowtext rgb(212, 208, 200); border-width: 0.75pt 0.75pt 0.75pt 
+medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">编号</span></p></td> 
+          <td style="border-style: solid none; border-color: windowtext rgb(212, 208, 
+200); border-width: 0.75pt medium; padding: 0cm 1.4pt; width: 117.2pt; 
+background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">科目名称</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">一、资产类</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">三、业主权益类</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">1</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">101</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">现金</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">16</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">301</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">业主投资</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">2</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">102</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">银行存款</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">17</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">311</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">本年应税所得</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">3</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">111</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">应收款项</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">18</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">312</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">留存利润</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">4</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">121</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">存货</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> </td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">5</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">131</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">待摊费用</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> </td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">6</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">141</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">待处理财产损失</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">四、成本类</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">7</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">151</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">固定资产</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">19</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">401</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">生产成本</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">8</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">152</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">累计折旧</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> </td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">9</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">153</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">固定资产清理</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">五、损益类</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">10</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">154</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">在建工程</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">20</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">501</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">营业收入</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">11</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">161</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">无形资产</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">21</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">502</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">营业成本</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> </td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">二、负债类</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">22</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">503</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">营业税金</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">12</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">201</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">借入款项</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">23</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">504</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">营业费用</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">13</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">211</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">应付款项</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">24</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">511</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">营业外收支</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">14</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">212</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">应付工资</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">25</span></p></td> 
+          <td style="border-style: none solid none none; border-color: rgb(212, 208, 200) 
+windowtext rgb(212, 208, 200) rgb(212, 208, 200); border-width: medium 0.75pt 
+medium medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">521</span></p></td> 
+          <td style="border: medium none rgb(212, 208, 200); padding: 0cm 1.4pt; width: 
+117.2pt; background-color: transparent;" valign="top" width="156"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">税后列支费用</span></p></td> 
+         </tr> 
+         <tr> 
+          <td style="border-style: none solid solid none; border-color: rgb(212, 208, 
+200) windowtext windowtext rgb(212, 208, 200); border-width: medium 0.75pt 
+0.75pt medium; padding: 0cm 1.4pt; width: 49.4pt; background-color: 
+transparent;" valign="top" width="66"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">15</span></p></td> 
+          <td style="border-style: none solid solid none; border-color: rgb(212, 208, 
+200) windowtext windowtext rgb(212, 208, 200); border-width: medium 0.75pt 
+0.75pt medium; padding: 0cm 1.4pt; width: 42pt; background-color: transparent;" valign="top" width="56"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="center"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">213</span></p></td> 
+          <td style="border-style: none solid solid none; border-color: rgb(212, 208, 
+200) windowtext windowtext rgb(212, 208, 200); border-width: medium 0.75pt 
+0.75pt medium; padding: 0cm 1.4pt; width: 114pt; background-color: 
+transparent;" valign="top" width="152"> <p class="MsoNormal" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" align="left"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">应交税金</span></p></td> 
+          <td style="border-style: none solid solid none; border-color: rgb(212, 208, 
+200) windowtext windowtext rgb(212, 208, 200); border-width: medium 0.75pt 
+0.75pt medium; padding: 0cm 1.4pt; width: 49.55pt; background-color: 
+transparent;" valign="top" width="66"> </td> 
+          <td style="border-style: none solid solid none; border-color: rgb(212, 208, 
+200) windowtext windowtext rgb(212, 208, 200); border-width: medium 0.75pt 
+0.75pt medium; padding: 0cm 1.4pt; width: 45.85pt; background-color: 
+transparent;" valign="top" width="61"> </td> 
+          <td style="border-style: none none solid; border-color: rgb(212, 208, 200) 
+rgb(212, 208, 200) windowtext; border-width: medium medium 0.75pt; padding: 0cm 
+1.4pt; width: 117.2pt; background-color: transparent;" valign="top" width="156"> </td> 
+         </tr> 
+        </tbody> 
+       </table> 
+      </div> </td> 
+    </tr> 
+   </tbody> 
+  </table> 
+  <x> 
+  </x> 
+  <p id="p25" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a25"></a><input id="cb25" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">2.会计科目使用说明</span></p> 
+  <x> 
+  </x> 
+  <p id="p26" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a26"></a><input id="cb26" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">101号科目现金 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p27" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a27"></a><input id="cb27" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目，核算个体户的库存现金。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p28" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a28"></a><input id="cb28" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、个体户收到现金，借记本科目，贷记有关科目；支出现金，借记有关科目，贷记 本科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p29" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a29"></a><input id="cb29" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、个体户应设置“现金日记帐”，由会计人员（或代理记帐机构，下同）根据收款 凭证和付款凭证，按照业务的发生顺序逐笔登记，每日计算出现金收入合计数、现金支出合计数和结余数，并应将结余数与实际库存数核对，做到帐实相符。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p30" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a30"></a><input id="cb30" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">四、本科目的借方余额反映个体户的库存现金。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p31" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a31"></a><input id="cb31" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">102号科目银行存款 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p32" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a32"></a><input id="cb32" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户存入银行或其他金融机构的各种款项。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p33" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a33"></a><input id="cb33" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、个体户将款项存入银行或其他金融机构，借记本科目，贷记“现金”等科目；提 取现金或支出存款时，借记“现金”等科目，贷记本科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p34" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a34"></a><input id="cb34" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、 个体户应设置“银行存款日记帐”，由会计人员根据收款凭证和付款凭证，按照业务的发生顺序逐笔登记，每日结出余额。“银行存款日记帐”应定期与“银行对帐 单”核对。年度终了，个体户帐面余额与银行对帐单余额之间如有差额，必须查明原因进行处理，并应编制“银行存款余额调节表”，调节相符。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p35" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a35"></a><input id="cb35" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">四、本科目的借方余额反映个体户在银行或其他金融机构的存款。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p36" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a36"></a><input id="cb36" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">111号科目应收款项 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p37" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a37"></a><input id="cb37" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户因销售存货、提供劳务及其他原因应收和暂付其他单位或个人 的款项。个体户向购货单位或接受劳务单位或个人预收的款项，也应在本科目核算。</span></p> 
+  <x> 
+  </x> 
+  <p id="p38" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a38"></a><input id="cb38" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、个体户发生应收款项时，借记本科目，贷记“营业收入”等科目，如需交纳增值 税的，还应按收取的增值税贷记“应交税金”科目；收到款项时，借记“现金”、“银行存款”科目，贷记本科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p39" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a39"></a><input id="cb39" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、对于确实不能收回的应收款项，可按规定确认为坏帐，借记“营业费用”科目， 贷记本科目。已确认并转销的坏帐以后又收回时，借记“现金”、“银行存款”科目，贷记“营业费用”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p40" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a40"></a><input id="cb40" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">四、个体户预收款项时，借记“现金”、“银行存款”科目，贷记本科目；收入实现 时，按应收款项总额借记本科目，贷记“营业收入”科目；如需交纳增值税的，还应按收取的增值税贷记“应交税金”科目。应收款项总额与预收款项相抵后的差额为尚未收到的款 项。</span></p> 
+  <x> 
+  </x> 
+  <p id="p41" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a41"></a><input id="cb41" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">五、 个体户生产经营中发生的外币债权或债务等外币业务，应将有关外币金额折合为人民币金额记帐，并登记外币金额和折合汇率。外币帐户（如外币应收款项、外币应 付款项等）的增加或减少，一律按业务发生当日的市场汇价（原则上采用中间价，下同）或当年年初的市场汇价作为折合汇率。</span></p> 
+  <x> 
+  </x> 
+  <p id="p42" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a42"></a><input id="cb42" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">年度终了，个体户应将外币帐户余额按照年末市场汇价折合为人民币，作为外币帐户的年末人民币余额，按照年末市场汇价折合的人民币金额与原帐面人民币金额之间 的差额，作为汇兑损益，记入“营业费用”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p43" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a43"></a><input id="cb43" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">六、本科目应按债务人设置明细帐进行明细核算。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p44" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a44"></a><input id="cb44" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">121号科目存货 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p45" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a45"></a><input id="cb45" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户各种库存存货的实际成本。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p46" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a46"></a><input id="cb46" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">存货包括个体户库存的各种材料、商品、产成品、半成品、低值易耗品以及用于设备 维修、劳动保护、办公等方面的材料物品。</span></p> 
+  <x> 
+  </x> 
+  <p id="p47" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a47"></a><input id="cb47" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、 购入存货，如按规定不能抵扣销项税额的，按全部成本（专用发票上注明的增值税额也应计入采购成本）借记本科目，贷记“现金”、“银行存款”、“应付帐款” 科目；如按规定可以抵扣销项税额的，应按专用发票上注明的增值税额，借记“应交税金——应交增值税（进项税额）”科目，按专用发票上注明的应计入采购成本 的金额，借记本科目，按应支付的或实际支付的金额，贷记“现金”、“银行存款”、“应付款项”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p48" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a48"></a><input id="cb48" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">业主投入的存货，应按确认的价值，借记本科目，贷记“业主投资”科目。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p49" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a49"></a><input id="cb49" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、个体户如有委托外单位加工各种存货的，应在本科目下单设“委托加工存货”明 细科目进行核算。</span></p> 
+  <x> 
+  </x> 
+  <p id="p50" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a50"></a><input id="cb50" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">个 体户发给外单位加工的存货，按实际成本，借记本科目（委托加工存货），贷记本科目（××存货）；支付加工费用和应负担的运杂费等，借记本科目（委托加工存 货），贷记“银行存款”等科目；加工完成验收入库的存货以及剩余的存货，应按加工收回存货的实际成本和剩余材料的实际成本，借记本科目（××存货），贷记 本科目（委托加工存货）。</span></p> 
+  <x> 
+  </x> 
+  <p id="p51" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a51"></a><input id="cb51" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">四、个体户生产经营中领用存货，借记“生产成本”、“营业成本”、“营业费用” 等科目，贷记本科目；因出售存货而结转存货的实际成本，借记“营业成本”科目，贷记本科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p52" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a52"></a><input id="cb52" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">发出存货的实际成本，原则上应按加权平均法计算确定。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p53" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a53"></a><input id="cb53" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">五、个体户可在本科目下单设“低值易耗品”明细科目，核算个体户的低值易耗品的 实际成本。</span></p> 
+  <x> 
+  </x> 
+  <p id="p54" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a54"></a><input id="cb54" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">生产经营活动领用的低值易耗品可采用一次或分次摊销的方法进行核算。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p55" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a55"></a><input id="cb55" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一次摊销的低值易耗品，领用时，应将其全部价值摊入有关的成本费用科目，借记 “生产成本”、“营业费用”科目，贷记本科目（低值易耗品）；报废时，将报废低值易耗品的残料价值作为当期低值易耗品摊销额的减少，借记本科目（××存货），贷记“生产成 本”、“营业费用”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p56" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a56"></a><input id="cb56" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">分 次摊销的低值易耗品，领用时，借记“待摊费用”科目，贷记本科目（低值易耗品）；分次摊入有关成本费用时，借记“生产成本”、“营业费用”科目，贷记“待 摊费用”科目；报废时，将收回的残料价值作为当期低值易耗品摊销额的减少，借记本科目（××存货），贷记“生产成本”、“营业费用”科目。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p57" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a57"></a><input id="cb57" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">个体户应加强对在用低值易耗品的实物管理，并在备查簿上进行登记。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p58" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a58"></a><input id="cb58" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">六、个体户的各种存货应定期清查盘点，发现盘盈、盘亏、毁损的，应查明原因，核 实处理。盘盈的存货，应借记本科目，贷记“营业费用”科目；盘亏或毁损的存货，借记“待处理财产损失——待处理存货损失”科目，贷记本科目。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p59" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a59"></a><input id="cb59" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">七、本科目可按照存货的保管地点（仓库）、类别、品种和规格设置明细帐进行明细 核算。</span></p> 
+  <x> 
+  </x> 
+  <p id="p60" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a60"></a><input id="cb60" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">131号科目待摊费用 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p61" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a61"></a><input id="cb61" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户已经发生但应由本期和以后各期分别负担的各项费用，如开办 费、低值易耗品摊销、预付保险费、租入固定资产改良支出、固定资产修理支出等。</span></p> 
+  <x> 
+  </x> 
+  <p id="p62" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a62"></a><input id="cb62" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、个体户发生的各项待摊费用，借记本科目，贷记“现金”、“银行存款”、“存 货”等科目。待摊费用应在规定的期限内分期平均摊销，摊销时，借记“生产成本”、“营业费用”科目，贷记本科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p63" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a63"></a><input id="cb63" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、本科目应按费用的种类设置明细帐进行明细核算。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p64" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a64"></a><input id="cb64" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">141号科目 待处理财产损失 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p65" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a65"></a><input id="cb65" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户在财产清查中查明的未经过主管税务机关批准的存货盘亏、毁 损损失和固定资产盘亏损失。</span></p> 
+  <x> 
+  </x> 
+  <p id="p66" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a66"></a><input id="cb66" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、本科目应设置以下两个明细科目： </span></p> 
+  <x> 
+  </x> 
+  <p id="p67" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a67"></a><input id="cb67" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">1.待处理存货损失；</span></p> 
+  <x> 
+  </x> 
+  <p id="p68" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a68"></a><input id="cb68" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">2.待处理固定资产损失。</span></p> 
+  <x> 
+  </x> 
+  <p id="p69" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a69"></a><input id="cb69" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">三、发生存货盘亏或毁损时，借记本科目（待处理存货损失），贷记“存货”科目，并分别下列情况进行处理：</span></p> 
+  <x> 
+  </x> 
+  <p id="p70" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a70"></a><input id="cb70" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">1.送交入库的残料，按估计价值借记“存货”科目，贷记本科目（待处理存货损 失）；</span></p> 
+  <x> 
+  </x> 
+  <p id="p71" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a71"></a><input id="cb71" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">2.应由过失人或保险公司等赔偿的款项，借记“应收款项”等科目，贷记本科目 （待处理存货损失）科目；</span></p> 
+  <x> 
+  </x> 
+  <p id="p72" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a72"></a><input id="cb72" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">3.扣除残料、赔偿款后的净损失经主管税务机关审核批准后，如属于经营损失，借记“营业费用”科目，贷记本科目（待处理存货损失）；如属于非常损失，借记 “营业外收支”科目，贷记本科目（待处理存货损失）科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p73" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a73"></a><input id="cb73" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">四、 发生固定资产盘亏时，按照盘亏固定资产的净值，借记本科目（待处理固定资产损失），按照已提折旧，借记“累计折旧”科目，按照盘亏固定资产的原价，贷记 “固定资产”科目。对于应由过失人或保险机构赔偿的款项，借记“应收款项”等科目，贷记本科目（待处理固定资产损失）。经过主管税务机关审核批准后，将盘 亏固定资产的净损失列入“营业外收支”科目，借记“营业外收支科目，贷记本科目（待处理固定资产损失）。</span></p> 
+  <x> 
+  </x> 
+  <p id="p74" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a74"></a><input id="cb74" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">五、本科目的年末余额反映个体户在年末，因未经主管税务机关审核批准而未能处理 的财产损失。</span></p> 
+  <x> 
+  </x> 
+  <p id="p75" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a75"></a><input id="cb75" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">第<span lang="EN-US" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;">151号科目固定资产 </span></span></p> 
+  <x> 
+  </x> 
+  <p id="p76" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a76"></a><input id="cb76" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">一、本科目核算个体户生产经营活动中使用的固定资产的原价。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p77" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a77"></a><input id="cb77" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">个体户应根据《个体工商户个人所得税计税办法（试行）》（以下简称《计税办 法》）规定的固定资产标准，结合具体情况制定固定资产目录，作为核算依据。</span></p> 
+  <x> 
+  </x> 
+  <p id="p78" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a78"></a><input id="cb78" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">二、个体户增加的固定资产，应分别下列情况进行处理： </span></p> 
+  <x> 
+  </x> 
+  <p id="p79" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a79"></a><input id="cb79" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">1.购入的固定资产，按照买价和实际支付的运输费、保险费、包装费、安装成本和 缴纳的税金等实际支出数，借记本科目，贷记“银行存款”等科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p80" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a80"></a><input id="cb80" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">2.业主投入的固定资产，按确认的价值，借记本科目，贷记“业主投资”科目。 </span></p> 
+  <x> 
+  </x> 
+  <p id="p81" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a81"></a><input id="cb81" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">3.自行建造的固定资产，在工程完工后，按建造过程中发生的全部支出（包括个体 户以借款方式建造固定资产在交付使用前的利息支出），借记本科目，贷记“在建工程”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p82" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a82"></a><input id="cb82" onclick="sCB(this)" type="checkbox"><span style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;" lang="EN-US">4.改扩建的固定资产，在工程完工后，按原有固定资产的帐面原价加上改扩建支出 减去发生的变价收入后的余额，借记本科目，贷记“在建工程”科目。</span></p> 
+  <x> 
+  </x> 
+  <p id="p83" style="font-family: 仿宋_GB2312;font-size:21px;line-height: 1.5;margin-bottom: 5px;"><a name="a83"></a><input id="cb83" onclick="sCB(this)" type=

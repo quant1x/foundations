@@ -57,7 +57,7 @@ def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
     if bank is None:
         raise ClosingError('%s 的科目表中找不到银行存款科目' % day)
     # 证券 2003 号(财会〔2003〕32 号)的科目表把它叫"实收资本或股本"
-    line_capital = _code(book, ledger, day, ('实收资本', '实收资本或股本'))
+    line_capital = _code(book, ledger, day, ('实收资本', '实收资本或股本', '业主投资'))
     voucher = Voucher(no='建-%s' % day.strftime('%Y%m%d'), doc_id='OPENING',
                       date=day, memo='期初投入资本',
                       lines=(Line(bank, capital), Line(cash_code, cash),
@@ -237,9 +237,19 @@ def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | 
     balances = {k: v for k, v in balances.items() if v != 0}
     voucher = None
     if balances:
-        profit = _code(book, ledger, as_of, ('本年利润', '收支差额'))
-        lines = [Line(code, -bal) for code, bal in balances.items()]
-        lines.append(Line(profit, sum(balances.values())))
+        profit = _code(book, ledger, as_of, ('本年利润', '收支差额', '本年应税所得'))
+        # 税后列支费用(个体工商户 521)不进应税所得: 制度要求年末转入"留存利润",
+        # 这里按月直接转, 免得月中先混进应税所得、年末再倒出来
+        after_tax = {a.code for a in ledger.coa(book, as_of) if a.name == '税后列支费用'}
+        retained = _code(book, ledger, as_of, ('留存利润',)) if after_tax & set(balances) else None
+        normal = {c: b for c, b in balances.items() if c not in after_tax}
+        special = {c: b for c, b in balances.items() if c in after_tax}
+        lines = [Line(code, -bal) for code, bal in normal.items()]
+        if normal:
+            lines.append(Line(profit, sum(normal.values())))
+        lines += [Line(code, -bal) for code, bal in special.items()]
+        if special:
+            lines.append(Line(retained, sum(special.values())))
         voucher = Voucher(no='结-%04d%02d' % (year, month),
                           doc_id='CLOSE-%04d%02d' % (year, month), date=as_of,
                           memo='结转本月损益', lines=tuple(lines),
@@ -254,11 +264,11 @@ def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
     if not ledger.is_closed(year, 12):
         raise ClosingError('%d 年 12 月尚未结转, 不能年结' % year)
     as_of = date(year, 12, 31)
-    profit_code = _code(book, ledger, as_of, ('本年利润', '收支差额'))
+    profit_code = _code(book, ledger, as_of, ('本年利润', '收支差额', '本年应税所得'))
     balance = ledger.balance_of(profit_code, as_of)
     if balance == 0:
         return None
-    retained = _code(book, ledger, as_of, ('利润分配', '收支差额分配'))
+    retained = _code(book, ledger, as_of, ('利润分配', '收支差额分配', '留存利润'))
     voucher = Voucher(no='年-%04d' % year, doc_id='YEAR-%04d' % year, date=as_of,
                       memo='结转本年利润', lines=(Line(profit_code, -balance),
                                                   Line(retained, balance)),

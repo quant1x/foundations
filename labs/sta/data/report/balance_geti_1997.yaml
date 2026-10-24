@@ -1,0 +1,26 @@
+# 会个体 01 表 资产负债表(1997) —— 财会字〔1997〕19 号 二(二)1.1
+# 表样是"资产 / 负债及业主权益"左右两栏; 引擎按行项目汇总, 所以原表的
+# 「固定资产原价 / 减：累计折旧 / 固定资产净值」三行只映射**净值**一行, 否则同一科目加两次
+# (与 1993 会工 01 同法, 见 balance_1993.yaml 头注)。
+# 「减：应弥补的亏损」对应 311 本年应税所得: 年结后该科目已转入 312 留存利润, 年末为 0;
+# 年中亏损时以负数进入业主权益合计。
+assets:
+  - {label: 现金, accounts: ["101"]}
+  - {label: 银行存款, accounts: ["102"]}
+  - {label: 应收款项, accounts: ["111"]}
+  - {label: 存货, accounts: ["121"]}
+  - {label: 待摊费用, accounts: ["131"]}
+  - {label: 待处理财产损失, accounts: ["141"]}
+  - {label: 固定资产净值, accounts: ["151", "152"]}
+  - {label: 固定资产清理, accounts: ["153"]}
+  - {label: 在建工程, accounts: ["154"]}
+  - {label: 无形资产, accounts: ["161"]}
+liabilities:
+  - {label: 借入款项, accounts: ["201"]}
+  - {label: 应付款项, accounts: ["211"]}
+  - {label: 应付工资, accounts: ["212"]}
+  - {label: 未交税金, accounts: ["213"]}
+equity:
+  - {label: 业主投资, accounts: ["301"]}
+  - {label: 减：应弥补的亏损, accounts: ["311"]}
+  - {label: 留存利润, accounts: ["312"]}

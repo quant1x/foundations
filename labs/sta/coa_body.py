@@ -4,13 +4,12 @@
 
 """COA 科目本体的投影层。
 
-本体存**科目身份**（固定四位码 + 标准名称 + 类别/方向/范围/关键字），
-各期编码与名称放在 `map` 里 —— 制度怎么改，改的都是这一层。
+本体存**科目身份**（标准名称 + 类别/方向/范围/关键字），`code` 只是载体（近年制度常给 4 位，
+1993 行业制度给 3 位，且只在制度内唯一）。**身份是名称，映射按语义走**，各期编码与名称放在
+`map` 里 —— 制度怎么改，改的都是这一层。
 
-覆盖范围：**2001-01-01 起**（企业会计制度 2001、四套行业办法、CAS 2006+）。
-1993 两则两制暂不纳入：那 13 套行业表的科目与后体系差异大（金融三套尤甚），
-缺的条目要拿纸质材料佐证，官方也已不再提供早期文本。范围外的期间**直接报错**，
-不出半张表（UnsupportedForBody）。
+覆盖范围：**1993-07-01 起**（13 套行业会计制度、企业会计制度 2001、四套行业办法、CAS 2006+）。
+范围外的期间**直接报错**，不出半张表（UnsupportedForBody）。
 """
 from __future__ import annotations
 
@@ -23,8 +22,8 @@ from .asof import ContractError, as_date
 
 BODY_PATH = Path(__file__).parent / 'data' / 'coa' / 'body.yaml'
 
-# 本体路径的起始日: 企业会计制度 2001 之前（1993 两则两制）暂不覆盖
-SUPPORTED_FROM = date(2001, 1, 1)
+# 本体路径的起始日: 1993 两则两制（行业制度）起算
+SUPPORTED_FROM = date(1993, 7, 1)
 
 
 class UnsupportedForBody(ContractError):
@@ -32,17 +31,18 @@ class UnsupportedForBody(ContractError):
 
 
 def load_body(path: Path = BODY_PATH) -> list:
-    """读本体并展平: 文件是"大类 → 编码 → 科目"的两层 map, 这里统一成 [{code, ...}]。
+    """读本体并展平: 文件是"大类 → 科目名称 → 科目"的两层 map, 这里统一成 [{key, code, ...}]。
 
-    用 map 而不是 list, 同一大类下编码在结构上就不可能重复。
+    第二层键是**科目名称**（身份），不是编码: 编码只是载体, 1993 行业制度的 3 位码跨行业会重码,
+    拿它当键会撞。用 map 而不是 list, 同一大类下名称唯一。
     """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
     out = []
     for section, entries in raw.items():
-        for code, item in (entries or {}).items():
+        for name, item in (entries or {}).items():
             if not isinstance(item, dict) or 'map' not in item:
                 continue          # 大类节点自己的元数据(name/direction/fallback…), 不是明细科目
-            row = {'code': str(code), 'section': section}
+            row = {'key': name, 'code': str(item.get('code') or ''), 'section': section}
             row.update(item)
             out.append(row)
     return out
@@ -52,12 +52,11 @@ def project(regime_id: str, since: date, body: list | None = None,
             tier: str | None = None) -> list:
     """把本体投影成某套制度、某个时点起的科目表: [{code, name, category, direction}]。
 
-    `since` 早于 SUPPORTED_FROM 直接报错——1993 的缺口没补完，不能拿 2001 的口径去顶。
+    `since` 早于 SUPPORTED_FROM 直接报错——1993-07-01 之前没有制度，不能拿后体系的口径去顶。
     """
     if since < SUPPORTED_FROM:
         raise UnsupportedForBody(
-            '%s 不在 COA 本体的覆盖范围内（本体自 %s 起；1993 两则两制待纸质材料补齐后再纳入）'
-            % (since, SUPPORTED_FROM))
+            '%s 不在 COA 本体的覆盖范围内（本体自 %s 起）' % (since, SUPPORTED_FROM))
     out = []
     for item in (body if body is not None else load_body()):
         entries = (item.get('map') or {}).get(regime_id) or []

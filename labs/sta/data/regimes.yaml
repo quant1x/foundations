@@ -222,3 +222,10 @@
   coa_base: zhunze_2007
   coa: coa/baoxian_2023_supplement.yaml
   source: 财会〔2020〕20 号 新保险准则 + 财会〔2022〕37 号 2023 年度保险公司财务报表格式; 在 CAS 科目表上增设 4 个保险专用科目
+- id: geti_1997
+  name: 个体工商户会计制度(试行)
+  industry: 个体工商户
+  effective:
+    from: 1997-01-01
+  coa: coa/geti_1997.yaml
+  source: 财会字〔1997〕19 号 个体工商户会计制度(试行); 财政部法规库标注"有效"

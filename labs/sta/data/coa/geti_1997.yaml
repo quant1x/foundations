@@ -1,0 +1,162 @@
+# 《个体工商户会计制度（试行）》会计科目表 —— 财会字〔1997〕19 号
+# 施行 1997-01-01, 财政部法规库标注"有效"; 本文件只覆盖科目表(25 个科目)。
+# 来源: 财政部法规库 http://fgk.mof.gov.cn/ui/src/views/law_html/82901.html, 2026-10-24 抓取。
+# 注意: 该页正文被服务端截断在"第151号科目 固定资产"的使用说明, 之后的科目使用说明与
+#   资产负债表/应税所得表/留存利润表**表样与编制说明均未取得**, 所以本制度没有报表格式。
+# 521 税后列支费用 核算业主个人消费等不得在税前列支的支出, 属损益类(借)。
+- code: "101"
+  name: 现金
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "102"
+  name: 银行存款
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "111"
+  name: 应收款项
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "121"
+  name: 存货
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "131"
+  name: 待摊费用
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "141"
+  name: 待处理财产损失
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "151"
+  name: 固定资产
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "152"
+  name: 累计折旧
+  category: 资产
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "153"
+  name: 固定资产清理
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "154"
+  name: 在建工程
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "161"
+  name: 无形资产
+  category: 资产
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "201"
+  name: 借入款项
+  category: 负债
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "211"
+  name: 应付款项
+  category: 负债
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "212"
+  name: 应付工资
+  category: 负债
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "213"
+  name: 应交税金
+  category: 负债
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "301"
+  name: 业主投资
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "311"
+  name: 本年应税所得
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "312"
+  name: 留存利润
+  category: 所有者权益
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "401"
+  name: 生产成本
+  category: 成本
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "501"
+  name: 营业收入
+  category: 损益
+  pl_class: 经营
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "502"
+  name: 营业成本
+  category: 损益
+  pl_class: 经营
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "503"
+  name: 营业税金
+  category: 损益
+  pl_class: 经营
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "504"
+  name: 营业费用
+  category: 损益
+  pl_class: 经营
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "511"
+  name: 营业外收支
+  category: 损益
+  pl_class: 经营
+  direction: 贷
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表
+- code: "521"
+  name: 税后列支费用
+  category: 损益
+  pl_class: 经营
+  direction: 借
+  effective: {from: 1997-01-01}
+  source: 财会字〔1997〕19号 会计科目表

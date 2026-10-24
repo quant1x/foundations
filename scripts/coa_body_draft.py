@@ -38,13 +38,17 @@ from sta.contracts import Book          # noqa: E402
 PREF = ('zhunze_2007', 'qiye_kuaiji_2001')
 # 还没有二级/三级类别的制度: 纳入前先补类别, 否则 body 会留空类别(生成器不替人猜分类)。
 # 2026-10-22 已清空: 证券两段 + 保险中介都补了类别。
-EXCLUDE_REGIMES: set[str] = set()
+EXCLUDE_REGIMES: set[str] = {'geti_1997'}
+# geti_1997 个体工商户不是企业主体: 业主投资/本年应税所得/留存利润 这套口径与企业和 CAS
+# 不是同一套语义体系, 强行并入会污染企业本体; 它的科目由 A214 单独守。
 
 # 科目改名但本体是同一个的, 归并到规范名(否则 现金/库存现金、应收款项/应收账款 会各占一条本体,
 # 还可能因为编码相同触发扩码)。只收"同一概念的文字差异", 不替人做经济实质判断。
 NAME_ALIAS = {
     '现金': '库存现金', '应收款项': '应收账款', '应付款项': '应付账款',
-    '应交税金及附加': '应交税费', '实收资本或股本': '实收资本', '应付利润': '应付股利',
+    '应交税金及附加': '应交税费', '实收资本或股本': '实收资本',
+    # 应付利润 不并到应付股利: 1993 外商投资企业制度里 241 应付利润 与 243 应付股利 同时存在,
+    # 该制度把两者当不同科目; 其余制度只是改名。并了会让同一制度两码抢一个本体节点。
     '质押借款': '短期借款', '清算备付金': '结算备付金', '长期债券投资': '长期债权投资',
     '投资风险准备': '长期投资减值准备', '受托资产': '受托投资',
     '待转发行费用': '待转承销费用', '证券发行': '证券承销',
@@ -73,13 +77,7 @@ def liquidity(code: str) -> str:
     return {'3': '共同类', '4': '所有者权益', '5': '成本', '6': '损益'}.get(code[0], '')
 
 
-HEAD = ('# COA 科目本体\n'
-        '# 第一层是数字大类 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益;\n'
-        '#   大类本身也是科目节点(is_group), 每个大类下有「其他」兜底(is_default)。\n'
-        '# 第二层是本体码 → 科目(map, 同一级不会重复)。\n'
-        '# 编码以 2021 口径为本体码; 2027 只换码不换名, 作为同一 map 的后续段(按日期取)。\n'
-        '# 每条: name / category / sub_category(会计分类) / tertiary / liquidity(报表属性) /\n'
-        '#       direction / pl_class / scope / keywords / map{制度: [{code, name, from}]}\n')
+HEAD = "# COA 科目本体\n# 第一层是数字大类 1 资产 / 2 负债 / 3 共同 / 4 所有者权益 / 5 成本 / 6 损益;\n#   大类本身也是科目节点(is_group), 每个大类下有「其他」兜底(is_default)。\n# 第二层是**科目名称**（身份）→ 科目(map, 同一大类下名称唯一)。\n# code 只是载体: 近年制度给 4 位, 1993 行业制度给 3 位(只在制度内唯一);\n#   换码不换名作为同一 map 的后续段(按日期取), 不新开节点。\n# 每条: name / category / sub_category(会计分类) / tertiary / liquidity(报表属性) /\n#       direction / pl_class / scope / keywords / map{制度: [{code, name, from}]}\n"
 
 
 def norm(name: str) -> str:
@@ -114,7 +112,7 @@ def main() -> int:
         for regime_id, account in items:
             by_regime[regime_id].append(account)
         canon = next((by_regime[p][0] for p in PREF if p in by_regime), items[-1][1])
-        code = canon.code if len(canon.code) == 4 else ''
+        code = canon.code            # 载体码可以是 3 位(1993 行业制度)或 4 位, 不参与身份判定
         body = {
             'code': code, 'name': canon.name, 'category': canon.category,
             'direction': canon.direction, 'pl_class': canon.pl_class,
@@ -146,9 +144,14 @@ def main() -> int:
                         return False
         return True
 
+    def merge_key(body: dict) -> str:
+        """4 位码可作合并键(同码分段更名); 3 位码只在制度内唯一, 跨行业会重码, 按名称当键。"""
+        code = body['code']
+        return code if len(code) == 4 else 'name:' + body['name']
+
     merged = {}
     for body in bodies:
-        key = body['code']
+        key = merge_key(body)
         current = merged.get(key)
         if current is None:
             merged[key] = body
@@ -206,7 +209,8 @@ def main() -> int:
         name, direction = SECTIONS[num]
         node = sectioned.setdefault(num, {'name': name, 'category': name, 'direction': direction,
                                           'level': '一级', 'is_group': True, 'fallback': '其他'})
-        node[body['code']] = {'name': body['name'], 'category': body['category'],
+        node[body['name']] = {'code': body['code'], 'name': body['name'],
+                              'category': body['category'],
                               'direction': body['direction'], 'pl_class': body['pl_class'],
                               'sub_category': body['sub_category'], 'tertiary': body['tertiary'],
                               'liquidity': body['liquidity'],
@@ -219,8 +223,16 @@ def main() -> int:
 
     (OUT_COA / 'body.yaml').write_text(
         HEAD + yaml.safe_dump(sectioned, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    levels_pending = sorted(b['name'] for b in bodies if not b['sub_category'])
+    (ROOT / 'docs' / 'finance' / 'coa_body_levels_pending.yaml').write_text(
+        chr(10).join(['# 尚未定二级/三级类别的本体科目(生成器不替人猜语义分类)',
+                      '# A188 要求: 每条要么在 sub_categories.yaml 里有类别, 要么列在这里',
+                      yaml.safe_dump(levels_pending, allow_unicode=True, sort_keys=False)]),
+        encoding='utf-8')
+
     (ROOT / 'docs' / 'finance' / 'coa_body_pending.yaml').write_text(
-        chr(10).join(['# 待定编号的本体条目', yaml.safe_dump(pending, allow_unicode=True, sort_keys=False)]),
+        chr(10).join(['# 同码撞车的留档：这些科目撞了别人的码, 已按大类最大号自主扩码(见 coa_code_extensions.yaml)',
+                      yaml.safe_dump(pending, allow_unicode=True, sort_keys=False)]),
         encoding='utf-8')
     (ROOT / 'docs' / 'finance' / 'coa_code_extensions.yaml').write_text(
         chr(10).join(['# 自主新增的本体码: 原码被另一科目占用时给这条分配新号',
@@ -228,7 +240,8 @@ def main() -> int:
                       yaml.safe_dump(extensions, allow_unicode=True, sort_keys=False)]),
         encoding='utf-8')
 
-    print('本体 %d 条, 待定 %d 条, 扩码 %d 个' % (len(bodies), len(pending), len(extensions)))
+    print('本体 %d 条, 待定 %d 条, 扩码 %d 个, 待分类 %d 条'
+          % (len(bodies), len(pending), len(extensions), len(levels_pending)))
     return 0
 
 

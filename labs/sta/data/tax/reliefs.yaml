@@ -1,0 +1,42 @@
+# 税费减免与起征点: 结构性规则, 不写死在代码里
+# 每条: 适用税种(taxes) + 纳税人条件(taxpayer) + 起征点(threshold) + 处理方式(action)
+# action: exempt 免征 / halve 减半 / credit 抵免(投资额比例) / base_deduct 从计税依据中扣除
+# 政策期间用 span 表达; 同一税种的多条可叠加(先 exempt 后 halve), 见 relief.apply()
+
+- id: relief_small_scale_threshold
+  taxes: [surtax_edu, surtax_local_edu]
+  action: exempt
+  taxpayer: [small_scale]
+  threshold:
+    period: month          # 按月纳税看月销售额; 按季纳税看季销售额
+    sales_max: 100000
+  effective: {from: 2016-02-01}
+  source: 财税〔2016〕12 号 扩大政府性基金免征范围
+  verified: true
+  note: 月销售额≤10 万(季≤30 万)免征教育费附加、地方教育附加与水利建设基金
+
+- id: relief_six_taxes_halve
+  taxes: [surtax_city, surtax_edu, surtax_local_edu]
+  action: halve
+  taxpayer: [small_scale, small_profit, individual]
+  effective: {from: 2019-01-01}
+  source: 财税〔2019〕13 号; 财政部 税务总局公告 2023 年第 12 号(延续)
+  verified: true
+  note: 增值税小规模纳税人、小型微利企业、个体工商户减半征收"六税两费"
+
+- id: relief_vat_refund_base_deduct
+  taxes: [surtax_city, surtax_edu, surtax_local_edu]
+  action: base_deduct
+  effective: {from: 2018-07-27}
+  source: 财税〔2018〕80 号 增值税期末留抵退税有关城建税教育费附加地方教育附加政策
+  verified: true
+  note: 计税依据扣除退还的增值税税额
+
+- id: relief_vocational_education_credit
+  taxes: [surtax_edu, surtax_local_edu]
+  action: credit
+  value: 0.30
+  effective: {from: 2019-01-01}
+  source: 产教融合型企业投资兴办职业教育抵免教育费附加、地方教育附加
+  verified: false
+  note: 按投资额 30% 抵免当年应缴额; 具体文号与抵免上限待核, 暂只建模不参与计提

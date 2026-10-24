@@ -9,7 +9,7 @@
 - **没有映射的年份一律抛异常, 不出半张表** —— 1993 那批还没人工归并, 宁可阻断。
   用法(仓库根执行):
     python scripts/coa_body_replay.py zhunze_2007
-    python scripts/coa_body_replay.py liangze_1993_industry   # 预期: 抛异常并列出缺哪些
+    python scripts/coa_body_replay.py liangze_1993_industry   # 预期: 逐条对上(1993 已纳入本体)
 """
 from __future__ import annotations
 

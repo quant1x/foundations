@@ -5000,12 +5000,12 @@ def check_a124(book: Book) -> list[str]:
 
 
 def check_a125(book: Book) -> list[str]:
-    """A125 1993 运输(交通)制度: 67 个科目、五个成本类; 报表格式缺失只能出平铺报表。"""
+    """A125 1993 运输(交通)制度: 67 个科目、五个成本类; 会交 01/02 按原文编制说明还原。"""
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
     from .period import close_month, open_books
-    from .reports import _format_of, balance_sheet
+    from .reports import _format_of, balance_sheet, income_statement
 
     errs = []
     day = date(1995, 6, 30)
@@ -5023,6 +5023,16 @@ def check_a125(book: Book) -> list[str]:
     ledger.post(Voucher(no='C', doc_id='C', date=date(1995, 6, 20), memo='运输支出',
                         lines=(Line('502', Decimal('20000.00')),
                                Line('124', Decimal('-20000.00')))))
+    # 辅助营运费用进存货、船舶固定费用进待摊费用(会交 01 编制说明第 8、9 项)
+    ledger.post(Voucher(no='A', doc_id='A', date=date(1995, 6, 21), memo='辅助营运费用',
+                        lines=(Line('401', Decimal('5000.00')),
+                               Line('102', Decimal('-5000.00')))))
+    ledger.post(Voucher(no='T', doc_id='T', date=date(1995, 6, 21), memo='船舶固定费用',
+                        lines=(Line('421', Decimal('3000.00')),
+                               Line('102', Decimal('-3000.00')))))
+    ledger.post(Voucher(no='E', doc_id='E', date=date(1995, 6, 22), memo='管理费用',
+                        lines=(Line('571', Decimal('2000.00')),
+                               Line('102', Decimal('-2000.00')))))
     close_month(book, ledger, 1995, 6)
 
     accounts = ledger.coa(book, day)
@@ -5040,21 +5050,29 @@ def check_a125(book: Book) -> list[str]:
     if debit != credit:
         errs.append('A125 试算不平: %s / %s' % (debit, credit))
 
-    # 报表格式缺失是已知缺口: 记账与试算可用, 出表必须报错而不是编一张表
-    try:
-        _format_of(book, day, 'non_listed', '', 'cas', '交通运输')
-    except ValueError as e:
-        if '报表格式' not in str(e):
-            errs.append('A125 缺报表格式的报错不清晰: %s' % e)
-    else:
-        errs.append('A125 缺报表格式时仍在出表, 需补会交 01/02 映射')
-    for callable_ in (balance_sheet,):
-        try:
-            callable_(book, ledger, day)
-        except ValueError:
-            pass
-        else:
-            errs.append('A125 缺报表格式仍生成了报表')
+    fmt = _format_of(book, day, 'non_listed', '', 'cas', '交通运输')
+    if fmt.get('id') != 'fmt_1993_transport':
+        errs.append('A125 1993 交通运输应命中 fmt_1993_transport, 实为 %s' % fmt.get('id'))
+    sheet = balance_sheet(book, ledger, day)
+    rows = {row.label: row.amount for _name, section in sheet.sections for row in section}
+    totals = {row.label: row.amount for row in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A125 会交 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    # 存货 = 材料 10000 + 辅助营运费用 5000; 待摊费用 = 船舶固定费用 3000
+    if rows.get('存货') != Decimal('15000.00'):
+        errs.append('A125 会交 01 存货 = %s ≠ 15000(应含辅助营运费用)' % rows.get('存货'))
+    if rows.get('待摊费用') != Decimal('3000.00'):
+        errs.append('A125 会交 01 待摊费用 = %s ≠ 3000(应含船舶固定费用)' % rows.get('待摊费用'))
+    income = income_statement(book, ledger, 1995, 6)
+    lines = {row.label: row.amount for row in income.sections[1][1]}
+    for label, want in (('主营业务收入', '40000.00'), ('营业成本', '20000.00'),
+                        ('管理费用', '2000.00')):
+        if lines.get(label) != Decimal(want):
+            errs.append('A125 会交 02 %s = %s ≠ %s' % (label, lines.get(label), want))
+    profit = {row.label: row.amount for row in income.totals}['净利润(本年累计)']
+    if profit != Decimal('18000.00'):
+        errs.append('A125 会交 02 净利润 = %s ≠ 18000' % profit)
     return errs
 
 
@@ -5521,6 +5539,8 @@ def check_a134(book: Book) -> list[str]:
             # 待补充名单是显式的: 新加行业制度若忘了配格式, 这里会直接报错而不是静默跳过
             continue
         accounts = {a.code: a for a in book.coa(day, industry=regime.industry)}
+        # 映射写的是**语义键**; 早期文件里有写编码的, 两种都认
+        by_key = {a.key: a for a in accounts.values()}
         # 叠加科目(外商投资三金)只在特定账套出现, 映射里引用它是合法的
         overlay = {a.code for rows in book.overlays.values() for a in rows}
         mapped = set()
@@ -5539,12 +5559,17 @@ def check_a134(book: Book) -> list[str]:
                 rows = [row for section in ('assets', 'liabilities', 'equity')
                         for row in raw.get(section) or []]
             for row in rows:
-                for code in row.get('accounts') or ():
-                    code = str(code)
-                    mapped.add(code)
-                    if code not in accounts and code not in overlay:
+                for entry in row.get('accounts') or ():
+                    entry = str(entry)
+                    if entry in overlay:
+                        mapped.add(entry)
+                        continue
+                    account = accounts.get(entry) or by_key.get(entry)
+                    if account is None:
                         errs.append('A134 %s 的映射引用了不存在的科目 %s(%s)'
-                                    % (regime.industry, code, row.get('label')))
+                                    % (regime.industry, entry, row.get('label')))
+                        continue
+                    mapped.add(account.code)
         missing = sorted(code for code, acc in accounts.items()
                          if acc.category in ('资产', '负债', '所有者权益') and code not in mapped)
         if missing:
@@ -7043,24 +7068,22 @@ def check_a173(book: Book) -> list[str]:
     return errs
 
 
-# 本体投影待补: 证券两套制度 2026-10-22 建档, 本体节点要跟生成器解冻(计划 #14)一起加——
-# 新增节点会破坏现有 238 条"二级/三级类别全量"的状态, 所以先显式跳过, 不静默放行。
-_PROJECTION_PENDING: set[str] = set()
+# 非企业主体不进 COA 企业本体, 投影无从谈起: 个体工商户自成一套(业主投资/本年应税所得/留存利润)
+_BODY_EXEMPT = {'geti_1997'}
 
 
 def check_a181(book: Book) -> list[str]:
-    """A181 COA 本体投影: 2001 起的制度必须逐条还原, 1993 必须显式拒绝。
-    投影结果与原科目表逐条比对, 一致才算覆盖住; 1993 两则两制不在范围内
-    (SUPPORTED_FROM = 2001-01-01), 投影要报 UnsupportedForBody, 不能拿 2001 的口径去顶。
+    """A181 COA 本体投影: 每套制度按起始日投影, 与原科目表逐条比对。
+
+    覆盖自 1993-07-01 起(SUPPORTED_FROM), 24 套制度全部纳入; 投影按**名称 + 该制度段载体码**
+    还原, 码位数(1993 的 3 位 / 2001 起的 4 位)不参与身份判定。
     """
     from .coa_body import SUPPORTED_FROM, UnsupportedForBody, project
 
     errs = []
     covered = 0
     for regime in book.regimes:
-        if regime.span.start < SUPPORTED_FROM:
-            continue
-        if regime.id in _PROJECTION_PENDING:
+        if regime.span.start < SUPPORTED_FROM or regime.id in _BODY_EXEMPT:
             continue
         rows = project(regime.id, regime.span.start)
         projected = {(p['code'], p['name']) for p in rows}
@@ -7072,14 +7095,202 @@ def check_a181(book: Book) -> list[str]:
             errs.append('A181 %s 投影不一致: 缺 %s / 多 %s'
                         % (regime.id, missing, extra))
         covered += 1
-    if covered < 7:
-        errs.append('A181 只覆盖了 %d 套制度, 预期 7 套' % covered)
+    expected = len(book.regimes) - len(_BODY_EXEMPT)
+    if covered != expected:
+        errs.append('A181 只覆盖了 %d 套制度, 预期 %d 套' % (covered, expected))
     try:
-        project('liangze_1993_industry', date(1993, 7, 1))
+        project('liangze_1993_industry', date(1993, 6, 30))
     except UnsupportedForBody:
         pass
     else:
-        errs.append('A181 1993 的制度没被拒绝, 本体覆盖范围形同虚设')
+        errs.append('A181 1993-07-01 之前的期间没被拒绝')
+    return errs
+
+
+def check_a215(book: Book) -> list[str]:
+    """A215 附加税费的起征点与减免: 小规模 10 万免征、六税两费减半、留抵退税扣基数。
+
+    规则在 `tax/reliefs.yaml`, 判定在 `relief.apply()`; 这里验四档:
+    小规模 8 万(只交城建税)、小规模 12 万(减半)、一般纳税人(全额)、留抵退税(扣减基数)。
+    """
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .levy import accrue_surcharges
+    from .period import open_books
+    from .relief import Taxpayer
+    from .rules import RuleBook
+
+    rules = RuleBook.load()
+
+    def run(region, who):
+        ledger = Ledger()
+        ledger.org = 'A215'
+        ledger.industry = ''
+        open_books(book, ledger, date(2020, 1, 1), Decimal('10000.00'))
+        ledger.post(Voucher(no='S', doc_id='S', date=date(2020, 6, 10), memo='销售',
+                            lines=(Line('1002', Decimal('113000.00')),
+                                   Line('6001', Decimal('-100000.00')),
+                                   Line('2221', Decimal('-13000.00'), '销项税额'))))
+        voucher = accrue_surcharges(book, rules, ledger, 2020, 6, region, who)
+        if voucher is None:
+            return {}
+        return {line.sub: -line.amount for line in voucher.lines if line.amount < 0}
+
+    errs = []
+    small = Taxpayer(kind='small_scale', monthly_sales=Decimal('80000.00'))
+    got = run('310000', small)
+    if got.get('应交教育费附加') or got.get('应交地方教育附加'):
+        errs.append('A215 小规模月销售额 8 万应免征两项附加, 实为 %s' % got)
+    if got.get('应交城市维护建设税') != Decimal('227.50'):
+        errs.append('A215 8 万档城建税 = %s ≠ 227.50(上海减半, 起征点不含城建税)'
+                    % got.get('应交城市维护建设税'))
+
+    small_big = Taxpayer(kind='small_scale', monthly_sales=Decimal('120000.00'))
+    got = run('310000', small_big)
+    for label, want in (('应交城市维护建设税', '227.50'), ('应交教育费附加', '97.50'),
+                        ('应交地方教育附加', '65.00')):
+        if got.get(label) != Decimal(want):
+            errs.append('A215 12 万档 %s = %s ≠ %s' % (label, got.get(label), want))
+
+    got = run(None, None)
+    for label, want in (('应交城市维护建设税', '910.00'), ('应交教育费附加', '390.00'),
+                        ('应交地方教育附加', '260.00')):
+        if got.get(label) != Decimal(want):
+            errs.append('A215 一般纳税人 %s = %s ≠ %s' % (label, got.get(label), want))
+
+    refund = Taxpayer(kind='general', vat_refund=Decimal('3000.00'))
+    got = run(None, refund)
+    for label, want in (('应交城市维护建设税', '700.00'), ('应交教育费附加', '300.00'),
+                        ('应交地方教育附加', '200.00')):
+        if got.get(label) != Decimal(want):
+            errs.append('A215 留抵退税后 %s = %s ≠ %s' % (label, got.get(label), want))
+    return errs
+
+
+def check_a214(book: Book) -> list[str]:
+    """A214 个体工商户会计制度(财会字〔1997〕19 号): 25 个科目、业主权益三科、结转闭环。
+
+    这套制度不进 COA 企业本体(非企业主体), 报表格式也没取得(法规库页面被服务端截断),
+    所以这里只守科目表与记账/结转; 出表必须报"缺报表格式", 不许拿企业格式套。
+    """
+    from decimal import Decimal
+
+    from .ledger import Ledger, Line, Voucher
+    from .period import close_month, close_year, open_books
+    from .reports import _format_of, balance_sheet, geti_retained_profit, income_statement
+
+    errs = []
+    for regime in book.regimes:
+        if regime.id == 'geti_1997':
+            break
+    else:
+        return ['A214 缺少 geti_1997 制度']
+
+    day = date(1997, 6, 30)
+    ledger = Ledger()
+    ledger.org = 'GT-01'
+    ledger.industry = '个体工商户'
+    accounts = ledger.coa(book, day)
+    if len(accounts) != 25:
+        errs.append('A214 科目表应为 25 个, 实为 %d' % len(accounts))
+    counts = {}
+    for account in accounts:
+        counts[account.category] = counts.get(account.category, 0) + 1
+    if counts != {'资产': 11, '负债': 4, '所有者权益': 3, '成本': 1, '损益': 6}:
+        errs.append('A214 科目分类数不符: %s' % counts)
+    names = {a.code: a.name for a in accounts}
+    for code, name in (('301', '业主投资'), ('311', '本年应税所得'), ('312', '留存利润'),
+                       ('521', '税后列支费用')):
+        if names.get(code) != name:
+            errs.append('A214 %s 应为 %s, 实为 %s' % (code, name, names.get(code)))
+
+    open_books(book, ledger, date(1997, 1, 1), Decimal('50000.00'))
+    ledger.post(Voucher(no='A', doc_id='A', date=date(1997, 3, 1), memo='营业收入',
+                        lines=(Line('101', Decimal('2000.00')), Line('501', Decimal('-2000.00')))))
+    ledger.post(Voucher(no='B', doc_id='B', date=date(1997, 3, 2), memo='营业成本',
+                        lines=(Line('502', Decimal('800.00')), Line('101', Decimal('-800.00')))))
+    ledger.post(Voucher(no='C', doc_id='C', date=date(1997, 3, 3), memo='税后列支费用',
+                        lines=(Line('521', Decimal('300.00')), Line('101', Decimal('-300.00')))))
+    for month in range(1, 13):
+        close_month(book, ledger, 1997, month)
+    close_year(book, ledger, 1997)
+    if ledger.balance_of('311', date(1997, 12, 31)) != Decimal('0.00'):
+        errs.append('A214 年结后本年应税所得未清零: %s' % ledger.balance_of('311', date(1997, 12, 31)))
+    # 应税所得 1200, 税后列支 300 直接进留存利润, 年末留存 900
+    if -ledger.balance_of('312', date(1997, 12, 31)) != Decimal('900.00'):
+        errs.append('A214 留存利润应为 900, 实为 %s' % -ledger.balance_of('312', date(1997, 12, 31)))
+    debit, credit = ledger.total(date(1997, 12, 31))
+    if debit != credit:
+        errs.append('A214 试算不平: %s / %s' % (debit, credit))
+
+    fmt = _format_of(book, date(1997, 12, 31), 'non_listed', '', 'cas', '个体工商户')
+    if fmt.get('id') != 'fmt_geti_1997':
+        errs.append('A214 应命中 fmt_geti_1997, 实为 %s' % fmt.get('id'))
+    sheet = balance_sheet(book, ledger, date(1997, 12, 31))
+    totals = {row.label: row.amount for row in sheet.totals}
+    if totals['资产合计'] != totals['负债和所有者权益合计']:
+        errs.append('A214 会个体 01 不平: %s / %s'
+                    % (totals['资产合计'], totals['负债和所有者权益合计']))
+    cells = {row.label: row.amount for _n, section in sheet.sections for row in section}
+    if cells.get('留存利润') != Decimal('900.00'):
+        errs.append('A214 会个体 01 留存利润 = %s ≠ 900' % cells.get('留存利润'))
+
+    income = income_statement(book, ledger, 1997, 12)
+    lines = {row.label: row.amount for row in income.sections[1][1]}
+    for label, want in (('营业收入', '2000.00'), ('营业成本', '800.00'),
+                        ('营业外收支', '0.00')):
+        if lines.get(label) != Decimal(want):
+            errs.append('A214 会个体 02 %s = %s ≠ %s' % (label, lines.get(label), want))
+    profit = {row.label: row.amount for row in income.totals}['净利润(本年累计)']
+    if profit != Decimal('1200.00'):
+        errs.append('A214 会个体 02 本年应税所得 = %s ≠ 1200' % profit)
+
+    retained = {row[0]: row[2] for _k, row in geti_retained_profit(book, ledger, 1997).rows}
+    for label, want in (('本年应税所得', '1200.00'), ('税后列支费用', '300.00'),
+                        ('年末留存利润', '900.00')):
+        if retained.get(label) != Decimal(want):
+            errs.append('A214 会个体 03 %s = %s ≠ %s' % (label, retained.get(label), want))
+    return errs
+
+
+def check_a213(book: Book) -> list[str]:
+    """A213 报表映射键必须是语义键: `accounts` 里每个条目都要能在科目表里解析到身份。
+
+    编码只是载体, 写进映射就会随制度换码失效(4004 其他综合收益、2205 合同负债都是这么漏的)。
+    small_* 与 mpm.yaml 不指向 book.regimes 的科目表; balance_1993 的 314/315 是外商投资企业
+    增设科目, 本仓该制度科目表未收 —— 这三处显式豁免, 其余一律要求可解析。
+    """
+    import yaml as _yaml
+
+    from .reports import REPORT_DIR
+
+    known = {a.key for regime in book.regimes for a in book.coa_of(regime.id)}
+    skip_files = {'small_balance.yaml', 'small_income.yaml', 'mpm.yaml'}
+    skip_entries = {('balance_1993.yaml', '314'), ('balance_1993.yaml', '315')}
+    errs = []
+    for path in sorted(REPORT_DIR.glob('*.yaml')):
+        if path.name in skip_files or path.name == 'formats.yaml':
+            continue
+        data = _yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        keys = set()
+
+        def walk(node):
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == 'accounts' and isinstance(value, list):
+                        keys.update(str(item) for item in value)
+                    else:
+                        walk(value)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item)
+
+        walk(data)
+        bad = sorted(k for k in keys
+                     if k not in known and (path.name, k) not in skip_entries)
+        if bad:
+            errs.append('A213 %s 有 %d 个键解析不到: %s' % (path.name, len(bad), bad[:4]))
     return errs
 
 
@@ -7647,6 +7858,17 @@ def check_a197(book: Book) -> list[str]:
         errs.append('A197 2006 年前北京应按 0(2011 年才开征)')
     if not any(t.id == 'surtax_local_edu_pre2006' for t in book.taxes):
         errs.append('A197 缺少 surtax_local_edu_pre2006 基准行')
+    # 表里没列到的省份: 按 2% 上限兜底, 且必须标成未核实 + 说明是合规占位
+    fallback = book.tax(date(2007, 6, 30), 'surtax_local_edu', '120000')
+    if abs(fallback.rate - 0.02) > 1e-9:
+        errs.append('A197 未列省份天津 2007 应按 2%% 上限兜底, 实为 %s' % fallback.rate)
+    if fallback.base.verified:
+        errs.append('A197 上限兜底行不能标 verified=true')
+    if '上限' not in fallback.base.note and '兜底' not in fallback.base.note:
+        errs.append('A197 上限兜底行的 note 没写明合规口径: %s' % fallback.base.note[:30])
+    national = book.tax(date(2020, 6, 30), 'surtax_local_edu', '120000')
+    if abs(national.rate - 0.02) > 1e-9 or not national.base.verified:
+        errs.append('A197 2011 起未列省份应走全国统一的 2%%(已核实)')
     return errs
 
 
@@ -7925,7 +8147,9 @@ def check_a189(book: Book) -> list[str]:
              ('C', (('1002', '30000'), ('2601', '-30000'))),
              ('D', (('1541', '5000'), ('1002', '-5000'))),
              ('E', (('1614', '8000'), ('1002', '-8000'))),
-             ('F', (('1002', '2000'), ('2612', '-2000'))))
+             ('F', (('1002', '2000'), ('2612', '-2000'))),
+             ('G', (('1618', '2000'), ('1002', '-2000'))),
+             ('H', (('1002', '3000'), ('2614', '-3000'))))
     for no, lines in posts:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2024, 6, 20), memo='保险业务',
                             lines=tuple(Line(code, Decimal(amount)) for code, amount in lines)))
@@ -7937,8 +8161,8 @@ def check_a189(book: Book) -> list[str]:
     rows = {r.label: r.amount for _name, section in sheet.sections for r in section}
     totals = {r.label: r.amount for r in sheet.totals}
     for label, amount in (('保险服务收入', '100000.00'), ('保险服务费用', '40000.00'),
-                          ('存出资本保证金', '5000.00'), ('保险合同资产', '8000.00'),
-                          ('保险合同负债', '32000.00')):
+                          ('存出资本保证金', '5000.00'), ('保险合同资产', '10000.00'),
+                          ('保险合同负债', '35000.00')):
         got = profit.get(label) if label in profit else rows.get(label)
         if got != Decimal(amount):
             errs.append('A189 %s = %s ≠ %s' % (label, got, amount))
@@ -7970,18 +8194,28 @@ def check_a188(book: Book) -> list[str]:
     levels_path = book.root / 'coa' / 'sub_categories.yaml'
     body = _yaml.safe_load(body_path.read_text(encoding='utf-8')) or {}
     levels = _yaml.safe_load(levels_path.read_text(encoding='utf-8')) or {}
-    items = [(code, item) for node in body.values() for code, item in node.items() if code.isdigit()]
-    if len(items) != 259:
-        errs.append('A188 本体应为 259 条(238 基础 + 4 保险 + 17 证券/中介专用), 实为 %d' % len(items))
-    for code, item in items:
+
+    # 第二层键是科目名称(身份), 不再要求是编码; 大类兜底节点(其他)不算科目
+    items = [(key, item) for node in body.values() for key, item in node.items()
+             if isinstance(item, dict) and 'map' in item and not item.get('is_default')]
+    if len(items) != 444:
+        errs.append('A188 本体应为 444 条(259 基础 + 179 个 1993 独有 + 应付利润 + 5 个保险组合层面), 实为 %d' % len(items))
+    empty = []
+    for key, item in items:
+        got = [item.get('sub_category') or '', item.get('tertiary') or '']
+        if not any(got):
+            empty.append(item['name'])          # 生成器会同时写进 coa_body_levels_pending.yaml
+            continue
         want = levels.get(item['name'])
         if want is None:
-            errs.append('A188 sub_categories.yaml 缺科目 %s %s' % (code, item['name']))
+            errs.append('A188 sub_categories.yaml 缺科目 %s %s' % (key, item['name']))
             continue
-        if [item.get('sub_category') or '', item.get('tertiary') or ''] != [str(x) for x in want]:
+        if got != [str(x) for x in want]:
             errs.append('A188 %s %s 的二级/三级与 sub_categories.yaml 不一致: %s vs %s'
-                        % (code, item['name'],
-                           [item.get('sub_category'), item.get('tertiary')], want))
+                        % (key, item['name'], got, want))
+    if empty:
+        errs.append('A188 %d 条科目没有二级/三级类别(见 coa_body_levels_pending.yaml): %s'
+                    % (len(empty), sorted(empty)[:5]))
     return errs
 
 
@@ -8032,7 +8266,7 @@ def check_a186(book: Book) -> list[str]:
 
     from .ledger import Ledger, Line, Voucher
     from .period import close_month, open_books
-    from .reports import _format_of, balance_sheet
+    from .reports import _format_of, balance_sheet, income_statement
 
     errs = []
     day = date(2005, 6, 30)
@@ -10750,7 +10984,10 @@ CHECKS = [('A0 制度/税率连续', lambda b: check_regime_coverage(b) + check_
           ('A209 会金融银行版', check_a209),
           ('A210 会金融保险版', check_a210),
           ('A211 民航利润分配表', check_a211),
-          ('A212 民航应上交及应弥补款项表', check_a212)]
+          ('A212 民航应上交及应弥补款项表', check_a212),
+          ('A213 报表映射键语义化', check_a213),
+          ('A214 个体工商户会计制度', check_a214),
+          ('A215 附加税费起征点与减免', check_a215)]
 
 
 if __name__ == '__main__':

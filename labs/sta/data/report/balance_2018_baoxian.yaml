@@ -37,7 +37,7 @@ liabilities:
   - {label: 应付职工薪酬, accounts: ["2211"]}
   - {label: 应交税费, accounts: ["2221"]}
   - {label: 应付款项, accounts: ["2202", "2241"]}
-  - {label: 合同负债, accounts: ["2205"]}
+  - {label: 合同负债, accounts: ["contract_liability"]}
   - {label: 持有待售负债, accounts: ["2245"]}
   - {label: 应付赔付款, accounts: []}
   - {label: 应付保单红利, accounts: []}
@@ -55,7 +55,7 @@ equity:
   - {label: 其他权益工具, accounts: []}
   - {label: 资本公积, accounts: ["4002"]}
   - {label: 减：库存股, accounts: ["4201"]}
-  - {label: 其他综合收益, accounts: ["4004"]}
+  - {label: 其他综合收益, accounts: ["other_comprehensive_income"]}
   - {label: 盈余公积, accounts: ["4101"]}
   - {label: 一般风险准备, accounts: ["4102"]}
   - {label: 未分配利润, accounts: ["4103", "4104"]}

@@ -3980,3 +3980,40 @@ def payable_table(book: Book, ledger: Ledger, year: int, month: int = 12) -> Mat
     return Matrix(title='应上交及应弥补款项表(会企01附表4) %d' % year,
                   columns=('项目', '行次', '金额', '项目', '行次', '金额', '项目', '行次', '金额'),
                   rows=tuple(rows))
+
+# --- 个体工商户 会个体 03 表: 留存利润表(1997) ------------------------------------------------
+# 本年应税所得取利润口径(311 已由月结归集); 个人所得税、转入逾期亏损没有对应科目, 由调用方补。
+# 年末留存利润 = 年初留存利润 + 本年应税所得 − 个人所得税 − 税后列支费用 − 转入逾期亏损。
+def geti_retained_profit(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会个体 03 表 留存利润表: 六行, 年末余额应与 312 留存利润科目一致。"""
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
+    names = {a.name: a.code for a in ledger.coa(book, end)}
+    retained = names.get('留存利润', '312')
+    after_tax = names.get('税后列支费用')
+    net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
+    taxable = net.get('净利润(本年累计)', Decimal('0.00'))
+    after_tax_amount = Decimal('0.00')
+    if after_tax:
+        for voucher in ledger.vouchers:
+            if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
+                continue
+            for line in voucher.lines:
+                if line.account == after_tax:
+                    after_tax_amount += line.amount
+    opening = -ledger.balance_of(retained, opening_day)
+    closing = opening + taxable - after_tax_amount
+    rows = (
+        ('本年应税所得', '1', taxable),
+        ('减：个人所得税', '2', Decimal('0.00')),
+        ('税后列支费用', '3', after_tax_amount),
+        ('转入逾期亏损', '4', Decimal('0.00')),
+        ('加：年初留存利润', '5', opening),
+        ('年末留存利润', '6', closing),
+    )
+    out = [((label, no), (label, no, money(amount), Decimal('0.00')))
+           for label, no, amount in rows]
+    return Matrix(title='留存利润表(会个体03表) %d' % year,
+                  columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))

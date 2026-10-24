@@ -1,4 +1,12 @@
 # 报表格式版本: 行项目随财政部报表格式通知变化, 与会计制度版本解耦
+- id: fmt_geti_1997
+  industry: 个体工商户
+  effective:
+    from: 1997-01-01
+  income: income_geti_1997.yaml
+  balance: balance_geti_1997.yaml
+  source: 财会字〔1997〕19 号 个体工商户会计制度(试行) 会个体 01/02 表
+
 - id: fmt_1993_industry
   industry: 工业
   effective:
@@ -7,6 +15,15 @@
   income: income_1993.yaml
   balance: balance_1993.yaml
   source: 财会字〔1992〕67 号 工业企业会计制度 会工 01/02 表
+
+- id: fmt_1993_transport
+  industry: 交通运输
+  effective:
+    from: 1993-07-01
+    to: 2000-12-31
+  income: income_1993_transport.yaml
+  balance: balance_1993_transport.yaml
+  source: 财会字〔1993〕1 号 运输(交通)企业会计制度 会交 01/02 表
 
 - id: fmt_1993_nonbank
   industry: 金融性公司

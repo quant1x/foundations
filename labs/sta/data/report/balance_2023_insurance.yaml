@@ -1,6 +1,7 @@
 # 会保险 01 表 资产负债表(保险公司版) —— 财会〔2022〕37 号
 # 行项目照表样(双栏版式拉平成一列)。科目取 CAS 科目表(zhunze_2007)。
-# 新保险准则的四行由 coa/baoxian_2023_supplement.yaml 的 1614/1617/2612/2613 提供;
+# 新保险准则的科目由 coa/baoxian_2023_supplement.yaml 提供: 合同层面 1614/1617/2612/2613,
+# 组合层面 1618 保险获取现金流量资产、1619/1620 分保摊回资产、2614 未到期责任负债、2615 已发生赔款负债;
 # 「保险合同负债」同时并入老科目 2601/2602/2611, 老账有余额的仍能进这一行。
 # 表样的"承保财务损失"(利润表)没有对应科目, 那边留空。
 assets:
@@ -8,15 +9,15 @@ assets:
   - {label: 拆出资金, accounts: ["1302"]}
   - {label: 衍生金融资产, accounts: []}
   - {label: 应收款项, accounts: ["1122", "1221", "1231"]}
-  - {label: 合同资产, accounts: ["1462"]}
+  - {label: 合同资产, accounts: ["contract_asset"]}
   - {label: 买入返售金融资产, accounts: ["1111"]}
   - {label: 持有待售资产, accounts: ["1481", "1482"]}
   - {label: 交易性金融资产, accounts: ["1101"]}
   - {label: 债权投资, accounts: ["1501", "1502"]}
   - {label: 其他债权投资, accounts: ["1503"]}
   - {label: 其他权益工具投资, accounts: ["1504"]}
-  - {label: 保险合同资产, accounts: ["1614"]}
-  - {label: 分出再保险合同资产, accounts: ["1617"]}
+  - {label: 保险合同资产, accounts: ["1614", "1618"]}
+  - {label: 分出再保险合同资产, accounts: ["1617", "1619", "1620"]}
   - {label: 长期股权投资, accounts: ["1511", "1512"]}
   - {label: 存出资本保证金, accounts: ["1541"]}
   - {label: 投资性房地产, accounts: ["1521"]}
@@ -42,12 +43,12 @@ liabilities:
   - {label: 应付职工薪酬, accounts: ["2211"]}
   - {label: 应交税费, accounts: ["2221"]}
   - {label: 应付款项, accounts: ["2202", "2241", "2261"]}
-  - {label: 合同负债, accounts: ["2205"]}
+  - {label: 合同负债, accounts: ["contract_liability"]}
   - {label: 持有待售负债, accounts: ["2245"]}
   - {label: 预计负债, accounts: ["2801"]}
   - {label: 长期借款, accounts: ["2501"]}
   - {label: 应付债券, accounts: ["2502"]}
-  - {label: 保险合同负债, accounts: ["2612", "2601", "2602", "2611"]}
+  - {label: 保险合同负债, accounts: ["2612", "2614", "2615", "2601", "2602", "2611"]}
   - {label: 分出再保险合同负债, accounts: ["2613"]}
   - {label: 租赁负债, accounts: ["2703"]}
   - {label: 递延所得税负债, accounts: ["2901"]}
@@ -59,7 +60,7 @@ equity:
   - {label: 其他权益工具, accounts: []}
   - {label: 资本公积, accounts: ["4002"]}
   - {label: 减：库存股, accounts: ["4201"]}
-  - {label: 其他综合收益, accounts: ["4004"]}
+  - {label: 其他综合收益, accounts: ["other_comprehensive_income"]}
   - {label: 盈余公积, accounts: ["4101"]}
   - {label: 一般风险准备, accounts: ["4102"]}
   - {label: 未分配利润, accounts: ["4103", "4104", "6901"]}

@@ -1,0 +1,15 @@
+# 会交 02 表 损益表(1993) —— 财会字〔1993〕1 号 三(一)
+# 按"损益表编制说明"还原: 主营业务收入取 501/511/521/531/541 五个收入科目合计,
+# 营业成本取 502/512/522/532/542 五个支出科目合计, 税金及附加取 561。
+# 原表止于「利润总额」: 所得税不在损益表, 在利润分配表(与工业版同口径)。
+income:
+  - {label: 主营业务收入, accounts: ["501", "511", "521", "531", "541"], side: credit}
+  - {label: 营业成本, accounts: ["502", "512", "522", "532", "542"], side: debit}
+  - {label: 营业税金及附加, accounts: ["561"], side: debit}
+  - {label: 其他业务收入, accounts: ["551"], side: credit}
+  - {label: 其他业务支出, accounts: ["552"], side: debit}
+  - {label: 管理费用, accounts: ["571"], side: debit}
+  - {label: 财务费用, accounts: ["572"], side: debit}
+  - {label: 投资收益, accounts: ["581"], side: credit}
+  - {label: 营业外收入, accounts: ["591"], side: credit}
+  - {label: 营业外支出, accounts: ["592"], side: debit}

@@ -1,0 +1,43 @@
+# 会交 01 表 资产负债表(1993) —— 财会字〔1993〕1 号 三(一)
+# 表体在原文 doc 里是图形/表格对象, 本文件按"资产负债表编制说明"1–37 项的行名与
+# 填列口径还原; 合计行由引擎算。
+# 交通运输特有的三处口径:
+#   存货含 401 辅助营运费用(编制说明第 8 项);
+#   待摊费用含 421 船舶固定费用、424 船舶维护费用、427 集装箱固定费用(第 9 项);
+#   应收帐款/固定资产都只映射净额, 避免同一科目加两次(与工业版同法)。
+assets:
+  - {label: 货币资金, accounts: ["101", "102", "109"]}
+  - {label: 短期投资, accounts: ["111"]}
+  - {label: 应收票据, accounts: ["112"]}
+  - {label: 应收帐款净额, accounts: ["113", "114"]}
+  - {label: 预付帐款, accounts: ["115"]}
+  - {label: 其他应收款, accounts: ["119"]}
+  - {label: 存货, accounts: ["121", "124", "125", "126", "129", "131", "133", "401"]}
+  - {label: 待摊费用, accounts: ["139", "421", "424", "427"]}
+  - {label: 待处理流动资产净损失, accounts: ["191"]}
+  - {label: 长期投资, accounts: ["151"]}
+  - {label: 固定资产净值, accounts: ["161", "165"]}
+  - {label: 固定资产清理, accounts: ["166"]}
+  - {label: 在建工程, accounts: ["169"]}
+  - {label: 无形资产, accounts: ["171"]}
+  - {label: 递延资产, accounts: ["181"]}
+liabilities:
+  - {label: 短期借款, accounts: ["201"]}
+  - {label: 应付票据, accounts: ["202"]}
+  - {label: 应付帐款, accounts: ["203"]}
+  - {label: 预收帐款, accounts: ["204"]}
+  - {label: 其他应付款, accounts: ["209"]}
+  - {label: 应付工资, accounts: ["211"]}
+  - {label: 应付福利费, accounts: ["214"]}
+  - {label: 未交税金, accounts: ["221"]}
+  - {label: 未付利润, accounts: ["223"]}
+  - {label: 其他未交款, accounts: ["229"]}
+  - {label: 预提费用, accounts: ["231"]}
+  - {label: 长期借款, accounts: ["241"]}
+  - {label: 应付债券, accounts: ["251"]}
+  - {label: 长期应付款, accounts: ["261"]}
+equity:
+  - {label: 实收资本, accounts: ["301"]}
+  - {label: 资本公积, accounts: ["311"]}
+  - {label: 盈余公积, accounts: ["313"]}
+  - {label: 未分配利润, accounts: ["321", "322"]}
