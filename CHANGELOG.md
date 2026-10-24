@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-10-24
+### Changed
+- refactor[python]:规则类 YAML 移出 data 归入 spec 目录
+  - 177 个规定类文件由 labs/sta/data 迁入 labs/sta/spec: coa/report/tax/rules/audit/geo 及 regimes/taxonomy
+  - data 只保留演示账套实例(opening/demo/documents/flows/fx 与实体档)与运行时缓存, sta.db 默认路径改到 labs/sta/data
+  - 修正 package-data 的 glob 不递归: 原 ["data/*.yaml","data/*/*.yaml"] 漏掉 47 个文件, 改为显式列出 spec 三层与 data 五子目录, auth 与 *.db 不进包
+  - 同步 30 处路径常量与 DESIGN/README/docs 中的路径引用
+  - 验证: python -m labs.sta.validate 216 项全 OK; 构建 wheel 核对 194 个 YAML 全覆盖, auth 与 *.db 未混入
+- release version 0.1.13
+
 ## [0.1.12] - 2026-10-24
 ### Changed
 - feat[python]:本体键由编码改名称, 补交通运输与个体户制度, 新增税费减免层
@@ -2633,7 +2643,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...HEAD
+[0.1.13]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...v0.1.13
 [0.1.12]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...v0.1.12
 [0.1.11]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...v0.1.11
 [0.1.10]: https://codeberg.org/quant1x/foundations/compare/v0.1.9...v0.1.10
