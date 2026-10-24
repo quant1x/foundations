@@ -26,7 +26,7 @@ from .documents import money
 from .ledger import Ledger
 
 CASH = {'1001', '1002', '1009'}
-LINES_PATH = Path(__file__).parent / 'data' / 'report' / 'cashflow_lines.yaml'
+LINES_PATH = Path(__file__).parent / 'spec' / 'report' / 'cashflow_lines.yaml'
 
 
 @lru_cache(maxsize=4)

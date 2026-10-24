@@ -23,7 +23,7 @@ import yaml
 
 from .asof import ContractError, Span, parse_span, resolve_dated
 
-TERMS_PATH = Path(__file__).parent / 'data' / 'taxonomy.yaml'
+TERMS_PATH = Path(__file__).parent / 'spec' / 'taxonomy.yaml'
 
 KINDS = ('legal_form', 'vat_status', 'scale_standard', 'accounting_regime')
 

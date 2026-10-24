@@ -96,8 +96,8 @@ def series(ledger: Ledger, until: date) -> List[VatPeriod]:
     return fixed
 
 
-FORMAT = __import__('pathlib').Path(__file__).parent / 'data' / 'format' / 'vat_return.yaml'
-SMALL_POLICY = Path(__file__).parent / 'data' / 'tax' / 'vat_small.yaml'
+FORMAT = __import__('pathlib').Path(__file__).parent / 'spec' / 'tax' / 'format' / 'vat_return.yaml'
+SMALL_POLICY = Path(__file__).parent / 'spec' / 'tax' / 'vat_small.yaml'
 
 
 def _credit_before(ledger: Ledger, start: date) -> Decimal:

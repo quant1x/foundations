@@ -3,7 +3,7 @@
 > 来源：厦门大学会计发展研究中心 <https://cas.xmu.edu.cn/info/2333/5204.htm>
 > 抓取日期：2026-10-20；发布 1992-12-31，施行 1993-07-01，废止 2015-02-16。
 > 纯文本抽取：表格单元格被拆成单独一行，仅供检索；结构化科目见
-> `labs/sta/data/coa/liangze_1993_commerce.yaml`，报表见 `balance_1993_commerce.yaml`。
+> `labs/sta/spec/coa/liangze_1993_commerce.yaml`，报表见 `balance_1993_commerce.yaml`。
 
 -[92]财会字第69号-厦门大学会计发展研究中心（新版）
 --->

@@ -20,7 +20,7 @@ import yaml
 
 from .asof import ContractError, as_date
 
-BODY_PATH = Path(__file__).parent / 'data' / 'coa' / 'body.yaml'
+BODY_PATH = Path(__file__).parent / 'spec' / 'coa' / 'body.yaml'
 
 # 本体路径的起始日: 1993 两则两制（行业制度）起算
 SUPPORTED_FROM = date(1993, 7, 1)

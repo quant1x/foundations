@@ -210,3 +210,8 @@ compile_commands.json
 
 # --- STA 用户表(含 token 哈希, 不入库) ---
 labs/sta/data/auth/users.yaml
+
+# --- STA 账套库(SQLite 运行时状态, 不入库) ---
+labs/sta/data/*.db
+labs/sta/data/*.db-wal
+labs/sta/data/*.db-shm

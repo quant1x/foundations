@@ -16,7 +16,7 @@
 
 ## 核对结论（2026-10-20）
 
-用原文「二、会计科目名称和编号」与仓库的 `data/coa/qiye_kuaiji_2001.yaml` 逐条比对：
+用原文「二、会计科目名称和编号」与仓库的 `spec/coa/qiye_kuaiji_2001.yaml` 逐条比对：
 
 - 一级科目 **85 个**，与原文一致；
 - 修正两处：删除本仓多出的 `5504 营业费用`（原文只有 `5501`），补上缺失的 `1815 未确认融资费用`；
@@ -25,9 +25,9 @@
 
 ## 用途
 
-- `data/report/balance_2001.yaml`（会企 01 表）与 `qiye_kuaiji_2001.yaml`（会企 02 表）
+- `spec/report/balance_2001.yaml`（会企 01 表）与 `qiye_kuaiji_2001.yaml`（会企 02 表）
   的行项目按本制度附录编制；
-- 1993→2001 迁移表（`data/coa/migrations/liangze_1993_to_2001.yaml`）的目标科目取自本表，
+- 1993→2001 迁移表（`spec/coa/migrations/liangze_1993_to_2001.yaml`）的目标科目取自本表，
   工业 60 个一级科目逐条有归宿；本制度没有对等科目的行业科目在迁移表里用 extension 策略承接，
   金融的行业科目则对到 49 号条文项目（`docs/finance/cas/jinrong_2001/mapping_1993_to_49_items.yaml`）。
 - 民航在本制度之上另发《民航企业会计核算办法》（财会〔2003〕18 号）增设 6 个科目，

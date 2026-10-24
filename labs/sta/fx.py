@@ -177,7 +177,7 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
     """从 mopr 取定盘收盘价, 返回 **1 单位 currency = ? 单位 base**。
 
     `base` 是本位/列报货币, `jurisdiction` 是记账主体的注册地。源**由注册地唯一确定**
-    (`data/jurisdictions.yaml` 的 `fx_source`), 而不是让 mopr 按币对猜: 同一对货币, 中国
+    (`spec/geo/jurisdictions.yaml` 的 `fx_source`), 而不是让 mopr 按币对猜: 同一对货币, 中国
     主体走人行、加纳主体走加纳银行, 得到的价与形成方式本就不同, 这种差异必须可解释。
 
     源确定后, 交叉汇率由该源自己套算: 本币锚 `CROSS_LOCAL`(如人行用 EUR/CNY 与 USD/CNY

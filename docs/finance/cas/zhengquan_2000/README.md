@@ -34,7 +34,7 @@
 ## 落地情况
 
 - **已建 regime**：`regimes.yaml` 的 `zhengquan_2000`（行业 证券，2000-01-01～2003-12-31）；
-  科目表 `labs/sta/data/coa/zhengquan_2000.yaml`，72 个科目逐条照第三章；
+  科目表 `labs/sta/spec/coa/zhengquan_2000.yaml`，72 个科目逐条照第三章；
 - **已落格式**：`balance_2000_zhengquan.yaml` / `income_2000_zhengquan.yaml`（会证 01/02，一般证券公司那套），
   挂 `formats.yaml` 的 `fmt_2000_zhengquan`；A182 钉住科目数、区间、格式命中与资产负债平衡；
 - **已落本体**：72 个科目全部并入 `body.yaml`（`NAME_ALIAS` 把现金/应收款项等改名科目并回同一本体，A181 覆盖）。

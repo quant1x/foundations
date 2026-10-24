@@ -26,9 +26,9 @@ from .ledger import Ledger
 
 SURTAX_LABELS = {'surtax_city': '城市维护建设税', 'surtax_edu': '教育费附加',
                  'surtax_local_edu': '地方教育附加'}
-MPM_PATH = Path(__file__).parent / 'data' / 'report' / 'mpm.yaml'
-CONTINGENCY_PATH = Path(__file__).parent / 'data' / 'report' / 'contingencies.yaml'
-SUBSEQUENT_PATH = Path(__file__).parent / 'data' / 'report' / 'subsequent_events.yaml'
+MPM_PATH = Path(__file__).parent / 'spec' / 'report' / 'mpm.yaml'
+CONTINGENCY_PATH = Path(__file__).parent / 'spec' / 'report' / 'contingencies.yaml'
+SUBSEQUENT_PATH = Path(__file__).parent / 'spec' / 'report' / 'subsequent_events.yaml'
 
 PROBABILITIES = ('probable', 'possible', 'remote')       # 很可能 / 可能 / 极小可能
 NATURES = ('adjusting', 'non_adjusting')                  # 调整事项 / 非调整事项
@@ -109,7 +109,7 @@ def tax_note(book: Book, as_of: date, region: str | None = None) -> List[List[st
 
 def _policies(day: date) -> dict | None:
     import yaml as _yaml
-    path = Path(__file__).parent / 'data' / 'report' / 'policies.yaml'
+    path = Path(__file__).parent / 'spec' / 'report' / 'policies.yaml'
     for row in _yaml.safe_load(path.read_text(encoding='utf-8')) or []:
         span = row['effective']
         start = span['from'] if isinstance(span['from'], date) else date.fromisoformat(str(span['from']))

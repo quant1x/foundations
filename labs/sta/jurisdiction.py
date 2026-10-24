@@ -18,7 +18,7 @@ from typing import Dict, List
 
 import yaml
 
-JURISDICTION_PATH = Path(__file__).parent / 'data' / 'jurisdictions.yaml'
+JURISDICTION_PATH = Path(__file__).parent / 'spec' / 'geo' / 'jurisdictions.yaml'
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ class Subdivision:
 def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
     from .asof import parse_span
 
-    file = Path(path or (Path(__file__).parent / 'data' / 'subdivisions.yaml'))
+    file = Path(path or (Path(__file__).parent / 'spec' / 'geo' / 'subdivisions.yaml'))
     raw = yaml.safe_load(file.read_text(encoding='utf-8')) or []
     return [Subdivision(code=str(r['code']), name=str(r['name']),
                         country=str(r['country']),

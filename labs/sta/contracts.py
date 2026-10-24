@@ -19,7 +19,7 @@ import yaml
 
 from .asof import ContractError, Span, check_no_overlap, parse_span, resolve_dated
 
-DATA_DIR = Path(__file__).parent / 'data'
+SPEC_DIR = Path(__file__).parent / 'spec'
 
 
 @dataclass(frozen=True)
@@ -247,7 +247,7 @@ class Book:
         self._coa = {k: list(v) for k, v in coa.items()}
         self._accounting = {k: list(v) for k, v in (accounting or {}).items()}
         self.overlays: dict[str, list] = {}
-        self.root = DATA_DIR       # 契约目录, 供按目录读表的校验用
+        self.root = SPEC_DIR       # 契约目录, 供按目录读表的校验用
         self.taxes = list(taxes)
         self.doc_kinds = list(doc_kinds)
         self.local = list(local)
@@ -266,7 +266,7 @@ class Book:
 
     # --- 加载 ---------------------------------------------------------------
     @classmethod
-    def load(cls, root: Path = DATA_DIR) -> 'Book':
+    def load(cls, root: Path = SPEC_DIR) -> 'Book':
         root = Path(root)
         regimes = [cls._regime(r, i) for i, r in enumerate(_load(root, 'regimes.yaml'))]
         coa = {}
@@ -289,7 +289,7 @@ class Book:
             _check_alias_collisions(base + adds, r.id)
             coa[r.id] = base + adds
         taxes = [cls._tax(t, i) for i, t in enumerate(_load(root, 'tax/rates.yaml'))]
-        kinds = [cls._doc(k, i) for i, k in enumerate(_load(root, 'doc_kinds.yaml'))]
+        kinds = [cls._doc(k, i) for i, k in enumerate(_load(root, 'tax/doc_kinds.yaml'))]
         local = []
         for path in sorted((Path(root) / 'tax' / 'local').glob('*.yaml')):
             local += [cls._local(p, '%s[%d]' % (path.name, i))

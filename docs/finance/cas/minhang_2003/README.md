@@ -60,7 +60,7 @@
 | 224 应交民航基础设施建设基金 | 2173 | 增设专用科目 |
 | 134 机上供应品 | 无专设 | 办法未设科目，仍按存货核算 |
 
-登记在迁移表 `data/coa/migrations/liangze_1993_to_2001.yaml` 的民航块（策略 extension）。
+登记在迁移表 `spec/coa/migrations/liangze_1993_to_2001.yaml` 的民航块（策略 extension）。
 
 ## 落地情况
 

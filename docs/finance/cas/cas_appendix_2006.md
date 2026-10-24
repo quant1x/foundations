@@ -4,7 +4,7 @@
 原文 PDF：http://www.chinaacc.com/upload/news/2008/3/21//wangfa2357200832184388354.pdf
 
 > 本文件由 PDF 抽取，正文按栏目纵向排列（顺序号/编号/名称分列），
-> 尚未结构化；科目编码与名称的对应关系待解析后写入 `labs/sta/data/coa/`。
+> 尚未结构化；科目编码与名称的对应关系待解析后写入 `labs/sta/spec/coa/`。
 
 ## 修订来源与引用
 

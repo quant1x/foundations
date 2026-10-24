@@ -4,7 +4,7 @@
 
 """报表: 资产负债表与利润表。
 
-列报口径随制度变, 所以利润表的行项目映射放在 `data/report/<regime>.yaml`,
+列报口径随制度变, 所以利润表的行项目映射放在 `spec/report/<regime>.yaml`,
 不写死在代码里。资产负债表按科目类别归集, 但对借方余额的负债科目做重分类
 (应交税费借方余额是留抵税额, 列在资产侧, 不冲减负债)。
 """
@@ -26,7 +26,7 @@ from .contracts import Book
 from .documents import money
 from .ledger import Ledger
 
-REPORT_DIR = Path(__file__).parent / 'data' / 'report'
+REPORT_DIR = Path(__file__).parent / 'spec' / 'report'
 CLOSING_PREFIX = ('CLOSE-', 'YEAR-', 'MIGRATE-')
 
 

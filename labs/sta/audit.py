@@ -4,7 +4,7 @@
 
 """稽查断言: 把"当期稽查看什么"变成可执行检查。
 
-断言元数据(生效区间、条文出处)在 `data/audit/*.yaml`, 判定逻辑在本模块的 CHECKS 里,
+断言元数据(生效区间、条文出处)在 `spec/audit/*.yaml`, 判定逻辑在本模块的 CHECKS 里,
 两边以 check id 对齐 —— 只有一边存在, 加载或执行时就会报错。
 """
 
@@ -23,7 +23,7 @@ from .documents import Document
 from .ledger import Voucher
 from .rules import RuleBook
 
-AUDIT_DIR = Path(__file__).parent / 'data' / 'audit'
+AUDIT_DIR = Path(__file__).parent / 'spec' / 'audit'
 
 
 @dataclass(frozen=True)

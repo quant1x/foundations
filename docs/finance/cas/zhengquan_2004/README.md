@@ -45,7 +45,7 @@
 ## 落地情况
 
 - **已建 regime**：`regimes.yaml` 的 `zhengquan_2004`（行业 证券，2004-01-01～2015-02-15）；
-  科目表 `labs/sta/data/coa/zhengquan_2004.yaml`，83 个科目逐条照第三章；
+  科目表 `labs/sta/spec/coa/zhengquan_2004.yaml`，83 个科目逐条照第三章；
 - **已落格式**：`balance_2004_zhengquan.yaml` / `income_2004_zhengquan.yaml`（会证 01/02），
   挂 `formats.yaml` 的 `fmt_2004_zhengquan`；A182 钉住科目数、区间、格式命中与抵债资产净额。
   三处与表样的偏差（长期投资减值准备单列减项、受托投资/受托资金暂挂"其他"、未确认融资费用挂资产侧）写在 yaml 头部注释里；

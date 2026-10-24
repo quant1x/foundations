@@ -8,7 +8,7 @@
 条件, 不是税率本身。把它们塞进 TaxRate 会把"法定 2%"和"你这一户这月免不免"混成一个数,
 既无法追溯, 也没法在报表上解释。
 
-结构: `data/tax/reliefs.yaml` 每条 = 税种集合 + 纳税人条件 + 起征点 + 处理方式 + 期间 + 出处。
+结构: `spec/tax/reliefs.yaml` 每条 = 税种集合 + 纳税人条件 + 起征点 + 处理方式 + 期间 + 出处。
 `apply()` 按 exempt → base_deduct → halve → credit 的顺序叠加, 返回明细供凭证备注与断言核对。
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ import yaml
 
 from .asof import ContractError, as_date
 
-RELIEF_PATH = Path(__file__).parent / 'data' / 'tax' / 'reliefs.yaml'
+RELIEF_PATH = Path(__file__).parent / 'spec' / 'tax' / 'reliefs.yaml'
 
 
 @dataclass(frozen=True)

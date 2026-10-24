@@ -30,7 +30,7 @@
 
 ## 落地情况
 
-- **证券版 会金融 01/02 已落**：`labs/sta/data/report/balance_2018_zhengquan.yaml` /
+- **证券版 会金融 01/02 已落**：`labs/sta/spec/report/balance_2018_zhengquan.yaml` /
   `income_2018_zhengquan.yaml`，挂 `formats.yaml` 的 `fmt_2018_zhengquan`（行业 证券，2019-01-01 起）；
   只收"通用 + 角标 1"的行，保险与银行专用行不进来，A183 钉住这一点；
 - 科目按 CAS 科目表（`zhunze_2007`）取：1021 结算备付金、1031 存出保证金、1111 买入返售、

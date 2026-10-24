@@ -22,7 +22,7 @@ import yaml
 from .asof import ContractError, Span, parse_span, resolve_dated
 from .documents import money
 
-RULES_DIR = Path(__file__).parent / 'data' / 'rules'
+RULES_DIR = Path(__file__).parent / 'spec' / 'rules'
 SMALL_DIR = RULES_DIR / 'small_enterprise'
 
 # 当前正在分类的准则口径; 由 posting.build_lines 在单张票的解析期间设置

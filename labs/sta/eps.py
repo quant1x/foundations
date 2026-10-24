@@ -25,7 +25,7 @@ import yaml
 from .asof import ContractError, as_date
 from .documents import money
 
-SHARES_PATH = Path(__file__).parent / 'data' / 'report' / 'shares.yaml'
+SHARES_PATH = Path(__file__).parent / 'spec' / 'report' / 'shares.yaml'
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@
 > 来源：厦门大学会计发展研究中心 <https://cas.xmu.edu.cn/info/2423/5284.htm>
 > 抓取日期：2026-10-20；施行 1993-07-01，废止 2015-02-16。
 > 页面只到「三、会计报表」标题即止：**科目表完整(67 个)，报表格式缺失**。
-> 结构化科目见 `labs/sta/data/coa/liangze_1993_transport.yaml`。
+> 结构化科目见 `labs/sta/spec/coa/liangze_1993_transport.yaml`。
 
 -财会字［１９９３］１号-厦门大学会计发展研究中心（新版）
 --->

@@ -230,7 +230,7 @@ def main() -> int:
     entities = load_entities()
     ledgers = build_ledgers(book, RuleBook.load(), docs, load_flows(), entities, fx=FxBook.load())
 
-    path = Path(__file__).parent.parent.parent / 'temp' / 'sta.db'
+    path = Path(__file__).parent / 'data' / 'sta.db'
     for suffix in ('', '-wal', '-shm'):
         file = Path(str(path) + suffix)
         if file.exists():

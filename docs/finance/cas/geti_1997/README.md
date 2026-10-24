@@ -5,7 +5,7 @@
 - **网页版被服务端截断**在「第151号科目 固定资产」处（94,208 字节，HTML 尾停在半个 `<input>`），
   **PDF 是完整版**：科目使用说明、三张报表（会个体 01/02/03）与编制说明都在；
   全文见 `geti_1997_fulltext.md`；
-- 落库：`labs/sta/data/coa/geti_1997.yaml`（25 科目）、制度 `geti_1997`（1997-01-01 起）、
+- 落库：`labs/sta/spec/coa/geti_1997.yaml`（25 科目）、制度 `geti_1997`（1997-01-01 起）、
   `balance_geti_1997.yaml`（会个体 01）、`income_geti_1997.yaml`（会个体 02）、
   `reports.geti_retained_profit()`（会个体 03）；A214 守。
 

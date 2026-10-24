@@ -3,7 +3,7 @@
 > 来源：上海市财政局 政策发布 <https://czj.sh.gov.cn/zys_8908/zcfg_8983/zcfb_8985/hj_9035/cwhjjbzdgf/20030326/0017-157060.html>
 > 抓取日期：2026-10-20；发布 1992-12-30，施行 1993-07-01，废止 2015-02-16。
 > 纯文本抽取：表格单元格被拆行，仅供检索；结构化科目见
-> `labs/sta/data/coa/liangze_1993_service.yaml`，报表见 `balance_1993_service.yaml`。
+> `labs/sta/spec/coa/liangze_1993_service.yaml`，报表见 `balance_1993_service.yaml`。
 
 " />
 关于印发《旅游、饮食服务企业会计制度》的通知
