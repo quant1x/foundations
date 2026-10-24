@@ -3,6 +3,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-10-24
+### Changed
+- feat[python]:本体键由编码改名称, 补交通运输与个体户制度, 新增税费减免层
+  - 科目本体: 第二层键由本体码改为**科目名称**(身份), code 降为条目属性, 3 位码(1993 行业制度)
+    可直接作载体; SUPPORTED_FROM 由 2001-01-01 下移到 1993-07-01; A181 改为 24 套制度逐条投影
+    对平(846 条 1993 科目一条不缺); 本体 259 → 439, 再补 5 个保险组合层面科目到 444
+  - 1993 交通运输: 会交 01/02 按原文编制说明还原(存货含辅助营运费用, 待摊费用含船舶固定/维护与
+    集装箱固定费用), 新增 fmt_1993_transport; A125 从"缺格式必须报错"改为验表
+  - 个体工商户(财会字〔1997〕19 号): 25 个科目 + 会个体 01/02/03 三张表; 结转适配业主投资/
+    本年应税所得/留存利润, 税后列支费用单独转留存利润; 不进企业本体, A214 单独守
+  - 保险: 依《应用指南汇编2024》第二十五章补 5 个组合层面科目(1618 保险获取现金流量资产、
+    1619/1620 分保摊回资产、2614 未到期责任负债、2615 已发生赔款负债), 会保险 01 四个合同行
+    改按组合层面汇总, A188/A189 同步
+  - 税费减免层: 新增 relief.py + tax/reliefs.yaml, 按"税种 + 纳税人 + 起征点 + 期间"叠加
+    exempt/halve/base_deduct/credit 四类处理, 凭证 source 带政策文号; accrue_surcharges 支持
+    taxpayer, A215 验小规模 8 万/12 万/一般纳税人/留抵退税四档
+  - 报表映射: 把写成编码的其他综合收益、合同负债、合同资产改回语义键, 新增 A213 全量扫描;
+    A134 改为语义键与编码都认
+  - 地方教育附加 9 省按 2% 上限兜底(标注"合规兜底·上限占位", verified=false), A197 扩充;
+    计划表拆出"重要但不紧急(TODO)", 不再阻塞主线
+  - 验证: python -m labs.sta.validate 216 项通过; python -m labs.sta.demo 勾稽正常
+- release version 0.1.12
+
 ## [0.1.11] - 2026-10-24
 ### Changed
 - feat[python]:新增应上交及应弥补款项表与民航利润分配表, 归档制度原文三份
@@ -2610,7 +2633,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...HEAD
+[0.1.12]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...v0.1.12
 [0.1.11]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...v0.1.11
 [0.1.10]: https://codeberg.org/quant1x/foundations/compare/v0.1.9...v0.1.10
 [0.1.9]: https://codeberg.org/quant1x/foundations/compare/v0.1.8...v0.1.9
