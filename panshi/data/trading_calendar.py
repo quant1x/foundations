@@ -63,7 +63,10 @@ holidays 库出节假日清单(日期 + 名字)
      正日落周日顺延周一; 正日落周六股市补前一个周五、汇市不补。上游按美国联邦
      规则补假, 而汇市周六本就不交易、不认这个补假。三个年度口径一致。
    - **口径不一致的(GH)**: 同样跳过上游条目, 但顺延到**下一个工作日** ——
-     周六 +2、周日 +1, 与美国的"周六补前一个周五"相反。
+     周六 +2、周日 +1, 与美国的"周六补前一个周五"相反。补出来的那天若已被别的正日
+     或已排好的休市日占用, 继续往后推(见 `_next_free`)。
+   - **库标 `(estimated)` 的**: 事实已证明落在别天的, 先按 `_ESTIMATED_FIX` 改日期,
+     再判星期。
    - **正日被挪到同周另一天的**: 见 `_MOVED_HOLIDAYS`, 只收有汇率事实的日子
      (2026 宪法日 `01-07` 开市、休市日落在 `01-09`)。
    - **某年起不再休市的**: 见 `_HOLIDAY_YEAR_SPAN`, 库照发这个名字, 但区间外不算
@@ -246,7 +249,29 @@ _MOVED_HOLIDAYS: Dict[str, FrozenSet[str]] = {
 # 用于"库照发这个名字、但某年起已不再休市"的规则 —— 区间边界以事实为准。
 _HOLIDAY_YEAR_SPAN: Dict[str, Dict[str, Tuple[int, int]]] = {
     # 共和国日(07-01): 1996 ~ 2018 休市, 2019 起转为开市(公假挪到同周周五)
-    "GH": {"Republic Day": (1970, 2018)},
+    # 非洲联盟日(05-25): 2002 ~ 2018 休市, 2019 起转为开市
+    "GH": {
+        "Republic Day": (1970, 2018),
+        "African Union Day": (2002, 2018),
+    },
+}
+
+# 上游用固定名字表示"顺延补出来的那一天"(加纳的 `Public Holiday`): 这类条目本身就是补假的
+# 结果, 不能当成"已被正日占用"来避让, 否则补假会被自己顶到再后一天。
+_MAKEUP_ENTRY_NAMES: FrozenSet[str] = frozenset({"Public Holiday"})
+
+# ` (estimated)` 的日期校正: ISO 码 -> {库给的日期: 事实休市日}, 只收事实已证明落在别天的。
+# 未列入的仍按库给, 属于待核(库自己标了"这是推算")。
+_ESTIMATED_FIX: Dict[str, Dict[str, str]] = {
+    "GH": {
+        "2002-12-05": "2002-12-06",   # Eid-ul-Fitr
+        "2005-01-21": "2005-01-20",   # Eid-ul-Adha
+        "2007-12-20": "2007-12-19",   # Eid-ul-Adha
+        "2008-10-01": "2008-09-30",   # Eid-ul-Fitr
+        "2011-08-30": "2011-08-31",   # Eid-ul-Fitr
+        "2015-07-17": "2015-07-20",   # Eid-ul-Fitr, 跨周末
+        "2015-09-23": "2015-09-24",   # Eid-ul-Adha
+    },
 }
 
 # 名字内嵌日期、静态表装不下的节假日, 按前缀匹配(先于映射表)。
@@ -444,6 +469,8 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "Easter Monday": HolidayMask.ALL,           # rili: 复活节次日/复活节星期一
         "Workers' Day": HolidayMask.ALL,            # rili: 劳动节, 2022 ~ 2025
         "Labour Day": HolidayMask.ALL,              # 2026 起换的这个名
+        # 05-25, 2019 起转为开市(区间见 `_HOLIDAY_YEAR_SPAN`); rili 记为 type 3 未收
+        "African Union Day": HolidayMask.ALL,
         "Founders' Day": HolidayMask.ALL,           # 08-04, 2022 ~ 2024
         "Kwame Nkrumah Memorial Day": HolidayMask.ALL,  # 09-21, 2022 ~ 2024
         "Founder's Day": HolidayMask.ALL,           # 09-21, 2025 起两个节日合并成这一个
@@ -616,6 +643,20 @@ def fact_trading_days(iso_code: str, until: Optional[date] = None,
     return None
 
 
+def _next_free(day: date, taken: Dict[str, HolidayMask], rest_days: Tuple[int, ...],
+               holiday_days: set[str]) -> date:
+    """补假日期落在休息日、别的正日、或已排好的休市日上时, 再往后推。
+
+    撞车会真实发生: 加纳 2010 年圣诞(六)与节礼日(日)同时落周末, 两天补假都指向
+    `12-27`, 第二天必须再推一天才落到 `12-28`; 2011 年圣诞(日)的补假指向 `12-26`,
+    而那天本就是节礼日, 补假得落到 `12-27`。
+    """
+    while (day.weekday() in rest_days or day.isoformat() in taken
+           or day.isoformat() in holiday_days):
+        day += _ONE_DAY
+    return day
+
+
 def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
     """某地区某年每个节假日该清零的位(`YYYY-MM-DD` -> 掩码, 升序)。
 
@@ -635,6 +676,7 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
     rest_days = rest_days_of(iso_code)
     moved = _MOVED_HOLIDAYS.get(iso_code, frozenset())
     shift_of = _OBSERVED_SHIFT.get(iso_code, {})
+    fixes = _ESTIMATED_FIX.get(iso_code, {})
     # 名字 -> 正日; 需重算的地区跳过上游补假条目, 重合的节日名拆开各算各的
     actual: Dict[str, List[date]] = {}
     for day, name in entries.items():
@@ -642,12 +684,20 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
             continue
         for part in name.split(_NAME_SEPARATOR):
             actual.setdefault(part.strip(), []).append(day)
-    masks: Dict[str, HolidayMask] = {}
-    for name, dates in actual.items():
+    # 名字 -> 掩码先查一遍: 后面既要用它, 也要用"正日集合"给补假避让
+    name_masks: Dict[str, HolidayMask] = {}
+    for name in actual:
         mask, complete = holiday_mask_of(iso_code, name)
         if not complete:
             logger.warning("ISO 码 %s %d 年节假日名 %r 未在映射表中, 需人工复核后补规则",
                              iso_code, year, name)
+        name_masks[name] = mask
+    holiday_days = {day.isoformat() for name, days in actual.items()
+                    if name_masks[name] and name not in _MAKEUP_ENTRY_NAMES
+                    for day in days}
+    masks: Dict[str, HolidayMask] = {}
+    for name, dates in actual.items():
+        mask = name_masks[name]
         if mask == HolidayMask.NONE:
             continue
         span = _HOLIDAY_YEAR_SPAN.get(iso_code, {}).get(name)
@@ -656,6 +706,10 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
             if not dates:
                 continue
         for day in dates:
+            fix = fixes.get(day.isoformat())
+            if fix is not None:
+                # 库标 `(estimated)` 且事实已证明差一天: 先挪到事实那天, 再判星期
+                day = date.fromisoformat(fix)
             if day.isoformat() in moved:
                 # 正日开市: 休市日由挪过去的那一天给, 本日什么都不清
                 continue
@@ -668,10 +722,12 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
                 continue
             elif shift is not None:
                 # 本地区的顺延口径(如加纳: 周六 +2、周日 +1), 先于下面的硬编码
-                target, part = day + timedelta(days=shift), mask
+                target = _next_free(day + timedelta(days=shift), masks, rest_days, holiday_days)
+                part = mask
             elif weekday == _SUNDAY:
-                # 正日落周日: 两边都顺延到周一
-                target, part = day + _ONE_DAY, mask
+                # 正日落周日: 两边都顺延到周一; 撞上正日或已有休市日再往后推
+                target = _next_free(day + _ONE_DAY, masks, rest_days, holiday_days)
+                part = mask
             elif weekday == _SATURDAY:
                 # 正日落周六: 股市补前一个周五, 汇市不休
                 target, part = day - _ONE_DAY, mask & (HolidayMask.WORK | HolidayMask.EQUITY)
