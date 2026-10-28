@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-10-29
+### Changed
+- fix[multi]:调整仓库地址
+- release version 0.1.17
+
 ## [0.1.16] - 2026-10-28
 ### Changed
 - refactor[python]: 修改项目名称为quant1x-foundations
@@ -2677,7 +2682,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...HEAD
+[0.1.17]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...v0.1.17
 [0.1.16]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...v0.1.16
 [0.1.15]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...v0.1.15
 [0.1.14]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...v0.1.14
