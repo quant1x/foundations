@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-10-28
+### Changed
+- refactor[python]: 修改项目名称为quant1x-foundations
+- fix[python]:GH 补齐非盟日与伊斯兰节日校正, 补假撞车再顺延
+  - _HOLIDAY_TYPES 增加 African Union Day; _HOLIDAY_YEAR_SPAN 登记为 2002 ~ 2018
+  - 新增 _ESTIMATED_FIX: 库标 (estimated) 且事实已证明落在别天的 7 条伊斯兰节日按事实改日期, 改完再判星期
+  - 新增 _next_free 与正日集合避让: 补假落在休息日、别的正日或已排休市日上时继续往后推; Public Holiday 本身就是补假结果, 不进避让集合
+  - 文档: holidays-gha.md 补顺延撞车证据表、估算校正说明与残差处理口径
+  - 验证: 2025-09-19 ~ 2026-10-27 的 15 天逐日相等; 2011 / 2013 / 2014 / 2017 ~ 2025 全中; 2010 / 2011 / 2016 的圣诞与节礼日补假与事实吻合; 2027 闭市 13 天(新增 12-28); CN / HK / MO / TW / US / GB / SG / JP / DJ / SL 逐年比对无变化
+- release version 0.1.16
+
 ## [0.1.15] - 2026-10-28
 ### Changed
 - chore[python]:ruff 忽略 I001 与 UP035
@@ -2666,7 +2677,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...HEAD
+[0.1.16]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...v0.1.16
 [0.1.15]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...v0.1.15
 [0.1.14]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...v0.1.14
 [0.1.13]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...v0.1.13
