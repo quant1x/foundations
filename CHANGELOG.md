@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-10-28
+### Changed
+- refactor[python]:抽出地区码表到 calendar_zone 模块
+  - RiliRegion 与 _REGIONS(210 条) 从 holiday.py 搬到 calendar_zone.py, 条目内容与顺序逐字不变
+  - holiday.py 不再携带该表(内部本无引用, 不保留死导入), 文档中对其的提及改为指向 calendar_zone
+  - 字段 ISO_3166_1_alpha_2 更名为 iso_3166_1_alpha_2; 表头注释里的 regionCode 对齐为字段名 code
+  - 验证: 210 条目与八个分区不变, 模块导入与 Holiday.dates() 正常, calendar_zone.py 无 lint 告警
+- release version 0.1.14
+
 ## [0.1.13] - 2026-10-24
 ### Changed
 - refactor[python]:规则类 YAML 移出 data 归入 spec 目录
@@ -2643,7 +2652,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...HEAD
+[0.1.14]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...v0.1.14
 [0.1.13]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...v0.1.13
 [0.1.12]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...v0.1.12
 [0.1.11]: https://codeberg.org/quant1x/foundations/compare/v0.1.10...v0.1.11
