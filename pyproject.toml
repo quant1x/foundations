@@ -50,7 +50,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/quant1x/foundations"
+Homepage = "https://codeberg.org/quant1x/foundations"
 
 # 可选依赖: 装不上不影响 panshi 与 mpr.base 的核心能力
 [project.optional-dependencies]
