@@ -197,7 +197,7 @@ class HolidayMask(IntFlag):
 | `UK` | `united-kingdom` | `GB` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-gbr.md](holidays-gbr.md) |
 | `SG` | `singapore` | `SG` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-sgp.md](holidays-sgp.md) |
 | `JP` | `japan` | `JP` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-jpn.md](holidays-jpn.md) |
-| `GH` | `ghana` | `GH` | 已启用, **无 CFETS 基准未验证** | [holidays-gha.md](holidays-gha.md) |
+| `GH` | `ghana` | `GH` | 已启用, 无 CFETS 基准, 以汇率历史腿核对(2025-09 ~ 2026-10 逐日全中) | [holidays-gha.md](holidays-gha.md) |
 | `DJ` | `djibouti` | `DJ` | 已启用, **无 CFETS 基准未验证** | [holidays-dji.md](holidays-dji.md) |
 | `SL` | `sierra-leone` | `SL` | 已启用, **无 CFETS 基准未验证** | [holidays-sle.md](holidays-sle.md) |
 | `EU` | `eu` | — | 无 ISO 码, 永远拿不到 | — |

@@ -58,10 +58,16 @@ holidays 库出节假日清单(日期 + 名字)
    上班"的日子一律判为休息日, `WORK` 不置回。
 6. **`WORK` 由规则表自己声明**: 掩码里给了 `WORK` 位才清, 不由场所休市推导。
    其它场所位(0x08 ~ 0x40)尚无数据源, 一律不置位。
-7. **补假怎么处理按地区分**(见 `_RECOMPUTE_OBSERVED`):
+7. **补假怎么处理按地区分**(见 `_RECOMPUTE_OBSERVED` / `_OBSERVED_SHIFT`):
    - **口径不一致的(US)**: 跳过上游 `(observed)` 条目, 按正日的星期自己推 ——
      正日落周日顺延周一; 正日落周六股市补前一个周五、汇市不补。上游按美国联邦
      规则补假, 而汇市周六本就不交易、不认这个补假。三个年度口径一致。
+   - **口径不一致的(GH)**: 同样跳过上游条目, 但顺延到**下一个工作日** ——
+     周六 +2、周日 +1, 与美国的"周六补前一个周五"相反。
+   - **正日被挪到同周另一天的**: 见 `_MOVED_HOLIDAYS`, 只收有汇率事实的日子
+     (2026 宪法日 `01-07` 开市、休市日落在 `01-09`)。
+   - **某年起不再休市的**: 见 `_HOLIDAY_YEAR_SPAN`, 库照发这个名字, 但区间外不算
+     休市(加纳共和国日 `07-01` 只到 2018)。
    - **口径一致的(CN)**: 直接采信上游给的日期, 含 `（补假）` 条目。
    缺省取"采信"。
 8. **可信度分级**: 汇市以 CFETS 官方休市日为准 —— 那份缓存由 mopr 每日检查更新,
@@ -95,6 +101,9 @@ holidays 库出节假日清单(日期 + 名字)
 - 日期按该地区时区(`Region.timezone`)的当地零点转为 UTC 时间戳。
 - 映射表的来源与核对: rili.pro usa 2022 ~ 2026 逐年实测, 并以 CFETS 的
   USD 官方休市日(`~/.mopr/meta/calendar/`)对 2026、2027 两年做过核对。
+- 加纳(`GH`)的规则只对 2002 起负责: `holidays` 库 1994 ~ 2001 对该地区返回 0 条,
+  那几年的一次性休市(选举日等)无处登记, 不作归因 —— 规则对事实的核对窗口由
+  `~/.mopr/data/forex/bog/ghs` 的覆盖范围决定。
 """
 
 import csv
@@ -210,12 +219,34 @@ _HOLIDAY_SUBDIVISIONS: Dict[str, str] = {
     "GB": "England",
 }
 
+# 正日本身落休息日时补到哪一天: 键是 date.weekday(), 值是偏移天数。
+# 不登记的地区按 `_closed_masks_of()` 里的硬编码口径推(周日 +1、周六 -1)。
+_OBSERVED_SHIFT: Dict[str, Dict[int, int]] = {
+    # 加纳: 周六、周日都顺延到下一个工作日 —— 2026-03-21(六) 的休市日是 03-23(一)
+    "GH": {_SATURDAY: 2, _SUNDAY: 1},
+}
+
 # 上游补假条目的口径与汇市是否一致。
 # 不一致的(US)跳过上游条目, 改按正日的星期自己推算 —— 上游按美国联邦规则补假,
 # 周六正日补前一个周五, 而汇市周六本就不交易、不认这个补假。
 # 一致的(CN)直接采信上游给的日期。缺省取 False(采信)。
 _RECOMPUTE_OBSERVED: Dict[str, bool] = {
     "US": True,
+    # 加纳: 上游把开斋节第二日放在周六(2026-03-21), 周一的顺延没人补 —— 事实那天休市
+    "GH": True,
+}
+
+# 已被汇率历史腿证明"正日开市、休市日挪到同周另一天"的日子: 只收有事实依据的, 逐年增补。
+_MOVED_HOLIDAYS: Dict[str, FrozenSet[str]] = {
+    # 2026 宪法日: 01-07(三) 有牌价、01-09(五) 无牌价 —— 假挪到了周五
+    "GH": frozenset({"2026-01-07"}),
+}
+
+# 某个名字只在指定年份区间内算休市: ISO 码 -> 名字 -> (起始年, 截止年), 两端都含。
+# 用于"库照发这个名字、但某年起已不再休市"的规则 —— 区间边界以事实为准。
+_HOLIDAY_YEAR_SPAN: Dict[str, Dict[str, Tuple[int, int]]] = {
+    # 共和国日(07-01): 1996 ~ 2018 休市, 2019 起转为开市(公假挪到同周周五)
+    "GH": {"Republic Day": (1970, 2018)},
 }
 
 # 名字内嵌日期、静态表装不下的节假日, 按前缀匹配(先于映射表)。
@@ -403,7 +434,8 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         # 银行停业日(12-31、01-02、01-03), 只在 bank 分类里; rili 没收, CFETS 逐年都列
         "銀行休業日": HolidayMask.ALL,
     },
-    # 加纳: 无 CFETS GHS 可作基准, 掩码按 rili 类型推定 —— 14 条全是 type 2(休市)。
+    # 加纳: 无 CFETS GHS 可作基准, 掩码按 rili 类型推定 —— 14 条全是 type 2(休市);
+    # 与汇率历史腿不符的逐条校正(见下方 Republic Day)。
     "GH": {
         "New Year's Day": HolidayMask.ALL,          # rili: 元旦节
         "Constitution Day": HolidayMask.ALL,        # rili: 宪法日
@@ -415,6 +447,7 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "Founders' Day": HolidayMask.ALL,           # 08-04, 2022 ~ 2024
         "Kwame Nkrumah Memorial Day": HolidayMask.ALL,  # 09-21, 2022 ~ 2024
         "Founder's Day": HolidayMask.ALL,           # 09-21, 2025 起两个节日合并成这一个
+        # 共和国日(07-01): 2019 年起不再休市, 区间收在 `_HOLIDAY_YEAR_SPAN` 里
         "Republic Day": HolidayMask.ALL,            # rili: 共和国日
         "Farmers' Day": HolidayMask.ALL,            # rili: Farmer's Day
         "Christmas Day": HolidayMask.ALL,           # rili: 圣诞节
@@ -600,6 +633,8 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
         return {}
     recompute = _RECOMPUTE_OBSERVED.get(iso_code, False)
     rest_days = rest_days_of(iso_code)
+    moved = _MOVED_HOLIDAYS.get(iso_code, frozenset())
+    shift_of = _OBSERVED_SHIFT.get(iso_code, {})
     # 名字 -> 正日; 需重算的地区跳过上游补假条目, 重合的节日名拆开各算各的
     actual: Dict[str, List[date]] = {}
     for day, name in entries.items():
@@ -615,13 +650,25 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
                              iso_code, year, name)
         if mask == HolidayMask.NONE:
             continue
+        span = _HOLIDAY_YEAR_SPAN.get(iso_code, {}).get(name)
+        if span is not None:
+            dates = [day for day in dates if span[0] <= day.year <= span[1]]
+            if not dates:
+                continue
         for day in dates:
+            if day.isoformat() in moved:
+                # 正日开市: 休市日由挪过去的那一天给, 本日什么都不清
+                continue
             weekday = day.weekday()
+            shift = shift_of.get(weekday)
             if weekday not in rest_days:
                 target, part = day, mask
             elif not recompute:
                 # 采信上游: 补假日期上游已给好, 休息日的直接剔掉
                 continue
+            elif shift is not None:
+                # 本地区的顺延口径(如加纳: 周六 +2、周日 +1), 先于下面的硬编码
+                target, part = day + timedelta(days=shift), mask
             elif weekday == _SUNDAY:
                 # 正日落周日: 两边都顺延到周一
                 target, part = day + _ONE_DAY, mask
@@ -647,8 +694,8 @@ def closed_dates_of(iso_code: str, year: int = 0,
     清单取自 holidays 库, 是否休市取自 `_HOLIDAY_TYPES` 里的掩码: 掩码置了该场所
     的位才算休市。
 
-    补假怎么处理**按地区分**(见 `_RECOMPUTE_OBSERVED`): 口径不一致的(US)跳过上游
-    条目、按正日的星期自己推; 一致的(CN)直接采信上游给的日期。落在每周休息日的
+    补假怎么处理**按地区分**(见 `_RECOMPUTE_OBSERVED`): 口径不一致的(US / GH)跳过
+    上游条目、按正日的星期自己推; 一致的(CN)直接采信上游给的日期。落在每周休息日的
     正日本身不算休市日 —— 休息日统一剔掉。
     """
     return sorted(day for day, mask in _closed_masks_of(iso_code, year).items()
