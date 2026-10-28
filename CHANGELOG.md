@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.15] - 2026-10-28
+### Changed
+- chore[python]:ruff 忽略 I001 与 UP035
+  - pyproject.toml 新增 [tool.ruff.lint], ignore = ["I001", "UP035"]
+  - 只设 ignore 不设 select, 规则集沿用 ruff 默认, 不额外引入检查项
+  - 验证: tomllib 解析通过; panshi/data/holiday.py 的 I001 与 UP035 告警消失, 余下 UP006 / UP045 未动
+- fix[python]:GH 日历按汇率历史腿校正休市日
+  - 新增 _HOLIDAY_YEAR_SPAN: 共和国日 07-01 收口到 2018 —— 库在 2002 ~ 2018 与 2025 起都发这条, 直接清零会把 2002 ~ 2018 改错
+  - 新增 _OBSERVED_SHIFT 并给 GH 打开 _RECOMPUTE_OBSERVED: 周六 +2、周日 +1 顺延到下一个工作日, 先于 US 的硬编码口径
+  - 新增 _MOVED_HOLIDAYS: 2026 宪法日 01-07 开市, 休市日落在 01-09
+  - 文档: holidays-gha.md 的验证基准改为 ~/.mopr/data/forex/bog/ghs, 修正非盟日的错述, holidays.md 同步 GH 状态
+  - 验证: 2025-09-19 ~ 2026-10-27 的 15 个事实闭市日与规则逐日相等; 2025 / 2026 / 2027 闭市 14 / 14 / 12; US 与 CN 结果未变
+- release version 0.1.15
+
 ## [0.1.14] - 2026-10-28
 ### Changed
 - refactor[python]:抽出地区码表到 calendar_zone 模块
@@ -2652,7 +2666,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...HEAD
+[0.1.15]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...v0.1.15
 [0.1.14]: https://codeberg.org/quant1x/foundations/compare/v0.1.13...v0.1.14
 [0.1.13]: https://codeberg.org/quant1x/foundations/compare/v0.1.12...v0.1.13
 [0.1.12]: https://codeberg.org/quant1x/foundations/compare/v0.1.11...v0.1.12
