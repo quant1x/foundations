@@ -23,7 +23,7 @@ panshi/tools/git/issue/
 （`create_issue` / `list_issues` / `get_issue` / `update_issue` / `add_comment` / `list_labels`），
 然后在 `__main__.py` 的 `HOSTS` 与 `STATES` 各加一行。
 
-## 〇、安装与调用
+## 一、安装与调用
 
 ```bash
 pip install quant1x-foundations        # 发布版
@@ -77,7 +77,7 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
 将来接 GitHub / Gitee 只需加 adapter 与 host 映射，命令本身不动。
 
-## 一、一张工单有哪些东西
+## 二、一张工单有哪些东西
 
 字段分三类，**只有第一类写进正文**，其余是平台属性：
 
@@ -85,7 +85,7 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 | --- | --- | --- | --- |
 | **内容** | `title` | 一句话说清要做什么 | 建单时给 |
 | | `body` | 背景 / 需求 / 不在范围 / 验收，见 `.gitea/ISSUE_TEMPLATE/proposal.md` | 建单时给 |
-| **属性** | 标签 `labels` | 名字（工具内部换 ID），三维见 §四 | `--label` |
+| **属性** | 标签 `labels` | 名字（工具内部换 ID），三维见 §五 | `--label` |
 | | 指派 `assignees` | Codeberg 用户名，可多人 | `--assignee` |
 | | 截止 `due_date` | `YYYY-MM-DD`（只取日期） | `--due` |
 | | 里程碑 `milestone` | 标题或 ID | `--milestone` |
@@ -100,7 +100,7 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 - **标签必须先在仓库里存在**。工具不会隐式建标签（那是治理动作），缺了就报错并列出已有标签，
   用 `label create` 显式建。
 
-## 二、建单
+## 三、建单
 
 **标题模板**：`<type>[<scope>]:<一句话>`
 
@@ -138,7 +138,7 @@ labs-git-issue create --title "提案: ..." --body-file temp/issue.md --close
 正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
 含交付期限与依赖）/ **不在本次范围** / **验收**（怎么算做完）。网页建单也会看到这份模板。
 
-## 三、维护
+## 四、维护
 
 ```bash
 labs-git-issue show --index 12          # 单张的全部字段
@@ -152,7 +152,7 @@ labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
 
-## 四、标签与里程碑
+## 五、标签与里程碑
 
 标签分**三个维度**，平台只有 `open` / `closed` 两个状态，答不了"为什么不做"，靠结案标签补：
 
@@ -182,7 +182,23 @@ labs-git-issue milestone list
 labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 ```
 
-## 五、鉴权
+## 六、标签在两个平台上的差异
+
+| 项 | Codeberg (Gitea) | Gitee |
+| --- | --- | --- |
+| 建标签 | 名字 + 颜色 + 描述, 可设互斥 | 名字 + 颜色**必填**, **没有描述与互斥** |
+| 名字限制 | 无特殊限制 | 2–20 字, 允许汉字/字母/数字/`.` `_` `-` `/` `\` 与全角 |
+| 给工单打标签 | `PUT .../issues/{n}/labels`, 传 ID 数组 | 建单/改单时传**逗号分隔的名字**, 整组替换 |
+| 删除标签 | 按 ID | 按名字(含 `/` 时要 URL 编码, 否则会被当成路径分隔符) |
+
+实测结论：
+
+- `status/已完成`、`kind/特性` 这类带斜杠的名字 Gitee **接受**，与 Codeberg 同构，无需改名；
+- 改单时 `labels` 是**整组替换**（把 `feature` 换成 `kind/特性` 后只剩后者），不是追加；
+- 另有 `PUT /repos/{owner}/{repo}/issues/{n}/labels`，但它要求 **JSON body**，用表单会返回
+  `400 Problems parsing JSON` —— 我们统一走改单接口，少一条路径。
+
+## 七、鉴权
 
 1. 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
    填一个能认出用途的名字；
@@ -200,14 +216,14 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 优先级：`--repo` > 环境变量 > `.env` > 内置默认值（`quant1x/foundations`）。
 
-## 六、边界
+## 八、边界
 
 - **不自动建标签 / 里程碑**：缺就报错并提示命令，由人决定名字与配色。
 - **不重试、不批量**：一次一个请求，失败把状态码与响应片段原样抛出（`CodebergError`）。
-- **不回填时间**：见 §一；历史补录一律 `--close`，时间线交给平台的创建/关闭字段。
+- **不回填时间**：见 §二；历史补录一律 `--close`，时间线交给平台的创建/关闭字段。
 - **令牌不进日志**：只在请求头里拼，异常只回状态码与响应正文。
 
-## 七、相关
+## 九、相关
 
 - 协作规范：[CONTRIBUTING.md](../../../CONTRIBUTING.md) §8「先建单，再动手」
 - 提交规范：[AGENTS.md](../../../AGENTS.md)
