@@ -1,34 +1,45 @@
 # 顶层配置（对所有文件生效）
 root = true
 
-[*]  # 所有文件
-charset = utf-8  # 编码: 必须是**无 BOM** 的 UTF-8(`utf-8-bom` 是另一个取值, 本仓库不得使用)
-end_of_line = lf  # 换行符（Linux/macOS风格）
-insert_final_newline = true  # 文件末尾保留空行
-trim_trailing_whitespace = true  # 删除行尾空格
+# 编码必须是**无 BOM** 的 UTF-8（`utf-8-bom` 是另一个取值, 本仓库不得使用）；
+# 文本一律 LF、末尾一个换行、不留行尾空格。
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
 
-# 针对 Windows 批处理文件的配置
+# Windows 批处理文件：命令解释器要求 GBK + CRLF
 [*.{bat,cmd}]
-charset = gbk  # 编码
-end_of_line = crlf  # 强制使用 CRLF（Windows 风格）
-trim_trailing_whitespace = false  # 避免破坏批处理命令中的空格
-insert_final_newline = true  # 文件末尾保留空行（可选）
+charset = gbk
+end_of_line = crlf
+trim_trailing_whitespace = false
 
-# Python 文件特定配置
+# Python：PEP 8，4 空格，120 列
 [*.py]
-indent_style = space  # 缩进风格：空格
-indent_size = 4  # 缩进大小：4空格（符合PEP 8）
-max_line_length = 120  # 行长度限制（可自定义）
+indent_style = space
+indent_size = 4
+max_line_length = 120
 
-# 测试文件可能允许稍长行宽
-[*/tests/*.py]
+# 用例可能带较长的期望值样本
+[**/*_test.py]
 max_line_length = 160
 
-# 配置文件（如YAML/JSON）
-[*.{yml,yaml,json}]
+# Rust：rustfmt 默认 4 空格、100 列
+[*.rs]
 indent_style = space
-indent_size = 2  # 通常为2空格
+indent_size = 4
+max_line_length = 100
 
-# Markdown文件
+# Go：gofmt 用制表符（mpr/scoring 为存量实现）
+[*.go]
+indent_style = tab
+
+# 配置文件与数据
+[*.{yml,yaml,json,toml}]
+indent_style = space
+indent_size = 2
+
+# Markdown：行尾双空格是硬换行语法，不裁
 [*.md]
-trim_trailing_whitespace = false  # 允许行尾空格（用于换行）
+trim_trailing_whitespace = false
