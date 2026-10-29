@@ -33,11 +33,15 @@ TOKEN_ENVS = ("LABS_GIT_TOKEN", "GITEE_TOKEN")
 REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 
 # 结案标签 <-> 原生状态
+# 实测: 更新接口不接受 `rejected`(400 "state does not have a valid value"), 只有列表筛选认它。
+# 所以"已拒绝"只能退化成 closed + 标签, 结案原因仍由标签承载。
 LABEL_TO_STATE = {
     "status/已完成": "closed",
-    "status/已拒绝": "rejected",
+    "status/已拒绝": "closed",
     "status/已搁置": "progressing",
 }
+UNSUPPORTED_STATES = {"rejected": "Gitee 的更新接口不接受 rejected(实测 HTTP 400), "
+                                 "请改用 --state closed 并保留 status/已拒绝 标签"}
 STATE_TO_LABEL = {
     "closed": "status/已完成",
     "rejected": "status/已拒绝",
@@ -111,11 +115,12 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
     if milestone not in ("", None):
         data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
     record = _call("POST", f"/repos/{owner}/issues", token=token, data=data) or {}
-    issue = _issue_of(record)
+    number = record.get("number") or ""
     state = _state_of(labels, closed)
     if state and state != "open":
-        issue = update_issue(issue.number, state=state, repo=repo, token=token)
-    return issue
+        update_issue(number, state=state, repo=repo, token=token)
+    # 建单响应里没有 labels 等字段, 回读一次才是完整视图
+    return get_issue(number, repo=repo, token=token)
 
 
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
@@ -129,12 +134,12 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
     return [_issue_of(record) for record in records]
 
 
-def get_issue(index: int, repo: str | None = None, token: str | None = None) -> Issue:
+def get_issue(index: int | str, repo: str | None = None, token: str | None = None) -> Issue:
     owner, name = _split(repo)
     return _issue_of(_call("GET", f"/repos/{owner}/{name}/issues/{index}", token=token) or {})
 
 
-def update_issue(index: int, *, title: str | None = None, body: str | None = None,
+def update_issue(index: int | str, *, title: str | None = None, body: str | None = None,
                  labels: Sequence[str] | None = None, assignees: Sequence[str] | None = None,
                  due_date: str | None = None, milestone: str | int | None = None,
                  state: str | None = None, repo: str | None = None,
@@ -142,7 +147,9 @@ def update_issue(index: int, *, title: str | None = None, body: str | None = Non
     """改工单; `state` 用 Gitee 的原生值(open/progressing/closed/rejected)。"""
     if due_date is not None:
         raise GitHostError("Gitee 的 issue 没有截止日期字段, 不能设置 --due")
-    data: dict = {}
+    owner, name = _split(repo)
+    # 与建单同一约定: repo 走表单, 路径只带 owner(Gitee 的仓库级 issue 路径对 PATCH 不认)
+    data: dict = {"repo": name}
     if title:
         data["title"] = title
     if body is not None:
@@ -155,18 +162,18 @@ def update_issue(index: int, *, title: str | None = None, body: str | None = Non
     if milestone is not None:
         data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
     if state:
-        if state not in ("open", "progressing", "closed", "rejected"):
-            raise GitHostError(f"Gitee 的 state 只能是 open / progressing / closed / rejected, "
-                               f"收到 {state!r}")
+        if state in UNSUPPORTED_STATES:
+            raise GitHostError(UNSUPPORTED_STATES[state])
+        if state not in ("open", "progressing", "closed"):
+            raise GitHostError(f"Gitee 的 state 只能是 open / progressing / closed, 收到 {state!r}")
         data["state"] = state
-    if not data:
+    if len(data) == 1:  # 只剩 repo, 说明没传任何要改的字段
         raise GitHostError("没有要修改的字段")
-    owner, name = _split(repo)
-    return _issue_of(_call("PATCH", f"/repos/{owner}/{name}/issues/{index}",
+    return _issue_of(_call("PATCH", f"/repos/{owner}/issues/{index}",
                            token=token, data=data) or {})
 
 
-def add_comment(index: int, body: str, repo: str | None = None,
+def add_comment(index: int | str, body: str, repo: str | None = None,
                 token: str | None = None) -> str:
     if not body.strip():
         raise GitHostError("评论内容不能为空")

@@ -49,9 +49,15 @@ labs-git-issue --repo quant1x/foundations list
 | `gitee` | 已实现 | `LABS_GIT_TOKEN` 或 `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
 | `github` | 未实现 | — | 没有 `due_date`，milestone 只认 number；`--host github` 直接报错 |
 
-Gitee 的结案映射：`status/已完成` ↔ `closed`、`status/已拒绝` ↔ `rejected`、
-`status/已搁置` ↔ `progressing`（Gitee 没有"搁置"，只能借"进行中"表达，筛"暂缓"仍要用标签）。
-`--due` 在 Gitee 上会直接报错，不静默丢弃。
+Gitee 的结案映射（实测口径）：
+
+| 标签 | 落到 Gitee | 说明 |
+| --- | --- | --- |
+| `status/已完成` | `closed` | 原生状态 |
+| `status/已拒绝` | `closed` + 保留标签 | 更新接口**不接受** `rejected`（HTTP 400，只有列表筛选认它），拒绝原因由标签承载 |
+| `status/已搁置` | `progressing` | Gitee 没有"搁置"，借"进行中"表达，筛"暂缓"仍要用标签 |
+
+`--state rejected` 会直接报错并提示替代做法；`--due` 同样直接报错，不静默丢弃。
 
 选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
 将来接 GitHub / Gitee 只需加 adapter 与 host 映射，命令本身不动。

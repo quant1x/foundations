@@ -280,7 +280,7 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                               payload=payload) or {})
 
 
-def set_labels(index: int, names: Sequence[str], repo: str | None = None,
+def set_labels(index: int | str, names: Sequence[str], repo: str | None = None,
                token: str | None = None) -> tuple[str, ...]:
     """整组替换工单标签。
 
@@ -294,7 +294,7 @@ def set_labels(index: int, names: Sequence[str], repo: str | None = None,
     return tuple(record.get("name") or "" for record in records)
 
 
-def get_issue(index: int, repo: str | None = None, token: str | None = None) -> Issue:
+def get_issue(index: int | str, repo: str | None = None, token: str | None = None) -> Issue:
     """取单张工单。"""
     return _issue_of(_request("GET", f"/repos/{_repo(repo)}/issues/{index}",
                               token=token or _setting("CODEBERG_TOKEN")) or {})
@@ -311,7 +311,7 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
     return [_issue_of(record) for record in records]
 
 
-def update_issue(index: int, *, title: str | None = None, body: str | None = None,
+def update_issue(index: int | str, *, title: str | None = None, body: str | None = None,
                  labels: Sequence[str] | None = None, assignees: Sequence[str] | None = None,
                  due_date: str | None = None, milestone: str | int | None = None,
                  state: str | None = None, repo: str | None = None,
@@ -360,7 +360,7 @@ def update_issue(index: int, *, title: str | None = None, body: str | None = Non
     return issue
 
 
-def add_comment(index: int, body: str, repo: str | None = None,
+def add_comment(index: int | str, body: str, repo: str | None = None,
                 token: str | None = None) -> str:
     """给某张工单追加评论, 返回评论的网页地址。"""
     if not body.strip():

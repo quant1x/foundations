@@ -172,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.set_defaults(func=_cmd_create)
 
     edit = sub.add_parser("edit", help="改工单(只改传入的字段)")
-    edit.add_argument("--index", type=int, required=True, help="工单号(不带 #)")
+    edit.add_argument("--index", required=True, help="工单号(不带 #)")
     edit.add_argument("--title", default=None, help="新标题")
     add_body_args(edit)
     edit.add_argument("--label", action="append", default=[], help="标签名(整组替换)")
@@ -184,7 +184,7 @@ def build_parser() -> argparse.ArgumentParser:
     edit.set_defaults(func=_cmd_edit)
 
     show = sub.add_parser("show", help="看单张工单的全部字段")
-    show.add_argument("--index", type=int, required=True)
+    show.add_argument("--index", required=True)
     show.set_defaults(func=_cmd_show)
 
     listing = sub.add_parser("list", help="列工单")
@@ -195,7 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing.set_defaults(func=_cmd_list)
 
     comment = sub.add_parser("comment", help="给工单追加评论")
-    comment.add_argument("--index", type=int, required=True)
+    comment.add_argument("--index", required=True)
     add_body_args(comment)
     comment.set_defaults(func=_cmd_comment)
 

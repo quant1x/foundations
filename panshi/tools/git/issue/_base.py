@@ -41,7 +41,7 @@ CodebergError = GitHostError
 class Issue:
     """一张工单的可读摘要: 内容之外, 把属性与时间一并带出来。"""
 
-    number: int
+    number: int | str  # Gitee 的工单编号是字符串(IKRKC9), Gitea 是整数
     title: str
     state: str
     url: str
