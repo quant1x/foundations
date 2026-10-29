@@ -1,12 +1,39 @@
 [package]
-name = "foundations"
+# crate 名带 quant1x- 前缀: crates.io 上的 foundations 已被占用。
+# 与 Python 侧的分发名一致(pyproject.toml 的 name = "quant1x-foundations")。
+name = "quant1x-foundations"
 version = "0.1.17"
 edition = "2024"
 license = "MIT"
 description = "Quant1X 基础设施库 —— Rust 生产实现"
+authors = ["Quant1X <wangfengxy@sina.cn>"]
+# 仓库地址与 pyproject.toml 的 [project.urls] Homepage 保持一致
+repository = "https://codeberg.org/quant1x/foundations"
+# 发布白名单: 本仓同时存放 Python 源码、会计准则资料与演示数据, 不设白名单会把整仓打进
+# crate 包。include 与 exclude 互斥(设置 include 后 exclude 被忽略), 故只写 include;
+# 带 "/" 前缀的模式锚定仓库根, 不写前缀的模式等价 "**/", 会误收任意层级的同名文件。
+include = [
+    "/Cargo.toml",
+    "/LICENSE",
+    "/README.md",
+    "/lib.rs",
+    "panshi/**/*.rs",
+    "panshi/**/*.md",
+    "mpr/**/*.rs",
+    "mpr/**/*.md",
+    "labs/**/*.rs",
+    "labs/**/*.md",
+]
 
-# lib.rs 放在仓库根, 与 go.mod / pyproject.toml 并列: 本仓是多语言 monorepo,
-# 每种语言的清单都落在根, 模块树按同名包向下展开。
+# 不使用 src/ 目录: Rust 与 Python 实现同目录、同名放置, __init__.py 对应 mod.rs。
+# lib.rs 位于仓库根, 与 pyproject.toml / go.mod 并列 —— 每种语言的清单都落在根,
+# 模块树按同名目录向下展开(见 CONTRIBUTING.md §3)。
 [lib]
-name = "foundations"
+# 库名不能用连字符, 与包名逐段对应(quant1x-foundations -> quant1x_foundations),
+# 代码里的路径即 quant1x_foundations::panshi::...
+name = "quant1x_foundations"
 path = "lib.rs"
+
+[dependencies]
+# 生产实现当前零依赖: 语义以 Python spec 为准, 通用能力经 mpr/base 收敛后再评估是否需要
+# 第三方库(新增依赖须在模块 .md 的依赖段说明理由, 见 CONTRIBUTING.md §5.6)。
