@@ -91,15 +91,17 @@ class MarketCalendar(Calendar):
     历史日历用它 —— 由历史的交易日数据抽取, 实际怎么走的就是什么。
     """
     __slots__ = ("_days", "_masks")
+    _days: list
+    _masks: list
 
     def __init__(self, days: Sequence[UtcTimestamp],
                  masks: Optional[Sequence[CalendarType]] = None):
         order = sorted(range(len(days)), key=days.__getitem__)
-        self._days: list = [days[i] for i in order]
+        self._days = [days[i] for i in order]
         if masks is None:
-            self._masks: list = [int(CalendarType.NONE)] * len(order)
+            self._masks = [int(CalendarType.NONE)] * len(order)
         else:
-            self._masks: list = [int(masks[i]) for i in order]
+            self._masks = [int(masks[i]) for i in order]
 
     def __len__(self) -> int:
         return len(self._days)
