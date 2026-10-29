@@ -3,6 +3,48 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-10-29
+### Changed
+- feat[python]:工单工具包装为 pip 可安装的 CLI(labs-issue)
+  - 命令行入口: pyproject 增加 [project.scripts], 命令名 labs-issue(kebab, labs 前缀); 装好后在任意
+    目录可用, 参数与原来的 -m 形态完全一致, 两者共用同一实现
+  - 模块迁入 labs/issue: 顶层包 tools 过于通用, 随 wheel 装到 site-packages 易与别的发行版撞名;
+    收进本仓已有的 labs 顶层包, 顶层包只剩 mpr / panshi / labs
+  - argparse 的 prog 定为 labs-issue, 避免 usage 里露出旧模块路径
+  - 文档同步: labs/issue/README.md 补安装与两种调用形态; CONTRIBUTING §8 的建单命令与链接改为
+    labs-issue / labs/issue/README.md
+  - 验证: pip install -e . 后在 /d/projects 下执行 labs-issue --help 与 labs-issue list 正常;
+    python -m labs.issue --help 输出一致; import tools 已不可用; ruff 与 py_compile 通过
+  - 关联 #13
+- Revert "feat[python]:工单工具包装为 pip 可安装的 CLI(labs-issue)"
+  This reverts commit 0ef609f3d9a83241aaa45115d09697f67cc26222.
+- chore[python]:只分发 panshi, 工具挂到 panshi.tools, mpr 与 labs 移出安装清单
+  - packages 只留 panshi 系列: mpr/ 与 labs/ 是仓库内的存量代码与实验项目, 从源码树运行,
+    不进 wheel; labs.sta 的 package-data 随之删除
+  - 工具从顶层 tools/ 迁到 panshi/tools/git/codeberg, 模块路径 panshi.tools.git.codeberg;
+    顶层包名 tools 让出, 不再与其它发行版撞名
+  - 运行时依赖按 AST 逐文件核对后重写: 只留 holidays / mopr / requests; 仅 mpr 与 labs 用到的
+    pandas / numpy / loguru / icecream / PyYAML / python-dateutil / GitPython 收进
+    optional-dependencies 的 legacy extra(从源码树跑存量代码时再装)
+  - .env 定位改为向上找仓库根(带 pyproject.toml 或 .git 的目录): 迁一次目录 parents[N] 就指错,
+    令牌会静默读不到
+  - 验证: pip wheel 产物顶层只有 panshi(12 条目), 无 mpr/ 与 labs/; 旧的 build/ 与 egg-info
+    会带着历史 SOURCES.txt 把两者重新塞进 wheel, 必须先清干净再构建
+  - 关联 #13 #14
+- feat[python]:工单工具包装为命令行 labs-git-issue(方案 B)
+  - 命令名按 domain-module-feature 分层: labs-git-issue; 托管方作参数 --host(缺省 codeberg),
+    将来接 GitHub / Gitee 只加 adapter 与 host 映射, 命令本身不动
+  - pyproject 增加 [project.scripts]: labs-git-issue = panshi.tools.git.codeberg.__main__:main;
+    模块形态 python -m panshi.tools.git.codeberg 参数完全一致
+  - _api 增加 HOSTS 映射与 _host()/_api_base(): 未实现的 host 直接报错并列出已支持项, 不静默落到
+    codeberg 上跑错仓库; CLI 的 --host 通过 LABS_GIT_HOST 传递给实现
+  - argparse 的 prog 定为 labs-git-issue, usage 不再露出模块路径
+  - README 补安装与调用、托管方支持矩阵(注明 GitHub 缺 due_date、milestone 只认 number)
+  - 验证: pip install -e . 后可在仓库外执行 labs-git-issue --help / list; --host github 报
+    "暂不支持 host='github'; 目前支持: codeberg"; ruff 通过
+  - 关联 #13
+- release version 0.1.20
+
 ## [0.1.19] - 2026-10-29
 ### Changed
 - refactor[python]:重整 panshi/data 的目录结构
@@ -2875,7 +2917,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...HEAD
+[0.1.20]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...v0.1.20
 [0.1.19]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...v0.1.19
 [0.1.18]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...v0.1.18
 [0.1.17]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...v0.1.17
