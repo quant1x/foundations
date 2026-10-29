@@ -204,7 +204,7 @@ class HolidayMask(IntFlag):
 | `DJ` | `djibouti` | `DJ` | 已启用, **无 CFETS 基准未验证** | [holidays-dji.md](holidays-dji.md) |
 | `SL` | `sierra-leone` | `SL` | 已启用, **无 CFETS 基准未验证** | [holidays-sle.md](holidays-sle.md) |
 | `EU` | `eu` | — | 无 ISO 码, 永远拿不到 | — |
-| `UEMOA` | `uemoa` | — | 无 ISO 码, 永远拿不到 | — |
+| `UEMOA` | `uemoa` | — | 整体无 ISO 码, 拿不到; **成员国按 ISO 码分别取**(见 §八) | [holidays-uemoa.md](holidays-uemoa.md) |
 
 > "日历退化" = 闭市集合为空, 记 warning 并把该年列进 `missing_years`, 产出只剔每周休息日的日历。
 
@@ -217,7 +217,7 @@ ISO 3166-1 alpha-2 码为键**(见 §一), 不经 `Region` —— 下表两地�
 | --- | --- | --- | --- | --- | --- |
 | 澳门 | `MO` | `MO`(需 3 分类) | `macau` | **有** `MOP` | [holidays-mac.md](holidays-mac.md) |
 | 台湾 | `TW` | `TW` | **无** | **无** `TWD` | [holidays-twn.md](holidays-twn.md) |
-| BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF` | [holidays-xof.md](holidays-xof.md) |
+| BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF`(货币码, 非地区) | [holidays-uemoa.md](holidays-uemoa.md) |
 
 **这些地区没有 `Region`, 就没有时区** —— 只能算 `closed_dates_of("MO", year)` /
 `closed_dates_of("SN", year)` 拿闭市日清单, **拿不到完整的 `TradingCalendar`**。

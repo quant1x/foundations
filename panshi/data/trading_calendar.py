@@ -517,11 +517,11 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节
         "Prophet's Birthday": HolidayMask.ALL,          # rili: Maulid-un-Nabi
     },
-    # ---- BCEAO / UEMOA 八国(XOF) ----
+    # ---- UEMOA 八国(XOF 为其共用货币码, 键仍是 ISO 地区码) ----
     # 八国共用同一套法定框架(元旦 / 复活节星期一 / 劳动节 / 耶稣升天 / 圣灵降临 / 圣母升天 /
     # 万圣节 / 圣诞节 + 伊斯兰历三节), 差异集中在独立日、国庆日与少数国家级纪念日。
     # 无 CFETS XOF 基准, 也无 XOF 汇率历史腿 —— 掩码按 rili 类型推定, 未经官方核对;
-    # 逐国差异与缺口见 holidays-xof.md。
+    # 逐国差异与缺口见 holidays-uemoa.md。
     #
     # 贝宁: rili 13 条, 万圣节/圣诞节 type 1, 其余 type None(兜底算休市)
     "BJ": {
