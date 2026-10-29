@@ -88,7 +88,7 @@
 import json
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import List, Optional
+from typing import List
 from mopr import io
 from mopr.base import Region, Timestamp
 # 节假日 数据源: RILI.PRO
@@ -105,7 +105,7 @@ class Holiday:
     元旦是 01-01 到 01-03 三天。字段名与接口响应一一对应, 便于对照原始报文。
 
     `holiday_type` 是**可选的**: 上游有 34 个地区(含吉布提)整片不标类型, 此时它是 `None`,
-    与"类型 0"不是一回事 —— 故此处用 `Optional[int]` 原样留着, 不用 0 顶替。
+    与"类型 0"不是一回事 —— 故此处用 `int | None` 原样留着, 不用 0 顶替。
 
     至于哪些类型算"不工作、不交易", 见本模块头部文档的第二节: 简言之休市集合是
     `{1, 2, 6, 7, 8, 9}` 外加 `None` 兜底, 排除 `{3, 4, 5}`。此处不替上层判定, 只把原始
@@ -115,7 +115,7 @@ class Holiday:
     holiday_id: int = 0
     name: str = ""
     name_en: str = ""
-    holiday_type: Optional[int] = None
+    holiday_type: int | None = None
     type_name: str = ""
     type_color: str = ""
     begin: str = ""

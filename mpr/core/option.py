@@ -177,7 +177,7 @@ def get_fourth_wednesday(year: int, month: int) -> date:
     return datetime(year, month, fourth_wednesday_day).date()
 
 
-def calc_expire_date(yy_mm: str) -> Optional[date]:
+def calc_expire_date(yy_mm: str) -> date | None:
     try:
         year = 2000 + int(yy_mm[:2])
         month = int(yy_mm[2:4])

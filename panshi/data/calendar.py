@@ -5,7 +5,7 @@
 from abc import ABC, abstractmethod
 from bisect import bisect_right
 from enum import IntFlag
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Sequence, Tuple
 
 UtcTimestamp = float  # UTC 时间戳(秒)
 
@@ -57,7 +57,7 @@ class Calendar(ABC):
     """
 
     @abstractmethod
-    def mask_of(self, utc_ts: UtcTimestamp) -> Optional[CalendarType]:
+    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
         """某一天成立的类型; **不在册**时返回 `None`。
 
         注意 `CalendarType.NONE`(0x00) 是**在册**的一个合法值(不上班、各场所都不开市),
@@ -95,7 +95,7 @@ class MarketCalendar(Calendar):
     _masks: list
 
     def __init__(self, days: Sequence[UtcTimestamp],
-                 masks: Optional[Sequence[CalendarType]] = None):
+                 masks: Sequence[CalendarType] | None = None):
         order = sorted(range(len(days)), key=days.__getitem__)
         self._days = [days[i] for i in order]
         if masks is None:
@@ -106,7 +106,7 @@ class MarketCalendar(Calendar):
     def __len__(self) -> int:
         return len(self._days)
 
-    def mask_of(self, utc_ts: UtcTimestamp) -> Optional[CalendarType]:
+    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
         idx = bisect_right(self._days, utc_ts) - 1
         if idx < 0 or self._days[idx] != utc_ts:
             return None

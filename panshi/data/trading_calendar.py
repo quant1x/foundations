@@ -112,10 +112,9 @@ holidays 库出节假日清单(日期 + 名字)
 import csv
 import logging
 import os
-from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from enum import IntFlag
-from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Tuple
 from zoneinfo import ZoneInfo
 
 import holidays as holidays_lib
@@ -670,7 +669,7 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
 }
 
 
-def mask_from_holiday_type(holiday_type: Optional[int]) -> HolidayMask:
+def mask_from_holiday_type(holiday_type: int | None) -> HolidayMask:
     """把 rili.pro 的 `holiday_type` 折算成休市掩码。
 
     折算口径依据 holiday.py 头部文档第二节: 类型落在 `CLOSED_HOLIDAY_TYPES` 内、
@@ -684,12 +683,12 @@ def mask_from_holiday_type(holiday_type: Optional[int]) -> HolidayMask:
     return HolidayMask.NONE
 
 
-def iso_of(region: Region) -> Optional[str]:
+def iso_of(region: Region) -> str | None:
     """`Region` -> ISO 3166-1 alpha-2; 没有国别码的(EU / UEMOA 等)返回 `None`。"""
     return _REGION_ISO.get(region)
 
 
-def rest_days_of(iso_code: Optional[str]) -> Tuple[int, ...]:
+def rest_days_of(iso_code: str | None) -> Tuple[int, ...]:
     """某地区每周的休息日, 取值同 `date.weekday()`(0=周一 …… 6=周日)。
 
     没有专属规则的地区(以及没有 ISO 码的地区)用缺省值 —— 周六日双休。
@@ -746,8 +745,8 @@ def is_observed(name: str) -> bool:
     return any(suffix in name for suffix in _OBSERVED_SUFFIXES)
 
 
-def fact_trading_days(iso_code: str, until: Optional[date] = None,
-                      ) -> Optional[Tuple[date, date, FrozenSet[date]]]:
+def fact_trading_days(iso_code: str, until: date | None = None,
+                      ) -> Tuple[date, date, FrozenSet[date]] | None:
     """某地区**事实数据**给出的交易日: `(首日, 末日, 交易日集合)`。
 
     序列落在 mopr 的缓存目录(`mopr.config.META_PATH/calendar/<名>`), `date,source`
@@ -921,7 +920,7 @@ class TradingCalendar(Calendar):
     翻年后的第一天就落进"不在册"。
     """
 
-    __slots__ = ("_region", "_tz", "_rest", "_closed", "_missing", "_first", "_last", "_fact")
+    __slots__ = ("_closed", "_fact", "_first", "_last", "_missing", "_region", "_rest", "_tz")
 
     def __init__(self, region: Region, years: Iterable[int]):
         self._region = region
@@ -946,8 +945,8 @@ class TradingCalendar(Calendar):
                 continue
             for day, mask in masks.items():
                 self._closed[day] = self._closed.get(day, HolidayMask.NONE) | mask
-        self._first: Optional[date] = date(span[0], 1, 1) if span else None
-        self._last: Optional[date] = date(span[-1], 12, 31) if span else None
+        self._first: date | None = date(span[0], 1, 1) if span else None
+        self._last: date | None = date(span[-1], 12, 31) if span else None
 
     @property
     def region(self) -> Region:
@@ -964,7 +963,7 @@ class TradingCalendar(Calendar):
         """没有节假日数据的年份; 这些年的日历只剔了每周休息日, 不完整。"""
         return tuple(self._missing)
 
-    def mask_of(self, utc_ts: UtcTimestamp) -> Optional[CalendarType]:
+    def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
         day = self._local_date(utc_ts)
         return self._mask_of_day(day) if day is not None else None
 
@@ -1012,7 +1011,7 @@ class TradingCalendar(Calendar):
             return mask | CalendarType.EQUITY
         return mask & ~CalendarType.EQUITY
 
-    def _local_date(self, utc_ts: UtcTimestamp) -> Optional[date]:
+    def _local_date(self, utc_ts: UtcTimestamp) -> date | None:
         first, last = self._first, self._last
         if first is None or last is None:
             return None

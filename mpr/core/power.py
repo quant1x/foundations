@@ -47,11 +47,11 @@ class EnhancedControlDegreeFramework:
         }
     }
 
-    def __init__(self, params: Optional[Dict] = None):
+    def __init__(self, params: Dict | None = None):
         self.params = {**self.DEFAULT_PARAMS, **(params or {})}
         self.results: Dict[str, Dict] = {}
         self.signals = pd.DataFrame()
-        self.backtest_result: Optional[BacktestResult] = None
+        self.backtest_result: BacktestResult | None = None
 
     def _safe_zscore(self, x: Union[pd.Series, np.ndarray]) -> float:
         """计算安全的Z-Score，兼容NumPy数组和Pandas Series"""
@@ -188,9 +188,9 @@ class EnhancedControlDegreeFramework:
 
     def analyze_single_stock(self,
                              code: str,
-                             name: Optional[str] = None,
-                             data: Optional[pd.DataFrame] = None,
-                             **kwargs) -> Optional[pd.DataFrame]:
+                             name: str | None = None,
+                             data: pd.DataFrame | None = None,
+                             **kwargs) -> pd.DataFrame | None:
         """
         分析单只股票
 
@@ -257,7 +257,7 @@ class EnhancedControlDegreeFramework:
 
         return signal
 
-    def _process_stock(self, item: Union[str, Tuple[str, str]]) -> Optional[pd.DataFrame]:
+    def _process_stock(self, item: Union[str, Tuple[str, str]]) -> pd.DataFrame | None:
         """处理单只股票的辅助函数(用于并行处理)"""
         if isinstance(item, (list, tuple)):
             code, name = item
