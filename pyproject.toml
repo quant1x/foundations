@@ -118,8 +118,31 @@ exclude_lines = [
 pythonVersion = "3.15"
 typeCheckingMode = "basic"
 
+[tool.ruff]
+# 与 requires-python 对齐; 决定哪些改写(如 UP045)可用
+target-version = "py312"
+# 与 .editorconfig 的 [*.py] max_line_length 一致
+line-length = 120
+# notebook 只作演示, 且 ruff 的 --fix 会整份重写 ipynb(788 行噪声), 不纳入检查
+extend-exclude = ["*.ipynb"]
+
 [tool.ruff.lint]
+# 规则族必须显式列出: ruff 的缺省集随版本变化, 不写 select 时本仓实测命中 405 条规则、
+# 全仓一次性冒出 2000+ 条与本仓风格冲突的告警。这里只开已经清理干净的两族 + 两条注解规则。
+select = [
+    "E4", "E7", "E9",  # pycodestyle: 导入与语句级错误
+    "F",               # pyflakes: 未使用导入/变量、未定义名
+    "UP037",           # 去掉多余的前向引用引号
+    "UP045",           # Optional[X] -> X | None
+]
 # 忽略的规则:
 #   I001  —— import 分组排序: 本项目按"标准库 -> mopr -> 本仓"排列, 与 isort 默认分组不同
-#   UP035 —— typing 弃用别名: typing.List 等写法在 panshi / labs 里按现有风格保留
-ignore = ["I001", "UP035"]
+#   E402  —— 导入不在文件顶部: .githooks 与 scripts 需要先改 sys.path
+#   E741  —— 含糊变量名 `l`: 记账代码里 l 特指凭证行(line), 全仓通用
+ignore = ["I001", "E402", "E741"]
+# 未纳入的规则族及原因(要开请先单独清一轮):
+#   UP006 —— typing.List -> list: 保留 typing 别名写法(与 UP035 同源)
+#   UP009 —— 删 `# -*- coding: UTF-8 -*-` 头: 本仓统一保留该头
+#   UP031 —— % 格式化 -> f-string: 1460 处集中在 labs/sta/validate.py, 收益低、unsafe 改写风险高
+#   UP035 —— typing 弃用别名, 同上保留
+
