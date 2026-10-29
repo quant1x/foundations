@@ -2,10 +2,10 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""命令行入口: `python -m panshi.tools.git.codeberg <create|edit|show|list|comment|label|milestone>`。
+"""命令行入口: `labs-git-issue <create|edit|show|list|comment|label|milestone>`。
 
-令牌与仓库从环境变量或仓库根 `.env` 取(`CODEBERG_TOKEN` / `CODEBERG_REPO`), 避免敏感串
-留在 shell 历史里; `--repo` 只用于临时指向别的仓库。
+托管方由 `--host` 选(缺省 codeberg), 差异收在各自的 `_api.py`; 这里只做参数解析、分发与打印。
+令牌与仓库从环境变量或仓库根 `.env` 取, 不落在命令行里。
 """
 
 from __future__ import annotations
@@ -16,9 +16,20 @@ import os
 import sys
 from pathlib import Path
 
-from ._api import (DEFAULT_REPO, CodebergError, Issue, add_comment, create_issue,
-                   create_label, create_milestone, get_issue, list_issues, list_labels,
-                   list_milestones, update_issue, update_label)
+from .. import gitee as _gitee
+from .._base import GitHostError, Issue
+from . import _api as _codeberg
+
+HOSTS = {"codeberg": _codeberg, "gitee": _gitee}
+DEFAULT_HOST = "codeberg"
+# 状态取值随平台不同: 平台状态模型不同(Gitee 多 progressing / rejected), 不强行统一
+STATES = {
+    "codeberg": ("open", "closed", "all"),
+    "gitee": ("open", "progressing", "closed", "rejected", "all"),
+}
+# 平台能力差异: 干跑时也要按同样的口径拦, 否则打印出一份真发出去必然失败的报文
+SUPPORTS_DUE = {"codeberg": True, "gitee": False}
+API = _codeberg  # 由 main() 按 --host 替换
 
 
 def _body_of(args: argparse.Namespace) -> str:
@@ -44,13 +55,16 @@ def _print_issue(issue: Issue, detail: bool = False) -> None:
 def _cmd_create(args: argparse.Namespace) -> int:
     body = _body_of(args)
     if args.dry_run:
-        print(json.dumps({"repo": args.repo or DEFAULT_REPO, "title": args.title, "body": body,
-                          "labels": args.label, "assignees": args.assignee,
-                          "due_date": args.due, "milestone": args.milestone, "closed": args.close},
+        if args.due and not SUPPORTS_DUE[_host_name()]:
+            raise GitHostError(f"{_host_name()} 的 issue 没有截止日期字段; 请去掉 --due")
+        print(json.dumps({"host": args.host or DEFAULT_HOST, "repo": args.repo,
+                          "title": args.title, "body": body, "labels": args.label,
+                          "assignees": args.assignee, "due_date": args.due,
+                          "milestone": args.milestone, "closed": args.close},
                          ensure_ascii=False, indent=2))
         return 0
-    issue = create_issue(args.title, body, args.label, args.assignee, args.due,
-                         args.milestone, repo=args.repo, closed=args.close)
+    issue = API.create_issue(args.title, body, args.label, args.assignee, args.due,
+                             args.milestone, repo=args.repo, closed=args.close)
     print(f"已建单 #{issue.number}")
     _print_issue(issue, detail=True)
     return 0
@@ -58,22 +72,23 @@ def _cmd_create(args: argparse.Namespace) -> int:
 
 def _cmd_edit(args: argparse.Namespace) -> int:
     body = _body_of(args) if (args.body or args.body_file) else None
-    issue = update_issue(args.index, title=args.title, body=body,
-                         labels=args.label or None, assignees=args.assignee or None,
-                         due_date=args.due, milestone=args.milestone, state=args.state,
-                         repo=args.repo)
+    issue = API.update_issue(args.index, title=args.title, body=body,
+                             labels=args.label or None, assignees=args.assignee or None,
+                             due_date=args.due, milestone=args.milestone, state=args.state,
+                             repo=args.repo)
     print(f"已更新 #{issue.number}")
     _print_issue(issue, detail=True)
     return 0
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    _print_issue(get_issue(args.index, repo=args.repo), detail=True)
+    _print_issue(API.get_issue(args.index, repo=args.repo), detail=True)
     return 0
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
-    issues = list_issues(state=args.state, limit=args.limit, query=args.query, repo=args.repo)
+    issues = API.list_issues(state=args.state, limit=args.limit, query=args.query,
+                             repo=args.repo)
     if not issues:
         print("(没有符合条件的工单)")
         return 0
@@ -83,48 +98,62 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_comment(args: argparse.Namespace) -> int:
-    url = add_comment(args.index, _body_of(args), repo=args.repo)
+    url = API.add_comment(args.index, _body_of(args), repo=args.repo)
     print(url or f"#{args.index} 已追加评论")
     return 0
 
 
 def _cmd_label(args: argparse.Namespace) -> int:
     if args.action == "list":
-        labels = list_labels(repo=args.repo)
+        labels = API.list_labels(repo=args.repo)
         for label in labels:
             mark = "互斥" if label.exclusive else "  "
-            print(f"{label.id}	{mark}	#{label.color}	{label.name}	{label.description}")
+            print(f"{label.id}\t{mark}\t#{label.color}\t{label.name}\t{label.description}")
         if not labels:
             print("(仓库还没有标签)")
         return 0
     if args.action == "edit":
+        update_label = getattr(API, "update_label", None)
+        if update_label is None:
+            raise GitHostError(f"{_host_name()} 暂不支持改标签")
         label = update_label(args.id, name=args.name, color=args.color,
                              description=args.description, exclusive=args.exclusive,
                              repo=args.repo)
         print(f"已改标签 {label.name}(#{label.color}) exclusive={label.exclusive}")
         return 0
-    label = create_label(args.name, args.color, args.description, repo=args.repo,
-                         exclusive=args.exclusive)
+    label = API.create_label(args.name, args.color, args.description, repo=args.repo,
+                             exclusive=args.exclusive)
     print(f"已建标签 {label.name}(#{label.color}) exclusive={label.exclusive}")
     return 0
 
 
 def _cmd_milestone(args: argparse.Namespace) -> int:
     if args.action == "list":
-        for item in list_milestones(args.state, repo=args.repo):
+        for item in API.list_milestones(args.state, repo=args.repo):
             print(f"{item.id}\t{item.state}\t{(item.due_on or '-')[:10]}\t{item.title}\t"
                   f"({item.closed_issues}/{item.open_issues + item.closed_issues})")
         return 0
+    create_milestone = getattr(API, "create_milestone", None)
+    if create_milestone is None:
+        raise GitHostError(f"{_host_name()} 暂不支持建里程碑")
     item = create_milestone(args.title, args.due, args.description, repo=args.repo)
     print(f"已建里程碑 {item.title} id={item.id} 截止={item.due_on or '-'}")
     return 0
 
 
+def _host_name() -> str:
+    for name, module in HOSTS.items():
+        if module is API:
+            return name
+    return DEFAULT_HOST
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="labs-git-issue",
-                                     description="把需求写进 Codeberg 工单并维护属性")
-    parser.add_argument("--repo", default="", help="owner/name, 缺省取 CODEBERG_REPO 或本仓库")
-    parser.add_argument("--host", default="", help="托管方, 目前仅 codeberg(缺省)")
+                                     description="把需求写进工单平台并维护属性")
+    parser.add_argument("--repo", default="", help="owner/name, 缺省取环境变量或本仓库")
+    parser.add_argument("--host", default="", choices=("", *HOSTS),
+                        help="托管方, 缺省 codeberg")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_body_args(p: argparse.ArgumentParser) -> None:
@@ -136,7 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_body_args(create)
     create.add_argument("--label", action="append", default=[], help="标签名, 可重复")
     create.add_argument("--assignee", action="append", default=[], help="指派用户名, 可重复")
-    create.add_argument("--due", default="", help="截止日期 YYYY-MM-DD")
+    create.add_argument("--due", default="", help="截止日期 YYYY-MM-DD(Gitee 无此字段)")
     create.add_argument("--milestone", default="", help="里程碑标题或 ID")
     create.add_argument("--close", action="store_true", help="建成即关闭(补录历史需求)")
     create.add_argument("--dry-run", action="store_true", help="只打印报文, 不发请求")
@@ -150,7 +179,8 @@ def build_parser() -> argparse.ArgumentParser:
     edit.add_argument("--assignee", action="append", default=[], help="指派用户名(整组替换)")
     edit.add_argument("--due", default=None, help="截止日期 YYYY-MM-DD; 传空串表示清除")
     edit.add_argument("--milestone", default=None, help="里程碑标题或 ID")
-    edit.add_argument("--state", default=None, choices=("open", "closed"), help="状态")
+    edit.add_argument("--state", default=None,
+                      help="状态; codeberg 用 open/closed, gitee 另有 progressing/rejected")
     edit.set_defaults(func=_cmd_edit)
 
     show = sub.add_parser("show", help="看单张工单的全部字段")
@@ -158,7 +188,8 @@ def build_parser() -> argparse.ArgumentParser:
     show.set_defaults(func=_cmd_show)
 
     listing = sub.add_parser("list", help="列工单")
-    listing.add_argument("--state", default="open", choices=("open", "closed", "all"))
+    listing.add_argument("--state", default="open",
+                         help="状态; codeberg 用 open/closed/all, gitee 另有 progressing/rejected")
     listing.add_argument("--limit", type=int, default=30, help="最多几条(上限 50)")
     listing.add_argument("--query", default="", help="按关键词搜索")
     listing.set_defaults(func=_cmd_list)
@@ -176,8 +207,8 @@ def build_parser() -> argparse.ArgumentParser:
     label_create.add_argument("--color", default="#ededed", help="六位十六进制, 如 #1f6feb")
     label_create.add_argument("--description", default="")
     label_create.add_argument("--exclusive", action="store_true",
-                              help="作用域内互斥(仅结案类使用, 名字须含 /)")
-    label_edit = label_sub.add_parser("edit", help="改标签(改名不影响已打的单)")
+                              help="作用域内互斥(仅 codeberg 支持, 名字须含 /)")
+    label_edit = label_sub.add_parser("edit", help="改标签(仅 codeberg)")
     label_edit.add_argument("--id", type=int, required=True)
     label_edit.add_argument("--name", default=None)
     label_edit.add_argument("--color", default=None)
@@ -190,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
     ms_sub = milestone.add_subparsers(dest="action", required=True)
     ms_list = ms_sub.add_parser("list", help="列里程碑")
     ms_list.add_argument("--state", default="all", choices=("open", "closed", "all"))
-    ms_create = ms_sub.add_parser("create", help="建里程碑")
+    ms_create = ms_sub.add_parser("create", help="建里程碑(仅 codeberg)")
     ms_create.add_argument("--title", required=True)
     ms_create.add_argument("--due", default="", help="截止日期 YYYY-MM-DD")
     ms_create.add_argument("--description", default="")
@@ -200,13 +231,24 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global API
     args = build_parser().parse_args(argv)
-    if args.host:
-        # 交给 _api 的 host 解析统一校验; 用环境变量传递, 免得每个函数都带一个 host 参数
-        os.environ["LABS_GIT_HOST"] = args.host
+    host = args.host or os.environ.get("LABS_GIT_HOST", "") or DEFAULT_HOST
+    if host not in HOSTS:
+        print(f"失败: 暂不支持 host={host!r}; 目前支持: {', '.join(sorted(HOSTS))}",
+              file=sys.stderr)
+        return 1
+    os.environ["LABS_GIT_HOST"] = host
+    API = HOSTS[host]
+    allowed = STATES[host]
+    state = getattr(args, "state", None)
+    if state is not None and state not in allowed:
+        print(f"失败: {host} 的 state 只能是 {' / '.join(allowed)}, 收到 {state!r}",
+              file=sys.stderr)
+        return 1
     try:
         return args.func(args)
-    except CodebergError as exc:
+    except GitHostError as exc:
         print(f"失败: {exc}", file=sys.stderr)
         return 1
 

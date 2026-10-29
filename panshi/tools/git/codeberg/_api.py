@@ -34,13 +34,9 @@
 
 from __future__ import annotations
 
-import os
-from dataclasses import dataclass, replace
-from functools import lru_cache
-from pathlib import Path
-from typing import Any, Iterable, Sequence
+from dataclasses import replace
+from typing import Iterable, Sequence
 
-import requests
 
 # 托管方 -> API 根。目前只实现 Codeberg(Gitea); GitHub / Gitee 的字段差异见 #13 的评估,
 # 未实现前 `--host` 直接报错, 不静默落到 codeberg 上跑错仓库。
@@ -81,95 +77,16 @@ def _check_labels(labels: Iterable[str], closed: bool) -> None:
         raise CodebergError("缺少类别标签: " + " / ".join(KIND_LABELS))
 
 
-class CodebergError(RuntimeError):
-    """接口调用失败: 带状态码与响应片段, 让调用方知道是鉴权、参数还是路径问题。"""
 
-    def __init__(self, message: str, status: int | None = None, detail: str = ""):
-        self.status = status
-        self.detail = detail
-        super().__init__(message if not detail else f"{message}: {detail}")
-
-
-@dataclass(frozen=True)
-class Issue:
-    """一张工单的可读摘要: 内容之外, 把属性与时间一并带出来。"""
-
-    number: int
-    title: str
-    state: str
-    url: str
-    body: str = ""
-    labels: tuple[str, ...] = ()
-    assignees: tuple[str, ...] = ()
-    milestone: str = ""
-    due_date: str = ""
-    created_at: str = ""
-    closed_at: str = ""
-
-
-@dataclass(frozen=True)
-class Label:
-    """仓库标签: 建单时按名字引用, 这里给出 ID 与配色。"""
-
-    id: int
-    name: str
-    color: str = ""
-    description: str = ""
-    exclusive: bool = False
-
-
-@dataclass(frozen=True)
-class Milestone:
-    """里程碑: 一批工单的共同截止点。"""
-
-    id: int
-    title: str
-    state: str = ""
-    due_on: str = ""
-    open_issues: int = 0
-    closed_issues: int = 0
-    description: str = ""
-
+# 数据模型与配置读取由 .._base 统一提供; 这里只留 Codeberg(Gitea) 的路径、鉴权与字段映射
+from .._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
+                     request as _base_request, require_token, setting,
+                     split_repo)
 
 # ---------------------------------------------------------------- 配置与请求
 
-
-def _project_root() -> Path:
-    """仓库根: 从本文件往上找第一个带 pyproject.toml 或 .git 的目录。
-
-    不写死层级 —— 模块从 tools/ 迁到 panshi/tools/ 之后 parents[N] 就指错了, 令牌会静默读不到。
-    """
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").exists() or (parent / ".git").exists():
-            return parent
-    return Path(__file__).resolve().parents[-1]
-
-
-@lru_cache(maxsize=1)
-def _dotenv() -> dict[str, str]:
-    """仓库根 `.env` 的键值对(该文件已在 `.gitignore` 中)。
-
-    只做最简解析: `KEY=VALUE`、`#` 注释、成对引号; 不处理 `export` 前缀与变量展开 ——
-    这里要的是"本机放一枚令牌", 不是通用 dotenv 实现。
-    """
-    path = _project_root() / ".env"
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    values = {}
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, raw = line.partition("=")
-        values[key.strip()] = raw.strip().strip('"').strip("'")
-    return values
-
-
-def _setting(name: str) -> str:
-    """取配置项: 环境变量优先, 其次仓库根 `.env`。"""
-    return os.environ.get(name, "") or _dotenv().get(name, "")
+API_BASE_HEADER = "Authorization: token <TOKEN>"
+_setting = setting
 
 
 def _host(host: str | None = None) -> str:
@@ -186,36 +103,21 @@ def _api_base(host: str | None = None) -> str:
 
 
 def _token(token: str | None = None) -> str:
-    """取访问令牌: 参数优先, 其次 `CODEBERG_TOKEN`。缺失即报错, 不静默降级成匿名。"""
-    value = token or _setting("CODEBERG_TOKEN")
-    if not value:
-        raise CodebergError(
-            "缺少访问令牌: 设环境变量 CODEBERG_TOKEN(Codeberg → 设置 → 应用 → 生成新令牌)")
-    return value
+    """取访问令牌: 参数优先, 其次 `CODEBERG_TOKEN`。"""
+    return token or require_token("CODEBERG_TOKEN")
 
 
 def _repo(repo: str | None = None) -> str:
-    """取仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 本仓库默认值。"""
-    value = repo or _setting("CODEBERG_REPO") or DEFAULT_REPO
-    if value.count("/") != 1 or not all(value.split("/")):
-        raise CodebergError(f"仓库标识不合法: {value!r}, 应形如 owner/name")
-    return value
+    """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 本仓库默认值。"""
+    owner, name = split_repo(repo, "CODEBERG_REPO", default=DEFAULT_REPO)
+    return f"{owner}/{name}"
 
 
 def _request(method: str, path: str, *, token: str | None = None,
-             params: dict | None = None, payload: dict | None = None) -> Any:
-    """发一次请求; 4xx/5xx 一律抛 `CodebergError`, 不返回半成品。"""
-    headers = {"Accept": "application/json"}
-    if token:
-        headers["Authorization"] = f"token {token}"
-    response = requests.request(method, f"{_api_base()}{path}", headers=headers,
-                                params=params, json=payload, timeout=TIMEOUT)
-    if response.status_code >= 400:
-        raise CodebergError(f"{method} {path} 失败(HTTP {response.status_code})",
-                            status=response.status_code, detail=response.text.strip()[:300])
-    if not response.content:
-        return None
-    return response.json()
+             params: dict | None = None, payload: dict | None = None):
+    """Gitea 用 `Authorization: token` 请求头鉴权。"""
+    return _base_request(method, f"{_api_base()}{path}", token=token or "",
+                         auth="header", params=params, json_body=payload)
 
 
 def _date_of(value: str) -> str:

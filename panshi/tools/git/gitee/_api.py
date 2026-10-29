@@ -1,0 +1,211 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""Gitee 工单接口(Open API v5)。
+
+与 Codeberg(Gitea)的差异都收在这一层:
+
+| 项 | Codeberg | Gitee |
+| --- | --- | --- |
+| 鉴权 | `Authorization: token` 请求头 | `access_token` 参数(查询串或表单) |
+| 建单 | `POST /repos/{owner}/{repo}/issues` | `POST /repos/{owner}/issues`, **repo 在表单里** |
+| 建单即关闭 | 有 `closed` 字段 | **没有**, 建完再 PATCH 状态 |
+| 状态 | `open` / `closed` | `open` / `progressing` / `closed` / `rejected` |
+| 标签 | 传 ID 数组 | 传**逗号分隔的名字** |
+| 截止日期 | `due_date` | **没有该字段**, 传了就报错 |
+| 里程碑 | 传 ID | 传 ID |
+
+结案语义在 Gitee 上是**原生状态**, 不靠标签: `status/已完成` ↔ `closed`、`status/已拒绝` ↔
+`rejected`、`status/已搁置` ↔ `progressing`(Gitee 没有"搁置", 只能借用"进行中", README 已注明)。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable, Sequence
+
+from .._base import (GitHostError, Issue, Label, Milestone, request, require_token,
+                     split_repo)
+
+BASE = "https://gitee.com/api/v5"
+DEFAULT_REPO = "quant1x/foundations"
+TOKEN_ENVS = ("LABS_GIT_TOKEN", "GITEE_TOKEN")
+REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
+
+# 结案标签 <-> 原生状态
+LABEL_TO_STATE = {
+    "status/已完成": "closed",
+    "status/已拒绝": "rejected",
+    "status/已搁置": "progressing",
+}
+STATE_TO_LABEL = {
+    "closed": "status/已完成",
+    "rejected": "status/已拒绝",
+}
+
+
+def _token(token: str | None = None) -> str:
+    """取访问令牌: 参数优先, 其次 `LABS_GIT_TOKEN` / `GITEE_TOKEN`。"""
+    return token or require_token(*TOKEN_ENVS)
+
+
+def _split(repo: str | None = None) -> tuple[str, str]:
+    """仓库拆成 (owner, repo): 参数 → `LABS_GIT_REPO` / `GITEE_REPO` → 本仓库默认值。"""
+    return split_repo(repo, *REPO_ENVS, default=DEFAULT_REPO)
+
+
+def _call(method: str, path: str, *, token: str | None = None,
+          params: dict | None = None, data: dict | None = None) -> Any:
+    """Gitee 走 `access_token` 参数鉴权。"""
+    return request(method, f"{BASE}{path}", token=_token(token), auth="query",
+                   params=params, data=data)
+
+
+def _labels_of(record: dict) -> tuple[str, ...]:
+    return tuple(item.get("name") or "" for item in record.get("labels") or ())
+
+
+def _issue_of(record: dict) -> Issue:
+    assignee = record.get("assignee") or {}
+    milestone = record.get("milestone") or {}
+    return Issue(
+        number=record.get("number") or 0,
+        title=record.get("title") or "",
+        state=record.get("state") or "",
+        url=record.get("html_url") or record.get("url") or "",
+        body=record.get("body") or "",
+        labels=_labels_of(record),
+        assignees=(assignee.get("login") or "",) if assignee else (),
+        milestone=milestone.get("title") or "",
+        due_date="",  # Gitee 无该字段
+        created_at=record.get("created_at") or "",
+        closed_at=record.get("finished_at") or "",
+    )
+
+
+def _state_of(labels: Iterable[str], closed: bool = False) -> str:
+    """由结案标签推原生状态; 多个结案标签直接报错(与 Codeberg 侧规则一致)。"""
+    states = [LABEL_TO_STATE[name] for name in labels if name in LABEL_TO_STATE]
+    if len(states) > 1:
+        raise GitHostError(f"结案标签只能有一个, 收到: {', '.join(states)}")
+    if states:
+        return states[0]
+    return "closed" if closed else ""
+
+
+def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
+                 assignees: Sequence[str] = (), due_date: str = "", milestone: str | int = "",
+                 repo: str | None = None, token: str | None = None,
+                 closed: bool = False) -> Issue:
+    """建一张工单。Gitee 的建单路径把 repo 放在表单里, 且没有 `closed` 字段, 建完再补状态。"""
+    if not title.strip():
+        raise GitHostError("标题不能为空")
+    if due_date:
+        raise GitHostError("Gitee 的 issue 没有截止日期字段; 请去掉 --due, 或改用 --milestone 表达期限")
+    owner, name = _split(repo)
+    data: dict = {"repo": name, "title": title.strip(), "body": body}
+    if assignees:
+        data["assignee"] = list(assignees)[0]  # Gitee 只支持单个指派
+    if labels:
+        data["labels"] = ",".join(labels)
+    if milestone not in ("", None):
+        data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
+    record = _call("POST", f"/repos/{owner}/issues", token=token, data=data) or {}
+    issue = _issue_of(record)
+    state = _state_of(labels, closed)
+    if state and state != "open":
+        issue = update_issue(issue.number, state=state, repo=repo, token=token)
+    return issue
+
+
+def list_issues(state: str = "open", limit: int = 30, query: str = "",
+                repo: str | None = None, token: str | None = None) -> list[Issue]:
+    """列工单。`state` 支持 `open` / `progressing` / `closed` / `rejected` / `all`。"""
+    owner, name = _split(repo)
+    params: dict = {"state": state, "per_page": max(1, min(limit, 50))}
+    if query:
+        params["q"] = query
+    records = _call("GET", f"/repos/{owner}/{name}/issues", token=token, params=params) or []
+    return [_issue_of(record) for record in records]
+
+
+def get_issue(index: int, repo: str | None = None, token: str | None = None) -> Issue:
+    owner, name = _split(repo)
+    return _issue_of(_call("GET", f"/repos/{owner}/{name}/issues/{index}", token=token) or {})
+
+
+def update_issue(index: int, *, title: str | None = None, body: str | None = None,
+                 labels: Sequence[str] | None = None, assignees: Sequence[str] | None = None,
+                 due_date: str | None = None, milestone: str | int | None = None,
+                 state: str | None = None, repo: str | None = None,
+                 token: str | None = None) -> Issue:
+    """改工单; `state` 用 Gitee 的原生值(open/progressing/closed/rejected)。"""
+    if due_date is not None:
+        raise GitHostError("Gitee 的 issue 没有截止日期字段, 不能设置 --due")
+    data: dict = {}
+    if title:
+        data["title"] = title
+    if body is not None:
+        data["body"] = body
+    if labels is not None:
+        data["labels"] = ",".join(labels)
+        state = state or _state_of(labels)
+    if assignees is not None:
+        data["assignee"] = list(assignees)[0] if assignees else ""
+    if milestone is not None:
+        data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
+    if state:
+        if state not in ("open", "progressing", "closed", "rejected"):
+            raise GitHostError(f"Gitee 的 state 只能是 open / progressing / closed / rejected, "
+                               f"收到 {state!r}")
+        data["state"] = state
+    if not data:
+        raise GitHostError("没有要修改的字段")
+    owner, name = _split(repo)
+    return _issue_of(_call("PATCH", f"/repos/{owner}/{name}/issues/{index}",
+                           token=token, data=data) or {})
+
+
+def add_comment(index: int, body: str, repo: str | None = None,
+                token: str | None = None) -> str:
+    if not body.strip():
+        raise GitHostError("评论内容不能为空")
+    owner, name = _split(repo)
+    record = _call("POST", f"/repos/{owner}/{name}/issues/{index}/comments",
+                   token=token, data={"body": body}) or {}
+    return record.get("html_url") or record.get("url") or ""
+
+
+def list_labels(repo: str | None = None, token: str | None = None) -> list[Label]:
+    owner, name = _split(repo)
+    records = _call("GET", f"/repos/{owner}/{name}/labels", token=token) or []
+    return [Label(id=r.get("id") or 0, name=r.get("name") or "",
+                  color=r.get("color") or "", description=r.get("description") or "")
+            for r in records]
+
+
+def create_label(name: str, color: str = "#ededed", description: str = "",
+                 repo: str | None = None, token: str | None = None,
+                 exclusive: bool = False) -> Label:
+    """建标签。Gitee 只收 name 与 color, 没有描述与互斥概念(传了就报错)。"""
+    if not name.strip():
+        raise GitHostError("标签名不能为空")
+    if description:
+        raise GitHostError("Gitee 的标签没有描述字段")
+    if exclusive:
+        raise GitHostError("Gitee 的标签没有互斥(作用域)概念")
+    owner, name_ = _split(repo)
+    record = _call("POST", f"/repos/{owner}/{name_}/labels", token=token,
+                   data={"name": name.strip(), "color": color.lstrip("#")}) or {}
+    return Label(id=record.get("id") or 0, name=record.get("name") or "",
+                 color=record.get("color") or "")
+
+
+def list_milestones(state: str = "open", repo: str | None = None,
+                    token: str | None = None) -> list[Milestone]:
+    owner, name = _split(repo)
+    records = _call("GET", f"/repos/{owner}/{name}/milestones", token=token,
+                    params={"state": state}) or []
+    return [Milestone(id=r.get("id") or 0, title=r.get("title") or "",
+                      state=r.get("state") or "", due_on=r.get("due_on") or "")
+            for r in records]
