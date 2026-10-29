@@ -31,8 +31,9 @@
 *.out
 *.app
 
-# Test data
+# 临时产物: temp/ 是垃圾站(开发/测试过程中的一次性脚本与数据), output/ 是模块落盘产物
 temp/
+output/
 
 # Python
 
