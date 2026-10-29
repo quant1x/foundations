@@ -93,6 +93,10 @@ packages = [
     "panshi.data",
     # 节假日模块: 代码(取数)与按地区分册的文档同目录
     "panshi.data.holiday",
+    # 工程工具: 面向开发流程(工单/发布), 不是库能力
+    "tools",
+    "tools.git",
+    "tools.git.codeberg",
     # 实验室: 完整可运行的项目(全栈应用), 与 panshi 契约层分离
     "labs",
     "labs.sta",

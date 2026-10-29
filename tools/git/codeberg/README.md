@@ -1,0 +1,133 @@
+# Codeberg 工单工具
+
+把**需求**写进 Codeberg 的 Issue，并把标签、指派、截止日期、里程碑这些属性一并设好，让每张单
+自解释：为什么做、要什么、做到哪、谁负责、什么时候要。接口用 Codeberg 自带的 Gitea REST
+规范（`/api/v1`），不引第三方 SDK。
+
+## 一、一张工单有哪些东西
+
+字段分三类，**只有第一类写进正文**，其余是平台属性：
+
+| 类别 | 字段 | 取值 | 谁管 |
+| --- | --- | --- | --- |
+| **内容** | `title` | 一句话说清要做什么 | 建单时给 |
+| | `body` | 背景 / 需求 / 不在范围 / 验收，见 `.gitea/ISSUE_TEMPLATE/proposal.md` | 建单时给 |
+| **属性** | 标签 `labels` | 名字（工具内部换 ID），三维见 §四 | `--label` |
+| | 指派 `assignees` | Codeberg 用户名，可多人 | `--assignee` |
+| | 截止 `due_date` | `YYYY-MM-DD`（只取日期） | `--due` |
+| | 里程碑 `milestone` | 标题或 ID | `--milestone` |
+| | 状态 `state` | `open` / `closed` | `--state` / `--close` |
+| **时间** | 创建 / 关闭 | 平台记录，**不可回填** | 不由工具设置 |
+
+三条规矩：
+
+- **时间不进正文**。起止时间是 Issue 自带字段；接口不允许回填，补录历史时平台时间恒为补录时刻，
+  这是平台限制，别用"时间线"小节去伪造。
+- **属性不进正文**。标签、指派、截止、里程碑用字段表达，正文只写需求本身。
+- **标签必须先在仓库里存在**。工具不会隐式建标签（那是治理动作），缺了就报错并列出已有标签，
+  用 `label create` 显式建。
+
+## 二、建单
+
+**标题模板**：`<type>[<scope>]:<一句话>`
+
+| 段 | 取值 | 说明 |
+| --- | --- | --- |
+| `type` | `特性` / `缺陷` / `任务` / `文档` | 与「类别」标签一一对应, 便于按类筛选 |
+| `scope` | 模块或目录 | `panshi` / `labs/sta` / `tools` / `docs` / `ci` —— 与仓库目录一致 |
+| `<一句话>` | 中文, 说清**要什么** | 不写"优化一下"; 不用版本号代替 |
+
+例：`特性[panshi]:统一日历语义契约`、`缺陷[labs/sta]:合并报表跨主体抵消应交税费`。
+
+标签与 type 不重复：type 在标题里（一眼可见、可搜），标签留给**领域**（数据 / 会计 / 工具）。
+
+```bash
+# 最简
+python -m tools.git.codeberg create --title "feat: 接入 BCEAO 八国交易日历" \
+    --body-file temp/issue.md
+
+# 带齐属性
+python -m tools.git.codeberg create \
+    --title "提案: 银行名录与汇率页清单(banks/)" \
+    --body-file temp/issue.md \
+    --label 提案 --label 数据 \
+    --assignee wangfeng \
+    --due 2026-11-15 \
+    --milestone 0.2.0
+
+# 先看报文(不需要令牌, 也不联网)
+python -m tools.git.codeberg create --title "..." --body "..." --due 2026-11-15 --dry-run
+
+# 补录已完成的历史需求: 直接建成 closed
+python -m tools.git.codeberg create --title "提案: ..." --body-file temp/issue.md --close
+```
+
+正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
+含交付期限与依赖）/ **不在本次范围** / **验收**（怎么算做完）。网页建单也会看到这份模板。
+
+## 三、维护
+
+```bash
+python -m tools.git.codeberg show --index 12          # 单张的全部字段
+python -m tools.git.codeberg list --state open        # 摘要列表
+python -m tools.git.codeberg edit --index 12 --due 2026-11-15
+python -m tools.git.codeberg edit --index 12 --assignee wangfeng --label 提案 --label 数据
+python -m tools.git.codeberg edit --index 12 --state closed
+python -m tools.git.codeberg edit --index 12 --due ""   # 清除截止日
+python -m tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
+```
+
+`edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
+
+## 四、标签与里程碑
+
+标签分**三个维度**，平台只有 `open` / `closed` 两个状态，答不了"为什么不做"，靠结案标签补：
+
+| 维度 | 标签 | 规则 |
+| --- | --- | --- |
+| **类别** | `特性` `缺陷` `任务` `文档` | 每单**有且只有一个**，与标题的 `type` 一致 |
+| **结案** | `已完成` `已拒绝` `已搁置` | **仅关闭时**加，且只能一个；重开要把结案标签摘掉 |
+| **领域** | `数据` `会计` `工具` | 可多选，也可不加，只用于列表筛选 |
+
+`已搁置` 是第三态：暂缓（材料不足、依赖未到、方向待定），保留单子不关死。
+
+以上规则由工具强制：`create --close` / `edit --state closed` 缺结案标签会直接报错，
+未关闭却带结案标签同样报错（见 `_check_labels`）。
+
+```bash
+python -m tools.git.codeberg label list
+python -m tools.git.codeberg label create --name 特性 --color "#1f6feb" --description "新能力"
+
+python -m tools.git.codeberg milestone list
+python -m tools.git.codeberg milestone create --title 0.2.0 --due 2026-12-31
+```
+
+## 五、鉴权
+
+1. 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
+   填一个能认出用途的名字；
+2. **令牌只显示一次**，当场复制。Codeberg 的网页令牌是**全权令牌**，等同账号权限，没有 scope
+   细分 —— 妥善保管，用完在同一个页面 `Delete` 吊销；
+3. 落两个地方之一，**都不要进命令行参数**（会进 shell 历史）：
+
+   ```bash
+   export CODEBERG_TOKEN=...        # 临时; PowerShell: $env:CODEBERG_TOKEN = "..."
+
+   # 或仓库根的 .env(在 .gitignore 中, 不会入库)
+   # CODEBERG_TOKEN=...
+   # CODEBERG_REPO=quant1x/foundations
+   ```
+
+优先级：`--repo` > 环境变量 > `.env` > 内置默认值（`quant1x/foundations`）。
+
+## 六、边界
+
+- **不自动建标签 / 里程碑**：缺就报错并提示命令，由人决定名字与配色。
+- **不重试、不批量**：一次一个请求，失败把状态码与响应片段原样抛出（`CodebergError`）。
+- **不回填时间**：见 §一；历史补录一律 `--close`，时间线交给平台的创建/关闭字段。
+- **令牌不进日志**：只在请求头里拼，异常只回状态码与响应正文。
+
+## 七、相关
+
+- 协作规范：[CONTRIBUTING.md](../../../CONTRIBUTING.md) §8「先建单，再动手」
+- 提交规范：[AGENTS.md](../../../AGENTS.md)

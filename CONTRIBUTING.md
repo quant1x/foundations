@@ -378,6 +378,17 @@ panshi/data/
 
 行为变更一律按 **Spec → 实现 → 验证** 顺序推进，任何一步都不得跳过验证。
 
+**先建单，再动手**：每项功能或任务先在 Codeberg 建一张 Issue，把背景、目标与验收写进正文；
+完成后把工单号写进提交信息正文。建单用本仓工具，不必开网页：
+
+```bash
+python -m tools.git.codeberg create --title "feat: ..." --body-file temp/issue.md --label feature
+python -m tools.git.codeberg list --state open
+```
+
+用法与鉴权见 [tools/git/codeberg/README.md](tools/git/codeberg/README.md)。不建单直接改代码，事后
+就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从追溯。
+
 1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。
 2. **实现跟进**：Rust 按 spec 逐项落地，不自行发明分支。
 3. **对拍验证**：用同一批边界样本跑两侧，逐值比对（§7.3）。
