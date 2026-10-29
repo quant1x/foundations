@@ -117,6 +117,8 @@ exclude_lines = [
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "basic"
+# 生成物与临时目录不参与检查: build/ 是旧构建的包副本(与源码重复计数), temp/ 是垃圾站
+exclude = ["build", "target", "temp", "**/__pycache__"]
 
 [tool.ruff]
 # 与 requires-python 对齐; 决定哪些改写(如 UP045)可用

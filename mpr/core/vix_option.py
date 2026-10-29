@@ -352,7 +352,6 @@ def _compute_variance_v1(df_term, T, r):
 
     # ✅ 8. 计算加权方差（先贴现）
     sum_ = 0.0
-    Ks = df['K'].values
     print(f"\n🔍 开始计算 sum_ (T={T:.4f}, discount={discount:.6f})")
     for i, row in df.iterrows():
         K = row['K']

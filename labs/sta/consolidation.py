@@ -470,7 +470,6 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                 continue
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
         participants[member] = stake
-    root_has_ledger = group.root in ledgers
     participants[group.root] = Decimal(1)      # 虚拟根也要参与图遍历
 
     children = {}

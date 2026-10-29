@@ -101,7 +101,6 @@ def main() -> int:
         '# 候选只按"类别/方向一致 + 名称相似度"排序, 相似度不做自动合并\n'
         + yaml.safe_dump(todo, allow_unicode=True, sort_keys=False), encoding='utf-8')
     conflicts = sum(1 for t in todo if t['status'] == 'conflict')
-    with_options = sum(1 for t in todo if t['candidates'])
     dup = sum(1 for t in todo if t['status'] == 'duplicate_body_code')
     missing = sum(1 for t in todo if t['status'] == 'missing_sub_category')
     print('TODO %d 条(归并 %d + 冲突 %d + 重复码 %d + 缺二级类别 %d)'

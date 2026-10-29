@@ -115,7 +115,6 @@ def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityState
             continue
         cells = tuple(rows[label][name] for name in names)
         table.append((label, cells))
-    total_index = len(names)
     # 合计列: 每行各成分之和
     table = [(label, cells + (money(sum(cells, Decimal('0.00'))),))
              for label, cells in table]

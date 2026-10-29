@@ -496,9 +496,6 @@ def build_wave_segments(high_list: list, low_list: list, peaks: list, valleys: l
             # 但我们坚持：只看结构，不猜趋势
             # 所以这里可以抛出警告，或按以下保守逻辑：
 
-            start_price = low_list[start_idx] if is_start_valley else high_list[start_idx]
-            end_price = high_list[end_idx] if is_end_peak else low_list[end_idx]
-
             # 如果起点是峰或终点是谷，优先用 high；否则用 low
             # 更简单：直接比较 high 和 low 的极端变化
             if is_end_peak:
@@ -678,7 +675,7 @@ def format_wave_results(high_list, peaks, valleys, segments):
 def detect_main_wave_in_range(high_list, low_list):
     """保持原有接口的兼容函数"""
     peaks, valleys = detect_peaks_and_valleys(high_list, low_list)
-    segments = build_wave_segments(high_list, peaks, valleys)
+    segments = build_wave_segments(high_list, low_list, peaks, valleys)
     path_points, peak_points, valley_points = format_wave_results(
         high_list, peaks, valleys, segments
     )
@@ -792,7 +789,7 @@ def determine_current_trend(
             else:
                 mag = low_list[s[1]] - high_list[s[0]]
             magnitudes.append(abs(mag))
-        except:
+        except Exception:
             pass
 
     avg_duration = sum(durations) / len(durations) if durations else 0
@@ -886,7 +883,6 @@ def determine_trend_from_last_5_extremes(
     trend_scores = {"up": 0.0, "down": 0.0, "sideways": 0.0, "reversal": 0.0}
     reasons = []
 
-    prices = [p[2] for p in recent]
     types = [p[1] for p in recent]
 
     peak_prices = [p[2] for p in recent if p[1] == "peak"]

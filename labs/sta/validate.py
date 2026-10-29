@@ -221,8 +221,9 @@ def check_a13(book: Book) -> list[str]:
                        Decimal('0.00'))
         totals[region] = accrued
         if accrued != expected:
-            errs = ['A13 %s 附加税费 %s ≠ 应纳 %s × 费率 %s = %s'
-                    % (region or '法定', accrued, payable, rates, expected)]
+            # 费率是多档(sum 里逐档取用), 消息里只给应纳与期望, 不列单档费率
+            errs = ['A13 %s 附加税费 %s ≠ 应纳 %s, 期望 %s'
+                    % (region or '法定', accrued, payable, expected)]
             return errs
     if not totals['310000'] < totals[None]:
         return ['A13 上海口径(%s)未低于法定(%s), 地方政策未生效' % (totals['310000'], totals[None])]
@@ -927,7 +928,6 @@ def check_a70(book: Book) -> list[str]:
     from .statements import consolidated_cashflow
     from .translation import close_rate
 
-    day = date(2026, 12, 31)
     fx = FxBook({'USD': [
         FxRate(span=parse_span({'from': '2006-01-01', 'to': '2026-06-30'}, 'A70'),
                rate=Decimal('6.50'), source='A70 造数'),

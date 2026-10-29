@@ -46,7 +46,7 @@ def pnl_codes(book: Book, ledger: Ledger, day: date) -> List[str]:
 
 
 def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
-               bank: str = '', cash: Decimal = Decimal('1000.00')) -> Voucher:
+               bank: str | None = '', cash: Decimal = Decimal('1000.00')) -> Voucher:
     """建账: 期初投入资本(银行 + 备用金)。没有这一步, 资产负债表上资产没有来源。"""
     # 科目名随制度变: 2001 制度与两则两制叫"现金", 2007 后叫"库存现金"
     names = {a.name: a.code for a in ledger.coa(book, day)}

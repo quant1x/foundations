@@ -23,9 +23,9 @@ def float_round(num: float, digits: int = 2) -> float:
     :param digits: 小数点后几位数字, 默认两位
     :return:
     """
-    if isinstance(num, float):
-        num = str(num)
-    x = Decimal(num).quantize((Decimal('0.' + '0' * digits)), rounding=ROUND_HALF_UP)
+    # 浮点直接进 Decimal 会带上二进制尾差, 先转字符串再构造
+    value = str(num) if isinstance(num, float) else num
+    x = Decimal(value).quantize((Decimal('0.' + '0' * digits)), rounding=ROUND_HALF_UP)
     return float(x)
 
 

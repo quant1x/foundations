@@ -1339,9 +1339,10 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
     revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
     three = minhang_03(book, ledger, volumes, as_of, business='运输')
     four = minhang_04(book, ledger, volumes, as_of, business='通用')
-    cost_of = lambda table, line_no, plane: next(
-        (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
-        Decimal('0.00'))
+    def cost_of(table, line_no, plane):
+        return next(
+            (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
+            Decimal('0.00'))
     tons = volumes.by_plane('吨公里')
     weights = {plane: tons.get(plane, Decimal(0)) for plane in planes}
     period = {}

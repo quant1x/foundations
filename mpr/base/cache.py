@@ -258,8 +258,8 @@ if __name__ == '__main__':
     code = '600600'
     df = klines(code)
     print(df)
-    stock_name = stock_name(code)
-    print(stock_name)
+    name = stock_name(code)
+    print(name)
     security_list = securities()
     print(security_list)
     index_list = block_list()

@@ -126,7 +126,7 @@ class InfoCon(HTMLParser):
         self.buf = []
 
     def handle_starttag(self, tag, attrs):
-        if tag == 'div' and 'infoCon' in dict(attrs).get('class', ''):
+        if tag == 'div' and 'infoCon' in (dict(attrs).get('class') or ''):
             self.depth = 1
             return
         if self.depth:

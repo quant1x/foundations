@@ -571,7 +571,7 @@ def _server(service: Service, host: str = '127.0.0.1', port: int = 0):
 
 
 class _Handler(BaseHTTPRequestHandler):
-    service: Service = None
+    service: Service | None = None
 
     def do_GET(self) -> None:
         self._dispatch('GET')

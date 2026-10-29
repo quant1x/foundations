@@ -298,12 +298,11 @@ class EnhancedControlDegreeFramework:
         Args:
             stock_list: 股票列表(代码或(代码,名称)元组)
             parallel: 是否使用并行处理
-            **kwargs: 可覆盖实例参数
+            **kwargs: 暂未生效 —— 入参保留以兼容调用方, 真正覆盖 self.params 的实现待定
 
         Returns:
             包含所有股票信号的DataFrame
         """
-        params = {**self.params, **kwargs}
         signals = []
 
         if parallel:

@@ -31,7 +31,7 @@ def touch(filename: str):
     """
     directory = os.path.dirname(filename)
     mkdirs(directory)
-    with open(filename, 'w') as done_file:
+    with open(filename, 'w'):
         pass
 
 

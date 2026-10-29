@@ -94,7 +94,7 @@ def get_market_id(symbol: str) -> MarketType:
     return MarketType.SHANGHAI
 
 
-def detect_market(symbol: str) -> (MarketType, str, str):
+def detect_market(symbol: str) -> tuple[MarketType, str, str]:
     code = symbol.strip()
     market = "sh"
     # 处理前缀（如sh600000）

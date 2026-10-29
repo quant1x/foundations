@@ -317,7 +317,6 @@ def plot_wave_structure(high_data, low_data, wave_segments):
     # ✅ 添加45度倾斜水印
     # -------------------------------
     fig = plt.gcf()  # 获取当前figure
-    ax = plt.gca()   # 获取当前axes
 
     # 创建一个覆盖整个图表的透明轴用于显示水印
     watermark_ax = fig.add_subplot(111, facecolor='none')
