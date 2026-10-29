@@ -51,7 +51,7 @@ holidays 库出节假日清单(日期 + 名字)
    映射表里"放假且各场所都休"默认取 `ALL`, 只清其中几位的逐条显式写。
    `WORK` 来自地区公共假期表(公共假期之外即上班), `EQUITY` / `FX` 属于交易所的
    业务日历, 是另一条源 —— 本模块只有前者, 故场所位按"公共假期即各场所休市"级联;
-   两源不一致的地区会偏多标(见 `holidays-mac.md`)。
+   两源不一致的地区会偏多标(见 `holiday/mac.md`)。
 4. **每周休息日按地区分**(见 `_REST_DAYS`)。当前全球只有两种双休: **周六日**(缺省)
    与 **周五六**(`DJ`)。作息的历史变迁不追 —— 一律按现行规则, 自 1970-01-01 起适用。
 5. **没有调休补班**: 调休是复位(把 `WORK` 置回 1), 本模块无此类数据源, "周末反而
@@ -331,7 +331,7 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "聖誕節後第二個周日": HolidayMask.ALL,
     },
     # 澳门: Region 未收录, 靠 ISO 码挂载。数据源(CFETS MOP)可信, 但补假口径逐年不同,
-    # 名字级规则无法逐日对齐 —— 故本表推定的掩码只作参考(占位), 见 holidays-mac.md §五。
+    # 名字级规则无法逐日对齐 —— 故本表推定的掩码只作参考(占位), 见 holiday/mac.md §五。
     "MO": {
         # ---- 汇市与股市都休 ----
         "元旦": HolidayMask.ALL,
@@ -482,7 +482,7 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "Eid-ul-Adha": HolidayMask.ALL,             # rili: Eidul-Adha
         # 开斋节次日; rili 把它写成第两条"开斋节", 没单独收录这一天的名字
         "Shaqq Day": HolidayMask.ALL,
-        # 法定假日落周末时补的那天, 库一律叫这个名字(见 holidays-gha.md 第四节)
+        # 法定假日落周末时补的那天, 库一律叫这个名字(见 holiday/gha.md 第四节)
         "Public Holiday": HolidayMask.ALL,
     },
     # 吉布提: 无 CFETS DJF 可作基准, 掩码按 rili 类型推定 —— 9 条全是 type None(兜底算休市)。
@@ -520,7 +520,7 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
     # 八国共用同一套法定框架(元旦 / 复活节星期一 / 劳动节 / 耶稣升天 / 圣灵降临 / 圣母升天 /
     # 万圣节 / 圣诞节 + 伊斯兰历三节), 差异集中在独立日、国庆日与少数国家级纪念日。
     # 无 CFETS XOF 基准, 也无 XOF 汇率历史腿 —— 掩码按 rili 类型推定, 未经官方核对;
-    # 逐国差异与缺口见 holidays-uemoa.md。
+    # 逐国差异与缺口见 holiday/uemoa.md。
     #
     # 贝宁: rili 13 条, 万圣节/圣诞节 type 1, 其余 type None(兜底算休市)
     "BJ": {

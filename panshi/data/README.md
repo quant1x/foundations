@@ -1,0 +1,38 @@
+# data：数据域基础设施
+
+把跨服务必须对齐的数据口径做成**契约**：日历类型、交易日、节假日、地区码与时区。凡是"同一份数据
+在不同语言、不同服务里必须算出同一个结果"的部分，都落在这一层。
+
+**收什么**：与业务无关的数据口径（一个日期承担哪些角色、哪天不开市、某地区对应哪个 ISO 码与时区）。
+**不收什么**：取数与行情缓存（`mpr.base.cache`）、策略与因子（`mpr.core`）、会计与账套（`labs.sta`）。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| [calendar.py](calendar.py) | 日历契约：`CalendarType` 位掩码（上班 / 各场所开市 / 周末）、`Calendar` 抽象基类、`MarketCalendar` 预计算实现与 `registry` |
+| [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：`holidays` 库出清单 → `_HOLIDAY_TYPES` 查掩码 → 按地区剔每周休息日；含补假策略、地区规则表与事实序列接入 |
+| [calendar_zone.py](calendar_zone.py) | 地区码表：rili.pro 的 `regionCode` ↔ ISO 3166-1 alpha-2 ↔ 中英文名，只是码表，不含判定逻辑 |
+| `__init__.py` | 包标记（空文件） |
+
+## 子目录
+
+| 目录 | 内容 | 入口 |
+| --- | --- | --- |
+| `holiday/` | 节假日模块：口径总纲、数据源对账方法与各地区明细（`__init__.py` 为 rili.pro 取数实现） | [holiday/README.md](holiday/README.md) |
+| `banks/` | 各地区的商业银行名录与汇率页清单 | [banks/README.md](banks/README.md) |
+
+## 上下游
+
+- **上游**：`mopr.base.Region`（地区与时区）、`holidays` 库（节假日清单）、rili.pro / CFETS（离线核对）。
+- **下游**：调用方经 `closed_dates_of()` 取闭市日、经 `MarketCalendar` / `TradingCalendar` 取逐日角色；
+  目前没有其它包在运行时依赖本目录，`labs.sta` 用的是它自己的会计日历。
+- **Rust 侧**：`panshi/mod.rs` 目前只有模块骨架，语义一律以本目录的 Python 实现为准
+  （见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
+
+## 约定
+
+- **一把钥匙**：规则表、`closed_dates_of()`、地图文档**一律以 ISO 3166-1 alpha-2 为键**，
+  `Region` 只在入口转一次；货币码（如 `XOF`）不是地区码，不进键。
+- **文档与代码同批**：改语义就同批改 `holiday/<地区>.md`；新增目录必带 `README.md`。
+- **临时验证脚本放 `temp/`**，不入库（见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §3.5）。

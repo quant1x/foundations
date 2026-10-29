@@ -39,7 +39,7 @@ BCD 现行名录里**没有**下列机构, 但第三方清单(含中文百科)�
 ## 四、边界
 
 - 名录只回答"谁持牌", **不回答"哪天营业"**; 银行营业日看 BCD 公告与
-  [../holidays-dji.md](../holidays-dji.md)。
+  [../holiday/dji.md](../holiday/dji.md)。
 - 名录同时列出电子货币发行机构(D-Money、WAAFI)、专业金融机构(FDED / FOGAD / FSD)、
   小额信贷机构(CPECD / CPECN / CPECS / UPMFI)与汇款代理(Dahabshiil 等), 这些**不属于商业银行**,
   本文件不收录。

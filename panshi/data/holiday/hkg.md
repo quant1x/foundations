@@ -1,6 +1,6 @@
 # 中国香港(HK)节假日与交易日历
 
-总纲见 [holidays.md](holidays.md)。本文档只写香港一地的数据。
+总纲见 [README.md](README.md)。本文档只写香港一地的数据。
 
 ## 一、取数配置
 

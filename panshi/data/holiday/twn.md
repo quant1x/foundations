@@ -6,7 +6,7 @@
 > **拿不到完整的 `TradingCalendar`**。
 > CFETS 无 `TWD`, 验证需靠 §二 的官方日历表。
 
-总纲见 [holidays.md](holidays.md)。
+总纲见 [README.md](README.md)。
 
 ## 一、取数配置
 

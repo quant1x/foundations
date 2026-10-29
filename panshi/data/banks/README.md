@@ -1,7 +1,7 @@
 # bank：各地区商业银行名录
 
 按地区收敛**持牌商业银行**的名称与官方网站地址, 供交易日历、结算与数据源核对时引用。
-节假日口径见 [../holidays.md](../holidays.md), 本目录只记"这个地区有哪些银行、官网在哪"。
+节假日口径见 [../holiday/README.md](../holiday/README.md), 本目录只记"这个地区有哪些银行、官网在哪"。
 
 ## 一、文件与命名
 
@@ -72,6 +72,6 @@ BDM / SUNU 等)已核对到可达, 其余小行的独立域名尚未逐个确认
 
 ## 五、相关
 
-- 节假日与交易日历: [../holidays.md](../holidays.md)、[../holidays-uemoa.md](../holidays-uemoa.md)、
-  [../holidays-dji.md](../holidays-dji.md)
-- 数据源的分层与对账方法: [../holidays-sources.md](../holidays-sources.md)
+- 节假日与交易日历: [../holiday/README.md](../holiday/README.md)、[../holiday/uemoa.md](../holiday/uemoa.md)、
+  [../holiday/dji.md](../holiday/dji.md)
+- 数据源的分层与对账方法: [../holiday/sources.md](../holiday/sources.md)

@@ -6,7 +6,7 @@
 > 也不影响。因无 `Region` 就没有时区, 澳门只能算 `closed_dates_of("MO", year)`,
 > **拿不到完整的 `TradingCalendar`**。
 
-总纲见 [holidays.md](holidays.md)。
+总纲见 [README.md](README.md)。
 
 ## 一、取数配置
 

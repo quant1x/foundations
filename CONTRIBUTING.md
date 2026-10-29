@@ -93,12 +93,15 @@ crate 名带 `quant1x-` 前缀（`quant1x-foundations`，`foundations` 在 crate
 panshi/data/
 ├── calendar.py        # spec
 ├── calendar.rs        # 生产实现(按 spec 逐项填充)
-├── holiday.py         # spec
-└── holidays.md        # 该语义的口径与规则
+└── holiday/           # 节假日模块: 代码与按地区分册的文档同处一处
+    ├── __init__.py    # spec: rili.pro 取数
+    ├── README.md      # 总纲与索引
+    ├── chn.md         # 中国
+    └── …              # 其余地区, 一地区一份
 ```
 
 **不得**按语言拆目录（`python/`、`rust/`）把同一功能物理隔开 —— 同目录并列才能形成"看到
-`calendar.py` 顺手去看 `calendar.rs` 和 `holidays.md`"的对照。工具链要求目录即成包时（Python 的
+`calendar.py` 顺手去看 `calendar.rs` 和 `holiday/README.md`"的对照。工具链要求目录即成包时（Python 的
 `__init__.py`、Rust 的 `mod.rs`），在**该功能目录内**加同名入口文件对齐，层级不因此改道。
 
 ### 3.3 包的登记
@@ -111,7 +114,7 @@ panshi/data/
 ### 3.4 文件命名：前缀即物理命名空间
 
 同一功能拆成多个文件时，文件名统一用「功能名前缀 + 下划线 / 连字符 + 角色名」：日历的按地区拆分
-写作 `holidays-chn.md`、`holidays-hkg.md`，索引入口是 `holidays.md`；Python 模块的角色后缀用
+写作 `holiday/chn.md`、`holiday/hkg.md`，索引入口是 `holiday/README.md`；Python 模块的角色后缀用
 `_test`。前缀只用于同族分组，功能名已唯一的文件直接以功能名命名（`calendar.py`、`types.py`）。
 
 ### 3.5 `temp/`：仓库的垃圾站
@@ -172,7 +175,7 @@ panshi/data/
 
 跨语言共享的类型、字段名、默认值、缺失值表示与失败约定，以模块 `.md` 为准，禁止各语言各自定义；
 字段名统一小写蛇形。日期与时间必须写明时区口径（UTC 时间戳 / 交易所本地日）与粒度，且两侧一致
-（口径示例见 [panshi/data/holidays.md](panshi/data/holidays.md) 与 `calendar_zone.py`）。
+（口径示例见 [panshi/data/holiday/README.md](panshi/data/holiday/README.md) 与 `calendar_zone.py`）。
 
 ## 5. 代码规范
 

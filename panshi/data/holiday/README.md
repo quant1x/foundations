@@ -1,8 +1,8 @@
 # 节假日与交易日历规则
 
-交易日历的**口径与规则总纲**, 地区无关。各地明细见 `holidays-<regionCode>.md`。
+交易日历的**口径与规则总纲**, 地区无关。各地明细见本目录的 `<regionCode>.md`。
 
-实现: `trading_calendar.py`(按规则推导) / `holiday.py`(rili.pro 抓取)。
+实现: `trading_calendar.py`(按规则推导) / `holiday/__init__.py`(rili.pro 抓取)。
 
 **交付物**: 一份**业务发生日历**。财务角度它只回答两件事 —— **期末(资产负债表日)是
 哪一天**, 以及**该取哪一天的 `CLOSING` 即期汇率**。日子由这里给, 价由 mopr 按日子取。
@@ -19,7 +19,7 @@
 | `holidays` 库 | **模板 / 标准**: 节假日清单 | 运行时唯一依赖。给某年某地区有哪些节假日、落在哪天、叫什么 |
 | rili.pro | **状态**: `holiday_type` 标明"这天开不开市" | 只在离线环节当"老师", 把类型沉淀成映射表后不再访问 |
 | CFETS | **官方基准**: 各币种休市日 | 只用于建规则与验证 (`~/.mopr/meta/calendar/`) |
-| 第三方站点 | **旁证**: 日期与名称交叉验证 | Nager.Date / timeanddate / officeholidays / bankholidaycheck, 用法与实测见 [holidays-sources.md](holidays-sources.md) |
+| 第三方站点 | **旁证**: 日期与名称交叉验证 | Nager.Date / timeanddate / officeholidays / bankholidaycheck, 用法与实测见 [sources.md](sources.md) |
 | `sse` / `cn` 序列 | **事实数据**: 交易日序列 | `~/.mopr/meta/calendar/` 下, source 为 `sina`; 与历史行情高度一致, 历史段可信, 未来段是预排。`CN` 的历史段已接入 `EQUITY`(见 `trading_calendar.fact_trading_days`) |
 
 **定位**: `holidays` 是**纯计算**出来的, 与商业库相比并不可信 —— 本仓库**不重构**它的
@@ -163,7 +163,7 @@ class HolidayMask(IntFlag):
 
 ## 六、新增一个地区的流程
 
-每个地区一份 `holidays-<regionCode>.md`, 按同一模板写。`regionCode` 用 rili 的码,
+每个地区一份 `<regionCode>.md`, 按同一模板写。`regionCode` 用 rili 的码,
 见 `holiday.py` 的 `_RILI_REGION_CODE_MAP`。
 
 1. **取清单** —— 跑 `holidays_lib.country_holidays(country, years=...)`, 跨 2022 ~ 2032
@@ -186,25 +186,25 @@ class HolidayMask(IntFlag):
 6. **验证** —— 用 CFETS 对应币种的官方休市日逐年比对, 不一致为 0 才算通过。
    **注意排除未公告年份**(如 CN 2027), 那时的上游与 CFETS 都是预测值, 不具基准效力。
    没有 CFETS 基准的地区, 改用第三方站点做旁证(固定日期的公假可用 Nager.Date 定案, 伊斯兰历
-   节日它不收录), 见 [holidays-sources.md](holidays-sources.md)。
+   节日它不收录), 见 [sources.md](sources.md)。
 
 ## 七、地区索引
 
 | `Region` | regionCode | ISO 3166-1 alpha-2 | 状态 | 明细 |
 | --- | --- | --- | --- | --- |
-| `CN` | `china` | `CN` | **已完成**, 2025 / 2026 逐日全中; 2027 未公告不算 | [holidays-chn.md](holidays-chn.md) |
-| `HK` | `hong-kong` | `HK` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-hkg.md](holidays-hkg.md) |
-| — (§八) | `macau` | `MO` | 数据源可信(CFETS `MOP`); **规则推定为参考**, 覆盖官方但多标 1~4 天 | [holidays-mac.md](holidays-mac.md) |
-| — (§八) | 无 | `TW` | 已启用, **无基准未验证** | [holidays-twn.md](holidays-twn.md) |
-| `US` | `usa` | `US` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-usa.md](holidays-usa.md) |
-| `UK` | `united-kingdom` | `GB` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-gbr.md](holidays-gbr.md) |
-| `SG` | `singapore` | `SG` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-sgp.md](holidays-sgp.md) |
-| `JP` | `japan` | `JP` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [holidays-jpn.md](holidays-jpn.md) |
-| `GH` | `ghana` | `GH` | 已启用, 无 CFETS 基准, 以汇率历史腿核对(2025-09 ~ 2026-10 逐日全中) | [holidays-gha.md](holidays-gha.md) |
-| `DJ` | `djibouti` | `DJ` | 已启用, **无 CFETS 基准未验证** | [holidays-dji.md](holidays-dji.md) |
-| `SL` | `sierra-leone` | `SL` | 已启用, **无 CFETS 基准未验证** | [holidays-sle.md](holidays-sle.md) |
+| `CN` | `china` | `CN` | **已完成**, 2025 / 2026 逐日全中; 2027 未公告不算 | [chn.md](chn.md) |
+| `HK` | `hong-kong` | `HK` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [hkg.md](hkg.md) |
+| — (§八) | `macau` | `MO` | 数据源可信(CFETS `MOP`); **规则推定为参考**, 覆盖官方但多标 1~4 天 | [mac.md](mac.md) |
+| — (§八) | 无 | `TW` | 已启用, **无基准未验证** | [twn.md](twn.md) |
+| `US` | `usa` | `US` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [usa.md](usa.md) |
+| `UK` | `united-kingdom` | `GB` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [gbr.md](gbr.md) |
+| `SG` | `singapore` | `SG` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [sgp.md](sgp.md) |
+| `JP` | `japan` | `JP` | **已完成**, 2025 / 2026 / 2027 逐日全中 | [jpn.md](jpn.md) |
+| `GH` | `ghana` | `GH` | 已启用, 无 CFETS 基准, 以汇率历史腿核对(2025-09 ~ 2026-10 逐日全中) | [gha.md](gha.md) |
+| `DJ` | `djibouti` | `DJ` | 已启用, **无 CFETS 基准未验证** | [dji.md](dji.md) |
+| `SL` | `sierra-leone` | `SL` | 已启用, **无 CFETS 基准未验证** | [sle.md](sle.md) |
 | `EU` | `eu` | — | 无 ISO 码, 永远拿不到 | — |
-| `UEMOA` | `uemoa` | — | 整体无 ISO 码, 拿不到; **成员国按 ISO 码分别取**(见 §八) | [holidays-uemoa.md](holidays-uemoa.md) |
+| `UEMOA` | `uemoa` | — | 整体无 ISO 码, 拿不到; **成员国按 ISO 码分别取**(见 §八) | [uemoa.md](uemoa.md) |
 
 > "日历退化" = 闭市集合为空, 记 warning 并把该年列进 `missing_years`, 产出只剔每周休息日的日历。
 
@@ -215,9 +215,9 @@ ISO 3166-1 alpha-2 码为键**(见 §一), 不经 `Region` —— 下表两地�
 
 | 地区 | ISO 键 | holidays 库 | rili.pro | CFETS 基准 | 明细 |
 | --- | --- | --- | --- | --- | --- |
-| 澳门 | `MO` | `MO`(需 3 分类) | `macau` | **有** `MOP` | [holidays-mac.md](holidays-mac.md) |
-| 台湾 | `TW` | `TW` | **无** | **无** `TWD` | [holidays-twn.md](holidays-twn.md) |
-| BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF`(货币码, 非地区) | [holidays-uemoa.md](holidays-uemoa.md) |
+| 澳门 | `MO` | `MO`(需 3 分类) | `macau` | **有** `MOP` | [mac.md](mac.md) |
+| 台湾 | `TW` | `TW` | **无** | **无** `TWD` | [twn.md](twn.md) |
+| BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF`(货币码, 非地区) | [uemoa.md](uemoa.md) |
 
 **这些地区没有 `Region`, 就没有时区** —— 只能算 `closed_dates_of("MO", year)` /
 `closed_dates_of("SN", year)` 拿闭市日清单, **拿不到完整的 `TradingCalendar`**。

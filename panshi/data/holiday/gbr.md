@@ -1,6 +1,6 @@
 # 英国(GB)节假日与交易日历
 
-总纲见 [holidays.md](holidays.md)。本文档只写英国一地的数据。
+总纲见 [README.md](README.md)。本文档只写英国一地的数据。
 
 ## 一、取数配置
 
