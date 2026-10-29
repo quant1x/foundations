@@ -1,5 +1,5 @@
 <!-- 标题: <type>[<scope>]:<一句话>, 半角冒号, 例: 特性[panshi]:统一日历语义契约
-     type  : 特性 / 缺陷 / 任务 / 文档(与「类别」标签一致)
+     type  : 特性 / 缺陷 / 任务 / 文档(与 kind/ 标签一致)
      scope : 模块或目录, 如 panshi / labs/sta / tools / docs / ci
      起止时间用 Issue 自带字段; 正文只写需求与事实, 不另列时间线。 -->
 

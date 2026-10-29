@@ -6,7 +6,7 @@
 
 from ._api import (CodebergError, Issue, Label, Milestone, add_comment, create_issue,
                    create_label, create_milestone, get_issue, label_ids, list_issues,
-                   list_labels, list_milestones, update_issue)
+                   list_labels, list_milestones, update_issue, update_label)
 
 __all__ = [
     'CodebergError',
@@ -23,4 +23,5 @@ __all__ = [
     'list_labels',
     'list_milestones',
     'update_issue',
+    'update_label',
 ]

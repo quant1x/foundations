@@ -48,9 +48,11 @@ TIMEOUT = 30
 
 # 标签分两个维度: 类别(每单一个)与结案(仅关闭时给一个), 领域可多选。
 # 平台只有 open/closed 两个状态, 答不了"为什么不做"; 结案标签补上这一格。
-KIND_LABELS = ("特性", "缺陷", "任务", "文档")
-RESOLUTION_LABELS = ("已完成", "已拒绝", "已搁置")
-DOMAIN_LABELS = ("数据", "会计", "工具")
+# 名字带 `scope/` 前缀: 互斥只在同一 scope 内生效(Forgejo 的作用域标签), 且 scope 由最后一个
+# `/` 决定 —— 不带 `/` 的标签即使标 exclusive 也不成作用域。故只有结案类设互斥, 类别与领域放宽。
+KIND_LABELS = ("kind/特性", "kind/缺陷", "kind/任务", "kind/文档")
+RESOLUTION_LABELS = ("status/已完成", "status/已拒绝", "status/已搁置")
+DOMAIN_LABELS = ("area/数据", "area/会计", "area/工具")
 
 
 def _check_labels(labels: Iterable[str], closed: bool) -> None:
@@ -108,6 +110,7 @@ class Label:
     name: str
     color: str = ""
     description: str = ""
+    exclusive: bool = False
 
 
 @dataclass(frozen=True)
@@ -219,7 +222,8 @@ def list_labels(repo: str | None = None, token: str | None = None) -> list[Label
     records = _request("GET", f"/repos/{_repo(repo)}/labels",
                        token=token or _setting("CODEBERG_TOKEN")) or []
     return [Label(id=r.get("id") or 0, name=r.get("name") or "", color=r.get("color") or "",
-                  description=r.get("description") or "") for r in records]
+                  description=r.get("description") or "", exclusive=bool(r.get("exclusive")))
+            for r in records]
 
 
 def label_ids(names: Iterable[str], repo: str | None = None,
@@ -238,13 +242,41 @@ def label_ids(names: Iterable[str], repo: str | None = None,
 
 
 def create_label(name: str, color: str = "#ededed", description: str = "",
-                 repo: str | None = None, token: str | None = None) -> Label:
-    """建一个仓库标签。颜色是六位十六进制, 带不带 `#` 都行。"""
+                 repo: str | None = None, token: str | None = None,
+                 exclusive: bool = False) -> Label:
+    """建一个仓库标签。颜色是六位十六进制, 带不带 `#` 都行。
+
+    `exclusive=True` 只对**作用域标签**有意义: 同一 scope(名字最后一个 `/` 之前)内至多一个,
+    因此名字必须含 `/`; 用它来保证"结案状态只能选一个"。
+    """
     if not name.strip():
         raise CodebergError("标签名不能为空")
+    if exclusive and "/" not in name.strip("/"):
+        raise CodebergError(f"互斥标签必须带 scope 前缀, 如 status/{name.strip()}")
     record = _request("POST", f"/repos/{_repo(repo)}/labels", token=_token(token),
                       payload={"name": name.strip(), "color": color.lstrip("#"),
-                               "description": description}) or {}
+                               "description": description, "exclusive": exclusive}) or {}
+    return Label(id=record.get("id") or 0, name=record.get("name") or "",
+                 color=record.get("color") or "", description=record.get("description") or "")
+
+
+def update_label(label_id: int, *, name: str | None = None, color: str | None = None,
+                 description: str | None = None, exclusive: bool | None = None,
+                 repo: str | None = None, token: str | None = None) -> Label:
+    """改标签: 只传要改的字段。改名字不影响已经打了这枚标签的工单(按 ID 关联)。"""
+    payload: dict = {}
+    if name is not None:
+        payload["name"] = name
+    if color is not None:
+        payload["color"] = color.lstrip("#")
+    if description is not None:
+        payload["description"] = description
+    if exclusive is not None:
+        payload["exclusive"] = exclusive
+    if not payload:
+        raise CodebergError("没有要修改的字段")
+    record = _request("PATCH", f"/repos/{_repo(repo)}/labels/{label_id}", token=_token(token),
+                      payload=payload) or {}
     return Label(id=record.get("id") or 0, name=record.get("name") or "",
                  color=record.get("color") or "", description=record.get("description") or "")
 

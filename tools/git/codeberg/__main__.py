@@ -17,7 +17,7 @@ from pathlib import Path
 
 from ._api import (DEFAULT_REPO, CodebergError, Issue, add_comment, create_issue,
                    create_label, create_milestone, get_issue, list_issues, list_labels,
-                   list_milestones, update_issue)
+                   list_milestones, update_issue, update_label)
 
 
 def _body_of(args: argparse.Namespace) -> str:
@@ -91,12 +91,20 @@ def _cmd_label(args: argparse.Namespace) -> int:
     if args.action == "list":
         labels = list_labels(repo=args.repo)
         for label in labels:
-            print(f"{label.id}\t#{label.color}\t{label.name}\t{label.description}")
+            mark = "互斥" if label.exclusive else "  "
+            print(f"{label.id}	{mark}	#{label.color}	{label.name}	{label.description}")
         if not labels:
             print("(仓库还没有标签)")
         return 0
-    label = create_label(args.name, args.color, args.description, repo=args.repo)
-    print(f"已建标签 {label.name}(#{label.color}) id={label.id}")
+    if args.action == "edit":
+        label = update_label(args.id, name=args.name, color=args.color,
+                             description=args.description, exclusive=args.exclusive,
+                             repo=args.repo)
+        print(f"已改标签 {label.name}(#{label.color}) exclusive={label.exclusive}")
+        return 0
+    label = create_label(args.name, args.color, args.description, repo=args.repo,
+                         exclusive=args.exclusive)
+    print(f"已建标签 {label.name}(#{label.color}) exclusive={label.exclusive}")
     return 0
 
 
@@ -162,9 +170,18 @@ def build_parser() -> argparse.ArgumentParser:
     label_sub = label.add_subparsers(dest="action", required=True)
     label_sub.add_parser("list", help="列标签")
     label_create = label_sub.add_parser("create", help="建标签")
-    label_create.add_argument("--name", required=True)
+    label_create.add_argument("--name", required=True, help="带 scope 前缀, 如 status/已完成")
     label_create.add_argument("--color", default="#ededed", help="六位十六进制, 如 #1f6feb")
     label_create.add_argument("--description", default="")
+    label_create.add_argument("--exclusive", action="store_true",
+                              help="作用域内互斥(仅结案类使用, 名字须含 /)")
+    label_edit = label_sub.add_parser("edit", help="改标签(改名不影响已打的单)")
+    label_edit.add_argument("--id", type=int, required=True)
+    label_edit.add_argument("--name", default=None)
+    label_edit.add_argument("--color", default=None)
+    label_edit.add_argument("--description", default=None)
+    label_edit.add_argument("--exclusive", dest="exclusive", action="store_true", default=None)
+    label_edit.add_argument("--no-exclusive", dest="exclusive", action="store_false")
     label.set_defaults(func=_cmd_label)
 
     milestone = sub.add_parser("milestone", help="里程碑")
