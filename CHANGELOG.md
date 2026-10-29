@@ -3,6 +3,151 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-10-29
+### Changed
+- chore[multi]:收敛编辑器与 git 属性配置, 删除 C++ 遗留配置
+  - .editorconfig 按本仓实际语言重写: 补 Rust(4 空格/100 列)与 Go(tab)两段, 把指向不存在 tests/ 的
+    空规则改成 **/*_test.py, toml 并入配置文件段
+  - .gitattributes 删掉 mopr 的 go module export-ignore 整块与本仓不存在的 cpp/h/java/proto/cmake 类型,
+    只保留按实际文件的行尾归一表(含 .githooks/* 与 bat/cmd 的 GBK 例外)
+  - 删除 .clang-format / .clang-tidy / .clangd: 从 mopr 拷来, 本仓无任何 C/C++ 源码
+  - 验证: git ls-files --eol 显示属性已生效, 工作树无 CRLF 文件, 无归一化引发的连带改动
+- chore[rust]:规范化 Cargo 清单并将 crate 改名为 quant1x-foundations
+  - 补齐 authors / description / repository / include 白名单, 仓库地址取 pyproject.toml 的 Homepage
+  - crate 名加 quant1x- 前缀(foundations 已被 crates.io 占用), 库名 quant1x_foundations, 代码路径
+    随之变为 quant1x_foundations::panshi::...
+  - include 只收根 lib.rs 与各模块的 *.rs / *.md, 避免把 Python 源码与会计准则资料打进 crate 包
+  - 验证: cargo metadata 显示 package/lib 名正确, cargo check 通过, cargo package --list 列出 29 项
+- docs[multi]:新增协作规范 CONTRIBUTING.md
+  - 收录语言角色(Python spec / Rust 生产 / Go 存量冻结)、目录与多语言布局、命名与数据契约、
+    代码规范、文档规范、测试规范、变更流程与版本发布
+  - 与 AGENTS.md 分工: 架构、语义、目录、文档、测试归本文件, git 提交规范仍以 AGENTS.md 为准,
+    AGENTS.md 增加一行入口指针
+  - 测试与临时产物分道: 入库用例放模块旁, 一次性脚本与数据进 temp/ 垃圾站, 后者不入库也不被引用
+  - 验证: UTF-8 无 BOM / LF, 章节锚点与文件引用已逐个核对
+- chore[rust]:补齐空模块的版权与 SPDX 头
+  - labs/mod.rs 与 mpr/mod.rs 原为 0 字节空文件, 无版权与许可证标识, 补成与 lib.rs /
+    panshi/mod.rs 一致的两行头(版权声明 + SPDX-License-Identifier: MIT)
+  - 许可证合规核对: cargo package 产出的 crate 内含 LICENSE 且与仓库文件字节一致, 无需
+    license-file 字段(与 license 互斥, 同时写会触发 cargo 警告)
+  - 验证: cargo check 通过, 四个 .rs 文件均已带 SPDX 头
+- feat[python]:接入 BCEAO 八国节假日规则并沉淀数据源文档
+  - trading_calendar: 新增 BJ/BF/CI/GW/ML/NE/SN/TG 八国规则块, 条目名以 holidays 库为准, 掩码按
+    rili 类型推定(全部 ALL, 多哥斋月首日按 NONE 处理), 2022 ~ 2032 全区间无未命中
+  - holidays-xof.md: 八国合写一份(共用法定框架, 差异只在独立日与国家级纪念日), 含取数配置、共同
+    框架矩阵、专属日表、与 rili 的差异、参考量与 TODO
+  - holidays-sources.md: 沉淀数据源分层与对账方法(一手/事实/第三方/代码库), 记录八国 2026 三家对照
+    结果与各源已知缺陷
+  - holidays.md: 索引挂载八国与数据源文档, 流程补"无 CFETS 基准时用第三方旁证"
+  - 验证: closed_dates_of 跑 2022 ~ 2032 零告警; US/GB/GH/SL 结果保持 10/8/14/12 天不变
+- docs[python]:将 XOF 文档更名为 UEMOA 并区分货币码与地区码
+  - XOF 是西非法郎的货币码, 不是地区码, 原文件名 holidays-xof.md 与"holidays-<regionCode>.md"
+    的约定冲突; 改名为 holidays-uemoa.md, 指向成员国所在的联盟
+  - 文档开头补一句口径: 地区码一律 ISO 3166-1 alpha-2, XOF 只用于币种维度描述(如 CFETS 不发布
+    XOF 休市日), 不作文件名与规则表的键
+  - 同步 trading_calendar 的注释与 holidays.md 索引: UEMOA 一行从"永远拿不到"改为"整体拿不到,
+    成员国按 ISO 码分别取"
+  - 验证: 两份文档无断链; 八国 2026 闭市日数量不变(11/12/11/9/12/14/10/9)
+- feat[python]:新增 bank 目录, 收录吉布提与 BCEAO 八国的商业银行名录
+  - 新增 panshi/data/bank/ 目录与 README: 文件按 ISO 3166-1 alpha-2 小写命名, 字段口径(名称/简称/
+    注册号/成立/官网/备注)与收录原则(监管名录优先、只收在营持牌、官网逐个探测、不猜域名)
+  - dj.md: 取自吉布提中央银行「持牌机构」页, 10 家常规商业银行 + 3 家伊斯兰银行 + 1 个伊斯兰窗口,
+    官网按可达性分档; 单列 CBD 与 Silk Road 两条"已不在名录"以免误用
+  - bj/bf/ci/gw/ml/ne/sn/tg.md: 取自 BCEAO「Liste des établissements de crédit agréés au
+    31 décembre 2025」, 解析出 136 家银行(14/16/29/6/14/14/29/14), 与官方汇总表逐国吻合
+  - 集团官网已核对到可达(BSIC/Ecobank/Coris/Sonibank/Bange/BICICI/SIB/BDM/SUNU 等), 小行独立
+    域名尚未确认的一律写"待补"; orabank.com 实测已变成域名停放页, 记入文档
+- docs[python]:补 CN/HK/US/GB 的商业银行汇率页清单
+  - 收录口径与名录不同: 只收"能看到汇率页面"的商业银行, 并记下页面类型、验证结果与抓取难点
+  - 已验证: 中行 / 工行 / 招行 / 恒生 / 汇丰香港 / Wells Fargo / Bank of America / Barclays /
+    Lloyds / NatWest, 逐个探测状态码并在返回 HTML 里查汇率关键词
+  - 待核的逐条记下试过的路径与现象(404 / 302 / TLS 超时 / 前端渲染), 不猜路径
+  - 口径提示: 美英页面是零售换汇价(含点差与手续费), 不能当基准; 逐日基准用 Fed H.10、ECB 参考
+    汇率、BoE 即期; 香港牌价现钞/现汇与客户档位不同
+- refactor[python]:去掉 MarketCalendar 槽位字段的重复声明
+  - __slots__ 已声明 _days / _masks, __init__ 里再写 self._days: list / self._masks: list 属于重复
+    声明, PyCharm 报 "Declaration '_masks' is obscured by a declaration of the same name"
+  - 类型注解上移到类体, __init__ 只做普通赋值; 槽位与类体注解不冲突(注解不创建类属性)
+  - 验证: 带掩码的排序/查询(mask_of、select、latest)、不传掩码全零、越界返回 None 三种路径与
+    改动前一致
+- refactor[python]:全仓统一 Optional[X] 为 X | None
+  - panshi: calendar / holiday / trading_calendar 共 14 处注解改写, 文档串里的 `Optional[int]`
+    一并更新, 三个文件移除 typing.Optional 导入
+  - mpr: power.py 6 处、option.py 1 处由 ruff UP045 自动修复; waves_test.ipynb 6 处手工替换
+    (ipynb 整份重写会产生 788 行噪声, 只改单元格源码文本)
+  - panshi 顺带清掉两条既有告警: trading_calendar 的 defaultdict 死导入、TradingCalendar.__slots__
+    未排序
+  - 验证: ruff check --select UP045 全仓通过; panshi 三模块导入正常, mpr 两模块 py_compile 通过
+    (power.py 依赖未安装的 TA-Lib, 无法 import)
+- chore[python]:按 ruff 清理可自动修复项
+  - 执行 ruff check --fix (安全修复), 55 个文件 409 处: 主要是 FURB157 的 Decimal 构造简化
+    (Decimal('1') -> Decimal(1), 整数常量等价)、UP037 去掉多余的前向引用引号、RUF022/RUF023
+    的 dunder 排序
+  - 有意排除: UP006(typing.List -> list, 与 pyproject 中 UP035 的保留口径一致)、UP009(删 coding 头)、
+    *.ipynb(整份重写会产生 788 行噪声)
+  - 顺带修两处存量 F821: audit.py 的 'OfficeRules' 改成实际类型 RuleBook; jurisdiction.py 补
+    from .asof import Span
+  - 未修: validate.py:225 的 rates 未定义(错误分支里的真 bug, 需先定展示哪档费率)
+  - 验证: 55 个改动文件 py_compile 通过; labs.sta 51 个子模块导入正常
+- chore[python]:显式固定 ruff 规则集
+  - 之前只写了 ignore 没写 select, ruff 随版本变化启用 405 条规则, 全仓一次性冒出 2060 条告警
+    (1460 条 UP031、296 条 UP006 等), 与本仓既有风格冲突
+  - 改为显式 select = ["E4", "E7", "E9", "F", "UP037", "UP045"]: 只开已清理干净的两族加两条注解
+    规则; ignore 补 E402(.githooks/scripts 先改 sys.path)与 E741(记账代码里 l 指凭证行)
+  - 未纳入的 UP006 / UP009 / UP031 / UP035 连原因一起写进注释, 避免下次无从判断
+  - 补 target-version = "py312"(与 requires-python 一致)、line-length = 120(与 .editorconfig 一致)、
+    extend-exclude = ["*.ipynb"](ruff --fix 会整份重写 notebook)
+  - 验证: 生效规则 405 -> 59, 全仓告警 2060 -> 34, panshi 保持 0
+- fix[python]:修复波浪分段漏参与类型问题, 并清理 ruff 剩余告警
+  - 真 bug 修复:
+    - waves.py detect_main_wave_in_range 调 build_wave_segments 漏传 low_list, 调用即 TypeError
+    - casc_sync.py 的 class 属性值可能为 None, 'infoCon' in None 会抛 TypeError
+  - 类型问题(由 pyright basic 模式发现):
+    - exchange.py 返回注解 (MarketType, str, str) 不是合法类型, 改 tuple[...]
+    - cache.py __main__ 里 stock_name = stock_name(code) 遮蔽同名函数
+    - numerics.py 参数标注 float 却中途赋成 str, 改用独立变量, 保留先转字符串的原意
+    - period.py 的 bank 可能是 None, 标注放宽为 str | None
+    - api.py 类属性 service 初值 None, 标注改为 Service | None
+  - ruff 剩余 33 条清零: base/__init__.py 补 __all__(20 项再导出), 删 10 处无副作用死赋值,
+    file.py 保留 open 副作用, waves.py 的裸 except 收窄为 except Exception, reports.py 的
+    lambda 赋值改为 def, validate.py 消息去掉未定义的 rates
+  - power.py 的 params 死赋值改为文档串标注"**kwargs 暂未生效", 不擅自接语义
+  - 配置: [tool.pyright] 增加 exclude(build / target / temp / __pycache__), 避免旧构建副本重复计数
+  - 验证: ruff check 全通过; pyright 由 284 降到 135 个(剩余为 pandas/numpy stub 噪声与缺失的可选依赖);
+    py_compile 全通过, waves 分段实测可调通
+- fix[python]:修正 RiskIndicator.trade_date 的类型注解
+  - 注解写的是 datetime, 而唯一构造处取的是 datetime.strptime(...).date(), 传的是 date,
+    pyright 报 "date is not assignable to datetime"
+  - 该字段只存不用(全仓无外部引用), 业务语义是交易日这类纯日期, 同文件 params 的 trade_date
+    也是日期粒度, 故按构造处收紧为 date
+  - 验证: pyright mpr/core/option.py 0 errors; ruff 通过
+- fix[python]:修正 power.py 的类型问题并补 dev 可选依赖
+  - 根因: 环境缺 pandas-stubs 时 Series/DataFrame 的方法类型退化成 Any/Unknown, 一处正常代码会报
+    几十条假阳性; 装上后全仓 pyright 由 135 降到 117
+  - power.py 六处修正:
+    - _safe_zscore 两个分支合并为 np.asarray(x, dtype=float), np.mean/std 的类型可判
+    - np.tanh 作用在 Series 上运行时返回 Series, 显式包回 Series, 行为不变而类型明确
+    - stock_data / buy_signals 加 pd.DataFrame 标注, 布尔索引不再退化成 ndarray
+    - avg_return / max_drawdown 用 float() 收敛成标量, 与 BacktestResult 字段对齐
+    - 信号赋值由 iloc + get_loc 改为 .at[index, 'final_signal'], 绕开重载不匹配
+    - analyze_batch 入参改 Sequence(协变), list[str] 可传; 随之清掉未使用的 typing.List
+  - 新增 dev 可选依赖(ruff / pyright / pandas-stubs), 注释说明 pandas-stubs 为何必需
+  - 验证: power.py pyright 由 11 条降到 1 条(仅 talib 需本地 C 库, 属环境缺依赖);
+    ruff check 全通过; py_compile 通过
+- fix[python]:BBANDS 入参显式转为 float64 ndarray
+  - TA-Lib 的 C 接口只接受 float64 的 ndarray; 传 Series 能跑是它内部做了转换, 类型上与
+    NDArray[float64] 不匹配, basedpyright 报 reportArgumentType
+  - 改为 df['close'].to_numpy(dtype=np.float64), 同时把精度固定住, 避免上游列是 float32/object
+    时中途变形; 返回值仍是三条 ndarray, 后续算法未动
+  - 全仓仅此一处 talib 调用, 无同类待改点
+  - 验证: ruff 全通过, py_compile 通过; 本机 talib 缺 C 库装不上, 类型告警需在有 talib 的
+    环境复核
+- chore[multi]:把 output/ 一并纳入忽略
+  - output/ 是模块跑完直接落盘的产物(all_signals.csv / trades.csv / backtest_summary.json),
+    与 temp/ 同属临时产物, 不该散落在工作区里等下次提交
+  - 验证: git check-ignore 命中 output/all_signals.csv, git status 不再显示该目录
+- release version 0.1.18
+
 ## [0.1.17] - 2026-10-29
 ### Changed
 - fix[multi]:调整仓库地址
@@ -2682,7 +2827,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...HEAD
+[0.1.18]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...v0.1.18
 [0.1.17]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...v0.1.17
 [0.1.16]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...v0.1.16
 [0.1.15]: https://codeberg.org/quant1x/foundations/compare/v0.1.14...v0.1.15
