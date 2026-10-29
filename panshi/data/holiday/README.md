@@ -2,7 +2,7 @@
 
 交易日历的**口径与规则总纲**, 地区无关。各地明细见本目录的 `<regionCode>.md`。
 
-实现: `trading_calendar.py`(按规则推导) / `holiday/__init__.py`(rili.pro 抓取)。
+实现: `trading_calendar.py`(按规则推导) / `holiday/_api.py`(rili.pro 抓取, `__init__.py` 只做曝光)。
 
 **交付物**: 一份**业务发生日历**。财务角度它只回答两件事 —— **期末(资产负债表日)是
 哪一天**, 以及**该取哪一天的 `CLOSING` 即期汇率**。日子由这里给, 价由 mopr 按日子取。

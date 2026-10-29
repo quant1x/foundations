@@ -19,7 +19,7 @@
 
 | 目录 | 内容 | 入口 |
 | --- | --- | --- |
-| `holiday/` | 节假日模块：口径总纲、数据源对账方法与各地区明细（`__init__.py` 为 rili.pro 取数实现） | [holiday/README.md](holiday/README.md) |
+| `holiday/` | 节假日模块：取数实现（`_api.py`）、门脸（`__init__.py`）与各地区口径明细 | [holiday/README.md](holiday/README.md) |
 | `banks/` | 各地区的商业银行名录与汇率页清单 | [banks/README.md](banks/README.md) |
 
 ## 上下游

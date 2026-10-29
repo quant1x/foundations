@@ -237,14 +237,21 @@ panshi/data/
 
 - **顶层包是 `mpr` / `panshi` / `labs`**，不是仓库名，也不是 `panshi.data` 这种二级路径；包清单见
   `pyproject.toml`（§3.3）。
+- **包入口只做曝光，不写业务代码**：`__init__.py` 里只允许 `from ._api import ...` 与 `__all__`，
+  实现在同目录的 `_api.py`。调用方只认包名 —— `from panshi.data.holiday import get_holidays`，
+  不写 `...holiday._api`。理由：`__init__.py` 是包的公开面，实现堆进去会让"改实现"与"改契约"
+  无从区分，也会让调用方习惯性依赖内部文件路径，日后重排文件即破坏下游。
+- **只曝光功能，不曝光实现依赖**：接口地址、私有映射表、缓存路径这类"功能的依赖"留在实现侧，
+  不进 `__all__`。调用方不需要知道数据从哪来 —— 换源、换端点时不该改到别人的代码。
 - **开发期一律 `pip install -e .`**：可编辑安装把包映射回源码树，任意工作目录都能
   `import panshi.data.calendar`。未安装时只能从仓库根运行，行为与安装态不同，不作为验证依据。
 - **跨包一律绝对导入**：`from panshi.data.calendar import CalendarType`、
   `from mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
-- **可执行验证走 `-m`**：`python -m mpr.core.option`、`python -m panshi.data.holiday`。禁止用
-  `python panshi/data/holiday.py` 这类路径形态 —— 模块会被当成脚本，包内相对导入失效。
+- **可执行验证走 `-m`**：`python -m mpr.core.option`、`python -m panshi.data.holiday._api`（后者
+  是实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
+  形态 —— 模块会被当成脚本，包内相对导入失效。
 - 第三方与本仓同名时看清楚：PyPI 上的 `mopr` 是**外部已发布库**（本仓用的是它的 `io` / `config` /
   `base.Region`），与本仓的 `mpr` 不是一回事。
 
