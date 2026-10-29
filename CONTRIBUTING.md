@@ -386,7 +386,7 @@ labs-git-issue create --title "feat: ..." --body-file temp/issue.md --label feat
 labs-git-issue list --state open
 ```
 
-用法与鉴权见 [panshi/tools/git/codeberg/README.md](panshi/tools/git/codeberg/README.md)。不建单直接改代码，事后
+用法与鉴权见 [panshi/tools/git/issue/README.md](panshi/tools/git/issue/README.md)。不建单直接改代码，事后
 就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从追溯。
 
 1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。

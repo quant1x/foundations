@@ -31,7 +31,7 @@ requires-python = ">=3.12"
 #   holidays — panshi.data 的节假日判定
 #   mopr     — 已发布到 PyPI 的工具库(与本仓的 mpr 不是一回事), panshi.data 用它的
 #              io / config / base.Region / base.Timestamp
-#   requests — panshi.tools.git.codeberg 调 Codeberg API
+#   requests — panshi.tools.git.issue 调 Codeberg / Gitee API
 dependencies = [
     "holidays>=0.50",
     "mopr>=0.0.99",
@@ -43,7 +43,7 @@ Homepage = "https://codeberg.org/quant1x/foundations"
 
 # 命令行入口: kebab 命名, labs 为前缀; 托管方由 --host 指定(目前仅 codeberg)
 [project.scripts]
-labs-git-issue = "panshi.tools.git.codeberg.__main__:main"
+labs-git-issue = "panshi.tools.git.issue.__main__:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]

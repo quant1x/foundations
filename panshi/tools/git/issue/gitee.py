@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Sequence
 
-from .._base import (GitHostError, Issue, Label, Milestone, request, require_token,
+from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
                      split_repo)
 
 BASE = "https://gitee.com/api/v5"

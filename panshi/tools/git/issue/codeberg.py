@@ -79,7 +79,7 @@ def _check_labels(labels: Iterable[str], closed: bool) -> None:
 
 
 # 数据模型与配置读取由 .._base 统一提供; 这里只留 Codeberg(Gitea) 的路径、鉴权与字段映射
-from .._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
+from ._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
                      request as _base_request, require_token, setting,
                      split_repo)
 

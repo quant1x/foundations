@@ -4,6 +4,25 @@
 自解释：为什么做、要什么、做到哪、谁负责、什么时候要。接口用 Codeberg 自带的 Gitea REST
 规范（`/api/v1`），不引第三方 SDK。
 
+## 〇、目录与分工
+
+```
+panshi/tools/git/issue/
+├── __init__.py      # 功能说明(本层是功能: issue)
+├── __main__.py      # 命令行: 参数解析、按 --host 分发、打印
+├── _base.py         # 与平台无关的部件: 数据模型 / 异常 / 配置 / 请求
+├── codeberg.py      # provider: Gitea API
+├── gitee.py         # provider: Gitee Open API v5
+└── README.md        # 本文档
+```
+
+**provider 用单文件模块，不再套子包**：一家的差异就在路径、鉴权头、字段名与状态枚举，几百行以内，
+再开一层目录只会让"改一家要翻三层"。等某家复杂到需要拆分（多资源、需缓存、需重试策略）再考虑成包。
+
+新增托管方 = 在同一层加 `github.py`，实现与 `codeberg.py` 同名的函数
+（`create_issue` / `list_issues` / `get_issue` / `update_issue` / `add_comment` / `list_labels`），
+然后在 `__main__.py` 的 `HOSTS` 与 `STATES` 各加一行。
+
 ## 〇、安装与调用
 
 ```bash
@@ -20,7 +39,7 @@ labs-git-issue --host codeberg list      # 显式指定
 labs-git-issue --repo quant1x/foundations list
 ```
 
-不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tools.git.codeberg --help`。
+不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tools.git.issue --help`。
 
 **托管方支持矩阵**（`--host`）：
 

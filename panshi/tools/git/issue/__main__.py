@@ -16,9 +16,9 @@ import os
 import sys
 from pathlib import Path
 
-from .. import gitee as _gitee
-from .._base import GitHostError, Issue
-from . import _api as _codeberg
+from . import gitee as _gitee
+from ._base import GitHostError, Issue
+from . import codeberg as _codeberg
 
 HOSTS = {"codeberg": _codeberg, "gitee": _gitee}
 DEFAULT_HOST = "codeberg"
