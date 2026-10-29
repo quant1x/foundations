@@ -66,6 +66,15 @@ full = [
 scripts = [
     "pdfminer.six>=20221105",
 ]
+# 开发期静态检查: pip install foundations[dev]
+#   ruff 管风格与死代码(配置见 [tool.ruff]), pyright 管类型
+#   pandas-stubs 必需 —— 缺它时 Series/DataFrame 的方法类型全退化成 Any/Unknown,
+#   pyright 会在一处正常代码上报几十条假阳性
+dev = [
+    "ruff>=0.17",
+    "pyright>=1.1.414",
+    "pandas-stubs>=2.1",
+]
 
 [tool.setuptools_scm]
 write_to = "_version.py"

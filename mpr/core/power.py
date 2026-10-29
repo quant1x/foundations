@@ -9,7 +9,7 @@ import talib
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 import os
-from typing import Dict, List, Tuple
+from typing import Dict, Sequence, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from enum import Enum
@@ -55,10 +55,7 @@ class EnhancedControlDegreeFramework:
 
     def _safe_zscore(self, x: pd.Series | np.ndarray) -> float:
         """计算安全的Z-Score，兼容NumPy数组和Pandas Series"""
-        if isinstance(x, pd.Series):
-            x_values = x.values
-        else:
-            x_values = x
+        x_values = np.asarray(x, dtype=float)
 
         if len(x_values) < 2:
             return 0.0
@@ -177,11 +174,11 @@ class EnhancedControlDegreeFramework:
         for i in range(1, len(signal)):
             if signal['buy_signal'].iloc[i]:
                 if last_signal_pos is None or (i - last_signal_pos) >= min_interval:
-                    signal.iloc[i, signal.columns.get_loc('final_signal')] = SignalType.BUY.value
+                    signal.at[signal.index[i], 'final_signal'] = SignalType.BUY.value
                     last_signal_pos = i
             elif signal['sell_signal'].iloc[i]:
                 if last_signal_pos is None or (i - last_signal_pos) >= min_interval:
-                    signal.iloc[i, signal.columns.get_loc('final_signal')] = SignalType.SELL.value
+                    signal.at[signal.index[i], 'final_signal'] = SignalType.SELL.value
                     last_signal_pos = i
 
         return signal
@@ -229,7 +226,8 @@ class EnhancedControlDegreeFramework:
             z_series = raw_series.rolling(window=60, min_periods=10).apply(self._safe_zscore, raw=True)
             final_score += z_series * weight
 
-        control_degree_raw = 50 + 50 * np.tanh(final_score)
+        control_degree_raw = pd.Series(50 + 50 * np.tanh(final_score.to_numpy()),
+                                       index=final_score.index)
         control_degree = control_degree_raw.fillna(50).clip(0, 100)
 
         # 3. 动态阈值
@@ -289,7 +287,7 @@ class EnhancedControlDegreeFramework:
             return None
 
     def analyze_batch(self,
-                      stock_list: List[str | Tuple[str, str]],
+                      stock_list: Sequence[str | Tuple[str, str]],
                       parallel: bool = True,
                       **kwargs) -> pd.DataFrame:
         """
@@ -357,8 +355,8 @@ class EnhancedControlDegreeFramework:
         prev_equity = 1.0
 
         for code in self.signals['code'].unique():
-            stock_data = self.signals[self.signals['code'] == code].copy()
-            buy_signals = stock_data[stock_data['final_signal'] == SignalType.BUY.value]
+            stock_data: pd.DataFrame = self.signals[self.signals['code'] == code].copy()
+            buy_signals: pd.DataFrame = stock_data[stock_data['final_signal'] == SignalType.BUY.value]
 
             for idx, row in buy_signals.iterrows():
                 future = stock_data.loc[idx:].head(holding_days + 1)
@@ -405,13 +403,13 @@ class EnhancedControlDegreeFramework:
 
         # 计算各项指标
         win_rate = (trades_df['net_return'] > 0).mean()
-        avg_return = trades_df['net_return'].mean()
+        avg_return = float(trades_df['net_return'].mean())
         annualized = (1 + avg_return) ** (252 / holding_days) - 1
 
         # 计算最大回撤
         equity_df['peak'] = equity_df['equity'].cummax()
         equity_df['drawdown'] = (equity_df['equity'] - equity_df['peak']) / equity_df['peak']
-        max_drawdown = equity_df['drawdown'].min()
+        max_drawdown = float(equity_df['drawdown'].min())
 
         # 计算夏普比率
         daily_returns = equity_df['equity'].pct_change().dropna()
