@@ -87,7 +87,7 @@ def option_finance_board(symbol: str, end_month: str) -> List[OptionFinanceBoard
 # ==================== 2. 风险指标：option_risk_indicator_sse ====================
 
 class RiskIndicator:
-    def __init__(self, trade_date: datetime, security_id: str, contract_id: str,
+    def __init__(self, trade_date: date, security_id: str, contract_id: str,
                  contract_symbol: str, delta: float, theta: float, gamma: float,
                  vega: float, rho: float, implc_volatility: float):
         self.trade_date = trade_date
