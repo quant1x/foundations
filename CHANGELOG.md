@@ -3,6 +3,54 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-10-29
+### Changed
+- refactor[python]:重整 panshi/data 的目录结构
+  - 新增 panshi/data/README.md 作为目录索引: 职责与边界、文件与子目录清单、上下游、命名约定
+  - 目录命名按语义定单复数: 集合用复数、模块用单数
+    - bank/ -> banks/: 里面是各地区银行信息的聚合, 每地区一份
+    - holidays/ -> holiday/: 节假日是一个功能模块, 用单数
+  - holiday.py 并入 holiday/__init__.py, 代码与资料同处一个目录: 模块路径 panshi.data.holiday
+    对调用方不变, 且以后按地区加资料不会让 panshi/data 的列表继续膨胀
+  - pyproject 的 packages 登记 panshi.data.holiday(目录变成包, 不登记打包会漏)
+  - 同步引用: banks/*.md 的 ../holiday/<地区>.md、trading_calendar.py 注释、holiday/README.md 的
+    实现说明、CONTRIBUTING.md 的目录树与命名示例
+  - 验证: 全仓 Markdown 相对链接零断链; import panshi.data.holiday 正常(Holiday 区间摊平、
+    dates_of 可用); ruff 全通过; 相关 .py 编译通过
+- refactor[python]:节假日门脸与实现分离
+  - panshi/data/holiday/__init__.py 里的取数实现(10KB)移到 _api.py, 门脸只保留 from ._api import
+    与 __all__, 不再承载业务代码; 调用方路径 panshi.data.holiday 不变
+  - 曝光面收敛为功能: 只留 Holiday / dates_of / get_holidays; HOLIDAY_API_URL 与私有映射表属
+    实现依赖, 留在 _api 内 —— 调用方不必知道数据从哪来, 换源时也不该改到别人的代码
+  - 门脸 docstring 只说明模块是什么, 不复述协作规则(规则在 CONTRIBUTING §5.5, 两处会分叉)
+  - CONTRIBUTING §5.5 补两条: 包入口只做曝光 / 只曝光功能不曝光实现依赖; 并修正 -m 示例
+    (门脸没有 __main__, 可执行入口是实现模块)
+  - 同步 holiday/README.md 与 panshi/data/README.md 的实现说明
+  - 验证: import panshi.data.holiday 正常, __all__ 三项, get_holidays.__module__ 为 _api;
+    python -m panshi.data.holiday._api 可运行; ruff 全通过
+- feat[python]:新增 Codeberg 工单工具与提案模板
+  - tools/git/codeberg/: 建单 / 维护 / 列单 / 评论 / 标签 / 里程碑; 字段按三类组织 —— 内容(标题与正文)、
+    属性(标签 / 指派 / 截止 / 里程碑 / 状态)、时间(平台 created_at / closed_at, 接口不可回填, 不写进正文)
+  - 标签三维: 类别(特性 / 缺陷 / 任务 / 文档)、结案(已完成 / 已拒绝 / 已搁置)、领域(数据 / 会计 / 工具);
+    工具强制"关闭必须有且只有一个结案标签, 未关闭不得带结案标签"
+  - 接口两处坑已避开并记在注释里: PATCH /issues/{index} 的入参没有 labels 字段, 标签要走
+    PUT /issues/{index}/labels 整组替换; Codeberg 的网页令牌是全权令牌, 无 scope 细分
+  - .gitea/ISSUE_TEMPLATE/proposal.md: 背景 / 需求 / 不在本次范围 / 验收; 标题模板 <type>[<scope>]:<一句话>
+  - CONTRIBUTING §8 记入"先建单, 再动手", 完成后把工单号写进提交信息正文
+  - pyproject 登记 tools / tools.git / tools.git.codeberg
+  - 验证: 12 张历史需求已回填(标题带 scope、类别/领域/结案标签、指派), 见 #1 ~ #12; ruff 全通过
+- refactor[python]:标签改为作用域命名, 只让结案类互斥
+  - 标签三维定稿: kind/(类别, 可多选) + status/(结案, 互斥) + area/(领域, 可多选); 仓库 10 枚标签已
+    按此重命名, 工单按 ID 关联, 12 张单无需重打
+  - exclusive 是 Forgejo 的作用域标签: 只在同一 scope 内互斥, scope 取名字最后一个 / 之前的部分,
+    名字不含 / 即使标 exclusive 也不生效 —— 故只有 status/ 设互斥, 类别与领域放宽
+  - 实测: exclusive 只在网页界面生效, 直接用 API 仍可给同一张单打两个 status/ 标签; 因此"结案只能
+    一个"由工具的 _check_labels 兜底(缺结案标签 / 未关闭却带结案 / 一次两个结案, 三者都报错)
+  - create_label 增加 exclusive 参数并校验名字带 scope; 新增 update_label(改名不影响已打的单);
+    CLI 增加 label create --exclusive、label edit, label list 输出互斥标记
+  - 验证: 12 张单标签已随改名更新(如 #12 = area/数据,kind/特性,status/已完成); ruff 通过
+- release version 0.1.19
+
 ## [0.1.18] - 2026-10-29
 ### Changed
 - chore[multi]:收敛编辑器与 git 属性配置, 删除 C++ 遗留配置
@@ -2827,7 +2875,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...HEAD
+[0.1.19]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...v0.1.19
 [0.1.18]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...v0.1.18
 [0.1.17]: https://codeberg.org/quant1x/foundations/compare/v0.1.16...v0.1.17
 [0.1.16]: https://codeberg.org/quant1x/foundations/compare/v0.1.15...v0.1.16

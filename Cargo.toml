@@ -2,7 +2,7 @@
 # crate 名带 quant1x- 前缀: crates.io 上的 foundations 已被占用。
 # 与 Python 侧的分发名一致(pyproject.toml 的 name = "quant1x-foundations")。
 name = "quant1x-foundations"
-version = "0.1.18"
+version = "0.1.19"
 edition = "2024"
 license = "MIT"
 description = "Quant1X 基础设施库 —— Rust 生产实现"
