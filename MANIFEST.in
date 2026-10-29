@@ -1,5 +1,6 @@
 # sdist 只放构建 panshi 所需的文件: 仓库里的 mpr/、labs/、docs/、scripts/ 不随发行物走。
 # 依据 #14(只分发 panshi)与 #15(sdist 曾把 docs/labs/mpr 一起打进去, 42MB)。
+# wheel 侧的同一约束见 pyproject.toml 的 [tool.setuptools.packages.find] —— 两处要一起改。
 
 include pyproject.toml
 include README.md
