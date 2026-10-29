@@ -142,7 +142,9 @@ class EnhancedControlDegreeFramework:
         results = pd.DataFrame(index=df.index)
 
         # 4. 技术形态
-        upper, middle, lower = talib.BBANDS(df['close'], timeperiod=20)
+        # TA-Lib 只吃 float64 的 ndarray; Series 传入虽能跑, 类型与精度由这里显式保证
+        close = df['close'].to_numpy(dtype=np.float64)
+        upper, middle, lower = talib.BBANDS(close, timeperiod=20)
         boll_width = (upper - lower) / (middle + 1e-6)
         long_positive = (df['close'] - df['open']) / (df['high'] - df['low'] + 1e-6)
 
