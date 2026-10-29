@@ -129,6 +129,17 @@ class Milestone:
 # ---------------------------------------------------------------- 配置与请求
 
 
+def _project_root() -> Path:
+    """仓库根: 从本文件往上找第一个带 pyproject.toml 或 .git 的目录。
+
+    不写死层级 —— 模块从 tools/ 迁到 panshi/tools/ 之后 parents[N] 就指错了, 令牌会静默读不到。
+    """
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").exists() or (parent / ".git").exists():
+            return parent
+    return Path(__file__).resolve().parents[-1]
+
+
 @lru_cache(maxsize=1)
 def _dotenv() -> dict[str, str]:
     """仓库根 `.env` 的键值对(该文件已在 `.gitignore` 中)。
@@ -136,7 +147,7 @@ def _dotenv() -> dict[str, str]:
     只做最简解析: `KEY=VALUE`、`#` 注释、成对引号; 不处理 `export` 前缀与变量展开 ——
     这里要的是"本机放一枚令牌", 不是通用 dotenv 实现。
     """
-    path = Path(__file__).resolve().parents[3] / ".env"
+    path = _project_root() / ".env"
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:

@@ -382,11 +382,11 @@ panshi/data/
 完成后把工单号写进提交信息正文。建单用本仓工具，不必开网页：
 
 ```bash
-python -m tools.git.codeberg create --title "feat: ..." --body-file temp/issue.md --label feature
-python -m tools.git.codeberg list --state open
+python -m panshi.tools.git.codeberg create --title "feat: ..." --body-file temp/issue.md --label feature
+python -m panshi.tools.git.codeberg list --state open
 ```
 
-用法与鉴权见 [tools/git/codeberg/README.md](tools/git/codeberg/README.md)。不建单直接改代码，事后
+用法与鉴权见 [panshi/tools/git/codeberg/README.md](panshi/tools/git/codeberg/README.md)。不建单直接改代码，事后
 就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从追溯。
 
 1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。

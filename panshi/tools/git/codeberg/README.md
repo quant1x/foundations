@@ -43,11 +43,11 @@
 
 ```bash
 # 最简
-python -m tools.git.codeberg create --title "feat: 接入 BCEAO 八国交易日历" \
+python -m panshi.tools.git.codeberg create --title "feat: 接入 BCEAO 八国交易日历" \
     --body-file temp/issue.md
 
 # 带齐属性
-python -m tools.git.codeberg create \
+python -m panshi.tools.git.codeberg create \
     --title "提案: 银行名录与汇率页清单(banks/)" \
     --body-file temp/issue.md \
     --label 提案 --label 数据 \
@@ -56,10 +56,10 @@ python -m tools.git.codeberg create \
     --milestone 0.2.0
 
 # 先看报文(不需要令牌, 也不联网)
-python -m tools.git.codeberg create --title "..." --body "..." --due 2026-11-15 --dry-run
+python -m panshi.tools.git.codeberg create --title "..." --body "..." --due 2026-11-15 --dry-run
 
 # 补录已完成的历史需求: 直接建成 closed
-python -m tools.git.codeberg create --title "提案: ..." --body-file temp/issue.md --close
+python -m panshi.tools.git.codeberg create --title "提案: ..." --body-file temp/issue.md --close
 ```
 
 正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
@@ -68,13 +68,13 @@ python -m tools.git.codeberg create --title "提案: ..." --body-file temp/issue
 ## 三、维护
 
 ```bash
-python -m tools.git.codeberg show --index 12          # 单张的全部字段
-python -m tools.git.codeberg list --state open        # 摘要列表
-python -m tools.git.codeberg edit --index 12 --due 2026-11-15
-python -m tools.git.codeberg edit --index 12 --assignee wangfeng --label 提案 --label 数据
-python -m tools.git.codeberg edit --index 12 --state closed
-python -m tools.git.codeberg edit --index 12 --due ""   # 清除截止日
-python -m tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
+python -m panshi.tools.git.codeberg show --index 12          # 单张的全部字段
+python -m panshi.tools.git.codeberg list --state open        # 摘要列表
+python -m panshi.tools.git.codeberg edit --index 12 --due 2026-11-15
+python -m panshi.tools.git.codeberg edit --index 12 --assignee wangfeng --label 提案 --label 数据
+python -m panshi.tools.git.codeberg edit --index 12 --state closed
+python -m panshi.tools.git.codeberg edit --index 12 --due ""   # 清除截止日
+python -m panshi.tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
 ```
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
@@ -102,11 +102,11 @@ python -m tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
   未关闭却带结案标签、或一次给两个结案标签，三者都会报错（见 `_check_labels`）。
 
 ```bash
-python -m tools.git.codeberg label list
-python -m tools.git.codeberg label create --name 特性 --color "#1f6feb" --description "新能力"
+python -m panshi.tools.git.codeberg label list
+python -m panshi.tools.git.codeberg label create --name 特性 --color "#1f6feb" --description "新能力"
 
-python -m tools.git.codeberg milestone list
-python -m tools.git.codeberg milestone create --title 0.2.0 --due 2026-12-31
+python -m panshi.tools.git.codeberg milestone list
+python -m panshi.tools.git.codeberg milestone create --title 0.2.0 --due 2026-12-31
 ```
 
 ## 五、鉴权

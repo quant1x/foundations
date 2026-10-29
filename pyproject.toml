@@ -27,33 +27,33 @@ requires-python = ">=3.12"
 
 # 运行时第三方依赖: 只声明仓库里真实 import 到的包, 逐行标注引入点;
 # 新增依赖时请同步核对源码 import 与本列表(两处不一致即为缺陷)。
+# 运行时依赖只列**随包装进 panshi 的模块**实际 import 到的包(用 AST 逐文件核对过):
+#   holidays — panshi.data 的节假日判定
+#   mopr     — 已发布到 PyPI 的工具库(与本仓的 mpr 不是一回事), panshi.data 用它的
+#              io / config / base.Region / base.Timestamp
+#   requests — panshi.tools.git.codeberg 调 Codeberg API
 dependencies = [
-    # 行情与因子的基础数据结构(mpr.base / mpr.core 多处引入)
-    "pandas>=2.1.0",
-    "numpy>=1.26",
-    # mpr.base.logger / mpr.base.config 的日志与调试输出
-    "loguru>=0.7.3",
-    "icecream>=2.1",
-    # mpr.base.base / mpr.base.config 的配置读写
-    "PyYAML>=6.0",
-    # mpr.base.cache 的日期解析
-    "python-dateutil>=2.9.0",
-    # mpr.base.version 读仓库版本
-    "GitPython>=3.1",
-    # mpr.core.option / mpr.core.option_test 的行情取数
-    "requests>=2.32.0",
-    # panshi.data 的节假日判定
     "holidays>=0.50",
-    # mopr: 已发布到 PyPI 的工具库(与本仓的 mpr 不是一回事), panshi.data 用它的
-    # io / config / base.Region / base.Timestamp, 不是本仓内部模块
     "mopr>=0.0.99",
+    "requests>=2.32.0",
 ]
 
 [project.urls]
 Homepage = "https://codeberg.org/quant1x/foundations"
 
-# 可选依赖: 装不上不影响 panshi 与 mpr.base 的核心能力
+# 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
+# 仓库内 mpr/ 与 labs/ 不随包分发, 它们用到的包收在这里: pip install foundations[legacy]
+# 只在从源码树跑存量代码时需要, 装发布版不需要
+legacy = [
+    "pandas>=2.1.0",
+    "numpy>=1.26",
+    "loguru>=0.7.3",
+    "icecream>=2.1",
+    "PyYAML>=6.0",
+    "python-dateutil>=2.9.0",
+    "GitPython>=3.1",
+]
 # mpr.core 的绘图 / 指标 / 取数。TA-Lib 需本地 C 库、akshare 依赖面大,
 # 因此不进主依赖: pip install foundations[full]
 full = [
@@ -85,40 +85,18 @@ local_scheme = "no-local-version"
 [tool.setuptools]
 include-package-data = false
 # 包目录名与包名一致(mpr/ 与 panshi/), 无需 package-dir 映射
+# 只分发 panshi: mpr/ 与 labs/ 是仓库内的存量代码与实验项目, 从源码树运行, 不进 wheel
 packages = [
-    "mpr",
-    "mpr.base",
-    "mpr.core",
     "panshi",
     "panshi.data",
     # 节假日模块: 代码(取数)与按地区分册的文档同目录
     "panshi.data.holiday",
-    # 工程工具: 面向开发流程(工单/发布), 不是库能力
-    "tools",
-    "tools.git",
-    "tools.git.codeberg",
-    # 实验室: 完整可运行的项目(全栈应用), 与 panshi 契约层分离
-    "labs",
-    "labs.sta",
+    # 工程工具: 挂在 panshi 下, 不占用顶层包名(面向开发流程, 不是库能力)
+    "panshi.tools",
+    "panshi.tools.git",
+    "panshi.tools.git.codeberg",
 ]
 
-[tool.setuptools.package-data]
-# 规定(spec)与演示数据(data)分层: spec 是制度/科目/税率/报表/规则/稽查,
-# data 是演示账套实例与 SQLite 缓存。setuptools 的 glob 不递归, 三层的
-# spec/coa/migrations、spec/coa/overlays、spec/rules/small_enterprise、
-# spec/tax/local 必须单独列出, 否则装出来的包缺地方口径与小微规则。
-# data/auth 与 *.db 是运行时状态, 不列, 不随包分发。
-"labs.sta" = [
-    "spec/*.yaml",
-    "spec/*/*.yaml",
-    "spec/*/*/*.yaml",
-    "data/*.yaml",
-    "data/demo/*.yaml",
-    "data/documents/*.yaml",
-    "data/flows/*.yaml",
-    "data/fx/*.yaml",
-    "data/opening/*.yaml",
-]
 
 [tool.coverage.report]
 # 排除的行不计入语句总数: 抽象签名与演示段**按定义不会被调用**
