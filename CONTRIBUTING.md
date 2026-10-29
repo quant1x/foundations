@@ -382,8 +382,8 @@ panshi/data/
 完成后把工单号写进提交信息正文。建单用本仓工具，不必开网页：
 
 ```bash
-python -m panshi.tools.git.codeberg create --title "feat: ..." --body-file temp/issue.md --label feature
-python -m panshi.tools.git.codeberg list --state open
+labs-git-issue create --title "feat: ..." --body-file temp/issue.md --label feature
+labs-git-issue list --state open
 ```
 
 用法与鉴权见 [panshi/tools/git/codeberg/README.md](panshi/tools/git/codeberg/README.md)。不建单直接改代码，事后

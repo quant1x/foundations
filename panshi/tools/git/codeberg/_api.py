@@ -42,7 +42,12 @@ from typing import Any, Iterable, Sequence
 
 import requests
 
-API_BASE = os.environ.get("CODEBERG_API", "https://codeberg.org/api/v1")
+# 托管方 -> API 根。目前只实现 Codeberg(Gitea); GitHub / Gitee 的字段差异见 #13 的评估,
+# 未实现前 `--host` 直接报错, 不静默落到 codeberg 上跑错仓库。
+HOSTS = {
+    "codeberg": "https://codeberg.org/api/v1",
+}
+DEFAULT_HOST = "codeberg"
 DEFAULT_REPO = "quant1x/foundations"
 TIMEOUT = 30
 
@@ -167,6 +172,19 @@ def _setting(name: str) -> str:
     return os.environ.get(name, "") or _dotenv().get(name, "")
 
 
+def _host(host: str | None = None) -> str:
+    """取托管方: 参数 → `LABS_GIT_HOST` → 缺省 codeberg; 不认识的直接报错。"""
+    name = (host or _setting("LABS_GIT_HOST") or DEFAULT_HOST).strip().lower()
+    if name not in HOSTS:
+        raise CodebergError(f"暂不支持 host={name!r}; 目前支持: {', '.join(sorted(HOSTS))}")
+    return name
+
+
+def _api_base(host: str | None = None) -> str:
+    """当前托管方的 API 根。"""
+    return HOSTS[_host(host)]
+
+
 def _token(token: str | None = None) -> str:
     """取访问令牌: 参数优先, 其次 `CODEBERG_TOKEN`。缺失即报错, 不静默降级成匿名。"""
     value = token or _setting("CODEBERG_TOKEN")
@@ -190,7 +208,7 @@ def _request(method: str, path: str, *, token: str | None = None,
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = f"token {token}"
-    response = requests.request(method, f"{API_BASE}{path}", headers=headers,
+    response = requests.request(method, f"{_api_base()}{path}", headers=headers,
                                 params=params, json=payload, timeout=TIMEOUT)
     if response.status_code >= 400:
         raise CodebergError(f"{method} {path} 失败(HTTP {response.status_code})",

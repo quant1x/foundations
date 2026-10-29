@@ -4,6 +4,35 @@
 自解释：为什么做、要什么、做到哪、谁负责、什么时候要。接口用 Codeberg 自带的 Gitea REST
 规范（`/api/v1`），不引第三方 SDK。
 
+## 〇、安装与调用
+
+```bash
+pip install quant1x-foundations        # 发布版
+pip install -e .                       # 本仓开发
+```
+
+命令名 `labs-git-issue`（kebab，`labs` 前缀），分层是 **domain(labs) - module(git) - feature(issue)**；
+托管方是参数不是命令名的一部分：
+
+```bash
+labs-git-issue list                      # 缺省 --host codeberg
+labs-git-issue --host codeberg list      # 显式指定
+labs-git-issue --repo quant1x/foundations list
+```
+
+不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tools.git.codeberg --help`。
+
+**托管方支持矩阵**（`--host`）：
+
+| host | 状态 | 说明 |
+| --- | --- | --- |
+| `codeberg` | 已实现 | Gitea API；`CODEBERG_TOKEN` 取令牌 |
+| `github` | 未实现 | 字段不等价：没有 `due_date`，milestone 只认 number；接入前 `--host github` 直接报错 |
+| `gitee` | 未实现 | 同上，待评估 |
+
+选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
+将来接 GitHub / Gitee 只需加 adapter 与 host 映射，命令本身不动。
+
 ## 一、一张工单有哪些东西
 
 字段分三类，**只有第一类写进正文**，其余是平台属性：
@@ -43,11 +72,11 @@
 
 ```bash
 # 最简
-python -m panshi.tools.git.codeberg create --title "feat: 接入 BCEAO 八国交易日历" \
+labs-git-issue create --title "feat: 接入 BCEAO 八国交易日历" \
     --body-file temp/issue.md
 
 # 带齐属性
-python -m panshi.tools.git.codeberg create \
+labs-git-issue create \
     --title "提案: 银行名录与汇率页清单(banks/)" \
     --body-file temp/issue.md \
     --label 提案 --label 数据 \
@@ -56,10 +85,10 @@ python -m panshi.tools.git.codeberg create \
     --milestone 0.2.0
 
 # 先看报文(不需要令牌, 也不联网)
-python -m panshi.tools.git.codeberg create --title "..." --body "..." --due 2026-11-15 --dry-run
+labs-git-issue create --title "..." --body "..." --due 2026-11-15 --dry-run
 
 # 补录已完成的历史需求: 直接建成 closed
-python -m panshi.tools.git.codeberg create --title "提案: ..." --body-file temp/issue.md --close
+labs-git-issue create --title "提案: ..." --body-file temp/issue.md --close
 ```
 
 正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
@@ -68,13 +97,13 @@ python -m panshi.tools.git.codeberg create --title "提案: ..." --body-file tem
 ## 三、维护
 
 ```bash
-python -m panshi.tools.git.codeberg show --index 12          # 单张的全部字段
-python -m panshi.tools.git.codeberg list --state open        # 摘要列表
-python -m panshi.tools.git.codeberg edit --index 12 --due 2026-11-15
-python -m panshi.tools.git.codeberg edit --index 12 --assignee wangfeng --label 提案 --label 数据
-python -m panshi.tools.git.codeberg edit --index 12 --state closed
-python -m panshi.tools.git.codeberg edit --index 12 --due ""   # 清除截止日
-python -m panshi.tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
+labs-git-issue show --index 12          # 单张的全部字段
+labs-git-issue list --state open        # 摘要列表
+labs-git-issue edit --index 12 --due 2026-11-15
+labs-git-issue edit --index 12 --assignee wangfeng --label 提案 --label 数据
+labs-git-issue edit --index 12 --state closed
+labs-git-issue edit --index 12 --due ""   # 清除截止日
+labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 ```
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
@@ -102,11 +131,11 @@ python -m panshi.tools.git.codeberg comment --index 12 --body "已随 2f482e9 �
   未关闭却带结案标签、或一次给两个结案标签，三者都会报错（见 `_check_labels`）。
 
 ```bash
-python -m panshi.tools.git.codeberg label list
-python -m panshi.tools.git.codeberg label create --name 特性 --color "#1f6feb" --description "新能力"
+labs-git-issue label list
+labs-git-issue label create --name 特性 --color "#1f6feb" --description "新能力"
 
-python -m panshi.tools.git.codeberg milestone list
-python -m panshi.tools.git.codeberg milestone create --title 0.2.0 --due 2026-12-31
+labs-git-issue milestone list
+labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 ```
 
 ## 五、鉴权

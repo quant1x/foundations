@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -120,9 +121,10 @@ def _cmd_milestone(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m panshi.tools.git.codeberg",
+    parser = argparse.ArgumentParser(prog="labs-git-issue",
                                      description="把需求写进 Codeberg 工单并维护属性")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取 CODEBERG_REPO 或本仓库")
+    parser.add_argument("--host", default="", help="托管方, 目前仅 codeberg(缺省)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_body_args(p: argparse.ArgumentParser) -> None:
@@ -199,6 +201,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.host:
+        # 交给 _api 的 host 解析统一校验; 用环境变量传递, 免得每个函数都带一个 host 参数
+        os.environ["LABS_GIT_HOST"] = args.host
     try:
         return args.func(args)
     except CodebergError as exc:
