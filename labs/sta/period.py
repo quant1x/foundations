@@ -18,14 +18,14 @@ import yaml
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import List, Sequence
+from typing import List
 
 from .contracts import Book
 from .assets import accrue_depreciation, load_assets
 from .deferred import accrue as accrue_deferred
 from .fx import revalue
 from .levy import accrue_income_tax, accrue_stamp_duty, accrue_surcharges
-from .ledger import Ledger, LedgerError, Line, Voucher
+from .ledger import Ledger, Line, Voucher
 
 
 class ClosingError(ValueError):
@@ -173,7 +173,6 @@ def _adopt_extensions(book: Book, ledger, old, prev: date, day: date, extensions
 
 def _migration(book: Book, old: str, new: str, industry: str):
     """按(旧制度, 新制度, 行业)取显式迁移表; 没有就返回 None, 退回科目自带的 lineage。"""
-    from .asof import ContractError
     path = Path(book.root) / 'coa' / 'migrations'
     for item in sorted(path.glob('*.yaml')) if path.exists() else []:
         raw = yaml.safe_load(item.read_text(encoding='utf-8')) or []

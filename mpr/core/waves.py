@@ -369,9 +369,7 @@ def normalize_peaks_and_valleys(peaks, valleys, high_list, low_list):
         else:
             # 类型相同，保留更极端者
             prev_idx = cleaned[-1][1]
-            if t == 'peak' and high_list[idx] > high_list[prev_idx]:
-                cleaned[-1] = (t, idx)
-            elif t == 'valley' and low_list[idx] < low_list[prev_idx]:
+            if t == 'peak' and high_list[idx] > high_list[prev_idx] or t == 'valley' and low_list[idx] < low_list[prev_idx]:
                 cleaned[-1] = (t, idx)
 
     # 重新提取
@@ -765,9 +763,7 @@ def determine_current_trend(
         structural_trend = "up"
     elif lh and ll:
         structural_trend = "down"
-    elif hh and ll:
-        structural_trend = "sideways"
-    elif lh and hl:
+    elif hh and ll or lh and hl:
         structural_trend = "sideways"
     else:
         structural_trend = primary_trend
@@ -952,7 +948,7 @@ def determine_trend_from_last_5_extremes(
         try:
             k_upper, b_upper = fit_line(peak_days, [p1_price, p2_price])
             k_lower, b_lower = fit_line(valley_days, [v1_price, v2_price])
-        except Exception as e:
+        except Exception:
             reasons.append("通道拟合失败")
             # 跳过通道分析
         else:

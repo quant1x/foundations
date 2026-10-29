@@ -10,10 +10,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, Sequence
+from typing import Dict, List, Mapping, Sequence
 
 import yaml
 
@@ -163,9 +163,7 @@ def find_by_name(accounts, text: str, day: date) -> list:
         if not account.span.covers(day):
             continue
         names = (account.key, account.name)
-        if text in names:
-            exact.append(account)
-        elif text == account.code or text in account.keywords or any(
+        if text in names or text == account.code or text in account.keywords or any(
                 alias.code == text and alias.span.covers(day) for alias in account.aliases):
             exact.append(account)
         elif text and (text in account.name or any(text in k for k in account.keywords)):
@@ -266,7 +264,7 @@ class Book:
 
     # --- 加载 ---------------------------------------------------------------
     @classmethod
-    def load(cls, root: Path = SPEC_DIR) -> 'Book':
+    def load(cls, root: Path = SPEC_DIR) -> Book:
         root = Path(root)
         regimes = [cls._regime(r, i) for i, r in enumerate(_load(root, 'regimes.yaml'))]
         coa = {}

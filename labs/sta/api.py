@@ -25,7 +25,6 @@ from .asof import ContractError, parse_period
 from .audit_log import PermissionError_, require
 from .auth import Auth, AuthError, User
 from .cashflow import RATE_POLICIES
-from .cashflow import build as build_cashflow
 from .contracts import Book
 from .documents import Document, document_from, load_documents
 from .filing import of as vat_period
@@ -36,7 +35,7 @@ from .fx import FxBook
 from .importer import FIXTURE, Importer
 from .ledger import Ledger, Voucher
 from .multi import Entity, build_ledgers, load_entities
-from .reports import Report, balance_sheet, income_statement
+from .reports import Report
 from .rules import RuleBook
 from .store import Store, StoreConflict
 
@@ -147,7 +146,7 @@ class Service:
 
     # --- 装载 ---------------------------------------------------------------
     @classmethod
-    def load(cls, db: str | None = None) -> 'Service':
+    def load(cls, db: str | None = None) -> Service:
         book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()
         flows = load_flows()
         store = Store(db) if db else None

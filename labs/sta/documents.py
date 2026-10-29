@@ -64,7 +64,7 @@ class Document:
         """不含税金额。"""
         if self.rate <= 0:
             return self.amount
-        return money(self.amount / (Decimal('1') + self.rate))
+        return money(self.amount / (Decimal(1) + self.rate))
 
     @property
     def tax(self) -> Decimal:

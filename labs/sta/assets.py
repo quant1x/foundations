@@ -51,7 +51,7 @@ class FixedAsset:
     @property
     def depreciable(self) -> Decimal:
         """可折旧总额 = 原值 × (1 - 残值率)。"""
-        return money(self.cost * (Decimal('1') - self.salvage_rate))
+        return money(self.cost * (Decimal(1) - self.salvage_rate))
 
     @property
     def months(self) -> int:

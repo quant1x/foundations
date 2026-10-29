@@ -36,9 +36,9 @@ def load_config(file_path: str) -> dict:
     except FileNotFoundError:
         raise ValueError(f"配置文件 {file_path} 不存在")
     except yaml.YAMLError as e:
-        raise ValueError(f"YAML格式错误: {str(e)}")
+        raise ValueError(f"YAML格式错误: {e!s}")
     except Exception as e:
-        raise ValueError(f"加载配置失败: {str(e)}")
+        raise ValueError(f"加载配置失败: {e!s}")
 
 class Quant1XConfig:
     _instance = None

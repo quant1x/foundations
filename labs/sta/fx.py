@@ -60,7 +60,7 @@ class FxBook:
         self.rates = rates
 
     @classmethod
-    def load(cls, path: Path = FX_DIR / 'rates.yaml') -> 'FxBook':
+    def load(cls, path: Path = FX_DIR / 'rates.yaml') -> FxBook:
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
         table = raw.get('currencies') or {}
         if not table and raw.get('rates'):            # 兼容旧的单币种结构
@@ -98,7 +98,7 @@ class FxBook:
         mechanism, fixing_time) —— 只按币种+日期缓存, 换个辖区或机制会串价。
         """
         if currency == BASE:
-            return FxRate(span=Span(date.min), rate=Decimal('1'), source='本位币')
+            return FxRate(span=Span(date.min), rate=Decimal(1), source='本位币')
         rows = self.rates.get(currency)
         if not rows:
             raise ContractError('汇率表没有币种 %s' % currency)
@@ -199,7 +199,7 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
     是官方发布时间(源未给时为 0), 两者不混用。
     """
     if currency == base:
-        return {'rate': Decimal('1'), 'base': base, 'foreign': currency,
+        return {'rate': Decimal(1), 'base': base, 'foreign': currency,
                 'symbol': '%s%s' % (currency, base), 'inverted': False,
                 'formation': 'IDENTITY', 'pivot': '', 'legs': (),
                 'publish_date': day.isoformat(), 'value_date': day.isoformat(),

@@ -21,7 +21,7 @@ from .asof import ContractError
 from .contracts import Book
 from .documents import Document, load_documents, money
 from .flows import load_flows
-from .ledger import Ledger, LedgerError, Line, Voucher
+from .ledger import Ledger, LedgerError, Voucher
 from .posting import build_lines
 from .rules import RuleBook
 

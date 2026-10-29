@@ -12,9 +12,8 @@
 """
 
 import numpy as np
-import pandas as pd
 
-from typing import Callable, Any, Tuple, List
+from typing import Callable, Any
 
 
 def rolling_apply(S, N, func: Callable[..., Any], window_shift: int = 0) -> np.ndarray:

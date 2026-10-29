@@ -33,7 +33,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'labs'))
 
-from sta.contracts import Book          # noqa: E402
+from sta.contracts import Book
 
 PREF = ('zhunze_2007', 'qiye_kuaiji_2001')
 # 还没有二级/三级类别的制度: 纳入前先补类别, 否则 body 会留空类别(生成器不替人猜分类)。

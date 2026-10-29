@@ -140,18 +140,18 @@ def effective_stakes(group: GroupOwnership, day: date) -> Dict[str, Decimal]:
     for edge in group.edges:
         if edge.span.covers(day):
             adjacency.setdefault(edge.parent, []).append(edge)
-    stakes: Dict[str, Decimal] = {group.root: Decimal('1')}
+    stakes: Dict[str, Decimal] = {group.root: Decimal(1)}
 
     def walk(node: str, base: Decimal, path: Tuple[str, ...]) -> None:
         for edge in adjacency.get(node, ()):
             if edge.child in path:
                 raise ContractError('股权图在 %s 存在环: %s'
                                     % (day, ' -> '.join(path + (edge.child,))))
-            part = base * edge.stake / Decimal('100')
-            stakes[edge.child] = stakes.get(edge.child, Decimal('0')) + part
+            part = base * edge.stake / Decimal(100)
+            stakes[edge.child] = stakes.get(edge.child, Decimal(0)) + part
             walk(edge.child, part, path + (edge.child,))
 
-    walk(group.root, Decimal('1'), (group.root,))
+    walk(group.root, Decimal(1), (group.root,))
     return stakes
 
 

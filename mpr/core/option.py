@@ -4,9 +4,8 @@
 
 import requests
 import json
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from datetime import datetime, date
-import pandas as pd
 
 # HTTP 客户端配置
 DEFAULT_TIMEOUT = 10  # seconds

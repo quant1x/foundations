@@ -23,7 +23,7 @@ from .multi import consolidated_summary
 from .reports import Report
 from .reports import balance_sheet as _balance_sheet
 from .reports import income_statement as _income_statement
-from .translation import (average_rate, close_rate, period_average_rate,
+from .translation import (close_rate, period_average_rate,
                           translate_balances)
 
 
@@ -32,7 +32,7 @@ def target_of(ledger: Ledger, currency: str | None = None) -> str:
 
 
 def view(book: Book, ledger: Ledger, day: date, fx,
-         currency: str | None = None) -> tuple[dict, 'Decimal']:
+         currency: str | None = None) -> tuple[dict, Decimal]:
     """按管理货币折算的余额表(只读); 返回 (余额表, 折算差额)。"""
     return translate_balances(book, ledger, day, fx, target_of(ledger, currency))
 

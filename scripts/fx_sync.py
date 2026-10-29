@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'labs' / 'sta' / 'data' / 'fx' / 'rates.yaml'
 sys.path.insert(0, str(ROOT / 'labs'))
 
-from sta.fx import quote_from_mopr          # noqa: E402
+from sta.fx import quote_from_mopr
 
 CURRENCIES = ('USD', 'HKD', 'GHS')
 HEADER = '''# 即期汇率: 1 单位外币 = ? 人民币(CNY); 人民币为本位报价币, 恒为 1

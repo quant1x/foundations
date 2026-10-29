@@ -20,7 +20,6 @@ from typing import List, Sequence
 
 import yaml
 
-from .asof import ContractError
 from .contracts import Book
 from .documents import money
 from .ledger import Ledger, Line, Voucher

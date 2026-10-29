@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 from .asof import Period
 from .contracts import Book

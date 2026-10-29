@@ -32,7 +32,7 @@ class Span:
     def covers(self, day: date) -> bool:
         return self.start <= day and (self.end is None or day <= self.end)
 
-    def overlaps(self, other: 'Span') -> bool:
+    def overlaps(self, other: Span) -> bool:
         if self.end is not None and other.start > self.end:
             return False
         if other.end is not None and self.start > other.end:

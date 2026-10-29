@@ -30,7 +30,7 @@ def seconds_to_timestamp(x: int):
 
 
 @dataclass
-class TimeRange(object):
+class TimeRange:
     """
     时间范围, 用~或-间隔HH-MM-SS
     """

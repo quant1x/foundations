@@ -309,7 +309,7 @@ def segment_note(book: Book, ledgers: dict, entities, spec, day: date, year: int
     from .reports import balance_sheet, income_statement
     from .statements import (consolidated_balance_sheet,
                              consolidated_income_statement)
-    from .translation import average_rate, close_rate
+    from .translation import average_rate
 
     info = {e.id: e for e in (entities if not isinstance(entities, dict)
                               else entities.values())}
@@ -318,7 +318,7 @@ def segment_note(book: Book, ledgers: dict, entities, spec, day: date, year: int
     for doc in docs:
         if doc.event != 'internal_sale' or doc.entity not in ledgers:
             continue
-        rate = (Decimal('1') if doc.currency == currency
+        rate = (Decimal(1) if doc.currency == currency
                 else average_rate(fx, year, 12, doc.currency, currency))
         internal[doc.entity] = money(internal.get(doc.entity, Decimal('0.00'))
                                      + doc.net * rate)

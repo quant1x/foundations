@@ -208,7 +208,7 @@ def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
 
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
-                     rate: Decimal = Decimal('1'),
+                     rate: Decimal = Decimal(1),
                      period: Period | None = None,
                      rate_ytd: Decimal | None = None,
                      since: date | None = None,
@@ -727,9 +727,9 @@ def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict = None, as_of: d
     weights = {metric: volumes.by_route(metric)
                for metric in ('飞行小时', '耗油量', '旅客人数', '最大吨公里', '货邮行运量')}
     weights['客运收入'] = by_type['客运']
-    weights['货邮行收入'] = {r: by_type['行李'].get(r, Decimal('0'))
-                             + by_type['货运'].get(r, Decimal('0'))
-                             + by_type['邮件'].get(r, Decimal('0')) for r in routes}
+    weights['货邮行收入'] = {r: by_type['行李'].get(r, Decimal(0))
+                             + by_type['货运'].get(r, Decimal(0))
+                             + by_type['邮件'].get(r, Decimal(0)) for r in routes}
     allocated = minhang_22_allocate(costs, weights)
 
     rows = []
@@ -753,16 +753,16 @@ def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict = None, as_of: d
             'L25': by_type['邮件'].get(route, 0),
             'L26': fund.get(route, 0),
             'L27': tax.get(route, 0),
-            'L38': item.get('客运代理手续费', Decimal('0')) + item.get('货运代理手续费', Decimal('0')),
-            'L39': item.get('客运代理手续费', Decimal('0')),
-            'L42': item.get('货运代理手续费', Decimal('0')),
-            'L34': landing.get(route, Decimal('0')),
-            'L29': landing.get(route, Decimal('0')) + sum(item.get(k, Decimal('0'))
+            'L38': item.get('客运代理手续费', Decimal(0)) + item.get('货运代理手续费', Decimal(0)),
+            'L39': item.get('客运代理手续费', Decimal(0)),
+            'L42': item.get('货运代理手续费', Decimal(0)),
+            'L34': landing.get(route, Decimal(0)),
+            'L29': landing.get(route, Decimal(0)) + sum(item.get(k, Decimal(0))
                                                           for k in MINHANG_22_VARIABLE),
-            'L48': sum(item.get(k, Decimal('0')) for k in MINHANG_22_FIXED),
+            'L48': sum(item.get(k, Decimal(0)) for k in MINHANG_22_FIXED),
         }
         computed = minhang_22_row(values)
-        rows.append((route, (route,) + tuple(computed.get('L%d' % i, Decimal('0'))
+        rows.append((route, (route,) + tuple(computed.get('L%d' % i, Decimal(0))
                                              for i in range(1, 95))))
     columns = ('航线',) + tuple('L%d' % i for i in range(1, 95))
     return Matrix(title='航线经营成果分析表 %s' % as_of, columns=columns, rows=tuple(rows))
@@ -842,10 +842,10 @@ def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     rows.append(line('2、间接营运费', '25', indirect))
 
     def hours_of(plane):
-        return hours.get(plane, Decimal('0')) if plane else sum(hours.values(), Decimal('0'))
+        return hours.get(plane, Decimal(0)) if plane else sum(hours.values(), Decimal(0))
 
     def tons_of(plane):
-        return tons.get(plane, Decimal('0')) if plane else sum(tons.values(), Decimal('0'))
+        return tons.get(plane, Decimal(0)) if plane else sum(tons.values(), Decimal(0))
 
     rows.append(line('二、运输飞行小时(小时)', '26', {p: hours_of(p) for p in [''] + planes}))
     rows.append(line('三、运输总周转量(万吨公里)', '27', {p: tons_of(p) for p in [''] + planes}))
@@ -1055,10 +1055,10 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     rows.append(line('2.间接营运费', '23', indirect))
 
     def hours_of(plane):
-        return hours.get(plane, Decimal('0')) if plane else sum(hours.values(), Decimal('0'))
+        return hours.get(plane, Decimal(0)) if plane else sum(hours.values(), Decimal(0))
 
     def fuel_of(plane):
-        return fuel.get(plane, Decimal('0')) if plane else sum(fuel.values(), Decimal('0'))
+        return fuel.get(plane, Decimal(0)) if plane else sum(fuel.values(), Decimal(0))
 
     rows.append(line('二、通用航空飞行小时(小时)', '24', {p: hours_of(p) for p in [''] + planes}))
     rows.append(line('1.每飞行小时成本(元)', '26',
@@ -1343,7 +1343,7 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
         (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
         Decimal('0.00'))
     tons = volumes.by_plane('吨公里')
-    weights = {plane: tons.get(plane, Decimal('0')) for plane in planes}
+    weights = {plane: tons.get(plane, Decimal(0)) for plane in planes}
     period = {}
     for name, table in (('10', minhang_07(book, ledger, as_of)),
                         ('11', minhang_08(book, ledger, as_of)),
@@ -1370,11 +1370,11 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
             row[str(22 + offset)] = volumes.get(route, plane, '飞行小时')
         row['26'] = volumes.get('通用航空', plane, '飞行小时')
         # 运输飞行总周转量只含四条运输航线, 专业飞行(通用航空)在 19 行单独列
-        row['14'] = sum((row[str(k)] for k in range(15, 19)), Decimal('0'))
-        row['20'] = volumes.by_plane('飞行小时').get(plane, Decimal('0'))
-        row['21'] = sum((row[str(k)] for k in range(22, 27)), Decimal('0'))
+        row['14'] = sum((row[str(k)] for k in range(15, 19)), Decimal(0))
+        row['20'] = volumes.by_plane('飞行小时').get(plane, Decimal(0))
+        row['21'] = sum((row[str(k)] for k in range(22, 27)), Decimal(0))
         for key in ('19', '27', '28', '29'):
-            row[key] = Decimal('0')      # 换算吨公里与熟练/公务/训练小时没有取数来源
+            row[key] = Decimal(0)      # 换算吨公里与熟练/公务/训练小时没有取数来源
         row['31'] = _ratio(row['1'], row['14'])
         row['32'] = _ratio(row['6'], row['26'])
         row['33'] = _ratio(row['7'], row['14'])
@@ -1556,10 +1556,10 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date, assets=None) ->
     values['32'] = values['13'] - values['31']
     for line_no, (metric, route) in MINHANG_16_VOLUMES.items():
         if route:
-            values[line_no] = volumes.by_route(metric).get(route, Decimal('0'))
+            values[line_no] = volumes.by_route(metric).get(route, Decimal(0))
         else:
-            values[line_no] = sum(volumes.by_plane(metric).values(), Decimal('0')) \
-                if metric not in ('吨公里',) else sum(volumes.by_route(metric).values(), Decimal('0'))
+            values[line_no] = sum(volumes.by_plane(metric).values(), Decimal(0)) \
+                if metric not in ('吨公里',) else sum(volumes.by_route(metric).values(), Decimal(0))
     # 架数与三个比率: 原文表样只列项目名、没给公式, 这里按民航统计的通用口径算
     #   客座率 = 客公里产出 ÷ 最大客公里投入; 载运率 = 吨公里产出 ÷ 最大吨公里投入;
     #   日利用率 = 飞行小时 ÷ (飞机架数 × 日历天数)
@@ -1568,17 +1568,17 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date, assets=None) ->
     for (period, _route, plane), metrics in volumes.rows.items():
         if period != '本年':
             continue
-        fleet[plane] = max(fleet.get(plane, Decimal('0')),
-                           metrics.get('飞机架数', Decimal('0')))
-    planes = sum(fleet.values(), Decimal('0'))
+        fleet[plane] = max(fleet.get(plane, Decimal(0)),
+                           metrics.get('飞机架数', Decimal(0)))
+    planes = sum(fleet.values(), Decimal(0))
     values['45'] = planes
-    values['65'] = _ratio(values.get('54', Decimal('0')), values.get('48', Decimal('0'))) * 100
-    values['70'] = _ratio(sum(volumes.by_route('吨公里').values(), Decimal('0')),
-                          values.get('47', Decimal('0'))) * 100
-    values['71'] = _ratio(values.get('53', Decimal('0')), planes * 365)
+    values['65'] = _ratio(values.get('54', Decimal(0)), values.get('48', Decimal(0))) * 100
+    values['70'] = _ratio(sum(volumes.by_route('吨公里').values(), Decimal(0)),
+                          values.get('47', Decimal(0))) * 100
+    values['71'] = _ratio(values.get('53', Decimal(0)), planes * 365)
     for base, route in (('66', '国内'), ('67', '国际'), ('68', '香港'), ('69', '澳门')):
-        values[base] = _ratio(volumes.by_route('客公里').get(route, Decimal('0')),
-                              volumes.by_route('最大客公里').get(route, Decimal('0'))) * 100
+        values[base] = _ratio(volumes.by_route('客公里').get(route, Decimal(0)),
+                              volumes.by_route('最大客公里').get(route, Decimal(0))) * 100
     rows = [((label, line_no), (label, line_no, values.get(line_no, Decimal('0.00'))))
             for line_no, label in MINHANG_16_ROWS]
     return Matrix(title='固定资产、存货及运输生产指标表 %s' % as_of,
@@ -1687,14 +1687,14 @@ def _minhang_11_values(tonnes: dict, revenues: dict) -> dict:
     """
     def at(source, route, offset):
         row = source.get(route)
-        return row[offset] if row else Decimal('0')
+        return row[offset] if row else Decimal(0)
 
-    value = {'1': sum((row[0] for row in tonnes.values()), Decimal('0'))}
+    value = {'1': sum((row[0] for row in tonnes.values()), Decimal(0))}
     for base_no, route in MINHANG_11_ROUTE_BLOCKS:
         base = int(base_no)
         for offset in range(5):
             value[str(base + offset)] = at(tonnes, route, offset)
-    value['22'] = sum((row[0] for row in revenues.values()), Decimal('0'))
+    value['22'] = sum((row[0] for row in revenues.values()), Decimal(0))
     for base_no, route in (('23', '国内'), ('28', '国际'), ('33', '香港'), ('38', '澳门')):
         base = int(base_no)
         for offset in range(5):
@@ -1727,13 +1727,13 @@ def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date, prior: dict = N
     tonnes = {}
     money = {}
     for route in routes:
-        cargo = sum((by[metric].get(route, Decimal('0'))
-                     for metric in ('行李吨公里', '货物吨公里', '邮件吨公里')), Decimal('0'))
-        tonnes[route] = (by['吨公里'].get(route, Decimal('0')),
-                         by['客运吨公里'].get(route, Decimal('0')),
-                         by['专包机客运吨公里'].get(route, Decimal('0')),
+        cargo = sum((by[metric].get(route, Decimal(0))
+                     for metric in ('行李吨公里', '货物吨公里', '邮件吨公里')), Decimal(0))
+        tonnes[route] = (by['吨公里'].get(route, Decimal(0)),
+                         by['客运吨公里'].get(route, Decimal(0)),
+                         by['专包机客运吨公里'].get(route, Decimal(0)),
                          cargo,
-                         by['专包机货邮吨公里'].get(route, Decimal('0')))
+                         by['专包机货邮吨公里'].get(route, Decimal(0)))
         pax_revenue = leaf(route, '客运收入')
         pax_charter = leaf(route, '专包机客运收入')
         cargo_revenue = leaf(route, '货邮运收入')
@@ -2098,7 +2098,7 @@ def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
             else:
                 cur = (offset if name == '抵消' else unalloc if name == '未分配'
                        else values[name]).get(key, Decimal('0.00'))
-            prev = Decimal(str(((prior or {}).get((name, key), 0))))
+            prev = Decimal(str((prior or {}).get((name, key), 0)))
             cells += [cur, prev]
         rows.append(((label, ''), tuple(cells)))
     title = '分部报表(按%s)%d-%02d' % ('通信网分类' if dim == '通信网' else '子公司划分', year, month)
@@ -2230,7 +2230,7 @@ def zhengquan_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12,
                             CASHFLOW_2004_ROWS, CASHFLOW_2004_MAP, CASHFLOW_SECTIONS)
     out = []
     for code, name in CASHFLOW_2004_ROWS:
-        prev = Decimal(str(((prior or {}).get(code, 0))))
+        prev = Decimal(str((prior or {}).get(code, 0)))
         out.append(((name, code), (name, code, money(rows[code]), prev)))
     return Matrix(title='现金流量表(会证03表) %d-%02d' % (year, month),
                   columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))
@@ -2501,7 +2501,7 @@ def zhengquan_profit_distribution(book: Book, ledger: Ledger, year: int,
         value[k] for k in ('preferred', 'to_discretionary', 'common', 'to_capital'))
     out = []
     for code, name, key in PROFIT_DIST_ROWS:
-        prev = Decimal(str(((prior or {}).get(code, 0))))
+        prev = Decimal(str((prior or {}).get(code, 0)))
         out.append(((name, code), (name, code, money(value[key]), prev)))
     return Matrix(title='利润分配表 %d-%02d' % (year, month),
                   columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))
@@ -2603,7 +2603,7 @@ def zhengquan_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
                 cur = unalloc[key]
             else:
                 cur = values[name][key]
-            cells += [cur, Decimal(str(((prior or {}).get((name, key), 0))))]
+            cells += [cur, Decimal(str((prior or {}).get((name, key), 0)))]
         out.append(((label_of[key], ''), tuple(cells)))
     return Matrix(title='分部报表(按%s)%d-%02d' % (dim, year, month),
                   columns=tuple(columns), rows=tuple(out))
@@ -2738,7 +2738,7 @@ def zhengquan_equity_change(book: Book, ledger: Ledger, year: int, month: int = 
     out.append((('六、未分配利润：', ''), ('六、未分配利润：', '', Decimal('0.00'), Decimal('0.00'))))
     for no, name, value in (('82', '年初未分配利润', opened), ('83', '本年净利润', profit),
                             ('84', '本年利润分配', distributed), ('85', '年末未分配利润', closed)):
-        prev = Decimal(str(((prior or {}).get(no, 0))))
+        prev = Decimal(str((prior or {}).get(no, 0)))
         out.append(((name, no), (name, no, money(value), prev)))
     return Matrix(title='所有者权益增减变动表 %d-%02d' % (year, month),
                   columns=('项目', '行次', '本年数', '上年数'), rows=tuple(out))

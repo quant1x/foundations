@@ -26,7 +26,7 @@ from .documents import money
 from .ledger import Ledger
 from .multi import consolidated, consolidated_summary
 from .ownership import (GroupOwnership, acquisition_edges, effective_stakes,
-                        investment_in_children, load_ownership, stake_cuts)
+                        load_ownership, stake_cuts)
 from .translation import close_rate, translate_balances
 
 CONSOLIDATIONS_PATH = Path(__file__).parent / 'data' / 'consolidations.yaml'
@@ -124,7 +124,7 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
         participants[member] = stake
     if group.root in ledgers:
-        participants[group.root] = Decimal('1')
+        participants[group.root] = Decimal(1)
 
     # 处置成员仍要并入处置日前的损益与少数股东损益, 只是不再进期末权益
     profit_participants = dict(participants)
@@ -160,9 +160,9 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
         profit += member_profit
         period_profit += member_period
         parent_profit += member_profit * stake
-        nci_profit += member_profit * (Decimal('1') - stake)
+        nci_profit += member_profit * (Decimal(1) - stake)
         parent_period += member_period * stake
-        nci_period += member_period * (Decimal('1') - stake)
+        nci_period += member_period * (Decimal(1) - stake)
         rows[entity_id] = {'stake': stake, 'profit': member_profit,
                            'equity': member_equity}
 
@@ -188,7 +188,7 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     # 商誉减值: 完整商誉下少数股东同样承担, 归母只承担自己那份份额
     def parent_part(edge) -> Decimal:
-        return edge.stake / Decimal('100') if edge.nci_basis == 'fair_value' else Decimal('1')
+        return edge.stake / Decimal(100) if edge.nci_basis == 'fair_value' else Decimal(1)
 
     impaired_ytd = [e for e in acquisition_edges(group, day)
                     if e.impairment_date is not None
@@ -364,7 +364,7 @@ def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
                 continue
             items, oci = _equity_items(book, child, edge.span.start, fx, target)
             equity = sum((v for _, v in items.values()), Decimal('0.00')) + oci
-            expected = money(equity * edge.stake / Decimal('100'))
+            expected = money(equity * edge.stake / Decimal(100))
             if not expected:
                 continue
             dev = money(edge.investment - expected)
@@ -422,11 +422,11 @@ def stake_cut_rows(book: Book, ledgers: dict, group: GroupOwnership, day: date,
         gain_parent = prev.disposal_proceeds - cost
         net_assets = sum(_translated_equity(book, child, cut_day, fx, target).values(),
                          Decimal('0.00'))
-        equity_txn = prev.disposal_proceeds - disposed / Decimal('100') * net_assets
+        equity_txn = prev.disposal_proceeds - disposed / Decimal(100) * net_assets
         kept = (_retained_translated(book, child, cut_day, fx, target)
                 - _retained_translated(book, child, prev.span.start, fx, target))
         out.append((prev.parent, money(equity_txn),
-                    money(disposed / Decimal('100') * kept - gain_parent)))
+                    money(disposed / Decimal(100) * kept - gain_parent)))
     return out
 
 
@@ -471,7 +471,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             raise ValueError('%s 在股权图中没有有效持股路径' % member)
         participants[member] = stake
     root_has_ledger = group.root in ledgers
-    participants[group.root] = Decimal('1')      # 虚拟根也要参与图遍历
+    participants[group.root] = Decimal(1)      # 虚拟根也要参与图遍历
 
     children = {}
     for edge in group.edges:
@@ -505,7 +505,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             nci = Decimal('0.00')
             for edge in children.get(node, []):
                 child_total, child_nci, _, _ = visit(edge.child, path + (node,))
-                share = edge.stake / Decimal('100')
+                share = edge.stake / Decimal(100)
                 if edge.method == 'acquisition':
                     if node not in ledgers:
                         raise ValueError('购买法边 %s -> %s 需要实体母公司账套'
@@ -515,10 +515,10 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                     full = edge.consideration + (edge.nci_fair_value or Decimal('0.00')) - ina
                     if edge.nci_basis == 'fair_value':
                         nci += (edge.nci_fair_value
-                                + (Decimal('1') - share) * (child_total - ina)
+                                + (Decimal(1) - share) * (child_total - ina)
                                 + child_nci)
                     else:
-                        nci += (Decimal('1') - share) * child_total + child_nci
+                        nci += (Decimal(1) - share) * child_total + child_nci
                     investment = investment_at(edge, day) or edge.consideration
                     impair = Decimal('0.00')
                     if edge.impairment:
@@ -529,13 +529,13 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                             raise ValueError('%s 的商誉减值超过商誉账面价值' % edge.child)
                         impair = edge.impairment
                         if edge.nci_basis == 'fair_value':
-                            nci -= (Decimal('1') - share) * impair
+                            nci -= (Decimal(1) - share) * impair
                     total += (share * child_total + max(parent_goodwill, Decimal('0.00'))
                               - (share * impair if edge.nci_basis == 'fair_value' else impair)
                               - investment)
                 else:
                     total += share * child_total - investment_at(edge, day)
-                    nci += (Decimal('1') - share) * child_total + child_nci
+                    nci += (Decimal(1) - share) * child_total + child_nci
             cache[node] = (total, nci, items, oci)
         return cache[node]
 
@@ -566,7 +566,7 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
             if edge.method != 'acquisition':
                 continue
             ina = edge.identifiable_net_assets or Decimal('0.00')
-            share = edge.stake / Decimal('100')
+            share = edge.stake / Decimal(100)
             if edge.nci_basis == 'fair_value':
                 full = edge.consideration + edge.nci_fair_value - ina
                 goodwill += max(full - edge.impairment, Decimal('0.00'))

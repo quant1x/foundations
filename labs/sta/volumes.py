@@ -40,7 +40,7 @@ class Volumes:
         self.rows[(period, route, plane)] = {k: Decimal(str(v)) for k, v in values.items()}
 
     def get(self, route: str, plane: str, metric: str, period: str = '本年') -> Decimal:
-        return self.rows.get((period, route, plane), {}).get(metric, Decimal('0'))
+        return self.rows.get((period, route, plane), {}).get(metric, Decimal(0))
 
     def by_route(self, metric: str, period: str = '本年') -> dict:
         """把各机型的同一指标按航线加总——22 表是按航线看的。"""
@@ -48,7 +48,7 @@ class Volumes:
         for (row_period, route, _plane), values in self.rows.items():
             if row_period != period:
                 continue
-            out[route] = out.get(route, Decimal('0')) + values.get(metric, Decimal('0'))
+            out[route] = out.get(route, Decimal(0)) + values.get(metric, Decimal(0))
         return out
 
     def by_plane(self, metric: str, period: str = '本年') -> dict:
@@ -57,7 +57,7 @@ class Volumes:
         for (row_period, _route, plane), values in self.rows.items():
             if row_period != period:
                 continue
-            out[plane] = out.get(plane, Decimal('0')) + values.get(metric, Decimal('0'))
+            out[plane] = out.get(plane, Decimal(0)) + values.get(metric, Decimal(0))
         return out
 
     def planes(self, period: str = '本年') -> tuple:

@@ -18,7 +18,7 @@ from typing import Tuple
 
 import yaml
 
-from .asof import ContractError, Span, parse_span
+from .asof import Span, parse_span
 
 PATH = Path(__file__).parent / 'data' / 'discontinued.yaml'
 

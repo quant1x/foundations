@@ -5,7 +5,7 @@
 import os
 import time
 from enum import Enum
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 import pandas as pd
@@ -72,9 +72,7 @@ def get_market(symbol: str) -> str:
         return "sh"
     elif starts_with(symbol, ["00", "12", "13", "18", "15", "16", "20", "30", "39", "115", "1318"]):
         return "sz"
-    elif starts_with(symbol, ["5", "6", "9", "7"]):
-        return "sh"
-    elif starts_with(symbol, ["88"]):
+    elif starts_with(symbol, ["5", "6", "9", "7"]) or starts_with(symbol, ["88"]):
         return "sh"
     elif starts_with(symbol, ["4", "8"]):
         return "bj"
@@ -112,9 +110,7 @@ def detect_market(symbol: str) -> (MarketType, str, str):
         market = "sh"
     elif starts_with(code, ["00", "12", "13", "18", "15", "16", "20", "30", "39", "115", "1318"]):
         market = "sz"
-    elif starts_with(code, ["5", "6", "9", "7"]):
-        market = "sh"
-    elif starts_with(code, ["88"]):
+    elif starts_with(code, ["5", "6", "9", "7"]) or starts_with(code, ["88"]):
         market = "sh"
     elif starts_with(code, ["4", "8"]):
         market = "bj"
@@ -126,9 +122,7 @@ def detect_market(symbol: str) -> (MarketType, str, str):
 # 判断函数系列
 def assert_index_by_market_and_code(market_id: MarketType, symbol: str) -> bool:
     symbol = symbol.strip()
-    if market_id == MarketType.SHANGHAI and starts_with(symbol, ["000", "880", "881"]):
-        return True
-    elif market_id == MarketType.SHENZHEN and starts_with(symbol, ["399"]):
+    if market_id == MarketType.SHANGHAI and starts_with(symbol, ["000", "880", "881"]) or market_id == MarketType.SHENZHEN and starts_with(symbol, ["399"]):
         return True
     return False
 
@@ -145,9 +139,7 @@ def assert_etf_by_market_and_code(market_id: MarketType, symbol: str) -> bool:
 
 def assert_stock_by_market_and_code(market_id: MarketType, symbol: str) -> bool:
     symbol = symbol.strip()
-    if market_id == MarketType.SHANGHAI and starts_with(symbol, ["60", "68", "510"]):
-        return True
-    elif market_id == MarketType.SHENZHEN and starts_with(symbol, ["00", "30"]):
+    if market_id == MarketType.SHANGHAI and starts_with(symbol, ["60", "68", "510"]) or market_id == MarketType.SHENZHEN and starts_with(symbol, ["00", "30"]):
         return True
     return False
 
@@ -189,7 +181,7 @@ exchange_end_time = '15:00:00'
 trade_session = timestamp.TimeRange(f'{exchange_start_time}~{exchange_end_time}')
 
 
-@lru_cache(maxsize=None)
+@cache
 def __calendar() -> pd.Series:
     """
     交易日历

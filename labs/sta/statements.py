@@ -350,7 +350,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                 disposed = edge.stake - partial_to[edge].stake
                 cost = ((edge.investment or edge.consideration or Decimal('0.00'))
                         * disposed / edge.stake)
-                adjustment = (money(reserve * disposed / Decimal('100'))
+                adjustment = (money(reserve * disposed / Decimal(100))
                               - (edge.disposal_proceeds - cost))
                 if start <= edge.span.end <= end:
                     disposal_cur += adjustment
@@ -361,7 +361,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
                 (r.label, r.amount) for r in balance_sheet(
                     book, ledgers[edge.child], edge.span.end, currency, fx).totals
             )['所有者权益合计']
-            share = edge.stake / Decimal('100')
+            share = edge.stake / Decimal(100)
             goodwill = max((edge.consideration or Decimal('0.00'))
                            - share * (edge.identifiable_net_assets or Decimal('0.00')),
                            Decimal('0.00'))
@@ -369,7 +369,7 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
             # **只转处置掉的那部分**: 保留的股权继续留在其他综合收益里, 等它将来处置时再转
             disposed = (edge.stake - edge.retained_stake
                         if edge.retained_stake > 0 else edge.stake)
-            recycled = money(reserve * disposed / Decimal('100'))
+            recycled = money(reserve * disposed / Decimal(100))
             if edge.retained_stake > 0:
                 if edge.retained_fair_value is None:
                     raise ValueError('%s 保留股权必须给出 retained_fair_value'
@@ -541,7 +541,7 @@ def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int 
 
     target = target_of(ledger, currency)
     if target == ledger.currency:
-        rate = Decimal('1')
+        rate = Decimal(1)
     elif period is None:
         rate = period_average_rate(fx, date(year, 1, 1),
                                    date(year, month, _cal.monthrange(year, month)[1]),

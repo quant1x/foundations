@@ -14,9 +14,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from datetime import date
-from typing import Dict, List
+from typing import List
 
 import yaml
+
+from .asof import Span
 
 JURISDICTION_PATH = Path(__file__).parent / 'spec' / 'geo' / 'jurisdictions.yaml'
 
@@ -60,7 +62,7 @@ class Subdivision:
     code: str
     name: str
     country: str
-    span: "Span"
+    span: Span
     national_code: str = ''
     predecessor: str = ''
     source: str = ''
@@ -79,7 +81,7 @@ def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
                         source=str(r.get('source', ''))) for r in raw]
 
 
-def region_on(region: str, day: "date", path: Path | None = None) -> Subdivision | None:
+def region_on(region: str, day: date, path: Path | None = None) -> Subdivision | None:
     """按日期与别名解析属地; 无命中返回 None(不做“取最近”兜底)。"""
     for item in load_subdivisions(path):
         if item.code == region or (item.national_code and item.national_code == region):

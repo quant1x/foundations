@@ -276,7 +276,7 @@ def detect_complete_wave_structure(data):
     # 首先检测主波浪结构
     main_segments, main_points, main_peaks, main_valleys = detect_main_wave_in_range(data_list)
 
-    print(f"\n主波浪结构:")
+    print("\n主波浪结构:")
     print(f"峰值: {main_peaks}")
     print(f"谷值: {main_valleys}")
 
@@ -303,7 +303,7 @@ def detect_complete_wave_structure(data):
     # 按层级和索引排序
     all_wave_segments.sort(key=lambda x: (x[2], x[0]))
 
-    print(f"\n完整波浪结构:")
+    print("\n完整波浪结构:")
     for i, (start, end, level, is_rising) in enumerate(all_wave_segments):
         direction = "上升" if is_rising else "下降"
         print(f"  段{i+1}: 索引{start} -> {end} (Level {level}, {direction})")
@@ -432,7 +432,7 @@ if __name__ == "__main__":
     # 检测完整波浪结构
     complete_waves = detect_complete_wave_structure(data)
 
-    print(f"\n=== 最终结果 ===")
+    print("\n=== 最终结果 ===")
     for i, (start, end, level, is_rising) in enumerate(complete_waves):
         direction = "上升" if is_rising else "下降"
         print(f"波浪段{i+1}: 索引{start} -> {end} (Level {level}, {direction})")

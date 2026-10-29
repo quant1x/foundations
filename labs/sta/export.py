@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
-from typing import Dict, Sequence
+from typing import Dict
 
 from .contracts import Book
 from .filing import of as vat_period

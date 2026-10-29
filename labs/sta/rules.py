@@ -92,7 +92,7 @@ class RuleBook:
         self.small: Dict[str, EventRules] = dict(small or {})
 
     @classmethod
-    def load(cls, root: Path = RULES_DIR) -> 'RuleBook':
+    def load(cls, root: Path = RULES_DIR) -> RuleBook:
         root = Path(root)
         events = {}
         for path in sorted(root.glob('*.yaml')):

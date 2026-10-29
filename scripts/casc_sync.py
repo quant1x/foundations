@@ -85,10 +85,10 @@ SLUG_OVERRIDE = {
     'https://www.casc.org.cn/2011/1118/203738.shtml': 'cas_small_2011',
 }
 
-LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.S)
+LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.DOTALL)
 PAGER = re.compile(r"total:'(\d+)'\s*,\s*pageSize:'(\d+)'")
-ATTACH = re.compile(r'href="([^"]+\.(?:doc|docx|pdf|xls|xlsx))"[^>]*>(.*?)</a>', re.I)
-NAV = re.compile(r'<div class="nav[^"]*">(.*?)</ul>', re.S)
+ATTACH = re.compile(r'href="([^"]+\.(?:doc|docx|pdf|xls|xlsx))"[^>]*>(.*?)</a>', re.IGNORECASE)
+NAV = re.compile(r'<div class="nav[^"]*">(.*?)</ul>', re.DOTALL)
 TAG = re.compile(r'<[^>]+>')
 BEGIN = '<!-- casc-index: begin -->'
 END = '<!-- casc-index: end -->'
@@ -155,7 +155,7 @@ def to_md(inner):
     inner = re.sub(r'<br\s*/?>', '\n', inner)
     inner = re.sub(r'</p\s*>', '\n', inner)
     inner = re.sub(r'<strong[^>]*>(.*?)</strong>',
-                   lambda m: '**' + TAG.sub('', m.group(1)) + '**', inner, flags=re.S)
+                   lambda m: '**' + TAG.sub('', m.group(1)) + '**', inner, flags=re.DOTALL)
     text = html_mod.unescape(TAG.sub('', inner)).replace('\xa0', ' ')
     out = []
     for line in (l.strip() for l in text.split('\n')):
@@ -442,7 +442,7 @@ def main():
         text = open(README, encoding='utf-8').read()
         if BEGIN in text and END in text:
             new = re.sub(re.escape(BEGIN) + r'.*?' + re.escape(END),
-                         render_index(sections).rstrip('\n'), text, flags=re.S)
+                         render_index(sections).rstrip('\n'), text, flags=re.DOTALL)
             print('README %s' % save(README, new, args.dry_run))
         else:
             print('README 缺 %s / %s 标记, 跳过索引更新' % (BEGIN, END))

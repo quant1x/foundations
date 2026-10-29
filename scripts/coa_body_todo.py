@@ -15,7 +15,6 @@
 """
 from __future__ import annotations
 
-import sys
 from difflib import SequenceMatcher
 from pathlib import Path
 

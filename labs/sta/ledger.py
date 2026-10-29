@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Dict, Iterable, List, Sequence, Tuple
 
@@ -193,7 +193,7 @@ class Ledger:
         return removed
 
     def record_fx(self, account: str, currency: str, fx_amount: Decimal,
-                  cny_amount: Decimal, day: 'date' = None) -> None:
+                  cny_amount: Decimal, day: date = None) -> None:
         key = (account, currency)
         old_fx, old_cny, since = self.fx_positions.get(
             key, (Decimal('0.00'), Decimal('0.00'), day))

@@ -11,7 +11,6 @@
 @Desc    : 期权数据 - 测试
 """
 from mpr.core import option
-import akshare as ak
 
 option_finance_board_df = option.option_finance_board(symbol="华泰柏瑞沪深300ETF期权", end_month="202508")
 print(option_finance_board_df)

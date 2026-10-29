@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Iterable, Sequence
+from typing import Sequence
 
 from .contracts import Book
 from .documents import Document

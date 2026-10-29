@@ -52,7 +52,7 @@ class Auth:
         self._by_token: Dict[str, User] = {u.token_sha256: u for u in self.users}
 
     @classmethod
-    def load(cls, path: Path | None = None) -> 'Auth | None':
+    def load(cls, path: Path | None = None) -> Auth | None:
         file = Path(path or AUTH_PATH)
         if not file.exists():
             return None

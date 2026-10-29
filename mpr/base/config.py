@@ -8,7 +8,7 @@ import yaml
 from icecream import ic
 
 
-class DictToClass(object):
+class DictToClass:
     """
     将字典准换为 class 类型
     """
@@ -21,7 +21,7 @@ class DictToClass(object):
         return _obj_
 
 
-class ReadConfigFiles(object):
+class ReadConfigFiles:
     def __init__(self):
         """
         获取当前工作路径

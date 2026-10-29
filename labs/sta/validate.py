@@ -138,7 +138,7 @@ def check_a5(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .documents import load_documents
-    from .importer import FIXTURE, Importer
+    from .importer import FIXTURE
     from .ledger import Ledger
     from .period import close_all, open_books
     from .rules import RuleBook
@@ -176,7 +176,7 @@ def check_a12(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .documents import load_documents
-    from .importer import FIXTURE, Importer
+    from .importer import FIXTURE
     from .ledger import Ledger
     from .period import close_all, open_books
     from .reports import balance_sheet
@@ -282,8 +282,6 @@ def check_a21(book: Book) -> list[str]:
     """A21 申报表勾稽: 主表各栏次必须满足表内算式(17=12-13+期初留抵, 19=11-18, 32=25+24-33)。"""
     from .documents import load_documents
     from .filing import series, vat_lines
-    from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .ledger import Ledger
     from .rules import RuleBook
@@ -312,7 +310,6 @@ def check_a26(book: Book) -> list[str]:
     from .documents import load_documents
     from .export import export_entity
     from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .replay import build
     from .reports import balance_sheet
@@ -388,7 +385,6 @@ def check_a63(book: Book) -> list[str]:
     from .fx import FxBook
     from .importer import FIXTURE
     from .multi import build_ledgers, load_entities
-    from .reports import balance_sheet
     from .rules import RuleBook
     from . import statements
 
@@ -635,7 +631,7 @@ def check_a66(book: Book) -> list[str]:
     sub.currency = 'USD'
     open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
     sale = Document(id='US-A66', kind='none', issued=date(year, 6, 1), amount=money(10000),
-                    rate=Decimal('0'), purpose='fx', event='fx_receipt', entity='US-01',
+                    rate=Decimal(0), purpose='fx', event='fx_receipt', entity='US-01',
                     currency='USD')
     Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD',
              org='US-01').import_one(sale)
@@ -646,7 +642,7 @@ def check_a66(book: Book) -> list[str]:
     for member in members.values():
         base = build_cashflow(book, member, year)
         source = member.currency
-        avg = Decimal('1') if source == 'CNY' else average_rate(fx, year, 12, source, 'CNY')
+        avg = Decimal(1) if source == 'CNY' else average_rate(fx, year, 12, source, 'CNY')
         cb += money(base.closing_cash * close_rate(fx, day, source, 'CNY'))
         ob += money(base.opening_cash * close_rate(fx, date(year, 1, 1), source, 'CNY'))
         cf += money(base.net * avg)
@@ -686,10 +682,10 @@ def _interco_case(book: Book, fx, net_investment: bool = False):
                         evidence=('测试协议',))
     flows = ([contract], [])
     sale = Document(id='P-IC-S', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                    rate=Decimal('0'), purpose='internal', event='internal_sale',
+                    rate=Decimal(0), purpose='internal', event='internal_sale',
                     entity='P', counterparty='S', contract='IC-T', cost=money(6000))
     buy = Document(id='S-IC-P', kind='none', issued=date(2026, 6, 1), amount=money(7000),
-                   rate=Decimal('0'), purpose='internal', event='internal_purchase',
+                   rate=Decimal(0), purpose='internal', event='internal_purchase',
                    entity='S', counterparty='P', contract='IC-T', currency='CNY')
     results = [Importer(book, rules, ledger, flows=flows, fx=fx, currency=code,
                         org=org).import_one(doc)
@@ -1035,8 +1031,8 @@ def check_a71(book: Book) -> list[str]:
 
     # 两栏各用各自折算率: 本期走 rate, 累计走 rate_ytd
     base = {r.label: r.amount for r in raw_income(book, ledger, 2026, 12, period=q2).totals}
-    scaled = {r.label: r.amount for r in raw_income(book, ledger, 2026, 12, rate=Decimal('2'),
-                                                    rate_ytd=Decimal('3'),
+    scaled = {r.label: r.amount for r in raw_income(book, ledger, 2026, 12, rate=Decimal(2),
+                                                    rate_ytd=Decimal(3),
                                                     period=q2).totals}
     if scaled['净利润(本期)'] != money(base['净利润(本期)'] * 2):
         errs.append('A71 本期未按本期汇率折算')
@@ -1466,7 +1462,7 @@ def check_a78(book: Book) -> list[str]:
 
     def doc(day):
         return Document(id='T-%s' % day, kind='none', issued=day, amount=money(100),
-                        rate=Decimal('0'), purpose='tax', event='tax', entity='SH-01')
+                        rate=Decimal(0), purpose='tax', event='tax', entity='SH-01')
 
     closed = (era('active', '2006-01-01', '2026-06-30'),
               era('deregistered', '2026-07-01'))
@@ -1511,7 +1507,7 @@ def check_a79(book: Book) -> list[str]:
 
     def document():
         return Document(id='A79-S1', kind='none', issued=date(2026, 6, 1),
-                        amount=money(1000), rate=Decimal('0'), purpose='sale',
+                        amount=money(1000), rate=Decimal(0), purpose='sale',
                         event='sales', entity='SH-01')
 
     def post(ledger):
@@ -1568,7 +1564,7 @@ def check_a80(book: Book) -> list[str]:
     ledger.profile_eras = (era,)
     open_books(book, ledger, date(2026, 1, 1), Decimal('100000.00'))
     sale = Document(id='A80-S1', kind='none', issued=date(2026, 6, 1),
-                    amount=money(10000), rate=Decimal('0'), purpose='sale',
+                    amount=money(10000), rate=Decimal(0), purpose='sale',
                     event='sales', entity='SM-01')
     result = Importer(book, rules, ledger, flows=([], []), currency='CNY',
                       org='SM-01').import_one(sale)
@@ -1618,7 +1614,7 @@ def check_a81(book: Book) -> list[str]:
 
     def sale(doc_id, day, business, amount):
         doc = Document(id=doc_id, kind='none', issued=day, amount=money(amount),
-                       rate=Decimal('0'), purpose='sale', event='sales',
+                       rate=Decimal(0), purpose='sale', event='sales',
                        entity='SH-01', business=business)
         return Importer(book, rules, ledger, flows=([], []), currency='CNY',
                         org='SH-01').import_one(doc)
@@ -1797,11 +1793,11 @@ def check_a84(book: Book) -> list[str]:
     check(quote_from_mopr(day, 'CNY', base='USD'),
           'CNY', 'USD', 'DIRECT', 'fed', 'US', book_j='US')
 
-    if not (Decimal('0.05') < quote_from_mopr(day, 'GHS')['rate'] < Decimal('5')):
+    if not (Decimal('0.05') < quote_from_mopr(day, 'GHS')['rate'] < Decimal(5)):
         errs.append('A84 1 GHS 折人民币的汇率不合理')
-    if not (Decimal('5') < quote_from_mopr(day, 'USD', base='GHS')['rate'] < Decimal('30')):
+    if not (Decimal(5) < quote_from_mopr(day, 'USD', base='GHS')['rate'] < Decimal(30)):
         errs.append('A84 1 USD 折塞地的汇率不合理')
-    if not (Decimal('1') < quote_from_mopr(day, 'EUR', base='USD', jurisdiction='CN')['rate'] < Decimal('2')):
+    if not (Decimal(1) < quote_from_mopr(day, 'EUR', base='USD', jurisdiction='CN')['rate'] < Decimal(2)):
         errs.append('A84 人行套算的 EUR/USD 汇率不合理')
 
     # 周末/节假日: mopr 自行前溯到最近定盘日, 但不许越过查询日
@@ -1819,7 +1815,7 @@ def check_a84(book: Book) -> list[str]:
 
     # 同币种不触网, 直接恒等
     same = quote_from_mopr(day, 'USD', base='USD', jurisdiction='US')
-    if same['rate'] != Decimal('1') or same['formation'] != 'IDENTITY':
+    if same['rate'] != Decimal(1) or same['formation'] != 'IDENTITY':
         errs.append('A84 同币种未返回恒等报价: %s' % same)
     return errs
 
@@ -2395,7 +2391,7 @@ def check_a91(book: Book) -> list[str]:
                              secondary_currency=None, members=('S-01',))
 
     virtual_edge = Edge(parent='V-HOLD', child='S-01', span=Span(start, None),
-                        stake=Decimal('80'), voting=Decimal('80'))
+                        stake=Decimal(80), voting=Decimal(80))
     virtual = GroupOwnership('V-GROUP', 'V-HOLD', (virtual_edge,))
     if effective_stakes(virtual, day)['S-01'] != Decimal('0.8'):
         errs.append('A91 有效持股应为 0.8')
@@ -2409,7 +2405,7 @@ def check_a91(book: Book) -> list[str]:
         errs.append('A91 虚拟根权益拆分不符: %s' % got['equity'])
 
     real_edge = Edge(parent='P-01', child='S-01', span=Span(start, None),
-                     stake=Decimal('80'), voting=Decimal('80'),
+                     stake=Decimal(80), voting=Decimal(80),
                      investment=Decimal('1920.00'))
     real = GroupOwnership('R-GROUP', 'P-01', (real_edge,))
     got_real = allocate(book, {'P-01': parent, 'S-01': sub}, spec('R-GROUP'), day,
@@ -2446,8 +2442,8 @@ def check_a91(book: Book) -> list[str]:
 
     # 购买法必须有实体母公司账套: 虚拟汇总节点没有可承载对价的账簿, 直接拒绝
     acq = GroupOwnership('A-GROUP', 'A-HOLD',
-                         (Edge('A-HOLD', 'S-01', Span(start, None), Decimal('80'),
-                               Decimal('80'), method='acquisition',
+                         (Edge('A-HOLD', 'S-01', Span(start, None), Decimal(80),
+                               Decimal(80), method='acquisition',
                                consideration=Decimal('1000.00'),
                                identifiable_net_assets=Decimal('900.00'),
                                nci_basis='proportionate'),))
@@ -2461,8 +2457,8 @@ def check_a91(book: Book) -> list[str]:
 
     # 环状持股
     cycle = GroupOwnership('C-GROUP', 'A', (
-        Edge('A', 'B', Span(start, None), Decimal('80'), Decimal('80')),
-        Edge('B', 'A', Span(start, None), Decimal('80'), Decimal('80'))))
+        Edge('A', 'B', Span(start, None), Decimal(80), Decimal(80)),
+        Edge('B', 'A', Span(start, None), Decimal(80), Decimal(80))))
     try:
         effective_stakes(cycle, day)
     except ContractError:
@@ -2477,8 +2473,8 @@ def check_a91(book: Book) -> list[str]:
                                presentation_currency='CNY', secondary_currency=None,
                                members=('S-99',)), day,
                  ownership=GroupOwnership('M-GROUP', 'M-HOLD', (
-                     Edge('M-HOLD', 'S-99', Span(start, None), Decimal('80'),
-                          Decimal('80')),)))
+                     Edge('M-HOLD', 'S-99', Span(start, None), Decimal(80),
+                          Decimal(80)),)))
     except ValueError as e:
         if 'S-99' not in str(e):
             errs.append('A91 缺席成员的报错未点名: %s' % e)
@@ -2510,7 +2506,7 @@ def check_a92(book: Book) -> list[str]:
     close_month(book, sub, 2026, 1)
 
     edge = Edge(parent='V-HOLD', child='S-01', span=Span(start, None),
-                stake=Decimal('80'), voting=Decimal('80'))
+                stake=Decimal(80), voting=Decimal(80))
     ownership = GroupOwnership('V-GROUP', 'V-HOLD', (edge,))
     spec = Consolidation(id='V-GROUP', name='V', presentation_currency='CNY',
                          secondary_currency=None, members=('S-01',))
@@ -2554,7 +2550,7 @@ def check_a92(book: Book) -> list[str]:
                         lines=(Line('1511', Decimal('1920.00')),
                                Line('1002', Decimal('-1920.00')))))
     real = GroupOwnership('R-GROUP', 'P-01', (
-        Edge('P-01', 'S-01', Span(start, None), Decimal('80'), Decimal('80'),
+        Edge('P-01', 'S-01', Span(start, None), Decimal(80), Decimal(80),
              investment=Decimal('1920.00')),))
     real_spec = Consolidation(id='R-GROUP', name='R', presentation_currency='CNY',
                               secondary_currency=None, members=('S-01',))
@@ -2588,9 +2584,9 @@ def check_a92(book: Book) -> list[str]:
 
     a, b, c = chain_ledger('A', Decimal('80.00')), chain_ledger('B', Decimal('70.00')),         chain_ledger('C')
     chain = GroupOwnership('CHAIN', 'A', (
-        Edge('A', 'B', Span(start, None), Decimal('80'), Decimal('80'),
+        Edge('A', 'B', Span(start, None), Decimal(80), Decimal(80),
              investment=Decimal('80.00')),
-        Edge('B', 'C', Span(start, None), Decimal('70'), Decimal('70'),
+        Edge('B', 'C', Span(start, None), Decimal(70), Decimal(70),
              investment=Decimal('70.00'))))
     chain_spec = Consolidation(id='CHAIN', name='CHAIN', presentation_currency='CNY',
                                secondary_currency=None, members=('B', 'C'))
@@ -2640,7 +2636,7 @@ def check_a93(book: Book) -> list[str]:
         return ledger
 
     def sheet(nci_basis: str, nci_fair_value=None):
-        edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+        edge = Edge('P', 'S', Span(start, None), Decimal(80), Decimal(80),
                     method='acquisition', investment=Decimal('100.00'),
                     consideration=Decimal('100.00'),
                     identifiable_net_assets=Decimal('100.00'),
@@ -2670,7 +2666,7 @@ def check_a93(book: Book) -> list[str]:
             errs.append('A93 %s 商誉 %s ≠ %s' % (basis, rows.get('商誉'), goodwill))
 
     # 负商誉: 对价 70、应享有 80, 差额 10 计入取得当期损益
-    cheap = Edge('P', 'S', Span(date(2026, 1, 1), None), Decimal('80'), Decimal('80'),
+    cheap = Edge('P', 'S', Span(date(2026, 1, 1), None), Decimal(80), Decimal(80),
                  method='acquisition', investment=Decimal('70.00'),
                  consideration=Decimal('70.00'),
                  identifiable_net_assets=Decimal('100.00'),
@@ -2753,7 +2749,7 @@ def check_a94(book: Book) -> list[str]:
                         lines=(Line('1511', Decimal('1000.00')),
                                Line('1002', Decimal('-1000.00')))))
 
-    edge = Edge('P', 'S', Span(date(2026, 7, 1), None), Decimal('80'), Decimal('80'),
+    edge = Edge('P', 'S', Span(date(2026, 7, 1), None), Decimal(80), Decimal(80),
                 method='acquisition', investment=Decimal('1000.00'),
                 consideration=Decimal('1000.00'),
                 identifiable_net_assets=Decimal('1250.00'),
@@ -2793,7 +2789,7 @@ def check_a95(book: Book) -> list[str]:
     """A95 全处置: 处置前损益并入, 母公司处置损益替换为合并口径, 处置后出表。"""
     from decimal import Decimal
 
-    from .asof import ContractError, Span
+    from .asof import Span
     from .consolidation import Consolidation
     from .ledger import Ledger, Line, Voucher
     from .ownership import Edge, GroupOwnership
@@ -2824,7 +2820,7 @@ def check_a95(book: Book) -> list[str]:
                                    Line('6301', -proceeds + Decimal('1000.00'),
                                         '处置:S' if tag else ''))))
         close_month(book, parent, 2026, 6)
-        edge = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+        edge = Edge('P', 'S', Span(start, disposal), Decimal(100), Decimal(100),
                     method='book_value', investment=Decimal('1000.00'),
                     disposal_proceeds=proceeds)
         return parent, sub, GroupOwnership('DISP', 'P', (edge,))
@@ -2884,7 +2880,7 @@ def check_a95(book: Book) -> list[str]:
                                  Line('1511', Decimal('-800.00')),
                                  Line('6301', Decimal('-160.00'), '处置:S'))))
     close_month(book, parent80, 2026, 6)
-    edge80 = Edge('P', 'S', Span(start, disposal), Decimal('80'), Decimal('80'),
+    edge80 = Edge('P', 'S', Span(start, disposal), Decimal(80), Decimal(80),
                   method='book_value', investment=Decimal('800.00'),
                   disposal_proceeds=Decimal('960.00'))
     group80 = GroupOwnership('DISP80', 'P', (edge80,))
@@ -2956,10 +2952,10 @@ def check_a96(book: Book) -> list[str]:
                                Line('6301', Decimal('-100.00'), '处置:S'))))
     close_month(book, parent, 2026, 6)
 
-    edge = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+    edge = Edge('P', 'S', Span(start, disposal), Decimal(100), Decimal(100),
                 method='book_value', investment=Decimal('1000.00'),
                 disposal_proceeds=Decimal('700.00'),
-                retained_stake=Decimal('40'), retained_fair_value=Decimal('500.00'))
+                retained_stake=Decimal(40), retained_fair_value=Decimal('500.00'))
     group = GroupOwnership('REI', 'P', (edge,))
     spec = Consolidation(id='REI', name='REI', presentation_currency='CNY',
                          secondary_currency=None, members=('S',))
@@ -2989,10 +2985,10 @@ def check_a96(book: Book) -> list[str]:
         errs.append('A96 剩余股权重计量 %s ≠ 100' % rows.get('剩余股权重计量'))
 
     # 保留股权缺公允价值: 拒绝
-    missing = Edge('P', 'S', Span(start, disposal), Decimal('100'), Decimal('100'),
+    missing = Edge('P', 'S', Span(start, disposal), Decimal(100), Decimal(100),
                    method='book_value', investment=Decimal('1000.00'),
                    disposal_proceeds=Decimal('700.00'),
-                   retained_stake=Decimal('40'))
+                   retained_stake=Decimal(40))
     try:
         consolidated_balance_sheet(book, {'P': parent, 'S': sub}, day, 'CNY', None,
                                    spec=spec,
@@ -3022,10 +3018,10 @@ def check_a96(book: Book) -> list[str]:
                                  Line('1511', Decimal('-600.00')),
                                  Line('6301', Decimal('-120.00'), '处置:S'))))
     close_month(book, parent80, 2026, 6)
-    edge80 = Edge('P', 'S', Span(start, disposal), Decimal('80'), Decimal('80'),
+    edge80 = Edge('P', 'S', Span(start, disposal), Decimal(80), Decimal(80),
                   method='book_value', investment=Decimal('800.00'),
                   disposal_proceeds=Decimal('720.00'),
-                  retained_stake=Decimal('20'),
+                  retained_stake=Decimal(20),
                   retained_fair_value=Decimal('240.00'))
     group80 = GroupOwnership('REI80', 'P', (edge80,))
     spec80 = Consolidation(id='REI80', name='REI80', presentation_currency='CNY',
@@ -3108,7 +3104,7 @@ def check_a98(book: Book) -> list[str]:
         parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
                             lines=(Line('1511', Decimal('120.00')),
                                    Line('1002', Decimal('-120.00')))))
-        edge = Edge('P', 'S', Span(start, None), Decimal('100'), Decimal('100'),
+        edge = Edge('P', 'S', Span(start, None), Decimal(100), Decimal(100),
                     method='acquisition', investment=Decimal('120.00'),
                     consideration=Decimal('120.00'),
                     identifiable_net_assets=Decimal('100.00'),
@@ -3231,7 +3227,7 @@ def check_a100(book: Book) -> list[str]:
     parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
                         lines=(Line('1511', Decimal('800.00')),
                                Line('1002', Decimal('-800.00')))))
-    edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+    edge = Edge('P', 'S', Span(start, None), Decimal(80), Decimal(80),
                 method='book_value', investment=Decimal('800.00'))
     group = GroupOwnership('EQ', 'P', (edge,))
     spec = Consolidation(id='EQ', name='EQ', presentation_currency='CNY',
@@ -3410,7 +3406,7 @@ def check_a103(book: Book) -> list[str]:
                          secondary_currency=None, members=('S',))
 
     # 全资: 卖价 7000 = 折算后账面 7000, 母公司账上处置收益 500 全是折算差额
-    parent, sub, group = build(Decimal('100'), Decimal('6500.00'), Decimal('7000.00'))
+    parent, sub, group = build(Decimal(100), Decimal('6500.00'), Decimal('7000.00'))
     if translation_reserve(book, sub, disposal, fx, 'CNY') != Decimal('500.00'):
         errs.append('A103 造数有误: 累计折算差额应为 500, 实为 %s'
                     % translation_reserve(book, sub, disposal, fx, 'CNY'))
@@ -3447,7 +3443,7 @@ def check_a103(book: Book) -> list[str]:
                     % sum(rows.values(), Decimal('0.00')))
 
     # 80% 持股: 只转归母份额 400, 少数股东那一份随权益出表, 不进损益
-    parent80, sub80, group80 = build(Decimal('80'), Decimal('5200.00'), Decimal('5600.00'))
+    parent80, sub80, group80 = build(Decimal(80), Decimal('5200.00'), Decimal('5600.00'))
     income80 = consolidated_income_statement(book, {'P': parent80, 'S': sub80}, [],
                                              2026, 12, 'CNY', fx, spec=spec,
                                              ownership=group80)
@@ -3725,7 +3721,7 @@ def check_a108(book: Book) -> list[str]:
         sub = Ledger()
         sub.org = 'S'
         open_books(book, sub, acquired, Decimal('100.00'), cash=Decimal('0.00'))
-        edge = Edge('P', 'S', Span(acquired, None), Decimal('80'), Decimal('80'),
+        edge = Edge('P', 'S', Span(acquired, None), Decimal(80), Decimal(80),
                     method='acquisition', investment=consideration,
                     consideration=consideration,
                     identifiable_net_assets=Decimal('100.00'),
@@ -3758,7 +3754,7 @@ def check_a108(book: Book) -> list[str]:
             errs.append('A108 完整商誉减值 %s = %s ≠ %s' % (label, it.get(label), amount))
 
     # 减值超过完整商誉: 拒绝
-    edge = Edge('P', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+    edge = Edge('P', 'S', Span(start, None), Decimal(80), Decimal(80),
                 method='acquisition', investment=Decimal('100.00'),
                 consideration=Decimal('100.00'),
                 identifiable_net_assets=Decimal('100.00'),
@@ -3906,9 +3902,9 @@ def check_a110(book: Book) -> list[str]:
                          lines=(Line('1002', Decimal('100.00')),
                                 Line('6001', Decimal('-100.00')))))
         close_month(book, low, 2026, 6)
-        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+        edges = (Edge('P', 'S1', Span(start, None), Decimal(80), Decimal(80),
                       method='book_value', investment=invest),
-                 Edge('S1', 'S2', Span(start, None), Decimal('70'), Decimal('70'),
+                 Edge('S1', 'S2', Span(start, None), Decimal(70), Decimal(70),
                       method='book_value', investment=Decimal('700.00')))
         group = GroupOwnership('3L', 'P', edges)
         spec = Consolidation(id='3L', name='3L', presentation_currency='CNY',
@@ -4132,8 +4128,8 @@ def check_a112(book: Book) -> list[str]:
     voucher = sell_group(book, ledger2, later, 'GRP-RETAIL', Decimal('40000.00'))
     if voucher is None:
         errs.append('A112 出售处置组未生成凭证')
-    if group_holding(ledger2, 'GRP-RETAIL', later) != (Decimal('0'), Decimal('0'),
-                                                       Decimal('0')):
+    if group_holding(ledger2, 'GRP-RETAIL', later) != (Decimal(0), Decimal(0),
+                                                       Decimal(0)):
         errs.append('A112 出售后待售科目未清零')
     if ledger2.balance_of('6115', later) != Decimal('-3000.00'):
         errs.append('A112 处置组出售损益 %s ≠ -3000' % ledger2.balance_of('6115', later))
@@ -4239,9 +4235,9 @@ def check_a114(book: Book) -> list[str]:
                          lines=(Line('1002', Decimal('100.00')),
                                 Line('6001', Decimal('-100.00')))))
         close_month(book, low, 2026, 6)
-        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+        edges = (Edge('P', 'S1', Span(start, None), Decimal(80), Decimal(80),
                       method='book_value', investment=Decimal('800.00')),
-                 Edge('S1', 'S2', Span(start, None), Decimal('70'), Decimal('70'),
+                 Edge('S1', 'S2', Span(start, None), Decimal(70), Decimal(70),
                       method='book_value', investment=Decimal('700.00')))
         spec = Consolidation(id='3L', name='3L', presentation_currency='CNY',
                              secondary_currency=None, members=('S1', 'S2'))
@@ -4293,9 +4289,9 @@ def check_a114(book: Book) -> list[str]:
                          lines=(Line('1002', Decimal('100.00')),
                                 Line('6001', Decimal('-100.00')))))
         close_month(book, low, 2026, 6)
-        edges = (Edge('P', 'S1', Span(start, None), Decimal('80'), Decimal('80'),
+        edges = (Edge('P', 'S1', Span(start, None), Decimal(80), Decimal(80),
                       method='book_value', investment=Decimal('800.00')),
-                 Edge('S1', 'S2', Span(acq_at, None), Decimal('70'), Decimal('70'),
+                 Edge('S1', 'S2', Span(acq_at, None), Decimal(70), Decimal(70),
                       method='book_value', investment=Decimal('455.00')))
         spec = Consolidation(id='FX2', name='FX2', presentation_currency='CNY',
                              secondary_currency=None, members=('S1', 'S2'))
@@ -4508,7 +4504,7 @@ def check_a117(book: Book) -> list[str]:
         register = registers['JSC-01']
 
         # 1-6 月 1000 股(181 天), 7-12 月 1200 股(184 天)
-        expected = (Decimal('1000') * 181 + Decimal('1200') * 184) / Decimal('365')
+        expected = (Decimal(1000) * 181 + Decimal(1200) * 184) / Decimal(365)
         if weighted_average(register, date(year, 1, 1), day) != expected:
             errs.append('A117 加权平均股数 %s ≠ %s'
                         % (weighted_average(register, date(year, 1, 1), day), expected))
@@ -4636,7 +4632,7 @@ def check_a119(book: Book) -> list[str]:
     parent.post(Voucher(no='I', doc_id='I', date=start, memo='投资',
                         lines=(Line('1511', Decimal('80000.00')),
                                Line('1002', Decimal('-80000.00')))))
-    edge = Edge('P-JSC', 'S', Span(start, None), Decimal('80'), Decimal('80'),
+    edge = Edge('P-JSC', 'S', Span(start, None), Decimal(80), Decimal(80),
                 method='book_value', investment=Decimal('80000.00'))
     group = GroupOwnership('EPS-G', 'P-JSC', (edge,))
     spec = Consolidation(id='EPS-G', name='EPS-G', presentation_currency='CNY',
@@ -6294,14 +6290,14 @@ def check_a151(book: Book) -> list[str]:
     from .reports import allocate_by, minhang_22_allocate
 
     errs = []
-    parts = allocate_by(Decimal('100'), {'a': 1, 'b': 1, 'c': 1})
+    parts = allocate_by(Decimal(100), {'a': 1, 'b': 1, 'c': 1})
     if sum(parts.values()) != Decimal('100.00'):
         errs.append('A151 三等分后合计 %s ≠ 100(尾差没落对)' % sum(parts.values()))
-    if any(allocate_by(Decimal('100'), {'a': 0, 'b': 0}).values()):
+    if any(allocate_by(Decimal(100), {'a': 0, 'b': 0}).values()):
         errs.append('A151 权重全为零时不应平均分摊')
     split = minhang_22_allocate({'工资': '300', '航油消耗': '90'},
-                                {'最大吨公里': {'国内': Decimal('60'), '国际': Decimal('40')},
-                                 '耗油量': {'国内': Decimal('30'), '国际': Decimal('60')}})
+                                {'最大吨公里': {'国内': Decimal(60), '国际': Decimal(40)},
+                                 '耗油量': {'国内': Decimal(30), '国际': Decimal(60)}})
     if split['国内']['工资'] != Decimal('180.00') or split['国际']['工资'] != Decimal('120.00'):
         errs.append('A151 工资按最大吨公里分摊不对: %s' % split)
     if split['国内']['航油消耗'] != Decimal('30.00') or split['国际']['航油消耗'] != Decimal('60.00'):
@@ -6321,7 +6317,7 @@ def check_a152(book: Book) -> list[str]:
     volumes.put('国内', 'B737', {'班次': 100, '飞行小时': 2000, '最大吨公里': 800, '耗油量': 300})
     volumes.put('国内', 'A320', {'班次': 50, '飞行小时': 1000, '最大吨公里': 200, '耗油量': 100})
     volumes.put('国际', 'B787', {'班次': 80, '飞行小时': 3000, '最大吨公里': 1000, '耗油量': 600})
-    if volumes.by_route('最大吨公里') != {'国内': Decimal('1000'), '国际': Decimal('1000')}:
+    if volumes.by_route('最大吨公里') != {'国内': Decimal(1000), '国际': Decimal(1000)}:
         errs.append('A152 按航线汇总不对: %s' % (volumes.by_route('最大吨公里'),))
     if volumes.routes() != ('国内', '国际'):
         errs.append('A152 航线清单不对: %s' % (volumes.routes(),))
@@ -6726,11 +6722,11 @@ def check_a163(book: Book) -> list[str]:
     ledger.industry = '民航'
     open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
     ledger.post(Voucher(no='A', doc_id='A', date=date(2004, 1, 15), memo='技改借款',
-                        lines=(Line('1002', Decimal('500000')),
-                               Line('2301', Decimal('-500000'), aux=('借款种类=技术改造借款',)))))
+                        lines=(Line('1002', Decimal(500000)),
+                               Line('2301', Decimal(-500000), aux=('借款种类=技术改造借款',)))))
     ledger.post(Voucher(no='C', doc_id='C', date=date(2004, 9, 30), memo='归还',
-                        lines=(Line('2301', Decimal('200000'), aux=('借款种类=技术改造借款',)),
-                               Line('1002', Decimal('-200000')))))
+                        lines=(Line('2301', Decimal(200000), aux=('借款种类=技术改造借款',)),
+                               Line('1002', Decimal(-200000)))))
     rows = {line_no: row[2] for (_label, line_no), row in minhang_15(book, ledger, date(2004, 12, 31)).rows}
     if (rows['16'], rows['17'], rows['20'], rows['21']) != (
             Decimal('0.00'), Decimal('500000.00'), Decimal('200000.00'), Decimal('300000.00')):
@@ -6755,10 +6751,10 @@ def check_a164(book: Book) -> list[str]:
     ledger.org = 'A164'
     ledger.industry = '民航'
     open_books(book, ledger, date(2004, 1, 1), Decimal('5000000.00'))
-    posts = (('A', (Line('1501', Decimal('1000000')), Line('1002', Decimal('-1000000')))),
-             ('B', (Line('5502', Decimal('100000')), Line('1502', Decimal('-100000')))),
-             ('C', (Line('1215', Decimal('200000')), Line('1002', Decimal('-200000')))),
-             ('D', (Line('1216', Decimal('300000')), Line('1002', Decimal('-300000')))))
+    posts = (('A', (Line('1501', Decimal(1000000)), Line('1002', Decimal(-1000000)))),
+             ('B', (Line('5502', Decimal(100000)), Line('1502', Decimal(-100000)))),
+             ('C', (Line('1215', Decimal(200000)), Line('1002', Decimal(-200000)))),
+             ('D', (Line('1216', Decimal(300000)), Line('1002', Decimal(-300000)))))
     for no, lines in posts:
         ledger.post(Voucher(no=no, doc_id=no, date=date(2004, 3, 1), memo='资产', lines=lines))
     volumes = Volumes()
@@ -6799,8 +6795,8 @@ def check_a164(book: Book) -> list[str]:
     register.industry = '民航'
     open_books(book, register, date(2004, 1, 1), Decimal('5000000.00'))
     register.post(Voucher(no='R', doc_id='R', date=date(2004, 1, 1), memo='固定资产',
-                          lines=(Line('1501', Decimal('37000000')),
-                                 Line('1002', Decimal('-37000000')))))
+                          lines=(Line('1501', Decimal(37000000)),
+                                 Line('1002', Decimal(-37000000)))))
     got = {line_no: row[2] for (_label, line_no), row
            in minhang_16(book, register, volumes, date(2004, 12, 31), cards).rows}
     register_checks = (('3', '28700000'), ('4', '9500000'), ('5', '9000000'), ('6', '500000'),
@@ -6834,10 +6830,10 @@ def check_a165(book: Book) -> list[str]:
     rows = dict(matrix.rows)
     dom = rows[('国内', 'B737')]
     if (dom[at['国内国际']], dom[at['班次']], dom[at['飞行小时']], dom[at['吨公里']]) != (
-            '国内', Decimal('120'), Decimal('2400'), Decimal('2100000')):
+            '国内', Decimal(120), Decimal(2400), Decimal(2100000)):
         errs.append('A165 国内行不对: %s' % (dom,))
     intl = rows[('国际', 'B737')]
-    if intl[at['国内国际']] != '国际' or intl[at['旅客人数']] != Decimal('0'):
+    if intl[at['国内国际']] != '国际' or intl[at['旅客人数']] != Decimal(0):
         errs.append('A165 国际行国内国际列或缺失指标不对: %s' % (intl,))
     return errs
 
@@ -7308,11 +7304,11 @@ def check_a212(book: Book) -> list[str]:
     ledger.industry = '民航'
     open_books(book, ledger, date(2003, 1, 1), Decimal('5000.00'))
     ledger.post(Voucher(no='A', doc_id='A', date=date(2003, 3, 31), memo='计提城建税',
-                        lines=(Line('5402', Decimal('100')), Line('2171', Decimal('-100'),
+                        lines=(Line('5402', Decimal(100)), Line('2171', Decimal(-100),
                                                                   aux=('税种=城建税',)))))
     ledger.post(Voucher(no='B', doc_id='B', date=date(2003, 4, 10), memo='缴税',
-                        lines=(Line('2171', Decimal('100'), aux=('税种=城建税',)),
-                               Line('1002', Decimal('-100')))))
+                        lines=(Line('2171', Decimal(100), aux=('税种=城建税',)),
+                               Line('1002', Decimal(-100)))))
     table = payable_table(book, ledger, 2003)
     if len(table.rows) != 35 or len(table.columns) != 9:
         errs.append('A212 表形应为 35 行 × 9 列, 实为 %d × %d' % (len(table.rows), len(table.columns)))
@@ -7343,17 +7339,17 @@ def check_a211(book: Book) -> list[str]:
     ledger.industry = '民航'
     open_books(book, ledger, date(2003, 1, 1), Decimal('5000.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2003, 6, 20), memo='收入',
-                        lines=(Line('1002', Decimal('1000')), Line('5101', Decimal('-1000')))))
+                        lines=(Line('1002', Decimal(1000)), Line('5101', Decimal(-1000)))))
     ledger.post(Voucher(no='T', doc_id='T', date=date(2003, 12, 31), memo='提取盈余公积',
-                        lines=(Line('3141', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
-                               Line('3121', Decimal('-80')))))
+                        lines=(Line('3141', Decimal(80), aux=('利润分配=提取法定盈余公积',)),
+                               Line('3121', Decimal(-80)))))
     close_month(book, ledger, 2003, 6)
     rows = {v[1]: v[2] for _k, v in minhang_profit_distribution(book, ledger, 2003).rows}
     for code, want in (('1', '1000.00'), ('8', '1000.00'), ('9', '80.00'),
                        ('18', '920.00'), ('25', '920.00')):
         if rows.get(code) != Decimal(want):
             errs.append('A211 行%s = %s ≠ %s' % (code, rows.get(code), want))
-    if rows['25'] != rows['18'] - sum((rows.get(c, Decimal('0')) for c in
+    if rows['25'] != rows['18'] - sum((rows.get(c, Decimal(0)) for c in
                                       ('19', '20', '21', '22')), Decimal('0.00')):
         errs.append('A211 未分配利润与可供投资者分配不勾稽')
     return errs
@@ -7460,7 +7456,7 @@ def check_a208(book: Book) -> list[str]:
     ledger.industry = '保险'
     open_books(book, ledger, date(2024, 1, 1), Decimal('5000.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2024, 6, 20), memo='保费',
-                        lines=(Line('1002', Decimal('800')), Line('6031', Decimal('-800')))))
+                        lines=(Line('1002', Decimal(800)), Line('6031', Decimal(-800)))))
     close_month(book, ledger, 2024, 6)
     table = insurance_equity_change(book, ledger, 2024)
     if len(table.rows) != 24:
@@ -7488,10 +7484,10 @@ def check_a207(book: Book) -> list[str]:
     ledger.industry = '证券'
     open_books(book, ledger, date(2020, 1, 1), Decimal('5000.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2020, 6, 20), memo='手续费',
-                        lines=(Line('1002', Decimal('1000')), Line('6021', Decimal('-1000')))))
+                        lines=(Line('1002', Decimal(1000)), Line('6021', Decimal(-1000)))))
     ledger.post(Voucher(no='T', doc_id='T', date=date(2020, 12, 31), memo='提取盈余公积',
-                        lines=(Line('4104', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
-                               Line('4101', Decimal('-80')))))
+                        lines=(Line('4104', Decimal(80), aux=('利润分配=提取法定盈余公积',)),
+                               Line('4101', Decimal(-80)))))
     close_month(book, ledger, 2020, 6)
     table = jinrong_equity_change(book, ledger, 2020)
     cols = list(table.columns)
@@ -7584,11 +7580,11 @@ def check_a204(book: Book) -> list[str]:
     ledger.industry = '证券'
     open_books(book, ledger, date(2002, 1, 1), Decimal('5000.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='手续费',
-                        lines=(Line('1002', Decimal('1000')), Line('4101', Decimal('-1000')))))
+                        lines=(Line('1002', Decimal(1000)), Line('4101', Decimal(-1000)))))
     ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取盈余公积',
-                        lines=(Line('3151', Decimal('80'),
+                        lines=(Line('3151', Decimal(80),
                                     aux=('权益变动=提取法定盈余公积', '利润分配=提取法定盈余公积')),
-                               Line('3131', Decimal('-80'), aux=('权益变动=从净利润中提取数',)))))
+                               Line('3131', Decimal(-80), aux=('权益变动=从净利润中提取数',)))))
     close_month(book, ledger, 2002, 6)
     equity = {v[1]: v for _k, v in zhengquan_stock_equity(book, ledger, 2002).rows if v[1]}
     for no, want in (('7', '6000.00'), ('24', '80.00'), ('28', '80.00'),
@@ -7736,9 +7732,9 @@ def check_a200(book: Book) -> list[str]:
     ledger.org = 'A200'
     ledger.industry = ''
     ledger.post(Voucher(no='T', doc_id='T', date=date(2020, 12, 31), memo='外币报表折算',
-                        lines=(Line('4004', Decimal('-600'),
+                        lines=(Line('4004', Decimal(-600),
                                     aux=('净投资项目=A公司', '业务类型=期末折算')),
-                               Line('4002', Decimal('600')))))
+                               Line('4002', Decimal(600)))))
     if balance(ledger, 'A公司', date(2021, 1, 1)) != Decimal('600.00'):
         errs.append('A200 初始累计差额 = %s ≠ 600' % balance(ledger, 'A公司', date(2021, 1, 1)))
     first = recycle(ledger, book, 'A公司', Decimal('0.6'), date(2021, 6, 30))
@@ -7746,7 +7742,7 @@ def check_a200(book: Book) -> list[str]:
         errs.append('A200 60%% 处置应转回 360, 实为 %s' % first)
     if balance(ledger, 'A公司', date(2021, 6, 30)) != Decimal('240.00'):
         errs.append('A200 部分处置后余额 = %s ≠ 240' % balance(ledger, 'A公司', date(2021, 6, 30)))
-    second = recycle(ledger, book, 'A公司', Decimal('1'), date(2021, 7, 1))
+    second = recycle(ledger, book, 'A公司', Decimal(1), date(2021, 7, 1))
     if second != Decimal('240.00'):
         errs.append('A200 剩余全部处置应转回 240, 实为 %s' % second)
     if balance(ledger, 'A公司', date(2021, 7, 1)) != Decimal('0.00'):
@@ -7754,7 +7750,7 @@ def check_a200(book: Book) -> list[str]:
     if -ledger.balance_of('6111', date(2021, 7, 1)) != Decimal('600.00'):
         errs.append('A200 投资收益累计 = %s ≠ 600' % -ledger.balance_of('6111', date(2021, 7, 1)))
     try:
-        recycle(ledger, book, 'A公司', Decimal('0'), date(2021, 8, 1))
+        recycle(ledger, book, 'A公司', Decimal(0), date(2021, 8, 1))
     except ValueError:
         pass
     else:
@@ -7886,17 +7882,17 @@ def check_a196(book: Book) -> list[str]:
     ledger.industry = '证券'
     open_books(book, ledger, date(2002, 1, 1), Decimal('1000.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='收入',
-                        lines=(Line('1002', Decimal('800')), Line('4101', Decimal('-800')))))
+                        lines=(Line('1002', Decimal(800)), Line('4101', Decimal(-800)))))
     ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取',
-                        lines=(Line('3151', Decimal('80'), aux=('权益变动=提取法定盈余公积',)),
-                               Line('3131', Decimal('-80'), aux=('权益变动=从净利润中提取数',)))))
+                        lines=(Line('3151', Decimal(80), aux=('权益变动=提取法定盈余公积',)),
+                               Line('3131', Decimal(-80), aux=('权益变动=从净利润中提取数',)))))
     table = zhengquan_equity_change(book, ledger, 2002)
     rows = {vals[1]: vals[2] for _key, vals in table.rows if vals[1]}
     for code, want in (('2', '2000.00'), ('15', '2000.00'), ('53', '80.00'),
                        ('54', '80.00'), ('68', '80.00'), ('83', '800.00')):
         if rows.get(code) != Decimal(want):
             errs.append('A196 行%s = %s ≠ %s' % (code, rows.get(code), want))
-    if rows.get('85') != rows.get('82', Decimal('0')) + rows.get('83', Decimal('0')) - rows.get('84', Decimal('0')):
+    if rows.get('85') != rows.get('82', Decimal(0)) + rows.get('83', Decimal(0)) - rows.get('84', Decimal(0)):
         errs.append('A196 年末未分配 ≠ 年初 + 净利润 - 利润分配')
     for open_no, add_no, less_no, close_no in (('1', '2', '10', '15'), ('16', '17', '40', '45'),
                                                ('46', '47', '49', '51'), ('52', '53', '63', '68')):
@@ -7913,7 +7909,7 @@ def check_a195(book: Book) -> list[str]:
 
     from .ledger import Ledger, Line, Voucher
     from .period import open_books
-    from .reports import balance_sheet, zhengquan_trust_account
+    from .reports import zhengquan_trust_account
 
     errs = []
     ledger = Ledger()
@@ -7921,9 +7917,9 @@ def check_a195(book: Book) -> list[str]:
     ledger.industry = '证券'
     open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
     ledger.post(Voucher(no='A', doc_id='A', date=date(2002, 5, 1), memo='受托',
-                        lines=(Line('1251', Decimal('8000'), aux=('受托投资=银行',)),
-                               Line('1251', Decimal('2000'), aux=('受托投资=备付金',)),
-                               Line('2241', Decimal('-10000')))))
+                        lines=(Line('1251', Decimal(8000), aux=('受托投资=银行',)),
+                               Line('1251', Decimal(2000), aux=('受托投资=备付金',)),
+                               Line('2241', Decimal(-10000)))))
     rows = {vals[1]: vals for _key, vals in
             zhengquan_trust_account(book, ledger, date(2002, 6, 30)).rows}
     for code, want in (('1', '8000.00'), ('2', '2000.00'), ('5', '10000.00'),
@@ -7994,12 +7990,12 @@ def check_a193(book: Book) -> list[str]:
     ledger.industry = '证券'
     open_books(book, ledger, date(2002, 1, 1), Decimal('0.00'))
     ledger.post(Voucher(no='I', doc_id='I', date=date(2002, 6, 20), memo='收入',
-                        lines=(Line('1002', Decimal('1000')), Line('4101', Decimal('-1000')))))
+                        lines=(Line('1002', Decimal(1000)), Line('4101', Decimal(-1000)))))
     ledger.post(Voucher(no='E', doc_id='E', date=date(2002, 6, 21), memo='费用',
-                        lines=(Line('4602', Decimal('200')), Line('1002', Decimal('-200')))))
+                        lines=(Line('4602', Decimal(200)), Line('1002', Decimal(-200)))))
     ledger.post(Voucher(no='T', doc_id='T', date=date(2002, 12, 31), memo='提取',
-                        lines=(Line('3151', Decimal('80'), aux=('利润分配=提取法定盈余公积',)),
-                               Line('3131', Decimal('-80')))))
+                        lines=(Line('3151', Decimal(80), aux=('利润分配=提取法定盈余公积',)),
+                               Line('3131', Decimal(-80)))))
     rows = {vals[1]: vals[2] for _key, vals in
             zhengquan_profit_distribution(book, ledger, 2002).rows}
     for code, want in (('1', '800.00'), ('7', '800.00'), ('9', '80.00'),
@@ -8266,7 +8262,7 @@ def check_a186(book: Book) -> list[str]:
 
     from .ledger import Ledger, Line, Voucher
     from .period import close_month, open_books
-    from .reports import _format_of, balance_sheet, income_statement
+    from .reports import _format_of, balance_sheet
 
     errs = []
     day = date(2005, 6, 30)
@@ -8637,10 +8633,10 @@ def check_a177(book: Book) -> list[str]:
                                Line('1511', Decimal('-100.00')),
                                Line('6301', Decimal('-100.00'), '处置:S'))))
     close_month(book, parent, 2026, 6)
-    edges = (Edge('P', 'S', Span(start, date(2026, 6, 29)), Decimal('80'), Decimal('80'),
+    edges = (Edge('P', 'S', Span(start, date(2026, 6, 29)), Decimal(80), Decimal(80),
                   method='book_value', investment=Decimal('800.00'),
                   disposal_proceeds=Decimal('200.00')),
-             Edge('P', 'S', Span(cut, None), Decimal('70'), Decimal('70'),
+             Edge('P', 'S', Span(cut, None), Decimal(70), Decimal(70),
                   method='book_value', investment=Decimal('700.00')))
     group = GroupOwnership('CUT', 'P', edges)
     spec = Consolidation(id='CUT', name='CUT', presentation_currency='CNY',
@@ -8809,10 +8805,10 @@ def check_a174(book: Book) -> list[str]:
                                Line('1511', Decimal('-3250.00')),
                                Line('6301', Decimal('-250.00'), '处置:S'))))
     close_month(book, parent, 2026, 6)
-    edge = Edge('P', 'S', Span(start, disposal), Decimal('80'), Decimal('80'),
+    edge = Edge('P', 'S', Span(start, disposal), Decimal(80), Decimal(80),
                 method='book_value', investment=Decimal('5200.00'),
                 disposal_proceeds=Decimal('3500.00'),
-                retained_stake=Decimal('30'), retained_fair_value=Decimal('2100.00'))
+                retained_stake=Decimal(30), retained_fair_value=Decimal('2100.00'))
     spec = Consolidation(id='FXD2', name='FXD2', presentation_currency='CNY',
                          secondary_currency=None, members=('S',))
     group = GroupOwnership('FXD2', 'P', (edge,))
@@ -8839,7 +8835,6 @@ def check_a174(book: Book) -> list[str]:
 
 def check_a62(book: Book) -> list[str]:
     """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
-    from decimal import Decimal
 
     from .documents import load_documents
     from .fx import FxBook
@@ -8871,7 +8866,6 @@ def check_a62(book: Book) -> list[str]:
 
 def check_a61(book: Book) -> list[str]:
     """A61 2027 资产负债表映射: 项目化后合计与未映射口径一致, 且无未映射余额。"""
-    from decimal import Decimal
 
     from .documents import load_documents
     from .fx import FxBook
@@ -9026,9 +9020,9 @@ def check_a56(book: Book) -> list[str]:
     report = income_statement(book, ledger, 2019, 12)
     rows = {r.label: r.amount for name, items in report.sections
             if name == '本年累计' for r in items}
-    if rows.get('研发费用') != money(Decimal('20000')):
+    if rows.get('研发费用') != money(Decimal(20000)):
         errs.append('A56 研发费用报表数 %s ≠ 20000' % rows.get('研发费用'))
-    if rows.get('利息费用') != money(Decimal('5000')):
+    if rows.get('利息费用') != money(Decimal(5000)):
         errs.append('A56 利息费用报表数 %s ≠ 5000' % rows.get('利息费用'))
     return errs
 
@@ -9187,8 +9181,8 @@ def check_a51(book: Book) -> list[str]:
                                    '?as_of=2026-12-31&currency=%s' % currency)
             totals = {r['label']: Decimal(r['amount']) for r in payload.get('totals', [])}
             tolerance = Decimal('0.00') if currency == 'CNY' else Decimal('0.05')
-            if status != 200 or abs(totals.get('资产合计', Decimal('0'))
-                                    - totals.get('负债和所有者权益合计', Decimal('0'))) > tolerance:
+            if status != 200 or abs(totals.get('资产合计', Decimal(0))
+                                    - totals.get('负债和所有者权益合计', Decimal(0))) > tolerance:
                 errs.append('A51 合并资产负债表 %s 口径不平' % currency)
 
         if call('/api/consolidations/NOPE/balance-sheet')[0] != 404:
@@ -9322,12 +9316,12 @@ def check_a48(book: Book) -> list[str]:
     from .multi import Entity
     from .period import open_books
 
-    entity = Entity('SH-M', '上海(管理口径)', '310000', Decimal('100000'),
+    entity = Entity('SH-M', '上海(管理口径)', '310000', Decimal(100000),
                     jurisdiction='CN', management_currency='USD')
     ledger = Ledger()
     ledger.currency, ledger.org = entity.currency, entity.id
     ledger.management_currency = entity.reporting_currency
-    open_books(book, ledger, date(2019, 1, 1), Decimal('100000'))
+    open_books(book, ledger, date(2019, 1, 1), Decimal(100000))
     fx, day = FxBook.load(), date(2026, 12, 31)
 
     errs = []
@@ -9338,7 +9332,7 @@ def check_a48(book: Book) -> list[str]:
         errs.append('A48 管理口径报表改写了账簿余额')
 
     balances, reserve = view(book, ledger, day, fx)
-    expected = money(Decimal('100000') / fx.rate(day, 'USD'))
+    expected = money(Decimal(100000) / fx.rate(day, 'USD'))
     if balances.get(('1002', '')) != expected:
         errs.append('A48 管理口径现金 %s ≠ %s' % (balances.get(('1002', '')), expected))
     if sum(balances.values(), Decimal('0.00')) != 0:
@@ -9393,22 +9387,22 @@ def check_a46(book: Book) -> list[str]:
     path.unlink()
 
     rules, fx = RuleBook.load(), FxBook.load()
-    entity = Entity('US-02', '美国测试', 'US', Decimal('1000'), jurisdiction='US')
+    entity = Entity('US-02', '美国测试', 'US', Decimal(1000), jurisdiction='US')
     ledger = Ledger()
     ledger.currency = entity.currency
     doc = Document(id='A46-FX', kind='none', issued=date(2026, 6, 1), amount=money(10000),
-                   rate=Decimal('0'), purpose='fx', event='fx_receipt', entity=entity.id,
+                   rate=Decimal(0), purpose='fx', event='fx_receipt', entity=entity.id,
                    currency='CNY', fx_rate=Decimal('0.15'))
     Importer(book, rules, ledger, flows=([], []), fx=fx, currency=entity.currency,
              org=entity.id).import_one(doc)
     booked = ledger.balance_of('1002', date(2026, 6, 1))
-    if booked != money(Decimal('10000') * Decimal('0.15')):
+    if booked != money(Decimal(10000) * Decimal('0.15')):
         errs.append('A46 录入汇率未生效: 入账 %s' % booked)
 
     contract = Contract(id='HT-USD', party='X', signed=date(2026, 1, 1),
                         amount=money(1000), currency='USD')
     other = Document(id='A46-CUR', kind='none', issued=date(2026, 2, 1), amount=money(1000),
-                     rate=Decimal('0'), purpose='office', entity='SH-01',
+                     rate=Decimal(0), purpose='office', entity='SH-01',
                      contract='HT-USD', currency='CNY')
     issues = reconcile([other], [contract], [])
     if not any('币种' in i.reason for i in issues):
@@ -9435,7 +9429,7 @@ def check_a47(book: Book) -> list[str]:
 
     fx, day = FxBook.load(), date(2026, 12, 31)
     ledgers = {}
-    for org_id, capital in (('GH-01', Decimal('150000')), ('GH-02', Decimal('80000'))):
+    for org_id, capital in (('GH-01', Decimal(150000)), ('GH-02', Decimal(80000))):
         ledger = Ledger()
         ledger.currency, ledger.org = 'GHS', org_id
         open_books(book, ledger, date(2019, 1, 1), capital)
@@ -9454,7 +9448,7 @@ def check_a47(book: Book) -> list[str]:
     if assets_ghs != Decimal('232000.00'):
         errs.append('A47 GHS 口径资产 %s ≠ 232000' % assets_ghs)
     assets_cny = sum((v for k, v in secondary.items() if k[0] in ('1001', '1002')), Decimal('0.00'))
-    if assets_cny != fx.convert(Decimal('232000'), day, 'GHS', 'CNY'):
+    if assets_cny != fx.convert(Decimal(232000), day, 'GHS', 'CNY'):
         errs.append('A47 CNY 口径资产 %s 不等于 GHS × 汇率' % assets_cny)
     if secondary.get(OCI_FX, Decimal('0.00')) == 0:
         errs.append('A47 折算未产生外币报表折算差额')
@@ -9488,7 +9482,7 @@ def check_a45(book: Book) -> list[str]:
     sub.currency = 'USD'
     open_books(book, sub, date(2019, 1, 1), Decimal('50000.00'))
     sale = Document(id='US-SALE', kind='none', issued=date(2026, 6, 1), amount=money(10000),
-                    rate=Decimal('0'), purpose='fx', event='fx_receipt', entity='US-01',
+                    rate=Decimal(0), purpose='fx', event='fx_receipt', entity='US-01',
                     currency='USD')
     Importer(book, rules, sub, flows=([], []), fx=fx, currency='USD',
              org='US-01').import_one(sale)
@@ -9496,10 +9490,10 @@ def check_a45(book: Book) -> list[str]:
     errs = []
     balances, reserve = translate_balances(book, sub, day, fx)
     capital = balances.get(('4001', ''), Decimal('0.00'))
-    expected_capital = money(Decimal('-51000') * fx.rate(date(2019, 1, 1), 'USD'))
+    expected_capital = money(Decimal(-51000) * fx.rate(date(2019, 1, 1), 'USD'))
     if capital != expected_capital:
         errs.append('A45 实收资本折算 %s ≠ 历史汇率 %s' % (capital, expected_capital))
-    if reserve != -money(Decimal('51000') * (fx.rate(day, 'USD') - fx.rate(date(2019, 1, 1), 'USD'))):
+    if reserve != -money(Decimal(51000) * (fx.rate(day, 'USD') - fx.rate(date(2019, 1, 1), 'USD'))):
         errs.append('A45 折算差额 %s 与资本汇率差不符' % reserve)
     if sum(balances.values(), Decimal('0.00')) != 0:
         errs.append('A45 折算后余额表不平')
@@ -9518,7 +9512,7 @@ def check_a45(book: Book) -> list[str]:
         errs.append('A45 合并资产 %s ≠ 权益与损益 %s' % (assets, claims))
 
     summary = consolidated_summary(book, {'P': parent, 'S': sub}, [], day, fx=fx)
-    if summary['revenue'] != money(Decimal('10000') * fx.rate(day, 'USD')):
+    if summary['revenue'] != money(Decimal(10000) * fx.rate(day, 'USD')):
         errs.append('A45 合并收入 %s 未按平均汇率折算' % summary['revenue'])
     if summary['translation_reserve'] != reserve:
         errs.append('A45 合并汇总的折算差额 %s ≠ %s' % (summary['translation_reserve'], reserve))
@@ -9544,7 +9538,7 @@ def check_a44(book: Book) -> list[str]:
     day, year_end = date(2019, 9, 18), date(2026, 12, 31)
 
     def receipt(doc_id, currency, amount):
-        return Document(id=doc_id, kind='none', issued=day, amount=money(amount), rate=Decimal('0'),
+        return Document(id=doc_id, kind='none', issued=day, amount=money(amount), rate=Decimal(0),
                         purpose='fx', event='fx_receipt', entity=entity.id, currency=currency)
 
     docs = [receipt('MC-CNY', 'CNY', 10000), receipt('MC-HKD', 'HKD', 50000),
@@ -9559,8 +9553,8 @@ def check_a44(book: Book) -> list[str]:
         return ['A44 多币种票据入账失败: %s' % [(r.doc_id, r.reason) for r in report.rejected]]
 
     expected = {
-        'MC-CNY': fx.convert(Decimal('10000'), day, 'CNY', 'USD'),
-        'MC-HKD': fx.convert(Decimal('50000'), day, 'HKD', 'USD'),
+        'MC-CNY': fx.convert(Decimal(10000), day, 'CNY', 'USD'),
+        'MC-HKD': fx.convert(Decimal(50000), day, 'HKD', 'USD'),
         'MC-USD': Decimal('3000.00'),
     }
     booked = {v.doc_id: next(l.amount for l in v.lines if l.account == '1002')
@@ -9578,7 +9572,7 @@ def check_a44(book: Book) -> list[str]:
     close_all(book, ledger, rules=rules, flows=([], []), fx=fx, assets=[],
               currency=entity.currency, region=entity.region, until=year_end)
 
-    for currency, original in (('CNY', Decimal('10000')), ('HKD', Decimal('50000'))):
+    for currency, original in (('CNY', Decimal(10000)), ('HKD', Decimal(50000))):
         fx_amount, amount, _ = ledger.fx_positions[('1002', currency)]
         target = money(original * fx.rate(year_end, currency) / fx.rate(year_end, 'USD'))
         if fx_amount != original:
@@ -9587,7 +9581,7 @@ def check_a44(book: Book) -> list[str]:
             errs.append('A44 %s 期末本位币 %s ≠ 原币 × 期末汇率 %s' % (currency, amount, target))
 
     bank = ledger.balance_of('1002', year_end)
-    total = money(Decimal('200000') + Decimal('3000')
+    total = money(Decimal(200000) + Decimal(3000)
                   + ledger.fx_positions[('1002', 'CNY')][1]
                   + ledger.fx_positions[('1002', 'HKD')][1])
     if bank != total:
@@ -10212,13 +10206,13 @@ def check_a29(book: Book) -> list[str]:
         for section, rows in income.sections:
             if section == '本年累计':
                 for row in rows:
-                    raw_revenue += row.amount if row.label in ('营业收入', '主营业务收入') else Decimal('0')
-                    raw_cost += row.amount if row.label in ('营业成本', '主营业务成本') else Decimal('0')
+                    raw_revenue += row.amount if row.label in ('营业收入', '主营业务收入') else Decimal(0)
+                    raw_cost += row.amount if row.label in ('营业成本', '主营业务成本') else Decimal(0)
         raw_profit += dict((r.label, r.amount) for r in income.totals)['净利润(本年累计)']
         sheet = balance_sheet(book, ledger, day)
         for section, rows in sheet.sections:
             if section == '资产':
-                raw_inventory += sum((r.amount for r in rows if '库存商品' in r.label), Decimal('0'))
+                raw_inventory += sum((r.amount for r in rows if '库存商品' in r.label), Decimal(0))
 
     errs = []
     if merged['revenue'] != raw_revenue - merged['internal_net']:
@@ -10282,7 +10276,6 @@ def check_a27(book: Book) -> list[str]:
     from .documents import load_documents
     from .flows import load_flows
     from .fx import FxBook
-    from .fx import FxBook, revalue
     from .importer import FIXTURE
     from .ledger import Ledger
     from .period import close_all
@@ -10318,7 +10311,7 @@ def check_a25(book: Book) -> list[str]:
     from decimal import Decimal
 
     from .audit_log import AuditLog, PermissionError_
-    from .controls import ControlError, Workflow
+    from .controls import Workflow
     from .ledger import Ledger, Line, Voucher
 
     log = AuditLog()
@@ -10355,7 +10348,6 @@ def check_a24(book: Book) -> list[str]:
     from .documents import load_documents
     from .filing import of as vat_period
     from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .multi import build_ledgers, load_entities
     from .rules import RuleBook
@@ -10462,7 +10454,6 @@ def check_a20(book: Book) -> list[str]:
     from .assets import load_assets
     from .documents import load_documents, money
     from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .ledger import Ledger
     from .period import close_all
@@ -10527,8 +10518,6 @@ def check_a18(book: Book) -> list[str]:
     """A18 资产处置: 原值/已提折旧全额转出、清理科目结平、处置后不再计提。"""
     from .assets import load_assets
     from .documents import load_documents
-    from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .ledger import Ledger
     from .rules import RuleBook
@@ -10561,7 +10550,6 @@ def check_a17(book: Book) -> list[str]:
     from .correction import CorrectionError, apply
     from .documents import load_documents
     from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .replay import build
     from .rules import RuleBook
@@ -10600,7 +10588,6 @@ def check_a9(book: Book) -> list[str]:
     """A9 重放一致: 反结账到 2019 年后重算, 结果必须与全量重算逐位一致。"""
     from .documents import load_documents
     from .flows import load_flows
-    from .fx import FxBook
     from .importer import FIXTURE
     from .replay import replay_matches
     from .rules import RuleBook
@@ -10683,7 +10670,7 @@ def check_a7(book: Book) -> list[str]:
 def _run_fixture(book: Book):
     """用示例票据把导入管线跑一遍, 供 A4/A8 检查。"""
     from .documents import load_documents
-    from .importer import FIXTURE, Importer
+    from .importer import FIXTURE
     from .ledger import Ledger
     from .rules import RuleBook
 

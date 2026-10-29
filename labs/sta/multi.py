@@ -19,7 +19,6 @@ from typing import Dict, List, Sequence
 
 import yaml
 
-from .asof import as_date
 from .assets import load_assets
 from .contracts import Book
 from .documents import Document, money
@@ -202,7 +201,7 @@ def internal_fx_split(ledgers: Dict[str, Ledger], day: date, fx,
     total = ni = Decimal('0.00')
     for ledger in ledgers.values():
         source = getattr(ledger, 'currency', 'CNY')
-        rate = Decimal('1') if source == target else close_rate(fx, day, source, target)
+        rate = Decimal(1) if source == target else close_rate(fx, day, source, target)
         balances = ledger.trial_balance(day)
         total += rate * sum((amount for (code, sub), amount in balances.items()
                              if sub == INTERNAL_SUB), Decimal('0.00'))
@@ -284,7 +283,7 @@ def eliminations(book: Book, docs: Sequence[Document], day: date,
             if buyer not in ledgers or net <= 0:
                 continue
             balance = ledgers[buyer].balance_of(inventory, day)
-            staying[buyer] = max(Decimal('0.00'), min(Decimal('1'), balance / net))
+            staying[buyer] = max(Decimal('0.00'), min(Decimal(1), balance / net))
 
     for doc in docs:
         if doc.event != 'internal_sale':
@@ -294,7 +293,7 @@ def eliminations(book: Book, docs: Sequence[Document], day: date,
                   _Line(cost, -net, '内部交易抵消')]
         gain = net - doc.cost
         if gain > 0:
-            kept = staying.get(doc.counterparty, Decimal('1'))
+            kept = staying.get(doc.counterparty, Decimal(1))
             unrealized_gain = money(gain * kept)
             if unrealized_gain:
                 lines += [_Line(cost, unrealized_gain, '未实现利润抵消'),
@@ -321,8 +320,8 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
     revenue = cost = inventory = profit = reserve = Decimal('0.00')
     for ledger in ledgers.values():
         source = getattr(ledger, 'currency', 'CNY')
-        avg = average_rate(fx, day.year, day.month, source, presentation) if foreign else Decimal('1')
-        closing = close_rate(fx, day, source, presentation) if foreign else Decimal('1')
+        avg = average_rate(fx, day.year, day.month, source, presentation) if foreign else Decimal(1)
+        closing = close_rate(fx, day, source, presentation) if foreign else Decimal(1)
         income = income_statement(book, ledger, day.year, day.month)
         for section, rows in income.sections:
             if section != '本年累计':

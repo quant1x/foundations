@@ -35,14 +35,14 @@ CAPITAL = '实收资本'
 
 def close_rate(fx, day: date, source: str, target: str) -> Decimal:
     if source == target:
-        return Decimal('1')
+        return Decimal(1)
     return fx.official_rate(day, source) / fx.official_rate(day, target)
 
 
 def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal:
     """期间平均汇率: 取各月末汇率的算术平均。"""
     if source == target:
-        return Decimal('1')
+        return Decimal(1)
     end = date(year, month, calendar.monthrange(year, month)[1])
     return period_average_rate(fx, date(year, 1, 1), end, source, target)
 
@@ -50,8 +50,8 @@ def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal
 def period_average_rate(fx, start: date, end: date, source: str, target: str) -> Decimal:
     """任意期间的平均汇率: 区间内各月末即期的算术平均, 末月按期间结束日取。"""
     if source == target:
-        return Decimal('1')
-    total, months = Decimal('0'), 0
+        return Decimal(1)
+    total, months = Decimal(0), 0
     year, month = start.year, start.month
     while (year, month) <= (end.year, end.month):
         day = date(year, month, calendar.monthrange(year, month)[1])

@@ -31,7 +31,7 @@ CATS = {
 }
 KEYWORDS = ('会计科目', '应用指南', '列报', '征求意见', '解释', '修订', '衔接',
             '小企业', '个体工商户', '金融企业', '财务报表格式')
-LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.S)
+LINK = re.compile(r'<a\s+href="(//www\.casc\.org\.cn/\d{4}/\d{4}/\d+\.shtml)"[^>]*>(.*?)</a>', re.DOTALL)
 TAG = re.compile(r'<[^>]+>')
 
 

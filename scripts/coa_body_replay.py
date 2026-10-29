@@ -16,13 +16,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'labs'))
 
-from sta.contracts import Book          # noqa: E402
-from sta.coa_body import UnsupportedForBody, project as project_body   # noqa: E402
+from sta.contracts import Book
+from sta.coa_body import UnsupportedForBody, project as project_body
 
 BODY = ROOT / 'labs' / 'sta' / 'data' / 'coa' / 'body.yaml'
 

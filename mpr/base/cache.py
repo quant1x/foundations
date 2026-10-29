@@ -5,7 +5,7 @@
 # 缓存的数据
 import json
 import os
-from functools import lru_cache
+from functools import cache
 from typing import Dict, Any
 
 import pandas as pd
@@ -16,7 +16,7 @@ from mpr.base import base
 from mpr.base import exchange
 
 
-@lru_cache(maxsize=None)
+@cache
 def securities() -> pd.DataFrame:
     """
     证券列表
@@ -30,7 +30,7 @@ def securities() -> pd.DataFrame:
     return df[['code', 'name']]
 
 
-@lru_cache(maxsize=None)
+@cache
 def block_list():
     """
     板块列表
@@ -141,7 +141,7 @@ def sector_filename(date: str = '') -> str:
     return filename
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_sector_list() -> pd.DataFrame:
     """
     获取板块列表
@@ -178,7 +178,7 @@ def date_format(date: str, layout: str = '%Y-%m-%d') -> str:
     return dt.strftime(layout)
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_minutes_data(code: str, date: str) -> DataFrame | None:
     """获取分时数据"""
     code = code.strip()
@@ -199,7 +199,7 @@ def get_minutes_data(code: str, date: str) -> DataFrame | None:
     return None
 
 
-@lru_cache(maxsize=None)
+@cache
 def cache_f10(date: str = None) -> DataFrame:
     factor_name = 'f10'
     trade_date = date or exchange.last_trade_date()
@@ -230,7 +230,7 @@ def get_f10(code: str, date: str = None) -> Dict[str, Any]:
     return result_df.iloc[0].to_dict()
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_tick_transaction(code: str, date: str) -> DataFrame | None:
     """获取分时"""
     code = code.strip()

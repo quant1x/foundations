@@ -9,7 +9,7 @@ import talib
 import matplotlib.pyplot as plt
 from tqdm import tqdm
 import os
-from typing import Dict, List, Optional, Union, Tuple
+from typing import Dict, List, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from enum import Enum
@@ -53,7 +53,7 @@ class EnhancedControlDegreeFramework:
         self.signals = pd.DataFrame()
         self.backtest_result: BacktestResult | None = None
 
-    def _safe_zscore(self, x: Union[pd.Series, np.ndarray]) -> float:
+    def _safe_zscore(self, x: pd.Series | np.ndarray) -> float:
         """计算安全的Z-Score，兼容NumPy数组和Pandas Series"""
         if isinstance(x, pd.Series):
             x_values = x.values
@@ -257,7 +257,7 @@ class EnhancedControlDegreeFramework:
 
         return signal
 
-    def _process_stock(self, item: Union[str, Tuple[str, str]]) -> pd.DataFrame | None:
+    def _process_stock(self, item: str | Tuple[str, str]) -> pd.DataFrame | None:
         """处理单只股票的辅助函数(用于并行处理)"""
         if isinstance(item, (list, tuple)):
             code, name = item
@@ -284,12 +284,12 @@ class EnhancedControlDegreeFramework:
 
             return self.analyze_single_stock(code, name=name, data=df)
         except Exception as e:
-            print(f"[{code}] 分析失败: {str(e)}")
+            print(f"[{code}] 分析失败: {e!s}")
             traceback.print_exc()
             return None
 
     def analyze_batch(self,
-                      stock_list: List[Union[str, Tuple[str, str]]],
+                      stock_list: List[str | Tuple[str, str]],
                       parallel: bool = True,
                       **kwargs) -> pd.DataFrame:
         """
@@ -316,7 +316,7 @@ class EnhancedControlDegreeFramework:
                         if sig is not None:
                             signals.append(sig.reset_index())
                     except Exception as e:
-                        print(f"处理股票时出错: {str(e)}")
+                        print(f"处理股票时出错: {e!s}")
                         traceback.print_exc()
         else:
             for item in tqdm(stock_list, desc="Analyzing Stocks"):
@@ -325,7 +325,7 @@ class EnhancedControlDegreeFramework:
                     if sig is not None:
                         signals.append(sig.reset_index())
                 except Exception as e:
-                    print(f"处理股票时出错: {str(e)}")
+                    print(f"处理股票时出错: {e!s}")
                     traceback.print_exc()
 
         if signals:
@@ -528,5 +528,5 @@ if __name__ == "__main__":
         else:
             print("❌ 错误: 未能生成任何交易信号，请检查输入数据")
     except Exception as e:
-        print(f"主程序出错: {str(e)}")
+        print(f"主程序出错: {e!s}")
         traceback.print_exc()

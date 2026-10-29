@@ -61,7 +61,7 @@ def recycle(ledger: Ledger, book: Book, project: str, ratio: Decimal, day: date,
     - 全部处置传 1, 转完该项目余额为 0;
     - 分录: 借 4004(净投资项目=X, 业务类型=处置转回) / 贷 投资收益, 金额为转回额。
     """
-    if not (Decimal('0') < ratio <= Decimal('1')):
+    if not (Decimal(0) < ratio <= Decimal(1)):
         raise ValueError('处置比例应在 (0, 1] 之间, 实为 %s' % ratio)
     amount = money(balance(ledger, project, day) * ratio)
     if not amount:

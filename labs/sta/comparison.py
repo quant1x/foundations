@@ -69,7 +69,7 @@ def consolidated_years(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Do
                        years: Sequence[int]) -> List[YearRow]:
     """合并口径的逐年比较: 各主体相加后扣内部交易与未实现利润。"""
     from .multi import consolidated_summary
-    from .reports import balance_sheet, income_statement
+    from .reports import balance_sheet
 
     out = []
     for year in years:
@@ -117,7 +117,6 @@ def main() -> int:
     from .flows import load_flows
     from .fx import FxBook
     from .importer import FIXTURE
-    from .period import close_all
     from .rules import RuleBook
 
     book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()

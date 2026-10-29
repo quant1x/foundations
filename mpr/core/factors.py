@@ -13,7 +13,6 @@
 
 
 import numpy as np
-import pandas as pd
 
 def hidden_spread(mid_price, bid, ask):
     """

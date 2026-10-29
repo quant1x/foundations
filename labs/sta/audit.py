@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Sequence
 
@@ -69,7 +68,7 @@ def check_voucher_traceable(doc: Document, voucher: Voucher, rules: RuleBook) ->
     return ''
 
 
-CHECKS: Dict[str, Callable[[Document, Voucher, OfficeRules], str]] = {
+CHECKS: Dict[str, Callable[[Document, Voucher, RuleBook], str]] = {
     'deductible_requires_special': check_deductible_requires_special,
     'welfare_no_deduction': check_welfare_no_deduction,
     'petty_ceiling': check_petty_ceiling,
@@ -87,7 +86,7 @@ class AuditBook:
                                     % (a.id, ', '.join(unknown)))
 
     @classmethod
-    def load(cls, path: Path = AUDIT_DIR / 'office_purchase.yaml') -> 'AuditBook':
+    def load(cls, path: Path = AUDIT_DIR / 'office_purchase.yaml') -> AuditBook:
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
         out = []
         for i, item in enumerate(raw):
