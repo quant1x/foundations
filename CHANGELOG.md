@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-10-29
+### Changed
+- fix[python]:消除 update_issue 里对可能为 None 的 current 取属性
+  - current 先置 None 再按需赋值的写法, 类型上恒为 Issue | None, 后面直接读 current.labels /
+    current.state, pyright 报 "labels is not a known attribute of None"; 运行时走不到但类型不成立
+  - 改为两个必然有值的局部量 known_labels / known_state: 缺哪个就把当前值补上, 都不缺就直接用
+  - 顺带注释说明意图: 没传的字段保持原样, 但标签与状态必须一起判, 否则放过"摘掉结案标签却没重开"
+  - 验证: pyright 该文件 0 errors; ruff 与 py_compile 通过
+- release version 0.1.22
+
 ## [0.1.21] - 2026-10-29
 ### Changed
 - build[python]:新增 MANIFEST.in, sdist 只打 panshi
@@ -2938,7 +2948,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...HEAD
+[0.1.22]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...v0.1.22
 [0.1.21]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...v0.1.21
 [0.1.20]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...v0.1.20
 [0.1.19]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...v0.1.19
