@@ -3,6 +3,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-10-29
+### Changed
+- build[python]:新增 MANIFEST.in, sdist 只打 panshi
+  - 发布前实测: wheel 干净(panshi 51KB), 但 sdist 42MB / 896 个文件, 把 docs/(477, 含 91 个 PDF)、
+    labs/(272)、mpr/(53)、scripts/(11) 全打进去了; 与 #14"只分发 panshi"的结论相悖
+  - MANIFEST.in 显式列白名单(pyproject/README/LICENSE/CHANGELOG + graft panshi), 其余目录 prune;
+    根目录里只与其它语言或协作流程相关的文件(AGENTS/CONTRIBUTING/Cargo.toml/go.mod/lib.rs 等)排除
+  - 结果: sdist 从 42MB 降到 193KB / 60 条目, 只剩 panshi 与根级说明文件; wheel 仍为 panshi
+  - 验证: twine check 两个产物均 PASSED; 0.1.20 已上传 PyPI; 干净虚拟环境里从 PyPI 安装后
+    panshi 来自 site-packages, mpr / labs / tools 均不可导入, labs-git-issue 命令可用
+  - 关联 #15
+- build[python]:pyproject 用 find 收口包发现, 显式排除 docs/mpr/labs
+  - [tool.setuptools] 由手写 packages 清单改为 [tool.setuptools.packages.find]:
+    include = ["panshi", "panshi.*"], exclude = docs / mpr / labs / scripts / temp / build / dist
+  - 好处: 新增 panshi 子包不必回来改清单; 仓库内其它目录被明确挡在 wheel 外, 与 #14 的结论一致
+  - MANIFEST.in 补一句交叉说明: sdist 的同一约束在 MANIFEST, 两处要一起改
+  - 验证: 重建后 wheel 顶层只有 panshi, 含 packages 恰为 panshi / panshi.data / panshi.data.holiday /
+    panshi.tools / panshi.tools.git / panshi.tools.git.codeberg; sdist 60 条目; pip install -e . 后
+    labs-git-issue 可用; ruff 通过
+- release version 0.1.21
+
 ## [0.1.20] - 2026-10-29
 ### Changed
 - feat[python]:工单工具包装为 pip 可安装的 CLI(labs-issue)
@@ -2917,7 +2938,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...HEAD
+[0.1.21]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...v0.1.21
 [0.1.20]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...v0.1.20
 [0.1.19]: https://codeberg.org/quant1x/foundations/compare/v0.1.18...v0.1.19
 [0.1.18]: https://codeberg.org/quant1x/foundations/compare/v0.1.17...v0.1.18
