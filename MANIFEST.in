@@ -1,0 +1,38 @@
+# sdist 只放构建 panshi 所需的文件: 仓库里的 mpr/、labs/、docs/、scripts/ 不随发行物走。
+# 依据 #14(只分发 panshi)与 #15(sdist 曾把 docs/labs/mpr 一起打进去, 42MB)。
+
+include pyproject.toml
+include README.md
+include LICENSE
+include CHANGELOG.md
+
+graft panshi
+
+prune docs
+prune labs
+prune mpr
+prune scripts
+prune temp
+prune build
+prune dist
+prune .gitea
+prune .githooks
+prune .vscode
+
+# 根目录里只与其它语言/协作流程相关的文件, 构建 panshi 用不到
+exclude AGENTS.md
+exclude CONTRIBUTING.md
+exclude Cargo.toml
+exclude Cargo.lock
+exclude go.mod
+exclude lib.rs
+exclude rust-toolchain.toml
+exclude .editorconfig
+exclude .gitattributes
+exclude .gitignore
+
+prune quant1x_foundations.egg-info
+
+global-exclude *.py[cod]
+global-exclude __pycache__
+recursive-exclude * *.egg-info
