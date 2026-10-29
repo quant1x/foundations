@@ -418,12 +418,16 @@ def update_issue(index: int, *, title: str | None = None, body: str | None = Non
 
     `due_date=""` 表示清除截止日; `state` 只能取 `open` / `closed`。
     """
-    current = None
+    # 缺哪个就去取当前值补上: 没传的字段要保持原样, 但标签与状态必须一起判, 否则会漏掉
+    # "把结案标签摘掉却没重开"这类不自洽
     if labels is None or state is None:
         current = get_issue(index, repo, token)
-    effective_labels = list(labels) if labels is not None else list(current.labels)
-    effective_closed = (state == "closed") if state is not None else (current.state == "closed")
-    _check_labels(effective_labels, effective_closed)
+        known_labels = list(labels) if labels is not None else list(current.labels)
+        known_state = state if state is not None else current.state
+    else:
+        known_labels = list(labels)
+        known_state = state
+    _check_labels(known_labels, known_state == "closed")
 
     payload: dict = {}
     if title:
