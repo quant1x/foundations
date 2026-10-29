@@ -4,22 +4,6 @@
 自解释：为什么做、要什么、做到哪、谁负责、什么时候要。接口用 Codeberg 自带的 Gitea REST
 规范（`/api/v1`），不引第三方 SDK。
 
-## 〇、安装与调用
-
-```bash
-pip install quant1x-foundations        # 发布版
-pip install -e .                       # 本仓开发
-```
-
-装好后在任何目录都能用命令行（kebab 命名，`labs` 前缀）：
-
-```bash
-labs-issue --help
-labs-issue list --state open
-```
-
-不开新环境时也可用模块形态，参数完全一致：`python -m labs.issue --help`。
-
 ## 一、一张工单有哪些东西
 
 字段分三类，**只有第一类写进正文**，其余是平台属性：
@@ -59,11 +43,11 @@ labs-issue list --state open
 
 ```bash
 # 最简
-labs-issue create --title "feat: 接入 BCEAO 八国交易日历" \
+python -m tools.git.codeberg create --title "feat: 接入 BCEAO 八国交易日历" \
     --body-file temp/issue.md
 
 # 带齐属性
-labs-issue create \
+python -m tools.git.codeberg create \
     --title "提案: 银行名录与汇率页清单(banks/)" \
     --body-file temp/issue.md \
     --label 提案 --label 数据 \
@@ -72,10 +56,10 @@ labs-issue create \
     --milestone 0.2.0
 
 # 先看报文(不需要令牌, 也不联网)
-labs-issue create --title "..." --body "..." --due 2026-11-15 --dry-run
+python -m tools.git.codeberg create --title "..." --body "..." --due 2026-11-15 --dry-run
 
 # 补录已完成的历史需求: 直接建成 closed
-labs-issue create --title "提案: ..." --body-file temp/issue.md --close
+python -m tools.git.codeberg create --title "提案: ..." --body-file temp/issue.md --close
 ```
 
 正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
@@ -84,13 +68,13 @@ labs-issue create --title "提案: ..." --body-file temp/issue.md --close
 ## 三、维护
 
 ```bash
-labs-issue show --index 12          # 单张的全部字段
-labs-issue list --state open        # 摘要列表
-labs-issue edit --index 12 --due 2026-11-15
-labs-issue edit --index 12 --assignee wangfeng --label 提案 --label 数据
-labs-issue edit --index 12 --state closed
-labs-issue edit --index 12 --due ""   # 清除截止日
-labs-issue comment --index 12 --body "已随 2f482e9 落地"
+python -m tools.git.codeberg show --index 12          # 单张的全部字段
+python -m tools.git.codeberg list --state open        # 摘要列表
+python -m tools.git.codeberg edit --index 12 --due 2026-11-15
+python -m tools.git.codeberg edit --index 12 --assignee wangfeng --label 提案 --label 数据
+python -m tools.git.codeberg edit --index 12 --state closed
+python -m tools.git.codeberg edit --index 12 --due ""   # 清除截止日
+python -m tools.git.codeberg comment --index 12 --body "已随 2f482e9 落地"
 ```
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
@@ -118,11 +102,11 @@ labs-issue comment --index 12 --body "已随 2f482e9 落地"
   未关闭却带结案标签、或一次给两个结案标签，三者都会报错（见 `_check_labels`）。
 
 ```bash
-labs-issue label list
-labs-issue label create --name 特性 --color "#1f6feb" --description "新能力"
+python -m tools.git.codeberg label list
+python -m tools.git.codeberg label create --name 特性 --color "#1f6feb" --description "新能力"
 
-labs-issue milestone list
-labs-issue milestone create --title 0.2.0 --due 2026-12-31
+python -m tools.git.codeberg milestone list
+python -m tools.git.codeberg milestone create --title 0.2.0 --due 2026-12-31
 ```
 
 ## 五、鉴权

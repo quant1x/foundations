@@ -2,8 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""命令行入口: `labs-issue <create|edit|show|list|comment|label|milestone>`(或模块形态
-`python -m labs.issue ...`)。
+"""命令行入口: `python -m tools.git.codeberg <create|edit|show|list|comment|label|milestone>`。
 
 令牌与仓库从环境变量或仓库根 `.env` 取(`CODEBERG_TOKEN` / `CODEBERG_REPO`), 避免敏感串
 留在 shell 历史里; `--repo` 只用于临时指向别的仓库。
@@ -121,7 +120,7 @@ def _cmd_milestone(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="labs-issue",
+    parser = argparse.ArgumentParser(prog="python -m tools.git.codeberg",
                                      description="把需求写进 Codeberg 工单并维护属性")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取 CODEBERG_REPO 或本仓库")
     sub = parser.add_subparsers(dest="command", required=True)
