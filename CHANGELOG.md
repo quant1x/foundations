@@ -3,6 +3,66 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-10-29
+### Changed
+- feat[python]:接入 Gitee 托管方(--host gitee)
+  - 公共部件抽到 panshi/tools/git/_base.py: 数据模型(Issue/Label/Milestone)、异常、配置读取、
+    请求发送; 鉴权形态由 auth 参数区分(header=Gitea, query=Gitee)
+  - 新增 panshi/tools/git/gitee/_api.py: 与 codeberg 同一套函数面, 差异收在 adapter 内 ——
+    建单路径 /repos/{owner}/issues(repo 在表单里)、无 closed 字段(建完再 PATCH)、
+    标签传逗号分隔名字、无截止日期、状态原生含 progressing / rejected
+  - 结案映射: status/已完成 <-> closed, status/已拒绝 <-> rejected, status/已搁置 <-> progressing
+    (Gitee 没有"搁置", 只能借"进行中", 已在 README 注明)
+  - CLI 按 --host 分发; 状态取值随平台校验; 能力缺失显式报错(--due 在 Gitee 上报错, 干跑同样拦),
+    不静默丢弃
+  - 验证: codeberg 全链路回归通过; gitee 的干跑报文、令牌缺失提示、--due 拒绝均符合预期;
+    ruff 与 pyright(panshi/tools) 通过; Gitee 的真实建单/评论待提供令牌后验证
+  - 关联 #16
+- refactor[python]:工单工具改为 panshi/tools/git/issue, provider 用单文件模块
+  - 目录按"模块 + 功能 + provider"三级: panshi/tools/git/issue/{__main__,_base,codeberg,gitee}
+  - codeberg 与 gitee 由子包降为单文件模块: 一家的差异只在路径、鉴权头、字段名与状态枚举,
+    几百行以内, 再套一层子包只会让"改一家要翻三层"; 复杂到需要拆分时再成包
+  - README 补目录分工与新增 provider 的落地步骤(加 github.py + HOSTS/STATES 各一行)
+  - 入口改为 panshi.tools.git.issue.__main__:main, 命令名 labs-git-issue 不变
+  - 验证: pip install -e . 后 labs-git-issue --help / list 正常; --host gitee 仍按缺令牌报错;
+    ruff 全通过; pyright panshi/tools 0 errors
+  - 关联 #16
+- fix[python]:按 Gitee 实测口径修正更新路径与状态处理
+  - 更新接口路径改为 PATCH /repos/{owner}/issues/{number}, repo 放表单: 带 repo 的路径对该方法
+    返回 404 "project or enterprise"(与建单同一约定)
+  - 工单编号允许字符串: Gitee 用 IKRKC9 这类编号, Issue.number 与 --index 不再限定 int
+  - 建单后回读一次: 建单响应缺 labels 等字段, 直接打印会误报"没有标签"
+  - rejected 实测不可写: 更新接口返回 400 "state does not have a valid value"(只有列表筛选认它),
+    故 status/已拒绝 退化为 closed + 标签, --state rejected 显式报错并给出替代做法
+  - README 的 Gitee 结案映射按实测改写
+  - 验证: Gitee 私有仓库 quant1x/source-traceable-accounting 上 建单/查看/评论/open→progressing→closed
+    全部通过, 拒绝态的报错文案符合预期; codeberg 回归通过; ruff 与 pyright 通过
+  - 关联 #16
+- fix[python]:按 Gitee 工作项状态(id)处理结案, 并把真实状态显示出来
+  - 查明 Gitee 的真实状态是"工作项状态": issue_state / issue_state_detail.id
+    1 待办的 ↔ open, 2 进行中 ↔ progressing, 3 已完成 ↔ closed, 4 已拒绝(无对应 state 值)
+  - 更新接口对 state 只收 open/progressing/closed; 已拒绝只能用未文档化的 issue_state_id=4,
+    工具据此写入并把服务端拒绝原样抛出
+  - 实测限制: 状态按"工作项类型"限定, 默认任务类型(id=1)只有 1/2/3, 写 4 返回
+    403 "状态不属于该任务的工作项类型"; 且建单的 issue_type 参数被服务端忽略(始终为任务),
+    故已拒绝需在仓库设置里给任务类型加上该状态才可达
+  - Issue 增加 state_detail, show/list 显示真实状态, 如 closed(已完成)
+  - README 记录 id 对照表与上述限制
+  - 验证: Gitee 私有仓上 open/progressing/closed 往返通过; rejected 返回 403 且消息完整;
+    codeberg 回归正常; ruff 与 pyright 通过
+  - 关联 #16
+- docs[python]:补充 Gitee 标签差异的实测口径
+  - 建标签: Gitee 只收 name + color(都必填), 没有描述与互斥; 名字 2-20 字, 允许 / 与汉字,
+    故 status/已完成、kind/特性 这类与 Codeberg 同构的命名可直接沿用
+  - 打标签: 建单/改单传逗号分隔的名字, 且是整组替换(实测 feature replaced by kind/特性);
+    PUT .../issues/{n}/labels 要求 JSON body, 表单会 400 Problems parsing JSON, 故统一走改单接口
+  - 删标签: 按名字, 含 / 时必须 URL 编码, 否则被当成路径分隔符(实测 DELETE 失败, 编码后成功)
+  - 顺手修 README 章节编号: 此前有两个「〇」且插入段落用了「四之二」
+  - 验证: 建单带 status/已完成 直接落 closed(已完成); CLI label create 在 Gitee 上可用;
+    探针标签与探针工单已清理
+  - 关联 #16
+- release version 0.1.23
+
 ## [0.1.22] - 2026-10-29
 ### Changed
 - fix[python]:消除 update_issue 里对可能为 None 的 current 取属性
@@ -2948,7 +3008,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...HEAD
+[0.1.23]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...v0.1.23
 [0.1.22]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...v0.1.22
 [0.1.21]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...v0.1.21
 [0.1.20]: https://codeberg.org/quant1x/foundations/compare/v0.1.19...v0.1.20
