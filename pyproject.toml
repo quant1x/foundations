@@ -52,6 +52,10 @@ dependencies = [
 [project.urls]
 Homepage = "https://codeberg.org/quant1x/foundations"
 
+# 命令行入口: kebab 命名, labs 为前缀
+[project.scripts]
+labs-issue = "labs.issue.__main__:main"
+
 # 可选依赖: 装不上不影响 panshi 与 mpr.base 的核心能力
 [project.optional-dependencies]
 # mpr.core 的绘图 / 指标 / 取数。TA-Lib 需本地 C 库、akshare 依赖面大,
@@ -93,13 +97,11 @@ packages = [
     "panshi.data",
     # 节假日模块: 代码(取数)与按地区分册的文档同目录
     "panshi.data.holiday",
-    # 工程工具: 面向开发流程(工单/发布), 不是库能力
-    "tools",
-    "tools.git",
-    "tools.git.codeberg",
     # 实验室: 完整可运行的项目(全栈应用), 与 panshi 契约层分离
     "labs",
     "labs.sta",
+    # 工程工具: 面向开发流程(工单/发布), 不是库能力; 收进 labs 以免占用通用顶层包名
+    "labs.issue",
 ]
 
 [tool.setuptools.package-data]
