@@ -42,7 +42,8 @@ def _body_of(args: argparse.Namespace) -> str:
 def _print_issue(issue: Issue, detail: bool = False) -> None:
     """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。"""
     labels = ",".join(issue.labels) or "-"
-    print(f"#{issue.number}\t{issue.state}\t{labels}\t{issue.title}")
+    state = f"{issue.state}({issue.state_detail})" if issue.state_detail else issue.state
+    print(f"#{issue.number}	{state}	{labels}	{issue.title}")
     if not detail:
         print(issue.url)
         return

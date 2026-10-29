@@ -33,15 +33,20 @@ TOKEN_ENVS = ("LABS_GIT_TOKEN", "GITEE_TOKEN")
 REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 
 # 结案标签 <-> 原生状态
-# 实测: 更新接口不接受 `rejected`(400 "state does not have a valid value"), 只有列表筛选认它。
-# 所以"已拒绝"只能退化成 closed + 标签, 结案原因仍由标签承载。
+# Gitee 的真实状态是"工作项状态"(issue_state / issue_state_detail.id), 比 state 的
+# open/progressing/closed 更细:
+#   id=1 待办的   → state=open
+#   id=2 进行中   → state=progressing
+#   id=3 已完成   → state=closed
+#   id=4 已拒绝   → **没有对应的 state 值**, 只能用 issue_state_id 写(接口未文档化)
+# 注意: 每个仓库按"工作项类型"限定可用状态; 任务类型通常只有 1/2/3, 写 4 会返回
+# 403 "状态不属于该任务的工作项类型" —— 原样抛出, 让调用方看到真实原因而不是被抹成 closed。
+STATE_IDS = {"open": 1, "progressing": 2, "closed": 3, "rejected": 4}
 LABEL_TO_STATE = {
     "status/已完成": "closed",
-    "status/已拒绝": "closed",
+    "status/已拒绝": "rejected",
     "status/已搁置": "progressing",
 }
-UNSUPPORTED_STATES = {"rejected": "Gitee 的更新接口不接受 rejected(实测 HTTP 400), "
-                                 "请改用 --state closed 并保留 status/已拒绝 标签"}
 STATE_TO_LABEL = {
     "closed": "status/已完成",
     "rejected": "status/已拒绝",
@@ -77,6 +82,7 @@ def _issue_of(record: dict) -> Issue:
         title=record.get("title") or "",
         state=record.get("state") or "",
         url=record.get("html_url") or record.get("url") or "",
+        state_detail=record.get("issue_state") or "",
         body=record.get("body") or "",
         labels=_labels_of(record),
         assignees=(assignee.get("login") or "",) if assignee else (),
@@ -162,11 +168,13 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
     if milestone is not None:
         data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
     if state:
-        if state in UNSUPPORTED_STATES:
-            raise GitHostError(UNSUPPORTED_STATES[state])
-        if state not in ("open", "progressing", "closed"):
-            raise GitHostError(f"Gitee 的 state 只能是 open / progressing / closed, 收到 {state!r}")
-        data["state"] = state
+        if state not in STATE_IDS:
+            raise GitHostError(f"Gitee 的 state 只能是 {' / '.join(STATE_IDS)}, 收到 {state!r}")
+        if state == "rejected":
+            # 没有 state=rejected 这个值, 只能靠工作项状态 id; 该仓库类型不支持时由服务端拒绝
+            data["issue_state_id"] = STATE_IDS[state]
+        else:
+            data["state"] = state
     if len(data) == 1:  # 只剩 repo, 说明没传任何要改的字段
         raise GitHostError("没有要修改的字段")
     return _issue_of(_call("PATCH", f"/repos/{owner}/issues/{index}",

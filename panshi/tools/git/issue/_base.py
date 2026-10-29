@@ -45,6 +45,7 @@ class Issue:
     title: str
     state: str
     url: str
+    state_detail: str = ""  # Gitee 的工作项状态名(待办的/进行中/已完成/已拒绝)
     body: str = ""
     labels: tuple[str, ...] = ()
     assignees: tuple[str, ...] = ()

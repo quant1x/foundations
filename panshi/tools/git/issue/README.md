@@ -51,13 +51,28 @@ labs-git-issue --repo quant1x/foundations list
 
 Gitee 的结案映射（实测口径）：
 
+Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detail.id`），比 `state` 更细：
+
+| id | issue_state | state |
+| --- | --- | --- |
+| 1 | 待办的 | `open` |
+| 2 | 进行中 | `progressing` |
+| 3 | 已完成 | `closed` |
+| 4 | 已拒绝 | **无对应 state 值**，只能写 `issue_state_id`（接口未文档化，实测可用） |
+
+结案映射：
+
 | 标签 | 落到 Gitee | 说明 |
 | --- | --- | --- |
-| `status/已完成` | `closed` | 原生状态 |
-| `status/已拒绝` | `closed` + 保留标签 | 更新接口**不接受** `rejected`（HTTP 400，只有列表筛选认它），拒绝原因由标签承载 |
-| `status/已搁置` | `progressing` | Gitee 没有"搁置"，借"进行中"表达，筛"暂缓"仍要用标签 |
+| `status/已完成` | `state=closed`（id=3） | 原生状态 |
+| `status/已拒绝` | `issue_state_id=4` | 无 `state` 值可用，只能走工作项状态 id |
+| `status/已搁置` | `state=progressing`（id=2） | Gitee 无"搁置"，借"进行中"表达 |
 
-`--state rejected` 会直接报错并提示替代做法；`--due` 同样直接报错，不静默丢弃。
+**注意**：可用状态由仓库的「工作项类型」决定。默认的 *任务* 类型只有 1/2/3，写 4 会得到
+403 `状态不属于该任务的工作项类型` —— 工具原样抛出，不把拒绝悄悄改成关闭。
+`show` 会同时显示 state 与 issue_state，例如 `closed(已完成)`。
+
+`--due` 在 Gitee 上直接报错，不静默丢弃。
 
 选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
 将来接 GitHub / Gitee 只需加 adapter 与 host 映射，命令本身不动。
