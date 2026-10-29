@@ -517,6 +517,156 @@ _HOLIDAY_TYPES: Dict[str, Dict[str, HolidayMask]] = {
         "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节
         "Prophet's Birthday": HolidayMask.ALL,          # rili: Maulid-un-Nabi
     },
+    # ---- BCEAO / UEMOA 八国(XOF) ----
+    # 八国共用同一套法定框架(元旦 / 复活节星期一 / 劳动节 / 耶稣升天 / 圣灵降临 / 圣母升天 /
+    # 万圣节 / 圣诞节 + 伊斯兰历三节), 差异集中在独立日、国庆日与少数国家级纪念日。
+    # 无 CFETS XOF 基准, 也无 XOF 汇率历史腿 —— 掩码按 rili 类型推定, 未经官方核对;
+    # 逐国差异与缺口见 holidays-xof.md。
+    #
+    # 贝宁: rili 13 条, 万圣节/圣诞节 type 1, 其余 type None(兜底算休市)
+    "BJ": {
+        "New Year's Day": HolidayMask.ALL,
+        "Vodoun Festival": HolidayMask.ALL,             # rili: 传统日(01-10); 库给的日期逐年偏移, 见文档
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,                   # rili: 劳动节
+        "Ascension Day": HolidayMask.ALL,               # rili: 耶稣升天节
+        "Pentecost Monday": HolidayMask.ALL,            # rili: 圣灵降临节
+        "National Day": HolidayMask.ALL,                # rili: 独立日(08-01)
+        "Assumption Day": HolidayMask.ALL,              # rili: 圣母升天节
+        "All Saints' Day": HolidayMask.ALL,             # rili: 万圣节
+        "Christmas Day": HolidayMask.ALL,               # rili: 圣诞节
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        "Prophet's Birthday": HolidayMask.ALL,          # rili: 圣纪节
+    },
+    # 布基纳法索: rili 15 条, 全部 type None(兜底算休市)
+    "BF": {
+        "New Year's Day": HolidayMask.ALL,
+        "Revolution Day": HolidayMask.ALL,              # rili: 革命日(01-03)
+        "International Women's Day": HolidayMask.ALL,   # rili: 国际劳动妇女节(03-08)
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,
+        "Ascension Day": HolidayMask.ALL,
+        "Independence Day": HolidayMask.ALL,            # 08-05
+        "Assumption Day": HolidayMask.ALL,
+        "All Saints' Day": HolidayMask.ALL,
+        "Christmas Day": HolidayMask.ALL,
+        "Martyrs' Day": HolidayMask.ALL,                # 10-31
+        # rili 记作 Proclamation of the Republic(12-11), 库记 Proclamation of Independence Day
+        "Proclamation of Independence Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        "Prophet's Birthday": HolidayMask.ALL,          # rili: 圣纪节(Mouloud)
+    },
+    # 科特迪瓦: rili(ivory-coast) 14 条, 全部 type 1(休市)
+    "CI": {
+        "New Year's Day": HolidayMask.ALL,
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,
+        "Ascension Day": HolidayMask.ALL,
+        "Pentecost Monday": HolidayMask.ALL,
+        "Independence Day": HolidayMask.ALL,            # 08-07
+        "Assumption Day": HolidayMask.ALL,
+        "National Peace Day": HolidayMask.ALL,          # 11-15, rili 有、官方清单待核
+        "All Saints' Day": HolidayMask.ALL,
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        # 库把"夜行登霄次日""圣纪次日"等桥接日单列成名字, rili 记作 Revelation of the Qur'an 等
+        "Day after Night of Power": HolidayMask.ALL,
+        "Day after Prophet's Birthday": HolidayMask.ALL,
+        "Day after the Eid al-Fitr": HolidayMask.ALL,
+        "Day after the Eid al-Adha": HolidayMask.ALL,
+        "Day after the Labor Day": HolidayMask.ALL,
+        "Day after the Independence Day": HolidayMask.ALL,
+        "Day after the Christmas Day": HolidayMask.ALL,
+        "2024 African Cup of Nations Victory": HolidayMask.ALL,   # 一次性: 2024 夺冠次日
+    },
+    # 几内亚比绍: rili 10 条, 全部 type None(兜底算休市)
+    "GW": {
+        "New Year's Day": HolidayMask.ALL,
+        "National Heroes' Day": HolidayMask.ALL,        # 01-20, rili: 国家英雄日
+        "International Women's Day": HolidayMask.ALL,   # rili: 国际妇女节
+        "Pidjiguiti Day": HolidayMask.ALL,              # 08-03
+        "Worker's Day": HolidayMask.ALL,                # rili: 劳动节
+        "Independence Day": HolidayMask.ALL,            # 09-24
+        "Easter Sunday": HolidayMask.ALL,               # 复活节当日也在册(与多数地区不同)
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        # rili 记作 Readjustment Movement Day(11-14); 库另给了 01-23, 两边都未证实, 见文档
+        "Day of the Beginning of the Armed Struggle": HolidayMask.ALL,
+    },
+    # 马里: rili 12 条, 全部 type None(兜底算休市)
+    "ML": {
+        "New Year's Day": HolidayMask.ALL,
+        "Armed Forces Day": HolidayMask.ALL,            # 01-20, rili: 建军节
+        "Martyrs' Day": HolidayMask.ALL,                # 03-26, rili: 烈士纪念日
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,                   # rili: 劳动节
+        "Africa Day": HolidayMask.ALL,                  # 05-25, rili: 非洲日
+        "National Day of the Republic of Mali": HolidayMask.ALL,   # 09-22, rili: 独立日
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        "Prophet's Birthday": HolidayMask.ALL,          # 08-25, rili: 默哈默德生日
+        "Prophet's Baptism": HolidayMask.ALL,           # 09-01, rili 同名在册
+    },
+    # 尼日尔: rili 12 条(2026), 全部 type None(兜底算休市)
+    "NE": {
+        "New Year's Day": HolidayMask.ALL,
+        "Laylat al-Qadr": HolidayMask.ALL,              # rili: Laylat al-Qadr(03-17)
+        "Easter Monday": HolidayMask.ALL,
+        "National Concord Day": HolidayMask.ALL,        # 04-24, rili: Concord Day
+        "International Labor Day": HolidayMask.ALL,     # rili: 劳动节
+        "Islamic New Year": HolidayMask.ALL,            # rili: 穆哈兰姆节
+        "National Day": HolidayMask.ALL,                # 08-03, rili: 独立日
+        "Anniversary of the Proclamation of Independence": HolidayMask.ALL,   # 12-18, rili: 共和国日
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski, 2026 列两天)
+        "Day after Eid al-Adha": HolidayMask.ALL,       # 宰牲节次日
+        "Prophet's Birthday": HolidayMask.ALL,          # rili: 圣纪节(Mouloud)
+        # 2023 政变后新设; rili 未列, 待官方清单确认
+        "Anniversary of the CNSP Coup": HolidayMask.ALL,
+    },
+    # 塞内加尔: rili 14 条, 全部 type 1(休市)
+    "SN": {
+        "New Year's Day": HolidayMask.ALL,
+        "Independence Day": HolidayMask.ALL,            # 04-04
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,
+        "Ascension Day": HolidayMask.ALL,
+        "Pentecost Monday": HolidayMask.ALL,
+        "Assumption Day": HolidayMask.ALL,
+        "All Saints' Day": HolidayMask.ALL,
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        "Prophet's Birthday": HolidayMask.ALL,          # rili: 默哈默德生日
+        # 阿舒拉节, rili 记作 Tamkarit(06-26), 库给 Ashura 且早一天
+        "Ashura": HolidayMask.ALL,
+        "Grand Magal of Touba": HolidayMask.ALL,        # 图巴大朝圣, rili 同名在册
+        # 上游用这个名字表示"顺延补出来的那一天", 同 GH 的 Public Holiday
+        "Public Holiday": HolidayMask.ALL,
+    },
+    # 多哥: rili 12 条, 全部 type 1(休市)
+    "TG": {
+        "New Year's Day": HolidayMask.ALL,
+        "Independence Day": HolidayMask.ALL,            # 04-27
+        "Easter Monday": HolidayMask.ALL,
+        "Labor Day": HolidayMask.ALL,
+        "Ascension Day": HolidayMask.ALL,
+        "Pentecost Monday": HolidayMask.ALL,
+        "Assumption Day": HolidayMask.ALL,
+        "All Saints' Day": HolidayMask.ALL,
+        "Christmas Day": HolidayMask.ALL,
+        "Eid al-Fitr": HolidayMask.ALL,                 # rili: 开斋节(Korité)
+        "Eid al-Adha": HolidayMask.ALL,                 # rili: 宰牲节(Tabaski)
+        "Martyrs' Day": HolidayMask.ALL,                # 06-21, rili: 殉道者纪念日
+        # 库收录斋月首日, 但 rili 与多哥官方清单均无此日 —— 按"照常上班"处理
+        "First Day of Ramadan": HolidayMask.NONE,
+    },
 }
 
 

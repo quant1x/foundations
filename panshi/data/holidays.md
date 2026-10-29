@@ -19,6 +19,7 @@
 | `holidays` 库 | **模板 / 标准**: 节假日清单 | 运行时唯一依赖。给某年某地区有哪些节假日、落在哪天、叫什么 |
 | rili.pro | **状态**: `holiday_type` 标明"这天开不开市" | 只在离线环节当"老师", 把类型沉淀成映射表后不再访问 |
 | CFETS | **官方基准**: 各币种休市日 | 只用于建规则与验证 (`~/.mopr/meta/calendar/`) |
+| 第三方站点 | **旁证**: 日期与名称交叉验证 | Nager.Date / timeanddate / officeholidays / bankholidaycheck, 用法与实测见 [holidays-sources.md](holidays-sources.md) |
 | `sse` / `cn` 序列 | **事实数据**: 交易日序列 | `~/.mopr/meta/calendar/` 下, source 为 `sina`; 与历史行情高度一致, 历史段可信, 未来段是预排。`CN` 的历史段已接入 `EQUITY`(见 `trading_calendar.fact_trading_days`) |
 
 **定位**: `holidays` 是**纯计算**出来的, 与商业库相比并不可信 —— 本仓库**不重构**它的
@@ -184,6 +185,8 @@ class HolidayMask(IntFlag):
    (US)在 `_RECOMPUTE_OBSERVED` 置 `True`, 改按正日的星期自己推; 一致的(CN)不改。
 6. **验证** —— 用 CFETS 对应币种的官方休市日逐年比对, 不一致为 0 才算通过。
    **注意排除未公告年份**(如 CN 2027), 那时的上游与 CFETS 都是预测值, 不具基准效力。
+   没有 CFETS 基准的地区, 改用第三方站点做旁证(固定日期的公假可用 Nager.Date 定案, 伊斯兰历
+   节日它不收录), 见 [holidays-sources.md](holidays-sources.md)。
 
 ## 七、地区索引
 
@@ -214,9 +217,10 @@ ISO 3166-1 alpha-2 码为键**(见 §一), 不经 `Region` —— 下表两地�
 | --- | --- | --- | --- | --- | --- |
 | 澳门 | `MO` | `MO`(需 3 分类) | `macau` | **有** `MOP` | [holidays-mac.md](holidays-mac.md) |
 | 台湾 | `TW` | `TW` | **无** | **无** `TWD` | [holidays-twn.md](holidays-twn.md) |
+| BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF` | [holidays-xof.md](holidays-xof.md) |
 
-**这两地没有 `Region`, 就没有时区** —— 只能算 `closed_dates_of("MO", year)` /
-`closed_dates_of("TW", year)` 拿闭市日清单, **拿不到完整的 `TradingCalendar`**。
+**这些地区没有 `Region`, 就没有时区** —— 只能算 `closed_dates_of("MO", year)` /
+`closed_dates_of("SN", year)` 拿闭市日清单, **拿不到完整的 `TradingCalendar`**。
 
 两地共性: 放假安排**逐年公布**(含补假与补班), 不是纯规则可推 —— 越靠后的年份,
 上游与官方不一致的风险越高。
@@ -231,7 +235,8 @@ ISO 3166-1 alpha-2 码为键**(见 §一), 不经 `Region` —— 下表两地�
 
 - **rili 独有的节假日名**(US 的 `Christmas Eve`、`Cabrini Day`、`Ulysses S. Grant Day` 等)
   不出现在 holidays 库清单里, 不参与判定。若将来需要计入休市, 得单独补规则。
-- **EU / UEMOA** 无 ISO 3166-1 alpha-2 码, 拿不到清单 —— 这是上游限制, 不是 bug。
+- **EU / UEMOA** 无 ISO 3166-1 alpha-2 码, 作为一个整体拿不到清单 —— 这是上游限制, 不是 bug;
+  UEMOA 的八个成员国可分别按 ISO 码取(见 §八)。
 - **半天 / 提前收盘**当前不建模, 只判全天。
 - 覆盖范围按自然年整年切, 范围外不在册, `mask_of` 返回 `None`。不早于 1970-01-01。
 - 日期按该地区时区(`Region.timezone`)的当地零点转为 UTC 时间戳。
