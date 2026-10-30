@@ -3,6 +3,25 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-10-30
+### Changed
+- feat[python]:工单标签引入本体层, 按仓库映射到 codeberg 与 gitee
+  - 新增 panshi/tools/git/issue/labels.py: 本体用英文槽位(type/feature|bug|task|docs、
+    status/todo|in_progress|done|reserved|deferred|obsolete、area/data|accounting|tooling),
+    每个托管方一张声明式映射表, 平台标签名不再散落在 provider 里
+  - Codeberg 默认仍走现有中文标签(kind/特性、status/已完成 等), 远端不动; 新增仓库级覆盖
+    REPO_LABELS, NextAccounting/su-zhen-erp 直接用本体英文名, 一个 provider 两种落地
+  - Gitee 以 su-zhen-erp 既有标签为准(feature/bug、待办/进行中/已完成/预留/搁置); 缺格的
+    (任务/文档/领域/作废)提示"已忽略", 不自动建标签; 表外名字(月份/模块)原样透传
+  - 校验收敛到 labels.check: 状态至多一个、关单必须写状态、结案状态不挂在开着的单上;
+    同一本体态按平台能力落原生态 —— 搁置在 codeberg 落 closed, 在 gitee 落 progressing
+  - 平台名可当入参并自动归一(kind/特性 -> type/feature); list/show 按本体名显示, show 另列
+    平台原始标签; 新增 label map; --dry-run 给出平台标签、丢弃项与原生状态
+  - README §五 重写为本体与映射表, 修正 §三 中已失效的 --label 提案/数据 示例
+  - 验证: codeberg label map/list/show 与 gitee(su-zhen-erp) list 读回正确; 干跑拦下双状态标签、
+    缺类别标签; ruff 与 pyright 通过
+- release version 0.1.24
+
 ## [0.1.23] - 2026-10-29
 ### Changed
 - feat[python]:接入 Gitee 托管方(--host gitee)
@@ -3008,7 +3027,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...HEAD
+[0.1.24]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...v0.1.24
 [0.1.23]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...v0.1.23
 [0.1.22]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...v0.1.22
 [0.1.21]: https://codeberg.org/quant1x/foundations/compare/v0.1.20...v0.1.21
