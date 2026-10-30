@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-10-30
+### Changed
+- 调整项目名称
+- release version 0.1.25
+
 ## [0.1.24] - 2026-10-30
 ### Changed
 - feat[python]:工单标签引入本体层, 按仓库映射到 codeberg 与 gitee
@@ -3027,7 +3032,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...HEAD
+[0.1.25]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...v0.1.25
 [0.1.24]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...v0.1.24
 [0.1.23]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...v0.1.23
 [0.1.22]: https://codeberg.org/quant1x/foundations/compare/v0.1.21...v0.1.22
