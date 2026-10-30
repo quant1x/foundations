@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-10-30
+### Changed
+- refactor[python]:panshi 下 tools 目录改名 tool
+  - 领域层用单数: 目录 panshi/tools 改为 panshi/tool, 模块路径 panshi.tools.* 改为 panshi.tool.*
+  - 包说明写清单数理由: 它是领域层, 领域下按模块/功能分层(git/issue、publish); 复数既不合 Python
+    包命名习惯, 也让 CLI 段位对不上 —— labs-tool-publish 的 tool 段在路径里应有对应层
+  - pyproject 的两个 console_scripts 入口、依赖注释、包发现注释, 以及 CONTRIBUTING 与两个 README
+    的路径一并更新(CHANGELOG 为历史条目, 不动)
+  - 验证: python -m panshi.tool.publish --dry-run 正常; 重装后 labs-tool-publish 与 labs-git-issue
+    均可用(labs-git-issue label map 正常); ruff 与 pyright 通过; 除 CHANGELOG 外无 panshi.tools 引用
+  - 关联 #18
+- release version 0.1.27
+
 ## [0.1.26] - 2026-10-30
 ### Changed
 - feat[python]:新增 labs-tools-publish, 把 PyPI 发布收成 panshi 的工具
@@ -3055,7 +3068,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...HEAD
+[0.1.27]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...v0.1.27
 [0.1.26]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...v0.1.26
 [0.1.25]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...v0.1.25
 [0.1.24]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...v0.1.24
