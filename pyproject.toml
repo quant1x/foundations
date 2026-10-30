@@ -3,7 +3,7 @@ requires = ["setuptools>=77.0.3", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "quant1x-foundations"
+name = "panshi"
 dynamic = ["version"]
 description = "Quant1X Foundations"
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -147,4 +147,3 @@ ignore = ["I001", "E402", "E741"]
 #   UP009 —— 删 `# -*- coding: UTF-8 -*-` 头: 本仓统一保留该头
 #   UP031 —— % 格式化 -> f-string: 1460 处集中在 labs/sta/validate.py, 收益低、unsafe 改写风险高
 #   UP035 —— typing 弃用别名, 同上保留
-
