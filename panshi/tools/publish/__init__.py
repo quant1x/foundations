@@ -8,7 +8,7 @@
 → 构建 sdist + wheel → 查版本是否已存在 → twine 上传 → 清理。
 
 目录:
-- `__main__.py` 命令行入口(`labs-tools-publish`)与上面五步的实现;
+- `__main__.py` 命令行入口(`labs-tool-publish`)与上面五步的实现;
 - `README.md` 用法与边界。
 
 为什么不复用 scripts/publish.ps1 / publish.sh: 那两个脚本各自带着一份相同逻辑, 且只能靠 PowerShell

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""命令行入口: `labs-tools-publish`, 把一个 Python 仓库的发行版发到 PyPI。
+"""命令行入口: `labs-tool-publish`, 把一个 Python 仓库的发行版发到 PyPI。
 
 顺序固定, 每一步失败都停在这一步、不往下走:
 项目根 → 项目名 → 依赖(build/twine) → 构建 sdist+wheel → 版本查重 → twine 上传 → 清理。
@@ -267,7 +267,7 @@ def upload(python: str, root: Path, files: tuple[Path, ...], no_rich: bool) -> N
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="labs-tools-publish",
+        prog="labs-tool-publish",
         description="把当前仓库的 Python 发行版发到 PyPI(sdist + wheel)")
     parser.add_argument("--root", default="", help="项目根; 缺省从当前目录向上找 pyproject.toml")
     parser.add_argument("--skip-clean", action="store_true",
