@@ -17,7 +17,7 @@ labs-tool-publish --allow-existing     # 版本已存在 PyPI 时仍上传
 labs-tool-publish --no-rich            # 关掉 twine 进度条
 ```
 
-模块形态参数一致：`python -m panshi.tools.publish --help`。
+模块形态参数一致：`python -m panshi.tool.publish --help`。
 
 ## 五步与失败口径
 

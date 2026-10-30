@@ -7,7 +7,7 @@
 ## 〇、目录与分工
 
 ```
-panshi/tools/git/issue/
+panshi/tool/git/issue/
 ├── __init__.py      # 功能说明(本层是功能: issue)
 ├── __main__.py      # 命令行: 参数解析、按 --host 分发、打印
 ├── _base.py         # 与平台无关的部件: 数据模型 / 异常 / 配置 / 请求
@@ -41,7 +41,7 @@ labs-git-issue --host codeberg list      # 显式指定
 labs-git-issue --repo quant1x/foundations list
 ```
 
-不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tools.git.issue --help`。
+不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tool.git.issue --help`。
 
 **托管方支持矩阵**（`--host`）：
 

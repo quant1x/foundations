@@ -386,7 +386,7 @@ labs-git-issue create --title "feat: ..." --body-file temp/issue.md --label feat
 labs-git-issue list --state open
 ```
 
-用法与鉴权见 [panshi/tools/git/issue/README.md](panshi/tools/git/issue/README.md)。不建单直接改代码，事后
+用法与鉴权见 [panshi/tool/git/issue/README.md](panshi/tool/git/issue/README.md)。不建单直接改代码，事后
 就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从追溯。
 
 1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。
@@ -413,7 +413,7 @@ labs-git-issue list --state open
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
 - [CHANGELOG.md](CHANGELOG.md) 由 auto-changelog 生成，**禁止手工编辑**。
-- 发布走 `labs-tool-publish`（`panshi/tools/publish`，[说明](panshi/tools/publish/README.md)）：
+- 发布走 `labs-tool-publish`（`panshi/tool/publish`，[说明](panshi/tool/publish/README.md)）：
   认项目名 → 按需装 `build` / `twine` → 构建 sdist + wheel → 版本查重 → `twine upload`。
   在仓库任意目录都能跑（向上找 `pyproject.toml`），`--root <dir>` 可指定别的项目；脚本形态的
   `scripts/publish.ps1` / `publish.sh` 保留给不装 panshi 的环境，逻辑与此一致。
