@@ -3,6 +3,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-10-30
+### Changed
+- feat[python]:新增 labs-tools-publish, 把 PyPI 发布收成 panshi 的工具
+  - 新增 panshi/tools/publish: 项目根 → 项目名 → 依赖 build/twine → 构建 → 版本查重 → twine 上传
+    → 清残留, 五步各自可复现; 项目根缺省从当前目录向上找 pyproject.toml, --root 可指定
+  - 产物名按归一后的前缀认(Demo_Pkg -> demo_pkg), 不只认 [project] name 字面值;
+    build/ 只清 setuptools 自己的子目录, 别的工具的构建树不动
+  - 子进程统一带 PYTHONSAFEPATH=1: 工作目录不进 sys.path, 仓库里的 build/ 不会顶替 build 包
+  - 退出码 0 成功 / 1 失败 / 2 版本已存在; 新增 --dry-run 只解析项目根与项目名
+  - scripts/publish.ps1 / publish.sh 一并通用化: 去掉单仓库假设(-Root/--root, 脚本在 scripts/
+    下取父目录, 找不到 pyproject.toml 立即失败); publish.sh 记 100755
+  - pyproject 注册 labs-tools-publish 入口; CONTRIBUTING §9 改指向该命令, 脚本保留给未装 panshi 的环境
+  - 验证: labs-tools-publish --dry-run 解析出 panshi; --help 正常; 纯函数冒烟覆盖根解析/项目名/
+    产物解析/清理(残留目录删、同名源码目录留、dist 删)/PyPI 查重(requests 2.32.0 命中、999.0.0 未命中);
+    ps1 语法解析与 -Help 通过; sh 的 bash -n 与 --help 通过; ruff 与 pyright 通过
+  - 关联 #17
+- refactor[python]:命令行入口改名为 labs-tool-publish
+  - pyproject 的 [project.scripts]、argparse 的 prog、README 与 CONTRIBUTING §9 一并改名
+  - 重装后旧的 labs-tools-publish.exe 由 pip 自动清除, Scripts 下只剩新名字
+  - 验证: labs-tool-publish --help 显示新命令名, --dry-run 仍解析出 panshi; ruff 与 pyright 通过
+  - 关联 #17
+- release version 0.1.26
+
 ## [0.1.25] - 2026-10-30
 ### Changed
 - 调整项目名称
@@ -3032,7 +3055,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...HEAD
+[0.1.26]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...v0.1.26
 [0.1.25]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...v0.1.25
 [0.1.24]: https://codeberg.org/quant1x/foundations/compare/v0.1.23...v0.1.24
 [0.1.23]: https://codeberg.org/quant1x/foundations/compare/v0.1.22...v0.1.23
