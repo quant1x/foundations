@@ -11,6 +11,7 @@ panshi/tools/git/issue/
 ├── __init__.py      # 功能说明(本层是功能: issue)
 ├── __main__.py      # 命令行: 参数解析、按 --host 分发、打印
 ├── _base.py         # 与平台无关的部件: 数据模型 / 异常 / 配置 / 请求
+├── labels.py        # 标签本体 + 各托管方的映射表(英文槽位 -> 平台标签名)
 ├── codeberg.py      # provider: Gitea API
 ├── gitee.py         # provider: Gitee Open API v5
 └── README.md        # 本文档
@@ -21,6 +22,7 @@ panshi/tools/git/issue/
 
 新增托管方 = 在同一层加 `github.py`，实现与 `codeberg.py` 同名的函数
 （`create_issue` / `list_issues` / `get_issue` / `update_issue` / `add_comment` / `list_labels`），
+在 `labels.py` 的 `HOST_LABELS` / `STATUS_STATE` / `STATE_LABEL` 各加一张对应的表，
 然后在 `__main__.py` 的 `HOSTS` 与 `STATES` 各加一行。
 
 ## 一、安装与调用
@@ -60,13 +62,15 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 | 3 | 已完成 | `closed` |
 | 4 | 已拒绝 | **无对应 state 值**，只能写 `issue_state_id`（接口未文档化，实测可用） |
 
-结案映射：
+状态映射（本体 -> Gitee 原生状态，标签名见 §五）：
 
-| 标签 | 落到 Gitee | 说明 |
+| 本体状态 | 落到 Gitee | 说明 |
 | --- | --- | --- |
-| `status/已完成` | `state=closed`（id=3） | 原生状态 |
-| `status/已拒绝` | `issue_state_id=4` | 无 `state` 值可用，只能走工作项状态 id |
-| `status/已搁置` | `state=progressing`（id=2） | Gitee 无"搁置"，借"进行中"表达 |
+| `status/done` | `state=closed`（id=3） | 原生状态 |
+| `status/obsolete` | `issue_state_id=4` | 无 `state` 值可用，只能走工作项状态 id |
+| `status/deferred` | `state=progressing`（id=2） | Gitee 无"搁置"原生态，借"进行中"表达 |
+| `status/todo` / `status/reserved` | `state=open`（id=1） | 靠标签 `待办` / `预留` 区分 |
+| `status/in_progress` | `state=progressing`（id=2） | |
 
 **注意**：可用状态由仓库的「工作项类型」决定。默认的 *任务* 类型只有 1/2/3，写 4 会得到
 403 `状态不属于该任务的工作项类型` —— 工具原样抛出，不把拒绝悄悄改成关闭。
@@ -106,33 +110,30 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 
 | 段 | 取值 | 说明 |
 | --- | --- | --- |
-| `type` | `特性` / `缺陷` / `任务` / `文档` | 与「类别」标签一一对应, 便于按类筛选 |
+| `type` | `特性` / `缺陷` / `任务` / `文档` | 与本体 `type/feature` `type/bug` `type/task` `type/docs` 一一对应 |
 | `scope` | 模块或目录 | `panshi` / `labs/sta` / `tools` / `docs` / `ci` —— 与仓库目录一致 |
 | `<一句话>` | 中文, 说清**要什么** | 不写"优化一下"; 不用版本号代替 |
 
 例：`特性[panshi]:统一日历语义契约`、`缺陷[labs/sta]:合并报表跨主体抵消应交税费`。
 
-标签与 type 不重复：type 在标题里（一眼可见、可搜），标签留给**领域**（数据 / 会计 / 工具）。
+type 写两处是故意的：标题里一眼可见、可搜；`type/` 标签可筛（Gitee 的标题没有前缀，只能靠标签）。
 
 ```bash
 # 最简
-labs-git-issue create --title "feat: 接入 BCEAO 八国交易日历" \
-    --body-file temp/issue.md
+labs-git-issue create --title "特性[panshi]:接入 BCEAO 八国交易日历" \
+    --body-file temp/issue.md --label type/feature
 
-# 带齐属性
+# 带齐属性(补录已完成的历史需求: 状态标签会带出 closed, 不必再加 --close)
 labs-git-issue create \
-    --title "提案: 银行名录与汇率页清单(banks/)" \
+    --title "特性[panshi]:银行名录与汇率页清单(banks/)" \
     --body-file temp/issue.md \
-    --label 提案 --label 数据 \
+    --label type/feature --label area/data --label status/done \
     --assignee wangfeng \
     --due 2026-11-15 \
     --milestone 0.2.0
 
-# 先看报文(不需要令牌, 也不联网)
+# 先看报文(不需要令牌, 也不联网): 会同时给出平台标签与丢掉的格子
 labs-git-issue create --title "..." --body "..." --due 2026-11-15 --dry-run
-
-# 补录已完成的历史需求: 直接建成 closed
-labs-git-issue create --title "提案: ..." --body-file temp/issue.md --close
 ```
 
 正文模板（`.gitea/ISSUE_TEMPLATE/proposal.md`）：**背景**（为什么要有它）/ **需求**（要什么，
@@ -144,7 +145,7 @@ labs-git-issue create --title "提案: ..." --body-file temp/issue.md --close
 labs-git-issue show --index 12          # 单张的全部字段
 labs-git-issue list --state open        # 摘要列表
 labs-git-issue edit --index 12 --due 2026-11-15
-labs-git-issue edit --index 12 --assignee wangfeng --label 提案 --label 数据
+labs-git-issue edit --index 12 --assignee wangfeng --label type/feature --label area/data
 labs-git-issue edit --index 12 --state closed
 labs-git-issue edit --index 12 --due ""   # 清除截止日
 labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
@@ -152,17 +153,66 @@ labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
 
-## 五、标签与里程碑
+## 五、标签：本体 + 平台映射
 
-标签分**三个维度**，平台只有 `open` / `closed` 两个状态，答不了"为什么不做"，靠结案标签补：
+标签先落在**本体**（`labels.py`）里，再换成本平台**已有**的标签名。本体用英文槽位，与平台无关；
+平台侧的名字是各平台的现状，改名不动本体，改本体不动平台。
 
-| 维度 | 标签 | 互斥 | 规则 |
+| 维度 | 本体 | 张数 | 取值 |
 | --- | --- | --- | --- |
-| **类别** | `kind/特性` `kind/缺陷` `kind/任务` `kind/文档` | 否 | 至少一个；与标题 `type` 对应，可放宽为多选 |
-| **结案** | `status/已完成` `status/已拒绝` `status/已搁置` | **是** | 仅关闭时加，最多一个；重开要摘掉 |
-| **领域** | `area/数据` `area/会计` `area/工具` | 否 | 可多选，也可不加 |
+| **类别** | `type/*` | 一个（建单时必填） | `type/feature` `type/bug` `type/task` `type/docs` |
+| **状态** | `status/*` | 一个 | `status/todo` `status/in_progress` `status/done` `status/reserved` `status/deferred` `status/obsolete` |
+| **领域** | `area/*` | 可多个 | `area/data` `area/accounting` `area/tooling` |
 
-`status/已搁置` 是第三态：暂缓（材料不足、依赖未到、方向待定），保留单子不关死。
+`--label type/feature` 就是本体名；平台名（`kind/特性`）也认，会自动归一，老脚本不必改。
+
+**Codeberg（本仓现状）**：
+
+| 本体 | 平台标签 |
+| --- | --- |
+| `type/feature` / `type/bug` / `type/task` / `type/docs` | `kind/特性` / `kind/缺陷` / `kind/任务` / `kind/文档` |
+| `status/done` / `status/deferred` / `status/obsolete` | `status/已完成` / `status/已搁置` / `status/已拒绝` |
+| `status/todo` / `status/in_progress` / `status/reserved` | —（开着的单没有结案标签） |
+| `area/data` / `area/accounting` / `area/tooling` | `area/数据` / `area/会计` / `area/工具` |
+
+**Gitee（`quant1x/su-zhen-erp` 现有标签）**：
+
+| 本体 | 平台标签 |
+| --- | --- |
+| `type/feature` / `type/bug` | `feature` / `bug` |
+| `type/task` / `type/docs` | —（Gitee 没有对应，建单时提示"已忽略"） |
+| `status/todo` / `status/in_progress` / `status/done` / `status/reserved` / `status/deferred` | `待办` / `进行中` / `已完成` / `预留` / `搁置` |
+| `status/obsolete` | —（无标签，落原生状态 `rejected`） |
+| `area/*` | —（Gitee 的领域是项目模块，本体不收录） |
+
+`labs-git-issue label map [--host gitee]` 直接打印当前这张表（带 `--repo` 时按仓库级覆盖）。
+
+**仓库级覆盖**：新仓库直接用本体英文名（`labels.py` 的 `REPO_LABELS`），老仓库继续走上面的
+中文表。目前两处例外：
+
+| 仓库 | 落地标签 |
+| --- | --- |
+| `quant1x/foundations`（codeberg） | 默认表：`kind/特性` `status/已完成` … |
+| `NextAccounting/su-zhen-erp`（codeberg） | 本体英文名：`type/feature` `status/done` … |
+
+**同一本体态，两个平台的原生态不同**（平台能力差异，不是语义分叉）：
+
+| 本体状态 | Codeberg | Gitee |
+| --- | --- | --- |
+| `status/todo` | open | open（标签 `待办`） |
+| `status/in_progress` | open | progressing（标签 `进行中`） |
+| `status/done` | closed | closed（标签 `已完成`） |
+| `status/reserved` | open（无标签） | open（标签 `预留`） |
+| `status/deferred` | **closed**（平台没有第三态，只能关单挂起） | progressing（标签 `搁置`，单子还开着） |
+| `status/obsolete` | closed（标签 `已拒绝`） | rejected（工作项状态 id=4） |
+
+三条规矩：
+
+- **`—` 不自动建标签**：平台缺这一格就提示"已忽略"，由人决定要不要建（见 §八）；
+- **表外的名字原样透传**：Gitee 的月份 `2026-09`、模块 `U9适配`、`月度拆分` 不属本体，
+  但既有 300 多张单靠它们筛，读回不能丢；
+- **状态互斥由工具自己校验**：`exclusive` 只在界面生效（见下），`labels.check` 拦住"两个状态标签"、
+  "关单没写状态"、"开着却带结案标签"。
 
 **名字必须带 `scope/` 前缀**：互斥是 Forgejo 的「作用域标签」——只在同一 scope 内生效，而 scope
 取名字里最后一个 `/` 之前的部分；不带 `/` 的标签即使标了 `exclusive` 也不成作用域。所以只有结案类
@@ -171,12 +221,12 @@ labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 实测两条，都写进注释了：
 
 - `exclusive` **只在界面生效**：直接用 API 仍可给同一张单打两个 `status/` 标签（试过，没被拦）；
-- 因此"结案只能一个"必须由工具自己校验：`create --close` / `edit --state closed` 缺结案标签、
-  未关闭却带结案标签、或一次给两个结案标签，三者都会报错（见 `_check_labels`）。
+- 因此"状态只能一个"必须由工具自己校验（`labels.check`）。
 
 ```bash
+labs-git-issue label map                 # 打印映射表
 labs-git-issue label list
-labs-git-issue label create --name 特性 --color "#1f6feb" --description "新能力"
+labs-git-issue label create --name status/deferred --color "#fbca04" --description "暂缓"
 
 labs-git-issue milestone list
 labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
@@ -193,7 +243,8 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 实测结论：
 
-- `status/已完成`、`kind/特性` 这类带斜杠的名字 Gitee **接受**，与 Codeberg 同构，无需改名；
+- 带斜杠的名字（`status/已完成`、`kind/特性`）Gitee **接受**：这一步是当年验证"能不能同构"，
+  现在的做法反过来 —— 保持 Gitee 既有标签不动，靠 §五 的映射表对上号；
 - 改单时 `labels` 是**整组替换**（把 `feature` 换成 `kind/特性` 后只剩后者），不是追加；
 - 另有 `PUT /repos/{owner}/{repo}/issues/{n}/labels`，但它要求 **JSON body**，用表单会返回
   `400 Problems parsing JSON` —— 我们统一走改单接口，少一条路径。

@@ -22,17 +22,19 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
+from . import labels as vocab
 from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
                      split_repo)
 
+HOST = "gitee"
 BASE = "https://gitee.com/api/v5"
 DEFAULT_REPO = "quant1x/foundations"
 TOKEN_ENVS = ("LABS_GIT_TOKEN", "GITEE_TOKEN")
 REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 
-# 结案标签 <-> 原生状态
+# 本体状态 -> 原生状态(含 rejected 的写法差异)见 labels.STATUS_STATE; 这里只留接口细节。
 # Gitee 的真实状态是"工作项状态"(issue_state / issue_state_detail.id), 比 state 的
 # open/progressing/closed 更细:
 #   id=1 待办的   → state=open
@@ -42,15 +44,6 @@ REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 # 注意: 每个仓库按"工作项类型"限定可用状态; 任务类型通常只有 1/2/3, 写 4 会返回
 # 403 "状态不属于该任务的工作项类型" —— 原样抛出, 让调用方看到真实原因而不是被抹成 closed。
 STATE_IDS = {"open": 1, "progressing": 2, "closed": 3, "rejected": 4}
-LABEL_TO_STATE = {
-    "status/已完成": "closed",
-    "status/已拒绝": "rejected",
-    "status/已搁置": "progressing",
-}
-STATE_TO_LABEL = {
-    "closed": "status/已完成",
-    "rejected": "status/已拒绝",
-}
 
 
 def _token(token: str | None = None) -> str:
@@ -61,6 +54,12 @@ def _token(token: str | None = None) -> str:
 def _split(repo: str | None = None) -> tuple[str, str]:
     """仓库拆成 (owner, repo): 参数 → `LABS_GIT_REPO` / `GITEE_REPO` → 本仓库默认值。"""
     return split_repo(repo, *REPO_ENVS, default=DEFAULT_REPO)
+
+
+def repo_name(repo: str | None = None) -> str:
+    """当前仓库标识 `owner/name`, 供显示与仓库级标签映射使用。"""
+    owner, name = _split(repo)
+    return f"{owner}/{name}"
 
 
 def _call(method: str, path: str, *, token: str | None = None,
@@ -93,38 +92,30 @@ def _issue_of(record: dict) -> Issue:
     )
 
 
-def _state_of(labels: Iterable[str], closed: bool = False) -> str:
-    """由结案标签推原生状态; 多个结案标签直接报错(与 Codeberg 侧规则一致)。"""
-    states = [LABEL_TO_STATE[name] for name in labels if name in LABEL_TO_STATE]
-    if len(states) > 1:
-        raise GitHostError(f"结案标签只能有一个, 收到: {', '.join(states)}")
-    if states:
-        return states[0]
-    return "closed" if closed else ""
-
-
 def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                  assignees: Sequence[str] = (), due_date: str = "", milestone: str | int = "",
                  repo: str | None = None, token: str | None = None,
-                 closed: bool = False) -> Issue:
+                 closed: bool = False, state: str = "") -> Issue:
     """建一张工单。Gitee 的建单路径把 repo 放在表单里, 且没有 `closed` 字段, 建完再补状态。"""
     if not title.strip():
         raise GitHostError("标题不能为空")
     if due_date:
         raise GitHostError("Gitee 的 issue 没有截止日期字段; 请去掉 --due, 或改用 --milestone 表达期限")
     owner, name = _split(repo)
+    slug = f"{owner}/{name}"
+    native = vocab.check(HOST, labels, state or ("closed" if closed else ""), repo=slug)
+    wire_labels, _ = vocab.wire(HOST, labels, repo=slug)
     data: dict = {"repo": name, "title": title.strip(), "body": body}
     if assignees:
         data["assignee"] = list(assignees)[0]  # Gitee 只支持单个指派
-    if labels:
-        data["labels"] = ",".join(labels)
+    if wire_labels:
+        data["labels"] = ",".join(wire_labels)
     if milestone not in ("", None):
         data["milestone"] = int(milestone) if str(milestone).isdigit() else milestone
     record = _call("POST", f"/repos/{owner}/issues", token=token, data=data) or {}
     number = record.get("number") or ""
-    state = _state_of(labels, closed)
-    if state and state != "open":
-        update_issue(number, state=state, repo=repo, token=token)
+    if native and native != "open":
+        update_issue(number, state=native, repo=repo, token=token)
     # 建单响应里没有 labels 等字段, 回读一次才是完整视图
     return get_issue(number, repo=repo, token=token)
 
@@ -161,8 +152,10 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
     if body is not None:
         data["body"] = body
     if labels is not None:
-        data["labels"] = ",".join(labels)
-        state = state or _state_of(labels)
+        wire_labels, _ = vocab.wire(HOST, labels, repo=f"{owner}/{name}")
+        data["labels"] = ",".join(wire_labels)
+        state = vocab.check(HOST, labels, state or "", require_type=False,
+                            repo=f"{owner}/{name}") or state
     if assignees is not None:
         data["assignee"] = list(assignees)[0] if assignees else ""
     if milestone is not None:

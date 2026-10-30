@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from . import gitee as _gitee
+from . import labels as _labels
 from ._base import GitHostError, Issue
 from . import codeberg as _codeberg
 
@@ -39,9 +40,14 @@ def _body_of(args: argparse.Namespace) -> str:
     return getattr(args, "body", "") or ""
 
 
-def _print_issue(issue: Issue, detail: bool = False) -> None:
-    """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。"""
-    labels = ",".join(issue.labels) or "-"
+def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
+    """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。
+
+    标签按**本体名**显示(英文槽位), 平台私有标签(月份、模块)原样跟在后面 —— 一张单在两个
+    平台上说的是同一件事, 不必再看平台名。
+    """
+    known, extra = _labels.canonical(_host_name(), issue.labels, repo)
+    labels = ",".join(known + extra) or "-"
     state = f"{issue.state}({issue.state_detail})" if issue.state_detail else issue.state
     print(f"#{issue.number}	{state}	{labels}	{issue.title}")
     if not detail:
@@ -49,41 +55,61 @@ def _print_issue(issue: Issue, detail: bool = False) -> None:
         return
     print(f"    里程碑: {issue.milestone or '-'}    截止: {(issue.due_date or '-')[:10]}")
     print(f"    指派: {','.join(issue.assignees) or '-'}")
+    print(f"    平台标签: {','.join(issue.labels) or '-'}")
     print(f"    创建: {issue.created_at or '-'}    关闭: {issue.closed_at or '-'}")
     print(f"    {issue.url}")
 
 
+def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
+    """本体里有、该平台没有对应的标签: 提示已忽略, 不静默丢弃。"""
+    _, dropped = _labels.wire(host, names, repo)
+    if dropped:
+        print(f"注意: {host} 没有 {' / '.join(dropped)} 的对应标签, 本次忽略",
+              file=sys.stderr)
+
+
 def _cmd_create(args: argparse.Namespace) -> int:
     body = _body_of(args)
+    host = _host_name()
+    slug = API.repo_name(args.repo)
     if args.dry_run:
-        if args.due and not SUPPORTS_DUE[_host_name()]:
-            raise GitHostError(f"{_host_name()} 的 issue 没有截止日期字段; 请去掉 --due")
-        print(json.dumps({"host": args.host or DEFAULT_HOST, "repo": args.repo,
-                          "title": args.title, "body": body, "labels": args.label,
-                          "assignees": args.assignee, "due_date": args.due,
-                          "milestone": args.milestone, "closed": args.close},
+        if args.due and not SUPPORTS_DUE[host]:
+            raise GitHostError(f"{host} 的 issue 没有截止日期字段; 请去掉 --due")
+        wire_labels, dropped = _labels.wire(host, args.label, slug)
+        # 干跑与真发同一口径: 标签自洽与状态也在这一步拦
+        state = _labels.check(host, args.label, "closed" if args.close else "", repo=slug)
+        print(json.dumps({"host": host, "repo": slug, "title": args.title,
+                          "body": body, "labels": args.label, "wire_labels": wire_labels,
+                          "dropped": dropped, "state": state, "assignees": args.assignee,
+                          "due_date": args.due, "milestone": args.milestone,
+                          "closed": args.close},
                          ensure_ascii=False, indent=2))
         return 0
+    _warn_dropped(host, args.label, slug)
     issue = API.create_issue(args.title, body, args.label, args.assignee, args.due,
                              args.milestone, repo=args.repo, closed=args.close)
     print(f"已建单 #{issue.number}")
-    _print_issue(issue, detail=True)
+    _print_issue(issue, detail=True, repo=slug)
     return 0
 
 
 def _cmd_edit(args: argparse.Namespace) -> int:
     body = _body_of(args) if (args.body or args.body_file) else None
+    slug = API.repo_name(args.repo)
+    if args.label:
+        _warn_dropped(_host_name(), args.label, slug)
     issue = API.update_issue(args.index, title=args.title, body=body,
                              labels=args.label or None, assignees=args.assignee or None,
                              due_date=args.due, milestone=args.milestone, state=args.state,
                              repo=args.repo)
     print(f"已更新 #{issue.number}")
-    _print_issue(issue, detail=True)
+    _print_issue(issue, detail=True, repo=slug)
     return 0
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    _print_issue(API.get_issue(args.index, repo=args.repo), detail=True)
+    _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
+                 repo=API.repo_name(args.repo))
     return 0
 
 
@@ -93,8 +119,9 @@ def _cmd_list(args: argparse.Namespace) -> int:
     if not issues:
         print("(没有符合条件的工单)")
         return 0
+    slug = API.repo_name(args.repo)
     for issue in issues:
-        _print_issue(issue)
+        _print_issue(issue, repo=slug)
     return 0
 
 
@@ -105,6 +132,14 @@ def _cmd_comment(args: argparse.Namespace) -> int:
 
 
 def _cmd_label(args: argparse.Namespace) -> int:
+    if args.action == "map":
+        host = _host_name()
+        slug = API.repo_name(args.repo)
+        print(f"# {host} {slug}")
+        print("本体\t平台标签\t备注")
+        for canon, wire, note in _labels.table(host, slug):
+            print(f"{canon}\t{wire}\t{note}")
+        return 0
     if args.action == "list":
         labels = API.list_labels(repo=args.repo)
         for label in labels:
@@ -164,7 +199,9 @@ def build_parser() -> argparse.ArgumentParser:
     create = sub.add_parser("create", help="新建工单")
     create.add_argument("--title", required=True, help="标题(一句话说清要做什么)")
     add_body_args(create)
-    create.add_argument("--label", action="append", default=[], help="标签名, 可重复")
+    create.add_argument("--label", action="append", default=[],
+                        help="标签, 可重复; 用本体名(type/feature, status/done, area/data), "
+                             "平台私有标签按原样传")
     create.add_argument("--assignee", action="append", default=[], help="指派用户名, 可重复")
     create.add_argument("--due", default="", help="截止日期 YYYY-MM-DD(Gitee 无此字段)")
     create.add_argument("--milestone", default="", help="里程碑标题或 ID")
@@ -176,12 +213,13 @@ def build_parser() -> argparse.ArgumentParser:
     edit.add_argument("--index", required=True, help="工单号(不带 #)")
     edit.add_argument("--title", default=None, help="新标题")
     add_body_args(edit)
-    edit.add_argument("--label", action="append", default=[], help="标签名(整组替换)")
+    edit.add_argument("--label", action="append", default=[],
+                      help="标签(整组替换); 本体名或平台标签名均可")
     edit.add_argument("--assignee", action="append", default=[], help="指派用户名(整组替换)")
     edit.add_argument("--due", default=None, help="截止日期 YYYY-MM-DD; 传空串表示清除")
     edit.add_argument("--milestone", default=None, help="里程碑标题或 ID")
     edit.add_argument("--state", default=None,
-                      help="状态; codeberg 用 open/closed, gitee 另有 progressing/rejected")
+                      help="原生状态; 一般改用 --label status/... 表达, 这里只作兜底")
     edit.set_defaults(func=_cmd_edit)
 
     show = sub.add_parser("show", help="看单张工单的全部字段")
@@ -202,6 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     label = sub.add_parser("label", help="仓库标签")
     label_sub = label.add_subparsers(dest="action", required=True)
+    label_sub.add_parser("map", help="打印本体名与当前托管方标签的映射表")
     label_sub.add_parser("list", help="列标签")
     label_create = label_sub.add_parser("create", help="建标签")
     label_create.add_argument("--name", required=True, help="带 scope 前缀, 如 status/已完成")

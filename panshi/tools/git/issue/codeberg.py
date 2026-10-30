@@ -47,38 +47,14 @@ DEFAULT_HOST = "codeberg"
 DEFAULT_REPO = "quant1x/foundations"
 TIMEOUT = 30
 
-# 标签分两个维度: 类别(每单一个)与结案(仅关闭时给一个), 领域可多选。
-# 平台只有 open/closed 两个状态, 答不了"为什么不做"; 结案标签补上这一格。
+# 标签名归 labels.py 管(本体 + 各平台映射), 这里只关心"平台标签长什么样"。
 # 名字带 `scope/` 前缀: 互斥只在同一 scope 内生效(Forgejo 的作用域标签), 且 scope 由最后一个
 # `/` 决定 —— 不带 `/` 的标签即使标 exclusive 也不成作用域。故只有结案类设互斥, 类别与领域放宽。
-KIND_LABELS = ("kind/特性", "kind/缺陷", "kind/任务", "kind/文档")
-RESOLUTION_LABELS = ("status/已完成", "status/已拒绝", "status/已搁置")
-DOMAIN_LABELS = ("area/数据", "area/会计", "area/工具")
-
-
-def _check_labels(labels: Iterable[str], closed: bool) -> None:
-    """校验标签与状态是否自洽 —— 关掉的单必须说清为什么关。
-
-    - 结案标签至多一个;
-    - 关闭的单必须带一个结案标签(`已完成` / `已拒绝` / `已搁置`);
-    - 未关闭的单不应带结案标签(重开时要把结案标签摘掉)。
-    """
-    names = list(labels)
-    kinds = [name for name in names if name in KIND_LABELS]
-    resolutions = [name for name in names if name in RESOLUTION_LABELS]
-    if len(resolutions) > 1:
-        raise CodebergError(f"结案标签只能有一个, 收到: {', '.join(resolutions)}")
-    if closed and not resolutions:
-        raise CodebergError("关闭工单必须带结案标签: " + " / ".join(RESOLUTION_LABELS))
-    if not closed and resolutions:
-        raise CodebergError(f"未关闭的工单不应带结案标签({resolutions[0]}); "
-                            f"重开时请摘掉")
-    if not kinds:
-        raise CodebergError("缺少类别标签: " + " / ".join(KIND_LABELS))
-
+HOST = "codeberg"
 
 
 # 数据模型与配置读取由 .._base 统一提供; 这里只留 Codeberg(Gitea) 的路径、鉴权与字段映射
+from . import labels as vocab
 from ._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
                      request as _base_request, require_token, setting,
                      split_repo)
@@ -111,6 +87,11 @@ def _repo(repo: str | None = None) -> str:
     """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 本仓库默认值。"""
     owner, name = split_repo(repo, "CODEBERG_REPO", default=DEFAULT_REPO)
     return f"{owner}/{name}"
+
+
+def repo_name(repo: str | None = None) -> str:
+    """当前仓库标识 `owner/name`, 供显示与仓库级标签映射使用。"""
+    return _repo(repo)
 
 
 def _request(method: str, path: str, *, token: str | None = None,
@@ -257,14 +238,15 @@ def _milestone_id(milestone: str | int, repo: str | None, token: str | None) -> 
 def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                  assignees: Sequence[str] = (), due_date: str = "", milestone: str | int = "",
                  repo: str | None = None, token: str | None = None,
-                 closed: bool = False) -> Issue:
-    """建一张工单。标签传名字、指派传用户名、截止传 `YYYY-MM-DD`。"""
+                 closed: bool = False, state: str = "") -> Issue:
+    """建一张工单。`labels` 传本体名(见 labels.py), 平台名也认; 截止传 `YYYY-MM-DD`。"""
     if not title.strip():
         raise CodebergError("标题不能为空")
-    _check_labels(labels, closed)
     slug = _repo(repo)
+    native = vocab.check(HOST, labels, state or ("closed" if closed else ""), repo=slug)
+    wire_labels, _ = vocab.wire(HOST, labels, repo=slug)
     payload: dict = {"title": title.strip(), "body": body}
-    ids = label_ids(labels, slug, token)
+    ids = label_ids(wire_labels, slug, token)
     if ids:
         payload["labels"] = ids
     if assignees:
@@ -274,7 +256,7 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
     mid = _milestone_id(milestone, slug, token)
     if mid is not None:
         payload["milestone"] = mid
-    if closed:
+    if native == "closed":
         payload["closed"] = True
     return _issue_of(_request("POST", f"/repos/{slug}/issues", token=_token(token),
                               payload=payload) or {})
@@ -288,7 +270,8 @@ def set_labels(index: int | str, names: Sequence[str], repo: str | None = None,
     assignee/assignees/body/due_date/milestone/ref/state/title), 标签要单独打这个接口。
     """
     slug = _repo(repo)
-    ids = label_ids(names, slug, token)
+    wire_labels, _ = vocab.wire(HOST, names, repo=slug)
+    ids = label_ids(wire_labels, slug, token)
     records = _request("PUT", f"/repos/{slug}/issues/{index}/labels", token=_token(token),
                        payload={"labels": ids}) or []
     return tuple(record.get("name") or "" for record in records)
@@ -329,7 +312,7 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
     else:
         known_labels = list(labels)
         known_state = state
-    _check_labels(known_labels, known_state == "closed")
+    vocab.check(HOST, known_labels, known_state, require_type=False, repo=_repo(repo))
 
     payload: dict = {}
     if title:
