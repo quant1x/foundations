@@ -37,6 +37,8 @@ pub enum CronError {
     EmptyItem(&'static str),
     /// 表达式永不成立(如 `0 0 30 2 *`)
     NeverFires(String),
+    /// 时区名无法解析
+    UnknownTimezone(String),
 }
 
 impl fmt::Display for CronError {
@@ -61,11 +63,18 @@ impl fmt::Display for CronError {
             Self::NeverFires(expr) => {
                 write!(f, "cron 表达式在 {SEARCH_DAYS} 天内没有触发点: {expr:?}")
             }
+            Self::UnknownTimezone(name) => write!(f, "无法解析时区名: {name:?}"),
         }
     }
 }
 
 impl Error for CronError {}
+
+/// 把 `"Asia/Shanghai"` 这类时区名解析成 [`Tz`], 供过程宏与调用方使用。
+pub fn parse_tz(name: &str) -> Result<Tz, CronError> {
+    name.parse()
+        .map_err(|_| CronError::UnknownTimezone(name.to_string()))
+}
 
 fn parse_number(text: &str, field: &'static str, low: u32, high: u32) -> Result<u32, CronError> {
     let value: u32 = text
@@ -360,6 +369,16 @@ mod tests {
         assert!(schedule.matches(moment));
         assert!(!schedule.matches(moment + Duration::seconds(1)));
         assert!(!schedule.matches(utc(2026, 10, 31, 9, 0).with_timezone(&Tz::UTC)));
+    }
+
+    #[test]
+    fn parse_tz_accepts_known_names() {
+        assert!(parse_tz("Asia/Shanghai").is_ok());
+        assert!(parse_tz("UTC").is_ok());
+        assert!(matches!(
+            parse_tz("No/Such_Zone"),
+            Err(CronError::UnknownTimezone(_))
+        ));
     }
 
     #[test]

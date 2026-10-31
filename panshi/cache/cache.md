@@ -9,8 +9,9 @@
 | --- | --- | --- | --- |
 | Python | spec | `panshi/cache/cron.py` + `store.py`（门脸 `__init__.py`） | 已落地 |
 | Rust | 生产 | `panshi/cache/cron.rs` + `store.rs`（`mod.rs` 只声明模块） | 已落地 |
+| Rust 宏 | 生产 | `macros/`（`panshi-macros`，过程宏） | 已落地 |
 
-下一个里程碑：Rust 侧视需要补 `#[cron_cache]` 注解宏（需独立 proc-macro crate，暂不做）。
+下一个里程碑：泛型函数与 `async fn` 的宏支持（目前编译期直接报错）。
 
 ## 2. 功能清单
 
@@ -27,20 +28,23 @@
 | 表达式解析与校验 | `CronSchedule(expr, tz=)` | `CronSchedule::parse(expr, tz)` | 已落地 |
 | 下一次触发点 | `next_after(moment)` | `next_after` / `next_after_utc` | 已落地 |
 | 命中判断 | `matches(moment)` | `matches(moment)` | 已落地 |
-| 按键缓存 | `cron_cache(expr, maxsize=, tz=, debug_clock=)` | `CronCache::new` / `with_clock` + `get_or_insert_with` | 已落地 |
+| 按键缓存（函数形态） | `cron_cache(expr, maxsize=, tz=, debug_clock=)` | `CronCache::new` / `with_clock` + `get_or_insert_with` | 已落地 |
+| 按键缓存（装饰形态） | `@cron_cache(...)` | `#[cron_cache("...", tz = "...", maxsize = N)]` | 已落地（非泛型、同步） |
 | 统计 | `cache_info()` | `stats()` | 已落地 |
 | 清空 | `cache_clear()` | `clear()` | 已落地 |
 | 参数快照 | `cache_parameters()` | `schedule()` / `maxsize()` | 部分落地（返回形态不同） |
 
 **公开路径**：Python 门脸只导出 `panshi.cache.cron_cache`；`CronSchedule` 在 `panshi.cache.cron`，
 `CacheInfo` 在 `panshi.cache.store`。Rust 不做再导出，路径即 `panshi::cache::cron::CronSchedule`
-与 `panshi::cache::store::CronCache`。
+与 `panshi::cache::store::CronCache`；属性宏在 `panshi_macros::cron_cache`。
 
 语言特性导致的差异（已接受，不算语义分叉）：
 
 - **返回值**：Rust 的 `Mutex` 内不能借出，`V` 需 `Clone`（或调用方自行包 `Arc`）；Python 直接返回对象。
 - **键**：Rust 需 `Hash + Eq + Clone`；Python 接受任意可哈希的参数元组。
 - **失败语义**：Python 抛异常；Rust 没有异常，计算失败由调用方编码进 `V`（如 `Result`），panic 时只保证不写缓存。
+- **宏的适用范围**：`#[cron_cache]` 只支持非泛型、同步的自由函数；参数需 owned 且 `Hash + Eq + Clone`，
+  返回值需 `Clone`。泛型、`async fn`、方法、引用参数都在编译期报错。
 - **DST**：Rust 用 `LocalResult`，缺口里的墙钟时刻直接跳过；Python 按墙钟构造，由调用方取舍。
 - **时钟注入**：Python 的 `debug_clock` 可返回任意时区；Rust 的 `with_clock` 只收 UTC。
 
@@ -50,12 +54,13 @@
   理由：标准库没有日历类型，也没有时区数据库；cron 的"下一天 / 下月 / 闰日"和命名时区
   （如 `Asia/Shanghai`）无法在不引入第三方库的前提下可靠实现。Python 侧用标准库 `zoneinfo`，
   两侧时区口径一致。
+- **过程宏**：`panshi-macros` 依赖 `syn` / `quote` / `proc-macro2`，只在编译期使用，不进运行时。
 - **入向**：暂无其它模块依赖本模块。
 
 ## 4. 测试
 
 - Python：`python -m panshi.cache.cron_test`（21 项）+ `python -m panshi.cache.store_test`（13 项）；
-- Rust：`cargo test --lib`（8 项：`cron` 与 `store` 各 4 项）；
+- Rust：`cargo test --workspace`（12 项：`cron` 5 项、`store` 4 项、宏 3 项）；
 - 两侧使用**同一批边界样本**，期望值由 Python 侧给出（§7.3）：整点、每日、工作日、月末、闰日、
   跨年；日与周的 OR；周日 `0` / `7`；6 类非法输入；命中与跨点重算；LRU 淘汰；`maxsize=0`；计数；清空。
 - 未覆盖：DST 缺口的跨语言逐值对比、并发压力测试。
@@ -63,5 +68,6 @@
 ## 5. TODO
 
 - Rust 的 LRU 淘汰是线性找最久未使用（`maxsize` 缺省 128，足够）；上限放大后再换 O(1) 结构。
-- Rust 未提供 `#[cron_cache]` 注解宏；如确需装饰器形态，另开 proc-macro crate，并在此登记。
+- 宏不支持泛型函数与 `async fn`：泛型的每个单态化都需要独立静态缓存，`async` 需要额外生成 wrapper；
+  两者目前都在编译期直接报错。
 - 两侧 `maxsize` 之外的淘汰策略（如按权重）暂不需要。

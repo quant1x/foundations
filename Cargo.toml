@@ -1,41 +1,26 @@
-[package]
-# crate 名带 quant1x- 前缀: crates.io 上的 foundations 已被占用。
-# 与 Python 侧的分发名一致(pyproject.toml 的 name = "quant1x-foundations")。
-name = "quant1x-foundations"
+# 工作区根: 只是清单, 不放代码。
+# 成员与 Python 侧目录同名 —— panshi / mpr / labs 各自是一个 crate;
+# macros 是过程宏支持 crate(`panshi-macros`), 只被 panshi 依赖。
+#
+# 版本与公共元数据集中在 [workspace.package], 发布时一次对齐。
+[workspace]
+resolver = "3"
+members = ["panshi", "mpr", "labs", "macros"]
+
+[workspace.package]
 version = "0.1.31"
 edition = "2024"
 license = "MIT"
-description = "Quant1X 基础设施库 —— Rust 生产实现"
 authors = ["Quant1X <wangfengxy@sina.cn>"]
-# 仓库地址与 pyproject.toml 的 [project.urls] Homepage 保持一致
 repository = "https://codeberg.org/quant1x/foundations"
-# 发布白名单: 本仓同时存放 Python 源码、会计准则资料与演示数据, 不设白名单会把整仓打进
-# crate 包。include 与 exclude 互斥(设置 include 后 exclude 被忽略), 故只写 include;
-# 带 "/" 前缀的模式锚定仓库根, 不写前缀的模式等价 "**/", 会误收任意层级的同名文件。
-include = [
-    "/Cargo.toml",
-    "/LICENSE",
-    "/README.md",
-    "/lib.rs",
-    "panshi/**/*.rs",
-    "panshi/**/*.md",
-    "mpr/**/*.rs",
-    "mpr/**/*.md",
-    "labs/**/*.rs",
-    "labs/**/*.md",
-]
 
-# 不使用 src/ 目录: Rust 与 Python 实现同目录、同名放置, __init__.py 对应 mod.rs。
-# lib.rs 位于仓库根, 与 pyproject.toml / go.mod 并列 —— 每种语言的清单都落在根,
-# 模块树按同名目录向下展开(见 CONTRIBUTING.md §3)。
-[lib]
-# 库名不能用连字符, 与包名逐段对应(quant1x-foundations -> quant1x_foundations),
-# 代码里的路径即 quant1x_foundations::panshi::...
-name = "quant1x_foundations"
-path = "lib.rs"
-
-[dependencies]
-# 生产实现原先零依赖; panshi/cache 需要 cron 的日期运算与时区数据库, 理由见
-# panshi/cache/cache.md 的依赖段(CONTRIBUTING.md §5.6)。
+[workspace.dependencies]
+# 运行时依赖
 chrono = "0.4"
 chrono-tz = "0.10"
+# 过程宏依赖(只在编译期使用)
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
+# 本仓内部 crate
+panshi-macros = { version = "0.1.31", path = "macros" }

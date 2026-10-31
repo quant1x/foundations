@@ -279,3 +279,58 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod macro_tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use chrono::{DateTime, TimeZone, Utc};
+    use panshi_macros::cron_cache;
+
+    fn fixed_clock() -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 10, 31, 9, 0, 0)
+            .single()
+            .expect("用例时刻必须存在")
+    }
+
+    static COUNTED: AtomicUsize = AtomicUsize::new(0);
+
+    #[cron_cache("* * * * *", maxsize = 4, debug_clock = fixed_clock)]
+    fn counted(value: u32) -> u32 {
+        COUNTED.fetch_add(1, Ordering::SeqCst);
+        value + 1
+    }
+
+    static BY_KEY: AtomicUsize = AtomicUsize::new(0);
+
+    #[cron_cache("* * * * *", debug_clock = fixed_clock)]
+    fn by_key(value: u32) -> u32 {
+        BY_KEY.fetch_add(1, Ordering::SeqCst);
+        value * 10
+    }
+
+    #[cron_cache("0 9 * * 1-5", tz = "Asia/Shanghai", debug_clock = fixed_clock)]
+    fn daily() -> &'static str {
+        "ok"
+    }
+
+    #[test]
+    fn macro_hits_only_compute_once() {
+        assert_eq!(counted(1), 2);
+        assert_eq!(counted(1), 2);
+        assert_eq!(COUNTED.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn macro_partitions_by_arguments() {
+        assert_eq!(by_key(2), 20);
+        assert_eq!(by_key(2), 20);
+        assert_eq!(by_key(3), 30);
+        assert_eq!(BY_KEY.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn macro_accepts_timezone_and_clock() {
+        assert_eq!(daily(), "ok");
+    }
+}

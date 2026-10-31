@@ -15,12 +15,21 @@ def open_quotes() -> dict:
 ```
 
 ```rust
-use quant1x_foundations::panshi::cache::{cron::CronSchedule, store::CronCache};
+use panshi::cache::{cron::CronSchedule, store::CronCache};
 use chrono_tz::Tz;
 
 let schedule = CronSchedule::parse("0 9 * * 1-5", Tz::Asia__Shanghai)?;
 let cache = CronCache::new(schedule, Some(128));
 let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
+```
+
+也可以直接用属性宏（只支持非泛型、同步函数）：
+
+```rust
+use panshi_macros::cron_cache;
+
+#[cron_cache("0 9 * * 1-5", tz = "Asia/Shanghai", maxsize = 128)]
+fn open_quotes() -> Vec<String> { ... }
 ```
 
 ## 文件
@@ -43,8 +52,8 @@ let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
 
 ## 上下游
 
-- **上游**：Rust 侧依赖 `chrono` 与 `chrono-tz`（理由见 [cache.md](cache.md) 的依赖段）；
-  Python 侧只用标准库 `zoneinfo`。
+- **上游**：Rust 侧依赖 `chrono` 与 `chrono-tz`（理由见 [cache.md](cache.md) 的依赖段）；属性宏在
+  仓库根的 `macros/`（`panshi-macros`），只在编译期使用；Python 侧只用标准库 `zoneinfo`。
 - **下游**：取数侧按"整点 / 开盘前 / 每周"节奏换批的调用方。
 
 ## 约定

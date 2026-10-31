@@ -1,0 +1,20 @@
+[package]
+name = "panshi-macros"
+description = "panshi 的过程宏: #[cron_cache]"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["lib.rs", "README.md"]
+
+# 过程宏必须是独立 crate, 且只能导出宏; lib 根沿用仓库的平铺风格(`lib.rs`)。
+[lib]
+proc-macro = true
+path = "lib.rs"
+
+[dependencies]
+proc-macro2.workspace = true
+quote.workspace = true
+syn.workspace = true

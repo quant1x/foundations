@@ -65,7 +65,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | 顺序 | 语言（角色） | 职责 | 载体 |
 | --- | --- | --- | --- |
 | 1 | **Python（spec）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`、`mpr/`、`labs/` 下的 `.py` |
-| 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | 仓库根的 crate（`lib.rs` + 同名 `mod.rs`） |
+| 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi` crate（lib 根 `panshi/mod.rs`） |
 | — | Go（存量，冻结） | `mpr/scoring` 原地维护 | 不作为新语义的落地语言 |
 
 - **不新增第三门语言**。确需引入时，先改本节与 README，再投入使用。
@@ -78,14 +78,15 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 ### 3.1 仓库根即实现根
 
-模块目录直接平铺在仓库根（`panshi/`、`mpr/`、`labs/`），**不设 `src/` 层**；各语言清单也落在根
-（`pyproject.toml` / `Cargo.toml` / `go.mod`）。模块在两种语言里的路径取自同一目录相对路径，因此
-语义位置一致：`panshi/data/calendar.py` ↔ `panshi/data/calendar.rs` ↔
-`quant1x_foundations::panshi::data::calendar`。
+模块目录直接平铺在仓库根（`panshi/`、`mpr/`、`labs/`），**不设 `src/` 层**；清单落在根
+（`pyproject.toml` / `Cargo.toml` / `go.mod`），其中根 `Cargo.toml` 是**工作区清单**，成员目录各自
+还有一份 `Cargo.toml`。模块在两种语言里的路径取自同一目录相对路径，因此语义位置一致：
+`panshi/data/calendar.py` ↔ `panshi/data/calendar.rs` ↔ `panshi::data::calendar`。
 
-Rust crate 根即仓库根（`Cargo.toml` 的 `[lib] path = "lib.rs"`），模块树按同名目录向下展开。
-crate 名带 `quant1x-` 前缀（`quant1x-foundations`，`foundations` 在 crates.io 已被占用），
-代码里的路径用下划线形态 `quant1x_foundations`，与 Python 侧的分发名 `quant1x-foundations` 一致。
+Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`mpr` 与 `labs`（实验性，
+`publish = false`）、`macros`（`panshi-macros`，过程宏）。crate 名 `panshi` 在 crates.io 上可用，
+于是代码路径与 Python 同形（`panshi::cache::cron::CronSchedule` ↔ `panshi.cache.cron.CronSchedule`）；
+`mpr` 的名字已被 crates.io 占用，只是仓库内实验体，不发布。
 
 ### 3.2 同一语义平铺、同名不同后缀
 
@@ -163,7 +164,7 @@ panshi/data/
   同目录、同词干，只换后缀。
 - **公开面最小化**：`pub` 只给 crate 外真正需要的项；模块间共享用 `pub(crate)`；其余私有。新增
   `pub` 条目等于新增契约，同批写进模块 `.md` 的功能清单。
-- 公开路径即语义路径（`quant1x_foundations::panshi::data::calendar::Calendar`），不得用 `pub use` 把符号
+- 公开路径即语义路径（`panshi::data::calendar::Calendar`），不得用 `pub use` 把符号
   搬到别的层级后当成新契约。
 
 ### 4.4 公开符号命名
@@ -276,8 +277,9 @@ panshi/data/
 - **错误用 `Result`**：可恢复失败返回 `Result<T, E>`，不 `panic`、不 `unwrap` 上生产路径；错误类型
   与 Python 侧的异常语义一一对应，对应关系写进模块 `.md`。
 - **未实现的语义用 `unimplemented!("<缺什么>")` 显式抛出**，不返回零值 / 空集合（见 §5.8）。
-- **零依赖起步**：当前 crate 无第三方依赖。新增依赖须在模块 `.md` 的依赖段写明"为什么必须是它"，
-  并评估跨平台构建成本。
+- **依赖控制在必要范围**：当前运行时依赖只有 `chrono` 与 `chrono-tz`（理由见
+  [panshi/cache/cache.md](panshi/cache/cache.md) 的依赖段），过程宏 crate 的 `syn` / `quote` 只在编译期。
+  新增依赖须在模块 `.md` 的依赖段写明"为什么必须是它"，并评估跨平台构建成本。
 - `Cargo.lock` 与 `_version.py` 不入库（库的惯例），不要为它们添加提交。
 
 ### 5.7 文件编码与行尾

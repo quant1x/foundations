@@ -1,0 +1,21 @@
+[package]
+name = "panshi"
+description = "Quant1X 数据域基础设施 —— 数据口径契约(spec 在 Python, 生产实现在此)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# 只打包本 crate 的 Rust 与文档: 同目录还有 Python spec, 不进 crate。
+include = ["**/*.rs", "**/*.md"]
+
+# 仓库不使用 src/: lib 根就是 `panshi/mod.rs`, 与 Python 的 `panshi/` 同一棵树。
+[lib]
+name = "panshi"
+path = "mod.rs"
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+panshi-macros.workspace = true
