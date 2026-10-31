@@ -117,7 +117,8 @@ panshi/data/
 写作 `holiday/chn.md`、`holiday/hkg.md`，索引入口是 `holiday/README.md`；Python 模块的角色后缀用
 `_test`。前缀只用于同族分组，功能名已唯一的文件直接以功能名命名（`calendar.py`、`types.py`）。
 
-扩展名同样收口：**YAML 一律 `.yaml`，禁止 `.yml`** —— 配置与数据同等适用，不因工具默认或外部样例而破例。
+扩展名同样收口：**本仓自有的 YAML 一律 `.yaml`，禁止 `.yml`** —— 源码、配置与数据同等适用，
+不因工具默认或外部样例而破例；`docs/` 下的外部资料不受此约束，保持原样。
 
 ### 3.5 `temp/`：仓库的垃圾站
 
@@ -270,9 +271,9 @@ panshi/data/
 ### 5.7 文件编码与行尾
 
 文本文件的编码与行尾由 [.editorconfig](.editorconfig) 定义、由 [.gitattributes](.gitattributes) 落
-到 git 入库口径，**两处同改**。两处都只覆盖**源码、项目配置、YAML 与 Markdown 文档**（含无扩展名的
-配置与钩子脚本）；资料与数据类（pdf / doc(x) / xlsx / png / html / csv / ipynb / wiki / txt）
-不设任何属性，新增这类文件不必回来补规则 —— **不要用 `[*]` 兜底**。
+到 git 入库口径，**两处同改**。两处都只覆盖**本仓自有的源码、项目配置、YAML 与 Markdown 文档**（含
+无扩展名的配置与钩子脚本）；`docs/` 下的外部资料，以及 pdf / doc(x) / xlsx / png / html / csv /
+ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规则 —— **不要用 `[*]` 兜底**。
 
 - **一律 UTF-8 无 BOM、LF 行尾、末尾一个换行、不留行尾空白**（硬规定，不接受例外）。Markdown 例外：行尾双空格是硬换行
   语法，故 `.editorconfig` 对 `*.md` 关闭了 `trim_trailing_whitespace`。
