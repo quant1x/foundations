@@ -13,13 +13,13 @@
 //! - 键需 `Hash + Eq + Clone`;
 //! - 没有异常语义: 计算失败由调用方编码进 `V`, panic 时只保证不写缓存。
 
-use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::{DateTime, Utc};
 
 use super::cron::CronSchedule;
+use super::lru::Lru;
 
 /// 命中 / 未命中 / 容量 / 当前条目数, 字段与 `lru_cache.cache_info()` 一致。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,14 +36,12 @@ pub type Clock = Box<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 struct Entry<V> {
     value: V,
     expires_at: DateTime<Utc>,
-    used: u64,
 }
 
 struct Inner<K, V> {
-    entries: HashMap<K, Entry<V>>,
+    entries: Lru<K, Entry<V>>,
     hits: u64,
     misses: u64,
-    tick: u64,
 }
 
 /// 按 cron 触发点过期的缓存。
@@ -77,10 +75,9 @@ where
             maxsize,
             clock,
             inner: Mutex::new(Inner {
-                entries: HashMap::new(),
+                entries: Lru::new(maxsize),
                 hits: 0,
                 misses: 0,
-                tick: 0,
             }),
         }
     }
@@ -101,16 +98,11 @@ where
         {
             let mut guard = self.lock();
             let inner = &mut *guard;
-            inner.tick += 1;
-            let tick = inner.tick;
             let hit = inner
                 .entries
                 .get_mut(&key)
                 .filter(|entry| now < entry.expires_at)
-                .map(|entry| {
-                    entry.used = tick;
-                    entry.value.clone()
-                });
+                .map(|entry| entry.value.clone());
             if let Some(value) = hit {
                 inner.hits += 1;
                 return value;
@@ -129,30 +121,13 @@ where
         };
 
         let mut inner = self.lock();
-        inner.tick += 1;
-        let tick = inner.tick;
         inner.entries.insert(
             key,
             Entry {
                 value: value.clone(),
                 expires_at,
-                used: tick,
             },
         );
-        if let Some(maxsize) = self.maxsize {
-            // 条目数受 maxsize 约束(缺省 128), 线性找最久未使用的即可
-            while inner.entries.len() > maxsize {
-                let Some(victim) = inner
-                    .entries
-                    .iter()
-                    .min_by_key(|(_, entry)| entry.used)
-                    .map(|(key, _)| key.clone())
-                else {
-                    break;
-                };
-                inner.entries.remove(&victim);
-            }
-        }
         value
     }
 

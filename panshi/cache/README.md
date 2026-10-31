@@ -44,8 +44,9 @@ fn open_quotes() -> Vec<String> { ... }
 | [store.py](store.py) | Python：缓存装饰器、LRU 淘汰与统计 |
 | [cron_test.py](cron_test.py) | 触发点与非法表达式用例，`python -m panshi.cache.cron_test` |
 | [store_test.py](store_test.py) | 失效、淘汰与计数用例，`python -m panshi.cache.store_test` |
-| [mod.rs](mod.rs) | Rust 模块声明，只挂 `cron` 与 `store` |
+| [mod.rs](mod.rs) | Rust 模块声明，只挂 `cron` / `store` / `lru` |
 | [cron.rs](cron.rs) | Rust：`CronSchedule` / `CronError` |
+| [lru.rs](lru.rs) | Rust：`Lru` —— 容量与最近使用淘汰，供 `store` 消费 |
 | [store.rs](store.rs) | Rust：`CronCache` / `CacheInfo` |
 | [cache.md](cache.md) | 模块文档：路线图、跨语言功能清单、依赖、测试、TODO |
 

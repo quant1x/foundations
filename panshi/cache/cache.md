@@ -8,7 +8,7 @@
 | 语言 | 角色 | 载体 | 状态 |
 | --- | --- | --- | --- |
 | Python | spec | `panshi/cache/cron.py` + `store.py`（门脸 `__init__.py`） | 已落地 |
-| Rust | 生产 | `panshi/cache/cron.rs` + `store.rs`（`mod.rs` 只声明模块） | 已落地 |
+| Rust | 生产 | `panshi/cache/cron.rs` + `store.rs` + `lru.rs`（`mod.rs` 只声明模块） | 已落地 |
 | Rust 宏 | 生产 | `macros/`（`panshi-macros`，过程宏） | 已落地 |
 
 下一个里程碑：泛型函数与 `async fn` 的宏支持（目前编译期直接报错）。
@@ -45,6 +45,9 @@
 - **返回值**：Rust 的 `Mutex` 内不能借出，`V` 需 `Clone`（或调用方自行包 `Arc`）；Python 直接返回对象。
 - **键**：Rust 需 `Hash + Eq + Clone`；Python 接受任意可哈希的参数元组。
 - **失败语义**：Python 抛异常；Rust 没有异常，计算失败由调用方编码进 `V`（如 `Result`），panic 时只保证不写缓存。
+- **LRU 的载体**：Python 用 `OrderedDict`（`move_to_end` / `popitem(last=False)` 直接表达）；
+  Rust 标准库没有有序哈希表，单独成 `lru.rs` 的 `Lru`（`get_mut` / `insert` / `retain` / `clear` / `len`），
+  `store` 只消费它，不自己维护顺序。
 - **宏的适用范围**：`#[cron_cache]` 只支持非泛型、同步的自由函数；参数需 owned 且 `Hash + Eq + Clone`，
   返回值需 `Clone`。泛型、`async fn`、方法、引用参数都在编译期报错。
 - **DST**：Rust 用 `LocalResult`，缺口里的墙钟时刻直接跳过；Python 按墙钟构造，由调用方取舍。
@@ -62,7 +65,7 @@
 ## 4. 测试
 
 - Python：`python -m panshi.cache.cron_test`（21 项）+ `python -m panshi.cache.store_test`（17 项）；
-- Rust：`cargo test --workspace`（13 项：`cron` 5 项、`store` 5 项、宏 3 项）；
+- Rust：`cargo test --workspace`（16 项：`cron` 5 项、`lru` 3 项、`store` 5 项、宏 3 项）；
 - 两侧使用**同一批边界样本**，期望值由 Python 侧给出（§7.3）：整点、每日、工作日、月末、闰日、
   跨年；日与周的 OR；周日 `0` / `7`；6 类非法输入；命中与跨点重算；LRU 淘汰；`maxsize=0`；计数；清空；
   过期清扫不影响未过期条目。
