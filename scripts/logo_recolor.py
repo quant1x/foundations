@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线 6/6：整套图统一改色。
 
 输入  temp/logo/*.png（第 1~5 步的全部成品）

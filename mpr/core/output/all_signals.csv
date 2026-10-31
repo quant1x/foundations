@@ -1,4 +1,4 @@
-﻿date,index,prev_cd,buy_signal,sell_signal,final_signal,code,name,close,control_degree,overbought,oversold
+date,index,prev_cd,buy_signal,sell_signal,final_signal,code,name,close,control_degree,overbought,oversold
 1970-01-01 00:00:00.000005525,1970-01-01 00:00:00.000005525,,False,False,0,sz000158,常山北明,9.11,50.0,50.0,48.97464022275123
 1970-01-01 00:00:00.000005526,1970-01-01 00:00:00.000005526,50.0,False,False,0,sz000158,常山北明,8.9,50.0,50.0,48.97464022275123
 1970-01-01 00:00:00.000005527,1970-01-01 00:00:00.000005527,50.0,False,False,0,sz000158,常山北明,8.94,50.0,50.0,48.97464022275123

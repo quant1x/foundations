@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线 4/6：白底版 -> 只保留内圈（带红边、篆书鼠）。
 
 输入  temp/logo/mouse-round-{size}-white.png

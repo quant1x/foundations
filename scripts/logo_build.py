@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线总入口：按顺序跑完 1~6 步。
 
     python scripts/logo_build.py

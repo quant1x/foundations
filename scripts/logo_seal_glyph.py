@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线 3/6：白底版 -> 开光内换成篆书「鼠」。
 
 输入  temp/logo/mouse-round-{size}-white.png

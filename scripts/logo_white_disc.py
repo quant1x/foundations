@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线 2/6：透明镂空版 -> 圆内实心白底版。
 
 输入  temp/logo/mouse-round-{1024,666}.png

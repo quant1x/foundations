@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
 """logo 流水线 5/6：内圈版 -> 轻微浮雕。
 
 输入  temp/logo/mouse-round-{size}-white-seal-inner.png

@@ -270,8 +270,10 @@ panshi/data/
 文本文件的编码与行尾由 [.editorconfig](.editorconfig) 定义、由 [.gitattributes](.gitattributes) 落
 到 git 入库口径，**两处同改**。
 
-- **一律 UTF-8 无 BOM、LF 行尾、末尾一个换行、不留行尾空白**。Markdown 例外：行尾双空格是硬换行
+- **一律 UTF-8 无 BOM、LF 行尾、末尾一个换行、不留行尾空白**（硬规定，不接受例外）。Markdown 例外：行尾双空格是硬换行
   语法，故 `.editorconfig` 对 `*.md` 关闭了 `trim_trailing_whitespace`。
+- **Python 编码声明统一写 `# -*- coding: UTF-8 -*-`**：`UTF-8` 大写、保留整行。Python 3 默认就是 UTF-8，
+  声明只为书写统一；ruff 的 `UP009` 主张删掉该行，本项目不采纳（见 `pyproject.toml` 的 `[tool.ruff.lint]` 注释）。
 - **唯一例外是 Windows 批处理**：`.bat` / `.cmd` 必须 GBK + CRLF（`.editorconfig` 已单独配置）。
 - **钩子已随仓库分发**：`.githooks/pre-commit` 查本次新增行是否混入 BOM，`.githooks/commit-msg` 查
   提交信息编码与署名尾注。clone 后执行一次 `git config core.hooksPath .githooks` 生效。
