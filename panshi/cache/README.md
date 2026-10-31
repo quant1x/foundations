@@ -46,7 +46,7 @@ fn open_quotes() -> Vec<String> { ... }
 | [store_test.py](store_test.py) | 失效、淘汰与计数用例，`python -m panshi.cache.store_test` |
 | [mod.rs](mod.rs) | Rust 模块声明，只挂 `cron` / `store` / `lru` |
 | [cron.rs](cron.rs) | Rust：`CronSchedule` / `CronError` |
-| [lru.rs](lru.rs) | Rust：`Lru` —— 容量与最近使用淘汰，供 `store` 消费 |
+| [lru.rs](lru.rs) | Rust：`LeastRecentlyUsed` —— 容量与最近使用淘汰，供 `store` 消费 |
 | [store.rs](store.rs) | Rust：`CronCache` / `CacheInfo` |
 | [cache.md](cache.md) | 模块文档：路线图、跨语言功能清单、依赖、测试、TODO |
 

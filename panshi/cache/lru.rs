@@ -6,7 +6,7 @@
 //! Python 侧用 `OrderedDict` 的 `move_to_end` / `popitem(last=False)` 直接表达 LRU;
 //! Rust 标准库没有等价的"有序哈希表", 故这里用"每条记录带一个访问序号"实现:
 //!
-//! - [`Lru::get_mut`] 与 [`Lru::insert`] 都会刷新该键的序号;
+//! - [`LeastRecentlyUsed::get_mut`] 与 [`LeastRecentlyUsed::insert`] 都会刷新该键的序号;
 //! - 条目数超过容量时, 删除序号最小的那条;
 //! - 容量 `None` 表示不淘汰。
 //!
@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 /// 有容量上限的映射, 超出时淘汰最久未使用的条目。
-pub(crate) struct Lru<K, V> {
+pub(crate) struct LeastRecentlyUsed<K, V> {
     capacity: Option<usize>,
     entries: HashMap<K, Slot<V>>,
     tick: u64,
@@ -27,7 +27,7 @@ struct Slot<V> {
     used: u64,
 }
 
-impl<K, V> Lru<K, V>
+impl<K, V> LeastRecentlyUsed<K, V>
 where
     K: Eq + Hash + Clone,
 {
@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn evicts_least_recently_used() {
-        let mut lru: Lru<&str, u32> = Lru::new(Some(2));
+        let mut lru: LeastRecentlyUsed<&str, u32> = LeastRecentlyUsed::new(Some(2));
         lru.insert("a", 1);
         lru.insert("b", 2);
         assert_eq!(lru.get_mut(&"a").copied(), Some(1));
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn unbounded_capacity_keeps_everything() {
-        let mut lru: Lru<u32, u32> = Lru::new(None);
+        let mut lru: LeastRecentlyUsed<u32, u32> = LeastRecentlyUsed::new(None);
         for value in 0..10 {
             lru.insert(value, value);
         }
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn retain_and_clear() {
-        let mut lru: Lru<u32, u32> = Lru::new(None);
+        let mut lru: LeastRecentlyUsed<u32, u32> = LeastRecentlyUsed::new(None);
         lru.insert(1, 10);
         lru.insert(2, 20);
         lru.retain(|_, value| *value > 10);

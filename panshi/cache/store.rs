@@ -19,7 +19,7 @@ use std::sync::{Mutex, MutexGuard};
 use chrono::{DateTime, Utc};
 
 use super::cron::CronSchedule;
-use super::lru::Lru;
+use super::lru::LeastRecentlyUsed;
 
 /// 命中 / 未命中 / 容量 / 当前条目数, 字段与 `lru_cache.cache_info()` 一致。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,7 +39,7 @@ struct Entry<V> {
 }
 
 struct Inner<K, V> {
-    entries: Lru<K, Entry<V>>,
+    entries: LeastRecentlyUsed<K, Entry<V>>,
     hits: u64,
     misses: u64,
 }
@@ -75,7 +75,7 @@ where
             maxsize,
             clock,
             inner: Mutex::new(Inner {
-                entries: Lru::new(maxsize),
+                entries: LeastRecentlyUsed::new(maxsize),
                 hits: 0,
                 misses: 0,
             }),

@@ -46,8 +46,8 @@
 - **键**：Rust 需 `Hash + Eq + Clone`；Python 接受任意可哈希的参数元组。
 - **失败语义**：Python 抛异常；Rust 没有异常，计算失败由调用方编码进 `V`（如 `Result`），panic 时只保证不写缓存。
 - **LRU 的载体**：Python 用 `OrderedDict`（`move_to_end` / `popitem(last=False)` 直接表达）；
-  Rust 标准库没有有序哈希表，单独成 `lru.rs` 的 `Lru`（`get_mut` / `insert` / `retain` / `clear` / `len`），
-  `store` 只消费它，不自己维护顺序。
+  Rust 标准库没有有序哈希表，单独成 `lru.rs` 的 `LeastRecentlyUsed`（`get_mut` / `insert` /
+  `retain` / `clear` / `len`），`store` 只消费它，不自己维护顺序。
 - **宏的适用范围**：`#[cron_cache]` 只支持非泛型、同步的自由函数；参数需 owned 且 `Hash + Eq + Clone`，
   返回值需 `Clone`。泛型、`async fn`、方法、引用参数都在编译期报错。
 - **DST**：Rust 用 `LocalResult`，缺口里的墙钟时刻直接跳过；Python 按墙钟构造，由调用方取舍。
