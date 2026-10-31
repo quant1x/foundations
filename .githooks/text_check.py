@@ -28,6 +28,7 @@ LF`。钩子重复那一层只是徒增啰嗦，故不管。
 """
 import subprocess
 import sys
+from typing import List, Literal, overload
 
 BOM = b"\xef\xbb\xbf"
 
@@ -35,7 +36,15 @@ BOM = b"\xef\xbb\xbf"
 EXEMPT_SUFFIXES = (".bat", ".cmd")
 
 
-def _git(args, binary=False):
+@overload
+def _git(args: List[str], binary: Literal[True]) -> bytes: ...
+
+
+@overload
+def _git(args: List[str], binary: Literal[False] = False) -> str: ...
+
+
+def _git(args: List[str], binary: bool = False) -> bytes | str:
     """执行 git 子命令。失败即抛, 让钩子明确报错而不是静默放过。"""
     proc = subprocess.run(
         ["git"] + args, capture_output=True, check=False
@@ -47,13 +56,13 @@ def _git(args, binary=False):
     return proc.stdout if binary else proc.stdout.decode("utf-8", "replace")
 
 
-def staged_files():
+def staged_files() -> List[str]:
     """本次待提交(新增/复制/修改)的文件列表; -z 分隔, 文件名带空格也拆不开。"""
     out = _git(["diff", "--cached", "--name-only", "-z", "--diff-filter=ACM"])
     return [f for f in out.split("\0") if f]
 
 
-def added_lines(path):
+def added_lines(path: str) -> List[bytes]:
     """本次提交在该文件里新增的行(字节), 去掉 diff 的 `+` 号与 `+++` 文件头。"""
     raw = _git(["diff", "--cached", "-U0", "--", path], binary=True)
     return [
@@ -63,12 +72,12 @@ def added_lines(path):
     ]
 
 
-def scan(path):
+def scan(path: str) -> int:
     """本次新增行里的 BOM 数。"""
     return sum(line.count(BOM) for line in added_lines(path))
 
 
-def main():
+def main() -> int:
     offenders = []
     for path in staged_files():
         if path.lower().endswith(EXEMPT_SUFFIXES):
