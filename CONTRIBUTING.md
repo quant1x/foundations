@@ -123,7 +123,12 @@ panshi/data/
 ### 3.5 `temp/`：仓库的垃圾站
 
 - 临时验证、一次性复现、抓取或导出的数据、中间产物、半成品草稿，一律落在仓库根 `temp/` 下，
-  **层级复刻源码结构**：验证 `panshi/data/holiday.py` → `temp/panshi/data/holiday_check.py`。
+  **层级必须复刻源码结构，禁止扁平堆在 `temp/` 根目录**：
+  - 单文件探针 / 用例按被验证对象的相对路径复刻：`panshi/data/holiday.py` →
+    `temp/panshi/data/holiday_check.py`；`.githooks/text_check.py` → `temp/.githooks/text_check_test.py`。
+  - 配套产物（截图、日志、导出数据）与产生它的脚本**同目录**，不单独摆在根上。
+  - 跨目录的全仓审计 / 迁移脚本放 `temp/<最近的相关目录>/`（如 `temp/scripts/`），同样不得落在根。
+  - 自检：`temp/` 根目录出现散落文件，就是放错了。
 - `temp/` 在 `.gitignore` 中，**不入库、不进提交**，也不属于交付物：里面允许乱，但只允许在 `temp/`
   里乱 —— 不要把这些文件塞进 `panshi/`、`mpr/` 等源码目录，它们会随包分发，也会被下一个人当成契约。
 - 文档、代码与提交信息**不得引用 `temp/` 里的路径**（那条路径在别人机器上不存在）。需要长期存在的
