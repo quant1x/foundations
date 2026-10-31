@@ -81,6 +81,9 @@ holidays 库出节假日清单(日期 + 名字)
    CN 用全角 `（补假）`);
    两个节日重合时库会用
    `"; "` 拼成一个名字, 查表前先拆开各自判定(取各节日掩码的并集)。
+   **取名字的语言按地区钉死**(见 `trading_calendar._HOLIDAY_LANGUAGES`): 映射表的键是
+   该地区习惯的节日名, 而 `holidays` 0.106 起默认语言是 `en_US` —— 不显式指定的话,
+   CN / HK / MO / TW / JP / DJ / SG 会整年一条名字都对不上, 节假日全部漏算。
 2. **掩码** —— 名字查 `_HOLIDAY_TYPES`(见第四节); 名字内嵌日期的走
    `_HOLIDAY_NAME_PATTERNS` 前缀匹配, 先于映射表。
 3. **补假** —— 见第三节, 最容易错的一步, **且按地区分**。
@@ -168,6 +171,8 @@ class HolidayMask(IntFlag):
 
 1. **取清单** —— 跑 `holidays_lib.country_holidays(country, years=...)`, 跨 2022 ~ 2032
    枚举出全部名字(有些节日只在特定年份出现)。
+   **先定语言** —— 想要本地语言的名字(中文 / 日文 / 法文 / 本地英文), 在
+   `_HOLIDAY_LANGUAGES` 里钉住, 否则拿到的是一律的 `en_US` 英文名。
 2. **定分类** —— 默认只取 `public`。若休市日只收录在其他分类, 在 `_HOLIDAY_CATEGORIES`
    里补。已见两种情况: US 的 `Good Friday` 在 `unofficial`; HK 的 `耶穌受難節`
    2025 ~ 2027 只在 `optional`。**同一节日在不同年份可能归不同分类**(HK 从 2028

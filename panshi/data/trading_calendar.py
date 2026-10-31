@@ -78,6 +78,10 @@ holidays 库出节假日清单(日期 + 名字)
    股市的同级官方源是证监会 / 证券协会, 尚未接入; 其**历史段**改由事实数据直接给
    交易日(见 `fact_trading_days`), 只覆盖 `EQUITY`、只覆盖已经发生过的日子, 区间外
    仍按规则推。目前只有 `CN` 接了, 其它地区的 `EQUITY` 仍停在推定。
+9. **取名字的语言按地区钉死**(见 `_HOLIDAY_LANGUAGES`): `_HOLIDAY_TYPES` 的键是各地区
+   习惯的节日名(CN / HK / MO / TW 中文、JP 日文、DJ 法文、SG 本地英文), 而 `holidays`
+   0.106 起默认语言是 `en_US` —— 不显式指定就一整年一条名字都对不上, 节假日全部漏算
+   (吉布提 2026 曾因此从 7 天闭市退化成 1 天)。
 
 ## 历史与未来
 
@@ -219,6 +223,22 @@ _HOLIDAY_CATEGORIES: Dict[str, Tuple[str, ...]] = {
 # ISO 码 -> holidays 库的 subdivision。多数地区不需要, 缺省 None。
 _HOLIDAY_SUBDIVISIONS: Dict[str, str] = {
     "GB": "England",
+}
+
+# ISO 码 -> 向 holidays 库取名字用的语言。
+#
+# `_HOLIDAY_TYPES` 的键是**该地区习惯的节日名**(CN/HK/MO/TW 中文、JP 日文、DJ 法文、
+# SG 本地英文), 而 holidays 0.106 起默认语言是 en_US —— 不显式指定就拿不到同名条目,
+# 整年节假日会被当成"未映射"跳过。故凡映射表语言不是美式英语的地区都必须钉住语言;
+# 其余地区(US / GB / GH / 西非)的表就是美式英文, 走库缺省即可。
+_HOLIDAY_LANGUAGES: Dict[str, str] = {
+    "CN": "zh_CN",
+    "HK": "zh_HK",
+    "MO": "zh_MO",
+    "TW": "zh_TW",
+    "JP": "ja",
+    "SG": "en_SG",    # 本地叫法: Deepavali / Hari Raya Puasa / Labour Day
+    "DJ": "fr",
 }
 
 # 正日本身落休息日时补到哪一天: 键是 date.weekday(), 值是偏移天数。
@@ -815,9 +835,10 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
     """
     categories = _HOLIDAY_CATEGORIES.get(iso_code, _DEFAULT_CATEGORIES)
     subdiv = _HOLIDAY_SUBDIVISIONS.get(iso_code)
+    language = _HOLIDAY_LANGUAGES.get(iso_code)
     try:
         entries = holidays_lib.country_holidays(iso_code, subdiv=subdiv, years=year,
-                                                categories=categories)
+                                                categories=categories, language=language)
     except (NotImplementedError, ValueError) as exc:
         logger.warning("ISO 码 %s 在 holidays 库中取不到节假日清单: %s", iso_code, exc)
         return {}
