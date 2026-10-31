@@ -175,6 +175,18 @@ where
         inner.misses = 0;
     }
 
+    /// 清掉所有已过触发点的条目, 返回删除条数。
+    ///
+    /// 语义上不必调 —— 过期条目在下一次读取时必然重算; 这个方法只为"值大、键会膨胀"
+    /// 的调用方退还内存, 不在读写路径上自动执行(避免每次写都扫一遍)。
+    pub fn purge_expired(&self) -> usize {
+        let now = (self.clock)();
+        let mut inner = self.lock();
+        let before = inner.entries.len();
+        inner.entries.retain(|_, entry| now < entry.expires_at);
+        before - inner.entries.len()
+    }
+
     /// 构造缓存时使用的表达式与时区。
     pub fn schedule(&self) -> &CronSchedule {
         &self.schedule
@@ -260,6 +272,20 @@ mod tests {
                 currsize: 0
             }
         );
+    }
+
+    #[test]
+    fn purge_expired_drops_only_stale_entries() {
+        let (clock, handle) = clock_at(utc(2026, 10, 31, 9, 0));
+        let cache: CronCache<&str, u32> = CronCache::with_clock(hourly(), Some(8), clock);
+        cache.get_or_insert_with("a", || 1); // 09:00 写入, 10:00 到期
+        *handle.lock().expect("时钟锁") = utc(2026, 10, 31, 10, 0);
+        cache.get_or_insert_with("b", || 2); // 10:00 写入, 11:00 到期
+
+        assert_eq!(cache.purge_expired(), 1);
+        assert_eq!(cache.stats().currsize, 1);
+        assert_eq!(cache.stats().misses, 2);
+        assert_eq!(cache.purge_expired(), 0);
     }
 
     #[test]

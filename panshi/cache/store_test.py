@@ -116,6 +116,22 @@ check("按键隔离", keyed.cache_info() == (1, 2, 128, 2), f"cache_info={keyed.
 keyed.cache_clear()
 check("cache_clear 清空", keyed.cache_info() == (0, 0, 128, 0), f"cache_info={keyed.cache_info()}")
 
+_clock = FakeClock(_dt(2026, 10, 31, 9, 0))
+
+
+@cron_cache("0 * * * *", debug_clock=_clock)
+def purged(key: str) -> str:
+    return key
+
+
+purged("a")  # 09:00 写入, 10:00 到期
+_clock.moment = _dt(2026, 10, 31, 10, 0)
+purged("b")  # 10:00 写入, 11:00 到期
+check("purge_expired 删过期", purged.purge_expired() == 1, f"info={purged.cache_info()}")
+check("purge_expired 保留未过期", purged.cache_info().currsize == 1, f"info={purged.cache_info()}")
+check("purge_expired 不动计数", purged.cache_info().misses == 2, f"info={purged.cache_info()}")
+check("再次 purge 无过期", purged.purge_expired() == 0, f"info={purged.cache_info()}")
+
 check(
     "cache_parameters",
     load.cache_parameters() == {"expr": "0 * * * *", "maxsize": 128, "tz": "UTC"},

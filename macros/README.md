@@ -33,3 +33,8 @@ fn open_quotes() -> Vec<String> {
 - 返回值需 `Clone` 且为具名类型（`impl Trait` 不能作为静态缓存的取值类型）。
 
 语义与边界见 [`panshi/cache/cache.md`](../panshi/cache/cache.md)。
+
+## 维护接口
+
+属性宏只暴露调用本身；`stats()` / `clear()` / `purge_expired()` 这些维护接口在显式
+`CronCache` 形态上，宏不生成访问器。需要统计或主动清过期时，用 `CronCache` 对象自己持有缓存。

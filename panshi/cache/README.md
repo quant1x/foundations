@@ -32,6 +32,9 @@ use panshi_macros::cron_cache;
 fn open_quotes() -> Vec<String> { ... }
 ```
 
+过期条目**读时失效**，不做后台清扫；键会膨胀或返回值较大时，用 `purge_expired()` 手动退还内存
+（Python 与 Rust 同名，返回删除条数）。
+
 ## 文件
 
 | 文件 | 职责 |

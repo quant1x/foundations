@@ -106,6 +106,19 @@ class _CronCache:
             self._hits = 0
             self._misses = 0
 
+    def purge_expired(self) -> int:
+        """清掉所有已过触发点的条目, 返回删除条数。
+
+        语义上不必调 —— 过期条目在下一次读取时必然重算; 这个方法只为"返回值大、键会
+        膨胀"的调用方退还内存, 不在读写路径上自动执行(避免每次写都扫一遍)。
+        """
+        now = self._clock()
+        with self._lock:
+            expired = [key for key, entry in self._data.items() if entry.expires_at <= now]
+            for key in expired:
+                del self._data[key]
+            return len(expired)
+
     def cache_info(self) -> CacheInfo:
         """命中 / 未命中 / 容量 / 当前条目数, 字段与 `lru_cache.cache_info()` 一致。"""
         with self._lock:

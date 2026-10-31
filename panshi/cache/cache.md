@@ -21,6 +21,7 @@
 - cron 5 段（分 时 日 月 周），`0` 与 `7` 都是周日，日与周同时受限时取"或"；
 - 非法与永不成立的表达式在构造时失败，不静默降级；
 - `maxsize`：`None` 不限、`0` 只透传、正整数按 LRU 淘汰；
+- 过期条目**读时失效**，不做后台清扫；`purge_expired()` 供"返回值大或键会膨胀"的调用方手动退还内存；
 - 计算失败不写缓存；同一键的并发首算可能各算一次。
 
 | 功能 | python | rust | 状态 |
@@ -32,6 +33,7 @@
 | 按键缓存（装饰形态） | `@cron_cache(...)` | `#[cron_cache("...", tz = "...", maxsize = N)]` | 已落地（非泛型、同步） |
 | 统计 | `cache_info()` | `stats()` | 已落地 |
 | 清空 | `cache_clear()` | `clear()` | 已落地 |
+| 清理过期条目 | `purge_expired()` | `purge_expired()` | 已落地 |
 | 参数快照 | `cache_parameters()` | `schedule()` / `maxsize()` | 部分落地（返回形态不同） |
 
 **公开路径**：Python 门脸只导出 `panshi.cache.cron_cache`；`CronSchedule` 在 `panshi.cache.cron`，
@@ -59,10 +61,11 @@
 
 ## 4. 测试
 
-- Python：`python -m panshi.cache.cron_test`（21 项）+ `python -m panshi.cache.store_test`（13 项）；
-- Rust：`cargo test --workspace`（12 项：`cron` 5 项、`store` 4 项、宏 3 项）；
+- Python：`python -m panshi.cache.cron_test`（21 项）+ `python -m panshi.cache.store_test`（17 项）；
+- Rust：`cargo test --workspace`（13 项：`cron` 5 项、`store` 5 项、宏 3 项）；
 - 两侧使用**同一批边界样本**，期望值由 Python 侧给出（§7.3）：整点、每日、工作日、月末、闰日、
-  跨年；日与周的 OR；周日 `0` / `7`；6 类非法输入；命中与跨点重算；LRU 淘汰；`maxsize=0`；计数；清空。
+  跨年；日与周的 OR；周日 `0` / `7`；6 类非法输入；命中与跨点重算；LRU 淘汰；`maxsize=0`；计数；清空；
+  过期清扫不影响未过期条目。
 - 未覆盖：DST 缺口的跨语言逐值对比、并发压力测试。
 
 ## 5. TODO
