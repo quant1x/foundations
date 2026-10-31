@@ -20,7 +20,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | [6](#6-文档规范) | 文档规范 | 目录 README、模块 `.md` 六段、落地状态 |
 | [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍 |
 | [8](#8-变更流程) | 变更流程 | Spec → 实现 → 验证、何时先立提案 |
-| [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、auto-changelog |
+| [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、autochangelog |
 
 ---
 
@@ -412,7 +412,7 @@ labs-git-issue list --state open
   `_version.py`（**不入库**），Rust 侧 `Cargo.toml` 的 `version` 随发布同步。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
-- [CHANGELOG.md](CHANGELOG.md) 由 auto-changelog 生成，**禁止手工编辑**。
+- [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。
 - 发布走 `labs-tool-publish`（`panshi/tool/publish`，[说明](panshi/tool/publish/README.md)）：
   认项目名 → 按需装 `build` / `twine` → 构建 sdist + wheel → 版本查重 → `twine upload`。
   在仓库任意目录都能跑（向上找 `pyproject.toml`），`--root <dir>` 可指定别的项目；脚本形态的

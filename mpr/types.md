@@ -55,7 +55,7 @@
   - `test_platform_dependent_types_converge_to_fixed_width`
   - `test_missing_bits_rejected`
 
-运行命令（包化，见 AGENTS.md「Python 包形态与导入约定」）：
+运行命令（包化，见 [CONTRIBUTING.md](../CONTRIBUTING.md) §5.5「Python 包形态与导入」）：
 
 ```powershell
 python -m mopr.base.types_test
