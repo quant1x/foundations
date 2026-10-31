@@ -4,7 +4,7 @@
 
 """`panshi.cache` 的用例: 触发点计算、非法表达式、缓存失效与淘汰。
 
-运行: python -m panshi.cache_test
+运行: python -m panshi.cache._api_test
 """
 
 from datetime import datetime, timezone
