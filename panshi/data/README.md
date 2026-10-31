@@ -12,6 +12,7 @@
 | --- | --- |
 | [calendar.py](calendar.py) | 日历契约：`CalendarType` / `HolidayMask` 两个位掩码、`Calendar` 抽象基类、`MarketCalendar` 预计算实现与 `registry` |
 | [weekend.py](weekend.py) | 每周休息日：`Weekend(iso)` 给出该地区的作息, `dates(start, end)` 枚举区间内的周末日 |
+| [workday.py](workday.py) | 工作日规则：按地区与历史分段判“这天上班吗”, 另含工作时段 `WorkSpan` 与日内区间 `TimeRange`；口径见 [workday.md](workday.md) |
 | [holiday_rules.py](holiday_rules.py) | 节假日与作息规则表：**只有数据**, 各地区“名字 → 休市掩码”映射、取名单的分类 / 语言 / subdivision、补假口径、每周休息日 |
 | [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：**只有功能**, `holidays` 库出清单 → 查 `holiday_rules` 得掩码 → 剔休息日 → `TradingCalendar` |
 | [calendar_zone.py](calendar_zone.py) | 地区码表：rili.pro 的 `regionCode` ↔ ISO 3166-1 alpha-2 ↔ 中英文名，只是码表，不含判定逻辑 |
