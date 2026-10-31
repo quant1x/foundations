@@ -56,8 +56,8 @@ holidays 库出节假日清单(日期 + 名字)
    `WORK` 来自地区公共假期表(公共假期之外即上班), `EQUITY` / `FX` 属于交易所的
    业务日历, 是另一条源 —— 本模块只有前者, 故场所位按"公共假期即各场所休市"级联;
    两源不一致的地区会偏多标(见 `holiday/mac.md`)。
-4. **每周休息日按地区分**(见 `weekend._REST_DAYS`)。主流是 **周六日**(缺省)与 **周五六**
-   (见 `weekend._FRIDAY_SATURDAY_REGIONS`, 中东 / 北非 / 南亚 / 东非 18 个地区), 另有
+4. **每周休息日按地区分**(见 `holiday_rules._REST_DAYS`)。主流是 **周六日**(缺省)与 **周五六**
+   (见 `holiday_rules._FRIDAY_SATURDAY_REGIONS`, 中东 / 北非 / 南亚 / 东非 18 个地区), 另有
    **文莱**(周五 + 周日, 周六上班)与 **伊朗**(仅周五)两种少数形态 —— 休息日是**任意组合**,
    不限于双休。**登记为空集的地区不设每周休息日**(`MO`): 作息没有可靠依据时不猜,
    一天也不按周末剔除, 交给事实数据说话。作息的历史变迁不追 —— 一律按现行规则,
@@ -136,6 +136,7 @@ from .calendar import Calendar, CalendarType, HolidayMask, UtcTimestamp
 from .holiday_rules import (
     CLOSED_HOLIDAY_TYPES,
     _DEFAULT_CATEGORIES,
+    _DEFAULT_REST_DAYS,
     _ESTIMATED_FIX,
     _FACT_SEQUENCES,
     _FALLBACK_SUFFIXES,
@@ -152,8 +153,10 @@ from .holiday_rules import (
     _OBSERVED_SUFFIXES,
     _RECOMPUTE_OBSERVED,
     _REGION_ISO,
+    _REST_DAYS,
+    _SATURDAY,
+    _SUNDAY,
 )
-from .weekend import _SATURDAY, _SUNDAY, rest_days_of
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +180,17 @@ def mask_from_holiday_type(holiday_type: int | None) -> HolidayMask:
 def iso_of(region: Region) -> str | None:
     """`Region` -> ISO 3166-1 alpha-2; 没有国别码的(EU / UEMOA 等)返回 `None`。"""
     return _REGION_ISO.get(region)
+
+
+def rest_days_of(iso_code: str | None) -> Tuple[int, ...]:
+    """某地区每周的休息日, 取值同 `date.weekday()`(0=周一 …… 6=周日)。
+
+    没有专属规则的地区(以及没有 ISO 码的地区)用缺省值 —— 周六日双休。
+    **返回空元组表示该地区不设每周休息日**: 作息没有可靠依据, 不猜, 一天也不剔。
+    """
+    if iso_code is None:
+        return _DEFAULT_REST_DAYS
+    return _REST_DAYS.get(iso_code, _DEFAULT_REST_DAYS)
 
 
 def holiday_mask_of(iso_code: str, name: str) -> Tuple[HolidayMask, bool]:

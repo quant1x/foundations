@@ -2,11 +2,11 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""节假日规则表: 只有数据, 没有逻辑。
+"""节假日与作息规则表: 只有数据, 没有逻辑。
 
 这张表沉淀的是"某个节假日名 -> 它要让哪些位清零", 以及取名单时需要的前置参数
-(分类 / subdivision / 语言)与各地补假口径。判定与推导在 `trading_calendar`,
-每周休息日在 `weekend`, 三者合起来才是完整的交易日历规则。
+(分类 / subdivision / 语言)、各地补假口径与每周休息日。判定与推导在
+`trading_calendar`, 两者合起来才是完整的交易日历规则。
 
 **表一律以 ISO 3166-1 alpha-2 码为键**, 不用 `mopr.base.Region` —— 后者成员集固定、
 `EU` / `UEMOA` 之类没有国别码, 而澳门(`MO`)、台湾(`TW`)压根不在其中。以 ISO 码为键,
@@ -20,7 +20,6 @@ from typing import Dict, FrozenSet, Tuple
 from mopr.base import Region
 
 from .calendar import HolidayMask
-from .weekend import _SATURDAY, _SUNDAY
 
 # 算闭市的节假日类型, 依据 holiday.py 头部文档第二节的实测结论
 CLOSED_HOLIDAY_TYPES = frozenset({1, 2, 6, 7, 8, 9})
@@ -40,6 +39,55 @@ _FALLBACK_SUFFIXES = _OBSERVED_SUFFIXES + ("翌日", " (observed, estimated)", "
 
 # 两个节日重合时 holidays 库会用 "; " 拼成一个名字
 _NAME_SEPARATOR = ";"
+
+# date.weekday() 下 0=周一 …… 4=周五, 5=周六, 6=周日
+_FRIDAY = 4
+_SATURDAY = 5
+_SUNDAY = 6
+
+# 每周休息日, 按 ISO 码分地区。主流是周六日(缺省)与周五六, 另有文莱(周五 + 周日)、
+# 伊朗(仅周五)两种少数形态 —— 休息日是**任意组合**, 不限于双休。
+#
+# **空集 `()` 表示"不设每周休息日"**: 作息没有可靠依据时(规则逐年批示、成不了规则,
+# 或根本查不到), 不猜 —— 一周七天都不按周末剔除, 交给事实数据说话。
+# 澳门是典型: 假期待遇逐年以行政长官批示公布, 周末与假期都推不动(见 `holiday/mac.md`)。
+#
+# 作息的历史变迁不追, 一律按现行规则, 自 1970-01-01 起适用。
+_DEFAULT_REST_DAYS: Tuple[int, ...] = (_SATURDAY, _SUNDAY)
+
+# 周五 + 周六双休的地区(中东 / 北非 / 南亚 / 东非), 与周六日并列的另一套主流作息。
+_FRIDAY_SATURDAY_REGIONS: FrozenSet[str] = frozenset({
+    "AF",   # 阿富汗
+    "BD",   # 孟加拉国
+    "BH",   # 巴林
+    "DJ",   # 吉布提
+    "DZ",   # 阿尔及利亚
+    "EG",   # 埃及
+    "IL",   # 以色列
+    "IQ",   # 伊拉克
+    "JO",   # 约旦
+    "KW",   # 科威特
+    "MR",   # 毛里塔尼亚
+    "MV",   # 马尔代夫
+    "OM",   # 阿曼
+    "QA",   # 卡塔尔
+    "SA",   # 沙特阿拉伯
+    "SD",   # 苏丹
+    "SY",   # 叙利亚
+    "YE",   # 也门
+})
+
+_REST_DAYS: Dict[str, Tuple[int, ...]] = {
+    # holidays 库给 HK 的 weekend 是 {6}, 那是它内部推补假用的, 不是本日历的休息日
+    "HK": (_SATURDAY, _SUNDAY),
+    # 文莱: 周五 + 周日双休, 周六照常上班 —— **不连续**的周末
+    "BN": (_FRIDAY, _SUNDAY),
+    # 伊朗: 只有周五
+    "IR": (_FRIDAY,),
+    # 澳门: 作息没有可靠依据, 不猜 —— 不设每周休息日(见上方注释)
+    "MO": (),
+    **{iso: (_FRIDAY, _SATURDAY) for iso in _FRIDAY_SATURDAY_REGIONS},
+}
 
 # Region -> ISO 3166-1 alpha-2
 #
