@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """logo 流水线 1/6：原始生成图 -> 透明镂空版。
 
-输入  temp/logo/new-red-page-mouse.png        带「元宝AI生成」水印的 1536×1536 原图
+输入  docs/assets/new-red-page-mouse.png     带「元宝AI生成」水印的 1536×1536 原图
 输出  temp/logo/mouse-round-{1024,666}.png    圆外透明、镂空处也透明
 
 做三件事：抹掉右下角水印、裁到图案外接框并补成正方形、用红色强度反算 alpha。
@@ -24,7 +24,7 @@ ALPHA_SPAN = 45.0    # 边缘过渡带宽度
 
 def main():
     ap = argparse.ArgumentParser(description="原始图 -> 透明镂空 logo")
-    ap.add_argument("--src", default="temp/logo/new-red-page-mouse.png")
+    ap.add_argument("--src", default="docs/assets/new-red-page-mouse.png")
     ap.add_argument("--out-dir", default="temp/logo")
     ap.add_argument("--sizes", default="1024,666")
     args = ap.parse_args()

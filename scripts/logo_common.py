@@ -4,6 +4,8 @@
 本文件不单独运行，供 logo_*.py 各阶段脚本导入。
 """
 
+import os
+
 import cv2
 import numpy as np
 
@@ -23,10 +25,12 @@ def load(path):
 
 
 def save(path, rgb, alpha):
-    """按预乘 alpha 写 PNG，避免缩放后边缘发灰。"""
+    """按预乘 alpha 写 PNG，避免缩放后边缘发灰。目录不存在时自动创建。"""
     a = np.clip(alpha, 0, 1)
     q = np.dstack([np.clip(rgb, 0, 255), a * 255]).round().astype(np.uint8)
-    cv2.imwrite(path, q)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    if not cv2.imwrite(path, q):
+        raise OSError(f"写入失败: {path}")
 
 
 def resize_rgba(rgb, alpha, size):

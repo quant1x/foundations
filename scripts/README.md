@@ -42,7 +42,8 @@
 | `logo_emboss.py` | 5/6：以墨迹为高度图做法线打光，给笔画边缘加轻微浮雕 | `SIGMA`、`SLOPE`、`STRENGTH`、`DOME`、`SPEC`、`LIGHT` |
 | `logo_recolor.py` | 6/6：整套红色统一映射到目标色，白底与浮雕投影的中性灰不动 | `TARGET`、`REF_PERCENTILE` |
 
-输入只需两张图，放在 `--out-dir` 下：`new-red-page-mouse.png`（原始生成图）与 `seal-shu.png`（篆书字形）。
+输入只需两张图，随仓库放在 `docs/assets/`：`new-red-page-mouse.png`（原始生成图，1536×1536）与 `seal-shu.png`（篆书字形）。
+中间产物写到 `--out-dir`（默认 `temp/logo`），`temp/` 被清理后重跑即可，不依赖任何临时文件。
 `logo_recolor.py` 必须放在最后一步，重复运行会基于已改色的图再偏一次，调整配色要从未改色的产物重来。
 
 ## 发布

@@ -2,7 +2,7 @@
 """logo 流水线总入口：按顺序跑完 1~6 步。
 
     python scripts/logo_build.py
-    python scripts/logo_build.py --out-dir output/logo --src temp/logo/new-red-page-mouse.png
+    python scripts/logo_build.py --out-dir output/logo --src docs/assets/new-red-page-mouse.png
 
 各步的常量（颜色、半径、字高、浮雕强度等）写在对应脚本顶部，改完重跑即可。
 """
@@ -27,8 +27,8 @@ STEPS = [
 def main():
     ap = argparse.ArgumentParser(description="logo 全流程")
     ap.add_argument("--out-dir", default="temp/logo")
-    ap.add_argument("--src", default="temp/logo/new-red-page-mouse.png")
-    ap.add_argument("--glyph", default="temp/logo/seal-shu.png")
+    ap.add_argument("--src", default="docs/assets/new-red-page-mouse.png")
+    ap.add_argument("--glyph", default="docs/assets/seal-shu.png")
     args = ap.parse_args()
 
     here = os.path.dirname(os.path.abspath(__file__))

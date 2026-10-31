@@ -2,7 +2,7 @@
 """logo 流水线 4/6：白底版 -> 只保留内圈（带红边、篆书鼠）。
 
 输入  temp/logo/mouse-round-{size}-white.png
-      temp/logo/seal-shu.png
+      docs/assets/seal-shu.png              篆书字形（白底黑字，任意尺寸）
 输出  temp/logo/mouse-round-{size}-white-seal-inner.png
 
 与第 3 步的区别：篆书字的位置改成与红圈内沿自动保持 GAP 像素，
@@ -32,7 +32,7 @@ CENTER_HINT = (530, 200)
 def main():
     ap = argparse.ArgumentParser(description="只保留内圈")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}-white.png")
-    ap.add_argument("--glyph", default="temp/logo/seal-shu.png")
+    ap.add_argument("--glyph", default="docs/assets/seal-shu.png")
     ap.add_argument("--out-dir", default="temp/logo")
     ap.add_argument("--sizes", default="1024,666")
     args = ap.parse_args()

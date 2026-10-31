@@ -8,3 +8,5 @@
 | 目录 | 主题 | 说明 |
 | --- | --- | --- |
 | [finance](finance/README.md) | 财务口径资料 | 企业会计准则、科目表、报表格式、附件与转换调整分录 |
+| [logo](logo/README.md) | 仓库标识图 | 生肖鼠剪纸 logo 的五个版本与两个尺寸 |
+| [assets](assets/README.md) | 出图素材 | logo 流水线的输入原图，不放产物 |

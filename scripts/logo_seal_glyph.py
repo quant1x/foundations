@@ -2,7 +2,7 @@
 """logo 流水线 3/6：白底版 -> 开光内换成篆书「鼠」。
 
 输入  temp/logo/mouse-round-{size}-white.png
-      temp/logo/seal-shu.png              篆书字形（白底黑字，任意尺寸）
+      docs/assets/seal-shu.png            篆书字形（白底黑字，任意尺寸）
 输出  temp/logo/mouse-round-{size}-white-seal.png
 
 先拟合开光圆环，清掉环内的原美术字，再把篆书字形按内径比例放入。
@@ -26,7 +26,7 @@ CENTER_HINT = (530, 200)    # 开光中心的粗略位置（1024 基准）
 def main():
     ap = argparse.ArgumentParser(description="开光内换篆书字")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}-white.png")
-    ap.add_argument("--glyph", default="temp/logo/seal-shu.png")
+    ap.add_argument("--glyph", default="docs/assets/seal-shu.png")
     ap.add_argument("--out-dir", default="temp/logo")
     ap.add_argument("--sizes", default="1024,666")
     args = ap.parse_args()
