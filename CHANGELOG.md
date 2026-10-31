@@ -3,6 +3,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.28] - 2026-10-31
+### Changed
+- docs[multi]:新增生肖鼠剪纸 logo 图（1024 与 666 透明底）
+  - 新增 docs/logo/mouse-round-1024.png 与 docs/logo/mouse-round-666.png
+  - 图片为生肖鼠圆形剪纸稿：已去除生成水印、裁切至主体并转为透明底
+  - 仅新增图片资源，不涉及代码与构建配置
+- docs[multi]:新增圆内白底版生肖鼠剪纸 logo（1024 与 666）
+  - 新增 docs/logo/mouse-round-1024-white.png 与 docs/logo/mouse-round-666-white.png
+  - 与已有透明镂空版并存：圆内补实心白底、圆外仍透明，适合放在浅色或彩色底上使用
+  - 仅新增图片资源，不涉及代码与构建配置
+- docs[multi]:新增小篆「鼠」字版剪纸 logo（1024 与 666）
+  - 新增 docs/logo/mouse-round-1024-white-seal.png 与 mouse-round-666-white-seal.png
+  - 顶部开光内原粗黑美术字「鼠」替换为小篆字形，笔画按剪纸线宽加粗
+  - 篆书字形取自《说文解字》小篆，经维基共享资源矢量化转储，属公版
+  - 圆内实心白底、圆外透明，与已有四个文件并存，不覆盖原图
+- docs[multi]:篆书「鼠」字改用新字形重绘（1024 与 666）
+  - 更新 docs/logo/mouse-round-1024-white-seal.png 与 mouse-round-666-white-seal.png
+  - 开光内字样换为新的小篆「鼠」，按开光内径 86% 定高、笔画略作加粗
+  - 圆内实心白底、圆外透明的处理保持不变
+  - 新旧字形结构不同：新字形头部作臼形、下部带长垂尾
+- release version 0.1.28
+
 ## [0.1.27] - 2026-10-30
 ### Changed
 - refactor[python]:panshi 下 tools 目录改名 tool
@@ -3068,7 +3090,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...HEAD
+[0.1.28]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...v0.1.28
 [0.1.27]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...v0.1.27
 [0.1.26]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...v0.1.26
 [0.1.25]: https://codeberg.org/quant1x/foundations/compare/v0.1.24...v0.1.25
