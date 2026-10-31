@@ -1,7 +1,10 @@
 # cache：按 cron 触发点过期的缓存
 
-`functools.lru_cache` 只认容量，满了淘汰、平时不过期，换一批数据只能手工 `cache_clear()`。本模块把
-失效条件换成 cron 触发点：**缓存在写入时刻之后的下一个触发点失效，之后第一次读取即重新调用被装饰函数**。
+缓存失效条件不是容量，而是 cron 触发点：**写入时刻之后的下一个触发点失效，下一次读取重算**。
+Python 是 spec、Rust 是生产实现；语义对照、依赖与状态见 [cache.md](cache.md)。
+
+**收什么**：进程内按键缓存 + 按自然时间换批的通用能力。
+**不收什么**：取数与行情落盘（`mpr.base.cache`）、持久化 / 分布式缓存、跨进程共享。
 
 ```python
 from panshi.cache import cron_cache
@@ -9,34 +12,34 @@ from panshi.cache import cron_cache
 @cron_cache("0 9 * * 1-5", tz="Asia/Shanghai")   # 工作日 09:00 换一批
 def open_quotes() -> dict:
     ...
+```
 
-open_quotes()   # 未命中, 调用一次
-open_quotes()   # 下一个 09:00 之前命中
+```rust
+use quant1x_foundations::panshi::cache::{CronCache, CronSchedule};
+use chrono_tz::Tz;
+
+let schedule = CronSchedule::parse("0 9 * * 1-5", Tz::Asia__Shanghai)?;
+let cache = CronCache::new(schedule, Some(128));
+let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
 ```
 
 ## 文件
 
 | 文件 | 职责 |
 | --- | --- |
-| `__init__.py` | 门脸：只曝光 `cron_cache` / `CronSchedule` / `CacheInfo` |
-| [_api.py](_api.py) | 实现：cron 解析与触发点计算、缓存条目、LRU 淘汰与统计 |
-| [_api_test.py](_api_test.py) | 用例，`python -m panshi.cache._api_test` |
+| `__init__.py` | Python 门脸：只曝光 `cron_cache` / `CronSchedule` / `CacheInfo` |
+| [_api.py](_api.py) | Python 实现：cron 解析、触发点、LRU 与统计 |
+| [_api_test.py](_api_test.py) | Python 用例，`python -m panshi.cache._api_test` |
+| [mod.rs](mod.rs) | Rust 实现：`CronSchedule` / `CronCache` / `CacheInfo` |
+| [cache.md](cache.md) | 模块文档：路线图、跨语言功能清单、依赖、测试、TODO |
 
-## 口径与边界
+## 上下游
 
-- **API 与 `lru_cache` 对齐**：`cache_clear()`、`cache_info()`（hits / misses / maxsize / currsize）、
-  `cache_parameters()`、`__wrapped__`；差异只有两条 —— 失效条件是 cron 触发点、键不区分 `typed`。
-- **语法**：标准 5 段（分 时 日 月 周），支持 `*`、`a`、`a-b`、`*/n`、`a-b/n`、`a/n` 与逗号列表；
-  没有秒级字段，也不认 `@daily` 这类别名。
-- **周字段**：`0` 与 `7` 都是周日；日与周**同时**受限时按 Vixie cron 的 OR 语义。
-- **时区**：`tz` 接受 `ZoneInfo` 名或 `tzinfo`，缺省 UTC；表达式按该时区的墙钟解释，跨 DST 缺口不做
-  特殊处理 —— 不存在的墙钟时刻照常构造，由调用方按业务口径取舍。
-- **容量**：`maxsize` 缺省 128，按 LRU 淘汰；`None` 不限制；`0` 只透传、不缓存。
-- **并发与异常**：命中判断与写入在同一把锁内，同一键的并发首算可能各算一次；被装饰函数抛异常时不入缓存。
-- **可触发性**：段数、越界、区间反向、步长非法、永不成立（如 `0 0 30 2 *`）都在构造时抛 `ValueError`。
+- **上游**：Rust 侧依赖 `chrono` 与 `chrono-tz`（理由见 [cache.md](cache.md) 的依赖段）；
+  Python 侧只用标准库 `zoneinfo`。
+- **下游**：取数侧按"整点 / 开盘前 / 每周"节奏换批的调用方。
 
-## 状态
+## 约定
 
-Python 已落地，用例覆盖触发点计算、非法表达式、命中与重算、LRU 淘汰、异常不入缓存与计数。Rust 侧未
-落地（按 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2，先 Python spec 再对齐）。秒级 cron、`@alias`、
-`L` / `W` / `#` 这类扩展语法均不支持。
+命名、目录布局、文档同批、编码与行尾见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。改动语义时两侧
+同批落地并更新 [cache.md](cache.md)；临时脚本放仓库根 `temp/`，层级复刻源码结构（§3.5）。

@@ -35,5 +35,7 @@ name = "quant1x_foundations"
 path = "lib.rs"
 
 [dependencies]
-# 生产实现当前零依赖: 语义以 Python spec 为准, 通用能力经 mpr/base 收敛后再评估是否需要
-# 第三方库(新增依赖须在模块 .md 的依赖段说明理由, 见 CONTRIBUTING.md §5.6)。
+# 生产实现原先零依赖; panshi/cache 需要 cron 的日期运算与时区数据库, 理由见
+# panshi/cache/cache.md 的依赖段(CONTRIBUTING.md §5.6)。
+chrono = "0.4"
+chrono-tz = "0.10"
