@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.29] - 2026-10-31
+### Changed
+- docs[multi]:新增仅内圈的篆书 logo（1024 与 666）
+  - 新增 docs/logo/mouse-round-1024-white-seal-inner.png 与 -666 版
+  - 去掉外圈回纹带，沿内圈红线的外沿圆形裁切，圈外全透明
+  - 内层补一圈均匀红边，使各方向边框一致；鼠字与红圈保持 2px 间隙
+  - 与已有六个文件并存，不覆盖原图
+- docs[multi]:新增内圈版浮雕 logo（1024 与 666）
+  - 新增 docs/logo/mouse-round-1024-white-seal-inner-relief.png 与 -666 版
+  - 以内圈版为底，按红色墨迹高度图做法线打光，笔画边缘形成柔和高光与投影
+  - 明暗系数控制在 ±13.5%，转角高光同步减半，浮雕隐约可辨而不抢眼
+  - 斜面宽度随输出尺寸等比缩放，两个尺寸观感一致
+- release version 0.1.29
+
 ## [0.1.28] - 2026-10-31
 ### Changed
 - docs[multi]:新增生肖鼠剪纸 logo 图（1024 与 666 透明底）
@@ -3090,7 +3104,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...HEAD
+[0.1.29]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...v0.1.29
 [0.1.28]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...v0.1.28
 [0.1.27]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...v0.1.27
 [0.1.26]: https://codeberg.org/quant1x/foundations/compare/v0.1.25...v0.1.26
