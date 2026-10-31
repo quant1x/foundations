@@ -1,5 +1,5 @@
-# 只覆盖三类文本：源码 / 项目配置 / Markdown 文档。
-# 资料与数据类（pdf / doc(x) / xlsx / wps / html / png / csv / ipynb / wiki / txt / yaml 数据）
+# 只覆盖三类文本：源码 / 项目配置（含 YAML）/ Markdown 文档。
+# 资料与数据类（pdf / doc(x) / xlsx / wps / html / png / csv / ipynb / wiki / txt）
 # 不设任何规则；新增这类文件不必回来补，也不要用 [*] 兜底。
 root = true
 
@@ -38,7 +38,7 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 
 # ---- 项目配置 ----
-[*.{toml,json}]
+[*.{toml,json,yaml}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
