@@ -20,7 +20,7 @@ class CalendarType(IntFlag):
     2. **休市** —— 各场所各自一位, 从低到高: 证券、汇市、其它, 最多 6 位。
        这一条是交易所的业务日历, **不由公共假期推导**: 节假日不一定休市,
        休市也不一定不上班。
-    3. **周末** —— `WEEKEND`, 每周休息日, 不一定是周六日(见 `trading_calendar._REST_DAYS`,
+    3. **周末** —— `WEEKEND`, 每周休息日, 不一定是周六日(见 `weekend._REST_DAYS`,
        如 `DJ` 是周五六)。
 
     逐日先落两个起点之一, 之后两个方向相反的动作各自等着:
@@ -38,7 +38,7 @@ class CalendarType(IntFlag):
     位序从低到高: 使用率越高越靠低。`WORK` 高频且缺省为 1, 故占最低位;
     `WEEKEND` 是唯一的"高位标记", 占最高位; 中间 6 位留给场所。
 
-    与 `trading_calendar.HolidayMask` **同名同位**, 后者给的位就是要清掉的位。
+    与 `HolidayMask` **同名同位**, 后者给的位就是要清掉的位。
     """
     NONE = 0x00        # 任何类型都不成立: 不上班、所有场所都不开市
     WORK = 0x01        # 上班: 官方机器的运转日(含调休补班)
@@ -46,6 +46,28 @@ class CalendarType(IntFlag):
     FX = 0x04          # 外汇市场开市
     # 0x08 / 0x10 / 0x20 / 0x40 其它场所, 与上面两位凑满 6 位
     WEEKEND = 0x80     # 周末: 每周休息日
+
+
+class HolidayMask(IntFlag):
+    """一个节假日要让**哪些位清零**(与 `CalendarType` 同名同位)。
+
+    上班与休市是两条独立的线: 只关某个场所的节假日照常上班(如美股 `Good Friday`),
+    故 `WORK` 位单独给, 不由场所位推导。按位或即可表达"多个位一起清"。
+    `ALL` 是上班与已知场所的全集, 用作映射表里"放假且各场所都休"的默认值;
+    只清其中几位的, 在 `holiday_rules._HOLIDAY_TYPES` 里逐条显式写出来。
+
+    **位名与位值都与 `CalendarType` 对齐**, 故逐日构建时直接取反即可:
+
+    ```text
+    day &= ~holiday_mask
+    ```
+    """
+
+    NONE = 0x00                 # 不是节假日, 或该节假日照常上班、各场所照常开市
+    WORK = 0x01                 # 不上班
+    EQUITY = 0x02               # 证券市场休市
+    FX = 0x04                   # 外汇市场休市
+    ALL = WORK | FX | EQUITY    # 上班与已知场所全集, 映射表默认值
 
 
 class Calendar(ABC):

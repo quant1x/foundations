@@ -97,7 +97,7 @@ CFETS(已接入)、ECB TARGET2 日历、SIFMA(美债)、BoE、JPX、SWIFT 各币
 | --- | --- |
 | rili.pro | 无调休补班; 数据窗口约 2022 ~ 2026; 部分地区整片不标 `holiday_type`; 科特迪瓦码是 `ivory-coast`(不是 `cote-divoire`) |
 | Nager.Date | 伊斯兰历节日多数国家不收录, 马里收录但只是近似值(`(Roughly Date)`); 非洲小国条目不全且有脏数据(几内亚比绍的 `Christmas Eve`、`New Year's Evey`) |
-| `python-holidays` | 贝宁传统日日期逐年漂移(库的推算错误); 尼日尔 `weekend = {SUN}` 与全仓缺省的周六日双休不一致; **0.106 起默认语言改为 `en_US`**, CN / HK / MO / TW / JP / DJ / SG 的本地语言名字全部对不上规则表(2026 年逐条实测), 必须显式 `language=...`(见 `trading_calendar._HOLIDAY_LANGUAGES`) |
+| `python-holidays` | 贝宁传统日日期逐年漂移(库的推算错误); 尼日尔 `weekend = {SUN}` 与全仓缺省的周六日双休不一致; **0.106 起默认语言改为 `en_US`**, CN / HK / MO / TW / JP / DJ / SG 的本地语言名字全部对不上规则表(2026 年逐条实测), 必须显式 `language=...`(见 `holiday_rules._HOLIDAY_LANGUAGES`) |
 | timeanddate / officeholidays / publicholidays / bankholidaycheck | 无 API, 只能人工查; 各自补假口径不同, 不可混用 |
 
 ## 六、速查

@@ -107,8 +107,8 @@
 | 2026 | 14 | 247 | `12-04`、`12-25`、`12-28` 在事实窗口外, 待核 |
 | 2027 | 13 | 248 | 全年无事实覆盖, 仅规则推算; `12-28` 待核 |
 
-事实逼出来的四类纠正(见 `trading_calendar.py` 的 `_HOLIDAY_YEAR_SPAN` /
-`_OBSERVED_SHIFT` / `_MOVED_HOLIDAYS` / `_ESTIMATED_FIX` / `_next_free`):
+事实逼出来的四类纠正(见 `holiday_rules.py` 的 `_HOLIDAY_YEAR_SPAN` /
+`_OBSERVED_SHIFT` / `_MOVED_HOLIDAYS` / `_ESTIMATED_FIX`, 以及 `trading_calendar.py` 的 `_next_free`):
 
 | 年 | 新增 | 删除 |
 | --- | --- | --- |

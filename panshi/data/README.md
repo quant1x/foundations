@@ -10,10 +10,11 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [calendar.py](calendar.py) | 日历契约：`CalendarType` 位掩码（上班 / 各场所开市 / 周末）、`Calendar` 抽象基类、`MarketCalendar` 预计算实现与 `registry` |
-| [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：`holidays` 库出清单 → `_HOLIDAY_TYPES` 查掩码 → 按地区剔每周休息日；含补假策略、地区规则表与事实序列接入 |
+| [calendar.py](calendar.py) | 日历契约：`CalendarType` / `HolidayMask` 两个位掩码、`Calendar` 抽象基类、`MarketCalendar` 预计算实现与 `registry` |
+| [weekend.py](weekend.py) | 每周休息日：`_REST_DAYS` 数据 + `rest_days_of()` 判定 + `Weekend(iso)` 按区间枚举 |
+| [holiday_rules.py](holiday_rules.py) | 节假日规则表：**只有数据**, 各地区“名字 → 休市掩码”映射、取名单的分类 / 语言 / subdivision、补假口径 |
+| [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：**只有功能**, `holidays` 库出清单 → 查 `holiday_rules` 得掩码 → 剔休息日 → `TradingCalendar` |
 | [calendar_zone.py](calendar_zone.py) | 地区码表：rili.pro 的 `regionCode` ↔ ISO 3166-1 alpha-2 ↔ 中英文名，只是码表，不含判定逻辑 |
-| [weekend.py](weekend.py) | 每周休息日：`Weekend(iso)` 按地区给休息日，`dates(start, end)` 枚举区间内落在休息日的日子 |
 | `__init__.py` | 包标记（空文件） |
 
 ## 子目录

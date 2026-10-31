@@ -2,7 +2,8 @@
 
 交易日历的**口径与规则总纲**, 地区无关。各地明细见本目录的 `<regionCode>.md`。
 
-实现: `trading_calendar.py`(按规则推导) / `holiday/_api.py`(rili.pro 抓取, `__init__.py` 只做曝光)。
+实现: `holiday_rules.py`(规则表) + `trading_calendar.py`(判定与推导) + `weekend.py`(每周休息日) /
+`holiday/_api.py`(rili.pro 抓取, `__init__.py` 只做曝光)。
 
 **交付物**: 一份**业务发生日历**。财务角度它只回答两件事 —— **期末(资产负债表日)是
 哪一天**, 以及**该取哪一天的 `CLOSING` 即期汇率**。日子由这里给, 价由 mopr 按日子取。
@@ -81,7 +82,7 @@ holidays 库出节假日清单(日期 + 名字)
    CN 用全角 `（补假）`);
    两个节日重合时库会用
    `"; "` 拼成一个名字, 查表前先拆开各自判定(取各节日掩码的并集)。
-   **取名字的语言按地区钉死**(见 `trading_calendar._HOLIDAY_LANGUAGES`): 映射表的键是
+   **取名字的语言按地区钉死**(见 `holiday_rules._HOLIDAY_LANGUAGES`): 映射表的键是
    该地区习惯的节日名, 而 `holidays` 0.106 起默认语言是 `en_US` —— 不显式指定的话,
    CN / HK / MO / TW / JP / DJ / SG 会整年一条名字都对不上, 节假日全部漏算。
 2. **掩码** —— 名字查 `_HOLIDAY_TYPES`(见第四节); 名字内嵌日期的走
