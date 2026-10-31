@@ -45,13 +45,8 @@ _FRIDAY = 4
 _SATURDAY = 5
 _SUNDAY = 6
 
-# 每周休息日, 按 ISO 码分地区。主流是周六日(缺省)与周五六, 另有文莱(周五 + 周日)、
-# 伊朗(仅周五)两种少数形态 —— 休息日是**任意组合**, 不限于双休。
-#
-# **空集 `()` 表示"不设每周休息日"**: 作息没有可靠依据时(规则逐年批示、成不了规则,
-# 或根本查不到), 不猜 —— 一周七天都不按周末剔除, 交给事实数据说话。
-# 澳门是典型: 假期待遇逐年以行政长官批示公布, 周末与假期都推不动(见 `holiday/mac.md`)。
-#
+# 每周休息日, 按 ISO 码分地区。主流是周六日(缺省)与周五六 —— 休息日是**任意组合**,
+# 不限于双休(空集即不设每周休息日, 目前无地区登记)。
 # 作息的历史变迁不追, 一律按现行规则, 自 1970-01-01 起适用。
 _DEFAULT_REST_DAYS: Tuple[int, ...] = (_SATURDAY, _SUNDAY)
 
@@ -80,12 +75,6 @@ _FRIDAY_SATURDAY_REGIONS: FrozenSet[str] = frozenset({
 _REST_DAYS: Dict[str, Tuple[int, ...]] = {
     # holidays 库给 HK 的 weekend 是 {6}, 那是它内部推补假用的, 不是本日历的休息日
     "HK": (_SATURDAY, _SUNDAY),
-    # 文莱: 周五 + 周日双休, 周六照常上班 —— **不连续**的周末
-    "BN": (_FRIDAY, _SUNDAY),
-    # 伊朗: 只有周五
-    "IR": (_FRIDAY,),
-    # 澳门: 作息没有可靠依据, 不猜 —— 不设每周休息日(见上方注释)
-    "MO": (),
     **{iso: (_FRIDAY, _SATURDAY) for iso in _FRIDAY_SATURDAY_REGIONS},
 }
 
