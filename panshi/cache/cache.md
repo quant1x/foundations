@@ -7,8 +7,8 @@
 
 | 语言 | 角色 | 载体 | 状态 |
 | --- | --- | --- | --- |
-| Python | spec | `panshi/cache/_api.py` | 已落地 |
-| Rust | 生产 | `panshi/cache/mod.rs` | 已落地 |
+| Python | spec | `panshi/cache/cron.py` + `store.py`（门脸 `__init__.py`） | 已落地 |
+| Rust | 生产 | `panshi/cache/cron.rs` + `store.rs`（`mod.rs` 只声明模块） | 已落地 |
 
 下一个里程碑：Rust 侧视需要补 `#[cron_cache]` 注解宏（需独立 proc-macro crate，暂不做）。
 
@@ -50,8 +50,8 @@
 
 ## 4. 测试
 
-- Python：`python -m panshi.cache._api_test`（35 项）；
-- Rust：`cargo test --lib`（8 项）；
+- Python：`python -m panshi.cache.cron_test`（21 项）+ `python -m panshi.cache.store_test`（13 项）；
+- Rust：`cargo test --lib`（8 项：`cron` 与 `store` 各 4 项）；
 - 两侧使用**同一批边界样本**，期望值由 Python 侧给出（§7.3）：整点、每日、工作日、月末、闰日、
   跨年；日与周的 OR；周日 `0` / `7`；6 类非法输入；命中与跨点重算；LRU 淘汰；`maxsize=0`；计数；清空。
 - 未覆盖：DST 缺口的跨语言逐值对比、并发压力测试。

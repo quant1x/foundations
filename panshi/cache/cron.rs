@@ -1,0 +1,378 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 5 段 cron 表达式: 解析、校验, 只回答"下一次触发在什么时候"。
+//!
+//! 口径与 Python 侧 `panshi/cache/cron.py` 一致:
+//!
+//! - `*` / `a` / `a-b` / `*/n` / `a-b/n` / `a/n` / 逗号列表, 没有秒级字段与 `@daily` 别名;
+//! - 周字段 `0` 与 `7` 都是周日; 日与周同时受限时取"或"(Vixie cron);
+//! - 非法与永不成立的表达式在 [`CronSchedule::parse`] 时返回 [`CronError`], 不静默降级;
+//! - DST 缺口(`LocalResult::None`)里的墙钟时刻跳过, 顺延到下一个候选。
+
+use std::collections::HashSet;
+use std::error::Error;
+use std::fmt;
+
+use chrono::{DateTime, Datelike, Duration, LocalResult, NaiveDate, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
+
+/// 可触发性校验与 `next_after` 的搜索窗口: 10 年足够覆盖任何一个 5 段表达式的最小间隔
+const SEARCH_DAYS: i64 = 3660;
+
+/// cron 表达式解析失败的原因。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CronError {
+    /// 段数不是 5
+    FieldCount(usize),
+    /// 该段出现非数字
+    NonNumeric(&'static str, String),
+    /// 取值越界(字段, 值, 下界, 上界)
+    OutOfRange(&'static str, u32, u32, u32),
+    /// 区间首尾颠倒
+    ReversedRange(&'static str, String),
+    /// 步长为零或非数字
+    BadStep(&'static str, String),
+    /// 逗号列表里有空项
+    EmptyItem(&'static str),
+    /// 表达式永不成立(如 `0 0 30 2 *`)
+    NeverFires(String),
+}
+
+impl fmt::Display for CronError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::FieldCount(found) => {
+                write!(f, "cron 表达式需要 5 段(分 时 日 月 周), 实际 {found} 段")
+            }
+            Self::NonNumeric(field, token) => {
+                write!(f, "cron 表达式{field}段出现非数字: {token:?}")
+            }
+            Self::OutOfRange(field, value, low, high) => {
+                write!(f, "cron 表达式{field}段越界: {value} 不在 {low}..{high}")
+            }
+            Self::ReversedRange(field, token) => {
+                write!(f, "cron 表达式{field}段区间反了: {token:?}")
+            }
+            Self::BadStep(field, token) => {
+                write!(f, "cron 表达式{field}段步长非法: {token:?}")
+            }
+            Self::EmptyItem(field) => write!(f, "cron 表达式{field}段含空项"),
+            Self::NeverFires(expr) => {
+                write!(f, "cron 表达式在 {SEARCH_DAYS} 天内没有触发点: {expr:?}")
+            }
+        }
+    }
+}
+
+impl Error for CronError {}
+
+fn parse_number(text: &str, field: &'static str, low: u32, high: u32) -> Result<u32, CronError> {
+    let value: u32 = text
+        .parse()
+        .map_err(|_| CronError::NonNumeric(field, text.to_string()))?;
+    if !(low..=high).contains(&value) {
+        return Err(CronError::OutOfRange(field, value, low, high));
+    }
+    Ok(value)
+}
+
+fn parse_field(
+    text: &str,
+    field: &'static str,
+    low: u32,
+    high: u32,
+) -> Result<HashSet<u32>, CronError> {
+    let mut values = HashSet::new();
+    for chunk in text.split(',') {
+        let chunk = chunk.trim();
+        if chunk.is_empty() {
+            return Err(CronError::EmptyItem(field));
+        }
+        let (body, step) = match chunk.split_once('/') {
+            Some((body, step_text)) => {
+                let step: u32 = step_text
+                    .parse()
+                    .map_err(|_| CronError::BadStep(field, chunk.to_string()))?;
+                if step == 0 {
+                    return Err(CronError::BadStep(field, chunk.to_string()));
+                }
+                (body, Some(step))
+            }
+            None => (chunk, None),
+        };
+        let (start, end) = if body == "*" {
+            (low, high)
+        } else if let Some((left, right)) = body.split_once('-') {
+            let start = parse_number(left, field, low, high)?;
+            let end = parse_number(right, field, low, high)?;
+            if start > end {
+                return Err(CronError::ReversedRange(field, chunk.to_string()));
+            }
+            (start, end)
+        } else {
+            let value = parse_number(body, field, low, high)?;
+            (value, if step.is_some() { high } else { value })
+        };
+        let step = step.unwrap_or(1);
+        let mut value = start;
+        while value <= end {
+            values.insert(value);
+            value += step;
+        }
+    }
+    Ok(values)
+}
+
+/// 一条 5 段 cron 表达式, 只回答"下一次触发在什么时候"。
+#[derive(Debug, Clone)]
+pub struct CronSchedule {
+    expr: String,
+    tz: Tz,
+    minutes: HashSet<u32>,
+    hours: HashSet<u32>,
+    days: HashSet<u32>,
+    months: HashSet<u32>,
+    weekdays: HashSet<u32>,
+    dom_restricted: bool,
+    dow_restricted: bool,
+    times: Vec<(u32, u32)>,
+}
+
+impl CronSchedule {
+    /// 按指定时区解析; 构造时完成全部校验, 包括"是否永远不会触发"。
+    pub fn parse(expr: &str, tz: Tz) -> Result<Self, CronError> {
+        let parts: Vec<&str> = expr.split_whitespace().collect();
+        if parts.len() != 5 {
+            return Err(CronError::FieldCount(parts.len()));
+        }
+        let minutes = parse_field(parts[0], "分钟", 0, 59)?;
+        let hours = parse_field(parts[1], "小时", 0, 23)?;
+        let days = parse_field(parts[2], "日", 1, 31)?;
+        let months = parse_field(parts[3], "月", 1, 12)?;
+        let dow_raw = parse_field(parts[4], "周", 0, 7)?;
+        // 周字段 0 与 7 都是周日; chrono 的 weekday 用周一为 0, 这里统一成 cron 口径(周日 0)
+        let weekdays: HashSet<u32> = dow_raw
+            .into_iter()
+            .map(|value| if value == 7 { 0 } else { value })
+            .collect();
+
+        let dom_restricted = days.len() != 31;
+        let dow_restricted = weekdays.len() != 7;
+        let mut times = Vec::with_capacity(hours.len() * minutes.len());
+        for hour in &hours {
+            for minute in &minutes {
+                times.push((*hour, *minute));
+            }
+        }
+        times.sort_unstable();
+
+        let schedule = Self {
+            expr: expr.to_string(),
+            tz,
+            minutes,
+            hours,
+            days,
+            months,
+            weekdays,
+            dom_restricted,
+            dow_restricted,
+            times,
+        };
+        let probe =
+            DateTime::<Utc>::from_timestamp(946_684_800, 0).expect("2000-01-01 是合法时间戳");
+        schedule
+            .next_after_utc(probe)
+            .map_err(|_| CronError::NeverFires(expr.to_string()))?;
+        Ok(schedule)
+    }
+
+    /// 按 UTC 解析。
+    pub fn parse_utc(expr: &str) -> Result<Self, CronError> {
+        Self::parse(expr, Tz::UTC)
+    }
+
+    /// 原始表达式。
+    pub fn expression(&self) -> &str {
+        &self.expr
+    }
+
+    /// 表达式解释所用的时区。
+    pub fn timezone(&self) -> Tz {
+        self.tz
+    }
+
+    fn day_matches(&self, day: NaiveDate) -> bool {
+        if !self.months.contains(&day.month()) {
+            return false;
+        }
+        let day_ok = self.days.contains(&day.day());
+        // chrono: 周一 0 ... 周日 6; cron: 周日 0 ... 周六 6
+        let weekday_ok = self
+            .weekdays
+            .contains(&((day.weekday().num_days_from_monday() + 1) % 7));
+        if self.dom_restricted && self.dow_restricted {
+            return day_ok || weekday_ok;
+        }
+        if self.dom_restricted {
+            return day_ok;
+        }
+        if self.dow_restricted {
+            return weekday_ok;
+        }
+        true
+    }
+
+    /// `moment` 所在的那一分钟是否命中本条表达式。
+    pub fn matches(&self, moment: DateTime<Tz>) -> bool {
+        let moment = moment.with_timezone(&self.tz);
+        moment.second() == 0
+            && moment.nanosecond() == 0
+            && self.minutes.contains(&moment.minute())
+            && self.hours.contains(&moment.hour())
+            && self.day_matches(moment.date_naive())
+    }
+
+    /// 严格晚于 `moment` 的下一个触发时刻(按表达式所在时区, 秒与纳秒为 0)。
+    pub fn next_after(&self, moment: DateTime<Tz>) -> Result<DateTime<Tz>, CronError> {
+        let moment = moment.with_timezone(&self.tz);
+        let start = moment
+            .with_second(0)
+            .and_then(|value| value.with_nanosecond(0))
+            .unwrap_or(moment)
+            + Duration::minutes(1);
+        let mut day = start.date_naive();
+        let limit = day + Duration::days(SEARCH_DAYS);
+        while day <= limit {
+            if self.day_matches(day) {
+                for &(hour, minute) in &self.times {
+                    let candidate = match self.tz.with_ymd_and_hms(
+                        day.year(),
+                        day.month(),
+                        day.day(),
+                        hour,
+                        minute,
+                        0,
+                    ) {
+                        LocalResult::Single(value) => value,
+                        LocalResult::Ambiguous(earliest, _) => earliest,
+                        // DST 缺口: 该墙钟时刻在这次跳变中不存在, 顺延到下一个候选
+                        LocalResult::None => continue,
+                    };
+                    if candidate >= start {
+                        return Ok(candidate);
+                    }
+                }
+            }
+            day += Duration::days(1);
+        }
+        Err(CronError::NeverFires(self.expr.clone()))
+    }
+
+    /// 严格晚于 `moment` 的下一个触发时刻, 输入输出都按 UTC。
+    pub fn next_after_utc(&self, moment: DateTime<Utc>) -> Result<DateTime<Utc>, CronError> {
+        Ok(self
+            .next_after(moment.with_timezone(&self.tz))?
+            .with_timezone(&Utc))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
+            .single()
+            .expect("用例时刻必须存在")
+    }
+
+    #[test]
+    fn next_after_cases() {
+        let cases: &[(&str, DateTime<Utc>, DateTime<Utc>)] = &[
+            (
+                "* * * * *",
+                utc(2026, 10, 31, 9, 0),
+                utc(2026, 10, 31, 9, 1),
+            ),
+            (
+                "*/15 * * * *",
+                utc(2026, 10, 31, 9, 7),
+                utc(2026, 10, 31, 9, 15),
+            ),
+            ("0 9 * * *", utc(2026, 10, 31, 9, 0), utc(2026, 11, 1, 9, 0)),
+            (
+                "30 9 * * 1-5",
+                utc(2026, 10, 30, 9, 30),
+                utc(2026, 11, 2, 9, 30),
+            ),
+            (
+                "0 0 15 * 1",
+                utc(2026, 11, 10, 0, 0),
+                utc(2026, 11, 15, 0, 0),
+            ),
+            (
+                "0 0 15 * 1",
+                utc(2026, 11, 16, 0, 0),
+                utc(2026, 11, 23, 0, 0),
+            ),
+            ("0 0 29 2 *", utc(2026, 3, 1, 0, 0), utc(2028, 2, 29, 0, 0)),
+            ("0 0 31 * *", utc(2026, 4, 1, 0, 0), utc(2026, 5, 31, 0, 0)),
+            (
+                "0 0 * * 0",
+                utc(2026, 10, 31, 12, 0),
+                utc(2026, 11, 1, 0, 0),
+            ),
+            (
+                "0 0 * * 7",
+                utc(2026, 10, 31, 12, 0),
+                utc(2026, 11, 1, 0, 0),
+            ),
+            (
+                "0 6,12,18 1-7 * *",
+                utc(2026, 10, 31, 20, 0),
+                utc(2026, 11, 1, 6, 0),
+            ),
+        ];
+        for (expr, start, expected) in cases {
+            let got = CronSchedule::parse_utc(expr)
+                .expect("表达式应可解析")
+                .next_after_utc(*start)
+                .expect("表达式应可触发");
+            assert_eq!(got, *expected, "{expr} 从 {start} 出发");
+        }
+    }
+
+    #[test]
+    fn timezone_is_honoured() {
+        let schedule =
+            CronSchedule::parse("0 9 * * *", Tz::Asia__Shanghai).expect("表达式应可解析");
+        let got = schedule
+            .next_after_utc(utc(2026, 10, 31, 0, 0))
+            .expect("表达式应可触发");
+        assert_eq!(got, utc(2026, 10, 31, 1, 0));
+    }
+
+    #[test]
+    fn matches_minute() {
+        let schedule = CronSchedule::parse_utc("0 9 * * 1-5").expect("表达式应可解析");
+        let moment = utc(2026, 11, 2, 9, 0).with_timezone(&Tz::UTC);
+        assert!(schedule.matches(moment));
+        assert!(!schedule.matches(moment + Duration::seconds(1)));
+        assert!(!schedule.matches(utc(2026, 10, 31, 9, 0).with_timezone(&Tz::UTC)));
+    }
+
+    #[test]
+    fn invalid_expressions_are_rejected() {
+        for expr in [
+            "0 0 * *",
+            "60 * * * *",
+            "0 0 5-1 * *",
+            "*/0 * * * *",
+            "0 0 * * 1,,2",
+            "0 0 30 2 *",
+        ] {
+            assert!(CronSchedule::parse_utc(expr).is_err(), "{expr} 应被拒绝");
+        }
+    }
+}

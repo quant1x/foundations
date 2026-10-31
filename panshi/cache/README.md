@@ -15,7 +15,7 @@ def open_quotes() -> dict:
 ```
 
 ```rust
-use quant1x_foundations::panshi::cache::{CronCache, CronSchedule};
+use quant1x_foundations::panshi::cache::{cron::CronSchedule, store::CronCache};
 use chrono_tz::Tz;
 
 let schedule = CronSchedule::parse("0 9 * * 1-5", Tz::Asia__Shanghai)?;
@@ -27,11 +27,18 @@ let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
 
 | 文件 | 职责 |
 | --- | --- |
-| `__init__.py` | Python 门脸：只曝光 `cron_cache` / `CronSchedule` / `CacheInfo` |
-| [_api.py](_api.py) | Python 实现：cron 解析、触发点、LRU 与统计 |
-| [_api_test.py](_api_test.py) | Python 用例，`python -m panshi.cache._api_test` |
-| [mod.rs](mod.rs) | Rust 实现：`CronSchedule` / `CronCache` / `CacheInfo` |
+| `__init__.py` | Python 门脸：曝光 `CronSchedule` / `cron_cache` / `CacheInfo` |
+| [cron.py](cron.py) | Python：5 段 cron 的解析、校验与下一次触发点 |
+| [store.py](store.py) | Python：缓存装饰器、LRU 淘汰与统计 |
+| [cron_test.py](cron_test.py) | 触发点与非法表达式用例，`python -m panshi.cache.cron_test` |
+| [store_test.py](store_test.py) | 失效、淘汰与计数用例，`python -m panshi.cache.store_test` |
+| [mod.rs](mod.rs) | Rust 模块声明，只挂 `cron` 与 `store` |
+| [cron.rs](cron.rs) | Rust：`CronSchedule` / `CronError` |
+| [store.rs](store.rs) | Rust：`CronCache` / `CacheInfo` |
 | [cache.md](cache.md) | 模块文档：路线图、跨语言功能清单、依赖、测试、TODO |
+
+**公开路径**：Python 侧经门脸导出（`panshi.cache.CronSchedule`）；Rust 侧不做再导出，公开路径即语义
+路径（`panshi::cache::cron::CronSchedule`、`panshi::cache::store::CronCache`），见 CONTRIBUTING §4.3。
 
 ## 上下游
 
