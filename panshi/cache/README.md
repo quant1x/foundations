@@ -27,7 +27,7 @@ let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
 
 | 文件 | 职责 |
 | --- | --- |
-| `__init__.py` | Python 门脸：曝光 `CronSchedule` / `cron_cache` / `CacheInfo` |
+| `__init__.py` | Python 门脸：只曝光 `cron_cache` |
 | [cron.py](cron.py) | Python：5 段 cron 的解析、校验与下一次触发点 |
 | [store.py](store.py) | Python：缓存装饰器、LRU 淘汰与统计 |
 | [cron_test.py](cron_test.py) | 触发点与非法表达式用例，`python -m panshi.cache.cron_test` |
@@ -37,8 +37,9 @@ let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"));
 | [store.rs](store.rs) | Rust：`CronCache` / `CacheInfo` |
 | [cache.md](cache.md) | 模块文档：路线图、跨语言功能清单、依赖、测试、TODO |
 
-**公开路径**：Python 侧经门脸导出（`panshi.cache.CronSchedule`）；Rust 侧不做再导出，公开路径即语义
-路径（`panshi::cache::cron::CronSchedule`、`panshi::cache::store::CronCache`），见 CONTRIBUTING §4.3。
+**公开路径**：Python 门脸只导出 `panshi.cache.cron_cache`；表达式对象在 `panshi.cache.cron.CronSchedule`，
+统计类型在 `panshi.cache.store.CacheInfo`。Rust 侧不做再导出，公开路径即语义路径
+（`panshi::cache::cron::CronSchedule`、`panshi::cache::store::CronCache`），见 CONTRIBUTING §4.3。
 
 ## 上下游
 

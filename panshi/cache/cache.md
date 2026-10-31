@@ -32,6 +32,10 @@
 | 清空 | `cache_clear()` | `clear()` | 已落地 |
 | 参数快照 | `cache_parameters()` | `schedule()` / `maxsize()` | 部分落地（返回形态不同） |
 
+**公开路径**：Python 门脸只导出 `panshi.cache.cron_cache`；`CronSchedule` 在 `panshi.cache.cron`，
+`CacheInfo` 在 `panshi.cache.store`。Rust 不做再导出，路径即 `panshi::cache::cron::CronSchedule`
+与 `panshi::cache::store::CronCache`。
+
 语言特性导致的差异（已接受，不算语义分叉）：
 
 - **返回值**：Rust 的 `Mutex` 内不能借出，`V` 需 `Clone`（或调用方自行包 `Arc`）；Python 直接返回对象。

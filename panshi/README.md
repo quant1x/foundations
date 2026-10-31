@@ -17,7 +17,7 @@ Python 是 spec，Rust 是生产实现，两侧同名模块、跑同一批用例
 
 | 目录 | 内容 | 入口 |
 | --- | --- | --- |
-| `cache/` | 按 cron 表达式过期的缓存装饰器：`cron_cache` / `CronSchedule` | [cache/README.md](cache/README.md) |
+| `cache/` | 按 cron 表达式过期的缓存装饰器 `cron_cache`（表达式对象在 `cron.py`） | [cache/README.md](cache/README.md) |
 | `data/` | 数据域契约：日历、交易日历、节假日、地区码与银行名录 | [data/README.md](data/README.md) |
 | `tool/` | 命令行工具：工单（`tool/git/issue`）与发布（`tool/publish`） | 各自子目录的 README |
 

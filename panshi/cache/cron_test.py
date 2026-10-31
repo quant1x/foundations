@@ -9,7 +9,7 @@
 
 from datetime import datetime, timezone
 
-from panshi.cache import CronSchedule
+from panshi.cache.cron import CronSchedule
 
 UTC = timezone.utc
 
