@@ -3,6 +3,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.33] - 2026-11-01
+### Changed
+- fix[python]:为 text_check 的 _git 增加重载以消除 pyright 报错
+  - pyright 把 _git 的返回推断成 bytes | str，调用处的 split / startswith /
+    count 因此报类型错误
+  - 用 @overload 按 binary 收窄返回类型，并补 staged_files / added_lines /
+    scan / main 的注解
+  - 验证：pyright 无诊断；ruff check 通过；钩子用例 9 项全过
+- feat[python,rust]:cache 增加 purge_expired 主动清理过期条目
+  - Python _CronCache.purge_expired() 与 Rust CronCache::purge_expired()：删除已过触发点
+    的条目并返回条数，不动计数、不动未过期条目
+  - 默认仍是读时失效、不做后台清扫；文档写明调用判据（键会膨胀或返回值较大）
+  - 用例：两侧各加"过期与未过期混存"的场景，校验只删过期项且计数不变
+  - macros/README：说明属性宏只暴露调用本身，维护接口在显式 CronCache 形态上
+  - 验证：python store_test 17 项、cargo test 13 项、ruff / clippy -D warnings / fmt 通过
+- refactor[rust]:把 LRU 抽成 cache::lru 的独立类型
+  - 新增 panshi/cache/lru.rs：Lru<K, V>（容量 + 访问序号），签名
+    get_mut / insert / retain / clear / len
+  - store.rs 只消费 Lru：Entry 去掉 used、Inner 去掉 tick，淘汰逻辑移出写入路径
+  - 用例：Lru 单测 3 项（淘汰顺序、无上限、retain/clear）；store 的 LRU 集成用例保留
+  - 文档：README 文件表、cache.md 的载体与语言差异、测试数（Rust 16 项）
+  - 验证：cargo test 16 项、clippy -D warnings、cargo fmt --check；python 用例不受影响
+- refactor[rust]:LRU 类型改用完整名称 LeastRecentlyUsed
+  - panshi/cache/lru.rs 的类型 `Lru` 改名为 `LeastRecentlyUsed`; 模块名仍为 `lru`
+    (模块命名领域, 类型用完整词)
+  - store.rs 的引用与测试同步; README 文件表、cache.md 的语言差异段同步
+  - 验证: cargo test 16 项、clippy -D warnings、cargo fmt --check
+- release version 0.1.33
+
 ## [0.1.32] - 2026-10-31
 ### Changed
 - feat[python]:新增按 cron 表达式过期的缓存装饰器
@@ -3247,7 +3276,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...HEAD
+[0.1.33]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...v0.1.33
 [0.1.32]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...v0.1.32
 [0.1.31]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...v0.1.31
 [0.1.30]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...v0.1.30
