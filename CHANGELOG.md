@@ -3,6 +3,34 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.30] - 2026-10-31
+### Changed
+- docs[multi]:整套 logo 红色改为正红 #EE1C25
+  - 覆盖 docs/logo 下全部 10 张图（五组 × 两个尺寸）
+  - 原图红色实测 #C6251C，偏暗的朱漆红；统一映射到国旗红 #EE1C25（238,28,37）
+  - 按饱和度加权改色：红墨按目标色相与明度重映射，白底与浮雕投影的中性灰保持不变
+  - 纸纹与浮雕明暗结构完整保留，改后主色实测 P75 = 238,29,36，与目标一致
+- chore[python]:新增 logo 生成流水线脚本（scripts/logo_*.py）
+  - 新增 8 个脚本：logo_common 公共工具、6 个阶段脚本、logo_build 总入口
+  - 覆盖原始图去水印与透明底、圆内白底、开光换篆书字、只留内圈、浮雕、统一改色
+  - 关键参数（水印位置、开光圆心、裁切半径、字高与间隙、浮雕强度、目标红）集中在各脚本顶部常量，便于后续调整
+  - 输入只需两张图：原始生成图与篆书字形；重跑命令 python scripts/logo_build.py
+  - 验证：全流程跑通，产物与 docs/logo 成品观感一致
+- docs[multi]:新增 scripts 目录 README，按表格列出各脚本功能
+  - 按会计数据同步、COA 本体、STA 校验与压测、logo 流水线、发布五组分类
+  - 每个脚本给出功能说明与常用入口，logo 组另列关键参数常量名
+  - 补充 logo 流水线的输入图要求与六步执行顺序
+- chore[multi]:出图输入素材移入 docs/assets，脚本默认路径同步
+  - 新增 docs/assets/new-red-page-mouse.png 与 seal-shu.png，作为 logo 流水线的固定输入，不再依赖 temp
+  - scripts/logo_*.py 的 --src / --glyph 默认值改指 docs/assets，temp 被清理后可直接重跑
+  - logo_common.save 自动创建输出目录，写盘失败抛错，避免 imwrite 静默失败丢文件
+  - 新增 docs/logo、docs/assets 两个 README，并把两者登记进 docs 索引表
+  - 验证：删除输出目录后执行 python scripts/logo_build.py，六步全跑通，产物与 docs/logo 一致
+- docs[multi]:细化 assets 目录 README 的资源表格
+  - 表格拆成「文件 / 尺寸 / 用途 / 供给脚本」四列，与目录实际内容一一对应
+  - 补充新增素材时的登记约定
+- release version 0.1.30
+
 ## [0.1.29] - 2026-10-31
 ### Changed
 - docs[multi]:新增仅内圈的篆书 logo（1024 与 666）
@@ -3104,7 +3132,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...HEAD
+[0.1.30]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...v0.1.30
 [0.1.29]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...v0.1.29
 [0.1.28]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...v0.1.28
 [0.1.27]: https://codeberg.org/quant1x/foundations/compare/v0.1.26...v0.1.27
