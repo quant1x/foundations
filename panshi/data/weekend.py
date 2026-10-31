@@ -18,12 +18,12 @@ _SATURDAY = 5
 _SUNDAY = 6
 _ONE_DAY = timedelta(days=1)
 
-# 每周休息日, 按 ISO 码分地区。当前全球只有两种双休: 周六日(缺省)与周五六。
+# 每周休息日, 按 ISO 码分地区。主流是周六日(缺省)与周五六, 另有文莱(周五 + 周日)、
+# 伊朗(仅周五)两种少数形态 —— 休息日是**任意组合**, 不限于双休。
 # 作息的历史变迁不追, 一律按现行规则, 自 1970-01-01 起适用。
 _DEFAULT_REST_DAYS: Tuple[int, ...] = (_SATURDAY, _SUNDAY)
 
 # 周五 + 周六双休的地区(中东 / 北非 / 南亚 / 东非), 与周六日并列的另一套主流作息。
-# 只休周五的伊朗、周五 + 周日的文莱不在此列, 遇到时单独登记。
 _FRIDAY_SATURDAY_REGIONS: FrozenSet[str] = frozenset({
     "AF",   # 阿富汗
     "BD",   # 孟加拉国
@@ -48,6 +48,10 @@ _FRIDAY_SATURDAY_REGIONS: FrozenSet[str] = frozenset({
 _REST_DAYS: Dict[str, Tuple[int, ...]] = {
     # holidays 库给 HK 的 weekend 是 {6}, 那是它内部推补假用的, 不是本日历的休息日
     "HK": (_SATURDAY, _SUNDAY),
+    # 文莱: 周五 + 周日双休, 周六照常上班 —— **不连续**的周末
+    "BN": (_FRIDAY, _SUNDAY),
+    # 伊朗: 只有周五
+    "IR": (_FRIDAY,),
     **{iso: (_FRIDAY, _SATURDAY) for iso in _FRIDAY_SATURDAY_REGIONS},
 }
 
