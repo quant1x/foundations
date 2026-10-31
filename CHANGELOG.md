@@ -3,6 +3,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.31] - 2026-10-31
+### Changed
+- docs[multi]:精简 AGENTS.md 提交规范并归档复盘
+  - 修正自相矛盾与过期引用：&& 前序命令、临时文件名、CalendarKind 示例、build 类型、
+    release version 豁免条款
+  - 第 2 节从 86 行压缩为规则+流程+判据，机理与两次事故复盘移入 docs/git/
+  - 补「作业前置」硬约束速查；核对清单去重并删掉不可判定项
+  - 修正 mpr/types.md 指向 AGENTS.md 已不存在章节的指针
+  - CONTRIBUTING 的 auto-changelog 统一为 autochangelog
+  - 验证：git diff --check 通过，改动文件无 BOM、LF 行尾，grep 无过期引用残留
+  - 工单：Codeberg 建单被限流（30 分钟内已建 11 张），单号待补
+- fix[python]:消除 text_check 的 ruff 报错并改用 capture_output
+  - subprocess.run 改用 capture_output=True 并显式 check=False（UP022 / PLW1510）
+  - 两处 % 格式化改为 f-string（UP031）
+  - 保留 # -*- coding: utf-8 -*-：UP009 按 pyproject 既定约定不处理
+  - 验证：ruff（项目配置）通过；临时仓库 9 项钩子用例全过；py_compile 通过
+- chore[python]:统一编码声明为 UTF-8 并清除 CSV 文件头 BOM
+  - 25 个 .py 的编码声明由 utf-8 改为 UTF-8，与仓库其余 93 个文件对齐
+  - 5 个 mpr/core 下的 CSV 去掉文件头 BOM
+  - CONTRIBUTING §5.7 增加编码声明书写规范，LF 与无 BOM 明确为硬规定；AGENTS.md 速查同步
+  - 验证：全仓扫描 118 个声明全部为 UTF-8、文件头 BOM 为 0；git diff --check 通过
+- chore[multi]:收窄 gitattributes 与 editorconfig 的约束范围
+  - 去掉 [*] 兜底，按源码 / 项目配置 / Markdown 文档三类逐条声明
+  - 资料与数据类（pdf、doc(x)、xlsx、png、html、csv、ipynb、wiki、txt、yaml 数据）不再设属性
+  - .gitattributes 去掉 csv/ipynb；补 sh/ps1、无扩展名配置与两个钩子脚本
+  - CONTRIBUTING §5.7 写明覆盖范围，并注明资料类不补规则
+  - 验证：check-attr 对资料类均为 unspecified，源码/配置/文档为 text+eol=lf；文本仍全部 i/lf
+- chore[multi]:规定 YAML 统一 .yaml 扩展名并纳入行尾约束
+  - 全仓当前无 .yml 文件（含大小写变体），本条规定为约定先行，docs 下无需改名
+  - CONTRIBUTING §3.4 增加扩展名收口：YAML 一律 .yaml，禁止 .yml
+  - .gitattributes 与 .editorconfig 纳入 *.yaml（UTF-8 无 BOM、LF、2 空格）
+  - CONTRIBUTING §5.7 的覆盖范围同步，yaml 不再列为「不设属性」
+  - 验证：check-attr 对 .yaml 返回 text 与 eol=lf；工作区无文件被重新归一化
+- chore[multi]:YAML 约束只覆盖本仓自有的源与数据
+  - .gitattributes 的 *.yaml 收窄为 labs / panshi / mpr / scripts 四棵源码树
+  - .editorconfig 同步，docs/ 下的外部资料不再套用 YAML 规则
+  - 契约 §3.4 注明外部资料不受扩展名约定约束；§5.7 覆盖范围同步
+  - 验证：check-attr 对 labs 下 yaml 为 text+eol=lf，docs/finance 下为 unspecified
+- docs[multi]:明确 temp 目录必须镜像项目结构、禁止扁平堆放
+  - CONTRIBUTING §3.5 把「层级复刻源码结构」升级为硬约束，禁止扁平堆在 temp/ 根
+  - 补充三类落位示例：单文件探针、配套产物、跨目录审计脚本
+  - AGENTS.md 作业前置速查同步
+  - 本次产物归位：钩子用例移至 temp/.githooks/text_check_test.py，已用完的探针删除
+- docs[multi]:禁止智能体在项目目录外写文件
+  - AGENTS.md 作业前置新增「只在项目目录内写文件」，项目外写入仅限用户明确要求，且须在回复里点名路径
+  - CONTRIBUTING §3.5 增加落点边界条目：家目录、桌面、系统临时目录、外部仓库一律不写
+  - 工具自身缓存（__pycache__/、target/）由工具管理，不在该约束内
+- release version 0.1.31
+
 ## [0.1.30] - 2026-10-31
 ### Changed
 - docs[multi]:整套 logo 红色改为正红 #EE1C25
@@ -3132,7 +3181,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...HEAD
+[0.1.31]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...v0.1.31
 [0.1.30]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...v0.1.30
 [0.1.29]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...v0.1.29
 [0.1.28]: https://codeberg.org/quant1x/foundations/compare/v0.1.27...v0.1.28
