@@ -1,19 +1,14 @@
-# 顶层配置（对所有文件生效）
+# 只覆盖三类文本：源码 / 项目配置 / Markdown 文档。
+# 资料与数据类（pdf / doc(x) / xlsx / wps / html / png / csv / ipynb / wiki / txt / yaml 数据）
+# 不设任何规则；新增这类文件不必回来补，也不要用 [*] 兜底。
 root = true
 
-# 编码必须是**无 BOM** 的 UTF-8（`utf-8-bom` 是另一个取值, 本仓库不得使用）；
-# 文本一律 LF、末尾一个换行、不留行尾空格。
-[*]
+# ---- 源码 ----
+[*.{py,rs,go,sh,ps1}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
-
-# Windows 批处理文件：命令解释器要求 GBK + CRLF
-[*.{bat,cmd}]
-charset = gbk
-end_of_line = crlf
-trim_trailing_whitespace = false
 
 # Python：PEP 8，4 空格，120 列
 [*.py]
@@ -35,11 +30,38 @@ max_line_length = 100
 [*.go]
 indent_style = tab
 
-# 配置文件与数据
-[*.{yml,yaml,json,toml}]
+# 无扩展名的钩子脚本
+[{.githooks/pre-commit,.githooks/commit-msg}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# ---- 项目配置 ----
+[*.{toml,json}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-# Markdown：行尾双空格是硬换行语法，不裁
+# 无扩展名的项目文件
+[{.editorconfig,.gitattributes,.gitignore,MANIFEST.in,go.mod,LICENSE}]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# ---- 文档 ----
 [*.md]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = false
+
+# ---- Windows 批处理（唯一例外） ----
+[*.{bat,cmd}]
+charset = gbk
+end_of_line = crlf
 trim_trailing_whitespace = false

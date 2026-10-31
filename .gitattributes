@@ -1,5 +1,8 @@
-# 行尾归一化：文本一律 LF 入库（工作树落盘口径见 .editorconfig，两处同改）
-# 唯一例外是 Windows 批处理：命令解释器要求 GBK + CRLF，不交给 git 转换
+# 只覆盖三类：源码 / 项目配置 / Markdown 文档（工作树口径见 .editorconfig，两处同改）。
+# 资料与数据类（pdf / doc(x) / xlsx / wps / html / png / csv / ipynb / wiki / txt / yaml 数据）
+# 一律不设属性 —— 它们不是规范化对象，将来新增资料类型也不必回来补规则。
+
+# Windows 批处理：命令解释器要求 GBK + CRLF，唯一交给 git 转换的例外
 *.bat text working-tree-encoding=GBK eol=crlf
 *.cmd text working-tree-encoding=GBK eol=crlf
 
@@ -7,15 +10,22 @@
 *.py text eol=lf
 *.rs text eol=lf
 *.go text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=lf
 
-# 文本与配置
-*.md text eol=lf
+# 无扩展名的钩子脚本
+/.githooks/pre-commit text eol=lf
+/.githooks/commit-msg text eol=lf
+
+# 项目配置
 *.toml text eol=lf
 *.json text eol=lf
-*.yml text eol=lf
-*.yaml text eol=lf
-*.csv text eol=lf
-*.ipynb text eol=lf
+/.editorconfig text eol=lf
+/.gitattributes text eol=lf
+/.gitignore text eol=lf
+/MANIFEST.in text eol=lf
+/go.mod text eol=lf
 
-# 无扩展名的钩子脚本（pre-commit / commit-msg）
-.githooks/* text eol=lf
+# 文档
+*.md text eol=lf
+/LICENSE text eol=lf
