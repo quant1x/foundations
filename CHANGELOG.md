@@ -3,6 +3,72 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.32] - 2026-10-31
+### Changed
+- feat[python]:新增按 cron 表达式过期的缓存装饰器
+  - panshi/cache.py：cron_cache / CronSchedule，API 对齐 lru_cache（cache_clear /
+    cache_info / cache_parameters / __wrapped__）
+  - 失效口径为写入时刻之后的下一个 cron 触发点；5 段语法，日与周同时受限时按 Vixie OR，
+    0 与 7 都是周日；非法与永不成立的表达式在构造时抛 ValueError
+  - panshi/cache_test.py：35 项用例覆盖触发点、非法表达式、命中与重算、LRU 淘汰与异常不入缓存
+  - panshi/README.md：补目录索引与 cache 的用法、口径与边界
+  - 验证：python -m panshi.cache_test 全过；ruff check 通过
+  - 工单：#19
+- refactor[python]:cache 改为独立子包，按门脸加 _api 组织
+  - panshi/cache.py 移到 panshi/cache/_api.py，新增门脸 __init__.py，只曝光
+    cron_cache / CronSchedule / CacheInfo
+  - cache_test.py 移到 panshi/cache/_api_test.py，运行方式改为 python -m panshi.cache._api_test
+  - 新增 panshi/cache/README.md 作模块文档；panshi/README.md 改为文件与子目录清单
+  - 验证：python -m panshi.cache._api_test 全过；ruff check 通过
+  - 工单：#19
+- feat[rust]:实现 cache 的 cron 过期缓存
+  - panshi/cache/mod.rs：CronSchedule（5 段解析、日与周取或、0/7 为周日、可触发性校验）
+    与 CronCache（LRU、统计、时钟注入），语义与 Python spec 逐项对齐
+  - Cargo.toml 引入 chrono 0.4 / chrono-tz 0.10，理由见 panshi/cache/cache.md 的依赖段
+  - 语言差异写进文档：返回值需 Clone、键需 Hash+Eq+Clone、DST 缺口按 LocalResult 跳过
+  - 新增 panshi/cache/cache.md（六段结构），cache/README.md 改为目录索引
+  - 验证：cargo test --lib 8 项通过；cargo clippy --all-targets -- -D warnings 通过；
+    python -m panshi.cache._api_test 仍全过
+  - 工单：#19
+- refactor[python,rust]:cache 按职责拆分，门脸改由 __init__ 承担
+  - Python：_api.py 拆为 cron.py（表达式与触发点）与 store.py（缓存与统计），
+    __init__.py 直接作门脸；用例拆为 cron_test.py（21 项）/ store_test.py（13 项）
+  - Rust：mod.rs 只声明 cron 与 store，实现拆到 cron.rs / store.rs；不做再导出，
+    公开路径即语义路径（§4.3）
+  - CONTRIBUTING §5.5：门脸改为 __init__.py，_api.py 仅在必须收敛时使用
+  - 文档：cache.md 与 cache/README.md 同步载体、测试命令与公开路径
+  - 验证：python -m panshi.cache.cron_test 21 项、store_test 13 项通过；cargo test --lib 8 项、
+    clippy -D warnings 与 rustfmt 通过
+  - 工单：#19
+- refactor[python]:cache 门脸只曝光 cron_cache
+  - __init__.py 只导入并导出 cron_cache；CronSchedule 留在 panshi.cache.cron，
+    CacheInfo 作为 cache_info() 的返回类型不经门脸导出
+  - cron_test.py 改为从 panshi.cache.cron 取 CronSchedule
+  - 文档同步公开路径：cache/README.md、cache.md、panshi/README.md
+  - 验证：cron_test 21 项、store_test 13 项、ruff 通过；cargo test --lib 8 项
+  - 工单：#19
+- feat[rust]:改造为 Cargo 工作区并新增 cron_cache 属性宏
+  - 根 Cargo.toml 变为工作区清单：成员 panshi / mpr / labs / macros；
+    panshi 可发布、lib 根指向 panshi/mod.rs，公开路径与 Python 同形
+  - mpr 与 labs 为实验 crate（publish = false）；mpr 名字已被 crates.io 占用
+  - 新增 macros/（panshi-macros）：#[cron_cache(expr, tz, maxsize, debug_clock)]，
+    只支持非泛型同步函数，async / 泛型 / 方法 / 引用参数在编译期报错
+  - cron.rs 补 parse_tz 与 UnknownTimezone；panshi 加 extern crate self as panshi
+  - 文档：README 目录树、CONTRIBUTING §2.2/§3.1/§5.6、cache.md、cache/README.md、
+    macros/README.md
+  - 验证：cargo test --workspace 12 项、clippy -D warnings、cargo fmt --check；
+    python 用例 21 + 13 项不受影响
+  - 工单：#20
+- build[rust]:仓内依赖改用无上限版本约束并固化版本规则
+  - [workspace.dependencies] 的 panshi-macros 由 "0" 改为 ">=0.1"：宏 crate 版本随
+    [workspace.package] 继承，跨 0.x / 1.x 都不必再改这一行
+  - CONTRIBUTING §9：写明 Rust 唯一版本源是 [workspace.package] version、由 autochangelog
+    写入；仓内依赖约束不随版本维护；发布顺序 macros → panshi；mpr / labs 不发布
+  - 验证：工作区版本临时置 1.0.0 时 cargo check 通过；cargo test 12 项、clippy -D warnings、
+    cargo fmt --check；python 用例 21 + 13 项
+  - 工单：#20
+- release version 0.1.32
+
 ## [0.1.31] - 2026-10-31
 ### Changed
 - docs[multi]:精简 AGENTS.md 提交规范并归档复盘
@@ -3181,7 +3247,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...HEAD
+[0.1.32]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...v0.1.32
 [0.1.31]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...v0.1.31
 [0.1.30]: https://codeberg.org/quant1x/foundations/compare/v0.1.29...v0.1.30
 [0.1.29]: https://codeberg.org/quant1x/foundations/compare/v0.1.28...v0.1.29
