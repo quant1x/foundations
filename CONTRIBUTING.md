@@ -431,7 +431,14 @@ labs-git-issue list --state open
 ## 9. 版本与发布
 
 - 版本唯一由 git tag（`vMAJOR.MINOR.PATCH`）决定：Python 侧由 setuptools_scm 从 tag 生成
-  `_version.py`（**不入库**），Rust 侧 `Cargo.toml` 的 `version` 随发布同步。
+  `_version.py`（**不入库**），Rust 侧由 autochangelog 写入根 `Cargo.toml` 的
+  `[workspace.package] version`。
+- **Rust 版本唯一源**是 `[workspace.package] version`：各成员一律 `version.workspace = true`，
+  不得写成固定值；仓内 crate 之间的依赖约束用无上限宽松段（如
+  `panshi-macros = { version = ">=0.1", path = "macros" }`），不随版本号维护。
+- **Rust 发布顺序**：先 `cargo publish -p panshi-macros`，再 `cargo publish -p panshi` —— 后者
+  打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败；
+  `mpr` / `labs` 是 `publish = false` 的实验 crate，不参与发布。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
 - [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。
