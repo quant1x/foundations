@@ -3,6 +3,110 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-01
+### Changed
+- fix[python]:钉住 holidays 取名字的语言以恢复节假日映射
+  - 新增 `_HOLIDAY_LANGUAGES`, CN/HK/MO/TW 用中文、JP 日文、DJ 法文、SG 本地英文
+  - `_closed_masks_of()` 把语言传给 `country_holidays()`, 不再吃库默认的 en_US
+  - 文档同批: `holiday/README.md` 判定链路与建区流程、`sources.md` 缺陷表
+  - 验证: DJ 2025 ~ 2027 闭市 9/7/8、UEMOA 三年逐格相等、2026 全年名字 0 未命中
+  - close #21
+- feat[python]:补充周五六双休的地区清单
+  - 新增 `_FRIDAY_SATURDAY_REGIONS`, 18 个中东 / 北非 / 南亚 / 东非地区
+  - `_REST_DAYS` 由该集合展开出 `(_FRIDAY, _SATURDAY)`, `rest_days_of()` 不变
+  - 伊朗(仅周五)、文莱(周五 + 周日)是另两种形态, 不并入
+  - 模块文档串第 4 条同步
+  - 验证: DJ 2025 ~ 2027 闭市 9/7/8 不变, UEMOA 24 格全中, ruff / text_check 通过
+  - close #22
+- feat[python]:新增 Weekend 类按地区枚举每周休息日
+  - `Weekend(iso)` 校验 alpha-2 大写码, 规则仍只取 `trading_calendar._REST_DAYS`
+  - `days` 给星期号, `dates(start, end)` 闭区间枚举落在休息日的日子
+  - `data/README.md` 文件表同批补一行
+  - 验证: DJ / CN / HK / SA 2026 全年各 104 天, 非法码与空区间行为符合预期
+  - close #23
+- refactor[python]:按契约/数据/功能拆分 calendar 相关模块
+  - `trading_calendar.py` 从 1068 行降到 498 行, 只留判定与推导函数 + `TradingCalendar`
+  - 新增 `holiday_rules.py`: 全部规则表与补假口径, 零逻辑
+  - `HolidayMask` 移入 `calendar.py`, 与 `CalendarType` 并列
+  - `_REST_DAYS` / `rest_days_of()` 移入 `weekend.py`, 与 `Weekend` 类同处
+  - 依赖单向: calendar ← weekend ← holiday_rules ← trading_calendar
+  - 文档同批: `data/README.md` 文件表、`holiday/README.md` / `sources.md` / `gha.md`
+    的模块路径引用
+  - 验证: 19 地区 × 2022 ~ 2032 共 209 组 `closed_dates_of` 与拆分前逐组相等;
+    DJ 2025 ~ 2027、UEMOA 三年、2026 名字覆盖、`Weekend` 探针全部重跑通过
+  - close #24
+- fix[python]:补上文莱与伊朗两种周末形态
+  - 文莱 `BN` 登记为周五 + 周日(周六上班), 伊朗 `IR` 登记为仅周五
+  - `_REST_DAYS` 注释改为"休息日是任意组合, 不限于双休", 不再把少数形态排除在外
+  - `trading_calendar` 文档串第 4 条同批更新
+  - 验证: BN 2026 全年 104 天(前两周 01-02/01-04/01-09/01-11), IR 全年 52 天,
+    DJ / UEMOA / 2026 名字覆盖回归全部通过
+  - close #25
+- feat[python]:支持登记为不设每周休息日的地区
+  - `rest_days_of()` 返回空元组即表示"一周都不休", 不按周末剔除任何一天
+  - 澳门 `MO` 登记为空集: 作息无可靠依据, 不猜, 交给事实数据
+  - `Weekend.days` / `dates()` 与 `trading_calendar` 文档串同步空集语义
+  - 未登记地区仍缺省周六日, 改缺省会波及 CN 以外全部地区
+  - 验证: `Weekend("MO").dates()` 全年为空, `rest_days_of("MO") == ()`;
+    DJ / UEMOA / 2026 名字覆盖回归全部通过
+  - close #26
+- refactor[python]:收回 weekend 对 calendar 体系的依赖
+  - 作息表与 `rest_days_of()` 回归 calendar 侧: 数据在 `holiday_rules`, 判定在 `trading_calendar`
+  - `weekend.py` 只留 `Weekend` 类, 单向 import `trading_calendar`
+  - 依赖恢复为 calendar ← holiday_rules ← trading_calendar ← weekend
+  - 文档同批: `data/README.md` 职责、`calendar.py` 与 `trading_calendar.py` 的行内引用
+  - 验证: DJ 2025 ~ 2027 仍 9/7/8 天, UEMOA 24 格全中, 2026 名字覆盖全中,
+    澳门闭市日仍 23 / 25 / 25, `Weekend` 探针不变
+  - close #27
+- refactor[python]:weekend 拆成独立模块不与 calendar 整合
+  - `weekend.py` 自成一体: 自带作息表与 `Weekend` 类, 不 import 任何 calendar 侧模块
+  - calendar 侧 `_REST_DAYS` 恢复为 HK + 18 个周五六, 移出文莱 / 伊朗 / 澳门
+  - 两套作息表暂时并存, 合并留到后续
+  - 验证: 19 地区 × 2022 ~ 2032 共 209 组汇市交易日与基线逐组相等; 澳门闭市日恢复 19 天
+  - close #28
+- docs[python]:清掉 weekend 模块里残留的 calendar 提法
+  - `weekend.py` 文档串只描述每周休息日本身
+  - `data/README.md` 的 weekend 行同步
+  - 验证: `weekend.py` 全文 grep 不到 "calendar"; 单独 import 时 `sys.modules` 只有 `panshi.data`
+  - close #29
+- feat[python]:引入 workday 工作日规则模块
+  - 从 mopr 迁入 `workday.py` / `workday.md` 并按本仓口径精修
+  - 覆盖 GLB / CN / US 与五地双休约定, CN 含单休、大小周、双休三段历史
+  - 附默认 09:00-18:00 的工作时段 `WorkSpan` 与泛型日内区间 `TimeRange`
+  - 许可头改为 MIT; `Optional` / `Union` 收敛为 `X | None` / `X | Y`
+  - `workday.md` 重写, 去掉跨语言实现表, 补上与 weekend / holiday_rules 的分工
+  - 验证: CN 三个历史边界抽查正确, ruff 与 text_check 通过
+  - close #30
+- refactor[python]:workday 改用 ISO 码作键并移除 mopr 依赖
+  - 键从 `Region` 枚举改为 ISO 3166-1 alpha-2 字符串, 空串走兜底, 未收录码报错
+  - 去掉 `EU` / `UEMOA`(非 ISO 码), 新增 `MO` 走周六日双休
+  - 时间类型由 `mopr.base.Timestamp` 改为标准库 `date` / `datetime` / `time`
+  - 时区改由 `_TIMEZONES` 表 + `zoneinfo` 提供, 新增 `timezone_of()`
+  - 裸 `datetime` 按地区时区解释, 避免 naive/aware 比较异常
+  - `workday.md` 同步口径, 记录 `DJ` 仍按周六日、与 `weekend.py` 不一致
+  - 验证: CN 三段边界、兜底、未收录报错、澳门双休、工作时段与 `TimeRange` 均正确;
+    模块导入不再拉起 `mopr`; ruff 与 text_check 通过
+  - close #31
+- refactor[python]:去掉 holiday_rules 与 trading_calendar 对 mopr 的依赖
+  - 新增 `zone.py`: ISO 码到 IANA 时区, workday 与 trading_calendar 共用
+  - `holiday_rules` 删 `_REGION_ISO` 与 `Region` 导入
+  - `trading_calendar` 删 `iso_of()` / `Region` / `mopr_config`;
+    `TradingCalendar(region, years)` 改为 `TradingCalendar(iso_code, years)`
+  - 事实数据目录改由 `PANSHI_META_PATH`(缺省 `~/.mopr/meta`)加 `calendar` 拼出
+  - `workday` 的时区表并入 `zone.py`, 不再各自维护
+  - 验证: 导入 `trading_calendar` 不再拉起 mopr; CN / DJ / MO 2026 闭市 19 / 7 / 19 天;
+    DJ 2025 ~ 2027、UEMOA 24 格、2026 名字覆盖全部通过; ruff / text_check 通过
+  - close #32
+- refactor[python]:去掉 panshi 对 mopr 的全部运行时依赖
+  - `holiday/_api.py`: `mopr.io` 换标准库 `urllib.request`, `Region` 换 ISO 码,
+    `Timestamp` 换 `datetime`
+  - `pyproject.toml` 删 `mopr>=0.0.99`, 依赖清单与 I001 注释同步
+  - `holiday/README.md` §八 更新: MO / TW 现在也能拿到完整 `TradingCalendar`
+  - 验证: 导入 `panshi.data` 全部模块后 sys.modules 里无 mopr; DJ / UEMOA /
+    名字覆盖 / workday 探针全部通过; ruff 与 text_check 通过
+  - close #33
+- release version 0.2.0
+
 ## [0.1.33] - 2026-11-01
 ### Changed
 - fix[python]:为 text_check 的 _git 增加重载以消除 pyright 报错
@@ -3276,7 +3380,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...HEAD
+[0.2.0]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...v0.2.0
 [0.1.33]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...v0.1.33
 [0.1.32]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...v0.1.32
 [0.1.31]: https://codeberg.org/quant1x/foundations/compare/v0.1.30...v0.1.31
