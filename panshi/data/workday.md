@@ -60,7 +60,7 @@
 - 单文件实现：[workday.py](workday.py)，模块路径 `panshi.data.workday`；
 - 键一律用 ISO 3166-1 alpha-2 码，不引入地区枚举；
 - 依赖仅标准库（`datetime`、`zoneinfo`），不读文件、不联网；
-- 时区表 `_TIMEZONES` 只收本模块用得到的地区，未登记的一律 `UTC`。
+- 时区由 [zone.py](zone.py) 的 `timezone_of()` 提供，未登记的一律 `UTC`；
 
 ## ③ 测试
 

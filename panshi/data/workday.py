@@ -61,24 +61,12 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Dict, Generic, Iterator, List, TypeVar
+from typing import Generic, Iterator, List, TypeVar
 from zoneinfo import ZoneInfo
 
-T = TypeVar("T")
+from .zone import timezone_of
 
-# ISO 3166-1 alpha-2 -> IANA 时区。只收本模块用得到的地区; 不在表里的一律 UTC。
-_TIMEZONES: Dict[str, str] = {
-    "CN": "Asia/Shanghai",
-    "HK": "Asia/Hong_Kong",
-    "MO": "Asia/Macau",
-    "US": "America/New_York",
-    "GB": "Europe/London",
-    "SG": "Asia/Singapore",
-    "JP": "Asia/Tokyo",
-    "GH": "Africa/Accra",
-    "DJ": "Africa/Djibouti",
-    "SL": "Africa/Freetown",
-}
+T = TypeVar("T")
 
 _DEFAULT_TIMEZONE = "UTC"
 
@@ -89,11 +77,6 @@ EPOCH = date(1970, 1, 1)
 _ISO_DOUBLE_REST = frozenset({"HK", "DJ", "SL", "MO"})
 
 _ONE_DAY = timedelta(days=1)
-
-
-def timezone_of(iso_code: str) -> str:
-    """某地区的 IANA 时区; 未登记的返回 `UTC`。"""
-    return _TIMEZONES.get(iso_code, _DEFAULT_TIMEZONE)
 
 
 @dataclass(frozen=True)

@@ -8,16 +8,14 @@
 (分类 / subdivision / 语言)、各地补假口径与每周休息日。判定与推导在
 `trading_calendar`, 两者合起来才是完整的交易日历规则。
 
-**表一律以 ISO 3166-1 alpha-2 码为键**, 不用 `mopr.base.Region` —— 后者成员集固定、
-`EU` / `UEMOA` 之类没有国别码, 而澳门(`MO`)、台湾(`TW`)压根不在其中。以 ISO 码为键,
-这两地也能挂规则表; ISO 码同时就是 holidays 库取清单用的地区码。
+**表一律以 ISO 3166-1 alpha-2 码为键**(`CN` / `HK` / `MO` / `TW` ……), 不引入地区枚举 ——
+主体裁定、一地多规则、一规则跨多地, 枚举都表达不了。ISO 码同时就是 `holidays` 库取清单
+用的地区码。
 
 新增地区的流程见 `holiday/README.md` 第六节。
 """
 
 from typing import Dict, FrozenSet, Tuple
-
-from mopr.base import Region
 
 from .calendar import HolidayMask
 
@@ -76,26 +74,6 @@ _REST_DAYS: Dict[str, Tuple[int, ...]] = {
     # holidays 库给 HK 的 weekend 是 {6}, 那是它内部推补假用的, 不是本日历的休息日
     "HK": (_SATURDAY, _SUNDAY),
     **{iso: (_FRIDAY, _SATURDAY) for iso in _FRIDAY_SATURDAY_REGIONS},
-}
-
-# Region -> ISO 3166-1 alpha-2
-#
-# 规则表一律**以 ISO 码为键**, Region 只在入口处转一次。这样 `mopr.base.Region`
-# 不收录的地区(澳门 MO / 台湾 TW)也能挂规则表 —— 反过来若以 Region 为键, 它们
-# 就永远无处挂载。ISO 码同时就是 holidays 库取清单用的地区码。
-#
-# 地区码与 ISO 码不同的在此对齐; 不在表里的(EU / UEMOA / GLB / UNKNOWN)没有
-# ISO 国别码, 拿不到节假日清单。
-_REGION_ISO: Dict[Region, str] = {
-    Region.CN: "CN",
-    Region.HK: "HK",
-    Region.US: "US",
-    Region.UK: "GB",    # Region 码 UK 不是 ISO 码, ISO 3166-1 alpha-2 是 GB
-    Region.SG: "SG",
-    Region.JP: "JP",
-    Region.GH: "GH",
-    Region.DJ: "DJ",
-    Region.SL: "SL",
 }
 
 _DEFAULT_CATEGORIES = ("public",)

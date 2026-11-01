@@ -23,12 +23,9 @@ rili.pro —— 这样就不受 rili.pro 只有 2022 ~ 2026 年数据的限制, 
 
 ## 主键
 
-**规则表一律以 ISO 3166-1 alpha-2 码为键**, 不用 `mopr.base.Region` —— 后者成员集
-固定、`EU` / `UEMOA` 之类没有国别码, 而澳门(`MO`)、台湾(`TW`)压根不在其中。以 ISO
-码为键, 这两地也能挂规则表。ISO 码同时就是 holidays 库取清单用的地区码。
-
-`Region` 只在 `TradingCalendar` 入口处经 `_REGION_ISO` 转一次(它还提供时区)。
-地区码与 ISO 码不同的: `Region.UK` -> `GB`。
+**规则表一律以 ISO 3166-1 alpha-2 码为键**(`CN` / `HK` / `MO` / `TW` ……), 不引入任何
+地区枚举 —— 主体裁定、一地多规则、一规则跨多地, 枚举都表达不了。ISO 码同时就是
+`holidays` 库取清单用的地区码。时区由 `zone.timezone_of(iso_code)` 提供。
 
 判定一条龙:
 
@@ -81,7 +78,7 @@ holidays 库出节假日清单(日期 + 名字)
      休市(加纳共和国日 `07-01` 只到 2018)。
    - **口径一致的(CN)**: 直接采信上游给的日期, 含 `（补假）` 条目。
    缺省取"采信"。
-8. **可信度分级**: 汇市以 CFETS 官方休市日为准 —— 那份缓存由 mopr 每日检查更新,
+8. **可信度分级**: 汇市以 CFETS 官方休市日为准 —— 那份缓存由上游工具每日检查更新,
    可信度持续维持; 没有 CFETS 数据时退回推定(非周末 且 非公共假期即交易日)。
    股市的同级官方源是证监会 / 证券协会, 尚未接入; 其**历史段**改由事实数据直接给
    交易日(见 `fact_trading_days`), 只覆盖 `EQUITY`、只覆盖已经发生过的日子, 区间外
@@ -113,7 +110,7 @@ holidays 库出节假日清单(日期 + 名字)
   闭市集合为空,
   产出的日历只剔休息日 —— 不抛, 记 warning。
 - 清单里出现映射表没覆盖的节假日名时记 warning, 由人工复核后补进 `holiday_rules._HOLIDAY_TYPES`。
-- 日期按该地区时区(`Region.timezone`)的当地零点转为 UTC 时间戳。
+- 日期按该地区时区(`zone.timezone_of(iso_code)`)的当地零点转为 UTC 时间戳。
 - 映射表的来源与核对: rili.pro usa 2022 ~ 2026 逐年实测, 并以 CFETS 的
   USD 官方休市日(`~/.mopr/meta/calendar/`)对 2026、2027 两年做过核对。
 - 加纳(`GH`)的规则只对 2002 起负责: `holidays` 库 1994 ~ 2001 对该地区返回 0 条,
@@ -129,8 +126,6 @@ from typing import Dict, FrozenSet, Iterable, List, Tuple
 from zoneinfo import ZoneInfo
 
 import holidays as holidays_lib
-from mopr import config as mopr_config
-from mopr.base import Region
 
 from .calendar import Calendar, CalendarType, HolidayMask, UtcTimestamp
 from .holiday_rules import (
@@ -152,15 +147,19 @@ from .holiday_rules import (
     _OBSERVED_SHIFT,
     _OBSERVED_SUFFIXES,
     _RECOMPUTE_OBSERVED,
-    _REGION_ISO,
     _REST_DAYS,
     _SATURDAY,
     _SUNDAY,
 )
+from .zone import timezone_of
 
 logger = logging.getLogger(__name__)
 
 _ONE_DAY = timedelta(days=1)
+
+_CALENDAR_DIR = os.path.join(
+    os.environ.get("PANSHI_META_PATH") or os.path.expanduser("~/.mopr/meta"), "calendar")
+"""事实数据(交易日序列)所在目录; 环境变量 `PANSHI_META_PATH` 可改根目录。"""
 
 
 def mask_from_holiday_type(holiday_type: int | None) -> HolidayMask:
@@ -175,11 +174,6 @@ def mask_from_holiday_type(holiday_type: int | None) -> HolidayMask:
     if holiday_type is None or holiday_type in CLOSED_HOLIDAY_TYPES:
         return HolidayMask.ALL
     return HolidayMask.NONE
-
-
-def iso_of(region: Region) -> str | None:
-    """`Region` -> ISO 3166-1 alpha-2; 没有国别码的(EU / UEMOA 等)返回 `None`。"""
-    return _REGION_ISO.get(region)
 
 
 def rest_days_of(iso_code: str | None) -> Tuple[int, ...]:
@@ -244,9 +238,9 @@ def fact_trading_days(iso_code: str, until: date | None = None,
                       ) -> Tuple[date, date, FrozenSet[date]] | None:
     """某地区**事实数据**给出的交易日: `(首日, 末日, 交易日集合)`。
 
-    序列落在 mopr 的缓存目录(`mopr.config.META_PATH/calendar/<名>`), `date,source`
-    两列: **有这一行的那天就是交易日**, 不必再推。文件里同时带着未来预排日期, 故只取
-    `until`(缺省当天)及以前的那一段 —— 未来段不作数。
+    序列落在事实数据目录(`_CALENDAR_DIR`, 缺省 `~/.mopr/meta/calendar`)下的文件,
+    `date,source` 两列: **有这一行的那天就是交易日**, 不必再推。文件里同时带着未来预排
+    日期, 故只取 `until`(缺省当天)及以前的那一段 —— 未来段不作数。
 
     返回的区间是**序列覆盖到、且已经发生过**的跨度: 区间内不在集合里的日期即"不开市"。
     区间外(序列没覆盖, 或还没发生)没有事实可依, 由调用方退回规则。
@@ -257,9 +251,8 @@ def fact_trading_days(iso_code: str, until: date | None = None,
     if not names:
         return None
     cutoff = until if until is not None else date.today()
-    directory = os.path.join(mopr_config.META_PATH, "calendar")
     for name in names:
-        path = os.path.join(directory, name)
+        path = os.path.join(_CALENDAR_DIR, name)
         try:
             with open(path, "r", encoding="utf-8-sig", newline="") as stream:
                 rows = list(csv.reader(stream))
@@ -388,9 +381,8 @@ def closed_dates_of(iso_code: str, year: int = 0,
                     market: HolidayMask = HolidayMask.FX) -> List[str]:
     """某地区某年**某场所休市的每一天**(升序, `YYYY-MM-DD`)。
 
-    `iso_code` 是 ISO 3166-1 alpha-2 码, 同时就是 holidays 库取清单用的地区码 —— 因此
-    `Region` 不收录的地区(MO / TW)直接传 ISO 码也能算, 不必经由 `Region`。
-    注意这类地区没有 `Region` 就没有时区, 拿不到完整的 `TradingCalendar`。
+    `iso_code` 是 ISO 3166-1 alpha-2 码, 同时就是 holidays 库取清单用的地区码 ——
+    因此不依赖任何地区枚举, ISO 码直接就能算。
 
     清单取自 holidays 库, 是否休市取自 `holiday_rules._HOLIDAY_TYPES` 里的掩码: 掩码置了该场所
     的位才算休市。
@@ -416,27 +408,24 @@ class TradingCalendar(Calendar):
     翻年后的第一天就落进"不在册"。
     """
 
-    __slots__ = ("_closed", "_fact", "_first", "_last", "_missing", "_region", "_rest", "_tz")
+    __slots__ = ("_closed", "_fact", "_first", "_iso_code", "_last", "_missing",
+                 "_rest", "_tz")
 
-    def __init__(self, region: Region, years: Iterable[int]):
-        self._region = region
-        self._tz = ZoneInfo(region.timezone)
+    def __init__(self, iso_code: str, years: Iterable[int]):
+        self._iso_code = iso_code
+        self._tz = ZoneInfo(timezone_of(iso_code))
         self._closed: Dict[str, HolidayMask] = {}
         self._missing: List[int] = []
         span = sorted({int(year) for year in years})
-        iso_code = iso_of(region)
         self._rest = rest_days_of(iso_code)
-        self._fact = (fact_trading_days(iso_code, datetime.now(self._tz).date())
-                      if iso_code else None)
-        if iso_code is None:
-            logger.warning("地区 %s 没有 ISO 3166-1 alpha-2 码, 拿不到节假日清单", region.name)
+        self._fact = fact_trading_days(iso_code, datetime.now(self._tz).date())
         for year in span:
-            masks = _closed_masks_of(iso_code, year) if iso_code else {}
+            masks = _closed_masks_of(iso_code, year)
             if not masks:
                 self._missing.append(year)
                 logger.warning(
                     "地区 %s %d 年没有节假日数据, 该年只按每周休息日剔除, 交易日偏多",
-                    region.name, year,
+                    iso_code, year,
                 )
                 continue
             for day, mask in masks.items():
@@ -445,9 +434,9 @@ class TradingCalendar(Calendar):
         self._last: date | None = date(span[-1], 12, 31) if span else None
 
     @property
-    def region(self) -> Region:
-        """这份日历属于哪个地区。"""
-        return self._region
+    def iso_code(self) -> str:
+        """这份日历属于哪个地区(ISO 3166-1 alpha-2)。"""
+        return self._iso_code
 
     @property
     def closed_dates(self) -> Tuple[str, ...]:
