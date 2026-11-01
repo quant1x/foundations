@@ -86,14 +86,22 @@
 """
 
 import json
+import urllib.error
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
-from datetime import date, timedelta
-from typing import List
-from mopr import io
-from mopr.base import Region, Timestamp
+from datetime import date, datetime, timedelta
+from typing import Dict, List
+from zoneinfo import ZoneInfo
+
+from ..zone import timezone_of
+
 # 节假日 数据源: RILI.PRO
 # https://rili.pro/api/holiday/getDatesList?regionCode=ghana&year=
 HOLIDAY_API_URL = "https://rili.pro/api/holiday/getDatesList"
+
+_TIMEOUT_SECONDS = 30
+_USER_AGENT = "panshi (+https://codeberg.org/quant1x/foundations)"
 
 
 
@@ -136,21 +144,25 @@ class Holiday:
         return result
 
 
-_RILI_REGION_CODE_MAP = {
-    Region.CN: "china",
-    Region.HK: "hong-kong",
-    Region.US: "usa",
-    Region.UK: "united-kingdom",
-    Region.EU: "eu",
-    Region.SG: "singapore",
-    Region.JP: "japan",
-    Region.GH: "ghana",
-    Region.DJ: "djibouti",
-    Region.UEMOA: "uemoa",
-    Region.SL: "sierra-leone",
+# ISO 3166-1 alpha-2 -> rili.pro 的 `regionCode`
+#
+# 以 ISO 码为键, 与规则表保持同一口径。`EU` / `UEMOA` 没有国别码, 但它们是上游认的
+# 区域码, 照原样登记 —— 上游对这类地区答业务码 1003, 拿不到清单。
+_RILI_REGION_CODE_MAP: Dict[str, str] = {
+    "CN": "china",
+    "HK": "hong-kong",
+    "US": "usa",
+    "GB": "united-kingdom",
+    "EU": "eu",
+    "SG": "singapore",
+    "JP": "japan",
+    "GH": "ghana",
+    "DJ": "djibouti",
+    "UEMOA": "uemoa",
+    "SL": "sierra-leone",
 }
 
-def get_holidays(region: Region, year: int = 0) -> List[Holiday]:
+def get_holidays(iso_code: str, year: int = 0) -> List[Holiday]:
     """取某地区某年的节假日, 返回 `Holiday` 列表(按 `begin` 升序)。
 
     要的是"哪几天不开", 用 `Holiday.dates()` 把每条摊平成逐日日期, 或 `dates_of()`
@@ -160,22 +172,25 @@ def get_holidays(region: Region, year: int = 0) -> List[Holiday]:
     返回空列表: 上游拿 `eu` / `uemoa` 这类答不出的地区给的是 HTTP 200 + 业务码 1003,
     不是传输层错误 —— 统统算"没有数据", 不抛。
     """
-    region_code = _RILI_REGION_CODE_MAP.get(region)
+    region_code = _RILI_REGION_CODE_MAP.get(iso_code)
     if not region_code:
         return []
     if year <= 0:
-        year = Timestamp.now().yyyymmdd(region.timezone) // 10000
-    params = {
-        "regionCode": region_code,
-        "year": year
-    }
-    headers = {
-        "Accept": "application/json"
-    }
-    response = io.http_get(HOLIDAY_API_URL, params=params, headers=headers)
-    if response.status_code != 200:
-        raise RuntimeError(f"获取 {region.name} 节假日失败: HTTP {response.status_code}")
-    raw = json.loads(response.body)
+        year = datetime.now(ZoneInfo(timezone_of(iso_code))).year
+    query = urllib.parse.urlencode({"regionCode": region_code, "year": year})
+    request = urllib.request.Request(
+        f"{HOLIDAY_API_URL}?{query}",
+        headers={"Accept": "application/json", "User-Agent": _USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
+            status = response.status
+            body = response.read()
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"获取 {iso_code} 节假日失败: HTTP {exc.code}") from exc
+    if status != 200:
+        raise RuntimeError(f"获取 {iso_code} 节假日失败: HTTP {status}")
+    raw = json.loads(body)
     if not isinstance(raw, dict) or raw.get("code") != 0:
         return []
     records = (raw.get("data") or {}).get("holidayList") or []
@@ -199,20 +214,15 @@ def get_holidays(region: Region, year: int = 0) -> List[Holiday]:
     )
 
 
-def dates_of(region: Region, year: int = 0) -> List[str]:
+def dates_of(iso_code: str, year: int = 0) -> List[str]:
     """某地区某年放回家的**每一天**: 各节假日区间摊平后排序去重, `YYYY-MM-DD`。"""
     days = set()
-    for holiday in get_holidays(region, year):
+    for holiday in get_holidays(iso_code, year):
         days.update(holiday.dates())
     return sorted(days)
 
+
 if __name__ == "__main__":
     import pprint
-    pprint.pprint(dates_of(Region.CN, 2027))
-    from datetime import date
-    import holidays
-
-    us_holidays = holidays.GH()
-    print(date(2025, 1, 1) in us_holidays)      # True
-    print(us_holidays.get('2025-09-21'))        # "New Year's Day"
+    pprint.pprint(dates_of("CN"))
     

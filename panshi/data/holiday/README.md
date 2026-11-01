@@ -214,19 +214,17 @@ class HolidayMask(IntFlag):
 
 > "日历退化" = 闭市集合为空, 记 warning 并把该年列进 `missing_years`, 产出只剔每周休息日的日历。
 
-## 八、`Region` 未收录的地区(以 ISO 码挂载)
+## 八、以 ISO 码挂载的地区
 
-`mopr.base.Region` 成员集固定 13 个, **不为其加成员**(已定)。规则表因此**一律以
-ISO 3166-1 alpha-2 码为键**(见 §一), 不经 `Region` —— 下表两地照样能挂规则表。
+规则表**一律以 ISO 3166-1 alpha-2 码为键**(见 §一), 不经任何地区枚举 —— 下表两地
+照样能挂规则表, 也能拿到完整的 `TradingCalendar`(时区由 [zone.py](../zone.py) 的
+`timezone_of()` 提供)。
 
 | 地区 | ISO 键 | holidays 库 | rili.pro | CFETS 基准 | 明细 |
 | --- | --- | --- | --- | --- | --- |
 | 澳门 | `MO` | `MO`(需 3 分类) | `macau` | **有** `MOP` | [mac.md](mac.md) |
 | 台湾 | `TW` | `TW` | **无** | **无** `TWD` | [twn.md](twn.md) |
 | BCEAO 八国 | `BJ` `BF` `CI` `GW` `ML` `NE` `SN` `TG` | 全部支持 | 8 国均有(科特迪瓦用 `ivory-coast`) | **无** `XOF`(货币码, 非地区) | [uemoa.md](uemoa.md) |
-
-**这些地区没有 `Region`, 就没有时区** —— 只能算 `closed_dates_of("MO", year)` /
-`closed_dates_of("SN", year)` 拿闭市日清单, **拿不到完整的 `TradingCalendar`**。
 
 两地共性: 放假安排**逐年公布**(含补假与补班), 不是纯规则可推 —— 越靠后的年份,
 上游与官方不一致的风险越高。

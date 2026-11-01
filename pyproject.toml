@@ -29,12 +29,9 @@ requires-python = ">=3.12"
 # 新增依赖时请同步核对源码 import 与本列表(两处不一致即为缺陷)。
 # 运行时依赖只列**随包装进 panshi 的模块**实际 import 到的包(用 AST 逐文件核对过):
 #   holidays — panshi.data 的节假日判定
-#   mopr     — 已发布到 PyPI 的工具库(与本仓的 mpr 不是一回事), panshi.data 用它的
-#              io / config / base.Region / base.Timestamp
 #   requests — panshi.tool.git.issue 调 Codeberg / Gitee API
 dependencies = [
     "holidays>=0.50",
-    "mopr>=0.0.99",
     "requests>=2.32.0",
 ]
 
@@ -139,7 +136,7 @@ select = [
     "UP045",           # Optional[X] -> X | None
 ]
 # 忽略的规则:
-#   I001  —— import 分组排序: 本项目按"标准库 -> mopr -> 本仓"排列, 与 isort 默认分组不同
+#   I001  —— import 分组排序: 本项目按"标准库 -> 第三方 -> 本仓"排列, 与 isort 默认分组不同
 #   E402  —— 导入不在文件顶部: .githooks 与 scripts 需要先改 sys.path
 #   E741  —— 含糊变量名 `l`: 记账代码里 l 特指凭证行(line), 全仓通用
 ignore = ["I001", "E402", "E741"]
