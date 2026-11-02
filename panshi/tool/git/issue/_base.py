@@ -7,8 +7,7 @@
 各托管方的差异收在各自的 `_api.py` 里(路径、字段名、鉴权方式、状态枚举), 这里只放**与平台无关**
 的部分, 免得每接一家就抄一遍。
 
-鉴权两种形态: Gitea 走 `Authorization: token <TOKEN>` 请求头, Gitee 走 `access_token` 查询/表单
-参数 —— 由 `_request(auth=...)` 区分。
+鉴权形态：Gitea 使用 token 请求头，GitHub 使用授权请求头，Gitee 使用 access_token 查询/表单参数。
 """
 
 from __future__ import annotations
@@ -148,14 +147,20 @@ def request(method: str, url: str, *, token: str = "", auth: str = "header",
     """发一次请求; 4xx/5xx 一律抛 `GitHostError`, 不返回半成品。
 
     `auth="header"`: Gitea 的 `Authorization: token <TOKEN>`;
+    `auth="bearer"`: GitHub authorization-header authentication;
     `auth="query"` : Gitee 的 `access_token` 参数(查询串或表单, 按请求体形态自动选)。
     """
     headers = {"Accept": "application/json"}
+    if auth == "bearer":
+        headers["Accept"] = "application/vnd.github+json"
+        headers["X-GitHub-Api-Version"] = "2022-11-28"
     query = dict(params or {})
     form = dict(data or {})
     if token:
         if auth == "header":
             headers["Authorization"] = f"token {token}"
+        elif auth == "bearer":
+            headers["Authorization"] = " ".join(("Bearer", token))
         elif json_body is not None:
             json_body = {**json_body, "access_token": token}
         elif form:

@@ -1,0 +1,183 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""Git issue host adapters' offline contract tests."""
+
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from . import _base, codeberg, github, labels
+from ._base import GitHostError, Issue, Label
+
+
+def _record(**values):
+    record = {
+        "number": 7,
+        "title": "Title",
+        "state": "open",
+        "html_url": "https://github.com/acme/project/issues/7",
+        "body": "Body",
+        "labels": [],
+        "assignees": [],
+    }
+    record.update(values)
+    return record
+
+
+class GitHubAdapterTest(unittest.TestCase):
+    def test_repository_must_be_configured(self):
+        with patch.object(github, "first_setting", return_value=""):
+            with self.assertRaisesRegex(GitHostError, "仓库未指定"):
+                github.repo_name()
+
+    def test_create_issue_maps_fields(self):
+        with patch.object(github, "_request", return_value=_record()) as call:
+            issue = github.create_issue(
+                " Title ", "Body", ["type/feature", "area/tooling"],
+                ["alice"], milestone=3, repo="acme/project", token="secret",
+            )
+        self.assertEqual(issue.number, 7)
+        self.assertEqual(call.call_args.args, ("POST", "/repos/acme/project/issues"))
+        self.assertEqual(call.call_args.kwargs["payload"], {
+            "title": "Title",
+            "body": "Body",
+            "labels": ["type/feature", "area/tooling"],
+            "assignees": ["alice"],
+            "milestone": 3,
+        })
+
+    def test_create_legacy_issue_without_type_label(self):
+        with patch.object(github, "_request", return_value=_record()) as call:
+            github.create_issue("Legacy", labels=["status/todo"],
+                                repo="acme/project", token="secret",
+                                require_type=False)
+        self.assertEqual(call.call_args.kwargs["payload"]["labels"], ["status/todo"])
+
+    def test_create_closed_issue_requires_closing_label(self):
+        with self.assertRaisesRegex(GitHostError, "关闭的工单必须说明状态"):
+            github.create_issue("Title", closed=True, labels=["type/feature"],
+                                repo="acme/project", token="secret")
+
+    def test_create_closed_issue_maps_status(self):
+        with patch.object(github, "_request",
+                          side_effect=[_record(), _record(state="closed")]) as call:
+            issue = github.create_issue("Title", labels=["type/feature", "status/done"],
+                                        closed=True, repo="acme/project", token="secret")
+        self.assertEqual(issue.state, "closed")
+        self.assertEqual(call.call_count, 2)
+        self.assertNotIn("state", call.call_args_list[0].kwargs["payload"])
+        self.assertEqual(call.call_args_list[1].kwargs["payload"], {
+            "labels": ["type/feature", "status/done"],
+            "state": "closed",
+        })
+
+    def test_due_date_is_rejected(self):
+        with self.assertRaisesRegex(GitHostError, "没有截止日期字段"):
+            github.create_issue("Title", due_date="2026-11-15",
+                                labels=["type/feature"], repo="acme/project")
+
+    def test_list_filters_pull_requests(self):
+        issue = _record()
+        pull_request = _record(number=8, pull_request={"url": "https://api.github.com/pulls/8"})
+        with patch.object(github, "_request", return_value=[issue, pull_request]) as call:
+            result = github.list_issues(state="closed", limit=60, repo="acme/project")
+        self.assertEqual([item.number for item in result], [7])
+        self.assertEqual(call.call_args.kwargs["params"],
+                         {"state": "closed", "per_page": 50, "page": 1})
+
+    def test_query_uses_repository_issue_search(self):
+        with patch.object(github, "_request", return_value={"items": [_record()]}) as call:
+            result = github.list_issues(query="label:bug crash", repo="acme/project")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(call.call_args.args, ("GET", "/search/issues"))
+        self.assertEqual(call.call_args.kwargs["params"], {
+            "q": "repo:acme/project is:issue label:bug crash state:open",
+            "per_page": 30,
+            "page": 1,
+        })
+
+    def test_update_labels_can_reopen_closed_issue(self):
+        current = Issue(7, "Title", "closed", "url",
+                        labels=("type/feature", "status/done"))
+        with patch.object(github, "get_issue", return_value=current), \
+                patch.object(github, "_request", return_value=_record()) as call:
+            github.update_issue(7, labels=["type/feature", "status/deferred"],
+                                repo="acme/project", token="secret")
+        self.assertEqual(call.call_args.kwargs["payload"], {
+            "labels": ["type/feature", "status/deferred"],
+            "state": "open",
+        })
+
+    def test_milestone_title_resolves_to_number(self):
+        milestone = github._milestone_of({"number": 4, "title": "Next"})
+        with patch.object(github, "list_milestones",
+                          side_effect=[[milestone], []]):
+            self.assertEqual(github._milestone_number("Next", "acme/project", None), 4)
+            with self.assertRaisesRegex(GitHostError, "正整数编号或已有标题"):
+                github._milestone_number("missing", "acme/project", None)
+
+    def test_create_milestone_formats_due_date(self):
+        record = {"number": 4, "title": "Next", "due_on": "2026-11-15T00:00:00Z"}
+        with patch.object(github, "_request", return_value=record) as call:
+            result = github.create_milestone(" Next ", "2026-11-15",
+                                             repo="acme/project", token="secret")
+        self.assertEqual(result.id, 4)
+        self.assertEqual(call.call_args.kwargs["payload"], {
+            "title": "Next",
+            "description": "",
+            "due_on": "2026-11-15T00:00:00Z",
+        })
+
+    def test_update_label_encodes_name_in_path(self):
+        with patch.object(github, "list_labels",
+                          return_value=[Label(2, "scope/name")]), \
+                patch.object(github, "_request",
+                             return_value={"id": 2, "name": "scope/new"}) as call:
+            result = github.update_label(2, name="scope/new", repo="acme/project",
+                                         token="secret")
+        self.assertEqual(result.name, "scope/new")
+        self.assertEqual(call.call_args.args,
+                         ("PATCH", "/repos/acme/project/labels/scope%2Fname"))
+        self.assertEqual(call.call_args.kwargs["payload"], {"new_name": "scope/new"})
+
+    def test_github_uses_bearer_auth(self):
+        class Response:
+            status_code = 200
+            content = b'{"ok": true}'
+            text = ""
+
+            @staticmethod
+            def json():
+                return {"ok": True}
+
+        with patch.object(_base.requests, "request", return_value=Response()) as call:
+            result = _base.request("GET", "https://api.github.com", token="secret",
+                                   auth="bearer")
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(call.call_args.kwargs["headers"]["Authorization"],
+                         " ".join(("Bearer", "secret")))
+        self.assertEqual(call.call_args.kwargs["headers"]["Accept"],
+                         "application/vnd.github+json")
+
+    def test_github_label_mapping_is_canonical(self):
+        self.assertEqual(labels.wire("github", ["type/feature", "status/done"]),
+                         (["type/feature", "status/done"], []))
+        self.assertEqual(labels.canonical("github", ["area/tooling"]),
+                         (("area/tooling",), ()))
+
+
+class CodebergAdapterTest(unittest.TestCase):
+    def test_list_issues_excludes_pull_requests(self):
+        issue = {"number": 7, "title": "Issue", "state": "open"}
+        pull_request = {"number": 8, "title": "PR", "state": "open",
+                        "pull_request": {"url": "https://codeberg.org/api/pulls/8"}}
+        with patch.object(codeberg, "_request", return_value=[issue, pull_request]):
+            result = codeberg.list_issues(repo="owner/repo", token="secret")
+        self.assertEqual([item.number for item in result], [7])
+
+
+if __name__ == "__main__":
+    unittest.main()

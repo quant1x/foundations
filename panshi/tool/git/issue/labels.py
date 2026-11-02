@@ -36,11 +36,11 @@ STATUS_LABELS = ("status/todo", "status/in_progress", "status/done",
 AREA_LABELS = ("area/data", "area/accounting", "area/tooling")
 ALL_LABELS = TYPE_LABELS + STATUS_LABELS + AREA_LABELS
 
-# 哪些状态在**该平台**上意味着关单。搁置 两边不一样: Codeberg 没有第三态只能关,
-# Gitee 用 progressing 保持开着 —— 同一本体态, 落到原生态的口径不同
+# 哪些状态在**该平台**上意味着关单。Codeberg 没有第三态, 搁置只能关单; Gitee / GitHub 可保持打开。
 CLOSING_STATUS: dict[str, tuple[str, ...]] = {
     "codeberg": ("status/done", "status/deferred", "status/obsolete"),
     "gitee": ("status/done", "status/obsolete"),
+    "github": ("status/done", "status/obsolete"),
 }
 
 # ---------------------------------------------------------------- 映射
@@ -77,10 +77,11 @@ HOST_LABELS: dict[str, dict[str, str | None]] = {
         "area/accounting": None,
         "area/tooling": None,
     },
+    "github": {name: name for name in ALL_LABELS},
 }
 
 # 本体状态 -> 原生状态。同一个本体态在不同平台落到不同原生态:
-# 搁置 在 Gitee 是 progressing(单子还开着), 在 Codeberg 只能关闭(平台没有第三态)
+# 搁置在 Gitee / GitHub 保持 open, 在 Codeberg 只能关闭(平台没有第三态)
 STATUS_STATE: dict[str, dict[str, str]] = {
     "codeberg": {
         "status/done": "closed",
@@ -95,6 +96,14 @@ STATUS_STATE: dict[str, dict[str, str]] = {
         "status/deferred": "progressing",
         "status/obsolete": "rejected",
     },
+    "github": {
+        "status/todo": "open",
+        "status/in_progress": "open",
+        "status/done": "closed",
+        "status/reserved": "open",
+        "status/deferred": "open",
+        "status/obsolete": "closed",
+    },
 }
 
 # 原生状态 -> 本体状态(兜底): 标签优先, 没有状态标签时才看原生状态
@@ -102,10 +111,12 @@ STATE_LABEL: dict[str, dict[str, str]] = {
     "codeberg": {"open": "status/todo", "closed": "status/done"},
     "gitee": {"open": "status/todo", "progressing": "status/in_progress",
               "closed": "status/done", "rejected": "status/obsolete"},
+    "github": {"open": "status/todo", "closed": "status/done"},
 }
 
 # 各平台"已关闭"的原生状态名
-CLOSED_STATE = {"codeberg": ("closed",), "gitee": ("closed", "rejected")}
+CLOSED_STATE = {"codeberg": ("closed",), "gitee": ("closed", "rejected"),
+                "github": ("closed",)}
 
 # 平台默认表之上的一层"仓库例外": 新建仓库直接用本体英文名(Codeberg 为主之后的常态),
 # 老仓库(quant1x/foundations)继续走上面的中文表, 等它哪天改名, 删掉这层即可

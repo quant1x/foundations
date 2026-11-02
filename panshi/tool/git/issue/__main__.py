@@ -4,7 +4,7 @@
 
 """命令行入口: `labs-git-issue <create|edit|show|list|comment|label|milestone>`。
 
-托管方由 `--host` 选(缺省 codeberg), 差异收在各自的 `_api.py`; 这里只做参数解析、分发与打印。
+托管方由 `--host` 选(缺省 codeberg), 差异收在各自的 provider 模块; 这里只做参数解析、分发与打印。
 令牌与仓库从环境变量或仓库根 `.env` 取, 不落在命令行里。
 """
 
@@ -17,19 +17,22 @@ import sys
 from pathlib import Path
 
 from . import gitee as _gitee
+from . import github as _github
 from . import labels as _labels
+from . import sync as _sync
 from ._base import GitHostError, Issue
 from . import codeberg as _codeberg
 
-HOSTS = {"codeberg": _codeberg, "gitee": _gitee}
+HOSTS = {"codeberg": _codeberg, "gitee": _gitee, "github": _github}
 DEFAULT_HOST = "codeberg"
 # 状态取值随平台不同: 平台状态模型不同(Gitee 多 progressing / rejected), 不强行统一
 STATES = {
     "codeberg": ("open", "closed", "all"),
     "gitee": ("open", "progressing", "closed", "rejected", "all"),
+    "github": ("open", "closed", "all"),
 }
 # 平台能力差异: 干跑时也要按同样的口径拦, 否则打印出一份真发出去必然失败的报文
-SUPPORTS_DUE = {"codeberg": True, "gitee": False}
+SUPPORTS_DUE = {"codeberg": True, "gitee": False, "github": False}
 API = _codeberg  # 由 main() 按 --host 替换
 
 
@@ -177,6 +180,21 @@ def _cmd_milestone(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sync(args: argparse.Namespace) -> int:
+    if _host_name() != "codeberg":
+        raise GitHostError("sync 的来源固定为 Codeberg; 请使用 --host codeberg")
+    source_repo = _codeberg.repo_name(args.source_repo)
+    target_repo = _github.repo_name(args.github_repo or None)
+    result = _sync.sync_issues(source_repo, target_repo)
+    print(f"同步完成: 新建 {result.created}, 更新 {result.updated}, "
+          f"未变更 {result.unchanged}, 新增评论 {result.comments_added}")
+    if result.github_only:
+        print(f"GitHub 独有 Issue（保留未删除）: {len(result.github_only)}")
+        for issue in result.github_only:
+            print(f"  #{issue.number}\t{issue.title}\t{issue.url}")
+    return 0
+
+
 def _host_name() -> str:
     for name, module in HOSTS.items():
         if module is API:
@@ -228,7 +246,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     listing = sub.add_parser("list", help="列工单")
     listing.add_argument("--state", default="open",
-                         help="状态; codeberg 用 open/closed/all, gitee 另有 progressing/rejected")
+                         help="状态; codeberg/github 用 open/closed/all, gitee 另有 progressing/rejected")
     listing.add_argument("--limit", type=int, default=30, help="最多几条(上限 50)")
     listing.add_argument("--query", default="", help="按关键词搜索")
     listing.set_defaults(func=_cmd_list)
@@ -266,6 +284,13 @@ def build_parser() -> argparse.ArgumentParser:
     ms_create.add_argument("--due", default="", help="截止日期 YYYY-MM-DD")
     ms_create.add_argument("--description", default="")
     milestone.set_defaults(func=_cmd_milestone)
+
+    sync = sub.add_parser("sync", help="将 Codeberg Issues 幂等对齐到 GitHub")
+    sync.add_argument("--source-repo", default="NextAccounting/su-zhen-erp",
+                      help="Codeberg owner/name")
+    sync.add_argument("--github-repo", default="",
+                      help="GitHub owner/name, 缺省取 GITHUB_REPO")
+    sync.set_defaults(func=_cmd_sync)
 
     return parser
 

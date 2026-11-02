@@ -38,8 +38,7 @@ from dataclasses import replace
 from typing import Iterable, Sequence
 
 
-# 托管方 -> API 根。目前只实现 Codeberg(Gitea); GitHub / Gitee 的字段差异见 #13 的评估,
-# 未实现前 `--host` 直接报错, 不静默落到 codeberg 上跑错仓库。
+# Codeberg(Gitea) API 根。其它托管方由各自的 provider 模块处理。
 HOSTS = {
     "codeberg": "https://codeberg.org/api/v1",
 }
@@ -194,10 +193,13 @@ def update_label(label_id: int, *, name: str | None = None, color: str | None = 
 
 
 def list_milestones(state: str = "open", repo: str | None = None,
-                    token: str | None = None) -> list[Milestone]:
+                    token: str | None = None, limit: int = 50,
+                    page: int = 1) -> list[Milestone]:
     """仓库的里程碑。"""
     records = _request("GET", f"/repos/{_repo(repo)}/milestones",
-                       token=token or _setting("CODEBERG_TOKEN"), params={"state": state}) or []
+                       token=token or _setting("CODEBERG_TOKEN"),
+                       params={"state": state, "limit": max(1, min(limit, 50)),
+                               "page": max(1, page)}) or []
     return [Milestone(id=r.get("id") or 0, title=r.get("title") or "", state=r.get("state") or "",
                       due_on=r.get("due_on") or "", open_issues=r.get("open_issues") or 0,
                       closed_issues=r.get("closed_issues") or 0,
@@ -284,14 +286,27 @@ def get_issue(index: int | str, repo: str | None = None, token: str | None = Non
 
 
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
-                repo: str | None = None, token: str | None = None) -> list[Issue]:
+                repo: str | None = None, token: str | None = None,
+                page: int = 1) -> list[Issue]:
     """列工单。公开仓库可匿名读。"""
-    params: dict = {"state": state, "limit": max(1, min(limit, 50))}
+    params: dict = {"state": state, "limit": max(1, min(limit, 50)),
+                    "page": max(1, page)}
     if query:
         params["q"] = query
     records = _request("GET", f"/repos/{_repo(repo)}/issues",
                        token=token or _setting("CODEBERG_TOKEN"), params=params) or []
-    return [_issue_of(record) for record in records]
+    return [_issue_of(record) for record in records if "pull_request" not in record]
+
+
+def list_comments(index: int | str, limit: int = 50, page: int = 1,
+                  repo: str | None = None, token: str | None = None) -> list[dict]:
+    """列出工单评论的一页原始 API 记录。"""
+    records = _request(
+        "GET", f"/repos/{_repo(repo)}/issues/{index}/comments",
+        token=token or _setting("CODEBERG_TOKEN"),
+        params={"limit": max(1, min(limit, 50)), "page": max(1, page)},
+    ) or []
+    return records
 
 
 def update_issue(index: int | str, *, title: str | None = None, body: str | None = None,

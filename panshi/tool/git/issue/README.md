@@ -1,8 +1,7 @@
-# Codeberg 工单工具
+# Git 工单工具
 
-把**需求**写进 Codeberg 的 Issue，并把标签、指派、截止日期、里程碑这些属性一并设好，让每张单
-自解释：为什么做、要什么、做到哪、谁负责、什么时候要。接口用 Codeberg 自带的 Gitea REST
-规范（`/api/v1`），不引第三方 SDK。
+把**需求**写进 Codeberg、Gitee 或 GitHub 的 Issue，并把标签、指派、截止日期、里程碑这些属性一并设好，让每张单
+自解释：为什么做、要什么、做到哪、谁负责、什么时候要。各平台使用原生 REST API，不引第三方 SDK。
 
 ## 〇、目录与分工
 
@@ -14,13 +13,15 @@ panshi/tool/git/issue/
 ├── labels.py        # 标签本体 + 各托管方的映射表(英文槽位 -> 平台标签名)
 ├── codeberg.py      # provider: Gitea API
 ├── gitee.py         # provider: Gitee Open API v5
+├── github.py        # provider: GitHub REST API
+├── sync.py          # Codeberg -> GitHub 幂等同步
 └── README.md        # 本文档
 ```
 
 **provider 用单文件模块，不再套子包**：一家的差异就在路径、鉴权头、字段名与状态枚举，几百行以内，
 再开一层目录只会让"改一家要翻三层"。等某家复杂到需要拆分（多资源、需缓存、需重试策略）再考虑成包。
 
-新增托管方 = 在同一层加 `github.py`，实现与 `codeberg.py` 同名的函数
+新增托管方时在同一层增加 provider 模块，实现与 `codeberg.py` 同名的核心函数
 （`create_issue` / `list_issues` / `get_issue` / `update_issue` / `add_comment` / `list_labels`），
 在 `labels.py` 的 `HOST_LABELS` / `STATUS_STATE` / `STATE_LABEL` 各加一张对应的表，
 然后在 `__main__.py` 的 `HOSTS` 与 `STATES` 各加一行。
@@ -38,7 +39,9 @@ pip install -e .                       # 本仓开发
 ```bash
 labs-git-issue list                      # 缺省 --host codeberg
 labs-git-issue --host codeberg list      # 显式指定
+labs-git-issue --host github --repo owner/name list
 labs-git-issue --repo quant1x/foundations list
+labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 ```
 
 不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tool.git.issue --help`。
@@ -49,7 +52,7 @@ labs-git-issue --repo quant1x/foundations list
 | --- | --- | --- | --- |
 | `codeberg` | 已实现 | `CODEBERG_TOKEN` | Gitea API；状态只有 `open` / `closed`，结案原因靠 `status/` 标签 |
 | `gitee` | 已实现 | `LABS_GIT_TOKEN` 或 `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
-| `github` | 未实现 | — | 没有 `due_date`，milestone 只认 number；`--host github` 直接报错 |
+| `github` | 已实现 | `GITHUB_TOKEN`、`GH_TOKEN` 或 `LABS_GIT_TOKEN` | 必须指定 `--repo` / `GITHUB_REPO`；REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
 
 Gitee 的结案映射（实测口径）：
 
@@ -76,10 +79,28 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 403 `状态不属于该任务的工作项类型` —— 工具原样抛出，不把拒绝悄悄改成关闭。
 `show` 会同时显示 state 与 issue_state，例如 `closed(已完成)`。
 
-`--due` 在 Gitee 上直接报错，不静默丢弃。
+`--due` 在 Gitee 和 GitHub 上直接报错，不静默丢弃。
+
+### Codeberg → GitHub 对齐
+
+`sync` 以 Codeberg 为唯一来源，按页读取全部 Issue 与评论，按隐藏的源平台标记查找已有 GitHub 镜像；
+重复运行会更新变更字段、只追加未同步评论，不重复创建工单或评论。默认来源仓库为
+`NextAccounting/su-zhen-erp`，GitHub 目标仓库取 `GITHUB_REPO`：
+
+```bash
+labs-git-issue sync
+labs-git-issue sync --source-repo NextAccounting/su-zhen-erp --github-repo owner/name
+```
+
+同步标题、正文、状态、标签、指派与里程碑关联；缺失的 GitHub 里程碑会按需创建。GitHub 缺少源工单所用
+标签时会先按 Codeberg 的颜色与描述创建仓库标签，再写入 Issue。GitHub 独有或源端已删除的 Issue 不删除、不关闭，
+会在结果中列出。GitHub 正文和镜像评论中的 HTML 注释包含 Codeberg 仓库/工单（评论另含评论 ID）作为
+幂等键。评论正文会复制，但 GitHub 记录的是执行同步的账号与时间；后续源端删除的评论也不会从 GitHub 移除。
+GitHub 不支持 issue 截止日期，因此该字段不镜像。
+历史源工单若没有类别标签，会按原样同步，不会为了满足新建工单校验而补造标签。
 
 选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
-将来接 GitHub / Gitee 只需加 adapter 与 host 映射，命令本身不动。
+增加托管方只需加 adapter 与 host 映射，命令本身不动。
 
 ## 二、一张工单有哪些东西
 
@@ -90,9 +111,9 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 | **内容** | `title` | 一句话说清要做什么 | 建单时给 |
 | | `body` | 背景 / 需求 / 不在范围 / 验收，见 `.gitea/ISSUE_TEMPLATE/proposal.md` | 建单时给 |
 | **属性** | 标签 `labels` | 名字（工具内部换 ID），三维见 §五 | `--label` |
-| | 指派 `assignees` | Codeberg 用户名，可多人 | `--assignee` |
-| | 截止 `due_date` | `YYYY-MM-DD`（只取日期） | `--due` |
-| | 里程碑 `milestone` | 标题或 ID | `--milestone` |
+| | 指派 `assignees` | 平台用户名，可多人 | `--assignee` |
+| | 截止 `due_date` | `YYYY-MM-DD`（GitHub / Gitee 不支持） | `--due` |
+| | 里程碑 `milestone` | 标题或 ID（GitHub 只接受 number） | `--milestone` |
 | | 状态 `state` | `open` / `closed` | `--state` / `--close` |
 | **时间** | 创建 / 关闭 | 平台记录，**不可回填** | 不由工具设置 |
 
@@ -191,6 +212,9 @@ labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 | `status/obsolete` | —（无标签，落原生状态 `rejected`） |
 | `area/*` | —（Gitee 的领域是项目模块，本体不收录） |
 
+**GitHub**：标签名与本体英文名相同，例如 `type/feature`、`status/done`、`area/data`。
+目标仓库须先有这些标签；可以通过 `label create` 建立。
+
 `labs-git-issue label map [--host gitee]` 直接打印当前这张表（带 `--repo` 时按仓库级覆盖）。
 
 **仓库级覆盖**：新仓库直接用本体英文名（`labels.py` 的 `REPO_LABELS`），老仓库继续走上面的
@@ -200,17 +224,18 @@ labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 | --- | --- |
 | `quant1x/foundations`（codeberg） | 默认表：`kind/特性` `status/已完成` … |
 | `NextAccounting/su-zhen-erp`（codeberg） | 本体英文名：`type/feature` `status/done` … |
+| 任意 GitHub 仓库 | 本体英文名：`type/feature` `status/done` … |
 
-**同一本体态，两个平台的原生态不同**（平台能力差异，不是语义分叉）：
+**同一本体态，各平台的原生态不同**（平台能力差异，不是语义分叉）：
 
-| 本体状态 | Codeberg | Gitee |
-| --- | --- | --- |
-| `status/todo` | open | open（标签 `待办`） |
-| `status/in_progress` | open | progressing（标签 `进行中`） |
-| `status/done` | closed | closed（标签 `已完成`） |
-| `status/reserved` | open（无标签） | open（标签 `预留`） |
-| `status/deferred` | **closed**（平台没有第三态，只能关单挂起） | progressing（标签 `搁置`，单子还开着） |
-| `status/obsolete` | closed（标签 `已拒绝`） | rejected（工作项状态 id=4） |
+| 本体状态 | Codeberg | Gitee | GitHub |
+| --- | --- | --- | --- |
+| `status/todo` | open | open（标签 `待办`） | open |
+| `status/in_progress` | open | progressing（标签 `进行中`） | open |
+| `status/done` | closed | closed（标签 `已完成`） | closed |
+| `status/reserved` | open（无标签） | open（标签 `预留`） | open |
+| `status/deferred` | **closed**（平台没有第三态，只能关单挂起） | progressing（标签 `搁置`，单子还开着） | open（标签 `status/deferred`） |
+| `status/obsolete` | closed（标签 `已拒绝`） | rejected（工作项状态 id=4） | closed（标签 `status/obsolete`） |
 
 三条规矩：
 
@@ -238,14 +263,14 @@ labs-git-issue milestone list
 labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 ```
 
-## 六、标签在两个平台上的差异
+## 六、标签在各平台上的差异
 
-| 项 | Codeberg (Gitea) | Gitee |
-| --- | --- | --- |
-| 建标签 | 名字 + 颜色 + 描述, 可设互斥 | 名字 + 颜色**必填**, **没有描述与互斥** |
-| 名字限制 | 无特殊限制 | 2–20 字, 允许汉字/字母/数字/`.` `_` `-` `/` `\` 与全角 |
-| 给工单打标签 | `PUT .../issues/{n}/labels`, 传 ID 数组 | 建单/改单时传**逗号分隔的名字**, 整组替换 |
-| 删除标签 | 按 ID | 按名字(含 `/` 时要 URL 编码, 否则会被当成路径分隔符) |
+| 项 | Codeberg (Gitea) | Gitee | GitHub |
+| --- | --- | --- | --- |
+| 建标签 | 名字 + 颜色 + 描述, 可设互斥 | 名字 + 颜色**必填**, **没有描述与互斥** | 名字 + 颜色 + 描述, **没有互斥** |
+| 名字限制 | 无特殊限制 | 2–20 字, 允许汉字/字母/数字/`.` `_` `-` `/` `\` 与全角 | 标签名由 GitHub 校验 |
+| 给工单打标签 | `PUT .../issues/{n}/labels`, 传 ID 数组 | 建单/改单时传**逗号分隔名字**, 整组替换 | Issue create/patch 的 `labels` 名称数组, 整组替换 |
+| 标签修改 | 按 ID | 不支持 | 按名称 |
 
 实测结论：
 
@@ -257,7 +282,12 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 ## 七、鉴权
 
-1. 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
+GitHub API 通过授权请求头发送令牌。Token 至少需要目标仓库的 Issues 读写权限；公开仓库的只读请求可匿名执行。
+配置 `GITHUB_TOKEN`（或 GitHub CLI 常用的 `GH_TOKEN`），并通过 `--repo owner/name` 或
+`GITHUB_REPO=owner/name` 指定目标仓库。
+同时兼容通用的 `LABS_GIT_TOKEN` / `LABS_GIT_REPO`。
+
+1. Codeberg 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
    填一个能认出用途的名字；
 2. **令牌只显示一次**，当场复制。Codeberg 的网页令牌是**全权令牌**，等同账号权限，没有 scope
    细分 —— 妥善保管，用完在同一个页面 `Delete` 吊销；
@@ -271,7 +301,8 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
    # CODEBERG_REPO=quant1x/foundations
    ```
 
-优先级：`--repo` > 环境变量 > `.env` > 内置默认值（`quant1x/foundations`）。
+优先级：`--repo` > 对应平台专用环境变量 > 通用 `LABS_GIT_*` 环境变量 > `.env` > 内置默认值
+（`quant1x/foundations`）。
 
 ## 八、边界
 
