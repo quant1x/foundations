@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from unittest.mock import patch
 
 from . import sync
@@ -19,6 +21,7 @@ TARGET_REPO = "NextAccounting/su-zhen-erp"
 def _source_issue(number: int = 5, **values) -> Issue:
     record = {
         "number": number,
+        "issue_id": number,
         "title": "Source title",
         "state": "closed",
         "url": "https://codeberg.org/NextAccounting/su-zhen-erp/issues/5",
@@ -120,11 +123,12 @@ class IssueSyncTest(unittest.TestCase):
 
     def _create_issue(self, title, body, labels, assignees, **kwargs):
         self.assertTrue(set(labels).issubset({label.name for label in self.target_labels}))
+        number = 101 + len(self.created)
         issue = Issue(
-            number=101,
+            number=number,
             title=title,
             state="closed" if kwargs.get("closed") else "open",
-            url="https://github.com/NextAccounting/su-zhen-erp/issues/101",
+            url=f"https://github.com/NextAccounting/su-zhen-erp/issues/{number}",
             body=body,
             labels=tuple(labels),
             assignees=tuple(assignees),
@@ -182,6 +186,28 @@ class IssueSyncTest(unittest.TestCase):
             self.target_comments[101][0]["body"],
         )
 
+    def test_issues_are_processed_in_ascending_number_order_and_report_progress(self):
+        issues = [
+            _source_issue(20, issue_id=10, title="Issue 20"),
+            _source_issue(5, issue_id=30, title="Issue 5"),
+            _source_issue(12, issue_id=20, title="Issue 12"),
+        ]
+        sync.codeberg.list_issues.return_value = issues
+        sync.codeberg.list_comments.side_effect = None
+        sync.codeberg.list_comments.return_value = []
+        output = StringIO()
+
+        with redirect_stdout(output):
+            result = sync.sync_issues(SOURCE_REPO, TARGET_REPO)
+
+        self.assertEqual(result.created, 3)
+        self.assertEqual([issue.title for issue in self.created],
+                         ["Issue 20", "Issue 12", "Issue 5"])
+        self.assertIn("按内部 ID 升序处理", output.getvalue())
+        self.assertIn("[1/3] 处理 Codeberg #20 (ID 10): Issue 20", output.getvalue())
+        self.assertIn("已创建 GitHub #101；新增评论 0 条", output.getvalue())
+        self.assertIn("同步完成: 新建 3", output.getvalue())
+
     def test_updates_existing_issue_fields(self):
         self.target_issues.append(_target_issue(101, 5, title="Stale title"))
         result = sync.sync_issues(SOURCE_REPO, TARGET_REPO)
@@ -208,6 +234,12 @@ class IssueSyncTest(unittest.TestCase):
     def test_duplicate_source_markers_fail_before_writes(self):
         self.target_issues.extend([_target_issue(101, 5), _target_issue(102, 5)])
         with self.assertRaisesRegex(GitHostError, "多个 Issue"):
+            sync.sync_issues(SOURCE_REPO, TARGET_REPO)
+        self.assertEqual(self.created, [])
+
+    def test_missing_source_issue_id_fails_before_writes(self):
+        sync.codeberg.list_issues.return_value = [_source_issue(issue_id=None)]
+        with self.assertRaisesRegex(GitHostError, "缺少有效的内部 ID"):
             sync.sync_issues(SOURCE_REPO, TARGET_REPO)
         self.assertEqual(self.created, [])
 

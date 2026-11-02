@@ -124,6 +124,7 @@ def _milestone_for_issue(title: str, source: dict[str, Milestone],
             repo=repo,
         )
         target[title] = milestone
+        print(f"已创建 GitHub 里程碑: {milestone.title}")
     return milestone.id
 
 
@@ -161,12 +162,25 @@ def _comment_marker_from(body: str) -> str:
     return match.group(0) if match else ""
 
 
+def _source_issue_id(issue: Issue) -> int:
+    try:
+        return int(issue.issue_id)
+    except (TypeError, ValueError):
+        raise GitHostError(
+            f"Codeberg issue #{issue.number} 缺少有效的内部 ID，无法按 ID 排序"
+        ) from None
+
+
 def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
     """Make GitHub Issues match Codeberg and append comments not yet mirrored."""
     source_slug = codeberg.repo_name(source_repo)
     target_slug = github.repo_name(target_repo)
+    print(f"开始同步: Codeberg {source_slug} -> GitHub {target_slug}")
     source_issues = _all_issues(codeberg, source_slug)
+    source_issues.sort(key=_source_issue_id)
+    print(f"已读取 Codeberg Issues: {len(source_issues)} 条，按内部 ID 升序处理")
     target_issues = _all_issues(github, target_slug)
+    print(f"已读取 GitHub Issues: {len(target_issues)} 条")
 
     targets_by_source: dict[int, Issue] = {}
     source_numbers = {int(issue.number) for issue in source_issues}
@@ -181,6 +195,10 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
                 f"GitHub 有多个 Issue 标记为 Codeberg #{number}; 请先手动处理重复项"
             )
         targets_by_source[number] = target
+    print(
+        f"已识别 GitHub 镜像: {len(targets_by_source)} 条，"
+        f"GitHub 独有或源端已删除: {len(github_only)} 条"
+    )
 
     source_milestones = {
         item.title: item for item in _all_milestones(codeberg, source_slug)
@@ -188,6 +206,10 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
     target_milestones = {
         item.title: item for item in _all_milestones(github, target_slug)
     }
+    print(
+        f"已读取里程碑: Codeberg {len(source_milestones)} 个，"
+        f"GitHub {len(target_milestones)} 个"
+    )
 
     source_data = [
         (issue, _source_labels(issue, source_slug), _github_state(issue, source_slug))
@@ -203,6 +225,8 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
     available_labels = {label.name for label in github.list_labels(repo=target_slug)}
     missing_labels = sorted(required_labels - available_labels)
     metadata = _source_label_metadata(source_slug)
+    if missing_labels:
+        print(f"GitHub 缺少 {len(missing_labels)} 个标签，开始创建")
     for name in missing_labels:
         source_label = metadata.get(name)
         github.create_label(
@@ -211,10 +235,16 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
             description=source_label.description if source_label else "",
             repo=target_slug,
         )
+        print(f"已创建 GitHub 标签: {name}")
 
     created = updated = unchanged = comments_added = 0
-    for source, issue_labels, state in source_data:
+    for position, (source, issue_labels, state) in enumerate(source_data, 1):
         source_number = int(source.number)
+        source_id = _source_issue_id(source)
+        print(
+            f"[{position}/{len(source_data)}] "
+            f"处理 Codeberg #{source_number} (ID {source_id}): {source.title}"
+        )
         marker = _issue_marker(source_slug, source.number)
         body = _body_with_marker(source.body, marker)
         milestone_number = _milestone_for_issue(
@@ -234,6 +264,7 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
                 require_type=False,
             )
             created += 1
+            action = f"已创建 GitHub #{target.number}"
         else:
             needs_update = (
                 source.title != target.title
@@ -256,9 +287,19 @@ def sync_issues(source_repo: str, target_repo: str) -> SyncResult:
                     repo=target_slug,
                 )
                 updated += 1
+                action = f"已更新 GitHub #{target.number}"
             else:
                 unchanged += 1
+                action = f"GitHub #{target.number} 无需更新"
 
-        comments_added += _sync_comments(source, target, source_slug, target_slug)
+        issue_comments_added = _sync_comments(source, target, source_slug, target_slug)
+        comments_added += issue_comments_added
+        print(f"  {action}；新增评论 {issue_comments_added} 条")
 
-    return SyncResult(created, updated, unchanged, comments_added, tuple(github_only))
+    result = SyncResult(created, updated, unchanged, comments_added, tuple(github_only))
+    print(
+        f"同步完成: 新建 {result.created}, 更新 {result.updated}, "
+        f"未变更 {result.unchanged}, 新增评论 {result.comments_added}, "
+        f"GitHub 独有 {len(result.github_only)}"
+    )
+    return result

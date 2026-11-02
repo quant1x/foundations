@@ -186,8 +186,6 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     source_repo = _codeberg.repo_name(args.source_repo)
     target_repo = _github.repo_name(args.github_repo or None)
     result = _sync.sync_issues(source_repo, target_repo)
-    print(f"同步完成: 新建 {result.created}, 更新 {result.updated}, "
-          f"未变更 {result.unchanged}, 新增评论 {result.comments_added}")
     if result.github_only:
         print(f"GitHub 独有 Issue（保留未删除）: {len(result.github_only)}")
         for issue in result.github_only:

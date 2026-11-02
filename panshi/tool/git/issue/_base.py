@@ -52,6 +52,7 @@ class Issue:
     due_date: str = ""
     created_at: str = ""
     closed_at: str = ""
+    issue_id: int | str | None = None
 
 
 @dataclass(frozen=True)

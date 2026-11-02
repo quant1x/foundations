@@ -170,6 +170,10 @@ class GitHubAdapterTest(unittest.TestCase):
 
 
 class CodebergAdapterTest(unittest.TestCase):
+    def test_issue_maps_internal_id(self):
+        issue = codeberg._issue_of({"id": 1234, "number": 7})
+        self.assertEqual(issue.issue_id, 1234)
+
     def test_list_issues_excludes_pull_requests(self):
         issue = {"number": 7, "title": "Issue", "state": "open"}
         pull_request = {"number": 8, "title": "PR", "state": "open",

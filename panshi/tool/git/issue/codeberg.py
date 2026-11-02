@@ -112,6 +112,7 @@ def _issue_of(record: dict) -> Issue:
     milestone = record.get("milestone") or {}
     return Issue(
         number=record.get("number") or 0,
+        issue_id=record.get("id"),
         title=record.get("title") or "",
         state=record.get("state") or "",
         url=record.get("html_url") or "",
