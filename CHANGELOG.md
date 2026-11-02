@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-02
+### Changed
+- fix[python]:edit 单给 --label status/done 即可关单
+  - codeberg.update_issue 不再拿当前状态顶替缺省的 state: 传了状态标签就交给 labels.check 推导,
+    推导出的原生状态回填进报文, 否则标签挂上了、单子没关(#35)
+  - 与 gitee.update_issue 的 `state or ""` 口径对齐, 帮助文本回到真话
+  - edit 的 --label 标注"可重复传", --state 改为"可省, 缺省由状态标签推出"
+  - 状态矛盾报错补上"关单去掉 --state 或改为 closed"; README §四 同步
+  - 验证: 单给 --label status/done 关掉 #35 并带 status/已完成; status/done 配 state=open 仍报错;
+    摘掉结案标签却不重开仍被拦; ruff check 通过
+- release version 0.2.1
+
 ## [0.2.0] - 2026-11-01
 ### Changed
 - fix[python]:钉住 holidays 取名字的语言以恢复节假日映射
@@ -3380,7 +3392,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...HEAD
+[0.2.1]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...v0.2.0
 [0.1.33]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...v0.1.33
 [0.1.32]: https://codeberg.org/quant1x/foundations/compare/v0.1.31...v0.1.32
