@@ -241,12 +241,14 @@ def _milestone_id(milestone: str | int, repo: str | None, token: str | None) -> 
 def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                  assignees: Sequence[str] = (), due_date: str = "", milestone: str | int = "",
                  repo: str | None = None, token: str | None = None,
-                 closed: bool = False, state: str = "") -> Issue:
+                 closed: bool = False, state: str = "",
+                 require_type: bool = True) -> Issue:
     """建一张工单。`labels` 传本体名(见 labels.py), 平台名也认; 截止传 `YYYY-MM-DD`。"""
     if not title.strip():
         raise CodebergError("标题不能为空")
     slug = _repo(repo)
-    native = vocab.check(HOST, labels, state or ("closed" if closed else ""), repo=slug)
+    native = vocab.check(HOST, labels, state or ("closed" if closed else ""),
+                         require_type=require_type, repo=slug)
     wire_labels, _ = vocab.wire(HOST, labels, repo=slug)
     payload: dict = {"title": title.strip(), "body": body}
     ids = label_ids(wire_labels, slug, token)

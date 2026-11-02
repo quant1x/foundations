@@ -181,14 +181,14 @@ def _cmd_milestone(args: argparse.Namespace) -> int:
 
 
 def _cmd_sync(args: argparse.Namespace) -> int:
-    if _host_name() != "codeberg":
-        raise GitHostError("sync 的来源固定为 Codeberg; 请使用 --host codeberg")
-    source_repo = _codeberg.repo_name(args.source_repo)
-    target_repo = _github.repo_name(args.github_repo or None)
-    result = _sync.sync_issues(source_repo, target_repo)
-    if result.github_only:
-        print(f"GitHub 独有 Issue（保留未删除）: {len(result.github_only)}")
-        for issue in result.github_only:
+    source_host = _host_name()
+    source_repo = _sync.provider_of(source_host).repo_name(args.source_repo or None)
+    target_repo = _sync.provider_of(args.target_host).repo_name(args.target_repo or None)
+    result = _sync.sync_issues(source_host, source_repo, args.target_host, target_repo,
+                               skip_assignees=args.skip_assignees, limit=args.limit)
+    if result.target_only:
+        print(f"目标端独有 Issue（保留未删除）: {len(result.target_only)}")
+        for issue in result.target_only:
             print(f"  #{issue.number}\t{issue.title}\t{issue.url}")
     return 0
 
@@ -283,11 +283,17 @@ def build_parser() -> argparse.ArgumentParser:
     ms_create.add_argument("--description", default="")
     milestone.set_defaults(func=_cmd_milestone)
 
-    sync = sub.add_parser("sync", help="将 Codeberg Issues 幂等对齐到 GitHub")
-    sync.add_argument("--source-repo", default="NextAccounting/su-zhen-erp",
-                      help="Codeberg owner/name")
-    sync.add_argument("--github-repo", default="",
-                      help="GitHub owner/name, 缺省取 GITHUB_REPO")
+    sync = sub.add_parser("sync", help="把来源 Issues 幂等对齐到目标托管方")
+    sync.add_argument("--source-repo", default="",
+                      help="来源 owner/name, 缺省取该托管方的仓库配置")
+    sync.add_argument("--target-host", default="github", choices=_sync.TARGET_HOSTS,
+                      help="目标托管方, 缺省 github")
+    sync.add_argument("--target-repo", default="",
+                      help="目标 owner/name, 缺省取该托管方的仓库配置")
+    sync.add_argument("--skip-assignees", action="store_true",
+                      help="跨平台迁移时不带指派(用户名一般不通用)")
+    sync.add_argument("--limit", type=int, default=0,
+                      help="只处理内部 ID 最小的前 N 条(试跑), 缺省 0 表示全部")
     sync.set_defaults(func=_cmd_sync)
 
     return parser

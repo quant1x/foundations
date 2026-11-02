@@ -89,6 +89,7 @@ def _issue_of(record: dict) -> Issue:
         due_date="",  # Gitee 无该字段
         created_at=record.get("created_at") or "",
         closed_at=record.get("finished_at") or "",
+        issue_id=record.get("id"),  # 单号(number)是 IKRKC9 这类字符串, 同步排序只能用内部 ID
     )
 
 
@@ -121,10 +122,12 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
 
 
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
-                repo: str | None = None, token: str | None = None) -> list[Issue]:
+                repo: str | None = None, token: str | None = None,
+                page: int = 1) -> list[Issue]:
     """列工单。`state` 支持 `open` / `progressing` / `closed` / `rejected` / `all`。"""
     owner, name = _split(repo)
-    params: dict = {"state": state, "per_page": max(1, min(limit, 50))}
+    params: dict = {"state": state, "per_page": max(1, min(limit, 50)),
+                    "page": max(1, page)}
     if query:
         params["q"] = query
     records = _call("GET", f"/repos/{owner}/{name}/issues", token=token, params=params) or []
@@ -134,6 +137,15 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
 def get_issue(index: int | str, repo: str | None = None, token: str | None = None) -> Issue:
     owner, name = _split(repo)
     return _issue_of(_call("GET", f"/repos/{owner}/{name}/issues/{index}", token=token) or {})
+
+
+def list_comments(index: int | str, limit: int = 50, page: int = 1,
+                  repo: str | None = None, token: str | None = None) -> list[dict]:
+    """列评论; 返回平台原始记录, 同步只用到 `id` 与 `body`。"""
+    owner, name = _split(repo)
+    return _call("GET", f"/repos/{owner}/{name}/issues/{index}/comments", token=token,
+                 params={"per_page": max(1, min(limit, 50)),
+                         "page": max(1, page)}) or []
 
 
 def update_issue(index: int | str, *, title: str | None = None, body: str | None = None,
@@ -210,10 +222,13 @@ def create_label(name: str, color: str = "#ededed", description: str = "",
 
 
 def list_milestones(state: str = "open", repo: str | None = None,
-                    token: str | None = None) -> list[Milestone]:
+                    token: str | None = None, limit: int = 50,
+                    page: int = 1) -> list[Milestone]:
     owner, name = _split(repo)
     records = _call("GET", f"/repos/{owner}/{name}/milestones", token=token,
-                    params={"state": state}) or []
+                    params={"state": state, "per_page": max(1, min(limit, 50)),
+                            "page": max(1, page)}) or []
     return [Milestone(id=r.get("id") or 0, title=r.get("title") or "",
-                      state=r.get("state") or "", due_on=r.get("due_on") or "")
+                      state=r.get("state") or "", due_on=r.get("due_on") or "",
+                      description=r.get("description") or "")
             for r in records]

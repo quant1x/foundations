@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from . import _base, codeberg, github, labels
+from . import _base, codeberg, gitee, github, labels
 from ._base import GitHostError, Issue, Label
 
 
@@ -174,6 +174,12 @@ class CodebergAdapterTest(unittest.TestCase):
         issue = codeberg._issue_of({"id": 1234, "number": 7})
         self.assertEqual(issue.issue_id, 1234)
 
+    def test_create_legacy_issue_without_type_label(self):
+        with patch.object(codeberg, "_request", return_value={"number": 7}) as call:
+            codeberg.create_issue("Legacy", labels=["status/todo"], repo="acme/project",
+                                  token="secret", require_type=False)
+        self.assertNotIn("labels", call.call_args.kwargs["payload"])
+
     def test_list_issues_excludes_pull_requests(self):
         issue = {"number": 7, "title": "Open issue", "state": "open"}
         issue_with_null_pull_request = {
@@ -190,6 +196,37 @@ class CodebergAdapterTest(unittest.TestCase):
         self.assertEqual([item.number for item in result], [7, 9])
         self.assertEqual([item.state for item in result], ["open", "closed"])
         self.assertEqual(call.call_args.kwargs["params"]["state"], "all")
+
+
+class GiteeAdapterTest(unittest.TestCase):
+    def test_issue_maps_internal_id_next_to_string_number(self):
+        issue = gitee._issue_of({"id": 34447859, "number": "IKRKC9"})
+        self.assertEqual(issue.issue_id, 34447859)
+        self.assertEqual(issue.number, "IKRKC9")
+
+    def test_list_issues_passes_page(self):
+        with patch.object(gitee, "_call", return_value=[]) as call:
+            gitee.list_issues(state="all", limit=60, repo="acme/project", page=2)
+        self.assertEqual(call.call_args.kwargs["params"],
+                         {"state": "all", "per_page": 50, "page": 2})
+
+    def test_list_comments_passes_page_and_path(self):
+        with patch.object(gitee, "_call", return_value=[{"id": 1, "body": "x"}]) as call:
+            result = gitee.list_comments("IKRKC9", limit=60, page=3,
+                                         repo="acme/project")
+        self.assertEqual(len(result), 1)
+        self.assertEqual(call.call_args.args,
+                         ("GET", "/repos/acme/project/issues/IKRKC9/comments"))
+        self.assertEqual(call.call_args.kwargs["params"], {"per_page": 50, "page": 3})
+
+    def test_list_milestones_maps_description(self):
+        record = {"id": 3, "title": "0.2.0", "state": "open",
+                  "due_on": "2026-11-15", "description": "Next"}
+        with patch.object(gitee, "_call", return_value=[record]) as call:
+            result = gitee.list_milestones("all", repo="acme/project", page=2)
+        self.assertEqual(result[0].description, "Next")
+        self.assertEqual(call.call_args.kwargs["params"],
+                         {"state": "all", "per_page": 50, "page": 2})
 
 
 if __name__ == "__main__":

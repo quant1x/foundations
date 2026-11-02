@@ -14,7 +14,7 @@ panshi/tool/git/issue/
 ├── codeberg.py      # provider: Gitea API
 ├── gitee.py         # provider: Gitee Open API v5
 ├── github.py        # provider: GitHub REST API
-├── sync.py          # Codeberg -> GitHub 幂等同步
+├── sync.py          # 来源 -> 目标 幂等同步
 └── README.md        # 本文档
 ```
 
@@ -81,26 +81,39 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 
 `--due` 在 Gitee 和 GitHub 上直接报错，不静默丢弃。
 
-### Codeberg → GitHub 对齐
+### 跨平台对齐（sync）
 
-`sync` 以 Codeberg 为唯一来源，不限 open/closed 状态，按页读取全部 Issue（不含 Pull Request）与评论，
-并按 Codeberg API 的内部 Issue ID 升序处理（不是页面显示的 `#编号`）；
-按隐藏的源平台标记查找已有 GitHub 镜像，重复运行会更新变更字段、只追加未同步评论，不重复创建工单或评论。
-运行时会输出读取数量、镜像识别、缺失标签/里程碑创建、每张 Issue 的处理动作与评论数，以及最终汇总。
-默认来源仓库为
-`NextAccounting/su-zhen-erp`，GitHub 目标仓库取 `GITHUB_REPO`：
+`sync` 把**来源**托管方的全部 Issue（不限 open/closed，不含 Pull Request）与评论，幂等镜像到**目标**
+托管方。来源由 `--host` 决定（`codeberg` 或 `gitee`），目标由 `--target-host` 决定（`github` 或
+`codeberg`）。处理顺序按来源 API 的**内部 Issue ID** 升序（不是页面显示的编号 —— Gitee 的
+`#IKRKC9` 是字符串，拿来排序没有意义）：按正文里的隐藏标记识别已有镜像，重复运行只更新变更字段、
+只追加未同步评论，不重复建单或评论。运行时会输出读取数量、镜像识别、缺失标签/里程碑创建、
+每张 Issue 的处理动作与评论数，以及最终汇总。
 
 ```bash
-labs-git-issue sync
-labs-git-issue sync --source-repo NextAccounting/su-zhen-erp --github-repo owner/name
+labs-git-issue --host gitee sync --source-repo quant1x/su-zhen-erp \
+    --target-host codeberg --target-repo NextAccounting/su-zhen-erp
+labs-git-issue --host codeberg sync --target-host github --target-repo owner/name
+labs-git-issue --host gitee sync --target-host github --limit 3   # 试跑前 3 条
 ```
 
-同步标题、正文、状态、标签、指派与里程碑关联；缺失的 GitHub 里程碑会按需创建。GitHub 缺少源工单所用
-标签时会先按 Codeberg 的颜色与描述创建仓库标签，再写入 Issue。GitHub 独有或源端已删除的 Issue 不删除、不关闭，
-会在结果中列出。GitHub 正文和镜像评论中的 HTML 注释包含 Codeberg 仓库/工单（评论另含评论 ID）作为
-幂等键。评论正文会复制，但 GitHub 记录的是执行同步的账号与时间；后续源端删除的评论也不会从 GitHub 移除。
-GitHub 不支持 issue 截止日期，因此该字段不镜像。
-历史源工单若没有类别标签，会按原样同步，不会为了满足新建工单校验而补造标签。
+`--source-repo` / `--target-repo` 缺省取各自托管方的仓库配置（`CODEBERG_REPO` / `GITHUB_REPO` /
+`LABS_GIT_REPO`）；`--limit N` 只处理内部 ID 最小的 N 条，用来试跑。
+
+同步标题、正文、状态、标签、指派与里程碑关联；目标端缺的里程碑与标签会按来源的配色与描述建出来。
+标签走「来源表 → 本体 → 目标表」，平台私有标签（Gitee 的 `2027-07`、`U9适配`）原样透传。
+状态按各自口径换算：Gitee 的 `已拒绝`（rejected）落到 GitHub / Codeberg 是 `closed` 加结案标签；
+Gitee 靠工作项状态关单、常常没有结案标签，这时工具会把推导出的 `status/*` 补上 ——
+否则目标端不允许"关单不说原因"。
+
+目标端独有或源端已删除的 Issue 不删除、不关闭，只在结果里列出（`--limit` 试跑时镜像识别仍按全量来源，
+不会把还没跑到的那部分误报成独有）。正文与镜像评论里的 HTML 注释是幂等键，前缀带来源托管方
+（`<!-- codeberg-issue:… -->` / `<!-- gitee-issue:… -->`）：老镜像升级后仍会被识别，同一个目标仓库
+也能同时镜像两家来源。评论正文会复制，但目标端记录的是执行同步的账号与时间；源端删除的评论
+不会从目标端移除。正文里的图片与附件只搬链接，不下载。
+
+跨平台迁移时指派用户名一般不通用，用 `--skip-assignees` 跳过；GitHub 与 Gitee 都没有截止日期字段，
+该字段不镜像。
 
 选 `labs-git-issue` 而不是 `labs-git-codeberg-issue`，是因为**命令名是长期接口、托管方是运行时属性**：
 增加托管方只需加 adapter 与 host 映射，命令本身不动。
