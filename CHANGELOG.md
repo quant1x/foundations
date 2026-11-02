@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-02
+### Changed
+- fix[python]:避免把 pull_request 为空的 Codeberg Issue 误过滤
+  - 仅排除包含实际 Pull Request 数据的记录，普通 Issue 保留
+  - 验证同步使用 state=all，open 与 closed Issue 均可进入同步
+  - 关联任务：Codeberg Issue #39
+  - 验证：provider 测试 16 项、同步测试 11 项通过
+- release version 0.2.4
+
 ## [0.2.3] - 2026-11-02
 ### Changed
 - feat[python]:按 Codeberg Issue 内部 ID 升序同步并输出进度
@@ -3410,7 +3419,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...HEAD
+[0.2.4]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...v0.2.4
 [0.2.3]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...v0.2.3
 [0.2.2]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...v0.2.1
