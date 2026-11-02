@@ -296,7 +296,7 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
         params["q"] = query
     records = _request("GET", f"/repos/{_repo(repo)}/issues",
                        token=token or _setting("CODEBERG_TOKEN"), params=params) or []
-    return [_issue_of(record) for record in records if "pull_request" not in record]
+    return [_issue_of(record) for record in records if not record.get("pull_request")]
 
 
 def list_comments(index: int | str, limit: int = 50, page: int = 1,

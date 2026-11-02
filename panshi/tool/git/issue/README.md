@@ -83,8 +83,8 @@ Gitee 的真实状态是**工作项状态**（`issue_state` / `issue_state_detai
 
 ### Codeberg → GitHub 对齐
 
-`sync` 以 Codeberg 为唯一来源，按页读取全部 Issue 与评论，并按 Codeberg API 的内部 Issue ID 升序处理
-（不是页面显示的 `#编号`）；
+`sync` 以 Codeberg 为唯一来源，不限 open/closed 状态，按页读取全部 Issue（不含 Pull Request）与评论，
+并按 Codeberg API 的内部 Issue ID 升序处理（不是页面显示的 `#编号`）；
 按隐藏的源平台标记查找已有 GitHub 镜像，重复运行会更新变更字段、只追加未同步评论，不重复创建工单或评论。
 运行时会输出读取数量、镜像识别、缺失标签/里程碑创建、每张 Issue 的处理动作与评论数，以及最终汇总。
 默认来源仓库为

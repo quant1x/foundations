@@ -175,12 +175,21 @@ class CodebergAdapterTest(unittest.TestCase):
         self.assertEqual(issue.issue_id, 1234)
 
     def test_list_issues_excludes_pull_requests(self):
-        issue = {"number": 7, "title": "Issue", "state": "open"}
+        issue = {"number": 7, "title": "Open issue", "state": "open"}
+        issue_with_null_pull_request = {
+            "number": 9,
+            "title": "Closed issue with null PR field",
+            "state": "closed",
+            "pull_request": None,
+        }
         pull_request = {"number": 8, "title": "PR", "state": "open",
                         "pull_request": {"url": "https://codeberg.org/api/pulls/8"}}
-        with patch.object(codeberg, "_request", return_value=[issue, pull_request]):
-            result = codeberg.list_issues(repo="owner/repo", token="secret")
-        self.assertEqual([item.number for item in result], [7])
+        with patch.object(codeberg, "_request",
+                          return_value=[issue, issue_with_null_pull_request, pull_request]) as call:
+            result = codeberg.list_issues(state="all", repo="owner/repo", token="secret")
+        self.assertEqual([item.number for item in result], [7, 9])
+        self.assertEqual([item.state for item in result], ["open", "closed"])
+        self.assertEqual(call.call_args.kwargs["params"]["state"], "all")
 
 
 if __name__ == "__main__":
