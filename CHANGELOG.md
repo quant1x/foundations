@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-02
+### Changed
+- feat[python]:按 Codeberg Issue 内部 ID 升序同步并输出进度
+  - 记录 Codeberg Issue 内部 ID，按 ID 升序创建和处理 GitHub 镜像
+  - 输出同步阶段、每张工单的操作与评论数及最终汇总
+  - 关联任务：Codeberg Issue #38
+  - 验证：同步测试 11 项、provider 测试 16 项及语法检查通过
+- release version 0.2.3
+
 ## [0.2.2] - 2026-11-02
 ### Changed
 - feat[python]:增加 Codeberg 工单至 GitHub 的幂等同步
@@ -3401,7 +3410,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...HEAD
+[0.2.3]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...v0.2.3
 [0.2.2]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...v0.2.0
