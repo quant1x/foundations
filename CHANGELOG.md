@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-02
+### Changed
+- feat[python]:增加 Codeberg 工单至 GitHub 的幂等同步
+  - 新增 GitHub REST API provider 与同步命令，覆盖工单字段、标签、里程碑和评论
+  - 通过源工单及评论标记实现可重复同步，并保留、报告 GitHub 独有工单
+  - 关联任务：Codeberg Issue #37
+  - 按要求未运行同步与测试，由用户自行执行
+- release version 0.2.2
+
 ## [0.2.1] - 2026-11-02
 ### Changed
 - fix[python]:edit 单给 --label status/done 即可关单
@@ -3392,7 +3401,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...HEAD
+[0.2.2]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...v0.2.2
 [0.2.1]: https://codeberg.org/quant1x/foundations/compare/v0.2.0...v0.2.1
 [0.2.0]: https://codeberg.org/quant1x/foundations/compare/v0.1.33...v0.2.0
 [0.1.33]: https://codeberg.org/quant1x/foundations/compare/v0.1.32...v0.1.33
