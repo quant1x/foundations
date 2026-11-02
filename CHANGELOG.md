@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-02
+### Changed
+- feat[python]:工单同步支持 Gitee 来源与 Codeberg 目标
+  - sync 由"Codeberg -> GitHub"通用化为"来源 -> 目标": 来源取 --host(codeberg|gitee),
+    目标取 --target-host(codeberg|github), 另加 --skip-assignees 与 --limit 试跑(#40)
+  - 幂等标记按来源打前缀, 旧的 codeberg-issue:/codeberg-comment: 继续被识别;
+    单号支持 Gitee 的字符串形式(IKRKC9), 排序仍走内部 ID
+  - 标签走"来源表 -> 本体 -> 目标表", 状态按各自原生枚举换算; Gitee 靠工作项状态关单、
+    常常没挂结案标签, 这时补上推导出的 status/*, 让目标端"关单必须说明原因"的校验通过
+  - gitee.py: list_issues / list_milestones 支持分页, 新增 list_comments, _issue_of 补 issue_id
+  - codeberg.py: create_issue 增加 require_type, 与 github 对齐, 否则同步历史单会 TypeError
+  - README 的同步章节改写为跨平台对齐, 讲清标记、指派、附件与目标端独有单的口径
+  - 验证: python -m panshi.tool.git.issue.sync_test 与 issue_test 全绿, ruff check 通过;
+    另用真实 Gitee 数据做只读冒烟, 关闭单补出 status/done、平台私有标签(2027-07)原样透传
+- release version 0.2.5
+
 ## [0.2.4] - 2026-11-02
 ### Changed
 - fix[python]:避免把 pull_request 为空的 Codeberg Issue 误过滤
@@ -3419,7 +3435,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...HEAD
+[0.2.5]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...v0.2.5
 [0.2.4]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...v0.2.4
 [0.2.3]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...v0.2.3
 [0.2.2]: https://codeberg.org/quant1x/foundations/compare/v0.2.1...v0.2.2
