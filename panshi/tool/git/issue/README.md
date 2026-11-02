@@ -146,12 +146,18 @@ labs-git-issue show --index 12          # 单张的全部字段
 labs-git-issue list --state open        # 摘要列表
 labs-git-issue edit --index 12 --due 2026-11-15
 labs-git-issue edit --index 12 --assignee wangfeng --label type/feature --label area/data
+labs-git-issue edit --index 12 --label status/done   # 关单: 状态标签自己带出 closed
 labs-git-issue edit --index 12 --state closed
 labs-git-issue edit --index 12 --due ""   # 清除截止日
 labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 ```
 
-`edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**。
+`edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**，且
+**一次给全、重复传参**（`--label type/bug --label status/done`），逗号与空格都不是分隔符。
+
+关单不必两个参数同给：`--label status/done` 会由状态标签推出 `closed`，`--state` 可省；
+只有"不动标签、只改状态"时才单给 `--state`。两者一起给且互相矛盾（如 `--state open` 配
+`status/done`）由工具拦下报错，不替调用方猜。
 
 ## 五、标签：本体 + 平台映射
 

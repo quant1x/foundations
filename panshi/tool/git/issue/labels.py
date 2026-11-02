@@ -215,7 +215,8 @@ def check(host: str, labels: Iterable[str], state: str = "",
     closing = status in CLOSING_STATUS[host]
     if status and native:
         if closing and native not in CLOSED_STATE[host]:
-            raise GitHostError(f"{status} 表示关单, 但 state={native} 不是关闭态")
+            raise GitHostError(f"{status} 表示关单, 但 state={native} 不是关闭态; "
+                               f"关单去掉 --state 或改为 {' / '.join(CLOSED_STATE[host])}")
         if not closing and native in CLOSED_STATE[host]:
             raise GitHostError(f"state={native} 已关单, 但 {status} 不是结案状态: "
                                + " / ".join(CLOSING_STATUS[host]))

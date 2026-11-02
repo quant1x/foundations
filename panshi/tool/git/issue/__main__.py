@@ -214,12 +214,12 @@ def build_parser() -> argparse.ArgumentParser:
     edit.add_argument("--title", default=None, help="新标题")
     add_body_args(edit)
     edit.add_argument("--label", action="append", default=[],
-                      help="标签(整组替换); 本体名或平台标签名均可")
+                      help="标签(整组替换), 可重复传; 本体名或平台标签名均可")
     edit.add_argument("--assignee", action="append", default=[], help="指派用户名(整组替换)")
     edit.add_argument("--due", default=None, help="截止日期 YYYY-MM-DD; 传空串表示清除")
     edit.add_argument("--milestone", default=None, help="里程碑标题或 ID")
     edit.add_argument("--state", default=None,
-                      help="原生状态; 一般改用 --label status/... 表达, 这里只作兜底")
+                      help="原生状态; 可省, 缺省由 --label status/... 推出(单给 status/done 即关单)")
     edit.set_defaults(func=_cmd_edit)
 
     show = sub.add_parser("show", help="看单张工单的全部字段")
