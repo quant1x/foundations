@@ -2,14 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""
-@Project : q1x-base
-@Package : core
-@File    : formula.py
-@Author  : wangfeng
-@Date    : 2025/7/29 13:17
-@Desc    : 通达信函数
-"""
+"""通达信函数"""
 
 import numpy as np
 

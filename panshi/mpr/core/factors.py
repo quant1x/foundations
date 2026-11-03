@@ -2,14 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""
-@Project : q1x-base
-@Package : 
-@File    : factors.py
-@Author  : wangfeng
-@Date    : 2025/7/31 9:17
-@Desc    : 因子
-"""
+"""因子"""
 
 
 import numpy as np

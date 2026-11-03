@@ -2,14 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""
-@Project : q1x-base
-@Package : core
-@File    : waves.py
-@Author  : wangfeng
-@Date    : 2025/7/29 13:17
-@Desc    : 波浪检测
-"""
+"""波浪检测"""
 from dataclasses import dataclass
 from operator import lt, le, gt, ge
 from typing import List, Tuple, Literal, Dict

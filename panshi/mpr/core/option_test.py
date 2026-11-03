@@ -2,14 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""
-@Project : q1x-base
-@Package : base
-@File    : option.py
-@Author  : wangfeng
-@Date    : 2025/7/31 8:41
-@Desc    : 期权数据 - 测试
-"""
+"""期权数据 - 测试"""
 from panshi.mpr.core import option
 
 option_finance_board_df = option.option_finance_board(symbol="华泰柏瑞沪深300ETF期权", end_month="202508")

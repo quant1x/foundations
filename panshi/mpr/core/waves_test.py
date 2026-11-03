@@ -2,14 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""
-@Project : q1x-base
-@Package : core
-@File    : waves_test.py
-@Author  : wangfeng
-@Date    : 2025/7/29 13:51
-@Desc    : 波浪检测 - 可视化测试（支持高低序列、交叉验证、递归分段）
-"""
+"""波浪检测 - 可视化测试（支持高低序列、交叉验证、递归分段）"""
 
 import numpy as np
 from matplotlib import pyplot as plt
