@@ -38,8 +38,7 @@ from panshi.mpr.core import waves
 
 ## 数据与已知问题
 
-- `core/output/` 下的 CSV / JSON 是已入库的回测产物，由 `core/power.py` 生成；`core/` 下另有若干
-  CSV 与 ipynb 样本，随源码保留。
+- `core/` 下的 CSV 与 ipynb 是样本，随源码保留；`power.py` 运行产生的 `output/` 属临时产物，不入库。
 - 已知断链：`types.py` 的 `from . import strings`、`waves_klines.ipynb` 的
   `from q1x.base import cache`、`types.md` 里指向不存在的 `base/types.py`。
 

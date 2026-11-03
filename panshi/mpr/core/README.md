@@ -21,10 +21,5 @@
 `waves_test.py`、`option_test.py`、`test-snapshot-premarket.py` 是演示脚本：绘图或联网取数后打印，
 无断言，不作为验证依据。
 
-## 子目录
-
-| 目录 | 内容 |
-| --- | --- |
-| `output/` | `power.py` 的回测产物 |
-
 依赖 numpy / pandas / TA-Lib / matplotlib / akshare，见 `pyproject.toml` 的 `legacy` 与 `full` 可选组。
+`power.py` 运行时的回测产物写在当前目录的 `output/` 下，属临时产物，不入库。
