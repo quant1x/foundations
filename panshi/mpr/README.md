@@ -19,10 +19,15 @@ from panshi.mpr.core import waves
 
 ## 分发边界
 
-**不随 wheel / sdist 分发**。`pyproject.toml` 的 `[tool.setuptools.packages.find]` 显式排除
-`panshi.mpr` 与 `panshi.mpr.*`，`MANIFEST.in` 在 `graft panshi` 之后 `prune panshi/mpr`。
-因此从发布版安装后 `import panshi.mpr` 会失败；源码树里 `pip install -e .` 仍可见，
-跑存量代码所需的依赖在可选组 `foundations[legacy]` 与 `foundations[full]` 里。
+**只有 `base/` 随 wheel / sdist 分发**：`panshi/tool` 下移植来的工具要用它的项目布局
+（`environment.py` / `filesystem.py` / `dotenv.py`），所以 `panshi.mpr.base` 进包；`core/`
+（策略与样本数据）与 `scoring/`（Go）仍被 `pyproject.toml` 的 `[tool.setuptools.packages.find]`
+与 `MANIFEST.in` 挡在外面。因此装发布版后 `import panshi.mpr.core` 会失败；源码树里
+`pip install -e .` 全部可见，跑存量代码所需的依赖在可选组 `foundations[legacy]` 与
+`foundations[full]` 里。
+
+`base/__init__.py` 按需加载（PEP 562），只取 `panshi.mpr.base.environment` 这类子模块时不会连带
+`loguru` / `numpy`。
 
 ## 其它语言
 

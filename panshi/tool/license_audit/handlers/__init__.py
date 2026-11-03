@@ -1,0 +1,55 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""panshi.tool.license_audit.handlers — 各语言第三方依赖扫描实现.
+
+子模块划分: python.py / cpp.py / rust.py / go.py / java.py 为各语言单独实现,
+均暴露统一的 ``run(root, report=None) -> int`` (扫描依赖、打印 Markdown 组件清单素材
+并归档许可证全文到 ``third_party/licenses/<lang>/``, 同时把结构化组件记录与
+「机器无法自动确定」事项登记到 report, 返回 0 或 1); 本 __init__.py 仅承担
+注册与统一调度 (语言名 -> 实现, 顺序即缺省运行顺序: python → c++ → rust →
+go → java), 供 cli 分派。
+
+数据来源均为本机缓存, 全程离线 (go 侧 go-licenses 未安装时自动 go install):
+- python: 当前解释器 site-packages (依赖需已 pip install);
+- cpp:    conan 缓存 (依赖需已解析 / 缓存);
+- rust:   cargo registry 源码缓存 (先 cargo build / cargo fetch 即有);
+- go:     go-licenses csv/save (PATH / GOBIN 找不到时自动安装);
+- java:   本机 maven 仓库 ~/.m2/repository (依赖需已 mvn dependency:resolve)。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable, Dict, Tuple
+
+from ..report import Report
+from . import cpp, go, java, python, rust
+
+# 语言名 -> 实现模块 (run(root, report) -> int); 顺序即缺省运行顺序
+_LANGS: Dict[str, Callable[[Path, Report | None], int]] = {
+    "python": python.run,
+    "cpp": cpp.run,
+    "rust": rust.run,
+    "go": go.run,
+    "java": java.run,
+}
+
+SUPPORTED_LANGUAGES: Tuple[str, ...] = tuple(_LANGS)
+
+
+def run_language(lang: str, root: Path, report: Report | None = None) -> int:
+    """按语言名调用对应实现 (lang 须在 SUPPORTED_LANGUAGES 内)."""
+    return _LANGS[lang](root, report)
+
+
+__all__ = [
+    "python",
+    "cpp",
+    "rust",
+    "go",
+    "java",
+    "SUPPORTED_LANGUAGES",
+    "run_language",
+]

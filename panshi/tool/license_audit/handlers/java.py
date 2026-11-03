@@ -1,0 +1,418 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""Java（pom.xml 声明依赖）第三方依赖的许可证扫描与归档.
+
+由 panshi.tool.license_audit 统一调度 (``run(root)``):
+
+    python -m panshi.tool.license_audit java      # 安装为 panshi 包后
+    python -m tools.license_audit java           # 源码树 (未安装)
+
+行为:
+  1. 解析仓库根 pom.xml 的 <dependencies>, 展开 Maven property 引用
+     (``${...}`` 从 <properties> 取值), 得到声明依赖
+     (groupId/artifactId/version/scope);
+  2. 依赖角色按源码引用证据推定 (Java 顶层包与 maven artifactId 无一一对应,
+     无法像 python/rust 那样直接比对声明, 故以 import 证据为准):
+     - scope 为 test/provided, 或仅被根目录 benchmark/ 基准代码引用 →
+       dev 依赖 (仅测试/基准使用, 不随 jar 分发的运行时);
+     - 其余 (compile/runtime 且被主代码 base/ runtime/ distributed/ 引用)
+       → 运行时 (direct) 依赖, 随 jar 分发须声明;
+  3. 对每个声明依赖 (含 dev), 从本机 m2 仓库 (~/.m2/repository) 定位该
+     artifact 的 jar, 提取其中的 LICENSE/COPYING/NOTICE 条目到
+     third_party/licenses/java/<artifactId>-<version>/, 一并打印组件行
+     (供 THIRD-PARTY-NOTICES.md 引用); jar 内无许可证文本且归档目录无
+     补录时按缺失登记待办 (参照 python/rust 的补录惯例);
+  4. 扫描 Java 源码 (主代码 base/ runtime/ distributed/ 与根目录 benchmark/)
+     的 import 语句, 剔除 JDK 内置包与项目内包: 主代码引用的第三方包若未
+     声明须补 pom.xml <dependencies>, 测试代码引用的若未声明须补测试依赖。
+
+说明: Java 主代码 (distributed/id/) 仅 import JDK 内置包, 主发行物 jar
+运行时零第三方依赖; junit-jupiter 与 disruptor 仅被 benchmark/micro/ 的
+ringbuffer_LMAXDisruptorBenchmark 基准代码引用, 按 dev 依赖归档声明, 不随 jar 分发。
+"""
+
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+from typing import Dict, List, Tuple
+from xml.etree import ElementTree as ET
+
+from ..report import Component, DEV, DIRECT, Report
+
+LICENSE_NAME = re.compile(
+    r"^(license|licence|copying|notice)([-_.].*)?$", re.IGNORECASE
+)
+
+# JDK 内置/附带包前缀: import 命中这些视为标准库, 不算第三方
+_JDK_PREFIXES = (
+    "java.",
+    "javax.",
+    "jdk.",
+    "sun.",
+    "com.sun.",
+    "org.w3c.",
+    "org.omg.",
+    "org.jcp.",
+    "org.ietf.",
+    "netscape.",
+    "apple.",
+)
+# 项目内包前缀: import 命中这些视为内部模块, 不算第三方
+_INTERNAL_PREFIXES = ("panshi.", "base.", "runtime.", "distributed.", "tests.")
+# 随发行物分发的主代码目录 (扫描运行时第三方 import 的范围)
+_SCAN_DIRS = ("base", "runtime", "distributed")
+# Java 测试/基准代码目录: 根目录 benchmark/ (基准套件, 如 micro/) 与 tests/
+_TEST_DIRS = ("benchmark", "tests")
+# pom.xml 的 Maven 命名空间 (仅解析需要)
+_NS = "http://maven.apache.org/POM/4.0.0"
+
+# Maven POM <licenses> 常见长名 -> SPDX 简写 (md 表格许可证列);
+# 未命中的保留原文, 由待办提示人工确认
+_SPDX_ALIAS = {
+    "Apache License, Version 2.0": "Apache-2.0",
+    "The Apache Software License, Version 2.0": "Apache-2.0",
+    "Eclipse Public License v2.0": "EPL-2.0",
+    "MIT License": "MIT",
+    "BSD 2-Clause License": "BSD-2-Clause",
+    "BSD 3-Clause License": "BSD-3-Clause",
+    "Mozilla Public License, Version 2.0": "MPL-2.0",
+}
+
+
+def _ensure_utf8() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8")
+            except ValueError:
+                pass
+
+
+def _iter_java_files(root: Path, dirs: Tuple[str, ...]):
+    for name in dirs:
+        base = root / name
+        if base.is_dir():
+            yield from base.rglob("*.java")
+
+
+def _pom_properties(pom_root: ET.Element) -> Dict[str, str]:
+    """读取 pom <properties> 为 {name: value} (供 ${...} 展开)。"""
+    props: Dict[str, str] = {}
+    node = pom_root.find(f"{{{_NS}}}properties")
+    if node is None:
+        return props
+    for child in node:
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag in ("project", "parent"):  # 安全护栏: 属性不能引用自身命名空间
+            continue
+        value = (child.text or "").strip()
+        if value:
+            props[tag] = value
+    return props
+
+
+def _expand_properties(text: str, props: Dict[str, str]) -> str:
+    """把 ${name} 从 properties 展开; 未命中的保留原样 (待后续定位失败提示)。"""
+
+    def repl(match: "re.Match[str]") -> str:
+        name = match.group(1)
+        return props.get(name, match.group(0))
+
+    return re.sub(r"\$\{([^}]+)\}", repl, text)
+
+
+def declared_dependencies(root: Path) -> list:
+    """从 pom.xml 提取声明依赖 (含 scope, 版本 property 已展开).
+
+    返回 [(groupId, artifactId, version, scope)] 列表, 去重保序; scope 缺省
+    视为 compile。
+    """
+    pom = root / "pom.xml"
+    if not pom.is_file():
+        return []
+    try:
+        tree = ET.parse(pom)
+    except (ET.ParseError, OSError):
+        return []
+    pom_root = tree.getroot()
+    props = _pom_properties(pom_root)
+    deps_el = pom_root.find(f"{{{_NS}}}dependencies")
+    if deps_el is None:
+        return []
+
+    def text(dep: ET.Element, tag: str) -> str:
+        node = dep.find(f"{{{_NS}}}{tag}")
+        return (node.text or "").strip() if node is not None else ""
+
+    seen, out = set(), []
+    for dep in deps_el.findall(f"{{{_NS}}}dependency"):
+        scope = _expand_properties(text(dep, "scope") or "compile", props)
+        if scope not in ("compile", "runtime", "test", "provided", "system", "import"):
+            continue
+        group = _expand_properties(text(dep, "groupId"), props)
+        artifact = _expand_properties(text(dep, "artifactId"), props)
+        version = _expand_properties(text(dep, "version"), props)
+        if not (group and artifact and version):
+            continue
+        key = (group, artifact, version, scope)
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def _m2_base() -> Path:
+    """本机 maven 仓库根: 环境变量 MAVEN_REPO 优先, 否则 ~/.m2/repository."""
+    env = os.environ.get("MAVEN_REPO")
+    if env:
+        return Path(env)
+    return Path.home() / ".m2" / "repository"
+
+
+def _artifact_dir(m2: Path, group: str, artifact: str, version: str) -> Path:
+    return m2.joinpath(*group.split("."), artifact, version)
+
+
+def _artifact_spdx(m2: Path, group: str, artifact: str, version: str) -> str:
+    """从 m2 构件 pom 的 <licenses> 取许可证 (长名 -> SPDX 简写); 取不到返回空。"""
+    pom_file = _artifact_dir(m2, group, artifact, version) / f"{artifact}-{version}.pom"
+    if not pom_file.is_file():
+        return ""
+    try:
+        pom_root = ET.parse(pom_file).getroot()
+    except (ET.ParseError, OSError):
+        return ""
+    names = []
+    for lic in pom_root.findall(f"{{{_NS}}}licenses/{{{_NS}}}license"):
+        name = (lic.findtext(f"{{{_NS}}}name") or "").strip()
+        if name:
+            names.append(name)
+    if not names:
+        return ""
+    first = names[0]
+    return _SPDX_ALIAS.get(first, first)
+
+
+def _candidate_tops(group: str) -> set:
+    """依赖 (groupId) 可能对应的 import 顶层包候选集.
+
+    import 语句的完整包路径以 groupId 前缀开头即视为命中该依赖, 故候选 = groupId
+    本身及其逐级截断 (至少保留两段, 如 org.junit.jupiter -> {org.junit.jupiter,
+    org.junit}, com.lmax -> {com.lmax})。
+    """
+    parts = group.split(".")
+    return {".".join(parts[: i + 1]) for i in range(len(parts) - 1, 0, -1)}
+
+
+def _collect_import_bodies(root: Path, dirs: Tuple[str, ...]) -> List[str]:
+    """收集 Java 源码 import 的第三方包路径 (剔 JDK 内置与项目内), 返回完整包体。"""
+    bodies: List[str] = []
+    for path in _iter_java_files(root, dirs):
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("import "):
+                continue
+            body = line[len("import "):].rstrip(";").strip()
+            if body.startswith("static "):  # import static x.y.z
+                body = body[len("static "):].strip()
+            if not body or any(body.startswith(p) for p in _JDK_PREFIXES):
+                continue
+            if any(body.startswith(p) for p in _INTERNAL_PREFIXES):
+                continue
+            bodies.append(body)
+    return bodies
+
+
+def _short_top(body: str) -> str:
+    """import 包体的可读顶层 (取前两段, 单段原样)。"""
+    parts = body.split(".")
+    return ".".join(parts[:2])
+
+
+def _locate_license_files(m2: Path, group: str, artifact: str, version: str):
+    """从 m2 仓库定位该 artifact 的 jar 并返回其内许可证条目内容.
+
+    返回 [(显示名, bytes)]; 找不到 (未下载 / jar 内无许可证文件) 返回 []。
+    """
+    base = _artifact_dir(m2, group, artifact, version)
+    if not base.is_dir():
+        return []
+    # 先看目录内是否有明文 LICENSE 文件 (极少数手工放置)
+    plain = []
+    for f in sorted(base.iterdir()):
+        if f.is_file() and LICENSE_NAME.match(f.name) and f.suffix.lower() != ".jar":
+            try:
+                plain.append((f.name, f.read_bytes()))
+            except OSError:
+                pass
+    if plain:
+        return plain
+
+    jars = sorted(
+        base.glob(f"{artifact}-{version}.jar"),
+        key=lambda p: p.name.lower(),
+    )
+    if not jars:
+        return []
+    found, seen = [], set()
+    with zipfile.ZipFile(jars[0]) as zf:
+        for name in zf.namelist():
+            if name.endswith("/"):
+                continue
+            leaf = name.rsplit("/", 1)[-1]
+            if not LICENSE_NAME.match(leaf) or leaf in seen:
+                continue
+            try:
+                data = zf.read(name)
+            except (KeyError, zipfile.BadZipFile, OSError):
+                continue
+            seen.add(leaf)
+            found.append((leaf, data))
+    return found
+
+
+def run(root: Path, report=None) -> int:
+    _ensure_utf8()
+    if Report is not None and report is None:
+        report = Report()
+
+    def issue(text: str) -> None:
+        if report is not None:
+            report.add_issue(text)
+
+    declared = declared_dependencies(root)
+    m2 = _m2_base()
+    main_bodies = _collect_import_bodies(root, _SCAN_DIRS)
+    test_bodies = _collect_import_bodies(root, _TEST_DIRS)
+
+    # 每个声明依赖的候选顶层包前缀 (用于 import 命中判定)
+    cands_by_dep = [(g, a, v, s, _candidate_tops(g)) for g, a, v, s in declared]
+
+    def hits(bodies: List[str], cands: set) -> bool:
+        return any(b.startswith(c) for b in bodies for c in cands)
+
+    direct = []
+    dev = []
+    for g, a, v, s, cands in cands_by_dep:
+        if s in ("test", "provided", "system", "import"):
+            dev.append((g, a, v, s, cands))
+        elif hits(main_bodies, cands):
+            direct.append((g, a, v, s, cands))
+        else:
+            dev.append((g, a, v, s, cands))
+
+    print("### Java（pom.xml 声明依赖）组件清单\n")
+    if not declared:
+        print("- 无声明第三方依赖（主代码仅 import JDK 内置包，无需归档）。\n")
+
+    def print_group(title: str, group: list) -> None:
+        print(f"**{title}**\n")
+        if not group:
+            print("- 无\n")
+            return
+        for g, a, v, s, _ in group:
+            lic = _artifact_spdx(m2, g, a, v)
+            suffix = f"（{lic}）" if lic else ""
+            print(f"- {g}:{a}:{v}{suffix}")
+        print()
+
+    print_group("direct（运行时，随发行物分发）", direct)
+    print_group("dev/test（仅测试/基准使用，不随 jar 分发）", dev)
+
+    missing = []
+    archived = 0
+    manual = 0
+    print("### 归档情况（third_party/licenses/java/）\n")
+    for g, a, v, s, cands in cands_by_dep:
+        name = f"{a}-{v}"
+        target = root / "third_party" / "licenses" / "java" / name
+        files = _locate_license_files(m2, g, a, v)
+        if not files:
+            # 本地 jar 无许可证文本, 但归档目录已有文件 (人工补录/占位) -> 放行
+            existing = sorted(target.glob("*")) if target.is_dir() else []
+            if existing:
+                archived += len(existing)
+                manual += 1
+                comp = Component("java", a, v, _artifact_spdx(m2, g, a, v),
+                                 DIRECT if (g, a, v, s, cands) in direct else DEV,
+                                 True)
+                if report is not None:
+                    report.add_component(comp)
+                continue
+            missing.append(f"{name}（m2 仓库无该 artifact 或 jar 内无 LICENSE/COPYING/NOTICE）")
+            print(f"- {name} — [m2 缺许可证文件]")
+            comp = Component("java", a, v, _artifact_spdx(m2, g, a, v),
+                             DIRECT if (g, a, v, s, cands) in direct else DEV, False)
+            if report is not None:
+                report.add_component(comp)
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        for leaf, data in files:
+            dst = target / leaf
+            if dst.exists():
+                continue
+            try:
+                dst.write_bytes(data)
+                archived += 1
+            except OSError:
+                missing.append(f"{name}: 复制失败 {leaf}")
+        comp = Component("java", a, v, _artifact_spdx(m2, g, a, v),
+                         DIRECT if (g, a, v, s, cands) in direct else DEV, True)
+        if report is not None:
+            report.add_component(comp)
+        print(f"- {name} — 归档 {len(files)} 个文件到 third_party/licenses/java/{name}/")
+    if manual:
+        print(f"（其中 {manual} 个组件为人工补录，本地 jar 内无许可证文本）")
+    print(f"\n已归档 {archived} 个许可证文件。")
+
+    # import 核对: 主代码引用未声明 / 测试代码引用未声明
+    main_suspects = sorted(
+        {b for b in main_bodies
+         if not any(b.startswith(c) for _, _, _, _, cands in cands_by_dep for c in cands)}
+    )
+    test_suspects = sorted(
+        {b for b in test_bodies
+         if not any(b.startswith(c) for _, _, _, _, cands in cands_by_dep for c in cands)}
+    )
+    if main_suspects:
+        print("\n### 疑似第三方 import（主代码引用，未在 pom.xml <dependencies> 声明）\n")
+        for b in main_suspects:
+            print(f"- {_short_top(b)}（import {b}; 若为运行时依赖须声明于 pom.xml）")
+        issue(
+            "java 主代码疑似第三方 import 未声明："
+            + "、".join(_short_top(b) for b in main_suspects)
+            + "（请核对 pom.xml <dependencies>）"
+        )
+    if test_suspects:
+        print("\n### 疑似第三方 import（测试/基准代码引用，未声明测试依赖）\n")
+        for b in test_suspects:
+            print(f"- {_short_top(b)}（import {b}; 若为 dev/test 依赖须声明于 pom.xml）")
+        issue(
+            "java 测试/基准代码疑似第三方 import 未声明："
+            + "、".join(_short_top(b) for b in test_suspects)
+            + "（请核对 pom.xml <dependencies>）"
+        )
+
+    if missing:
+        print("\n### 缺失/待人工补录\n")
+        for item in missing:
+            print(f"- {item}")
+            issue(f"java：{item}")
+        print("\n[注意] 许可证文件均取自本机 m2 仓库 (~/.m2/repository); 未命中者请先执行 "
+              "`mvn dependency:resolve` 下载依赖后重跑; jar 内确无许可证文本者请参照"
+              "上游官方文本补录到 third_party/licenses/java/<artifactId>-<version>/ 后重跑。")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":  # 单独运行: python tools/license_audit/handlers/java.py
+    sys.exit(run(Path.cwd()))

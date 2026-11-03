@@ -1,4 +1,5 @@
-# sdist 只放构建 panshi 契约层所需的文件: 仓库里的 panshi/mpr/、labs/、docs/、scripts/ 不随发行物走。
+# sdist 只放构建 panshi 契约层与工具所需的文件: panshi/mpr 只带 base(工具依赖),
+# core / scoring 与 labs/、docs/、scripts/ 不随发行物走。
 # 依据 #14(只分发 panshi)与 #15(sdist 曾把 docs/labs 与当时的顶层 mpr/ 一起打进去, 42MB)。
 # wheel 侧的同一约束见 pyproject.toml 的 [tool.setuptools.packages.find] —— 两处要一起改。
 
@@ -11,7 +12,8 @@ graft panshi
 
 prune docs
 prune labs
-prune panshi/mpr
+prune panshi/mpr/core
+prune panshi/mpr/scoring
 prune scripts
 prune temp
 prune build

@@ -10,7 +10,7 @@
 
 ```bash
 labs-tool-publish                      # 在仓库里任意位置都能跑, 向上找 pyproject.toml
-labs-tool-publish --root ../mopr       # 指定别的项目
+labs-tool-publish --root ../another-project   # 指定别的项目
 labs-tool-publish --dry-run            # 只解析项目根与项目名, 不装依赖/不构建/不上传
 labs-tool-publish --skip-clean         # 保留 dist/ 与 <项目名>-<版本>/ 以便复现
 labs-tool-publish --allow-existing     # 版本已存在 PyPI 时仍上传

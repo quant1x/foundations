@@ -1,0 +1,133 @@
+# license_audit — 第三方依赖许可证审计与归档生成
+
+> 模块目录 `panshi/tool/license_audit/`，分发为 `panshi.tool.license_audit`（仅 Python 标准库，仓库根执行）。
+>
+> 随发行物引入的第三方组件（C++ 的 conan 依赖、Rust 的 cargo 依赖、Go 的
+> 模块依赖、Python 的 pip 依赖、Java 的 maven 依赖）需按各自许可证要求附带声明与
+> 全文；本工具按语言扫描本机缓存中的依赖，自动刷新仓库根 `THIRD-PARTY-NOTICES.md`
+> 的机器区段（组件表格与依赖闭包，人工信息原样保留），并把许可证全文归档到
+> `third_party/licenses/<lang>/`。扫描中所有机器无法自动确定的事项（缺许可证
+> 文本、版权/主页缺失、许可证类型未标注、源码 import 未声明等）统一写入仓库根
+> `THIRD-PARTY-TODO.md` 待办清单，人工处理完成后自动消失（无待办时文件不落盘）。
+
+## 定位与边界
+
+- 数据来源均为本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 /
+  go 模块缓存 / `~/.m2/repository`），**全程离线**，不访问网络（Go 侧
+  go-licenses 未安装时自动 `go install` 一次）；
+- 输出两类仓库级合规物：`THIRD-PARTY-NOTICES.md`（组件清单，仓库根）与
+  `third_party/licenses/<lang>/`（许可证全文归档），随发行产物附带；
+- `THIRD-PARTY-NOTICES.md` 的带围栏机器区段（Python 表格、C++ 表格、Rust 直接依赖
+  表格与完整依赖闭包、Go 表格、Java 表格）由本工具每次运行自动刷新：
+  表格「版权 / 主页」列与闭包
+  分组履行注文按组件名/许可证表达式从旧文件继承，升级换版本自动延续，不因刷新
+  丢失；围栏外内容（头部说明、表外注记、归档目录与更新流程段等）一律保持人工
+  维护，工具绝不触碰（不删改格式、不增减信息）；
+- 新增组件若旧文件无版权/主页等人工信息，工具将其入表（该格留空）并在根
+  `THIRD-PARTY-TODO.md` 给出待办，人工在 md 表格补录后重跑自动消除——不存在
+  「不确定却被静默放行」的模糊地带；
+- Java 主代码（`distributed/id/`）仅 import JDK 内置包，主发行物 jar 运行时零第三方
+  依赖；其 dev/test 依赖（junit-jupiter/disruptor，仅被 `benchmark/micro/` 基准代码
+  引用，不随 jar 分发）与 Python 运行时依赖（loguru）均正常声明、审计并归档
+  许可证全文；Maven 插件、setuptools 等构建期工具不随产物分发，不归档。
+
+## 调用方式
+
+```text
+python -m panshi.tool.license_audit <lang>...   # 安装为 panshi 包后
+python -m tools.license_audit <lang>...        # 源码树（未安装），仓库根执行
+```
+
+- `<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；缺省（不带参数）按
+  **python → c++ → rust → go → java** 依次运行全部；
+- 退出码：`0` 全部指定语言成功且无待办；`1` 任一语言报缺失 / 存在待人工处理项
+  （写入根 `THIRD-PARTY-TODO.md`）或有工具链错误（其余语言继续执行）。
+
+## 各语言扫描器
+
+| 语言（子命令） | 扫描与归档内容 | 数据来源 |
+| --- | --- | --- |
+| `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明）。当前声明依赖为 loguru 0.7.3（wheel 未随附许可证文件，已按官方文本人工补录） | 当前解释器 site-packages（依赖需已 `pip install`） |
+| `cpp` | `conan graph info` 解析依赖图（含 `tool_requires` 等闭包节点），导出各组件许可证到 `third_party/licenses/cpp/<name>-<version>/` | 本机 conan 缓存（依赖需已解析 / 缓存） |
+| `rust` | 基于 `Cargo.lock` 解析完整依赖闭包（含传递依赖），按许可证分组自动刷新 `THIRD-PARTY-NOTICES.md` 的直接依赖表与闭包机器区段，并把各 crate 许可证复制到 `third_party/licenses/rust/<crate>-<version>/` | 本地 cargo registry 源码缓存（先 `cargo build` / `cargo fetch` 即有） |
+| `go` | go-licenses `csv` / `save`：输出组件清单并把各模块 `LICENSE` 文本归档到 `third_party/licenses/go/<模块路径>/` | Go 工具链 + go-licenses（PATH / GOBIN 找不到时自动 `go install`） |
+| `java` | 解析 `pom.xml` 的 `<dependencies>`（Maven property 已展开），按源码引用证据推定角色（主代码 `base/`/`runtime/`/`distributed/` 引用 → direct；`benchmark/` 基准代码引用或 test/provided scope → dev/test），从各构件 jar 内提取 LICENSE / COPYING / NOTICE 条目归档到 `third_party/licenses/java/<artifactId>-<version>/`；扫描主代码与测试代码 import 提示未声明的第三方引用。当前 dev/test 依赖：junit-jupiter 5.8.2（EPL-2.0，jar 内 `META-INF/LICENSE.md`）、disruptor 3.4.4（Apache-2.0，jar 未随附许可证文件，已按官方全文人工补录） | 本机 maven 仓库 `~/.m2/repository`（依赖需已 `mvn -Pbench test` 或 `mvn dependency:resolve` 落地） |
+
+## 缺失与待办（THIRD-PARTY-TODO.md）
+
+两类「机器无法自动确定」情形都会让审计退出码为 1：
+
+- **许可证文本缺失**：本机缓存取不到该组件的许可证文本（上游不随包分发、或本地
+  从未下载），此时不生成该归档。发布前**必须补齐**（可参照既有做法人工补录，
+  如 Rust 侧占位子 crate 按 MIT 文本补录），补录到
+  `third_party/licenses/<lang>/<name>-<version>/` 后重跑即消失；取回上游全文用
+  `python -m panshi.tool.license_audit.fetch <url> <落盘路径>`（GitHub 来源自动加
+  `gh-proxy` 前缀，落盘后按响应 `Last-Modified` 对齐文件时间，见下文「全文补录」）；
+- **人工信息待补录**：新增组件缺少版权/主页、许可证类型未标注（如 go 侧
+  csv `Unknown`）、闭包出现新的许可证表达式组等，同样写入根 `THIRD-PARTY-TODO.md`
+  待办清单；人工在 `THIRD-PARTY-NOTICES.md` 表格对应行补录后重跑自动消除。
+
+每次运行收尾时把全部待办写入根 `THIRD-PARTY-TODO.md`（每项可勾选）；无待办时自动
+删除该文件（不随版本控制，见根 `.gitignore`）。
+
+## 全文补录（fetch.py）
+
+审计报「许可证文本缺失」时，从上游取回全文的动作由 `fetch.py` 承担，守两条规范：
+
+1. **GitHub 来源走代理**：`github.com` / `raw.githubusercontent.com` 的 URL 自动加
+   `https://v4.gh-proxy.org/` 前缀（内地直连不稳，超时 / 404 频发）；非 GitHub 来源
+   与已带前缀的 URL 不再叠加；确需直连时用 `--no-proxy`；
+2. **文件时间对齐上游**：取响应的 `Last-Modified`，落盘后把文件 mtime 设为该时刻 ——
+   归档文件的修改时间因此可追溯到网络资源本身，而不是下载那一刻。`raw.githubusercontent.com`
+   不透传 `Last-Modified`，此时退取该文件的 **GitHub 末次提交时间**（`/commits?path=<文件>` 的
+   committer 时间）；两者都取不到才留下载时刻并打 `[warn]`。
+
+```text
+python -m panshi.tool.license_audit.fetch \
+    https://raw.githubusercontent.com/spdx/license-list-data/main/text/MIT.txt \
+    third_party/licenses/rust/unsafe-any-ors-1.0.0/LICENSE-MIT
+```
+
+URL 与落盘路径成对给出，一次可给多对；退出码 0 表示全部成功，任一失败为 1，已成功
+落盘的不回滚（便于断点续补）。
+
+## 更新流程与发布
+
+- 新增 / 升级第三方依赖：更新对应清单文件（`Cargo.toml` / `go.mod` /
+  `conanfile.py` / `pyproject.toml` / `pom.xml`）→ 运行对应语言子命令
+  （自动刷新 `THIRD-PARTY-NOTICES.md` 机器区段并生成待办清单）→ 处理根
+  `THIRD-PARTY-TODO.md` 中的待办（补录许可证全文 / 版权主页 / 确认类型）→ 重跑至
+  退出码 0 且无待办 → `THIRD-PARTY-NOTICES.md` 与 `third_party/licenses/` 变更随提交入库；
+- 版本发布前按各语言对应小节刷新并清零待办（C++ 见 `BUILDING.md` 2.8、Rust
+  见 3.2、Go 见 5.3；总则与运行示例见 6「第三方声明与许可证归档」）；
+- 各语言包体按各自打包白名单控制内容，默认不含上述合规物；发行物如需附带请在
+  打包清单中显式纳入（`THIRD-PARTY-NOTICES.md` 与 `third_party/licenses/` 随发行产物附带）。
+
+## 目录结构
+
+```
+tools/license_audit/
+├── __init__.py        # 包级文档与对外入口 (main)
+├── __main__.py        # python -m tools.license_audit 入口，委托 cli.main
+├── cli.py             # 总入口: 语言名分派到 handlers → 刷新 md 机器区段 → 落待办清单
+├── report.py          # 扫描结果容器 (Component/Report): 组件记录 + 待办 + 语言成功状态
+├── notices.py         # THIRD-PARTY-NOTICES.md 机器区段刷新器 (人工列继承, 不确定项进待办)
+├── todo.py            # 仓库根 THIRD-PARTY-TODO.md 待办清单落盘 (无待办自动删除)
+├── fetch.py           # 许可证全文补录下载器 (仅人工补录用, 不参与自动扫描)
+└── handlers/          # 各语言扫描实现 (注册表 + 语言实现)
+    ├── __init__.py    # 语言名 -> 实现 注册 (顺序即缺省运行顺序)
+    ├── python.py      # python: pyproject 声明 + site-packages dist-info + import 核对
+    ├── cpp.py         # c++: conan graph info 依赖图
+    ├── rust.py        # rust: Cargo.lock 依赖闭包
+    ├── go.py          # go: go-licenses csv/save
+    └── java.py        # java: pom.xml 声明 + import 角色推定 + jar 内条目归档
+```
+
+每个 handler 暴露统一 `run(root, report=None) -> int`（`root` 为仓库根 `Path`，
+`report` 为扫描结果容器；语言扫描成功与否由 cli 记录，失败语言的 md 区段保持
+原样不刷新），由 `handlers/__init__.py` 的 `run_language(lang, root, report)`
+按语言名分派。
+
+## License
+
+本工具随 panshi 以 **MIT** 协议授权（[LICENSE](../../../LICENSE)）。

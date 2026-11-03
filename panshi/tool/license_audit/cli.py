@@ -1,0 +1,92 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""panshi.tool.license_audit.cli — 总入口: 统一调度各语言第三方依赖扫描与归档.
+
+三方组件 (Python 的 pip 依赖、C++ 的 conan 依赖、Rust 的 cargo 依赖、Go 的 go
+模块依赖、Java 的 maven 依赖) 的许可证声明由各语言独立工具链 (conan / cargo /
+go-licenses / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
+统一调度 handlers 包内对应实现 (python/cpp/rust/go/java, 顺序即缺省运行顺序),
+每个实现暴露 ``run(root, report)`` 并返回退出码 int。
+
+一次审计收尾时:
+  1. 把扫描到的组件记录交给 notices.refresh() 刷新仓库根 THIRD-PARTY-NOTICES.md
+     的机器区段 (表格/闭包列表; 人工列继承旧文件, 新增且无法自动确定的部分
+     登记为待办);
+  2. 把全部待办 (机器无法自动确定的事项) 写入仓库根 THIRD-PARTY-TODO.md (无待办
+     自动删除), 有待办则退出码为 1 —— 发布前必须清零。
+
+默认根取当前工作目录 (仓库根执行, 与 license_header 一致): 安装为 panshi 包后
+以 ``python -m panshi.tool.license_audit <lang>...`` 从仓库根执行为准; 源码树
+(未安装) 内则在仓库根 ``python -m tools.license_audit <lang>...``, 行为一致。
+缺省 (不带语言) 时依次运行全部已支持语言。
+
+退出码: 0 全部指定语言成功且无待办 (机器可确定部分已全部刷新到声明文件);
+1 任一语言报缺失 / 存在待人工处理项 / 有工具链错误。
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Sequence
+
+from . import notices, todo
+from .handlers import SUPPORTED_LANGUAGES, run_language
+from .report import Report
+
+prog = "python -m panshi.tool.license_audit"
+
+
+def _title(lang: str) -> str:
+    return f"== {lang} ==".ljust(48, "=")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    argv_list = list(sys.argv[1:]) if argv is None else list(argv)
+    parser = argparse.ArgumentParser(
+        prog=prog,
+        description="按语言扫描/刷新第三方依赖声明与许可证归档：自动刷新 "
+        "THIRD-PARTY-NOTICES.md 机器区段，机器无法自动确定的事项写入根 "
+        "THIRD-PARTY-TODO.md。缺省语言 = 全部支持语言。",
+    )
+    parser.add_argument(
+        "languages",
+        nargs="*",
+        choices=SUPPORTED_LANGUAGES,
+        help=f"要运行的语言 ({', '.join(SUPPORTED_LANGUAGES)}); 缺省为全部",
+    )
+    args = parser.parse_args(argv_list)
+
+    langs = args.languages or list(SUPPORTED_LANGUAGES)
+    root = Path.cwd()
+    report = Report()
+    failed = False
+    for lang in langs:
+        print(_title(lang))
+        try:
+            code = run_language(lang, root, report)
+        except Exception as exc:  # 工具链缺失/解析失败等: 记录并继续其余语言
+            print(f"[error] {lang} 运行失败: {exc}")
+            code = 1
+        print(f"{lang} 退出码 {code}\n")
+        failed = failed or code != 0
+        # 语言扫描失败时其 md 区段保持原样, 不参与本次刷新
+        report.mark_ok(lang, code == 0)
+
+    # 收尾 1: 刷新 THIRD-PARTY-NOTICES.md 机器区段 (人工列继承, 不确定项进待办)
+    notices.refresh(root, report)
+    for section in sorted(report.rendered_sections):
+        print(f"[notices] 已刷新 THIRD-PARTY-NOTICES.md 机器区段 {section}")
+
+    # 收尾 2: 待办清单落盘
+    todo.dump(root, report.issues)
+    if report.issues:
+        print(f"[todo] {len(report.issues)} 项待人工处理, 清单见仓库根 {todo.TODO_FILENAME}")
+    return 1 if (failed or report.issues) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

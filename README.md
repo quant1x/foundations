@@ -37,7 +37,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 磐石，数据域基础设施，承接上面说的“数据标准化”。目前只有一块：
 
 存量代码（`base/` 基础设施、`core/` 策略算法、冻结的 Go `scoring/`）寄放在
-[`panshi/mpr/`](panshi/mpr/README.md)，不属于契约层，也不随 wheel / sdist 分发。
+[`panshi/mpr/`](panshi/mpr/README.md)，不属于契约层；只有 `base/` 随 wheel / sdist 分发（工具依赖它）。
 
 ### 日历契约 `panshi/data/calendar.py`
 
@@ -70,7 +70,7 @@ foundations/
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
-│   └── mpr/             # 存量代码寄放处(不随发行物分发), 见 panshi/mpr/README.md
+│   └── mpr/             # 存量代码寄放处(仅 base/ 随包), 见 panshi/mpr/README.md
 │       ├── Cargo.toml   # rust 实验 crate(publish = false)
 │       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
 │       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
