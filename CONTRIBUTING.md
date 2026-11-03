@@ -269,7 +269,7 @@ panshi/data/
   `import panshi.data.calendar`。未安装时只能从仓库根运行，行为与安装态不同，不作为验证依据。
 - **跨包一律绝对导入**：`from panshi.data.calendar import CalendarType`、
   `from panshi.mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
-  存量 `panshi/mpr/` 沿用绝对前缀 `panshi.mpr.*`（迁入时只换前缀、未改风格），不另立例外。
+  存量 `panshi/mpr/` 沿用绝对前缀 `panshi.mpr.*`。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
 - **可执行验证走 `-m`**：`python -m panshi.mpr.core.option`、`python -m panshi.data.holiday._api`（后者
