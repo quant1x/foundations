@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-11-04
+### Changed
+- chore[python]:清理 panshi/mpr 的 IDE 文件头注释
+  - 7 个文件的 @Project / @Package / @File / @Author / @Date 头注释删除,
+    @Desc 提成单行 module docstring, 如 """通达信函数"""(#42)
+  - __init__.py 的 @Desc 是模板占位 $END$, 整段删除, 不留空 docstring
+  - SPDX 三行头与任何业务代码均未改动
+  - 验证: python -m compileall panshi/mpr 与 ruff check panshi/mpr 通过;
+    全目录 .py 已无 @Project / @Package / @File / @Author / @Date / @Desc 残留
+- release version 0.2.7
+
 ## [0.2.6] - 2026-11-04
 ### Changed
 - refactor[multi]:将 mpr 目录迁入 panshi/mpr
@@ -3452,7 +3463,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...HEAD
+[0.2.7]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...v0.2.7
 [0.2.6]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...v0.2.6
 [0.2.5]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...v0.2.5
 [0.2.4]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...v0.2.4
