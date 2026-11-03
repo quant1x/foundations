@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-04
+### Changed
+- refactor[multi]:将 mpr 目录迁入 panshi/mpr
+  - 变更概述: 顶层 mpr/ 整体迁到 panshi/mpr/, 10 个文件的 11 行绝对导入改为 panshi.mpr.*;
+    Go 三个源文件与 go.mod 不动, Rust 实验 crate 保留为工作区成员 panshi/mpr(#41)
+  - 涉及语言与文件范围: python(panshi/mpr/base 与 core 的导入前缀)、rust(根 Cargo.toml 成员与
+    panshi/mpr/Cargo.toml 随迁)、go(仅目录位置, 按 AGENTS 不参与语言标注)、
+    构建配置(pyproject/MANIFEST/.gitattributes/.editorconfig) 与文档(根 README、CONTRIBUTING、
+    AGENTS、panshi 及 labs 各层 README、新增 panshi/mpr/README.md) 同批
+  - 语义一致性: 纯位置搬迁, 只改导入前缀与引用路径, 未碰任何业务实现; 保持存量代码不随
+    wheel/sdist 分发的既有边界 —— pyproject 显式排除 panshi.mpr*、MANIFEST 在 graft 之后 prune
+  - 验证方式: python -m compileall panshi/mpr 与三个模块导入通过; ruff check panshi/mpr 通过;
+    go build 与 go test ./panshi/mpr/scoring 通过; cargo test --workspace 通过且
+    cargo package --list -p panshi 无 mpr; 构建 wheel 与 sdist 并核对两者均不含 panshi/mpr;
+    全仓无旧顶层 mpr/ 路径残留
+- release version 0.2.6
+
 ## [0.2.5] - 2026-11-02
 ### Changed
 - feat[python]:工单同步支持 Gitee 来源与 Codeberg 目标
@@ -3435,7 +3452,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...HEAD
+[0.2.6]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...v0.2.6
 [0.2.5]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...v0.2.5
 [0.2.4]: https://codeberg.org/quant1x/foundations/compare/v0.2.3...v0.2.4
 [0.2.3]: https://codeberg.org/quant1x/foundations/compare/v0.2.2...v0.2.3
