@@ -38,13 +38,17 @@ dependencies = [
 [project.urls]
 Homepage = "https://codeberg.org/quant1x/foundations"
 
-# 命令行入口: kebab 命名, labs 为前缀; 托管方由 --host 指定(目前仅 codeberg)
+# 命令行入口: kebab 命名, labs 为前缀; 托管方由 --host 指定(codeberg / gitee / github)
 [project.scripts]
+# 工单: 新建、维护属性、跨平台同步
 labs-git-issue = "panshi.tool.git.issue.__main__:main"
+# 发布: 构建 wheel/sdist、查重、上传 PyPI
 labs-tool-publish = "panshi.tool.publish.__main__:main"
-# 工程工具: 版权头写入、模块运行器、VS Code 配置同步
+# 版权头: 按语言在源码顶部写入版权行与 SPDX 行
 labs-license-header = "panshi.tool.license_header.cli:main"
+# 模块运行器: 把 py 文件路径换算成模块路径, 以 python -m 运行
 labs-run-module = "panshi.tool.run_module:main"
+# VS Code 配置: .vscode-default/ 与 .vscode-<platform>/ 深合并成 .vscode/
 labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
