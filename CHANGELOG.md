@@ -3,6 +3,57 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-11-04
+### Changed
+- feat[python]:在 panshi/tool 下补充四个工程工具
+  - 新增 license_header、license_audit、vscode_sync 三个子包与 run_module.py,
+    分别做版权头写入、依赖许可证审计、VS Code 配置分层同步、模块路径运行(#43)
+  - 三个 console script 按本仓前缀注册: labs-license-header / labs-run-module / labs-vscode-sync
+  - 项目布局推演所需的 environment / filesystem / dotenv 落在 panshi/mpr/base;
+    base/__init__.py 改为按需加载, 取子模块时不连带 loguru / numpy
+  - panshi/tool 随 wheel 分发, 故 panshi.mpr.base 一并进包: 打包排除收窄为
+    panshi.mpr.core 与 panshi.mpr.scoring, MANIFEST.in 同步
+  - 新增 panshi/tool/README.md 作为本层索引; panshi/README.md 与 panshi/mpr/README.md 同步
+  - 许可证统一 MIT
+  - 验证方式: python -m compileall 与 ruff check 通过; python -m panshi.tool 与各工具 --help 正常;
+    run_module --version 输出本仓版本; vscode_sync 两个离线测试(12+22)通过;
+    wheel 与 sdist 均含 panshi/mpr/base、不含 core 与 scoring
+- docs[multi]:工具文档与注释改为只描述现状
+  - panshi/tool/README.md 去掉来源叙述, 改为按"有什么、做什么"组织; 边界段只留依赖与许可证
+  - panshi/mpr/README.md 去掉"迁入""移植来"的说法, 直述导入前缀与分发边界
+  - run_module.py、license_audit/__init__.py、vscode_sync/layers_test.py 删除历史沿革说明
+  - publish/README.md 去掉"替代早先脚本"的对比, 只留能力描述
+  - pyproject.toml 的 scripts 注释改为工具清单(#43)
+- refactor[python]:按 §5.5 收口包入口并补齐目录 README
+  - panshi/tool/__init__.py 只保留曝光, iter_tool_names 移到 _index.py
+  - panshi/mpr/base 的按需加载表与取用逻辑移到 _api.py, __init__.py 只做委托
+  - 新增 panshi/mpr/base、license_audit/handlers、license_header/handlers 三份 README,
+    补齐目录职责、文件清单与上下层关系(#43)
+  - CONTRIBUTING §5.5 的 mpr 导入说明只保留现行口径
+  - 验证: compileall 与 ruff 通过; python -m panshi.tool 正常; base 子模块导入不连带
+    loguru / numpy; vscode_sync 两个离线测试通过
+- docs[multi]:补齐目录 README 与 license_audit 用例
+  - 新增 mpr/core、mpr/core/data、mpr/core/output、tool/git 四份 README:
+    职责与边界、文件清单、上下层引用(#44)
+  - 重写 mpr/scoring/README.md: Go 包角色、文件职责与验证命令
+  - 新增 license_audit_test.py: 组件去重、待办落盘、markdown 表格解析, 离线可跑
+  - 把工具里残留的旧目录写法统一到 panshi/tool 路径
+  - 验证: panshi 下每个目录都有 README; compileall 与 ruff 通过; 新用例 8 条通过
+- chore[python]:core 的样本数据改放 temp
+  - 移除 panshi/mpr/core/data 目录(样本 CSV 与其 README), 文件移到 temp/panshi/mpr/core/data/
+  - 样本属临时产物, 按 §3.5 不入库; 代码中没有对该路径的引用
+  - panshi/mpr/core/README.md 的子目录清单同步(#44)
+  - 验证: 全仓无 core/data 引用; compileall 与 ruff 通过
+- chore[python]:core 的回测产物改放 temp
+  - 移除 panshi/mpr/core/output 目录(三个产物与目录 README), 文件移到 temp/panshi/mpr/core/output/
+  - 产物是 power.py 运行时生成的临时数据, 按 §3.5 不入库; 代码只写不读该路径
+  - panshi/mpr/README.md 与 core/README.md 的说明同步(#44)
+  - 验证: 全仓无 core/output 引用; compileall 与 ruff 通过
+- docs[multi]:命令行入口逐条注明用途
+  - pyproject.toml 的 [project.scripts] 每个入口单列一行注释, 说清该命令做什么
+  - 同步修正 --host 的说明: 已支持 codeberg / gitee / github(#44)
+- release version 0.2.8
+
 ## [0.2.7] - 2026-11-04
 ### Changed
 - chore[python]:清理 panshi/mpr 的 IDE 文件头注释
@@ -3463,7 +3514,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...HEAD
+[0.2.8]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...v0.2.8
 [0.2.7]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...v0.2.7
 [0.2.6]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...v0.2.6
 [0.2.5]: https://codeberg.org/quant1x/foundations/compare/v0.2.4...v0.2.5
