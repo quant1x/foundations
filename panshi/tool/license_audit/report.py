@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""扫描结果容器（tools/license_audit 内部数据结构）.
+"""扫描结果容器（panshi.tool.license_audit 内部数据结构）.
 
 各语言 handler 扫描时把「组件记录」与「待人工处理项」登记到 :class:`Report`;
 cli 收尾时:

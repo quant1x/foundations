@@ -176,7 +176,7 @@ spdx = "MIT"
 ## 目录结构
 
 ```
-tools/license_header/
+panshi/tool/license_header/
 ├── __init__.py        # 包级文档与对外入口 (main)
 ├── __main__.py        # python -m tools.license_header 入口
 ├── cli.py             # 总入口: 参数解析、info/check/写头调度、结果汇总与退出码

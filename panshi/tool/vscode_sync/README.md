@@ -105,7 +105,7 @@ VS Code 自身的 `settings.json` / `tasks.json` / `launch.json` 按 **JSONC** �
 ## 目录结构
 
 ```text
-tools/vscode_sync/
+panshi/tool/vscode_sync/
 ├── __init__.py     # 包级文档与对外 API (main / sync / 合并原语 / 常量)
 ├── __main__.py     # python -m panshi.tool.vscode_sync 入口，委托 cli.main
 ├── cli.py          # 总入口: 参数解析 + 根目录定位 + 平台判定 → layers.sync

@@ -4,7 +4,7 @@
 
 """许可证审计待办清单 (仓库根 ``THIRD-PARTY-TODO.md``) 落盘.
 
-每次审计 (``python -m tools.license_audit``) 中, 所有「机器无法自动确定」的事项
+每次审计 (``python -m panshi.tool.license_audit``) 中, 所有「机器无法自动确定」的事项
 (许可证文本未归档、许可证类型未标注、新增组件的版权/主页信息缺失、源码 import
 未声明等) 由各 handler / notices 渲染器登记到 :class:`report.Report`; cli 收尾
 调用 :func:`dump` 把快照写入仓库根 ``THIRD-PARTY-TODO.md``:
@@ -34,9 +34,9 @@ def dump(root: Path, issues: List[str]) -> Path | None:
         return None
 
     lines = [
-        "# 许可证审计待办（tools/license_audit 自动生成，请勿手工编辑）",
+        "# 许可证审计待办（panshi.tool.license_audit 自动生成，请勿手工编辑）",
         "",
-        "本文件由 `python -m tools.license_audit` 在检测到「机器无法自动确定」的事项时"
+        "本文件由 `python -m panshi.tool.license_audit` 在检测到「机器无法自动确定」的事项时"
         "刷新到仓库根；全部处理完成（无待办）后自动删除，不随版本控制。",
         "每条均为机器无法自动完成、需人工处理的动作；处理后重跑 audit，对应条目消失。",
         "",

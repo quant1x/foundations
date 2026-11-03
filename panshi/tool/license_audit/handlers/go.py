@@ -199,5 +199,5 @@ def run(root: Path, report=None) -> int:
     return 0
 
 
-if __name__ == "__main__":  # 单独运行: python tools/license_audit/handlers/go.py
+if __name__ == "__main__":  # 单独运行: python panshi/tool/license_audit/handlers/go.py
     sys.exit(run(Path.cwd()))

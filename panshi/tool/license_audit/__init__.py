@@ -13,7 +13,7 @@
     python -m panshi.tool.license_audit java        # 仅 Java (pom.xml 声明 + m2 jar 归档)
     python -m panshi.tool.license_audit             # 缺省: 依次运行 python/cpp/rust/go/java 全部
 
-源码树 (未安装) 内从仓库根等价 ``python -m tools.license_audit``。
+源码树 (未安装) 内从仓库根等价 ``python -m panshi.tool.license_audit``。
 
 定位与边界: 本工具扫描三方依赖, 自动刷新仓库根 THIRD-PARTY-NOTICES.md 的机器区段
 (带围栏注释的组件表格与 Rust 依赖闭包; 表格「版权 / 主页」列、闭包履行注文等人工
