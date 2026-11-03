@@ -25,7 +25,6 @@
 
 | 目录 | 内容 |
 | --- | --- |
-| `data/` | VIX 历史样本 |
 | `output/` | `power.py` 的回测产物 |
 
 依赖 numpy / pandas / TA-Lib / matplotlib / akshare，见 `pyproject.toml` 的 `legacy` 与 `full` 可选组。
