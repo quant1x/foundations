@@ -26,7 +26,7 @@ indent_style = space
 indent_size = 4
 max_line_length = 100
 
-# Go：gofmt 用制表符（mpr/scoring 为存量实现）
+# Go：gofmt 用制表符（panshi/mpr/scoring 为存量实现）
 [*.go]
 indent_style = tab
 
@@ -47,7 +47,7 @@ indent_style = space
 indent_size = 2
 
 # YAML：只覆盖本仓自有的源与数据；docs/ 下的外部资料不设规则
-[{labs,panshi,mpr,scripts}/**/*.yaml]
+[{labs,panshi,scripts}/**/*.yaml]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true

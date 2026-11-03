@@ -6,7 +6,7 @@ import os.path
 
 from loguru import logger as __logger
 
-from mpr.base import file, app
+from panshi.mpr.base import file, app
 
 __user_home = file.homedir()
 __user_home = os.path.expanduser(__user_home)

@@ -4,7 +4,8 @@
 Python 是 spec，Rust 是生产实现，两侧同名模块、跑同一批用例（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。
 
 **收什么**：与业务无关的数据口径（日历、交易日、节假日、地区码、时区），以及支撑这些契约的通用小工具。
-**不收什么**：取数与行情落盘（`mpr.base.cache`）、策略与因子（`mpr.core`）、会计与账套（`labs.sta`）。
+**不收什么**：取数与行情落盘（`panshi.mpr.base.cache`）、策略与因子（`panshi.mpr.core`）、会计与账套
+（`labs.sta`）。这些存量代码寄放在 `panshi/mpr/`，不随发行物分发，见该目录 README。
 
 ## 文件
 
@@ -20,6 +21,7 @@ Python 是 spec，Rust 是生产实现，两侧同名模块、跑同一批用例
 | `cache/` | 按 cron 表达式过期的缓存装饰器 `cron_cache`（表达式对象在 `cron.py`） | [cache/README.md](cache/README.md) |
 | `data/` | 数据域契约：日历、交易日历、节假日、地区码与银行名录 | [data/README.md](data/README.md) |
 | `tool/` | 命令行工具：工单（`tool/git/issue`）与发布（`tool/publish`） | 各自子目录的 README |
+| `mpr/` | 存量代码寄放处：基础设施、策略算法与冻结的 Go 实现（**不属于契约层，不随发行物分发**） | [mpr/README.md](mpr/README.md) |
 
 ## 约定
 

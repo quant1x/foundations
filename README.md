@@ -30,11 +30,14 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 3. **冲突以 spec 为准**：两侧结果不一致时，判定依据是 Python 侧的描述与用例，修正方向永远是改 Rust（除非确认 spec 描述错了，那先改 spec 再同步）。
 4. **同义同名**：模块名、类型名、枚举成员名跨语言保持一致，便于按名字回溯。
 
-> 仓库历史中存在 Go 实现（`mpr/scoring`）。按当前定位，新语义不再在 Go 侧扩展，语言并行轴线收拢为 Python / Rust。
+> 仓库历史中存在 Go 实现（`panshi/mpr/scoring`）。按当前定位，新语义不再在 Go 侧扩展，语言并行轴线收拢为 Python / Rust。
 
 ## 当前收录：panshi（磐石）
 
 磐石，数据域基础设施，承接上面说的“数据标准化”。目前只有一块：
+
+存量代码（`base/` 基础设施、`core/` 策略算法、冻结的 Go `scoring/`）寄放在
+[`panshi/mpr/`](panshi/mpr/README.md)，不属于契约层，也不随 wheel / sdist 分发。
 
 ### 日历契约 `panshi/data/calendar.py`
 
@@ -59,19 +62,19 @@ latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | Cale
 ```
 foundations/
 ├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
-├── Cargo.toml           # rust 工作区清单: 成员 panshi / mpr / labs / macros
+├── Cargo.toml           # rust 工作区清单: 成员 panshi / panshi/mpr / labs / macros
 ├── pyproject.toml       # python 清单(与 Cargo.toml / go.mod 同在根)
 ├── panshi/              # 磐石: 同一棵模块树下放两种语言实现
 │   ├── Cargo.toml       # crate 清单, lib 根指向 mod.rs
 │   ├── mod.rs           # crate 入口
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
-│   └── data/
-│       └── calendar.py  # python spec: 日历契约
-├── mpr/                 # 存量代码归集: base/ 与 core/ 为 python, scoring/ 为 Go
-│   ├── Cargo.toml       # rust 实验 crate(publish = false)
-│   ├── base/            # 基础设施(配置/文件/日志/网络/交易所适配)
-│   ├── core/            # 策略与算法(因子/波浪/期权/VIX)
-│   └── scoring/         # 存量 Go 实现, 不在新语义轴线上
+│   ├── data/
+│   │   └── calendar.py  # python spec: 日历契约
+│   └── mpr/             # 存量代码寄放处(不随发行物分发), 见 panshi/mpr/README.md
+│       ├── Cargo.toml   # rust 实验 crate(publish = false)
+│       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
+│       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
+│       └── scoring/     # 存量 Go 实现, 不在新语义轴线上
 ├── labs/                # 实验室: 完整可运行的项目, 与契约层分开
 │   ├── Cargo.toml       # rust 实验 crate(publish = false)
 │   └── sta/             # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
@@ -80,10 +83,11 @@ foundations/
     └── lib.rs
 ```
 
-Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `mpr` / `labs` 各是一个
-crate，`macros` 是过程宏 crate。`panshi` 的 lib 根就是 `panshi/mod.rs`，与 Python spec 同一棵树，
-代码路径 `panshi::cache::cron::CronSchedule` 与 `panshi.cache.cron.CronSchedule` 同形；`mpr` 与 `labs`
-只作实验、`publish = false`。`Cargo.lock` 按库的惯例不入库。
+Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `labs` 各是一个
+crate，`macros` 是过程宏 crate，`panshi/mpr` 是寄放在 panshi 树下的存量实验 crate。`panshi` 的 lib 根
+就是 `panshi/mod.rs`，与 Python spec 同一棵树，代码路径 `panshi::cache::cron::CronSchedule` 与
+`panshi.cache.cron.CronSchedule` 同形；`panshi/mpr` 与 `labs` 只作实验、`publish = false`。
+`Cargo.lock` 按库的惯例不入库。
 
 ## 快速开始
 

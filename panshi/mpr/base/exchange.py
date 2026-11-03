@@ -10,7 +10,7 @@ from functools import cache
 import numpy as np
 import pandas as pd
 
-from mpr.base import base, timestamp
+from panshi.mpr.base import base, timestamp
 
 
 class MarketType(Enum):

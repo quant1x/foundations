@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from mpr.base import cache
+from panshi.mpr.base import cache
 
 # -------------------------------
 # 1. 配置参数

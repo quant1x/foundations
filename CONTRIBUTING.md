@@ -64,12 +64,12 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 | 顺序 | 语言（角色） | 职责 | 载体 |
 | --- | --- | --- | --- |
-| 1 | **Python（spec）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`、`mpr/`、`labs/` 下的 `.py` |
+| 1 | **Python（spec）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`（含 `panshi/mpr/` 存量代码）与 `labs/` 下的 `.py` |
 | 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi` crate（lib 根 `panshi/mod.rs`） |
-| — | Go（存量，冻结） | `mpr/scoring` 原地维护 | 不作为新语义的落地语言 |
+| — | Go（存量，冻结） | `panshi/mpr/scoring` 原地维护 | 不作为新语义的落地语言 |
 
 - **不新增第三门语言**。确需引入时，先改本节与 README，再投入使用。
-- **Go 只冻不扩**：`mpr/scoring` 可以修缺陷，不许在那里新增语义或扩面；新语义一律 Python → Rust。
+- **Go 只冻不扩**：`panshi/mpr/scoring` 可以修缺陷，不许在那里新增语义或扩面；新语义一律 Python → Rust。
 - **不得把某门语言当成全部语言的语义源头**（反例：文档写"以 Rust 为基准"）。语义判断以 Python
   为准。
 - 某能力只在 Rust 侧存在时，先补 Python spec，再谈落地，不允许"Rust 有、Python 没有"长期并存。
@@ -78,15 +78,16 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 ### 3.1 仓库根即实现根
 
-模块目录直接平铺在仓库根（`panshi/`、`mpr/`、`labs/`），**不设 `src/` 层**；清单落在根
+模块目录直接平铺在仓库根（`panshi/`、`labs/`），**不设 `src/` 层**；存量代码寄放在
+`panshi/mpr/`（见该目录 README），不是新的顶层包。清单落在根
 （`pyproject.toml` / `Cargo.toml` / `go.mod`），其中根 `Cargo.toml` 是**工作区清单**，成员目录各自
 还有一份 `Cargo.toml`。模块在两种语言里的路径取自同一目录相对路径，因此语义位置一致：
 `panshi/data/calendar.py` ↔ `panshi/data/calendar.rs` ↔ `panshi::data::calendar`。
 
-Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`mpr` 与 `labs`（实验性，
+Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`panshi/mpr` 与 `labs`（实验性，
 `publish = false`）、`macros`（`panshi-macros`，过程宏）。crate 名 `panshi` 在 crates.io 上可用，
 于是代码路径与 Python 同形（`panshi::cache::cron::CronSchedule` ↔ `panshi.cache.cron.CronSchedule`）；
-`mpr` 的名字已被 crates.io 占用，只是仓库内实验体，不发布。
+crate 名 `mpr`（位于 `panshi/mpr`）已被 crates.io 占用，只是仓库内实验体，不发布。
 
 ### 3.2 同一语义平铺、同名不同后缀
 
@@ -107,10 +108,11 @@ panshi/data/
 
 ### 3.3 包的登记
 
-- Python 侧包清单以 `pyproject.toml` 的 `[tool.setuptools] packages` 为准；**新增一级 / 二级子包
-  必须同批登记**，否则装出来的包缺模块。本文件不抄清单 —— 抄下来就会过时。
+- Python 侧包清单以 `pyproject.toml` 的 `[tool.setuptools.packages.find]` 为准；**新增一级 / 二级子包
+  必须同批核对**，否则装出来的包缺模块。本文件不抄清单 —— 抄下来就会过时。
 - Rust 侧新增子模块时，在父级 `mod.rs` 里声明（`pub mod data;`），与 `__init__.py` 同批落地。
-- 仓库根**不是** Python 顶层包：顶层包是 `mpr`、`panshi`、`labs`（见 §5.5）。
+- 仓库根**不是** Python 顶层包：顶层包是 `panshi` 与 `labs`；`panshi/mpr` 是 panshi 树下的存量
+  代码寄放处，不再是独立顶层包，也不随发行物分发（见 §5.5）。
 
 ### 3.4 文件命名：前缀即物理命名空间
 
@@ -135,7 +137,8 @@ panshi/data/
   工具自身的缓存（`__pycache__/`、`target/`）例外，由工具管理。确需写到项目外（如修改编辑器配置）时，
   必须先得到用户明确要求，并在回复里点名具体路径。
 - `temp/` 在 `.gitignore` 中，**不入库、不进提交**，也不属于交付物：里面允许乱，但只允许在 `temp/`
-  里乱 —— 不要把这些文件塞进 `panshi/`、`mpr/` 等源码目录，它们会随包分发，也会被下一个人当成契约。
+  里乱 —— 不要把这些文件塞进 `panshi/`、`labs/` 等源码目录，会被下一个人当成契约；
+  `panshi/mpr/` 虽不随发行物分发，同样属于源码树，也不放。
 - 文档、代码与提交信息**不得引用 `temp/` 里的路径**（那条路径在别人机器上不存在）。需要长期存在的
   用例见 §7.1，需要长期存在的资料见 §6.5。
 - 与 `Cargo.lock`、`_version.py`、`target/`、`__pycache__/` 这类工具链产物区分：后者由 `.gitignore`
@@ -205,15 +208,18 @@ panshi/data/
   不成立写的是过程。描述现状的失效不算过程（「该式恒为真，别照着注释信它的返回值」是现状）。
 - 跨语言差异、失败约定、平台与地区差异等**语义判据**写进模块 `.md`，不留在代码注释里。
 
-### 5.2 通用能力优先落 `mpr/base`
+### 5.2 通用能力优先落 `panshi/mpr/base`
 
-`mpr/base/` 是通用能力层（配置、文件、日志、时间戳、网络、交易所适配、数值）。与业务域无关的
-辅助能力，一律**先问 base、再写调用方**：
+`panshi/mpr/base/` 是存量代码的通用能力层（配置、文件、日志、时间戳、网络、交易所适配、数值）。
+与业务域无关的辅助能力，一律**先问 base、再写调用方**。
 
-- **先查后写**：写通用性辅助函数前先查 `mpr/base/` 对应模块；已有则复用，禁止在业务模块（含私有
+这一层是存量代码寄放处，不属于 `panshi` 契约层、也不随发行物分发；契约层自身要新增的通用小工具
+仍按 §3.2 落在对应功能目录。
+
+- **先查后写**：写通用性辅助函数前先查 `panshi/mpr/base/` 对应模块；已有则复用，禁止在业务模块（含私有
   函数）另写等价实现 —— 私有副本必然分叉（精度、失败哨兵、单位口径各不相同），调用方看不出来。
   判据：**把函数名里的业务词去掉还能通用**，就是通用能力。
-- **先补 base 再用**：base 没有该能力时，把实现落在 base 的对应模块（`mpr/base/*.py` 与其 Rust
+- **先补 base 再用**：base 没有该能力时，把实现落在 base 的对应模块（`panshi/mpr/base/*.py` 与其 Rust
   同名实现），业务模块只调用。
 - **跨语言同口径**：base 的新能力先由 Python 定名定语义，再 Rust 跟随；共用同一语义名、同一返回
   口径、同一失败约定。
@@ -248,8 +254,8 @@ panshi/data/
 
 ### 5.5 Python 包形态与导入
 
-- **顶层包是 `mpr` / `panshi` / `labs`**，不是仓库名，也不是 `panshi.data` 这种二级路径；包清单见
-  `pyproject.toml`（§3.3）。
+- **顶层包是 `panshi` / `labs`**，不是仓库名，也不是 `panshi.data` 这种二级路径；`panshi/mpr` 是
+  panshi 下的存量子包，不是顶层包。包清单见 `pyproject.toml`（§3.3）。
 - **包入口只做曝光，不写业务代码**：`__init__.py` 就是门脸 —— 只允许 `from .<模块> import ...` 与
   `__all__`，实现在同目录**按职责命名**的模块里（如 `cron.py`、`store.py`）。调用方只认包名 ——
   `from panshi.data.holiday import get_holidays`，不写具体实现文件。理由：`__init__.py` 是包的公开面，
@@ -262,14 +268,15 @@ panshi/data/
 - **开发期一律 `pip install -e .`**：可编辑安装把包映射回源码树，任意工作目录都能
   `import panshi.data.calendar`。未安装时只能从仓库根运行，行为与安装态不同，不作为验证依据。
 - **跨包一律绝对导入**：`from panshi.data.calendar import CalendarType`、
-  `from mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
+  `from panshi.mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
+  存量 `panshi/mpr/` 沿用绝对前缀 `panshi.mpr.*`（迁入时只换前缀、未改风格），不另立例外。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
-- **可执行验证走 `-m`**：`python -m mpr.core.option`、`python -m panshi.data.holiday._api`（后者
+- **可执行验证走 `-m`**：`python -m panshi.mpr.core.option`、`python -m panshi.data.holiday._api`（后者
   是实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
   形态 —— 模块会被当成脚本，包内相对导入失效。
 - 第三方与本仓同名时看清楚：PyPI 上的 `mopr` 是**外部已发布库**（本仓用的是它的 `io` / `config` /
-  `base.Region`），与本仓的 `mpr` 不是一回事。
+  `base.Region`），与本仓的 `panshi/mpr` 不是一回事。
 
 ### 5.6 Rust 侧约定
 
@@ -349,7 +356,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 "为什么这么定"的决定与已否决的替代方案，只在必要时补一小段说明；逐次改动流水归 CHANGELOG，不写进
 模块 `.md`。
 
-存量 `mpr/types.md` 等四段式文档不做一次性批量改写，按模块逐个收敛；补齐时顺手核对与代码现状是否
+存量 `panshi/mpr/types.md` 等四段式文档不做一次性批量改写，按模块逐个收敛；补齐时顺手核对与代码现状是否
 一致 —— 陈旧的文档比没有文档更糟，它会让后来的实现照着错的口径写。
 
 ### 6.4 落地状态
@@ -393,7 +400,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 
 ### 7.5 存量说明
 
-`mpr/core/waves_test.py`（绘图）、`mpr/core/option_test.py`（联网取数后打印）是**演示脚本**：无断
+`panshi/mpr/core/waves_test.py`（绘图）、`panshi/mpr/core/option_test.py`（联网取数后打印）是**演示脚本**：无断
 言、无退出码判据，不是契约用例，不作为验证依据；新用例不复制这种形态。
 
 ## 8. 变更流程
@@ -438,7 +445,7 @@ labs-git-issue list --state open
   `panshi-macros = { version = ">=0.1", path = "macros" }`），不随版本号维护。
 - **Rust 发布顺序**：先 `cargo publish -p panshi-macros`，再 `cargo publish -p panshi` —— 后者
   打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败；
-  `mpr` / `labs` 是 `publish = false` 的实验 crate，不参与发布。
+  `panshi/mpr` / `labs` 是 `publish = false` 的实验 crate，不参与发布。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
 - [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。

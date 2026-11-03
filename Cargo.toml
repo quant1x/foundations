@@ -1,11 +1,11 @@
 # 工作区根: 只是清单, 不放代码。
-# 成员与 Python 侧目录同名 —— panshi / mpr / labs 各自是一个 crate;
+# 成员: panshi / labs / macros 各自是一个 crate, panshi/mpr 是 panshi 树下的存量实验 crate;
 # macros 是过程宏支持 crate(`panshi-macros`), 只被 panshi 依赖。
 #
 # 版本与公共元数据集中在 [workspace.package], 发布时一次对齐。
 [workspace]
 resolver = "3"
-members = ["panshi", "mpr", "labs", "macros"]
+members = ["panshi", "panshi/mpr", "labs", "macros"]
 
 [workspace.package]
 version = "0.2.5"

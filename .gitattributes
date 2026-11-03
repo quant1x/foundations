@@ -24,7 +24,6 @@
 # YAML：只约束本仓自有的源与数据（源码树范围内），docs/ 下的外部资料不设属性
 /labs/**/*.yaml text eol=lf
 /panshi/**/*.yaml text eol=lf
-/mpr/**/*.yaml text eol=lf
 /scripts/**/*.yaml text eol=lf
 /.editorconfig text eol=lf
 /.gitattributes text eol=lf

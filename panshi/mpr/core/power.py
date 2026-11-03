@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 import traceback
 
-from mpr.base import cache
+from panshi.mpr.base import cache
 
 
 class SignalType(Enum):

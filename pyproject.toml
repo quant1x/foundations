@@ -45,7 +45,7 @@ labs-tool-publish = "panshi.tool.publish.__main__:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
-# 仓库内 mpr/ 与 labs/ 不随包分发, 它们用到的包收在这里: pip install foundations[legacy]
+# 仓库内 panshi/mpr/ 与 labs/ 不随包分发, 它们用到的包收在这里: pip install foundations[legacy]
 # 只在从源码树跑存量代码时需要, 装发布版不需要
 legacy = [
     "pandas>=2.1.0",
@@ -56,7 +56,7 @@ legacy = [
     "python-dateutil>=2.9.0",
     "GitPython>=3.1",
 ]
-# mpr.core 的绘图 / 指标 / 取数。TA-Lib 需本地 C 库、akshare 依赖面大,
+# panshi/mpr/core 的绘图 / 指标 / 取数。TA-Lib 需本地 C 库、akshare 依赖面大,
 # 因此不进主依赖: pip install foundations[full]
 full = [
     "matplotlib>=3.8",
@@ -87,14 +87,14 @@ local_scheme = "no-local-version"
 [tool.setuptools]
 include-package-data = false
 
-# 包发现按前缀收口: 只认 panshi 系列, 其余目录显式排除。
-# 用 find 而不是手写清单 —— 新增子包(panshi/tool/... 这种)不必再回来改这里, 而 docs / mpr /
-# labs / scripts 这些仓库内目录被明确挡在外面, 不会被误装进 wheel。
+# 包发现按前缀收口: 随包分发的只有 panshi 的契约层与工具, 其余显式排除。
+# 用 find 而不是手写清单 —— 新增子包(panshi/tool/... 这种)不必再回来改这里; panshi/mpr 是
+# 存量代码的寄放处, 虽在 panshi 树下仍要显式挡住, docs / labs / scripts 等同理。
 [tool.setuptools.packages.find]
 include = ["panshi", "panshi.*"]
 exclude = [
     "docs", "docs.*",
-    "mpr", "mpr.*",
+    "panshi.mpr", "panshi.mpr.*",
     "labs", "labs.*",
     "scripts", "scripts.*",
     "temp", "temp.*",

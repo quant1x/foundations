@@ -12,8 +12,8 @@ import pandas as pd
 from dateutil import parser
 from pandas import DataFrame
 
-from mpr.base import base
-from mpr.base import exchange
+from panshi.mpr.base import base
+from panshi.mpr.base import exchange
 
 
 @cache

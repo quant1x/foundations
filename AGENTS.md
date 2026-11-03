@@ -58,7 +58,7 @@
   冒号之后的 `<summary>` 是中文正文，其内的标点按中文书写习惯来写，**不受本条约束** ——
   这条规则只管前缀后面这一个冒号。
   - `<type>` 取值：`feat`（新特性）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`docs`（文档）、`test`（测试）、`chore`（例行维护）、`build`（构建与打包）。
-  - `<language>` 取值：`python`、`rust`、`multi`。foundations 是单仓多语言库（monolibrary），同一语义可能有多种语言实现，必须如实标注；本仓库以 `python` 为 spec、`rust` 为生产实现。`go` 代码只是暂存（寄存在 `mpr/scoring`，日后迁出），不参与本仓的语言标注。跨语言组合用半角逗号 `,` 分隔并按语义顺序书写（如 `python,rust`）；变更仅涉及构建/工具/文档等不含代码语言的杂项时，标注其影响的实现语言，或使用 `multi`。
+  - `<language>` 取值：`python`、`rust`、`multi`。foundations 是单仓多语言库（monolibrary），同一语义可能有多种语言实现，必须如实标注；本仓库以 `python` 为 spec、`rust` 为生产实现。`go` 代码只是暂存（寄存在 `panshi/mpr/scoring`，日后迁出），不参与本仓的语言标注。跨语言组合用半角逗号 `,` 分隔并按语义顺序书写（如 `python,rust`）；变更仅涉及构建/工具/文档等不含代码语言的杂项时，标注其影响的实现语言，或使用 `multi`。
   - **主题禁止仅写空泛描述**（如 `update` / `optimize` / `fix` 这类无对象的词），必须指明对象与语言，例如：
     - `fix[python]:修正 last_trade_date 在盘前返回当日的问题`
     - `feat[python]:为 CalendarType 增加 SETTLEMENT 结算日位`

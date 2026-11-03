@@ -6,7 +6,7 @@ import os
 
 import yaml
 
-from mpr.base import file
+from panshi.mpr.base import file
 
 def get_quant1x_config_filename() -> str:
     """

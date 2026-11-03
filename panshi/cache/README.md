@@ -4,7 +4,7 @@
 Python 是 spec、Rust 是生产实现；语义对照、依赖与状态见 [cache.md](cache.md)。
 
 **收什么**：进程内按键缓存 + 按自然时间换批的通用能力。
-**不收什么**：取数与行情落盘（`mpr.base.cache`）、持久化 / 分布式缓存、跨进程共享。
+**不收什么**：取数与行情落盘（`panshi.mpr.base.cache`）、持久化 / 分布式缓存、跨进程共享。
 
 ```python
 from panshi.cache import cron_cache
