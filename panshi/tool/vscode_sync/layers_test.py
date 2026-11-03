@@ -4,8 +4,7 @@
 
 """layers (vscode_sync 合并引擎) 单元测试: 锁定分层覆盖与按名配对语义.
 
-把「共享层 -> 平台层」的深合并规则钉死, 迁移自 scripts/vscode_sync.py 后行为不得
-漂移:
+把「共享层 -> 平台层」的深合并规则钉死，行为不得漂移:
 
 - 对象递归合并、标量由高层覆盖、数组整体替换;
 - named_lists 指定的列表 (tasks / configurations / compounds) 先按名字配对再递归

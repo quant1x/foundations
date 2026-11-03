@@ -3,8 +3,7 @@
 把当前仓库的 Python 发行版发到 PyPI：读 `pyproject.toml` 认项目名 → 备 `build` / `twine` →
 构建 sdist + wheel → 版本查重 → `twine upload` → 清残留。
 
-原地替代了早先的 `scripts/publish.ps1` / `publish.sh`：那两份各带一套相同逻辑、只能靠对应 shell 跑；
-收成 panshi 的工具后一处实现、两个平台共用，也能被别的 Python 代码直接 import。
+一处实现、两个平台共用，也能被其它 Python 代码直接 import。
 
 ## 用法
 

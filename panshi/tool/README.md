@@ -1,7 +1,7 @@
 # tool：工程任务工具
 
-与仓库基础设施打交道的工具都收在这一层：一部分是本仓自己的功能（工单、发布），一部分是从另一个项目
-移植过来的通用工具（版权头、许可证审计、VS Code 配置同步、模块运行器）。
+与仓库基础设施打交道的工具都收在这一层：工单、发布，以及版权头、许可证审计、VS Code 配置同步、
+模块运行器。
 
 ## 目录
 
@@ -42,11 +42,11 @@ panshi/tool/<name>/
 - 只用标准库时不要引第三方依赖；确需新增，按 `pyproject.toml` 的依赖注释同步登记；
 - 需要 console script 时在 `pyproject.toml` 的 `[project.scripts]` 注册，命名用 `labs-` 前缀。
 
-## 移植边界
+## 边界
 
-- 移植自外部项目的 `tools/` 目录，只换了包前缀与命令行前缀，业务逻辑未改；
-- `license_audit` 的语言 handler 里仍有按原项目布局写死的内置包名与目录表，要扫本仓需另开单调整；
-- 移植文件统一走 MIT（与 `pyproject.toml` 的 `license = "MIT"` 一致）。
+- 三个子包只依赖标准库；`run_module` 只用本仓的项目布局推演；
+- `license_audit` 的语言 handler 里内置包名与目录表按单一布局写死，要扫本仓需另开单调整；
+- 全部 MIT（与 `pyproject.toml` 的 `license = "MIT"` 一致）。
 
 ## License
 

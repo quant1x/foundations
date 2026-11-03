@@ -42,7 +42,7 @@ Homepage = "https://codeberg.org/quant1x/foundations"
 [project.scripts]
 labs-git-issue = "panshi.tool.git.issue.__main__:main"
 labs-tool-publish = "panshi.tool.publish.__main__:main"
-# 从外部项目移植过来的三个工具, 命令前缀按本仓约定改为 labs-
+# 工程工具: 版权头写入、模块运行器、VS Code 配置同步
 labs-license-header = "panshi.tool.license_header.cli:main"
 labs-run-module = "panshi.tool.run_module:main"
 labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"

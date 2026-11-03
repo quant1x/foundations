@@ -33,9 +33,6 @@ m2 仓库), 全程离线。C++ 发布前刷新见 BUILDING.md 2.8、Rust 见 3.2
 - handlers: 各语言单独实现 (python/cpp/rust/go/java), 每模块暴露统一
   ``run(root, report=None) -> int``。
 
-历史: 迁移自 python/ 下三个独立脚本 gen_third_party.py (rust) /
-gen_third_party_cpp.py (cpp) / gen_third_party_go.py (go), 归集为按语言的
-handlers 子模块, 后补 python (pyproject 声明审计) 与 java (pom.xml 声明审计);
 ROOT 取 cwd（即仓库根, 与 license_header 同一约定）, 不由脚本级 ``__file__`` 推断。
 """
 

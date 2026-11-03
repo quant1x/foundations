@@ -42,9 +42,8 @@
         labs-run-module --help           # 等价 -h
 
 说明:
-    - 本工具由 quant1x 组织通用化而来, quant1x/qlab/su-zhen-erp 等仓库各自保有
-      scripts/run_module.py 等价副本; 本工具在原有"LICENSE 父目录即包名"之上
-      引入 pyproject.toml 包名解析与多级降级, 修改时请同步保持路径换算语义一致。
+    - 包名优先取 pyproject.toml, 缺失时逐级降级到 git 仓库名与目录名; 修改时请保持
+      路径换算语义一致。
     - ``--version`` / ``-V`` 与 ``--help`` / ``-h`` 仅在作为首个参数时识别, 不会
       吞掉透传给目标的同名参数。
     - 执行一律附加 ``-X utf8`` (UTF-8 Mode), 规避 Windows 控制台中文输出乱码;
