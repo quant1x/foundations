@@ -38,9 +38,9 @@ dependencies = [
 [project.urls]
 Homepage = "https://codeberg.org/quant1x/foundations"
 
-# 命令行入口: kebab 命名, labs 为前缀; 托管方由 --host 指定(codeberg / gitee / github)
+# 命令行入口: kebab 命名, labs 为前缀
 [project.scripts]
-# 工单: 新建、维护属性、跨平台同步
+# 工单: 新建、维护属性、跨平台同步; 托管方由 --host 指定(codeberg / gitee / github)
 labs-git-issue = "panshi.tool.git.issue.__main__:main"
 # 发布: 构建 wheel/sdist、查重、上传 PyPI
 labs-tool-publish = "panshi.tool.publish.__main__:main"
