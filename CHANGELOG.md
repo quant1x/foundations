@@ -3,6 +3,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-11-04
+### Changed
+- docs[multi]:把 --host 说明归到 git-issue 入口
+  - 段落标题只保留命名约定; 托管方选项是 git-issue 自己的参数, 移回它那一行(#44)
+- release version 0.2.9
+
 ## [0.2.8] - 2026-11-04
 ### Changed
 - feat[python]:在 panshi/tool 下补充四个工程工具
@@ -3514,7 +3520,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...HEAD
+[0.2.9]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...v0.2.9
 [0.2.8]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...v0.2.8
 [0.2.7]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...v0.2.7
 [0.2.6]: https://codeberg.org/quant1x/foundations/compare/v0.2.5...v0.2.6
