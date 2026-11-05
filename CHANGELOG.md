@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-11-05
+### Changed
+- docs[multi]:新增等保三级与 NIST/ISO 三框架映射文档
+  - 新增 docs/security/ 索引与映射正文，覆盖等保三级 71 控制点 / 211 要求项的逐项对照
+  - 校正取版与编号口径：ISO 只用 2022 版 A.5–A.8，NIST 基线取 800-53B，隐私归 PT 族
+  - 补主控制矩阵列定义、覆盖强度判据、证据复用前提与覆盖度算法
+  - 验证：Markdown 编码与行尾检查通过（无 CRLF、无行尾空白、末尾单换行）
+  - 工单：#45
+- release version 0.2.10
+
 ## [0.2.9] - 2026-11-04
 ### Changed
 - docs[multi]:把 --host 说明归到 git-issue 入口
@@ -3520,7 +3530,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...HEAD
+[0.2.10]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...v0.2.10
 [0.2.9]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...v0.2.9
 [0.2.8]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...v0.2.8
 [0.2.7]: https://codeberg.org/quant1x/foundations/compare/v0.2.6...v0.2.7
