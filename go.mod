@@ -1,3 +1,3 @@
 module codeberg.org/quant1x/foundations
 
-go 1.27.2
+go 1.27.3
