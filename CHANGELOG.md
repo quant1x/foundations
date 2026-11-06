@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-11-07
+### Changed
+- fix[go]:调整go版本到1.27.3
+- release version 0.2.11
+
 ## [0.2.10] - 2026-11-05
 ### Changed
 - docs[multi]:新增等保三级与 NIST/ISO 三框架映射文档
@@ -3530,7 +3535,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...HEAD
+[0.2.11]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...v0.2.11
 [0.2.10]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...v0.2.10
 [0.2.9]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...v0.2.9
 [0.2.8]: https://codeberg.org/quant1x/foundations/compare/v0.2.7...v0.2.8
