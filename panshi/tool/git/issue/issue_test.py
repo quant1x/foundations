@@ -6,9 +6,15 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
+from . import __main__ as cli
 from . import _base, codeberg, gitee, github, labels
 from ._base import GitHostError, Issue, Label
 
@@ -227,6 +233,64 @@ class GiteeAdapterTest(unittest.TestCase):
         self.assertEqual(result[0].description, "Next")
         self.assertEqual(call.call_args.kwargs["params"],
                          {"state": "all", "per_page": 50, "page": 2})
+
+
+class TokenConfigTest(unittest.TestCase):
+    """令牌键由仓库地址域名第一段推出, 值默认取当前项目根 .env。"""
+
+    def test_host_of_repo_urls(self):
+        cases = {
+            "https://codeberg.org/quant1x/foundations.git": "codeberg",
+            "https://github.com/owner/repo": "github",
+            "git@gitee.com:owner/repo.git": "gitee",
+            "ssh://git@gitee.com/owner/repo.git": "gitee",
+            "git@x.y.z:owner/repo.git": "x",
+            "x.y": "x",
+            "x.y.z": "x",
+            "https://x.y:8443/owner/repo.git": "x",
+            "": "",
+        }
+        for url, expected in cases.items():
+            self.assertEqual(_base.host_of(url), expected, url)
+
+    def test_token_env_from_domain(self):
+        self.assertEqual(_base.token_env("codeberg.org"), "CODEBERG_TOKEN")
+        self.assertEqual(_base.token_env("github.com"), "GITHUB_TOKEN")
+        self.assertEqual(_base.token_env("gitee.com"), "GITEE_TOKEN")
+        self.assertEqual(_base.token_env("x.y.z"), "X_TOKEN")
+        self.assertEqual(_base.token_env("my-git.example.com"), "MY_GIT_TOKEN")
+
+    def test_providers_use_derived_key(self):
+        self.assertEqual(codeberg.TOKEN_ENV, "CODEBERG_TOKEN")
+        self.assertEqual(gitee.TOKEN_ENVS[0], "GITEE_TOKEN")
+        self.assertEqual(github.TOKEN_ENVS[0], "GITHUB_TOKEN")
+
+    def test_token_defaults_to_project_dotenv(self):
+        with patch.dict(os.environ, {"GITHUB_TOKEN": ""}), \
+             patch.object(_base, "_dotenv", return_value={"GITHUB_TOKEN": "dotenv-token"}):
+            self.assertEqual(_base.require_token("GITHUB_TOKEN"), "dotenv-token")
+
+    def test_project_root_follows_cwd(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text("[project]\nname = 'demo'\n",
+                                                 encoding="utf-8")
+            nested = root / "a" / "b"
+            nested.mkdir(parents=True)
+            with patch.object(Path, "cwd", return_value=nested):
+                self.assertEqual(_base.project_root(), root)
+
+    def test_origin_host_and_cli_default(self):
+        with patch.object(_base.subprocess, "check_output",
+                          return_value="https://gitee.com/quant1x/su-zhen-erp.git\n"):
+            self.assertEqual(_base.origin_host(), "gitee")
+        with patch.object(cli, "origin_host", return_value="github"), \
+             patch.dict(os.environ, {}, clear=True), \
+             patch.object(github, "list_issues", return_value=[]) as listed:
+            with redirect_stdout(StringIO()):
+                code = cli.main(["--repo", "owner/repo", "list"])
+            self.assertEqual(code, 0)
+            self.assertTrue(listed.called)
 
 
 if __name__ == "__main__":

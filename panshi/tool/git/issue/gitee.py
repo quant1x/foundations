@@ -26,12 +26,13 @@ from typing import Any, Sequence
 
 from . import labels as vocab
 from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
-                     split_repo)
+                     split_repo, token_env)
 
 HOST = "gitee"
-BASE = "https://gitee.com/api/v5"
+SITE = "https://gitee.com"
+BASE = f"{SITE}/api/v5"
 DEFAULT_REPO = "quant1x/foundations"
-TOKEN_ENVS = ("LABS_GIT_TOKEN", "GITEE_TOKEN")
+TOKEN_ENVS = (token_env(SITE), "LABS_GIT_TOKEN")
 REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 
 # 本体状态 -> 原生状态(含 rejected 的写法差异)见 labels.STATUS_STATE; 这里只留接口细节。
@@ -47,7 +48,7 @@ STATE_IDS = {"open": 1, "progressing": 2, "closed": 3, "rejected": 4}
 
 
 def _token(token: str | None = None) -> str:
-    """取访问令牌: 参数优先, 其次 `LABS_GIT_TOKEN` / `GITEE_TOKEN`。"""
+    """取访问令牌: 参数优先, 其次按域名推出的 `GITEE_TOKEN`, 再退回通用别名。"""
     return token or require_token(*TOKEN_ENVS)
 
 

@@ -28,8 +28,8 @@
 接口不允许回填, 所以补录的单平台时间恒为补录时刻 —— 平台限制, 不是可以编的数据。
 
 鉴权用访问令牌, 放在请求头 `Authorization: token <TOKEN>`。Codeberg 的网页令牌是**全权令牌**,
-等同账号权限, 没有 scope 细分: 只放环境变量 `CODEBERG_TOKEN` 或仓库根 `.env`(已在 `.gitignore`
-中), 不进命令行参数、不进日志, 用完在网页上 Delete 吊销。
+等同账号权限, 没有 scope 细分: 只放 `CODEBERG_TOKEN`(域名第一段 + `_TOKEN`)
+到环境变量或当前项目根 `.env`(已在 `.gitignore` 中), 不进命令行参数、不进日志, 用完在网页上 Delete 吊销。
 """
 
 from __future__ import annotations
@@ -38,9 +38,10 @@ from dataclasses import replace
 from typing import Iterable, Sequence
 
 
-# Codeberg(Gitea) API 根。其它托管方由各自的 provider 模块处理。
+# Codeberg(Gitea) 站点与 API 根。其它托管方由各自的 provider 模块处理。
+SITE = "https://codeberg.org"
 HOSTS = {
-    "codeberg": "https://codeberg.org/api/v1",
+    "codeberg": f"{SITE}/api/v1",
 }
 DEFAULT_HOST = "codeberg"
 DEFAULT_REPO = "quant1x/foundations"
@@ -56,12 +57,13 @@ HOST = "codeberg"
 from . import labels as vocab
 from ._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
                      request as _base_request, require_token, setting,
-                     split_repo)
+                     split_repo, token_env)
 
 # ---------------------------------------------------------------- 配置与请求
 
 API_BASE_HEADER = "Authorization: token <TOKEN>"
 _setting = setting
+TOKEN_ENV = token_env(SITE)
 
 
 def _host(host: str | None = None) -> str:
@@ -78,8 +80,8 @@ def _api_base(host: str | None = None) -> str:
 
 
 def _token(token: str | None = None) -> str:
-    """取访问令牌: 参数优先, 其次 `CODEBERG_TOKEN`。"""
-    return token or require_token("CODEBERG_TOKEN")
+    """取访问令牌: 参数优先, 其次按域名推出的 `CODEBERG_TOKEN`。"""
+    return token or require_token(TOKEN_ENV)
 
 
 def _repo(repo: str | None = None) -> str:
@@ -132,7 +134,7 @@ def _issue_of(record: dict) -> Issue:
 def list_labels(repo: str | None = None, token: str | None = None) -> list[Label]:
     """仓库的全部标签。"""
     records = _request("GET", f"/repos/{_repo(repo)}/labels",
-                       token=token or _setting("CODEBERG_TOKEN")) or []
+                       token=token or _setting(TOKEN_ENV)) or []
     return [Label(id=r.get("id") or 0, name=r.get("name") or "", color=r.get("color") or "",
                   description=r.get("description") or "", exclusive=bool(r.get("exclusive")))
             for r in records]
@@ -198,7 +200,7 @@ def list_milestones(state: str = "open", repo: str | None = None,
                     page: int = 1) -> list[Milestone]:
     """仓库的里程碑。"""
     records = _request("GET", f"/repos/{_repo(repo)}/milestones",
-                       token=token or _setting("CODEBERG_TOKEN"),
+                       token=token or _setting(TOKEN_ENV),
                        params={"state": state, "limit": max(1, min(limit, 50)),
                                "page": max(1, page)}) or []
     return [Milestone(id=r.get("id") or 0, title=r.get("title") or "", state=r.get("state") or "",
@@ -285,7 +287,7 @@ def set_labels(index: int | str, names: Sequence[str], repo: str | None = None,
 def get_issue(index: int | str, repo: str | None = None, token: str | None = None) -> Issue:
     """取单张工单。"""
     return _issue_of(_request("GET", f"/repos/{_repo(repo)}/issues/{index}",
-                              token=token or _setting("CODEBERG_TOKEN")) or {})
+                              token=token or _setting(TOKEN_ENV)) or {})
 
 
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
@@ -297,7 +299,7 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
     if query:
         params["q"] = query
     records = _request("GET", f"/repos/{_repo(repo)}/issues",
-                       token=token or _setting("CODEBERG_TOKEN"), params=params) or []
+                       token=token or _setting(TOKEN_ENV), params=params) or []
     return [_issue_of(record) for record in records if not record.get("pull_request")]
 
 
@@ -306,7 +308,7 @@ def list_comments(index: int | str, limit: int = 50, page: int = 1,
     """列出工单评论的一页原始 API 记录。"""
     records = _request(
         "GET", f"/repos/{_repo(repo)}/issues/{index}/comments",
-        token=token or _setting("CODEBERG_TOKEN"),
+        token=token or _setting(TOKEN_ENV),
         params={"limit": max(1, min(limit, 50)), "page": max(1, page)},
     ) or []
     return records

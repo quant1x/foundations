@@ -9,4 +9,5 @@
 provider 复杂度不足以成包, 用单文件模块;
 
 Codeberg、Gitee 与 GitHub 的 API 差异分别由同层 provider 模块处理。
+令牌默认取当前项目根 `.env`, 键名由仓库地址域名第一段大写 + `_TOKEN` 推出。
 """

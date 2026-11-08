@@ -4,8 +4,10 @@
 
 """命令行入口: `labs-git-issue <create|edit|show|list|comment|label|milestone>`。
 
-托管方由 `--host` 选(缺省 codeberg), 差异收在各自的 provider 模块; 这里只做参数解析、分发与打印。
-令牌与仓库从环境变量或仓库根 `.env` 取, 不落在命令行里。
+托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg), 差异收在各自的
+provider 模块; 这里只做参数解析、分发与打印。
+令牌默认取当前项目根 `.env`, 键名按仓库地址域名第一段大写 + `_TOKEN` 推出,
+不落在命令行里。
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from . import gitee as _gitee
 from . import github as _github
 from . import labels as _labels
 from . import sync as _sync
-from ._base import GitHostError, Issue
+from ._base import GitHostError, Issue, origin_host
 from . import codeberg as _codeberg
 
 HOSTS = {"codeberg": _codeberg, "gitee": _gitee, "github": _github}
@@ -205,7 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
                                      description="把需求写进工单平台并维护属性")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取环境变量或本仓库")
     parser.add_argument("--host", default="", choices=("", *HOSTS),
-                        help="托管方, 缺省 codeberg")
+                        help="托管方, 缺省取 origin 远端域名的第一段, 再退回 codeberg")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_body_args(p: argparse.ArgumentParser) -> None:
@@ -302,7 +304,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     global API
     args = build_parser().parse_args(argv)
-    host = args.host or os.environ.get("LABS_GIT_HOST", "") or DEFAULT_HOST
+    host = args.host or os.environ.get("LABS_GIT_HOST", "")
+    if not host:
+        # 未指定托管方时按 origin 远端域名的第一段认; 私有域名不在支持列表里就退回缺省
+        derived = origin_host()
+        host = derived if derived in HOSTS else DEFAULT_HOST
     if host not in HOSTS:
         print(f"失败: 暂不支持 host={host!r}; 目前支持: {', '.join(sorted(HOSTS))}",
               file=sys.stderr)

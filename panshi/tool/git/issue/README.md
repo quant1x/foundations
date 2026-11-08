@@ -37,7 +37,7 @@ pip install -e .                       # 本仓开发
 托管方是参数不是命令名的一部分：
 
 ```bash
-labs-git-issue list                      # 缺省 --host codeberg
+labs-git-issue list                      # 缺省 --host 取 origin 远端域名的第一段
 labs-git-issue --host codeberg list      # 显式指定
 labs-git-issue --host github --repo owner/name list
 labs-git-issue --repo quant1x/foundations list
@@ -48,11 +48,25 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 
 **托管方支持矩阵**（`--host`）：
 
-| host | 状态 | 令牌 | 差异 |
+| host | 状态 | 令牌键 | 差异 |
 | --- | --- | --- | --- |
 | `codeberg` | 已实现 | `CODEBERG_TOKEN` | Gitea API；状态只有 `open` / `closed`，结案原因靠 `status/` 标签 |
-| `gitee` | 已实现 | `LABS_GIT_TOKEN` 或 `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
-| `github` | 已实现 | `GITHUB_TOKEN`、`GH_TOKEN` 或 `LABS_GIT_TOKEN` | 必须指定 `--repo` / `GITHUB_REPO`；REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
+| `gitee` | 已实现 | `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
+| `github` | 已实现 | `GITHUB_TOKEN` | 必须指定 `--repo` / `GITHUB_REPO`；REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
+
+**令牌命名约定**：令牌默认取**当前项目根 `.env`**（同名环境变量可覆盖），键名由仓库地址域名的
+第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
+
+| 仓库地址域名 | host | 令牌键 |
+| --- | --- | --- |
+| `codeberg.org` | `codeberg` | `CODEBERG_TOKEN` |
+| `github.com` | `github` | `GITHUB_TOKEN` |
+| `gitee.com` | `gitee` | `GITEE_TOKEN` |
+
+解析在 `_base.host_of()` / `_base.token_env()`，三个 provider 各自从自己的站点域名取键名，
+不再各写一份清单。不指定 `--host` 时，取 `git remote get-url origin` 域名的第一段；域名不在
+上表内则退回 `codeberg`，此时可用 `--host` 或 `LABS_GIT_HOST` 显式指定。
+`GH_TOKEN` / `LABS_GIT_TOKEN` 仍作为 GitHub / Gitee 的兜底别名，优先级低于规范键名。
 
 Gitee 的结案映射（实测口径）：
 
@@ -298,27 +312,30 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 ## 七、鉴权
 
-GitHub API 通过授权请求头发送令牌。Token 至少需要目标仓库的 Issues 读写权限；公开仓库的只读请求可匿名执行。
-配置 `GITHUB_TOKEN`（或 GitHub CLI 常用的 `GH_TOKEN`），并通过 `--repo owner/name` 或
-`GITHUB_REPO=owner/name` 指定目标仓库。
-同时兼容通用的 `LABS_GIT_TOKEN` / `LABS_GIT_REPO`。
+工单增删改查的令牌默认从**当前项目根 `.env`** 读取（同名环境变量可覆盖），键名按
+§一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。GitHub 公开仓库的
+只读请求可匿名执行，写操作与私有仓库必须给令牌；GitHub 令牌至少需要目标仓库的 Issues
+读写权限。仓库标识另由 `--repo owner/name` 或 `<HOST>_REPO` 环境变量给出。
 
 1. Codeberg 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
    填一个能认出用途的名字；
 2. **令牌只显示一次**，当场复制。Codeberg 的网页令牌是**全权令牌**，等同账号权限，没有 scope
    细分 —— 妥善保管，用完在同一个页面 `Delete` 吊销；
-3. 落两个地方之一，**都不要进命令行参数**（会进 shell 历史）：
+3. 写进当前项目根 `.env`（已在 `.gitignore` 中, 不会入库），**不要进命令行参数**（会进 shell 历史）：
 
    ```bash
-   export CODEBERG_TOKEN=...        # 临时; PowerShell: $env:CODEBERG_TOKEN = "..."
-
-   # 或仓库根的 .env(在 .gitignore 中, 不会入库)
-   # CODEBERG_TOKEN=...
-   # CODEBERG_REPO=quant1x/foundations
+   # .env
+   CODEBERG_TOKEN=...
+   CODEBERG_REPO=quant1x/foundations
+   GITHUB_TOKEN=...
+   GITEE_TOKEN=...
    ```
 
-优先级：`--repo` > 对应平台专用环境变量 > 通用 `LABS_GIT_*` 环境变量 > `.env` > 内置默认值
-（`quant1x/foundations`）。
+取值顺序：显式 `token` 参数 > 规范键名 > 通用别名（`GH_TOKEN` / `LABS_GIT_TOKEN`）
+> 报错；每个键名都是环境变量优先于 `.env` 的同名项。项目根从**当前工作目录**往上找
+第一个带 `.git` 或 `pyproject.toml` 的目录，装成 wheel 后从别的项目目录执行也能读到该
+项目的 `.env`。仓库标识的优先级：`--repo` > 对应平台专用环境变量 > 通用 `LABS_GIT_*`
+> 内置默认值（`quant1x/foundations`）。
 
 ## 八、边界
 

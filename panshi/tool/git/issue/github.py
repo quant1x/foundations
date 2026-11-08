@@ -11,11 +11,12 @@ from urllib.parse import quote
 
 from . import labels as vocab
 from ._base import (GitHostError, Issue, Label, Milestone, first_setting, request,
-                    require_token, split_repo)
+                    require_token, split_repo, token_env)
 
 HOST = "github"
+SITE = "https://github.com"        # 站点域名; REST API 另在 api.github.com
 BASE = "https://api.github.com"
-TOKEN_ENVS = ("GITHUB_TOKEN", "GH_TOKEN", "LABS_GIT_TOKEN")
+TOKEN_ENVS = (token_env(SITE), "GH_TOKEN", "LABS_GIT_TOKEN")
 REPO_ENVS = ("GITHUB_REPO", "LABS_GIT_REPO")
 
 

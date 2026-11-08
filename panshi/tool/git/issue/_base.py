@@ -8,11 +8,14 @@
 的部分, 免得每接一家就抄一遍。
 
 鉴权形态：Gitea 使用 token 请求头，GitHub 使用授权请求头，Gitee 使用 access_token 查询/表单参数。
+令牌默认取当前项目根 `.env`（环境变量同名可覆盖），键名由仓库地址域名第一段推出：
+`codeberg.org` → `CODEBERG_TOKEN`、`github.com` → `GITHUB_TOKEN`、`gitee.com` → `GITEE_TOKEN`。
 """
 
 from __future__ import annotations
 
 import os
+import subprocess
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -80,14 +83,16 @@ class Milestone:
 
 
 def project_root() -> Path:
-    """仓库根: 从本文件往上找第一个带 pyproject.toml 或 .git 的目录。
+    """当前项目根: 从工作目录往上找第一个带 .git 或 pyproject.toml 的目录。
 
-    不写死层级 —— 模块挪一次目录 parents[N] 就指错, 令牌会静默读不到。
+    以工作目录为准, 而不是按模块文件位置推 —— 装到 site-packages 后模块位置与
+    要操作的项目无关, 令牌会静默读不到。找不到标记时退回工作目录本身。
     """
-    for parent in Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").exists() or (parent / ".git").exists():
+    cwd = Path.cwd()
+    for parent in (cwd, *cwd.parents):
+        if (parent / ".git").exists() or (parent / "pyproject.toml").exists():
             return parent
-    return Path(__file__).resolve().parents[-1]
+    return cwd
 
 
 @lru_cache(maxsize=1)
@@ -129,8 +134,50 @@ def require_token(*names: str) -> str:
     """取访问令牌; 缺失即报错并提示去哪生成, 不静默降级成匿名。"""
     value = first_setting(*names)
     if not value:
-        raise GitHostError(f"缺少访问令牌: 设环境变量 {' 或 '.join(names)}, 或写进仓库根 .env")
+        raise GitHostError(f"缺少访问令牌: 设环境变量 {' 或 '.join(names)}, 或写进当前项目根 .env")
     return value
+
+
+def host_of(url: str) -> str:
+    """取仓库地址域名的第一段: `x.y` / `x.y.z` 都归到 `x`。
+
+    认三种写法: `https://host/owner/repo.git`、`ssh://git@host/owner/repo.git`、
+    `git@host:owner/repo.git`; 带端口或 `git@` 前缀一并剥掉。返回小写的第一段,
+    取不到返回空串。
+    """
+    text = (url or "").strip()
+    if not text:
+        return ""
+    if "://" in text:
+        text = text.split("://", 1)[1].split("@")[-1].split("/", 1)[0]
+    elif "@" in text and ":" in text:
+        text = text.split("@", 1)[1]
+    text = text.split("/", 1)[0].split(":", 1)[0]
+    return text.split(".", 1)[0].strip().lower()
+
+
+def token_env(host: str) -> str:
+    """令牌配置键: 域名第一段大写 + `_TOKEN`。
+
+    `codeberg.org` → `CODEBERG_TOKEN`, `github.com` → `GITHUB_TOKEN`,
+    `gitee.com` → `GITEE_TOKEN`; 多段域名只取第一段, 连字符换成下划线。
+    """
+    first = host_of(host).upper().replace('-', '_')
+    if not first:
+        raise GitHostError('无法从仓库地址取域名第一段, 请显式指定 host')
+    return f"{first}_TOKEN"
+
+
+def origin_host() -> str:
+    """当前仓库 origin 远端域名第一段; 非 git 仓库 / 无 origin / 无 git 时返回空串。"""
+    try:
+        url = subprocess.check_output(
+            ["git", "remote", "get-url", "origin"],
+            cwd=project_root(), stderr=subprocess.DEVNULL, text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    return host_of(url)
 
 
 def split_repo(value: str | None, *env_names: str, default: str = "") -> tuple[str, str]:
