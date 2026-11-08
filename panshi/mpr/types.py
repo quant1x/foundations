@@ -394,9 +394,17 @@ else:
 # 提供 dataclass 字段元信息提取 (get_field_names), 支撑 mopr.storage/csv 的
 # dataclass <-> CSV 双向转换. 
 
+import re
 from dataclasses import fields, is_dataclass
 from typing import List, Type
-from . import strings
+
+
+def _to_snake_case(word: str, trim_underline: bool = True) -> str:
+    """驼峰/混合命名转 snake_case (连续大写视为一个词: XMLParser -> xml_parser)."""
+    s = re.sub('([a-z0-9])([A-Z])', r'\1_\2', word)
+    s = re.sub('([A-Z]+)([A-Z][a-z])', r'\1_\2', s)
+    s = re.sub(r'[^a-zA-Z0-9]+', '_', s).lower()
+    return s.strip('_') if trim_underline else s
 
 
 def get_field_names(cls: Type[T], trim_underline: bool = True) -> List[str]:
@@ -418,7 +426,7 @@ def get_field_names(cls: Type[T], trim_underline: bool = True) -> List[str]:
             "Please decorate your class with @dataclass."
         )
     cls_fields = fields(cls)
-    field_names = [strings.to_snake_case(f.name, trim_underline=trim_underline) for f in cls_fields]
+    field_names = [_to_snake_case(f.name, trim_underline=trim_underline) for f in cls_fields]
     return field_names
 
 __all__ = [

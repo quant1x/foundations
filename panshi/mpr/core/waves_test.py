@@ -97,7 +97,7 @@ def plot_wave_structure(title, high_list, wave_segments, peaks=None, valleys=Non
             plt.text(v, data[v], f'{data[v]:.1f}', ha='center', va='top', fontsize=8)
 
     # 优化图例
-    plt.legend(handles, labels, loc='upper left')
+    plt.gca().legend(handles, labels, loc='upper left')
 
     plt.title(title, fontsize=16, fontweight='bold')
     plt.xlabel('时间索引', fontsize=12)

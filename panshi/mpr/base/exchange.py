@@ -7,7 +7,6 @@ import time
 from enum import Enum
 from functools import cache
 
-import numpy as np
 import pandas as pd
 
 from panshi.mpr.base import base, timestamp
@@ -250,7 +249,7 @@ def is_session_post() -> bool:
     return now > exchange_end_time
 
 
-def last_trade_date(base_date: str = None) -> str:
+def last_trade_date(base_date: str | None = None) -> str:
     """
     获取基准日期之前最近的一个交易日（若未指定基准日期则使用当天）
 
@@ -264,10 +263,8 @@ def last_trade_date(base_date: str = None) -> str:
     ref_date = base_date if base_date is not None else get_today()  # 确定基准日期
     session_pre = trade_session.is_session_pre() if base_date is None else False  # 仅对当天检查盘前
 
-    # 查找基准日期的位置
-    idx = calendar_series.searchsorted(ref_date)
-    if isinstance(idx, np.ndarray):  # 处理可能的数组返回
-        idx = idx[0]
+    # 查找基准日期的位置 (标量入参, searchsorted 返回标量下标)
+    idx = int(calendar_series.searchsorted(ref_date))
 
     # 获取候选日期
     date = calendar_series.iloc[idx]
@@ -280,7 +277,7 @@ def last_trade_date(base_date: str = None) -> str:
     return str(date) if not isinstance(date, str) else date
 
 
-def front_trade_date(n: int = 1, base_date: str = None) -> str:
+def front_trade_date(n: int = 1, base_date: str | None = None) -> str:
     """获取基准日期前N个交易日
 
     参数:
@@ -290,14 +287,13 @@ def front_trade_date(n: int = 1, base_date: str = None) -> str:
     dates = __calendar()
     ref_date = base_date if base_date is not None else last_trade_date()
 
-    # 处理searchsorted返回值（兼容所有类型）
-    idx = dates.searchsorted(ref_date)
-    idx = idx[0] if hasattr(idx, '__iter__') else idx
+    # searchsorted 对标量入参返回标量下标
+    idx = int(dates.searchsorted(ref_date))
 
-    return str(dates.iat[max(0, int(idx) - n)])
+    return str(dates.iat[max(0, idx - n)])
 
 
-def next_trade_date(base_date: str = None) -> str:
+def next_trade_date(base_date: str | None = None) -> str:
     """获取基准日期后的下一个交易日
 
     参数:
@@ -306,11 +302,10 @@ def next_trade_date(base_date: str = None) -> str:
     dates = __calendar()
     ref_date = base_date if base_date is not None else last_trade_date()
 
-    # 使用searchsorted高效查找
-    idx = dates.searchsorted(ref_date, side='right')
-    idx = idx[0] if hasattr(idx, '__iter__') else idx
+    # 使用searchsorted高效查找 (标量入参, 返回标量下标)
+    idx = int(dates.searchsorted(ref_date, side='right'))
 
-    return str(dates.iloc[min(int(idx), len(dates) - 1)])
+    return str(dates.iloc[min(idx, len(dates) - 1)])
 
 
 if __name__ == '__main__':

@@ -1,6 +1,9 @@
 # -*- coding: UTF-8 -*-
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
+#
+# 导出名由 _api.EXPORTS 动态生成, 无法静态展开
+# pyright: reportUnsupportedDunderAll=false
 
 """mpr.base 的再导出面.
 

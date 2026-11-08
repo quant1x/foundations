@@ -123,7 +123,7 @@ ax1.axhline(y=klines['Pseudo_VIX'].mean(), color="blue", linestyle="--", label="
 
 # 如果计算了置信区间，则绘制
 if 'CI_upper' in klines.columns and 'CI_lower' in klines.columns:
-    ax1.fill_between(klines['date'], klines['CI_lower'], klines['CI_upper'],
+    ax1.fill_between(klines['date'], klines['CI_lower'].to_numpy(), klines['CI_upper'].to_numpy(),
                      color="gray", alpha=0.2, label="95% 置信区间")
     ax1.plot(klines['date'], klines['CI_upper'], color="gray", linestyle="--", alpha=0.7)
     ax1.plot(klines['date'], klines['CI_lower'], color="gray", linestyle="--", alpha=0.7)

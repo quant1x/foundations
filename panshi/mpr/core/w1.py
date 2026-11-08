@@ -4,6 +4,7 @@
 
 import numpy as np
 from matplotlib import pyplot as plt
+from matplotlib.lines import Line2D
 plt.rcParams["font.sans-serif"] = ["SimHei"]
 plt.rcParams["axes.unicode_minus"] = False
 
@@ -404,14 +405,14 @@ def plot_wave_structure(data, wave_segments):
 
     # 创建图例
     legend_elements = []
-    legend_elements.append(plt.Line2D([0], [0], color=primary_rising_color, linewidth=3, label='Level 0 ↑ (波谷→波峰)'))
-    legend_elements.append(plt.Line2D([0], [0], color=primary_falling_color, linewidth=3, label='Level 0 ↓ (波峰→波谷)'))
-    legend_elements.append(plt.Line2D([0], [0], color=secondary_rising_color, linewidth=2, label='Level 1 ↑ (波谷→波峰)'))
-    legend_elements.append(plt.Line2D([0], [0], color=secondary_falling_color, linewidth=2, label='Level 1 ↓ (波峰→波谷)'))
-    legend_elements.append(plt.Line2D([0], [0], color=tertiary_rising_color, linewidth=1.5, label='Level 2 ↑ (波谷→波峰)'))
-    legend_elements.append(plt.Line2D([0], [0], color=tertiary_falling_color, linewidth=1.5, label='Level 2 ↓ (波峰→波谷)'))
+    legend_elements.append(Line2D([0], [0], color=primary_rising_color, linewidth=3, label='Level 0 ↑ (波谷→波峰)'))
+    legend_elements.append(Line2D([0], [0], color=primary_falling_color, linewidth=3, label='Level 0 ↓ (波峰→波谷)'))
+    legend_elements.append(Line2D([0], [0], color=secondary_rising_color, linewidth=2, label='Level 1 ↑ (波谷→波峰)'))
+    legend_elements.append(Line2D([0], [0], color=secondary_falling_color, linewidth=2, label='Level 1 ↓ (波峰→波谷)'))
+    legend_elements.append(Line2D([0], [0], color=tertiary_rising_color, linewidth=1.5, label='Level 2 ↑ (波谷→波峰)'))
+    legend_elements.append(Line2D([0], [0], color=tertiary_falling_color, linewidth=1.5, label='Level 2 ↓ (波峰→波谷)'))
 
-    plt.legend(handles=legend_elements, loc='upper right')
+    plt.gca().legend(handles=legend_elements, loc='upper right')
 
     # 显示统计信息
     print("\n波浪段统计:")

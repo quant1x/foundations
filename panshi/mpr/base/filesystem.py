@@ -34,6 +34,8 @@ def homedir() -> str:
         if home:
             return home
 
+    return tempfile.gettempdir()
+
 def expand_user(path: str) -> str:
     """
     展开用户主目录 (例如 "~/data" -> "/home/user/data")

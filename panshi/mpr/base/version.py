@@ -37,7 +37,9 @@ def project_version(incr: bool = False) -> tuple[str, str]:
     tags = []
     for __tag in repo.tags:
         if author == 'unknown':
-            author = str(__tag.tag.tagger.author())
+            tag_obj = __tag.tag  # 轻量标签没有 tag 对象, 取不到打标人
+            if tag_obj is not None:
+                author = str(tag_obj.tagger.author())
         tag = str(__tag)
         if tag[0] == 'v':
             tag = tag[1:]

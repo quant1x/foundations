@@ -4,6 +4,7 @@
 
 import numpy as np
 from matplotlib import pyplot as plt
+from matplotlib.lines import Line2D
 
 plt.rcParams["font.sans-serif"] = ["SimHei"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -306,12 +307,12 @@ def plot_wave_structure(high_data, low_data, wave_segments):
     plt.grid(True, alpha=0.3)
 
     legend_elements = [
-        plt.Line2D([0], [0], color='k', linewidth=1, label='高价序列'),
-        plt.Line2D([0], [0], color='gray', linewidth=1, label='低价序列'),
-        plt.Line2D([0], [0], color='red', linewidth=3, label='Level 0 ↑'),
-        plt.Line2D([0], [0], color='green', linewidth=3, label='Level 0 ↓'),
+        Line2D([0], [0], color='k', linewidth=1, label='高价序列'),
+        Line2D([0], [0], color='gray', linewidth=1, label='低价序列'),
+        Line2D([0], [0], color='red', linewidth=3, label='Level 0 ↑'),
+        Line2D([0], [0], color='green', linewidth=3, label='Level 0 ↓'),
     ]
-    plt.legend(handles=legend_elements, loc='upper right')
+    plt.gca().legend(handles=legend_elements, loc='upper right')
 
     # -------------------------------
     # ✅ 添加45度倾斜水印
@@ -320,7 +321,7 @@ def plot_wave_structure(high_data, low_data, wave_segments):
 
     # 创建一个覆盖整个图表的透明轴用于显示水印
     watermark_ax = fig.add_subplot(111, facecolor='none')
-    watermark_ax.patch.set_alpha(0.0)  # 完全透明
+    watermark_ax.set_facecolor('none')  # 完全透明
 
     # 关闭坐标轴
     watermark_ax.set_xticks([])

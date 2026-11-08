@@ -6,7 +6,7 @@
 import json
 import os
 from functools import cache
-from typing import Dict, Any
+from typing import Dict, Any, cast
 
 import pandas as pd
 from dateutil import parser
@@ -200,7 +200,7 @@ def get_minutes_data(code: str, date: str) -> DataFrame | None:
 
 
 @cache
-def cache_f10(date: str = None) -> DataFrame:
+def cache_f10(date: str | None = None) -> DataFrame:
     factor_name = 'f10'
     trade_date = date or exchange.last_trade_date()
     file_extension = exchange.fix_trade_date(trade_date)
@@ -210,7 +210,7 @@ def cache_f10(date: str = None) -> DataFrame:
     return pd.read_csv(os.path.join(base_path, year, filename))
 
 
-def get_f10(code: str, date: str = None) -> Dict[str, Any]:
+def get_f10(code: str, date: str | None = None) -> Dict[str, Any]:
     """
     获取f10数据
     Args:
@@ -226,8 +226,8 @@ def get_f10(code: str, date: str = None) -> Dict[str, Any]:
     if result_df.empty:
         return {}
 
-    # 取第一行，转为字典
-    return result_df.iloc[0].to_dict()
+    # 取第一行，转为字典 (列名即字符串, 由调用方按列名取值)
+    return cast(Dict[str, Any], result_df.iloc[0].to_dict())
 
 
 @cache

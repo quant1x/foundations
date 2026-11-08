@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 import os
+from typing import Any
 
 import yaml
 from icecream import ic
@@ -14,7 +15,7 @@ class DictToClass:
     """
 
     @classmethod
-    def to_object(cls, _obj):
+    def to_object(cls, _obj: dict[str, Any]) -> Any:
         _obj_ = type('new', (object,), _obj)
         [setattr(_obj_, key, cls.to_object(value)) if isinstance(value, dict) else setattr(_obj_, key, value) for
          key, value in _obj.items()]
