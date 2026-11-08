@@ -3,6 +3,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-11-08
+### Changed
+- fix[python]:版权头与许可证审计跳过 vendor 引入的第三方源码
+  - 新增 panshi/tool/vendored.py: 目录名为 third_party / 3rdparty / vendor /
+    vendored / external / extern (连字符、下划线、大小写变体都算), 或目录内含 .git
+    (submodule、整仓 clone), 即判定为 vendor 引入的第三方源码 (#46)
+  - license_header: 目录剪枝纳入该判定, 写头与 --check 不再改写上游版权头;
+    显式点名的文件仍照常处理, 排除只作用于目录遍历
+  - license_audit: python / java 的源码 import 扫描改为剪枝遍历, 上游代码的 import
+    不再被计为本仓未声明依赖
+  - 用例: panshi/tool/vendored_test.py 覆盖目录判定与两处遍历剪枝
+  - 文档: license_header / license_audit / panshi/tool 三处 README 同步
+  - 验证方式: python -m panshi.tool.vendored_test 与
+    python -m panshi.tool.license_audit.license_audit_test 通过; ruff check panshi/tool 通过;
+    含 third_party/ 的工程里 labs-license-header --dry-run 只列出本仓源码
+- fix[python]:版权头不写 docs 与 temp 目录
+  - core: 新增 NON_SOURCE_DIRS (docs / temp) 并纳入 is_excluded_dir —— 不论在哪一级
+    目录都不写头、不参与 --check (#46)
+  - 强制: 显式点名的文件或目录照常处理, 排除只作用于自动遍历
+  - 用例: panshi/tool/license_header/license_header_test.py 覆盖多级 docs / temp、
+    同名文件不被误判与点名强制
+  - 文档: license_header README 的遍历范围同步
+  - 验证方式: python -m panshi.tool.license_header.license_header_test 通过;
+    本仓 --check 由 129 项降到 11 项 (余下为本仓真缺头的源码); ruff check panshi/tool 通过
+- release version 0.2.12
+
 ## [0.2.11] - 2026-11-07
 ### Changed
 - fix[go]:调整go版本到1.27.3
@@ -3535,7 +3561,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...HEAD
+[0.2.12]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...v0.2.12
 [0.2.11]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...v0.2.11
 [0.2.10]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...v0.2.10
 [0.2.9]: https://codeberg.org/quant1x/foundations/compare/v0.2.8...v0.2.9
