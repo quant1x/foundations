@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from . import __main__ as cli
-from . import codeberg
+from . import codeberg, github
 from .._libs import GitHostError
 from .._libs import config as _config, http as _http
 
@@ -88,12 +88,81 @@ class CodebergProviderTest(unittest.TestCase):
         self.assertEqual(caught.exception.status, 400)
         self.assertIn("bad branch", caught.exception.detail)
 
+    def test_codeberg_rejects_draft(self):
+        with self.assertRaisesRegex(GitHostError, "不支持草稿"):
+            codeberg.pull_payload("a", "b", "Title", draft=True)
+
+
+class GitHubProviderTest(unittest.TestCase):
+    def test_create_pr_posts_payload_with_bearer_auth(self):
+        with patch.object(github, "request",
+                          return_value=_record(html_url="https://github.com/acme/project/pull/7",
+                                               draft=False)) as sent:
+            result = github.create_pr("feature", "main", "Title", "Body",
+                                      repo="acme/project", token="secret")
+        self.assertEqual(sent.call_args.args,
+                         ("POST", "https://api.github.com/repos/acme/project/pulls"))
+        self.assertEqual(sent.call_args.kwargs["json_body"],
+                         {"head": "feature", "base": "main", "title": "Title",
+                          "body": "Body", "draft": False})
+        self.assertEqual(sent.call_args.kwargs["auth"], "bearer")
+        self.assertEqual(sent.call_args.kwargs["token"], "secret")
+        self.assertEqual(result, {"number": 7,
+                                  "url": "https://github.com/acme/project/pull/7",
+                                  "state": "open", "head": "0.2.x",
+                                  "base": "master", "draft": False})
+
+    def test_draft_flag_is_sent_and_echoed(self):
+        with patch.object(github, "request", return_value=_record(draft=True)) as sent:
+            result = github.create_pr("feature", "main", "Title", draft=True,
+                                      repo="acme/project", token="secret")
+        self.assertTrue(sent.call_args.kwargs["json_body"]["draft"])
+        self.assertTrue(result["draft"])
+
+    def test_fork_head_is_passed_through(self):
+        with patch.object(github, "request", return_value=_record()) as sent:
+            github.create_pr("someone:feature", "main", "Title",
+                             repo="acme/project", token="secret")
+        self.assertEqual(sent.call_args.kwargs["json_body"]["head"], "someone:feature")
+
+    def test_token_comes_from_config_when_not_given(self):
+        with patch.object(github, "require_token", return_value="from-dotenv") as required, \
+             patch.object(github, "request", return_value=_record()) as sent:
+            github.create_pr("a", "b", "Title", repo="acme/project")
+        required.assert_called_once_with("GITHUB_TOKEN")
+        self.assertEqual(sent.call_args.kwargs["token"], "from-dotenv")
+
+    def test_invalid_arguments_are_rejected_before_request(self):
+        for head, base, title in (("", "main", "Title"), ("feature", "", "Title"),
+                                  ("same", "same", "Title"), ("feature", "main", "   ")):
+            with patch.object(github, "request") as sent:
+                with self.assertRaises(GitHostError):
+                    github.create_pr(head, base, title, repo="acme/project", token="secret")
+            self.assertFalse(sent.called)
+
+    def test_http_error_carries_status_and_detail(self):
+        class Response:
+            status_code = 422
+            content = b'{"message": "Validation Failed"}'
+            text = '{"message": "Validation Failed"}'
+
+            @staticmethod
+            def json():
+                return {"message": "Validation Failed"}
+
+        with patch.object(_http.requests, "request", return_value=Response()):
+            with self.assertRaises(GitHostError) as caught:
+                github.create_pr("a", "b", "Title", repo="acme/project", token="secret")
+        self.assertEqual(caught.exception.status, 422)
+        self.assertIn("Validation Failed", caught.exception.detail)
+
 
 class CliTest(unittest.TestCase):
     def setUp(self) -> None:
         items = [
             patch.object(_config, "setting", return_value=""),
             patch.object(codeberg, "origin_repo", return_value="quant1x/foundations"),
+            patch.object(github, "origin_repo", return_value="quant1x/foundations"),
             patch.object(cli, "origin_host", return_value="codeberg"),
         ]
         for item in items:
@@ -169,10 +238,42 @@ class CliTest(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "适配器未实现"):
             cli._provider_of("gitee")
         with redirect_stderr(StringIO()) as err:
-            code = cli.main(["--host", "github", "create", "--title", "Title",
+            code = cli.main(["--host", "gitee", "create", "--title", "Title",
                              "--head", "a", "--base", "b", "--dry-run"])
         self.assertEqual(code, 1)
         self.assertIn("适配器未实现", err.getvalue())
+
+    def test_github_dry_run_includes_draft(self):
+        with patch.object(github, "request") as sent, \
+             patch.object(github, "require_token") as required, \
+             redirect_stdout(StringIO()) as out:
+            code = cli.main(["--host", "github", "create", "--title", "Title",
+                             "--head", "feature", "--base", "main", "--draft", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(sent.called)
+        self.assertFalse(required.called)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["host"], "github")
+        self.assertEqual(data["payload"], {"head": "feature", "base": "main",
+                                           "title": "Title", "body": "", "draft": True})
+
+    def test_github_real_run_uses_bearer(self):
+        with patch.object(github, "require_token", return_value="gh-token"), \
+             patch.object(github, "request", return_value=_record(draft=True)) as sent, \
+             redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()):
+            code = cli.main(["--host", "github", "create", "--title", "Title",
+                             "--head", "feature", "--base", "main", "--draft"])
+        self.assertEqual(code, 0)
+        self.assertEqual(sent.call_args.kwargs["auth"], "bearer")
+        self.assertEqual(sent.call_args.kwargs["token"], "gh-token")
+        self.assertIn('"draft": true', out.getvalue())
+
+    def test_codeberg_draft_is_rejected(self):
+        with redirect_stderr(StringIO()) as err:
+            code = cli.main(["create", "--title", "Title", "--head", "a",
+                             "--base", "b", "--draft", "--dry-run"])
+        self.assertEqual(code, 1)
+        self.assertIn("不支持草稿", err.getvalue())
 
     def test_token_never_appears_in_output(self):
         with patch.object(codeberg, "require_token", return_value="secret-token"), \

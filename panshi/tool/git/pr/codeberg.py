@@ -5,6 +5,7 @@
 """Codeberg(Gitea) 的 Pull Request 接口: 新建。
 
 `POST /repos/{owner}/{repo}/pulls`, 用 `Authorization: token <TOKEN>` 请求头鉴权。
+Gitea 没有草稿 PR 字段, 传 `--draft` 时显式报错。
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 
 from .._libs import (GitHostError, origin_repo, request, require_token, split_repo,
                      token_env)
+from ._common import pull_summary, validate_pull
 
 HOST = "codeberg"
 SITE = "https://codeberg.org"
@@ -33,8 +35,11 @@ def repo_name(repo: str | None = None) -> str:
     return f"{owner}/{name}"
 
 
-def pull_payload(head: str, base: str, title: str, body: str = "") -> dict[str, str]:
+def pull_payload(head: str, base: str, title: str, body: str = "",
+                 *, draft: bool = False) -> dict[str, str]:
     """建 PR 的报文; 干跑与真发共用这一份, 免得两处字段走样。"""
+    if draft:
+        raise GitHostError("Codeberg 的建 PR 接口不支持草稿 PR; 草稿 PR 请用 --host github")
     return {"head": head, "base": base, "title": title, "body": body}
 
 
@@ -45,24 +50,11 @@ def _request(method: str, path: str, *, token: str | None = None,
 
 
 def create_pr(head: str, base: str, title: str, body: str = "",
-              *, repo: str | None = None, token: str | None = None) -> dict[str, Any]:
-    """新建 PR, 回显编号、链接、状态与两端分支。
-
-    标题与两端分支在发请求前校验; 空值、`head == base` 一律显式报错。
-    """
-    if not title.strip():
-        raise GitHostError("PR 标题不能为空")
-    if not head.strip() or not base.strip():
-        raise GitHostError("源分支与目标分支都不能为空")
-    if head == base:
-        raise GitHostError(f"源分支与目标分支相同: {head}")
+              *, draft: bool = False, repo: str | None = None,
+              token: str | None = None) -> dict[str, Any]:
+    """新建 PR, 回显编号、链接、状态与两端分支。"""
+    validate_pull(head, base, title)
     slug = repo_name(repo)
     record = _request("POST", f"/repos/{slug}/pulls", token=_token(token),
-                      payload=pull_payload(head, base, title, body)) or {}
-    return {
-        "number": record.get("number") or 0,
-        "url": record.get("html_url") or "",
-        "state": record.get("state") or "",
-        "head": (record.get("head") or {}).get("ref") or head,
-        "base": (record.get("base") or {}).get("ref") or base,
-    }
+                      payload=pull_payload(head, base, title, body, draft=draft)) or {}
+    return pull_summary(record, head, base)

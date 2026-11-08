@@ -4,8 +4,8 @@
 
 """命令行入口: `labs-git-pr create`。
 
-托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg); 本期只实现
-codeberg, 其余 host 在分发前显式抛"未实现"。`--head` 缺省取当前分支, `--base`
+托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg); 已实现
+codeberg / github, gitee 在分发前显式抛"未实现"。`--head` 缺省取当前分支, `--base`
 缺省读本地 `refs/remotes/origin/HEAD`, 都在本地推导, 不联网。
 """
 
@@ -17,11 +17,12 @@ import sys
 from pathlib import Path
 
 from . import codeberg as _codeberg
+from . import github as _github
 from .._libs import GitHostError, current_branch, origin_head, origin_host
 
 HOSTS = ("codeberg", "gitee", "github")
 DEFAULT_HOST = "codeberg"
-IMPLEMENTED = {"codeberg": _codeberg}
+IMPLEMENTED = {"codeberg": _codeberg, "github": _github}
 API = _codeberg
 
 
@@ -35,7 +36,7 @@ def _body_of(args: argparse.Namespace) -> str:
 def _provider_of(host: str):
     """按 host 取 provider; 未落地的托管方显式报错, 不静默降级。"""
     if host not in IMPLEMENTED:
-        raise NotImplementedError(f"pr 的 {host} 适配器未实现; 本期仅 codeberg")
+        raise NotImplementedError(f"pr 的 {host} 适配器未实现; 已实现 codeberg / github")
     return IMPLEMENTED[host]
 
 
@@ -52,13 +53,13 @@ def _cmd_create(args: argparse.Namespace) -> int:
         raise GitHostError(f"源分支与目标分支相同: {head}")
 
     slug = API.repo_name(args.repo)
-    payload = API.pull_payload(head, base, title, body)
+    payload = API.pull_payload(head, base, title, body, draft=args.draft)
     if args.dry_run:
         print(json.dumps({"host": args.host, "repo": slug, "payload": payload},
                          ensure_ascii=False, indent=2))
         return 0
 
-    result = API.create_pr(head, base, title, body, repo=slug)
+    result = API.create_pr(head, base, title, body, draft=args.draft, repo=slug)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     print("提示: 建 PR 前请确认源分支已推送到远端", file=sys.stderr)
     return 0
@@ -77,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--base", default="", help="目标分支, 缺省取远端默认分支")
     create.add_argument("--body", default="", help="正文")
     create.add_argument("--body-file", default="", help="从 UTF-8 文件读正文, 优先于 --body")
+    create.add_argument("--draft", action="store_true", help="草稿 PR(仅 GitHub 支持)")
     create.add_argument("--dry-run", action="store_true", help="只打印报文, 不发请求")
     create.set_defaults(func=_cmd_create)
     return parser
