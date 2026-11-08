@@ -3,6 +3,56 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.15] - 2026-11-08
+### Changed
+- fix[python]:清理 panshi/tool 剩余的类型检查错误
+  - git/issue/sync.py: provider_of 的返回类型由 object 改为 ModuleType —— provider
+    本身就是模块, 以 object 返回会把 provider.* 的调用全判成未知名属性 (#48)
+  - git/issue/sync.py: _source_issue_id 显式处理 issue_id 为 None, int() 不再收到
+    int | str | None (缺 ID 与非法 ID 同样按无法去重报错)
+  - license_header/project_meta.py: _holder_from 的 entries 接受 None —— 函数体本就
+    按 entries or [] 处理, 与 TOML dict.get 的缺省值对齐
+  - 验证方式: python -m pyright panshi/tool/ 0 errors; sync_test 23 项、issue_test 21 项、
+    license_audit_test 8 项、license_header_test 3 项、vendored_test 5 项全部通过;
+    ruff check panshi/tool 通过
+- fix[python]:清理 panshi 下 mpr 的类型检查错误
+  - mpr/types.py: `from . import strings` 指向不存在的模块, 整个 types.py 实测
+    ImportError; 就地补 to_snake_case, get_field_names 恢复可用 (#49)
+  - mpr/base/filesystem.py: homedir() 补上 docstring 已承诺的临时目录兜底, 不再
+    在无 home 环境变量时返回 None
+  - mpr/base/version.py: 轻量标签没有 tag 对象, 取打标人前判空
+  - mpr/base/cache.py: date 标注 str | None; to_dict() 的键按列名 cast 为 str
+  - mpr/base/config.py: DictToClass.to_object 动态建类, 标注 dict[str, Any] -> Any
+  - mpr/base/exchange.py: 三处 base_date 标注 str | None; 删掉 searchsorted 返回
+    数组的死分支 (标量入参恒返回标量下标), numpy 依赖随之去掉
+  - 绘图三处: plt.Line2D 改从 matplotlib.lines 导入, plt.legend 改走 plt.gca(),
+    Axes.patch 不在 stub 内改用 set_facecolor('none'), fill_between 传 ndarray
+  - mpr/base/__init__.py: __all__ 由 _api.EXPORTS 动态生成, 关掉该规则的提示
+  - mpr/core/test-snapshot-premarket.py: akshare 属可选依赖 [full], 按行忽略
+    未解析导入
+  - 验证方式: python -m pyright panshi/ 0 errors 0 warnings; ruff check panshi/ 通过;
+    改动文件 compileall 通过; types / base / 绘图模块 import 与 to_object 冒烟通过
+- fix[python]:labs 与 scripts 的 pyright 类型与校验修正
+  - 全仓 pyright 由 91 处错误降到 0; 其中几处是代码缺校验, 不只是标注 (#50)
+  - sta/fx.py: 无可用汇率源时 failure 为 None, 改为抛 ContractError
+  - sta/cashflow.py / management.py / statements.py: period 与 year 至少给一个,
+    补显式校验后再 date(year, 1, 1)
+  - sta/consolidation.py: 母公司账套缺失时显式报错; 减值区间二次筛选补判空
+  - sta/multi.py: 期初明细缺 as_of 时报错; 折算取余额收进 balances_of
+  - sta/period.py: 留存利润科目改在 special 分支内取, 不再先算成 None
+  - sta/validate.py: A13/A74 缺申报记录给出错误项; A79 用 isinstance 判定入账失败
+  - sta/opening.py: 没有期初文件时显式返回, 不把 None 当日期
+  - scripts: imread 判空、warpAffine 的 dsize 转 int、cvtColor 用 np.array 构造、
+    fit_circle 的半径参数标为 float; 删掉未用的 cv2 导入
+  - sta/api.py: Service.route 的响应体是 JSON 或 HTML, 标注 Any; handler 判空
+  - sta/asof.py / ledger.py / reports.py / statements.py / demo.py: Optional 与
+    返回类型对齐 (profile_eras 标为 tuple, _merge_reports 返回二元组)
+  - pyproject.toml: [tool.pyright] extraPaths = ["labs"], 与 scripts 运行时把 labs
+    挂到 sys.path 的口径一致
+  - 验证方式: python -m pyright 0 errors 0 warnings; python -m ruff check . 通过;
+    python -m labs.sta.validate 全部 OK (0 FAIL); panshi.tool 五组用例全过
+- release version 0.2.15
+
 ## [0.2.14] - 2026-11-08
 ### Changed
 - fix[python]:修正 license_audit 的两处类型检查错误
@@ -3578,7 +3628,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...HEAD
+[0.2.15]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...v0.2.15
 [0.2.14]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...v0.2.14
 [0.2.13]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...v0.2.13
 [0.2.12]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...v0.2.12
