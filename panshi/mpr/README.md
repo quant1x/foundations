@@ -33,8 +33,7 @@ from panshi.mpr.core import waves
 
 - `scoring/` 是冻结的 Go 实现，包名仍为 `scoring`，`go.mod` 的 module 名不变；
   验证用 `go build ./panshi/mpr/scoring` 与 `go test ./panshi/mpr/scoring`。
-- `Cargo.toml` + `mod.rs` 是一个只有注释的 Rust 实验 crate（`publish = false`），
-  作为 Cargo 工作区成员 `panshi/mpr` 保留，不含实现。
+- 本目录不是 Cargo 工作区成员，没有 Rust crate；Rust 生产实现放在 `panshi/` 树下。
 
 ## 数据与已知问题
 

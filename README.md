@@ -62,7 +62,7 @@ latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | Cale
 ```
 foundations/
 ├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
-├── Cargo.toml           # rust 工作区清单: 成员 panshi / panshi/mpr / labs / macros
+├── Cargo.toml           # rust 工作区清单: 成员 panshi / labs / macros
 ├── pyproject.toml       # python 清单(与 Cargo.toml / go.mod 同在根)
 ├── panshi/              # 磐石: 同一棵模块树下放两种语言实现
 │   ├── Cargo.toml       # crate 清单, lib 根指向 mod.rs
@@ -70,8 +70,7 @@ foundations/
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
-│   └── mpr/             # 存量代码寄放处(仅 base/ 随包), 见 panshi/mpr/README.md
-│       ├── Cargo.toml   # rust 实验 crate(publish = false)
+│   └── mpr/             # 存量代码寄放处(仅 base/ 随包), 不是 crate, 见 panshi/mpr/README.md
 │       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
 │       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
 │       └── scoring/     # 存量 Go 实现, 不在新语义轴线上
@@ -84,10 +83,10 @@ foundations/
 ```
 
 Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `labs` 各是一个
-crate，`macros` 是过程宏 crate，`panshi/mpr` 是寄放在 panshi 树下的存量实验 crate。`panshi` 的 lib 根
-就是 `panshi/mod.rs`，与 Python spec 同一棵树，代码路径 `panshi::cache::cron::CronSchedule` 与
-`panshi.cache.cron.CronSchedule` 同形；`panshi/mpr` 与 `labs` 只作实验、`publish = false`。
-`Cargo.lock` 按库的惯例不入库。
+crate，`macros` 是过程宏 crate；`panshi/mpr` 是存量代码寄放处（Python + 冻结的 Go），不是 crate。
+`panshi` 的 lib 根就是 `panshi/mod.rs`，与 Python spec 同一棵树，代码路径
+`panshi::cache::cron::CronSchedule` 与 `panshi.cache.cron.CronSchedule` 同形；`labs` 只作实验、
+`publish = false`。`Cargo.lock` 按库的惯例不入库。
 
 ## 快速开始
 
