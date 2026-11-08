@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.13] - 2026-11-08
+### Changed
+- chore[python]: 修复源代码版权信息
+- release version 0.2.13
+
 ## [0.2.12] - 2026-11-08
 ### Changed
 - fix[python]:版权头与许可证审计跳过 vendor 引入的第三方源码
@@ -3561,7 +3566,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...HEAD
+[0.2.13]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...v0.2.13
 [0.2.12]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...v0.2.12
 [0.2.11]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...v0.2.11
 [0.2.10]: https://codeberg.org/quant1x/foundations/compare/v0.2.9...v0.2.10
