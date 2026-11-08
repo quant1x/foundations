@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.18] - 2026-11-08
+### Changed
+- fix[python]:.env 优先于系统环境变量并统一读取口
+  - 读取顺序改为 `.env` 优先、系统环境变量只作临时覆盖: 此前环境变量在前, 机器上
+    残留同名令牌时, 改了 `.env` 完全不生效 (#52)
+  - panshi/mpr/base/dotenv.py: 去掉 python-dotenv 依赖, 解析改用标准库, 容忍 BOM、
+    `export ` 前缀与行内注释; 查找按路径最短优先, 都没有再退 `~/.env`; 就近那份
+    缺该键即交系统环境变量; 值取字面量, `${NAME}` / `$NAME` 不展开
+  - panshi/tool/git/issue: 删掉自备的 .env 解析, setting() 统一走 panshi.mpr.base.dotenv;
+    缺令牌的报错文案与 README 不再把「设环境变量」写成首选
+  - 用例: 新增 panshi/mpr/base/dotenv_test.py 11 项, 覆盖优先级、就近取值、主目录兜底、
+    字面量不展开与解析容错; issue_test 改为按新读取口打桩
+  - 验证方式: python -m panshi.mpr.base.dotenv_test 11 项、python -m
+    panshi.tool.git.issue.issue_test 29 项通过; ruff check 通过; 实跑 list 仍读到
+    .env 中的令牌
+- release version 0.2.18
+
 ## [0.2.17] - 2026-11-08
 ### Changed
 - refactor[python]:工单工具去掉 LABS_GIT_* 前缀配置
@@ -3666,7 +3683,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.18...HEAD
+[0.2.18]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...v0.2.18
 [0.2.17]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...v0.2.17
 [0.2.16]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...v0.2.16
 [0.2.15]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...v0.2.15
