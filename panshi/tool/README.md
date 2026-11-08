@@ -8,6 +8,8 @@
 | 路径 | 作用 | 入口 |
 | --- | --- | --- |
 | `git/issue/` | 工单：新建、维护、跨平台同步（Codeberg / Gitee / GitHub） | `labs-git-issue` |
+| `git/pr/` | Pull Request：新建（Codeberg；GitHub / Gitee 未落地） | `labs-git-pr` |
+| `git/_libs/` | git 工具共用层：HTTP / 配置 / git 状态推导，不反向引用功能包 | — |
 | `publish/` | 发布流水线：构建、检查、上传 | `labs-tool-publish` |
 | `license_header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
 | `license_audit/` | 第三方依赖许可证审计与归档，按语言扫描 | `python -m panshi.tool.license_audit` |

@@ -17,6 +17,7 @@ from unittest.mock import patch
 from . import __main__ as cli
 from . import _base, codeberg, gitee, github, labels
 from ._base import GitHostError, Issue, Label
+from .._libs import config as _config, git as _git, http as _http
 
 
 def _record(**values):
@@ -165,7 +166,7 @@ class GitHubAdapterTest(unittest.TestCase):
             def json():
                 return {"ok": True}
 
-        with patch.object(_base.requests, "request", return_value=Response()) as call:
+        with patch.object(_http.requests, "request", return_value=Response()) as call:
             result = _base.request("GET", "https://api.github.com", token="secret",
                                    auth="bearer")
         self.assertEqual(result, {"ok": True})
@@ -278,12 +279,12 @@ class TokenConfigTest(unittest.TestCase):
 
     def test_legacy_aliases_are_not_read(self):
         with patch.dict(os.environ, {"GH_TOKEN": "gh", "LABS_GIT_TOKEN": "labs"}), \
-             patch.object(_base, "_env", return_value=""):
+             patch.object(_config, "env", return_value=""):
             for provider in (github, gitee):
                 with self.assertRaisesRegex(GitHostError, "缺少访问令牌"):
                     provider._token()
         with patch.dict(os.environ, {"LABS_GIT_REPO": "legacy/repo"}), \
-             patch.object(_base, "_env", return_value=""), \
+             patch.object(_config, "env", return_value=""), \
              patch.object(github, "origin_repo", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
@@ -299,11 +300,11 @@ class TokenConfigTest(unittest.TestCase):
             "": "",
         }
         for url, expected in cases.items():
-            with patch.object(_base, "origin_url", return_value=url):
+            with patch.object(_git, "origin_url", return_value=url):
                 self.assertEqual(_base.origin_repo(), expected, url)
 
     def test_setting_reads_dotenv_first(self):
-        with patch.object(_base, "_env", return_value="dotenv-token"):
+        with patch.object(_config, "env", return_value="dotenv-token"):
             self.assertEqual(_base.require_token("GITHUB_TOKEN"), "dotenv-token")
             self.assertEqual(_base.setting("GITHUB_TOKEN"), "dotenv-token")
 
@@ -318,7 +319,7 @@ class TokenConfigTest(unittest.TestCase):
                 self.assertEqual(_base.project_root(), root)
 
     def test_origin_host_and_cli_default(self):
-        with patch.object(_base.subprocess, "check_output",
+        with patch.object(_git.subprocess, "check_output",
                           return_value="https://gitee.com/quant1x/su-zhen-erp.git\n"):
             self.assertEqual(_base.origin_host(), "gitee")
             self.assertEqual(_base.origin_repo(), "quant1x/su-zhen-erp")
