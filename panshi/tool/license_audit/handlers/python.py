@@ -15,7 +15,7 @@
   2. AST 扫描仓库内随包分发的 Python 源码 (见 ``_SCAN_DIRS``, 与 pyproject.toml
      的 package-dir 子包目录一致) 的顶层 import, 剔除标准库与项目内包, 交叉核对
      是否已在上一步声明 (防止漏声明: 源码引入了第三方模块却未写入 dependencies
-     会报缺失);
+     会报缺失); vendor 引入的第三方源码整枝跳过, 它们的 import 属上游依赖;
   3. 对每个声明依赖, 从当前解释器 site-packages 的 dist-info 定位并复制
      LICENSE/COPYING/NOTICE 文件到 third_party/licenses/python/<name>-<version>/, 一并打印
      Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用)。
@@ -29,11 +29,13 @@
 
 import ast
 import importlib.metadata
+import os
 import re
 import shutil
 import sys
 from pathlib import Path
 
+from ...vendored import is_vendored
 from ..report import Component, Report
 
 LICENSE_NAME = re.compile(
@@ -62,10 +64,16 @@ def _ensure_utf8() -> None:
 
 
 def _iter_py_files(root: Path):
+    """遍历扫描目录下的 .py 文件; vendor 引入的第三方源码整枝剪掉."""
     for name in _SCAN_DIRS:
         base = root / name
-        if base.is_dir():
-            yield from base.rglob("*.py")
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(d for d in dirnames if not is_vendored(Path(dirpath) / d))
+            for fname in sorted(filenames):
+                if fname.endswith(".py"):
+                    yield Path(dirpath) / fname
 
 
 def _internal_top_names(root: Path) -> set:

@@ -15,6 +15,11 @@
 - 数据来源均为本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 /
   go 模块缓存 / `~/.m2/repository`），**全程离线**，不访问网络（Go 侧
   go-licenses 未安装时自动 `go install` 一次）；
+- 源码 import 交叉核对（python / java）跳过 vendor 引入的第三方源码：目录名为
+  `third_party` / `3rdparty` / `vendor` / `vendored` / `external` / `extern`
+  或目录内含 `.git`（submodule、整仓 clone）即整枝剪掉（判定见
+  [`vendored.py`](../vendored.py)，与 `license_header` 同一份约定）—— 上游代码
+  import 什么包是上游自己的依赖，不算本仓未声明依赖；
 - 输出两类仓库级合规物：`THIRD-PARTY-NOTICES.md`（组件清单，仓库根）与
   `third_party/licenses/<lang>/`（许可证全文归档），随发行产物附带；
 - `THIRD-PARTY-NOTICES.md` 的带围栏机器区段（Python 表格、C++ 表格、Rust 直接依赖

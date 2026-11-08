@@ -130,6 +130,11 @@ labs-license-header info                      # 输出版权头必要信息 (纯
 - 目录剪枝：构建产物 / 虚拟环境 / 第三方等（`.git`、`.venv`、`venv`、
   `.cargo`、`node_modules`、`__pycache__`、`target`、`dist`、`build*`、
   `cmake-build*`、`*.egg-info` 等）；
+- vendor 引入的源码整枝跳过（判定见 [`vendored.py`](../vendored.py)）：目录名为
+  `third_party` / `3rdparty` / `vendor` / `vendored` / `external` / `extern`
+  （连字符、下划线、大小写变体都算），或目录内含 `.git`（submodule、整仓 clone）。
+  这类源码的版权头归上游，写头与 `--check` 都不碰它；**显式点名的文件仍照常处理**，
+  排除只作用于目录遍历；
 - 生成文件例外：`_version.py`（setuptools-scm 每次构建重写，不纳入写头与 `--check`）。
 
 ## 配置参考

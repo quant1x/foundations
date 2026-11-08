@@ -26,7 +26,8 @@
      补录时按缺失登记待办 (参照 python/rust 的补录惯例);
   4. 扫描 Java 源码 (主代码 base/ runtime/ distributed/ 与根目录 benchmark/)
      的 import 语句, 剔除 JDK 内置包与项目内包: 主代码引用的第三方包若未
-     声明须补 pom.xml <dependencies>, 测试代码引用的若未声明须补测试依赖。
+     声明须补 pom.xml <dependencies>, 测试代码引用的若未声明须补测试依赖;
+     vendor 引入的第三方源码整枝跳过, 它们的 import 属上游依赖。
 
 说明: Java 主代码 (distributed/id/) 仅 import JDK 内置包, 主发行物 jar
 运行时零第三方依赖; junit-jupiter 与 disruptor 仅被 benchmark/micro/ 的
@@ -41,6 +42,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 from xml.etree import ElementTree as ET
 
+from ...vendored import is_vendored
 from ..report import Component, DEV, DIRECT, Report
 
 LICENSE_NAME = re.compile(
@@ -94,10 +96,16 @@ def _ensure_utf8() -> None:
 
 
 def _iter_java_files(root: Path, dirs: Tuple[str, ...]):
+    """遍历扫描目录下的 .java 文件; vendor 引入的第三方源码整枝剪掉."""
     for name in dirs:
         base = root / name
-        if base.is_dir():
-            yield from base.rglob("*.java")
+        if not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = sorted(d for d in dirnames if not is_vendored(Path(dirpath) / d))
+            for fname in sorted(filenames):
+                if fname.endswith(".java"):
+                    yield Path(dirpath) / fname
 
 
 def _pom_properties(pom_root: ET.Element) -> Dict[str, str]:

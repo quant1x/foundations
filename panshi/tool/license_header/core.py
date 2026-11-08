@@ -20,6 +20,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Sequence, Tuple
 
+from ..vendored import is_vendored
 from . import project_meta
 
 if TYPE_CHECKING:  # 避免循环导入; handlers 依赖 core 的头部常量
@@ -272,18 +273,19 @@ def detect_eol(text: str) -> Tuple[str, bool]:
 
 
 def is_excluded_dir(d: Path) -> bool:
-    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 第三方等)."""
+    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 第三方 / vendor 引入的源码)."""
     name = d.name
     return (
         name in EXCLUDE_DIRS
         or name.startswith("build")
         or name.startswith("cmake-build")
         or name.endswith(".egg-info")
+        or is_vendored(d)
     )
 
 
 def iter_source_files(roots: Sequence[Path], extensions: Sequence[str]) -> List[Path]:
-    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物目录) / 默认仓库根全部源码."""
+    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物与 vendor 目录) / 默认仓库根全部源码."""
     files: List[Path] = []
     stack: List[Path] = []
     for root in roots:

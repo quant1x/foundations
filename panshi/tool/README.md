@@ -13,6 +13,7 @@
 | `license_audit/` | 第三方依赖许可证审计与归档，按语言扫描 | `python -m panshi.tool.license_audit` |
 | `vscode_sync/` | `.vscode-default/` + `.vscode-<platform>/` 深合并成 `.vscode/` | `labs-vscode-sync` |
 | `run_module.py` | 把 py 文件路径换算成模块路径并以 `python -m` 运行（VSCode Code Runner 用） | `labs-run-module` |
+| `vendored.py` | vendor 引入的第三方源码目录判定（目录名通则 + 嵌套仓库），供版权头与审计共用 | — |
 
 各子目录自带 README，写明用法、参数与边界。
 
