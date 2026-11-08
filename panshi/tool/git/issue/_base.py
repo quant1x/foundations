@@ -151,16 +151,44 @@ def token_env(host: str) -> str:
     return f"{first}_TOKEN"
 
 
-def origin_host() -> str:
-    """当前仓库 origin 远端域名第一段; 非 git 仓库 / 无 origin / 无 git 时返回空串。"""
+def origin_url() -> str:
+    """当前仓库 origin 远端地址; 非 git 仓库 / 无 origin / 无 git 时返回空串。"""
     try:
-        url = subprocess.check_output(
+        return subprocess.check_output(
             ["git", "remote", "get-url", "origin"],
             cwd=project_root(), stderr=subprocess.DEVNULL, text=True,
-        )
+        ).strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
-    return host_of(url)
+
+
+def origin_host() -> str:
+    """当前仓库 origin 远端域名第一段; 无 origin 时返回空串。"""
+    return host_of(origin_url())
+
+
+def origin_repo() -> str:
+    """当前仓库 origin 远端地址里的 `owner/name`; 取不到返回空串。
+
+    认三种写法: `https://host/owner/repo.git`、`ssh://git@host/owner/repo.git`、
+    `git@host:owner/repo.git`; 端口与 `.git` 后缀一并剥掉。
+    """
+    url = origin_url()
+    if not url:
+        return ""
+    if "://" in url:
+        path = url.split("://", 1)[1].split("/", 1)[-1]
+    elif "@" in url and ":" in url:
+        path = url.split(":", 1)[1]
+    else:
+        return ""
+    path = path.strip("/")
+    if path.endswith(".git"):
+        path = path[:-4]
+    parts = path.split("/")
+    if len(parts) != 2 or not all(parts):
+        return ""
+    return f"{parts[0]}/{parts[1]}"
 
 
 def split_repo(value: str | None, *env_names: str, default: str = "") -> tuple[str, str]:

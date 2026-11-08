@@ -5,7 +5,8 @@
 """命令行入口: `labs-git-issue <create|edit|show|list|comment|label|milestone>`。
 
 托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg), 差异收在各自的
-provider 模块; 这里只做参数解析、分发与打印。
+provider 模块; 这里只做参数解析、分发与打印。仓库标识缺省也按 origin 地址里的 `owner/name`
+推导, 与 `--host` 同一口径。
 令牌默认取 `.env`(从工作目录向上找最近一份), 键名按仓库地址域名第一段大写 + `_TOKEN` 推出,
 不落在命令行里。
 """
@@ -204,7 +205,7 @@ def _host_name() -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="labs-git-issue",
                                      description="把需求写进工单平台并维护属性")
-    parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或本仓库")
+    parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
     parser.add_argument("--host", default="", choices=("", *HOSTS),
                         help="托管方, 缺省取 origin 远端域名的第一段, 再退回 codeberg")
     sub = parser.add_subparsers(dest="command", required=True)

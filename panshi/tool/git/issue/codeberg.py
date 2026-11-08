@@ -54,7 +54,7 @@ HOST = "codeberg"
 # 数据模型与配置读取由 .._base 统一提供; 这里只留 Codeberg(Gitea) 的路径、鉴权与字段映射
 from . import labels as vocab
 from ._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noqa: F401
-                     request as _base_request, require_token, setting,
+                     origin_repo, request as _base_request, require_token, setting,
                      split_repo, token_env)
 
 # ---------------------------------------------------------------- 配置与请求
@@ -71,8 +71,8 @@ def _token(token: str | None = None) -> str:
 
 
 def _repo(repo: str | None = None) -> str:
-    """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 本仓库默认值。"""
-    owner, name = split_repo(repo, REPO_ENV, default=DEFAULT_REPO)
+    """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 当前仓库 origin → 内置默认值。"""
+    owner, name = split_repo(repo, REPO_ENV, default=origin_repo() or DEFAULT_REPO)
     return f"{owner}/{name}"
 
 

@@ -35,9 +35,15 @@ def _record(**values):
 
 class GitHubAdapterTest(unittest.TestCase):
     def test_repository_must_be_configured(self):
-        with patch.object(github, "setting", return_value=""):
+        with patch.object(github, "setting", return_value=""), \
+             patch.object(github, "origin_repo", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
+
+    def test_repository_defaults_to_origin(self):
+        with patch.object(github, "setting", return_value=""), \
+             patch.object(github, "origin_repo", return_value="acme/project"):
+            self.assertEqual(github.repo_name(), "acme/project")
 
     def test_create_issue_maps_fields(self):
         with patch.object(github, "_request", return_value=_record()) as call:
@@ -277,9 +283,24 @@ class TokenConfigTest(unittest.TestCase):
                 with self.assertRaisesRegex(GitHostError, "缺少访问令牌"):
                     provider._token()
         with patch.dict(os.environ, {"LABS_GIT_REPO": "legacy/repo"}), \
-             patch.object(_base, "_env", return_value=""):
+             patch.object(_base, "_env", return_value=""), \
+             patch.object(github, "origin_repo", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
+
+    def test_origin_repo_from_remote_url(self):
+        cases = {
+            "https://codeberg.org/quant1x/foundations.git": "quant1x/foundations",
+            "ssh://git@codeberg.org:22/quant1x/foundations.git": "quant1x/foundations",
+            "git@gitee.com:quant1x/su-zhen-erp.git": "quant1x/su-zhen-erp",
+            "https://github.com/acme/project": "acme/project",
+            "https://host/owner/repo/extra.git": "",
+            "/local/path/to/repo": "",
+            "": "",
+        }
+        for url, expected in cases.items():
+            with patch.object(_base, "origin_url", return_value=url):
+                self.assertEqual(_base.origin_repo(), expected, url)
 
     def test_setting_reads_dotenv_first(self):
         with patch.object(_base, "_env", return_value="dotenv-token"):
@@ -300,6 +321,7 @@ class TokenConfigTest(unittest.TestCase):
         with patch.object(_base.subprocess, "check_output",
                           return_value="https://gitee.com/quant1x/su-zhen-erp.git\n"):
             self.assertEqual(_base.origin_host(), "gitee")
+            self.assertEqual(_base.origin_repo(), "quant1x/su-zhen-erp")
         with patch.object(cli, "origin_host", return_value="github"), \
              patch.dict(os.environ, {}, clear=True), \
              patch.object(github, "list_issues", return_value=[]) as listed:

@@ -25,8 +25,8 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from . import labels as vocab
-from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
-                     split_repo, token_env)
+from ._base import (GitHostError, Issue, Label, Milestone, origin_repo, request,
+                     require_token, split_repo, token_env)
 
 HOST = "gitee"
 SITE = "https://gitee.com"
@@ -53,8 +53,8 @@ def _token(token: str | None = None) -> str:
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
-    """仓库拆成 (owner, repo): 参数 → `GITEE_REPO` → 本仓库默认值。"""
-    return split_repo(repo, REPO_ENV, default=DEFAULT_REPO)
+    """仓库拆成 (owner, repo): 参数 → `GITEE_REPO` → 当前仓库 origin → 内置默认值。"""
+    return split_repo(repo, REPO_ENV, default=origin_repo() or DEFAULT_REPO)
 
 
 def repo_name(repo: str | None = None) -> str:

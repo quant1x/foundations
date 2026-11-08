@@ -10,8 +10,8 @@ from typing import Sequence
 from urllib.parse import quote
 
 from . import labels as vocab
-from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
-                    setting, split_repo, token_env)
+from ._base import (GitHostError, Issue, Label, Milestone, origin_repo, request,
+                    require_token, setting, split_repo, token_env)
 
 HOST = "github"
 SITE = "https://github.com"        # 站点域名; REST API 另在 api.github.com
@@ -29,9 +29,10 @@ def _optional_token(token: str | None = None) -> str:
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
-    value = repo or setting(REPO_ENV)
+    value = repo or setting(REPO_ENV) or origin_repo()
     if not value:
-        raise GitHostError("GitHub 仓库未指定; 请传 --repo owner/name 或设置 GITHUB_REPO")
+        raise GitHostError("GitHub 仓库未指定; 请传 --repo owner/name、设置 GITHUB_REPO, "
+                           "或在当前 git 仓库配置 origin")
     return split_repo(value)
 
 

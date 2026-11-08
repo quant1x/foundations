@@ -37,10 +37,9 @@ pip install -e .                       # 本仓开发
 托管方是参数不是命令名的一部分：
 
 ```bash
-labs-git-issue list                      # 缺省 --host 取 origin 远端域名的第一段
+labs-git-issue list                      # 缺省 --host / --repo 都取 origin 远端地址
 labs-git-issue --host codeberg list      # 显式指定
 labs-git-issue --host github --repo owner/name list
-labs-git-issue --repo quant1x/foundations list
 labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 ```
 
@@ -52,7 +51,7 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 | --- | --- | --- | --- |
 | `codeberg` | 已实现 | `CODEBERG_TOKEN` | Gitea API；状态只有 `open` / `closed`，结案原因靠 `status/` 标签 |
 | `gitee` | 已实现 | `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
-| `github` | 已实现 | `GITHUB_TOKEN` | 必须指定 `--repo` / `GITHUB_REPO`；REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
+| `github` | 已实现 | `GITHUB_TOKEN` | REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
 
 **令牌命名约定**：令牌默认取**从工作目录向上找到的最近 `.env`**（通常即当前项目根；`.env` 优先，
 同名环境变量随后），键名由仓库地址域名的第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
@@ -112,7 +111,7 @@ labs-git-issue --host gitee sync --target-host github --limit 3   # 试跑前 3 
 ```
 
 `--source-repo` / `--target-repo` 缺省取各自托管方的仓库配置（`CODEBERG_REPO` / `GITHUB_REPO` /
-`GITEE_REPO`）；`--limit N` 只处理内部 ID 最小的 N 条，用来试跑。
+`GITEE_REPO`），没配则从当前仓库 `origin` 推导；`--limit N` 只处理内部 ID 最小的 N 条，用来试跑。
 
 同步标题、正文、状态、标签、指派与里程碑关联；目标端缺的里程碑与标签会按来源的配色与描述建出来。
 标签走「来源表 → 本体 → 目标表」，平台私有标签（Gitee 的 `2027-07`、`U9适配`）原样透传。
@@ -315,7 +314,8 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 工单增删改查的令牌默认从**从工作目录向上找到的最近 `.env`** 读取（`.env` 优先，同名环境变量随后），
 键名按 §一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。GitHub 公开仓库的
 只读请求可匿名执行，写操作与私有仓库必须给令牌；GitHub 令牌至少需要目标仓库的 Issues
-读写权限。仓库标识另由 `--repo owner/name` 或 `<HOST>_REPO` 环境变量给出。
+读写权限。仓库标识由 `--repo owner/name` 指定，不指定时先读 `<HOST>_REPO`，再从当前 git 仓库的
+`origin` 地址推出。
 
 **为什么 `.env` 优先**：环境变量会被子进程继承，并出现在崩溃报告、`ps e` 与 CI 日志里，令牌
 放进去等于扩散；`.env` 只在当前项目内可读、已入 `.gitignore`，环境变量只作临时覆盖的兜底。
@@ -329,9 +329,9 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
    ```bash
    # .env
    CODEBERG_TOKEN=...
-   CODEBERG_REPO=quant1x/foundations
    GITHUB_TOKEN=...
    GITEE_TOKEN=...
+   # 可选覆盖: CODEBERG_REPO=owner/name
    ```
 
 取值顺序：显式 `token` 参数 > 规范键名（`.env` 优先于环境变量的同名项）> 报错。
@@ -339,7 +339,8 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 退到环境变量，不去翻远处的旧配置。工作目录链上都没有 `.env` 时，再依次看入口脚本目录、本库
 所在目录与用户主目录的 `~/.env`。装成 wheel 后从别的项目目录执行也能读到该项目的 `.env`。
 仓库标识的优先级：`--repo` > 对应平台的仓库键（`<HOST>_REPO`，同样先 `.env` 后环境变量）>
-内置默认值（`quant1x/foundations`）。
+当前仓库 `origin` 地址里的 `owner/name`（https / `ssh://` / `git@host:` 三种写法都认，剥掉
+`.git` 后缀）> 内置默认值（`quant1x/foundations`）。在 git 仓库里执行时 `<HOST>_REPO` 可以不填。
 
 `.env` 的写法：`KEY=VALUE`，`#` 起注释（整行，或空白之后的行内注释），值可用成对引号
 （`"  x  "` 取 `x`），`export KEY=VALUE` 也认。**值不做变量展开**：`${NAME}` / `$NAME` 原样
