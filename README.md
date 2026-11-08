@@ -70,7 +70,8 @@ foundations/
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
-│   └── mpr/             # 存量代码寄放处(仅 base/ 随包), 不是 crate, 见 panshi/mpr/README.md
+│   └── mpr/             # panshi::mpr 模块(存量代码寄放处, 仅 base/ 随包), 见 panshi/mpr/README.md
+│       ├── mod.rs       # 模块根, 由 panshi/mod.rs 声明, 不是独立 crate
 │       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
 │       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
 │       └── scoring/     # 存量 Go 实现, 不在新语义轴线上
@@ -83,7 +84,7 @@ foundations/
 ```
 
 Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `labs` 各是一个
-crate，`macros` 是过程宏 crate；`panshi/mpr` 是存量代码寄放处（Python + 冻结的 Go），不是 crate。
+crate，`macros` 是过程宏 crate；`panshi/mpr` 收敛于 `panshi` 之下，是 `panshi::mpr` 模块，不是独立 crate。
 `panshi` 的 lib 根就是 `panshi/mod.rs`，与 Python spec 同一棵树，代码路径
 `panshi::cache::cron::CronSchedule` 与 `panshi.cache.cron.CronSchedule` 同形；`labs` 只作实验、
 `publish = false`。`Cargo.lock` 按库的惯例不入库。

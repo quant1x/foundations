@@ -87,7 +87,8 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`labs`（实验性，
 `publish = false`）、`macros`（`panshi-macros`，过程宏）。crate 名 `panshi` 在 crates.io 上可用，
 于是代码路径与 Python 同形（`panshi::cache::cron::CronSchedule` ↔ `panshi.cache.cron.CronSchedule`）。
-`panshi/mpr/` 是存量代码寄放处，不是 crate，不列工作区成员。
+`panshi/mpr/` 位于 panshi 树下，是 `panshi` crate 的模块（`panshi::mpr`，由 `panshi/mod.rs` 声明），
+不是独立 crate，不单列工作区成员。
 
 ### 3.2 同一语义平铺、同名不同后缀
 
@@ -445,7 +446,7 @@ labs-git-issue list --state open
   `panshi-macros = { version = ">=0.1", path = "macros" }`），不随版本号维护。
 - **Rust 发布顺序**：先 `cargo publish -p panshi-macros`，再 `cargo publish -p panshi` —— 后者
   打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败；
-  `labs` 是 `publish = false` 的实验 crate，不参与发布；`panshi/mpr/` 不是 crate，不列工作区成员。
+  `labs` 是 `publish = false` 的实验 crate，不参与发布；`panshi/mpr` 是 `panshi` 的模块，不是 crate。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
 - [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。
