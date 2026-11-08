@@ -46,6 +46,7 @@ class TodoTest(unittest.TestCase):
             root = Path(home)
             path = todo.dump(root, ["补录 foo 的许可证文本"])
             self.assertIsNotNone(path)
+            assert path is not None  # unittest 断言不收窄 Optional, 这行给类型检查用
             self.assertIn("- [ ] 补录 foo 的许可证文本",
                           path.read_text(encoding="utf-8"))
 

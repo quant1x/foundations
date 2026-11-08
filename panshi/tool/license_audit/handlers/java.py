@@ -195,7 +195,7 @@ def _artifact_spdx(m2: Path, group: str, artifact: str, version: str) -> str:
         pom_root = ET.parse(pom_file).getroot()
     except (ET.ParseError, OSError):
         return ""
-    names = []
+    names: List[str] = []
     for lic in pom_root.findall(f"{{{_NS}}}licenses/{{{_NS}}}license"):
         name = (lic.findtext(f"{{{_NS}}}name") or "").strip()
         if name:
