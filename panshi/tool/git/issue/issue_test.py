@@ -272,19 +272,19 @@ class TokenConfigTest(unittest.TestCase):
 
     def test_legacy_aliases_are_not_read(self):
         with patch.dict(os.environ, {"GH_TOKEN": "gh", "LABS_GIT_TOKEN": "labs"}), \
-             patch.object(_base, "_dotenv", return_value={}):
+             patch.object(_base, "_env", return_value=""):
             for provider in (github, gitee):
                 with self.assertRaisesRegex(GitHostError, "缺少访问令牌"):
                     provider._token()
         with patch.dict(os.environ, {"LABS_GIT_REPO": "legacy/repo"}), \
-             patch.object(_base, "_dotenv", return_value={}):
+             patch.object(_base, "_env", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
 
-    def test_token_defaults_to_project_dotenv(self):
-        with patch.dict(os.environ, {"GITHUB_TOKEN": ""}), \
-             patch.object(_base, "_dotenv", return_value={"GITHUB_TOKEN": "dotenv-token"}):
+    def test_setting_reads_dotenv_first(self):
+        with patch.object(_base, "_env", return_value="dotenv-token"):
             self.assertEqual(_base.require_token("GITHUB_TOKEN"), "dotenv-token")
+            self.assertEqual(_base.setting("GITHUB_TOKEN"), "dotenv-token")
 
     def test_project_root_follows_cwd(self):
         with tempfile.TemporaryDirectory() as home:

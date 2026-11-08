@@ -8,20 +8,24 @@
 的部分, 免得每接一家就抄一遍。
 
 鉴权形态：Gitea 使用 token 请求头，GitHub 使用授权请求头，Gitee 使用 access_token 查询/表单参数。
-令牌默认取当前项目根 `.env`（环境变量同名可覆盖），键名由仓库地址域名第一段推出：
-`codeberg.org` → `CODEBERG_TOKEN`、`github.com` → `GITHUB_TOKEN`、`gitee.com` → `GITEE_TOKEN`。
+令牌默认取 `.env`（从工作目录向上找最近一份，`.env` 优先，其次同名环境变量），键名由仓库地址
+域名第一段推出：`codeberg.org` → `CODEBERG_TOKEN`、`github.com` → `GITHUB_TOKEN`、
+`gitee.com` → `GITEE_TOKEN`。取值顺序与解析由 `panshi.mpr.base.dotenv` 统一提供, 这里不再自备
+一套 `.env` 解析。
+之所以 `.env` 优先: 环境变量会被子进程继承, 并出现在崩溃报告、`ps e` 与 CI 日志里, 令牌放进去
+等于扩散; `.env` 只在当前项目内可读且已入 `.gitignore`, 环境变量只留作临时覆盖的兜底。
 """
 
 from __future__ import annotations
 
-import os
 import subprocess
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import requests
+
+from panshi.mpr.base.dotenv import env as _env
 
 TIMEOUT = 30
 
@@ -95,30 +99,9 @@ def project_root() -> Path:
     return cwd
 
 
-@lru_cache(maxsize=1)
-def _dotenv() -> dict[str, str]:
-    """仓库根 `.env` 的键值对(该文件已在 `.gitignore` 中)。
-
-    只做最简解析: `KEY=VALUE`、`#` 注释、成对引号; 不处理 `export` 前缀与变量展开。
-    """
-    path = project_root() / ".env"
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    values = {}
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, raw = line.partition("=")
-        values[key.strip()] = raw.strip().strip('"').strip("'")
-    return values
-
-
 def setting(name: str) -> str:
-    """取配置项: 环境变量优先, 其次仓库根 `.env`。"""
-    return os.environ.get(name, "") or _dotenv().get(name, "")
+    """取配置项: `.env` 优先, 其次同名环境变量 —— 顺序由 `panshi.mpr.base.dotenv` 定义。"""
+    return _env(name)
 
 
 def first_setting(*names: str) -> str:
@@ -134,7 +117,7 @@ def require_token(*names: str) -> str:
     """取访问令牌; 缺失即报错并提示去哪生成, 不静默降级成匿名。"""
     value = first_setting(*names)
     if not value:
-        raise GitHostError(f"缺少访问令牌: 设环境变量 {' 或 '.join(names)}, 或写进当前项目根 .env")
+        raise GitHostError(f"缺少访问令牌: 写进当前项目根 .env, 或用环境变量 {' 或 '.join(names)} 临时覆盖")
     return value
 
 
@@ -181,7 +164,7 @@ def origin_host() -> str:
 
 
 def split_repo(value: str | None, *env_names: str, default: str = "") -> tuple[str, str]:
-    """把 `owner/name` 拆成两段; 参数 → 环境变量 → 默认值。"""
+    """把 `owner/name` 拆成两段; 参数 → `.env`/环境变量 → 默认值。"""
     text = (value or first_setting(*env_names) or default).strip()
     if text.count("/") != 1 or not all(text.split("/")):
         raise GitHostError(f"仓库标识不合法: {text!r}, 应形如 owner/name")

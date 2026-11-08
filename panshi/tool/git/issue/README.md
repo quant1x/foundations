@@ -54,8 +54,8 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 | `gitee` | 已实现 | `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
 | `github` | 已实现 | `GITHUB_TOKEN` | 必须指定 `--repo` / `GITHUB_REPO`；REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
 
-**令牌命名约定**：令牌默认取**当前项目根 `.env`**（同名环境变量可覆盖），键名由仓库地址域名的
-第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
+**令牌命名约定**：令牌默认取**从工作目录向上找到的最近 `.env`**（通常即当前项目根；`.env` 优先，
+同名环境变量随后），键名由仓库地址域名的第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
 
 | 仓库地址域名 | host | 令牌键 |
 | --- | --- | --- |
@@ -312,10 +312,13 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 ## 七、鉴权
 
-工单增删改查的令牌默认从**当前项目根 `.env`** 读取（同名环境变量可覆盖），键名按
-§一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。GitHub 公开仓库的
+工单增删改查的令牌默认从**从工作目录向上找到的最近 `.env`** 读取（`.env` 优先，同名环境变量随后），
+键名按 §一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。GitHub 公开仓库的
 只读请求可匿名执行，写操作与私有仓库必须给令牌；GitHub 令牌至少需要目标仓库的 Issues
 读写权限。仓库标识另由 `--repo owner/name` 或 `<HOST>_REPO` 环境变量给出。
+
+**为什么 `.env` 优先**：环境变量会被子进程继承，并出现在崩溃报告、`ps e` 与 CI 日志里，令牌
+放进去等于扩散；`.env` 只在当前项目内可读、已入 `.gitignore`，环境变量只作临时覆盖的兜底。
 
 1. Codeberg 网页右上头像 → **Settings** → **Applications** → `Manage Access Tokens` → **Generate New Token**，
    填一个能认出用途的名字；
@@ -331,10 +334,16 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
    GITEE_TOKEN=...
    ```
 
-取值顺序：显式 `token` 参数 > 规范键名（环境变量优先于 `.env` 的同名项）> 报错。
-项目根从**当前工作目录**往上找第一个带 `.git` 或 `pyproject.toml` 的目录，装成 wheel 后
-从别的项目目录执行也能读到该项目的 `.env`。仓库标识的优先级：`--repo` > 对应平台的
-仓库键（`<HOST>_REPO`，同样先环境变量后 `.env`）> 内置默认值（`quant1x/foundations`）。
+取值顺序：显式 `token` 参数 > 规范键名（`.env` 优先于环境变量的同名项）> 报错。
+`.env` 按**路径最短优先**查找：从**当前工作目录**向上逐级找，取最近的一份；这份里没有该键就
+退到环境变量，不去翻远处的旧配置。工作目录链上都没有 `.env` 时，再依次看入口脚本目录、本库
+所在目录与用户主目录的 `~/.env`。装成 wheel 后从别的项目目录执行也能读到该项目的 `.env`。
+仓库标识的优先级：`--repo` > 对应平台的仓库键（`<HOST>_REPO`，同样先 `.env` 后环境变量）>
+内置默认值（`quant1x/foundations`）。
+
+`.env` 的写法：`KEY=VALUE`，`#` 起注释（整行，或空白之后的行内注释），值可用成对引号
+（`"  x  "` 取 `x`），`export KEY=VALUE` 也认。**值不做变量展开**：`${NAME}` / `$NAME` 原样
+按字面量使用，需要拼接就把值写全。
 
 ## 八、边界
 

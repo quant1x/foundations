@@ -28,8 +28,9 @@
 接口不允许回填, 所以补录的单平台时间恒为补录时刻 —— 平台限制, 不是可以编的数据。
 
 鉴权用访问令牌, 放在请求头 `Authorization: token <TOKEN>`。Codeberg 的网页令牌是**全权令牌**,
-等同账号权限, 没有 scope 细分: 只放 `CODEBERG_TOKEN`(域名第一段 + `_TOKEN`)
-到环境变量或当前项目根 `.env`(已在 `.gitignore` 中), 不进命令行参数、不进日志, 用完在网页上 Delete 吊销。
+等同账号权限, 没有 scope 细分: `CODEBERG_TOKEN`(域名第一段 + `_TOKEN`)写当前项目根 `.env`
+(已在 `.gitignore` 中), 不进命令行参数、不进日志, 用完在网页上 Delete 吊销; 环境变量只作
+临时覆盖的兜底(会被子进程与崩溃报告带出, 不宜常驻)。
 """
 
 from __future__ import annotations
