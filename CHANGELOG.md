@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.14] - 2026-11-08
+### Changed
+- fix[python]:修正 license_audit 的两处类型检查错误
+  - java.py: `_artifact_spdx` 的 names 显式标注 List[str] —— 空列表此前被推成
+    list[Unknown], names[0] 随之为 Unknown, dict.get 落到返回 Optional 的重载,
+    与 str 返回类型冲突 (#47)
+  - license_audit_test.py: todo.dump() 的返回值可能为 None, 加 assert 收窄后再
+    read_text (unittest 的 assertIsNotNone 不做类型收窄)
+  - 验证方式: python -m pyright panshi/tool/license_audit/ 0 errors;
+    python -m panshi.tool.license_audit.license_audit_test 8 项通过; ruff check 通过
+- release version 0.2.14
+
 ## [0.2.13] - 2026-11-08
 ### Changed
 - chore[python]: 修复源代码版权信息
@@ -3566,7 +3578,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...HEAD
+[0.2.14]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...v0.2.14
 [0.2.13]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...v0.2.13
 [0.2.12]: https://codeberg.org/quant1x/foundations/compare/v0.2.11...v0.2.12
 [0.2.11]: https://codeberg.org/quant1x/foundations/compare/v0.2.10...v0.2.11
