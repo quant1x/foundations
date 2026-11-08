@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from types import ModuleType
 
 from . import codeberg, gitee, github, labels as vocab
 from ._base import GitHostError, Issue, Label, Milestone
@@ -33,8 +34,8 @@ class SyncResult:
     target_only: tuple[Issue, ...]
 
 
-def provider_of(host: str) -> object:
-    """按托管方取适配器; 不认识的托管方直接报错, 不静默换一家跑错仓库。"""
+def provider_of(host: str) -> ModuleType:
+    """按托管方取适配器 (provider 本身是模块, 核心函数见 README); 不认识的托管方直接报错, 不静默换一家跑错仓库."""
     provider = PROVIDERS.get(host)
     if provider is None:
         raise GitHostError(f"未知托管方: {host!r}; 现有: {', '.join(sorted(PROVIDERS))}")
@@ -197,8 +198,11 @@ def _sync_comments(source_host: str, target_host: str, source_issue: Issue,
 
 
 def _source_issue_id(issue: Issue, host: str) -> int:
+    raw = issue.issue_id
     try:
-        return int(issue.issue_id)
+        if raw is None:  # 缺 ID 与非法 ID 同样处理: 都无法安全去重
+            raise ValueError
+        return int(raw)
     except (TypeError, ValueError):
         raise GitHostError(
             f"{DISPLAY[host]} issue #{issue.number} 缺少有效的内部 ID，无法按 ID 排序"

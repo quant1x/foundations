@@ -155,7 +155,7 @@ def _read_toml(path: Path):
     return data if isinstance(data, dict) else None
 
 
-def _holder_from(entries: list) -> str | None:
+def _holder_from(entries: list | None) -> str | None:
     """从作者/开发者条目列表 (dict 或 str) 取最完整的持有人 'Name <email>'.
 
     优先取首个带 email 的条目 (email 是必要信息, 与 README 目标头示例
