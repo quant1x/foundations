@@ -3,6 +3,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.16] - 2026-11-08
+### Changed
+- feat[python]:工单令牌按仓库域名推导并默认读项目 .env
+  - _base.py: 新增 host_of() (https / ssh:// / scp 风格仓库地址都取域名首段)、
+    token_env() (首段大写 + _TOKEN)、origin_host(); project_root() 改为按当前
+    工作目录定位, 装到 site-packages 后也能读到所操作项目的 .env (#51)
+  - 规范键名: codeberg.org → CODEBERG_TOKEN, github.com → GITHUB_TOKEN,
+    gitee.com → GITEE_TOKEN; x.y / x.y.z 只取 x
+  - 三个 provider 各自从站点域名推出键名, 不再各写一份硬编码清单;
+    GH_TOKEN / LABS_GIT_TOKEN 保留为低优先级别名
+  - __main__.py: 未给 --host 时取 origin 远端域名首段; 不在支持列表内退回 codeberg
+  - 用例: issue_test.py 新增 TokenConfigTest, 覆盖域名解析、键名、.env 读取、
+    项目根定位与 CLI 默认 host
+  - 文档: issue/README.md 的支持矩阵与鉴权段同步
+  - 验证方式: ruff check . 与 pyright 全过; issue_test 27 项、sync_test 23 项通过;
+    本仓实测三个规范键名均可从 .env 读到, create --dry-run 默认 host 为 codeberg
+- refactor[python]:工单令牌只认域名推导出的键名
+  - gitee / github 去掉 GH_TOKEN 与 LABS_GIT_TOKEN 别名, TOKEN_ENVS 收为单一
+    TOKEN_ENV, 与 codeberg 一致 (#51)
+  - 只设别名时按「缺少访问令牌」报错, 用例已覆盖
+  - 文档: 支持矩阵与鉴权段同步, 不再提别名
+  - 验证方式: issue_test 28 项、sync_test 23 项通过; ruff check 与 pyright 全过
+- release version 0.2.16
+
 ## [0.2.15] - 2026-11-08
 ### Changed
 - fix[python]:清理 panshi/tool 剩余的类型检查错误
@@ -3628,7 +3652,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...HEAD
+[0.2.16]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...v0.2.16
 [0.2.15]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...v0.2.15
 [0.2.14]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...v0.2.14
 [0.2.13]: https://codeberg.org/quant1x/foundations/compare/v0.2.12...v0.2.13
