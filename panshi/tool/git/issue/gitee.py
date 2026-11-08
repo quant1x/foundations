@@ -33,7 +33,7 @@ SITE = "https://gitee.com"
 BASE = f"{SITE}/api/v5"
 DEFAULT_REPO = "quant1x/foundations"
 TOKEN_ENV = token_env(SITE)
-REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
+REPO_ENV = "GITEE_REPO"
 
 # 本体状态 -> 原生状态(含 rejected 的写法差异)见 labels.STATUS_STATE; 这里只留接口细节。
 # Gitee 的真实状态是"工作项状态"(issue_state / issue_state_detail.id), 比 state 的
@@ -53,8 +53,8 @@ def _token(token: str | None = None) -> str:
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
-    """仓库拆成 (owner, repo): 参数 → `LABS_GIT_REPO` / `GITEE_REPO` → 本仓库默认值。"""
-    return split_repo(repo, *REPO_ENVS, default=DEFAULT_REPO)
+    """仓库拆成 (owner, repo): 参数 → `GITEE_REPO` → 本仓库默认值。"""
+    return split_repo(repo, REPO_ENV, default=DEFAULT_REPO)
 
 
 def repo_name(repo: str | None = None) -> str:

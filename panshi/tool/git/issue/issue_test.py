@@ -35,7 +35,7 @@ def _record(**values):
 
 class GitHubAdapterTest(unittest.TestCase):
     def test_repository_must_be_configured(self):
-        with patch.object(github, "first_setting", return_value=""):
+        with patch.object(github, "setting", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
 
@@ -265,12 +265,21 @@ class TokenConfigTest(unittest.TestCase):
         self.assertEqual(gitee.TOKEN_ENV, "GITEE_TOKEN")
         self.assertEqual(github.TOKEN_ENV, "GITHUB_TOKEN")
 
+    def test_providers_use_derived_repo_key(self):
+        self.assertEqual(codeberg.REPO_ENV, "CODEBERG_REPO")
+        self.assertEqual(gitee.REPO_ENV, "GITEE_REPO")
+        self.assertEqual(github.REPO_ENV, "GITHUB_REPO")
+
     def test_legacy_aliases_are_not_read(self):
         with patch.dict(os.environ, {"GH_TOKEN": "gh", "LABS_GIT_TOKEN": "labs"}), \
              patch.object(_base, "_dotenv", return_value={}):
             for provider in (github, gitee):
                 with self.assertRaisesRegex(GitHostError, "缺少访问令牌"):
                     provider._token()
+        with patch.dict(os.environ, {"LABS_GIT_REPO": "legacy/repo"}), \
+             patch.object(_base, "_dotenv", return_value={}):
+            with self.assertRaisesRegex(GitHostError, "仓库未指定"):
+                github.repo_name()
 
     def test_token_defaults_to_project_dotenv(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": ""}), \

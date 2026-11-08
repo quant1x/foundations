@@ -10,14 +10,14 @@ from typing import Sequence
 from urllib.parse import quote
 
 from . import labels as vocab
-from ._base import (GitHostError, Issue, Label, Milestone, first_setting, request,
-                    require_token, split_repo, token_env)
+from ._base import (GitHostError, Issue, Label, Milestone, request, require_token,
+                    setting, split_repo, token_env)
 
 HOST = "github"
 SITE = "https://github.com"        # 站点域名; REST API 另在 api.github.com
 BASE = "https://api.github.com"
 TOKEN_ENV = token_env(SITE)
-REPO_ENVS = ("GITHUB_REPO", "LABS_GIT_REPO")
+REPO_ENV = "GITHUB_REPO"
 
 
 def _token(token: str | None = None) -> str:
@@ -25,11 +25,11 @@ def _token(token: str | None = None) -> str:
 
 
 def _optional_token(token: str | None = None) -> str:
-    return token or first_setting(TOKEN_ENV)
+    return token or setting(TOKEN_ENV)
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
-    value = repo or first_setting(*REPO_ENVS)
+    value = repo or setting(REPO_ENV)
     if not value:
         raise GitHostError("GitHub 仓库未指定; 请传 --repo owner/name 或设置 GITHUB_REPO")
     return split_repo(value)

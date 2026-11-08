@@ -65,8 +65,8 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 
 解析在 `_base.host_of()` / `_base.token_env()`，三个 provider 各自从自己的站点域名取键名，
 不再各写一份清单。不指定 `--host` 时，取 `git remote get-url origin` 域名的第一段；域名不在
-上表内则退回 `codeberg`，此时可用 `--host` 或 `LABS_GIT_HOST` 显式指定。令牌键名只认这一种
-写法，不读 `GH_TOKEN` / `LABS_GIT_TOKEN` 这类别名。
+上表内则退回 `codeberg`，此时用 `--host` 显式指定。令牌键名只认这一种写法，不读
+`GH_TOKEN` / `LABS_GIT_TOKEN` 这类别名。
 
 Gitee 的结案映射（实测口径）：
 
@@ -112,7 +112,7 @@ labs-git-issue --host gitee sync --target-host github --limit 3   # 试跑前 3 
 ```
 
 `--source-repo` / `--target-repo` 缺省取各自托管方的仓库配置（`CODEBERG_REPO` / `GITHUB_REPO` /
-`LABS_GIT_REPO`）；`--limit N` 只处理内部 ID 最小的 N 条，用来试跑。
+`GITEE_REPO`）；`--limit N` 只处理内部 ID 最小的 N 条，用来试跑。
 
 同步标题、正文、状态、标签、指派与里程碑关联；目标端缺的里程碑与标签会按来源的配色与描述建出来。
 标签走「来源表 → 本体 → 目标表」，平台私有标签（Gitee 的 `2027-07`、`U9适配`）原样透传。
@@ -333,8 +333,8 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 取值顺序：显式 `token` 参数 > 规范键名（环境变量优先于 `.env` 的同名项）> 报错。
 项目根从**当前工作目录**往上找第一个带 `.git` 或 `pyproject.toml` 的目录，装成 wheel 后
-从别的项目目录执行也能读到该项目的 `.env`。仓库标识的优先级：`--repo` > 对应平台专用
-环境变量 > 通用 `LABS_GIT_*` > 内置默认值（`quant1x/foundations`）。
+从别的项目目录执行也能读到该项目的 `.env`。仓库标识的优先级：`--repo` > 对应平台的
+仓库键（`<HOST>_REPO`，同样先环境变量后 `.env`）> 内置默认值（`quant1x/foundations`）。
 
 ## 八、边界
 

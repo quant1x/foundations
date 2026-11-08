@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -304,7 +303,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     global API
     args = build_parser().parse_args(argv)
-    host = args.host or os.environ.get("LABS_GIT_HOST", "")
+    host = args.host
     if not host:
         # 未指定托管方时按 origin 远端域名的第一段认; 私有域名不在支持列表里就退回缺省
         derived = origin_host()
@@ -313,7 +312,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"失败: 暂不支持 host={host!r}; 目前支持: {', '.join(sorted(HOSTS))}",
               file=sys.stderr)
         return 1
-    os.environ["LABS_GIT_HOST"] = host
     API = HOSTS[host]
     allowed = STATES[host]
     state = getattr(args, "state", None)

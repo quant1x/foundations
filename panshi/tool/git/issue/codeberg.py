@@ -40,10 +40,7 @@ from typing import Iterable, Sequence
 
 # Codeberg(Gitea) 站点与 API 根。其它托管方由各自的 provider 模块处理。
 SITE = "https://codeberg.org"
-HOSTS = {
-    "codeberg": f"{SITE}/api/v1",
-}
-DEFAULT_HOST = "codeberg"
+API_BASE = f"{SITE}/api/v1"
 DEFAULT_REPO = "quant1x/foundations"
 TIMEOUT = 30
 
@@ -64,19 +61,7 @@ from ._base import (CodebergError, GitHostError, Issue, Label, Milestone,  # noq
 API_BASE_HEADER = "Authorization: token <TOKEN>"
 _setting = setting
 TOKEN_ENV = token_env(SITE)
-
-
-def _host(host: str | None = None) -> str:
-    """取托管方: 参数 → `LABS_GIT_HOST` → 缺省 codeberg; 不认识的直接报错。"""
-    name = (host or _setting("LABS_GIT_HOST") or DEFAULT_HOST).strip().lower()
-    if name not in HOSTS:
-        raise CodebergError(f"暂不支持 host={name!r}; 目前支持: {', '.join(sorted(HOSTS))}")
-    return name
-
-
-def _api_base(host: str | None = None) -> str:
-    """当前托管方的 API 根。"""
-    return HOSTS[_host(host)]
+REPO_ENV = "CODEBERG_REPO"
 
 
 def _token(token: str | None = None) -> str:
@@ -86,7 +71,7 @@ def _token(token: str | None = None) -> str:
 
 def _repo(repo: str | None = None) -> str:
     """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 本仓库默认值。"""
-    owner, name = split_repo(repo, "CODEBERG_REPO", default=DEFAULT_REPO)
+    owner, name = split_repo(repo, REPO_ENV, default=DEFAULT_REPO)
     return f"{owner}/{name}"
 
 
@@ -98,7 +83,7 @@ def repo_name(repo: str | None = None) -> str:
 def _request(method: str, path: str, *, token: str | None = None,
              params: dict | None = None, payload: dict | None = None):
     """Gitea 用 `Authorization: token` 请求头鉴权。"""
-    return _base_request(method, f"{_api_base()}{path}", token=token or "",
+    return _base_request(method, f"{API_BASE}{path}", token=token or "",
                          auth="header", params=params, json_body=payload)
 
 
