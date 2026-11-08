@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""git pr 的离线契约测试: 请求报文、head/base 推导、干跑不联网、未实现托管方。"""
+"""git pr 的离线契约测试: 三家请求报文、head/base 推导、干跑不联网、字段差异。"""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from . import __main__ as cli
-from . import codeberg, github
+from . import codeberg, gitee, github
 from .._libs import GitHostError
 from .._libs import config as _config, http as _http
 
@@ -157,11 +157,83 @@ class GitHubProviderTest(unittest.TestCase):
         self.assertIn("Validation Failed", caught.exception.detail)
 
 
+class GiteeProviderTest(unittest.TestCase):
+    def test_create_pr_posts_form_with_access_token(self):
+        class Response:
+            status_code = 201
+            content = b'{}'
+            text = ""
+
+            @staticmethod
+            def json():
+                return _record(html_url="https://gitee.com/acme/project/pulls/7")
+
+        with patch.object(_http.requests, "request", return_value=Response()) as sent:
+            result = gitee.create_pr("feature", "master", "Title", "Body",
+                                     repo="acme/project", token="secret")
+        self.assertEqual(sent.call_args.args,
+                         ("POST", "https://gitee.com/api/v5/repos/acme/project/pulls"))
+        self.assertEqual(sent.call_args.kwargs["data"], {
+            "head": "feature", "base": "master", "title": "Title", "body": "Body",
+            "access_token": "secret",
+        })
+        self.assertNotIn("draft", sent.call_args.kwargs["data"])
+        self.assertNotIn("Authorization", sent.call_args.kwargs["headers"])
+        self.assertEqual(result["url"], "https://gitee.com/acme/project/pulls/7")
+        self.assertEqual(result["head"], "0.2.x")
+        self.assertEqual(result["base"], "master")
+
+    def test_head_and_base_may_be_plain_names(self):
+        record = _record(head="feature", base="master")
+        with patch.object(gitee, "request", return_value=record):
+            result = gitee.create_pr("feature", "master", "Title",
+                                     repo="acme/project", token="secret")
+        self.assertEqual(result["head"], "feature")
+        self.assertEqual(result["base"], "master")
+
+    def test_gitee_rejects_draft(self):
+        with self.assertRaisesRegex(GitHostError, "不支持草稿"):
+            gitee.pull_payload("a", "b", "Title", draft=True)
+
+    def test_token_comes_from_config_when_not_given(self):
+        with patch.object(gitee, "require_token", return_value="from-dotenv") as required, \
+             patch.object(gitee, "request", return_value=_record()) as sent:
+            gitee.create_pr("a", "b", "Title", repo="acme/project")
+        required.assert_called_once_with("GITEE_TOKEN")
+        self.assertEqual(sent.call_args.kwargs["token"], "from-dotenv")
+        self.assertEqual(sent.call_args.kwargs["auth"], "query")
+
+    def test_invalid_arguments_are_rejected_before_request(self):
+        for head, base, title in (("", "master", "Title"), ("feature", "", "Title"),
+                                  ("same", "same", "Title"), ("feature", "master", "   ")):
+            with patch.object(gitee, "request") as sent:
+                with self.assertRaises(GitHostError):
+                    gitee.create_pr(head, base, title, repo="acme/project", token="secret")
+            self.assertFalse(sent.called)
+
+    def test_http_error_carries_status_and_detail(self):
+        class Response:
+            status_code = 403
+            content = b'{"message": "no permission"}'
+            text = '{"message": "no permission"}'
+
+            @staticmethod
+            def json():
+                return {"message": "no permission"}
+
+        with patch.object(_http.requests, "request", return_value=Response()):
+            with self.assertRaises(GitHostError) as caught:
+                gitee.create_pr("a", "b", "Title", repo="acme/project", token="secret")
+        self.assertEqual(caught.exception.status, 403)
+        self.assertIn("no permission", caught.exception.detail)
+
+
 class CliTest(unittest.TestCase):
     def setUp(self) -> None:
         items = [
             patch.object(_config, "setting", return_value=""),
             patch.object(codeberg, "origin_repo", return_value="quant1x/foundations"),
+            patch.object(gitee, "origin_repo", return_value="quant1x/foundations"),
             patch.object(github, "origin_repo", return_value="quant1x/foundations"),
             patch.object(cli, "origin_host", return_value="codeberg"),
         ]
@@ -234,14 +306,31 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue())["payload"]["body"], "中文正文\n第二行\n")
 
-    def test_unimplemented_host_is_explicit(self):
+    def test_all_hosts_are_implemented_and_unknown_host_is_explicit(self):
+        self.assertEqual(set(cli.IMPLEMENTED), set(cli.HOSTS))
         with self.assertRaisesRegex(NotImplementedError, "适配器未实现"):
-            cli._provider_of("gitee")
+            cli._provider_of("gitlab")
+
+    def test_gitee_dry_run_prints_form_payload(self):
+        with patch.object(gitee, "request") as sent, \
+             patch.object(gitee, "require_token") as required, \
+             redirect_stdout(StringIO()) as out:
+            code = cli.main(["--host", "gitee", "create", "--title", "Title",
+                             "--head", "feature", "--base", "master", "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertFalse(sent.called)
+        self.assertFalse(required.called)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["host"], "gitee")
+        self.assertEqual(data["payload"], {"head": "feature", "base": "master",
+                                           "title": "Title", "body": ""})
+
+    def test_gitee_draft_is_rejected(self):
         with redirect_stderr(StringIO()) as err:
             code = cli.main(["--host", "gitee", "create", "--title", "Title",
-                             "--head", "a", "--base", "b", "--dry-run"])
+                             "--head", "a", "--base", "b", "--draft", "--dry-run"])
         self.assertEqual(code, 1)
-        self.assertIn("适配器未实现", err.getvalue())
+        self.assertIn("不支持草稿", err.getvalue())
 
     def test_github_dry_run_includes_draft(self):
         with patch.object(github, "request") as sent, \

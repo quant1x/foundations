@@ -4,8 +4,8 @@
 
 """命令行入口: `labs-git-pr create`。
 
-托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg); 已实现
-codeberg / github, gitee 在分发前显式抛"未实现"。`--head` 缺省取当前分支, `--base`
+托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg); 三家已实现,
+其余 host 在分发前显式抛"未实现"。`--head` 缺省取当前分支, `--base`
 缺省读本地 `refs/remotes/origin/HEAD`, 都在本地推导, 不联网。
 """
 
@@ -17,12 +17,13 @@ import sys
 from pathlib import Path
 
 from . import codeberg as _codeberg
+from . import gitee as _gitee
 from . import github as _github
 from .._libs import GitHostError, current_branch, origin_head, origin_host
 
 HOSTS = ("codeberg", "gitee", "github")
 DEFAULT_HOST = "codeberg"
-IMPLEMENTED = {"codeberg": _codeberg, "github": _github}
+IMPLEMENTED = {"codeberg": _codeberg, "gitee": _gitee, "github": _github}
 API = _codeberg
 
 
@@ -36,7 +37,7 @@ def _body_of(args: argparse.Namespace) -> str:
 def _provider_of(host: str):
     """按 host 取 provider; 未落地的托管方显式报错, 不静默降级。"""
     if host not in IMPLEMENTED:
-        raise NotImplementedError(f"pr 的 {host} 适配器未实现; 已实现 codeberg / github")
+        raise NotImplementedError(f"pr 的 {host} 适配器未实现; 已实现 codeberg / gitee / github")
     return IMPLEMENTED[host]
 
 
