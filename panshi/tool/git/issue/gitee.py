@@ -32,7 +32,7 @@ HOST = "gitee"
 SITE = "https://gitee.com"
 BASE = f"{SITE}/api/v5"
 DEFAULT_REPO = "quant1x/foundations"
-TOKEN_ENVS = (token_env(SITE), "LABS_GIT_TOKEN")
+TOKEN_ENV = token_env(SITE)
 REPO_ENVS = ("LABS_GIT_REPO", "GITEE_REPO")
 
 # 本体状态 -> 原生状态(含 rejected 的写法差异)见 labels.STATUS_STATE; 这里只留接口细节。
@@ -48,8 +48,8 @@ STATE_IDS = {"open": 1, "progressing": 2, "closed": 3, "rejected": 4}
 
 
 def _token(token: str | None = None) -> str:
-    """取访问令牌: 参数优先, 其次按域名推出的 `GITEE_TOKEN`, 再退回通用别名。"""
-    return token or require_token(*TOKEN_ENVS)
+    """取访问令牌: 参数优先, 其次按域名推出的 `GITEE_TOKEN`。"""
+    return token or require_token(TOKEN_ENV)
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:

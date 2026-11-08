@@ -262,8 +262,15 @@ class TokenConfigTest(unittest.TestCase):
 
     def test_providers_use_derived_key(self):
         self.assertEqual(codeberg.TOKEN_ENV, "CODEBERG_TOKEN")
-        self.assertEqual(gitee.TOKEN_ENVS[0], "GITEE_TOKEN")
-        self.assertEqual(github.TOKEN_ENVS[0], "GITHUB_TOKEN")
+        self.assertEqual(gitee.TOKEN_ENV, "GITEE_TOKEN")
+        self.assertEqual(github.TOKEN_ENV, "GITHUB_TOKEN")
+
+    def test_legacy_aliases_are_not_read(self):
+        with patch.dict(os.environ, {"GH_TOKEN": "gh", "LABS_GIT_TOKEN": "labs"}), \
+             patch.object(_base, "_dotenv", return_value={}):
+            for provider in (github, gitee):
+                with self.assertRaisesRegex(GitHostError, "缺少访问令牌"):
+                    provider._token()
 
     def test_token_defaults_to_project_dotenv(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": ""}), \

@@ -16,16 +16,16 @@ from ._base import (GitHostError, Issue, Label, Milestone, first_setting, reques
 HOST = "github"
 SITE = "https://github.com"        # 站点域名; REST API 另在 api.github.com
 BASE = "https://api.github.com"
-TOKEN_ENVS = (token_env(SITE), "GH_TOKEN", "LABS_GIT_TOKEN")
+TOKEN_ENV = token_env(SITE)
 REPO_ENVS = ("GITHUB_REPO", "LABS_GIT_REPO")
 
 
 def _token(token: str | None = None) -> str:
-    return token or require_token(*TOKEN_ENVS)
+    return token or require_token(TOKEN_ENV)
 
 
 def _optional_token(token: str | None = None) -> str:
-    return token or first_setting(*TOKEN_ENVS)
+    return token or first_setting(TOKEN_ENV)
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
