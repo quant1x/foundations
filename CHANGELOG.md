@@ -3,6 +3,73 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.19] - 2026-11-09
+### Changed
+- feat[python]:--repo 缺省时从当前仓库 origin 推导
+  - `_base.py`: 抽出 `origin_url()`, 新增 `origin_repo()` 解析 https / `ssh://` /
+    `git@host:` 三种远端地址里的 `owner/name`, 剥掉端口与 `.git` 后缀 (#53)
+  - 三个 provider: 仓库标识兜底改为 `<HOST>_REPO` → 当前仓库 origin → 内置默认值;
+    github 不再在能读到 origin 时报「仓库未指定」, `.env` 里可以不写 `<HOST>_REPO`
+  - 用例: 覆盖三种远端写法、路径不合法与非 git 返回空串、github 免配置可用;
+    原有「仓库未指定」用例按无 origin 打桩
+  - 文档: issue/README.md 支持矩阵、鉴权与优先级、`.env` 示例与 `--repo` 帮助文本同步
+  - 验证方式: issue_test 31 项、sync_test 23 项通过; ruff check 与 pyright 全过;
+    create --dry-run 冒烟不指定 --repo 仍正确带上仓库标识
+- feat[python]:新增 git pr 功能并抽出 _libs 共用层
+  - 新增 `panshi/tool/git/_libs/` 收拢 HTTP 与鉴权、配置读取、git 仓库与远端推导;
+    依赖方向单向为 `<功能包>/* → _libs/*`, `_libs` 不反向引用 issue / pr, 避免
+    功能包互相引用私有模块造成循环 (#54)
+  - `issue/_base.py` 改为门面: 保留三个工单数据模型, 通用能力从 `_libs` 再导出,
+    issue 下 9 个现有 import 不动; `issue_test.py` 的 4 处 patch 目标迁到新位置
+  - 新增 `panshi/tool/git/pr/` 与 `labs-git-pr`: 本期只做 `create`, Codeberg 走
+    `POST /repos/{owner}/{repo}/pulls`; `--head` 缺省取当前分支, `--base` 缺省读本地
+    `refs/remotes/origin/HEAD`, 都在本地推导不联网; `--dry-run` 只打印报文不发请求
+  - github / gitee 保留在 `--host` 选项中, 分发前显式抛 `NotImplementedError`,
+    README 与 TODO 记「部分落地(缺 github/gitee 适配器)」; 不自动 git push、
+    不做 list/show、不重试不批量、令牌不进日志
+  - 文档同批: `_libs/README.md`、`pr/README.md`、`git/README.md`、`tool/README.md`
+    与 `pyproject.toml` 的入口注册
+  - 验证方式: `python -m panshi.tool.git.pr.pr_test` 14 项、`issue_test` 31 项、
+    `sync_test` 23 项通过; `ruff check .` 与 `pyright` 全过; `python -m
+    panshi.tool.git.pr --help`、`create --dry-run` 冒烟(本仓推出 head=0.2.x、
+    base=master、repo=quant1x/foundations), 未实现 host 退 1
+- docs[multi]:修正 issue/README.md 相关文档的相对链接层级
+  - `panshi/tool/git/issue/` 距仓库根四层, `CONTRIBUTING.md` / `AGENTS.md` 的
+    相对链接补上一级 `../`, 使链接能解析到仓库根
+  - 验证: 从 README 所在目录解析链接指向仓库根且文件存在
+- feat[python]:为 git pr 适配 GitHub 建 PR
+  - 新增 `pr/github.py`: `POST https://api.github.com/repos/{owner}/{repo}/pulls`,
+    `auth="bearer"`(由 `_libs.http.request` 统一给 GitHub 请求头), 令牌键 `GITHUB_TOKEN`;
+    支持 `draft` 字段, `head` 跨 fork 的 `owner:branch` 写法原样透传 (#55)
+  - 新增 `pr/_common.py` 收拢两个 provider 的参数校验与响应回显; Codeberg 传 `--draft`
+    时显式报错, 不静默忽略; `--main__.py` 的 `IMPLEMENTED` 加入 github 并新增 `--draft`,
+    gitee 继续在分发前抛 `NotImplementedError`
+  - 用例: `pr_test.py` 扩到 24 项, 新增 GitHub 契约(bearer 鉴权、draft 报文与回显、
+    fork head、令牌来自配置、参数校验、422 错误映射)与 CLI 双 host 干跑 / draft 差异
+  - 文档: `pr/README.md` 支持矩阵与 TODO(只缺 gitee)、`git/README.md`、`tool/README.md`
+    与 `pyproject.toml` 注释同步
+  - 验证方式: `python -m panshi.tool.git.pr.pr_test` 24 项、`issue_test` 31 项、
+    `sync_test` 23 项通过; `ruff check .` 与 `pyright` 全过; `--host github create
+    --dry-run --draft` 冒烟, Codeberg 传 `--draft` 退 1
+- feat[python]:为 git pr 适配 Gitee 建 PR, 三家齐备
+  - 新增 `pr/gitee.py`: `POST https://gitee.com/api/v5/repos/{owner}/{repo}/pulls`,
+    `auth="query"`(`access_token` 与其它字段一起走表单, 由 `_libs.http.request` 注入),
+    令牌键 `GITEE_TOKEN`; `head` 跨仓库的 `namespace:branch` 写法原样透传;
+    Gitee 无草稿字段, 传 `--draft` 时显式报错 (#56)
+  - `_common.py` 的回显兼容 `head` / `base` 为分支名字符串或 `{ref: ...}` 对象,
+    链接回退到 `url` 字段; 三个 provider 共用同一份校验与回显
+  - `__main__.py` 的 `IMPLEMENTED` 加入 gitee, 三家齐备; 列表外的 host 仍显式抛
+    `NotImplementedError`, 不静默降级
+  - 用例: `pr_test.py` 扩到 32 项, 新增 Gitee 契约(表单字段含 `access_token` 且无 `draft`、
+    请求头无 `Authorization`、响应回显、令牌来自配置、参数校验、403 错误映射)与 CLI
+    gitee 干跑 / `--draft` 报错, 并断言三家全覆盖
+  - 文档: `pr/README.md` 三家支持矩阵、目录与鉴权、`git/README.md`、`tool/README.md`
+    与 `pyproject.toml` 注释同步; 三家已落地, 不再留 TODO 段
+  - 验证方式: `python -m panshi.tool.git.pr.pr_test` 32 项、`issue_test` 31 项、
+    `sync_test` 23 项通过; `ruff check .` 与 `pyright` 全过; `--host gitee create
+    --dry-run` 冒烟, Gitee 传 `--draft` 退 1
+- release version 0.2.19
+
 ## [0.2.18] - 2026-11-08
 ### Changed
 - fix[python]:.env 优先于系统环境变量并统一读取口
@@ -3683,7 +3750,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.18...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.19...HEAD
+[0.2.19]: https://codeberg.org/quant1x/foundations/compare/v0.2.18...v0.2.19
 [0.2.18]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...v0.2.18
 [0.2.17]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...v0.2.17
 [0.2.16]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...v0.2.16
