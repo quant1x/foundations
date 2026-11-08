@@ -151,6 +151,8 @@ def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=N
                      lifecycle=lifecycles.get(entity.id)).import_batch(batch)
         opening_day, opening_lines = load_opening(entity.id)
         if opening_lines:
+            if opening_day is None:  # 期初文件有明细却没有起始日
+                raise ValueError('%s 的期初明细缺少 as_of' % entity.id)
             import_opening(book, ledger, opening_day, opening_lines, '存量账科目余额表')
         elif owned:
             open_books(book, ledger, min(d.issued for d in owned), entity.capital)
@@ -218,15 +220,19 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
     if foreign and (book is None or day is None or fx is None):
         raise ValueError('合并涉及不同记账本位币(%s), 需提供 book/day/fx 做报表折算'
                          % ', '.join(sorted(foreign)))
+    def balances_of(ledger: Ledger) -> Dict[tuple, Decimal]:
+        """给 day 就按那一天取余额: 合并报表可能不是年末, 不能悄悄用"当前"余额。"""
+        if not foreign:
+            return ledger.trial_balance(day)
+        assert book is not None and day is not None and fx is not None  # 上面已保证
+        return translate_balances(book, ledger, day, fx, target)[0]
 
     total: Dict[tuple, Decimal] = {}
     # 应交税费按主体先轧差: 借方净额是该主体的留抵资产, 不能与别的主体应交负债对冲
     tax_codes = ({a.code for a in book.coa(day) if '应交税费' in a.name or '应交税金' in a.name}
                  if book is not None and day is not None else {'2221', '2171'})
     for ledger in ledgers.values():
-        # 给了 day 就按那一天取余额: 合并报表可能不是年末, 不能悄悄用"当前"余额
-        balances = (translate_balances(book, ledger, day, fx, target)[0]
-                    if foreign else ledger.trial_balance(day))
+        balances = balances_of(ledger)
         tax = sum((v for (code, _), v in balances.items() if code in tax_codes),
                   Decimal('0.00'))
         for (code, sub), amount in balances.items():
@@ -238,6 +244,7 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
     if offset != 0:
         if not foreign:
             raise ValueError('内部往来未轧平: %s, 说明两主体记账金额不一致' % offset)
+        assert book is not None and day is not None and fx is not None  # 上面已保证
         # 差额按性质分流: 净投资进 OCI(IAS 21.45), 普通往来进损益(期末已结转利润分配)
         ni, _ = internal_fx_split(ledgers, day, fx, target)
         ordinary = offset - ni

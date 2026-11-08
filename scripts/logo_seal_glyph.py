@@ -14,7 +14,6 @@
 import argparse
 import os
 
-import cv2
 import numpy as np
 
 from logo_common import fit_circle, load, load_glyph, save, scale_glyph, stamp

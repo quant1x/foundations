@@ -84,6 +84,9 @@ def main() -> int:
 
     book, day = B.load(), date(2006, 1, 1)
     day, lines = load_opening('SH-01')
+    if day is None:                      # 没有期初文件
+        print('SH-01 没有期初余额表')
+        return 1
     ledger = Ledger()
     import_opening(book, ledger, day, lines, '存量账 2006-01-01 科目余额表')
     print('期初 %d 行, 借 %s / 贷 %s, 平衡 %s'

@@ -213,7 +213,10 @@ def check_a13(book: Book) -> list[str]:
     for region in (None, '310000'):
         ledger = Ledger()
         _importer(book, rules, ledger).import_batch(load_documents(FIXTURE))
-        payable = vat_period(ledger, 2019, 9).payable
+        period = vat_period(ledger, 2019, 9)
+        if period is None:
+            return ['A13 2019-09 没有增值税申报记录']
+        payable = period.payable
         voucher = accrue_surcharges(book, rules, ledger, 2019, 9, region)
         accrued = sum((l.amount for l in voucher.lines if l.amount > 0), Decimal('0.00'))             if voucher else Decimal('0.00')
         # 逐税种分别四舍五入后再相加, 与计提实现保持一致
@@ -1173,7 +1176,12 @@ def check_a74(book: Book) -> list[str]:
     ledger = ledgers['SH-01']
     errs = []
     q2 = quarter(ledger, 2026, 2)
-    months = [of(ledger, 2026, month) for month in (4, 5, 6)]
+    months = []
+    for month in (4, 5, 6):
+        period = of(ledger, 2026, month)
+        if period is None:
+            return ['A74 2026 年 %d 月没有申报记录' % month]
+        months.append(period)
     for label, attr in (('销项', 'output'), ('进项', 'input'),
                         ('转出', 'transfer'), ('已缴', 'paid')):
         total = sum((getattr(month, attr) for month in months), Decimal('0.00'))
@@ -1182,7 +1190,9 @@ def check_a74(book: Book) -> list[str]:
                         % (label, getattr(q2, attr), total))
 
     march = of(ledger, 2026, 3)
-    if q2.opening_credit != march.closing_credit:
+    if march is None:
+        errs.append('A74 缺少 2026-03 的申报记录')
+    elif q2.opening_credit != march.closing_credit:
         errs.append('A74 二季度期初留抵 %s ≠ 三月末留抵 %s'
                     % (q2.opening_credit, march.closing_credit))
     net = q2.opening_credit + q2.input - q2.transfer - q2.output
@@ -1496,7 +1506,7 @@ def check_a79(book: Book) -> list[str]:
     from .asof import parse_span
     from .documents import Document, money
     from .importer import Importer
-    from .ledger import Ledger
+    from .ledger import Ledger, Voucher
     from .profile import ProfileEra
     from .rules import RuleBook
 
@@ -1520,7 +1530,7 @@ def check_a79(book: Book) -> list[str]:
     small.profile_eras = (era,)
     small_voucher, cas_voucher = post(small), post(cas)
     errs = []
-    if not hasattr(small_voucher, 'lines'):
+    if not isinstance(small_voucher, Voucher):
         return ['A79 小企业账套入账失败: %s' % small_voucher]
     codes = {line.account for line in small_voucher.lines}
     if '5001' not in codes or '6001' in codes:
@@ -1529,7 +1539,7 @@ def check_a79(book: Book) -> list[str]:
     unknown = codes - allowed
     if unknown:
         errs.append('A79 小企业分录含科目表外科目: %s' % sorted(unknown))
-    if hasattr(cas_voucher, 'lines'):
+    if isinstance(cas_voucher, Voucher):
         if '6001' not in {line.account for line in cas_voucher.lines}:
             errs.append('A79 同一张票在 CAS 账套未回到 6001, 准则上下文未隔离')
     else:

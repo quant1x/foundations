@@ -52,7 +52,7 @@ def red_mask(bgr, thresh=60):
     return (((r - (g + b) / 2) > thresh)).astype(np.uint8)
 
 
-def fit_circle(alpha, hint, r_lo=75, r_hi=140, iters=4):
+def fit_circle(alpha, hint, r_lo: float = 75, r_hi: float = 140, iters=4):
     """最小二乘拟合开光圆环，返回 (cx, cy, r)。"""
     ys, xs = np.nonzero(alpha > 0.5)
     cx, cy = hint

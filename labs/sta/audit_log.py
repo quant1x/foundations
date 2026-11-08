@@ -66,7 +66,10 @@ class AuditLog:
             self._load()
 
     def _load(self) -> None:
-        for line in self.path.read_text(encoding='utf-8').splitlines():
+        path = self.path
+        if path is None:
+            return
+        for line in path.read_text(encoding='utf-8').splitlines():
             if line.strip():
                 self.entries.append(LogEntry(**json.loads(line)))
 

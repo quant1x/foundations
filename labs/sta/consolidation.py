@@ -21,6 +21,7 @@ import warnings
 
 import yaml
 
+from .asof import Period
 from .contracts import Book
 from .documents import money
 from .ledger import Ledger
@@ -89,7 +90,7 @@ def dual_summary(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
 
 def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
              fx=None, ownership: GroupOwnership | None = None,
-             period=None, currency: str | None = None) -> dict:
+             period: Period | None = None, currency: str | None = None) -> dict:
     """按股权图拆"归母/少数股东": 全额并表, 再按有效持股分配损益与权益。
 
     根节点有账簿时, 自身余额一并纳入, 并扣除它对子公司的长期股权投资;
@@ -193,7 +194,9 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
     impaired_ytd = [e for e in acquisition_edges(group, day)
                     if e.impairment_date is not None
                     and date(day.year, 1, 1) <= e.impairment_date <= day]
-    impaired_cur = [e for e in impaired_ytd if p_start <= e.impairment_date <= p_end]
+    impaired_cur = [e for e in impaired_ytd
+                    if e.impairment_date is not None
+                    and p_start <= e.impairment_date <= p_end]
     impair_ytd = sum((e.impairment for e in impaired_ytd), Decimal('0.00'))
     impair_cur = sum((e.impairment for e in impaired_cur), Decimal('0.00'))
     impair_ytd_parent = sum((e.impairment * parent_part(e) for e in impaired_ytd),
@@ -606,6 +609,8 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     for parent_id, capital_txn, retained_adj in stake_cut_rows(book, ledgers, group,
                                                                day, fx, target):
         holder = ledgers.get(parent_id)
+        if holder is None:  # 母公司不在本账套, 无从调整它的权益科目
+            raise ValueError('合并口径 %s 缺少母公司账套 %s' % (spec.id, parent_id))
         if capital_txn:
             code = _equity_code(book, holder, day, '资本公积')
             slot = merged.setdefault(code, ['资本公积', Decimal('0.00')])

@@ -17,7 +17,7 @@ import threading
 from contextlib import contextmanager
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Dict, List, Sequence
+from typing import Any, Dict, List, Sequence
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import statements
@@ -205,7 +205,7 @@ class Service:
     def entity_list(self, headers=None) -> dict:
         visible = list(self.entities.values())
         user = self._user(headers)
-        if user is not None:
+        if user is not None and self.auth is not None:
             allowed = set(self.auth.allowed(user, [e.id for e in visible]))
             visible = [e for e in visible if e.id in allowed]
         return {'entities': [{'id': e.id, 'name': e.name, 'region': e.region,
@@ -521,7 +521,8 @@ class Service:
                     'documents': len(self.docs[entity_id])}
 
     # --- 路由 ---------------------------------------------------------------
-    def route(self, method: str, path: str, query: dict, headers, body):
+    def route(self, method: str, path: str, query: dict, headers, body) -> tuple[int, Any, str]:
+        """按路径分发; 响应体可能是 JSON 结构, 也可能是页面(HTML 字符串)。"""
         parts = [p for p in path.split('/') if p]
         if not parts:
             return 200, PAGE, 'text/html; charset=utf-8'
@@ -580,12 +581,16 @@ class _Handler(BaseHTTPRequestHandler):
         self._dispatch('POST')
 
     def _dispatch(self, method: str) -> None:
+        service = self.service
+        if service is None:
+            self.send_error(500, 'service 未绑定')
+            return
         parsed = urlparse(self.path)
         try:
             length = int(self.headers.get('Content-Length') or 0)
             raw = self.rfile.read(length) if length else b''
             body = json.loads(raw.decode('utf-8')) if raw else None
-            status, payload, ctype = self.service.route(
+            status, payload, ctype = service.route(
                 method, parsed.path, parse_qs(parsed.query), self.headers, body)
         except ApiError as e:
             status, payload, ctype = e.status, {'error': e.message}, JSON

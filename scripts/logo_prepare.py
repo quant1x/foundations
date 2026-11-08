@@ -47,8 +47,8 @@ def main():
     sx, sy = cx - side // 2, cy - side // 2
 
     bgra = np.dstack([im, (alpha * 255).astype(np.uint8)])
-    M = np.float32([[1, 0, -sx], [0, 1, -sy]])
-    bgra = cv2.warpAffine(bgra, M, (side, side), flags=cv2.INTER_LINEAR,
+    M = np.array([[1, 0, -sx], [0, 1, -sy]], dtype=np.float32)
+    bgra = cv2.warpAffine(bgra, M, (int(side), int(side)), flags=cv2.INTER_LINEAR,
                           borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255, 0))
 
     rgb = bgra[..., :3].astype(np.float32)

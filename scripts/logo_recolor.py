@@ -35,7 +35,8 @@ def paper_red(bgr, q=REF_PERCENTILE):
 
 
 def to_hsv(rgb):
-    return cv2.cvtColor(np.uint8([[list(rgb[::-1])]]), cv2.COLOR_BGR2HSV)[0, 0].astype(np.float32)
+    patch = np.array([[list(rgb[::-1])]], dtype=np.uint8)
+    return cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[0, 0].astype(np.float32)
 
 
 def main():
@@ -58,6 +59,9 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     for f in sorted(glob.glob(os.path.join(args.src_dir, args.pattern))):
         im = cv2.imread(f, cv2.IMREAD_UNCHANGED)
+        if im is None:
+            print("  跳过(无法读取):", os.path.basename(f))
+            continue
         rgb = im[..., :3].astype(np.float32)
         hsv = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2HSV).astype(np.float32)
 

@@ -593,7 +593,7 @@ MINHANG_20_COLUMNS = ('航线', '国内国际', '机型', '运输收入合计', 
 MINHANG_20_TYPES = (('客运', '客运'), ('行李', '行李'), ('货运', '货运'), ('邮件', '邮件'))
 
 
-def minhang_20(book: Book, ledger: Ledger, as_of: date, since: date = None) -> Matrix:
+def minhang_20(book: Book, ledger: Ledger, as_of: date, since: date | None = None) -> Matrix:
     """民航企 20: 一行一个(航线, 机型), 收入按运输类型拆四栏。
 
     收入类科目是贷方余额, 取正; 基金与税金是借方科目(计提), 也取正; 起降费从成本明细里取。
@@ -696,14 +696,17 @@ def minhang_22_allocate(costs: dict, weights: dict) -> dict:
     return result
 
 
-def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict = None, as_of: date = None,
-               tables: tuple = None) -> Matrix:
+def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict | None = None,
+               as_of: date | None = None,
+               tables: tuple | None = None) -> Matrix:
     """民航企 22 航线经营成果分析表: 一条航线一行, 94 个栏次。
 
     输入三块: 20 表(收入侧, 按航线跨机型汇总)、`volumes`(业务量, 按航线汇总)、
     `costs`(各成本费用表的合计)。成本先按原文权重分摊到航线, 再逐航线跑表内公式。
     栏次沿用原文的 L1–L94, 列名就是栏号——原文本身就是按栏号写公式的。
     """
+    if as_of is None:                      # 表内取数一律按报表日, 没有默认日
+        raise ValueError('民航企 22 需要报表日 as_of')
     if costs is None:
         # 不传成本就从 03/08/09 现取; `tables` 是已经算好的 (03, 08, 09), 免得重复算
         three, eight, nine = tables if tables else (minhang_03(book, ledger, volumes, as_of),
@@ -916,7 +919,7 @@ MINHANG_08_SUBTOTALS = {
 
 
 def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as_of: date,
-                   subtotals: dict = None) -> Matrix:
+                   subtotals: dict | None = None) -> Matrix:
     """费用类表: 一行一个费用项, 按 `费用项=` 标签从费用科目取数。
 
     合计取科目总账余额; 小计行(如 07 的"一、国内销售机构费用")与"其中"行按标签取,
@@ -980,7 +983,8 @@ MINHANG_22_FROM_03 = {
 }
 
 
-def minhang_22_costs(three: Matrix, eight: Matrix = None, nine: Matrix = None) -> dict:
+def minhang_22_costs(three: Matrix, eight: Matrix | None = None,
+                     nine: Matrix | None = None) -> dict:
     """从 03(运输成本)、08(管理费用)、09(财务费用) 的矩阵里取出 22 表要的成本项合计。
 
     07 的代理费口径依赖"国内/国际 × 客/货 × BSP/CASS"的明细交叉, 这里不猜, 需要时由调用方
@@ -1513,7 +1517,7 @@ def minhang_16_assets(assets, as_of: date) -> dict:
         else:
             value[add_line.get(asset.acquired, '8')] += asset.cost
             value['4'] += asset.cost
-        if disposed and asset.disposed >= start:
+        if disposed and asset.disposed is not None and asset.disposed >= start:
             value[reduce_line.get(asset.disposal_kind, '12')] += asset.cost
             value['9'] += asset.cost
         if disposed:
@@ -1708,7 +1712,8 @@ def _minhang_11_values(tonnes: dict, revenues: dict) -> dict:
     return value
 
 
-def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date, prior: dict = None) -> Matrix:
+def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date,
+               prior: dict | None = None) -> Matrix:
     """民航企 11 收入水平情况表: 本年与上年两栏的周转量、运输收入与吨公里收入水平。
 
     周转量取 `volumes` 的吨公里(含客运/专包机客运/行李/货物/邮件/专包机货邮拆分), 收入取 02 表
@@ -1971,11 +1976,11 @@ def dianxin_02_5(book: Book, ledger: Ledger, year: int, month: int = 12,
             values += [cur, ytd]
             col_c[net] += cur
             col_y[net] += ytd
-        row = {'label': item}
+        row: dict = {'label': item}
         for i, net in enumerate(DIANXIN_NETS):
             row[net] = (values[2 * i], values[2 * i + 1])
         rows.append(row)
-    total_row = {'label': '主营业务成本合计'}
+    total_row: dict = {'label': '主营业务成本合计'}
     for net in DIANXIN_NETS:
         total_row[net] = (col_c[net], col_y[net])
     rows.insert(0, total_row)

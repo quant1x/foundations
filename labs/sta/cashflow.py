@@ -109,6 +109,8 @@ def build(book: Book, ledger: Ledger, year: int | None = None, rate=None,
     合并与抵消都在这个口径上做, 折算只发生在出表那一步。
     """
     if period is None:
+        if year is None:  # 期间与年份至少给一个
+            raise ValueError('未给期间时必须给年份')
         start, end = date(year, 1, 1), date(year, 12, 31)
     else:
         start, end = period.start, period.end

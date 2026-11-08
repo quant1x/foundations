@@ -114,7 +114,7 @@ class Ledger:
         self.currency = 'CNY'     # 记账本位币; 由建账方按主体设置
         self.org = ''             # 所属会计主体; 由建账方设置
         self.management_currency = ''   # 内部报表币种; 空表示同账簿币种
-        self.profile_eras = ()          # 主体画像; 决定按哪套准则记账
+        self.profile_eras: tuple = ()    # 主体画像; 决定按哪套准则记账
         self.listed = False             # 是否上市公司; 决定报表格式适用范围
         self.listing = 'non_listed'     # listed_abroad / listed_domestic / non_listed
         self.adoption = ''              # a1 / a2 / partial; 决定 2019 格式附件
@@ -193,7 +193,7 @@ class Ledger:
         return removed
 
     def record_fx(self, account: str, currency: str, fx_amount: Decimal,
-                  cny_amount: Decimal, day: date = None) -> None:
+                  cny_amount: Decimal, day: date | None = None) -> None:
         key = (account, currency)
         old_fx, old_cny, since = self.fx_positions.get(
             key, (Decimal('0.00'), Decimal('0.00'), day))

@@ -86,6 +86,8 @@ def cashflow(book: Book, ledger: Ledger, year: int | None, fx,
     target = target_of(ledger, currency)
     base = build_cashflow(book, ledger, year, period=period)
     if period is None:
+        if year is None:  # 期间与年份至少给一个
+            raise ValueError('未给期间时必须给年份')
         start, end = date(year, 1, 1), date(year, 12, 31)
     else:
         start, end = period.start, period.end

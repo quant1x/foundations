@@ -13,7 +13,7 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Callable, Iterable, Sequence, TypeVar
+from typing import Callable, Iterable, Sequence, TypeVar, cast
 
 T = TypeVar('T')
 
@@ -41,6 +41,11 @@ class Span:
 
     def __str__(self) -> str:
         return '%s~%s' % (self.start, self.end or '至今')
+
+
+def _span_of(record: object) -> Span:
+    """默认取区间: 记录自带 span 字段。"""
+    return cast(Span, getattr(record, 'span'))
 
 
 def as_date(value) -> date:
@@ -146,7 +151,7 @@ def parse_period(raw: str) -> Period:
 
 
 def resolve_dated(records: Sequence[T], day: date, label: str,
-                  key: Callable[[T], Span] = lambda r: r.span) -> T:
+                  key: Callable[[T], Span] = _span_of) -> T:
     """按时点取唯一命中的记录。"""
     hits = [r for r in records if key(r).covers(day)]
     if len(hits) == 1:
@@ -158,7 +163,7 @@ def resolve_dated(records: Sequence[T], day: date, label: str,
 
 
 def check_no_overlap(records: Iterable[T], label: str,
-                     key: Callable[[T], Span] = lambda r: r.span) -> None:
+                     key: Callable[[T], Span] = _span_of) -> None:
     """同组记录之间不得重叠, 否则 as-of 结果不确定。"""
     items = sorted(records, key=lambda r: key(r).start)
     for prev, cur in zip(items, items[1:]):

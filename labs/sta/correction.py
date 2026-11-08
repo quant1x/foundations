@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from typing import Sequence
 
 from .contracts import Book
@@ -83,7 +84,7 @@ def _reverse_closed(book: Book, rules, ledger: Ledger, new_doc: Document, old: D
             adj = Voucher(no='调-%s' % new_doc.id, doc_id='%s-ADJ' % new_doc.id, date=month_end,
                           memo='以前年度损益调整: %s' % reason,
                           lines=tuple([Line(c, -v) for c, v in residual.items()]
-                                      + [Line(adjust, sum(residual.values()))]),
+                                      + [Line(adjust, sum(residual.values(), Decimal('0.00')))]),
                           source=original.source)
             ledger.post(adj)
             balance = ledger.balance_of(adjust, month_end)

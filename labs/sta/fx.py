@@ -241,7 +241,9 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
         except (UnsupportedCurrencyError, UnsupportedSourceError) as e:
             failure = e
     if quote is None:
-        raise failure
+        if failure is not None:
+            raise failure
+        raise ContractError('无可用汇率源: %s/%s' % (base, currency))
 
     formation = getattr(quote.formation, 'name', str(quote.formation))
     rate = Decimal(str(quote.rate)).quantize(Decimal('0.000001'))

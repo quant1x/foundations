@@ -49,7 +49,7 @@ def load(path=DEMO):
     return ledger, volumes, assets_from_rows(raw.get('assets')), last
 
 
-def tables(book: Book = None, path=DEMO) -> dict:
+def tables(book: Book | None = None, path=DEMO) -> dict:
     """把演示账套能出的表都算一遍, 键是表号。"""
     from .reports import (minhang_01, minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
                           minhang_07, minhang_08, minhang_09, minhang_10, minhang_12,

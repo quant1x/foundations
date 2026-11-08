@@ -104,6 +104,8 @@ def cashflow(book: Book, ledger: Ledger, year: int | None = None,
     if rate_policy not in RATE_POLICIES:
         raise ValueError('未知的流量折算政策 %s, 可选 %s' % (rate_policy, RATE_POLICIES))
     if period is None:
+        if year is None:  # 期间与年份至少给一个
+            raise ValueError('未给期间时必须给年份')
         start, end = date(year, 1, 1), date(year, 12, 31)
     else:
         start, end = period.start, period.end
@@ -207,7 +209,7 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
                            Row('负债和所有者权益合计', liabilities + split['total'])))
 
 
-def _merge_reports(reports: list) -> dict:
+def _merge_reports(reports: list) -> tuple[dict, dict]:
     merged: dict[str, dict[str, Decimal]] = {}
     order: dict[str, list] = {}
     for report in reports:
@@ -473,6 +475,8 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
 
     settlements = load_settlements() if settlements is None else settlements
     if period is None:
+        if year is None:  # 期间与年份至少给一个
+            raise ValueError('未给期间时必须给年份')
         start, end = date(year, 1, 1), date(year, 12, 31)
     else:
         start, end = period.start, period.end

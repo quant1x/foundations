@@ -240,15 +240,15 @@ def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | 
         # 税后列支费用(个体工商户 521)不进应税所得: 制度要求年末转入"留存利润",
         # 这里按月直接转, 免得月中先混进应税所得、年末再倒出来
         after_tax = {a.code for a in ledger.coa(book, as_of) if a.name == '税后列支费用'}
-        retained = _code(book, ledger, as_of, ('留存利润',)) if after_tax & set(balances) else None
         normal = {c: b for c, b in balances.items() if c not in after_tax}
         special = {c: b for c, b in balances.items() if c in after_tax}
         lines = [Line(code, -bal) for code, bal in normal.items()]
         if normal:
-            lines.append(Line(profit, sum(normal.values())))
+            lines.append(Line(profit, sum(normal.values(), Decimal('0.00'))))
         lines += [Line(code, -bal) for code, bal in special.items()]
         if special:
-            lines.append(Line(retained, sum(special.values())))
+            retained = _code(book, ledger, as_of, ('留存利润',))
+            lines.append(Line(retained, sum(special.values(), Decimal('0.00'))))
         voucher = Voucher(no='结-%04d%02d' % (year, month),
                           doc_id='CLOSE-%04d%02d' % (year, month), date=as_of,
                           memo='结转本月损益', lines=tuple(lines),
