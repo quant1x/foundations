@@ -1,4 +1,7 @@
 # -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
 """logo 生成流水线共用的图像工具。
 
 本文件不单独运行，供 logo_*.py 各阶段脚本导入。

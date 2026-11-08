@@ -1,4 +1,7 @@
 # -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
 """logo 流水线 6/6：整套图统一改色。
 
 输入  temp/logo/*.png（第 1~5 步的全部成品）

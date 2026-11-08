@@ -1,4 +1,7 @@
 # -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
 """logo 流水线 4/6：白底版 -> 只保留内圈（带红边、篆书鼠）。
 
 输入  temp/logo/mouse-round-{size}-white.png

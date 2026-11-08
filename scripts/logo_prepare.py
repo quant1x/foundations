@@ -1,4 +1,7 @@
 # -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
 """logo 流水线 1/6：原始生成图 -> 透明镂空版。
 
 输入  docs/assets/new-red-page-mouse.png     带「元宝AI生成」水印的 1536×1536 原图
