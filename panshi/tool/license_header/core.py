@@ -61,6 +61,11 @@ EXCLUDE_DIRS = {
 # (无版权头, gitignore 不追踪), 不应纳入写头与 --check 范围
 EXCLUDE_FILES = {"_version.py"}
 
+# 非源码目录: 文档档案 (docs) 与垃圾站 (temp), 不论在哪一级都不写头 ——
+# 前者的文件常是外部原文或资料, 后者的内容不入库; 显式点名该目录 (或其中的
+# 文件) 时仍照常处理, 即"强制"
+NON_SOURCE_DIRS = {"docs", "temp"}
+
 # 旧头部块识别关键字: 块内任一行命中即视为"版权/许可证头部"待删除
 _NOTICE_RE = re.compile(r"Copyright|SPDX-License-Identifier|Licensed under")
 
@@ -273,10 +278,11 @@ def detect_eol(text: str) -> Tuple[str, bool]:
 
 
 def is_excluded_dir(d: Path) -> bool:
-    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 第三方 / vendor 引入的源码)."""
+    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 非源码 / vendor 引入的源码)."""
     name = d.name
     return (
         name in EXCLUDE_DIRS
+        or name.lower() in NON_SOURCE_DIRS
         or name.startswith("build")
         or name.startswith("cmake-build")
         or name.endswith(".egg-info")
@@ -285,7 +291,7 @@ def is_excluded_dir(d: Path) -> bool:
 
 
 def iter_source_files(roots: Sequence[Path], extensions: Sequence[str]) -> List[Path]:
-    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物与 vendor 目录) / 默认仓库根全部源码."""
+    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物、非源码与 vendor 目录) / 默认仓库根全部源码."""
     files: List[Path] = []
     stack: List[Path] = []
     for root in roots:
