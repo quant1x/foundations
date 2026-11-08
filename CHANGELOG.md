@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.17] - 2026-11-08
+### Changed
+- refactor[python]:工单工具去掉 LABS_GIT_* 前缀配置
+  - gitee / github 的仓库键收为单一 REPO_ENV (GITEE_REPO / GITHUB_REPO),
+    codeberg 同样显式定义 REPO_ENV, 不再读 LABS_GIT_REPO (#51)
+  - codeberg: 去掉 _host() / HOSTS / DEFAULT_HOST 与 LABS_GIT_HOST 环境变量,
+    API 根改为常量 API_BASE —— 该模块本就只服务 codeberg
+  - __main__.py: --host 只按参数或 origin 远端推导, 不再写 os.environ 旁路
+  - 用例: 补 REPO_ENV 断言, 并覆盖 LABS_GIT_REPO 不被读取
+  - 文档: issue/README.md 去掉 LABS_GIT_* 提法
+  - 验证方式: issue_test 29 项、sync_test 23 项通过; ruff check 与 pyright 全过;
+    list --limit 1 实测仍能读到 .env 中的令牌
+- release version 0.2.17
+
 ## [0.2.16] - 2026-11-08
 ### Changed
 - feat[python]:工单令牌按仓库域名推导并默认读项目 .env
@@ -3652,7 +3666,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...HEAD
+[0.2.17]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...v0.2.17
 [0.2.16]: https://codeberg.org/quant1x/foundations/compare/v0.2.15...v0.2.16
 [0.2.15]: https://codeberg.org/quant1x/foundations/compare/v0.2.14...v0.2.15
 [0.2.14]: https://codeberg.org/quant1x/foundations/compare/v0.2.13...v0.2.14
