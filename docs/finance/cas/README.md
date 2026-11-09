@@ -295,9 +295,21 @@ pip install paddlepaddle   → No matching distribution found
 - 同步默认复用已归档附件（`--refresh` 才重下），条目间隔 0.6 秒；遇 403/429 立即停止，
   避免因反复抓取被封 IP。
 - md 顶部写明文号、发布日期、原文链接与效力状态；抽取结果与原件不一致时，以原件为准；
-- 转录时全角字母与数字一律转半角（中文标点、全角空格保留）；
-- 表格按原文行列转内嵌 HTML `<table>`：`<thead>` / `<tbody>` 显式给出，跨页续表接成一张表、
-  拼接处删去重复表头，格内换行用 `<br>`；不使用 Markdown 管道表，以免合并单元格、多行表头
-  与宽表走形；
+- 原文转录（编码、半角、表格）统一按 [上级 README](../README.md) 的「原文转录规范」执行；
 - 工作通知栏目里「征求意见稿」与实施文件混排，条目里以「效力」一行区分；未生效文件在
   契约中一律 `verified: false`，并按 `scope` / `effective` 隔离，不得回写现行账簿。
+
+## 表格待重建
+
+下列条目的表格在原文抽取时已被拆行（单元格换行、页眉页脚混入、行列错位），无法按现有文本
+可靠还原列结构，尚未转内嵌 HTML。按原文重抽后重建，重建时一并把表内字符转半角：
+
+- `liangze_1993/agriculture_accounting_1992_344_fulltext.md`
+- `liangze_1993/aviation_accounting_1993_12_fulltext.md`、`aviation_1993_12_forms.md`
+- `liangze_1993/commerce_accounting_1992_69_fulltext.md`
+- `liangze_1993/foreign_accounting_1993_3_fulltext.md`
+- `liangze_1993/industry_accounting_1992_67_fulltext.md`
+- `liangze_1993/realestate_accounting_1993_2_fulltext.md`
+- `liangze_1993/service_accounting_1992_68_fulltext.md`
+- `minhang_2003/minhang_2003_18_huibaoshu.md`、`minhang_2003/reference/airchina_2023h1_notes.md`
+- `jinrong_2001/regulatory/csrc_2000_76_sec_notes.md`、`csrc_2000_76_insurance_notes.md`
