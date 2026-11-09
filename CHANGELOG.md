@@ -3,6 +3,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.20] - 2026-11-09
+### Changed
+- fix[rust]:移除 panshi/mpr 的独立 crate 登记
+  - 删除 `panshi/mpr/Cargo.toml` 与 `panshi/mpr/mod.rs`: 该目录是存量代码寄放处
+    (Python + 冻结的 Go), 不是独立 crate; 原两文件只是一个只有注释的空壳实验 crate (#57)
+  - 根 `Cargo.toml`: `members` 去掉 `panshi/mpr`, 注释同步; `Cargo.lock` 本地重生成后
+    不再有 `mpr` 条目(该文件按库惯例不入库)
+  - 文档: `CONTRIBUTING.md` §3.1 / §9、`README.md` 目录树与说明、`panshi/mpr/README.md`
+    的「其它语言」段不再把 mpr 描述成 Rust crate
+  - Python 侧 `panshi.mpr.base` 随 wheel / sdist 分发不变
+  - 验证方式: `cargo metadata` 成员仅 `panshi` / `labs` / `panshi-macros`,
+    `cargo check --workspace --offline` 通过; `issue_test` 31 项、`sync_test` 23 项、
+    `dotenv_test` 11 项通过; ruff 与 pyright 全过
+- refactor[rust]:把 mpr 收敛为 panshi 的模块
+  - 恢复 `panshi/mpr/mod.rs` 作为 `panshi::mpr` 的模块根, `panshi/mod.rs` 加
+    `pub mod mpr;`: mpr 位于 panshi 树下, 收敛为该 crate 的模块, 不是独立 crate (#58)
+  - `panshi/mpr/Cargo.toml` 保持删除, 根 `Cargo.toml` 的 `members` 不列 mpr;
+    mpr 的 Rust 侧由 `panshi` crate 编译, 不再单列清单
+  - 文档: 根 `Cargo.toml` 注释、`CONTRIBUTING.md` §3.1 / §9、`README.md` 目录树与说明、
+    `panshi/mpr/README.md` 统一改为「panshi 的模块」表述
+  - 验证方式: `cargo check --workspace --offline` 与 `cargo check -p panshi --offline`
+    编译通过(模块被解析); `cargo metadata` 成员仍为 panshi / labs / panshi-macros;
+    `issue_test` 31 项、`dotenv_test` 11 项通过; ruff 与 pyright 全过
+- release version 0.2.20
+
 ## [0.2.19] - 2026-11-09
 ### Changed
 - feat[python]:--repo 缺省时从当前仓库 origin 推导
@@ -3750,7 +3775,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.19...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.20...HEAD
+[0.2.20]: https://codeberg.org/quant1x/foundations/compare/v0.2.19...v0.2.20
 [0.2.19]: https://codeberg.org/quant1x/foundations/compare/v0.2.18...v0.2.19
 [0.2.18]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...v0.2.18
 [0.2.17]: https://codeberg.org/quant1x/foundations/compare/v0.2.16...v0.2.17
