@@ -3,6 +3,66 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.21] - 2026-11-09
+### Changed
+- docs[multi]:归档交通运输企业会计制度全文与会交报表格式
+  - 来源改为正保会计网校法规库：网页正文 + 5 个 .doc 附件（会计科目表、会计科目使用说明、会计报表种类和格式、会计报表编制说明、附录分录举例）
+  - 补齐此前缺失的会交 01/02/03 三张主表与附表 1/2 表体；67 个科目、五张报表的编制说明、分录举例齐全
+  - .doc 按 MS-DOC 结构读 FIB 的 CLX 分片表逐片解码（olefile，8 位片 cp936、16 位片 UTF-16LE），表格用全角制表符画框照录
+  - 底稿存 raw/chinaacc_transport_1993_01.html 与 att1–att5.doc
+  - 删除同制度的另一份 WPS 转录 transport_1993_01_fulltext.md（表体缺失、缩进失效），其 raw 底稿保留
+  - 同步更新 README 索引、13 个行业制度状态与已知缺口，修正 coa_plan 的引用
+  - 验证：逐行比对 5 个附件的抽取结果，内容零缺失
+- docs[multi]:法规原文转录改半角与内嵌 HTML 表格
+  - 交通运输企业会计制度全文重排：正文与表格中的全角字母、数字一律转半角，中文标点与全角空格保留
+  - 7 张表格由全角制表符画框改为内嵌 HTML（科目表、报表种类表、会交 01/02/03、附表 1/2），
+    按原文行列建 thead/tbody
+  - 跨页续表接成一张表并删去重复表头：科目表四页合并为 73 行；会交 01、会交 03 各两页合并
+  - 报表种类表的附表行合入上一行首格，格内换行用 <br>；主营业务收支明细表的竖排三行表头按列拼合
+  - docs/finance/cas/README.md 归档约定补两条：全角字母数字转半角、表格用内嵌 HTML
+  - 验证：逐单元格比对 5 个附件内容零缺失；全角字母数字残留 0；7 张表行列数一致、标签配对 202/202
+- docs[multi]:统一 docs/finance 原文转录口径与编码
+  - docs/finance/README.md 增「原文转录规范」：UTF-8 无 BOM / LF、全角字母数字转半角、
+    表格转内嵌 HTML（跨页续表合并、去重复表头、格内 <br>、合并单元格 rowspan/colspan）
+  - cas/README 的归档约定改为引用该规范，并新增「表格待重建」清单
+  - 251 份 md 复核：全部 UTF-8 无 BOM、LF，无 UTF-16/GBK
+  - 金融企业会计制度（7 张表）、民航制度摘要（8 张表）、施工企业会计制度（1 张表）的
+    框线表转 HTML，逐单元格与原文比对一致
+  - 其余含全角字母数字的文件仅转正文；框线表因原抽取已拆行，保留原样待重建
+  - 验证：已处理正文的全角字母数字残留为 0
+- docs[multi]:施工企业会计制度全文按原文分章重排
+  - 从 raw/jscj_construction_1992_70.html 重抽：补回「一、总说明」「二、会计科目」与
+    （一）会计科目表、（二）会计科目使用说明两级标题，总说明逐条成段
+  - 原文按版面硬折行的地方合回整段；「第X号科目」单独成段并加粗
+  - 65 个科目的科目表由制表符画框转内嵌 HTML，两页接成一张、删去重复表头
+  - 修正完整度说明：本页含科目使用说明，止于第 159 号科目断页，并非「只到科目表」
+  - docs/finance/README 的转录规范补「结构」「段落」两条
+  - 验证：正文与旧文本逐字比对一致，差异仅为补回的章节标题
+- docs[multi]:民航企业会计制度全文按原文分章重排
+  - 从 raw/shanghai_1993_12_aviation.html 重抽：补回「一、总说明」「二、会计科目」「三、会计报表」
+    与（一）（二）层级，去掉网页导航、语音阅读器、页脚脚本等残留
+  - 段落按原文缩进重排，逐条列示的条款各自成段
+  - 科目表与会航 01/02/03、附表 1/2 由制表符画框转内嵌 HTML；跨页续表接成一张、删重复表头
+  - 正文与旧文本逐字比对：差异仅为删去的导航与重复标题、补回的章节标题
+  - 验证：全角字母数字 0，7 张表行列一致
+- docs[multi]:工业企业会计制度全文按原文分章重排
+  - 从 raw/xmu_industry_1992_67.html 重抽：补回总说明、会计科目、会计报表与（一）（二）层级，
+    去掉网页导航与页脚
+  - 段落按原文缩进重排，逐条列示的条款各自成段；60 个「第X号科目」单独成段
+  - 科目表与会工 01/02、附表共 7 张表由制表符画框转内嵌 HTML；两页接成一张、删续表表头
+  - 原文页在编制说明末尾截断（「…偿还数后的余?」），附录分录举例缺失，已在文件头注明
+  - 验证：正文与旧文本逐字比对，差异仅为删去的导航/续表表头与补回的章节标题
+- docs[multi]:房地产开发企业会计制度全文按原文分章重排
+  - 从 raw/shanghai_1993_2_realestate.html 重抽：补「一、总说明」「二、会计科目」「三、会计报表」
+    与（一）（二）层级，段落按原文缩进重排
+  - 61 个科目、会开 01/02 与附表共 6 张表转内嵌 HTML；科目表补回 7 列的表头
+  - 去掉网页页脚、分页脚本与界面文字
+  - 验证：61 个科目、6 张表、全角字母数字 0
+- docs[multi]:归档旅游饮食服务制度网页底稿
+  - 存档上海市财政局原文页 raw/shanghai_1993_68_service.html（UTF-8，已去 BOM）
+  - 正文与科目表已可抽取；会服 01/02/03 表头在原文竖排跨行，待按 rowspan/colspan 手工建表后再改 md
+- release version 0.2.21
+
 ## [0.2.20] - 2026-11-09
 ### Changed
 - fix[rust]:移除 panshi/mpr 的独立 crate 登记
@@ -3775,7 +3835,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.20...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.21...HEAD
+[0.2.21]: https://codeberg.org/quant1x/foundations/compare/v0.2.20...v0.2.21
 [0.2.20]: https://codeberg.org/quant1x/foundations/compare/v0.2.19...v0.2.20
 [0.2.19]: https://codeberg.org/quant1x/foundations/compare/v0.2.18...v0.2.19
 [0.2.18]: https://codeberg.org/quant1x/foundations/compare/v0.2.17...v0.2.18
