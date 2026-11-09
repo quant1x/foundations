@@ -15,6 +15,11 @@
 - **文档同批**：改语义或新增公开 API 时，模块 `.md` 与代码同一提交，只改代码视同未完成（§6.2）。
 - **运行用 `python -m`**：`python -m <包>.<模块>`；`python panshi/data/xxx.py` 会让包内相对导入失效（§5.5）。
 - **编码与行尾**：UTF-8 无 BOM、LF、末尾一个换行；`.py` 的编码声明写 `UTF-8`；`.bat` / `.cmd` 例外（§5.7）。
+- **法规原文转录标准**：整理或修改 `docs/finance` 下 Markdown 前，先读
+  [docs/finance/TRANSCRIBE.md](docs/finance/TRANSCRIBE.md)，按其中的规则执行：
+  UTF-8 无 BOM / LF、全角字母数字转半角、章 `##` / 节 `###`、表格一律内嵌 HTML
+  （禁止制表符画框与 Markdown 管道表）、举例标「略」即完整。
+  完成后用 `python scripts/finance_md_check.py` 自查，报错必须改到零。
 
 ## 编码前思考
 
