@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.23] - 2026-11-11
+### Changed
+- docs[multi]:重建金融企业会计制度全文并归档报表原件
+  - 正文按厦门大学会计发展研究中心转载（`raw/xmu_info2403_5264.html`）重建：章节标题补 `##` / `###`，银行业 72 与金融性公司 82 两张科目表按列还原为单栏，会金 01/02/03 与 02 表附表 1 的表格转内嵌 HTML
+  - 归档财政部 11 号文「会计报表」附件原件 `raw/mof_1993_11_forms.doc`（193.5 KB，MD5 1ecc07841bd571c0083d88180247f84d），只有四张空白表样
+  - 四张报表与该原件逐格核对一致：项目名、行次共 186 个数、「编制单位」/「编报单位」用字各有出处
+  - 03 表行次 17、18 与 26–28、36 的空号为原件如此，非漏抄，已在文首「核对」条注明
+  - `README.md` 索引补底稿与核对结论，「已知缺口」记入报表编制说明尚未取得
+  - 验证：python scripts/finance_md_check.py 违规 0 / 260
+- release version 0.2.23
+
 ## [0.2.22] - 2026-11-09
 ### Changed
 - docs[multi]:归档施工企业会计制度网页与 5 个 doc 附件
@@ -3927,7 +3938,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.22...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...HEAD
+[0.2.23]: https://codeberg.org/quant1x/foundations/compare/v0.2.22...v0.2.23
 [0.2.22]: https://codeberg.org/quant1x/foundations/compare/v0.2.21...v0.2.22
 [0.2.21]: https://codeberg.org/quant1x/foundations/compare/v0.2.20...v0.2.21
 [0.2.20]: https://codeberg.org/quant1x/foundations/compare/v0.2.19...v0.2.20
