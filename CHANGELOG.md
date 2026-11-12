@@ -3,6 +3,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.25] - 2026-11-12
+### Changed
+- feat[python,rust]:命令解析库 Rust 落地并补齐浮点口径
+  - Python spec 修正浮点解析: 十六进制浮点必须带 p 指数, 下划线按 Go 字面量规则, NaN 不接受
+    符号; 与 Go 1.27 的 ParseFloat 对齐
+  - Rust 新增 panshi/cli/flag.rs 与 mod.rs: FlagSet / Flag / Value、string/bool/int/float、
+    var/func、usage、错误与 help, 由 panshi/mod.rs 声明 pub mod cli
+  - 语义一致性: 两侧使用同一批边界与期望值; 错误文案 parse error / value out of range、
+    usage 版式与退出码一致; Rust 自定义 Value 需 Clone 并以 Rc 共享状态
+  - 涉及范围: panshi/cli/{flag.py,flag_test.py,flag.rs,mod.rs,flag.md,README.md} 与 panshi/mod.rs
+  - 验证: python -m panshi.cli.flag_test; cargo test --workspace; cargo clippy -p panshi
+    --all-targets -- -D warnings; cargo fmt --all -- --check
+  - refs #63
+- release version 0.2.25
+
 ## [0.2.24] - 2026-11-12
 ### Changed
 - feat[python]:实现 Go flag 风格的命令行解析库
@@ -3949,7 +3964,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...HEAD
+[0.2.25]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...v0.2.25
 [0.2.24]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...v0.2.24
 [0.2.23]: https://codeberg.org/quant1x/foundations/compare/v0.2.22...v0.2.23
 [0.2.22]: https://codeberg.org/quant1x/foundations/compare/v0.2.21...v0.2.22
