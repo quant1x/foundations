@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.31] - 2026-11-13
+### Changed
+- fix[rust]:将 panshi-macros 调整为 dev-dependency
+  - panshi 的 lib 代码不引用宏, 只有 cache::store 的 #[cfg(test)] 用例使用
+  - 声明在 [dependencies] 会触发 cargo::unused_dependencies 警告
+  - 移到 [dev-dependencies] 后 cargo check 不再告警, cargo test 仍可编译宏用例
+  - 验证: cargo check -p panshi / cargo test -p panshi / cargo clippy --workspace --all-targets -- -D warnings
+- build[rust]:将工具链升级到 1.100.0
+  - rust-toolchain.toml 的 channel 从 1.98.1 调整为 1.100.0, 同步注释中的版本说明
+  - 验证: cargo check / test / clippy / fmt 在 1.100.0 下通过
+  - 工单: #73
+- release version 0.2.31
+
 ## [0.2.30] - 2026-11-12
 ### Changed
 - fix[multi]:将 Cargo.toml 的行尾规范回 LF
@@ -4052,7 +4065,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...HEAD
+[0.2.31]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...v0.2.31
 [0.2.30]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...v0.2.30
 [0.2.29]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...v0.2.29
 [0.2.28]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...v0.2.28
