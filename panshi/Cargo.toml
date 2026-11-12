@@ -18,4 +18,6 @@ path = "mod.rs"
 [dependencies]
 chrono.workspace = true
 chrono-tz.workspace = true
+
+[dev-dependencies]
 panshi-macros.workspace = true
