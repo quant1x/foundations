@@ -15,4 +15,4 @@ go build ./mpr/scoring
 go test ./mpr/scoring
 ```
 
-本目录是 Go 存量实现（`mpr/flag.go` 是另一个对等实现包），不随 Python / Rust 发行物分发。
+本目录是 Go 存量实现（`mpr/flag`（`flag.go`） 是另一个对等实现包），不随 Python / Rust 发行物分发。

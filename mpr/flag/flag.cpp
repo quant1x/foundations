@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-#include "mpr/flag.hpp"
+#include "mpr/flag/flag.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +13,7 @@
 #include <limits>
 #include <system_error>
 
-namespace mpr {
+namespace mpr::flag {
 
 namespace {
 
@@ -799,4 +799,4 @@ std::pair<std::string, std::string> unquote_usage(const Flag& flag) {
     return {std::string(flag.value->type_name()), flag.usage};
 }
 
-}  // namespace mpr
+}  // namespace mpr::flag

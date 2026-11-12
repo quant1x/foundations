@@ -7,11 +7,11 @@
 
 | 语言 | 角色 | 载体 | 状态 |
 | --- | --- | --- | --- |
-| Python | spec | `mpr/flag.py` | 已落地 |
-| Rust | 生产 | `mpr/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`，`publish = false`） | 已落地 |
-| C++ | 存量依赖 | `mpr/flag.hpp` / `flag.cpp`（根 CMake + Conan） | 已落地 |
-| Go | 工具链 / 对等实现 | `mpr/flag.go` | 已落地 |
-| Zig | 技术储备 | `mpr/flag.zig` | 部分落地（缺自定义 Value 与遍历） |
+| Python | spec | `mpr/flag/flag.py` | 已落地 |
+| Rust | 生产 | `mpr/flag/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`，`publish = false`） | 已落地 |
+| C++ | 存量依赖 | `mpr/flag/flag.hpp` / `flag.cpp`（根 CMake + Conan） | 已落地 |
+| Go | 工具链 / 对等实现 | `mpr/flag/flag.go` | 已落地 |
+| Zig | 技术储备 | `mpr/flag/flag.zig` | 部分落地（缺自定义 Value 与遍历） |
 
 ## 2. 功能清单
 
@@ -68,13 +68,13 @@ ctest --preset release-dynamic
 
 ## 4. 测试
 
-- Python：`mpr/flag_test.py`，运行 `python -m mpr.flag_test`。
-- Rust：`mpr/flag.rs` 内的 `#[cfg(test)] mod tests`，运行
+- Python：`mpr/flag/flag_test.py`，运行 `python -m mpr.flag.flag_test`。
+- Rust：`mpr/flag/flag.rs` 内的 `#[cfg(test)] mod tests`，运行
   `cargo test -p quant1x-mpr --lib flag`；文档示例由 `cargo test -p quant1x-mpr --doc` 覆盖。
-- Go：`mpr/flag_test.go`，运行 `go test ./mpr`。
-- C++：`mpr/flag_test.cpp`，由 CTest 注册为 `mpr_flag`，运行
+- Go：`mpr/flag/flag_test.go`，运行 `go test ./mpr/flag`。
+- C++：`mpr/flag/flag_test.cpp`，由 CTest 注册为 `mpr_flag`，运行
   `ctest --preset release-dynamic`。
-- Zig：`mpr/flag_test.zig`，运行 `zig test mpr/flag_test.zig`。
+- Zig：`mpr/flag/flag_test.zig`，运行 `zig test mpr/flag/flag_test.zig`。
 - 覆盖：参数形态与停止条件、布尔省略取值、重复 flag 后者覆盖、整数进制（0x / 0b / 0o / 前导 0 /
   下划线）与 int64 边界、浮点（十进制与十六进制下划线、p 指数、Inf / NaN / 溢出）、错误文案、
   help、usage 版式、重复注册、自定义 `Value`、`func`、遍历与 `set`。

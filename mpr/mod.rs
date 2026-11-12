@@ -6,4 +6,7 @@
 //! 承载通用能力与命令行解析; 不依赖 `panshi`, 需要时由 `panshi` 通过 `quant1x-mpr` 依赖引入。
 //! 语义以 Python `mpr/` 为准, 代码路径与 Python 同形: `mpr::flag::FlagSet` ↔ `mpr.flag.FlagSet`。
 
+// flag 的源文件与 Python/Go/C++/Zig 实现同处 `mpr/flag/`; Rust 用 path 属性把它保持为
+// `mpr::flag`, 避免多一层 `mpr::flag::flag`。
+#[path = "flag/flag.rs"]
 pub mod flag;

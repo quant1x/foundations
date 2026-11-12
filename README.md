@@ -81,8 +81,8 @@ foundations/
 ├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
 │   ├── base/ core/ scoring/
-│   ├── flag.py flag.rs flag.go flag.hpp flag.cpp flag.zig
-│   └── flag.md
+│   └── flag/            # 命令行解析(python + rust + go + c++ + zig)
+│       └── flag.md
 ├── crates/              # Rust 大型功能库
 │   ├── README.md
 │   └── macros/          # 过程宏 crate panshi-macros
@@ -107,11 +107,11 @@ Zig 侧按需在各模块目录提供 `build.zig`。
 ## 快速开始
 
 ```bash
-python -m mpr.flag_test
+python -m mpr.flag.flag_test
 python -m mpr.base.dotenv_test
 cargo test --workspace
-go test ./mpr/...
-zig test mpr/flag_test.zig
+go test ./mpr/flag/...
+zig test mpr/flag/flag_test.zig
 ```
 
 C++ 侧（Windows / MSVC）先 `conan install . -s build_type=Release -s compiler.runtime=dynamic`，

@@ -4,7 +4,7 @@
 
 """`FlagSet` 的用例: 解析规则、Go 风格的错误与 usage 输出。
 
-运行: python -m mpr.flag_test
+运行: python -m mpr.flag.flag_test
 """
 
 import io

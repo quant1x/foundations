@@ -19,8 +19,8 @@ prune mpr/build
 prune mpr/dist
 prune mpr/quant1x_mpr.egg-info
 exclude mpr/_version.py
-exclude mpr/flag.rs mpr/flag.go mpr/flag.cpp mpr/flag.hpp mpr/flag.zig
-exclude mpr/flag_test.go mpr/flag_test.cpp mpr/flag_test.zig
+exclude mpr/flag/flag.rs mpr/flag/flag.go mpr/flag/flag.cpp mpr/flag/flag.hpp mpr/flag/flag.zig
+exclude mpr/flag/flag_test.go mpr/flag/flag_test.cpp mpr/flag/flag_test.zig
 prune scripts
 prune temp
 prune build

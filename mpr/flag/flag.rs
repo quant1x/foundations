@@ -3,7 +3,7 @@
 
 //! Go `flag` 包语义的命令行解析。
 //!
-//! 与 Python spec `mpr/flag.py` 同口径: `-name` / `--name` 等价, 值写在 `=` 之后或紧跟
+//! 与 Python spec `mpr/flag/flag.py` 同口径: `-name` / `--name` 等价, 值写在 `=` 之后或紧跟
 //! 下一个参数; 布尔 flag 省略取值即为真; 遇到第一个非 flag 参数或 `--` 即停止解析。
 //!
 //! ```

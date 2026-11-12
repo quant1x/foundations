@@ -20,13 +20,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(FOUNDATIONS_BUILD_TESTS "构建 C++ 单元测试" ON)
 
-# 命令行解析: mpr/flag.{hpp,cpp}, 语义见 mpr/flag.md。
-add_library(mpr_flag STATIC mpr/flag.cpp)
+# 命令行解析: mpr/flag/flag.{hpp,cpp}, 语义见 mpr/flag/flag.md。
+add_library(mpr_flag STATIC mpr/flag/flag.cpp)
 target_include_directories(mpr_flag PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
-    add_executable(mpr_flag_test mpr/flag_test.cpp)
+    add_executable(mpr_flag_test mpr/flag/flag_test.cpp)
     target_link_libraries(mpr_flag_test PRIVATE mpr_flag)
     add_test(NAME mpr_flag COMMAND mpr_flag_test)
 endif()

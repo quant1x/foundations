@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-// Package mpr 提供 Go flag 语义的命令行解析, 与 Python spec `mpr/flag.py` 同口径。
+// Package flag 提供 Go flag 语义的命令行解析, 与 Python spec `mpr/flag/flag.py` 同口径。
 //
 // 解析规则: `-name` 与 `--name` 等价, 值写在 `=` 之后或紧跟下一个参数; 布尔 flag 省略取值即为真;
 // 遇到第一个非 flag 参数或 `--` 即停止解析, 其余原样留给调用方。
-package mpr
+package flag
 
 import (
 	"errors"

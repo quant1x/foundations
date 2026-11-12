@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace mpr {
+namespace mpr::flag {
 
 /// 参数出错时的处理方式, 对应 Python 的 ErrorHandling。
 enum class ErrorHandling {
@@ -200,4 +200,4 @@ private:
 /// 取出 usage 里反引号包住的占位名, 对应 Go 的 UnquoteUsage。
 std::pair<std::string, std::string> unquote_usage(const Flag& flag);
 
-}  // namespace mpr
+}  // namespace mpr::flag

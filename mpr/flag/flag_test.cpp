@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-#include "mpr/flag.hpp"
+#include "mpr/flag/flag.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -13,12 +13,12 @@
 #include <utility>
 #include <vector>
 
-using mpr::Flag;
-using mpr::FlagError;
-using mpr::FlagSet;
-using mpr::HelpRequested;
-using mpr::Value;
-using mpr::unquote_usage;
+using mpr::flag::Flag;
+using mpr::flag::FlagError;
+using mpr::flag::FlagSet;
+using mpr::flag::HelpRequested;
+using mpr::flag::Value;
+using mpr::flag::unquote_usage;
 
 namespace {
 
@@ -428,17 +428,17 @@ void test_unquote_usage() {
 }
 
 void test_float_format() {
-    check("浮点格式 3", mpr::FloatFlag(3.0).string() == "3");
-    check("浮点格式 0.5", mpr::FloatFlag(0.5).string() == "0.5");
-    check("浮点格式 1e20", mpr::FloatFlag(1e20).string() == "1e+20",
-          mpr::FloatFlag(1e20).string());
-    check("浮点格式 1e-5", mpr::FloatFlag(1e-5).string() == "1e-05",
-          mpr::FloatFlag(1e-5).string());
-    check("浮点格式 -0", mpr::FloatFlag(-0.0).string() == "-0");
-    check("浮点格式 inf", mpr::FloatFlag(
+    check("浮点格式 3", mpr::flag::FloatFlag(3.0).string() == "3");
+    check("浮点格式 0.5", mpr::flag::FloatFlag(0.5).string() == "0.5");
+    check("浮点格式 1e20", mpr::flag::FloatFlag(1e20).string() == "1e+20",
+          mpr::flag::FloatFlag(1e20).string());
+    check("浮点格式 1e-5", mpr::flag::FloatFlag(1e-5).string() == "1e-05",
+          mpr::flag::FloatFlag(1e-5).string());
+    check("浮点格式 -0", mpr::flag::FloatFlag(-0.0).string() == "-0");
+    check("浮点格式 inf", mpr::flag::FloatFlag(
                                 std::numeric_limits<double>::infinity()).string() == "+Inf");
     check("浮点格式 nan",
-          mpr::FloatFlag(std::numeric_limits<double>::quiet_NaN()).string() == "NaN");
+          mpr::flag::FloatFlag(std::numeric_limits<double>::quiet_NaN()).string() == "NaN");
 }
 
 }  // namespace
