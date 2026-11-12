@@ -17,9 +17,9 @@
 共享层) 优先, 其次取共享层本身所在的那一层, 都不命中时退回当前工作目录并报
 "未找到任何配置层"。
 
-依赖边界: 向上查找若在工具内直接 ``from panshi.mpr.base import environment`` 一步到位,
+依赖边界: 向上查找若在工具内直接 ``from mpr.base import environment`` 一步到位,
 会经 ``base/__init__.py`` 连带 ``base/time.py`` 的顶层 ``import pandas`` —— 一个只做
-JSON 合并的工具因此背上 pandas 依赖与约 0.4s 导入开销, 故本工具**不依赖 panshi.mpr.base**
+JSON 合并的工具因此背上 pandas 依赖与约 0.4s 导入开销, 故本工具**不依赖 mpr.base**
 (仅标准库), 标记表与层数上限按 base/environment 的同名常量对齐并在注释登记。
 
 定位与边界: 只搬运"同一份工作区配置的跨平台差分层", 不解释 VS Code 各字段语义,

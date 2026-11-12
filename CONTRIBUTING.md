@@ -67,16 +67,16 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 | 顺序 | 语言（角色） | 职责 | 载体 |
 | --- | --- | --- | --- |
-| 1 | **Python（spec / 研究）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`（含 `panshi/mpr/` 存量代码）与 `labs/` 下的 `.py` |
-| 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi` crate（lib 根 `panshi/mod.rs`） |
-| — | **Go（工具链 / 对等实现）** | 工具链与对等实现；`panshi/mpr/scoring` 存量维护 | `panshi/**/*.go` 与 `panshi/mpr/scoring` |
-| — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `panshi/**/*.cpp` / `*.hpp` |
-| — | **Zig（技术储备）** | 技术验证，不承诺生产 | `panshi/**/*.zig`（按需） |
+| 1 | **Python（spec / 研究）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`、`mpr/` 与 `labs/` 下的 `.py` |
+| 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi`、`quant1x-mpr`（lib 名 `mpr`）与 `crates/macros` |
+| — | **Go（工具链 / 对等实现）** | 工具链与对等实现；`mpr/scoring` 存量维护 | `mpr/**/*.go` 与 `mpr/scoring` |
+| — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
+| — | **Zig（技术储备）** | 技术验证，不承诺生产 | `mpr/**/*.zig`（按需） |
 
 - **主线是 Python → Rust**：语义先由 Python 定，Rust 为生产实现；Go / C++ / Zig 按需对等落地，
   不自行发明分支。
 - **新增语言或调整角色**：同批更新本节与 README，再投入使用；各语言公共 API 以 Python spec 为准。
-- **Go 不再"只冻不扩"**：`panshi/mpr/scoring` 仍原地维护；新语义需要 Go 版本时，按 spec 对等实现。
+- **Go 不再"只冻不扩"**：`mpr/scoring` 仍原地维护；新语义需要 Go 版本时，按 spec 对等实现。
 - **不得把某门语言当成全部语言的语义源头**（反例：文档写"以 Rust 为基准"）。语义判断以 Python
   为准。
 - 某能力只在非 Python 侧存在时，先补 Python spec，再谈落地，不允许"某语言有、Python 没有"长期并存。
@@ -85,17 +85,16 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 ### 3.1 仓库根即实现根
 
-模块目录直接平铺在仓库根（`panshi/`、`labs/`），**不设 `src/` 层**；存量代码寄放在
-`panshi/mpr/`（见该目录 README），不是新的顶层包。清单落在根
-（`pyproject.toml` / `Cargo.toml` / `go.mod`），其中根 `Cargo.toml` 是**工作区清单**，成员目录各自
-还有一份 `Cargo.toml`。模块在两种语言里的路径取自同一目录相对路径，因此语义位置一致：
+模块目录直接平铺在仓库根（`panshi/`、`mpr/`、`labs/`），**不设 `src/` 层**。清单落在根或各
+一级模块内（`panshi/pyproject.toml` 在根，`mpr/pyproject.toml` 在 `mpr/`；`Cargo.toml` / `go.mod`
+在根），其中根 `Cargo.toml` 是**工作区清单**，成员目录各自还有一份 `Cargo.toml`。模块在两种语言里的
+路径取自同一目录相对路径，因此语义位置一致：
 `panshi/data/calendar.py` ↔ `panshi/data/calendar.rs` ↔ `panshi::data::calendar`。
 
-Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`labs`（实验性，
-`publish = false`）、`macros`（`panshi-macros`，过程宏）。crate 名 `panshi` 在 crates.io 上可用，
-于是代码路径与 Python 同形（`panshi::cache::cron::CronSchedule` ↔ `panshi.cache.cron.CronSchedule`）。
-`panshi/mpr/` 位于 panshi 树下，是 `panshi` crate 的模块（`panshi::mpr`，由 `panshi/mod.rs` 声明），
-不是独立 crate，不单列工作区成员。
+Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`mpr`（`quant1x-mpr`，可发布，
+lib 名 `mpr`，根 `mpr/mod.rs`，不依赖 panshi）、`labs`（实验性，`publish = false`）、
+`crates/macros`（`panshi-macros`，过程宏）。crate 名 `panshi` 在 crates.io 上可用，代码路径与
+Python 同形（`panshi::cache::cron::CronSchedule` ↔ `panshi.cache.cron.CronSchedule`）。
 
 ### 3.2 同一语义平铺、同名不同后缀
 
@@ -119,11 +118,12 @@ panshi/data/
 
 ### 3.3 包的登记
 
-- Python 侧包清单以 `pyproject.toml` 的 `[tool.setuptools.packages.find]` 为准；**新增一级 / 二级子包
-  必须同批核对**，否则装出来的包缺模块。本文件不抄清单 —— 抄下来就会过时。
+- Python 侧包清单以各级 `pyproject.toml` 的 `[tool.setuptools]` / `packages.find` 为准；
+  **新增一级 / 二级子包必须同批核对**，否则装出来的包缺模块。本文件不抄清单 —— 抄下来就会过时。
 - Rust 侧新增子模块时，在父级 `mod.rs` 里声明（`pub mod data;`），与 `__init__.py` 同批落地。
-- 仓库根**不是** Python 顶层包：顶层包是 `panshi` 与 `labs`；`panshi/mpr` 是 panshi 树下的存量
-  代码寄放处，不再是独立顶层包，也不随发行物分发（见 §5.5）。
+- 仓库根**不是** Python 顶层包：顶层包是 `panshi`、`mpr` 与 `labs`。`panshi` 与 `mpr` 是两个独立
+  发行单元：`panshi` 由根 `pyproject.toml` 构建，`mpr` 由 `mpr/pyproject.toml` 构建
+  （发行名 `quant1x-mpr`）；`labs` 不随发行物分发（见 §5.5）。
 
 ### 3.4 文件命名：前缀即物理命名空间
 
@@ -148,8 +148,7 @@ panshi/data/
   工具自身的缓存（`__pycache__/`、`target/`）例外，由工具管理。确需写到项目外（如修改编辑器配置）时，
   必须先得到用户明确要求，并在回复里点名具体路径。
 - `temp/` 在 `.gitignore` 中，**不入库、不进提交**，也不属于交付物：里面允许乱，但只允许在 `temp/`
-  里乱 —— 不要把这些文件塞进 `panshi/`、`labs/` 等源码目录，会被下一个人当成契约；
-  `panshi/mpr/` 虽不随发行物分发，同样属于源码树，也不放。
+  里乱 —— 不要把这些文件塞进 `panshi/`、`mpr/`、`labs/` 等源码目录，会被下一个人当成契约。
 - 文档、代码与提交信息**不得引用 `temp/` 里的路径**（那条路径在别人机器上不存在）。需要长期存在的
   用例见 §7.1，需要长期存在的资料见 §6.5。
 - 与 `Cargo.lock`、`_version.py`、`target/`、`__pycache__/` 这类工具链产物区分：后者由 `.gitignore`
@@ -223,18 +222,18 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   不成立写的是过程。描述现状的失效不算过程（「该式恒为真，别照着注释信它的返回值」是现状）。
 - 跨语言差异、失败约定、平台与地区差异等**语义判据**写进模块 `.md`，不留在代码注释里。
 
-### 5.2 通用能力优先落 `panshi/mpr/base`
+### 5.2 通用能力优先落 `mpr/base`
 
-`panshi/mpr/base/` 是存量代码的通用能力层（配置、文件、日志、时间戳、网络、交易所适配、数值）。
+`mpr/base/` 是独立基础库的通用能力层（配置、文件、日志、时间戳、网络、交易所适配、数值）。
 与业务域无关的辅助能力，一律**先问 base、再写调用方**。
 
-这一层是存量代码寄放处，不属于 `panshi` 契约层、也不随发行物分发；契约层自身要新增的通用小工具
-仍按 §3.2 落在对应功能目录。
+`mpr` 与 `panshi` 平级、独立发行，不属于 `panshi` 契约层；`panshi/tool` 等调用方通过
+`quant1x-mpr` 引用它。
 
-- **先查后写**：写通用性辅助函数前先查 `panshi/mpr/base/` 对应模块；已有则复用，禁止在业务模块（含私有
+- **先查后写**：写通用性辅助函数前先查 `mpr/base/` 对应模块；已有则复用，禁止在业务模块（含私有
   函数）另写等价实现 —— 私有副本必然分叉（精度、失败哨兵、单位口径各不相同），调用方看不出来。
   判据：**把函数名里的业务词去掉还能通用**，就是通用能力。
-- **先补 base 再用**：base 没有该能力时，把实现落在 base 的对应模块（`panshi/mpr/base/*.py` 与其 Rust
+- **先补 base 再用**：base 没有该能力时，把实现落在 base 的对应模块（`mpr/base/*.py` 与其 Rust
   同名实现），业务模块只调用。
 - **跨语言同口径**：base 的新能力先由 Python 定名定语义，再 Rust 跟随；共用同一语义名、同一返回
   口径、同一失败约定。
@@ -269,8 +268,8 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
 
 ### 5.5 Python 包形态与导入
 
-- **顶层包是 `panshi` / `labs`**，不是仓库名，也不是 `panshi.data` 这种二级路径；`panshi/mpr` 是
-  panshi 下的存量子包，不是顶层包。包清单见 `pyproject.toml`（§3.3）。
+- **顶层包是 `panshi` / `mpr` / `labs`**，不是仓库名，也不是 `panshi.data` 这种二级路径。
+  `panshi` 与 `mpr` 各有独立 `pyproject.toml`；包清单见各自的 `[tool.setuptools]`（§3.3）。
 - **包入口只做曝光，不写业务代码**：`__init__.py` 就是门脸 —— 只允许 `from .<模块> import ...` 与
   `__all__`，实现在同目录**按职责命名**的模块里（如 `cron.py`、`store.py`）。调用方只认包名 ——
   `from panshi.data.holiday import get_holidays`，不写具体实现文件。理由：`__init__.py` 是包的公开面，
@@ -280,18 +279,19 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   不给每个包都套一层 `_api`。
 - **只曝光功能，不曝光实现依赖**：接口地址、私有映射表、缓存路径这类"功能的依赖"留在实现侧，
   不进 `__all__`。调用方不需要知道数据从哪来 —— 换源、换端点时不该改到别人的代码。
-- **开发期一律 `pip install -e .`**：可编辑安装把包映射回源码树，任意工作目录都能
-  `import panshi.data.calendar`。未安装时只能从仓库根运行，行为与安装态不同，不作为验证依据。
+- **开发期一律可编辑安装**：`panshi` 用根 `pip install -e .`，`mpr` 用 `pip install -e ./mpr`；
+  可编辑安装把包映射回源码树，任意工作目录都能 `import panshi.data.calendar` / `import mpr.flag`。
+  未安装时只能从仓库根运行，行为与安装态不同，不作为验证依据。
 - **跨包一律绝对导入**：`from panshi.data.calendar import CalendarType`、
-  `from panshi.mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
-  存量 `panshi/mpr/` 沿用绝对前缀 `panshi.mpr.*`。
+  `from mpr.base.timestamp import Timestamp`；包内部用相对导入（`from . import x`）。
+  `mpr/` 内部统一用绝对前缀 `mpr.*`。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
-- **可执行验证走 `-m`**：`python -m panshi.mpr.core.option`、`python -m panshi.data.holiday._api`（后者
+- **可执行验证走 `-m`**：`python -m mpr.core.option`、`python -m panshi.data.holiday._api`（后者
   是实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
   形态 —— 模块会被当成脚本，包内相对导入失效。
 - 第三方与本仓同名时看清楚：PyPI 上的 `mopr` 是**外部已发布库**（本仓用的是它的 `io` / `config` /
-  `base.Region`），与本仓的 `panshi/mpr` 不是一回事。
+  `base.Region`），与本仓的 `mpr` 不是一回事。
 
 ### 5.6 Rust 侧约定
 
@@ -371,7 +371,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 "为什么这么定"的决定与已否决的替代方案，只在必要时补一小段说明；逐次改动流水归 CHANGELOG，不写进
 模块 `.md`。
 
-存量 `panshi/mpr/types.md` 等四段式文档不做一次性批量改写，按模块逐个收敛；补齐时顺手核对与代码现状是否
+存量 `mpr/types.md` 等四段式文档不做一次性批量改写，按模块逐个收敛；补齐时顺手核对与代码现状是否
 一致 —— 陈旧的文档比没有文档更糟，它会让后来的实现照着错的口径写。
 
 ### 6.4 落地状态
@@ -415,7 +415,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 
 ### 7.5 存量说明
 
-`panshi/mpr/core/waves_test.py`（绘图）、`panshi/mpr/core/option_test.py`（联网取数后打印）是**演示脚本**：无断
+`mpr/core/waves_test.py`（绘图）、`mpr/core/option_test.py`（联网取数后打印）是**演示脚本**：无断
 言、无退出码判据，不是契约用例，不作为验证依据；新用例不复制这种形态。
 
 ## 8. 变更流程
@@ -452,15 +452,19 @@ labs-git-issue list --state open
 
 ## 9. 版本与发布
 
-- 版本唯一由 git tag（`vMAJOR.MINOR.PATCH`）决定：Python 侧由 setuptools_scm 从 tag 生成
+- 版本唯一由 git tag（`vMAJOR.MINOR.PATCH`）决定：Python 侧由 setuptools_scm 从 tag 生成各自的
   `_version.py`（**不入库**），Rust 侧由 autochangelog 写入根 `Cargo.toml` 的
   `[workspace.package] version`。
 - **Rust 版本唯一源**是 `[workspace.package] version`：各成员一律 `version.workspace = true`，
   不得写成固定值；仓内 crate 之间的依赖约束用无上限宽松段（如
-  `panshi-macros = { version = ">=0.1", path = "macros" }`），不随版本号维护。
+  `panshi-macros = { version = ">=0.1", path = "crates/macros" }`），不随版本号维护。
 - **Rust 发布顺序**：先 `cargo publish -p panshi-macros`，再 `cargo publish -p panshi` —— 后者
-  打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败；
-  `labs` 是 `publish = false` 的实验 crate，不参与发布；`panshi/mpr` 是 `panshi` 的模块，不是 crate。
+  打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败。
+  `quant1x-mpr` 独立发布（当前 `panshi` 不依赖它）；将来 `panshi` 引入该依赖时，顺序改为
+  `quant1x-mpr` → `panshi-macros` → `panshi`。`labs` 是 `publish = false` 的实验 crate，
+  不参与发布。
+- **Python 发布顺序**：`quant1x-mpr` 独立发布（`labs-tool-publish --root mpr`），`panshi` 依赖它
+  （`labs-tool-publish --root .`），因此先发 `quant1x-mpr` 再发 `panshi`。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
   [AGENTS.md](AGENTS.md) 的提交规范）。
 - [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。

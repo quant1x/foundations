@@ -1,7 +1,7 @@
 # vscode_sync — VS Code 工作区配置分层同步
 
 > 模块目录 `panshi/tool/vscode_sync/`，分发为 `panshi.tool.vscode_sync`（**仅 Python 标准库**，
-> 不依赖 `panshi.mpr.base`）。
+> 不依赖 `mpr.base`）。
 >
 > 把「跨平台共享层 + 平台覆盖层」两份配置深合并，生成 VS Code 实际读取的
 > `.vscode/`：平台相关的取值得以入库共享，而不必把整个 `.vscode/` 排除出版本控制。
@@ -42,7 +42,7 @@ python -m tools.vscode_sync                   # 源码树（未安装），从�
 
 ### 根目录定位（`--root` 缺省）
 
-两级判定，由本工具的 `layers.find_upward` 实现（不在工具内引用 `panshi.mpr.base`）：
+两级判定，由本工具的 `layers.find_upward` 实现（不在工具内引用 `mpr.base`）：
 
 1. **项目根**：`pyproject.toml` → `LICENSE` → `.git`（首个命中且该目录下确有
    `.vscode-default/`）—— 绝大多数场景即此，故在仓库子目录执行同样有效；
@@ -50,13 +50,13 @@ python -m tools.vscode_sync                   # 源码树（未安装），从�
    的工作区（裸目录 / 非 python 仓库），以及分层配置在上层、代码在子项目这类布局；
 3. 都没有：退回当前工作目录，由 `[FAIL] 未找到任何配置层` 提示改用 `--root`。
 
-### 依赖边界：为何不复用 `panshi.mpr.base.environment`
+### 依赖边界：为何不复用 `mpr.base.environment`
 
 工具只依赖标准库（因此**不需要 pandas / loguru 等运行时依赖**）：根目录推演
-与 `panshi.mpr.base.environment.find_upward` 语义相同，但只做 JSON 合并的工具不必
+与 `mpr.base.environment.find_upward` 语义相同，但只做 JSON 合并的工具不必
 绑定到 base 的加载链上。取舍结果是在本工具保留一份 ~10 行的向上查找，
 `PROJECT_MARKERS`（`pyproject.toml` → `LICENSE` → `.git`）与 `MAX_UP_LEVELS` 按
-`panshi/mpr/base/environment.py` 的同名常量对齐并在源码注释登记——**语义若变，两处须同步**。
+`mpr/base/environment.py` 的同名常量对齐并在源码注释登记——**语义若变，两处须同步**。
 
 退出码：`0` 已同步或无变化；`1` 缺少分层源 / JSON 非法 / `--check` 下存在差异。
 

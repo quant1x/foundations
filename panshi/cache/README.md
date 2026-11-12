@@ -4,7 +4,7 @@
 Python 是 spec、Rust 是生产实现；语义对照、依赖与状态见 [cache.md](cache.md)。
 
 **收什么**：进程内按键缓存 + 按自然时间换批的通用能力。
-**不收什么**：取数与行情落盘（`panshi.mpr.base.cache`）、持久化 / 分布式缓存、跨进程共享。
+**不收什么**：取数与行情落盘（`mpr.base.cache`）、持久化 / 分布式缓存、跨进程共享。
 
 ```python
 from panshi.cache import cron_cache
@@ -57,7 +57,7 @@ fn open_quotes() -> Vec<String> { ... }
 ## 上下游
 
 - **上游**：Rust 侧依赖 `chrono` 与 `chrono-tz`（理由见 [cache.md](cache.md) 的依赖段）；属性宏在
-  仓库根的 `macros/`（`panshi-macros`），只在编译期使用；Python 侧只用标准库 `zoneinfo`。
+  仓库根的 `crates/macros/`（`panshi-macros`），只在编译期使用；Python 侧只用标准库 `zoneinfo`。
 - **下游**：取数侧按"整点 / 开盘前 / 每周"节奏换批的调用方。
 
 ## 约定

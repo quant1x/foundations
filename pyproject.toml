@@ -30,9 +30,11 @@ requires-python = ">=3.12"
 # 运行时依赖只列**随包装进 panshi 的模块**实际 import 到的包(用 AST 逐文件核对过):
 #   holidays — panshi.data 的节假日判定
 #   requests — panshi.tool.git.issue 调 Codeberg / Gitee API
+#   quant1x-mpr — panshi.tool 的项目布局推演与 .env 读取(独立发行的基础库 mpr)
 dependencies = [
     "holidays>=0.50",
     "requests>=2.32.0",
+    "quant1x-mpr>=0.1",
 ]
 
 [project.urls]
@@ -55,8 +57,8 @@ labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
-# 仓库内 panshi/mpr/ 与 labs/ 不随包分发, 它们用到的包收在这里: pip install foundations[legacy]
-# 只在从源码树跑存量代码时需要, 装发布版不需要
+# 源码树内 labs/ 与存量演示脚本用到的包: pip install panshi[legacy]
+# mpr 自己的 base/core 依赖由 quant1x-mpr[legacy] 提供, 不在这里重复
 legacy = [
     "pandas>=2.1.0",
     "numpy>=1.26",
@@ -66,8 +68,8 @@ legacy = [
     "python-dateutil>=2.9.0",
     "GitPython>=3.1",
 ]
-# panshi/mpr/core 的绘图 / 指标 / 取数。TA-Lib 需本地 C 库、akshare 依赖面大,
-# 因此不进主依赖: pip install foundations[full]
+# 源码树内的绘图 / 指标 / 取数演示。TA-Lib 需本地 C 库、akshare 依赖面大,
+# 因此不进主依赖: pip install panshi[full]
 full = [
     "matplotlib>=3.8",
     "TA-Lib>=0.4.28",
@@ -99,14 +101,11 @@ include-package-data = false
 
 # 包发现按前缀收口: 随包分发的只有 panshi 的契约层与工具, 其余显式排除。
 # 用 find 而不是手写清单 —— 新增子包(panshi/tool/... 这种)不必再回来改这里。
-# panshi/mpr 只有 base 随包(工具依赖它的项目布局与 HTTP 基础件), core 的策略与样本数据、
-# scoring 的 Go 仍挡在外面; docs / labs / scripts 等同理。
+# mpr 是独立的 quant1x-mpr 发行包, 不在这里打包; docs / labs / scripts 等同理。
 [tool.setuptools.packages.find]
 include = ["panshi", "panshi.*"]
 exclude = [
     "docs", "docs.*",
-    "panshi.mpr.core", "panshi.mpr.core.*",
-    "panshi.mpr.scoring", "panshi.mpr.scoring.*",
     "labs", "labs.*",
     "scripts", "scripts.*",
     "temp", "temp.*",

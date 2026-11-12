@@ -1,11 +1,11 @@
 # 工作区根: 只是清单, 不放代码。
-# 成员: panshi / labs / macros 各自是一个 crate; macros 是过程宏支持 crate(`panshi-macros`),
-# 只被 panshi 依赖。`panshi/mpr/` 是 panshi crate 下的模块(`panshi::mpr`), 不单列成员。
+# 成员: panshi / mpr / labs 各自是一个 crate; crates/macros 是过程宏 crate(`panshi-macros`)。
+# mpr 是独立基础库(`quant1x-mpr`, lib 名 `mpr`), 不依赖 panshi。
 #
 # 版本与公共元数据集中在 [workspace.package], 发布时一次对齐。
 [workspace]
 resolver = "3"
-members = ["panshi", "labs", "macros"]
+members = ["panshi", "mpr", "labs", "crates/macros"]
 
 [workspace.package]
 version = "0.2.25"
@@ -25,4 +25,4 @@ syn = { version = "2", features = ["full"] }
 # 本仓内部 crate。依赖版本用无上限的宽松段: `panshi-macros` 的版本跟 `[workspace.package]`
 # 继承了跟着走, 而 Cargo 不支持在依赖约束里引用工作区版本; 写 `>=0.1` 后跨 0.x / 1.x
 # 都不需要再动这一行(crates.io 只拒绝通配符 `*`, 接受 `>=`)。
-panshi-macros = { version = ">=0.1", path = "macros" }
+panshi-macros = { version = ">=0.1", path = "crates/macros" }

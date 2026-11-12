@@ -1,0 +1,33 @@
+# base：通用能力层
+
+配置、文件、日志、时间戳、网络、交易所适配、数值，以及进程环境与项目布局推演。`panshi/tool` 下的
+工具只借用这里的项目布局部分（`environment` / `filesystem` / `dotenv`），其余模块供 `mpr` / `panshi` 与源码树内的存量代码使用。
+
+**收什么**：与业务域无关的通用能力。
+**不收什么**：策略与因子（`mpr/core`）、契约层的数据口径（`panshi/data`）。
+
+## 加载方式
+
+`__init__.py` 只做曝光，取用按需加载（表与逻辑在 `_api.py`）：导入包或某个子模块时，不会连带
+`loguru` / `numpy` 等可选依赖。`__all__` 列出的是再导出名；`from mpr.base import file`
+这类写法取到子模块本身。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| `_api.py` | 再导出表与按需加载逻辑 |
+| `app.py` / `file.py` / `filesystem.py` | 应用定位、文件与目录操作、主目录 |
+| `environment.py` / `dotenv.py` | 项目布局推演（项目根、包名、模块路径）、`.env` 读取 |
+| `logger.py` | 日志门面 |
+| `timestamp.py` | 时间区间与交易时段 |
+| `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
+| `numerics.py` | 数值判定与取整 |
+| `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
+| `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
+| `base.py` | 上述模块共用的基础定义 |
+
+## 分发
+
+本目录与 `mpr/flag.py` 随 `quant1x-mpr` 的 wheel / sdist 分发；`panshi/tool` 的模块运行器与
+`.env` 读取通过该发行包依赖本目录。`core/` 与 `scoring/` 不分发。详见 [../README.md](../README.md)。

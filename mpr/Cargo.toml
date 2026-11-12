@@ -1,0 +1,18 @@
+[package]
+name = "quant1x-mpr"
+description = "Quant1X 基础库 —— 通用能力与命令行解析"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# 只打包 Rust 与文档: 同目录还有 Python / Go / C++ / Zig 实现, 不进 crate。
+include = ["**/*.rs", "**/*.md"]
+
+# 与 Python 包 `mpr` 同名: 目录与代码路径用 mpr, 工程名带 quant1x- 前缀。
+[lib]
+name = "mpr"
+path = "mod.rs"
+
+[dependencies]

@@ -20,7 +20,7 @@ VS Code 只从工作区根目录的 ``.vscode/`` 读取工作区配置, 而 sett
            ↓ 按当前平台深合并（后者覆盖前者）
     .vscode/            产物, VS Code 实际读取此目录（已被 .gitignore 忽略）
 
-根目录定位: ``--root`` 缺省时由项目布局推演给出（layers 内部实现, 不依赖 panshi.mpr.base）——
+根目录定位: ``--root`` 缺省时由项目布局推演给出（layers 内部实现, 不依赖 mpr.base）——
 先用项目根标记（``pyproject.toml`` → ``LICENSE`` → ``.git``，且该目录下确有共享层），
 再看共享层自身所在的那一层；全不命中退回当前工作目录并由 sync 报缺失。详见
 :func:`panshi.tool.vscode_sync.layers.resolve_root`。

@@ -20,11 +20,11 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 
 | 角色 | 语言 | 职责 | 产物 |
 | --- | --- | --- | --- |
-| **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py` |
-| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate（lib 根 `panshi/mod.rs`）+ `macros` 过程宏 |
-| **tooling** | Go | 工具链与对等实现；`panshi/mpr/scoring` 存量维护 | `panshi/**/*.go` |
-| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `panshi/**/*.cpp` / `*.hpp` |
-| **reserve** | Zig | 技术验证，不承诺生产 | `panshi/**/*.zig` |
+| **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py`、`mpr/**/*.py` |
+| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `quant1x-mpr` crate + `crates/macros` 过程宏 |
+| **tooling** | Go | 工具链与对等实现；`mpr/scoring` 存量维护 | `mpr/**/*.go` |
+| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
+| **reserve** | Zig | 技术验证，不承诺生产 | `mpr/**/*.zig` |
 
 一致性规则（违反即视为缺陷）：
 
@@ -35,12 +35,13 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 
 > 语言轴线以 Python 为语义源、Rust 为生产主线；Go / C++ / Zig 按需对等实现，不反向定义语义。
 
-## 当前收录：panshi（磐石）
+## 当前收录：panshi 与 mpr
 
-磐石，数据域基础设施，承接上面说的“数据标准化”。目前只有一块：
+- **panshi（磐石）**：数据域基础设施，承接上面说的“数据标准化”，是契约层。
+- **mpr（基础库）**：与 panshi 平级的独立模块，承载配置、文件、日志、项目布局与命令行解析等
+  通用能力；PyPI 发行名 `quant1x-mpr`，Rust 包名 `quant1x-mpr`（lib 名 `mpr`）。
 
-存量代码（`base/` 基础设施、`core/` 策略算法、Go `scoring/` 存量实现）寄放在
-[`panshi/mpr/`](panshi/mpr/README.md)，不属于契约层；只有 `base/` 随 wheel / sdist 分发（工具依赖它）。
+`panshi/tool` 的项目布局与 `.env` 读取依赖 `quant1x-mpr`；其余模块按需引用，两者不共享发布物。
 
 ### 日历契约 `panshi/data/calendar.py`
 
@@ -65,47 +66,53 @@ latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | Cale
 ```
 foundations/
 ├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
-├── Cargo.toml           # rust 工作区清单: 成员 panshi / labs / macros
+├── Cargo.toml           # rust 工作区清单: 成员 panshi / mpr / labs / crates/macros
 ├── CMakeLists.txt       # c++ 清单(MSVC + CMake + Conan)
 ├── conanfile.py         # conan 依赖与工具链生成
 ├── go.mod               # go 模块清单
-├── pyproject.toml       # python 清单(与 Cargo.toml / go.mod 同在根)
-├── panshi/              # 磐石: 同一棵模块树下放多语言实现
+├── pyproject.toml       # panshi 的 python 清单
+├── panshi/              # 契约层: data / cache / tool
 │   ├── Cargo.toml       # crate 清单, lib 根指向 mod.rs
 │   ├── mod.rs           # crate 入口
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
-│   ├── cli/             # 命令行解析: Go flag 语义(python + rust + go + c++ + zig)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
-│   └── mpr/             # panshi::mpr 模块(存量代码寄放处, 仅 base/ 随包), 见 panshi/mpr/README.md
-│       ├── mod.rs       # 模块根, 由 panshi/mod.rs 声明, 不是独立 crate
-│       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
-│       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
-│       └── scoring/     # Go 存量实现
+│   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
+├── mpr/                 # 独立基础库: 配置 / 文件 / 日志 / 命令行解析
+│   ├── pyproject.toml   # quant1x-mpr
+│   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr
+│   ├── base/ core/ scoring/
+│   ├── flag.py flag.rs flag.go flag.hpp flag.cpp flag.zig
+│   └── flag.md
+├── crates/              # Rust 大型功能库
+│   ├── README.md
+│   └── macros/          # 过程宏 crate panshi-macros
+│       ├── Cargo.toml
+│       ├── lib.rs       # 只保留宏入口
+│       └── cron_cache.rs
 ├── labs/                # 实验室: 完整可运行的项目, 与契约层分开
 │   ├── Cargo.toml       # rust 实验 crate(publish = false)
 │   └── sta/             # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
-└── macros/              # 过程宏支持 crate: `#[cron_cache]`
-    ├── Cargo.toml       # proc-macro = true
-    └── lib.rs
+└── …
 ```
 
-Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `labs` 各是一个
-crate，`macros` 是过程宏 crate；`panshi/mpr` 收敛于 `panshi` 之下，是 `panshi::mpr` 模块，不是独立 crate。
-`panshi` 的 lib 根就是 `panshi/mod.rs`，与 Python spec 同一棵树，代码路径
-`panshi::cache::cron::CronSchedule` 与 `panshi.cache.cron.CronSchedule` 同形；`labs` 只作实验、
-`publish = false`。`Cargo.lock` 按库的惯例不入库。
+Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数据，`panshi` / `mpr` / `labs`
+各是一个 crate，`crates/macros` 是过程宏 crate；`mpr` 不依赖 `panshi`，两者代码路径分别与
+`panshi/`、`mpr/` 同形。`panshi` 的 lib 根是 `panshi/mod.rs`；`mpr` 的 lib 根是 `mpr/mod.rs`，
+库名 `mpr`。`labs` 只作实验、`publish = false`。`Cargo.lock` 按库的惯例不入库。
 
-Go 侧是单模块（根 `go.mod`），包路径与目录同形；C++ 侧由根 `CMakeLists.txt` + `conanfile.py` 驱动，
-Windows 用 MSVC v143、CMake ≥ 3.25、Conan 2；Zig 侧按需在各模块目录提供 `build.zig`。
+Go 侧是单模块（根 `go.mod`），包路径与目录同形（`mpr`、`mpr/scoring`）；C++ 侧由根
+`CMakeLists.txt` + `conanfile.py` 驱动，Windows 用 MSVC v143、CMake ≥ 3.25、Conan 2；
+Zig 侧按需在各模块目录提供 `build.zig`。
 
 ## 快速开始
 
 ```bash
-python -c "from panshi.data.calendar import Calendar"
+python -m mpr.flag_test
+python -m mpr.base.dotenv_test
 cargo test --workspace
-go test ./panshi/cli
-zig test panshi/cli/flag_test.zig
+go test ./mpr/...
+zig test mpr/flag_test.zig
 ```
 
 C++ 侧（Windows / MSVC）先 `conan install . -s build_type=Release -s compiler.runtime=dynamic`，

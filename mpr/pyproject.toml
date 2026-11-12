@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant1x-mpr"
+dynamic = ["version"]
+description = "Quant1X 基础库: 配置、文件、日志与命令行解析"
+readme = { file = "README.md", content-type = "text/markdown" }
+keywords = ["quant1x", "foundations", "base"]
+license = "MIT"
+license-files = ["LICENSE"]
+
+authors = [
+    { name = "Quant1X" },
+    { name = "Quant1X", email = "wangfengxy@sina.cn" },
+]
+
+requires-python = ">=3.12"
+
+# base 按需加载, 默认不强制装 pandas / numpy; 用到 cache / logger 时再装 legacy 组。
+dependencies = []
+
+[project.urls]
+Homepage = "https://codeberg.org/quant1x/foundations"
+
+[project.optional-dependencies]
+legacy = [
+    "pandas>=2.1.0",
+    "numpy>=1.26",
+    "loguru>=0.7.3",
+    "icecream>=2.1",
+    "PyYAML>=6.0",
+    "python-dateutil>=2.9.0",
+    "GitPython>=3.1",
+]
+
+[tool.setuptools_scm]
+root = ".."
+write_to = "_version.py"
+fallback_version = "0.0.0"
+version_scheme = "guess-next-dev"
+local_scheme = "no-local-version"
+
+# 项目根就是 mpr 包本体(package-dir 映射), 与 mopr 的布局一致;
+# 只登记随包分发的包, core/ 与 scoring/ 不进发行物。
+[tool.setuptools]
+include-package-data = false
+packages = ["mpr", "mpr.base"]
+
+[tool.setuptools.package-dir]
+mpr = "."
+"mpr.base" = "base"

@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | Python | spec | `panshi/cache/cron.py` + `store.py`（门脸 `__init__.py`） | 已落地 |
 | Rust | 生产 | `panshi/cache/cron.rs` + `store.rs` + `lru.rs`（`mod.rs` 只声明模块） | 已落地 |
-| Rust 宏 | 生产 | `macros/`（`panshi-macros`，过程宏） | 已落地 |
+| Rust 宏 | 生产 | `crates/macros/`（`panshi-macros`，过程宏） | 已落地 |
 
 下一个里程碑：泛型函数与 `async fn` 的宏支持（目前编译期直接报错）。
 

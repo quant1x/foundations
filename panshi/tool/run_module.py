@@ -17,8 +17,8 @@
     2. 包名按 pyproject.toml -> git 仓库名 -> 项目目录名 逐级降级;
     3. 由"项目根 + 包名"确定模块基准目录, 再把目标文件路径换算成模块路径
        (分隔符转点号, 去 .py/__init__);
-    上述 1~3 均由 panshi/mpr/base/environment.py 的项目布局推演完成 (见
-    :func:`panshi.mpr.base.environment.project_layout`);
+    上述 1~3 均由 mpr/base/environment.py 的项目布局推演完成 (见
+    :func:`mpr.base.environment.project_layout`);
     4. 在模块基准目录下以 ``python -m <模块>`` 执行, 附加参数原样透传。
 
 包名解析 (与项目根目录名解耦):
@@ -56,9 +56,9 @@ import subprocess
 import sys
 from typing import Tuple
 
-# 项目根定位 / 包名推演 / 模块路径换算只在 panshi/mpr/base/environment.py 实现一份,
+# 项目根定位 / 包名推演 / 模块路径换算只在 mpr/base/environment.py 实现一份,
 # 不要在本工具里另起副本
-from panshi.mpr.base import environment
+from mpr.base import environment
 
 _GRAY = "\033[90m"
 _YELLOW = "\033[33m"
@@ -78,7 +78,7 @@ def _warn(message: str) -> None:
 def _resolve_run_target(file_path: str) -> Tuple[str, str]:
     """把文件路径换算为 ``(模块路径, 模块基准目录)``.
 
-    项目根定位 / 包名推演 / 模块路径换算全部委托 :mod:`panshi.mpr.base.environment`:
+    项目根定位 / 包名推演 / 模块路径换算全部委托 :mod:`mpr.base.environment`:
     - 以目标文件所在目录向上定位项目根, 与 Code Runner 的 cwd 无关, 因此以更外层
       聚合目录或更深子目录为工作区时同样可靠;
     - 包名按 pyproject.toml -> git 仓库名 -> 目录名 逐级降级 (降级提示经

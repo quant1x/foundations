@@ -4,7 +4,7 @@
 
 """git 托管平台工具的共用层: HTTP / 配置 / git 状态推导。
 
-私有包, 只依赖标准库、`requests` 与 `panshi.mpr.base.dotenv`; 不引用 `issue` / `pr`
+私有包, 只依赖标准库、`requests` 与 `mpr.base.dotenv`; 不引用 `issue` / `pr`
 等功能包, 依赖方向单向为 `<功能包>/* → _libs/*`。
 """
 

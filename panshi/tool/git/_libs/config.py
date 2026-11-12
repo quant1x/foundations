@@ -2,11 +2,11 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""配置项读取: `.env` 优先于系统环境变量, 顺序由 `panshi.mpr.base.dotenv` 定义。"""
+"""配置项读取: `.env` 优先于系统环境变量, 顺序由 `mpr.base.dotenv` 定义。"""
 
 from __future__ import annotations
 
-from panshi.mpr.base.dotenv import env
+from mpr.base.dotenv import env
 
 from .http import GitHostError
 

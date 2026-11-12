@@ -39,7 +39,7 @@
 - :func:`sync`: 写盘或校验, 返回进程退出码。
 
 依赖边界 (为何不复用 base/environment): 本模块的向上查找与
-:mod:`panshi.mpr.base.environment` 的 ``find_upward`` / ``find_project_root`` 语义相同,
+:mod:`mpr.base.environment` 的 ``find_upward`` / ``find_project_root`` 语义相同,
 但一个只做 JSON 合并的标准库工具不必绑定到 base 的加载链上 (base 下还有 loguru / numpy 等
 可选依赖), 故此处保留一份极小的向上查找, 标记表与顺序与 base 对齐
 (:data:`PROJECT_MARKERS`)。语义若变, 两处须同步。

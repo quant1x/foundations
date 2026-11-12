@@ -20,13 +20,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(FOUNDATIONS_BUILD_TESTS "构建 C++ 单元测试" ON)
 
-# 命令行解析: panshi/cli/flag.{hpp,cpp}, 语义见 panshi/cli/flag.md。
-add_library(panshi_cli STATIC panshi/cli/flag.cpp)
-target_include_directories(panshi_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# 命令行解析: mpr/flag.{hpp,cpp}, 语义见 mpr/flag.md。
+add_library(mpr_flag STATIC mpr/flag.cpp)
+target_include_directories(mpr_flag PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
-    add_executable(panshi_cli_flag_test panshi/cli/flag_test.cpp)
-    target_link_libraries(panshi_cli_flag_test PRIVATE panshi_cli)
-    add_test(NAME panshi_cli_flag COMMAND panshi_cli_flag_test)
+    add_executable(mpr_flag_test mpr/flag_test.cpp)
+    target_link_libraries(mpr_flag_test PRIVATE mpr_flag)
+    add_test(NAME mpr_flag COMMAND mpr_flag_test)
 endif()
