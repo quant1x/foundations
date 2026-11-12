@@ -496,16 +496,116 @@ def _parse_float64(text: str) -> float:
     if not text or text.strip() != text:
         raise _bad_float()
     lower = text.lower()
-    try:
-        if lower.startswith(("0x", "+0x", "-0x")):
-            value = float.fromhex(text)
-        else:
-            value = float(text)
-    except ValueError:
-        raise _bad_float() from None
-    if math.isinf(value) and not lower.lstrip("+-").startswith(("inf", "infinity")):
+    sign = ""
+    body = lower
+    if body[:1] in ("+", "-"):
+        sign, body = body[0], body[1:]
+    if body == "nan":
+        if sign:  # Go 只接受不带符号的 NaN
+            raise _bad_float()
+        return math.nan
+    if body in ("inf", "infinity"):
+        return -math.inf if sign == "-" else math.inf
+
+    if body.startswith("0x"):
+        cleaned = _clean_hex_float(sign + body)
+        if cleaned is None:
+            raise _bad_float()
+        try:
+            value = float.fromhex(cleaned)
+        except OverflowError:
+            raise ValueError("value out of range") from None
+        except ValueError:
+            raise _bad_float() from None
+    else:
+        cleaned = _clean_decimal(sign + body)
+        if cleaned is None:
+            raise _bad_float()
+        try:
+            value = float(cleaned)
+        except ValueError:
+            raise _bad_float() from None
+    if math.isinf(value):  # 显式 Inf 已提前返回, 走到这里只能是溢出
         raise ValueError("value out of range")
     return value
+
+
+def _valid_underscores(part: str, digits: frozenset[str], allow_leading: bool = False) -> bool:
+    """下划线只能夹在两个数字之间; `allow_leading` 放行紧跟进制前缀的那一个。"""
+    for index, ch in enumerate(part):
+        if ch != "_":
+            continue
+        prev = part[index - 1] if index > 0 else ""
+        nxt = part[index + 1] if index + 1 < len(part) else ""
+        if prev and nxt and prev in digits and nxt in digits:
+            continue
+        if allow_leading and index == 0 and nxt and nxt in digits:
+            continue
+        return False
+    return True
+
+
+_DECIMAL_DIGITS = frozenset("0123456789")
+_HEX_DIGITS = frozenset("0123456789abcdef")
+
+
+def _clean_decimal(text: str) -> str | None:
+    """校验十进制浮点写法并去掉下划线; 非法返回 `None`。"""
+    sign = ""
+    body = text
+    if body[:1] in ("+", "-"):
+        sign, body = body[0], body[1:]
+    mantissa, sep, exponent = body.partition("e")
+    if not mantissa or not any(ch in _DECIMAL_DIGITS for ch in mantissa):
+        return None
+    if mantissa.count(".") > 1:
+        return None
+    if any(ch not in _DECIMAL_DIGITS and ch not in "._" for ch in mantissa):
+        return None
+    if not _valid_underscores(mantissa, _DECIMAL_DIGITS):
+        return None
+    cleaned = sign + mantissa.replace("_", "")
+    if sep:
+        esign = ""
+        if exponent[:1] in ("+", "-"):
+            esign, exponent = exponent[0], exponent[1:]
+        if not exponent or any(ch not in _DECIMAL_DIGITS and ch != "_" for ch in exponent):
+            return None
+        if not _valid_underscores(exponent, _DECIMAL_DIGITS):
+            return None
+        cleaned += "e" + esign + exponent.replace("_", "")
+    return cleaned
+
+
+def _clean_hex_float(text: str) -> str | None:
+    """校验 Go 的十六进制浮点写法(p 指数必需)并去掉下划线; 非法返回 `None`。"""
+    sign = ""
+    body = text
+    if body[:1] in ("+", "-"):
+        sign, body = body[0], body[1:]
+    if not body.startswith("0x"):
+        return None
+    mantissa, sep, exponent = body[2:].partition("p")
+    if not sep or not exponent:
+        return None
+    if mantissa.count(".") > 1 or not any(ch in _HEX_DIGITS for ch in mantissa):
+        return None
+    if any(ch not in _HEX_DIGITS and ch not in "._" for ch in mantissa):
+        return None
+    if mantissa.startswith("_"):  # 下划线可紧跟 0x 前缀
+        mantissa = mantissa[1:]
+        if not mantissa:
+            return None
+    if not _valid_underscores(mantissa, _HEX_DIGITS):
+        return None
+    esign = ""
+    if exponent[:1] in ("+", "-"):
+        esign, exponent = exponent[0], exponent[1:]
+    if not exponent or any(ch not in _DECIMAL_DIGITS and ch != "_" for ch in exponent):
+        return None
+    if not _valid_underscores(exponent, _DECIMAL_DIGITS):
+        return None
+    return f"{sign}0x{mantissa.replace('_', '')}p{esign}{exponent.replace('_', '')}"
 
 
 def _bad_float() -> ValueError:

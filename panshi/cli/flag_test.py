@@ -239,10 +239,21 @@ check("int64 下界可取", count.value == -(1 << 63))
 for _text, _expected in (
     ("3.5", 3.5),
     ("1e3", 1000.0),
-    ("0x1p-2", 0.25),
-    (".5", 0.5),
     ("-2.25", -2.25),
+    (".5", 0.5),
+    ("5.", 5.0),
+    ("1_0.5", 10.5),
+    ("1e1_0", 1e10),
+    ("0x1p-2", 0.25),
+    ("0x1p0", 1.0),
+    ("0x_1p0", 1.0),
+    ("0x1p1_0", 1024.0),
+    ("0x.8p0", 0.5),
+    ("0x1.p0", 1.0),
+    ("0x1.8p3", 12.0),
     ("Inf", math.inf),
+    ("+Inf", math.inf),
+    ("-Infinity", -math.inf),
     ("NaN", math.nan),
 ):
     fs = FlagSet("demo")
@@ -251,7 +262,9 @@ for _text, _expected in (
     ok = math.isnan(_expected) and math.isnan(rate.value) or rate.value == _expected
     check(f"浮点 {_text}", ok, str(rate.value))
 
-for _text in ("", "1.2.3", "1e", " 1", "abc"):
+for _text in ("", "1.2.3", "1e", " 1", "abc", "1_.5", "1._5", "1_e10",
+              "_1.0", "1.0_", "1__0.5", "+NaN", "-NaN",
+              "0x1.8", "0x1_p0", "0x1p_0", "0x1p", "0x.p0", "0x1p+", "0x1p1_"):
     fs = FlagSet("demo")
     fs.output = io.StringIO()
     fs.float("r", 0.0, "rate")
@@ -266,13 +279,14 @@ for _text in ("", "1.2.3", "1e", " 1", "abc"):
 fs = FlagSet("demo")
 fs.output = io.StringIO()
 fs.float("r", 0.0, "rate")
-try:
-    fs.parse(["-r=1e400"])
-except FlagError as exc:
-    expected = 'invalid value "1e400" for flag -r: value out of range'
-    check("浮点溢出", str(exc) == expected, str(exc))
-else:
-    check("浮点溢出", False, "未报错")
+for _text in ("1e400", "0x1p99999"):
+    try:
+        fs.parse([f"-r={_text}"])
+    except FlagError as exc:
+        expected = f'invalid value "{_text}" for flag -r: value out of range'
+        check(f"浮点溢出 {_text}", str(exc) == expected, str(exc))
+    else:
+        check(f"浮点溢出 {_text}", False, "未报错")
 
 # ---- 注册与遍历 --------------------------------------------------------
 
