@@ -122,7 +122,7 @@ exclude_lines = [
 ]
 
 [tool.pyright]
-pythonVersion = "3.15"
+pythonVersion = "3.12"
 typeCheckingMode = "basic"
 # 生成物与临时目录不参与检查: build/ 是旧构建的包副本(与源码重复计数), temp/ 是垃圾站
 exclude = ["build", "target", "temp", "**/__pycache__"]
