@@ -1,6 +1,6 @@
 # 工作区根: 只是清单, 不放代码。
 # 成员: panshi / mpr / labs 各自是一个 crate; crates/macros 是过程宏 crate(`panshi-macros`)。
-# mpr 是独立基础库(`quant1x-mpr`, lib 名 `mpr`), 不依赖 panshi。
+# mpr 是 panshi 的源码级基础库(`quant1x-mpr`, lib 名 `mpr`, publish = false), 不依赖 panshi。
 #
 # 版本与公共元数据集中在 [workspace.package], 发布时一次对齐。
 [workspace]

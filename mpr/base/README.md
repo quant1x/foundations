@@ -29,5 +29,5 @@
 
 ## 分发
 
-本目录与 `mpr/flag.py` 随 `quant1x-mpr` 的 wheel / sdist 分发；`panshi/tool` 的模块运行器与
+本目录与 `mpr/flag.py` 随 `panshi` 的 wheel / sdist 分发；`panshi/tool` 的模块运行器与
 `.env` 读取通过该发行包依赖本目录。`core/` 与 `scoring/` 不分发。详见 [../README.md](../README.md)。

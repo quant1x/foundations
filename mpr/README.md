@@ -1,16 +1,20 @@
-# mpr：独立基础库
+# mpr：panshi 的基础库
 
-与 `panshi` 平级的一级模块，承载与数据域无关的通用能力：配置、文件、日志、时间戳、网络、
-项目布局推演，以及命令行解析 `flag`。不依赖 `panshi`；`panshi` 的工具在需要时通过
-`quant1x-mpr` 引用。
+与 `panshi` 平级的一级源码模块，承载与数据域无关的通用能力：配置、文件、日志、时间戳、网络、
+项目布局推演，以及命令行解析 `flag`。不依赖 `panshi`；`panshi` 的工具有需要时直接
+`from mpr...` 引用。
 
-## 工程名与导入路径
+**mpr 不单独发行**：它随 `panshi` 的 wheel / sdist 一起分发，版本跟随 `panshi`；其它项目做研究
+时可以从 `panshi` 安装、用 git / path 引用源码，或按目录复制。Rust crate 标为 `publish = false`，
+不单独上 crates.io。
+
+## 路径与名称
 
 | 项 | 名称 |
 | --- | --- |
 | 目录 / import | `mpr`（`import mpr`、`mpr::flag`） |
-| PyPI 发行包 | `quant1x-mpr` |
-| crates.io 包 | `quant1x-mpr`，`[lib] name = "mpr"` |
+| Python 分发 | 随 `panshi` 发行包分发，不是独立 distribution |
+| Rust crate | 工作区成员 `quant1x-mpr`，`[lib] name = "mpr"`，`publish = false` |
 | Go 包路径 | `codeberg.org/quant1x/foundations/mpr` |
 
 ```python
@@ -29,25 +33,24 @@ from mpr.flag import FlagSet
 | `types.py` / `types.md` | 公共类型定义 |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
-| `pyproject.toml` | Python 发行包 `quant1x-mpr` |
-| `Cargo.toml` | Rust crate `quant1x-mpr`（lib 名 `mpr`） |
+| `Cargo.toml` | Rust crate `quant1x-mpr`（lib 名 `mpr`，不发布） |
 
 `flag` 的解析口径、跨语言功能清单与测试见 [flag.md](flag.md)。
 
 ## 分发边界
 
-- **Python**：`quant1x-mpr` 只分发 `mpr`、`mpr.base` 与 `mpr/flag.py`；`core/` 与 `scoring/`
-  不进 wheel / sdist（`mpr/pyproject.toml` 只登记这两个包，`MANIFEST.in` 同步裁剪）。
-- **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`；当前 Rust 实现只有 `flag`，`base/` 与
-  `core/` 的 Rust 对等实现按需补齐。
+- **Python**：`mpr`、`mpr.base` 与 `mpr/flag.py` 随 `panshi` 的 wheel / sdist 分发；`core/` 与
+  `scoring/` 仍不随发行物走（根 `pyproject.toml` 与 `MANIFEST.in` 同步裁剪）。
+- **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
+  git / path 依赖取用。当前 Rust 实现只有 `flag`，`base/` 与 `core/` 的 Rust 对等实现按需补齐。
 - **Go**：`scoring/` 是存量实现，`flag.go` 是对等实现；包路径均在 `mpr/` 下。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
-  `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `quant1x-mpr[legacy]`。
+  `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
 
 ## 构建
 
 ```bash
-pip install -e ./mpr                 # Python 基础库
+pip install -e .                   # 从仓库根安装 panshi, 同时得到 mpr
 cargo test -p quant1x-mpr          # Rust
 go test ./mpr/...                  # Go
 zig test mpr/flag_test.zig         # Zig

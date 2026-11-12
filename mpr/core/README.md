@@ -21,5 +21,5 @@
 `waves_test.py`、`option_test.py`、`test-snapshot-premarket.py` 是演示脚本：绘图或联网取数后打印，
 无断言，不作为验证依据。
 
-依赖 numpy / pandas / TA-Lib / matplotlib / akshare；本目录不随 `quant1x-mpr` 发行，按源码树环境安装。
+依赖 numpy / pandas / TA-Lib / matplotlib / akshare；本目录不随 `panshi` 发行，按源码树环境安装。
 `power.py` 运行时的回测产物写在当前目录的 `output/` 下，属临时产物，不入库。

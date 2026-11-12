@@ -1,5 +1,5 @@
-# sdist 只放构建 panshi 契约层与工具所需的文件; mpr 是独立的 quant1x-mpr 发行包,
-# 不随 panshi sdist 走。labs/、docs/、scripts/ 同理。
+# sdist 只放构建 panshi 契约层、工具与随包分发的 mpr 基础库所需的文件;
+# mpr/core 与 mpr/scoring 继续挡在外面, crates/、labs/、docs/、scripts/ 同理。
 # wheel 侧的同一约束见 pyproject.toml 的 [tool.setuptools.packages.find] —— 两处要一起改。
 
 include pyproject.toml
@@ -8,11 +8,19 @@ include LICENSE
 include CHANGELOG.md
 
 graft panshi
+graft mpr
 
 prune docs
 prune labs
-prune mpr
 prune crates
+prune mpr/core
+prune mpr/scoring
+prune mpr/build
+prune mpr/dist
+prune mpr/quant1x_mpr.egg-info
+exclude mpr/_version.py
+exclude mpr/flag.rs mpr/flag.go mpr/flag.cpp mpr/flag.hpp mpr/flag.zig
+exclude mpr/flag_test.go mpr/flag_test.cpp mpr/flag_test.zig
 prune scripts
 prune temp
 prune build

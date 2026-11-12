@@ -21,7 +21,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 | 角色 | 语言 | 职责 | 产物 |
 | --- | --- | --- | --- |
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py`、`mpr/**/*.py` |
-| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `quant1x-mpr` crate + `crates/macros` 过程宏 |
+| **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `mpr` 基础库（`publish = false`）+ `crates/macros` 过程宏 |
 | **tooling** | Go | 工具链与对等实现；`mpr/scoring` 存量维护 | `mpr/**/*.go` |
 | **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
 | **reserve** | Zig | 技术验证，不承诺生产 | `mpr/**/*.zig` |
@@ -38,10 +38,10 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 ## 当前收录：panshi 与 mpr
 
 - **panshi（磐石）**：数据域基础设施，承接上面说的“数据标准化”，是契约层。
-- **mpr（基础库）**：与 panshi 平级的独立模块，承载配置、文件、日志、项目布局与命令行解析等
-  通用能力；PyPI 发行名 `quant1x-mpr`，Rust 包名 `quant1x-mpr`（lib 名 `mpr`）。
+- **mpr（基础库）**：与 panshi 平级的一级源码模块，承载配置、文件、日志、项目布局与命令行解析等
+  通用能力。**不单独发行**，随 `panshi` 的 wheel / sdist 分发；Rust crate 为 `publish = false`。
 
-`panshi/tool` 的项目布局与 `.env` 读取依赖 `quant1x-mpr`；其余模块按需引用，两者不共享发布物。
+`panshi/tool` 的项目布局与 `.env` 读取直接引用随包分发的 `mpr`；其它项目可用 git / path 取用。
 
 ### 日历契约 `panshi/data/calendar.py`
 
@@ -78,9 +78,8 @@ foundations/
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
 │   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
-├── mpr/                 # 独立基础库: 配置 / 文件 / 日志 / 命令行解析
-│   ├── pyproject.toml   # quant1x-mpr
-│   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr
+├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
+│   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
 │   ├── base/ core/ scoring/
 │   ├── flag.py flag.rs flag.go flag.hpp flag.cpp flag.zig
 │   └── flag.md

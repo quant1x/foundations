@@ -8,7 +8,7 @@
 | 语言 | 角色 | 载体 | 状态 |
 | --- | --- | --- | --- |
 | Python | spec | `mpr/flag.py` | 已落地 |
-| Rust | 生产 | `mpr/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`） | 已落地 |
+| Rust | 生产 | `mpr/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`，`publish = false`） | 已落地 |
 | C++ | 存量依赖 | `mpr/flag.hpp` / `flag.cpp`（根 CMake + Conan） | 已落地 |
 | Go | 工具链 / 对等实现 | `mpr/flag.go` | 已落地 |
 | Zig | 技术储备 | `mpr/flag.zig` | 部分落地（缺自定义 Value 与遍历） |

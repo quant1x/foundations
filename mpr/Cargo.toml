@@ -1,13 +1,15 @@
 [package]
 name = "quant1x-mpr"
-description = "Quant1X 基础库 —— 通用能力与命令行解析"
+description = "Quant1X 基础库 —— 随 panshi 分发, 不单独发布"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-# 只打包 Rust 与文档: 同目录还有 Python / Go / C++ / Zig 实现, 不进 crate。
+# mpr 是 panshi 的源码级基础库, 随 panshi 分发; 不单独上 crates.io,
+# 其它项目用 git / path 依赖引用。
+publish = false
 include = ["**/*.rs", "**/*.md"]
 
 # 与 Python 包 `mpr` 同名: 目录与代码路径用 mpr, 工程名带 quant1x- 前缀。
