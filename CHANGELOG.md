@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.27] - 2026-11-12
+### Changed
+- refactor[python,rust,go,cpp,zig]:将 flag 收拢到 mpr/flag 目录
+  - `mpr/flag.*` 与各语言用例、flag.md 迁入 mpr/flag/, 新增 Python 包门脸与目录 README
+  - Python 变为 `mpr.flag` 包; Rust 用 `#[path = "flag/flag.rs"]` 保持 `mpr::flag`;
+    Go 包名改为 `flag`, C++ 命名空间改为 `mpr::flag`, CMake 目标路径同步
+  - 根 README、mpr README、MANIFEST 与测试命令同步; wheel 只带 mpr/flag 下的 Python 文件
+  - 验证: python -m mpr.flag.flag_test; cargo test --workspace; go test ./mpr/flag;
+    ctest --preset release-dynamic; zig test mpr/flag/flag_test.zig
+  - refs #67
+- release version 0.2.27
+
 ## [0.2.26] - 2026-11-12
 ### Changed
 - feat[cpp,go,zig]:补齐命令解析库的多语言实现
@@ -4005,7 +4017,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...HEAD
+[0.2.27]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...v0.2.27
 [0.2.26]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...v0.2.26
 [0.2.25]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...v0.2.25
 [0.2.24]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...v0.2.24
