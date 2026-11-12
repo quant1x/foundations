@@ -4,7 +4,7 @@
 root = true
 
 # ---- 源码 ----
-[*.{py,rs,go,sh,ps1}]
+[*.{py,rs,go,cpp,hpp,h,zig,sh,ps1}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
@@ -29,6 +29,23 @@ max_line_length = 100
 # Go：gofmt 用制表符（panshi/mpr/scoring 为存量实现）
 [*.go]
 indent_style = tab
+
+# C++：MSVC + CMake + Conan，4 空格
+[*.{cpp,hpp,h}]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+# Zig：zig fmt 用 4 空格
+[*.zig]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+# CMake：4 空格
+[{CMakeLists.txt,*.cmake}]
+indent_style = space
+indent_size = 4
 
 # 无扩展名的钩子脚本
 [{.githooks/pre-commit,.githooks/commit-msg}]
@@ -56,7 +73,7 @@ indent_style = space
 indent_size = 2
 
 # 无扩展名的项目文件
-[{.editorconfig,.gitattributes,.gitignore,MANIFEST.in,go.mod,LICENSE}]
+[{.editorconfig,.gitattributes,.gitignore,MANIFEST.in,go.mod,CMakeLists.txt,LICENSE}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true

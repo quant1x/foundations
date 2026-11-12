@@ -54,6 +54,9 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | --- | --- | --- |
 | Python | 3.12+ | `pyproject.toml` 的 `requires-python` |
 | Rust | 1.98.1（edition 2024） | `rust-toolchain.toml` 的 `channel` |
+| Go | 1.27+ | `go.mod` 的 `go` 指令 |
+| C++ | C++20，MSVC v143（19.4x） | 根 `CMakeLists.txt` 与 `conanfile.py` |
+| Zig | 0.17+ | 各模块的 `build.zig`（按需） |
 
 - 不得使用高于基线要求的语言特性与 API（含第三方依赖的最低版本要求）；确实需要时，同批提升基线
   并更新 `pyproject.toml` / `rust-toolchain.toml`。
@@ -64,15 +67,19 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 | 顺序 | 语言（角色） | 职责 | 载体 |
 | --- | --- | --- | --- |
-| 1 | **Python（spec）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`（含 `panshi/mpr/` 存量代码）与 `labs/` 下的 `.py` |
+| 1 | **Python（spec / 研究）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`（含 `panshi/mpr/` 存量代码）与 `labs/` 下的 `.py` |
 | 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi` crate（lib 根 `panshi/mod.rs`） |
-| — | Go（存量，冻结） | `panshi/mpr/scoring` 原地维护 | 不作为新语义的落地语言 |
+| — | **Go（工具链 / 对等实现）** | 工具链与对等实现；`panshi/mpr/scoring` 存量维护 | `panshi/**/*.go` 与 `panshi/mpr/scoring` |
+| — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `panshi/**/*.cpp` / `*.hpp` |
+| — | **Zig（技术储备）** | 技术验证，不承诺生产 | `panshi/**/*.zig`（按需） |
 
-- **不新增第三门语言**。确需引入时，先改本节与 README，再投入使用。
-- **Go 只冻不扩**：`panshi/mpr/scoring` 可以修缺陷，不许在那里新增语义或扩面；新语义一律 Python → Rust。
+- **主线是 Python → Rust**：语义先由 Python 定，Rust 为生产实现；Go / C++ / Zig 按需对等落地，
+  不自行发明分支。
+- **新增语言或调整角色**：同批更新本节与 README，再投入使用；各语言公共 API 以 Python spec 为准。
+- **Go 不再"只冻不扩"**：`panshi/mpr/scoring` 仍原地维护；新语义需要 Go 版本时，按 spec 对等实现。
 - **不得把某门语言当成全部语言的语义源头**（反例：文档写"以 Rust 为基准"）。语义判断以 Python
   为准。
-- 某能力只在 Rust 侧存在时，先补 Python spec，再谈落地，不允许"Rust 有、Python 没有"长期并存。
+- 某能力只在非 Python 侧存在时，先补 Python spec，再谈落地，不允许"某语言有、Python 没有"长期并存。
 
 ## 3. 目录与多语言布局
 
@@ -102,6 +109,9 @@ panshi/data/
     ├── chn.md         # 中国
     └── …              # 其余地区, 一地区一份
 ```
+
+同一功能需要 Go / C++ / Zig 版本时，在同目录再放同词干的 `*.go` / `*.cpp` + `*.hpp` / `*.zig`，
+仍只换后缀、不按语言拆目录。
 
 **不得**按语言拆目录（`python/`、`rust/`）把同一功能物理隔开 —— 同目录并列才能形成"看到
 `calendar.py` 顺手去看 `calendar.rs` 和 `holiday/README.md`"的对照。工具链要求目录即成包时（Python 的
@@ -147,13 +157,14 @@ panshi/data/
 
 ## 4. 命名与数据契约
 
-### 4.1 总纲：snake_case 优先
+### 4.1 总纲：semantic name 优先
 
-公开函数名一律 `snake_case`，Python 与 Rust 都适用，**不得用驼峰**（lowerCamel / PascalCase）。
+Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言惯例写 PascalCase，C++ / Zig 的
+函数名写 `snake_case`。各语言都不得用字形差异推翻语义名。
 
 跨语言"命名一致"指**语义名一致**，不是字形一致。反例：在 Python 侧写 `getQuarterByDate`，再声称
-"Rust 那边就是这么叫的" —— 正确写法是两侧都叫 `get_quarter_by_date`，谁都不能用自己的字形推翻
-语义名。
+"Rust 那边就是这么叫的" —— 正确写法是 Python / Rust 都叫 `get_quarter_by_date`，Go 叫
+`GetQuarterByDate`，谁都不能用自己的字形推翻语义名。
 
 ### 4.2 代码内书写惯例
 
@@ -161,6 +172,9 @@ panshi/data/
 | --- | --- | --- | --- | --- |
 | Python | PascalCase | snake_case | snake_case | UPPER_SNAKE（`IntFlag` 成员） |
 | Rust | PascalCase | snake_case | snake_case | 变体 PascalCase、`const` SCREAMING_SNAKE |
+| Go | PascalCase | PascalCase（导出）/ camelCase（私有） | camelCase | PascalCase |
+| C++ | PascalCase | snake_case | snake_case | UPPER_SNAKE |
+| Zig | PascalCase | snake_case | snake_case | UPPER_SNAKE |
 
 ### 4.3 Rust 模块树与可见性
 

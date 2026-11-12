@@ -16,27 +16,30 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 - **多语言同构**：同一套语义在每种语言里有一份同名实现，跑同一批测试用例，杜绝“Python 原型是一套、生产是另一套”；
 - **monorepo 收拢**：所有语言实现放在一个仓库、按模块并列，语义改动一次提交同步走完。
 
-## 双语言角色分工
+## 多语言角色分工
 
 | 角色 | 语言 | 职责 | 产物 |
 | --- | --- | --- | --- |
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py` |
 | **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate（lib 根 `panshi/mod.rs`）+ `macros` 过程宏 |
+| **tooling** | Go | 工具链与对等实现；`panshi/mpr/scoring` 存量维护 | `panshi/**/*.go` |
+| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `panshi/**/*.cpp` / `*.hpp` |
+| **reserve** | Zig | 技术验证，不承诺生产 | `panshi/**/*.zig` |
 
 一致性规则（违反即视为缺陷）：
 
-1. **语义先落地再实现**：能在 Python 侧跑出确定结果的语义，才允许进 Rust；Rust 不得引入 spec 中没有的行为分支。
-2. **同一批用例两种语言都跑**：用例以数据边界（节假日、跨时区、跨粒度、缺失输入）为重点，不允许只对某一侧放宽。
-3. **冲突以 spec 为准**：两侧结果不一致时，判定依据是 Python 侧的描述与用例，修正方向永远是改 Rust（除非确认 spec 描述错了，那先改 spec 再同步）。
+1. **语义先落地再实现**：能在 Python 侧跑出确定结果的语义，才允许进 Rust 或其它对等实现；任何语言不得引入 spec 中没有的行为分支。
+2. **同一批用例各语言都跑**：用例以数据边界（节假日、跨时区、跨粒度、缺失输入）为重点，不允许只对某一侧放宽。
+3. **冲突以 spec 为准**：结果不一致时，判定依据是 Python 侧的描述与用例，修正方向永远是改非 Python 实现（除非确认 spec 描述错了，那先改 spec 再同步）。
 4. **同义同名**：模块名、类型名、枚举成员名跨语言保持一致，便于按名字回溯。
 
-> 仓库历史中存在 Go 实现（`panshi/mpr/scoring`）。按当前定位，新语义不再在 Go 侧扩展，语言并行轴线收拢为 Python / Rust。
+> 语言轴线以 Python 为语义源、Rust 为生产主线；Go / C++ / Zig 按需对等实现，不反向定义语义。
 
 ## 当前收录：panshi（磐石）
 
 磐石，数据域基础设施，承接上面说的“数据标准化”。目前只有一块：
 
-存量代码（`base/` 基础设施、`core/` 策略算法、冻结的 Go `scoring/`）寄放在
+存量代码（`base/` 基础设施、`core/` 策略算法、Go `scoring/` 存量实现）寄放在
 [`panshi/mpr/`](panshi/mpr/README.md)，不属于契约层；只有 `base/` 随 wheel / sdist 分发（工具依赖它）。
 
 ### 日历契约 `panshi/data/calendar.py`
@@ -63,18 +66,22 @@ latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | Cale
 foundations/
 ├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
 ├── Cargo.toml           # rust 工作区清单: 成员 panshi / labs / macros
+├── CMakeLists.txt       # c++ 清单(MSVC + CMake + Conan)
+├── conanfile.py         # conan 依赖与工具链生成
+├── go.mod               # go 模块清单
 ├── pyproject.toml       # python 清单(与 Cargo.toml / go.mod 同在根)
-├── panshi/              # 磐石: 同一棵模块树下放两种语言实现
+├── panshi/              # 磐石: 同一棵模块树下放多语言实现
 │   ├── Cargo.toml       # crate 清单, lib 根指向 mod.rs
 │   ├── mod.rs           # crate 入口
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
+│   ├── cli/             # 命令行解析: Go flag 语义(python + rust + go + c++ + zig)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
 │   └── mpr/             # panshi::mpr 模块(存量代码寄放处, 仅 base/ 随包), 见 panshi/mpr/README.md
 │       ├── mod.rs       # 模块根, 由 panshi/mod.rs 声明, 不是独立 crate
 │       ├── base/        # 基础设施(配置/文件/日志/网络/交易所适配)
 │       ├── core/        # 策略与算法(因子/波浪/期权/VIX)
-│       └── scoring/     # 存量 Go 实现, 不在新语义轴线上
+│       └── scoring/     # Go 存量实现
 ├── labs/                # 实验室: 完整可运行的项目, 与契约层分开
 │   ├── Cargo.toml       # rust 实验 crate(publish = false)
 │   └── sta/             # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
@@ -89,12 +96,20 @@ crate，`macros` 是过程宏 crate；`panshi/mpr` 收敛于 `panshi` 之下，�
 `panshi::cache::cron::CronSchedule` 与 `panshi.cache.cron.CronSchedule` 同形；`labs` 只作实验、
 `publish = false`。`Cargo.lock` 按库的惯例不入库。
 
+Go 侧是单模块（根 `go.mod`），包路径与目录同形；C++ 侧由根 `CMakeLists.txt` + `conanfile.py` 驱动，
+Windows 用 MSVC v143、CMake ≥ 3.25、Conan 2；Zig 侧按需在各模块目录提供 `build.zig`。
+
 ## 快速开始
 
 ```bash
 python -c "from panshi.data.calendar import Calendar"
 cargo test --workspace
+go test ./panshi/cli
+zig test panshi/cli/flag_test.zig
 ```
+
+C++ 侧（Windows / MSVC）先 `conan install . -s build_type=Release -s compiler.runtime=dynamic`，
+再 `cmake --preset release-dynamic` 与 `cmake --build --preset release-dynamic`。
 
 ## 规范
 
