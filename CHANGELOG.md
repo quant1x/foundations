@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.24] - 2026-11-12
+### Changed
+- feat[python]:实现 Go flag 风格的命令行解析库
+  - 新增 panshi.cli.flag: FlagSet / Flag / Value, 支持 -name、--name、-name=value、-name value、
+    -- 终止符与首个非 flag 参数停止解析
+  - 内建 string / bool / int / float 与 var / func 扩展; 错误文案、usage 版式与退出码对齐 Go 1.27
+  - 新增 panshi/cli 目录文档与用例, panshi/README 登记子目录
+  - 验证: python -m panshi.cli.flag_test 通过; 与本机 Go 1.27.3 的 flag 按同一批参数向量对拍
+  - refs #62
+- release version 0.2.24
+
 ## [0.2.23] - 2026-11-11
 ### Changed
 - docs[multi]:重建金融企业会计制度全文并归档报表原件
@@ -3938,7 +3949,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...HEAD
+[0.2.24]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...v0.2.24
 [0.2.23]: https://codeberg.org/quant1x/foundations/compare/v0.2.22...v0.2.23
 [0.2.22]: https://codeberg.org/quant1x/foundations/compare/v0.2.21...v0.2.22
 [0.2.21]: https://codeberg.org/quant1x/foundations/compare/v0.2.20...v0.2.21
