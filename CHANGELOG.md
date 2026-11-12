@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.29] - 2026-11-12
+### Changed
+- refactor[python]:将 labs/core 改名为 labs/misc
+  - core 只是策略与算法实验代码, 不具备 core 地位; 迁移到 labs/misc
+  - 导入与文档路径由 labs.core / labs/core 改为 labs.misc / labs/misc
+  - 验证: import labs.misc.option 通过; python -m mpr.flag.flag_test 通过; labs 不随发行物打包
+  - refs #70
+- release version 0.2.29
+
 ## [0.2.28] - 2026-11-12
 ### Changed
 - refactor[python]:将 types 迁入 mpr/base
@@ -4034,7 +4043,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...HEAD
+[0.2.29]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...v0.2.29
 [0.2.28]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...v0.2.28
 [0.2.27]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...v0.2.27
 [0.2.26]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...v0.2.26
