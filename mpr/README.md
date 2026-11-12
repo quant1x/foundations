@@ -27,7 +27,6 @@ from mpr.flag import FlagSet
 | 路径 | 内容 |
 | --- | --- |
 | `base/` | 通用基础设施：配置、文件、日志、时间戳、网络、交易所适配、数值、项目布局 |
-| `core/` | 策略与算法：因子、通达信风格函数、期权 / VIX、波浪、控盘度（存量） |
 | `scoring/` | 加权评分（Go 存量） |
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
@@ -38,8 +37,8 @@ from mpr.flag import FlagSet
 
 ## 分发边界
 
-- **Python**：`mpr`、`mpr.base` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发；`core/` 与
-  `scoring/` 仍不随发行物走（根 `pyproject.toml` 与 `MANIFEST.in` 同步裁剪）。
+- **Python**：`mpr`、`mpr.base` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发；`scoring/`
+  仍不随发行物走（根 `pyproject.toml` 与 `MANIFEST.in` 同步裁剪）。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
   git / path 依赖取用。当前 Rust 实现只有 `flag`，`base/` 与 `core/` 的 Rust 对等实现按需补齐。
 - **Go**：`scoring/` 是存量实现，`flag.go` 是对等实现；包路径均在 `mpr/` 下。
@@ -56,8 +55,3 @@ zig test mpr/flag/flag_test.zig         # Zig
 ```
 
 C++ 的 `flag` 与 `panshi` 共用仓库根 `CMakeLists.txt` / `conanfile.py`，目标为 `mpr_flag`。
-
-## 数据与已知问题
-
-- `core/` 下的 CSV 与 ipynb 是样本，随源码保留；`power.py` 运行产生的 `output/` 属临时产物，不入库。
-- 已知断链：`core/waves_klines.ipynb` 的 `from q1x.base import cache`。

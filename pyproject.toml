@@ -55,7 +55,7 @@ labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
-# 源码树内 labs/ 与 mpr/base、mpr/core 的演示脚本用到的包: pip install panshi[legacy]
+# 源码树内 labs/ 与 mpr/base 的演示脚本用到的包: pip install panshi[legacy]
 legacy = [
     "pandas>=2.1.0",
     "numpy>=1.26",
@@ -97,12 +97,11 @@ local_scheme = "no-local-version"
 include-package-data = false
 
 # 包发现按前缀收口: 随包分发的是 panshi 契约层、工具与 mpr 基础库; 其余显式排除。
-# mpr/core 与 mpr/scoring 不随发行物走; docs / labs / scripts 等同理。
+# mpr/scoring 不随发行物走; labs / docs / scripts 等同理。
 [tool.setuptools.packages.find]
 include = ["panshi", "panshi.*", "mpr", "mpr.*"]
 exclude = [
     "docs", "docs.*",
-    "mpr.core", "mpr.core.*",
     "mpr.scoring", "mpr.scoring.*",
     "labs", "labs.*",
     "scripts", "scripts.*",

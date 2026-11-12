@@ -7,7 +7,7 @@
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.patches import FancyArrowPatch
-from mpr.core import waves
+from labs.core import waves
 
 # 线宽和透明度按层级衰减
 def get_wave_style(level):

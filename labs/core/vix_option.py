@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, date
 
-from mpr.core import option
+from labs.core import option
 
 # -------------------------------
 # 1. 常量定义

@@ -80,7 +80,7 @@ foundations/
 │   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
 ├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
-│   ├── base/ core/ scoring/
+│   ├── base/ scoring/
 │   └── flag/            # 命令行解析(python + rust + go + c++ + zig)
 │       └── flag.md
 ├── crates/              # Rust 大型功能库
@@ -89,8 +89,9 @@ foundations/
 │       ├── Cargo.toml
 │       ├── lib.rs       # 只保留宏入口
 │       └── cron_cache.rs
-├── labs/                # 实验室: 完整可运行的项目, 与契约层分开
+├── labs/                # 实验室: 完整可运行的项目与算法实验, 与契约层分开
 │   ├── Cargo.toml       # rust 实验 crate(publish = false)
+│   ├── core/            # 策略与算法实验: 因子 / 公式 / 期权 / VIX / 波浪
 │   └── sta/             # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
 └── …
 ```

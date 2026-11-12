@@ -1,5 +1,5 @@
 # sdist 只放构建 panshi 契约层、工具与随包分发的 mpr 基础库所需的文件;
-# mpr/core 与 mpr/scoring 继续挡在外面, crates/、labs/、docs/、scripts/ 同理。
+# mpr/scoring 继续挡在外面, crates/、labs/、docs/、scripts/ 同理。
 # wheel 侧的同一约束见 pyproject.toml 的 [tool.setuptools.packages.find] —— 两处要一起改。
 
 include pyproject.toml
@@ -13,7 +13,6 @@ graft mpr
 prune docs
 prune labs
 prune crates
-prune mpr/core
 prune mpr/scoring
 prune mpr/build
 prune mpr/dist
