@@ -3,6 +3,47 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.26] - 2026-11-12
+### Changed
+- feat[cpp,go,zig]:补齐命令解析库的多语言实现
+  - 语言轴线调整为 Python spec + Rust 生产主线, Go 工具链/对等实现, C++ 存量依赖, Zig 技术储备;
+    AGENTS、CONTRIBUTING、README 同批更新
+  - C++: 新增 panshi/cli/flag.hpp / flag.cpp 与用例; 根 CMakeLists.txt、CMakePresets.json、
+    conanfile.py 走 MSVC v143 + C++20 + Conan 2, 与 mopr 的构建布局一致
+  - Go: 新增 panshi/cli/flag.go 与用例, 包 cli
+  - Zig: 新增 panshi/cli/flag.zig 与用例, 已覆盖内建类型与 func; 自定义 Value / 遍历留 TODO
+  - 语义一致性: 各语言使用同一批边界与期望值; 错误文案 parse error / value out of range、
+    usage 版式与退出码一致
+  - 验证: python -m panshi.cli.flag_test; cargo test --workspace; go test ./panshi/cli;
+    ctest --preset release-dynamic; zig test panshi/cli/flag_test.zig
+  - refs #64
+- refactor[python,rust,go,cpp,zig]:拆分 mpr 为独立基础库并重组 crates
+  - mpr 从 panshi 移出为一级模块: Python 发行包 quant1x-mpr(import mpr)、Rust 包
+    quant1x-mpr(lib 名 mpr), panshi 与 mpr 不再共享发布物
+  - flag 从 panshi/cli 迁到 mpr/flag.*, 删除 panshi/cli; Go 包改为 mpr, C++ 目标改为
+    mpr_flag, Zig 测试路径同步
+  - panshi 声明 quant1x-mpr 依赖(工具的项目布局与 .env 读取); 两个 pyproject 分别构建,
+    wheel/sdist 内容与依赖已核对
+  - macros 迁入 crates/macros; lib.rs 只保留宏入口, 实现拆到 cron_cache.rs
+  - 同步 Cargo 工作区成员、CMake/Conan 目标、README/CONTRIBUTING/各层模块文档
+  - 验证: python -m mpr.flag_test; python -m mpr.base.dotenv_test; cargo test --workspace;
+    cargo clippy --workspace --all-targets -- -D warnings; go test ./mpr/...;
+    ctest --preset release-dynamic; zig test mpr/flag_test.zig
+  - refs #65
+- build[python,rust]:取消 mpr 单独发行并随 panshi 捆绑
+  - 删除 mpr/pyproject.toml、MANIFEST.in、LICENSE; 根 pyproject 将 mpr 与 mpr.base 纳入
+    panshi 的 wheel/sdist
+  - 去掉 panshi 对 quant1x-mpr 的依赖; 根 MANIFEST 恢复 graft mpr, 继续排除 mpr/core 与
+    mpr/scoring
+  - Rust 侧 mpr/quant1x-mpr 标 publish = false, 保留工作区成员与 mpr::flag 路径
+  - 文档同步: 只发布 panshi 一个发行包, mpr 版本随 panshi
+  - 验证: 单一 wheel 同时含 mpr 与 panshi 且无 core/scoring; 安装后 import mpr 可用;
+    Python/Rust/Go/C++/Zig 用例通过
+  - refs #66
+- chore[python]:将 pyright 的 pythonVersion 对齐到 3.12
+  - 与 pyproject.toml 的 requires-python 基线保持一致, 类型检查目标不再高于运行基线
+- release version 0.2.26
+
 ## [0.2.25] - 2026-11-12
 ### Changed
 - feat[python,rust]:命令解析库 Rust 落地并补齐浮点口径
@@ -3964,7 +4005,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...HEAD
+[0.2.26]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...v0.2.26
 [0.2.25]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...v0.2.25
 [0.2.24]: https://codeberg.org/quant1x/foundations/compare/v0.2.23...v0.2.24
 [0.2.23]: https://codeberg.org/quant1x/foundations/compare/v0.2.22...v0.2.23
