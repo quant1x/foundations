@@ -26,7 +26,7 @@
 Python 侧约束：
     - 包内引用一律使用相对导入：``from .types import i8, u16, SCALAR_SPECS``
     - 严禁裸 ``import types`` 后当作本模块使用（会命中 stdlib）
-    - 外部脚本用 ast / importlib 解析时，走全限定路径（如 mopr.types）
+    - 外部脚本用 ast / importlib 解析时，走全限定路径（如 mpr.base.types）
 
 ============================================================================
 三、跨语言翻译规则（AI 请严格遵守）

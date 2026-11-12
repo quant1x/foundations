@@ -30,7 +30,6 @@ from mpr.flag import FlagSet
 | `core/` | 策略与算法：因子、通达信风格函数、期权 / VIX、波浪、控盘度（存量） |
 | `scoring/` | 加权评分（Go 存量） |
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
-| `types.py` / `types.md` | 公共类型定义 |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
 | `Cargo.toml` | Rust crate `quant1x-mpr`（lib 名 `mpr`，不发布） |
@@ -61,5 +60,4 @@ C++ 的 `flag` 与 `panshi` 共用仓库根 `CMakeLists.txt` / `conanfile.py`，
 ## 数据与已知问题
 
 - `core/` 下的 CSV 与 ipynb 是样本，随源码保留；`power.py` 运行产生的 `output/` 属临时产物，不入库。
-- 已知断链：`types.py` 的 `from . import strings`、`waves_klines.ipynb` 的
-  `from q1x.base import cache`、`types.md` 里指向不存在的 `base/types.py`。
+- 已知断链：`core/waves_klines.ipynb` 的 `from q1x.base import cache`。

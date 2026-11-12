@@ -26,6 +26,7 @@
 | `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |
+| `types.py` / `types.md` | 跨语言标量类型契约（`i8..u64` / `f32` / `f64`） |
 
 ## 分发
 
