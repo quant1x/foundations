@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.28] - 2026-11-12
+### Changed
+- refactor[python]:将 types 迁入 mpr/base
+  - mpr/types.py 与 types.md 移到 mpr/base/, 避免包根公共类型造成循环引入
+  - mpr.base 的按需加载表加入 types 子模块, 支持 from mpr.base import types
+  - 更新 base/mpr README、CONTRIBUTING 与 types 文档路径; 清掉已过时的断链说明
+  - 验证: from mpr.base.types import SCALAR_SPECS; python -m mpr.flag.flag_test;
+    python -m mpr.base.dotenv_test; wheel 含 mpr/base/types.py
+  - refs #68
+- refactor[python]:将 core 从 mpr 迁入 labs
+  - mpr/core 整体迁到 labs/core, 内部导入由 mpr.core 改为 labs.core, mpr.base 引用保持不变
+  - mpr/labs/panshi README、CONTRIBUTING、pyproject 与 MANIFEST 同步; core 仍不随发行物打包
+  - 更新目录树与已知断链说明, 清理已不存在的 mpr.core 排除项
+  - 验证: import labs.core.option; python -m mpr.flag.flag_test; wheel/sdist 不含 labs/core
+  - refs #69
+- release version 0.2.28
+
 ## [0.2.27] - 2026-11-12
 ### Changed
 - refactor[python,rust,go,cpp,zig]:将 flag 收拢到 mpr/flag 目录
@@ -4017,7 +4034,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...HEAD
+[0.2.28]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...v0.2.28
 [0.2.27]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...v0.2.27
 [0.2.26]: https://codeberg.org/quant1x/foundations/compare/v0.2.25...v0.2.26
 [0.2.25]: https://codeberg.org/quant1x/foundations/compare/v0.2.24...v0.2.25
