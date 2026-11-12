@@ -91,7 +91,7 @@ foundations/
 │       └── cron_cache.rs
 ├── labs/                # 实验室: 完整可运行的项目与算法实验, 与契约层分开
 │   ├── Cargo.toml       # rust 实验 crate(publish = false)
-│   ├── core/            # 策略与算法实验: 因子 / 公式 / 期权 / VIX / 波浪
+│   ├── misc/            # 策略与算法实验: 因子 / 公式 / 期权 / VIX / 波浪
 │   └── sta/             # 溯源式记账引擎: 无源不入账, 按日期与属地适配当时当地财税规则
 └── …
 ```

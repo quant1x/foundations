@@ -287,7 +287,7 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   `mpr/` 内部统一用绝对前缀 `mpr.*`。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
-- **可执行验证走 `-m`**：`python -m labs.core.option`、`python -m panshi.data.holiday._api`（后者
+- **可执行验证走 `-m`**：`python -m labs.misc.option`、`python -m panshi.data.holiday._api`（后者
   是实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
   形态 —— 模块会被当成脚本，包内相对导入失效。
 - 第三方与本仓同名时看清楚：PyPI 上的 `mopr` 是**外部已发布库**（本仓用的是它的 `io` / `config` /
@@ -415,7 +415,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 
 ### 7.5 存量说明
 
-`labs/core/waves_test.py`（绘图）、`labs/core/option_test.py`（联网取数后打印）是**演示脚本**：无断
+`labs/misc/waves_test.py`（绘图）、`labs/misc/option_test.py`（联网取数后打印）是**演示脚本**：无断
 言、无退出码判据，不是契约用例，不作为验证依据；新用例不复制这种形态。
 
 ## 8. 变更流程

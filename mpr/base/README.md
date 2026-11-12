@@ -4,7 +4,7 @@
 工具只借用这里的项目布局部分（`environment` / `filesystem` / `dotenv`），其余模块供 `mpr` / `panshi` 与源码树内的存量代码使用。
 
 **收什么**：与业务域无关的通用能力。
-**不收什么**：策略与因子（`labs/core`）、契约层的数据口径（`panshi/data`）。
+**不收什么**：策略与因子（`labs/misc`）、契约层的数据口径（`panshi/data`）。
 
 ## 加载方式
 
