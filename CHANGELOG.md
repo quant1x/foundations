@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.30] - 2026-11-12
+### Changed
+- fix[multi]:将 Cargo.toml 的行尾规范回 LF
+  - 工作区此前被 Python write_text 写成 CRLF, git add 规范化后索引为 LF, 掩盖了工作区状态
+  - auto-changelog 按工作区原行尾提交, CRLF 被写入 blob, 导致 git status 长期显示假改动
+  - 将 Cargo.toml 转为 LF 并重新暂存, 恢复 .gitattributes 的 eol=lf 约束
+  - 验证: git ls-files --eol 为 i/lf w/lf, git diff --ignore-space-at-eol 为空
+- release version 0.2.30
+
 ## [0.2.29] - 2026-11-12
 ### Changed
 - refactor[python]:将 labs/core 改名为 labs/misc
@@ -4043,7 +4052,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...HEAD
+[0.2.30]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...v0.2.30
 [0.2.29]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...v0.2.29
 [0.2.28]: https://codeberg.org/quant1x/foundations/compare/v0.2.27...v0.2.28
 [0.2.27]: https://codeberg.org/quant1x/foundations/compare/v0.2.26...v0.2.27
