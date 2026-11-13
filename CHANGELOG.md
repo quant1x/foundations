@@ -3,6 +3,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.35] - 2026-11-13
+### Changed
+- docs[multi]:归档财政部官网 49 号原文
+  - 归档 raw/mof_2001_49.html（162 KB, UTF-8 无 BOM / LF）
+  - README 的来源改为财政部官网, 维基文库作校对源
+  - 注明官网页面无表格, 确认 49 号不含报表格式
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #81
+- docs[multi]:澄清 49 号报表格式由企业会计制度兜底
+  - source_gaps.md 删除"银行/保险历史主表格式缺"一条, 节号顺延
+  - jinrong_2001/README.md 说明 49 号只约定报表种类/项目/附注, 表样沿用会企 01/02
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #82
+- docs[multi]:归档 1993 金融保险企业财务制度
+  - 新增 finance_insurance_1993_11_fulltext.md: 13 章 93 条 + 固定资产分类折旧年限表
+  - 归档底稿 raw/cjtax_1993_11_insurance.html（GBK 转 UTF-8）与 raw/dongao_143997.html
+  - liangze_1993/README.md 索引与财务制度表改为已归档, 去掉过时线索
+  - source_gaps.md 删除该条, 节号顺延
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #83
+- release version 0.2.35
+
 ## [0.2.34] - 2026-11-13
 ### Changed
 - docs[multi]:同步原文缺口登记的剩余过时表述
@@ -4122,7 +4144,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...HEAD
+[0.2.35]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...v0.2.35
 [0.2.34]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...v0.2.34
 [0.2.33]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...v0.2.33
 [0.2.32]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...v0.2.32
