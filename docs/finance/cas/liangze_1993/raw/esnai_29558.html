@@ -1,0 +1,1597 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<title> 关于印发《金融企业会计制度》的通知-全文-财会字[1993]11号 - 法规库 - 中国会计视野</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=8" />
+<link rel="stylesheet" type="text/css" href="//js.isnai.cn/easyui-1.3.2/themes/default/easyui.css" />
+<link rel="stylesheet" type="text/css" href="//js.isnai.cn/easyui-1.3.2/themes/icon.css" />
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/jquery-1.8.0.min.js"></script>
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/jquery.easyui.min.js"></script>
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/locale/easyui-lang-zh_CN.js"></script>
+<!--by 飞鸟 flybird@snai.edu-->
+<link rel="stylesheet" type="text/css" href="/css/icon.css" />
+<link rel="stylesheet" type="text/css" href="/template/css/style.css" />
+<script type="text/javascript" >
+    jQuery.fn.datebox.defaults.formatter = function (date) {
+        var y = date.getFullYear();
+        var m = date.getMonth() + 1;
+        var d = date.getDate();
+        return y + '-' + m + '-' + d;
+    };
+    jQuery.fn.datebox.defaults.parser = function (s) {
+        if (s) {
+            var a = s.split('-');
+            var d = new Date(parseInt(a[0]), parseInt(a[1]) - 1, parseInt(a[2]));
+            return d;
+        } else {
+            return new Date();
+        }
+
+    };
+</script>
+<script type="text/javascript" src="https://tajs.qq.com/stats?sId=23505327" charset="UTF-8"></script>
+<script>
+    var _hmt = _hmt || [];
+    (function () {
+        var hm = document.createElement("script");
+        hm.src = "//hm.baidu.com/hm.js?117c90b441dc59584d8b235c5c69a870";
+        var s = document.getElementsByTagName("script")[0];
+        s.parentNode.insertBefore(hm, s);
+    })();
+</script>
+<script type="text/javascript">
+    jQuery.parser.onComplete = function () {
+        jQuery('#w_set_fav').css('visibility', 'visible');
+    }
+</script>
+<script type="text/javascript">
+    //user_folder_mark
+    function save2userfolder() {
+        var value = '';
+        jQuery("input[name='folderid']:checked").each(function () {
+            value = (value == '' ? $(this).val() : value + ',' + $(this).val());
+        });
+        if (value == '' && (jQuery('#new_userfolder').val() == '')) { alert('请选择一个目录'); return; }
+        jQuery.ajax({
+            url: "/do.aspx?controller=ajax&action=save2usefolder&rnd=" + Math.random(),
+            type: 'POST',
+            data: { lawid: 29558, folders: value, new_folders: jQuery('#new_userfolder').val() },
+            beforeSend: function () { },
+            error: function () {
+                //alert("发生错误数据未能载入");
+                jQuery('#w_set_fav').window('close');
+                jQuery.messager.alert('操作失败', '发生错误数据未能载入', 'error');
+            },
+            success: function (html) {
+                if (html == "OK") {
+                    jQuery('#w_set_fav').window('close');
+                    jQuery('#user_folder_mark').html('<span style="color:red">已经搜藏</span> <a href="javascript:;" onclick="show_folder_win();return false">更改收藏位置</a>');
+                }
+                else {
+                    jQuery('#w_set_fav').window('close');
+                    jQuery.messager.alert('操作失败', html, 'error');
+                }
+            }
+        });
+    }
+
+    function show_folder_win() {
+        jQuery('#new_userfolder').val('');
+        jQuery('#folder_list').load("/do.aspx?controller=ajax&action=get_usefolders_form&lawid=29558&rnd=" + Math.random(), function () {
+            //jQuery('#w_set_fav').css('visibility', 'visible');
+            jQuery('#w_set_fav').window('open');
+            jQuery('#w_set_fav').window('center');
+        })
+    }
+
+    jQuery(function () {
+        jQuery('.showip').each(function () {
+            var id = jQuery(this).attr("id");
+            jQuery('#'+id).load("/do.aspx?controller=ajax&action=ip2location&id=" + id + "&rnd=" + Math.random(), function () {
+                //alert(jQuery(id));
+            })
+        });
+    });
+
+</script>
+</head>
+<body>
+
+        <div id='wx_logo' style='margin:0 auto;display:none;'>
+<img src='/images/esnai-logo.jpg' />
+</div>
+<script type="text/javascript">
+</script>
+
+
+
+<div class="area2">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    
+<tr>
+      
+<td>
+      <link href="//img-news.esnai.cn/css/style_esnai.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="https://cbjs.baidu.com/js/m.js"></script>
+<script type="text/javascript">
+BAIDU_CLB_preloadSlots("748797","748796","748794","748793","752012","752011","752010","752008");
+</script>
+
+
+<div class="area">
+<table width="100%" border="0" cellpadding="0" cellspacing="0" background="//img-news.esnai.cn/images_esnai/bg-search.gif" style="border-top:1px solid #E3E3E3;border-left:1px solid #E3E3E3;border-right:1px solid #E3E3E3;">
+  <tr>
+    <td height="31" align="left" style="padding-left:10px;">[<script language="javascript">document.write("<sc" + "ript language=\'javascript\' src=\'//passport.esnai.cn/passportapi.php?charset=utf8&loginFrom=" + escape(window.location) + "\'></sc" + "ript>")</script>]<a href="//bbs.esnai.cn/money.php">金币中心</a>|<a id="sethomepage" href="javascript:Void();">设首页</a>|<a id="setfavorite" href="javascript:Void();">收藏</a>|<a href="//news.esnai.cn/english/" target="_blank">Eng</a>|<a href="//www.xbrl-cn.org/" target="_blank">XBRL中国</a>|<a href="//news.esnai.cn/36/2005/0331/16259.shtml" target="_blank"><img src="https://img-news.esnai.cn/images_esnai/rss.gif" width="12" height="12" align="absmiddle" /></a>&nbsp;&nbsp;<a href="//www.esnai.cn/m/" class="or12"><img src="//news.esnai.cn/index2012/images/mobile.gif" align="absmiddle" /><strong style="color:#FF6600;">手机版</strong></a></td>
+    <td align="right" style="padding-right:10px;">
+        <form action="//app-news.esnai.cn/ks.php" target="_blank" method="GET" id="search" name="search">
+    <span style="padding-right:10px;">
+    <input name="key" type="text" style="WIDTH: 80px" value="" size="18" />
+    <select name="infoType" style="width: 83px;">
+        <option value="0" selected="">视野全站</option>
+        <option value="1">资讯</option>
+        <option value="11">招贴/招聘</option>
+        <option value="4">学院课程</option>
+        <option value="13">百科</option>
+        <option value="6">法规</option>
+        <option value="7">社区精华</option>
+        <option value="14">远程教育</option>
+    </select>
+    <input type="submit" value=" " style="border: medium none; width:66px; background: url('//img-news.esnai.cn/images_esnai/input_bg3.gif') no-repeat scroll 0pt 0pt transparent; cursor: pointer;"></span>
+</form>
+
+      <!--
+        <input id="headSearchKey" name="headSearchKey" style="width: 80px;"/>&nbsp;<SELECT id=headInfoType style="WIDTH: 80px" name=headInfoType> <OPTION value=0 selected>视野全站</OPTION> <OPTION value=1>资讯</OPTION> <OPTION value=11>招贴/招聘</OPTION> <OPTION value=4>学院课程</OPTION> <OPTION value=12>爱享</OPTION> <OPTION value=13>百科</OPTION> <OPTION value=6>法规</OPTION> <OPTION value=7>社区精华</OPTION> <OPTION value=8>文库</OPTION> <OPTION value=9>书店</OPTION> <OPTION value=10>博客</OPTION><OPTION value=14>远程教育</OPTION></SELECT>&nbsp;
+        <a href="javascript:doKSSearch()"><img src="//img-news.esnai.cn/images_esnai/input_bg3.gif" align="absmiddle" /></a>
+      -->
+    </td>
+  </tr>
+</table>
+<script type="text/javascript">
+$(document).ready(function(){
+// 添加收藏
+$("#setfavorite").click(function(){
+            var ctrl = (navigator.userAgent.toLowerCase()).indexOf('mac') != -1 ? 'Command/Cmd': 'CTRL';
+            if (document.all) {
+                window.external.addFavorite('//www.esnai.cn/', '中国会计视野');
+            } else if (window.sidebar) {
+                window.sidebar.addPanel('中国会计视野', '//www.esnai.cn/', "");
+            } else {
+                alert('您可以尝试通过快捷键' + ctrl + ' + D 加入到收藏夹~');
+            }
+                return false;
+});
+// 设为首页
+$("#sethomepage").click(function(){
+        var url = this.href;
+        try {
+            this.style.behavior = "url(#default#homepage)";
+            this.setHomePage(url);
+        } catch (e) {
+            if (document.all) {
+        document.body.style.behavior="url(#default#homepage)";
+        document.body.setHomePage(url);            
+            } else if (window.sidebar) {
+if (window.netscape) {
+                try {
+                    netscape.security.PrivilegeManager.enablePrivilege("UniversalXPConnect");
+                } catch (e) {
+                    alert("此操作被浏览器拒绝！\n请在浏览器地址栏输入“about:config”并回车\n然后将 [signed.applets.codebase_principal_support]的值设置为'true',双击即可。");
+                    return false;
+                }
+}
+                var prefs = Components.classes["@mozilla.org/preferences-service;1"].getService(Components.interfaces.nsIPrefBranch);
+                prefs.setCharPref('browser.startup.homepage',url);
+            } else {
+                alert('您的浏览器不支持自动设置首页, 使用浏览器菜单或在浏览器地址栏输入“chrome://settings/browser”手动设置!');
+            }
+        }
+        return false;
+});
+});
+</script> 
+<table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-bottom:1px solid #CDCDCD;border-left:1px solid #E3E3E3;border-right:1px solid #E3E3E3;">
+  <tr>
+    <td width="27%" align="center"><a href="//www.esnai.cn"><img src="//img-news.esnai.cn/images_esnai/logo.gif" width="160" height="60" /></a></td>
+    <td align="left" class="line-height130">
+	<div class="headnav">
+    <ul>
+    <li><a href="//www.esnai.cn">首页</a></li>
+	    <li><a href="//ks.esnai.cn/" target="_blank">会搜</a></li>
+            <li><strong class="blue">信息</strong></li>
+            <li><a href="//kuaibao.esnai.cn/" target="_blank">会报</a> </li>
+            <li><a href="//news.esnai.cn/33/" target="_blank">资讯</a> </li>
+            <li><a href="//law.esnai.cn/" target="_blank">法规</a> </li>
+            <li><a href="//shuo-news.esnai.cn/" target="_blank">会说</a> </li>
+            <li><a href="//news.esnai.cn/39" target="_blank">职场</a> </li>
+            <li><strong class="blue">知识</strong></li>
+            
+            <li><a href="//baike.esnai.cn/" target="_blank">百科</a> </li>
+            <li><a href="//news.esnai.cn/34/" target="_blank">考试</a> </li>
+            <li><strong class="blue">交流</strong></li>
+            <li><a href="//bbs.esnai.cn/" target="_blank">论坛</a> </li>
+	</ul>
+	</div>
+	<div class="headnav">
+    <ul>
+<li><strong class="blue">上国会课程</strong></li>
+              <li><a href="//www.snai.edu.cn/" target="_blank">面授\学位</a> </li>
+              <li><a href="//www.isnai.cn/" target="_blank">网络教育</a> </li>
+    </ul>
+
+  </div></td>
+  </tr>
+</table>
+<table width="100%" border="0" cellspacing="0" cellpadding="0">
+  <tr>
+    <td height="5"></td>
+  </tr>
+</table>
+
+
+
+
+</div>
+
+      
+</td>
+    
+</tr>
+  
+</table>
+</div>
+
+
+<div class="area2">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    <tr>
+      <td height="5" colspan="2"></td>
+    </tr>
+    <tr>
+      <td width="18%" height="30" align="left" class="ztwhtie"><a href="/"><img src="/template/images/logo-laws.jpg" width="287" height="30" border="0" /></a></td>
+      <td width="82%" align="center" bgcolor="#2851a9"><a href="/my/" class="white">我的法规</a>　<a href="/newlaw/" class="white">最新法规</a>　<a 
+      href="/toplaw/" class="white">点击最多</a>　<!--<a href="/topcomment/" class="white">评论最多</a>-->　<a 
+      href="/#disabledlaws" class="white">失效法规</a>　<a 
+      href="/#downloads" class="white">资料下载</a>　<a href="/#articles" class="white">法规解读</a>　<!--<a 
+      href="http://ishare.esnai.com/view/122374.aspx" target="_blank" class="white">下载绿色版</a>-->　<a 
+      href="https://law.esnai.cn/do.aspx?controller=home&action=show_search_form" target="_blank" class="white">法规搜索</a>
+      </td>
+    </tr>
+    <tr>
+      <td height="5" colspan="2"></td>
+    </tr>
+  </table>
+</div>
+        <div class="area2">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+                <td width="260" height="600" valign="top">
+                          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+          <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td align="center" valign="top" bgcolor="#f6f6f6" style="border:1px solid #e2e2e2;">              
+              
+              </td>
+            </tr>
+          </table></td>
+        </tr>
+      </table>
+      <!--
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td height="8"></td>
+          </tr>
+        </table>
+        -->
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td height="8"></td>
+                        </tr>
+                    </table>
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="center" valign="top" bgcolor="#FFFFFF" style="border:1px solid #e2e2e2;"><table width="100%" border="0" cellspacing="0" cellpadding="5">
+                    <tr>
+                      <td width="82%" bgcolor="#FFFFFF" style="border-bottom:1px solid #e2e2e2;font-family:'微软雅黑';"><strong>　法规分类</strong></td>
+                      <td width="18%" align="center" bgcolor="#FFFFFF" style="border-bottom:1px solid #e2e2e2;"><img src="/template/images/arrow-red-bt.gif" width="10" height="12" /></td>
+                    </tr>
+                  </table>
+                    <table width="90%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td height="300" valign="top">
+						<div class="lb0">
+
+                            <ul id="tLawType">
+                            Loading...
+                            </ul> 
+						</div>
+						</td>
+                      </tr>
+                    </table></td>
+                </tr>
+            </table>
+            </td>
+          </tr>
+        </table>                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td height="8"></td>
+                        </tr>
+                    </table>
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    <tr>
+    <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+            <td valign="top" bgcolor="#FFFFFF" style="border:1px solid #e2e2e2;"><table width="100%" border="0" cellspacing="0" cellpadding="5">
+                <tr>
+                <td width="52%" style="border-bottom:1px solid #e2e2e2;font-family:'微软雅黑';"><strong>　热点专题</strong></td>
+                <td width="48%" align="right" style="border-bottom:1px solid #e2e2e2;"><a href="#"><img src="/template/images/more.gif" width="67" height="17" border="0" /></a></td>
+                </tr>
+                <tr>
+                <td colspan="2" align="center" valign="top" bgcolor="#f6f6f6">
+                <table width="95%" border="0" cellspacing="0" cellpadding="5">
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=17"></a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=26">【企业会计准则】</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=16">CPA考试法规汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=8">IPO相关法规</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=18">电子商务法规汇编（2014）</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=3">二手房买卖</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=19">公司法及司法解释汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=20">会计专业技术资格考试法规汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=21">借款担保法规专辑（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=10">境外上市相关法规</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=22">民间资本法规专辑（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=23">上海自贸区政策汇编（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=24">外汇管理法规（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=1">西部大开发</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=2">振兴东北</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=25">征收拆迁补偿法规专辑（2014）</a></td>
+                    </tr>
+                                                        </table></td>
+                </tr>
+            </table></td>
+        </tr>
+    </table></td>
+    </tr>
+</table>                </td>
+                <td width="8">&nbsp;</td>
+                <td valign="top">
+                    <!--start-->
+
+
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td style="border:1px solid #f1f1f1;">
+
+                                <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                    <tr>
+                                        <td style="border:1px solid #f1f1f1;">
+                                            <table width="100%" border="0" cellspacing="0" cellpadding="5">
+                                                <tr>
+                                                    <td height="40" align="left" style="border:1px solid #e2e2e2;">
+                                                        &nbsp;&nbsp;
+                                                        <a href="/">首页</a> >
+                                                                                                                <a href="/do.aspx?controller=home&action=ListByType&lawtype=006">会计法规</a> >
+                                                                                                                <a href="/do.aspx?controller=home&action=ListByType&lawtype=006007">行业会计制度</a> >
+                                                                                                            </td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                    </tr>
+                                </table>
+
+
+
+                                <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                    <tr>
+                                        <td align="center" valign="top" style="border:1px solid #e2e2e2;">
+
+                                            <table width="95%" border="0" cellspacing="0" cellpadding="0">
+                                                <tr>
+                                                    <td width="19%" height="40" align="center" class="zt-large"><strong>法规内容</strong> </td>
+                                                    <td width="81%" height="40" class="zt14">&nbsp;<span style="color:red">本文仅供参考，如需引用请以正式文件为准</span></td>
+                                                </tr>
+                                                <tr>
+                                                    <td height="1" colspan="2" bgcolor="#003399"></td>
+                                                </tr>
+                                            </table>
+                                            <table width="90%" border="0" cellspacing="0" cellpadding="3" style="margin-top:10px; text-align:left;BACKGROUND: url(/images/yinzhang1.gif) no-repeat right center;">
+                                                <tbody>
+                                                    <tr>
+                                                        <td width="74" align="left" nowrap="nowrap" class="grey" id="tdTitle">发文标题：</td>
+                                                        <td width="524" align="left" class="zt12"><b>关于印发《金融企业会计制度》的通知</b></td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap" colspan="">发文文号：</td>
+                                                        <td class="zt12">财会字[1993]11号</td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">发文部门：</td>
+                                                        <td class="zt12">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Department=22" target=_blank>财政部</a>
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Department= 391" target=_blank> 中国人民银行</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">发文时间：</td>
+                                                        <td class="zt12">1993-3-17</td>
+                                                    </tr>
+
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">实施时间：</td>
+                                                        <td class="zt12">1993-7-1</td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">失效时间：</td>
+                                                        <td class="zt12">2003-1-30</td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">法规类型：</td>
+                                                        <td class="zt12">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&LawType=006007" target=_blank>行业会计制度</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">所属行业：</td>
+                                                        <td class="zt12" align="left">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Trade=10" target=_blank>金融证券、保险业</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">所属区域：</td>
+                                                        <td class="zt12" align="left">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&District=" target=_blank>中国</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                     <!--<tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">阅读人次：</td>
+                                                        <td class="zt12">8601</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td name="Ctitle" class="grey" align="left" nowrap="nowrap">评论人次：</td>
+                                                        <td name="Ccontent" class="zt12">1</td>
+                                                    </tr>-->
+                                                    <tr>
+                                                        <td name="Ctitle" class="grey" align="left" nowrap="nowrap">页面功能：</td>
+                                                        <td class="zt12" name="Ccontent">
+
+                                                            <div class="function">
+                                                                <ul class="funclf">
+                                                                                                                                        <li class="drop_on" onMouseOver1="this.className=&#39;drop_on&#39;" onMouseOut1="this.className=&#39;drop_off&#39;">
+                                                                        <a class="f_favor" href="javascript:;" onclick="show_folder_win();return false"></a>
+                                                                        <span class="tooltip">加入收藏</span>
+                                                                    </li>
+                                                                                                                                        <a href="/print/29558/" title="打印" style="margin-right:3px"><img width="22" height="22" src="/template/images/printer.png" border="0" /></a>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;">
+                                                                                                                                                                                                                    </li>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;"><a class="f_close" href="javascript:void(0);" onClick="window.open(&#39;/print/print.jsp&#39;,&#39;print&#39;,&#39;height=500,width=570,top=0,left=0,toolbar=no,menubar=no,scrollbars=yes,location=no, status=no&#39;);" target="_self"></a><span class="tooltip">关闭</span></li>
+                                                                </ul>
+
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            <table width="90%" border="0" cellspacing="0" cellpadding="3">
+                                                <tbody>
+                                                    <tr>
+                                                        <td align="left" valign="top" nowrap="nowrap" class="grey" id="tdTitle">发文内容：</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="line-height2 zt14" colspan="2" id="tdContent" style="padding:10px 20px 10px 20px;text-align:left">
+                                                            <p>
+	<br />
+	各省、自治区、直辖市、计划单列市财政厅(局)，人民银行分行、中国工商银行、中国农业银行、中国人民建设银行、中国银行、交通银行、中国国际信托投资公司、中国新技术创业投资公司、中国光大(集团)公司:<br />
+	　　为了适应社会主义市场经济发展的需要，规范和加强金融企业的会计核算工作，根据《企业会计准则》，统一制定了《金融<a href="http://law.esnai.com/law_show.aspx?LawID=23624" target="_blank" title="法规:企业会计制度">企业会计制度</a>》，现印发给你们，请布置所有从事金融业务的企业贯彻执行。执行中有何问题，望及时函告我们。<br />
+	　　各地区、各部门制订的有关制度，凡与本核算制度有抵触的，以本制度为准。<br />
+	　　本制度自1993年7月1日起执行。</p>
+<p>
+	　　<strong>附件: 金融企业会计制度 </strong>　<br />
+	　　第一章　总则<br />
+	　　一、为了规范金融企业的会计核算工作，根据《企业会计准则》特制定《金融企业会计制度》(以下简称本制度)。<br />
+	　　二、本制度适用于中华人民共和国境内依法成立的金融企业、包括商业银行、信用社、信托投资公司、租赁公司、财务公司、证券公司等(简称金融企业，第三章所称银行系指商业银行和信用社等，第四章所称公司系指信托投资公司、租赁公司、财务公司、证券公司等金融性公司)及所属分支机构。<br />
+	　　三、金融企业会计年度自公历1月1日起至12月31日止。年度终了，办理决算。如遇12月31日为例假日，仍以该日为决算日。<br />
+	　　四、会计凭证、帐簿、报表的填列以人民币&ldquo;元&rdquo;为金额单位，&ldquo;元&rdquo;以下填至&ldquo;分〔荆元以上计数逗点采用三分位制。<br />
+	　　凭证、单据、帐折的各种代用符号为&ldquo;第&rdquo;号为&ldquo;#&rdquo;；&ldquo;每个&rdquo;为&ldquo;@&rdquo;；人民币符号为&ldquo;$&rdquo;；年、月、日简写顺序应自左而右&ldquo;年/月/日&rdquo;；年利率简写为&ldquo;年%&rdquo;；月利率简写为&ldquo;月&permil;&rdquo;；日利率简写为&ldquo;日&permil;。&rdquo;；外币记帐单位和外币符号按国际惯例。<br />
+	　　五、会计凭证是各项业务和财务活动的原始记录，是办理收、付和记帐的依据，是核对帐务和事后查考的重要依据。<br />
+	　　银行业记帐凭证分为基本凭证和特定凭证。基本凭证是银行业根据原始凭证及业务事项自行编制的传票。特定凭证是根据某项业务的特殊需要而制定的专用凭证。<br />
+	　　帐簿是记录一切交易事项、业务活动及资金、财产变化情况的重要簿籍。一切帐簿必须根据凭证记载。<br />
+	　　各种帐簿(卡)的种类、格式、由各银行自行规定。<br />
+	　　帐务核对应每日和定期进行。应保证帐帐、帐款、帐实、帐表、帐据、内外帐核对相符。经办人员和会计主管人员在核对相符后，必须签章。<br />
+	　　六、金融企业应按本制度的规定，设置和使用会计科目。在不影响会计核算要求和会计报表指标汇总，以及对外提供统一的会计报表格式的前提下，可以根据实际情况增设、合并某些会计科目。本制度规定的会计科目，金融企业没有相应会计事项的，可以不设。<br />
+	　　会计科目变更时，除年度终了，采用结转对照表办理新旧科目结转外，年度中间应一律填制传票通过分录结转。<br />
+	　　七、金融企业向外报送的会计报表的具体格式和编制说明，由本制度规定；金融企业内部管理需要的会计报表由金融企业自行规定。<br />
+	　　金融企业会计报表应按期报送同级财税机关、开户银行和人民银行。国有企业的年度会计报表应同时报送同级国有资产管理部门。<br />
+	　　会计年度终了，各金融企业应办理年度决算。年度决算前，应当认真做好清理资金、盘点财产、核对帐务、及核实损益等准备工作，并根据11月份总帐各科目的累计发生额编制试算表。按规定及时编制决算报表及决算说明书，并及时上报。<br />
+	　　年度会计报表应于年度终了后 3个月内报出。法律、法规另有规定者，从其规定。<br />
+	　　向外报出的会计报表应依次编定页数，加具封面，装订成册，加盖公章。封面上应注明:企业名称、地址、报表所属年度、送出日期等，并由企业领导、总会计师(或代行总会计师职权的人员)和会计主管人员签名或盖章。<br />
+	　　八、本制度未涉及的会计事项，金融企业可以作补充规定。<br />
+	　　九、各地区、各部门制定的有关金融企业会计制度和规定与本制度有抵触的，应以本制度的规定为准。<br />
+	　　十、本制度由中华人民共和国财政部、中国人民银行制定。需要变更时，由财政部会同中国人民银行修订。<br />
+	　　十一、本制度自1993年7月1日起执行。<br />
+	　　第二章　基本业务会计核算规定<br />
+	　　一、存放款业务核算规定<br />
+	　 1.吸收存款是金融企业按规定吸收的单位和居民个人的各种资金。存款应按所存期限和一定的利率计算并支付利息。<br />
+	　　吸收存款应按活期和定期分别设置会计科目核算，单位的存款与居民个人的储蓄存款也应分别核算。<br />
+	　　吸收存款在会计报表中应按短期和长期进行反映。短期存款为1年期(不含1年期)以下的存款；长期存款为1年期以上的存款。<br />
+	　　2.存放中央银行款项是指各金融企业在中央银行开户而存入的用于支付清算、调拔款项、提取及缴存现金、往来资金结算以及按吸收存款的一定比例缴存于中央银行的款项和其他需要缴存的款项。存放中央银行的各种款项应分别性质进行明细核算。<br />
+	　　存放同业款项和同业存放款项是指金融企业之间由于日常资金往来而发生的存入其他金融企业和其他金融企业存放本企业的往来款项。存放同业款项和同业存放款项应分别设置会计科目进行核算，并按有关规定计算利息。<br />
+	　　银行业日常用于公杂费等财务开支而在本行营业部门开户的存款，应设置&ldquo;银行存款&rdquo;科目核算；非银行金融企业存在银行中的款项，应设置&ldquo;银行存款&rdquo;科目核算。<br />
+	　　联行往来款项是指银行系统日常签发、受理的联行往来划拨款项。联行之间往来应分清签发&ldquo;联行往来借方凭证及受理&ldquo;联行往来贷方凭证&rdquo;与签发&ldquo;联行往来贷方凭证&rdquo;及受理&ldquo;联行往来借方凭证&rdquo;分别进行会计处理。分清借贷方性质，业务发生时，记入&ldquo;存放联行款项&rdquo;科目或&ldquo;联行存放款项&rdquo;科目，期末这两个帐户按余额较小一方的金额对转。<br />
+	　　3.资金拆借是金融企业因资金周转需要而在金融机构之间借入、借出的资金头寸。拆借业务反映金融企业的资金运用情况，应单独核算并在会计报表中但列项目反映。<br />
+	　　4.<a href="http://law.esnai.com/law_show.aspx?LawID=8611" target="_blank" title="法规:贷款">贷款</a>是金融企业根据有关规定发放的贷款。<br />
+	　　贷款业务应按发放贷款的期限划分为短期贷款和中长期贷款，短期贷款是指期限在1年以下的各种贷款；中长期贷款是指贷款期限在1年(含1年)以上的各种贷款。<br />
+	　　发放的贷款到期(含展期后)半年以上，接受贷款单位无正当理由而不归还的贷款为逾期贷款。逾期贷款可单独设置会计科目进行核算，也可在有关贷款科目下进行明细核算。呆帐贷款经批准可从&ldquo;贷款呆帐准备&rdquo;科目冲销。<br />
+	　　抵押贷款是申请贷款企业以有价证券或其他财产作抵押品，向金融企业申请，由金融企业按抵押品价值的一定比例计算发放的贷款。<br />
+	　　抵押贷款到期收不回来，金融企业可根据合同将抵押品依法处置。 (1)将抵押品拍卖，拍卖所得价款大于抵押贷款及应收利息之和的数额，作利息收入入帐；拍卖所得价款小于抵押贷款本金的数额，冲减&ldquo;贷款呆帐准备&rdquo;。应收利息冲减坏帐准备。(2)将抵押品转入帐内，按抵押贷款及应收利息之和作入帐。<br />
+	　　5.商业性贷款与政策性贷款应分帐核算。本制度对政策性贷款业务的会计科目不作规定，金融企业可根据国家有关部门的委托，自行确定会计科目进行核算。会计期末编制会计报表时，政策性贷款业务与商业性贷款业务应分别填制会计报表。政策性贷款业务可不对外公告，但金融企业认为对本企业财务有重大影响的，并有必要对外说明的，可在财务状况说明书中详细说明。<br />
+	　　6.贷款呆帐准备是金融企业根据国家有关规定按贷款余额的一定比例提取的呆帐准备。<br />
+	　　贷款呆帐准备应按国家规定提取和使用。提取的呆帐准备记入当期损益，发生贷款呆帐损失，应冲销呆帐准备。已冲销的呆帐准备，以后又收回的，应冲回呆帐损失。全额提取的呆帐准备，增加贷款呆帐准备余额；差额提取的呆帐准备，年初呆帐准备帐面余额高于或低于应按贷款余额计算提取的呆帐准备的，应予调整，冲回多提的差额或补足少提的差额。<br />
+	　　贷款呆帐准备应单独核算，并在资产负债表上作为贷款的减项单独反映。<br />
+	　　抵押贷款和拆放资金、委托贷款不提取呆帐准备。<br />
+	　　7.利息收支是金融企业财务的重要内容，会计人员应根据规定的利率正确计算。<br />
+	　　利率分年利率、月利率、日利率三种。<br />
+	　　利率的换算和利息的计算方法如下:<br />
+	　 (1)利率的换算:<br />
+	　　年利率&divide;12(月)＝月利率<br />
+	　　月利率&divide;30(天)＝日利率<br />
+	　　年利率&divide;360(天)＝日利率<br />
+	　 (2)利息的计算方法如下:<br />
+	　　1)定期计息。存贷款用余额表或分户帐以积数计算利息的帐户，计算天数时，应&ldquo;算头不算尾&rdquo;，即从存入、贷出的当日算起，至取出、归还日的上一日止。如在结息日计算时，应包括结息日，其计算公式如下:<br />
+	　　利息＝累计计息积数&times;日利率<br />
+	　　对联行往来资金利息的计息期，按各行有关规定办理。<br />
+	　　2)逐笔计息。存贷款满年的按年计算，满月的按月计算。有整年(月)又有零头天数，可全部化成天数计算。其计算公式如下:<br />
+	　　全是整年整月的:本金&times;时期(年或月数)&times;年或月利率＝利息<br />
+	　　全部化成天数的:本金&times;时期(天数)&times;日利率＝利息<br />
+	　 (3)应收未收利息和应付未付利息均应按权责发生制原则进行核算。逾期 3年以上的贷款不再计算应收未收利息，但应加强管理，做帐外备查登记。<br />
+	　 (4)联行之间帐户转移，原开户行应结清利息，新开户行从开户日起计息。<br />
+	　　上贷下转和错帐冲正涉及到计息的，应根据其发生额、天数算出应加、应减积数，过入余额表(或帐页积数栏)于计息日一并计算。<br />
+	　　二、投资业务核算规定<br />
+	　　1.短期投资是金融企业购入的各种能准备随时变现、持有时间不超过 1年的有价证券。应当按照取得时实际成本记入帐，有市价的还应在资产负债表中有关项目内注明期末市价。取得的股票，实际支付的款项中包括已宣告发放但未支取的股利，应作为其他应收款记帐，不包括在短期投资的实际成本内。本期宣告股票应分得股利、债券利息收入，以及转让股票、债券所取得的收入与帐面成本的差额，列入当期损益。<br />
+	　　金融企业应区分投资性证券和经营性证券。经批准可经营证券的金融企业不再设置&ldquo;短期投资&rdquo;科目；未经允许经营证券的金融企业不应设置证券业务类会计科目。<br />
+	　　2.长期投资是金融企业投出的在 1年内不能变现的或不准备随时变现的资金，如股票投资、债券投资和其他投资。<br />
+	　　债券投资是金融企业认购财政、金融企业和其他企业等发行的、期限在 1年以上的长期债券进行的投资。<br />
+	　　长期债券投资的溢价或折价应在投资期限内逐年摊销。<br />
+	　　金融企业在购买债券时，是以长期投资为目的的，一般不出售；但金融企业对这部分债券准备出售时，应转入短期投资科目。<br />
+	　　股票投资和其他投资是金融企业对外进行的长期投资。<br />
+	　　应根据实际发生的支出数，区别情况分别采用成本法或权益法核算，并在财务状况说明书中说明其所采用的核算方法。<br />
+	　　金融企业对外投资占被投资企业全部投资的比例在50%以上或实际上拥有被投资企业控制权的，应当编制合并会计报表。<br />
+	　　3.投资风险准备是金融企业根据国家有关规定按长期投资额的一定比例提取的风险准备。<br />
+	　　投资风险准备应按国家规定提取和使用。提取的风险准备计入当期损益。发生投资损失，应冲销风险准备。已冲销投资风险准备的投资损失，以后又收回的，应冲回&ldquo;投资风险准备&rdquo;。年末风险准备帐面余额高于或低于应按投资余额计算提取的风险准备，应予调整，冲回多提的差额或补足少提的差额。<br />
+	　　投资风险准备应单独核算，并在资产负债表上作为投资的减项单独反映。<br />
+	　　4.投资收益是指金融企业对外投资取得的利润、股利、利息等投资收入。<br />
+	　　投资收益应单独进行核算。投资收益在全部收入中所占比重不大的金融企业，其投资收益应在营业利润项目后单独反映。以投资为主营业务的金融企业，其投资收益应在损益表中包括在营业收入项目内，并单列反映。<br />
+	　　三、信托业务核算规定<br />
+	　　1.信托存款业务应按短期、长期进行明细核算和反映。<br />
+	　　2.信托贷款是金融企业根据有关规定发放的贷款。<br />
+	　　信托贷款应按贷款期限分别进行明细核算。<br />
+	　　信托贷款到期(含展期后)半年以上应作为逾期贷款管理。逾期信托贷款应在&ldquo;信托贷款&rdquo;科目下进行明细核算。信托贷款呆帐经批准可从&ldquo;贷款呆帐准备&rdquo;科目冲销。<br />
+	　　3.委托贷款是金融企业根据客户的委托所发放的有条件的贷款。委托贷款利息收入不作为金融企业利息收入入帐，收到收入后暂作为其他应付款项。委托贷款未贷出之前，在&ldquo;委托存款&rdquo;帐户核算，其应付的利息应作为利息支出入帐。委托贷款业务的收入为手续费收入。<br />
+	　　四、证券业务核算规定<br />
+	　　1.证券业务分为自营证券业务、代理证券业务和其他证券业务三种:<br />
+	　　自营证券业务是金融企业作为证券自营经纪人，为获取证券买卖的利益而在证券市场上进行的证券买卖行为；代理证券业务是金融企业作为证券代理经纪人，受客户委托，在证券市场上代客户发行、兑付、买卖证券的行为；其他证券业务是金融企业经批准在国家许可的范围内进行的除自营和代理业务以外的与证券业务有关的经济行为。<br />
+	　　2.自营、代理和其他证券业务应根据会计事项分别设置会计科目进行核算。代理业务的有价证券，除代保管的证券外，一律纳入帐内统一核算。代保管证券业务，金融企业根据实际情况可设置表外科目核算。<br />
+	　　3.自营证券业务的核算<br />
+	　　自营证券业务可采用实际成本核算，也可采用证券票面值核算。<br />
+	　 (1)实际成本核算。金融企业经营性证券的应收股利和应计债券利息，应分别情况进行核算。股票买价中含有已宣布发放的应收股利，应作为&ldquo;其他应收款&rdquo;记帐，从买入证券的入帐成本中剔除，即自营库存证券(股票)的记帐价格为实际支付的价款减应收股利；带息票的债券和每期支付利息的债券，其会计处理与上述股票的处理相同；到期一次支付本息的债券，应以债券的买卖差价作为收入处理。<br />
+	　　卖出证券的实际成本，采用加权平均法计算，公式如下:<br />
+	　　某种证券的加权平均单位成本＝(期初结存实际成本＋本期买进实际成本)/(期初结存票面价值＋本期买进票面价值)<br />
+	　　本期卖出该种证券的实际成本＝本期卖出证券票面价值总额&times; 证券加权平均单位成本<br />
+	　 (2)票面价值核算。以购进证券的票面价值入帐，应同时设置&ldquo;自营库存证券──面值&rdquo;和&ldquo;自营库存证券──差价&rdquo;两个会计科目，分别核算证券的票面价值和实际买入价与票面价值的差额部分。售出证券，除按证券票面价值结转成本外，还要定期结转证券的差价部分。计算公式如下:<br />
+	　　某种证券的差价率 ＝(期初证券差价＋本期买进证券的差价)/(期初证券的票面价值＋本期买进证券的票面价值)<br />
+	　　本期卖出该种证券应分担的差价＝本期卖出证券票面价值&times; 差价率<br />
+	　　上述两种方法，金融企业任选一种。成本核算方法一经确定不得随意变更，如有变更应在财务状况说明书中详细说明，并分析其对会计核算结果的影响。<br />
+	　　抵押证券、贴现证券按规定转入&ldquo;自营库存证券&rdquo;科目时，其入帐价格以证券面值或转帐当日的该种证券市场价值的记帐。<br />
+	　　4.代理证券业务的核算。<br />
+	　　代理证券业务按其种类分为代理发行证券业务、代理兑付证券业务、代理买卖证券业务和代保管证券业务。<br />
+	　　代理证券业务除代保管证券外，均应纳入表内科目核算。<br />
+	　　在资产负债表中的资产方和负债方应分别设置相应的会计科目进行反映。<br />
+	　　代发行证券是金融企业接受客户委托，代客户发行有价证券的业务。根据金融企业与客户确定的发售方式，分别按照不同的发售方式进行核算。<br />
+	　　其入帐依据为:一是证券入库；二是发行期开始。不同时具备上述两个条件的，应在备查簿登记，不得记入帐内。<br />
+	　 (1)代销方式。金融企业收到代客户发售的有价证券，应在资产类和负债类科目中同时对应登记入帐，发行期结束后，冲销应付款项并收取手续费收入；<br />
+	　 (2)余额包销方式(也称助销方式)。其发行期内的会计处理与代销方式相同。在发行期结束后未尚售出的证券，金融企业根据合同规定，将剩余的证券买进，记入&ldquo;自营库存证券&rdquo;或&ldquo;长期投资&rdquo;科目；<br />
+	　 (3)全额包销方式。金融企业以合同确定的价格承购证券，并以合同规定的发售价格或市场价格出售，发行期结束或会计期末，以承购价结转证券发售成本，计算代发行证券的差价收入。<br />
+	　　代理兑付债券金融企业接受客户委托对其发行的债券到期进行兑付的证券业务。代兑付债券的手续费收入应严格按会计核算手续入帐。<br />
+	　　代理买卖证券是金融企业代理客户进行的买卖业务应如实反映，代理买入证券和代理卖出证券应分别进行核算。代理买卖证券的手续费收入应作为当期的收入。<br />
+	　　代保管证券是金融企业代理保管的有价证券，不论采用收费保管或免费代保管的方式，还是统一入库保管或分别打包保管的方式，均不纳入表内核算，金融企业可设置单式帐簿进行登记。<br />
+	　　5.其他证券业务的核算。<br />
+	　 (1)买入返售证券业务是金融企业根据与客户的协议或合同规定，金融企业先买入客户的证券，在协议的期限到期后，再以协议规定的卖出价卖给原客户，以获取买入价与卖出价的差价收入。<br />
+	　　卖出回购证券业务是金融企业根据与客户的协议或合同规定，金融企业先向该客户卖出证券，在协议的期限到期后，再以协议规定的买入价将证券从该客户买回，金融企业以卖出价与买入价的价差支出，获得资金的使用。<br />
+	　　买入返售证券的差价收入应作为其他营业收入处理；卖出回购证券的价差支出应列入当期费用，记入&ldquo;其他营业支出&rdquo;科目。<br />
+	　　买入返售证券与卖出回购证券均应单独核算。<br />
+	　 (2)证券贴现是金融企业对客户以不能上市的证券进行贴现，应根据证券市价和市场贴现利率予以贴现。贴现的证券应区别于其他证券业务的核算。并单独反映，如金融企业对贴现的证券准备出售时，应从&ldquo;贴现&rdquo;科目中转至&ldquo;自营库存证券&rdquo;或&ldquo;短期投资&rdquo;等科目。<br />
+	　 (3)金融企业为客户进行股票过户等签证手续，所获得的手续收入应作为营业收入，纳入当期损益。<br />
+	　　五、租赁业务核算规定<br />
+	　　1.融资租赁业务是金融企业以融资的方式为其他企业购买设备，并将所购设备租给企业使用，收取租金以补偿其购买设备的成本、融资利息、经营费用、税款和一定利润。<br />
+	　　金融企业的融资租赁业务，可按总额法进行核算，也可按净额法进行核算。企业可任选一种，核算方法应保持相对稳定，不得随意改变。采用净额法的企业，不应设置&ldquo;未实现租赁收益&rdquo;科目。<br />
+	　　2.经营性租赁业务。经营性租赁用的资产应区别与自用的固定资产，单独进行核算。<br />
+	　　租赁用固定资产的折旧费、修理费应比照自用的固定资产折旧、修理的会计方法处理。经营租赁用固定资产的折旧应单独核算。但经营性租赁资产的修理费在营业费用科目中设置明细科目核算。<br />
+	　　3.租赁收入是指经营租赁业务而获得的营业收入，包括融资租赁业务的融资利息收入、手续费收入等；经营性租赁的租金收入；转租赁业务的租金与租出的差额收入。<br />
+	　　租赁收入应单独核算。融资租赁、经营性租赁、转租赁等业务的租赁收益应进行明细核算。<br />
+	　　六、投资基金核算规定<br />
+	　　共同投资基金必须单独建帐核算，必须配备专职会计人员。<br />
+	　　投资基金管理分为专营的投资基金管理和兼营的投资基金管理，其发行收益证券所获得的投资基金，应作为所有者权益核算。<br />
+	　　七、手续费收支是金融企业办理金融业务而发生的收支。<br />
+	　　应分别进行会计核算，凡是手续费收入都应纳入帐内核算，坚持收支两条线的核算原则。不得将手续费收入直接抵作支出。有特殊规定的也应先入帐，再分别按有关规定提取使用。<br />
+	　　八、有外汇业务的金融企业，可采用外汇分帐制的核算方法，也可采用外汇统帐制的核算方法。<br />
+	　　采用外汇分帐制的金融企业应设置&ldquo;外汇买卖&rdquo;或&ldquo;外币兑换&rdquo;科目。各种货币之间的兑换及帐务间的联系均通过&ldquo;外汇买卖&rdquo;或&ldquo;外币兑换&rdquo;科目。&ldquo;外汇买卖&rdquo;或&ldquo;外汇兑换&rdquo;科目的帐簿格式应采用多栏式帐簿，同时记录外币金额、汇率和折合的人民币金额。<br />
+	　　采用外汇统帐制核算的金融企业，发生外币业务，应将有关外币金额折合为人民币记帐，并登记外币金额和折合率。所有外币帐户金额的增加减少，一律按国家外汇牌价折合为人民币记帐。会计期末，金融企业应将外币帐户的外币余额按照期末国家外汇牌价折合为人民币，作为外币帐户的期末人民币余额。调整后的各外币帐户的人<br />
+	民币余额与原帐面余额的差额，作为汇兑损益，列作当期损益。<br />
+	　　外币金额折合人民币记帐时，可采用变动汇率，即按业务发生时国家外汇牌价(原则上采用中间价，下同)作为折合率；也可采用固定汇率，即按业务发生当期期初的国家牌价作为折合率。<br />
+	　　九、或有资产、或有负债应在表外科目核算。对业务上使用的重要凭证或尚未起用的有价证券，金融企业也应在设置表外科目进行登记，企业可视情况进行复式或单式记帐。<br />
+	　　<br />
+	　　　　　　　　第三章　银行业会计科目及使用说明<br />
+	　　一、会计科目表<br />
+	───┬────┬──────────────<br />
+	序号 │　编号　│　　　会计科目　　　　　<br />
+	───┼────┼──────────────<br />
+	　　│　　　│　一、资产类　　　<br />
+	　 1　│　101　 │　　现金　　　　　<br />
+	　 2　│　102　 │　　银行存款　　　　<br />
+	　 3　│　103　 │　　贵金属　　　　<br />
+	　 4　│　111　 │　　存放中央银行款项　<br />
+	　 5　│　112　 │　　存放同业款项　　<br />
+	　 6　│　113　 │　　存放联行款项　　<br />
+	　 7　│　121　 │　　拆放同业　　　　<br />
+	　 8　│　122　 │　　拆放金融性公司　　<br />
+	　 9　│　123　 │　　短期贷款　　　　<br />
+	　10　│　124　 │　　中长期贷款　　　<br />
+	　11　│　125　 │　　抵押贷款　　　　<br />
+	　12　│　126　 │　　贴现　　　　　<br />
+	　13　│　127　 │　　逾期贷款　　　　<br />
+	　14　│　129　 │　　贷款呆帐准备　　<br />
+	　15　│　131　 │　　进出口押汇　　　<br />
+	　16　│　132　 │　　应收利息　　　　<br />
+	　17　│　138　 │　　坏帐准备　　　　<br />
+	　18　│　139　 │　　其他应收款　　　　<br />
+	　19　│　141　 │　　短期投资　　　　<br />
+	　20　│　142　 │　　长期投资　　　　<br />
+	　21　│　151　 │　　固定资产　　　　<br />
+	　22　│　152　 │　　累计折旧　　　　<br />
+	　23　│　153　 │　　固定资产清理　　<br />
+	　24　│　154　 │　　在建工程　　　　<br />
+	　25　│　161　 │　　无形资产　　　　<br />
+	　26　│　162　 │　　递延资产　　　　<br />
+	　27　│　163　 │　　待处理财产损溢　<br />
+	　　│　　　│　二、负债类<br />
+	　28　│　201　 │　　活期存款<br />
+	　29　│　205　 │　　定期存款<br />
+	　30　│　211　 │　　活期存储存款<br />
+	　31　│　215　 │　　定期存储存款<br />
+	　32　│　221　 │　　财政性存款<br />
+	　33　│　231　 │　　向中央银行借款<br />
+	　34　│　232　 │　　同业存放款项<br />
+	　35　│　233　 │　　联行存放款项<br />
+	　36　│　241　 │　　同业拆入<br />
+	　37　│　242　 │　　金融性公司拆入<br />
+	　38　│　243　 │　　应解汇款<br />
+	　39　│　244　 │　　汇出汇款<br />
+	　40　│　251　 │　　保证金<br />
+	　41　│　252　 │　　本票<br />
+	　42　│　261　 │　　应付利息<br />
+	　43　│　262　 │　　其他应付款<br />
+	　44　│　263　 │　　应付工资<br />
+	　45　│　264　 │　　应付福利费<br />
+	　46　│　265　 │　　应交税金<br />
+	　47　│　266　 │　　应付利润<br />
+	　48　│　267　 │　　预提费用<br />
+	　49　│　271　 │　　长期借款<br />
+	　50　│　272　 │　　发行债券<br />
+	　51　│　273　 │　　长期应付款<br />
+	　52　│　281　 │　　外汇买卖　　　　<br />
+	　　│　　　│　三、所有者权益类　　<br />
+	　53　│　301　 │　　实收资本　　　　<br />
+	　54　│　302　 │　　资本公积　　　　<br />
+	　55　│　303　 │　　盈余公积　　　　<br />
+	　56　│　311　 │　　本年利润　　　　<br />
+	　57　│　312　 │　　利润分配　　<br />
+	　　│　　　│　四、损益类　　　　<br />
+	　58　│　501　 │　　利息收入　　　　<br />
+	　59　│　502　 │　　金融企业往来收入　<br />
+	　60　│　511　 │　　手续费收入　　　<br />
+	　61　│　512　 │　　其他营业收入　<br />
+	　62　│　513　 │　　汇兑收益<br />
+	　63　│　514　 │　　投资收益<br />
+	　64　│　515　 │　　营业外收入<br />
+	　65　│　521　 │　　利息支出<br />
+	　66　│　522　 │　　金融企业往来支出<br />
+	　67　│　531　 │　　手续费支出<br />
+	　68　│　532　 │　　营业费用<br />
+	　69　│　533　 │　　营业税金及附加<br />
+	　70　│　534　 │　　其他营业支出<br />
+	　71　│　535　 │　　汇兑损失<br />
+	　72　│　536　 │　　营业外支出<br />
+	━━━┷━━━━┷━━━━━━━━━━━━━━<br />
+	二、会计科目使用说明(略)<br />
+	　　<br />
+	　　　　　　　　第四章　金融性公司会计科目及使用说明<br />
+	　　一、会计科目表<br />
+	　　━━━┯━━━━┯━━━━━━━━━━━━━<br />
+	　　序号│　编号　│　　 会计科目<br />
+	　　───┼────┼─────────────<br />
+	　　　　│　　　│　 一、资产类　　<br />
+	　　 1　│　101　 │　　 现金　　　<br />
+	　　 2　│　102　 │　　 银行存款　　<br />
+	　　 3　│　103　 │　　 应收帐款　　<br />
+	　　 4　│　104　 │　　 坏帐准备　　<br />
+	　　 5　│　105　 │　　 其他应收款　<br />
+	　　 6　│　111　 │　　 拆出资金　　<br />
+	　　 7　│　112　 │　　 信托贷款　　<br />
+	　　 8　│　113　 │　　 贷款呆帐准备<br />
+	　　 9　│　114　 │　　 抵押贷款　　<br />
+	　　10　│　115　 │　　 贴现　　　<br />
+	　　11　│　116　 │　　 委托贷款　　<br />
+	　　12　│　117　 │　　 委托投资　　<br />
+	　　13　│　118　 │　　 短期投资<br />
+	　　14　│　121　 │　　 自营库存证券<br />
+	　　15　│　122　 │　　 代发行证券<br />
+	　　16　│　123　 │　　 代兑付债券<br />
+	　　17　│　124　 │　　 代售证券<br />
+	　　18　│　125　 │　　 代购证券<br />
+	　　19　│　126　 │　　 买入返售证券<br />
+	　　20　│　127　 │　　 存出证券<br />
+	　　21　│　131　 │　　 证券交易清算<br />
+	　　22　│　132　 │　　 缴存准备金<br />
+	　　23　│　141　 │　　 应收租赁款<br />
+	　　24　│　142　 │　　 未实现租赁收益<br />
+	　　25　│　143　 │　　 应收转租赁款<br />
+	　　26　│　144　 │　　 租赁资产　　<br />
+	　　27　│　145　 │　　 待转租赁资产<br />
+	　　28　│　146　 │　　 经营租赁资产<br />
+	　　29　│　147　 │　　 经营租赁资产折旧<br />
+	　　30　│　151　 │　　 长期投资　　<br />
+	　　31　│　152　 │　　 投资风险准备<br />
+	　　32　│　161　 │　　 固定资产　　<br />
+	　　33　│　162　 │　　 累计折旧　　<br />
+	　　34　│　163　 │　　 固定资产清理<br />
+	　　35　│　164　 │　　 在建工程　　<br />
+	　　36　│　171　 │　　 无形资产　　<br />
+	　　37　│　172　 │　　 递延资产　<br />
+	　　38　│　173　 │　　 待处理财产损溢<br />
+	　　39　│　174　 │　　 外币兑换　　　<br />
+	　　　　│　　　│　 二、负债类　　<br />
+	　　40　│　201　 │　　 应付帐款　　<br />
+	　　41　│　202　 │　　 其他应付款　<br />
+	　　42　│　203　 │　　 应付工资　　<br />
+	　　43　│　204　 │　　 应付福利费　<br />
+	　　44　│　205　 │　　 应交税金　　<br />
+	　　45　│　206　 │　　 应付利润　　<br />
+	　　46　│　207　 │　　 预提费用　　<br />
+	　　47　│　211　 │　　 拆入资金　<br />
+	　　48　│　212　 │　　 信托存款　　<br />
+	　　49　│　213　 │　　 委托存款　　<br />
+	　　50　│　221　 │　　 代发行证券款<br />
+	　　51　│　222　 │　　 代兑付债券款<br />
+	　　52　│　223　 │　　 代售证券款　<br />
+	　　53　│　224　 │　　 代购证券款　<br />
+	　　54　│　225　 │　　 卖出回购证券款<br />
+	　　55　│　231　 │　　 租赁保证金<br />
+	　　56　│　232　 │　　 应付转租赁租金<br />
+	　　57　│　241　 │　　 长期借款<br />
+	　　58　│　242　 │　　 发行债券<br />
+	　　59　│　243　 │　　 长期应付款<br />
+	　　　　│　　　│　 三、所有者权益类<br />
+	　　60　│　301　 │　　 实收资本<br />
+	　　61　│　302　 │　　 资本公积<br />
+	　　62　│　303　 │　　 盈余公积<br />
+	　　63　│　311　 │　　 本年利润<br />
+	　　64　│　312　 │　　 利润分配<br />
+	　　　　│　　　│　 四、损益类<br />
+	　　65　│　501　 │　　 利息收入<br />
+	　　66　│　502　 │　　 手续费收入<br />
+	　　67　│　503　 │　　 证券销售<br />
+	　　68　│　504　 │　　 证券发行<br />
+	　　69　│　505　 │　　 租赁收益<br />
+	　　70　│　506　 │　　 汇兑收益<br />
+	　　71　│　507　 │　　 企业其他营业收入<br />
+	　　72　│　508　 │　　 金融往来收入<br />
+	　　73　│　509　 │　　 投资收益<br />
+	　　74　│　510　 │　　 营业外收益<br />
+	　　75　│　521　 │　　 利息支出<br />
+	　　76　│　522　 │　　 手续费支出<br />
+	　　77　│　523　 │　　 营业费用<br />
+	　　78　│　524　 │　　 营业税金及附加<br />
+	　　79　│　525　 │　　 汇兑损失<br />
+	　　80　│　526　 │　　 其他营业支出<br />
+	　　81　│　527　 │　　 金融企业往来支出<br />
+	　　82　│　528　 │　　 营业外支出<br />
+	　━━━━┷━━━━┷━━━━━━━━━━━━━<br />
+	　　二、会计科目使用说明(略)<br />
+	　　　　　　　　第五章　会计报表及编制说明<br />
+	　　一、会计报表种类<br />
+	　━━━━━━┯━━━━━━━━━━━━┯━━━━━━━━━━━━━━<br />
+	　　序号　　│　　　报表名称　　　│　　　　表号<br />
+	　──────┼────────────┼──────────────<br />
+	　　1　　　│　　　资产负债表　　│　　　会金01表<br />
+	　　　　　│　　　　　　　　│<br />
+	　　2　　　│　　　损益表　　　　│　　　会金02表<br />
+	　　　　　│　　　　　　　　│<br />
+	　　3　　　│　　　财务状况变动表　│　　　会金03表<br />
+	　　　　　│　　　　　　　　│<br />
+	　　4　　　│　　　利润分配表　　│　　　会金02表附表1<br />
+	　　　　　│　　　　　　　　│<br />
+	　━━━━━━┷━━━━━━━━━━━━┷━━━━━━━━━━━━━━<br />
+	　　二、会计报表格式<br />
+	　　　　　　　　资产负债表<br />
+	　　　　　　　　　　　　　　　　会金01表<br />
+	编制单位:　　　　年　月　日　　　　　　单位:元<br />
+	━━━━━━━━━━┯━━┯━━━┯━━━┯━━━━━━━━━━┯━━┯━━━┯━━━<br />
+	　　资　　　产　　│行次│年初数│期末数│　负债及所有者权益　│行次│年初数│期末数<br />
+	──────────┼──┼───┼───┼──────────┼──┼───┼───<br />
+	流动资产:　　　　│　　│　　│　　│ 流动负债:　　　 │　　│　　│<br />
+	现金及银行存款　　│　1 │　　│　　│　 短期存款　　　 │ 46 │　　│<br />
+	贵金属　　　　　│　2 │　　│　　│　 短期储蓄存款　　│ 47 │　　│<br />
+	存放中央银行款项　　│　3 │　　│　　│　 财政性存款　　 │ 48 │　　│<br />
+	存放同业款项　　　│　4 │　　│　　│　 向中央银行借款　 │ 49 │　　│<br />
+	存放联行款项　　　│　5 │　　│　　│　 同业存放款项　　│ 50 │　　│<br />
+	拆放同业　　　　│　6 │　　│　　│　 联行存放款项　　│ 51 │　　│<br />
+	拆放金融性公司　　│　7 │　　│　　│　 同业拆入　　　 │ 52 │　　│<br />
+	短期贷款　　　　│　8 │　　│　　│　 金融性公司拆入　 │ 53 │　　│<br />
+	应收进出口押汇　　│　9 │　　│　　│　 应解汇款　　　 │ 54 │　　│<br />
+	应收帐款　　　　│ 10 │　　│　　│　 汇出汇款　　　 │ 55 │　　│<br />
+	减:坏帐准备　　　│ 11 │　　│　　│　 委托存款　　　 │ 56 │　　│<br />
+	其他应收款　　　　│ 12 │　　│　　│　 应付代理证券款项 │ 57 │　　│<br />
+	贴现　　　　　　│ 13 │　　│　　│　 卖出回购证券款　 │ 58 │　　│<br />
+	短期投资　　　　│ 14 │　　│　　│　 应付帐款　　　 │ 59 │　　│<br />
+	委托贷款及委托投资　│ 15 │　　│　　│　 其他应付款　　 │ 60 │　　│<br />
+	自营证券　　　　│ 16 │　　│　　│　 应付工资　　　 │ 61 │　　│<br />
+	代理证券　　　　│ 17 │　　│　　│　 应付福利费　　 │ 62 │　　│<br />
+	买入返售证券　　　│ 18 │　　│　　│　 应交税金　　　 │ 63 │　　│<br />
+	待处理流动资产净损失│ 19 │　　│　　│　 应付利润　　　 │ 64 │　　│<br />
+	一年内到期的长期投资│ 20 │　　│　　│　 预提费用　　　 │ 65 │　　│<br />
+	流动资产合计　　　│ 21 │　　│　　│　 发行短期债券　　│ 66 │　　│<br />
+	长期资产:　　　　│　　│　　│　　│一年内到期的长期负债│ 67 │　　│<br />
+	中长期贷款　　　　│ 22 │　　│　　│　　　　　　　│　　│　　│<br />
+	逾期贷款　　　　│ 23 │　　│　　│　流动负债合计　　│ 68 │　　│<br />
+	减:贷款呆帐准备　　│ 24 │　　│　　│长期负债:　　　　│　　│　　│<br />
+	应收租赁款　　　　│ 25 │　　│　　│　长期存款　　　　│ 69 │　　│<br />
+	减:未收租赁收益　　│ 26 │　　│　　│　长期储蓄存款　　│ 70 │　　│<br />
+	应收转租赁款　　　│ 27 │　　│　　│　保证金　　　　│ 71 │　　│<br />
+	租赁资产　　　　│ 28 │　　│　　│　应付转租赁租金　　│ 72 │　　│<br />
+	减:待转租赁资产　　│ 29 │　　│　　│　发行长期债券　　│ 73 │　　│<br />
+	经营租赁资产　　　│ 30 │　　│　　│　长期借款　　　　│ 74 │　　│<br />
+	减:经营租赁资产折旧│ 31 │　　│　　│　长期应付款　　　│ 75 │　　│<br />
+	长期投资　　　　│ 32 │　　│　　│　　　　　　　│　　│　　│<br />
+	减:投资风险准备　　│ 33 │　　│　　│　长期负债合计　　│ 76 │　　│<br />
+	固定资产原值　　　│ 34 │　　│　　│其他负债　　　　│ 77 │　　│<br />
+	减:累计折旧　　　│ 35 │　　│　　│所有者权益:　　　│　　│　　│<br />
+	固定资产净值　　　│ 36 │　　│　　│　实收资本　　　　│ 78 │　　│<br />
+	固定资产清理　　　│ 37 │　　│　　│　资本公积　　　　│ 79 │　　│<br />
+	在建工程　　　　│ 38 │　　│　　│　盈余公积　　　　│ 80 │　　│<br />
+	待处理固定资产净损失│ 39 │　　│　　│　未分配利润　　　│ 81 │　　│<br />
+	长期资产合计　　　│ 40 │　　│　　│　　　　　　　│　　│　　│<br />
+	无形、递延及其他资产│　　│　　│　　│所有者权益合计　　│ 82 │　　│<br />
+	无形资产　　　　│ 41 │　　│　　│　　　　　　　│　　│　　│<br />
+	递延资产　　　　│ 42 │　　│　　│　　　　　　　│　　│　　│<br />
+	其他资产　　　　│ 43 │　　│　　│　　　　　　　│　　│　　│<br />
+	其他资产合计　　　│ 44 │　　│　　│　　　　　　　│　　│　　│<br />
+	──────────┼──┼───┼───┼──────────┼──┼───┼───<br />
+	资产总计　　　　│ 45 │　　│　　│负债及所有者权益总计│ 83 │　　│<br />
+	──────────┴──┴───┴───┴──────────┴──┴───┴───<br />
+	补充资料:代保管证券(面值)万元；<br />
+	　　　　抵押品　　万元。<br />
+	━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━<br />
+	　　<br />
+	　　　　　　　 损益表<br />
+	　　　　　　　　　　　　　　　　　　会金02表<br />
+	编报单位:　　　　年　月　日　　　　　　单位:元<br />
+	━━━━━━━━━━━━━━━━━━┯━━━┯━━━━┯━━━━━━━━<br />
+	　　　 项　 目　　　　　　　│ 行次 │本期数　│本年累计数<br />
+	──────────────────┼───┼────┼────────<br />
+	一、营业收入　　　　　　　　│　1　 │　　　│<br />
+	　　利息收入　　　　　　　　│　2　 │　　　│<br />
+	　　金融企业往来业收入　　　　 │　3　 │　　　│<br />
+	　　手续费收入　　　　　　　 │　4　 │　　　│<br />
+	　　证券销售差价收入　　　　　 │　5　 │　　　│<br />
+	　　证券发行差价收入　　　　　 │　6　 │　　　│<br />
+	　　租赁收益　　　　　　　　│　7　 │　　　│<br />
+	　　汇兑收益　　　　　　　　│　8　 │　　　│<br />
+	　　其他营业收入　　　　　　 │　9　 │　　　│<br />
+	二、营业支出　　　　　　　　│　10　│　　　│<br />
+	　　利息支出　　　　　　　　│　11　│　　　│<br />
+	　　金融企业往来支出　　　　　 │　12　│　　　│<br />
+	　　手续费支出　　　　　　　 │　13　│　　　│<br />
+	　　营业费用　　　　　　　　│　14　│　　　│<br />
+	　　汇兑损失　　　　　　　　│　15　│　　　│<br />
+	　　其他营业支出　　　　　　 │　16　│　　　│<br />
+	三、营业税金及附加　　　　　　│　17　│　　　│<br />
+	四、营业利润　　　　　　　　│　18　│　　　│<br />
+	　　加:投资收益　　　　　　 │　19　│　　　│<br />
+	　　加:营业外收入　　　　　　│　20　│　　　│<br />
+	　　减:营业外支出　　　　　　│　21　│　　　│<br />
+	五、利润总额　　　　　　　　│　22　│　　　│<br />
+	━━━━━━━━━━━━━━━━━━┷━━━┷━━━━┷━━━━━━━━━━━<br />
+	　 会计主管:　　　　　　复核:　　　　制表:<br />
+	　　　　<br />
+	　　　　　　　 财务状况变动表<br />
+	　　　　　　　　　　　　　　　　 会金03表<br />
+	　编制单位:　　 年　　月　　日　　　　　 单位:元<br />
+	　━━━━━━━━━━━━━━━━━━┯━━┯━━┯━━━━━━━━━━━━━━┯━━━┯━━━━<br />
+	　　　流动资金来源和运用　　　　│行次│金额│　　流动资金各项目的变动　│行 次 │ 金 额<br />
+	　──────────────────┼──┼──┼──────────────┼───┼────<br />
+	一、流动资金来源:　　　　　　 │　　│　　│一、流动资金增加数:　　　│　　│<br />
+	　1.本年利润　　　　　　　　　│　1 │　　│　1.现金及银行存款　　　　│　40　│<br />
+	　　加:不减少现金的费用和损失　　 │　　│　　│　2.贵金属　　　　　　│　41　│<br />
+	　　(1)累计折旧　　　　　　　　│　2 │　　│　3.存放中央银行款项　　　│　42　│<br />
+	　　(2)无形资产、递延资产摊销　　　│　3 │　　│　4.存放同业款项　　　　│　43　│<br />
+	　　(3)固定资产盘亏　　　　　　│　4 │　　│　5.存放联行款项　　　　│　44　│<br />
+	　　(4)固定资产清理净损失　　　　│　5 │　　│　6.拆出资金　　　　　　│　45　│<br />
+	　　(5)其他不减少流动资金的费用和损失│　6 │　　│　7.短期贷款净额　　　　│　46　│<br />
+	　　　　　　　　　　　　　│　　│　　│　8.短期委托款项　　　　│　47　│<br />
+	　　　　小计　　　　　　　　│　9 │　　│　9.贴现　　　　　　　│　48　│<br />
+	　2.其他来源　　　　　　　　　│ 10 │　　│　10.自营库存证券　　　　│　49　│<br />
+	　　(1)固定资产清理收入　　　　　 │ 11 │　　│　11.代理证券　　　　　 │　50　│<br />
+	　　(2)收回长期投资　　　　　　 │ 12 │　　│　12.买入返售证券　　　　│　51　│<br />
+	　　(3)收回中长期贷款　　　　　　│ 13 │　　│　13.短期投资　　　　　 │　52　│<br />
+	　　(4)增加长期负债　　　　　　 │ 14 │　　│　14.应收帐款净额　　　　│　53　│<br />
+	　　(5)对外投资转出固定资产　　　　│ 15 │　　│　15.其他应收及暂付款　　 │　54　│<br />
+	　　(6)资本净增加额　　　　　　 │ 16 │　　│　16.待处理财产损溢　　　 │　55　│<br />
+	　　　　　　　　　　　　　│　　│　　│　17.一年内到期的长期投资　 │　56　│<br />
+	　　　　小计　　　　　　　　│ 19 │　　│　　流动资产增加净额　　 │　57　│<br />
+	　　 流动资金来源合计　　　　　 │ 20 │　　│　　　　　　　　　　│　　│<br />
+	　 二、流动资金运用:　　　　　　│　　│　　│　二、流动负债增加数　　　│　　│<br />
+	　　1.利润分配　　　　　　　　│ 21 │　　│　　1.短期存款　　　　 │　58　│<br />
+	　　 (1)应交所得税　　　　　　│ 22 │　　│　　2.短期储蓄存款　　　 │　59　│<br />
+	　　 (2)提取盈余公积　　　　　　│ 23 │　　│　　3.财政性存款　　　　│　60　│<br />
+	　　 (3)应付利润　　　　　　　│ 24 │　　│　　4.向中央银行借款　　 │　61　│<br />
+	　　 (4)应交特种基金　　　　　　│ 25 │　　│　　5.同业存放款项　　　 │　62　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　6.联行存放款项　　　 │　63　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　7.拆入资金　　　　 │　64　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　8.应解汇款　　　　 │　65　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　9.汇出汇款　　　　 │　66　│<br />
+	　　　　　　小计　　　　　　│ 29 │　　│　　10.应付帐款　　　　│　67　│<br />
+	　　2.其他运用:　　　　　　　 │ 30 │　　│　　11.卖出回购证券款　　│　68　│<br />
+	　　 (1)固定资产及在建工程净增加额　│ 31 │　　│　　12.其他应付暂收款　　│　69　│<br />
+	　　 (2)递延资产及其他资产增加　　│ 32 │　　│　　13.应付工资　　　　│　70　│<br />
+	　　 (3)偿还长期负债　　　　　　│ 33 │　　│　　14.应付福利费　　　　│　71　│<br />
+	　　 (4)增加长期投资　　　　　　│ 34 │　　│　　15.应交税金　　　　│　72　│<br />
+	　　 (5)增加中长期贷款　　　　　│ 35 │　　│　　16.应付利润　　　　│　73　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　17.预提费用　　　　│　74　│<br />
+	　　　　　　　　　　　　　│　　│　　│　　18.发行短期债券　　　│　75　│<br />
+	　　小计　　　　　　　　　　│ 37 │　　│　　19.一年内到期的长期负债│　76　│<br />
+	流动资金运用合计　　　　　　　　│ 38 │　　│　　流动负债增加净额　　 │　77　│<br />
+	三、流动资金增加净额　　　　　　│　　│　　│　　流动资金增加净额　　 │　78　│<br />
+	━━━━━━━━━━━━━━━━━━━┷━━┷━━┷━━━━━━━━━━━━━━┷━━━┷━━━━━<br />
+	会计主管:　　　 复核:　　　 制表:</p>
+<br />
+<p>
+	　　　　　　　　利润分配表<br />
+	　　　　　　　　　　　　　 会金02表附表1<br />
+	编报单位:　　　 年　月　日　　单位:元<br />
+	━━━━━━━━━━━┯━━┯━━━━━━┯━━━━━━<br />
+	　　 项目　　 │行次│　本年实际　│ 上年实际<br />
+	───────────┼──┼──────┼──────<br />
+	一、利润总额　　　　│　1 │　　　　│<br />
+	　　减:应交所得税　　│　2 │　　　　│<br />
+	二、税后利润　　　　│　3 │　　　　│<br />
+	　　减:应交特种基金　│　4 │　　　　│<br />
+	　　加:年初末分配利润│　5 │　　　　│<br />
+	　　　上年利润调整　│　6 │　　　　│<br />
+	　　减:上年所得税调整│　7 │　　　　│<br />
+	三、可供分配利润　　│　8 │　　　　│<br />
+	　　加:盈余公积补亏　│　9 │　　　　│<br />
+	　　减:提取盈余公积　│ 10 │　　　　│<br />
+	　　　应付利润　　│ 11 │　　　　│<br />
+	四、期末未分配利润　　│ 12 │　　　　│<br />
+	━━━━━━━━━━━┷━━┷━━━━━━┷━━━━━━<br />
+	会计主管:　　　　复核:　　　　制表:<br />
+	　　三、会计报表编制说明<br />
+	　　(一)资产负债表(会金01表)<br />
+	　　1.本表反映金融企业会计期末全部资产、负债各所有者权益情况。<br />
+	　　编制本表是反映金融企业各项资产、负债各所有者权益的增减变动以及各项目之间的相互关系；检查资产、负债和所有者权益的构成是否合理，考核各项资金计划的执行结果。<br />
+	　　2.本表&ldquo;年初数&rdquo;栏内各项数字，应根据上年末资产负债表&ldquo;期末数&rdquo;栏内所列数字填列。如果本年度资产负债表规定的各个项目的名称和内容同上年度不相一致，<br />
+	应对上年年末资产负债表各项目的名称和数字按照本年度的规定进行调整，填入本表&ldquo;年初数&rdquo;栏内。<br />
+	　　3.本表各项目的内容和填列方法。<br />
+	　　(1)&ldquo;现金及银行存款&rdquo;项目，反映金融企业库存现金的情况，本项目根据&ldquo;现金&rdquo;和银行存款&rdquo;科目的期末余额填列。<br />
+	　　(2)&ldquo;贵金属&rdquo;项目，反映金融企业在国家允许的范围内买入的黄金、白银等贵重金属。本项目应根据&ldquo;贵金属&rdquo;科目的期末余额填列。<br />
+	　　(3)&ldquo;存放中央银行款项&rdquo;项目，反映金融企业按规定存入中央银行的往来款项和各项准备金存款。本项目应根据&ldquo;存放中央银行款项&rdquo;科目的期末余额填列。<br />
+	　　(4)&ldquo;存放同业款项&rdquo;项目，反映金融企业与同业之间资金往来业务而存放于同业资金。本项目应根据&ldquo;存放同业款项&rdquo;科目的期末余额填列。<br />
+	　　(5)&ldquo;存放联行款项&rdquo;项目，反映金融企业的联行之间资金往来而存放于联行的款项。期末本项目应根据&ldquo;存放联行款项&rdquo;科目和&ldquo;联行存放款项&rdquo;科目互相对转后的差额进行反映，两科目对转后，如为&ldquo;存放联行款项&rdquo;科目的借方余额，则填列本项目；如为&ldquo;联行存放款项&rdquo;科目的贷方余额，则填列&ldquo;联行存放款项&rdquo;项目。<br />
+	　　(6)&ldquo;拆出资金&rdquo;项目，反映金融企业与其他金融企业之间进行的资金拆借业务。本项目根据&ldquo;拆放同业&rdquo;和&ldquo;拆放金融性公司&rdquo;或&ldquo;拆出资金&rdquo;科目的期末余额填列。<br />
+	　　(7)&ldquo;短期贷款&rdquo;项目，反映金融企业对外贷出的期限在 1年以内的各种款项，包括各种短期贷款和短期信托贷款。本项目应根据&ldquo;短期贷款&rdquo;科目和&ldquo;信托贷款&rdquo;科目中的有关明细科目的期末余额填列。<br />
+	　　(8)&ldquo;应收进出口押汇&rdquo;项目，反映金融企业开展进出口押汇业务而发生的应收押汇款项。本项目应根据&ldquo;应收进出口押汇&rdquo;科目的期末余额填列。<br />
+	　　(9)&ldquo;应收帐款&rdquo;项目，反映金融企业因经营业务发生的各种应收款项，包括各种贷款的应收利息、应收手续费、应收证券买卖款项、应收租赁收益等等。本项目应根据&ldquo;应收利息&rdquo;科目和&ldquo;应收帐款&rdquo;科目的期末余额填列。<br />
+	　　(10)&ldquo;坏帐准备&rdquo;项目，反映金融企业按规定提取的尚未转销的坏帐准备。本项目应根据&ldquo;坏帐准备&rdquo;科目的期末余额填列。<br />
+	　　(11)&ldquo;其他应收款&rdquo;项目，反映金融企业对其他单位和个人的应收及暂付的款项。本项目根据&ldquo;其他应收款&rdquo;科目的期末余额填列。<br />
+	　　(12)&ldquo;贴现&rdquo;项目，反映金融企业对工业、流通等企业提出的票据，按一定的贴现利率予以贴现。金融企业已经再贴现的票据，应自本科目予以扣除。本项目应根据&ldquo;贴现&rdquo;科目的期末余额填列。<br />
+	　　(13)&ldquo;短期投资&rdquo;项目，反映金融企业根据业务需要进行的短期投资。本项目应根据&ldquo;短期投资&rdquo;科目的期末余额填列。<br />
+	　　(14)&ldquo;委托贷款及委托投资&rdquo;项目，反映非银行金融企业接受其他企业委托进行的贷款和投资。银行办理的委托业务不纳入资产负债表反映。本项目应根据&ldquo;委托贷款&rdquo;和&ldquo;委托投资&rdquo;科目的期末余额计算填列。<br />
+	　　(15)&ldquo;自营证券&rdquo;项目，反映金融企业进行自营买卖证券业务而购入的所有证券。本项目应根据&ldquo;自营库存证券&rdquo;和&ldquo;存出证券&rdquo;科目的有关明细科目的期末余额计算填列。<br />
+	　　(16)&ldquo;代理证券&rdquo;项目，反映金融企业接受客户委托，代理客户进行发行、兑付；代售、代购等证券业务。本项目应根据&ldquo;代发行证券&rdquo;、&ldquo;代兑付债券&rdquo;、&ldquo;代售证券&rdquo;、&ldquo;代购证券&rdquo;科目和&ldquo;存出证券&rdquo;科目的有关明细科目的期末余额计算填列。<br />
+	　　(17)&ldquo;买入返售证券&rdquo;项目，反映金融企业与客户签定合同或协议买入的有价证券。本项目应根据&ldquo;买入返售证券&rdquo;科目的期末余额填列。<br />
+	　　(18)&ldquo;待处理流动资产净损失&rdquo;项目，反映金融企业在清查财产和经营中查明尚待处理的各种材料物资和有价证券等流动资产的盘亏和毁损减盘盈后的净损失。如盘盈大于盘亏和毁损的，本项目用&ldquo;－&rdquo;号表示。本项目根据&ldquo;待处理财产损溢&rdquo;科目所属&ldquo;流动资产损溢&rdquo;明细科目的期末余额填列。<br />
+	　　企业待处理的固定资产净损失，应在本表&ldquo;待处理固定资产净损失&rdquo;项目另行反映。<br />
+	　　(19)&ldquo;一年内到期的长期投资&rdquo;项目，反映金融企业长期投资中将于 1年内到期的债券投资部分。本项目根据&ldquo;长期投资&rdquo;科目的&ldquo;债券投资&rdquo;明细科目的期末余额分析填列。<br />
+	　　(20)&ldquo;中长期贷款&rdquo;项目，反映金融企业对外发放的1年期(含1年)以上的贷款。本项目根据&ldquo;中长期贷款&rdquo;科目或&ldquo;信托贷款&rdquo;科目有关明细科目的期末余额计算填列。<br />
+	　　(21)&ldquo;逾期贷款&rdquo;项目，反映金融企业对外发放的到期后(含展期后)半年尚未收回贷款。本项目根据&ldquo;逾期贷款&rdquo;科目或&ldquo;信托贷款&rdquo;科目有关明细科目的期末余额计算填列。<br />
+	　　(22)&ldquo;贷款呆帐准备&rdquo;项目，反映金融企业根据贷款期初余额的一定比例提取的呆帐准备。本项目根据&ldquo;贷款呆帐准备&rdquo;科目的期末余额填列。<br />
+	　　(23)&ldquo;应收租赁款&rdquo;项目，反映金融企业以融资租赁业务租出的资产，应收的款项。本项目应根据&ldquo;应收租赁款&rdquo;科目的期末余额填列。<br />
+	　　(24)&ldquo;未实现租赁收益&rdquo;项目，反映金融企业开展融资租赁业务租出的资产，应收未收的全部租赁收益。本项目应根据&ldquo;未实现租赁收益&rdquo;科目的期末余额填列。<br />
+	　　(25)&ldquo;应收转租赁款&rdquo;项目，反映金融企业开展转租赁业务应收的款项。本项目应根据&ldquo;应收转租赁款&rdquo;科目的期末余额填列。<br />
+	　　(26)&ldquo;租赁资产&rdquo;项目，反映金融企业进行融资租赁业务购入的租赁资产的成本。本项目根据&ldquo;租赁资产&rdquo;科目的期末余额填列。<br />
+	　　(27)&ldquo;待转租赁资产&rdquo;项目，反映金融企业融资租赁业务已租出资产的所有权。本项目根据&ldquo;待转租赁资产&rdquo;科目的期末余额填列。<br />
+	　　(28)&ldquo;经营租赁资产&rdquo;项目和&ldquo;经营租赁资产折旧&rdquo;项目，反映金融企业进行经营型租赁的固定资产以及累计折旧，包括已经出租的和尚未出租的资产。这两个项目应根据&ldquo;经营租赁资产&rdquo;和&ldquo;经营租赁资产折旧&rdquo;科目的期末余额填列。<br />
+	　　(29)&ldquo;长期投资&rdquo;项目，反映金融企业不准备在 1年内变现的投资。长期投资中，将于 1年内到期的债券，应在流动资产类下&ldquo;一年内到期的长期投资&rdquo;项目内单独反映。本项目应根据&ldquo;长期投资&rdquo;科目的期末余额扣除 1年内到期的长期债券投资后的数额填列。<br />
+	　　(30)&ldquo;投资风险准备&rdquo;项目，反映金融企业进行长期投资，按期末投资余额的一定比例提取的风险准备。本项目应根据&ldquo;投资风险准备&rdquo;科目的期末余额填列。<br />
+	　　(31)&ldquo;固定资产原值&rdquo;项目、&ldquo;累计折旧&rdquo;项目和&ldquo;固定资产净值&rdquo;项目，反映金融企业所有自用的各种固定资产，包括使用的、未使用的固定资产的原价以及已提折旧和净值。&ldquo;固定资产原值&rdquo;项目和&ldquo;累计折旧&rdquo;项目应根据&ldquo;固定资产&rdquo;和&ldquo;累计折旧&rdquo;科目的期末余额填列，&ldquo;固定资产净值&rdquo;项目应根据前两项的数额计算填列。<br />
+	　　(32)&ldquo;固定资产清理&rdquo;项目，反映金融企业因出售、报废、毁损等原因转入清理但尚未清理完毕的固定资产的净值，以及固定资产清理过程中所发生的清理费用和变价收入等各项金额的差额。本项目应根据&ldquo;固定资产清理&rdquo;科目的期末借方余额填列；如为贷方余额应以&ldquo;－&rdquo;号填列。<br />
+	　　(33)&ldquo;在建工程&rdquo;项目，反映金融企业期末各项未完工程的实际支出和尚未使用的工程物资的实际成本。本项目应根据&ldquo;在建工程&rdquo;科目的期末余额填列。<br />
+	　　(34)&ldquo;无形资产&rdquo;项目，反映金融企业各项无形资产的原价扣除摊销后的净额。本项目应根据&ldquo;无形资产&rdquo;科目的期末余额填列。<br />
+	　　(35)&ldquo;递延资产&rdquo;项目，反映金融企业尚未摊销的开办费、租入固定资产改良及大修理支出以及摊销期限在 1年以上的其他待摊费用。本项目应根据&ldquo;递延资产&rdquo;科目的期末余额填列。<br />
+	　　(36)&ldquo;其他资产&rdquo;项目，反映金融企业除以上资产以外的其他资产。本项目应根据有关科目的期末余额填列。<br />
+	　　(37)&ldquo;短期存款&rdquo;项目，反映金融企业接受企事业单位的 1年期以下的各种存款，本项目应根据&ldquo;活期存款&rdquo;科目、&ldquo;定期存款&rdquo;科目的有关明细科目和&ldquo;信托存款&rdquo;科目的有关明细科目的期末余额计算填列。<br />
+	　　(38)&ldquo;短期储蓄存款&rdquo;项目，反映金融企业接受居民个人的 1年期以下的各种储蓄存款。本项目应根据&ldquo;活期储蓄存款&rdquo;科目和&ldquo;定期储蓄存款&rdquo;科目的有关明细科目的期末余额填列。<br />
+	　　(39)&ldquo;财政性存款&rdquo;项目，反映金融企业吸收的财政性存款，本项目应根据&ldquo;财政性存款&rdquo;科目的期末余额填列。<br />
+	　　(40)&ldquo;向中央银行借款&rdquo;项目，反映金融企业从中央银行借入的款项。本项目根据&ldquo;向中央银行借款&rdquo;科目的期末余额填列。<br />
+	　　(41)&ldquo;同业存放款项&rdquo;项目，反映金融企业与同业进行资金往来而发生的同业存放于本企业的款项。期末本项目应根据&ldquo;同业存放款项&rdquo;科目的期末余额填列。<br />
+	　　(42)&ldquo;联行存放款项&rdquo;项目，反映金融企业联行之间往来发生的联行资金存放于本企业。期末本项目应根据&ldquo;联行存放款项&rdquo;科目和&ldquo;存放联行款项&rdquo;科目往来互相对转后的差额进行反映，两科目对转后，如为&ldquo;联行存放款项&rdquo;科目的借方余额，填列本项目；如为&ldquo;存放联行款项&rdquo;科目的贷方余额，填列&ldquo;存放联行款项&rdquo;项目。本项目应根据&ldquo;联行存放款项&rdquo;科目的期末余额分析计算填列。<br />
+	　　(43)&ldquo;拆入资金&rdquo;项目，反映金融企业从其他金融企业借入的短期资金。本项目应根据&ldquo;同业拆入&rdquo;和&ldquo;金融性公司拆入&rdquo;或&ldquo;拆入资金&rdquo;科目的期末余额填列。<br />
+	　　(44)&ldquo;应解汇款&rdquo;项目，反映金融企业从进行汇款业务收到的待解付的款项以及外地采购单位或个人临时性存款。本项目根据&ldquo;应解汇款&rdquo;科目的期末余额填列。<br />
+	　　(45)&ldquo;汇出汇款&rdquo;项目，反映金融企业接受企事业单位或个人的委托汇往外地的款项。本项目应根据&ldquo;汇出汇款&rdquo;科目的期末余额填列。<br />
+	　　(46)&ldquo;委托存款&rdquo;项目，反映金融企业接受企事业单位或个人的委托进行放款或投资业务，企事业单位存入本企业的款项。本项目根据&ldquo;委托存款&rdquo;科目的期末余额填列。<br />
+	　　(47)&ldquo;应付代理证券款项&rdquo;项目，反映金融企业代理客户发行、兑付、买卖有价证券业务，应付给客户的款项，包括代理发行证券款项、代理兑付债券款项、代售证券款项、代购证券款项等。本项目应根据&ldquo;应付代理证券款项&rdquo;科目的期末余额填列。<br />
+	　　(48)&ldquo;卖出回购证券款&rdquo;项目，反映金融企业与其他企业按合同或协议，卖给企业一批证券，到一定日期后，再买回该批证券。卖出证券时收到的款项在本项目反映。本项目应根据&ldquo;卖出回购证券款&rdquo;科目的期末余额填列。<br />
+	　　(49)&ldquo;应付的帐款&rdquo;项目，反映金融企业各种应付的帐款，包括各种存款的应付利息、买入有价证券、租赁物资、接受劳务等应付的款项。本项目应根据&ldquo;应付利息&rdquo;或&ldquo;应付帐款&rdquo;科目的期末余额填列。<br />
+	　　(50)&ldquo;其他应付款&rdquo;项目和&ldquo;应付工资&rdquo;项目，分别反映金融企业各种应付的帐款、其他应付及暂收的款项和应付未付的工资。这两个项目分别根据&ldquo;其他应付款&rdquo;和&ldquo;应付工资&rdquo;科目的期末余额填列。<br />
+	　　(51)&ldquo;应付福利费&rdquo;项目，反映金融企业从成本中提取的用于职工个人的福利费。本项目应根据&ldquo;应付福利费&rdquo;科目的期末余额填列。<br />
+	　　(52)&ldquo;应交税金&rdquo;项目和&ldquo;应付利润&rdquo;项目，分别反映金融企业的应交未交的各种税金和应付投资者的利润。本项目应根据&ldquo;应交税金&rdquo;和&ldquo;应付利润&rdquo;科目的期末余额填列。<br />
+	　　(53)&ldquo;预提费用&rdquo;项目，反映金融企业从成本中预先提取，但尚未支付的费用。本项目根据&ldquo;预提费用&rdquo;科目的期末余额填列。<br />
+	　　(54)&ldquo;发行短期债券&rdquo;项目，反映金融企业发行的尚未偿还的各种 1年期以内的证券本金。本项目根据&ldquo;发行债券&rdquo;科目的有关明细科目的期末余额填列。<br />
+	　　(55)&ldquo;一年内到期的长期负债&rdquo;项目，反映金融企业 1年期以下的贷款，本项目根据期末余额分析填列。<br />
+	　　(56)&ldquo;长期存款&rdquo;项目，反映金融企业接受企事业单位的 1年期以上的长期存款。本项目应根据&ldquo;定期存款&rdquo;科目的有关明细科目或&ldquo;信托存款&rdquo;科目的有关明细科目的期末余额填列。<br />
+	　　(57)&ldquo;长期储蓄存款&rdquo;项目，反映金融企业接受居民个人的 1年期以上的储蓄存款。本项目应根据&ldquo;定期储蓄存款&rdquo;科目的有关明细科目的期末余额填列。<br />
+	　　(58)&ldquo;保证金&rdquo;项目，反映金融企业向客户收取的各种保证金。本项目应根据&ldquo;保证金&rdquo;或&ldquo;租赁保证金&rdquo;科目的期末余额填列。<br />
+	　　(59)&ldquo;应付转租赁租金&rdquo;项目，反映金融企业进行转租赁业务应付给出租企业的租金。本项目根据&ldquo;应付转租赁租金&rdquo;科目的期末余额填列。<br />
+	　　(60)&ldquo;发行长期债券&rdquo;项目，反映金融企业发行的尚未偿还的各种1年期(含1年)以上的债券本金，本项目根据&ldquo;发行债券&rdquo;科目的有关明细科目的期末余额填列。<br />
+	　　(61)&ldquo;长期借款&rdquo;项目，反映金融企业向银行及金融机构借入尚未归还的 1年期以上的款项。本项目根据&ldquo;长期借款&rdquo;科目的期末余额填列。<br />
+	　　(62)&ldquo;长期应付款&rdquo;项目，反映金融企业除长期借款和发行债券以外的长期应付款项。本项目应根据&ldquo;长期应付款&rdquo;科目的期末余额填列。<br />
+	　　(63)&ldquo;实收资本&rdquo;项目，反映金融企业实际收到的资本总额。本项目应根据&ldquo;实收资本&rdquo;科目及各明细科目的期末余额分析填列。<br />
+	　　(64)&ldquo;资本公积&rdquo;项目和&ldquo;盈余公积&rdquo;项目，分别反映金融企业的资本公积和盈余公积的期末余额。本项目根据&ldquo;资本公积&rdquo;科目和&ldquo;盈余公积&rdquo;科目的期末余额填列。　　<br />
+	　　(65)&ldquo;未分配利润&rdquo;项目，反映金融企业盈利尚未分配的部分。本项目根据&ldquo;本年利润&rdquo;科目和&ldquo;利润分配&rdquo;科目的余额计算填列。&rdquo;未弥补的亏损应在本项目内用&ldquo;－&rdquo;号表示。<br />
+	　　(二)损益表(会金02表)<br />
+	　　1.本表反映金融企业本期利润(亏损)的实现情况。<br />
+	　　编制本表是为了考核金融企业利润(亏损)计划的执行结果，分析盈亏增减变化的原因。<br />
+	　　2.本表&ldquo;本期数&rdquo;栏反映各项目的本月实际发生数。在编报年度报表时，填列上年全年累计实际发生数，并将&ldquo;本期数&rdquo;栏改成&ldquo;上年数&rdquo;栏。如果上年度利润表与本年度利润表的项目名称和内容不相一致，应对上年度报表项目的名称和数字按本年度的规定进行调整，填入本表&ldquo;上年数&rdquo;栏。<br />
+	　　本表&ldquo;本年累计数&rdquo;栏，反映各项目自年初起至本期末止的累计实际发生数。<br />
+	　　3.本表各项目的内容和填列方法。<br />
+	　　(1)&ldquo;营业收入&rdquo;项目，反映金融企业经营业务各种收入的总额，本项目根据&ldquo;利息收入&rdquo;、&ldquo;金融企业往来收入&rdquo;、&ldquo;手续费收入&rdquo;、&ldquo;证券销售差价收入&rdquo;、&ldquo;证券发行差价收入&rdquo;、&ldquo;租赁收益&rdquo;、&ldquo;其他营业收入&rdquo;、&ldquo;汇兑收益&rdquo;等项目汇总计算填列。　　<br />
+	　　(2)&ldquo;利息收入&rdquo;项目，反映金融企业贷出款项的利息收入或银行存款的利息收入。本项目应根据&ldquo;利息收入&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(3)&ldquo;金融企业往来收入&rdquo;项目，反映金融企业与其他金融企业之间业务往来发生的利息收入。本项目应根据&ldquo;金融企业往来收入&rdquo;科目期末结转利润科目的数额填列。　　<br />
+	　　(4)&ldquo;手续费收入&rdquo;项目，反映金融企业各项业务应收取的手续费收入。本项目根据&ldquo;手续费收入&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(5)&ldquo;证券销售差价收入&rdquo;项目，反映金融企业经营证券买卖业务，买入证券与卖出证券的差价收入。本项目应根据&ldquo;证券销售差价&rdquo;科目期末结转利润科目的数额填列。　<br />
+	　　(6)&ldquo;证券发行差价收入&rdquo;项目，反映金融企业代理客户发行证券，承购价与包销价之间的差价收入。本项目应根据&ldquo;证券发行差价收入&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(7)&ldquo;租赁收益&rdquo;项目，反映金融企业开展融资租赁业务而取得的租赁收益。本项目根据&ldquo;租赁收益&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(8)&ldquo;其他营业收入&rdquo;项目，反映金融企业的其他营业收入，如买入返售证券差价收入、咨询服务收入等。本项目根据&ldquo;其他营业收入&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(9)&ldquo;汇兑收益&rdquo;项目，反映金融企业进行外汇买卖或外币兑换等业务而发生的汇兑收益。本项目应根据&ldquo;汇兑收益&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(10)&ldquo;营业支出&rdquo;项目，反映金融企业各项营业支出的总额。本项目根据&ldquo;利息支出&rdquo;、&ldquo;金融企业往来支出&rdquo;、&ldquo;手续费支出&rdquo;、&ldquo;营业费用&rdquo;、&ldquo;汇兑损失&rdquo;<br />
+	、&ldquo;其他营业支出&rdquo;等项目汇总计算填列。<br />
+	　　(11)&ldquo;利息支出&rdquo;项目，反映金融企业各项借款的利息支出。本项目根据&ldquo;利息支出&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(12)&ldquo;金融企业往来支出&rdquo;项目，反映金融企业与其他金融企业之间业务往来发生的支出。本项目根据&ldquo;金融企业往来支出&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(13)&ldquo;手续费支出&rdquo;项目，反映金融企业委托其他企业代办业务而支付的手续费。本项目应根据&ldquo;手续费支出&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(14)&ldquo;营业费用&rdquo;项目，反映金融企业为经营业务而发生的各种业务费用、管理费用以及其他有关的营业费用。本项目根据&ldquo;营业费用&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(15)&ldquo;汇兑损失&rdquo;项目，反映金融企业进行外汇买卖或外币兑换等业务而发生的汇兑损失。本项目应根据&ldquo;汇兑损失&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(16)&ldquo;其他营业支出&rdquo;项目，反映金融企业其他营业支出，如卖出回购证券的差价支出等。本项目根据&ldquo;其他营业支出&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(17)&ldquo;营业税金及附加&rdquo;项目，反映金融企业按规定缴纳应由经营收入负担的各种税金及附加费，包括营业税、城市维护建设税、教育费附加等。本项目应根据&ldquo;营业税金及附加&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(18)&ldquo;营业利润&rdquo;项目，反映金融企业当期的经营利润，发生经营亏损也在本项目，用&ldquo;－&rdquo;号表示。<br />
+	　　(19)&ldquo;投资收益&rdquo;项目，反映金融企业对外投资，按合同或协议规定分回的投资利润、股票的股利收入、债券投资的债息收入等。投资收益占全部收入的比重较大的金融企业，本项目应在本表&ldquo;证券销售差价收入&rdquo;项目之前，作为企业&ldquo;营业收入&rdquo;的内容进行反映。在计算营业税金时应进行调整。本项目应根据&ldquo;投资收益&rdquo;科目期末结转利润科目的数额填列。<br />
+	　　(20)&ldquo;营业外收入&rdquo;项目和&ldquo;营业外支出&rdquo;项目，反映金融企业业务经营以外的收入和支出。这两个项目应严格区分营业和非营业的界限，不应将营业收入和支出列入营业外收入和支出。这两个项目根据&ldquo;营业外收入&rdquo;和&ldquo;营业外支出&rdquo;科目期末结转利润科目的数额填列。营业外收支各明细帐项目，还应在本表补充资料内详细列示。<br />
+	　　(21)&ldquo;利润总额&rdquo;项目，反映金融企业当期实现的全部利润(或亏损)总额。如为亏损，则以&ldquo;－&rdquo;在本项目内填列。<br />
+	　　本项目＝营业收入－营业支出－营业税金及附加＋投资收益＋营业外收入－营业外支出<br />
+	　　(三)财务状况变动表编制说明(会金03表)<br />
+	　　1.本表反映金融企业在年度内资金的来源和运用情况以及各项流动资金的增加或减少情况。<br />
+	　　2.本表左方反映流动资金来源和运用情况；右方反映各项流动资产和流动负债的增减情况，左方流动资金来源合计数与流动资金运用合计数的差额，与右方流动资产增减净额与流动负债增减净额的差额，都反映流动资金增减净额，两者应该相等。<br />
+	　　3.本表&ldquo;流动资金来源和运用&rdquo;各项目内容及填列方法如下:<br />
+	　　(1)&ldquo;本年利润&rdquo;项目，反映金融企业年度内实现的营业利润(如为亏损用&ldquo;－&rdquo;号表示)，本项目应根据&ldquo;损益表&rdquo;上&ldquo;利润总额&rdquo;项目的&ldquo;本年数&rdquo;栏的数字填列。<br />
+	　　(2)&ldquo;累计折旧&rdquo;项目，反映金融企业年度内累计提取的固定资产折旧，本项目应根据&ldquo;累计折旧&rdquo;科目的贷方发生额分析填列。<br />
+	　　(3)&ldquo;无形资产、递延资产摊销&rdquo;项目，反映金融企业年度内累计摊入成本费用的递延资产价值，本项目应根据&ldquo;无形资产&rdquo;、&ldquo;递延资产&rdquo;科目的贷方发生额分析计算填列。<br />
+	　　(4)&ldquo;固定资产盘亏&rdquo;项目，反映金融企业经批准在营业外支出列支的固定资产盘亏减去盘盈后的净损失，本项目应根据&ldquo;营业外支出&rdquo;和&ldquo;营业外收入&rdquo;科目所属有关明细科目中固定资产盘亏损失扣除固定资产盘盈收益后的差额填列。<br />
+	　　(5)&ldquo;固定资产清理净损失&rdquo;项目，反映金融企业年度内由于出售固定资产和固定资产报废、毁损发生的净损失。本项目应根据&ldquo;营业外支出&rdquo;和&ldquo;营业外收入&rdquo;科目所属有关明细科目中固定资产清理损失扣除固定资产清理收益后的差额填列。<br />
+	　　(6)&ldquo;其他不减少流动资金的费用和损失&rdquo;项目，反映金融企业不包括在以上项目中的其他不减少流动资金的费用和损失。本项目应根据&ldquo;营业外支出&rdquo;科目所属有关明细科目分析填列。<br />
+	　　(7)&ldquo;固定资产清理收入&rdquo;项目，反映金融企业年度内清理固定资产发生的变价收入、出售固定资产的价款收入以及因资产损失而向过失人或保险公司收回的赔偿款扣除清理费用后的净额。本项目应根据&ldquo;固定资产清理&rdquo;科目分析填列。<br />
+	　　(8)&ldquo;收回长期投资&rdquo;项目，反映金融企业年度内收回的长期投资累计数。本项目应根据&ldquo;长期投资&rdquo;科目贷方发生额分析填列。年度内企业增加长期投资应在本表&ldquo;增加长期投资&rdquo;项目单独反映，不从本项目数字内扣除。<br />
+	　　1年内到期的长期债券投资应&ldquo;流动资产本年增加数&rdquo;部分单列项目反映，在填列&ldquo;增加长期投资&rdquo;项目时，应按扣除1年内到期的长期债券投资后的数额填列。<br />
+	　　(9)&ldquo;收回中长期贷款&rdquo;项目，反映金融企业年度内收回的中长期贷款的累计数。本项目应根据&ldquo;中长期贷款&rdquo;或&ldquo;信托贷款&rdquo;科目贷方发生额分析填列。年度内企业增加中长期贷款应在本表&ldquo;增加中长期贷款&rdquo;项目单独反映，不从本项目数字内扣除。<br />
+	　　1年内到期的中长期贷款因在&ldquo;流动资产本年增加数&rdquo;部分单列项目反映，在填列&ldquo;增加中长期贷款&rdquo;项目时，应按扣除1年内到期的中长期贷款后的数额填列。<br />
+	　　(10)&ldquo;增加长期负债&rdquo;项目，反映金融企业年度内长期负债累计增加数。本项目应根据&ldquo;定期存款&rdquo;和&ldquo;定期储蓄存款&rdquo;科目的有关明细科目、&ldquo;长期借款&rdquo;、&ldquo;应付债券&rdquo;、&ldquo;应付转租赁金&rdquo;等科目的贷方发生额分析填列。金融企业年度内归还长期负债的累计数，应在本表&ldquo;偿还长期负债&rdquo;项目单独填列，不从本项目数字内扣除，但 1年内到期的长期负债应从本项目内扣除后在&ldquo;流动负债本年增加数&rdquo;的部分单独项目反映。<br />
+	　　(11)&ldquo;对外投资转出固定资产&rdquo;项目，反映金融企业年度内用固定资产对投资的累计数。本项目应根据&ldquo;固定资产&rdquo;科目的贷方发生额有关数字与&ldquo;累计折旧〔劲&ldquo;长期投资&rdquo;科目的借方发生额有关数字分析填列。<br />
+	　　(12)&ldquo;资本净增加额&rdquo;项目，反映金融企业年度内增加的资本累计数。本项目应根据&ldquo;实收资本&rdquo;、&ldquo;资本公积&rdquo;、&ldquo;盈余公积&rdquo;科目的年末余额与年初余额的差额的合计数填列。<br />
+	　　(13)&ldquo;应交所得税&rdquo;项目，反映金融企业年度内应缴纳的所得税。本项目应根据&ldquo;利润分配&rdquo;科目所属&ldquo;应交所得税&rdquo;明细科目的借方发生额填列。<br />
+	　　(14)&ldquo;提取盈余公积&rdquo;项目，反映金融企业年度内提取的盈余公积。本项目应根据&ldquo;利润分配&rdquo;科目所属&ldquo;提取盈余公积&rdquo;明细科目的借方发生额计算填列。企业以盈余公积弥补的亏损在本项目以&ldquo;－&rdquo;号表示。<br />
+	　　(15)&ldquo;应付利润&rdquo;项目，反映金融企业年度内已分配的应付投资者及其他单位或个人的利润。本项目应根据&ldquo;利润分配&rdquo;科目所属&ldquo;应付利润&rdquo;明细科目的借方发生额填列。<br />
+	　　(16)&ldquo;应交特种基金&rdquo;项目，反映金融企业年度内应交财政的特种基金。本项目应根据&ldquo;利润分配&rdquo;科目所属&ldquo;应交特种基金&rdquo;明细科目的借方发生额填列。<br />
+	　　(17)&ldquo;固定资产及在建工程净增加额&rdquo;项目，反映金融企业年度内增加固定资产净值和建造固定资产而支出的资金累计数，包括收回长期投资增加的固定资产净值(固定资产盘盈不包括本项目数字之内)。本项目应根据&ldquo;固定资产&rdquo;、&ldquo;累计折旧&rdquo;科目和&ldquo;在建工程&rdquo;科目的记录分析填列。<br />
+	　　(18)&ldquo;递延资产及其他资产增加&rdquo;项目，反映金融企业年度内递延资产及其他资产增加累计数。本项目应根据&ldquo;递延资产&rdquo;及其他有关科目的记录分析填列。<br />
+	　　除上述已列明项目外，其他各项目的减少数以&ldquo;－&rdquo;号表示。<br />
+	　　4.本表&ldquo;流动资金各项目的变动&rdquo;中的各项目反映流动资产和流动负债的增减情况，应根据&ldquo;资产负债表&rdquo;中各项流动资产、流动负债的年初数和期末数的差额直接填列。期末数大于年初数的为增加，在表上以正数填列；期末数小于年初数的为减少，在表上以&ldquo;－&rdquo;号填列。<br />
+	　　5.为如实反映金融企业资金变动的产生原因，便于财务分析，对于不直接影响流动资金增减的某些项目，在本表中也增列了项目予以全面反映；为如实反映金融企业流动资金来源、运用以及增减情况，金融企业可根据实际情况，在表中增加或减少必要的项目。<br />
+	　　(四)利润分配表编制说明(会金02表附表1)<br />
+	　　1.本表反映金融企业利润分配的情况和年末未分配利润的结余情况。<br />
+	　　2.本表&ldquo;本年实际&rdquo;栏，根据当年&ldquo;本年利润&rdquo;及&ldquo;利润分配&rdquo;科目及其所属明细科目的记录分析填列。<br />
+	　　&ldquo;上年实际&rdquo;栏根据上年&ldquo;利润分配表&rdquo;填列。其中&ldquo;利润总额&rdquo;项目应反映上年&ldquo;利润总额&rdquo;项目加、减&ldquo;上年利润调整&rdquo;项目后的数字。&ldquo;应交所得税&rdquo;项目应反映上年&ldquo;应交所得税&rdquo;项目加、减&ldquo;上年所得税调整&rdquo;项目后的数字。如果上年度利润分配表与本年度利润分配表的项目名称和内容不相一致，应对上年度报表项目的名称和数字按本年度的规定进行调整，填入本表&ldquo;上年实际&rdquo;栏内。<br />
+	　　3.本表各项目的内容包括:<br />
+	　　(1)&ldquo;利润总额&rdquo;项目，反映企业全年实现的利润，如为亏损，则以&ldquo;－&rdquo;号本项目内填列。本项目的数字应与&ldquo;损益表&rdquo;上&ldquo;利润总额&rdquo;项目的&ldquo;本年累计数&rdquo;一致。<br />
+	　　(2)&ldquo;应交所得税&rdquo;项目，反映企业本年利润应交的所得税。<br />
+	　　(3)&ldquo;应交特种基金&rdquo;项目，反映企业应上交财政的能源交通重点建设基金和预算调节基金。<br />
+	　　(4)&ldquo;年初未分配利润&rdquo;项目，反映企业上年年末未分配的利润，如为未弥补的亏损，以&ldquo;－&rdquo;号在本项目内填列。本项目的数字应与上年利润分配表&ldquo;未分配利润&rdquo;项目的&ldquo;本年实际&rdquo;数一致。如因某种原因需要对上年利润和利润分配进行调整的。调整数因在本表&ldquo;上年利润调整&rdquo;项目单独反映，不调整本项目的数字，其中，调整增加利润应缴纳的所得税，还应在&ldquo;上年所得税调整&rdquo;项目单独反映；如为调减利润冲抵的所得税，用&ldquo;－&rdquo;号反映。<br />
+	　　(5)&ldquo;盈余公积补亏&rdquo;项目，反映企业用盈余公积弥补的亏损。<br />
+	　　(6)&ldquo;提取盈余公积&rdquo;项目，反映企业提取的盈余公积。<br />
+	　　(7)&ldquo;应付利润&rdquo;项目，反映企业应付给投资者的利润。&nbsp;</p><a href="http://news.esnai.cn/36/2012/1211/83936.shtml" target="_blank"><img src="/template/images/logo-mini.gif" width="17" height="19" align="absmiddle" /></a>
+                                                        </td>
+                                                    </tr>
+                                                                                                                                                                                                                                                                    
+                                                </tbody>
+                                            </table>
+                                                                                        <table width="90%" border="0" cellspacing="0" cellpadding="3">
+                                                <tbody>
+                                                    <tr>
+                                                        <td align="left" valign="top" nowrap="nowrap" class="grey" id="td2">修正：</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="line-height2 zt14" colspan="2" id="td4" style="padding:10px 20px 10px 20px;text-align:left">
+                                                                                                                        <p>
+	上述法规因如下原因被全文废止：<br />
+	发文标题：<a href="http://law.esnai.com/law_show.aspx?LawID=13131">关于公布废止和失效的财政规章和规范性文件目录[第八批]的决定</a><br />
+	发文文号：财政部令第16号<br />
+	发文部门：财政部<br />
+	发文时间：2003-1-30<br />
+	实施时间：2003-1-30<br />
+	&nbsp;</p>
+                                                                                                                    </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                                                                        <table width="90%" border="0" cellspacing="0" cellpadding="3" style="margin-top:10px; text-align:center; margin-bottom:20px" align="center">
+                                                <tbody>
+                                                    <tr>
+                                                        <td width="74" align="left" nowrap="nowrap" class="grey" id="tdTitle">&nbsp;</td>
+                                                        <td width="524" align="left" class="zt12">
+
+                                                            <div class="function">
+                                                                <ul class="funclf">
+                                                                                                                                        <li class="drop_on" onMouseOver1="this.className=&#39;drop_on&#39;" onMouseOut1="this.className=&#39;drop_off&#39;">
+                                                                        <a class="f_favor" href="javascript:;" onclick="show_folder_win();return false"></a>
+                                                                        <span class="tooltip">加入收藏</span>
+                                                                    </li>
+                                                                                                                                        <a href="/print/29558/" title="打印" style="margin-right:3px"><img width="22" height="22" src="/template/images/printer.png" border="0" /></a>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;">
+                                                                                                                                                                                                                    </li>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;"><a class="f_close" href="javascript:void(0);" onClick="window.open(&#39;/print/print.jsp&#39;,&#39;print&#39;,&#39;height=500,width=570,top=0,left=0,toolbar=no,menubar=no,scrollbars=yes,location=no, status=no&#39;);" target="_self"></a><span class="tooltip">关闭</span></li>
+                                                                </ul>
+
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                            </table>
+                                                                                                                                    <table width="90%" border="0" cellspacing="0" cellpadding="0" id="Table14">
+                                                <tbody>
+                                                    <tr>
+                                                        <td height="40" align="left" class="zt14" style="border-bottom:1px solid #003399;"><strong>相关评论 / 法规有奖纠错</strong></td>
+                                                        <td align="right" class="grey zt12" style="border-bottom:1px solid #003399;">评论文责自负,不代表中国会计视野网站及其关联方的任何倾向或立场</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            <br />
+                                            <b style="float:left;margin-left:35px;">旧评论（此处已关闭评论功能）：</b>
+                                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                                <tbody>
+                                                    <tr>
+                                                        <td align="center">
+                                                                                                                                                                                    <table width="90%" border="0" cellpadding="5" cellspacing="0" style="margin:3px 0 0px 0;border:1px solid #ebebeb">
+
+                                                                                                                                <tr>
+                                                                    <td bgcolor="#e7eef1" class="grey" align=left>
+                                                                        岁月如歌
+                                                                        <span id="237" class=showip></span>&nbsp;
+                                                                                                                                                2007年6月1日 <font color="red">+25金币</font>                                                                    </td>
+                                                                </tr>
+                                                                <tr>
+                                                                    <td colspan="2" class="grey12" align=left> 这篇法规和法规库里的[93]财会字11号文件重复了,且那个法规未注明失效日期. </td>
+                                                                </tr>
+                                                                                                                                                                                            </table>
+                                                                                                                                                                                </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                                                                                                                    
+											<!--2020年08月24日应杨武要求关闭该功能-->
+                                            <!--<br />
+                                            <div id="PanComment">
+
+                                                <input type="hidden" name="hidItemID" id="hidItemID" value="1353">
+                                                <strong style="float:left;margin-left:35px;">新评论：</strong>
+                                                <table width="94%" border="0" cellspacing="0" cellpadding="0">
+                                                    <tbody>
+                                                        <tr>
+                                                            <td align="center">
+                                                                <table width="96%" border="0" cellspacing="0" cellpadding="0">
+
+                                                                    <tbody>
+                                                                        <tr>
+                                                                            <td colspan="2">
+                                                                                
+                                                                                <table id="commenttable" width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#F1F1F1" style="">
+                                                                                    <tbody>
+                                                                                        <tr>
+                                                                                            <td valign="top">
+                                                                                                <style type="text/css">
+                                                                                                    .commnetTitle {
+                                                                                                        height: 40px;
+                                                                                                        width: 95%;
+                                                                                                        clear: both;
+                                                                                                        border-bottom: 1px solid #e5e5e5;
+                                                                                                    }
+
+                                                                                                        .commnetTitle .name {
+                                                                                                            width: 20%;
+                                                                                                            float: left;
+                                                                                                            text-align: left;
+                                                                                                            margin-top: 10px;
+                                                                                                        }
+
+                                                                                                    .aqw_pub {
+                                                                                                        cursor: pointer;
+                                                                                                        width: 54px;
+                                                                                                        height: 24px;
+                                                                                                        line-height: 24px;
+                                                                                                        float: right;
+                                                                                                        background-color: #00a5e8;
+                                                                                                        color: #ffffff;
+                                                                                                        font-size: 12px;
+                                                                                                        margin-top: 6px;
+                                                                                                        text-align: center;
+                                                                                                        border: 0;
+                                                                                                    }
+
+                                                                                                        .aqw_pub a {
+                                                                                                            text-decoration: none;
+                                                                                                            color: #FFF;
+                                                                                                        }
+
+                                                                                                    .mainContent {
+                                                                                                        padding: 10px 10px 0 10px;
+                                                                                                        text-align: left;
+                                                                                                        width: 90%;
+                                                                                                    }
+
+                                                                                                        .mainContent .aq_write {
+                                                                                                            border-bottom: dashed 1px #d9d9d9;
+                                                                                                        }
+
+                                                                                                            .mainContent .aq_write .aqwright h3 {
+                                                                                                                height: 14px;
+                                                                                                                line-height: 14px;
+                                                                                                                font-size: 12px;
+                                                                                                                font-weight: 400;
+                                                                                                                color: #00a5eb;
+                                                                                                            }
+
+                                                                                                                .mainContent .aq_write .aqwright h3 a {
+                                                                                                                    color: #00a5eb;
+                                                                                                                }
+
+                                                                                                                .mainContent .aq_write .aqwright h3 span {
+                                                                                                                    color: #8C8C8C;
+                                                                                                                    margin-left: 15px;
+                                                                                                                    font-family: Microsoft YaHei;
+                                                                                                                    font-size: 12px;
+                                                                                                                }
+
+                                                                                                            .mainContent .aq_write .ansright_cont {
+                                                                                                                position: relative;
+                                                                                                                min-height: 20px;
+                                                                                                                line-height: 20px;
+                                                                                                                overflow: hidden;
+                                                                                                                margin: 6px 0 0 0;
+                                                                                                                font-size: 14px;
+                                                                                                                color: #4c4c4c;
+                                                                                                                word-break: break-all;
+                                                                                                                word-wrap: break-word;
+                                                                                                                font-family: Microsoft YaHei;
+                                                                                                                font-size: 14px;
+                                                                                                                padding-bottom: 15px;
+                                                                                                            }
+
+                                                                                                                .mainContent .aq_write .ansright_cont a {
+                                                                                                                    position: absolute;
+                                                                                                                    width: 100px;
+                                                                                                                    height: 20px;
+                                                                                                                    bottom: 0;
+                                                                                                                    left: 50%;
+                                                                                                                    margin-left: -50px;
+                                                                                                                }
+
+                                                                                                    .jiazai {
+                                                                                                        margin-bottom: 20px;
+                                                                                                    }
+
+                                                                                                        .jiazai .conBtn {
+                                                                                                            width: 250px;
+                                                                                                            height: 35px;
+                                                                                                            line-height: 35px;
+                                                                                                            color: #ffffff;
+                                                                                                            background: #00a5e8;
+                                                                                                            font-size: 16px;
+                                                                                                            text-align: center;
+                                                                                                            display: block;
+                                                                                                            margin: 20px auto 0;
+                                                                                                        }
+
+                                                                                                            .jiazai .conBtn:hover {
+                                                                                                                background: #028cc4;
+                                                                                                                color: #ffffff;
+                                                                                                                text-decoration: none;
+                                                                                                            }
+                                                                                                </style>
+
+                                                                                                <table width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#E2E2E2">
+                                                                                                    <tbody>
+                                                                                                        <tr>
+                                                                                                            <td align="center" valign="top" bgcolor="#FFFFFF">
+                                                                                                                <div class="commnetTitle">
+                                                                                                                    <div class="name"><strong>评论<img src="//img-news.esnai.cn/images_esnai/arrow-red.gif" width="19" height="10"></strong></div>
+                                                                                                                    <div class="aqw_pub"><a href="http://bbs.esnai.cn/forum.php?mod=viewthread&amp;tid=5138735#f_pst" target="_blank" id="replyBtn">发表</a></div>
+                                                                                                                </div>
+
+                                                                                                                <span id="replyLists">
+
+                                                                                                                </span>
+                                                                                                                <div class="jiazai" id="loadMore" style="display:none;"><a class="conBtn" href="javascript:getReply();">点击加载更多</a></div>
+                                                                                                            </td>
+                                                                                                        </tr>
+                                                                                                    </tbody>
+                                                                                                </table>
+
+
+                                                                                            </td>
+                                                                                        </tr>
+                                                                                    </tbody>
+                                                                                </table>
+                                                                                <div class="blank9"></div>
+                                                                                <script type="text/javascript">
+                                                                                    var nowPage = 1;
+                                                                                    jQuery(document).ready(function() {
+                                                                                        getReply();
+                                                                                    });
+                                                                                    function getReply() {
+                                                                                        jQuery.ajax({
+                                                                                            type: "get",
+                                                                                            url: "https://bbs.esnai.cn/law/api.php?id=" + 29558 + "&page=" + nowPage,
+                                                                                            dataType: "jsonp"
+                                                                                        });
+                                                                                    }
+                                                                                    function mkReplyHtml(json) {
+                                                                                        if (json.error == 'T') {
+                                                                                            return false;
+                                                                                        }
+                                                                                        jQuery('a#replyBtn').attr('href', 'http://bbs.esnai.cn/forum.php?mod=viewthread&tid=' + json.tid + '#f_pst');
+                                                                                        if (json.error == 'N') {
+                                                                                            jQuery('div#loadMore').hide();
+                                                                                        }
+                                                                                        nowPage = json.page + 1;
+                                                                                        var html = [];
+                                                                                        for (var i in json.data) {
+                                                                                            html.push('<div class="mainContent">');
+                                                                                            html.push('<div class="aq_write">');
+                                                                                            html.push('<div class="aqwright">');
+                                                                                            html.push('<h3><a href="javascript:void(0);" ref="nofollow">' + json.data[i].n + '</a><span>' + json.data[i].t + '</span></h3>');
+                                                                                            html.push('</div>');
+                                                                                            html.push('<div class="ansright_cont">');
+                                                                                            html.push(json.data[i].m);
+                                                                                            html.push('</div></div></div>');
+                                                                                            html.push('<div class="blank9"></div>');
+                                                                                        }
+                                                                                        jQuery('span#replyLists').append(html.join(''));
+                                                                                        if (json.error == 'E') {
+                                                                                            jQuery('div#loadMore').hide();
+                                                                                        }
+                                                                                        if (json.error == 'F') {
+                                                                                            jQuery('div#loadMore').show();
+                                                                                        }
+                                                                                        jQuery('table#commenttable').show();
+                                                                                    }
+                                                                                </script>
+
+                                                                            </td>
+                                                                        </tr>
+
+                                                                    </tbody>
+                                                                </table>
+                                                            </td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+
+                                            </div>-->
+                                                                                                                                    <table width="90%" border="0" cellspacing="0" cellpadding="0" id="Table14">
+                                                <tbody>
+                                                    <tr>
+                                                        <td height="40" align="left" class="zt14" style="border-bottom:1px solid #003399;"><strong>相关法规</strong></td>
+                                                        <td align="right" class="grey zt12" style="border-bottom:1px solid #003399;">&nbsp;</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            <table width="90%" border="0" cellspacing="0" cellpadding="5" class="datatable2" style="margin-bottom:20px;">
+                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=81186" title="云南省国家税务局转发国家税务总局关于金融企业呆账损失税前扣除审批事项的通知">云南省国家税务局转发国家税务总局关于金融企业呆账损失</a></td>
+                                                    <td width="22%" class="grey"><span title="云国税发[2003]186号">云国税发[2003]</span></td>
+                                                    <td width="12%" class="grey" nowrap>2003/9/24</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=153376" title="关于金融企业贷款损失准备金企业所得税税前扣除有关政策的通知">关于金融企业贷款损失准备金企业所得税税前扣除有关政策</a></td>
+                                                    <td width="22%" class="grey"><span title="财税[2015]9号">财税[2015]9号</span></td>
+                                                    <td width="12%" class="grey" nowrap>2014/1/1</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=81142" title="云南省国家税务局转发国家税务总局关于发布《金融企业呆账损失税前扣除管理办法》的通知">云南省国家税务局转发国家税务总局关于发布《金融企业呆</a></td>
+                                                    <td width="22%" class="grey"><span title="云国税发[2002]241号">云国税发[2002]</span></td>
+                                                    <td width="12%" class="grey" nowrap>2002/12/6</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=184694" title="安徽省财政厅转发财政部关于印发2017年度金融企业财务决算报表[保险类]的通知">安徽省财政厅转发财政部关于印发2017年度金融企业财务决</a></td>
+                                                    <td width="22%" class="grey"><span title="财金[2017]1573号">财金[2017]1573</span></td>
+                                                    <td width="12%" class="grey" nowrap>2017/11/18</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=80812" title="海南省财政厅海南省地方税务局关于金融企业应收未收利息征收营业税问题的通知">海南省财政厅海南省地方税务局关于金融企业应收未收利息</a></td>
+                                                    <td width="22%" class="grey"><span title="琼财税[2003]485号">琼财税[2003]48</span></td>
+                                                    <td width="12%" class="grey" nowrap>2003/1/1</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=61479" title="关于对部分金融企业及相关单位会计信息质量进行检查的通知">关于对部分金融企业及相关单位会计信息质量进行检查的通</a></td>
+                                                    <td width="22%" class="grey"><span title="财监[2001]60号">财监[2001]60号</span></td>
+                                                    <td width="12%" class="grey" nowrap>2001/8/6</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=220467" title="天津市财政局关于做好2024年度金融企业财务决算工作的通知">天津市财政局关于做好2024年度金融企业财务决算工作的通</a></td>
+                                                    <td width="22%" class="grey"><span title="津财金[2025]10号">津财金[2025]10</span></td>
+                                                    <td width="12%" class="grey" nowrap>2025/2/25</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=108429" title="上海市财政局关于印发本市地方金融企业2011年度财务会计决算报表格式和编制说明的通知">上海市财政局关于印发本市地方金融企业2011年度财务会计</a></td>
+                                                    <td width="22%" class="grey"><span title="沪财企[2011]87号">沪财企[2011]87</span></td>
+                                                    <td width="12%" class="grey" nowrap>2011/12/16</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=172618" title="关于印发《金融企业绩效评价办法》的通知">关于印发《金融企业绩效评价办法》的通知</a></td>
+                                                    <td width="22%" class="grey"><span title="财金[2016]35号">财金[2016]35号</span></td>
+                                                    <td width="12%" class="grey" nowrap>2016/6/2</td>
+                                                </tr>
+                                                                                                                                                                                                <tr>
+                                                    <td width="66%" align="left"><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=show&lawid=184455" title="北京市财政局转发财政部关于印发2017年度金融企业财务决算报表[证券类]的通知">北京市财政局转发财政部关于印发2017年度金融企业财务决</a></td>
+                                                    <td width="22%" class="grey"><span title="京财金融[2017]2545号">京财金融[2017]</span></td>
+                                                    <td width="12%" class="grey" nowrap>2017/11/22</td>
+                                                </tr>
+                                                                                                                                            </table>
+                                                                                                                                </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                    <!--end-->
+                </td>
+            </tr>
+        </table>
+    </div>
+    
+      <div class="blank9"></div>
+
+<div class="esnai_footer">
+<div align="center" class="pic" style="width:170px;">
+ </div>
+<div class="word" style="width:775px;" align="center">上海国家会计学院旗下更多网站：<a href="//www.snai.edu.cn" target="_blank" class="non-line">学院主页</a>　　<a href="//www.isnai.cn" target="_blank" class="non-line">上海国家会计学院远程教育网</a>　　<a href="http://www.afdi.org.cn" target="_blank" class="non-line">亚太财经与发展学院</a></div>
+<div class="word2" style="width:775px;" align="center">上海国家会计学院中国会计视野网站版权所有&nbsp;&nbsp;&nbsp;&nbsp;增值电信业务经营许可证：沪B2-20201082<br />
+  上海市青浦区蟠龙路200号(201702)   联系电话：021-69768000-68145<br />
+  工作时间:8:30-16:30　   传真：021-69768028 <br>
+<a href="//beian.miit.gov.cn" target="_blank">沪ICP备05013522号</a></div>
+</div>
+
+<!--底部广告条-->
+<!--
+<div id="appOpen"></div>
+    <div id="appAdv">
+        <div class="appAdvInner"><a href="javascript://" class="close"></a></div>
+    </div>
+-->
+
+<script type="text/javascript">
+<!--
+/*
+	$(function(){
+		$('#appAdv').find('.close').bind('click', function(){
+			$('#appAdv').animate({'width':'0'}, function(){
+				$(this).hide();
+				$('#appOpen').show().animate({'left':'0px'});
+			});
+		});
+		$('#appOpen').bind('mouseover', function(){
+			$('#appOpen').animate({'left':'-95px'}, function(){
+				$(this).hide();
+				$('#appAdv').show().animate({'width':'100%'});
+			});
+		});
+
+                if ($.cookie('advtime')) {
+                    $('#appAdv .close').click();
+                } else {
+                    var cookietime = new Date(); 
+                    cookietime.setTime(cookietime.getTime() + (1800 * 1000));
+                    $.cookie('advtime', '1', {expires: cookietime, path: '/', domain: 'esnai.com'});
+                }
+                
+	});
+*/
+//-->
+</script>
+
+<style type="text/css">
+	#appOpen{background:url(//www.esnai.cn/images/appOpen.png) no-repeat;width:44px;height:95px;position:fixed;left:-95px;bottom:100px;display:none;}
+	#appAdv{background:url(//www.esnai.cn/images/bg.png) repeat-x;width:100%;position:fixed;bottom:0;left:0;z-index:99;height:202px;}
+	#appAdv .appAdvInner{background:url(//www.esnai.cn/images/zxapp.png) center bottom no-repeat;width:961px;height:194px;margin:0px auto;position:relative;}
+	#appAdv .appAdvInner .close{background:url(//www.esnai.cn/images/close.png) no-repeat;width:25px;height:25px;display:block;position:absolute;right:5px;top:50px}
+</style>
+
+</body>
+</html>
+
+    <script type="text/javascript" src="/template/js/loadlawtype.js"></script>
+
+    <div id="w_set_fav" class="easyui-window" title="收藏法规" icon="icon-save" style="width:640px;height:420px;padding:5px;background: #fafafa;visibility:hidden" maximized="false" maximizable="true" closable="true" closed="true" collapsible="false" resizable="false" modal="true">
+        <div class="easyui-layout" fit="true">
+            <div region="center" border="false" style="padding:10px;background:#fff;border:1px solid #ccc;">
+                <div id="folder_list">
+
+                </div>
+            </div>
+            <div region="south" border="false" style="text-align:right;height:40px;line-height:30px;padding:5px;">
+                <a class="easyui-linkbutton" icon="icon-ok" href="javascript:void(0)" onclick="save2userfolder();return false;">确 定</a>
+                <a class="easyui-linkbutton" icon="icon-cancel" href="javascript:void(0)" onclick="jQuery('#w_set_fav').window('close');return false;">取 消</a>
+            </div>
+        </div>
+    </div>
+
+
+</body>
+</html>
