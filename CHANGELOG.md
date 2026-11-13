@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.33] - 2026-11-13
+### Changed
+- docs[multi]:归档 1984 年征收超标准排污费财务管理和会计核算办法
+  - 新建 docs/finance/cas/paiwu_1984/: 正文十条、README、底稿
+  - 底稿 raw/esnai_2619.html 转 UTF-8 无 BOM / LF
+  - cas/README.md 制度版本表登记
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #76
+- release version 0.2.33
+
 ## [0.2.32] - 2026-11-13
 ### Changed
 - docs[multi]:同步财政制度原文缺口的过时表述
@@ -4082,7 +4092,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...HEAD
+[0.2.33]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...v0.2.33
 [0.2.32]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...v0.2.32
 [0.2.31]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...v0.2.31
 [0.2.30]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...v0.2.30
