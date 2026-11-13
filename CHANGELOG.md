@@ -3,6 +3,36 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.34] - 2026-11-13
+### Changed
+- docs[multi]:同步原文缺口登记的剩余过时表述
+  - source_gaps.md: 49 号改为银行/保险 2019 年后已由 36 号落库, 2001-2018 区间仍需自设计
+  - source_gaps.md: 37 号改为会保险 01-04 已全落; OCR 环境改为 3.13.17; 优先级 5 的三项标记已归档
+  - baoxian_2023/README.md: 36 号银行/保险版 01/02 已落, 03/04 未落
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #77
+- docs[multi]:精简 source_gaps 只保留当前缺口
+  - 删除已补齐的 2003-2005 行业核算办法、1993 两则两制与金融各制度条目
+  - 保留 49 号银行/保险历史主表、金融保险财务制度、未归档子行业制度
+  - 并入地方教育附加 9 个地区, 保留非文件类四项
+  - 删除历史完成项与优先级列表
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #78
+- docs[multi]:归档财会〔2003〕17 号证券公司执行金融企业会计制度衔接规定
+  - 新增 zhengquan_2003_17.md: 通知 + 会计政策变更 + 12 项科目修改 + 报表项目调整 + 附表清单
+  - 归档底稿 raw/mof_80363.html（UTF-8 无 BOM / LF）
+  - 页面两处字体乱码按上下文恢复; 表样引用 zhengquan_2004 的会证系列
+  - jinrong_2001/README.md 增补证券公司衔接规定一节
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #79
+- docs[multi]:为 49 号补维基文库底稿
+  - 归档 raw/wikisource_2001_49.wiki（133 KB wikitext, UTF-8 无 BOM / LF）
+  - README 的来源与底稿两行改为维基文库, 去掉"未留存"
+  - 注明维基版 164 条 15 章与全文一致, 可作校对源
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #80
+- release version 0.2.34
+
 ## [0.2.33] - 2026-11-13
 ### Changed
 - docs[multi]:归档 1984 年征收超标准排污费财务管理和会计核算办法
@@ -4092,7 +4122,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...HEAD
+[0.2.34]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...v0.2.34
 [0.2.33]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...v0.2.33
 [0.2.32]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...v0.2.32
 [0.2.31]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...v0.2.31
