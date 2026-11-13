@@ -5,7 +5,10 @@
 [toolchain]
 # 编译器版本（1.100.0 起完整支持 edition 2024）
 channel = "1.100.0"
-# 组件：格式化与静态检查
-components = ["rustfmt", "clippy"]
+# 组件：格式化、静态检查与语言服务器
+# rust-analyzer 必须与编译器同版本：它内置的 proc-macro-srv 要读宏 crate 的 metadata，
+# 版本错一天就会报 invalid metadata version。由 rustup 随工具链安装，编辑器指向
+# $CARGO_HOME/bin/rust-analyzer.exe 即可随 toolchain 自动切换。
+components = ["rustfmt", "clippy", "rust-analyzer"]
 # 最小安装，按需补齐目标平台与组件
 profile = "minimal"
