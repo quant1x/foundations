@@ -1,0 +1,848 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<title> 征收超标准排污费财务管理和会计核算办法-全文- - 法规库 - 中国会计视野</title>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=8" />
+<link rel="stylesheet" type="text/css" href="//js.isnai.cn/easyui-1.3.2/themes/default/easyui.css" />
+<link rel="stylesheet" type="text/css" href="//js.isnai.cn/easyui-1.3.2/themes/icon.css" />
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/jquery-1.8.0.min.js"></script>
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/jquery.easyui.min.js"></script>
+<script type="text/javascript" charset="utf-8" src="//js.isnai.cn/easyui-1.3.2/locale/easyui-lang-zh_CN.js"></script>
+<!--by 飞鸟 flybird@snai.edu-->
+<link rel="stylesheet" type="text/css" href="/css/icon.css" />
+<link rel="stylesheet" type="text/css" href="/template/css/style.css" />
+<script type="text/javascript" >
+    jQuery.fn.datebox.defaults.formatter = function (date) {
+        var y = date.getFullYear();
+        var m = date.getMonth() + 1;
+        var d = date.getDate();
+        return y + '-' + m + '-' + d;
+    };
+    jQuery.fn.datebox.defaults.parser = function (s) {
+        if (s) {
+            var a = s.split('-');
+            var d = new Date(parseInt(a[0]), parseInt(a[1]) - 1, parseInt(a[2]));
+            return d;
+        } else {
+            return new Date();
+        }
+
+    };
+</script>
+<script type="text/javascript" src="https://tajs.qq.com/stats?sId=23505327" charset="UTF-8"></script>
+<script>
+    var _hmt = _hmt || [];
+    (function () {
+        var hm = document.createElement("script");
+        hm.src = "//hm.baidu.com/hm.js?117c90b441dc59584d8b235c5c69a870";
+        var s = document.getElementsByTagName("script")[0];
+        s.parentNode.insertBefore(hm, s);
+    })();
+</script>
+<script type="text/javascript">
+    jQuery.parser.onComplete = function () {
+        jQuery('#w_set_fav').css('visibility', 'visible');
+    }
+</script>
+<script type="text/javascript">
+    //user_folder_mark
+    function save2userfolder() {
+        var value = '';
+        jQuery("input[name='folderid']:checked").each(function () {
+            value = (value == '' ? $(this).val() : value + ',' + $(this).val());
+        });
+        if (value == '' && (jQuery('#new_userfolder').val() == '')) { alert('请选择一个目录'); return; }
+        jQuery.ajax({
+            url: "/do.aspx?controller=ajax&action=save2usefolder&rnd=" + Math.random(),
+            type: 'POST',
+            data: { lawid: 2619, folders: value, new_folders: jQuery('#new_userfolder').val() },
+            beforeSend: function () { },
+            error: function () {
+                //alert("发生错误数据未能载入");
+                jQuery('#w_set_fav').window('close');
+                jQuery.messager.alert('操作失败', '发生错误数据未能载入', 'error');
+            },
+            success: function (html) {
+                if (html == "OK") {
+                    jQuery('#w_set_fav').window('close');
+                    jQuery('#user_folder_mark').html('<span style="color:red">已经搜藏</span> <a href="javascript:;" onclick="show_folder_win();return false">更改收藏位置</a>');
+                }
+                else {
+                    jQuery('#w_set_fav').window('close');
+                    jQuery.messager.alert('操作失败', html, 'error');
+                }
+            }
+        });
+    }
+
+    function show_folder_win() {
+        jQuery('#new_userfolder').val('');
+        jQuery('#folder_list').load("/do.aspx?controller=ajax&action=get_usefolders_form&lawid=2619&rnd=" + Math.random(), function () {
+            //jQuery('#w_set_fav').css('visibility', 'visible');
+            jQuery('#w_set_fav').window('open');
+            jQuery('#w_set_fav').window('center');
+        })
+    }
+
+    jQuery(function () {
+        jQuery('.showip').each(function () {
+            var id = jQuery(this).attr("id");
+            jQuery('#'+id).load("/do.aspx?controller=ajax&action=ip2location&id=" + id + "&rnd=" + Math.random(), function () {
+                //alert(jQuery(id));
+            })
+        });
+    });
+
+</script>
+</head>
+<body>
+
+        <div id='wx_logo' style='margin:0 auto;display:none;'>
+<img src='/images/esnai-logo.jpg' />
+</div>
+<script type="text/javascript">
+</script>
+
+
+
+<div class="area2">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    
+<tr>
+      
+<td>
+      <link href="//img-news.esnai.cn/css/style_esnai.css" rel="stylesheet" type="text/css" />
+<script type="text/javascript" src="https://cbjs.baidu.com/js/m.js"></script>
+<script type="text/javascript">
+BAIDU_CLB_preloadSlots("748797","748796","748794","748793","752012","752011","752010","752008");
+</script>
+
+
+<div class="area">
+<table width="100%" border="0" cellpadding="0" cellspacing="0" background="//img-news.esnai.cn/images_esnai/bg-search.gif" style="border-top:1px solid #E3E3E3;border-left:1px solid #E3E3E3;border-right:1px solid #E3E3E3;">
+  <tr>
+    <td height="31" align="left" style="padding-left:10px;">[<script language="javascript">document.write("<sc" + "ript language=\'javascript\' src=\'//passport.esnai.cn/passportapi.php?charset=utf8&loginFrom=" + escape(window.location) + "\'></sc" + "ript>")</script>]<a href="//bbs.esnai.cn/money.php">金币中心</a>|<a id="sethomepage" href="javascript:Void();">设首页</a>|<a id="setfavorite" href="javascript:Void();">收藏</a>|<a href="//news.esnai.cn/english/" target="_blank">Eng</a>|<a href="//www.xbrl-cn.org/" target="_blank">XBRL中国</a>|<a href="//news.esnai.cn/36/2005/0331/16259.shtml" target="_blank"><img src="https://img-news.esnai.cn/images_esnai/rss.gif" width="12" height="12" align="absmiddle" /></a>&nbsp;&nbsp;<a href="//www.esnai.cn/m/" class="or12"><img src="//news.esnai.cn/index2012/images/mobile.gif" align="absmiddle" /><strong style="color:#FF6600;">手机版</strong></a></td>
+    <td align="right" style="padding-right:10px;">
+        <form action="//app-news.esnai.cn/ks.php" target="_blank" method="GET" id="search" name="search">
+    <span style="padding-right:10px;">
+    <input name="key" type="text" style="WIDTH: 80px" value="" size="18" />
+    <select name="infoType" style="width: 83px;">
+        <option value="0" selected="">视野全站</option>
+        <option value="1">资讯</option>
+        <option value="11">招贴/招聘</option>
+        <option value="4">学院课程</option>
+        <option value="13">百科</option>
+        <option value="6">法规</option>
+        <option value="7">社区精华</option>
+        <option value="14">远程教育</option>
+    </select>
+    <input type="submit" value=" " style="border: medium none; width:66px; background: url('//img-news.esnai.cn/images_esnai/input_bg3.gif') no-repeat scroll 0pt 0pt transparent; cursor: pointer;"></span>
+</form>
+
+      <!--
+        <input id="headSearchKey" name="headSearchKey" style="width: 80px;"/>&nbsp;<SELECT id=headInfoType style="WIDTH: 80px" name=headInfoType> <OPTION value=0 selected>视野全站</OPTION> <OPTION value=1>资讯</OPTION> <OPTION value=11>招贴/招聘</OPTION> <OPTION value=4>学院课程</OPTION> <OPTION value=12>爱享</OPTION> <OPTION value=13>百科</OPTION> <OPTION value=6>法规</OPTION> <OPTION value=7>社区精华</OPTION> <OPTION value=8>文库</OPTION> <OPTION value=9>书店</OPTION> <OPTION value=10>博客</OPTION><OPTION value=14>远程教育</OPTION></SELECT>&nbsp;
+        <a href="javascript:doKSSearch()"><img src="//img-news.esnai.cn/images_esnai/input_bg3.gif" align="absmiddle" /></a>
+      -->
+    </td>
+  </tr>
+</table>
+<script type="text/javascript">
+$(document).ready(function(){
+// 添加收藏
+$("#setfavorite").click(function(){
+            var ctrl = (navigator.userAgent.toLowerCase()).indexOf('mac') != -1 ? 'Command/Cmd': 'CTRL';
+            if (document.all) {
+                window.external.addFavorite('//www.esnai.cn/', '中国会计视野');
+            } else if (window.sidebar) {
+                window.sidebar.addPanel('中国会计视野', '//www.esnai.cn/', "");
+            } else {
+                alert('您可以尝试通过快捷键' + ctrl + ' + D 加入到收藏夹~');
+            }
+                return false;
+});
+// 设为首页
+$("#sethomepage").click(function(){
+        var url = this.href;
+        try {
+            this.style.behavior = "url(#default#homepage)";
+            this.setHomePage(url);
+        } catch (e) {
+            if (document.all) {
+        document.body.style.behavior="url(#default#homepage)";
+        document.body.setHomePage(url);            
+            } else if (window.sidebar) {
+if (window.netscape) {
+                try {
+                    netscape.security.PrivilegeManager.enablePrivilege("UniversalXPConnect");
+                } catch (e) {
+                    alert("此操作被浏览器拒绝！\n请在浏览器地址栏输入“about:config”并回车\n然后将 [signed.applets.codebase_principal_support]的值设置为'true',双击即可。");
+                    return false;
+                }
+}
+                var prefs = Components.classes["@mozilla.org/preferences-service;1"].getService(Components.interfaces.nsIPrefBranch);
+                prefs.setCharPref('browser.startup.homepage',url);
+            } else {
+                alert('您的浏览器不支持自动设置首页, 使用浏览器菜单或在浏览器地址栏输入“chrome://settings/browser”手动设置!');
+            }
+        }
+        return false;
+});
+});
+</script> 
+<table width="100%" border="0" cellspacing="0" cellpadding="0" style="border-bottom:1px solid #CDCDCD;border-left:1px solid #E3E3E3;border-right:1px solid #E3E3E3;">
+  <tr>
+    <td width="27%" align="center"><a href="//www.esnai.cn"><img src="//img-news.esnai.cn/images_esnai/logo.gif" width="160" height="60" /></a></td>
+    <td align="left" class="line-height130">
+	<div class="headnav">
+    <ul>
+    <li><a href="//www.esnai.cn">首页</a></li>
+	    <li><a href="//ks.esnai.cn/" target="_blank">会搜</a></li>
+            <li><strong class="blue">信息</strong></li>
+            <li><a href="//kuaibao.esnai.cn/" target="_blank">会报</a> </li>
+            <li><a href="//news.esnai.cn/33/" target="_blank">资讯</a> </li>
+            <li><a href="//law.esnai.cn/" target="_blank">法规</a> </li>
+            <li><a href="//shuo-news.esnai.cn/" target="_blank">会说</a> </li>
+            <li><a href="//news.esnai.cn/39" target="_blank">职场</a> </li>
+            <li><strong class="blue">知识</strong></li>
+            
+            <li><a href="//baike.esnai.cn/" target="_blank">百科</a> </li>
+            <li><a href="//news.esnai.cn/34/" target="_blank">考试</a> </li>
+            <li><strong class="blue">交流</strong></li>
+            <li><a href="//bbs.esnai.cn/" target="_blank">论坛</a> </li>
+	</ul>
+	</div>
+	<div class="headnav">
+    <ul>
+<li><strong class="blue">上国会课程</strong></li>
+              <li><a href="//www.snai.edu.cn/" target="_blank">面授\学位</a> </li>
+              <li><a href="//www.isnai.cn/" target="_blank">网络教育</a> </li>
+    </ul>
+
+  </div></td>
+  </tr>
+</table>
+<table width="100%" border="0" cellspacing="0" cellpadding="0">
+  <tr>
+    <td height="5"></td>
+  </tr>
+</table>
+
+
+
+
+</div>
+
+      
+</td>
+    
+</tr>
+  
+</table>
+</div>
+
+
+<div class="area2">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    <tr>
+      <td height="5" colspan="2"></td>
+    </tr>
+    <tr>
+      <td width="18%" height="30" align="left" class="ztwhtie"><a href="/"><img src="/template/images/logo-laws.jpg" width="287" height="30" border="0" /></a></td>
+      <td width="82%" align="center" bgcolor="#2851a9"><a href="/my/" class="white">我的法规</a>　<a href="/newlaw/" class="white">最新法规</a>　<a 
+      href="/toplaw/" class="white">点击最多</a>　<!--<a href="/topcomment/" class="white">评论最多</a>-->　<a 
+      href="/#disabledlaws" class="white">失效法规</a>　<a 
+      href="/#downloads" class="white">资料下载</a>　<a href="/#articles" class="white">法规解读</a>　<!--<a 
+      href="http://ishare.esnai.com/view/122374.aspx" target="_blank" class="white">下载绿色版</a>-->　<a 
+      href="https://law.esnai.cn/do.aspx?controller=home&action=show_search_form" target="_blank" class="white">法规搜索</a>
+      </td>
+    </tr>
+    <tr>
+      <td height="5" colspan="2"></td>
+    </tr>
+  </table>
+</div>
+        <div class="area2">
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+                <td width="260" height="600" valign="top">
+                          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+          <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td align="center" valign="top" bgcolor="#f6f6f6" style="border:1px solid #e2e2e2;">              
+              
+              </td>
+            </tr>
+          </table></td>
+        </tr>
+      </table>
+      <!--
+        <table width="100%" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td height="8"></td>
+          </tr>
+        </table>
+        -->
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td height="8"></td>
+                        </tr>
+                    </table>
+                            <table width="100%" border="0" cellspacing="0" cellpadding="0">
+          <tr>
+            <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="center" valign="top" bgcolor="#FFFFFF" style="border:1px solid #e2e2e2;"><table width="100%" border="0" cellspacing="0" cellpadding="5">
+                    <tr>
+                      <td width="82%" bgcolor="#FFFFFF" style="border-bottom:1px solid #e2e2e2;font-family:'微软雅黑';"><strong>　法规分类</strong></td>
+                      <td width="18%" align="center" bgcolor="#FFFFFF" style="border-bottom:1px solid #e2e2e2;"><img src="/template/images/arrow-red-bt.gif" width="10" height="12" /></td>
+                    </tr>
+                  </table>
+                    <table width="90%" border="0" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td height="300" valign="top">
+						<div class="lb0">
+
+                            <ul id="tLawType">
+                            Loading...
+                            </ul> 
+						</div>
+						</td>
+                      </tr>
+                    </table></td>
+                </tr>
+            </table>
+            </td>
+          </tr>
+        </table>                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td height="8"></td>
+                        </tr>
+                    </table>
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+    <tr>
+    <td bgcolor="#f1f1f1" style="border:1px solid #f1f1f1;"><table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+            <td valign="top" bgcolor="#FFFFFF" style="border:1px solid #e2e2e2;"><table width="100%" border="0" cellspacing="0" cellpadding="5">
+                <tr>
+                <td width="52%" style="border-bottom:1px solid #e2e2e2;font-family:'微软雅黑';"><strong>　热点专题</strong></td>
+                <td width="48%" align="right" style="border-bottom:1px solid #e2e2e2;"><a href="#"><img src="/template/images/more.gif" width="67" height="17" border="0" /></a></td>
+                </tr>
+                <tr>
+                <td colspan="2" align="center" valign="top" bgcolor="#f6f6f6">
+                <table width="95%" border="0" cellspacing="0" cellpadding="5">
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=17"></a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=26">【企业会计准则】</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=16">CPA考试法规汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=8">IPO相关法规</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=18">电子商务法规汇编（2014）</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=3">二手房买卖</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=19">公司法及司法解释汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=20">会计专业技术资格考试法规汇编（2015）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=21">借款担保法规专辑（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=10">境外上市相关法规</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=22">民间资本法规专辑（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=23">上海自贸区政策汇编（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=24">外汇管理法规（2014）</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=1">西部大开发</a></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=2">振兴东北</a></td>
+                    </tr>
+                                        <tr>
+                    <td height="10"></td>
+                    </tr>
+                                                            <tr>
+                    <td align=left><img src="/template/images/dot-red.gif" /><a href="/do.aspx?controller=home&action=subject&id=25">征收拆迁补偿法规专辑（2014）</a></td>
+                    </tr>
+                                                        </table></td>
+                </tr>
+            </table></td>
+        </tr>
+    </table></td>
+    </tr>
+</table>                </td>
+                <td width="8">&nbsp;</td>
+                <td valign="top">
+                    <!--start-->
+
+
+                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                            <td style="border:1px solid #f1f1f1;">
+
+                                <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                    <tr>
+                                        <td style="border:1px solid #f1f1f1;">
+                                            <table width="100%" border="0" cellspacing="0" cellpadding="5">
+                                                <tr>
+                                                    <td height="40" align="left" style="border:1px solid #e2e2e2;">
+                                                        &nbsp;&nbsp;
+                                                        <a href="/">首页</a> >
+                                                                                                                <a href="/do.aspx?controller=home&action=ListByType&lawtype=006">会计法规</a> >
+                                                                                                                <a href="/do.aspx?controller=home&action=ListByType&lawtype=006007">行业会计制度</a> >
+                                                                                                            </td>
+                                                </tr>
+                                            </table>
+                                        </td>
+                                    </tr>
+                                </table>
+
+
+
+                                <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                    <tr>
+                                        <td align="center" valign="top" style="border:1px solid #e2e2e2;">
+
+                                            <table width="95%" border="0" cellspacing="0" cellpadding="0">
+                                                <tr>
+                                                    <td width="19%" height="40" align="center" class="zt-large"><strong>法规内容</strong> </td>
+                                                    <td width="81%" height="40" class="zt14">&nbsp;<span style="color:red">本文仅供参考，如需引用请以正式文件为准</span></td>
+                                                </tr>
+                                                <tr>
+                                                    <td height="1" colspan="2" bgcolor="#003399"></td>
+                                                </tr>
+                                            </table>
+                                            <table width="90%" border="0" cellspacing="0" cellpadding="3" style="margin-top:10px; text-align:left;">
+                                                <tbody>
+                                                    <tr>
+                                                        <td width="74" align="left" nowrap="nowrap" class="grey" id="tdTitle">发文标题：</td>
+                                                        <td width="524" align="left" class="zt12"><b>征收超标准排污费财务管理和会计核算办法</b></td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap" colspan="">发文文号：</td>
+                                                        <td class="zt12"></td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">发文部门：</td>
+                                                        <td class="zt12">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Department=208" target=_blank>建设部</a>
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Department= 22" target=_blank> 财政部</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">发文时间：</td>
+                                                        <td class="zt12">1984-5-13</td>
+                                                    </tr>
+
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">实施时间：</td>
+                                                        <td class="zt12">1984-7-1</td>
+                                                    </tr>
+                                                                                                        <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">法规类型：</td>
+                                                        <td class="zt12">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&LawType=006007" target=_blank>行业会计制度</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">所属行业：</td>
+                                                        <td class="zt12" align="left">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&Trade=6" target=_blank>国家机关、政党机关和社会团体</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">所属区域：</td>
+                                                        <td class="zt12" align="left">
+                                                                                                                        <a href="/do.aspx?controller=home&action=search&District=000100000000" target=_blank>中国</a>
+                                                                                                                    </td>
+                                                    </tr>
+                                                     <!--<tr>
+                                                        <td class="grey" align="left" nowrap="nowrap">阅读人次：</td>
+                                                        <td class="zt12">4827</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td name="Ctitle" class="grey" align="left" nowrap="nowrap">评论人次：</td>
+                                                        <td name="Ccontent" class="zt12">0</td>
+                                                    </tr>-->
+                                                    <tr>
+                                                        <td name="Ctitle" class="grey" align="left" nowrap="nowrap">页面功能：</td>
+                                                        <td class="zt12" name="Ccontent">
+
+                                                            <div class="function">
+                                                                <ul class="funclf">
+                                                                                                                                        <li class="drop_on" onMouseOver1="this.className=&#39;drop_on&#39;" onMouseOut1="this.className=&#39;drop_off&#39;">
+                                                                        <a class="f_favor" href="javascript:;" onclick="show_folder_win();return false"></a>
+                                                                        <span class="tooltip">加入收藏</span>
+                                                                    </li>
+                                                                                                                                        <a href="/print/2619/" title="打印" style="margin-right:3px"><img width="22" height="22" src="/template/images/printer.png" border="0" /></a>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;">
+                                                                                                                                                                                                                    </li>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;"><a class="f_close" href="javascript:void(0);" onClick="window.open(&#39;/print/print.jsp&#39;,&#39;print&#39;,&#39;height=500,width=570,top=0,left=0,toolbar=no,menubar=no,scrollbars=yes,location=no, status=no&#39;);" target="_self"></a><span class="tooltip">关闭</span></li>
+                                                                </ul>
+
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+                                            <table width="90%" border="0" cellspacing="0" cellpadding="3">
+                                                <tbody>
+                                                    <tr>
+                                                        <td align="left" valign="top" nowrap="nowrap" class="grey" id="tdTitle">发文内容：</td>
+                                                    </tr>
+                                                    <tr>
+                                                        <td class="line-height2 zt14" colspan="2" id="tdContent" style="padding:10px 20px 10px 20px;text-align:left">
+                                                            <a href="http://law.esnai.com/law_show.aspx?LawID=2619" title="法规:征收超标准排污费财务管理和会计核算办法" target=_blank>征收超标准排污费财务管理和会计核算办法</a>1984年5月13日，<BR>　　<BR>　　根据国务院国发[1982]21号文发布的《<a href="http://law.esnai.com/law_show.aspx?LawID=2799" title="法规:征收排污费暂行办法" target=_blank>征收排污费暂行办法</a>》中关于“征收排污费，纳入预算内，作为环境保护补助资金，按专项资金管理，不参与分成”的规定和国务院国发[1984]64号文以及财政部、城乡建设环境保护部等七个部委文件“关于环境保护资金渠道的规定通知”即(84)城环字331号文，关于排污费补助资金列支范围的精神，为加强对排污费资金的管理，特制定征收排污费财务管理和会计核算办法。<BR>　　这个办法基本上统一了排污费资金预算管理、预算科目和收支结算及会计核算方法。各级环境保护部门和各级征收排污费监理站、所，要切实按照执行。各级财政部门要加强监督检查，严防滥用、挪用，共同管好和使用好这项资金，使其发挥更大的效益。<BR>　　第一条 财务管理的任务。是为加强对征收排污费的预算管理，收好、管好、用好环境保护专项资金，根据监测数据和收费标准，督促企业按照规定如期足额地缴纳排污费。合理节约使用环保补助资金，努力提高环保补助资金的利用率，取得较好的环境效益，经济效益和社会效益。为治理污染、改善环境、搞好环境管理工作服务。<BR>　　第二条 管理原则。根据“统一领导、分级管理”的原则，征收排污费应分别纳入各级地方预算，实行收支两条线管理，收入按征收环节全部上缴地方金库，不参与地方体制分成；支出本着量入为出，专款专用的原则，由地方财政部门从收取的排污费中按环保部门的治理环境污染计划拨款。同时防止排污费资金坐支、挪用。各级财政部门、环保部门应负责监督检查上述原则的贯彻实施。<BR>　　第三条 年度预算的编报。各级环保部门应于年度开始时，根据上年执行数和本年实际情况，正式编制年度收支预算(附表1)，报送同级财政部门，经审核同意后，联合上报上级环保主管部门和财政部门一份，以便逐级汇总。<BR>　　各省、市、自治区环保部门对排污费年度收支预算经过逐级审核汇总后，应报送建设部环保局两份备案。报送时间至迟不超过当年三月底。财政部门上报时间根据财政部对年度预算编报要求规定的时间报送。<BR>　　征收排污费应以实际实现数为准。年度预算执行中如有变化，可于三季度末在量入为出的原则下进行一次收支预算的调整。<BR>　　第四条 收入管理。各级负责征收排污费的环保部门，应在所在地人民银行开立“征收排污费专户”(作为财政存款不计利息)、开出的“征收排污费通知书”应注明指定的银行帐号，排污单位在规定期限内，用“付款委托书”、“信汇委托书”或“委托收款书”，缴入指定的收费专户，在交通便利，银行分支机构分布面广的直辖市或有条件的大、中城市，亦可由市级环保部门开立一个“征收排污费专户”集中收缴。此项收费专户只用于排污费收入的存储和解缴，不得用于其它款项支出。各级环保部门征收的排污费除少数无开户银行的缴款单位外，一律不收现金。发生个别的现金收款，亦应及时存入“收费专户”。<BR>　　各级环保部门于每月终了后10日内，将已收的排污费，提高征收标准费，加倍收费、滞纳金和补偿性罚款等，用金库缴款书，从人民银行收费专户中以“其它收入类——征收排污费收入”科目悉数解缴地方金库。根据省、市、自治区规定，中央部属企、事业单位；省、市(地)属企、事业单位缴纳排污费需上缴省、市(地)的，应分别计算，按月用金库缴款书分别缴入省、市(地)级金库。集中收费的直辖市和大、中城市，由市环保部门统一缴入金库。<BR>　　收入缴库后，应编制“征收排污费收入解缴明细表”(附表2)，以便环保部门和财政部门与解缴金库数核对。编报份数由各省、市、自治区按需要自定。<BR>　　第五条 环境保护补助资金的使用范围。<BR>　　污染源治理补助费，主要用于补助交费单位治理污染源。交费单位在提出治理方案时，须经主管部门审查，所需资金应首先利用自有财力安排，如确有不足时，可向环保部门和财政部门申请补助，这种补助一般不得超过所缴排污费的80%。个别交费单位因所缴款项不足经主管部门同意，超额补助部分由自有资金归还。对某些环境效益、经济效益显著的个别重点治理项目，如资金缺口较大，治理单位有偿还能力，经环保部门和主管部门协商同意，可向建设银行申请低息优惠<a href="http://law.esnai.com/law_show.aspx?LawID=8611" title="法规:贷款" target=_blank>贷款</a>，建设银行可使用财政拨入的环保资金贷给，所收利息(低息)作为建设银行收入。<BR>　　其余部分由各地环境保护部门掌握，主要用于补助环境保护部门的监测仪器设备购置费，包括国产仪器设备、进口仪器设备和监测车辆的购置。<BR>　　业务活动补助费，主要用于污染源监测、调查、监测方法与技术的研究、环境保护宣传教育、技术培训、奖励等，以及5万元以下的监测业务用房，零星小型建设补助等方面。但不得用于盖办公楼、宿舍等非业务性开支。<BR>　　排污监理人员应列地方事业编制，其人员和业务费用，按财政部(81)财预字第216号文规定，由地方事业费中解决，不足部分从环境保护补助资金中给予适当补助。<BR>　　<BR>　　<BR>　　综合性治理措施和示范科研的补助费，用于地区综合性的防治和为开展环境综合防治而进行的专题调研等。不得用于城市建设，环境卫生和绿化等项目。<BR>　　为避免资金分散，交纳的排污费80%部分，也可以按系统或主管局适当集中使用。留给各地环保部门掌握的排污费中用于环保部门自身部分，原则上由省、市自治区环保部门集中管理；财政部门监督使用。<BR>　　以上各项费用、按照规定的用款计划执行，年终如有结余，可以结转下年使用。<BR>　　第六条 财政拨款。各级财政部门于每季度开始10日后，将上季度入库排污费的80%部分根据环保部门申请办理拨款手续，一次拨入环保部门在建设银行开立的环保补助资金专户。环保部门按已批准的治理污染项目分期分批拨款；或由环保部门分配给各主管局安排用于补助企、事业单位治理污染源。由建设银行监督拨款。对排污费收入的其余部分及提高征收标准、加倍收费、滞纳金和补偿性罚款部分，由财政部门根据环保部门的业务进度和用款计划，一次或按季拨给环保部门，由环保部门再拨给用款单位，其中用于综合性治理部分，亦由环保部门存入建设银行，按治理项目由建设银行监督用款；用于环保部门自身部分，凡涉及市(地)、区、县的，要相应抄送当地财政部门以便监督使用。<BR>　　省、市、自治区集中部分，按照规定应拨付给征收地区使用的，定期由省、市、自治区财政部门作为专项预算拨款下达各级财政，同时抄告当地环保部门，此项拨款一并使用于综合性治理措施，环保部门监测仪器设备购置、业务活动和排污监理补助的业务性开支，按预算计算安排使用。<BR>　　第七条 支出结报。凡属一次性拨补款项，可按拨出数为支出数；按实报销的，拨款时以“暂付款”处理。项目完成后办理结算，按实际支出数核销、收回结余资金，冲减“暂付款”。拨给各级环保部门的排污监理补助费，以拨出数作为支出数，结余资金年终不上缴，结转下年继续使用。<BR>　　各级环保部门应根据会计核算办法规定的表式和日期，逐级报送月报、季报和年度决算。省、市、自治区汇总的年度决算应于次年二月底前报送建设部环保局两份。<BR>　　第八条 为了保持征收排污费收支的连续性，各级环保部门要对执行国务院《征收排污费暂行办法》以前征收的排污费认真进行清理。挪用、占用的资金要收回。并编出以前年度排污费收支决算表，报送各省、市、自治区环保和财政部门，由省、市、自治区环保部门汇总后报送建设部环保局两份备案。同时将结余资金，包括各类银行存款，一并缴入同级财政金库。此项结余资金应并入预算内管理。按环保补助资金的规定使用，各级财政部门应对以前年度的排污费的清理进行监督检查。<BR>　　各级环保部门在对以前年度排污费收支认真清理后，每年应将当年的排污费收入缴库数、财政部门实际拨款数和待安排的环境保护专项资金结余数，于年度终了后，与财政部门双方及时核对清楚，以便列入下年度预算安排。<BR>　　第九条 征收排污费是贯彻环保法规，加强管理，促进治理的一项重要工作。各级环保部门应健全管理机构，配备必要的财会人员，切实把排污费收好、管好、用好。<BR>　　第十条 本办法自1984年7月1日起执行。各省、市、自治区可根据本办法的原则，结合各自的特点作必要的补充规定，并报建设部环保局和财政部备案。<a href="http://news.esnai.cn/36/2012/1211/83936.shtml" target="_blank"><img src="/template/images/logo-mini.gif" width="17" height="19" align="absmiddle" /></a>
+                                                        </td>
+                                                    </tr>
+                                                                                                                                                                                                                                                                    
+                                                </tbody>
+                                            </table>
+                                                                                        <table width="90%" border="0" cellspacing="0" cellpadding="3" style="margin-top:10px; text-align:center; margin-bottom:20px" align="center">
+                                                <tbody>
+                                                    <tr>
+                                                        <td width="74" align="left" nowrap="nowrap" class="grey" id="tdTitle">&nbsp;</td>
+                                                        <td width="524" align="left" class="zt12">
+
+                                                            <div class="function">
+                                                                <ul class="funclf">
+                                                                                                                                        <li class="drop_on" onMouseOver1="this.className=&#39;drop_on&#39;" onMouseOut1="this.className=&#39;drop_off&#39;">
+                                                                        <a class="f_favor" href="javascript:;" onclick="show_folder_win();return false"></a>
+                                                                        <span class="tooltip">加入收藏</span>
+                                                                    </li>
+                                                                                                                                        <a href="/print/2619/" title="打印" style="margin-right:3px"><img width="22" height="22" src="/template/images/printer.png" border="0" /></a>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;">
+                                                                                                                                                                                                                    </li>
+                                                                                                                                        <li class="drop_off" onMouseOver="this.className=&#39;drop_on&#39;" onMouseOut="this.className=&#39;drop_off&#39;"><a class="f_close" href="javascript:void(0);" onClick="window.open(&#39;/print/print.jsp&#39;,&#39;print&#39;,&#39;height=500,width=570,top=0,left=0,toolbar=no,menubar=no,scrollbars=yes,location=no, status=no&#39;);" target="_self"></a><span class="tooltip">关闭</span></li>
+                                                                </ul>
+
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                            </table>
+                                                                                                                                                                                
+											<!--2020年08月24日应杨武要求关闭该功能-->
+                                            <!--<br />
+                                            <div id="PanComment">
+
+                                                <input type="hidden" name="hidItemID" id="hidItemID" value="1353">
+                                                <strong style="float:left;margin-left:35px;">新评论：</strong>
+                                                <table width="94%" border="0" cellspacing="0" cellpadding="0">
+                                                    <tbody>
+                                                        <tr>
+                                                            <td align="center">
+                                                                <table width="96%" border="0" cellspacing="0" cellpadding="0">
+
+                                                                    <tbody>
+                                                                        <tr>
+                                                                            <td colspan="2">
+                                                                                
+                                                                                <table id="commenttable" width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#F1F1F1" style="">
+                                                                                    <tbody>
+                                                                                        <tr>
+                                                                                            <td valign="top">
+                                                                                                <style type="text/css">
+                                                                                                    .commnetTitle {
+                                                                                                        height: 40px;
+                                                                                                        width: 95%;
+                                                                                                        clear: both;
+                                                                                                        border-bottom: 1px solid #e5e5e5;
+                                                                                                    }
+
+                                                                                                        .commnetTitle .name {
+                                                                                                            width: 20%;
+                                                                                                            float: left;
+                                                                                                            text-align: left;
+                                                                                                            margin-top: 10px;
+                                                                                                        }
+
+                                                                                                    .aqw_pub {
+                                                                                                        cursor: pointer;
+                                                                                                        width: 54px;
+                                                                                                        height: 24px;
+                                                                                                        line-height: 24px;
+                                                                                                        float: right;
+                                                                                                        background-color: #00a5e8;
+                                                                                                        color: #ffffff;
+                                                                                                        font-size: 12px;
+                                                                                                        margin-top: 6px;
+                                                                                                        text-align: center;
+                                                                                                        border: 0;
+                                                                                                    }
+
+                                                                                                        .aqw_pub a {
+                                                                                                            text-decoration: none;
+                                                                                                            color: #FFF;
+                                                                                                        }
+
+                                                                                                    .mainContent {
+                                                                                                        padding: 10px 10px 0 10px;
+                                                                                                        text-align: left;
+                                                                                                        width: 90%;
+                                                                                                    }
+
+                                                                                                        .mainContent .aq_write {
+                                                                                                            border-bottom: dashed 1px #d9d9d9;
+                                                                                                        }
+
+                                                                                                            .mainContent .aq_write .aqwright h3 {
+                                                                                                                height: 14px;
+                                                                                                                line-height: 14px;
+                                                                                                                font-size: 12px;
+                                                                                                                font-weight: 400;
+                                                                                                                color: #00a5eb;
+                                                                                                            }
+
+                                                                                                                .mainContent .aq_write .aqwright h3 a {
+                                                                                                                    color: #00a5eb;
+                                                                                                                }
+
+                                                                                                                .mainContent .aq_write .aqwright h3 span {
+                                                                                                                    color: #8C8C8C;
+                                                                                                                    margin-left: 15px;
+                                                                                                                    font-family: Microsoft YaHei;
+                                                                                                                    font-size: 12px;
+                                                                                                                }
+
+                                                                                                            .mainContent .aq_write .ansright_cont {
+                                                                                                                position: relative;
+                                                                                                                min-height: 20px;
+                                                                                                                line-height: 20px;
+                                                                                                                overflow: hidden;
+                                                                                                                margin: 6px 0 0 0;
+                                                                                                                font-size: 14px;
+                                                                                                                color: #4c4c4c;
+                                                                                                                word-break: break-all;
+                                                                                                                word-wrap: break-word;
+                                                                                                                font-family: Microsoft YaHei;
+                                                                                                                font-size: 14px;
+                                                                                                                padding-bottom: 15px;
+                                                                                                            }
+
+                                                                                                                .mainContent .aq_write .ansright_cont a {
+                                                                                                                    position: absolute;
+                                                                                                                    width: 100px;
+                                                                                                                    height: 20px;
+                                                                                                                    bottom: 0;
+                                                                                                                    left: 50%;
+                                                                                                                    margin-left: -50px;
+                                                                                                                }
+
+                                                                                                    .jiazai {
+                                                                                                        margin-bottom: 20px;
+                                                                                                    }
+
+                                                                                                        .jiazai .conBtn {
+                                                                                                            width: 250px;
+                                                                                                            height: 35px;
+                                                                                                            line-height: 35px;
+                                                                                                            color: #ffffff;
+                                                                                                            background: #00a5e8;
+                                                                                                            font-size: 16px;
+                                                                                                            text-align: center;
+                                                                                                            display: block;
+                                                                                                            margin: 20px auto 0;
+                                                                                                        }
+
+                                                                                                            .jiazai .conBtn:hover {
+                                                                                                                background: #028cc4;
+                                                                                                                color: #ffffff;
+                                                                                                                text-decoration: none;
+                                                                                                            }
+                                                                                                </style>
+
+                                                                                                <table width="100%" border="0" cellpadding="0" cellspacing="1" bgcolor="#E2E2E2">
+                                                                                                    <tbody>
+                                                                                                        <tr>
+                                                                                                            <td align="center" valign="top" bgcolor="#FFFFFF">
+                                                                                                                <div class="commnetTitle">
+                                                                                                                    <div class="name"><strong>评论<img src="//img-news.esnai.cn/images_esnai/arrow-red.gif" width="19" height="10"></strong></div>
+                                                                                                                    <div class="aqw_pub"><a href="http://bbs.esnai.cn/forum.php?mod=viewthread&amp;tid=5138735#f_pst" target="_blank" id="replyBtn">发表</a></div>
+                                                                                                                </div>
+
+                                                                                                                <span id="replyLists">
+
+                                                                                                                </span>
+                                                                                                                <div class="jiazai" id="loadMore" style="display:none;"><a class="conBtn" href="javascript:getReply();">点击加载更多</a></div>
+                                                                                                            </td>
+                                                                                                        </tr>
+                                                                                                    </tbody>
+                                                                                                </table>
+
+
+                                                                                            </td>
+                                                                                        </tr>
+                                                                                    </tbody>
+                                                                                </table>
+                                                                                <div class="blank9"></div>
+                                                                                <script type="text/javascript">
+                                                                                    var nowPage = 1;
+                                                                                    jQuery(document).ready(function() {
+                                                                                        getReply();
+                                                                                    });
+                                                                                    function getReply() {
+                                                                                        jQuery.ajax({
+                                                                                            type: "get",
+                                                                                            url: "https://bbs.esnai.cn/law/api.php?id=" + 2619 + "&page=" + nowPage,
+                                                                                            dataType: "jsonp"
+                                                                                        });
+                                                                                    }
+                                                                                    function mkReplyHtml(json) {
+                                                                                        if (json.error == 'T') {
+                                                                                            return false;
+                                                                                        }
+                                                                                        jQuery('a#replyBtn').attr('href', 'http://bbs.esnai.cn/forum.php?mod=viewthread&tid=' + json.tid + '#f_pst');
+                                                                                        if (json.error == 'N') {
+                                                                                            jQuery('div#loadMore').hide();
+                                                                                        }
+                                                                                        nowPage = json.page + 1;
+                                                                                        var html = [];
+                                                                                        for (var i in json.data) {
+                                                                                            html.push('<div class="mainContent">');
+                                                                                            html.push('<div class="aq_write">');
+                                                                                            html.push('<div class="aqwright">');
+                                                                                            html.push('<h3><a href="javascript:void(0);" ref="nofollow">' + json.data[i].n + '</a><span>' + json.data[i].t + '</span></h3>');
+                                                                                            html.push('</div>');
+                                                                                            html.push('<div class="ansright_cont">');
+                                                                                            html.push(json.data[i].m);
+                                                                                            html.push('</div></div></div>');
+                                                                                            html.push('<div class="blank9"></div>');
+                                                                                        }
+                                                                                        jQuery('span#replyLists').append(html.join(''));
+                                                                                        if (json.error == 'E') {
+                                                                                            jQuery('div#loadMore').hide();
+                                                                                        }
+                                                                                        if (json.error == 'F') {
+                                                                                            jQuery('div#loadMore').show();
+                                                                                        }
+                                                                                        jQuery('table#commenttable').show();
+                                                                                    }
+                                                                                </script>
+
+                                                                            </td>
+                                                                        </tr>
+
+                                                                    </tbody>
+                                                                </table>
+                                                            </td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+
+                                            </div>-->
+                                                                                                                                                                            </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
+                    <!--end-->
+                </td>
+            </tr>
+        </table>
+    </div>
+    
+      <div class="blank9"></div>
+
+<div class="esnai_footer">
+<div align="center" class="pic" style="width:170px;">
+ </div>
+<div class="word" style="width:775px;" align="center">上海国家会计学院旗下更多网站：<a href="//www.snai.edu.cn" target="_blank" class="non-line">学院主页</a>　　<a href="//www.isnai.cn" target="_blank" class="non-line">上海国家会计学院远程教育网</a>　　<a href="http://www.afdi.org.cn" target="_blank" class="non-line">亚太财经与发展学院</a></div>
+<div class="word2" style="width:775px;" align="center">上海国家会计学院中国会计视野网站版权所有&nbsp;&nbsp;&nbsp;&nbsp;增值电信业务经营许可证：沪B2-20201082<br />
+  上海市青浦区蟠龙路200号(201702)   联系电话：021-69768000-68145<br />
+  工作时间:8:30-16:30　   传真：021-69768028 <br>
+<a href="//beian.miit.gov.cn" target="_blank">沪ICP备05013522号</a></div>
+</div>
+
+<!--底部广告条-->
+<!--
+<div id="appOpen"></div>
+    <div id="appAdv">
+        <div class="appAdvInner"><a href="javascript://" class="close"></a></div>
+    </div>
+-->
+
+<script type="text/javascript">
+<!--
+/*
+	$(function(){
+		$('#appAdv').find('.close').bind('click', function(){
+			$('#appAdv').animate({'width':'0'}, function(){
+				$(this).hide();
+				$('#appOpen').show().animate({'left':'0px'});
+			});
+		});
+		$('#appOpen').bind('mouseover', function(){
+			$('#appOpen').animate({'left':'-95px'}, function(){
+				$(this).hide();
+				$('#appAdv').show().animate({'width':'100%'});
+			});
+		});
+
+                if ($.cookie('advtime')) {
+                    $('#appAdv .close').click();
+                } else {
+                    var cookietime = new Date(); 
+                    cookietime.setTime(cookietime.getTime() + (1800 * 1000));
+                    $.cookie('advtime', '1', {expires: cookietime, path: '/', domain: 'esnai.com'});
+                }
+                
+	});
+*/
+//-->
+</script>
+
+<style type="text/css">
+	#appOpen{background:url(//www.esnai.cn/images/appOpen.png) no-repeat;width:44px;height:95px;position:fixed;left:-95px;bottom:100px;display:none;}
+	#appAdv{background:url(//www.esnai.cn/images/bg.png) repeat-x;width:100%;position:fixed;bottom:0;left:0;z-index:99;height:202px;}
+	#appAdv .appAdvInner{background:url(//www.esnai.cn/images/zxapp.png) center bottom no-repeat;width:961px;height:194px;margin:0px auto;position:relative;}
+	#appAdv .appAdvInner .close{background:url(//www.esnai.cn/images/close.png) no-repeat;width:25px;height:25px;display:block;position:absolute;right:5px;top:50px}
+</style>
+
+</body>
+</html>
+
+    <script type="text/javascript" src="/template/js/loadlawtype.js"></script>
+
+    <div id="w_set_fav" class="easyui-window" title="收藏法规" icon="icon-save" style="width:640px;height:420px;padding:5px;background: #fafafa;visibility:hidden" maximized="false" maximizable="true" closable="true" closed="true" collapsible="false" resizable="false" modal="true">
+        <div class="easyui-layout" fit="true">
+            <div region="center" border="false" style="padding:10px;background:#fff;border:1px solid #ccc;">
+                <div id="folder_list">
+
+                </div>
+            </div>
+            <div region="south" border="false" style="text-align:right;height:40px;line-height:30px;padding:5px;">
+                <a class="easyui-linkbutton" icon="icon-ok" href="javascript:void(0)" onclick="save2userfolder();return false;">确 定</a>
+                <a class="easyui-linkbutton" icon="icon-cancel" href="javascript:void(0)" onclick="jQuery('#w_set_fav').window('close');return false;">取 消</a>
+            </div>
+        </div>
+    </div>
+
+
+</body>
+</html>
