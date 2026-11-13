@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.39] - 2026-11-14
+### Changed
+- fix[python]:对齐 mopr 的 license 工具修复
+  - notices 写 THIRD-PARTY-NOTICES.md 固定 newline="\n"，Windows 上不再产出 CRLF
+  - python 审计优先读 PEP 639 的 License-Expression，只声明表达式的包不再判为未标注
+  - 手写首尾 | 切片改用 removeprefix/removesuffix；rust 处理器的未使用变量恢复 _hit_dir
+  - 验证：python -m panshi.tool.license_audit.license_audit_test 8 项、
+    python -m panshi.tool.license_header.license_header_test 3 项通过
+  - 工单: #89
+- release version 0.2.39
+
 ## [0.2.38] - 2026-11-14
 ### Changed
 - docs[multi]:同步 source_gaps 与 #60 的剩余缺口
@@ -4192,7 +4203,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...HEAD
+[0.2.39]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...v0.2.39
 [0.2.38]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...v0.2.38
 [0.2.37]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...v0.2.37
 [0.2.36]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...v0.2.36
