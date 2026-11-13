@@ -3,6 +3,27 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.37] - 2026-11-13
+### Changed
+- fix[python]:附件按 URL 去重并核对两份 2026 征求意见稿附件
+  - casc_sync 按附件 URL 去重：页面在「附件」清单与「附件下载」各列一次，同一 PDF
+    原被判成两个附件，正文整段重复
+  - 重新生成工作通知 5 条（15/16/21/22 号解释与 30 号配套），删除多归档的 PDF 与重复正文
+  - 核对：解释第 21 号 13 页 + 起草说明 7 页；22 号 6 + 4 页；会计科目修订稿 178 + 13 页，
+    正文均到末页
+  - 写文件改用 newline="\n"，避免 Windows 上产出 CRLF
+  - 验证：python scripts/finance_md_check.py 0 违规 / 307；attachments 索引无重复行
+- refactor[python]:去掉跨分类重复条目与重复整理稿
+  - casc_sync 按正文指纹去重：同一文件同时挂在「工作通知」「其他规定」时只收先出现的一条
+  - 删除 10 个重复条目：解释 16/17/19/20 的印发通知、2020–2025 五份年报通知、
+    2023 年度保险公司报表格式通知；保留解释与其他规定下的同名条目
+  - 删除 cas_coa_draft_2026.md / .pdf 与起草说明：与财办会〔2026〕35 号通知的附件 1、2
+    字节一致，只保留通知条目
+  - README 工作通知表由 52 条改为 42 条并重排编号；35 号行改指 cas_notice_20260930.md
+  - 清理 3 个随条目删除而孤立、且与保留条目重复的 PDF
+  - 验证：python scripts/finance_md_check.py 0 违规 / 295；附件无孤儿、无缺失
+- release version 0.2.37
+
 ## [0.2.36] - 2026-11-13
 ### Changed
 - docs[multi]:归档 2024 应用指南汇编 41 章
@@ -4155,7 +4176,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...HEAD
+[0.2.37]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...v0.2.37
 [0.2.36]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...v0.2.36
 [0.2.35]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...v0.2.35
 [0.2.34]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...v0.2.34
