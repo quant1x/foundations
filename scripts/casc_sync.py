@@ -25,6 +25,7 @@
     - 内容未变的文件不重写, 便于不定期同步时看清真正的变化。
 """
 import argparse
+import hashlib
 import html as html_mod
 import io
 import json
@@ -311,6 +312,18 @@ def list_items(base, include=None, exclude=()):
     return items
 
 
+def body_key(md):
+    """正文指纹: 忽略头部元信息、附件本地文件名与更新时间, 用于跨分类去重。
+
+    站点会把同一份文件同时挂进「工作通知」和「其他规定」, 两处条目 ID 不同、
+    正文完全一样; 只按标题去重会误伤同名但内容不同的文件, 因此比对正文。
+    """
+    body = md.split('\n---\n', 1)[-1]
+    kept = [l for l in body.splitlines()
+            if not re.match(r'^- \[[^\]]*\]\(attachments/', l)]
+    return hashlib.sha256(re.sub(r'\s+', '', '\n'.join(kept)).encode()).hexdigest()
+
+
 def save(path, text, dry_run):
     """内容相同就不写盘, 返回 added/updated/unchanged。"""
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
@@ -400,7 +413,8 @@ def main():
     state = load_state()
 
     sections = []
-    stats = {'added': 0, 'updated': 0, 'unchanged': 0, 'error': 0}
+    stats = {'added': 0, 'updated': 0, 'unchanged': 0, 'error': 0, 'skipped': 0}
+    seen = {}
     for cat in CATS:
         if only and cat['kind'] not in only:
             continue
@@ -420,6 +434,12 @@ def main():
             try:
                 md, mtime = build_entry(cat['kind'], url, title, name,
                                         state=state, refresh=args.refresh)
+                key = body_key(md)
+                if key in seen:
+                    print('  SKIP     %s  与 %s 重复' % (title[:40], seen[key]))
+                    stats['skipped'] += 1
+                    continue
+                seen[key] = name
                 outcome = save(os.path.join(OUT_DIR, name + '.md'), md, args.dry_run)
             except Exception as e:
                 print('  ERR %s: %s' % (title[:34], e))
@@ -455,8 +475,9 @@ def main():
                                render_attachment_index(), args.dry_run))
     if not args.dry_run:
         save_state(state)
-    print('统计: 新增 %d / 更新 %d / 未变 %d / 失败 %d'
-          % (stats['added'], stats['updated'], stats['unchanged'], stats['error']))
+    print('统计: 新增 %d / 更新 %d / 未变 %d / 重复跳过 %d / 失败 %d'
+          % (stats['added'], stats['updated'], stats['unchanged'],
+             stats['skipped'], stats['error']))
     return 1 if stats['error'] else 0
 
 
