@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.38] - 2026-11-14
+### Changed
+- docs[multi]:同步 source_gaps 与 #60 的剩余缺口
+  - 删除「民航 2001–2002 制度归属文件」：该期间无专属制度，按《企业会计制度》执行，
+    结论已写在 minhang_2003/README.md
+  - 保险/证券口径改为「1998 年前后发布的单行会计制度」，不锁具体年份
+  - 验证：python scripts/finance_md_check.py 0 违规 / 295
+  - 工单: #87
+- build[rust]:将 rust-analyzer 纳入工具链组件
+  - rust-toolchain.toml 的 components 增加 rust-analyzer，由 rustup 装同版本 server
+  - 编辑器指向 $CARGO_HOME/bin/rust-analyzer.exe 即可随工具链切换，避免
+    proc-macro-srv 与 rustc 版本错位导致 invalid metadata version
+  - 验证：rust-analyzer --version 为 1.100.0；cargo test --workspace 全部通过
+  - 工单: #88
+- release version 0.2.38
+
 ## [0.2.37] - 2026-11-13
 ### Changed
 - fix[python]:附件按 URL 去重并核对两份 2026 征求意见稿附件
@@ -4176,7 +4192,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...HEAD
+[0.2.38]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...v0.2.38
 [0.2.37]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...v0.2.37
 [0.2.36]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...v0.2.36
 [0.2.35]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...v0.2.35
