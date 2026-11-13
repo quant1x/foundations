@@ -254,9 +254,14 @@ def build_entry(kind, url, title, name, atts=None, state=None, refresh=False):
     if atts:
         items = [(u, n, u.rsplit('.', 1)[-1].lower()) for u, n in atts]
     else:
-        items = []
+        # 页面在「附件」清单与「附件下载」各列一次, 同一 URL 会命中两次; 按 URL 去重,
+        # 保留首次出现的标题(后一次往往只有裸文件名)。
+        items, seen = [], set()
         for hit in ATTACH.finditer(page):
             att_url = hit.group(1) if hit.group(1).startswith('http') else 'https:' + hit.group(1)
+            if att_url in seen:
+                continue
+            seen.add(att_url)
             att_name = TAG.sub('', hit.group(2)).strip() or os.path.basename(att_url)
             items.append((att_url, att_name, att_url.rsplit('.', 1)[-1].lower()))
     if not items:
@@ -313,7 +318,7 @@ def save(path, text, dry_run):
         return 'unchanged'
     if not dry_run:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, 'w', encoding='utf-8').write(text)
+        open(path, 'w', encoding='utf-8', newline='\n').write(text)
     return 'added' if old is None else 'updated'
 
 
