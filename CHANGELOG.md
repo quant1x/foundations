@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.32] - 2026-11-13
+### Changed
+- docs[multi]:同步财政制度原文缺口的过时表述
+  - source_gaps.md: 施工 70 号、交通 1 号的报表格式改为已补齐; 民航 12 号按 TRANSCRIBE §5.2 不再计为缺口
+  - source_gaps.md: 36 号与 32 号的落地状态改为已落; 1993 金融 11 号补记报表编制说明未取得
+  - source_gaps.md: 行业财务制度改为已归档 8 份, 仅剩金融保险企业财务制度
+  - liangze_1993/README.md: 施工全文的报表格式与归档状态同步
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #74
+- docs[multi]:补齐 1993 金融企业会计制度的报表编制说明
+  - 归档底稿 raw/esnai_29558.html（会计视野法规库, UTF-8 无 BOM, LF）
+  - finance_industry_1993_11_fulltext.md 补录第五章「三、会计报表编制说明」四节
+  - 同步文件头部的来源/底稿/完整度, 以及 README 与 source_gaps 的缺口表述
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #75
+- release version 0.2.32
+
 ## [0.2.31] - 2026-11-13
 ### Changed
 - fix[rust]:将 panshi-macros 调整为 dev-dependency
@@ -4065,7 +4082,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...HEAD
+[0.2.32]: https://codeberg.org/quant1x/foundations/compare/v0.2.31...v0.2.32
 [0.2.31]: https://codeberg.org/quant1x/foundations/compare/v0.2.30...v0.2.31
 [0.2.30]: https://codeberg.org/quant1x/foundations/compare/v0.2.29...v0.2.30
 [0.2.29]: https://codeberg.org/quant1x/foundations/compare/v0.2.28...v0.2.29
