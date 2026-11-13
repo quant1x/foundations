@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.36] - 2026-11-13
+### Changed
+- docs[multi]:归档 2024 应用指南汇编 41 章
+  - 新增 guides/: casg_00..casg_42（缺 15、38）, 按准则编号归档
+  - 底稿存 guides/raw/, 来源审计文库, 抓取 2026-11-13
+  - source_gaps.md 的 CAS 15 个科目改为"指南已归档, 待逐条核对"
+  - cas/README.md 增加 guides 目录说明
+  - 验证: python scripts/finance_md_check.py 0 违规
+  - 工单: #84
+- release version 0.2.36
+
 ## [0.2.35] - 2026-11-13
 ### Changed
 - docs[multi]:归档财政部官网 49 号原文
@@ -4144,7 +4155,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...HEAD
+[0.2.36]: https://codeberg.org/quant1x/foundations/compare/v0.2.35...v0.2.36
 [0.2.35]: https://codeberg.org/quant1x/foundations/compare/v0.2.34...v0.2.35
 [0.2.34]: https://codeberg.org/quant1x/foundations/compare/v0.2.33...v0.2.34
 [0.2.33]: https://codeberg.org/quant1x/foundations/compare/v0.2.32...v0.2.33
