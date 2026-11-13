@@ -184,7 +184,7 @@ def run(root: Path, report=None) -> int:
     for comp in closure:
         pkg = {"name": comp.name, "version": comp.version}
         target = root / "third_party" / "licenses" / "rust" / f"{comp.name}-{comp.version}"
-        hit_dir, files = find_license_files(pkg, src_dirs)
+        _hit_dir, files = find_license_files(pkg, src_dirs)
         if not files:
             # 本地缓存没有源文件, 但归档目录已存在(可能为人工补录/占位子 crate)
             existing = sorted(target.glob("*")) if target.is_dir() else []

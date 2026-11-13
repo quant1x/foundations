@@ -63,10 +63,8 @@ _DEV_NOTE_DEFAULT = "（dev 依赖，仅测试）"
 def _split_cells(line: str) -> List[str]:
     """拆分 markdown 表格行 (去掉首尾 | 后按 | 切分, 单元格去空白)。"""
     body = line.strip()
-    if body.startswith("|"):
-        body = body[1:]
-    if body.endswith("|"):
-        body = body[:-1]
+    body = body.removeprefix("|")
+    body = body.removesuffix("|")
     return [c.strip() for c in body.split("|")]
 
 
@@ -330,7 +328,9 @@ def refresh(root: Path, report: Report) -> bool:
             report.rendered_sections.add(table_lang)
 
     if changed:
-        md.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+        # newline="\n" 固定 LF：默认换行写盘会把 \n 转成 os.linesep，
+        # Windows 上产出 CRLF，与仓库「UTF-8 无 BOM、LF」约定冲突。
+        md.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8", newline="\n")
     return changed
 
 

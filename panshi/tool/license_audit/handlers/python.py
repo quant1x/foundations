@@ -191,9 +191,13 @@ def _locate_license_files(dist: importlib.metadata.Distribution):
 def _metadata_license(dist: importlib.metadata.Distribution) -> str:
     """从 dist-info 元数据取许可证类型 (尽力而为, 空串表示未标注)。
 
-    优先 License 头 (取首行短标识: pandas 等的 License 头为整段模板全文,
-    多行塞入 md 表格列会破坏表格结构), 其次 ``License :: OSI Approved :: X`` 分类器。
+    优先 PEP 639 的 ``License-Expression`` (SPDX 短标识, 机器可读); 其次是 License 头
+    (取首行短标识: pandas 等的 License 头为整段模板全文, 多行塞入 md 表格列会破坏表格
+    结构); 最后才是 ``License :: OSI Approved :: X`` 分类器。
     """
+    expression = (dist.metadata.get("License-Expression") or "").strip()
+    if expression:
+        return expression
     text = (dist.metadata.get("License") or "").strip()
     if text and text.lower() != "unknown":
         return text.splitlines()[0].strip()
