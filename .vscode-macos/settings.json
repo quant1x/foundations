@@ -1,0 +1,15 @@
+{
+    "vcpkg.general.vcpkgPath": "/Users/wangfeng/runtime/vcpkg",
+    "vcpkg.general.enable": false,
+    "cmake.generator": "Ninja",
+    "cmake.buildDirectory": "${workspaceFolder}/build/ninja-debug",
+    "cmake.configureArgs": [
+        "-DCMAKE_TOOLCHAIN_FILE=${workspaceFolder}/ninja-toolchain.cmake",
+        "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+        "--fresh"
+    ],
+    "code-runner.executorMap": {
+        "python": "python tools/run_module.py $fullFileName"
+    },
+    "python-envs.defaultEnvManager": "ms-python.python:pyenv"
+}

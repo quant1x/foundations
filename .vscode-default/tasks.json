@@ -1,0 +1,46 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "conan install (debug-dynamic)",
+            "type": "shell",
+            "command": "conan install . -s build_type=Debug -s compiler.runtime=dynamic --build=missing",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "cmake configure (debug-dynamic)",
+            "type": "shell",
+            "command": "cmake --preset debug-dynamic",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": [
+                "conan install (debug-dynamic)"
+            ],
+            "dependsOrder": "sequence",
+            "problemMatcher": []
+        },
+        {
+            "label": "mopr: build (debug-dynamic)",
+            "type": "shell",
+            "command": "cmake --build --preset debug-dynamic",
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "dependsOn": [
+                "cmake configure (debug-dynamic)"
+            ],
+            "dependsOrder": "sequence",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": [
+                "$msCompile"
+            ]
+        }
+    ]
+}

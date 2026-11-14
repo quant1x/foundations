@@ -1,0 +1,20 @@
+{
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "cmake.configureOnOpen": false,
+    "cmake.useCMakePresets": "never",
+    "cmake.buildDirectory": "${workspaceFolder}/build/debug-dynamic",
+    "cmake.buildType": "Debug",
+    "cmake.configureArgs": [
+        "-DCMAKE_TOOLCHAIN_FILE=${workspaceFolder}/build/debug-dynamic/generators/conan_toolchain.cmake",
+        "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
+        "-DCMAKE_CONFIGURATION_TYPES=Debug"
+    ],
+    "code-runner.executorMap": {
+        "python": "python tools/run_module.py $fullFileName"
+    },
+    "code-runner.runInTerminal": true,
+    "java.diagnostic.filter": [
+        "**/base/*.java",
+        "**/distributed/id/*.java"
+    ]
+}
