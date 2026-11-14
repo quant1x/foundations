@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.40] - 2026-11-14
+### Changed
+- add[vscode]: 新增vscode各环境配置
+- release version 0.2.40
+
 ## [0.2.39] - 2026-11-14
 ### Changed
 - fix[python]:对齐 mopr 的 license 工具修复
@@ -4203,7 +4208,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...HEAD
+[0.2.40]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...v0.2.40
 [0.2.39]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...v0.2.39
 [0.2.38]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...v0.2.38
 [0.2.37]: https://codeberg.org/quant1x/foundations/compare/v0.2.36...v0.2.37
