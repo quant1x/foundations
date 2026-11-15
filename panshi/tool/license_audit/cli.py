@@ -17,9 +17,9 @@ go-licenses / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
   2. 把全部待办 (机器无法自动确定的事项) 写入仓库根 THIRD-PARTY-TODO.md (无待办
      自动删除), 有待办则退出码为 1 —— 发布前必须清零。
 
-默认根取当前工作目录 (仓库根执行, 与 license_header 一致): 安装为 panshi 包后
-以 ``python -m panshi.tool.license_audit <lang>...`` 从仓库根执行为准; 源码树
-(未安装) 内则在仓库根 ``python -m tools.license_audit <lang>...``, 行为一致。
+默认根取当前工作目录 (仓库根执行, 与 license_header 一致): 安装为 panshi 包后以
+``labs-license-audit <lang>...`` (console script) 或 ``python -m
+panshi.tool.license_audit <lang>...`` 从仓库根执行, 两者等价。
 缺省 (不带语言) 时依次运行全部已支持语言。
 
 退出码: 0 全部指定语言成功且无待办 (机器可确定部分已全部刷新到声明文件);
@@ -37,7 +37,7 @@ from . import notices, todo
 from .handlers import SUPPORTED_LANGUAGES, run_language
 from .report import Report
 
-prog = "python -m panshi.tool.license_audit"
+prog = "labs-license-audit"
 
 
 def _title(lang: str) -> str:
