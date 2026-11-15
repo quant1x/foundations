@@ -131,6 +131,14 @@ class ClosureNoteTest(unittest.TestCase):
         report.mark_ok("rust", True)
         return report
 
+    def test_rust_direct_table_needs_no_copyright_column(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = self._report()
+            notices.refresh(root, report)
+            # 骨架的 Rust 直接依赖表为三列, 不产生「版权 / 主页」待办
+            self.assertFalse(any("chrono" in i and "版权" in i for i in report.issues))
+
     def test_missing_note_reported_every_run(self):
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)

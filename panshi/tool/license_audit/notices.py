@@ -102,8 +102,8 @@ _TEMPLATE = """# 第三方组件声明（Third-Party Notices）
 ## Rust 直接依赖
 
 <!--RUST_DIRECT_START-->
-| 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| 组件 | 版本 | 许可证 |
+|---|---|---|
 <!--RUST_DIRECT_END-->
 
 ## Rust 依赖闭包（Cargo.lock）
