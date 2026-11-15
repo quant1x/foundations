@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.47] - 2026-11-15
+### Changed
+- fix[python]:license_audit 的帮助首行改用 console script 名
+  - cli.py 的 prog 由 python -m panshi.tool.license_audit 改为 labs-license-audit, 经脚本调用时 usage 首行显示脚本名
+  - 同段 docstring 写明 console script 与模块入口等价, 并修正残留的 tools.license_audit 旧路径
+  - 验证: labs-license-audit --help 首行为 usage: labs-license-audit [-h] [{python,cpp,rust,go,java} ...];
+    python -m panshi.tool.license_audit.license_audit_test 8 项通过; ruff 与 pyright 无报错
+- release version 0.2.47
+
 ## [0.2.46] - 2026-11-15
 ### Changed
 - feat[python]:为 license_audit 登记 console script
@@ -4644,7 +4653,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...HEAD
+[0.2.47]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...v0.2.47
 [0.2.46]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...v0.2.46
 [0.2.45]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...v0.2.45
 [0.2.44]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...v0.2.44
