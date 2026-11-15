@@ -52,7 +52,7 @@ python -m panshi.tool.license_audit <lang>...   # 模块入口（安装为 pansh
 
 | 语言（子命令） | 扫描与归档内容 | 数据来源 |
 | --- | --- | --- |
-| `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明，范围是 `panshi/` 与 `mpr/`，与 `packages.find` 一致）。当前声明依赖为 holidays 与 requests | 当前解释器 site-packages（依赖需已 `pip install`） |
+| `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明；扫描目录按**目标仓库** pyproject 的 setuptools 包配置推导，无配置时兜底顶层 `__init__.py` 目录），声明侧取 `[project].dependencies` 与 `optional-dependencies` | 当前解释器 site-packages（依赖需已 `pip install`） |
 | `cpp` | `conan graph info` 解析依赖图（含 `tool_requires` 等闭包节点），导出各组件许可证到 `third_party/licenses/cpp/<name>-<version>/` | 本机 conan 缓存（依赖需已解析 / 缓存） |
 | `rust` | 基于 `Cargo.lock` 解析完整依赖闭包（含传递依赖），按许可证分组自动刷新 `THIRD-PARTY-NOTICES.md` 的直接依赖表与闭包机器区段，并把各 crate 许可证复制到 `third_party/licenses/rust/<crate>-<version>/` | 本地 cargo registry 源码缓存（先 `cargo build` / `cargo fetch` 即有） |
 | `go` | go-licenses `csv` / `save`：输出组件清单并把各模块 `LICENSE` 文本归档到 `third_party/licenses/go/<模块路径>/` | Go 工具链 + go-licenses（PATH / GOBIN 找不到时自动 `go install`） |

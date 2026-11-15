@@ -11,8 +11,8 @@
 行为:
   1. 解析仓库根 pyproject.toml 的 [project].dependencies / optional-dependencies,
      得到声明的运行时第三方依赖 (须随发行物归档的组件);
-  2. AST 扫描仓库内随包分发的 Python 源码 (见 ``_SCAN_DIRS``, 与 pyproject.toml
-     packages.find 的 include 前缀一致) 的顶层 import, 剔除标准库与项目内包, 交叉核对
+  2. AST 扫描仓库内随包分发的 Python 源码 (目录按目标仓库 pyproject.toml 的 setuptools
+     包配置推导, 见 ``_scan_dirs``) 的顶层 import, 剔除标准库与项目内包, 交叉核对
      是否已在上一步声明 (防止漏声明: 源码引入了第三方模块却未写入 dependencies
      会报缺失); vendor 引入的第三方源码整枝跳过, 它们的 import 属上游依赖;
   3. 对每个声明依赖, 从当前解释器 site-packages 的 dist-info 定位并复制
@@ -20,9 +20,8 @@
      Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用)。
 
 运行时第三方依赖须声明于 pyproject.toml [project].dependencies (build-system.requires
-仅构建期使用、不随产物分发, 不归档); 当前声明为 holidays (panshi.data 的节假日判定)
-与 requests (panshi.tool.git.issue 调用托管平台 API), 许可证文本自 site-packages
-dist-info 归档到 third_party/licenses/python/<name>-<version>/。
+仅构建期使用、不随产物分发, 不归档), 许可证文本自 site-packages dist-info 归档到
+third_party/licenses/python/<name>-<version>/。
 声明与源码 import 交叉核对: 源码引入第三方模块却未写入 dependencies 报漏声明;
 声明但当前解释器未安装、或 dist-info 缺许可证文件均报缺失 (待人工处理)。
 """
@@ -43,13 +42,8 @@ LICENSE_NAME = re.compile(
 )
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 
-# 项目内顶层包: import 命中这些名字视为内部模块, 不算第三方 (labs 不随发行物分发,
-# 但它是仓库内的顶层包, 由它的源码 import 出来的名字同样属项目内)
-_INTERNAL_TOP = {"panshi", "mpr", "labs"}
-# 仓库内 Python 源码目录 (随发行物分发, 扫描第三方 import 的范围):
-# 与 pyproject.toml packages.find 的 include 前缀保持一致, 漏掉目录会导致该子包的
-# 第三方 import 不被核对 (漏一个目录, 该子包的第三方依赖就会长期未声明而无告警)。
-_SCAN_DIRS = ("panshi", "mpr")
+# 兜底推导扫描目录时跳过的目录: 构建产物与依赖缓存, 与项目源码无关
+_SKIP_DIRS = {"build", "dist", "target", "temp", "node_modules", "__pycache__", "__pypackages__"}
 
 
 def _ensure_utf8() -> None:
@@ -62,9 +56,68 @@ def _ensure_utf8() -> None:
                 pass
 
 
+def _read_pyproject(root: Path) -> dict:
+    """读仓库根 pyproject.toml; 缺失或非法返回空字典."""
+    pyproject = root / "pyproject.toml"
+    if not pyproject.is_file():
+        return {}
+    import tomllib
+
+    try:
+        with pyproject.open("rb") as fh:
+            return tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def _declared_top_names(data: dict):
+    """从 pyproject 的 setuptools 配置取顶层包名清单与 package-dir 前缀.
+
+    认 ``[tool.setuptools] packages``（显式清单）与 ``[tool.setuptools.packages.find]``
+    的 ``include``（前缀 / 通配写法, 取首段）; ``package-dir`` 用于 src 布局。
+    """
+    tool = (data.get("tool") or {}).get("setuptools") or {}
+    prefix = ""
+    for value in (tool.get("package-dir") or {}).values():
+        if value:
+            prefix = str(value)
+            break
+    packages = tool.get("packages") or []
+    names = packages.get("find", {}).get("include", []) if isinstance(packages, dict) else packages
+    tops: list = []
+    for item in names or []:
+        top = str(item).split(".", 1)[0].rstrip("*").strip()
+        if top and top not in tops:
+            tops.append(top)
+    return tops, prefix
+
+
+def _scan_dirs(root: Path) -> tuple:
+    """随包分发的 Python 源码目录 (扫描第三方 import 的范围).
+
+    按目标仓库自己声明的包布局推导: pyproject 的 setuptools 包清单 / ``packages.find``
+    前缀 + ``package-dir``; 推导不出 (无 pyproject、无包配置) 时兜底取仓库根下含
+    ``__init__.py`` 的目录。漏一个目录, 该目录的第三方 import 就不会被核对, 其第三方
+    依赖会长期未声明而无告警。
+    """
+    tops, prefix = _declared_top_names(_read_pyproject(root))
+    dirs = []
+    for top in tops:
+        rel = f"{prefix}/{top}" if prefix else top
+        if (root / rel).is_dir():
+            dirs.append(rel)
+    if dirs:
+        return tuple(dirs)
+    return tuple(
+        p.name
+        for p in sorted(root.iterdir())
+        if p.is_dir() and p.name.lower() not in _SKIP_DIRS and (p / "__init__.py").is_file()
+    )
+
+
 def _iter_py_files(root: Path):
     """遍历扫描目录下的 .py 文件; vendor 引入的第三方源码整枝剪掉."""
-    for name in _SCAN_DIRS:
+    for name in _scan_dirs(root):
         base = root / name
         if not base.is_dir():
             continue
@@ -76,26 +129,28 @@ def _iter_py_files(root: Path):
 
 
 def _internal_top_names(root: Path) -> set:
-    """内部顶层名集合 (小写): `_INTERNAL_TOP` + 扫描目录内的模块文件名.
+    """内部顶层名集合 (小写): 项目内顶层包目录名 + 扫描目录末段名 + 扫描到的模块文件名.
 
     源码树以**脚本形态顶层运行**时, 同目录模块按顶层名导入 (如某包内
     ``from <兄弟模块> import ...`` 的回退分支), 这些兄弟模块属项目内, 不算第三方;
-    用文件名而非硬编码清单, 新增模块无需改本文件。
+    全部按目标仓库的实际目录与文件名推导, 新增包或模块无需改本文件。
     """
-    names = {n.lower() for n in _INTERNAL_TOP}
+    names = {
+        p.name.lower()
+        for p in root.iterdir()
+        if p.is_dir() and p.name.lower() not in _SKIP_DIRS and (p / "__init__.py").is_file()
+    }
+    for rel in _scan_dirs(root):
+        names.add(Path(rel).name.lower())
     names.update(p.stem.lower() for p in _iter_py_files(root) if p.stem != "__init__")
     return names
 
 
 def declared_dependencies(root: Path) -> list:
     """从 pyproject.toml 提取声明的运行时第三方依赖名 (去重保序)."""
-    pyproject = root / "pyproject.toml"
-    if not pyproject.is_file():
+    data = _read_pyproject(root)
+    if not data:
         return []
-    import tomllib
-
-    with pyproject.open("rb") as fh:
-        data = tomllib.load(fh)
     project = data.get("project", {})
     reqs: list[str] = []
     reqs.extend(project.get("dependencies", []) or [])

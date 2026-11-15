@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 from . import notices, todo
+from .handlers import python as py_scanner
 from .report import Component, Report
 
 
@@ -52,6 +53,55 @@ class TodoTest(unittest.TestCase):
 
             self.assertIsNone(todo.dump(root, []))
             self.assertFalse((root / todo.TODO_FILENAME).exists())
+
+
+class ScanDirsTest(unittest.TestCase):
+    """python 扫描器的目录推导: 按目标仓库自己的包配置, 不绑定某个固定布局."""
+
+    def test_packages_find_include(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[tool.setuptools.packages.find]\ninclude = ["alpha", "alpha.*", "beta"]\n',
+                encoding="utf-8",
+            )
+            for name in ("alpha", "beta", "docs"):
+                (root / name).mkdir()
+            self.assertEqual(py_scanner._scan_dirs(root), ("alpha", "beta"))
+
+    def test_package_dir_prefix(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[tool.setuptools]\npackage-dir = {"" = "src"}\npackages = ["pkg"]\n',
+                encoding="utf-8",
+            )
+            (root / "src" / "pkg").mkdir(parents=True)
+            self.assertEqual(py_scanner._scan_dirs(root), ("src/pkg",))
+
+    def test_fallback_to_packages_on_disk(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            for name in ("pkg", "docs", "build"):
+                (root / name).mkdir()
+            (root / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+            (root / "docs" / "__init__.py").write_text("", encoding="utf-8")
+            (root / "build" / "__init__.py").write_text("", encoding="utf-8")
+            # 无 pyproject 时按顶层 __init__.py 兜底, 构建目录不算
+            self.assertEqual(py_scanner._scan_dirs(root), ("docs", "pkg"))
+
+    def test_internal_top_names_covers_unshipped_package(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[tool.setuptools.packages.find]\ninclude = ["shipped"]\n', encoding="utf-8"
+            )
+            for name in ("shipped", "lab"):
+                (root / name).mkdir()
+                (root / name / "__init__.py").write_text("", encoding="utf-8")
+            names = py_scanner._internal_top_names(root)
+            self.assertIn("shipped", names)
+            self.assertIn("lab", names)
 
 
 class NoticesTest(unittest.TestCase):
