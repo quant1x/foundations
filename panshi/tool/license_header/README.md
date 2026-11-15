@@ -58,7 +58,7 @@
 
 | 入口 | 说明 |
 | --- | --- |
-| `python -m panshi.tool.license_header` | 模块入口（安装后）；源码树内亦可用 `python -m tools.license_header` |
+| `python -m panshi.tool.license_header` | 模块入口（安装后；源码树内从仓库根同样可用） |
 | `labs-license-header` | console script 命令入口 |
 
 **默认根 = 当前工作目录**，请在**仓库根**执行；仅处理支持扩展名的源码文件
@@ -187,7 +187,7 @@ spdx = "MIT"
 ```
 panshi/tool/license_header/
 ├── __init__.py        # 包级文档与对外入口 (main)
-├── __main__.py        # python -m tools.license_header 入口
+├── __main__.py        # python -m panshi.tool.license_header 入口
 ├── cli.py             # 总入口: 参数解析、info/check/写头调度、结果汇总与退出码
 ├── core.py            # 语言无关框架: 配置解析生效、文件收集与排除、EOL/BOM、
 │                      #   旧头部识别删除、文本变换与落盘

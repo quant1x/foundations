@@ -30,8 +30,7 @@ python -m panshi.tool.vscode_sync              # 安装为 panshi 包后，按�
 python -m panshi.tool.vscode_sync --check      # 只校验是否已同步，不写盘
 python -m panshi.tool.vscode_sync --os macos   # 强制平台层（跨平台预览 / CI 校验）
 python -m panshi.tool.vscode_sync --root DIR   # 对指定工作区根目录执行
-labs-vscode-sync                              # console script 等价入口
-python -m tools.vscode_sync                   # 源码树（未安装），从仓库根执行
+labs-vscode-sync                              # console script 等价入口（pip install -e . 后）
 ```
 
 | 选项 | 语义 |

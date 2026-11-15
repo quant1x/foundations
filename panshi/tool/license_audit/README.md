@@ -113,7 +113,7 @@ URL 与落盘路径成对给出，一次可给多对；退出码 0 表示全部�
 ```
 panshi/tool/license_audit/
 ├── __init__.py        # 包级文档与对外入口 (main)
-├── __main__.py        # python -m tools.license_audit 入口，委托 cli.main
+├── __main__.py        # python -m panshi.tool.license_audit 入口，委托 cli.main
 ├── cli.py             # 总入口: 语言名分派到 handlers → 刷新 md 机器区段 → 落待办清单
 ├── report.py          # 扫描结果容器 (Component/Report): 组件记录 + 待办 + 语言成功状态
 ├── notices.py         # THIRD-PARTY-NOTICES.md 机器区段刷新器 (人工列继承, 不确定项进待办)
