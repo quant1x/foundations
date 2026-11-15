@@ -56,6 +56,8 @@ pub struct SubParsers {
     allow_abbrev: bool,
     color: ColorChoice,
     max_width: u32,
+    /// 建子命令时下沉给它们的 `global` 参数快照。
+    globals: Vec<Argument>,
     commands: Vec<Parser>,
     lookup: BTreeMap<String, usize>,
     visible: BTreeMap<String, Vec<String>>,
@@ -78,6 +80,7 @@ impl SubParsers {
         child.allow_abbrev = self.allow_abbrev;
         child.color = self.color;
         child.max_width = self.max_width;
+        child.inherited = self.globals.clone();
         let index = self.commands.len();
         for key in std::iter::once(name)
             .chain(aliases.iter().copied())
@@ -97,6 +100,14 @@ impl SubParsers {
         );
         self.commands.push(child);
         Ok(&mut self.commands[index])
+    }
+
+    /// 把一条新登记的 `global` 参数带到已登记的子命令里, 供它们的帮助渲染。
+    fn carry_global(&mut self, argument: &Argument) {
+        self.globals.push(argument.clone());
+        for child in self.commands.iter_mut() {
+            child.inherit_global(argument);
+        }
     }
 
     /// 按名字或别名找子命令。
@@ -181,6 +192,8 @@ pub struct Parser {
     mutex: Vec<MutexGroup>,
     subparsers: Option<SubParsers>,
     name: Option<String>,
+    /// 祖先命令下沉的 `global` 参数快照, 只用于帮助渲染 (解析仍走命令链)。
+    inherited: Vec<Argument>,
 }
 
 impl Parser {
@@ -208,6 +221,7 @@ impl Parser {
             mutex: Vec::new(),
             subparsers: None,
             name: None,
+            inherited: Vec::new(),
         };
         parser.push(Argument {
             names: vec!["-h".to_string(), "--help".to_string()],
@@ -413,7 +427,13 @@ impl Parser {
         if self.dests.contains_key(&argument.dest) {
             return Err(format!("dest 重复登记: {:?}", argument.dest));
         }
+        let inherited = argument.global.then(|| argument.clone());
         self.push(argument);
+        if let Some(argument) = inherited
+            && let Some(subparsers) = self.subparsers.as_mut()
+        {
+            subparsers.carry_global(&argument);
+        }
         Ok(())
     }
 
@@ -468,6 +488,7 @@ impl Parser {
             allow_abbrev: self.allow_abbrev,
             color: self.color,
             max_width: self.max_width,
+            globals: self.ancestor_globals(),
             commands: Vec::new(),
             lookup: BTreeMap::new(),
             visible: BTreeMap::new(),
@@ -475,6 +496,26 @@ impl Parser {
         self.subparsers
             .as_mut()
             .ok_or_else(|| "子命令集合登记失败".to_string())
+    }
+
+    /// 建子命令时要带下层的 `global` 参数: 祖先的先来, 本命令的随后。
+    fn ancestor_globals(&self) -> Vec<Argument> {
+        let mut globals = self.inherited.clone();
+        globals.extend(
+            self.arguments
+                .iter()
+                .filter(|argument| argument.global)
+                .cloned(),
+        );
+        globals
+    }
+
+    /// 记下一条从祖先命令下沉的 `global` 参数, 并继续传给自己的子命令。
+    fn inherit_global(&mut self, argument: &Argument) {
+        self.inherited.push(argument.clone());
+        if let Some(subparsers) = self.subparsers.as_mut() {
+            subparsers.carry_global(argument);
+        }
     }
 
     fn push(&mut self, argument: Argument) {
@@ -537,6 +578,13 @@ impl Parser {
     /// 帮助折行宽度。
     pub fn max_width(&self) -> u32 {
         self.max_width
+    }
+
+    /// 祖先命令下沉的 `global` 参数: 子命令里同样可用, 也出现在子命令帮助里。
+    ///
+    /// 这是建子命令时留下的快照, 只供帮助渲染; 解析时仍按命令链查找。
+    pub fn global_arguments(&self) -> &[Argument] {
+        &self.inherited
     }
 
     /// 本命令登记的参数 (含位置参数), 按注册顺序。
@@ -1462,6 +1510,63 @@ impl Parser {
             error = error.without_hint();
         }
         error
+    }
+
+    /// 整段帮助文本 (不含末尾换行)。
+    pub fn format_help(&self, long: bool) -> String {
+        super::help::render_help(self, long)
+    }
+
+    /// 单行用法文本 (`Usage:` 前缀在内)。
+    pub fn format_usage(&self) -> String {
+        super::help::render_usage(self)
+    }
+
+    /// 把帮助写到流, 末尾补一个换行。
+    pub fn print_help(&self, long: bool, writer: &mut dyn std::io::Write) -> std::io::Result<()> {
+        writeln!(writer, "{}", self.format_help(long))
+    }
+
+    /// 解析并落到进程出口: 帮助 / 版本写 `stdout` 退出码 0, 用法错误写 `stderr` 退出码 2。
+    ///
+    /// 返回 `Err(码)` 表示文本已经打印完毕, 调用方据此退出进程; 定义期错误照 Python 侧一样
+    /// 直接 panic, 不退化成一次正常退出。
+    pub fn parse_or_exit(
+        &self,
+        argv: &[String],
+        stdout: &mut dyn std::io::Write,
+        stderr: &mut dyn std::io::Write,
+    ) -> std::io::Result<Result<Namespace, i32>> {
+        match self.parse(argv) {
+            Ok(namespace) => Ok(Ok(namespace)),
+            Err(ParseError::Help { long, prog }) => {
+                let target = self.parser_by_prog(&prog).unwrap_or(self);
+                target.print_help(long, stdout)?;
+                Ok(Err(0))
+            }
+            Err(ParseError::Version { text }) => {
+                writeln!(stdout, "{text}")?;
+                Ok(Err(0))
+            }
+            Err(ParseError::Usage(error)) => {
+                writeln!(stderr, "{error}")?;
+                Ok(Err(2))
+            }
+            Err(ParseError::Definition { message }) => panic!("{message}"),
+        }
+    }
+
+    /// 按命令全名定位到命令本身, 供帮助渲染找到请求帮助的那条子命令。
+    fn parser_by_prog<'a>(&'a self, prog: &str) -> Option<&'a Parser> {
+        if self.prog == prog {
+            return Some(self);
+        }
+        for child in &self.subparsers.as_ref()?.commands {
+            if let Some(found) = child.parser_by_prog(prog) {
+                return Some(found);
+            }
+        }
+        None
     }
 
     /// usage 行 (`Usage:` 之后) 的字符串形态。
