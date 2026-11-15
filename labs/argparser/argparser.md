@@ -8,16 +8,16 @@
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
 与版式、错误类别、补全生成都已铺开，用例 240 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
-`error` + `parser` + `help` 四层，用例分别 56 / 35 / 35 / 25 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 /
+`error` + `parser` + `help` 四层，用例分别 61 / 35 / 35 / 25 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 /
 窄幅折行 / 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` /
 `print_help`）；五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。补全
-生成目前只有 Python 侧（bash / zsh / fish 三种脚本），C++ / Go / Zig 三侧待按 §4.6 的样本对拍。下一步按 §5
-推进派生式声明与三侧补全。
+生成有 Python 与 Rust 两侧（bash / zsh / fish 三种脚本，脚本逐字节一致），C++ / Go / Zig 三侧待按 §4.6 的
+样本对拍。下一步按 §5 推进派生式声明与三侧补全。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` | 已落地 | 由它确定语义、API 与失败口径 |
-| 生产实现 | Rust（生产） | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），与 Python spec 同口径 |
+| 生产实现 | Rust（生产） | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），另加补全生成，与 Python spec 同口径 |
 | 扩展 | C++（存量依赖） | `labs/argparser/spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` | 已落地 | 四层与入口齐；CMake 目标 `labs_argparser`，当前无调用方 |
 | 扩展 | Go（工具链 / 对等） | `labs/argparser/spec.go` / `error.go` / `parser.go` / `help.go` | 已落地 | 四层与入口齐；包 `labs/argparser`，当前无调用方 |
 | 扩展 | Zig（技术储备） | `labs/argparser/spec.zig` / `error.zig` / `parser.zig` / `help.zig` | 已落地 | 四层与入口齐；无 `build.zig`，用例直接 `zig test` |
@@ -101,7 +101,7 @@
 | 帮助宽度 | `max_width` / `auto_width`（读 `COLUMNS`） | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser.WithMaxWidth` / `WithAutoWidth` / `Width` | `Parser.with_max_width` / `with_auto_width` / `width` | 已落地 |
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `help::render_error` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `render_error` | `ColorChoice` / `Parser.ColorEnabled` / `Style` / `RenderError` | `ColorChoice` / `Parser.color_enabled` / `Style` / `help.render_error` | 已落地 |
 
-| 补全生成 | `complete(parser, shell, prog=None)` / `SHELLS` | — | — | — | — | 部分落地（python 已落地，rust / c++ / go / zig 未落地） |
+| 补全生成 | `complete(parser, shell, prog=None)` / `SHELLS` | `complete` / `SHELLS` | — | — | — | 部分落地（python / rust 已落地，c++ / go / zig 未落地） |
 
 **单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
 
@@ -164,7 +164,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 | Python（spec） | `labs/argparser/parser_test.py` | 159 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
 | Python（spec） | `labs/argparser/complete_test.py` | 27 | `python -m labs.argparser.complete_test` |
-| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 56 | `cargo test -p labs` |
+| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs`（内联 `mod tests`） | 61 | `cargo test -p labs` |
 | C++ | `labs/argparser/parser_test.cpp` | 35 个用例 / 172 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
 | Go | `labs/argparser/parser_test.go` / `help_test.go` | 35 | `go test ./labs/argparser` |
 | Zig | `labs/argparser/parser_test.zig` | 25 | `zig test labs/argparser/parser_test.zig` |
@@ -195,11 +195,14 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 相似项建议、`env` 兜底、必填 / 条件必填 / 必选组 / 互斥 / 冲突 / 依赖、子命令与自动 `help` 子命令、命令链
 `dest` 重复的定义期错误）。
 入口的落点也各测一遍：`print_help` 末尾补一个换行、`parse_or_exit` 把帮助 / 版本写到 `out` 退 0、用法错误写到
-`err` 退 2、成功时不打印任何文本。`@file` 展开五侧各一条用例（嵌套展开与打不开报错）。
+`err` 退 2、成功时不打印任何文本。`@file` 展开五侧各一条用例（嵌套展开与打不开报错）。补全生成已落到 Python
+（27 条）与 Rust（4 条）两侧，都是三种 shell 的脚本文本比字节，另加 `prog` 覆盖与函数名归一、无子命令时不留
+状态机、空说明文字不写 `-d`、未知 shell 报错。
 
 差异只在用例条数，属于平台手段而非语义：Zig 侧把 `env` 用例留给对拍、不在单测里改进程环境（见
-`parser_test.zig` 的文件头说明），故 Zig 25 条；C++ 与 Go 的 35 条里各有 9 组 `help` 用例，Rust 的 56 条里
-有 9 条（`help.rs` 内联 `mod tests`），Zig 另起 `help_test.zig`（9 个用例 / 73 条断言）。四侧的 `help`
+`parser_test.zig` 的文件头说明），故 Zig 25 条；C++ 与 Go 的 35 条里各有 9 组 `help` 用例，Rust 的 61 条里
+有 9 条（`help.rs` 内联 `mod tests`）与 4 条补全生成（`complete.rs` 内联 `mod tests`），Zig 另起
+`help_test.zig`（9 个用例 / 73 条断言）。四侧的 `help`
 用例都覆盖 `help_test.py` 的 54 项检查：usage 组成、章节顺序、标注、分组、对齐与折行、子命令继承全局参数、
 错误版式、着色与入口的落点。
 
@@ -256,7 +259,9 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 子命令帮助（含全局参数下沉）、`max_width=44` 的窄幅折行、用法错误块五个样本与 Python 输出完全一致（C++ 侧
 比对前把 CRLF 归一成 LF —— 平台运行库的文本模式换行，Python 的 `print` 同样如此）；`help.rs` 内联的 9 条用例、
 `parser_test.cpp` 里的 9 组断言、`help_test.go` 的 9 条用例与 `help_test.zig` 的 73 条断言就是这些样本的
-可执行形态。新增或改动版式时按 [CONTRIBUTING.md](../../CONTRIBUTING.md) §7.3 继续：样本按边界选取、清单写回
+可执行形态。补全脚本这一行目前只有 Rust 侧对拍：`complete.rs` 内联的 4 条用例把三种 shell 的脚本与 Python
+`complete_test.py` 的样本逐字节比对（含 fish 的单引号转义），C++ / Go / Zig 待落。新增或改动版式时按
+[CONTRIBUTING.md](../../CONTRIBUTING.md) §7.3 继续：样本按边界选取、清单写回
 本节，期望值只由 Python 生成，其余侧只被比对。着色版式（ANSI）不做文本对拍 —— 各侧都只断言「关着色时等价、
 开着色时版式不变」。
 
@@ -265,5 +270,5 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
-| 补全生成的三侧实现 | Rust / C++ / Go / Zig 的 `complete` | 语义与脚本格式已由 Python spec 定死，按 §4.6 的样本逐字对拍即可 | §2 | #90 | 中 |
+| 补全生成的三侧实现 | C++ / Go / Zig 的 `complete` | 语义与脚本格式已由 Python spec 定死，Rust 已按 §4.6 的样本逐字对拍，其余三侧照办即可 | §2 | #90 | 中 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |

@@ -9,8 +9,10 @@
 //! - [`spec`] —— 参数本体: 取值、动作、数量形态、转换器、参数定义与命名空间;
 //! - [`error`] —— 失败口径: 用法错误类别、帮助 / 版本控制流、相似项建议;
 //! - [`parser`] —— 命令定义与解析引擎: 选项匹配、位置参数分配、子命令、校验;
-//! - [`help`] —— 版式: usage 行、分节帮助、错误块与 ANSI 着色。
+//! - [`help`] —— 版式: usage 行、分节帮助、错误块与 ANSI 着色;
+//! - [`complete`] —— 补全: 由命令定义生成 bash / zsh / fish 脚本。
 
+pub mod complete;
 pub mod error;
 pub mod help;
 pub mod parser;

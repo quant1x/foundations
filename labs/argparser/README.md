@@ -16,6 +16,7 @@
 | `help.py` | 版式：usage 行、分节帮助、错误块、ANSI 着色 |
 | `complete.py` | 补全：由命令定义生成 bash / zsh / fish 脚本 |
 | `mod.rs` / `spec.rs` / `error.rs` / `parser.rs` / `help.rs` | Rust 侧：模块入口、参数本体、失败口径、解析引擎、版式与着色 |
+| `complete.rs` | Rust 侧的补全：由命令定义生成 bash / zsh / fish 脚本，输出与 `complete.py` 逐字节一致 |
 | `spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` | C++ 侧：四层齐（含分节帮助与着色），由根 `CMakeLists.txt` 的 `labs_argparser` 目标构建 |
 | `spec.go` / `error.go` / `parser.go` / `help.go` | Go 侧：四层齐（含分节帮助与着色），包名 `argparser` |
 | `spec.zig` / `error.zig` / `parser.zig` / `help.zig` | Zig 侧：四层齐（含分节帮助与着色），无 `build.zig` |
