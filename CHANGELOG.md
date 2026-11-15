@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.43] - 2026-11-15
+### Changed
+- fix[python]: 修订源代码版权信息
+- release version 0.2.43
+
 ## [0.2.42] - 2026-11-15
 ### Changed
 - docs[multi]:argparser 的定位改为借鉴 argparse 与 clap
@@ -4600,7 +4605,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...HEAD
+[0.2.43]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...v0.2.43
 [0.2.42]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...v0.2.42
 [0.2.41]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...v0.2.41
 [0.2.40]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...v0.2.40
