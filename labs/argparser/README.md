@@ -15,7 +15,8 @@ Python `argparse` 的语义 + Rust `clap` 的交互。本目录只收「一条�
 | `error.py` | 异常、错误类别、相似项建议（Jaro-Winkler） |
 | `parser.py` | 命令定义与解析引擎：选项匹配、位置参数分配、子命令、校验 |
 | `help.py` | 版式：usage 行、分节帮助、错误块、ANSI 着色 |
-| `parser_test.py` / `help_test.py` | 用例（有断言、失败非零退出码） |
+| `mod.rs` / `spec.rs` / `error.rs` | Rust 侧：模块入口、参数本体、失败口径（`parser` / `help` 未落地） |
+| `parser_test.py` / `help_test.py` | 用例（有断言、失败非零退出码）；Rust 侧用例内联在各 `.rs` 的 `mod tests` |
 | `argparser.md` | 模块文档：按 [docs/MODULE-TEMPLATE.md](../../docs/MODULE-TEMPLATE.md) 骨架写的解析口径 / 功能清单 / 依赖 / 测试 / TODO |
 
 ## 用法

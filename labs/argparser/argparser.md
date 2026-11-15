@@ -6,13 +6,14 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、帮助版式与错误类别都已铺开，
-用例 182 条全绿（§4.1）。下一步按 §2 的统一口径在 Rust 侧落地（必实现的生产语言），落地后用同一批边界样本对拍
-（§4.6）；`c++` / `go` / `zig` 可选，当前无调用方，按需再说。
+用例 182 条全绿（§4.1）。Rust 侧已落 `spec` + `error` 两层（`labs/argparser/spec.rs` / `error.rs`，23 条内联用例），
+下一步补 `parser`（选项匹配、位置参数分配、子命令与校验）与 `help`（usage / 分节帮助 / 错误着色），落地后按 §4.6
+与 Python 对拍；`c++` / `go` / `zig` 可选，当前无调用方，按需再说。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` | 已落地 | 由它确定语义、API 与失败口径 |
-| 生产实现 | Rust（生产） | — | 未落地 | 必实现，见 §5「Rust 侧落地」 |
+| 生产实现 | Rust（生产） | `labs/argparser/spec.rs` / `error.rs` | 部分落地 | 参数本体与失败口径已落；`parser` / `help` 未落，见 §5 |
 | 扩展 | C++（存量依赖） | — | 未落地 | 可选，当前无调用方，见 §5 |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 可选，当前无调用方，见 §5 |
 | 扩展 | Zig（技术储备） | — | 未落地 | 可选，当前无调用方，见 §5 |
@@ -58,27 +59,43 @@
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 选项与位置参数登记 | `Parser.add_argument`（别名 / 展示别名 / `hide`） | — | — | — | — | 部分落地（缺 rust） |
-| 数量形态与落值 | `nargs` / `REMAINDER` / `value_delimiter` | — | — | — | — | 部分落地（缺 rust） |
-| 取值动作 | `Action`（十种，兼容 clap 的 `SetTrue` 拼法） | — | — | — | — | 部分落地（缺 rust） |
-| 类型转换 | `ValueParser` / `parse_int` / `parse_float` / `parse_bool`；按 `default` 类型推断 | — | — | — | — | 部分落地（缺 rust） |
-| 可选值 | `choices`（列表或 `{值: 说明}`） | — | — | — | — | 部分落地（缺 rust） |
-| 缺省值与环境变量 | `default` / `argument_default` / `env` / `SUPPRESS` | — | — | — | — | 部分落地（缺 rust） |
+| 选项与位置参数登记 | `Parser.add_argument`（别名 / 展示别名 / `hide`） | `Argument` | — | — | — | 部分落地（rust 仅参数结构，登记入口未落） |
+| 数量形态与落值 | `nargs` / `REMAINDER` / `value_delimiter` | `Nargs` / `Argument::collects` | — | — | — | 部分落地（rust 未接解析） |
+| 取值动作 | `Action`（十种，兼容 clap 的 `SetTrue` 拼法） | `Action` | — | — | — | 部分落地（rust 未接解析） |
+| 类型转换 | `ValueParser` / `parse_int` / `parse_float` / `parse_bool`；按 `default` 类型推断 | `ValueParser` / `parse_int` / `parse_float` / `parse_bool` | — | — | — | 部分落地（rust 未接解析） |
+| 可选值 | `choices`（列表或 `{值: 说明}`） | `Choices` / `Argument::choice_values` | — | — | — | 部分落地（rust 未接解析） |
+| 缺省值与环境变量 | `default` / `argument_default` / `env` / `SUPPRESS` | `DefaultValue` | — | — | — | 部分落地（rust 仅缺省值类型，`env` 未落） |
 | 校验 | `add_mutually_exclusive_group` / `conflicts_with` / `requires` / `required` | — | — | — | — | 部分落地（缺 rust） |
-| 子命令与全局参数 | `add_subparsers`（别名 / 必填 / `dest`）/ `global_` | — | — | — | — | 部分落地（缺 rust） |
+| 子命令与全局参数 | `add_subparsers`（别名 / 必填 / `dest`）/ `global_` | `Argument::global` | — | — | — | 部分落地（缺 rust 的解析侧） |
 | 自动 `help` 子命令 | `add_subparsers` 后自动生成，可被同名自定义子命令覆盖 | — | — | — | — | 部分落地（缺 rust） |
-| 帮助与 usage 渲染 | `format_help(long=)` / `format_usage` / `print_help` / `add_group` | — | — | — | — | 部分落地（缺 rust） |
-| 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | — | — | — | — | 部分落地（缺 rust） |
-| 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` | — | — | — | — | 部分落地（缺 rust） |
+| 帮助与 usage 渲染 | `format_help(long=)` / `format_usage` / `print_help` / `add_group` | `Argument::usage_spec` / `help_names` | — | — | — | 部分落地（rust 仅占位片段，渲染未落） |
+| 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `best_match` | — | — | — | 已落地 |
+| 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` | `ParseError` / `ParseError::exit_code` | — | — | — | 部分落地（rust 仅失败与控制流，入口未落） |
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | — | — | — | — | 部分落地（缺 rust） |
 
 **单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
 
+**Rust 侧的命名与类型对照**（语言机制导致的名字差异，语义不变；改口径时两侧一起改）：
+
+| Python | Rust | 原因 |
+| --- | --- | --- |
+| `nargs=None` / `3` / `"?"` / `"*"` / `"+"` / `REMAINDER` | `Nargs::One` / `Count(3)` / `Optional` / `ZeroOrMore` / `OneOrMore` / `Remainder` | 形态收成枚举 |
+| `Action.STORE` 等十种 | `Action::Store` 等 | 成员写法按 Rust 惯例 |
+| `type=` | `Argument::value_parser` | `type` 是 Rust 关键字 |
+| `const=` | `Argument::const_value` | `const` 是 Rust 关键字 |
+| `global_=` | `Argument::global` | Python 侧带下划线才是为避开保留字 |
+| `default=MISSING` / `SUPPRESS` / 任意值 | `DefaultValue::Missing` / `Suppress` / `Value(..)` | 两个哨兵收成枚举 |
+| `choices=[..]` / `{值: 说明}` | `Choices::Values` / `Described` | |
+| 任意 Python 值 | `Value::Null` / `Bool` / `Int(i64)` / `Float(f64)` / `Str` / `List` | 取值收成枚举；宽度按 §4.5 |
+| 帮助 / 版本异常携带 `parser` 引用 | `ParseError::Help { long, prog }` | Rust 侧不持有借用，用命令全名回指 |
+| `Namespace.as_dict()` | `Namespace::as_pairs()` | 保序形态，不转 `HashMap` |
+
 ## 3. 依赖
 
-**出向依赖（本模块依赖的东西）**：本模块无三方运行时依赖 —— 只用标准库 `os` / `re` / `sys` / `dataclasses` /
-`enum` / `typing` / `textwrap`。相似项建议的 Jaro-Winkler 自带实现（`error.py`）：阈值 0.8 与「宁缺勿滥」
-的匹配口径是 CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
+**出向依赖（本模块依赖的东西）**：本模块无三方运行时依赖 —— Python 侧只用标准库 `os` / `re` / `sys` /
+`dataclasses` / `enum` / `typing` / `textwrap`；Rust 侧只用 `std`（`fmt` / `rc::Rc`）。相似项建议的
+Jaro-Winkler 两侧都自带实现（`error.py` / `error.rs`）：阈值 0.8 与「宁缺勿滥」的匹配口径是 CLI 特有，
+不属于通用字符串工具，因此不进 `mpr/base`。
 
 **入向依赖（谁依赖本模块）**：
 
@@ -94,7 +111,7 @@
 | --- | --- | --- | --- |
 | Python（spec） | `labs/argparser/parser_test.py` | 128 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
-| Rust | 未落地 | — | — |
+| Rust | `labs/argparser/spec.rs` / `error.rs`（内联 `mod tests`） | 23 | `cargo test -p labs` |
 | C++ | 未落地 | — | — |
 | Go | 未落地 | — | — |
 | Zig | 未落地 | — | — |
@@ -111,15 +128,17 @@
 未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
 （当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
 
-Rust / C++ / Go / Zig 尚未落地，行位先留；落地后按 §4.6 与本节样本逐条对拍（同名用例断言同一语义，语言间只差
-命令）。
+Rust 侧当前覆盖 `spec` / `error` 两层的可判定项：动作是否吃取值、`Nargs` 的数量与收集形态、`Value` 的文本形态、
+命名空间的写入顺序与覆盖、三个转换器的合法 / 非法 / 越界文案、`Argument` 的占位与指代、Jaro-Winkler 相似度与
+`best_match` 阈值、`UsageError` 的非着色版式、`ParseError` 的退出码。Rust 未覆盖的是 `parser` / `help` 两层 —— 那两层
+尚未落地，行位先留，落地后按 §4.6 与本节样本逐条对拍。C++ / Go / Zig 未落地，行位先留。
 
 ### 4.2 覆盖率
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
 | Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage report` |
-| Rust | `cargo-llvm-cov` | 未落地 | — |
+| Rust | `cargo-llvm-cov` | 未设门槛（工具未纳入本机工具链） | `cargo llvm-cov -p labs`（未实测） |
 | C++ | `lcov` 或 `gcovr` | 未落地 | — |
 | Go | `go test -cover` | 未落地 | — |
 | Zig | `zig build test` 的覆盖率导出（工具待定） | 未落地 | — |
@@ -134,7 +153,7 @@ Rust / C++ / Go / Zig 尚未落地，行位先留；落地后按 §4.6 与本节
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic` |
-| Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | 未落地 | — |
+| Rust | `cargo fmt` ＋ `cargo clippy -D warnings` | `cargo fmt -p labs -- --check` ＋ `cargo clippy -p labs --all-targets -- -D warnings` | 组件见根 `rust-toolchain.toml` |
 | C++ | `clang-tidy` ＋ `clang-format --dry-run -Werror` | 未落地 | — |
 | Go | `gofmt -l` ＋ `go vet` | 未落地 | — |
 | Zig | `zig fmt --check` ＋ `zig build test` | 未落地 | — |
@@ -146,15 +165,26 @@ Rust / C++ / Go / Zig 尚未落地，行位先留；落地后按 §4.6 与本节
 
 ### 4.6 契约 / 一致性测试
 
-本模块不涉及 —— 五门语言里当前只有 `python` 有实现（`rust` / `c++` / `go` / `zig` 均未落地），没有可互操作的
-第二侧（无序列化格式、无共享内存布局）。`rust` 落地后按 [CONTRIBUTING.md](../../CONTRIBUTING.md) §7.3 处理：
-对拍样本按边界选取、清单写回本节，期望值只由 Python 生成，Rust 只被比对。
+两侧只有 `spec` / `error` 两层可对拍，`parser` / `help` 仍仅 Python 侧；已对拍的范围：
+
+| 样本 | 期望值来源 | 说明 |
+| --- | --- | --- |
+| `Value` 的文本形态 | Python `_format_value` / `str` | 浮点补 `.0`、`inf` / `nan` 小写、布尔 `true` / `false`、列表 `a, b` |
+| 转换器的合法 / 非法 / 越界 | Python `parse_int` / `parse_float` / `parse_bool` | 文案逐字一致，区间记法 `1..=10` / `..=10` / `1..` |
+| `Argument` 的占位与指代 | Python `usage_spec` / `help_names` / `error_name` | 各 `nargs` 形态逐个比对 |
+| Jaro-Winkler 相似度 | Python `jaro_winkler` | `--flah` ↔ `--flag` = 0.9333、`--verbose` ↔ `--version` = 0.8825 |
+| `UsageError` 的非着色版式 | Python `render_error(color=False)` | 首行 / 明细 / `tip:` / usage / 帮助提示的段间空行位置 |
+| `ParseError` 的退出码 | Python 三类异常的 `exit_code` | 用法错误 2，帮助与版本 0 |
+
+`parser` / `help` 落地后按 [CONTRIBUTING.md](../../CONTRIBUTING.md) §7.3 继续：样本按边界选取、清单写回本节，期望值只由
+Python 生成，Rust 只被比对。着色版式（ANSI）不做文本对拍 —— 两侧都只断言「关着色时等价、开着色时版式不变」。
 
 ## 5. TODO
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Rust 侧落地 | §2 全部语义与 §4.6 对拍 | 无技术阻塞，待排期 | §1 / §2 / §4.6 | #90 | 高 |
+| Rust `parser` 落地 | 选项匹配、位置参数分配、子命令与校验 | 无技术阻塞，待排期 | §1 / §2 / §4.6 | #90 | 高 |
+| Rust `help` 落地 | usage / 分节帮助 / 错误着色 | 无技术阻塞，待排期 | §1 / §2 / §4.6 | #90 | 高 |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
 | shell 补全与 `@file` 前缀取参 | 补全生成、`fromfile_prefix_chars` 对等物 | 无技术阻塞，待排期 | §2 | #90 | 低 |
 | `overrides_with` / `required_unless_present` / 多值组 | 三者叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
