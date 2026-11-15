@@ -361,3 +361,72 @@ test "帮助: 着色" {
     try testing.expect(std.mem.indexOf(u8, try usage_text(mono, &.{"--y"}), "\x1b[") == null);
     try testing.expectEqualStrings(plain_text, try plain(scratch, try colored.format_help(false)));
 }
+
+test "帮助: 打印与退出码" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const scratch = arena.allocator();
+    const parser = try argparser.Parser.init(testing.allocator, "demo");
+    defer parser.deinit();
+    _ = try parser.with_version("1.0.0");
+    _ = parser.with_color(.never);
+    _ = try parser.add_argument(&.{"--x"}, .{ .help = "甲" });
+
+    var printed: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer printed.deinit();
+    try parser.print_help(&printed.writer, false);
+    try testing.expectEqualStrings(
+        try std.fmt.allocPrint(scratch, "{s}\n", .{try parser.format_help(false)}),
+        printed.written(),
+    );
+
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    var errors: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer errors.deinit();
+
+    const shown = try parser.parse_or_exit(&.{"--help"}, &out.writer, &errors.writer);
+    try testing.expectEqual(@as(u8, 0), shown.exit_code());
+    try testing.expectEqualStrings(
+        try std.fmt.allocPrint(scratch, "{s}\n", .{try parser.format_help(true)}),
+        out.written(),
+    );
+    try testing.expectEqual(@as(usize, 0), errors.written().len);
+
+    out.clearRetainingCapacity();
+    errors.clearRetainingCapacity();
+    const version = try parser.parse_or_exit(&.{"-V"}, &out.writer, &errors.writer);
+    try testing.expectEqual(@as(u8, 0), version.exit_code());
+    try testing.expectEqualStrings("demo 1.0.0\n", out.written());
+
+    out.clearRetainingCapacity();
+    errors.clearRetainingCapacity();
+    const failure = try parser.parse_or_exit(&.{"--y"}, &out.writer, &errors.writer);
+    try testing.expectEqual(@as(u8, 2), failure.exit_code());
+    try testing.expectEqual(@as(usize, 0), out.written().len);
+    try testing.expect(std.mem.endsWith(u8, errors.written(), "\n"));
+
+    out.clearRetainingCapacity();
+    errors.clearRetainingCapacity();
+    const parsed = try parser.parse_or_exit(&.{ "--x", "1" }, &out.writer, &errors.writer);
+    try testing.expect(switch (parsed) {
+        .ok => true,
+        else => false,
+    });
+    try testing.expectEqual(@as(usize, 0), out.written().len);
+    try testing.expectEqual(@as(usize, 0), errors.written().len);
+
+    const tool = try argparser.Parser.init(testing.allocator, "tool");
+    defer tool.deinit();
+    _ = tool.with_color(.never);
+    const subparsers = try tool.add_subparsers("command", "Commands", false);
+    const build = try subparsers.add_parser("build", "构建", &.{}, &.{});
+    out.clearRetainingCapacity();
+    errors.clearRetainingCapacity();
+    const nested = try tool.parse_or_exit(&.{ "build", "--help" }, &out.writer, &errors.writer);
+    try testing.expectEqual(@as(u8, 0), nested.exit_code());
+    try testing.expectEqualStrings(
+        try std.fmt.allocPrint(scratch, "{s}\n", .{try build.format_help(true)}),
+        out.written(),
+    );
+}

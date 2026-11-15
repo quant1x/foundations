@@ -552,6 +552,11 @@ pub const Parser = struct {
         return @import("help.zig").render_usage(self.mem(), self);
     }
 
+    /// 把帮助写到流, 末尾补一个换行。
+    pub fn print_help(self: *Parser, writer: *std.Io.Writer, long: bool) !void {
+        try writer.print("{s}\n", .{try self.format_help(long)});
+    }
+
     /// usage 行 (`Usage:` 之后) 的字符串形态。
     pub fn usage_spec(self: *Parser) ![]const u8 {
         if (self.usage_text) |value| return value;
@@ -619,6 +624,58 @@ pub const Parser = struct {
             extras[index] = item.token;
         }
         return .{ .ok = .{ .namespace = run.namespace, .extras = extras } };
+    }
+
+    /// `parse_or_exit` 的结果: 成功给出命名空间, 其余情况只需按退出码退出。
+    pub const ExitResult = union(enum) {
+        ok: spec.Namespace,
+        exit: u8,
+
+        /// 进程退出码: 成功 0, 帮助 / 版本 0, 用法错误 2。
+        pub fn exit_code(self: ExitResult) u8 {
+            return switch (self) {
+                .ok => 0,
+                .exit => |code| code,
+            };
+        }
+    };
+
+    /// 解析并落到进程出口: 帮助 / 版本写 `out` 退出码 0, 用法错误写 `err` 退出码 2。
+    ///
+    /// 定义期错误照 Python 侧一样直接 panic, 不退化成一次正常退出。
+    pub fn parse_or_exit(
+        self: *Parser,
+        argv: []const []const u8,
+        out: *std.Io.Writer,
+        err_writer: *std.Io.Writer,
+    ) !ExitResult {
+        switch (try self.parse(argv)) {
+            .ok => |namespace| return .{ .ok = namespace },
+            .help => |requested| {
+                const target = self.parser_by_prog(requested.prog) orelse self;
+                try target.print_help(out, requested.long_form);
+                return .{ .exit = 0 };
+            },
+            .version => |requested| {
+                try out.print("{s}\n", .{requested.text});
+                return .{ .exit = 0 };
+            },
+            .usage => |failure| {
+                try err_writer.print("{s}\n", .{try failure.render(self.mem())});
+                return .{ .exit = failure.exit_code() };
+            },
+            .definition => |failure| std.debug.panic("定义期错误: {s}", .{failure.message}),
+        }
+    }
+
+    /// 按命令全名定位到命令本身, 供帮助渲染找到请求帮助的那条子命令。
+    fn parser_by_prog(self: *Parser, prog: []const u8) ?*Parser {
+        if (std.mem.eql(u8, self.prog, prog)) return self;
+        const subparsers = self.subparsers orelse return null;
+        for (subparsers.commands.items) |command| {
+            if (command.parser.parser_by_prog(prog)) |found| return found;
+        }
+        return null;
     }
 
     /// 两个解析入口的共用骨架。
