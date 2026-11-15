@@ -15,8 +15,13 @@ Python `argparse` 的语义 + Rust `clap` 的交互。本目录只收「一条�
 | `error.py` | 异常、错误类别、相似项建议（Jaro-Winkler） |
 | `parser.py` | 命令定义与解析引擎：选项匹配、位置参数分配、子命令、校验 |
 | `help.py` | 版式：usage 行、分节帮助、错误块、ANSI 着色 |
-| `mod.rs` / `spec.rs` / `error.rs` / `parser.rs` | Rust 侧：模块入口、参数本体、失败口径、解析引擎（`help` 未落地） |
+| `mod.rs` / `spec.rs` / `error.rs` / `parser.rs` / `help.rs` | Rust 侧：模块入口、参数本体、失败口径、解析引擎、版式与着色 |
+| `spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` | C++ 侧：四层齐（含分节帮助与着色），由根 `CMakeLists.txt` 的 `labs_argparser` 目标构建 |
+| `spec.go` / `error.go` / `parser.go` / `help.go` | Go 侧：四层齐（含分节帮助与着色），包名 `argparser` |
+| `spec.zig` / `error.zig` / `parser.zig` / `help.zig` | Zig 侧：四层齐（含分节帮助与着色），无 `build.zig` |
 | `parser_test.py` / `help_test.py` | 用例（有断言、失败非零退出码）；Rust 侧用例内联在各 `.rs` 的 `mod tests` |
+| `parser_test.cpp` / `parser_test.go` / `parser_test.zig` | 同一批样本的 C++ / Go / Zig 版本 |
+| `help_test.go` / `help_test.zig` | `help_test.py` 的对等用例（版式、折行、分组、错误块与着色） |
 | `argparser.md` | 模块文档：按 [docs/MODULE-TEMPLATE.md](../../docs/MODULE-TEMPLATE.md) 骨架写的解析口径 / 功能清单 / 依赖 / 测试 / TODO |
 
 ## 用法
@@ -48,4 +53,10 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
 ```bash
 python -m labs.argparser.parser_test
 python -m labs.argparser.help_test
+cargo test -p labs
+cmake --build build/debug-dynamic --config Debug --target labs_argparser_test
+ctest -C Debug -R labs_argparser
+go test ./labs/argparser
+zig test labs/argparser/parser_test.zig
+zig test labs/argparser/help_test.zig
 ```
