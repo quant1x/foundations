@@ -1,0 +1,49 @@
+# argparser：命令行解析
+
+Python `argparse` 的语义 + Rust `clap` 的交互。本目录只收「一条命令怎么定义、怎么解析、怎么把错误说清楚」，
+不收 shell 补全、子进程分发与业务校验。
+
+与 `mpr/flag` 无关：`mpr/flag` 是 Go `flag` 语义的最小实现（只认 `-name`、遇到第一个非 flag 即停、没有子命令），
+两者各自独立、互不调用。`panshi/tool` 下的工具仍用标准库 `argparse`，是否迁移未排期。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| `__init__.py` | 包门脸：只做曝光，不写业务 |
+| `spec.py` | 参数本体：取值动作、数量形态、类型转换器、单个参数定义、命名空间 |
+| `error.py` | 异常、错误类别、相似项建议（Jaro-Winkler） |
+| `parser.py` | 命令定义与解析引擎：选项匹配、位置参数分配、子命令、校验 |
+| `help.py` | 版式：usage 行、分节帮助、错误块、ANSI 着色 |
+| `parser_test.py` / `help_test.py` | 用例（有断言、失败非零退出码） |
+| `argparser.md` | 功能清单、解析口径、测试与 TODO |
+
+## 用法
+
+```python
+from labs.argparser import Parser
+
+parser = Parser("demo", about="演示命令行", version="1.0.0")
+parser.add_argument("-v", "--verbose", action="count", help="输出更详细")
+parser.add_argument("-o", "--output", required=True, help="输出文件")
+parser.add_argument("--level", choices={"debug": "逐条打印", "info": "常规"}, default="info", help="日志级别")
+parser.add_argument("files", nargs="+", help="输入文件")
+
+namespace = parser.parse_args()  # 非法输入抛 UsageError, 不打印也不退出
+
+commands = parser.add_subparsers(dest="command")
+build = commands.add_parser("build", about="构建", visible_aliases=["b"])
+build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="并发数")
+```
+
+- `parse_args` / `parse_known_args`：抛异常。`UsageError` 带 `kind`（见 `ErrorKind`），`-h` / `--help` 抛
+  `HelpRequested`，`-V` / `--version` 抛 `VersionRequested`。
+- `parse_or_exit`：打印并落到退出码 —— 帮助与版本为 0，用法错误为 2。
+- `format_help(long=False)` / `format_usage()`：拿文本，不打印；`print_help()` 才写流。
+
+运行用例：
+
+```bash
+python -m labs.argparser.parser_test
+python -m labs.argparser.help_test
+```
