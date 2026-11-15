@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.49] - 2026-11-15
+### Changed
+- refactor[python]:run_module 的帮助首行改用 console script 名
+  - run_module.py 引入 prog 常量并统一引用, 帮助首行由「使用方法: labs-run-module [选项] ...」改为
+    「usage: labs-run-module [-V | -h] ...」, 与其它 console script 同形
+  - 版本行改由 prog 拼出, 不再硬编码命令名
+  - 手写解析保持不变: --help / --version 仍只认首个参数, 透传参数不受影响
+  - 验证: labs-run-module --help 首行为 usage: labs-run-module [-V | -h] <python文件> [参数...];
+    labs-run-module -V 输出 labs-run-module 0.2.46.dev0 且退出码 0; 无参数打印帮助并退出码 1;
+    ruff 与 pyright 无报错
+- release version 0.2.49
+
 ## [0.2.48] - 2026-11-15
 ### Changed
 - fix[python]:license_header 与 vscode_sync 的帮助首行改用 console script 名
@@ -4665,7 +4677,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...HEAD
+[0.2.49]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...v0.2.49
 [0.2.48]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...v0.2.48
 [0.2.47]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...v0.2.47
 [0.2.46]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...v0.2.46
