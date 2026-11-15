@@ -12,9 +12,10 @@
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` | 已落地 | 由它确定语义、API 与失败口径 |
-| 生产实现 | Rust（生产） | 未落地（对标 `clap`） | 未落地 | 见 §5「Rust 侧落地」 |
-| 扩展 | C++（存量依赖） | — | 未落地 | 按需，当前无调用方，见 §5 |
-| 扩展 | Go（工具链 / 对等） | — | 未落地 | 按需，当前无调用方，见 §5 |
+| 生产实现 | Rust（生产） | — | 未落地 | 必实现，见 §5「Rust 侧落地」 |
+| 扩展 | C++（存量依赖） | — | 未落地 | 可选，当前无调用方，见 §5 |
+| 扩展 | Go（工具链 / 对等） | — | 未落地 | 可选，当前无调用方，见 §5 |
+| 扩展 | Zig（技术储备） | — | 未落地 | 可选，当前无调用方，见 §5 |
 
 ## 2. 功能清单
 
@@ -86,6 +87,10 @@
 | --- | --- | --- | --- |
 | Python（spec） | `labs/argparser/parser_test.py` | 113 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 52 | `python -m labs.argparser.help_test` |
+| Rust | 未落地 | — | — |
+| C++ | 未落地 | — | — |
+| Go | 未落地 | — | — |
+| Zig | 未落地 | — | — |
 
 覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
 `REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 互斥 / 冲突 /
@@ -97,13 +102,18 @@
 未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
 （当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
 
-Rust / C++ / Go 未落地，暂无对应用例；落地时按 §4.6 与本文样本逐条对拍。
+Rust / C++ / Go / Zig 尚未落地，行位先留；落地后按 §4.6 与本节样本逐条对拍（同名用例断言同一语义，语言间只差
+命令）。
 
 ### 4.2 覆盖率
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
 | Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage report` |
+| Rust | `cargo-llvm-cov` | 未落地 | — |
+| C++ | `lcov` 或 `gcovr` | 未落地 | — |
+| Go | `go test -cover` | 未落地 | — |
+| Zig | 待定 | 未落地 | — |
 
 ### 4.3 重复度
 
@@ -115,8 +125,10 @@ Rust / C++ / Go 未落地，暂无对应用例；落地时按 §4.6 与本文样
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic` |
-
-Rust / C++ / Go 未落地，无静态检查行。
+| Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | 未落地 | — |
+| C++ | `clang-tidy` ＋ `clang-format --dry-run -Werror` | 未落地 | — |
+| Go | `gofmt -l` ＋ `go vet` | 未落地 | — |
+| Zig | `zig fmt --check` ＋ `zig build test` | 未落地 | — |
 
 ### 4.5 基准测试
 
@@ -141,4 +153,4 @@ Rust / C++ / Go 未落地，无静态检查行。
 | `overrides_with` / `required_unless_present` / 多值组 | 三者叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |
 | 终端宽度自适应 | 读 `COLUMNS` / 终端尺寸 | 无技术阻塞，待排期 | §2 / §4.1 | #90 | 低 |
-| C++ / Go 对等实现 | §2 全部语义 | 按需，当前无调用方 | §1 | #90 | 低 |
+| C++ / Go / Zig 对等实现 | §2 全部语义 | 可选语言，当前无调用方；有需求再按 spec 对等落地 | §1 | #90 | 低 |
