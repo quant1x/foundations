@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from importlib.metadata import Distribution
 from pathlib import Path
+from typing import cast
 
 from . import notices, todo
 from .handlers import cpp as cpp_scanner
@@ -103,6 +105,52 @@ class ScanDirsTest(unittest.TestCase):
             names = py_scanner._internal_top_names(root)
             self.assertIn("shipped", names)
             self.assertIn("lab", names)
+
+
+class _FakeMetadata:
+    """metadata 的最小替身: 只要 get / get_all."""
+
+    def __init__(self, **fields):
+        self._fields = fields
+
+    def get(self, key, default=None):
+        return self._fields.get(key, default)
+
+    def get_all(self, key):
+        return self._fields.get(key) or []
+
+
+class _FakeDist:
+    def __init__(self, **fields):
+        self.metadata = _FakeMetadata(**fields)
+
+
+class MetadataLicenseTest(unittest.TestCase):
+    """许可证类型取证: 短标识优先, 整段全文时退回 OSI 分类器."""
+
+    def _license_of(self, **fields) -> str:
+        dist = cast(Distribution, _FakeDist(**fields))
+        return py_scanner._metadata_license(dist)
+
+    def test_expression_wins(self):
+        fields = {"License-Expression": "BSD-3-Clause", "License": "MIT"}
+        self.assertEqual(self._license_of(**fields), "BSD-3-Clause")
+
+    def test_short_header_kept(self):
+        self.assertEqual(self._license_of(License="Apache-2.0"), "Apache-2.0")
+
+    def test_full_text_falls_back_to_classifier(self):
+        text = (
+            "Copyright (c) 2005-2025, NumPy Developers.\nAll rights reserved.\n\n"
+            "Redistribution and use in source and binary forms, with or without modification, are permitted."
+        )
+        self.assertEqual(
+            self._license_of(License=text, Classifier=["License :: OSI Approved :: BSD License"]),
+            "BSD License",
+        )
+
+    def test_unlabelled_returns_empty(self):
+        self.assertEqual(self._license_of(), "")
 
 
 class HandlerReturnCodeTest(unittest.TestCase):

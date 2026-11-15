@@ -242,28 +242,42 @@ def _locate_license_files(dist: importlib.metadata.Distribution):
     return out
 
 
+# License 头单行视为「许可证类型」的最大长度; 超出的多是整段许可全文
+_LICENSE_MAX_LEN = 40
+
+# License 头里属于版权/权利声明样板的行, 不是许可证类型
+_LICENSE_SKIP_PREFIXES = (
+    "copyright",
+    "all rights reserved",
+    "redistribution",
+    "permission is hereby",
+)
+
+
 def _metadata_license(dist: importlib.metadata.Distribution) -> str:
     """从 dist-info 元数据取许可证类型 (尽力而为, 空串表示未标注)。
 
     取证顺序:
       1. PEP 639 的 ``License-Expression`` (SPDX 短标识, 机器可读);
-      2. ``License :: OSI Approved :: X`` 分类器 (同样是短标识);
-      3. License 头首行 —— 仅当前两者都没有时兜底。numpy / matplotlib 等的 License
-         头是整段全文且以 Copyright 行开头, 直接取首行会把版权信息塞进许可证列,
-         故这里跳过 Copyright 行, 全为版权行时按未标注处理。
+      2. License 头里的短标识 (跳过 Copyright 行, 且长于 ``_LICENSE_MAX_LEN`` 视为
+         整段全文不采用: numpy / matplotlib 的头就是以 Copyright 行起头的许可全文);
+      3. ``License :: OSI Approved :: X`` 分类器 (短标识, 覆盖头里只有全文的情况)。
     """
     expression = (dist.metadata.get("License-Expression") or "").strip()
     if expression:
         return expression
-    for classifier in dist.metadata.get_all("Classifier") or []:
-        if classifier.startswith("License :: OSI Approved ::"):
-            return classifier.rsplit("::", 1)[-1].strip()
     text = (dist.metadata.get("License") or "").strip()
     if text and text.lower() != "unknown":
         for line in text.splitlines():
             line = line.strip()
-            if line and not line.lower().startswith("copyright"):
+            if not line or line.lower().startswith(_LICENSE_SKIP_PREFIXES):
+                continue
+            if len(line) <= _LICENSE_MAX_LEN:
                 return line
+            break
+    for classifier in dist.metadata.get_all("Classifier") or []:
+        if classifier.startswith("License :: OSI Approved ::"):
+            return classifier.rsplit("::", 1)[-1].strip()
     return ""
 
 
