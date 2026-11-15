@@ -106,6 +106,24 @@ class ScanDirsTest(unittest.TestCase):
             self.assertIn("shipped", names)
             self.assertIn("lab", names)
 
+    def test_internal_top_names_covers_root_package(self):
+        """仓库根自身即包 (package-dir 把包名映射到 ".") 时, [project].name 也算内部名."""
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo-pkg"\n[tool.setuptools]\n'
+                'packages = ["demo_pkg"]\npackage-dir = {"demo_pkg" = "."}\n',
+                encoding="utf-8",
+            )
+            (root / "__init__.py").write_text("", encoding="utf-8")
+            (root / "sub").mkdir()
+            (root / "sub" / "__init__.py").write_text("", encoding="utf-8")
+            (root / "sub" / "mod.py").write_text(
+                "from demo_pkg import other\n", encoding="utf-8"
+            )
+            self.assertIn("demo_pkg", py_scanner._internal_top_names(root))
+            self.assertEqual(py_scanner.scan_third_party_imports(root, set()), set())
+
 
 class _FakeMetadata:
     """metadata 的最小替身: 只要 get / get_all."""

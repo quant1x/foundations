@@ -128,18 +128,30 @@ def _iter_py_files(root: Path):
                     yield Path(dirpath) / fname
 
 
+def _project_name(data: dict) -> str:
+    """``[project].name`` 转成 import 形态 (小写, ``-`` / ``.`` 归一为 ``_``); 未声明返回空串."""
+    raw = str((data.get("project") or {}).get("name") or "").strip()
+    return re.sub(r"[-_.]+", "_", raw).lower() if raw else ""
+
+
 def _internal_top_names(root: Path) -> set:
-    """内部顶层名集合 (小写): 项目内顶层包目录名 + 扫描目录末段名 + 扫描到的模块文件名.
+    """内部顶层名集合 (小写): 项目内顶层包目录名 + 扫描目录末段名 + 扫描到的模块文件名
+    + 项目自身发行名.
 
     源码树以**脚本形态顶层运行**时, 同目录模块按顶层名导入 (如某包内
     ``from <兄弟模块> import ...`` 的回退分支), 这些兄弟模块属项目内, 不算第三方;
-    全部按目标仓库的实际目录与文件名推导, 新增包或模块无需改本文件。
+    仓库根自身即包的布局(``package-dir`` 把包名映射到 ``"."``)根目录不在「含
+    ``__init__.py`` 的子目录」之列, 故把 ``[project].name`` 归一后一并计入。
+    全部按目标仓库的实际目录、文件名与 pyproject 推导, 新增包或模块无需改本文件。
     """
     names = {
         p.name.lower()
         for p in root.iterdir()
         if p.is_dir() and p.name.lower() not in _SKIP_DIRS and (p / "__init__.py").is_file()
     }
+    project = _project_name(_read_pyproject(root))
+    if project:
+        names.add(project)
     for rel in _scan_dirs(root):
         names.add(Path(rel).name.lower())
     names.update(p.stem.lower() for p in _iter_py_files(root) if p.stem != "__init__")

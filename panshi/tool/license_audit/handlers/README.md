@@ -13,6 +13,7 @@
 | `java.py` | `pom.xml` 依赖 |
 
 **边界**：`python.py` 的扫描目录与内部包名按**目标仓库**的 `pyproject.toml` 推导（setuptools 的
-`packages` / `packages.find.include` / `package-dir`，推导不出时兜底取仓库根下含 `__init__.py` 的目录），
+`packages` / `packages.find.include` / `package-dir`，推导不出时兜底取仓库根下含 `__init__.py` 的目录；
+`[project].name` 归一为 import 形态后也计入内部名，覆盖「仓库根自身即包」的布局），
 换仓库不用改代码；`java.py` 的主代码目录与内置包前缀仍按 Maven 布局写死（`_INTERNAL_PREFIXES` /
 `_SCAN_DIRS`），换布局需要先改常量。
