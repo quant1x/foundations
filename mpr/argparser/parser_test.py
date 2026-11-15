@@ -4,7 +4,7 @@
 
 """`Parser` 的用例: 选项 / 位置参数取值、语法形态、校验与子命令。
 
-运行: python -m labs.argparser.parser_test
+运行: python -m mpr.argparser.parser_test
 """
 
 import contextlib
@@ -12,7 +12,7 @@ import io
 import os
 import tempfile
 
-from labs.argparser import (
+from mpr.argparser import (
     REMAINDER,
     SUPPRESS,
     Argument,

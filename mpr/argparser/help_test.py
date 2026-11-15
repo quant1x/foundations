@@ -4,12 +4,12 @@
 
 """帮助与错误版式的用例: usage 组成、章节顺序、标注、折行与着色。
 
-运行: python -m labs.argparser.help_test
+运行: python -m mpr.argparser.help_test
 """
 
 import re
 
-from labs.argparser import HelpRequested, Parser, UsageError
+from mpr.argparser import HelpRequested, Parser, UsageError
 
 _failures: list[str] = []
 

@@ -81,8 +81,10 @@ foundations/
 ├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
 │   ├── base/
-│   └── flag/            # 命令行解析(python + rust + go + c++ + zig)
-│       └── flag.md
+│   ├── flag/            # Go flag 语义的命令行解析(python + rust + go + c++ + zig)
+│   │   └── flag.md
+│   └── argparser/       # argparse 语义的命令行解析(python + rust + go + c++ + zig)
+│       └── argparser.md
 ├── crates/              # Rust 大型功能库
 │   ├── README.md
 │   └── macros/          # 过程宏 crate panshi-macros
@@ -101,7 +103,7 @@ Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数�
 `panshi/`、`mpr/` 同形。`panshi` 的 lib 根是 `panshi/mod.rs`；`mpr` 的 lib 根是 `mpr/mod.rs`，
 库名 `mpr`。`labs` 只作实验、`publish = false`。`Cargo.lock` 按库的惯例不入库。
 
-Go 侧是单模块（根 `go.mod`），包路径与目录同形（`mpr`、`mpr/flag`）；C++ 侧由根
+Go 侧是单模块（根 `go.mod`），包路径与目录同形（`mpr`、`mpr/flag`、`mpr/argparser`）；C++ 侧由根
 `CMakeLists.txt` + `conanfile.py` 驱动，Windows 用 MSVC v143、CMake ≥ 3.25、Conan 2；
 Zig 侧按需在各模块目录提供 `build.zig`。
 
@@ -110,8 +112,9 @@ Zig 侧按需在各模块目录提供 `build.zig`。
 ```bash
 python -m mpr.flag.flag_test
 python -m mpr.base.dotenv_test
+python -m mpr.argparser.parser_test
 cargo test --workspace
-go test ./mpr/flag/...
+go test ./mpr/flag/... ./mpr/argparser
 zig test mpr/flag/flag_test.zig
 ```
 

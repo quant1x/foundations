@@ -7,9 +7,9 @@
 #include <utility>
 #include <vector>
 
-#include "labs/argparser/complete.hpp"
-#include "labs/argparser/parser.hpp"
-#include "labs/argparser/spec.hpp"
+#include "mpr/argparser/complete.hpp"
+#include "mpr/argparser/parser.hpp"
+#include "mpr/argparser/spec.hpp"
 
 namespace argparser {
     namespace {

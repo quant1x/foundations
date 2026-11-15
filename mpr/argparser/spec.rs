@@ -5,7 +5,7 @@
 //!
 //! 动作名沿用 Python `argparse` 的写法, 语义与 Rust `clap` 的 `ArgAction` 一一对应
 //! (`store` ↔ `Set`、`store_true` ↔ `SetTrue`、`count` ↔ `Count`); 字段对照与解析口径见
-//! `labs/argparser/argparser.md`。
+//! `mpr/argparser/argparser.md`。
 
 use std::fmt;
 use std::rc::Rc;

@@ -3,7 +3,7 @@
 
 //! 参数本体: 动作、取值形态、取值、缺省值、转换器、参数定义与命名空间。
 //!
-//! 语义以 Python spec `labs/argparser/spec.py` 为准; 本文件的字符串与取值都由调用方给的
+//! 语义以 Python spec `mpr/argparser/spec.py` 为准; 本文件的字符串与取值都由调用方给的
 //! 分配器持有, 解析器内部统一用自身的 arena, 因此结果的有效期与解析器一致。
 
 const std = @import("std");

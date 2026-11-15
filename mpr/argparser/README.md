@@ -18,7 +18,7 @@
 | `derive.py` | 派生式声明：dataclass 的字段与类型注解直接派生成参数定义（仅 Python 侧） |
 | `mod.rs` / `spec.rs` / `error.rs` / `parser.rs` / `help.rs` | Rust 侧：模块入口、参数本体、失败口径、解析引擎、版式与着色 |
 | `complete.rs` | Rust 侧的补全：由命令定义生成 bash / zsh / fish 脚本，输出与 `complete.py` 逐字节一致 |
-| `spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | C++ 侧：四层齐（含分节帮助与着色）＋补全生成，由根 `CMakeLists.txt` 的 `labs_argparser` 目标构建 |
+| `spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | C++ 侧：四层齐（含分节帮助与着色）＋补全生成，由根 `CMakeLists.txt` 的 `mpr_argparser` 目标构建 |
 | `spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | Go 侧：四层齐（含分节帮助与着色）＋补全生成，包名 `argparser` |
 | `spec.zig` / `error.zig` / `parser.zig` / `help.zig` / `complete.zig` | Zig 侧：四层齐（含分节帮助与着色）＋补全生成，无 `build.zig` |
 | `parser_test.py` / `help_test.py` / `complete_test.py` / `derive_test.py` | 用例（有断言、失败非零退出码）；Rust 侧用例内联在各 `.rs` 的 `mod tests` |
@@ -30,7 +30,7 @@
 ## 用法
 
 ```python
-from labs.argparser import Parser
+from mpr.argparser import Parser
 
 parser = Parser("demo", about="演示命令行", version="1.0.0")
 parser.add_argument("-v", "--verbose", action="count", help="输出更详细")
@@ -67,15 +67,15 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
 运行用例：
 
 ```bash
-python -m labs.argparser.parser_test
-python -m labs.argparser.help_test
-python -m labs.argparser.complete_test
-python -m labs.argparser.derive_test
-cargo test -p labs
-cmake --build build/debug-dynamic --config Debug --target labs_argparser_test labs_argparser_complete_test
-ctest -C Debug -R labs_argparser
-go test ./labs/argparser
-zig test labs/argparser/parser_test.zig
-zig test labs/argparser/help_test.zig
-zig test labs/argparser/complete_test.zig
+python -m mpr.argparser.parser_test
+python -m mpr.argparser.help_test
+python -m mpr.argparser.complete_test
+python -m mpr.argparser.derive_test
+cargo test -p quant1x-mpr
+cmake --build build/debug-dynamic --config Debug --target mpr_argparser_test mpr_argparser_complete_test
+ctest -C Debug -R mpr_argparser
+go test ./mpr/argparser
+zig test mpr/argparser/parser_test.zig
+zig test mpr/argparser/help_test.zig
+zig test mpr/argparser/complete_test.zig
 ```

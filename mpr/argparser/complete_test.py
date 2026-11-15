@@ -4,11 +4,11 @@
 
 """`complete` 的用例: 三种 shell 的脚本骨架、候选词与转义。
 
-运行: python -m labs.argparser.complete_test
+运行: python -m mpr.argparser.complete_test
 """
 
-from labs.argparser import Parser
-from labs.argparser.complete import complete
+from mpr.argparser import Parser
+from mpr.argparser.complete import complete
 
 _failures: list[str] = []
 

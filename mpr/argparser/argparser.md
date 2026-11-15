@@ -16,11 +16,11 @@
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
-| spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` / `complete.py` / `derive.py` | 已落地 | 由它确定语义、API 与失败口径 |
-| 生产实现 | Rust（生产） | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），另加补全生成，与 Python spec 同口径 |
-| 扩展 | C++（存量依赖） | `labs/argparser/spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | 已落地 | 四层与入口齐，另加补全生成；CMake 目标 `labs_argparser`，当前无调用方 |
-| 扩展 | Go（工具链 / 对等） | `labs/argparser/spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | 已落地 | 四层与入口齐，另加补全生成；包 `labs/argparser`，当前无调用方 |
-| 扩展 | Zig（技术储备） | `labs/argparser/spec.zig` / `error.zig` / `parser.zig` / `help.zig` / `complete.zig` | 已落地 | 四层与入口齐，另加补全生成；无 `build.zig`，用例直接 `zig test` |
+| spec 定语义 | Python（spec） | `mpr/argparser/spec.py` / `parser.py` / `help.py` / `error.py` / `complete.py` / `derive.py` | 已落地 | 由它确定语义、API 与失败口径 |
+| 生产实现 | Rust（生产） | `mpr/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），另加补全生成，与 Python spec 同口径 |
+| 扩展 | C++（存量依赖） | `mpr/argparser/spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | 已落地 | 四层与入口齐，另加补全生成；CMake 目标 `mpr_argparser`，当前无调用方 |
+| 扩展 | Go（工具链 / 对等） | `mpr/argparser/spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | 已落地 | 四层与入口齐，另加补全生成；包 `mpr/argparser`，当前无调用方 |
+| 扩展 | Zig（技术储备） | `mpr/argparser/spec.zig` / `error.zig` / `parser.zig` / `help.zig` / `complete.zig` | 已落地 | 四层与入口齐，另加补全生成；无 `build.zig`，用例直接 `zig test` |
 
 ## 2. 功能清单
 
@@ -184,16 +184,16 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `labs/argparser/parser_test.py` | 160 | `python -m labs.argparser.parser_test` |
-| Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
-| Python（spec） | `labs/argparser/complete_test.py` | 27 | `python -m labs.argparser.complete_test` |
-| Python（spec） | `labs/argparser/derive_test.py` | 33 | `python -m labs.argparser.derive_test` |
-| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs`（内联 `mod tests`） | 61 | `cargo test -p labs` |
-| C++ | `labs/argparser/parser_test.cpp` / `complete_test.cpp` | 35 个用例 / 172 处断言 ＋ 5 个用例 / 9 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test labs_argparser_complete_test` ＋ `ctest -C Debug -R labs_argparser` |
-| Go | `labs/argparser/parser_test.go` / `help_test.go` / `complete_test.go` | 40 | `go test ./labs/argparser` |
-| Zig | `labs/argparser/parser_test.zig` | 25 | `zig test labs/argparser/parser_test.zig` |
-| Zig | `labs/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test labs/argparser/help_test.zig` |
-| Zig | `labs/argparser/complete_test.zig` | 5 | `zig test labs/argparser/complete_test.zig` |
+| Python（spec） | `mpr/argparser/parser_test.py` | 160 | `python -m mpr.argparser.parser_test` |
+| Python（spec） | `mpr/argparser/help_test.py` | 54 | `python -m mpr.argparser.help_test` |
+| Python（spec） | `mpr/argparser/complete_test.py` | 27 | `python -m mpr.argparser.complete_test` |
+| Python（spec） | `mpr/argparser/derive_test.py` | 33 | `python -m mpr.argparser.derive_test` |
+| Rust | `mpr/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs`（内联 `mod tests`） | 61 | `cargo test -p quant1x-mpr` |
+| C++ | `mpr/argparser/parser_test.cpp` / `complete_test.cpp` | 35 个用例 / 172 处断言 ＋ 5 个用例 / 9 处断言 | `cmake --build build/debug-dynamic --config Debug --target mpr_argparser_test mpr_argparser_complete_test` ＋ `ctest -C Debug -R mpr_argparser` |
+| Go | `mpr/argparser/parser_test.go` / `help_test.go` / `complete_test.go` | 40 | `go test ./mpr/argparser` |
+| Zig | `mpr/argparser/parser_test.zig` | 25 | `zig test mpr/argparser/parser_test.zig` |
+| Zig | `mpr/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test mpr/argparser/help_test.zig` |
+| Zig | `mpr/argparser/complete_test.zig` | 5 | `zig test mpr/argparser/complete_test.zig` |
 
 覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、签名数字与 `--`、`nargs` 全形态与
 `REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 条件必填 /
@@ -237,10 +237,10 @@ Rust 的 61 条里有 9 条（`help.rs` 内联 `mod tests`）与 5 条补全生�
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
-| Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.complete_test && python -m coverage report` |
-| Rust | `cargo-llvm-cov` | 未设门槛（工具未纳入本机工具链） | `cargo llvm-cov -p labs`（未实测） |
+| Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=mpr.argparser -m mpr.argparser.parser_test && python -m coverage run --append --source=mpr.argparser -m mpr.argparser.help_test && python -m coverage run --append --source=mpr.argparser -m mpr.argparser.complete_test && python -m coverage report` |
+| Rust | `cargo-llvm-cov` | 未设门槛（工具未纳入本机工具链） | `cargo llvm-cov -p quant1x-mpr`（未实测） |
 | C++ | `lcov` 或 `gcovr` | 未接入（构建走 MSVC，覆盖率工具未纳入本机流程） | — |
-| Go | `go test -cover` | 未设门槛（实测 81.4%，2026-11-15） | `go test ./labs/argparser -cover` |
+| Go | `go test -cover` | 未设门槛（实测 81.4%，2026-11-15） | `go test ./mpr/argparser -cover` |
 | Zig | 覆盖率导出（工具待定） | 未接入（本模块无 `build.zig`，用例直接 `zig test`） | — |
 
 ### 4.3 重复度
@@ -252,11 +252,11 @@ Rust 的 61 条里有 9 条（`help.rs` 内联 `mod tests`）与 5 条补全生�
 
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
-| Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic`，实测两条命令均 0 报错；`Namespace` 的属性读法由类上的 `__getattr__` 声明，类型检查据此认可任意属性名 |
-| Rust | `cargo fmt` ＋ `cargo clippy -D warnings` | `cargo fmt -p labs -- --check` ＋ `cargo clippy -p labs --all-targets -- -D warnings` | 组件见根 `rust-toolchain.toml` |
-| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror labs/argparser/*.hpp labs/argparser/*.cpp` ＋ `clang-tidy labs/argparser/*.cpp -- -std=c++20 -I.` | 配置在仓库根（`.clang-format` / `.clang-tidy` / `.clangd`），实测 12 个源文件 0 违规、7 个 TU 0 告警；`Value` 的值语义递归按 `NOLINT(misc-no-recursion)` 豁免，系统头 `xutility` 由 `HeaderFilter` 排除；clangd 走 `.clangd` 的兜底参数（`-std=c++20` 与 `-I../..`）—— CMake 走 VS 生成器，不导出 `compile_commands.json` |
-| Go | `gofmt -l` ＋ `go vet` | `gofmt -l labs/argparser` ＋ `go vet ./labs/argparser` | 实测两条命令均无输出 |
-| Zig | `zig fmt --check` | `zig fmt --check labs/argparser/spec.zig labs/argparser/error.zig labs/argparser/parser.zig labs/argparser/help.zig labs/argparser/complete.zig labs/argparser/parser_test.zig labs/argparser/help_test.zig labs/argparser/complete_test.zig` | 实测通过；本模块无 `build.zig`，不提供 `zig build test` |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/argparser` ＋ `python -m pyright mpr/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic`，实测两条命令均 0 报错；`Namespace` 的属性读法由类上的 `__getattr__` 声明，类型检查据此认可任意属性名 |
+| Rust | `cargo fmt` ＋ `cargo clippy -D warnings` | `cargo fmt -p quant1x-mpr -- --check` ＋ `cargo clippy -p quant1x-mpr --all-targets -- -D warnings` | 组件见根 `rust-toolchain.toml` |
+| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror mpr/argparser/*.hpp mpr/argparser/*.cpp` ＋ `clang-tidy mpr/argparser/*.cpp -- -std=c++20 -I.` | 配置在仓库根（`.clang-format` / `.clang-tidy` / `.clangd`），实测 12 个源文件 0 违规、7 个 TU 0 告警；`Value` 的值语义递归按 `NOLINT(misc-no-recursion)` 豁免，系统头 `xutility` 由 `HeaderFilter` 排除；clangd 走 `.clangd` 的兜底参数（`-std=c++20` 与 `-I../..`）—— CMake 走 VS 生成器，不导出 `compile_commands.json` |
+| Go | `gofmt -l` ＋ `go vet` | `gofmt -l mpr/argparser` ＋ `go vet ./mpr/argparser` | 实测两条命令均无输出 |
+| Zig | `zig fmt --check` | `zig fmt --check mpr/argparser/spec.zig mpr/argparser/error.zig mpr/argparser/parser.zig mpr/argparser/help.zig mpr/argparser/complete.zig mpr/argparser/parser_test.zig mpr/argparser/help_test.zig mpr/argparser/complete_test.zig` | 实测通过；本模块无 `build.zig`，不提供 `zig build test` |
 
 ### 4.5 基准测试
 

@@ -19,6 +19,8 @@ prune mpr/quant1x_mpr.egg-info
 exclude mpr/_version.py
 exclude mpr/flag/flag.rs mpr/flag/flag.go mpr/flag/flag.cpp mpr/flag/flag.hpp mpr/flag/flag.zig
 exclude mpr/flag/flag_test.go mpr/flag/flag_test.cpp mpr/flag/flag_test.zig
+# argparser 只带 Python 侧; rust / go / c++ / zig 源文件与用例不进 sdist
+exclude mpr/argparser/*.rs mpr/argparser/*.go mpr/argparser/*.cpp mpr/argparser/*.hpp mpr/argparser/*.zig
 prune scripts
 prune temp
 prune build

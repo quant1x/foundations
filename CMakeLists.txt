@@ -24,15 +24,15 @@ option(FOUNDATIONS_BUILD_TESTS "构建 C++ 单元测试" ON)
 add_library(mpr_flag STATIC mpr/flag/flag.cpp)
 target_include_directories(mpr_flag PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-# 命令行解析: labs/argparser/*.{hpp,cpp}, 语义见 labs/argparser/argparser.md。
-add_library(labs_argparser STATIC
-    labs/argparser/spec.cpp
-    labs/argparser/error.cpp
-    labs/argparser/parser.cpp
-    labs/argparser/help.cpp
-    labs/argparser/complete.cpp
+# 命令行解析: mpr/argparser/*.{hpp,cpp}, 语义见 mpr/argparser/argparser.md。
+add_library(mpr_argparser STATIC
+    mpr/argparser/spec.cpp
+    mpr/argparser/error.cpp
+    mpr/argparser/parser.cpp
+    mpr/argparser/help.cpp
+    mpr/argparser/complete.cpp
 )
-target_include_directories(labs_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(mpr_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
@@ -40,11 +40,11 @@ if(FOUNDATIONS_BUILD_TESTS)
     target_link_libraries(mpr_flag_test PRIVATE mpr_flag)
     add_test(NAME mpr_flag COMMAND mpr_flag_test)
 
-    add_executable(labs_argparser_test labs/argparser/parser_test.cpp)
-    target_link_libraries(labs_argparser_test PRIVATE labs_argparser)
-    add_test(NAME labs_argparser COMMAND labs_argparser_test)
+    add_executable(mpr_argparser_test mpr/argparser/parser_test.cpp)
+    target_link_libraries(mpr_argparser_test PRIVATE mpr_argparser)
+    add_test(NAME mpr_argparser COMMAND mpr_argparser_test)
 
-    add_executable(labs_argparser_complete_test labs/argparser/complete_test.cpp)
-    target_link_libraries(labs_argparser_complete_test PRIVATE labs_argparser)
-    add_test(NAME labs_argparser_complete COMMAND labs_argparser_complete_test)
+    add_executable(mpr_argparser_complete_test mpr/argparser/complete_test.cpp)
+    target_link_libraries(mpr_argparser_complete_test PRIVATE mpr_argparser)
+    add_test(NAME mpr_argparser_complete COMMAND mpr_argparser_complete_test)
 endif()

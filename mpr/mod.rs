@@ -10,3 +10,6 @@
 // `mpr::flag`, 避免多一层 `mpr::flag::flag`。
 #[path = "flag/flag.rs"]
 pub mod flag;
+
+// argparser 的模块入口即 `mpr/argparser/mod.rs`, 与目录同形, 无需 path 属性。
+pub mod argparser;

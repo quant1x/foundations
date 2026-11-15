@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-// Package argparser 提供 argparse 语义的命令行解析, 与 Python spec `labs/argparser/*.py` 同口径。
+// Package argparser 提供 argparse 语义的命令行解析, 与 Python spec `mpr/argparser/*.py` 同口径。
 //
 // 解析是单趟左到右的扫描: 遇到选项就地取走它的取值, 其余 token 攒起来交给位置参数;
 // 遇到子命令名则把剩余 token 整段交给子命令, 此前攒下的 token 仍归本命令的位置参数。

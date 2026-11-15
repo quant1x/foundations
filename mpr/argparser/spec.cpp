@@ -8,7 +8,7 @@
 #include <format>
 #include <system_error>
 
-#include "labs/argparser/spec.hpp"
+#include "mpr/argparser/spec.hpp"
 
 namespace argparser {
 

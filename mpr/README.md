@@ -1,7 +1,7 @@
 # mpr：panshi 的基础库
 
 与 `panshi` 平级的一级源码模块，承载与数据域无关的通用能力：配置、文件、日志、时间戳、网络、
-项目布局推演，以及命令行解析 `flag`。不依赖 `panshi`；`panshi` 的工具有需要时直接
+项目布局推演，以及命令行解析 `flag` / `argparser`。不依赖 `panshi`；`panshi` 的工具有需要时直接
 `from mpr...` 引用。
 
 **mpr 不单独发行**：它随 `panshi` 的 wheel / sdist 一起分发，版本跟随 `panshi`；其它项目做研究
@@ -12,12 +12,13 @@
 
 | 项 | 名称 |
 | --- | --- |
-| 目录 / import | `mpr`（`import mpr`、`mpr::flag`） |
+| 目录 / import | `mpr`（`import mpr`、`mpr::flag`、`mpr::argparser`） |
 | Python 分发 | 随 `panshi` 发行包分发，不是独立 distribution |
 | Rust crate | 工作区成员 `quant1x-mpr`，`[lib] name = "mpr"`，`publish = false` |
 | Go 包路径 | `codeberg.org/quant1x/foundations/mpr` |
 
 ```python
+from mpr.argparser import Parser
 from mpr.base.timestamp import Timestamp
 from mpr.flag import FlagSet
 ```
@@ -28,28 +29,33 @@ from mpr.flag import FlagSet
 | --- | --- |
 | `base/` | 通用基础设施：配置、文件、日志、时间戳、网络、交易所适配、数值、项目布局 |
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
+| `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
 | `Cargo.toml` | Rust crate `quant1x-mpr`（lib 名 `mpr`，不发布） |
 
-`flag` 的解析口径、跨语言功能清单与测试见 [flag/flag.md](flag/flag.md)。
+`flag` 的解析口径、跨语言功能清单与测试见 [flag/flag.md](flag/flag.md)；`argparser` 的同名内容见
+[argparser/argparser.md](argparser/argparser.md)。两者语义互不相关：`flag` 只认 `-name`、遇到第一个非 flag
+即停、没有子命令；`argparser` 是完整语义（选项取值、位置参数、子命令、帮助版式、补全）。
 
 ## 分发边界
 
-- **Python**：`mpr`、`mpr.base` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
+- **Python**：`mpr`、`mpr.base`、`mpr.argparser` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
-  git / path 依赖取用。当前 Rust 实现只有 `flag`，`base/` 与 `core/` 的 Rust 对等实现按需补齐。
-- **Go**：`flag.go` 是对等实现；包路径在 `mpr/` 下。
+  git / path 依赖取用。当前 Rust 实现有 `flag` 与 `argparser`，`base/` 与 `core/` 的 Rust 对等实现按需补齐。
+- **Go**：`flag.go` 与 `argparser/` 是对等实现；包路径在 `mpr/` 下。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
   `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
 
 ## 构建
 
 ```bash
-pip install -e .                   # 从仓库根安装 panshi, 同时得到 mpr
-cargo test -p quant1x-mpr          # Rust
-go test ./mpr/flag/...                  # Go
+pip install -e .                        # 从仓库根安装 panshi, 同时得到 mpr
+python -m mpr.argparser.parser_test     # argparser 的 Python 用例
+cargo test -p quant1x-mpr               # Rust
+go test ./mpr/flag/... ./mpr/argparser  # Go
 zig test mpr/flag/flag_test.zig         # Zig
 ```
 
-C++ 的 `flag` 与 `panshi` 共用仓库根 `CMakeLists.txt` / `conanfile.py`，目标为 `mpr_flag`。
+C++ 的 `flag` 与 `argparser` 与 `panshi` 共用仓库根 `CMakeLists.txt` / `conanfile.py`，目标分别为
+`mpr_flag` 与 `mpr_argparser`。

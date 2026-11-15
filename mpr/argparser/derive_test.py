@@ -4,15 +4,15 @@
 
 """`derive` 的用例: 注解到转换器 / 数量形态 / 必填的映射。
 
-运行: python -m labs.argparser.derive_test
+运行: python -m mpr.argparser.derive_test
 """
 
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Literal
 
-from labs.argparser import Parser, UsageError
-from labs.argparser.derive import add_arguments, from_dataclass
+from mpr.argparser import Parser, UsageError
+from mpr.argparser.derive import add_arguments, from_dataclass
 
 _failures: list[str] = []
 
