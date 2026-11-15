@@ -219,11 +219,12 @@ labs-license-audit rust
 
 ## 审计工具
 
-本文件的机器区段与 `third_party/licenses/` 归档由 `panshi.tool.license_audit`（源码在 `panshi/tool/license_audit/`，分发为 `panshi.tool.license_audit`，仅依赖 Python 标准库）生成与校验：
+本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 https://codeberg.org/quant1x/foundations 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
 
-- 调用：`labs-license-audit <lang>...`（console script）或 `python -m panshi.tool.license_audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；
+- 安装：`pip install panshi`，安装后即得 `labs-license-audit` 命令，也可用 `python -m panshi.tool.license_audit` 调用；在 panshi 源码树内作业时用 `pip install -e .`；
+- 调用：`labs-license-audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；
 - 数据来源：本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 / Go 模块缓存 / `~/.m2/repository`），全程离线，不访问网络；
 - 产物：刷新本文件的围栏区段、把各组件许可证全文归档到 `third_party/licenses/<lang>/<name>-<version>/`、把机器无法确定的事项写入根 `THIRD-PARTY-TODO.md`（无待办自动删除）；
 - 退出码：`0` 指定对象全部成功且无待办；`1` 存在缺失 / 待人工处理项或工具链错误（其余语言继续执行）；
 - 补录：缺许可证全文时用 `python -m panshi.tool.license_audit.fetch <url> <落盘路径>` 从上游取回，GitHub 来源自动加代理前缀，落盘后按响应的 `Last-Modified` 对齐文件时间；
-- 定位、边界与各语言扫描口径见 `panshi/tool/license_audit/README.md`。
+- 工具定位、边界与各语言扫描口径见源码仓库中的模块文档 `panshi/tool/license_audit/README.md`。
