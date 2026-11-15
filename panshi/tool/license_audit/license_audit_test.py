@@ -11,8 +11,9 @@ import unittest
 from pathlib import Path
 
 from . import notices, todo
+from .handlers import cpp as cpp_scanner
 from .handlers import python as py_scanner
-from .report import Component, Report
+from .report import DIRECT, Component, Report
 
 
 def _component(lang: str, name: str, version: str) -> Component:
@@ -102,6 +103,45 @@ class ScanDirsTest(unittest.TestCase):
             names = py_scanner._internal_top_names(root)
             self.assertIn("shipped", names)
             self.assertIn("lab", names)
+
+
+class ConanDepsTest(unittest.TestCase):
+    """conan 依赖图过滤: 根节点是本仓自身, 不能算第三方组件."""
+
+    def test_root_consumer_and_build_context_are_skipped(self):
+        graph = {
+            "root": {"0": "foundations/0.0.0"},
+            "nodes": {
+                "0": {"ref": "foundations/0.0.0", "context": "host", "recipe": "Consumer"},
+                "1": {"ref": "spdlog/1.12.0#abc", "context": "host", "recipe": "Cache"},
+                "2": {"ref": "gtest/1.14.0#def", "context": "build", "recipe": "Cache"},
+                "3": {"ref": "", "context": "host", "recipe": "Cache"},
+            },
+        }
+        deps = cpp_scanner.external_deps(graph)
+        self.assertEqual([(d["name"], d["version"]) for d in deps], [("spdlog", "1.12.0")])
+
+
+class ClosureNoteTest(unittest.TestCase):
+    """闭包分组缺履行注文时必须一直报待办, 不能因文件里已有空组而静默."""
+
+    def _report(self):
+        report = Report()
+        report.add_component(Component("rust", "chrono", "0.4.45", "MIT", role=DIRECT))
+        report.mark_ok("rust", True)
+        return report
+
+    def test_missing_note_reported_every_run(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            first = self._report()
+            notices.refresh(root, first)
+            self.assertTrue(any("履行注文" in issue for issue in first.issues))
+
+            # 第二次: 文件里已有该组但注文仍为空, 待办必须继续出现
+            second = self._report()
+            notices.refresh(root, second)
+            self.assertTrue(any("履行注文" in issue for issue in second.issues))
 
 
 class NoticesTemplateTest(unittest.TestCase):

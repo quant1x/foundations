@@ -321,7 +321,9 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
     for idx, expr in enumerate(order):
         pkgs = groups[expr]
         note = old_note.get(expr)
-        if note is None:
+        # 空注文与缺注文同等对待: 组标题已存在但注文未填时仍要报待办,
+        # 否则首次生成后待办消失, 空注文会一直留在文件里。
+        if not note:
             report.add_issue(
                 f"rust 新增许可证表达式「{expr}」：请在 THIRD-PARTY-NOTICES.md 闭包区段"
                 f"补充该组的履行注文（如「按 MIT 履行」，或含 copyleft 选项时注明"

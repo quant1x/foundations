@@ -118,6 +118,29 @@ def cache_license_files(base: Path):
     return out
 
 
+def external_deps(graph: dict) -> list:
+    """host 上下文的第三方依赖 (按 name/version 排序).
+
+    根节点是本仓自身的 conan 包 (``graph.root`` 的 id → ref), 也可能带
+    ``recipe: Consumer`` 标记, 两者都算项目自身而非第三方, 一律剔除;
+    硬编码包名会在换仓库后失效, 故只认图结构。
+    """
+    own_ids = {str(i) for i in (graph.get("root") or {})}
+    deps = []
+    for node_id, node in (graph.get("nodes") or {}).items():
+        if node.get("context") != "host":
+            continue
+        if str(node_id) in own_ids or str(node.get("recipe") or "").lower() == "consumer":
+            continue
+        parsed = parse_ref(node.get("ref") or "")
+        if not parsed:
+            continue
+        name, version = parsed
+        deps.append({"name": name, "version": version, "ref": node.get("ref") or ""})
+    deps.sort(key=lambda d: (d["name"].lower(), d["version"]))
+    return deps
+
+
 def run(root: Path, report=None) -> int:
     _ensure_utf8()
     if Report is not None and report is None:
@@ -133,20 +156,7 @@ def run(root: Path, report=None) -> int:
         if report is not None:
             report.add_issue(text)
 
-    info = graph_info(root)
-    nodes = info.get("graph", {}).get("nodes", {})
-    deps = []
-    for node in nodes.values():
-        ref = node.get("ref") or ""
-        if node.get("context") != "host":
-            continue
-        parsed = parse_ref(ref)
-        if not parsed:
-            continue
-        name, version = parsed
-        if name.lower() == "panshi" or node.get("recipe") == "consumer":
-            continue
-        deps.append({"name": name, "version": version, "ref": ref})
+    deps = external_deps(graph_info(root).get("graph", {}))
     if not deps:
         print("[warn] 依赖图里未发现 host 上下文的外部依赖。")
     deps.sort(key=lambda d: (d["name"].lower(), d["version"]))
