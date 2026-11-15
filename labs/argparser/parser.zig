@@ -33,6 +33,29 @@ const Extra = struct {
     token: []const u8,
 };
 
+/// `@file` 展开的嵌套层数上限; 只用来挡住自引用, 正常用法远到不了。
+const max_include_depth: usize = 16;
+
+/// 按 LF 拆行, 行尾的 CR 去掉, 末尾那个空元素不算一行。
+fn split_lines(allocator: std.mem.Allocator, body: []const u8) ![]const []const u8 {
+    var lines = std.ArrayList([]const u8).empty;
+    var start: usize = 0;
+    while (std.mem.indexOfScalarPos(u8, body, start, '\n')) |found| {
+        try lines.append(allocator, strip_cr(body[start..found]));
+        start = found + 1;
+    }
+    if (start < body.len) {
+        try lines.append(allocator, strip_cr(body[start..]));
+    }
+    return lines.toOwnedSlice(allocator);
+}
+
+/// 去掉行尾一个 CR。
+fn strip_cr(line: []const u8) []const u8 {
+    if (line.len != 0 and line[line.len - 1] == '\r') return line[0 .. line.len - 1];
+    return line;
+}
+
 /// 帮助里的一个分组的标题与说明。
 pub const GroupInfo = struct {
     title: []const u8,
@@ -180,6 +203,12 @@ pub const SubParsers = struct {
 };
 
 /// 一条命令: 参数定义、解析入口与 usage 片段。子命令本身也是 `Parser`。
+/// `@file` 展开要的两样东西: 前缀字符集与读文件用的 `Io`。
+pub const Include = struct {
+    chars: []const u8,
+    io: std.Io,
+};
+
 pub const Parser = struct {
     gpa: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
@@ -196,6 +225,8 @@ pub const Parser = struct {
     /// 是否按 `COLUMNS` 取帮助宽度。
     auto_width: bool = false,
     subcommand_negates_reqs: bool = false,
+    /// `@file` 展开的前缀字符集与读文件用的 `Io`; `null` 表示不展开。
+    include: ?Include = null,
     arguments: std.ArrayList(*spec.Argument) = .empty,
     positionals: std.ArrayList(*spec.Argument) = .empty,
     names: std.ArrayList(NameEntry) = .empty,
@@ -303,6 +334,17 @@ pub const Parser = struct {
     /// 帮助宽度按 `COLUMNS` 取; 取不到或非法时仍用 `max_width`。
     pub fn with_auto_width(self: *Parser) *Parser {
         self.auto_width = true;
+        return self;
+    }
+
+    /// 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
+    ///
+    /// `io` 只用于读文件 —— 0.17 起标准库的文件读写都要 `Io`, 故与前缀一起登记。
+    pub fn with_fromfile_prefix_chars(self: *Parser, chars: []const u8, io: std.Io) !*Parser {
+        self.include = if (chars.len == 0)
+            null
+        else
+            .{ .chars = try self.mem().dupe(u8, chars), .io = io };
         return self;
     }
 
@@ -704,8 +746,55 @@ pub const Parser = struct {
 
     /// 两个解析入口的共用骨架。
     fn execute(self: *Parser, run: *Run, argv: []const []const u8) !void {
-        try self.parse_tokens(run, argv, &.{}, 0);
+        const tokens = try self.expand_files(run, argv, 0);
+        try self.parse_tokens(run, tokens, &.{}, 0);
         try finish(run);
+    }
+
+    /// `@file` 展开: 每行原样作一个 token (不拆词、不去空白、不认注释), 展开结果里再出现的
+    /// 前缀继续展开; 打不开文件与嵌套过深都按用法错误报。
+    fn expand_files(
+        self: *Parser,
+        run: *Run,
+        tokens: []const []const u8,
+        depth: usize,
+    ) ![]const []const u8 {
+        const include = self.include orelse return tokens;
+        if (include.chars.len == 0) return tokens;
+        const allocator = run.allocator;
+        var expanded = std.ArrayList([]const u8).empty;
+        for (tokens) |token| {
+            if (token.len == 0 or std.mem.indexOfScalar(u8, include.chars, token[0]) == null) {
+                try expanded.append(allocator, token);
+                continue;
+            }
+            const path = token[1..];
+            if (depth >= max_include_depth) {
+                const message = try std.fmt.allocPrint(
+                    allocator,
+                    "@file nesting too deep: '{s}'",
+                    .{path},
+                );
+                return fail(run, try self.make_error(message, .other));
+            }
+            const body = std.Io.Dir.cwd().readFileAlloc(
+                include.io,
+                path,
+                allocator,
+                .unlimited,
+            ) catch {
+                const message = try std.fmt.allocPrint(
+                    allocator,
+                    "unable to open file '{s}'",
+                    .{path},
+                );
+                return fail(run, try self.make_error(message, .other));
+            };
+            const lines = try split_lines(allocator, body);
+            const nested = try self.expand_files(run, lines, depth + 1);
+            try expanded.appendSlice(allocator, nested);
+        }
+        return expanded.toOwnedSlice(allocator);
     }
 
     /// 扫描一段 token; 命中子命令时把剩余 token 整段交给子命令。

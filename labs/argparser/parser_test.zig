@@ -495,6 +495,41 @@ test "宽度: auto_width 读 COLUMNS" {
     try testing.expectEqual(@as(u32, 44), parser.width());
 }
 
+test "@file: 每行一个 token 与嵌套" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{
+        .sub_path = "inner.txt",
+        .data = "--output\ninner.txt\nb.txt\n",
+    });
+    const inner = try tmp.dir.realPathFileAlloc(testing.io, "inner.txt", testing.allocator);
+    defer testing.allocator.free(inner);
+    const outer_body = try std.fmt.allocPrint(testing.allocator, "@{s}\n", .{inner});
+    defer testing.allocator.free(outer_body);
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "outer.txt", .data = outer_body });
+    const outer = try tmp.dir.realPathFileAlloc(testing.io, "outer.txt", testing.allocator);
+    defer testing.allocator.free(outer);
+
+    const parser = try argparser.Parser.init(testing.allocator, "files");
+    defer parser.deinit();
+    _ = parser.with_color(.never);
+    _ = try parser.with_fromfile_prefix_chars("@", testing.io);
+    _ = try parser.add_argument(&.{ "-o", "--output" }, .{});
+    _ = try parser.add_argument(&.{"files"}, .{ .nargs = spec.Nargs.zero_or_more() });
+
+    const arg = try std.fmt.allocPrint(testing.allocator, "@{s}", .{outer});
+    defer testing.allocator.free(arg);
+    const namespace = try expect_ok(parser, &.{arg});
+    try testing.expectEqualStrings("inner.txt", try text(parser.mem(), namespace, "output"));
+    try testing.expectEqualStrings("b.txt", try text(parser.mem(), namespace, "files"));
+
+    const missing = try std.fmt.allocPrint(testing.allocator, "@{s}", .{"no-such-file.txt"});
+    defer testing.allocator.free(missing);
+    const failure = try expect_failure(parser, &.{missing});
+    const rendered = try failure.render(parser.mem());
+    try testing.expect(std.mem.indexOf(u8, rendered, "unable to open file") != null);
+}
+
 test "覆盖: overrides_with 后出现者胜" {
     const parser = try argparser.Parser.init(testing.allocator, "over");
     defer parser.deinit();

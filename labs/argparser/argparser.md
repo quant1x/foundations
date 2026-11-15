@@ -6,11 +6,11 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
-与版式、错误类别都已铺开，用例 206 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
+与版式、错误类别都已铺开，用例 207 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
 `parser` + `help` 四层，用例分别 55 / 34 / 34 / 23 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 /
 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` / `print_help`）；
-`@file` 取参已落 Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、入口签名需另定，暂未落
-（见 §5）。下一步按 §5 推进派生式声明与 shell 补全。
+五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。下一步按 §5 推进派生式
+声明与 shell 补全。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -83,7 +83,7 @@
 | 帮助开关 | `add_help=False` | `Parser::without_help` | `Parser::without_help` | `Parser.WithoutHelp` | `Parser.without_help` | 已落地 |
 | 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `BestMatch` | `UsageError` / `ErrorKind` / `best_match` | 已落地 |
 | 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` / `print_help` | `Parser::parse` / `Parser::parse_known` / `Parser::parse_or_exit` / `Parser::print_help` / `ParseError::exit_code` | `Parser::parse` / `Parser::parse_known` / `Parser::parse_or_exit` / `Parser::print_help` / `exit_code` | `Parser.Parse` / `Parser.ParseKnown` / `Parser.ParseOrExit` / `Parser.PrintHelp` / `ExitCode` | `Parser.parse` / `Parser.parse_known` / `Parser.parse_or_exit` / `Parser.print_help` / `Outcome.exit_code` | 已落地 |
-| `@file` 取参 | `fromfile_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser.WithFromfilePrefixChars` | —（0.17 起文件读写要传 `Io`，入口形态待定） | 部分落地（Zig 未落） |
+| `@file` 取参 | `fromfile_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser.WithFromfilePrefixChars` | `Parser.with_fromfile_prefix_chars(chars, io)` | 已落地 |
 | 覆盖 | `overrides_with` | `Argument::overrides_with` | `Argument::overrides_with` | `Argument.OverridesWith` | `Argument.overrides_with` | 已落地 |
 | 帮助宽度 | `max_width` / `auto_width`（读 `COLUMNS`） | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser.WithMaxWidth` / `WithAutoWidth` / `Width` | `Parser.with_max_width` / `with_auto_width` / `width` | 已落地 |
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `help::render_error` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `render_error` | `ColorChoice` / `Parser.ColorEnabled` / `Style` / `RenderError` | `ColorChoice` / `Parser.color_enabled` / `Style` / `help.render_error` | 已落地 |
@@ -122,7 +122,8 @@
   解析结果是 `Outcome` union（`ok` / `usage` / `help` / `version` / `definition`）；`error` 是关键字，着色方法
   叫 `Style.error_text`；`format_help` 的长短形态用入参 `long: bool` 给，Python 侧是关键字参数 `long=`；
   入口收 `*std.Io.Writer`（Go 收 `io.Writer`、C++ 收 `std::ostream&`），`parse_or_exit` 返回
-  `Parser.ExitResult` union（`ok` / `exit`，退出码由 `exit_code()` 取）。
+  `Parser.ExitResult` union（`ok` / `exit`，退出码由 `exit_code()` 取）；`@file` 的前缀与 `Io` 一起登记
+  （`with_fromfile_prefix_chars(chars, io)`），其余四侧只收前缀。
 
 ## 3. 依赖
 
@@ -150,7 +151,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 | Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 55 | `cargo test -p labs` |
 | C++ | `labs/argparser/parser_test.cpp` | 34 个用例 / 165 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
 | Go | `labs/argparser/parser_test.go` / `help_test.go` | 34 | `go test ./labs/argparser` |
-| Zig | `labs/argparser/parser_test.zig` | 21 | `zig test labs/argparser/parser_test.zig` |
+| Zig | `labs/argparser/parser_test.zig` | 24 | `zig test labs/argparser/parser_test.zig` |
 | Zig | `labs/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test labs/argparser/help_test.zig` |
 
 覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
@@ -174,11 +175,10 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 （token 形态与短选项聚合、长选项前缀与歧义、位置参数分配与 `REMAINDER`、`parse` / `parse_known` 的 `extras` 与
 相似项建议、`env` 兜底、必填 / 互斥 / 冲突 / 依赖、子命令与自动 `help` 子命令、命令链 `dest` 重复的定义期错误）。
 入口的落点也各测一遍：`print_help` 末尾补一个换行、`parse_or_exit` 把帮助 / 版本写到 `out` 退 0、用法错误写到
-`err` 退 2、成功时不打印任何文本。`@file` 展开在 Python / Rust / C++ / Go 四侧各一条用例（嵌套展开与打不开
-报错），Zig 侧未落（§5）。
+`err` 退 2、成功时不打印任何文本。`@file` 展开五侧各一条用例（嵌套展开与打不开报错）。
 
 差异只在用例条数，属于平台手段而非语义：Zig 侧把 `env` 用例留给对拍、不在单测里改进程环境（见
-`parser_test.zig` 的文件头说明），故 Zig 23 条；C++ 与 Go 的 34 条里各有 9 组 `help` 用例，Rust 的 55 条里
+`parser_test.zig` 的文件头说明），故 Zig 24 条；C++ 与 Go 的 34 条里各有 9 组 `help` 用例，Rust 的 55 条里
 有 9 条（`help.rs` 内联 `mod tests`），Zig 另起 `help_test.zig`（9 个用例 / 73 条断言）。四侧的 `help`
 用例都覆盖 `help_test.py` 的 54 项检查：usage 组成、章节顺序、标注、分组、对齐与折行、子命令继承全局参数、
 错误版式、着色与入口的落点。
@@ -243,7 +243,6 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
-| Zig 侧 `@file` 取参 | 前缀展开落在哪一层 | Zig 0.17 起文件读写要传 `Io`，解析入口要么收 `Io`、要么改由调用方预展开，形态未定 | §2 | #90 | 中 |
 | shell 补全 | 补全生成（bash / zsh / fish） | 无技术阻塞，待排期 | §2 | #90 | 低 |
 | `required_unless_present` / 多值组 | 与 `overrides_with` 叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |
