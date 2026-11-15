@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.50] - 2026-11-15
+### Changed
+- docs[python]:同步 console script 与 argparser 迁出后的文档口径
+  - panshi/tool/license_header/README.md: 入口表去掉已失效的 python -m tools.license_header, 目录树注释改用 panshi.tool.license_header
+  - panshi/tool/license_audit/README.md: 目录树注释改用 panshi.tool.license_audit
+  - panshi/tool/vscode_sync/README.md: 调用方式删掉重复且失效的 python -m tools.vscode_sync 一行
+  - labs/README.md: 移除 argparser 行后残留的空行导致表格断行, 合并回一张表
+  - 复查范围: 仓内 md 已无 labs/argparser、mpr/scoring、labs_argparser 与 python -m tools.* 残留 (CHANGELOG 历史条目按工具生成不动)
+  - 验证: 上述三类旧引用在 md 中 grep 均无命中; 本轮只动 md, 不涉代码
+- release version 0.2.50
+
 ## [0.2.49] - 2026-11-15
 ### Changed
 - refactor[python]:run_module 的帮助首行改用 console script 名
@@ -4677,7 +4688,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...HEAD
+[0.2.50]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...v0.2.50
 [0.2.49]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...v0.2.49
 [0.2.48]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...v0.2.48
 [0.2.47]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...v0.2.47
