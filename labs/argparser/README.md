@@ -49,6 +49,8 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
 - `fromfile_prefix_chars`：登记后 `@文件` 形态的 token 展开成文件里的行（每行原样一个 token，嵌套继续展开，
   打不开文件按用法错误报）。
 - `overrides_with`：一对里命令行上后出现的留下，先出现的退回默认值（双向，环境变量与默认值不参与）。
+- `add_value_group`：组内参数可同时出现，`required=True` 时至少要出现一个，缺了报在 `<组名>` 那一行；
+  `required_unless_present`：列出的参数里只要有一个出现过，本参数就不算必填（被覆盖掉的不算出现过）。
 - `auto_width`：登记后帮助宽度按 `COLUMNS` 取，取不到或非法时退回 `max_width`。
 - `format_help(long=False)` / `format_usage()`：拿文本，不打印；`print_help()` 才写流。
 

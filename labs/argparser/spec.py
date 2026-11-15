@@ -185,6 +185,7 @@ class Argument:
     conflicts_with: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()
     overrides_with: tuple[str, ...] = ()
+    required_unless_present: tuple[str, ...] = ()
     value_delimiter: str | None = None
     hide: bool = False
     hide_default: bool = False
@@ -293,6 +294,10 @@ class Namespace:
 
     def __init__(self, **kwargs: Any) -> None:
         self.__dict__.update(kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        """属性名不在命名空间里时按 `AttributeError` 报; 类型检查据此认可任意属性名。"""
+        raise AttributeError(name)
 
     def __getitem__(self, key: str) -> Any:
         try:

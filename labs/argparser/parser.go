@@ -36,6 +36,24 @@ type MutexGroup struct {
 	Arguments []*Argument
 }
 
+// ValueGroup 多值组: 组内参数可以同时出现; Required 为真时至少要出现一个。
+type ValueGroup struct {
+	parser    *Parser
+	Name      string
+	Required  bool
+	Arguments []*Argument
+}
+
+// AddArgument 登记一个参数并纳入本组。
+func (g *ValueGroup) AddArgument(names []string, argument Argument) (*Argument, error) {
+	arg, err := g.parser.AddArgument(names, argument)
+	if err != nil {
+		return nil, err
+	}
+	g.Arguments = append(g.Arguments, arg)
+	return arg, nil
+}
+
 // AddArgument 登记一个参数并纳入本互斥组。
 func (g *MutexGroup) AddArgument(names []string, argument Argument) (*Argument, error) {
 	arg, err := g.parser.AddArgument(names, argument)
@@ -165,6 +183,7 @@ type Parser struct {
 	dests                 map[string]*Argument
 	groups                []GroupInfo
 	mutex                 []*MutexGroup
+	valueGroups           []*ValueGroup
 	subparsers            *SubParsers
 	parent                *Parser
 	name                  string
@@ -385,30 +404,31 @@ func (p *Parser) AddArgument(names []string, argument Argument) (*Argument, erro
 	}
 
 	registered := &Argument{
-		Names:             optionNames,
-		Dest:              dest,
-		Action:            action,
-		Nargs:             nargs,
-		Type:              typeParser,
-		Choices:           argument.Choices,
-		Default:           defaultValue,
-		Const:             constValue,
-		Required:          argument.Required,
-		Metavar:           argument.Metavar,
-		Help:              argument.Help,
-		LongHelp:          argument.LongHelp,
-		Env:               argument.Env,
-		Alias:             argument.Alias,
-		VisibleAlias:      argument.VisibleAlias,
-		ConflictsWith:     argument.ConflictsWith,
-		Requires:          argument.Requires,
-		OverridesWith:     argument.OverridesWith,
-		ValueDelimiter:    argument.ValueDelimiter,
-		Hide:              argument.Hide,
-		HideDefault:       argument.HideDefault,
-		AllowHyphenValues: argument.AllowHyphenValues,
-		Global:            argument.Global,
-		Group:             argument.Group,
+		Names:                 optionNames,
+		Dest:                  dest,
+		Action:                action,
+		Nargs:                 nargs,
+		Type:                  typeParser,
+		Choices:               argument.Choices,
+		Default:               defaultValue,
+		Const:                 constValue,
+		Required:              argument.Required,
+		Metavar:               argument.Metavar,
+		Help:                  argument.Help,
+		LongHelp:              argument.LongHelp,
+		Env:                   argument.Env,
+		Alias:                 argument.Alias,
+		VisibleAlias:          argument.VisibleAlias,
+		ConflictsWith:         argument.ConflictsWith,
+		Requires:              argument.Requires,
+		OverridesWith:         argument.OverridesWith,
+		RequiredUnlessPresent: argument.RequiredUnlessPresent,
+		ValueDelimiter:        argument.ValueDelimiter,
+		Hide:                  argument.Hide,
+		HideDefault:           argument.HideDefault,
+		AllowHyphenValues:     argument.AllowHyphenValues,
+		Global:                argument.Global,
+		Group:                 argument.Group,
 	}
 	p.push(registered)
 	return registered, nil
@@ -426,6 +446,16 @@ func (p *Parser) AddMutuallyExclusiveGroup(required bool) *MutexGroup {
 	p.mutex = append(p.mutex, group)
 	return group
 }
+
+// AddValueGroup 登记一个多值组: 组内参数可同时出现, required 表示至少出现一个。
+func (p *Parser) AddValueGroup(name string, required bool) *ValueGroup {
+	group := &ValueGroup{parser: p, Name: name, Required: required}
+	p.valueGroups = append(p.valueGroups, group)
+	return group
+}
+
+// ValueGroups 多值组, 按登记顺序。
+func (p *Parser) ValueGroups() []*ValueGroup { return p.valueGroups }
 
 // AddSubparsers 登记子命令集合; dest 给出时把命中 (含别名) 的原样写进命名空间。
 func (p *Parser) AddSubparsers(dest, title string, required bool) (*SubParsers, error) {
@@ -1456,7 +1486,7 @@ func (p *Parser) applyEnv(r *run) error {
 	return nil
 }
 
-// validate 互斥组 → 冲突 → 依赖 → 必填; 报出第一处问题。
+// validate conflicts_with → 互斥组 → 多值组 → requires → 必填; 报出第一处问题。
 func (p *Parser) validate(r *run) error {
 	parsed := r.parsers
 	leaf := parsed[len(parsed)-1]
@@ -1533,6 +1563,29 @@ func (p *Parser) validate(r *run) error {
 		}
 	}
 
+	for _, parser := range parsed {
+		for _, group := range parser.valueGroups {
+			if !group.Required {
+				continue
+			}
+			hit := false
+			for _, arg := range group.Arguments {
+				if r.present[arg.Dest] {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				continue
+			}
+			return leaf.fail(
+				"the following required arguments were not provided:",
+				MissingRequired,
+				withLines("<"+group.Name+">"),
+			)
+		}
+	}
+
 	for _, arg := range registryOrder {
 		if !r.present[arg.Dest] {
 			continue
@@ -1557,7 +1610,25 @@ func (p *Parser) validate(r *run) error {
 			continue
 		}
 		for _, arg := range parser.arguments {
-			if arg.Required && !r.present[arg.Dest] {
+			if r.present[arg.Dest] {
+				continue
+			}
+			needed := arg.Required
+			if !needed && len(arg.RequiredUnlessPresent) > 0 {
+				satisfied := false
+				for _, ref := range arg.RequiredUnlessPresent {
+					dest, err := resolve(ref)
+					if err != nil {
+						return err
+					}
+					if r.present[dest] {
+						satisfied = true
+						break
+					}
+				}
+				needed = !satisfied
+			}
+			if needed {
 				missing = append(missing, arg)
 			}
 		}

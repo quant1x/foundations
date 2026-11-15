@@ -548,3 +548,41 @@ test "覆盖: overrides_with 后出现者胜" {
     try testing.expectEqualStrings("1", try text(parser.mem(), last_a, "a"));
     try testing.expectEqualStrings("B", try text(parser.mem(), last_a, "b"));
 }
+
+test "校验: 必选组与 required_unless_present 决定要不要报缺" {
+    const grouped = try argparser.Parser.init(testing.allocator, "grouped");
+    defer grouped.deinit();
+    _ = grouped.with_color(.never);
+    const inputs = try grouped.add_value_group("input", true);
+    _ = try inputs.add_argument(&.{"--file"}, .{});
+    _ = try inputs.add_argument(&.{"--dir"}, .{});
+
+    const one = try expect_ok(grouped, &.{ "--file", "x" });
+    try testing.expectEqualStrings("x", try text(grouped.mem(), one, "file"));
+    const both = try expect_ok(grouped, &.{ "--file", "x", "--dir", "y" });
+    try testing.expectEqualStrings("y", try text(grouped.mem(), both, "dir"));
+    const empty = try usage_text(grouped, &.{});
+    try testing.expect(std.mem.indexOf(u8, empty, "the following required arguments were not provided:") != null);
+    try testing.expect(std.mem.indexOf(u8, empty, "<input>") != null);
+
+    const loose = try argparser.Parser.init(testing.allocator, "loose");
+    defer loose.deinit();
+    _ = loose.with_color(.never);
+    const optional_group = try loose.add_value_group("maybe", false);
+    _ = try optional_group.add_argument(&.{"--a"}, .{});
+    _ = try expect_ok(loose, &.{});
+
+    const gated = try argparser.Parser.init(testing.allocator, "gated");
+    defer gated.deinit();
+    _ = gated.with_color(.never);
+    _ = try gated.add_argument(&.{"--token"}, .{ .required_unless_present = &.{"user"} });
+    _ = try gated.add_argument(&.{"--user"}, .{});
+    _ = try gated.add_argument(&.{"--key"}, .{ .overrides_with = &.{"user"} });
+
+    _ = try expect_ok(gated, &.{ "--user", "u" });
+    const without = try usage_text(gated, &.{});
+    try testing.expect(std.mem.indexOf(u8, without, "--token <TOKEN>") != null);
+    // 被 `--key` 覆盖掉的 `--user` 不再算出现过, 于是 `--token` 又变回必填
+    const overridden = try usage_text(gated, &.{ "--user", "u", "--key", "k" });
+    try testing.expect(std.mem.indexOf(u8, overridden, "--token <TOKEN>") != null);
+}

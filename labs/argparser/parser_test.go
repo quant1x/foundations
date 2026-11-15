@@ -557,7 +557,49 @@ func TestHelpAndVersionFlags(t *testing.T) {
 	}
 }
 
-// TestParseKnownKeepsExtrasInOrder 未知选项只收自身, extras 按命令行顺序排列。
+// TestValueGroupAndRequiredUnlessPresent 覆盖必选组与「除非某些参数出现」的必填条件。
+func TestValueGroupAndRequiredUnlessPresent(t *testing.T) {
+	grouped := NewParser("grouped").WithColor(ColorNever)
+	inputs := grouped.AddValueGroup("input", true)
+	if _, err := inputs.AddArgument([]string{"--file"}, Argument{}); err != nil {
+		t.Fatalf("登记 --file 失败: %v", err)
+	}
+	if _, err := inputs.AddArgument([]string{"--dir"}, Argument{}); err != nil {
+		t.Fatalf("登记 --dir 失败: %v", err)
+	}
+
+	if got := text(t, parseOK(t, grouped, []string{"--file", "x"}), "file"); got != "x" {
+		t.Fatalf("file = %q", got)
+	}
+	if got := text(t, parseOK(t, grouped, []string{"--file", "x", "--dir", "y"}), "dir"); got != "y" {
+		t.Fatalf("dir = %q", got)
+	}
+	empty := failure(t, grouped, []string{})
+	if empty.Kind != MissingRequired || !strings.Contains(empty.Error(), "<input>") {
+		t.Fatalf("多值组报错 = %s", empty.Error())
+	}
+
+	gated := NewParser("gated").WithColor(ColorNever)
+	if _, err := gated.AddArgument([]string{"--token"}, Argument{RequiredUnlessPresent: []string{"user"}}); err != nil {
+		t.Fatalf("登记 --token 失败: %v", err)
+	}
+	if _, err := gated.AddArgument([]string{"--user"}, Argument{}); err != nil {
+		t.Fatalf("登记 --user 失败: %v", err)
+	}
+	if _, err := gated.AddArgument([]string{"--key"}, Argument{OverridesWith: []string{"user"}}); err != nil {
+		t.Fatalf("登记 --key 失败: %v", err)
+	}
+
+	parseOK(t, gated, []string{"--user", "u"})
+	if got := failure(t, gated, []string{}); got.Kind != MissingRequired {
+		t.Fatalf("条件不满足时类别 = %v", got.Kind)
+	}
+	// 被 --key 覆盖掉的 --user 不再算出现过, 于是 --token 又变回必填
+	if got := failure(t, gated, []string{"--user", "u", "--key", "k"}); got.Kind != MissingRequired {
+		t.Fatalf("被覆盖后类别 = %v", got.Kind)
+	}
+}
+
 // TestAutoWidthReadsColumns 覆盖帮助宽度: 默认不读 COLUMNS, 开了 AutoWidth 才读。
 func TestAutoWidthReadsColumns(t *testing.T) {
 	fixed := NewParser("demo").WithMaxWidth(44)
@@ -650,6 +692,7 @@ func TestFromFilePrefixExpandsLines(t *testing.T) {
 	}
 }
 
+// TestParseKnownKeepsExtrasInOrder 未知选项只收自身, extras 按命令行顺序排列。
 func TestParseKnownKeepsExtrasInOrder(t *testing.T) {
 	parser := NewParser("known").WithColor(ColorNever)
 	if _, err := parser.AddArgument([]string{"--flag"}, Argument{}); err != nil {

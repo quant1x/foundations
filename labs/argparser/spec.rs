@@ -422,6 +422,8 @@ pub struct Argument {
     pub requires: Vec<String>,
     /// 与之互相覆盖的参数 (名字或 `dest`); 一对里命令行上后出现的留下。
     pub overrides_with: Vec<String>,
+    /// 列出的参数里只要有一个出现过, 本参数就不算必填。
+    pub required_unless_present: Vec<String>,
     /// 一条 token 内的取值分隔符。
     pub value_delimiter: Option<String>,
     /// 是否从帮助里隐藏。
@@ -457,6 +459,7 @@ impl Default for Argument {
             conflicts_with: Vec::new(),
             requires: Vec::new(),
             overrides_with: Vec::new(),
+            required_unless_present: Vec::new(),
             value_delimiter: None,
             hide: false,
             hide_default: false,

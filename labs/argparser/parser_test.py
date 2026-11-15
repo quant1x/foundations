@@ -325,6 +325,7 @@ negated.add_parser("run")
 check("subcommand_negates_reqs 放行父命令必填项", parser.parse_args(["run"]).cmd == "run")
 
 commands = _tool().subparsers
+assert commands is not None
 check("子命令按注册顺序", [name for name, _, _ in commands.commands()] == ["build", "run"])
 check("展示别名只在 visible_aliases 里", commands.commands()[0][1] == ("b",) and commands.commands()[1][1] == ())
 check("别名解析回正名", commands.canonical("r") == "run")
@@ -585,6 +586,32 @@ check("COLUMNS 缺省时退回 max_width", auto.width() == 44)
 os.environ["COLUMNS"] = "44"
 check("auto_width 影响帮助折行", auto.format_help(False) == narrow.format_help(False))
 os.environ.pop("COLUMNS", None)
+
+# ---- 必选组与 required_unless_present ----------------------------------
+
+grouped = Parser("grouped", color="never")
+inputs = grouped.add_value_group("input", required=True)
+inputs.add_argument("--file", help="文件")
+inputs.add_argument("--dir", help="目录")
+check("多值组: 出现一个即可", grouped.parse_args(["--file", "x"]).as_dict()["file"] == "x")
+check("多值组: 成员可以同时出现", grouped.parse_args(["--file", "x", "--dir", "y"]).as_dict()["dir"] == "y")
+check("多值组: 一个都不出现报缺", "<input>" in failure(grouped, []) and
+      "required arguments were not provided" in failure(grouped, []))
+
+loose = Parser("loose", color="never")
+optional_group = loose.add_value_group("maybe")
+optional_group.add_argument("--a")
+check("多值组: 非必选时空着也不报错", loose.parse_args([]).as_dict() == {"a": None})
+
+gated = Parser("gated", color="never")
+gated.add_argument("--token", required_unless_present=("user",))
+gated.add_argument("--user")
+gated.add_argument("--key", overrides_with=("user",))
+check("required_unless_present: 条件满足则不报缺", gated.parse_args(["--user", "u"]).as_dict()["user"] == "u")
+check("required_unless_present: 条件不满足报缺",
+      "required arguments were not provided" in failure(gated, []))
+check("覆盖先于必填判定: 被覆盖掉的不再算出现过",
+      "required arguments were not provided" in failure(gated, ["--user", "u", "--key", "k"]))
 
 # ---- 定义期校验 --------------------------------------------------------
 

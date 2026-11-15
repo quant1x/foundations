@@ -121,7 +121,7 @@ rows = section(text, "Commands:")
 check("子命令展示别名", rows[0].strip().startswith("build, b") and rows[1].strip().startswith("run"), rows)
 check("Commands 末尾自动列 help", rows[-1].strip().startswith("help") and "Print this message" in rows[-1], rows)
 rows = section(text, "Arguments:")
-check("位置参数章节", rows and rows[0].strip().startswith("[SRC]..."), rows)
+check("位置参数章节", bool(rows) and rows[0].strip().startswith("[SRC]..."), rows)
 
 # ---- 长帮助里的可选值说明 ----------------------------------------------
 

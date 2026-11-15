@@ -104,6 +104,21 @@ pub const MutexGroup = struct {
     }
 };
 
+/// 多值组: 组内参数可以同时出现; `required` 为真时至少要出现一个。
+pub const ValueGroup = struct {
+    parser: *Parser,
+    name: []const u8,
+    required: bool = false,
+    arguments: std.ArrayList(*spec.Argument) = .empty,
+
+    /// 登记一个参数并纳入本组。
+    pub fn add_argument(self: *ValueGroup, names: []const []const u8, argument: spec.Argument) !*spec.Argument {
+        const registered = try self.parser.add_argument(names, argument);
+        try self.arguments.append(self.parser.mem(), registered);
+        return registered;
+    }
+};
+
 /// 帮助里的一个参数分组, 只影响渲染不影响解析。
 pub const ArgumentGroup = struct {
     parser: *Parser,
@@ -233,6 +248,7 @@ pub const Parser = struct {
     dests: std.ArrayList(*spec.Argument) = .empty,
     groups: std.ArrayList(GroupInfo) = .empty,
     mutex: std.ArrayList(*MutexGroup) = .empty,
+    value_groups: std.ArrayList(*ValueGroup) = .empty,
     subparsers: ?*SubParsers = null,
     parent: ?*Parser = null,
     name: []const u8 = "",
@@ -524,6 +540,15 @@ pub const Parser = struct {
         const group = try allocator.create(MutexGroup);
         group.* = .{ .parser = self, .required = required };
         try self.mutex.append(allocator, group);
+        return group;
+    }
+
+    /// 登记一个多值组: 组内参数可同时出现, `required` 表示至少出现一个。
+    pub fn add_value_group(self: *Parser, name: []const u8, required: bool) !*ValueGroup {
+        const allocator = self.mem();
+        const group = try allocator.create(ValueGroup);
+        group.* = .{ .parser = self, .name = try allocator.dupe(u8, name), .required = required };
+        try self.value_groups.append(allocator, group);
         return group;
     }
 
@@ -1476,7 +1501,23 @@ fn apply_env(run: *Run) !void {
     }
 }
 
-/// 互斥组 → 冲突 → 依赖 → 必填; 报出第一处问题。
+/// 该参数这一刻是否算必填: `required`, 或 `required_unless_present` 列出的一个都没出现。
+fn needs_argument(
+    run: *Run,
+    registry: []const *spec.Argument,
+    named: []const NameEntry,
+    argument: *spec.Argument,
+) !bool {
+    if (argument.required) return true;
+    if (argument.required_unless_present.len == 0) return false;
+    for (argument.required_unless_present) |reference| {
+        const dest = try resolve_reference(run, registry, named, reference);
+        if (run.has(dest)) return false;
+    }
+    return true;
+}
+
+/// `conflicts_with` → 互斥组 → 多值组 → `requires` → 必填; 报出第一处问题。
 fn validate(run: *Run) !void {
     const allocator = run.allocator;
     const leaf = run.parsers.items[run.parsers.items.len - 1];
@@ -1537,6 +1578,20 @@ fn validate(run: *Run) !void {
             }
         }
     }
+    for (run.parsers.items) |parser| {
+        for (parser.value_groups.items) |group| {
+            if (!group.required) continue;
+            var hit = false;
+            for (group.arguments.items) |argument| {
+                if (run.has(argument.dest)) hit = true;
+            }
+            if (hit) continue;
+            var failure = try leaf.make_error("the following required arguments were not provided:", .missing_required);
+            const label = try std.fmt.allocPrint(allocator, "<{s}>", .{group.name});
+            failure.usage.lines = try allocator.dupe([]const u8, &.{label});
+            return fail(run, failure);
+        }
+    }
     for (registry.items) |argument| {
         if (!run.has(argument.dest)) continue;
         for (argument.requires_args) |reference| {
@@ -1555,9 +1610,9 @@ fn validate(run: *Run) !void {
     for (run.parsers.items) |parser| {
         if (parser.subcommand_negates_reqs and run.subcommand.len != 0) continue;
         for (parser.arguments.items) |argument| {
-            if (argument.required and !run.has(argument.dest)) {
-                try missing.append(allocator, argument);
-            }
+            if (run.has(argument.dest)) continue;
+            if (!try needs_argument(run, registry.items, named.items, argument)) continue;
+            try missing.append(allocator, argument);
         }
         if (parser == leaf and parser.subparsers != null and parser.subparsers.?.required) {
             var failure = try leaf.make_error("the following required arguments were not provided:", .missing_required);

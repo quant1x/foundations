@@ -1,0 +1,12 @@
+# clangd 兜底参数。
+#
+# 仓库用 Visual Studio 生成器构建, CMake 只对 Makefile / Ninja 生成器导出
+# compile_commands.json, 因此 clangd 拿不到真实编译参数, 会退回 C++14 与文件所在
+# 目录, 于是仓库内 `#include "labs/..."` 与 C++20 头一起报错。
+#
+# 兜底参数里的相对路径按「源码文件所在目录」解析, 而本仓的 C++ 源码都在
+# <顶层>/<模块>/ 两级之下, 故用 ../.. 指回仓库根; 更深一层的源码目录需再补一条。
+CompileFlags:
+  Add:
+    - -std=c++20
+    - -I../..

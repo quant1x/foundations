@@ -369,6 +369,8 @@ pub const Argument = struct {
     requires_args: []const []const u8 = &.{},
     /// 与之互相覆盖的参数 (名字或 `dest`); 一对里命令行上后出现的留下。
     overrides_with: []const []const u8 = &.{},
+    /// 列出的参数里只要有一个出现过, 本参数就不算必填。
+    required_unless_present: []const []const u8 = &.{},
     value_delimiter: ?[]const u8 = null,
     hide: bool = false,
     hide_default: bool = false,

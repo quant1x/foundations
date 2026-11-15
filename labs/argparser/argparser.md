@@ -6,8 +6,8 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
-与版式、错误类别都已铺开，用例 207 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
-`parser` + `help` 四层，用例分别 55 / 34 / 34 / 23 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 /
+与版式、错误类别都已铺开，用例 213 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
+`parser` + `help` 四层，用例分别 56 / 35 / 35 / 25 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 /
 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` / `print_help`）；
 五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。下一步按 §5 推进派生式
 声明与 shell 补全。
@@ -37,8 +37,8 @@
 5. **缺省值优先级**：命令行 > 环境变量（`env`，命中即算「出现过」）> `default` > `argument_default` >
    动作的隐式缺省（`store` → `None`、`count` → 0、`store_true` → `False`、`store_false` → `True`）；
    `SUPPRESS` 表示不写进命名空间。默认值不算「出现过」，不满足必填。
-6. **校验顺序**：互斥组（多于一个 / 必选组为空）→ `conflicts_with` → `requires` → 必填（选项与位置参数），
-   报第一处问题，不汇总。
+6. **校验顺序**：`conflicts_with` → 互斥组（多于一个 / 必选组为空）→ 多值组（必选组为空）→ `requires` →
+   必填（选项与位置参数），报第一处问题，不汇总；五侧同一顺序。
 7. **返回值**：解析成功返回 `Namespace`（属性与下标两种读法，`as_dict()` 取普通字典）；`parse_known_args`
    额外返回认不出的 token 列表，按命令行顺序排列。未知选项只收该 token 本身、不连带吞掉其后的 token
    （那些 token 照常按位置参数分配，与 `argparse` 一致）；`parse_args` 仍严格报错并保留相似项建议。
@@ -67,6 +67,10 @@
 14. **覆盖**：`overrides_with` 双向生效 —— 一对里命令行上后出现的留下，先出现的从命名空间摘掉、按默认值
     重填；只认命令行上的出现顺序，环境变量与默认值都不参与。收尾顺序固定为 覆盖 → 环境变量 → 校验 →
     默认值，所以被覆盖的参数不会带着取值参与互斥 / 依赖判定。
+15. **必选组与条件必填**：`add_value_group` 登记的组内参数可以同时出现，`required` 为真时至少出现一个，缺了
+    报在 `<组名>` 那一行（`the following required arguments were not provided:`）；`required_unless_present`
+    列出的参数里只要有一个出现过，本参数就不算必填。判据只看校验时刻的「出现过」集合，而覆盖发生在它之前，
+    因此被 `overrides_with` 覆盖掉的参数不再算出现过，依赖它的条件必填回退为必填。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -77,6 +81,7 @@
 | 可选值 | `choices`（列表或 `{值: 说明}`） | `Choices` / `Argument::choice_values` | `Choice` / `Argument::choice_values` | `Choice` / `Argument.ChoiceValues` | `Choice` / `Argument.choice_values` | 已落地 |
 | 缺省值与环境变量 | `default` / `argument_default` / `env` / `SUPPRESS` | `DefaultValue` / `Argument::env` | `DefaultValue` / `Argument::env` | `DefaultValue` / `Argument.Env` | `DefaultValue` / `Argument.env` | 已落地 |
 | 校验 | `add_mutually_exclusive_group` / `conflicts_with` / `requires` / `required` | `Parser::add_mutually_exclusive_group` / `Argument::conflicts_with` / `Argument::requires` | `Parser::add_mutually_exclusive_group` / `Argument::conflicts_with` / `Argument::requires_args` | `Parser.AddMutuallyExclusiveGroup` / `Argument.ConflictsWith` / `Argument.Requires` | `Parser.add_mutually_exclusive_group` / `Argument.conflicts_with` / `Argument.requires_args` | 已落地 |
+| 必选组与条件必填 | `add_value_group`（`required`）/ `required_unless_present` | `Parser::add_value_group` / `Parser::add_argument_to_value_group` / `Argument::required_unless_present` | `Parser::add_value_group` / `ValueGroup::add_argument` / `Argument::required_unless_present` | `Parser.AddValueGroup` / `ValueGroup.AddArgument` / `Argument.RequiredUnlessPresent` | `Parser.add_value_group` / `ValueGroup.add_argument` / `Argument.required_unless_present` | 已落地 |
 | 子命令与全局参数 | `add_subparsers`（别名 / 必填 / `dest`）/ `global_` | `SubParsers` / `Argument::global` | `SubParsers` / `Argument::global` | `SubParsers` / `Argument.Global` | `SubParsers` / `Argument.global` | 已落地 |
 | 自动 `help` 子命令 | `add_subparsers` 后自动生成，可被同名自定义子命令覆盖 | `Parser::help_target` | `Parser::help_target` | `helpSubcommandOf` / `helpTarget`（非导出） | `Parser.help_target` | 已落地 |
 | 帮助与 usage 渲染 | `format_help(long=)` / `format_usage` / `print_help` / `add_group` | `help::render_help` / `render_usage` / `Parser::format_help` / `Argument::usage_spec` | `help::render_help` / `render_usage` / `Parser::format_help` / `Argument::usage_spec` | `help::render_help` / `render_usage` / `Parser::format_help` / `Argument::usage_spec` | `help.render_help` / `render_usage` / `Parser.format_help` / `Argument.usage_spec` | 已落地 |
@@ -146,19 +151,20 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `labs/argparser/parser_test.py` | 152 | `python -m labs.argparser.parser_test` |
+| Python（spec） | `labs/argparser/parser_test.py` | 159 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
-| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 55 | `cargo test -p labs` |
-| C++ | `labs/argparser/parser_test.cpp` | 34 个用例 / 165 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
-| Go | `labs/argparser/parser_test.go` / `help_test.go` | 34 | `go test ./labs/argparser` |
-| Zig | `labs/argparser/parser_test.zig` | 24 | `zig test labs/argparser/parser_test.zig` |
+| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 56 | `cargo test -p labs` |
+| C++ | `labs/argparser/parser_test.cpp` | 35 个用例 / 172 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
+| Go | `labs/argparser/parser_test.go` / `help_test.go` | 35 | `go test ./labs/argparser` |
+| Zig | `labs/argparser/parser_test.zig` | 25 | `zig test labs/argparser/parser_test.zig` |
 | Zig | `labs/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test labs/argparser/help_test.zig` |
 
 覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
-`REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 互斥 / 冲突 /
-依赖、`env` 兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 / `subcommand_negates_reqs`）、
-自动 `help` 子命令（本命令 / 下沉一二级 / 未知名字 / 被同名自定义子命令覆盖 / 位置参数未够填时让位）、
-`parse_known_args` 与 `extras`（未知选项只收自身不吞取值、extras 保命令行顺序、短选项粘值与 `=` 形态整体收下）、
+`REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 条件必填 /
+必选组 / 互斥 / 冲突 / 依赖、`env` 兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 /
+`subcommand_negates_reqs`）、自动 `help` 子命令（本命令 / 下沉一二级 / 未知名字 / 被同名自定义子命令覆盖 /
+位置参数未够填时让位）、`parse_known_args` 与 `extras`（未知选项只收自身不吞取值、extras 保命令行顺序、
+短选项粘值与 `=` 形态整体收下）、
 `SUPPRESS` / `argument_default`、类型转换与区间、错误类别、退出码与输出流、
 定义期校验（重名 / 未知关键字 / `REMAINDER` 之后加位置参数 / 命令链 `dest` 重复）、usage 组成与章节顺序、
 标注与 `hide`、分组、对齐与折行、`-h` 与 `--help` 的区分、着色开关、
@@ -173,12 +179,13 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 与收集形态、`Value` 的文本形态、命名空间的写入顺序与覆盖、三个转换器的合法 / 非法 / 越界文案、`Argument` 的占位与
 指代、Jaro-Winkler 相似度与 `best_match` 阈值、`UsageError` 的非着色版式、解析结果的退出码，以及解析引擎本身
 （token 形态与短选项聚合、长选项前缀与歧义、位置参数分配与 `REMAINDER`、`parse` / `parse_known` 的 `extras` 与
-相似项建议、`env` 兜底、必填 / 互斥 / 冲突 / 依赖、子命令与自动 `help` 子命令、命令链 `dest` 重复的定义期错误）。
+相似项建议、`env` 兜底、必填 / 条件必填 / 必选组 / 互斥 / 冲突 / 依赖、子命令与自动 `help` 子命令、命令链
+`dest` 重复的定义期错误）。
 入口的落点也各测一遍：`print_help` 末尾补一个换行、`parse_or_exit` 把帮助 / 版本写到 `out` 退 0、用法错误写到
 `err` 退 2、成功时不打印任何文本。`@file` 展开五侧各一条用例（嵌套展开与打不开报错）。
 
 差异只在用例条数，属于平台手段而非语义：Zig 侧把 `env` 用例留给对拍、不在单测里改进程环境（见
-`parser_test.zig` 的文件头说明），故 Zig 24 条；C++ 与 Go 的 34 条里各有 9 组 `help` 用例，Rust 的 55 条里
+`parser_test.zig` 的文件头说明），故 Zig 25 条；C++ 与 Go 的 35 条里各有 9 组 `help` 用例，Rust 的 56 条里
 有 9 条（`help.rs` 内联 `mod tests`），Zig 另起 `help_test.zig`（9 个用例 / 73 条断言）。四侧的 `help`
 用例都覆盖 `help_test.py` 的 54 项检查：usage 组成、章节顺序、标注、分组、对齐与折行、子命令继承全局参数、
 错误版式、着色与入口的落点。
@@ -190,7 +197,7 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 | Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage report` |
 | Rust | `cargo-llvm-cov` | 未设门槛（工具未纳入本机工具链） | `cargo llvm-cov -p labs`（未实测） |
 | C++ | `lcov` 或 `gcovr` | 未接入（构建走 MSVC，覆盖率工具未纳入本机流程） | — |
-| Go | `go test -cover` | 未设门槛（实测 80.6%，2026-11-15） | `go test ./labs/argparser -cover` |
+| Go | `go test -cover` | 未设门槛（实测 81.4%，2026-11-15） | `go test ./labs/argparser -cover` |
 | Zig | 覆盖率导出（工具待定） | 未接入（本模块无 `build.zig`，用例直接 `zig test`） | — |
 
 ### 4.3 重复度
@@ -202,9 +209,9 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
-| Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic` |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic`，实测两条命令均 0 报错；`Namespace` 的属性读法由类上的 `__getattr__` 声明，类型检查据此认可任意属性名 |
 | Rust | `cargo fmt` ＋ `cargo clippy -D warnings` | `cargo fmt -p labs -- --check` ＋ `cargo clippy -p labs --all-targets -- -D warnings` | 组件见根 `rust-toolchain.toml` |
-| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror labs/argparser/*.hpp labs/argparser/*.cpp` | 工具在 PATH（LLVM），仓库无 `.clang-format` / `.clang-tidy`，门禁未落地 |
+| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror labs/argparser/*.hpp labs/argparser/*.cpp` ＋ `clang-tidy labs/argparser/*.cpp -- -std=c++20 -I.` | 配置在仓库根（`.clang-format` / `.clang-tidy` / `.clangd`），实测 12 个源文件 0 违规、7 个 TU 0 告警；`Value` 的值语义递归按 `NOLINT(misc-no-recursion)` 豁免，系统头 `xutility` 由 `HeaderFilter` 排除；clangd 走 `.clangd` 的兜底参数（`-std=c++20` 与 `-I../..`）—— CMake 走 VS 生成器，不导出 `compile_commands.json` |
 | Go | `gofmt -l` ＋ `go vet` | `gofmt -l labs/argparser` ＋ `go vet ./labs/argparser` | 实测两条命令均无输出 |
 | Zig | `zig fmt --check` | `zig fmt --check labs/argparser/spec.zig labs/argparser/error.zig labs/argparser/parser.zig labs/argparser/help.zig labs/argparser/parser_test.zig labs/argparser/help_test.zig` | 实测通过；本模块无 `build.zig`，不提供 `zig build test` |
 
@@ -224,6 +231,7 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 | `Argument` 的占位与指代 | Python `usage_spec` / `help_names` / `error_name` | 各 `nargs` 形态逐个比对 |
 | Jaro-Winkler 相似度 | Python `jaro_winkler` | `--flah` ↔ `--flag` = 0.9333、`--verbose` ↔ `--version` = 0.8825 |
 | `UsageError` 的非着色版式 | Python `render_error(color=False)` | 首行 / 明细 / `tip:` / usage / 帮助提示的段间空行位置 |
+| 必选组缺项的明细行 | Python `_validate` 的 `lines` | 缺必选组时报 `<组名>` 一行，排在首行之下、usage 之上 |
 | `ParseError` 的退出码 | Python 三类异常的 `exit_code` | 用法错误 2，帮助与版本 0 |
 | 解析结果与 `extras` | Python `parse_args` / `parse_known_args` | 同一命令行两侧落出同一个命名空间与同一顺序的 `extras` |
 | 未知参数的建议 | Python `_unknown_argument` | 相似项建议优于 `-- <token>` 提示，两者的取舍两侧一致 |
@@ -244,5 +252,4 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | --- | --- | --- | --- | --- | --- |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
 | shell 补全 | 补全生成（bash / zsh / fish） | 无技术阻塞，待排期 | §2 | #90 | 低 |
-| `required_unless_present` / 多值组 | 与 `overrides_with` 叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |

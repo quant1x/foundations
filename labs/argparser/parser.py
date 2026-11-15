@@ -186,6 +186,22 @@ class MutuallyExclusiveGroup:
         return arg
 
 
+class ValueGroup:
+    """多值组: 组内参数可以同时出现; `required` 为真时至少要出现一个。"""
+
+    def __init__(self, parser: Parser, name: str, required: bool = False) -> None:
+        self._parser = parser
+        self.name = name
+        self.required = required
+        self.arguments: list[Argument] = []
+
+    def add_argument(self, *flags: str, **kwargs: Any) -> Argument:
+        """登记一个参数并纳入本组。"""
+        arg = self._parser.add_argument(*flags, **kwargs)
+        self.arguments.append(arg)
+        return arg
+
+
 class SubParsers:
     """子命令集合: 名字 (含别名) 到命令的映射, 并记录帮助里的展示顺序。"""
 
@@ -290,6 +306,7 @@ class Parser:
         self._dests: dict[str, Argument] = {}
         self._groups: dict[str, str | None] = {}
         self._mutex: list[MutuallyExclusiveGroup] = []
+        self._value_groups: list[ValueGroup] = []
         self._subparsers: SubParsers | None = None
         self._parent: Parser | None = None
         self._name: str | None = None
@@ -344,6 +361,11 @@ class Parser:
         """互斥组, 按登记顺序。"""
         return tuple(self._mutex)
 
+    @property
+    def value_groups(self) -> tuple[ValueGroup, ...]:
+        """多值组, 按登记顺序。"""
+        return tuple(self._value_groups)
+
     def global_arguments(self) -> list[Argument]:
         """祖先命令上标记为 `global_` 的参数: 子命令里同样可用, 也出现在子命令帮助里。"""
         collected: list[Argument] = []
@@ -359,6 +381,7 @@ class Parser:
         if not flags:
             raise TypeError("至少需要一个参数名")
         positional = not flags[0].startswith("-")
+        position_name = flags[0].replace("-", "_") if positional else ""
         if positional:
             if len(flags) > 1:
                 raise ValueError(f"位置参数只能有一个名字: {flags!r}")
@@ -375,7 +398,7 @@ class Parser:
             if _NEGATIVE_NUMBER.match(name):
                 raise ValueError(f"以负数形态开头的名字会被当成取值, 不能当选项名: {name!r}")
 
-        dest = kwargs.pop("dest", None) or (flags[0].replace("-", "_") if positional else _dest_of(names))
+        dest = kwargs.pop("dest", None) or (position_name if positional else _dest_of(names))
         action = _coerce_action(kwargs.pop("action", Action.STORE))
         nargs = _normalize_nargs(kwargs.pop("nargs", None))
         type_ = kwargs.pop("type", None)
@@ -389,6 +412,7 @@ class Parser:
         conflicts_with = tuple(kwargs.pop("conflicts_with", ()))
         requires = tuple(kwargs.pop("requires", ()))
         overrides_with = tuple(kwargs.pop("overrides_with", ()))
+        required_unless_present = tuple(kwargs.pop("required_unless_present", ()))
         value_delimiter = kwargs.pop("value_delimiter", None)
         hide = bool(kwargs.pop("hide", False))
         hide_default = bool(kwargs.pop("hide_default", False))
@@ -446,6 +470,7 @@ class Parser:
             conflicts_with=conflicts_with,
             requires=requires,
             overrides_with=overrides_with,
+            required_unless_present=required_unless_present,
             value_delimiter=value_delimiter,
             hide=hide,
             hide_default=hide_default,
@@ -469,6 +494,12 @@ class Parser:
         """登记一个互斥组。"""
         group = MutuallyExclusiveGroup(self, required)
         self._mutex.append(group)
+        return group
+
+    def add_value_group(self, name: str, *, required: bool = False) -> ValueGroup:
+        """登记一个多值组: 组内参数可同时出现, `required` 表示至少出现一个。"""
+        group = ValueGroup(self, name, required)
+        self._value_groups.append(group)
         return group
 
     def add_subparsers(
@@ -986,8 +1017,17 @@ class Parser:
                 run.namespace[arg.dest] = arg.const if enabled else fallback
                 run.present.add(arg.dest)
 
+    @staticmethod
+    def _needs_argument(arg: Argument, run: _Run, resolve: Callable[[str], str]) -> bool:
+        """该参数这一刻是否算必填: `required`, 或 `required_unless_present` 列出的一个都没出现。"""
+        if arg.required:
+            return True
+        if not arg.required_unless_present:
+            return False
+        return not any(resolve(ref) in run.present for ref in arg.required_unless_present)
+
     def _validate(self, run: _Run) -> None:
-        """互斥组 → 冲突 → 依赖 → 必填; 报出第一处问题。"""
+        """`conflicts_with` → 互斥组 → 多值组 → `requires` → 必填; 报出第一处问题。"""
         parsed = run.parsers
         leaf = parsed[-1]
         registry, resolve = self._registry(run)
@@ -1021,6 +1061,18 @@ class Parser:
                         lines=[arg.error_name() for arg in group.arguments],
                     )
 
+        for parser in parsed:
+            for group in parser._value_groups:
+                if not group.required:
+                    continue
+                if any(arg.dest in run.present for arg in group.arguments):
+                    continue
+                raise leaf._fail(
+                    "the following required arguments were not provided:",
+                    kind=ErrorKind.MISSING_REQUIRED,
+                    lines=[f"<{group.name}>"],
+                )
+
         for arg in registry.values():
             if arg.dest not in run.present:
                 continue
@@ -1037,8 +1089,9 @@ class Parser:
             if parser.subcommand_negates_reqs and run.subcommand is not None:
                 continue
             for arg in parser._arguments:
-                if arg.required and arg.dest not in run.present:
-                    missing.append(arg)
+                if arg.dest in run.present or not self._needs_argument(arg, run, resolve):
+                    continue
+                missing.append(arg)
             if parser is leaf and parser._subparsers is not None and parser._subparsers.required:
                 raise leaf._fail(
                     "the following required arguments were not provided:",

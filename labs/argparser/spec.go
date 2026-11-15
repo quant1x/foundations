@@ -411,13 +411,15 @@ type Argument struct {
 	ConflictsWith []string
 	Requires      []string
 	// OverridesWith 与之互相覆盖的参数(名字或 dest); 一对里命令行上后出现的留下。
-	OverridesWith     []string
-	ValueDelimiter    string
-	Hide              bool
-	HideDefault       bool
-	AllowHyphenValues bool
-	Global            bool
-	Group             string
+	OverridesWith []string
+	// RequiredUnlessPresent 列出的参数里只要有一个出现过, 本参数就不算必填。
+	RequiredUnlessPresent []string
+	ValueDelimiter        string
+	Hide                  bool
+	HideDefault           bool
+	AllowHyphenValues     bool
+	Global                bool
+	Group                 string
 }
 
 // IsPositional 位置参数: 没有选项名, 按命令行顺序吃取值。

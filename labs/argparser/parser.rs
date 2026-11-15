@@ -44,6 +44,26 @@ impl MutexGroup {
     }
 }
 
+/// 多值组: 组内参数可以同时出现; `required` 为真时至少要出现一个。
+#[derive(Debug, Clone)]
+pub struct ValueGroup {
+    name: String,
+    required: bool,
+    members: Vec<usize>,
+}
+
+impl ValueGroup {
+    /// 组名, 缺必填时报在 `<名字>` 那一行。
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// 是否要求至少出现一个。
+    pub fn required(&self) -> bool {
+        self.required
+    }
+}
+
 /// 子命令集合: 名字 (含别名) 到命令的映射, 并记录帮助里的展示顺序。
 #[derive(Debug)]
 pub struct SubParsers {
@@ -194,6 +214,7 @@ pub struct Parser {
     dests: BTreeMap<String, usize>,
     groups: Vec<(String, Option<String>)>,
     mutex: Vec<MutexGroup>,
+    value_groups: Vec<ValueGroup>,
     subparsers: Option<SubParsers>,
     name: Option<String>,
     /// 祖先命令下沉的 `global` 参数快照, 只用于帮助渲染 (解析仍走命令链)。
@@ -225,6 +246,7 @@ impl Parser {
             dests: BTreeMap::new(),
             groups: Vec::new(),
             mutex: Vec::new(),
+            value_groups: Vec::new(),
             subparsers: None,
             name: None,
             inherited: Vec::new(),
@@ -488,6 +510,32 @@ impl Parser {
         self.mutex.len() - 1
     }
 
+    /// 登记一个多值组, 返回组下标; 用 [`Parser::add_argument_to_value_group`] 往里加参数。
+    pub fn add_value_group(&mut self, name: &str, required: bool) -> usize {
+        self.value_groups.push(ValueGroup {
+            name: name.to_string(),
+            required,
+            members: Vec::new(),
+        });
+        self.value_groups.len() - 1
+    }
+
+    /// 往多值组里加一个参数。
+    pub fn add_argument_to_value_group(
+        &mut self,
+        group: usize,
+        flags: &[&str],
+        argument: Argument,
+    ) -> Result<(), String> {
+        self.add_argument(flags, argument)?;
+        let index = self.arguments.len() - 1;
+        match self.value_groups.get_mut(group) {
+            Some(slot) => slot.members.push(index),
+            None => return Err(format!("多值组下标越界: {group}")),
+        }
+        Ok(())
+    }
+
     /// 往互斥组里加一个参数。
     pub fn add_argument_to_group(
         &mut self,
@@ -641,6 +689,11 @@ impl Parser {
     /// 互斥组, 按登记顺序。
     pub fn mutex_groups(&self) -> &[MutexGroup] {
         &self.mutex
+    }
+
+    /// 多值组, 按登记顺序。
+    pub fn value_groups(&self) -> &[ValueGroup] {
+        &self.value_groups
     }
 
     /// 子命令集合; 没登记则为 `None`。
@@ -1538,6 +1591,31 @@ impl Parser {
             }
         }
 
+        for parser in &parsers {
+            for group in &parser.value_groups {
+                if !group.required {
+                    continue;
+                }
+                let mut hit = false;
+                for index in &group.members {
+                    if run.present.contains(&parser.arguments[*index].dest) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if hit {
+                    continue;
+                }
+                return Err(leaf
+                    .fail(
+                        "the following required arguments were not provided:",
+                        ErrorKind::MissingRequired,
+                    )
+                    .with_lines([format!("<{}>", group.name)])
+                    .into());
+            }
+        }
+
         for (dest, arg) in &registry {
             if !run.present.contains(*dest) {
                 continue;
@@ -1562,7 +1640,21 @@ impl Parser {
                 continue;
             }
             for arg in &parser.arguments {
-                if arg.required && !run.present.contains(&arg.dest) {
+                if run.present.contains(&arg.dest) {
+                    continue;
+                }
+                let mut needed = arg.required;
+                if !needed && !arg.required_unless_present.is_empty() {
+                    let mut satisfied = false;
+                    for reference in &arg.required_unless_present {
+                        if run.present.contains(resolve(reference)?) {
+                            satisfied = true;
+                            break;
+                        }
+                    }
+                    needed = !satisfied;
+                }
+                if needed {
                     missing.push(arg);
                 }
             }
@@ -2511,6 +2603,62 @@ mod tests {
                 other => panic!("应当是版本请求, 实际是 {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn value_group_and_required_unless_present_gate_required() {
+        let mut parser = Parser::new("grouped").with_color(ColorChoice::Never);
+        let group = parser.add_value_group("input", true);
+        parser
+            .add_argument_to_value_group(group, &["--file"], Argument::default())
+            .unwrap();
+        parser
+            .add_argument_to_value_group(group, &["--dir"], Argument::default())
+            .unwrap();
+
+        let one = parser.parse(&argv(&["--file", "x"])).unwrap();
+        assert_eq!(text(&one, "file"), "x");
+
+        let both = parser.parse(&argv(&["--file", "x", "--dir", "y"])).unwrap();
+        assert_eq!(text(&both, "dir"), "y");
+
+        let empty = usage_error(parser.parse(&argv(&[])).unwrap_err());
+        assert_eq!(empty.kind, ErrorKind::MissingRequired);
+        assert!(empty.to_string().contains("<input>"), "{empty}");
+
+        let mut gated = Parser::new("gated").with_color(ColorChoice::Never);
+        gated
+            .add_argument(
+                &["--token"],
+                Argument {
+                    required_unless_present: vec!["user".to_string()],
+                    ..Argument::default()
+                },
+            )
+            .unwrap();
+        gated
+            .add_argument(&["--user"], Argument::default())
+            .unwrap();
+        gated
+            .add_argument(
+                &["--key"],
+                Argument {
+                    overrides_with: vec!["user".to_string()],
+                    ..Argument::default()
+                },
+            )
+            .unwrap();
+
+        assert!(gated.parse(&argv(&["--user", "u"])).is_ok());
+        let without = usage_error(gated.parse(&argv(&[])).unwrap_err());
+        assert_eq!(without.kind, ErrorKind::MissingRequired);
+        // 被 `--key` 覆盖掉的 `--user` 不再算出现过, 于是 `--token` 又变回必填
+        let overridden = usage_error(
+            gated
+                .parse(&argv(&["--user", "u", "--key", "k"]))
+                .unwrap_err(),
+        );
+        assert_eq!(overridden.kind, ErrorKind::MissingRequired);
     }
 
     #[test]
