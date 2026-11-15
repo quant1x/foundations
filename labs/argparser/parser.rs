@@ -184,6 +184,8 @@ pub struct Parser {
     color: ColorChoice,
     max_width: u32,
     subcommand_negates_reqs: bool,
+    /// `@file` 展开用的前缀字符集; `None` 表示不展开。
+    fromfile_prefix_chars: Option<String>,
     arguments: Vec<Argument>,
     names: BTreeMap<String, usize>,
     positionals: Vec<usize>,
@@ -213,6 +215,7 @@ impl Parser {
             color: ColorChoice::Auto,
             max_width: 100,
             subcommand_negates_reqs: false,
+            fromfile_prefix_chars: None,
             arguments: Vec::new(),
             names: BTreeMap::new(),
             positionals: Vec::new(),
@@ -321,6 +324,16 @@ impl Parser {
     /// 子命令出现时是否放行父命令的必填项。
     pub fn with_subcommand_negates_reqs(mut self, flag: bool) -> Self {
         self.subcommand_negates_reqs = flag;
+        self
+    }
+
+    /// 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
+    pub fn with_from_file_prefix_chars(mut self, chars: &str) -> Self {
+        self.fromfile_prefix_chars = if chars.is_empty() {
+            None
+        } else {
+            Some(chars.to_string())
+        };
         self
     }
 
@@ -676,11 +689,50 @@ impl Parser {
         argv: &[String],
         tolerant: bool,
     ) -> Result<(Namespace, Vec<String>), ParseError> {
+        let tokens = self.expand_files(argv)?;
         let mut run = Run::new(tolerant);
-        self.parse_tokens(argv, &mut run, &[])?;
+        self.parse_tokens(&tokens, &mut run, &[])?;
         self.finish(&mut run)?;
         let extras = run.sorted_extras();
         Ok((run.namespace, extras))
+    }
+
+    /// `@file` 展开: 每行原样作一个 token (不拆词、不去空白、不认注释), 展开结果里再出现的
+    /// 前缀继续展开; 打不开文件与嵌套过深都按用法错误报。
+    fn expand_files(&self, tokens: &[String]) -> Result<Vec<String>, ParseError> {
+        self.expand_files_at(tokens, 0)
+    }
+
+    fn expand_files_at(&self, tokens: &[String], depth: usize) -> Result<Vec<String>, ParseError> {
+        let Some(prefixes) = self.fromfile_prefix_chars.as_deref() else {
+            return Ok(tokens.to_vec());
+        };
+        let mut expanded = Vec::with_capacity(tokens.len());
+        for token in tokens {
+            let mut chars = token.chars();
+            let prefixed = chars.next().is_some_and(|first| prefixes.contains(first));
+            if !prefixed {
+                expanded.push(token.clone());
+                continue;
+            }
+            let path = chars.as_str();
+            if depth >= MAX_INCLUDE_DEPTH {
+                return Err(self
+                    .fail(
+                        format!("@file nesting too deep: '{path}'"),
+                        ErrorKind::Other,
+                    )
+                    .into());
+            }
+            let Ok(body) = std::fs::read_to_string(path) else {
+                return Err(self
+                    .fail(format!("unable to open file '{path}'"), ErrorKind::Other)
+                    .into());
+            };
+            let lines = split_lines(&body);
+            expanded.extend(self.expand_files_at(&lines, depth + 1)?);
+        }
+        Ok(expanded)
     }
 
     fn parse_tokens<'a>(
@@ -1646,6 +1698,21 @@ impl<'a> Run<'a> {
     }
 }
 
+/// `@file` 展开的嵌套层数上限; 只用来挡住自引用, 正常用法远到不了。
+const MAX_INCLUDE_DEPTH: usize = 16;
+
+/// 按 LF 拆行, 行尾的 CR 去掉, 末尾那个空元素不算一行。
+fn split_lines(body: &str) -> Vec<String> {
+    let mut lines: Vec<String> = body
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
+        .collect();
+    if lines.last().is_some_and(|line| line.is_empty()) {
+        lines.pop();
+    }
+    lines
+}
+
 /// 给一段 token 配扫描序号; 序号只用于把 `extras` 还原成命令行顺序。
 fn slots(tokens: &[String], start: usize) -> Vec<(usize, String)> {
     tokens
@@ -2350,6 +2417,52 @@ mod tests {
                 other => panic!("应当是版本请求, 实际是 {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn from_file_prefix_expands_lines() {
+        let dir = std::env::temp_dir().join("argparser-include");
+        std::fs::create_dir_all(&dir).unwrap();
+        let inner = dir.join("inner.txt");
+        std::fs::write(&inner, "--output\ninner.txt\nb.txt\n").unwrap();
+        let outer = dir.join("outer.txt");
+        std::fs::write(&outer, format!("@{}\n", inner.display())).unwrap();
+
+        let mut parser = Parser::new("files")
+            .with_color(ColorChoice::Never)
+            .with_from_file_prefix_chars("@");
+        parser
+            .add_argument(&["-o", "--output"], Argument::default())
+            .unwrap();
+        parser
+            .add_argument(
+                &["files"],
+                Argument {
+                    nargs: Nargs::ZeroOrMore,
+                    ..Argument::default()
+                },
+            )
+            .unwrap();
+
+        let plain = parser.parse(&argv(&["a.txt"])).unwrap();
+        assert_eq!(text(&plain, "files"), "a.txt");
+
+        let expanded = parser.parse(&[format!("@{}", outer.display())]).unwrap();
+        assert_eq!(text(&expanded, "output"), "inner.txt");
+        assert_eq!(text(&expanded, "files"), "b.txt");
+
+        let missing = usage_error(
+            parser
+                .parse(&[format!("@{}", dir.join("nope.txt").display())])
+                .unwrap_err(),
+        );
+        assert!(
+            missing.message.contains("unable to open file"),
+            "{}",
+            missing.message
+        );
+        assert_eq!(missing.kind, ErrorKind::Other);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

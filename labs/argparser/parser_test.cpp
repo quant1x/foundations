@@ -3,6 +3,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <optional>
 #include <string>
@@ -526,6 +528,46 @@ void test_remainder_boundary_rejects_option_token() {
     check("REMAINDER 边界拒绝选项", usage_of(parsed) != nullptr &&
                                         usage_of(parsed)->kind() == ErrorKind::UNKNOWN_ARGUMENT,
           rendered(parsed));
+}
+
+void test_from_file_prefix_expands_lines() {
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() / "argparser-include";
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path inner = dir / "inner.txt";
+    const std::filesystem::path outer = dir / "outer.txt";
+    const std::filesystem::path missing = dir / "nope.txt";
+    {
+        std::ofstream stream(inner, std::ios::binary);
+        stream << "--output\ninner.txt\nb.txt\n";
+    }
+    {
+        std::ofstream stream(outer, std::ios::binary);
+        stream << "@" << inner.string() << "\n";
+    }
+
+    Parser parser("files");
+    parser.with_color(ColorChoice::NEVER).with_from_file_prefix_chars("@");
+    parser.add_argument({"-o", "--output"}, Argument{});
+    Argument files;
+    files.nargs = Nargs::zero_or_more();
+    parser.add_argument({"files"}, files);
+
+    Parsed expanded = run(parser, {std::string("@") + outer.string()});
+    check("@file 嵌套继续展开",
+          expanded.namespace_value &&
+              text(*expanded.namespace_value, "output") == "inner.txt" &&
+              text(*expanded.namespace_value, "files") == "b.txt",
+          rendered(expanded));
+
+    Parsed broken = run(parser, {std::string("@") + missing.string()});
+    const UsageError* failure = usage_of(broken);
+    check("@file 打不开按用法错误报",
+          failure != nullptr && failure->kind() == ErrorKind::OTHER &&
+              failure->message().find("unable to open file") != std::string::npos,
+          rendered(broken));
+
+    std::filesystem::remove_all(dir);
 }
 
 void test_definition_errors_are_rejected() {
@@ -1081,6 +1123,7 @@ int main() {
     test_help_and_version_flags();
     test_parse_known_extras();
     test_remainder_boundary_rejects_option_token();
+    test_from_file_prefix_expands_lines();
     test_definition_errors_are_rejected();
     test_duplicated_dest_across_commands();
     test_usage_spec_shapes();

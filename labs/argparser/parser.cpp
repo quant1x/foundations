@@ -5,7 +5,9 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <set>
 #include <stdexcept>
 
@@ -24,6 +26,33 @@ namespace {
 /// 是否以 `prefix` 开头。
 bool has_prefix(std::string_view text, std::string_view prefix) {
     return text.size() >= prefix.size() && text.substr(0, prefix.size()) == prefix;
+}
+
+/// `@file` 展开的嵌套层数上限; 只用来挡住自引用, 正常用法远到不了。
+constexpr std::size_t kMaxIncludeDepth = 16;
+
+/// 按 LF 拆行, 行尾的 CR 去掉, 末尾那个空元素不算一行。
+std::vector<std::string> split_lines(const std::string& body) {
+    std::vector<std::string> lines;
+    std::string current;
+    for (const char item : body) {
+        if (item == '\n') {
+            if (!current.empty() && current.back() == '\r') {
+                current.pop_back();
+            }
+            lines.push_back(std::move(current));
+            current.clear();
+            continue;
+        }
+        current.push_back(item);
+    }
+    if (!current.empty() && current.back() == '\r') {
+        current.pop_back();
+    }
+    if (!current.empty()) {
+        lines.push_back(std::move(current));
+    }
+    return lines;
 }
 
 /// 把 `--key=value` / `-k=value` 拆成 (名字, 内联取值)。
@@ -349,6 +378,11 @@ Parser& Parser::with_max_width(std::uint32_t width) {
 
 Parser& Parser::with_subcommand_negates_reqs(bool flag) {
     subcommand_negates_reqs_ = flag;
+    return *this;
+}
+
+Parser& Parser::with_from_file_prefix_chars(std::string chars) {
+    fromfile_prefix_chars_ = chars.empty() ? std::nullopt : std::optional<std::string>(std::move(chars));
     return *this;
 }
 
@@ -694,7 +728,8 @@ std::variant<Parser::KnownOutcome, ParseError> Parser::parse_run(std::vector<std
                                                                  bool tolerant) const {
     Run run(tolerant);
     try {
-        parse_tokens(std::move(argv), run, {}, 0);
+        std::vector<std::string> tokens = expand_files(argv);
+        parse_tokens(std::move(tokens), run, {}, 0);
         finish(run);
     } catch (const Failure& failure) {
         return failure.error;
@@ -708,6 +743,40 @@ std::variant<Parser::KnownOutcome, ParseError> Parser::parse_run(std::vector<std
     }
     outcome.namespace_value = std::move(run.namespace_value);
     return outcome;
+}
+
+std::vector<std::string> Parser::expand_files(const std::vector<std::string>& tokens) const {
+    return expand_files_at(tokens, 0);
+}
+
+std::vector<std::string> Parser::expand_files_at(const std::vector<std::string>& tokens,
+                                                 std::size_t depth) const {
+    if (!fromfile_prefix_chars_ || fromfile_prefix_chars_->empty()) {
+        return tokens;
+    }
+    std::vector<std::string> expanded;
+    expanded.reserve(tokens.size());
+    for (const auto& token : tokens) {
+        if (token.empty() || fromfile_prefix_chars_->find(token.front()) == std::string::npos) {
+            expanded.push_back(token);
+            continue;
+        }
+        const std::string path = token.substr(1);
+        if (depth >= kMaxIncludeDepth) {
+            throw Failure{ParseError(
+                make_error("@file nesting too deep: '" + path + "'", ErrorKind::OTHER))};
+        }
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream) {
+            throw Failure{
+                ParseError(make_error("unable to open file '" + path + "'", ErrorKind::OTHER))};
+        }
+        const std::string body((std::istreambuf_iterator<char>(stream)),
+                               std::istreambuf_iterator<char>());
+        const std::vector<std::string> nested = expand_files_at(split_lines(body), depth + 1);
+        expanded.insert(expanded.end(), nested.begin(), nested.end());
+    }
+    return expanded;
 }
 
 void Parser::parse_tokens(std::vector<std::string> tokens, Run& run,

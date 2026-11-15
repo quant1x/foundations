@@ -154,6 +154,7 @@ type Parser struct {
 	color                 ColorChoice
 	maxWidth              int
 	subcommandNegatesReqs bool
+	fromfilePrefixChars   string
 	arguments             []*Argument
 	byName                map[string]*Argument
 	nameOrder             []string
@@ -257,6 +258,13 @@ func (p *Parser) WithColor(color ColorChoice) *Parser { p.color = color; return 
 
 // WithMaxWidth 设置帮助的折行宽度。
 func (p *Parser) WithMaxWidth(width int) *Parser { p.maxWidth = width; return p }
+
+// WithFromfilePrefixChars 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
+// 名字沿用 Python 侧的 fromfile_prefix_chars, 与 WithVersion / WithMaxWidth 同一层。
+func (p *Parser) WithFromfilePrefixChars(chars string) *Parser {
+	p.fromfilePrefixChars = chars
+	return p
+}
 
 // WithSubcommandNegatesReqs 子命令出现时不再要求本命令的必填参数。
 func (p *Parser) WithSubcommandNegatesReqs(flag bool) *Parser {
@@ -691,6 +699,10 @@ func (p *Parser) parseRun(argv []string, tolerant bool) (*Namespace, []string, e
 	if tokens == nil {
 		tokens = os.Args[1:]
 	}
+	tokens, err := p.expandFiles(tokens, 0)
+	if err != nil {
+		return nil, nil, err
+	}
 	r := newRun(tolerant)
 	if err := p.parseTokens(tokens, r, nil, 0); err != nil {
 		return nil, nil, err
@@ -699,6 +711,50 @@ func (p *Parser) parseRun(argv []string, tolerant bool) (*Namespace, []string, e
 		return nil, nil, err
 	}
 	return r.namespace, r.sortedExtras(), nil
+}
+
+// maxIncludeDepth `@file` 展开的嵌套层数上限; 只用来挡住自引用, 正常用法远到不了。
+const maxIncludeDepth = 16
+
+// expandFiles 把 `@file` 形态的 token 展开成文件里的行: 每行原样作一个 token
+// (不拆词、不去空白、不认注释), 展开结果里再出现的前缀继续展开。
+func (p *Parser) expandFiles(tokens []string, depth int) ([]string, error) {
+	if p.fromfilePrefixChars == "" {
+		return tokens, nil
+	}
+	expanded := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		if token == "" || strings.IndexByte(p.fromfilePrefixChars, token[0]) < 0 {
+			expanded = append(expanded, token)
+			continue
+		}
+		path := token[1:]
+		if depth >= maxIncludeDepth {
+			return nil, p.fail("@file nesting too deep: '"+path+"'", Other)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return nil, p.fail("unable to open file '"+path+"'", Other)
+		}
+		nested, err := p.expandFiles(splitLines(string(body)), depth+1)
+		if err != nil {
+			return nil, err
+		}
+		expanded = append(expanded, nested...)
+	}
+	return expanded, nil
+}
+
+// splitLines 按 LF 拆行, 行尾的 CR 去掉, 末尾那个空元素不算一行。
+func splitLines(body string) []string {
+	lines := strings.Split(body, "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	for index := range lines {
+		lines[index] = strings.TrimSuffix(lines[index], "\r")
+	}
+	return lines
 }
 
 // parseTokens 扫描一段 token; 命中子命令时把剩余 token 整段交给子命令。

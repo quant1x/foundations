@@ -145,6 +145,8 @@ public:
     Parser& with_max_width(std::uint32_t width);
     /// 子命令出现时不再要求本命令的必填参数。
     Parser& with_subcommand_negates_reqs(bool flag);
+    /// 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
+    Parser& with_from_file_prefix_chars(std::string chars);
 
     /// 登记一个参数: 首个名字以 `-` 开头是选项, 否则是位置参数。
     Argument& add_argument(std::vector<std::string> names, Argument argument);
@@ -270,6 +272,9 @@ private:
     void validate(Run& run) const;
     void apply_defaults(Run& run) const;
     UsageError make_error(std::string message, ErrorKind kind) const;
+    std::vector<std::string> expand_files(const std::vector<std::string>& tokens) const;
+    std::vector<std::string> expand_files_at(const std::vector<std::string>& tokens,
+                                             std::size_t depth) const;
 
     std::string prog_;
     std::optional<std::string> about_;
@@ -282,6 +287,7 @@ private:
     ColorChoice color_ = ColorChoice::AUTO;
     std::uint32_t max_width_ = 100;
     bool subcommand_negates_reqs_ = false;
+    std::optional<std::string> fromfile_prefix_chars_;
     std::vector<std::unique_ptr<Argument>> arguments_;
     std::map<std::string, std::size_t> by_name_;
     std::vector<std::string> name_order_;

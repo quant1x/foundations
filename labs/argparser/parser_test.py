@@ -10,6 +10,7 @@
 import contextlib
 import io
 import os
+import tempfile
 
 from labs.argparser import (
     REMAINDER,
@@ -487,6 +488,55 @@ try:
 except SystemExit:
     pass
 check("parse_or_exit 把错误写到 stderr", str(err.getvalue()).startswith("error: invalid value"), err.getvalue())
+
+# ---- @file 展开 --------------------------------------------------------
+
+
+def _files_parser(prefix: str | None = "@") -> Parser:
+    """吃 `@file` 的命令: 一个选项加一组位置参数。"""
+    parser = Parser("files", color="never", fromfile_prefix_chars=prefix)
+    parser.add_argument("-o", "--output", help="输出文件")
+    parser.add_argument("files", nargs="*", help="输入文件")
+    return parser
+
+
+def _write(path: str, body: str) -> str:
+    """按 UTF-8 写一段文本, 返回路径。"""
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(body)
+    return path
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    no_prefix = _files_parser(None)
+    check("@file 默认不展开", no_prefix.parse_args(["@a.txt"]).as_dict()["files"] == ["@a.txt"])
+
+    flat = _files_parser()
+    flat_path = _write(os.path.join(tmp, "flat.txt"), "--output\nout.txt\nx.txt\n")
+    namespace = flat.parse_args([f"@{flat_path}"]).as_dict()
+    check("@file 每行一个 token", namespace["output"] == "out.txt" and namespace["files"] == ["x.txt"], namespace)
+
+    spaced_path = _write(os.path.join(tmp, "spaced.txt"), "join me\n")
+    check("@file 行内不拆词", flat.parse_args([f"@{spaced_path}"]).as_dict()["files"] == ["join me"])
+
+    inner_path = _write(os.path.join(tmp, "inner.txt"), "--output\ninner.txt\nb.txt\n")
+    outer_path = _write(os.path.join(tmp, "outer.txt"), f"@{inner_path}\n")
+    nested = flat.parse_args([f"@{outer_path}"]).as_dict()
+    check("@file 嵌套继续展开", nested["output"] == "inner.txt" and nested["files"] == ["b.txt"], nested)
+
+    known, extras = flat.parse_known_args([f"@{inner_path}", "--nope"])
+    check("parse_known_args 同样展开 @file", known.as_dict()["output"] == "inner.txt" and extras == ["--nope"], extras)
+
+    blank_path = _write(os.path.join(tmp, "blank.txt"), "a.txt\n\nb.txt\n")
+    check("@file 空行是一个空 token", flat.parse_args([f"@{blank_path}"]).as_dict()["files"] == ["a.txt", "", "b.txt"])
+
+    missing = os.path.join(tmp, "nope.txt")
+    check("@file 打不开按用法错误报", failure(flat, [f"@{missing}"]).startswith(f"error: unable to open file '{missing}'"))
+    check("@file 打不开的类别是 OTHER", kind_of(flat, [f"@{missing}"]) is ErrorKind.OTHER)
+
+    loop_path = os.path.join(tmp, "loop.txt")
+    _write(loop_path, f"@{loop_path}\n")
+    check("@file 自引用按嵌套过深报", "nesting too deep" in failure(flat, [f"@{loop_path}"]))
 
 # ---- 定义期校验 --------------------------------------------------------
 

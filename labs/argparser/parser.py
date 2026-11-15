@@ -56,6 +56,9 @@ _ACTION_ALIASES = {
 #: `nargs` 的合法字符串形态。
 _NARGS_STRINGS = ("?", "*", "+", REMAINDER)
 
+#: `@file` 展开的嵌套层数上限; 只用来挡住自引用, 正常用法远到不了。
+_MAX_INCLUDE_DEPTH = 16
+
 
 def _coerce_action(value: Any) -> Action:
     """把动作名归一成 `Action`; 无法识别即抛 `TypeError`。"""
@@ -264,6 +267,7 @@ class Parser:
         color: str = "auto",
         max_width: int = 100,
         subcommand_negates_reqs: bool = False,
+        fromfile_prefix_chars: str | None = None,
     ) -> None:
         self.prog = prog or os.path.basename(sys.argv[0]) or "prog"
         self.about = about
@@ -276,6 +280,7 @@ class Parser:
         self.color = color
         self.max_width = max_width
         self.subcommand_negates_reqs = subcommand_negates_reqs
+        self.fromfile_prefix_chars = fromfile_prefix_chars
         self._arguments: list[Argument] = []
         self._by_name: dict[str, Argument] = {}
         self._positionals: list[Argument] = []
@@ -492,9 +497,35 @@ class Parser:
         """
         return self._parse_tokens(argv, tolerant=True)
 
+    def _expand_files(self, tokens: Sequence[str], depth: int = 0) -> list[str]:
+        """把 `@file` 形态的 token 展开成文件里的行。
+
+        与 `argparse` 同口径: 每行原样作一个 token (不拆词、不去空白、不认注释), 展开结果里
+        再出现的前缀继续展开。文件按 UTF-8 读; 打不开文件与嵌套过深都按用法错误报。
+        """
+        prefixes = self.fromfile_prefix_chars or ""
+        expanded: list[str] = []
+        for token in tokens:
+            if not token or token[0] not in prefixes:
+                expanded.append(token)
+                continue
+            path = token[1:]
+            if depth >= _MAX_INCLUDE_DEPTH:
+                raise self._fail(f"@file nesting too deep: '{path}'", kind=ErrorKind.OTHER)
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    body = handle.read()
+            except OSError:
+                raise self._fail(f"unable to open file '{path}'", kind=ErrorKind.OTHER) from None
+            lines = [line[:-1] if line.endswith("\r") else line for line in body.split("\n")]
+            if lines and lines[-1] == "":
+                lines.pop()
+            expanded.extend(self._expand_files(lines, depth + 1))
+        return expanded
+
     def _parse_tokens(self, argv: Sequence[str] | None, *, tolerant: bool) -> tuple[Namespace, list[str]]:
         """两个解析入口的共用骨架; `tolerant` 决定未知选项是报错还是收进 `extras`。"""
-        tokens = list(sys.argv[1:] if argv is None else argv)
+        tokens = self._expand_files(list(sys.argv[1:] if argv is None else argv))
         run = _Run(tolerant)
         self._parse(tokens, run, ())
         self._finish(run)

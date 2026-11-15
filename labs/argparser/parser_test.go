@@ -4,6 +4,8 @@
 package argparser
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -556,6 +558,43 @@ func TestHelpAndVersionFlags(t *testing.T) {
 }
 
 // TestParseKnownKeepsExtrasInOrder 未知选项只收自身, extras 按命令行顺序排列。
+// TestFromFilePrefixExpandsLines 覆盖 `@file` 展开: 每行一个 token、嵌套、打不开报错。
+func TestFromFilePrefixExpandsLines(t *testing.T) {
+	dir := t.TempDir()
+	inner := filepath.Join(dir, "inner.txt")
+	outer := filepath.Join(dir, "outer.txt")
+	if err := os.WriteFile(inner, []byte("--output\ninner.txt\nb.txt\n"), 0o600); err != nil {
+		t.Fatalf("写 inner 失败: %v", err)
+	}
+	if err := os.WriteFile(outer, []byte("@"+inner+"\n"), 0o600); err != nil {
+		t.Fatalf("写 outer 失败: %v", err)
+	}
+
+	parser := NewParser("files").WithColor(ColorNever).WithFromfilePrefixChars("@")
+	if _, err := parser.AddArgument([]string{"-o", "--output"}, Argument{}); err != nil {
+		t.Fatalf("登记 --output 失败: %v", err)
+	}
+	if _, err := parser.AddArgument([]string{"files"}, Argument{Nargs: NargsZeroOrMore()}); err != nil {
+		t.Fatalf("登记 files 失败: %v", err)
+	}
+
+	namespace := parseOK(t, parser, []string{"@" + outer})
+	if got := text(t, namespace, "output"); got != "inner.txt" {
+		t.Fatalf("output = %q, 期望 inner.txt", got)
+	}
+	if got := text(t, namespace, "files"); got != "b.txt" {
+		t.Fatalf("files = %q, 期望 b.txt", got)
+	}
+
+	missing := failure(t, parser, []string{"@" + filepath.Join(dir, "nope.txt")})
+	if missing.Kind != Other {
+		t.Fatalf("类别 = %v, 期望 Other", missing.Kind)
+	}
+	if !strings.Contains(missing.Message, "unable to open file") {
+		t.Fatalf("文案 = %q", missing.Message)
+	}
+}
+
 func TestParseKnownKeepsExtrasInOrder(t *testing.T) {
 	parser := NewParser("known").WithColor(ColorNever)
 	if _, err := parser.AddArgument([]string{"--flag"}, Argument{}); err != nil {
