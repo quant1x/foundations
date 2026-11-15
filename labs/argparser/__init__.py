@@ -4,12 +4,14 @@
 
 """命令行解析: Python `argparse` 的语义 + Rust `clap` 的交互。"""
 
+from .complete import SHELLS, complete
 from .error import ArgParserError, ErrorKind, HelpRequested, UsageError, VersionRequested
 from .parser import ArgumentGroup, MutuallyExclusiveGroup, Parser, SubParsers, ValueGroup
 from .spec import REMAINDER, SUPPRESS, Action, Argument, Namespace, ValueParser, parse_bool, parse_float, parse_int
 
 __all__ = [
     "REMAINDER",
+    "SHELLS",
     "SUPPRESS",
     "Action",
     "ArgParserError",
@@ -25,6 +27,7 @@ __all__ = [
     "ValueGroup",
     "ValueParser",
     "VersionRequested",
+    "complete",
     "parse_bool",
     "parse_float",
     "parse_int",

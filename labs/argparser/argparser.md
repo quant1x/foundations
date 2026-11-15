@@ -1,16 +1,18 @@
 # argparser：借鉴 Python argparse 与 Rust clap 实现的命令行参数解析器
 
-做参数定义与解析：选项 / 位置参数、数量形态、取值动作与类型转换、子命令、互斥与校验、帮助与错误版式。
-**不做** shell 补全、命令分发与业务校验；与 `mpr/flag` 无关（那是 Go `flag` 语义的最小实现，两者互不调用）。
+做参数定义与解析：选项 / 位置参数、数量形态、取值动作与类型转换、子命令、互斥与校验、帮助与错误版式，
+以及由定义生成 bash / zsh / fish 的补全脚本。
+**不做** 命令分发与业务校验；与 `mpr/flag` 无关（那是 Go `flag` 语义的最小实现，两者互不调用）。
 
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
-与版式、错误类别都已铺开，用例 213 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
-`parser` + `help` 四层，用例分别 56 / 35 / 35 / 25 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 /
-错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` / `print_help`）；
-五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。下一步按 §5 推进派生式
-声明与 shell 补全。
+与版式、错误类别、补全生成都已铺开，用例 240 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
+`error` + `parser` + `help` 四层，用例分别 56 / 35 / 35 / 25 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 /
+窄幅折行 / 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` /
+`print_help`）；五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。补全
+生成目前只有 Python 侧（bash / zsh / fish 三种脚本），C++ / Go / Zig 三侧待按 §4.6 的样本对拍。下一步按 §5
+推进派生式声明与三侧补全。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -71,6 +73,12 @@
     报在 `<组名>` 那一行（`the following required arguments were not provided:`）；`required_unless_present`
     列出的参数里只要有一个出现过，本参数就不算必填。判据只看校验时刻的「出现过」集合，而覆盖发生在它之前，
     因此被 `overrides_with` 覆盖掉的参数不再算出现过，依赖它的条件必填回退为必填。
+16. **补全生成**：`complete(parser, shell, prog=None)` 输出 bash / zsh / fish 的脚本文本，`shell` 只认这三种、
+    其余抛 `ValueError`；`prog` 缺省取 `parser.prog`。候选词按「已敲定的子命令链」给，顺序为 选项名（`hide`
+    的不列，含自动的 `-h` / `--help`；子命令里再追加祖先的 `global_` 选项）→ 可见子命令名 → 位置参数的
+    `choices`，去重保序，含空白的词跳过；不区分「正在写取值」的语境，也不补文件路径。bash / zsh 走子命令链
+    状态机（`case "$cmd|$word"`），fish 改用 `__fish_seen_subcommand_from` 条件。函数名取 `_argparser_<prog>`
+    （非标识符字符换成下划线），换行一律 LF、脚本以单个 LF 收尾。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -92,6 +100,8 @@
 | 覆盖 | `overrides_with` | `Argument::overrides_with` | `Argument::overrides_with` | `Argument.OverridesWith` | `Argument.overrides_with` | 已落地 |
 | 帮助宽度 | `max_width` / `auto_width`（读 `COLUMNS`） | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser.WithMaxWidth` / `WithAutoWidth` / `Width` | `Parser.with_max_width` / `with_auto_width` / `width` | 已落地 |
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `help::render_error` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `render_error` | `ColorChoice` / `Parser.ColorEnabled` / `Style` / `RenderError` | `ColorChoice` / `Parser.color_enabled` / `Style` / `help.render_error` | 已落地 |
+
+| 补全生成 | `complete(parser, shell, prog=None)` / `SHELLS` | — | — | — | — | 部分落地（python 已落地，rust / c++ / go / zig 未落地） |
 
 **单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
 
@@ -153,6 +163,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 | --- | --- | --- | --- |
 | Python（spec） | `labs/argparser/parser_test.py` | 159 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
+| Python（spec） | `labs/argparser/complete_test.py` | 27 | `python -m labs.argparser.complete_test` |
 | Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 56 | `cargo test -p labs` |
 | C++ | `labs/argparser/parser_test.cpp` | 35 个用例 / 172 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
 | Go | `labs/argparser/parser_test.go` / `help_test.go` | 35 | `go test ./labs/argparser` |
@@ -170,7 +181,9 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 标注与 `hide`、分组、对齐与折行、`-h` 与 `--help` 的区分、着色开关、
 `@file` 展开（默认不展开 / 每行一个 token / 行内不拆词 / 嵌套 / `parse_known_args` 同样展开 / 空行成空 token /
 打不开与自引用的报错）、`overrides_with`（后出现者胜 / 反向同样 / 被覆盖方退回默认值 / 指向未登记参数报
-定义期错误）、帮助宽度（默认不读 `COLUMNS` / 开了 `auto_width` 才读 / 非法与非正值退回 `max_width`）。
+定义期错误）、帮助宽度（默认不读 `COLUMNS` / 开了 `auto_width` 才读 / 非法与非正值退回 `max_width`）、
+补全生成（三种 shell 的骨架与注册行 / 子命令链状态机 / `hide` 参数不列 / 全局参数下沉子命令 / 位置参数
+`choices` / `prog` 覆盖与函数名归一 / fish 的单引号转义 / 未知 shell 报 `ValueError`）。
 
 未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
 （当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
@@ -194,7 +207,7 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
-| Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage report` |
+| Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.complete_test && python -m coverage report` |
 | Rust | `cargo-llvm-cov` | 未设门槛（工具未纳入本机工具链） | `cargo llvm-cov -p labs`（未实测） |
 | C++ | `lcov` 或 `gcovr` | 未接入（构建走 MSVC，覆盖率工具未纳入本机流程） | — |
 | Go | `go test -cover` | 未设门槛（实测 81.4%，2026-11-15） | `go test ./labs/argparser -cover` |
@@ -237,6 +250,7 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 | 未知参数的建议 | Python `_unknown_argument` | 相似项建议优于 `-- <token>` 提示，两者的取舍两侧一致 |
 | 版本行 | Python `version_text()` | 子命令沿用父命令版本，文本为 `<prog> <version>` |
 | 帮助版面 | Python `format_help(long=)` / `format_usage` | 章节顺序、左列对齐、说明折行缩进、全局参数下沉子命令帮助 |
+| 补全脚本 | Python `complete(parser, shell)` | bash / zsh / fish 三种脚本比字节：函数骨架与注册行、子命令链状态机、候选词顺序、fish 的单引号转义 |
 
 Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：同一份定义分别渲染后比对字节，短帮助、长帮助、
 子命令帮助（含全局参数下沉）、`max_width=44` 的窄幅折行、用法错误块五个样本与 Python 输出完全一致（C++ 侧
@@ -251,5 +265,5 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
-| shell 补全 | 补全生成（bash / zsh / fish） | 无技术阻塞，待排期 | §2 | #90 | 低 |
+| 补全生成的三侧实现 | Rust / C++ / Go / Zig 的 `complete` | 语义与脚本格式已由 Python spec 定死，按 §4.6 的样本逐字对拍即可 | §2 | #90 | 中 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |
