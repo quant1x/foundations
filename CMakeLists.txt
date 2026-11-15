@@ -30,6 +30,7 @@ add_library(labs_argparser STATIC
     labs/argparser/error.cpp
     labs/argparser/parser.cpp
     labs/argparser/help.cpp
+    labs/argparser/complete.cpp
 )
 target_include_directories(labs_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -42,4 +43,8 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(labs_argparser_test labs/argparser/parser_test.cpp)
     target_link_libraries(labs_argparser_test PRIVATE labs_argparser)
     add_test(NAME labs_argparser COMMAND labs_argparser_test)
+
+    add_executable(labs_argparser_complete_test labs/argparser/complete_test.cpp)
+    target_link_libraries(labs_argparser_complete_test PRIVATE labs_argparser)
+    add_test(NAME labs_argparser_complete COMMAND labs_argparser_complete_test)
 endif()
