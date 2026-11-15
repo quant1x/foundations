@@ -225,9 +225,11 @@ class NoticesTemplateTest(unittest.TestCase):
             created = notices.write_template(root)
             self.assertIsNotNone(created)
             text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            # 只数独立成行的围栏: 「文档结构与维护边界」的表格会内联引用同样的围栏名
+            lines = text.splitlines()
             for start, end, _, _ in notices._SECTIONS:
-                self.assertEqual(text.count(start), 1, start)
-                self.assertEqual(text.count(end), 1, end)
+                self.assertEqual(lines.count(start), 1, start)
+                self.assertEqual(lines.count(end), 1, end)
             raw = (root / notices.NOTICES_FILENAME).read_bytes()
             self.assertNotIn(b"\r", raw)  # 仓库约定 LF
             self.assertTrue(raw.endswith(b"\n"))
