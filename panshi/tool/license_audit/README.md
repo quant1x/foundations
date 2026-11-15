@@ -39,8 +39,8 @@
 ## 调用方式
 
 ```text
-python -m panshi.tool.license_audit <lang>...   # 安装为 panshi 包后
-python -m tools.license_audit <lang>...        # 源码树（未安装），仓库根执行
+labs-license-audit <lang>...                    # console script（pip install -e . 后）
+python -m panshi.tool.license_audit <lang>...   # 模块入口（安装为 panshi 包后）
 ```
 
 - `<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；缺省（不带参数）按

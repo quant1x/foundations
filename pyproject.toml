@@ -48,6 +48,8 @@ labs-git-pr = "panshi.tool.git.pr.__main__:main"
 labs-tool-publish = "panshi.tool.publish.__main__:main"
 # 版权头: 按语言在源码顶部写入版权行与 SPDX 行
 labs-license-header = "panshi.tool.license_header.cli:main"
+# 许可证审计: 按语言扫描/刷新第三方声明与许可证归档
+labs-license-audit = "panshi.tool.license_audit.cli:main"
 # 模块运行器: 把 py 文件路径换算成模块路径, 以 python -m 运行
 labs-run-module = "panshi.tool.run_module:main"
 # VS Code 配置: .vscode-default/ 与 .vscode-<platform>/ 深合并成 .vscode/

@@ -12,7 +12,7 @@
 | `git/_libs/` | git 工具共用层：HTTP / 配置 / git 状态推导，不反向引用功能包 | — |
 | `publish/` | 发布流水线：构建、检查、上传 | `labs-tool-publish` |
 | `license_header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
-| `license_audit/` | 第三方依赖许可证审计与归档，按语言扫描 | `python -m panshi.tool.license_audit` |
+| `license_audit/` | 第三方依赖许可证审计与归档，按语言扫描 | `labs-license-audit` |
 | `vscode_sync/` | `.vscode-default/` + `.vscode-<platform>/` 深合并成 `.vscode/` | `labs-vscode-sync` |
 | `run_module.py` | 把 py 文件路径换算成模块路径并以 `python -m` 运行（VSCode Code Runner 用） | `labs-run-module` |
 | `vendored.py` | vendor 引入的第三方源码目录判定（目录名通则 + 嵌套仓库），供版权头与审计共用 | — |
