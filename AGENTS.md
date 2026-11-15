@@ -15,6 +15,8 @@
 - **文档同批**：改语义或新增公开 API 时，模块 `.md` 与代码同一提交，只改代码视同未完成（§6.2）；
   骨架取 [docs/MODULE-TEMPLATE.md](docs/MODULE-TEMPLATE.md)（§6.3），且**五门语言的列与行一律预留** ——
   必实现的是 python 与 rust，其余（含 `zig`）未实现写 `—` /「未落地」，不许删行删列。
+- **文件名**：文档用**串形**（`kebab-case`，半角连字符分隔，不用下划线）；唯一例外是模块档案随代码词干
+  （代码是 snake_case 就跟着），见 §6.6。
 - **运行用 `python -m`**：`python -m <包>.<模块>`；`python panshi/data/xxx.py` 会让包内相对导入失效（§5.5）。
 - **编码与行尾**：UTF-8 无 BOM、LF、末尾一个换行；`.py` 的编码声明写 `UTF-8`；`.bat` / `.cmd` 例外（§5.7）。
 - **法规原文转录标准**：整理或修改 `docs/finance` 下 Markdown 前，先读

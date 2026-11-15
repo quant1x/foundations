@@ -8,4 +8,4 @@
 
 | 文件 | 主题 | 说明 |
 | --- | --- | --- |
-| [dengbao_nist_iso_mapping.md](dengbao_nist_iso_mapping.md) | 三框架映射 | 等保 2.0 三级 71 控制点 / 211 要求项 ↔ NIST SP 800-53 Rev5 ↔ ISO/IEC 27001:2022 |
+| [dengbao-nist-iso-mapping.md](dengbao-nist-iso-mapping.md) | 三框架映射 | 等保 2.0 三级 71 控制点 / 211 要求项 ↔ NIST SP 800-53 Rev5 ↔ ISO/IEC 27001:2022 |

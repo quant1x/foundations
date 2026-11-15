@@ -17,7 +17,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | [3](#3-目录与多语言布局) | 目录与多语言布局 | 根即实现根、同名不同后缀、`mod.rs` ↔ `__init__.py` |
 | [4](#4-命名与数据契约) | 命名与数据契约 | snake_case、Rust 可见性、标量宽度、字段口径 |
 | [5](#5-代码规范) | 代码规范 | 注释边界、base 优先、调试开关、幂等、导入、编码 |
-| [6](#6-文档规范) | 文档规范 | 目录 README、模块 `.md` 五节、落地状态 |
+| [6](#6-文档规范) | 文档规范 | 目录 README、模块 `.md` 五节、落地状态、文件名串形 |
 | [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍 |
 | [8](#8-变更流程) | 变更流程 | Spec → 实现 → 验证、何时先立提案 |
 | [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、autochangelog |
@@ -408,6 +408,27 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 - **原始资料、口径依据、跨模块计划与盘点放 `docs/`**（现有 `docs/finance/` 即企业会计准则与科目
   表资料）。计划会随进度过期，与档案混在一处必然互相拖累。
 - `docs/` 每个子目录同样有 `README.md` 作索引，新增或移动文件时同步更新。
+
+### 6.6 文档文件名用串形
+
+文档（`*.md`）文件名一律 **kebab-case（串形）**：全小写、单词间用半角连字符 `-`，**不用下划线**、不用空格、
+不用驼峰。例：[`docs/git/commit-message.md`](docs/git/commit-message.md)、
+[`docs/security/dengbao-nist-iso-mapping.md`](docs/security/dengbao-nist-iso-mapping.md)、
+[`docs/MODULE-TEMPLATE.md`](docs/MODULE-TEMPLATE.md)。
+
+两条例外都由「名字必须与它描述的对象对齐」推出，不是风格偏好：
+
+- **模块档案随代码词干**（§6.2）：Python / Rust / Go / C++ 的源文件名是 `snake_case`，同词干的 `.md` 也就是
+  `snake_case`（`mpr/flag/flag.py` ↔ `mpr/flag/flag.md`）。这类名字由代码决定，不另立一串。
+- **仓库级规范与索引文件全大写**：`README.md` / `CONTRIBUTING.md` / `AGENTS.md` / `CHANGELOG.md` /
+  `DESIGN.md` / `TRANSCRIBE.md` / `MODULE-TEMPLATE.md` 共用大写形态，单词间仍用连字符；大写是「规范 /
+  索引」的标记，不表示可以用下划线。
+
+改名必须**同批更新所有引用**（所在目录的 `README.md` 索引、正文相对链接、脚本里的路径），一次提交完成，
+不留指向旧名的链接。
+
+存量：`docs/finance/` 下仍有一批下划线命名的资料文档（如 `cas_01_2006.md`、`coa_plan.md`），该目录另有
+`TRANSCRIBE.md` 的转录标准，改名单独一轮收敛，新写的文档不得再沿用旧形态。
 
 ## 7. 测试规范
 
