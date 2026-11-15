@@ -564,6 +564,28 @@ with tempfile.TemporaryDirectory() as tmp:
     _write(loop_path, f"@{loop_path}\n")
     check("@file 自引用按嵌套过深报", "nesting too deep" in failure(flat, [f"@{loop_path}"]))
 
+# ---- 宽度: auto_width / COLUMNS ----------------------------------------
+
+narrow = Parser("demo", color="never", max_width=44)
+narrow.add_argument("--name", help="名字")
+check("默认不读 COLUMNS", narrow.width() == 44)
+os.environ["COLUMNS"] = "60"
+check("未开 auto_width 时 COLUMNS 不生效", narrow.width() == 44)
+
+auto = Parser("demo", color="never", max_width=44, auto_width=True)
+auto.add_argument("--name", help="名字")
+check("开了 auto_width 后读 COLUMNS", auto.width() == 60)
+os.environ["COLUMNS"] = "abc"
+check("COLUMNS 非法时退回 max_width", auto.width() == 44)
+os.environ["COLUMNS"] = "0"
+check("COLUMNS 非正时退回 max_width", auto.width() == 44)
+os.environ.pop("COLUMNS", None)
+check("COLUMNS 缺省时退回 max_width", auto.width() == 44)
+
+os.environ["COLUMNS"] = "44"
+check("auto_width 影响帮助折行", auto.format_help(False) == narrow.format_help(False))
+os.environ.pop("COLUMNS", None)
+
 # ---- 定义期校验 --------------------------------------------------------
 
 

@@ -133,6 +133,7 @@ pub const SubParsers = struct {
         child.allow_abbrev = self.parent.allow_abbrev;
         child.color = self.parent.color;
         child.max_width = self.parent.max_width;
+        child.auto_width = self.parent.auto_width;
         child.parent = self.parent;
         if (self.has_command(name)) return error.InvalidDefinition;
         for (aliases) |alias| {
@@ -192,6 +193,8 @@ pub const Parser = struct {
     argument_default: spec.DefaultValue = .missing,
     color: ColorChoice = .auto,
     max_width: u32 = 100,
+    /// 是否按 `COLUMNS` 取帮助宽度。
+    auto_width: bool = false,
     subcommand_negates_reqs: bool = false,
     arguments: std.ArrayList(*spec.Argument) = .empty,
     positionals: std.ArrayList(*spec.Argument) = .empty,
@@ -292,9 +295,30 @@ pub const Parser = struct {
     }
 
     /// 设置帮助的折行宽度。
-    pub fn with_max_width(self: *Parser, width: u32) *Parser {
-        self.max_width = width;
+    pub fn with_max_width(self: *Parser, limit: u32) *Parser {
+        self.max_width = limit;
         return self;
+    }
+
+    /// 帮助宽度按 `COLUMNS` 取; 取不到或非法时仍用 `max_width`。
+    pub fn with_auto_width(self: *Parser) *Parser {
+        self.auto_width = true;
+        return self;
+    }
+
+    /// 帮助的生效宽度。
+    pub fn width(self: *Parser) u32 {
+        if (self.auto_width) {
+            if (self.environ) |map| {
+                if (map.get("COLUMNS")) |raw| {
+                    const text = std.mem.trim(u8, raw, " \t");
+                    if (std.fmt.parseInt(u32, text, 10)) |parsed| {
+                        if (parsed > 0) return parsed;
+                    } else |_| {}
+                }
+            }
+        }
+        return self.max_width;
     }
 
     /// 子命令出现时不再要求本命令的必填参数。

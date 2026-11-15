@@ -530,6 +530,33 @@ void test_remainder_boundary_rejects_option_token() {
           rendered(parsed));
 }
 
+/// 帮助宽度: 默认不读 `COLUMNS`, 开了 auto_width 才读。
+void test_auto_width_reads_columns() {
+    Parser fixed("demo");
+    fixed.with_max_width(44);
+    check("默认不读 COLUMNS", fixed.width() == 44, std::to_string(fixed.width()));
+
+    set_env("COLUMNS", "60");
+    check("未开 auto_width 时 COLUMNS 不生效", fixed.width() == 44, std::to_string(fixed.width()));
+
+    Parser auto_width_parser("demo");
+    auto_width_parser.with_max_width(44).with_auto_width();
+    check("开了 auto_width 后读 COLUMNS", auto_width_parser.width() == 60,
+          std::to_string(auto_width_parser.width()));
+
+    set_env("COLUMNS", "abc");
+    check("COLUMNS 非法时退回 max_width", auto_width_parser.width() == 44,
+          std::to_string(auto_width_parser.width()));
+
+    set_env("COLUMNS", "0");
+    check("COLUMNS 非正时退回 max_width", auto_width_parser.width() == 44,
+          std::to_string(auto_width_parser.width()));
+
+    clear_env("COLUMNS");
+    check("COLUMNS 缺省时退回 max_width", auto_width_parser.width() == 44,
+          std::to_string(auto_width_parser.width()));
+}
+
 /// `overrides_with` 双向生效: 一对里后出现的留下, 先出现的退回默认值。
 void test_overrides_with_keeps_the_last_one() {
     Parser parser("over");
@@ -1150,6 +1177,7 @@ int main() {
     test_remainder_boundary_rejects_option_token();
     test_from_file_prefix_expands_lines();
     test_overrides_with_keeps_the_last_one();
+    test_auto_width_reads_columns();
     test_definition_errors_are_rejected();
     test_duplicated_dest_across_commands();
     test_usage_spec_shapes();

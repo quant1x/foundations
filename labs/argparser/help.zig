@@ -316,7 +316,7 @@ pub fn render_usage(allocator: std.mem.Allocator, parser: *Parser) ![]const u8 {
 /// 整段帮助文本, 段间空一行。
 pub fn render_help(allocator: std.mem.Allocator, parser: *Parser, long: bool) ![]const u8 {
     const style = Style{ .enabled = parser.color_enabled() };
-    const width: usize = @intCast(parser.max_width);
+    const width: usize = @intCast(parser.width());
     var blocks = std.ArrayList([]const u8).empty;
     const about = if (long) (parser.long_about orelse parser.about) else parser.about;
     if (about) |body| {

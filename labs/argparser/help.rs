@@ -276,7 +276,7 @@ pub fn render_usage(parser: &Parser) -> String {
 /// 整段帮助文本, 段间空一行。
 pub fn render_help(parser: &Parser, long: bool) -> String {
     let style = Style::new(parser.color_enabled());
-    let width = parser.max_width() as usize;
+    let width = parser.width() as usize;
     let mut blocks: Vec<String> = Vec::new();
     let about = if long {
         parser.long_about().or_else(|| parser.about())

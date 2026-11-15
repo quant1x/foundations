@@ -183,6 +183,8 @@ pub struct Parser {
     argument_default: DefaultValue,
     color: ColorChoice,
     max_width: u32,
+    /// 是否按 `COLUMNS` 取帮助宽度。
+    auto_width: bool,
     subcommand_negates_reqs: bool,
     /// `@file` 展开用的前缀字符集; `None` 表示不展开。
     fromfile_prefix_chars: Option<String>,
@@ -214,6 +216,7 @@ impl Parser {
             argument_default: DefaultValue::Missing,
             color: ColorChoice::Auto,
             max_width: 100,
+            auto_width: false,
             subcommand_negates_reqs: false,
             fromfile_prefix_chars: None,
             arguments: Vec::new(),
@@ -325,6 +328,26 @@ impl Parser {
     pub fn with_subcommand_negates_reqs(mut self, flag: bool) -> Self {
         self.subcommand_negates_reqs = flag;
         self
+    }
+
+    /// 帮助宽度按 `COLUMNS` 取; 取不到或非法时仍用 `max_width`。
+    pub fn with_auto_width(mut self) -> Self {
+        self.auto_width = true;
+        self
+    }
+
+    /// 帮助的生效宽度: 开了 `auto_width` 时读 `COLUMNS`, 取不到或非法就用 `max_width`。
+    pub fn width(&self) -> u32 {
+        if self.auto_width {
+            let columns = std::env::var("COLUMNS")
+                .ok()
+                .and_then(|raw| raw.trim().parse::<u32>().ok())
+                .filter(|parsed| *parsed > 0);
+            if let Some(parsed) = columns {
+                return parsed;
+            }
+        }
+        self.max_width
     }
 
     /// 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
@@ -2488,6 +2511,21 @@ mod tests {
                 other => panic!("应当是版本请求, 实际是 {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn auto_width_reads_columns() {
+        let fixed = Parser::new("demo").with_max_width(44);
+        assert_eq!(fixed.width(), 44);
+        // 只有开了 auto_width 的参数解析器会读 `COLUMNS`, 所以这里临时改环境变量不影响别的用例
+        unsafe { std::env::set_var("COLUMNS", "60") };
+        assert_eq!(fixed.width(), 44);
+        let auto = Parser::new("demo").with_max_width(44).with_auto_width();
+        assert_eq!(auto.width(), 60);
+        unsafe { std::env::set_var("COLUMNS", "abc") };
+        assert_eq!(auto.width(), 44);
+        unsafe { std::env::remove_var("COLUMNS") };
+        assert_eq!(auto.width(), 44);
     }
 
     #[test]

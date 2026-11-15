@@ -145,6 +145,10 @@ public:
     Parser& with_max_width(std::uint32_t width);
     /// 子命令出现时不再要求本命令的必填参数。
     Parser& with_subcommand_negates_reqs(bool flag);
+    /// 帮助宽度按 `COLUMNS` 取; 取不到或非法时仍用 `max_width`。
+    Parser& with_auto_width();
+    /// 帮助的生效宽度。
+    std::uint32_t width() const;
     /// 把 `@file` 形态的 token 展开成文件里的行; 传空串等于不展开。
     Parser& with_from_file_prefix_chars(std::string chars);
 
@@ -288,6 +292,8 @@ private:
     ColorChoice color_ = ColorChoice::AUTO;
     std::uint32_t max_width_ = 100;
     bool subcommand_negates_reqs_ = false;
+    /// 是否按 `COLUMNS` 取帮助宽度。
+    bool auto_width_ = false;
     std::optional<std::string> fromfile_prefix_chars_;
     std::vector<std::unique_ptr<Argument>> arguments_;
     std::map<std::string, std::size_t> by_name_;

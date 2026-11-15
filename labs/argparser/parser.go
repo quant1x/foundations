@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -91,6 +92,7 @@ func (s *SubParsers) AddParser(name, about string, aliases, visibleAliases []str
 	child.allowAbbrev = s.parent.allowAbbrev
 	child.color = s.parent.color
 	child.maxWidth = s.parent.maxWidth
+	child.autoWidth = s.parent.autoWidth
 	child.parent = s.parent
 	for _, key := range append(append([]string{name}, aliases...), visibleAliases...) {
 		if _, ok := s.commands[key]; ok {
@@ -153,6 +155,7 @@ type Parser struct {
 	argumentDefault       DefaultValue
 	color                 ColorChoice
 	maxWidth              int
+	autoWidth             bool
 	subcommandNegatesReqs bool
 	fromfilePrefixChars   string
 	arguments             []*Argument
@@ -503,6 +506,21 @@ func (p *Parser) Color() ColorChoice { return p.color }
 
 // MaxWidth 帮助的折行宽度。
 func (p *Parser) MaxWidth() int { return p.maxWidth }
+
+// WithAutoWidth 帮助宽度按 COLUMNS 取; 取不到或非法时仍用 MaxWidth。
+func (p *Parser) WithAutoWidth() *Parser { p.autoWidth = true; return p }
+
+// Width 帮助的生效宽度。
+func (p *Parser) Width() int {
+	if p.autoWidth {
+		if raw := strings.TrimSpace(os.Getenv("COLUMNS")); raw != "" {
+			if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+				return parsed
+			}
+		}
+	}
+	return p.maxWidth
+}
 
 // Arguments 本命令登记的参数 (含位置参数), 按注册顺序。
 func (p *Parser) Arguments() []*Argument { return append([]*Argument{}, p.arguments...) }

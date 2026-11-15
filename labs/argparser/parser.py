@@ -267,6 +267,7 @@ class Parser:
         argument_default: Any = MISSING,
         color: str = "auto",
         max_width: int = 100,
+        auto_width: bool = False,
         subcommand_negates_reqs: bool = False,
         fromfile_prefix_chars: str | None = None,
     ) -> None:
@@ -280,6 +281,7 @@ class Parser:
         self.argument_default = argument_default
         self.color = color
         self.max_width = max_width
+        self.auto_width = auto_width
         self.subcommand_negates_reqs = subcommand_negates_reqs
         self.fromfile_prefix_chars = fromfile_prefix_chars
         self._arguments: list[Argument] = []
@@ -1083,6 +1085,14 @@ class Parser:
         if self._subparsers is not None:
             parts.append("<COMMAND>" if self._subparsers.required else "[COMMAND]")
         return " ".join(parts)
+
+    def width(self) -> int:
+        """帮助的生效宽度: 开了 `auto_width` 时读 `COLUMNS`, 取不到或非法就用 `max_width`。"""
+        if self.auto_width:
+            raw = os.environ.get("COLUMNS", "").strip()
+            if raw.isdigit() and int(raw) > 0:
+                return int(raw)
+        return self.max_width
 
     def format_help(self, long: bool = False) -> str:
         """整段帮助文本 (不含末尾换行)。"""

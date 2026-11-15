@@ -285,7 +285,7 @@ func RenderUsage(parser *Parser) string {
 // RenderHelp 整段帮助文本, 段间空一行; longHelp 为真时用长简介与长说明。
 func RenderHelp(parser *Parser, longHelp bool) string {
 	style := NewStyle(parser.ColorEnabled())
-	width := parser.MaxWidth()
+	width := parser.Width()
 	blocks := []string{}
 	about := parser.About()
 	if longHelp && parser.LongAbout() != "" {

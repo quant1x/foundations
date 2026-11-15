@@ -472,6 +472,29 @@ test "取值的文本形态" {
     try testing.expectEqualStrings("a, b", try (spec.Value{ .list = &list }).text(allocator));
 }
 
+test "宽度: auto_width 读 COLUMNS" {
+    var map = std.process.Environ.Map.init(testing.allocator);
+    defer map.deinit();
+    try map.put("COLUMNS", "60");
+
+    const parser = try argparser.Parser.init(testing.allocator, "demo");
+    defer parser.deinit();
+    _ = parser.with_max_width(44);
+    try testing.expectEqual(@as(u32, 44), parser.width());
+
+    _ = parser.with_environ(&map);
+    try testing.expectEqual(@as(u32, 44), parser.width());
+
+    _ = parser.with_auto_width();
+    try testing.expectEqual(@as(u32, 60), parser.width());
+
+    try map.put("COLUMNS", "abc");
+    try testing.expectEqual(@as(u32, 44), parser.width());
+
+    try map.put("COLUMNS", "0");
+    try testing.expectEqual(@as(u32, 44), parser.width());
+}
+
 test "覆盖: overrides_with 后出现者胜" {
     const parser = try argparser.Parser.init(testing.allocator, "over");
     defer parser.deinit();

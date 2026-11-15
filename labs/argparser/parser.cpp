@@ -383,6 +383,32 @@ Parser& Parser::with_subcommand_negates_reqs(bool flag) {
     return *this;
 }
 
+Parser& Parser::with_auto_width() {
+    auto_width_ = true;
+    return *this;
+}
+
+std::uint32_t Parser::width() const {
+    if (auto_width_) {
+        if (const std::optional<std::string> raw = get_env("COLUMNS")) {
+            std::string text = *raw;
+            const std::size_t begin = text.find_first_not_of(" \t");
+            const std::size_t end = text.find_last_not_of(" \t");
+            text = begin == std::string::npos ? std::string() : text.substr(begin, end - begin + 1);
+            const bool digits = !text.empty() &&
+                std::all_of(text.begin(), text.end(),
+                            [](char item) { return item >= '0' && item <= '9'; });
+            if (digits) {
+                const unsigned long parsed = std::stoul(text);
+                if (parsed > 0 && parsed <= 0xFFFFFFFFul) {
+                    return static_cast<std::uint32_t>(parsed);
+                }
+            }
+        }
+    }
+    return max_width_;
+}
+
 Parser& Parser::with_from_file_prefix_chars(std::string chars) {
     fromfile_prefix_chars_ = chars.empty() ? std::nullopt : std::optional<std::string>(std::move(chars));
     return *this;

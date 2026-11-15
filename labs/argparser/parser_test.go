@@ -558,6 +558,34 @@ func TestHelpAndVersionFlags(t *testing.T) {
 }
 
 // TestParseKnownKeepsExtrasInOrder 未知选项只收自身, extras 按命令行顺序排列。
+// TestAutoWidthReadsColumns 覆盖帮助宽度: 默认不读 COLUMNS, 开了 AutoWidth 才读。
+func TestAutoWidthReadsColumns(t *testing.T) {
+	fixed := NewParser("demo").WithMaxWidth(44)
+	if got := fixed.Width(); got != 44 {
+		t.Fatalf("默认宽度 = %d, 期望 44", got)
+	}
+
+	t.Setenv("COLUMNS", "60")
+	if got := fixed.Width(); got != 44 {
+		t.Fatalf("未开 AutoWidth 时宽度 = %d, 期望 44", got)
+	}
+
+	auto := NewParser("demo").WithMaxWidth(44).WithAutoWidth()
+	if got := auto.Width(); got != 60 {
+		t.Fatalf("开了 AutoWidth 后宽度 = %d, 期望 60", got)
+	}
+
+	t.Setenv("COLUMNS", "abc")
+	if got := auto.Width(); got != 44 {
+		t.Fatalf("COLUMNS 非法时宽度 = %d, 期望 44", got)
+	}
+
+	t.Setenv("COLUMNS", "0")
+	if got := auto.Width(); got != 44 {
+		t.Fatalf("COLUMNS 非正时宽度 = %d, 期望 44", got)
+	}
+}
+
 // TestOverridesWithKeepsTheLastOne 覆盖 `overrides_with` 的双向「后出现者留下」。
 func TestOverridesWithKeepsTheLastOne(t *testing.T) {
 	parser := NewParser("over").WithColor(ColorNever)

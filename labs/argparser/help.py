@@ -182,7 +182,7 @@ def render_usage(parser: Parser) -> str:
 def render_help(parser: Parser, long: bool = False) -> str:
     """整段帮助文本, 段间空一行。"""
     style = Style(parser._color_enabled())
-    width = parser.max_width
+    width = parser.width()
     blocks: list[str] = []
     about = (parser.long_about if long else None) or parser.about
     if about:

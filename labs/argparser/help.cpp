@@ -324,7 +324,7 @@ std::string render_usage(const Parser& parser) {
 
 std::string render_help(const Parser& parser, bool long_help) {
     const Style style(parser.color_enabled());
-    const std::size_t width = parser.max_width();
+    const std::size_t width = parser.width();
     std::vector<std::string> blocks;
     const std::optional<std::string>& about = long_help ? parser.long_about() : parser.about();
     const std::optional<std::string>& chosen =
