@@ -203,6 +203,17 @@ labs-license-audit rust
 - Rust 闭包区段已内嵌每条依赖的 `pkg:cargo/<crate>@<version>` 与 `sha256`（取自 `Cargo.lock` checksum），SBOM 中相同组件可通过同一 `purl` 与本文件条目一一对应，供 Dependency-Track 等工具精确匹配；
 - 其它语言（Python / C++ / Go / Java）直接依赖表以「组件名 + 版本」为对应键，SBOM 的 `purl` 命名规则由各语言生态规范决定（如 `pkg:conan/...`、`pkg:golang/...`、`pkg:pypi/...`、`pkg:maven/...`）；
 - 本文件是「法律义务台账」，SBOM 是「机器证据」，两者互补而非替代：许可选择依据（含 copyleft 触发条件判断）只在本文件记录，组件闭包与哈希以 SBOM / 锁文件为准。
+
+## 审计工具
+
+本文件的机器区段与 `third_party/licenses/` 归档由 `panshi.tool.license_audit`（源码在 `panshi/tool/license_audit/`，分发为 `panshi.tool.license_audit`，仅依赖 Python 标准库）生成与校验：
+
+- 调用：`labs-license-audit <lang>...`（console script）或 `python -m panshi.tool.license_audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；
+- 数据来源：本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 / Go 模块缓存 / `~/.m2/repository`），全程离线，不访问网络；
+- 产物：刷新本文件的围栏区段、把各组件许可证全文归档到 `third_party/licenses/<lang>/<name>-<version>/`、把机器无法确定的事项写入根 `THIRD-PARTY-TODO.md`（无待办自动删除）；
+- 退出码：`0` 指定对象全部成功且无待办；`1` 存在缺失 / 待人工处理项或工具链错误（其余语言继续执行）；
+- 补录：缺许可证全文时用 `python -m panshi.tool.license_audit.fetch <url> <落盘路径>` 从上游取回，GitHub 来源自动加代理前缀，落盘后按响应的 `Last-Modified` 对齐文件时间；
+- 定位、边界与各语言扫描口径见 `panshi/tool/license_audit/README.md`。
 """
 
 
