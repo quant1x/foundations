@@ -149,7 +149,7 @@ impl std::error::Error for UsageError {}
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParseError {
     /// 命令行输入不合法, 退出码 2。
-    Usage(UsageError),
+    Usage(Box<UsageError>),
     /// `-h` / `--help` 或 `help` 子命令, 退出码 0。
     Help {
         /// 走长帮助; `-h` 与不带参数的 `help` 为假, `--help` 为真。
@@ -162,21 +162,29 @@ pub enum ParseError {
         /// 已经拼好的 `prog version` 行。
         text: String,
     },
+    /// 定义期错误在解析时才暴露 (命令链 `dest` 重复、引用未登记的参数), 退出码 1。
+    ///
+    /// Python 侧对应直接抛出的 `ValueError`, 不属于用法错误。
+    Definition {
+        /// 出错原因。
+        message: String,
+    },
 }
 
 impl ParseError {
-    /// 进程退出码: 用法错误 2, 帮助与版本 0。
+    /// 进程退出码: 用法错误 2, 帮助与版本 0, 定义期错误 1。
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Usage(error) => error.exit_code(),
             Self::Help { .. } | Self::Version { .. } => 0,
+            Self::Definition { .. } => 1,
         }
     }
 }
 
 impl From<UsageError> for ParseError {
     fn from(error: UsageError) -> Self {
-        Self::Usage(error)
+        Self::Usage(Box::new(error))
     }
 }
 
@@ -186,6 +194,7 @@ impl fmt::Display for ParseError {
             Self::Usage(error) => write!(f, "{error}"),
             Self::Help { long, .. } => f.write_str(if *long { "--help" } else { "-h" }),
             Self::Version { text } => f.write_str(text),
+            Self::Definition { message } => f.write_str(message),
         }
     }
 }

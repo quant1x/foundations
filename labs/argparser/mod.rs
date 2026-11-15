@@ -7,9 +7,11 @@
 //! `labs::argparser::spec::Argument`、`labs::argparser::error::UsageError`。
 //!
 //! - [`spec`] —— 参数本体: 取值、动作、数量形态、转换器、参数定义与命名空间;
-//! - [`error`] —— 失败口径: 用法错误类别、帮助 / 版本控制流、相似项建议。
+//! - [`error`] —— 失败口径: 用法错误类别、帮助 / 版本控制流、相似项建议;
+//! - [`parser`] —— 命令定义与解析引擎: 选项匹配、位置参数分配、子命令、校验。
 //!
-//! 解析引擎 (`parser`) 与帮助渲染 (`help`) 尚未落地, 见 `labs/argparser/argparser.md` 的路线图。
+//! 帮助渲染 (`help`) 尚未落地, 见 `labs/argparser/argparser.md` 的路线图。
 
 pub mod error;
+pub mod parser;
 pub mod spec;
