@@ -45,7 +45,7 @@ from .layers import (
     sync,
 )
 
-prog = "python -m panshi.tool.vscode_sync"
+prog = "labs-vscode-sync"
 
 
 def main(argv: Sequence[str] | None = None) -> int:

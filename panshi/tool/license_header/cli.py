@@ -171,7 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_info(Path.cwd())
 
     parser = argparse.ArgumentParser(
-        prog="python -m panshi.tool.license_header",
+        prog="labs-license-header",
         description="在源码文件顶部写入统一的版权/许可证头部; 版权持有人与 "
         "SPDX license 为必要信息 (copyright 模板必填变量), 按序取自仓库根标准 "
         "项目配置 (pyproject.toml → Cargo.toml → pom.xml), 三类全无时需 "
