@@ -1,3 +1,7 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
 """检查 docs/finance 下 Markdown 是否符合 TRANSCRIBE.md 的转录规格。
 
 用法：python scripts/finance_md_check.py [--report]
