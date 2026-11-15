@@ -156,8 +156,8 @@ def jaro_winkler(left: str, right: str) -> float:
 def best_match(word: str, candidates: Sequence[str], threshold: float = 0.8) -> str | None:
     """在候选里挑最像 `word` 的一个; 相似度不到阈值就返回 `None` (宁缺勿滥)。
 
-    阈值与 clap 的 `did_you_mean` 一致 (Jaro-Winkler > 0.8), 否则 `--verbose` 会把自己
-    推荐给 `--version` 这种毫不相干的输入。
+    阈值与 clap 的 `did_you_mean` 一致 (Jaro-Winkler > 0.8)。前缀相同的长选项容易越过阈值:
+    `--verbose` 与 `--version` 的相似度为 0.8825, 输入错一处时二者会互相推荐。
     """
     best: str | None = None
     best_score = threshold
