@@ -416,10 +416,8 @@ impl Parser {
             if !name.starts_with('-') {
                 return Err(format!("选项名必须以 '-' 开头: {name:?}"));
             }
-            if is_negative_number(name) {
-                return Err(format!(
-                    "以负数形态开头的名字会被当成取值, 不能当选项名: {name:?}"
-                ));
+            if is_signed_number(name) {
+                return Err(format!("签名数字不能作选项名, 会被整体当成取值: {name:?}"));
             }
         }
 
@@ -711,7 +709,7 @@ impl Parser {
         self.name.as_deref()
     }
 
-    /// 该 token 是否按选项处理: `-` / `--` 与负数以外的 `-` 开头 token。
+    /// 该 token 是否按选项处理: `-` / `--` 与签名数字以外的 `-` 开头 token。
     pub fn is_option_token(token: &str) -> bool {
         if token == "--" {
             return true;
@@ -719,7 +717,7 @@ impl Parser {
         if !token.starts_with('-') || token == "-" {
             return false;
         }
-        !is_negative_number(token)
+        !is_signed_number(token)
     }
 
     /// 是否着色: `always` / `never` 直接定, `auto` 看 stdout 与 `NO_COLOR`。
@@ -1916,9 +1914,9 @@ fn split_option(token: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// 负数形态的 token: 一律当取值, 不当选项 (`-1`、`-.5`)。
-fn is_negative_number(token: &str) -> bool {
-    let Some(body) = token.strip_prefix('-') else {
+/// 签名数字: 可选的 `+` / `-` 号加整数或小数, 整个 token 当一个取值参数 (`-1`、`-.5`、`+3`、`-1.5`)。
+fn is_signed_number(token: &str) -> bool {
+    let Some(body) = token.strip_prefix('-').or_else(|| token.strip_prefix('+')) else {
         return false;
     };
     if body.is_empty() {
@@ -2237,7 +2235,7 @@ mod tests {
     }
 
     #[test]
-    fn negative_numbers_and_double_dash_are_values() {
+    fn signed_numbers_and_double_dash_are_values() {
         let mut parser = Parser::new("neg").with_color(ColorChoice::Never);
         parser
             .add_argument(
@@ -2248,8 +2246,10 @@ mod tests {
                 },
             )
             .unwrap();
-        let namespace = parser.parse(&argv(&["-1", "-.5"])).unwrap();
-        assert_eq!(text(&namespace, "nums"), "-1, -.5");
+        let namespace = parser
+            .parse(&argv(&["-1", "-.5", "+1", "-1.5", "+.5"]))
+            .unwrap();
+        assert_eq!(text(&namespace, "nums"), "-1, -.5, +1, -1.5, +.5");
 
         let namespace = parser.parse(&argv(&["--", "--help"])).unwrap();
         assert_eq!(text(&namespace, "nums"), "--help");

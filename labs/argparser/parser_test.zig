@@ -104,13 +104,13 @@ test "选项按各种形态取到取值" {
     try testing.expectEqualStrings("1", try text(allocator, abbreviated, "verbose"));
 }
 
-test "负数与 - 一律当取值" {
+test "签名数字与 - 一律当取值" {
     const parser = try argparser.Parser.init(testing.allocator, "neg");
     defer parser.deinit();
     _ = parser.with_color(.never);
     _ = try parser.add_argument(&.{"files"}, .{ .nargs = spec.Nargs.one_or_more() });
-    const namespace = try expect_ok(parser, &.{ "-1", "-.5", "-" });
-    try testing.expectEqualStrings("-1, -.5, -", try text(parser.mem(), namespace, "files"));
+    const namespace = try expect_ok(parser, &.{ "-1", "-.5", "+1", "-1.5", "+.5", "-" });
+    try testing.expectEqualStrings("-1, -.5, +1, -1.5, +.5, -", try text(parser.mem(), namespace, "files"));
 }
 
 test "nargs 的四种形态与分隔符" {

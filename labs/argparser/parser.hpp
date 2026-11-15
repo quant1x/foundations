@@ -220,7 +220,7 @@ namespace argparser {
         [[nodiscard]] Parser *parent() const { return parent_; }
         /// 是否着色。
         [[nodiscard]] bool color_enabled() const;
-        /// `-` / `--` 与负数以外的 `-` 开头 token 是选项。
+        /// `-` / `--` 与签名数字以外的 `-` 开头 token 是选项。
         static bool is_option_token(std::string_view token);
         /// usage 行 (`Usage:` 之后) 的字符串形态。
         [[nodiscard]] std::string usage_spec() const;

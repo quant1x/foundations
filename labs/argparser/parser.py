@@ -33,8 +33,8 @@ from .spec import (
 
 __all__ = ["ArgumentGroup", "MutuallyExclusiveGroup", "Parser", "SubParsers"]
 
-#: 负数形态的 token: 一律当取值, 不当选项 (`-1`、`-.5`)。
-_NEGATIVE_NUMBER = re.compile(r"^-\d+$|^-\d*\.\d+$")
+#: 签名数字: 可选的 `+` / `-` 号加整数或小数, 整个 token 当一个取值参数 (`-1`、`-.5`、`+3`、`-1.5`)。
+_SIGNED_NUMBER = re.compile(r"^[+-]?\d+$|^[+-]?\d*\.\d+$")
 
 #: 动作名的可识别写法, 键做过小写与去下划线归一; 兼容 clap 的 `SetTrue` 一类拼法。
 _ACTION_ALIASES = {
@@ -395,8 +395,8 @@ class Parser:
         for name in (*names, *alias, *visible_alias):
             if not name.startswith("-"):
                 raise ValueError(f"选项名必须以 '-' 开头: {name!r}")
-            if _NEGATIVE_NUMBER.match(name):
-                raise ValueError(f"以负数形态开头的名字会被当成取值, 不能当选项名: {name!r}")
+            if _SIGNED_NUMBER.match(name):
+                raise ValueError(f"签名数字不能作选项名, 会被整体当成取值: {name!r}")
 
         dest = kwargs.pop("dest", None) or (position_name if positional else _dest_of(names))
         action = _coerce_action(kwargs.pop("action", Action.STORE))
@@ -628,12 +628,12 @@ class Parser:
 
     @staticmethod
     def _is_option(token: str) -> bool:
-        """`-` / `--` 与负数以外的 `-` 开头 token 是选项。"""
+        """`-` / `--` 与签名数字以外的 `-` 开头 token 是选项。"""
         if token == "--":
             return True
         if not token.startswith("-") or token == "-":
             return False
-        return _NEGATIVE_NUMBER.match(token) is None
+        return _SIGNED_NUMBER.match(token) is None
 
     def _expand_cluster(self, token: str, chain: tuple[Parser, ...]) -> list[str] | None:
         """短选项聚合 `-abc` 拆成 `-a -b -c`; 拆不动返回 `None` 交后续处理。"""

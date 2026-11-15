@@ -456,7 +456,7 @@ pub const Parser = struct {
         try all.appendSlice(allocator, argument.visible_alias);
         for (all.items) |name| {
             if (!std.mem.startsWith(u8, name, "-")) return error.InvalidDefinition;
-            if (is_negative_number(name)) return error.InvalidDefinition;
+            if (is_signed_number(name)) return error.InvalidDefinition;
         }
         const dest = if (argument.dest.len != 0)
             argument.dest
@@ -595,11 +595,11 @@ pub const Parser = struct {
         return std.Io.File.stdout().isTty(io) catch false;
     }
 
-    /// `-` / `--` 与负数以外的 `-` 开头 token 是选项。
+    /// `-` / `--` 与签名数字以外的 `-` 开头 token 是选项。
     pub fn is_option_token(token: []const u8) bool {
         if (std.mem.eql(u8, token, "--")) return true;
         if (token.len == 0 or token[0] != '-' or std.mem.eql(u8, token, "-")) return false;
-        return !is_negative_number(token);
+        return !is_signed_number(token);
     }
 
     /// 不再自动登记 `-h` / `--help`。
@@ -1720,9 +1720,9 @@ fn all_digits(text: []const u8) bool {
     return true;
 }
 
-/// 负数形态的 token: 一律当取值, 不当选项 (`-1`、`-.5`)。
-fn is_negative_number(token: []const u8) bool {
-    if (token.len < 2 or token[0] != '-') return false;
+/// 签名数字: 可选的 `+` / `-` 号加整数或小数, 整个 token 当一个取值参数 (`-1`、`-.5`、`+3`、`-1.5`)。
+fn is_signed_number(token: []const u8) bool {
+    if (token.len < 2 or (token[0] != '-' and token[0] != '+')) return false;
     const body = token[1..];
     if (std.mem.indexOfScalar(u8, body, '.')) |position| {
         if (!all_digits(body[0..position])) return false;

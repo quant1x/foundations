@@ -191,15 +191,15 @@ namespace {
               rendered(abbreviated));
     }
 
-    void test_negative_numbers_are_values() {
+    void test_signed_numbers_are_values() {
         Parser parser("neg");
         parser.with_color(ColorChoice::NEVER);
         Argument files;
         files.nargs = Nargs::one_or_more();
         parser.add_argument({"files"}, files);
-        Parsed parsed = run(parser, argv({"-1", "-.5", "-"}));
-        check("负数与 - 作取值",
-              parsed.namespace_value && text(*parsed.namespace_value, "files") == "-1, -.5, -",
+        Parsed parsed = run(parser, argv({"-1", "-.5", "+1", "-1.5", "+.5", "-"}));
+        check("签名数字与 - 作取值",
+              parsed.namespace_value && text(*parsed.namespace_value, "files") == "-1, -.5, +1, -1.5, +.5, -",
               rendered(parsed));
     }
 
@@ -703,7 +703,7 @@ namespace {
         } catch (const std::invalid_argument &) {
             rejected = true;
         }
-        check("负数形态的选项名", rejected);
+        check("签名数字的选项名", rejected);
 
         Parser remainder("rem");
         remainder.with_color(ColorChoice::NEVER);
@@ -1209,7 +1209,7 @@ namespace {
 
 int main() {
     test_options_take_values_in_every_form();
-    test_negative_numbers_are_values();
+    test_signed_numbers_are_values();
     test_nargs_shapes();
     test_positional_variadic_leaves_room();
     test_actions();

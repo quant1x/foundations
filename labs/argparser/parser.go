@@ -341,8 +341,8 @@ func (p *Parser) AddArgument(names []string, argument Argument) (*Argument, erro
 		if !strings.HasPrefix(name, "-") {
 			return nil, fmt.Errorf("选项名必须以 '-' 开头: %q", name)
 		}
-		if isNegativeNumber(name) {
-			return nil, fmt.Errorf("以负数形态开头的名字会被当成取值, 不能当选项名: %q", name)
+		if isSignedNumber(name) {
+			return nil, fmt.Errorf("签名数字不能作选项名, 会被整体当成取值: %q", name)
 		}
 	}
 
@@ -585,7 +585,7 @@ func (p *Parser) ColorEnabled() bool {
 	return info.Mode()&os.ModeCharDevice != 0
 }
 
-// IsOptionToken `-` / `--` 与负数以外的 `-` 开头 token 是选项。
+// IsOptionToken `-` / `--` 与签名数字以外的 `-` 开头 token 是选项。
 func IsOptionToken(token string) bool {
 	if token == "--" {
 		return true
@@ -593,7 +593,7 @@ func IsOptionToken(token string) bool {
 	if !strings.HasPrefix(token, "-") || token == "-" {
 		return false
 	}
-	return !isNegativeNumber(token)
+	return !isSignedNumber(token)
 }
 
 // FormatHelp 整段帮助文本 (不含末尾换行); longHelp 为真时用长简介与长说明。
@@ -1802,9 +1802,12 @@ func splitOption(token string) (string, string, bool) {
 	return token, "", false
 }
 
-// isNegativeNumber 负数形态的 token: 一律当取值, 不当选项 (`-1`、`-.5`)。
-func isNegativeNumber(token string) bool {
+// isSignedNumber 签名数字: 可选的 `+` / `-` 号加整数或小数, 整个 token 当一个取值参数 (`-1`、`-.5`、`+3`、`-1.5`)。
+func isSignedNumber(token string) bool {
 	body, ok := strings.CutPrefix(token, "-")
+	if !ok {
+		body, ok = strings.CutPrefix(token, "+")
+	}
 	if !ok || body == "" {
 		return false
 	}

@@ -70,9 +70,9 @@ namespace argparser {
             return std::all_of(text.begin(), text.end(), [](char item) { return item >= '0' && item <= '9'; });
         }
 
-        /// 负数形态的 token: 一律当取值, 不当选项 (`-1`、`-.5`)。
-        bool is_negative_number(std::string_view token) {
-            if (token.size() < 2 || token[0] != '-') {
+        /// 签名数字: 可选的 `+` / `-` 号加整数或小数, 整个 token 当一个取值参数 (`-1`、`-.5`、`+3`、`-1.5`)。
+        bool is_signed_number(std::string_view token) {
+            if (token.size() < 2 || (token[0] != '-' && token[0] != '+')) {
                 return false;
             }
             const std::string_view body = token.substr(1);
@@ -481,8 +481,8 @@ namespace argparser {
             if (!has_prefix(name, "-")) {
                 throw std::invalid_argument("选项名必须以 '-' 开头: " + name);
             }
-            if (is_negative_number(name)) {
-                throw std::invalid_argument("以负数形态开头的名字会被当成取值, 不能当选项名: " + name);
+            if (is_signed_number(name)) {
+                throw std::invalid_argument("签名数字不能作选项名, 会被整体当成取值: " + name);
             }
         }
 
@@ -661,7 +661,7 @@ namespace argparser {
         if (token.empty() || token.front() != '-' || token == "-") {
             return false;
         }
-        return !is_negative_number(token);
+        return !is_signed_number(token);
     }
 
     std::string Parser::format_help(bool long_help) const {

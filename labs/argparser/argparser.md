@@ -7,7 +7,7 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
-与版式、错误类别、补全生成都已铺开，用例 240 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
+与版式、错误类别、补全生成都已铺开，用例 241 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
 `error` + `parser` + `help` 四层，用例分别 61 / 40 / 40 / 30 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 /
 窄幅折行 / 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` /
 `print_help`）；五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。补全
@@ -29,7 +29,8 @@
    交给子命令，此前攒下的 token 仍归本命令。子命令名只在本命令位置参数的最小需求已满足时才当子命令。
 2. **token 形态**：`--key`、`--key=value`、`-k`、`-kvalue`、`-k=value` 等价；`-abc` 按短选项聚合拆开（首个
    短选项必须是不吃取值的开关，碰到吃取值的那个短选项时，余下字符就是它的取值）；`--` 之后全是位置参数；单个 `-`
-   是位置参数；`-1` / `-.5` 一律当取值，因此负数形态的名字不能作选项名。
+   是位置参数；签名数字（可选 `+` / `-` 号加整数或小数，如 `-1`、`-.5`、`+3`、`-1.5`）整个 token 当作一个取值
+   参数，既不参与短选项聚合，也不拆成「短选项 + 粘值」，因此签名数字不能作选项名。
 3. **长选项前缀**：`allow_abbrev=True` 时唯一前缀可用，命中多个报歧义并列候选；关掉后只认全名。
 4. **数量形态与落值**：`nargs` 取 `None`（一个）、整数 N、`?` / `*` / `+`、`REMAINDER`；整数、`*` / `+` /
    `REMAINDER` 或配了 `value_delimiter` 时落值恒为列表，其余为单值；`nargs="?"` 裸写取 `const`（无 `const`
@@ -163,7 +164,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `labs/argparser/parser_test.py` | 159 | `python -m labs.argparser.parser_test` |
+| Python（spec） | `labs/argparser/parser_test.py` | 160 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
 | Python（spec） | `labs/argparser/complete_test.py` | 27 | `python -m labs.argparser.complete_test` |
 | Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs`（内联 `mod tests`） | 61 | `cargo test -p labs` |
@@ -173,7 +174,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 | Zig | `labs/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test labs/argparser/help_test.zig` |
 | Zig | `labs/argparser/complete_test.zig` | 5 | `zig test labs/argparser/complete_test.zig` |
 
-覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
+覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、签名数字与 `--`、`nargs` 全形态与
 `REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 条件必填 /
 必选组 / 互斥 / 冲突 / 依赖、`env` 兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 /
 `subcommand_negates_reqs`）、自动 `help` 子命令（本命令 / 下沉一二级 / 未知名字 / 被同名自定义子命令覆盖 /
@@ -274,4 +275,3 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
-| 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |

@@ -148,14 +148,14 @@ func TestOptionsTakeValuesInEveryForm(t *testing.T) {
 	}
 }
 
-// TestNegativeNumbersAreValues 负数与 `-` 一律当位置参数取值。
-func TestNegativeNumbersAreValues(t *testing.T) {
+// TestSignedNumbersAreValues 签名数字与 `-` 一律当位置参数取值。
+func TestSignedNumbersAreValues(t *testing.T) {
 	parser := NewParser("neg").WithColor(ColorNever)
 	if _, err := parser.AddArgument([]string{"files"}, Argument{Nargs: NargsOneOrMore()}); err != nil {
 		t.Fatalf("登记 files 失败: %v", err)
 	}
-	namespace := parseOK(t, parser, []string{"-1", "-.5", "-"})
-	if got := text(t, namespace, "files"); got != "-1, -.5, -" {
+	namespace := parseOK(t, parser, []string{"-1", "-.5", "+1", "-1.5", "+.5", "-"})
+	if got := text(t, namespace, "files"); got != "-1, -.5, +1, -1.5, +.5, -" {
 		t.Fatalf("files = %q", got)
 	}
 }
@@ -744,7 +744,7 @@ func TestDefinitionErrorsAreRejected(t *testing.T) {
 		t.Fatal("dest 重复应当报错")
 	}
 	if _, err := NewParser("bad").AddArgument([]string{"-1"}, Argument{}); err == nil {
-		t.Fatal("负数形态的选项名应当报错")
+		t.Fatal("签名数字的选项名应当报错")
 	}
 	remainder := NewParser("rem").WithColor(ColorNever)
 	if _, err := remainder.AddArgument([]string{"rest"}, Argument{Nargs: NargsRemainder()}); err != nil {

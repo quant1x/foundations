@@ -194,9 +194,11 @@ check("短选项聚合 (粘值)", namespace.a and namespace.b and namespace.c ==
 text = failure(parser, ["-abz"])
 check("聚合里未认出的短选项单独报", "unexpected argument '-z' found" in text, text)
 namespace = parser.parse_args(["-n", "-5"])
-check("负数当取值", namespace.number == -5, namespace)
+check("签名数字当取值", namespace.number == -5, namespace)
 namespace = parser.parse_args(["-n", "3", "-7"])
-check("负数当位置参数", namespace.number == 3 and namespace.rest == ["-7"], namespace)
+check("签名数字当位置参数", namespace.number == 3 and namespace.rest == ["-7"], namespace)
+namespace = parser.parse_args(["-1", "+1", "-1.5", "+.5"])
+check("签名数字整体当一个取值", namespace.rest == ["-1", "+1", "-1.5", "+.5"], namespace)
 namespace = parser.parse_args(["--", "-a", "-b"])
 check("-- 之后全是位置参数", namespace.a is False and namespace.rest == ["-a", "-b"], namespace)
 namespace = parser.parse_args(["-"])
@@ -653,7 +655,7 @@ for label, builder in (
     ("位置参数不接受 required", lambda: Parser("x", color="never").add_argument("f", required=True)),
     ("选项名重复", _dup_option),
     ("dest 重复", _dup_dest),
-    ("负数形态的名字", lambda: Parser("x", color="never").add_argument("-1", help="坏")),
+    ("签名数字的名字", lambda: Parser("x", color="never").add_argument("-1", help="坏")),
     ("未知关键字", lambda: Parser("x", color="never").add_argument("--a", nargs_=1)),
     ("REMAINDER 之后不能加位置参数", _remainder_then_more),
     ("未知动作名", lambda: Parser("x", color="never").add_argument("--a", action="explode")),
