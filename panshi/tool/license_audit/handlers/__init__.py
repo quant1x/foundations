@@ -7,9 +7,13 @@
 子模块划分: python.py / cpp.py / rust.py / go.py / java.py 为各语言单独实现,
 均暴露统一的 ``run(root, report=None) -> int`` (扫描依赖、打印 Markdown 组件清单素材
 并归档许可证全文到 ``third_party/licenses/<lang>/``, 同时把结构化组件记录与
-「机器无法自动确定」事项登记到 report, 返回 0 或 1); 本 __init__.py 仅承担
+「机器无法自动确定」事项登记到 report); 本 __init__.py 仅承担
 注册与统一调度 (语言名 -> 实现, 顺序即缺省运行顺序: python → c++ → rust →
 go → java), 供 cli 分派。
+
+返回码只表示扫描能否完成: 0 = 清单已解析、组件已登记; 1 = 工具链缺失或清单解析失败。
+缺许可证文本、依赖未安装、人工列待补等「机器无法自动确定」事项一律只登记待办,
+不影响返回码 —— 否则个别组件缺文本会把已确定组件的整段表格一起作废。
 
 数据来源均为本机缓存, 全程离线 (go 侧 go-licenses 未安装时自动 go install):
 - python: 当前解释器 site-packages (依赖需已 pip install);

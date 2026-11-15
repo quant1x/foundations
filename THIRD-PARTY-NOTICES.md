@@ -22,6 +22,18 @@
 <!--PYTHON_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
 |---|---|---|---|
+| PyYAML | 6.0.2 | MIT License | PyYAML 项目（Copyright (c) 2017-2021 Ingy döt Net；2006-2016 Kirill Simonov，MIT 版权见归档文本）· https://pyyaml.org/ |
+| holidays | 0.108 | MIT | holidays 项目（Copyright (c) Vacanza Team and individual contributors；2017-2023 dr-prodigy；2014-2017 ryanss，MIT 版权见归档文本）· https://github.com/vacanza/holidays |
+| loguru | 0.7.3 | MIT License | loguru 项目（Copyright (c) 2017，MIT 版权见归档文本）· https://github.com/Delgan/loguru |
+| matplotlib | 3.11.2 | Python Software Foundation License | matplotlib 项目（matplotlib License，版权持有人与随附第三方组件声明见归档文本）· https://matplotlib.org |
+| numpy | 2.3.5 | BSD License | numpy 项目（Copyright (c) 2005-2025 NumPy Developers，BSD-3-Clause 版权见归档文本）· https://numpy.org |
+| pandas | 3.1.1 | BSD-3-Clause | pandas 项目（BSD 3-Clause 版权见归档文本）· https://pandas.pydata.org/ |
+| pdfminer.six | 20260107 | MIT | pdfminer.six 项目（Copyright (c) 2004-2016 Yusuke Shinyama，MIT 版权见归档文本）· https://github.com/pdfminer/pdfminer.six |
+| pyright | 1.1.414 | MIT | pyright 项目（Copyright (c) 2021 Robert Craigie，MIT 版权见归档文本）· https://github.com/RobertCraigie/pyright-python |
+| python-dateutil | 2.9.0.post0 | BSD License | dateutil 项目（Copyright 2017- Paul Ganssle 与 dateutil contributors，Apache-2.0 / BSD-3-Clause 双许可版权见归档文本）· https://github.com/dateutil/dateutil |
+| requests | 2.34.2 | Apache Software License | requests 项目（Apache-2.0 版权见归档文本）· https://requests.readthedocs.io |
+| ruff | 0.17.5 | MIT | ruff 项目（Copyright (c) 2022 Charles Marsh，MIT 版权见归档文本）· https://github.com/astral-sh/ruff |
+| tqdm | 4.70.1 | MPL-2.0 AND MIT | tqdm 项目（Copyright (c) 2013 noamraph 及贡献者，MPL-2.0 / MIT 版权见归档文本）· https://tqdm.github.io |
 <!--PYTHON_COMPONENTS_END-->
 
 ## C++（Conan）

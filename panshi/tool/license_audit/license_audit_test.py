@@ -105,6 +105,22 @@ class ScanDirsTest(unittest.TestCase):
             self.assertIn("lab", names)
 
 
+class HandlerReturnCodeTest(unittest.TestCase):
+    """缺依赖只进待办, 不能把返回码置 1 —— 否则整段表格会被丢弃."""
+
+    def test_uninstalled_dependency_keeps_exit_code_zero(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\ndependencies = ["definitely-not-installed-xyz"]\n',
+                encoding="utf-8",
+            )
+            report = Report()
+            code = py_scanner.run(root, report)
+            self.assertEqual(code, 0)
+            self.assertTrue(any("未安装" in issue for issue in report.issues))
+
+
 class ConanDepsTest(unittest.TestCase):
     """conan 依赖图过滤: 根节点是本仓自身, 不能算第三方组件."""
 

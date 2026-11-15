@@ -220,7 +220,7 @@ def run(root: Path, report=None) -> int:
         for item in missing:
             print(f"- {item}")
         print("\n[注意] 许可证文件均取自本机 conan 缓存; 未命中者请先执行构建/缓存下载。")
-        return 1
+    # 缺失项只进待办: 已确定组件照常入表, 不能因个别组件缺文本就把整段表格作废
     return 0
 
 

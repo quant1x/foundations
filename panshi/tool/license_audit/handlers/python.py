@@ -245,19 +245,25 @@ def _locate_license_files(dist: importlib.metadata.Distribution):
 def _metadata_license(dist: importlib.metadata.Distribution) -> str:
     """从 dist-info 元数据取许可证类型 (尽力而为, 空串表示未标注)。
 
-    优先 PEP 639 的 ``License-Expression`` (SPDX 短标识, 机器可读); 其次是 License 头
-    (取首行短标识: pandas 等的 License 头为整段模板全文, 多行塞入 md 表格列会破坏表格
-    结构); 最后才是 ``License :: OSI Approved :: X`` 分类器。
+    取证顺序:
+      1. PEP 639 的 ``License-Expression`` (SPDX 短标识, 机器可读);
+      2. ``License :: OSI Approved :: X`` 分类器 (同样是短标识);
+      3. License 头首行 —— 仅当前两者都没有时兜底。numpy / matplotlib 等的 License
+         头是整段全文且以 Copyright 行开头, 直接取首行会把版权信息塞进许可证列,
+         故这里跳过 Copyright 行, 全为版权行时按未标注处理。
     """
     expression = (dist.metadata.get("License-Expression") or "").strip()
     if expression:
         return expression
-    text = (dist.metadata.get("License") or "").strip()
-    if text and text.lower() != "unknown":
-        return text.splitlines()[0].strip()
     for classifier in dist.metadata.get_all("Classifier") or []:
         if classifier.startswith("License :: OSI Approved ::"):
             return classifier.rsplit("::", 1)[-1].strip()
+    text = (dist.metadata.get("License") or "").strip()
+    if text and text.lower() != "unknown":
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.lower().startswith("copyright"):
+                return line
     return ""
 
 
@@ -336,7 +342,7 @@ def run(root: Path, report=None) -> int:
             print(f"- {item}")
             issue(f"python：{item}")
         print("\n[注意] 许可证文件均取自当前解释器 site-packages; 未命中者请先安装依赖。")
-        return 1
+    # 缺失项只进待办: 已确定组件照常入表, 不能因个别组件缺文本就把整段表格作废
     return 0
 
 

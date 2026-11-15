@@ -417,7 +417,7 @@ def run(root: Path, report=None) -> int:
         print("\n[注意] 许可证文件均取自本机 m2 仓库 (~/.m2/repository); 未命中者请先执行 "
               "`mvn dependency:resolve` 下载依赖后重跑; jar 内确无许可证文本者请参照"
               "上游官方文本补录到 third_party/licenses/java/<artifactId>-<version>/ 后重跑。")
-        return 1
+    # 缺失项只进待办: 已确定组件照常入表, 不能因个别组件缺文本就把整段表格作废
     return 0
 
 

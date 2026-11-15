@@ -219,7 +219,7 @@ def run(root: Path, report=None) -> int:
         for item in missing:
             print(f"- {item}")
         print("\n[注意] 以上组件本地缓存缺许可证文件, 发布二进制前请补录。")
-        return 1
+    # 缺失项只进待办: 已确定组件照常入表, 不能因个别组件缺文本就把整段表格作废
     return 0
 
 
