@@ -119,6 +119,7 @@ check("隐藏默认值", "[default: true]" not in text, text)
 
 rows = section(text, "Commands:")
 check("子命令展示别名", rows[0].strip().startswith("build, b") and rows[1].strip().startswith("run"), rows)
+check("Commands 末尾自动列 help", rows[-1].strip().startswith("help") and "Print this message" in rows[-1], rows)
 rows = section(text, "Arguments:")
 check("位置参数章节", rows and rows[0].strip().startswith("[SRC]..."), rows)
 
@@ -177,6 +178,13 @@ child = build.format_help()
 check("子命令 prog 带父命令", "Usage: tool build [OPTIONS]" in child, child)
 check("全局参数下沉到子命令", "-q, --quiet" in child, child)
 check("子命令自己的参数在", "-j, --jobs" in child, child)
+
+nested = Parser("nested", color="never")
+nested_commands = nested.add_subparsers(dest="command")
+nested_build = nested_commands.add_parser("build", about="构建")
+nested_build.add_subparsers(dest="target").add_parser("release", about="发布版")
+nested_text = nested_build.format_help()
+check("子命令帮助也列 help", "Print this message" in nested_text, nested_text)
 
 try:
     parser.parse_args(["build", "--help"])

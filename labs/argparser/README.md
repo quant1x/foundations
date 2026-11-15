@@ -36,8 +36,9 @@ build = commands.add_parser("build", about="构建", visible_aliases=["b"])
 build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="并发数")
 ```
 
-- `parse_args` / `parse_known_args`：抛异常。`UsageError` 带 `kind`（见 `ErrorKind`），`-h` / `--help` 抛
-  `HelpRequested`，`-V` / `--version` 抛 `VersionRequested`。
+- `parse_args`：严格，多出来的 token 直接报错；`parse_known_args`：认不出的 token 收进返回的 `extras`
+  （未知选项只收自身，不吞它后面的 token）。两者都抛异常。`UsageError` 带 `kind`（见 `ErrorKind`），
+  `-h` / `--help` 与自动生成的 `help` 子命令抛 `HelpRequested`，`-V` / `--version` 抛 `VersionRequested`。
 - `parse_or_exit`：打印并落到退出码 —— 帮助与版本为 0，用法错误为 2。
 - `format_help(long=False)` / `format_usage()`：拿文本，不打印；`print_help()` 才写流。
 

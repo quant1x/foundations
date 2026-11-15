@@ -105,6 +105,11 @@ def _unique(items: Iterable[str]) -> list[str]:
     return list(seen)
 
 
+def _slots(tokens: Sequence[str], start: int) -> list[tuple[int, str]]:
+    """给一段 token 配扫描序号; 序号只用于把 `extras` 还原成命令行顺序。"""
+    return [(start + offset, token) for offset, token in enumerate(tokens)]
+
+
 def _implicit_default(arg: Argument) -> Any:
     """没显式给默认值时的落值。"""
     if arg.action is Action.STORE_TRUE:
@@ -130,14 +135,20 @@ def _infer_parser(default: Any) -> ValueParser | None:
 
 
 class _Run:
-    """一次解析的共享状态: 命名空间、出现记录、参与的命令链与待报缺口。"""
+    """一次解析的共享状态: 命名空间、出现记录、参与的命令链与待报缺口。
 
-    def __init__(self) -> None:
+    `extras` 连同扫描序号一起收: 未匹配的 token 来自扫描途中的未知选项与收尾时的多余
+    位置 token 两处, 存序号才能在返回前还原成命令行顺序。`tolerant` 为真时未知选项
+    也进 `extras` 而不报错 (`parse_known_args`)。
+    """
+
+    def __init__(self, tolerant: bool = False) -> None:
+        self.tolerant = tolerant
         self.namespace = Namespace()
         self.present: set[str] = set()
         self.parsers: list[Parser] = []
         self.missing: list[Argument] = []
-        self.extras: list[str] = []
+        self.extras: list[tuple[int, str]] = []
         self.subcommand: str | None = None
 
 
@@ -221,6 +232,10 @@ class SubParsers:
     def lookup(self, name: str) -> Parser | None:
         """按名字或别名找子命令。"""
         return self._commands.get(name)
+
+    def has_command(self, name: str) -> bool:
+        """该名字 (含别名) 是否已被登记成子命令。"""
+        return name in self._commands
 
     def canonical(self, name: str) -> str:
         """名字归一成注册时的正式名 (别名解析回正名)。"""
@@ -464,21 +479,26 @@ class Parser:
 
     def parse_args(self, argv: Sequence[str] | None = None) -> Namespace:
         """解析命令行; 输入非法抛 `UsageError`, 请求帮助 / 版本抛对应异常。"""
-        namespace, extras = self.parse_known_args(argv)
+        namespace, extras = self._parse_tokens(argv, tolerant=False)
         if extras:
             raise self._fail(f"unexpected argument '{extras[0]}' found", kind=ErrorKind.UNKNOWN_ARGUMENT)
         return namespace
 
     def parse_known_args(self, argv: Sequence[str] | None = None) -> tuple[Namespace, list[str]]:
-        """同 `parse_args`, 但多余的**位置** token 收进返回值而不报错。
+        """同 `parse_args`, 但认不出的 token 收进返回值而不报错。
 
-        未知的**选项**仍然报错: 选项后面的取值归属无法推断, 静默吞掉会把错位传到业务层。
+        未知的**选项**只把该 token 本身收进 `extras`, 不连带吞掉它后面的 token —— 那些
+        token 照常按位置参数分配 (与 `argparse` 一致); 返回值按命令行顺序排列。
         """
+        return self._parse_tokens(argv, tolerant=True)
+
+    def _parse_tokens(self, argv: Sequence[str] | None, *, tolerant: bool) -> tuple[Namespace, list[str]]:
+        """两个解析入口的共用骨架; `tolerant` 决定未知选项是报错还是收进 `extras`。"""
         tokens = list(sys.argv[1:] if argv is None else argv)
-        run = _Run()
+        run = _Run(tolerant)
         self._parse(tokens, run, ())
         self._finish(run)
-        return run.namespace, run.extras
+        return run.namespace, [token for _, token in sorted(run.extras, key=lambda item: item[0])]
 
     def parse_or_exit(self, argv: Sequence[str] | None = None, *, stderr: TextIO | None = None) -> Namespace:
         """解析并落到进程出口: 帮助 / 版本退出码 0, 用法错误退出码 2。"""
@@ -501,35 +521,41 @@ class Parser:
         """版本行的正文: `<prog> <version>`。"""
         return f"{self.prog} {self.version or ''}".strip()
 
-    def _parse(self, tokens: list[str], run: _Run, chain: tuple[Parser, ...]) -> None:
-        """扫描一段 token; 命中子命令时把剩余 token 整段交给子命令。"""
+    def _parse(self, tokens: list[str], run: _Run, chain: tuple[Parser, ...], base: int = 0) -> None:
+        """扫描一段 token; 命中子命令时把剩余 token 整段交给子命令。
+
+        `base` 是本段首个 token 在整条命令行里的位置, 子命令续着它往下排, 这样跨层收下的
+        `extras` 才能按命令行顺序还原。
+        """
         run.parsers.append(self)
-        pending: list[str] = []
+        pending: list[tuple[int, str]] = []
         index = 0
         while index < len(tokens):
             token = tokens[index]
             if token == "--":
-                pending.extend(tokens[index + 1:])
+                pending.extend(_slots(tokens[index + 1:], base + index + 1))
                 break
             if self._is_option(token):
                 expanded = self._expand_cluster(token, chain)
                 if expanded is not None:
                     tokens[index:index + 1] = expanded
                     continue
-                index = self._consume_option(tokens, index, run, chain)
+                index = self._consume_option(tokens, index, run, chain, base)
                 continue
             if self._remainder_ready(pending):
-                pending.extend(tokens[index:])
+                pending.extend(_slots(tokens[index:], base + index))
                 break
+            if self._help_subcommand_of(token, pending):
+                raise HelpRequested(long=True, parser=self._help_target(tokens[index + 1:]))
             child = self._subcommand_of(token, pending)
             if child is not None:
                 run.subcommand = token
                 if self._subparsers is not None and self._subparsers.dest:
                     run.namespace[self._subparsers.dest] = self._subparsers.canonical(token)
-                child._parse(tokens[index + 1:], run, (*chain, self))
+                child._parse(tokens[index + 1:], run, (*chain, self), base + index + 1)
                 index = len(tokens)
                 break
-            pending.append(token)
+            pending.append((base + index, token))
             index += 1
         self._assign_positionals(pending, run)
 
@@ -566,17 +592,41 @@ class Parser:
             index += 1
         return expanded
 
-    def _subcommand_of(self, token: str, pending: Sequence[str]) -> Parser | None:
+    def _positional_minimum(self) -> int:
+        """本命令位置参数至少要几个 token 才够填。"""
+        return sum(arg.min_count() for arg in self._positionals)
+
+    def _subcommand_of(self, token: str, pending: Sequence[tuple[int, str]]) -> Parser | None:
         """`token` 是子命令名且本命令的位置参数已够填, 才当成子命令。"""
         if self._subparsers is None:
             return None
         child = self._subparsers.lookup(token)
         if child is None:
             return None
-        needed = sum(arg.min_count() for arg in self._positionals)
-        return child if len(pending) >= needed else None
+        return child if len(pending) >= self._positional_minimum() else None
 
-    def _remainder_ready(self, pending: Sequence[str]) -> bool:
+    def _help_subcommand_of(self, token: str, pending: Sequence[tuple[int, str]]) -> bool:
+        """`token` 是否命中自动生成的 `help` 子命令。
+
+        本命令位置参数尚未够填时 `help` 仍是普通位置 token; 用户自己登记了 `help`
+        子命令时以用户的为准, 不生成。
+        """
+        if token != "help" or self._subparsers is None or self._subparsers.has_command("help"):
+            return False
+        return len(pending) >= self._positional_minimum()
+
+    def _help_target(self, rest: Sequence[str]) -> Parser:
+        """`help a b` 的下沉目标: 按子命令名逐级走, 走到认不出的名字即报错。"""
+        target: Parser = self
+        for token in rest:
+            subparsers = target._subparsers
+            child = subparsers.lookup(token) if subparsers is not None else None
+            if child is None:
+                raise target._fail(f"unrecognized subcommand '{token}'", kind=ErrorKind.UNKNOWN_ARGUMENT)
+            target = child
+        return target
+
+    def _remainder_ready(self, pending: Sequence[tuple[int, str]]) -> bool:
         """REMAINDER 位置参数的前序位置参数已经填够, 后续 token 全归它。"""
         for index, arg in enumerate(self._positionals):
             if arg.nargs != REMAINDER:
@@ -630,7 +680,7 @@ class Parser:
             tips.append(f"to pass '{name}' as a value, use '-- {name}'")
         return self._fail(f"unexpected argument '{name}' found", kind=ErrorKind.UNKNOWN_ARGUMENT, tips=tips)
 
-    def _consume_option(self, tokens: list[str], index: int, run: _Run, chain: tuple[Parser, ...]) -> int:
+    def _consume_option(self, tokens: list[str], index: int, run: _Run, chain: tuple[Parser, ...], base: int) -> int:
         """处理一个选项 token, 返回下一个待处理下标。"""
         token = tokens[index]
         name, inline = _split_option(token)
@@ -638,6 +688,9 @@ class Parser:
         if arg is None:
             attached = self._attached_short(name, chain)
             if attached is None:
+                if run.tolerant:
+                    run.extras.append((base + index, token))
+                    return index + 1
                 raise self._unknown_argument(name, chain)
             arg, inline = attached
         if not arg.takes_values():
@@ -778,12 +831,13 @@ class Parser:
         items.append(item)
         run.namespace[dest] = items
 
-    def _assign_positionals(self, tokens: Sequence[str], run: _Run) -> None:
+    def _assign_positionals(self, pending: Sequence[tuple[int, str]], run: _Run) -> None:
         """把攒下的非选项 token 按定义顺序分给位置参数。
 
         变长形态 (`*` / `+` / `?`) 先给后面的位置参数留够最小值, 剩下的归自己,
         因此 `src*` 后接 `dst` 时 `dst` 一定拿得到最后一个 token。
         """
+        tokens = [token for _, token in pending]
         positionals = self._positionals
         cursor = 0
         total = len(tokens)
@@ -803,7 +857,7 @@ class Parser:
             cursor += take
             self._store_positional(arg, chunk, run)
         if cursor < total:
-            run.extras.extend(tokens[cursor:])
+            run.extras.extend(pending[cursor:])
 
     def _store_positional(self, arg: Argument, chunk: Sequence[str], run: _Run) -> None:
         """位置参数的落值: 空片段按 const / default / 空列表依次退让。"""

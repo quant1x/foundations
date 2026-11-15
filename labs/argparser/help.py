@@ -160,13 +160,16 @@ def _table(
 
 
 def _command_rows(parser: Parser) -> list[tuple[str, str]]:
-    """子命令章节的行: 名字 + 展示别名。"""
-    if parser.subparsers is None:
+    """子命令章节的行: 名字 + 展示别名; 自动生成的 `help` 排在最后。"""
+    subparsers = parser.subparsers
+    if subparsers is None:
         return []
     rows: list[tuple[str, str]] = []
-    for name, aliases, command in parser.subparsers.commands():
+    for name, aliases, command in subparsers.commands():
         head = f"{name}, {', '.join(aliases)}" if aliases else name
         rows.append((head, command.about or ""))
+    if not subparsers.has_command("help"):
+        rows.append(("help", "Print this message or the help of the given subcommand(s)"))
     return rows
 
 

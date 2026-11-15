@@ -6,7 +6,7 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、帮助版式与错误类别都已铺开，
-用例 165 条全绿（§4.1）。下一步按 §2 的统一口径在 Rust 侧落地（必实现的生产语言），落地后用同一批边界样本对拍
+用例 182 条全绿（§4.1）。下一步按 §2 的统一口径在 Rust 侧落地（必实现的生产语言），落地后用同一批边界样本对拍
 （§4.6）；`c++` / `go` / `zig` 可选，当前无调用方，按需再说。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -37,7 +37,8 @@
 6. **校验顺序**：互斥组（多于一个 / 必选组为空）→ `conflicts_with` → `requires` → 必填（选项与位置参数），
    报第一处问题，不汇总。
 7. **返回值**：解析成功返回 `Namespace`（属性与下标两种读法，`as_dict()` 取普通字典）；`parse_known_args`
-   额外返回未匹配的位置 token 列表。
+   额外返回认不出的 token 列表，按命令行顺序排列。未知选项只收该 token 本身、不连带吞掉其后的 token
+   （那些 token 照常按位置参数分配，与 `argparse` 一致）；`parse_args` 仍严格报错并保留相似项建议。
 8. **失败约定**：两个解析入口只抛异常、不打印不退出 —— 用法错误抛 `UsageError`（`kind` 取 `ErrorKind`
    之一：未知参数 / 前缀歧义 / 缺取值 / 取值非法 / 缺必填 / 冲突），`-h` / `--help` 抛 `HelpRequested(long=...)`，
    `-V` / `--version` 抛 `VersionRequested`。打印与退出码只由 `parse_or_exit` 承担：帮助与版本写 stdout 退 0，
@@ -49,6 +50,11 @@
 11. **平台差异**：只有两处且不改语义 —— 默认 `prog` 取 `sys.argv[0]` 的文件名（路径分隔符由
     `os.path.basename` 吸收）；`color="auto"` 依目标流是否终端与 `NO_COLOR` 判定着色。帮助宽度固定
     `max_width=100`、不读 `COLUMNS`，故各平台版式一致。
+12. **自动 `help` 子命令**：登记子命令后自动生成 `help` —— `prog help` 打印本命令长帮助，`prog help a b`
+    沿子命令名逐级下沉、打印最深一层的长帮助；走 `HelpRequested` 控制流，不写命名空间，也不进
+    `SubParsers.commands()`，只在帮助的 `Commands` 节末行占一行。本命令位置参数尚未够填时 `help` 仍按普通
+    位置 token 处理；用户自己登记了 `help` 子命令时以用户的为准、不生成。指向未登记的名字报 `UsageError`
+    （`unrecognized subcommand '<名字>'`）。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -60,6 +66,7 @@
 | 缺省值与环境变量 | `default` / `argument_default` / `env` / `SUPPRESS` | — | — | — | — | 部分落地（缺 rust） |
 | 校验 | `add_mutually_exclusive_group` / `conflicts_with` / `requires` / `required` | — | — | — | — | 部分落地（缺 rust） |
 | 子命令与全局参数 | `add_subparsers`（别名 / 必填 / `dest`）/ `global_` | — | — | — | — | 部分落地（缺 rust） |
+| 自动 `help` 子命令 | `add_subparsers` 后自动生成，可被同名自定义子命令覆盖 | — | — | — | — | 部分落地（缺 rust） |
 | 帮助与 usage 渲染 | `format_help(long=)` / `format_usage` / `print_help` / `add_group` | — | — | — | — | 部分落地（缺 rust） |
 | 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | — | — | — | — | 部分落地（缺 rust） |
 | 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` | — | — | — | — | 部分落地（缺 rust） |
@@ -85,8 +92,8 @@
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `labs/argparser/parser_test.py` | 113 | `python -m labs.argparser.parser_test` |
-| Python（spec） | `labs/argparser/help_test.py` | 52 | `python -m labs.argparser.help_test` |
+| Python（spec） | `labs/argparser/parser_test.py` | 128 | `python -m labs.argparser.parser_test` |
+| Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
 | Rust | 未落地 | — | — |
 | C++ | 未落地 | — | — |
 | Go | 未落地 | — | — |
@@ -95,7 +102,9 @@
 覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
 `REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 互斥 / 冲突 /
 依赖、`env` 兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 / `subcommand_negates_reqs`）、
-`parse_known_args` 与 `extras`、`SUPPRESS` / `argument_default`、类型转换与区间、错误类别、退出码与输出流、
+自动 `help` 子命令（本命令 / 下沉一二级 / 未知名字 / 被同名自定义子命令覆盖 / 位置参数未够填时让位）、
+`parse_known_args` 与 `extras`（未知选项只收自身不吞取值、extras 保命令行顺序、短选项粘值与 `=` 形态整体收下）、
+`SUPPRESS` / `argument_default`、类型转换与区间、错误类别、退出码与输出流、
 定义期校验（重名 / 未知关键字 / `REMAINDER` 之后加位置参数 / 命令链 `dest` 重复）、usage 组成与章节顺序、
 标注与 `hide`、分组、对齐与折行、`-h` 与 `--help` 的区分、着色开关。
 
@@ -146,9 +155,7 @@ Rust / C++ / Go / Zig 尚未落地，行位先留；落地后按 §4.6 与本节
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | Rust 侧落地 | §2 全部语义与 §4.6 对拍 | 无技术阻塞，待排期 | §1 / §2 / §4.6 | #90 | 高 |
-| `parse_known_args` 容忍未知选项 | 未知选项是否连带吞掉一个取值 | 口径未定：吞错会把错位传进业务层，故当前一律报错 | §2 / §4.1 | #90 | 中 |
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
-| `help` 子命令自动生成 | 带子命令时自动加 `help` 子命令 | 无技术阻塞，待排期 | §2 / §4.1 | #90 | 低 |
 | shell 补全与 `@file` 前缀取参 | 补全生成、`fromfile_prefix_chars` 对等物 | 无技术阻塞，待排期 | §2 | #90 | 低 |
 | `overrides_with` / `required_unless_present` / 多值组 | 三者叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |

@@ -16,6 +16,7 @@ from labs.argparser import (
     SUPPRESS,
     Argument,
     ErrorKind,
+    HelpRequested,
     Namespace,
     Parser,
     UsageError,
@@ -304,6 +305,54 @@ build_parser = commands.lookup("build")
 check("子命令的 prog 带父命令", build_parser is not None and build_parser.prog == "tool build")
 check("子命令沿用父命令版本", build_parser is not None and build_parser.version == "9.9.9")
 
+# ---- 自动生成的 help 子命令 --------------------------------------------
+
+
+def help_target(parser: Parser, argv: list[str]) -> tuple[bool, str | None]:
+    """跑一次 `help ...`, 返回 (是否走长帮助, 目标命令的 prog)。"""
+    try:
+        parser.parse_args(argv)
+    except HelpRequested as exc:
+        return exc.long, exc.parser.prog if exc.parser is not None else None
+    return False, None
+
+
+parser = _tool()
+check("help 子命令打印本命令帮助", help_target(parser, ["help"]) == (True, "tool"), help_target(parser, ["help"]))
+check(
+    "help 子命令下沉一级",
+    help_target(parser, ["help", "build"]) == (True, "tool build"),
+    help_target(parser, ["help", "build"]),
+)
+check(
+    "help 子命令下沉两级",
+    help_target(parser, ["help", "build", "release"]) == (True, "tool build release"),
+    help_target(parser, ["help", "build", "release"]),
+)
+text = failure(parser, ["help", "nosuch"])
+check("help 指向未知子命令", "unrecognized subcommand 'nosuch'" in text, text)
+
+out = io.StringIO()
+code = 0
+with contextlib.redirect_stdout(out):
+    try:
+        parser.parse_or_exit(["help", "build"])
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+check("help 子命令退 0 并打印目标帮助", code == 0 and "Usage: tool build" in out.getvalue(), out.getvalue())
+
+parser = Parser("ownhelp", color="never")
+own = parser.add_subparsers(dest="cmd")
+own.add_parser("help", about="自定义帮助")
+check("自定义 help 子命令不被顶掉", parser.parse_args(["help"]).cmd == "help")
+
+parser = Parser("poshelp", color="never")
+parser.add_argument("first", help="第一个")
+pos = parser.add_subparsers(dest="cmd")
+pos.add_parser("build")
+namespace = parser.parse_args(["help", "build"])
+check("位置参数没填够时 help 当位置参数", namespace.first == "help" and namespace.cmd == "build", namespace)
+
 # ---- 已知参数与多余参数 ------------------------------------------------
 
 parser = Parser("known", color="never")
@@ -318,6 +367,33 @@ namespace, extras = parser.parse_known_args(["a", "b", "c"])
 check("多余位置参数进 extras", namespace.first == "a" and extras == ["b", "c"], extras)
 text = failure(parser, ["a", "b"])
 check("parse_args 拒绝多余位置参数", "unexpected argument 'b' found" in text, text)
+
+parser = Parser("tolerant", color="never")
+parser.add_argument("--flag", action="store_true", help="开关")
+parser.add_argument("first", help="第一个")
+namespace, extras = parser.parse_known_args(["--nope", "a", "--flag"])
+check(
+    "未知选项只收自身不吞取值",
+    extras == ["--nope"] and namespace.first == "a" and namespace.flag is True,
+    (namespace, extras),
+)
+namespace, extras = parser.parse_known_args(["a", "b", "--nope"])
+check("extras 按命令行顺序", extras == ["b", "--nope"], extras)
+namespace, extras = parser.parse_known_args(["-xval", "a"])
+check("未知短选项粘值整体收下", extras == ["-xval"], extras)
+namespace, extras = parser.parse_known_args(["--nope=1", "a"])
+check("未知长选项带等号整体收下", extras == ["--nope=1"], extras)
+namespace, extras = Parser("nofiles", color="never").parse_known_args(["--nope", "value"])
+check("没有位置参数可接时取值也不丢", extras == ["--nope", "value"], extras)
+text = failure(parser, ["a", "--nope"])
+check("parse_args 仍严格报未知选项", "unexpected argument '--nope' found" in text, text)
+check("严格模式保留相似项建议", "a similar argument exists: '--flag'" in failure(parser, ["a", "--flah"]), "无建议")
+
+parser = Parser("cross", color="never")
+parser.add_argument("first", help="第一个")
+parser.add_subparsers(dest="cmd").add_parser("build")
+namespace, extras = parser.parse_known_args(["a", "b", "build", "c"])
+check("跨层 extras 仍按命令行顺序", namespace.first == "a" and extras == ["b", "c"], extras)
 
 # ---- SUPPRESS 与 argument_default -------------------------------------
 
