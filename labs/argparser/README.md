@@ -1,7 +1,6 @@
-# argparser：命令行解析
+# argparser：借鉴 Python argparse 与 Rust clap 实现的命令行参数解析器
 
-Python `argparse` 的语义 + Rust `clap` 的交互。本目录只收「一条命令怎么定义、怎么解析、怎么把错误说清楚」，
-不收 shell 补全、子进程分发与业务校验。
+本目录只收「一条命令怎么定义、怎么解析、怎么把错误说清楚」，不收 shell 补全、子进程分发与业务校验。
 
 与 `mpr/flag` 无关：`mpr/flag` 是 Go `flag` 语义的最小实现（只认 `-name`、遇到第一个非 flag 即停、没有子命令），
 两者各自独立、互不调用。`panshi/tool` 下的工具仍用标准库 `argparse`，是否迁移未排期。

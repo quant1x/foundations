@@ -1,4 +1,4 @@
-# argparser：把 argparse 的语义与 clap 的交互合到一处
+# argparser：借鉴 Python argparse 与 Rust clap 实现的命令行参数解析器
 
 做参数定义与解析：选项 / 位置参数、数量形态、取值动作与类型转换、子命令、互斥与校验、帮助与错误版式。
 **不做** shell 补全、命令分发与业务校验；与 `mpr/flag` 无关（那是 Go `flag` 语义的最小实现，两者互不调用）。
