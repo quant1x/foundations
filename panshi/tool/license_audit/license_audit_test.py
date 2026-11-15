@@ -104,6 +104,50 @@ class ScanDirsTest(unittest.TestCase):
             self.assertIn("lab", names)
 
 
+class NoticesTemplateTest(unittest.TestCase):
+    """声明文件缺失时按模板自动生成骨架, 且生成后可被刷新流程直接使用."""
+
+    def test_template_covers_all_sections(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            created = notices.write_template(root)
+            self.assertIsNotNone(created)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            for start, end, _, _ in notices._SECTIONS:
+                self.assertEqual(text.count(start), 1, start)
+                self.assertEqual(text.count(end), 1, end)
+            raw = (root / notices.NOTICES_FILENAME).read_bytes()
+            self.assertNotIn(b"\r", raw)  # 仓库约定 LF
+            self.assertTrue(raw.endswith(b"\n"))
+
+    def test_template_does_not_overwrite(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            md = root / notices.NOTICES_FILENAME
+            md.write_text("# 人工正文\n", encoding="utf-8", newline="\n")
+            self.assertIsNone(notices.write_template(root))
+            self.assertEqual(md.read_text(encoding="utf-8"), "# 人工正文\n")
+
+    def test_refresh_generates_template_and_reports_todo(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            notices.refresh(root, report)
+            self.assertTrue((root / notices.NOTICES_FILENAME).is_file())
+            self.assertTrue(any("已按模板生成骨架" in issue for issue in report.issues))
+
+    def test_refresh_renders_into_generated_template(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            report.add_component(Component("python", "requests", "2.34.2", "Apache-2.0"))
+            report.mark_ok("python", True)
+            notices.refresh(root, report)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn("| requests | 2.34.2 | Apache-2.0 |  |", text)
+            self.assertIn("python", report.rendered_sections)
+
+
 class NoticesTest(unittest.TestCase):
     def test_split_cells_trims_edges(self):
         self.assertEqual(notices._split_cells("| a | b |"), ["a", "b"])

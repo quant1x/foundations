@@ -20,8 +20,9 @@
   或目录内含 `.git`（submodule、整仓 clone）即整枝剪掉（判定见
   [`vendored.py`](../vendored.py)，与 `license_header` 同一份约定）—— 上游代码
   import 什么包是上游自己的依赖，不算本仓未声明依赖；
-- 输出两类仓库级合规物：`THIRD-PARTY-NOTICES.md`（组件清单，仓库根）与
-  `third_party/licenses/<lang>/`（许可证全文归档），随发行产物附带；
+- 输出两类仓库级合规物：`THIRD-PARTY-NOTICES.md`（组件清单，仓库根；仓库里没有该文件时
+  按内置模板自动生成骨架，六个围栏区段与四列表头齐备）与 `third_party/licenses/<lang>/`
+  （许可证全文归档），随发行产物附带；
 - `THIRD-PARTY-NOTICES.md` 的带围栏机器区段（Python 表格、C++ 表格、Rust 直接依赖
   表格与完整依赖闭包、Go 表格、Java 表格）由本工具每次运行自动刷新：
   表格「版权 / 主页」列与闭包
@@ -62,6 +63,8 @@ python -m panshi.tool.license_audit <lang>...   # 模块入口（安装为 pansh
 
 两类「机器无法自动确定」情形都会让审计退出码为 1：
 
+- **声明文件缺失**：仓库根没有 `THIRD-PARTY-NOTICES.md` 时，先按内置模板生成骨架并记一条
+  待办，提示人工补充头部说明与各组件表「版权 / 主页」列；
 - **许可证文本缺失**：本机缓存取不到该组件的许可证文本（上游不随包分发、或本地
   从未下载），此时不生成该归档。发布前**必须补齐**（可参照既有做法人工补录，
   如 Rust 侧占位子 crate 按 MIT 文本补录），补录到
@@ -116,7 +119,7 @@ panshi/tool/license_audit/
 ├── __main__.py        # python -m panshi.tool.license_audit 入口，委托 cli.main
 ├── cli.py             # 总入口: 语言名分派到 handlers → 刷新 md 机器区段 → 落待办清单
 ├── report.py          # 扫描结果容器 (Component/Report): 组件记录 + 待办 + 语言成功状态
-├── notices.py         # THIRD-PARTY-NOTICES.md 机器区段刷新器 (人工列继承, 不确定项进待办)
+├── notices.py         # THIRD-PARTY-NOTICES.md 机器区段刷新器 (缺失时生成模板骨架, 人工列继承, 不确定项进待办)
 ├── todo.py            # 仓库根 THIRD-PARTY-TODO.md 待办清单落盘 (无待办自动删除)
 ├── fetch.py           # 许可证全文补录下载器 (仅人工补录用, 不参与自动扫描)
 └── handlers/          # 各语言扫描实现 (注册表 + 语言实现)

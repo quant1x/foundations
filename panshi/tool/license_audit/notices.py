@@ -57,6 +57,83 @@ _DEV_NOTES = {
 }
 _DEV_NOTE_DEFAULT = "（dev 依赖，仅测试）"
 
+# 声明文件固定落在仓库根; 缺失时按 _TEMPLATE 生成骨架, 围栏与 _SECTIONS 一一对应
+NOTICES_FILENAME = "THIRD-PARTY-NOTICES.md"
+
+# 骨架生成后要提示人工补的待办 (cli 与 refresh 共用同一句, 由 Report 去重)
+TEMPLATE_TODO = (
+    "仓库根不存在第三方声明文件：已按模板生成骨架，请补充头部说明与各组件表"
+    "「版权 / 主页」列后重跑"
+)
+
+_TEMPLATE = """# 第三方组件声明（Third-Party Notices）
+
+本文件列出来自第三方的组件及其许可证，按各许可证要求随产物分发并归档。
+项目本体版权与许可见仓库根 `LICENSE`；许可证全文归档于
+`third_party/licenses/<语言>/<组件>-<版本>/`。
+
+## 文档结构与维护边界
+
+带围栏注释（`<!--…_START-->` ~ `<!--…_END-->`）的区段由 `labs-license-audit` 按锁文件与
+工具链元数据自动全量重建；围栏之外的内容一律人工维护。
+
+**机器生成区段**（勿手抄、勿手改，重跑即全量重建）：下方各语言组件表与 Rust 依赖闭包，
+对应命令为 `labs-license-audit <语言>`。
+
+**人工维护内容**（工具原样保留）：围栏外的正文（本头部、各小节导语与表外注记、归档目录、
+更新流程）；机器区段内的人工程 —— 组件表「版权 / 主页」列按组件名从旧文件继承、Rust 闭包
+分组标题的履行注文按许可证表达式继承。新增组件或新表达式组若缺人工内容，该格留空并在根
+`THIRD-PARTY-TODO.md` 记待办，绝不编造。
+
+## Python
+
+<!--PYTHON_COMPONENTS_START-->
+| 组件 | 版本 | 许可证 | 版权 / 主页 |
+|---|---|---|---|
+<!--PYTHON_COMPONENTS_END-->
+
+## C++（Conan）
+
+<!--CPP_COMPONENTS_START-->
+| 组件 | 版本 | 许可证 | 版权 / 主页 |
+|---|---|---|---|
+<!--CPP_COMPONENTS_END-->
+
+## Rust 直接依赖
+
+<!--RUST_DIRECT_START-->
+| 组件 | 版本 | 许可证 | 版权 / 主页 |
+|---|---|---|---|
+<!--RUST_DIRECT_END-->
+
+## Rust 依赖闭包（Cargo.lock）
+
+按许可证表达式分组，每行含 purl 与 sha256，可对接 SBOM / Dependency-Track。
+
+<!--RUST_CLOSURE_START-->
+<!--RUST_CLOSURE_END-->
+
+## Go
+
+<!--GO_COMPONENTS_START-->
+| 组件 | 版本 | 许可证 | 版权 / 主页 |
+|---|---|---|---|
+<!--GO_COMPONENTS_END-->
+
+## Java
+
+<!--JAVA_COMPONENTS_START-->
+| 组件 | 版本 | 许可证 | 版权 / 主页 |
+|---|---|---|---|
+<!--JAVA_COMPONENTS_END-->
+
+## 归档与更新
+
+- 许可证全文：`third_party/licenses/<语言>/<组件>-<版本>/`；
+- 刷新（仓库根执行）：`labs-license-audit`（不带语言 = 全部语言）；某语言扫描失败时其区段保持原样；
+- 待办：根 `THIRD-PARTY-TODO.md`（无待办自动删除），发布前必须清零。
+"""
+
 
 # ---------------------------------------------------------------- md 基础解析
 
@@ -287,14 +364,28 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
 
 # ---------------------------------------------------------------- 主入口
 
+def write_template(root: Path) -> Path | None:
+    """声明文件缺失时按模板生成骨架; 返回写入路径, 已存在或写入失败返回 None."""
+    md = root / NOTICES_FILENAME
+    if md.is_file():
+        return None
+    try:
+        md.write_text(_TEMPLATE, encoding="utf-8", newline="\n")
+    except OSError:
+        return None
+    return md
+
+
 def refresh(root: Path, report: Report) -> bool:
     """刷新 md 机器区段; 返回是否发生写回. 区段对应语言本次失败则保持原样。"""
-    md = root / "THIRD-PARTY-NOTICES.md"
+    md = root / NOTICES_FILENAME
     if not md.is_file():
-        report.add_issue(
-            "仓库根 THIRD-PARTY-NOTICES.md 不存在：机器区段无法刷新，请先建立该声明文件"
-        )
-        return False
+        if write_template(root) is None:
+            report.add_issue(
+                f"仓库根 {NOTICES_FILENAME} 不存在且无法生成：机器区段无法刷新, 请先建立该声明文件"
+            )
+            return False
+        report.add_issue(TEMPLATE_TODO)
     lines = md.read_text(encoding="utf-8", errors="replace").splitlines()
 
     changed = False
@@ -345,4 +436,4 @@ def _find_section(lines: List[str], start_mark: str, end_mark: str):
     return s, e
 
 
-__all__ = ["refresh"]
+__all__ = ["NOTICES_FILENAME", "TEMPLATE_TODO", "refresh", "write_template"]

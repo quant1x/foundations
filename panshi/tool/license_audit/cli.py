@@ -11,9 +11,9 @@ go-licenses / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
 每个实现暴露 ``run(root, report)`` 并返回退出码 int。
 
 一次审计收尾时:
-  1. 把扫描到的组件记录交给 notices.refresh() 刷新仓库根 THIRD-PARTY-NOTICES.md
-     的机器区段 (表格/闭包列表; 人工列继承旧文件, 新增且无法自动确定的部分
-     登记为待办);
+  1. 声明文件缺失时先按模板生成骨架 (notices.write_template), 再把扫描到的组件记录
+     交给 notices.refresh() 刷新其机器区段 (表格/闭包列表; 人工列继承旧文件,
+     新增且无法自动确定的部分登记为待办);
   2. 把全部待办 (机器无法自动确定的事项) 写入仓库根 THIRD-PARTY-TODO.md (无待办
      自动删除), 有待办则退出码为 1 —— 发布前必须清零。
 
@@ -76,7 +76,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 语言扫描失败时其 md 区段保持原样, 不参与本次刷新
         report.mark_ok(lang, code == 0)
 
-    # 收尾 1: 刷新 THIRD-PARTY-NOTICES.md 机器区段 (人工列继承, 不确定项进待办)
+    # 收尾 1: 声明文件缺失时生成骨架, 再刷新机器区段 (人工列继承, 不确定项进待办)
+    if notices.write_template(root) is not None:
+        print(f"[notices] 已生成 {notices.NOTICES_FILENAME} 骨架, 请补充头部说明与版权列")
+        report.add_issue(notices.TEMPLATE_TODO)
     notices.refresh(root, report)
     for section in sorted(report.rendered_sections):
         print(f"[notices] 已刷新 THIRD-PARTY-NOTICES.md 机器区段 {section}")
