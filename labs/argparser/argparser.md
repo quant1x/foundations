@@ -5,12 +5,12 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、帮助版式与错误
-类别都已铺开，用例 191 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` + `parser` + `help`
-四层，用例分别 53 / 32 / 32 / 21 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 / 错误块五个样本都与
-Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` / `print_help`）；`@file` 取参已落
-Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、入口签名需另定，暂未落（见 §5）。下一步按 §5
-推进派生式声明与 shell 补全。
+**当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
+与版式、错误类别都已铺开，用例 206 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` + `error` +
+`parser` + `help` 四层，用例分别 55 / 34 / 34 / 23 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 / 窄幅折行 /
+错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` / `print_help`）；
+`@file` 取参已落 Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、入口签名需另定，暂未落
+（见 §5）。下一步按 §5 推进派生式声明与 shell 补全。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -51,8 +51,9 @@ Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、�
 10. **文案语言**：错误正文与 usage 为英文且与 `clap` 同形（`error:` / `tip:` / `For more information, try
     '--help'.`），跨语言对拍与用例断言都按这套；`about` / `help` 等用户文字由调用方给，不做翻译层。
 11. **平台差异**：只有两处且不改语义 —— 默认 `prog` 取 `sys.argv[0]` 的文件名（路径分隔符由
-    `os.path.basename` 吸收）；`color="auto"` 依目标流是否终端与 `NO_COLOR` 判定着色。帮助宽度固定
-    `max_width=100`、不读 `COLUMNS`，故各平台版式一致。
+    `os.path.basename` 吸收）；`color="auto"` 依目标流是否终端与 `NO_COLOR` 判定着色。帮助宽度默认固定
+    `max_width=100`、不读 `COLUMNS`，故各平台版式一致；只有登记了 `auto_width` 才按 `COLUMNS` 取（去掉首尾
+    空白后须为正整数，否则退回 `max_width`）。
 12. **自动 `help` 子命令**：登记子命令后自动生成 `help` —— `prog help` 打印本命令长帮助，`prog help a b`
     沿子命令名逐级下沉、打印最深一层的长帮助；走 `HelpRequested` 控制流，不写命名空间，也不进
     `SubParsers.commands()`，只在帮助的 `Commands` 节末行占一行。本命令位置参数尚未够填时 `help` 仍按普通
@@ -63,6 +64,9 @@ Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、�
     一个空 token；展开结果里再出现的前缀继续展开，嵌套超过 16 层按用法错误报（挡住自引用），打不开文件
     同样按用法错误报（`ErrorKind.OTHER`，文案 `unable to open file '<路径>'`）。展开只在顶层做一次，
     子命令沿用展开后的 token，与 `argparse` 一致。
+14. **覆盖**：`overrides_with` 双向生效 —— 一对里命令行上后出现的留下，先出现的从命名空间摘掉、按默认值
+    重填；只认命令行上的出现顺序，环境变量与默认值都不参与。收尾顺序固定为 覆盖 → 环境变量 → 校验 →
+    默认值，所以被覆盖的参数不会带着取值参与互斥 / 依赖判定。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -80,6 +84,8 @@ Python / Rust / C++ / Go 四侧，Zig 侧因 0.17 起文件读写要传 `Io`、�
 | 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `best_match` | `UsageError` / `ErrorKind` / `BestMatch` | `UsageError` / `ErrorKind` / `best_match` | 已落地 |
 | 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` / `print_help` | `Parser::parse` / `Parser::parse_known` / `Parser::parse_or_exit` / `Parser::print_help` / `ParseError::exit_code` | `Parser::parse` / `Parser::parse_known` / `Parser::parse_or_exit` / `Parser::print_help` / `exit_code` | `Parser.Parse` / `Parser.ParseKnown` / `Parser.ParseOrExit` / `Parser.PrintHelp` / `ExitCode` | `Parser.parse` / `Parser.parse_known` / `Parser.parse_or_exit` / `Parser.print_help` / `Outcome.exit_code` | 已落地 |
 | `@file` 取参 | `fromfile_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser::with_from_file_prefix_chars` | `Parser.WithFromfilePrefixChars` | —（0.17 起文件读写要传 `Io`，入口形态待定） | 部分落地（Zig 未落） |
+| 覆盖 | `overrides_with` | `Argument::overrides_with` | `Argument::overrides_with` | `Argument.OverridesWith` | `Argument.overrides_with` | 已落地 |
+| 帮助宽度 | `max_width` / `auto_width`（读 `COLUMNS`） | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser::with_max_width` / `with_auto_width` / `width` | `Parser.WithMaxWidth` / `WithAutoWidth` / `Width` | `Parser.with_max_width` / `with_auto_width` / `width` | 已落地 |
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `help::render_error` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `render_error` | `ColorChoice` / `Parser.ColorEnabled` / `Style` / `RenderError` | `ColorChoice` / `Parser.color_enabled` / `Style` / `help.render_error` | 已落地 |
 
 **单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
@@ -139,11 +145,11 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `labs/argparser/parser_test.py` | 137 | `python -m labs.argparser.parser_test` |
+| Python（spec） | `labs/argparser/parser_test.py` | 152 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
-| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 53 | `cargo test -p labs` |
-| C++ | `labs/argparser/parser_test.cpp` | 32 个用例 / 157 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
-| Go | `labs/argparser/parser_test.go` / `help_test.go` | 32 | `go test ./labs/argparser` |
+| Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs`（内联 `mod tests`） | 55 | `cargo test -p labs` |
+| C++ | `labs/argparser/parser_test.cpp` | 34 个用例 / 165 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test` ＋ `ctest -C Debug -R labs_argparser` |
+| Go | `labs/argparser/parser_test.go` / `help_test.go` | 34 | `go test ./labs/argparser` |
 | Zig | `labs/argparser/parser_test.zig` | 21 | `zig test labs/argparser/parser_test.zig` |
 | Zig | `labs/argparser/help_test.zig` | 9 个用例 / 73 条断言 | `zig test labs/argparser/help_test.zig` |
 
@@ -156,7 +162,8 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 定义期校验（重名 / 未知关键字 / `REMAINDER` 之后加位置参数 / 命令链 `dest` 重复）、usage 组成与章节顺序、
 标注与 `hide`、分组、对齐与折行、`-h` 与 `--help` 的区分、着色开关、
 `@file` 展开（默认不展开 / 每行一个 token / 行内不拆词 / 嵌套 / `parse_known_args` 同样展开 / 空行成空 token /
-打不开与自引用的报错）。
+打不开与自引用的报错）、`overrides_with`（后出现者胜 / 反向同样 / 被覆盖方退回默认值 / 指向未登记参数报
+定义期错误）、帮助宽度（默认不读 `COLUMNS` / 开了 `auto_width` 才读 / 非法与非正值退回 `max_width`）。
 
 未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
 （当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
@@ -171,7 +178,7 @@ Rust / C++ / Go / Zig 四侧覆盖同一批可判定项（`spec` / `error` / `pa
 报错），Zig 侧未落（§5）。
 
 差异只在用例条数，属于平台手段而非语义：Zig 侧把 `env` 用例留给对拍、不在单测里改进程环境（见
-`parser_test.zig` 的文件头说明），故 Zig 21 条；C++ 与 Go 的 32 条里各有 9 组 `help` 用例，Rust 的 53 条里
+`parser_test.zig` 的文件头说明），故 Zig 23 条；C++ 与 Go 的 34 条里各有 9 组 `help` 用例，Rust 的 55 条里
 有 9 条（`help.rs` 内联 `mod tests`），Zig 另起 `help_test.zig`（9 个用例 / 73 条断言）。四侧的 `help`
 用例都覆盖 `help_test.py` 的 54 项检查：usage 组成、章节顺序、标注、分组、对齐与折行、子命令继承全局参数、
 错误版式、着色与入口的落点。
@@ -238,6 +245,5 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 | 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
 | Zig 侧 `@file` 取参 | 前缀展开落在哪一层 | Zig 0.17 起文件读写要传 `Io`，解析入口要么收 `Io`、要么改由调用方预展开，形态未定 | §2 | #90 | 中 |
 | shell 补全 | 补全生成（bash / zsh / fish） | 无技术阻塞，待排期 | §2 | #90 | 低 |
-| `overrides_with` / `required_unless_present` / 多值组 | 三者叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
+| `required_unless_present` / 多值组 | 与 `overrides_with` 叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
 | 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |
-| 终端宽度自适应 | 读 `COLUMNS` / 终端尺寸 | 无技术阻塞，待排期 | §2 / §4.1 | #90 | 低 |
