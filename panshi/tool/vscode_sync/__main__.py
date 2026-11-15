@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""python -m panshi.tool.vscode_sync 入口 (源码树: python -m tools.vscode_sync)."""
+"""python -m panshi.tool.vscode_sync 入口, 委托 cli.main."""
 
 import sys
 

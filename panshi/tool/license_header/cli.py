@@ -6,7 +6,6 @@
 
 默认根取当前工作目录, 不依赖模块文件位置: 安装为 panshi 包后以 ``python -m
 panshi.tool.license_header`` (或 console script ``labs-license-header``) 从仓库根执行为准;
-源码树 (未安装) 内则在仓库根 ``python -m tools.license_header``, 行为一致。
 
 子命令 ``info``: 输出 license header 必要信息 (版权模板、持有人、SPDX 与来源
 文件, 纯文本无警告); 信息缺失/非法时按配置错误退出。

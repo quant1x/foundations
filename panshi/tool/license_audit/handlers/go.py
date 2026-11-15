@@ -7,8 +7,7 @@
 由 panshi.tool.license_audit 统一调度 (``run(root)``), 等价旧脚本
 python/gen_third_party_go.py (仓库根执行):
 
-    python -m panshi.tool.license_audit go          # 安装为 panshi 包后
-    python -m tools.license_audit go               # 源码树 (未安装)
+    python -m panshi.tool.license_audit go          # 从仓库根执行
 
 前置:
   - Go 工具链可用;

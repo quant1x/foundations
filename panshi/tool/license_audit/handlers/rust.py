@@ -7,8 +7,7 @@
 由 panshi.tool.license_audit 统一调度 (``run(root)``), 等价旧脚本
 python/gen_third_party.py (仓库根执行):
 
-    python -m panshi.tool.license_audit rust        # 安装为 panshi 包后
-    python -m tools.license_audit rust             # 源码树 (未安装)
+    python -m panshi.tool.license_audit rust        # 从仓库根执行
 
 行为:
   1. 读取 cargo metadata（基于 Cargo.lock 的完整解析闭包，含传递依赖）;

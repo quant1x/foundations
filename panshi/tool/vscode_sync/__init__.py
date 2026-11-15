@@ -12,7 +12,7 @@
     python -m panshi.tool.vscode_sync --root DIR   # 对指定工作区根目录执行
     labs-vscode-sync                              # console script 等价入口
 
-源码树 (未安装) 内从仓库根等价 ``python -m tools.vscode_sync``。根目录缺省由项目
+根目录缺省由项目
 布局推演: 项目根标记 (``pyproject.toml`` → ``LICENSE`` → ``.git``, 且该目录下确有
 共享层) 优先, 其次取共享层本身所在的那一层, 都不命中时退回当前工作目录并报
 "未找到任何配置层"。

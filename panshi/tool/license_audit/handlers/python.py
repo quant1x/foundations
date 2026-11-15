@@ -6,8 +6,7 @@
 
 由 panshi.tool.license_audit 统一调度 (``run(root)``):
 
-    python -m panshi.tool.license_audit python      # 安装为 panshi 包后
-    python -m tools.license_audit python           # 源码树 (未安装)
+    python -m panshi.tool.license_audit python      # 从仓库根执行
 
 行为:
   1. 解析仓库根 pyproject.toml 的 [project].dependencies / optional-dependencies,

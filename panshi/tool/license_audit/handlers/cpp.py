@@ -7,8 +7,7 @@
 由 panshi.tool.license_audit 统一调度 (``run(root)``), 等价旧脚本
 python/gen_third_party_cpp.py (仓库根执行):
 
-    python -m panshi.tool.license_audit cpp         # 安装为 panshi 包后
-    python -m tools.license_audit cpp              # 源码树 (未安装)
+    python -m panshi.tool.license_audit cpp         # 从仓库根执行
 
 行为:
   1. 运行 `conan graph info . --format=json` 解析依赖图(基于 conanfile.py,
