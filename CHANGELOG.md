@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.44] - 2026-11-15
+### Changed
+- refactor[go]:将 scoring 迁出 mpr，改由 quant1x 的 learn/scoring 承接
+  - 删除 mpr/scoring 的 Go 存量实现（scoring.go / processors.go / scoring_test.go / README.md）
+  - mpr/README.md 去掉 scoring 目录行，分发边界改为只描述 base 与 flag
+  - 根 README.md 语言角色表、目录树与 Go 单模块说明去掉 mpr/scoring
+  - CONTRIBUTING.md 语言角色表与 Go 演进说明去掉 mpr/scoring
+  - pyproject.toml 包排除项与 MANIFEST.in 的 prune 同步移除 mpr/scoring
+  - mpr/base/README.md 与 .editorconfig 的 scoring 表述一并清理
+  - 验证：go build ./... 与 go vet ./mpr/... 均通过
+- release version 0.2.44
+
 ## [0.2.43] - 2026-11-15
 ### Changed
 - fix[python]: 修订源代码版权信息
@@ -4605,7 +4617,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...HEAD
+[0.2.44]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...v0.2.44
 [0.2.43]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...v0.2.43
 [0.2.42]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...v0.2.42
 [0.2.41]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...v0.2.41
