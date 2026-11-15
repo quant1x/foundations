@@ -69,14 +69,14 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | --- | --- | --- | --- |
 | 1 | **Python（spec / 研究）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`、`mpr/` 与 `labs/` 下的 `.py` |
 | 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi`、`mpr`（`publish = false`，lib 名 `mpr`）与 `crates/macros` |
-| — | **Go（工具链 / 对等实现）** | 工具链与对等实现；`mpr/scoring` 存量维护 | `mpr/**/*.go` 与 `mpr/scoring` |
+| — | **Go（工具链 / 对等实现）** | 工具链与对等实现 | `mpr/**/*.go` |
 | — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
 | — | **Zig（技术储备）** | 技术验证，不承诺生产 | `mpr/**/*.zig`（按需） |
 
 - **主线是 Python → Rust**：语义先由 Python 定，Rust 为生产实现；Go / C++ / Zig 按需对等落地，
   不自行发明分支。
 - **新增语言或调整角色**：同批更新本节与 README，再投入使用；各语言公共 API 以 Python spec 为准。
-- **Go 不再"只冻不扩"**：`mpr/scoring` 仍原地维护；新语义需要 Go 版本时，按 spec 对等实现。
+- **Go 不再"只冻不扩"**：新语义需要 Go 版本时，按 spec 对等实现。
 - **不得把某门语言当成全部语言的语义源头**（反例：文档写"以 Rust 为基准"）。语义判断以 Python
   为准。
 - 某能力只在非 Python 侧存在时，先补 Python spec，再谈落地，不允许"某语言有、Python 没有"长期并存。

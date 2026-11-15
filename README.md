@@ -22,7 +22,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 | --- | --- | --- | --- |
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py`、`mpr/**/*.py` |
 | **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `mpr` 基础库（`publish = false`）+ `crates/macros` 过程宏 |
-| **tooling** | Go | 工具链与对等实现；`mpr/scoring` 存量维护 | `mpr/**/*.go` |
+| **tooling** | Go | 工具链与对等实现 | `mpr/**/*.go` |
 | **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
 | **reserve** | Zig | 技术验证，不承诺生产 | `mpr/**/*.zig` |
 
@@ -80,7 +80,7 @@ foundations/
 │   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
 ├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
-│   ├── base/ scoring/
+│   ├── base/
 │   └── flag/            # 命令行解析(python + rust + go + c++ + zig)
 │       └── flag.md
 ├── crates/              # Rust 大型功能库
@@ -101,7 +101,7 @@ Rust 侧是 **Cargo 工作区**：根 `Cargo.toml` 只放成员与共享元数�
 `panshi/`、`mpr/` 同形。`panshi` 的 lib 根是 `panshi/mod.rs`；`mpr` 的 lib 根是 `mpr/mod.rs`，
 库名 `mpr`。`labs` 只作实验、`publish = false`。`Cargo.lock` 按库的惯例不入库。
 
-Go 侧是单模块（根 `go.mod`），包路径与目录同形（`mpr`、`mpr/scoring`）；C++ 侧由根
+Go 侧是单模块（根 `go.mod`），包路径与目录同形（`mpr`、`mpr/flag`）；C++ 侧由根
 `CMakeLists.txt` + `conanfile.py` 驱动，Windows 用 MSVC v143、CMake ≥ 3.25、Conan 2；
 Zig 侧按需在各模块目录提供 `build.zig`。
 

@@ -26,7 +26,7 @@ indent_style = space
 indent_size = 4
 max_line_length = 100
 
-# Go：gofmt 用制表符（panshi/mpr/scoring 为存量实现）
+# Go：gofmt 用制表符（mpr/flag 的 Go 对等实现）
 [*.go]
 indent_style = tab
 

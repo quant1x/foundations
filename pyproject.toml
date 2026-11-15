@@ -97,12 +97,11 @@ local_scheme = "no-local-version"
 include-package-data = false
 
 # 包发现按前缀收口: 随包分发的是 panshi 契约层、工具与 mpr 基础库; 其余显式排除。
-# mpr/scoring 不随发行物走; labs / docs / scripts 等同理。
+# labs / docs / scripts 等不随发行物走。
 [tool.setuptools.packages.find]
 include = ["panshi", "panshi.*", "mpr", "mpr.*"]
 exclude = [
     "docs", "docs.*",
-    "mpr.scoring", "mpr.scoring.*",
     "labs", "labs.*",
     "scripts", "scripts.*",
     "temp", "temp.*",
