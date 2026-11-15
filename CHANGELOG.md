@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.45] - 2026-11-15
+### Changed
+- refactor[python,rust,go,cpp,zig]:将 argparser 由 labs 迁入 mpr
+  - 目录整体迁移: labs/argparser/ → mpr/argparser/，五侧源码、用例与两份文档一并随迁，git 识别为改名
+  - Python: mpr.argparser 取代 labs.argparser（import 与 python -m 运行命令），内部相对导入不变
+  - Rust: 模块由 labs crate 的 argparser 移到 quant1x-mpr crate，mpr/mod.rs 增加 pub mod argparser，labs/mod.rs 去掉该模块
+  - C++: 头文件包含路径改为 mpr/argparser/*.hpp，CMake 目标 labs_argparser* 改名为 mpr_argparser*（含两个 ctest 用例名）
+  - Go: 包路径 labs/argparser → mpr/argparser，包名仍为 argparser；Zig 侧是相对 @import，路径随目录自动跟随
+  - 文档: argparser.md / README.md 的路径、目标名、cargo 包名（-p labs → -p quant1x-mpr）与运行命令同步更新；mpr/README.md 增补 argparser 目录行与构建命令，labs/README.md 移除该行
+  - 分发: mpr.argparser 的 Python 侧随 panshi 的 wheel / sdist 分发，MANIFEST.in 排除 rust / go / c++ / zig 源文件
+  - 语义一致性: 只有路径与工程名变化，五侧行为与用例断言未改；Rust 侧 crate::argparser 路径在迁移后语义相同
+  - 验证: python -m mpr.argparser.{parser,help,complete,derive}_test 全绿；cargo test -p quant1x-mpr 中 argparser 61 项通过；
+    go test ./mpr/argparser 通过且 go vet 无输出；ctest -R mpr_ 3 项通过（mpr_flag / mpr_argparser / mpr_argparser_complete）；
+    zig test 三份用例 25 + 9 + 5 通过；ruff、pyright、gofmt、zig fmt --check、cargo fmt --check、clippy -D warnings 均无报错
+- release version 0.2.45
+
 ## [0.2.44] - 2026-11-15
 ### Changed
 - refactor[go]:将 scoring 迁出 mpr，改由 quant1x 的 learn/scoring 承接
@@ -4617,7 +4633,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...HEAD
+[0.2.45]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...v0.2.45
 [0.2.44]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...v0.2.44
 [0.2.43]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...v0.2.43
 [0.2.42]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...v0.2.42
