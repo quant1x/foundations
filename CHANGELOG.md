@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.48] - 2026-11-15
+### Changed
+- fix[python]:license_header 与 vscode_sync 的帮助首行改用 console script 名
+  - license_header/cli.py 的 prog 由 python -m panshi.tool.license_header 改为 labs-license-header
+  - vscode_sync/cli.py 的 prog 由 python -m panshi.tool.vscode_sync 改为 labs-vscode-sync
+  - 至此 [project.scripts] 登记的七个命令里, 用 argparse 的六个 prog 与脚本名一一对应 (run_module 不解析参数, 无 prog);
+    未登记的 fetch.py 仍保留模块入口名
+  - 验证: labs-license-header --help 首行为 usage: labs-license-header [-h] [--dry-run] [--check] [--year YEAR];
+    labs-vscode-sync --help 首行为 usage: labs-vscode-sync [-h] [--root DIR] [--os {linux,macos,windows}];
+    license_header_test 3 项、vscode_sync/layers_test 22 项通过; ruff 与 pyright 无报错
+- release version 0.2.48
+
 ## [0.2.47] - 2026-11-15
 ### Changed
 - fix[python]:license_audit 的帮助首行改用 console script 名
@@ -4653,7 +4665,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...HEAD
+[0.2.48]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...v0.2.48
 [0.2.47]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...v0.2.47
 [0.2.46]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...v0.2.46
 [0.2.45]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...v0.2.45
