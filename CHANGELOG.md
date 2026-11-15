@@ -3,6 +3,132 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.51] - 2026-11-15
+### Changed
+- docs[python]:清理 docstring 里失效的 python -m tools.<name> 口径
+  - license_audit/handlers/{python,cpp,rust,go,java}.py: 删掉「源码树 (未安装)」那一行, 首行注释由「安装为 panshi 包后」改为「从仓库根执行」
+  - 三个 __main__.py: 括号内的源码树写法与安装态已一致, 改为「入口, 委托 cli.main」
+  - vscode_sync/__init__.py 与 license_header/cli.py: 包文档里成句的源码树说明一并删掉
+  - 验证: panshi 下 *.py 已无 python -m tools. 命中; license_header_test 3 项、license_audit_test 8 项、vscode_sync/layers_test 22 项通过; ruff 与 pyright 无报错
+- fix[python]:license_audit 的 Python 扫描目录与内部包名对齐本仓布局
+  - handlers/python.py: _INTERNAL_TOP 收敛为 panshi / mpr / labs; _SCAN_DIRS 由历史目录
+    (python / base / runtime / distributed / machine / tools / log / storage / encoding)
+    改为 panshi 与 mpr, 与 pyproject.toml packages.find 的 include 前缀一致
+  - 同文件 docstring: 扫描范围改口为 packages.find; 当前声明依赖由 loguru 更正为 holidays 与 requests
+  - README: python 行同步声明依赖与扫描范围; 定位段与 java 行去掉源项目的 distributed/id、
+    junit-jupiter / disruptor、loguru 说法, 写明本仓无 Java 源码、java 子命令只输出空组件清单
+  - 验证: handlers.python 单跑扫到 122 个 .py, 未声明 import 为零, _internal_top_names 含 panshi/mpr/labs;
+    license_audit_test 8 项通过; ruff 与 pyright 无报错
+- refactor[python]:license_audit 的 Python 扫描目录改为按目标仓库配置推导
+  - 前提: 该工具面向任意仓库, 目录表与内部包名不能写死成本仓布局
+  - handlers/python.py: 删掉 _INTERNAL_TOP / _SCAN_DIRS 两个常量, 新增 _read_pyproject / _declared_top_names /
+    _scan_dirs, 按目标仓库 pyproject 的 setuptools packages / packages.find.include / package-dir 推导扫描目录,
+    推导不出时兜底取仓库根下含 __init__.py 的目录 (跳过 build / dist / target / temp 等); _internal_top_names
+    改为按实际目录与模块名推导; declared_dependencies 复用 _read_pyproject
+  - 文档: 模块 docstring 去掉本仓依赖举例与写死目录的说法; handlers/README 的边界条改口; README 的 python 行改口
+  - 用例: license_audit_test 增 ScanDirsTest 四项 (packages.find / package-dir 前缀 / 无配置兜底 / 内部包名覆盖未分发包),
+    合计 12 项通过
+  - 实测: 本仓推导出 (panshi, mpr), 122 个 .py, 未声明 import 为空; quant1x 仓得出 (quant1x,);
+    mopr 仓按 packages 清单得出 14 个目录, 三种布局都无需改代码
+  - 验证: ruff 与 pyright 无报错
+- feat[python]:license_audit 在声明文件缺失时自动生成模板骨架
+  - notices.py: 新增 NOTICES_FILENAME / TEMPLATE_TODO 与 write_template(); 内置骨架含头部声明、维护边界说明、
+    六个围栏区段 (CPP / RUST_DIRECT / RUST_CLOSURE / GO / PYTHON / JAVA) 与四列表头, 归档与更新流程段收尾
+  - refresh(): 声明文件缺失时先生成骨架并登记待办, 只有生成失败才报错退出; 已存在时一律不覆盖
+  - cli.py: 收尾前先写骨架并打印提示, 待办与 refresh 共用同一句 (Report 去重), 保证经脚本调用也能提示人工补内容
+  - 骨架按 LF 写盘 (newline="\n"), 与仓库「UTF-8 无 BOM、LF」约定一致
+  - 用例: 增 NoticesTemplateTest 四项 (区段齐全且 LF 无 BOM、已存在不覆盖、refresh 自动生成并记待办、
+    生成后可直接渲染组件行), 合计 16 项通过
+  - 实测: 空目录执行 labs-license-audit python, 生成 2319 字节骨架 (crlf 0、无 BOM), 落 1 条待办, 退出码 1
+  - 文档: README 的输出段、缺失与待办段、目录结构行与 cli docstring 同步
+  - 验证: ruff 与 pyright 无报错
+- fix[python]:license_audit 剔除 conan 根节点自身, 空履行注文持续报待办
+  - handlers/cpp.py: 抽出 external_deps(graph); 按 graph.root 的节点 id 与 recipe: Consumer 剔除本仓自身包,
+    不再硬编码 "panshi" (该包名在其它仓库不存在, 本仓 FoundationsRecipe 会把 foundations/0.0.0 当成第三方组件)
+  - notices.py: 闭包分组「履行注文」为空与缺失同等对待; 原逻辑只在首次出现表达式组时报一次,
+    文件里留下空组后待办消失, 空注文永久滞留
+  - 用例: 增 ConanDepsTest (根节点 / Consumer / build 上下文 / 空 ref 的过滤) 与 ClosureNoteTest
+    (连续两轮都必须报注文待办), 合计 18 项通过
+  - 实测: 本仓跑 labs-license-audit, 待办由 17 项降到 15 项 — 骨架提示与 conan 自身包两条消失;
+    注文四项此前会在重跑时静默消失, 现已恢复常报
+  - 验证: ruff 与 pyright 无报错
+- fix[python]:骨架的 Rust 直接依赖表改为三列
+  - notices.py: _TEMPLATE 里 RUST_DIRECT 区段的表头去掉「版权 / 主页」列; 该表按已发布声明的实际形态
+    为三列 (组件 / 版本 / 许可证), 四列会让每个 crate 都产生一条版权待办, 凭空造出人工作业
+  - 用例: 增「Rust 直接依赖表不产生版权待办」一项, 合计 19 项通过
+  - 实测: 本仓重跑, rust 侧 5 条版权待办消失, 待办由 15 项降到 10 项 (另有 1 条骨架提示只在生成时出现)
+  - 验证: ruff 与 pyright 无报错
+- docs[multi]:入库第三方声明与许可证全文归档
+  - 新增仓库根 THIRD-PARTY-NOTICES.md: 由 labs-license-audit 按内置模板生成骨架并刷新机器区段;
+    Rust 直接依赖表 (三列) 与依赖闭包 (含 purl / sha256) 已由 Cargo.lock 生成
+  - 闭包四组履行注文按 mopr 既有声明回填: MIT、MIT OR Apache-2.0、Apache-2.0 OR MIT、
+    (MIT OR Apache-2.0) AND Unicode-3.0 各按其原文注文填写
+  - 新增 third_party/licenses/: 随产物分发的第三方许可证全文, 共 90 个文件约 561 KB
+    (python 13 份、rust 77 份); 其中 loguru 0.7.3 的 wheel 未随附许可证文件, 文本取自 mopr 的既有归档
+  - Python / C++ / Go / Java 区段当前只有表头: cpp / go / java 本仓无对应依赖, Python 侧待待办清零后刷新
+  - 现存 5 条待办 (icecream / GitPython / TA-Lib / akshare / pandas-stubs 未安装) 记在根 THIRD-PARTY-TODO.md,
+    该文件不随版本控制
+  - 验证: labs-license-audit 重跑, 待办 5 项、退出码 1; 声明文件与归档目录一致
+- fix[python]:缺依赖不再置失败返回码, 已确定组件照常入表
+  - 起因: 个别可选依赖未安装就返回 1, cli 据此判定该语言扫描失败, 整段区段不刷新,
+    于是 12 个已确定组件被一并丢弃, Python 表一个组件都没有
+  - handlers/{python,cpp,rust,java}.py: 缺许可证文本 / 依赖未安装 / 人工列待补一律只记待办,
+    返回码只表示清单能否解析 (0 完成, 1 工具链或解析失败); go 侧本就恒返回 0
+  - handlers/__init__.py 与 cli.py 文档: 写明返回码语义与「区段何时保持原样」
+  - handlers/python.py: 许可证取证顺序改为 License-Expression → OSI 分类器 → License 头首行
+    (跳过 Copyright 行); numpy 的许可证列由版权行更正为 BSD License、matplotlib 更正为
+    Python Software Foundation License
+  - THIRD-PARTY-NOTICES.md: Python 表补 12 个组件行的「版权 / 主页」列, 内容取自 mopr 既有声明
+    与各组件归档文本的版权行, 主页取自发行物元数据
+  - 用例: 增 HandlerReturnCodeTest (声明一个未安装依赖时返回码仍为 0 且产生未安装待办),
+    合计 20 项通过
+  - 实测: 本仓重跑, Python 表 12 行入表, 待办由 17 项降到 5 项, 只剩 5 个 [legacy] 可选依赖未安装
+  - 验证: ruff 与 pyright 无报错
+- feat[python]:可选依赖补齐后 Python 区段全绿, 许可证列改按短标识取证
+  - 环境: 按 pyproject 的 [legacy] 装上 icecream 2.2.0 / GitPython 3.2.1 /
+    pandas-stubs 3.1.0.261029 / akshare 1.20.64 / TA-Lib 0.8.3 (TA-Lib 0.8 自带二进制 wheel, 无需本地 C 库)
+  - THIRD-PARTY-NOTICES.md: Python 表补 5 个组件的「版权 / 主页」列 (版权行取自各自归档文本,
+    主页取自发行物元数据); TA-Lib 的许可证类型元数据未标注, 按归档文本人工补录整行 (BSD 2-Clause),
+    下一轮由机器列从旧行继承
+  - handlers/python.py: 许可证取证顺序定为 License-Expression → License 头短标识 → OSI 分类器;
+    短标识判据是 ≤40 字符且跳过 Copyright / All rights reserved / Redistribution / Permission is hereby
+    样板行, numpy 的许可证列由「All rights reserved.」更正为 BSD License, matplotlib 为 PSF License
+  - 归档: 新增上述 5 个组件的许可证全文
+  - 用例: 增 MetadataLicenseTest 四项 (表达式优先 / 短标识保留 / 全文退回分类器 / 未标注返回空),
+    合计 24 项通过
+  - 实测: labs-license-audit 全量重跑退出码 0, 无待办 (THIRD-PARTY-TODO.md 按规则自动删除)
+  - 验证: ruff 与 pyright 无报错
+- docs[python]:声明文件骨架补齐为完整维护手册
+  - notices.py 的 _TEMPLATE 由摘要式骨架换成完整正文: 文档结构与维护边界(机器区段表 / 人工维护内容 / 维护规则)、各语言小节导语与表外注记、SPDX "OR" 履行原则、归档目录、更新流程、SBOM 与合规映射
+  - THIRD-PARTY-NOTICES.md 按新骨架重排章节(顺序为 Python → C++ → Rust 直接依赖 → Go → Java → Rust 闭包 → 归档目录 → 更新流程 → SBOM), 围栏内机器区段原样平移, 组件行与 sha256 未改动
+  - 围栏外正文除项目特定内容(panshi 本体 MIT 授权、语言覆盖面、空表说明、归档数量)外与 mopr 同名文件逐行一致
+  - 测试 test_template_covers_all_sections 改为按独立行计数围栏: 维护边界表格会内联引用同样的围栏名
+  - 验证: python -m panshi.tool.license_audit.license_audit_test 24 项通过; labs-license-audit 全语言退出码 0 且无待办; ruff / pyright 无告警
+- docs[python]:声明文件补入审计工具小节
+  - THIRD-PARTY-NOTICES.md 末尾新增「## 审计工具」: 工具位置与分发名、调用方式与语言取值、离线数据来源、三类产物、退出码含义、fetch 补录入口、README 指向
+  - notices.py 的 _TEMPLATE 同步同一小节, 删档重生时骨架自带工具说明
+  - 该小节位于围栏之外, 属人工维护正文, 刷新不会触碰
+  - 验证: 两处小节逐行一致; license_audit_test 24 项通过; labs-license-audit 全语言退出码 0 且无待办; ruff / pyright 无告警
+- docs[python]:审计工具小节改按外部读者口径写来源与安装
+  - 「审计工具」小节改为声明工具的来源与安装方式: 随 panshi 发行(PyPI 包名 panshi, MIT)、源码仓库路径、对任意项目通用
+  - 安装步骤单独成条: pip install panshi 后即得 labs-license-audit 命令, 源码树内用 pip install -e .
+  - 模块文档指向补明是源码仓库中的 README, 避免读者按 site-packages 内的相对路径找
+  - notices.py 的 _TEMPLATE 同步同一小节
+  - 验证: 两处小节逐行一致; license_audit_test 24 项通过; labs-license-audit 退出码 0 且无待办; ruff / pyright 无告警
+- refactor[python]:声明文件骨架拆为随包发行的 notices-template.md
+  - notices.py 不再内联 _TEMPLATE 字面量: 改为读取同目录 notices-template.md(模块唯一的模板来源), 读取失败时 write_template 返回 None 并由 refresh 记待办
+  - pyproject 增加 [tool.setuptools.package-data], 显式把该 md 打进 wheel; 实测 wheel 内含 panshi/tool/license_audit/notices-template.md
+  - 新增 test_template_file_is_shipped: 骨架文件存在、LF 收尾、六个围栏各占独立一行
+  - README 同步: 生成骨架改按该文件、目录结构补一行、缺失待办说明改引用
+  - 验证: license_audit_test 25 项通过; labs-license-audit 退出码 0 且无待办; ruff / pyright 无告警; python -m build --wheel 产物含模板
+- fix[python]:内部顶层名并入 [project].name, 覆盖仓库根即包的布局
+  - handlers/python.py 新增 _project_name: 把 pyproject 的 [project].name 归一为 import 形态(小写, - / . 转 _)后计入 _internal_top_names
+  - 补齐判定缺口: package-dir 把包名映射到 "." 的布局下仓库根不在「含 __init__.py 的子目录」之列, from <name> import ... 会被误判成未声明的第三方 import
+  - handlers/README 的边界说明补这一条
+  - 新增 test_internal_top_names_covers_root_package: 根即包布局下内部名含项目名, 扫描不报未声明
+  - 验证: license_audit_test 26 项通过; 对 mopr 仓库只读实测 internal 含 mopr、undeclared 为空; 本仓审计退出码 0 且无待办; ruff / pyright 无告警
+- release version 0.2.51
+
 ## [0.2.50] - 2026-11-15
 ### Changed
 - docs[python]:同步 console script 与 argparser 迁出后的文档口径
@@ -4688,7 +4814,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...HEAD
+[0.2.51]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...v0.2.51
 [0.2.50]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...v0.2.50
 [0.2.49]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...v0.2.49
 [0.2.48]: https://codeberg.org/quant1x/foundations/compare/v0.2.47...v0.2.48
