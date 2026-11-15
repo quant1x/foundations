@@ -46,6 +46,8 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
   （未知选项只收自身，不吞它后面的 token）。两者都抛异常。`UsageError` 带 `kind`（见 `ErrorKind`），
   `-h` / `--help` 与自动生成的 `help` 子命令抛 `HelpRequested`，`-V` / `--version` 抛 `VersionRequested`。
 - `parse_or_exit`：打印并落到退出码 —— 帮助与版本为 0，用法错误为 2。
+- `fromfile_prefix_chars`：登记后 `@文件` 形态的 token 展开成文件里的行（每行原样一个 token，嵌套继续展开，
+  打不开文件按用法错误报）。
 - `format_help(long=False)` / `format_usage()`：拿文本，不打印；`print_help()` 才写流。
 
 运行用例：
