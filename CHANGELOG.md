@@ -3,6 +3,293 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.41] - 2026-11-15
+### Changed
+- feat[python]:新增 labs/argparser 命令行解析模块
+  - 语义取 Python argparse（选项 / 位置参数 / nargs / 取值动作 / 子命令 / 互斥组 / parse_known_args），
+    交互取 Rust clap（富错误与相似项建议、长短双解帮助、环境变量兜底、默认值与可选值标注、双横线
+    与等号语法、短选项聚合、全局参数下沉到子命令）
+  - 实现分四个模块：spec 定义参数本体与类型转换器，error 定义异常与错误类别（ErrorKind），parser
+    负责匹配与校验，help 负责 usage / 帮助 / 错误版式与着色
+  - 失败约定：parse_args 只抛异常、不打印不退出；parse_or_exit 才输出并落到退出码（帮助与版本 0，
+    用法错误 2）
+  - 用例 parser_test.py 覆盖取值形态、数量形态、十种动作、冲突依赖互斥、环境变量、子命令、错误类别、
+    退出码与输出流；help_test.py 覆盖 usage 组成、章节顺序、标注、分组、对齐折行与着色开关
+  - 文档同批：labs/argparser/README.md、labs/argparser/argparser.md（口径 / 功能清单 / 测试 / TODO），
+    labs/README.md 索引补一行
+  - 工单：#90
+  - 验证：python -m labs.argparser.parser_test、python -m labs.argparser.help_test 全绿
+- docs[multi]:模块文档模板入协作规范并按新骨架重写 argparser 文档
+  - 模板按本仓口径校准：必实现语言收窄为 python（spec）与 rust（生产主线），列序
+    python → rust → c++ → go → zig（本仓无 Java 存量），c++ / go / zig 按需写 —；交叉引用改指
+    §2.2；Python 用例按 §7.1 的 python -m 入口；静态检查改 ruff ＋ pyright；重复度与基准、
+    契约测试注明本仓现状（无 jscpd / benchmark 基础设施）
+  - CONTRIBUTING §6.3 由「六段结构」改为「五节结构 + 骨架唯一来源 docs/MODULE-TEMPLATE.md」，
+    补硬规则：缺节视为未完成、指令与骨架分离、成稿不留占位符、非已落地项须可追溯、同功能跨语言
+    同行；§6.4 落地状态改为与模板同一判据（python + rust 均有实现且有用例才算已落地）
+  - AGENTS.md 作业前置补一句骨架出处，docs/README.md 说明模板属于规范而非资料
+  - labs/argparser/argparser.md 按新骨架重写：路线图表、统一口径十一条 + 跨语言功能表、
+    出入向依赖、测试六小节（覆盖率 / 重复度 / 静态检查 / 基准 / 契约逐项交代）、TODO 表
+  - 工单：#91
+  - 验证：python -m labs.argparser.parser_test、python -m labs.argparser.help_test 全绿
+- docs[multi]:跨语言口径明确为 python 与 rust 必实现、其余留位不强制
+  - 模板填写规则改为「文档必须是全的」：五门语言的列与行一律预留，未实现的格写 —、未落地的行写
+    「未落地」，删行删列视同缺节；占位符只能删正文里的多余占位行，表格行列不删
+  - 模板 §1 路线图表补 Zig 行并改为「五门一律列出」，§2.1 与 §4.1 / §4.2 / §4.4 / §4.5 表补 Zig 行；
+    §2 示例行按新判据重写（可选语言未落地不改变状态）
+  - CONTRIBUTING §6.3 硬规则与 §6.4 同步：python 与 rust 必实现，c++ / go / zig 可选但要留位；
+    §1 快照表与 §4 各表按语言留行
+  - AGENTS.md 作业前置补一句「五门语言的列与行一律预留」
+  - labs/argparser/argparser.md：§1 补 Zig 行，§4.1 / §4.2 / §4.4 补 Rust / C++ / Go / Zig 占位行，
+    §5 的 C++ / Go 待办扩到 Zig
+  - 工单：#91
+  - 验证：python -m labs.argparser.parser_test、python -m labs.argparser.help_test 全绿；
+    六份相关文档的表格列数逐表核对一致
+- docs[multi]:修正 argparser 路线图里对可选语言的措辞
+  - 路线图「当前位置与下一步」把 rust 表述为「必实现的生产语言」，c++ / go / zig 明确为可选，
+    与 §2 判据（可选语言未落地不改变状态）一致
+  - 工单：#91
+  - 验证：文档措辞调整，不改代码；python -m labs.argparser.parser_test 与 help_test 全绿
+- docs[multi]:把 zig 显式占位写成硬规则并落实到 argparser 文档
+  - 模板与 CONTRIBUTING §6.3 增加「zig 必须显式占位」：zig 属可选语言，但可选不等于可省略 ——
+    §2 / §2.1 表头要有 zig 列，§1 与 §4.1 / §4.2 / §4.4 / §4.5 的表要有 zig 行（该节的表存在时），
+    没有落地计划也照写 — /「未落地」，缺列缺行按缺节处理
+  - 模板 §2 判据示例改为显式写明 c++ / go / zig 未落地不改变状态；§4 说明补「一旦建表就必须带 zig 行」
+  - AGENTS.md 前置约束点明「其余（含 zig）」
+  - labs/argparser/argparser.md：§4.2 zig 行的工具写明「zig build test 的覆盖率导出（工具待定）」，
+    §4.5 明说五门语言（含 zig）都不设基准行，§4.6 列出 rust / c++ / go / zig 四门均未落地
+  - 工单：#91
+  - 验证：六份相关文档表格列数逐表核对一致；python -m labs.argparser.parser_test 与 help_test 全绿
+- docs[multi]:统一文档文件名串形规范并改名两处违例文档
+  - 约定：文档（*.md）文件名一律 kebab-case（串形），全小写、单词间用半角连字符，不用下划线、空格与驼峰
+  - 两条例外均由「名字必须与它描述的对象对齐」推出，非风格偏好：模块档案随代码词干（代码 snake_case 则文档 snake_case）、仓库级规范与索引文件全大写
+  - 改名必须同批更新所有引用（目录 README 索引、正文相对链接、脚本内路径），一次提交完成，不留指向旧名的链接
+  - AGENTS.md 作业前置硬约束、CONTRIBUTING.md 新增 §6.6 及 §6 索引行、docs/MODULE-TEMPLATE.md 骨架使用说明同步该规则
+  - 改名 docs/security/dengbao_nist_iso_mapping.md → dengbao-nist-iso-mapping.md，同步 docs/security/README.md 索引
+  - 改名 labs/misc/vix_algorithm.md → vix-algorithm.md，同步 labs/misc/README.md 索引
+  - 存量：docs/finance/ 下仍有一批下划线命名的资料文档（该目录另有 TRANSCRIBE.md 转录标准），改名单独一轮收敛，新写文档不得沿用旧形态
+  - 验证：全仓库扫描 vix_algorithm 与 dengbao_nist_iso_mapping 无残留引用；两处改名均用 git mv，版本历史保留
+- feat[python]:argparser 回收未知选项并可自动生成 help 子命令
+  - parse_known_args 不再对未知选项报错：只把该 token 本身收进 extras，其后的 token 照常按位置参数分配（与 argparse 一致，不连带吞取值）；parse_args 仍严格报错并保留相似项建议
+  - extras 连扫描序号一起收，跨命令层按命令行顺序还原，避免父子命令各自计数导致顺序错位
+  - 登记子命令后自动生成 help：prog help 打印本命令长帮助，prog help a b 沿子命令名逐级下沉；走 HelpRequested 控制流，不写命名空间、也不进 SubParsers.commands()，只在帮助的 Commands 节末行占一行
+  - help 仅在本命令位置参数已够填时生效；用户自己登记了同名子命令时以用户的为准；指向未登记的名字报 UsageError（unrecognized subcommand）
+  - 文件范围：labs/argparser/parser.py、help.py、parser_test.py、help_test.py，文档同批更新 argparser.md（§2 口径与功能清单、§4.1 用例数与边界、§5 TODO 摘掉这两项）与 README.md
+  - 语义一致性：两处改动都只落在 Python spec 侧，Rust 侧按 §2 新口径落地时对拍
+  - 用例：parser_test 113 → 128，help_test 52 → 54，共 182 条
+  - 工单：#90
+  - 验证：python -m labs.argparser.parser_test、python -m labs.argparser.help_test 全绿；python -m ruff check labs/argparser 无告警
+- feat[rust]:argparser 落地 Rust 侧 spec 与 error 两层
+  - 新增 labs/argparser/mod.rs、spec.rs、error.rs：参数本体（Value / Namespace / Action / Nargs / Choices / DefaultValue / ValueParser / Argument）与失败口径（ErrorKind / UsageError / ParseError / best_match）
+  - 类型与字段按语言机制改名并登记对照：nargs 收成 Nargs 枚举、const / type / global_ 分别落为 const_value / value_parser / global，MISSING 与 SUPPRESS 收成 DefaultValue::{Missing,Suppress}，HelpRequested 改携带命令全名 prog 而非借用
+  - 浮点文本按 Python str(float) 对齐（整数补 .0、inf / nan 小写）；相似度与转换器文案的期望值一律由 Python 生成（--verbose ↔ --version = 0.8825、--flah ↔ --flag = 0.9333）
+  - 23 条内联用例盖动作是否吃取值、Nargs 数量与收集形态、三个转换器的合法 / 非法 / 越界、Argument 占位与指代、命名空间写入顺序、相似项阈值、UsageError 非着色版式、ParseError 退出码
+  - 文件范围：labs/mod.rs（声明子模块）、labs/argparser/{mod,spec,error}.rs；文档同批改 argparser.md（路线图、功能清单 rust 列与字段对照表、§3 依赖、§4.1 用例、§4.2 / §4.4 工具命令、§4.6 对拍样本、§5 拆成 parser / help 两项）、argparser/README.md、labs/README.md
+  - 语义一致性：只新增 Rust 侧，Python spec 未改；parser 与 help 仍未落地，故两侧对拍暂只覆盖 spec / error 两层
+  - 工单：#90
+  - 验证：cargo fmt --all -- --check、cargo clippy -p labs --all-targets -- -D warnings、cargo test -p labs（23 passed）全绿；python -m labs.argparser.parser_test 与 help_test（182 条）照旧全绿
+- docs[multi]:同步 labs 索引里 argparser 的 Rust 落地状态
+  - labs/README.md 的项目表把 argparser 状态改为「Rust 侧 spec / error 已落、parser / help 未落」
+  - 与 labs/argparser/argparser.md 路线图的表述对齐
+  - 验证：纯文本索引改动，无代码影响
+- docs[python]:修正 best_match 注释里与实现不符的相似度说明
+  - 原注释称阈值 (Jaro-Winkler > 0.8) 能挡住 `--verbose` 与 `--version` 的互相推荐，实测二者相似度为 0.8825，已越过阈值
+  - 改为陈述实际行为：前缀相同的长选项容易越过阈值，输入错一处时二者会互相推荐；阈值本身与 clap 的 did_you_mean 一致这一点不变
+  - 只改注释，算法与阈值未动
+  - 工单：#90
+  - 验证：python -m labs.argparser.parser_test、python -m labs.argparser.help_test 全绿；python -m ruff check labs/argparser 无告警
+- feat[rust]:argparser 落地 Rust 侧解析引擎
+  - 新增 parser.rs: token 形态与短选项聚合、长选项前缀与歧义、位置参数分配与 REMAINDER、
+    子命令与自动 help 子命令、env 兜底、必填 / 互斥 / 冲突 / 依赖校验、usage 片段
+  - parse 走非宽容路径 (未知选项保留相似项建议), parse_known 仍收 extras, 两者共用 parse_run
+  - with_version 登记 -V / --version, 子命令继承父命令版本时一并登记, 与 Python 侧构造期登记同口径
+  - ParseError::Usage 改为 Box<UsageError>, 新增 Definition 变体 (命令链 dest 重复等, 退出码 1)
+  - 文档同批: argparser.md 的路线图 / 功能表状态 / 覆盖清单 / 对拍样本 / TODO, 两个 README 的文件与状态列
+  - 关联工单: #90
+  - 验证: cargo test -p labs (43 条全过), cargo clippy -p labs --all-targets -- -D warnings,
+    cargo fmt --check, python -m labs.argparser.parser_test
+- feat[rust]:argparser 落地 Rust 侧 help 层与版式接入
+  - 新增 labs/argparser/help.rs: usage 行、分节帮助(短/长)、错误块与 ANSI 着色,
+    内联 9 条用例覆盖 usage 组成、章节顺序、标注、分组、对齐折行、子命令继承全局参数、
+    错误版式与着色
+  - parser.rs 接入渲染入口: format_help / format_usage / help_target 下沉,
+    全局参数随子命令帮助带出
+  - mod.rs 曝光 help 模块, 删去"帮助渲染尚未落地"的说明
+  - 验证: cargo test -p labs 52 条全绿; cargo fmt -p labs -- --check 与
+    cargo clippy -p labs --all-targets -- -D warnings 均无输出
+  - 关联 #90
+- feat[cpp]:argparser 落地 C++ 侧四层与用例
+  - 新增 spec.hpp/.cpp: 取值动作、数量形态、转换器、参数定义与命名空间
+  - 新增 error.hpp/.cpp: 用法错误类别、帮助与版本控制流、Jaro-Winkler 相似项建议
+  - 新增 parser.hpp/.cpp: 选项匹配、位置参数分配、子命令与自动 help 子命令、校验
+  - 新增 help.hpp/.cpp: usage 行、分节帮助、错误块与 ANSI 着色
+  - 新增 parser_test.cpp: 31 个用例 / 155 处断言, 含 9 组帮助版式用例
+  - 根 CMakeLists.txt 增 labs_argparser 库与 labs_argparser_test 目标, 接入 ctest
+  - 语义与 Python spec 一致: 单趟左到右扫描、缺省值优先级、校验顺序、
+    失败只抛异常不打印
+  - 验证: cmake --build build/debug-dynamic --config Debug --target labs_argparser_test
+    与 ctest -C Debug -R labs_argparser 通过
+  - 关联 #90
+- feat[go]:argparser 落地 Go 侧四层与用例
+  - 新增 spec.go: 取值动作、数量形态、转换器、参数定义与命名空间
+  - 新增 error.go: 用法错误类别、帮助与版本控制流、Jaro-Winkler 相似项建议
+  - 新增 parser.go: 选项匹配、位置参数分配、子命令与自动 help 子命令、校验
+  - 新增 help.go: usage 行、分节帮助、错误块与 ANSI 着色
+  - 新增 parser_test.go / help_test.go: 31 条用例, 其中 9 条帮助版式用例
+  - 语义与 Python spec 一致: 单趟左到右扫描、缺省值优先级、校验顺序、
+    失败只返回错误不打印; 导出符号按 Go 约定 PascalCase, 包内私有保持小驼峰
+  - 验证: go test ./labs/argparser 全绿(覆盖率 80.6%); gofmt -l 与 go vet 无输出
+  - 关联 #90
+- feat[zig]:argparser 落地 Zig 侧四层与用例
+  - 新增 spec.zig: 取值动作、数量形态、转换器、参数定义与命名空间
+  - 新增 error.zig: 用法错误类别、帮助与版本控制流、Jaro-Winkler 相似项建议
+  - 新增 parser.zig: 选项匹配、位置参数分配、子命令与自动 help 子命令、校验
+  - 新增 help.zig: usage 行、分节帮助、错误块与 ANSI 着色
+  - 新增 parser_test.zig / help_test.zig: 21 条与 8 条用例(59 条断言)
+  - 语义与 Python spec 一致: 定义与解析结果的字符串由解析器自身的 arena 持有,
+    有效期到 deinit; 解析结果用 Outcome union 分出 ok / usage / help / version / definition
+  - 验证: zig test labs/argparser/parser_test.zig 与 help_test.zig 全绿;
+    zig fmt --check labs/argparser 无输出
+  - 关联 #90
+- docs[multi]:同步 argparser 五侧落地状态与用例统计
+  - labs/README.md 状态行改为 Python spec + Rust / C++ / Go / Zig 四侧四层齐,
+    明确 parse_or_exit / print_help 未落
+  - labs/argparser/README.md 文件表补齐 C++ / Go / Zig 四层与各自用例文件,
+    用法段补 cargo / cmake / ctest / go / zig 运行命令
+  - argparser.md 按 docs/MODULE-TEMPLATE.md 校准: 路线图改四侧已落四层,
+    功能清单补齐 c++ / go / zig 列的符号与命名差异, 测试节写实测用例条数
+    (Python 128 + 54 / Rust 52 / C++ 31 / Go 31 / Zig 21 + 8) 与 Go 覆盖率 80.6%,
+    契约节记录五侧版式对拍口径, TODO 收敛到 parse_or_exit / print_help 等五项
+  - 验证: 文档所述命令逐条实跑, python -m + cargo test + ctest + go test + zig test 全绿
+  - 关联 #90
+- feat[zig]:argparser 补 parse_or_exit 与 print_help 入口
+  - parser.zig 新增 print_help(writer, long): 帮助写流, 末尾补一个换行
+  - parser.zig 新增 parse_or_exit(argv, out, err): 帮助 / 版本写 out 退 0,
+    用法错误写 err 退 2, 成功不打印; 定义期错误 panic, 与其余四侧同口径
+  - 新增 ExitResult union(ok / exit) 与 exit_code(), 收口入口的返回形态
+  - 帮助下沉按 HelpRequested.prog 定位命令链上的目标解析器(parser_by_prog),
+    子命令帮助写到同一路流
+  - help_test.zig 新增「帮助: 打印与退出码」用例, 覆盖 print_help 末尾换行、
+    三条退出路径与子命令帮助下沉
+  - 验证: zig test labs/argparser/parser_test.zig 21 条、help_test.zig 9 条全绿;
+    zig fmt --check labs/argparser 无输出
+  - 关联 #90
+- docs[multi]:同步 argparser 五侧入口收口状态
+  - argparser.md 路线图与阶段表: Rust / C++ / Go / Zig 四侧由「部分落地」改「已落地」,
+    说明改为四层与入口齐
+  - 功能清单「解析入口与退出码」行补齐各侧 parse_or_exit / print_help 符号并改已落地,
+    Zig 命名差异补入口收 *std.Io.Writer 与 ExitResult union
+  - 测试节写实测条数(Zig help_test.zig 9 个用例 / 73 条断言), 覆盖边界补入口落点,
+    契约节同步断言条数
+  - TODO 删去「四侧收口」一项, 下一步指向派生式声明与 shell 补全
+  - labs/README.md 状态行改为「四层与 parse_or_exit / print_help 入口齐」
+  - 验证: python -m labs.argparser.parser_test / help_test、cargo test -p labs(52)、
+    ctest -R labs_argparser、go test ./labs/argparser、zig test 两侧全绿
+  - 关联 #90
+- feat[python,rust,cpp,go]:argparser 落地 @file 前缀取参
+  - Python spec 新增 fromfile_prefix_chars 与 _expand_files, 展开只在解析入口做一次,
+    子命令沿用展开后的 token(与 argparse 一致)
+  - 口径: 每行原样作一个 token(不拆词、不去空白、不认注释), 按 LF 拆行并去掉行尾 CR,
+    末尾换行不多出空 token; 展开结果里再出现的前缀继续展开; 嵌套超过 16 层按用法错误报
+    (挡住自引用); 打不开文件报 UsageError(kind=OTHER), 文案 unable to open file '<路径>'
+  - Rust / C++ / Go 对等: with_from_file_prefix_chars / with_from_file_prefix_chars /
+    WithFromfilePrefixChars, 各带一条用例(嵌套展开与打不开报错)
+  - Zig 侧未落: 0.17 起文件读写要传 Io, 解析入口要么收 Io 要么改由调用方预展开,
+    形态未定, 已在模块文档 §5 登记
+  - 验证: python -m labs.argparser.parser_test 137 条、help_test 54 条全绿, ruff 通过、
+    pyright 无新增报错; cargo test -p labs 53 条、cargo fmt --check 与 clippy 全绿;
+    ctest -R labs_argparser 通过; go test 32 条、gofmt -l 与 go vet 无输出
+  - 关联 #90
+- docs[multi]:同步 argparser 的 @file 取参口径与用例数
+  - argparser.md 路线图与阶段表补 @file 取参的落地范围(Python / Rust / C++ / Go 四侧,
+    Zig 因 0.17 起文件读写要传 Io 暂未落)
+  - 统一口径新增第 13 条: 每行原样一个 token、按 LF 拆行去行尾 CR、嵌套继续展开、
+    16 层上限、打不开按用法错误报
+  - 功能清单新增 @file 行, 五侧符号逐列写齐, Zig 记 — 与原因; 状态记部分落地
+  - 测试节改用例数(Python 137 / Rust 53 / C++ 32 用例 157 处断言 / Go 32),
+    覆盖边界补 @file 的七项
+  - TODO 拆成两条: Zig 侧 @file 取参(入口形态待定, 中)、shell 补全(低)
+  - labs/argparser/README.md 用法补 fromfile_prefix_chars 一条
+  - 验证: python -m 两侧用例、cargo test / fmt / clippy、ctest -R labs_argparser、
+    go test / gofmt / go vet 全绿
+  - 关联 #90
+- feat[python,rust,cpp,go,zig]:argparser 落地 overrides_with
+  - Spec 层 Argument 新增 overrides_with(名字或 dest), 收尾顺序改为
+    覆盖 → 环境变量兜底 → 校验 → 填默认值
+  - 口径: 双向、命令行上后出现的留下、先出现的退回默认值; 环境变量与默认值不参与
+    「出现顺序」, 只看命令行
+  - 五侧各记命令行出现顺序(Python 用 _Run.seen, Rust/C++/Go 用 seen, Zig 复用有序的
+    present), 并按 dest 摘掉落选者
+  - Namespace 增加删除入口: Python __delitem__ / Rust remove / C++ erase / Go Remove /
+    Zig remove
+  - 五侧各带一条用例, 覆盖「后出现者胜」与反向时先出现的退回默认值
+  - 引用解析失败统一报 overrides_with / conflicts_with / requires 指向了未登记的参数
+  - 验证: python -m labs.argparser.parser_test 146 条、cargo test -p labs 54 条、
+    ctest -R labs_argparser 33 个用例、go test 33 条、zig test 22 条全绿
+  - 关联 #90
+- feat[python,rust,cpp,go,zig]:argparser 落地帮助宽度自适应
+  - 五侧 Parser 新增 auto_width(默认关)与生效宽度入口: Python width() /
+    Rust Parser::width / C++ Parser::width / Go Parser.Width / Zig Parser.width,
+    帮助渲染改用生效宽度, 不再直接读 max_width
+  - 口径: 默认仍固定 max_width(100), 不读 COLUMNS, 各平台版式一致; 开了 auto_width 才按
+    COLUMNS 取, 去掉首尾空白后须为正整数, 否则退回 max_width
+  - Go / Zig 的子命令把 auto_width 一并继承, 与 max_width 同一处
+  - 各侧一条用例: 默认不读 / 未开不生效 / 开了读 COLUMNS / 非法与非正退回 / 缺省退回
+  - Zig 侧 with_max_width 的入参更名 limit, 避开与新增 width() 的名字遮蔽
+  - 验证: python -m labs.argparser.parser_test 152 条、cargo test -p labs 55 条(clippy 与
+    fmt 全绿)、ctest -R labs_argparser 34 个用例 / 165 处断言、go test 34 条、
+    zig test 23 条 + help 9 条, 全部通过
+  - 关联 #90
+- docs[multi]:同步 argparser 的覆盖与宽度口径
+  - 统一口径新增第 14 条: overrides_with 双向、后出现者胜、先出现的退回默认值,
+    只认命令行顺序, 收尾顺序固定为 覆盖 → 环境变量 → 校验 → 默认值
+  - 统一口径第 11 条改宽度口径: 默认仍固定 max_width、不读 COLUMNS, 开 auto_width 才读,
+    去掉首尾空白须为正整数, 否则退回 max_width
+  - 功能清单新增「覆盖」「帮助宽度」两行, 五侧符号逐列写齐
+  - 路线图与用例数改用实测值(Python 206 / Rust 55 / C++ 34 用例 165 处断言 / Go 34 /
+    Zig 23), 覆盖边界补 overrides_with 与宽度的七项
+  - TODO 里 overrides_with 与终端宽度自适应两项已落地, 前者收窄为 required_unless_present /
+    多值组与覆盖叠加时的优先级
+  - labs/argparser/README.md 用法补 overrides_with 与 auto_width 两条
+  - 验证: 五侧用例与静态检查实跑全绿
+  - 关联 #90
+- feat[zig]:argparser 补齐 @file 取参
+  - Zig 0.17 起标准库的文件读写都要传 Io, 故入口形成为「前缀与 Io 一起登记」:
+    Parser.with_fromfile_prefix_chars(chars, io), 内部把两样收进 Include 结构,
+    不登记即不展开, 不会出现「登记了前缀却没有 Io」的中间态
+  - 展开口径与其余四侧逐条一致: 每行原样一个 token(不拆词、不去空白、不认注释)、
+    按 LF 拆行去行尾 CR、末尾换行不多出空 token、嵌套继续展开、16 层上限、
+    打不开文件报 UsageError(kind=other, 文案 unable to open file '<路径>')
+  - 读文件走 std.Io.Dir.cwd().readFileAlloc(io, ...), 分配用解析器自身的 arena
+  - 新增用例: 临时目录里写内层/外层文件, 断言嵌套展开的结果与打不开的报错
+  - 验证: zig test labs/argparser/parser_test.zig 24 条、help_test.zig 9 条全绿;
+    zig fmt --check labs/argparser 无输出
+  - 关联 #90
+- feat[multi]:argparser 支持必选组与条件必填并接入 clang 配置
+  - 五语言落地「必选组」与「条件必填」: add_value_group 登记的组内参数可以同时出现,
+    required 为真时至少出现一个(缺了报 <组名> 那行); required_unless_present 列出的参数
+    只要有一个出现过, 本参数就不算必填
+  - 校验顺序五侧统一为 conflicts_with → 互斥组 → 多值组 → requires → 必填; 判据只看校验
+    时刻的「出现过」集合, 因此被 overrides_with 覆盖掉的参数不再算出现过, 依赖它的条件
+    必填回退为必填
+  - 涉及语言与文件: python(parser/spec)、rust(parser/spec)、cpp(parser/spec 的 .hpp/.cpp)、
+    go(parser/spec)、zig(parser/spec) 五侧同名文件同步, 用例 python 159 / rust 56 /
+    cpp 35(172 处断言) / go 35 / zig 25+9 条
+  - Python 侧补 ValueGroup 到包门脸, 并清掉 pyright 的 90 条报错: Namespace 声明
+    __getattr__、SubParsers 先断言非空、help_test 用 bool() 收窄、add_argument 把位置参数
+    的名字挪到窄化未受干扰处取出
+  - 接入仓库根的 .clang-format / .clang-tidy / .clangd: C++ 12 个源文件按配置重排(6557 处,
+    本提交的 diff 大部分是排版), clang-tidy 告警 131 → 0(倒序遍历改 views::reverse、
+    version/parser_by_prog/expand_files/parse_tokens/Value::text 改迭代、Value 的值语义递归
+    按 NOLINT 豁免、系统头 xutility 由 HeaderFilter 排除), clangd 走 .clangd 的兜底参数
+  - 文档: argparser.md 同步统一口径第 6/15 条、功能清单、用例数、覆盖率与 C++ 门禁状态;
+    README 补 add_value_group 与 required_unless_present
+  - 验证: python all checks passed、cargo test 56 passed、ctest 2/2、go test ok、
+    zig test 25+9 全绿; clang-format --dry-run -Werror 12 文件 0 违规、clang-tidy 7 个 TU
+    0 告警、clangd --check 0 errors、ruff 与 pyright 均 0 报错
+  - 关联 #90
+- release version 0.2.41
+
 ## [0.2.40] - 2026-11-14
 ### Changed
 - add[vscode]: 新增vscode各环境配置
@@ -4208,7 +4495,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...HEAD
+[0.2.41]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...v0.2.41
 [0.2.40]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...v0.2.40
 [0.2.39]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...v0.2.39
 [0.2.38]: https://codeberg.org/quant1x/foundations/compare/v0.2.37...v0.2.38
