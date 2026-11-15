@@ -7,15 +7,16 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、`@file` 取参、覆盖、帮助宽度
-与版式、错误类别、补全生成都已铺开，用例 241 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
+与版式、错误类别、补全生成、派生式声明都已铺开，用例 274 条全绿（§4.1）。Rust / C++ / Go / Zig 四侧都已落 `spec` +
 `error` + `parser` + `help` 四层，用例分别 61 / 40 / 40 / 30 条且全绿；四侧的短帮助 / 长帮助 / 子命令帮助 /
 窄幅折行 / 错误块五个样本都与 Python 输出字节一致（§4.6）。五侧的入口与退出码也已齐（`parse_or_exit` /
 `print_help`）；五侧的 `@file` 取参也已齐（Zig 因 0.17 起文件读写要传 `Io`，前缀与 `Io` 一起登记）。补全
-生成五侧齐（bash / zsh / fish 三种脚本，逐字节一致）。下一步按 §5 推进派生式声明。
+生成五侧齐（bash / zsh / fish 三种脚本，逐字节一致）。派生式声明落在 Python 侧（dataclass 注解到参数定义），
+其余四侧没有运行期注解，不跟进；§5 当前无待办项。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
-| spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` | 已落地 | 由它确定语义、API 与失败口径 |
+| spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` / `complete.py` / `derive.py` | 已落地 | 由它确定语义、API 与失败口径 |
 | 生产实现 | Rust（生产） | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），另加补全生成，与 Python spec 同口径 |
 | 扩展 | C++（存量依赖） | `labs/argparser/spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | 已落地 | 四层与入口齐，另加补全生成；CMake 目标 `labs_argparser`，当前无调用方 |
 | 扩展 | Go（工具链 / 对等） | `labs/argparser/spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | 已落地 | 四层与入口齐，另加补全生成；包 `labs/argparser`，当前无调用方 |
@@ -79,6 +80,24 @@
     `choices`，去重保序，含空白的词跳过；不区分「正在写取值」的语境，也不补文件路径。bash / zsh 走子命令链
     状态机（`case "$cmd|$word"`），fish 改用 `__fish_seen_subcommand_from` 条件。函数名取 `_argparser_<prog>`
     （非标识符字符换成下划线），换行一律 LF、脚本以单个 LF 收尾。
+17. **派生式声明**：`from_dataclass(cls, prog=None, **parser_kwargs)` 按 dataclass 的字段顺序与类型注解建一条
+    命令，`add_arguments(parser, cls)` 把同一批定义挂到已有命令上（子命令场景），返回登记到的参数定义。词表：
+
+    | 注解 / 字段形态 | 派生结果 |
+    | --- | --- |
+    | `str` | 不设 `type` |
+    | `int` / `float` | `type=parse_int()` / `type=parse_float()` |
+    | `bool` | `action="store_true"`；默认值为真时 `action="store_false"`；不吃取值 |
+    | `X \| None` | `nargs="?"`，内层按 `X` 取转换器 |
+    | `list[X]` / `set[X]` / `frozenset[X]` / `tuple[X, ...]` | `nargs="*"`，元素按 `X` 取转换器 |
+    | `Literal[...]` / `Enum` 子类 | 取值进 `choices`，转换器按取值的共同类型推 |
+    | 其余注解 | 定义期 `ValueError`（不静默退回字符串） |
+
+    字段名去下划线加 `--` 成选项名，`dest` 沿用字段名；位置参数由 `field(metadata={"positional": True})` 标出，
+    名字即字段名。说明文字取 `metadata={"help": "..."}`。没有 `default` 也没有 `default_factory` 的字段是必填
+    （位置参数除外）；`default_factory` 在定义时取一次值当默认值；`Enum` 默认值落成成员取值。非 dataclass 报
+    `TypeError`；`X | None` 只接受恰好一个非 `None` 成员；布尔不能出现在可空或多值位置；`Literal` / `Enum` 的
+    取值类型必须一致。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -102,6 +121,7 @@
 | 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `help::render_error` | `ColorChoice` / `Parser::color_enabled` / `help::Style` / `render_error` | `ColorChoice` / `Parser.ColorEnabled` / `Style` / `RenderError` | `ColorChoice` / `Parser.color_enabled` / `Style` / `help.render_error` | 已落地 |
 
 | 补全生成 | `complete(parser, shell, prog=None)` / `SHELLS` | `complete` / `SHELLS` | `complete` / `SHELLS` | `Complete` / `Shells` | `complete` / `SHELLS` | 已落地 |
+| 派生式声明 | `from_dataclass` / `add_arguments` | — | — | — | — | 部分落地（python 已落地；其余四侧无运行期注解） |
 
 **单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
 
@@ -167,6 +187,7 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 | Python（spec） | `labs/argparser/parser_test.py` | 160 | `python -m labs.argparser.parser_test` |
 | Python（spec） | `labs/argparser/help_test.py` | 54 | `python -m labs.argparser.help_test` |
 | Python（spec） | `labs/argparser/complete_test.py` | 27 | `python -m labs.argparser.complete_test` |
+| Python（spec） | `labs/argparser/derive_test.py` | 33 | `python -m labs.argparser.derive_test` |
 | Rust | `labs/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs`（内联 `mod tests`） | 61 | `cargo test -p labs` |
 | C++ | `labs/argparser/parser_test.cpp` / `complete_test.cpp` | 35 个用例 / 172 处断言 ＋ 5 个用例 / 9 处断言 | `cmake --build build/debug-dynamic --config Debug --target labs_argparser_test labs_argparser_complete_test` ＋ `ctest -C Debug -R labs_argparser` |
 | Go | `labs/argparser/parser_test.go` / `help_test.go` / `complete_test.go` | 40 | `go test ./labs/argparser` |
@@ -187,7 +208,9 @@ CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
 打不开与自引用的报错）、`overrides_with`（后出现者胜 / 反向同样 / 被覆盖方退回默认值 / 指向未登记参数报
 定义期错误）、帮助宽度（默认不读 `COLUMNS` / 开了 `auto_width` 才读 / 非法与非正值退回 `max_width`）、
 补全生成（三种 shell 的骨架与注册行 / 子命令链状态机 / `hide` 参数不列 / 全局参数下沉子命令 / 位置参数
-`choices` / `prog` 覆盖与函数名归一 / fish 的单引号转义 / 未知 shell 报 `ValueError`）。
+`choices` / `prog` 覆盖与函数名归一 / fish 的单引号转义 / 未知 shell 报 `ValueError`）、派生式声明（字段顺序与
+`dest` / 必填 / 四种标量转换 / 布尔两种默认 / 可空与多值形态 / `Literal` 与 `Enum` 的可选值 / 位置参数元数据 /
+说明文字 / 认不出的注解与非法形态在定义期报错）。
 
 未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
 （当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
@@ -272,6 +295,5 @@ Rust / C++ / Go / Zig 四侧已按上表的样本逐字对拍（2026-11-15）：
 
 ## 5. TODO
 
-| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
-| --- | --- | --- | --- | --- | --- |
-| 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
+当前无待办项。派生式声明已按 §2 第 17 条落在 Python 侧（Rust / C++ / Go / Zig 无运行期注解，不跟进），
+补全生成与「签名数字整体当取值」已收口；后续新增能力先进 §2 的口径表，再按 §4.6 对拍。

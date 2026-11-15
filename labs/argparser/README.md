@@ -15,12 +15,13 @@
 | `parser.py` | 命令定义与解析引擎：选项匹配、位置参数分配、子命令、校验 |
 | `help.py` | 版式：usage 行、分节帮助、错误块、ANSI 着色 |
 | `complete.py` | 补全：由命令定义生成 bash / zsh / fish 脚本 |
+| `derive.py` | 派生式声明：dataclass 的字段与类型注解直接派生成参数定义（仅 Python 侧） |
 | `mod.rs` / `spec.rs` / `error.rs` / `parser.rs` / `help.rs` | Rust 侧：模块入口、参数本体、失败口径、解析引擎、版式与着色 |
 | `complete.rs` | Rust 侧的补全：由命令定义生成 bash / zsh / fish 脚本，输出与 `complete.py` 逐字节一致 |
 | `spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | C++ 侧：四层齐（含分节帮助与着色）＋补全生成，由根 `CMakeLists.txt` 的 `labs_argparser` 目标构建 |
 | `spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | Go 侧：四层齐（含分节帮助与着色）＋补全生成，包名 `argparser` |
 | `spec.zig` / `error.zig` / `parser.zig` / `help.zig` / `complete.zig` | Zig 侧：四层齐（含分节帮助与着色）＋补全生成，无 `build.zig` |
-| `parser_test.py` / `help_test.py` / `complete_test.py` | 用例（有断言、失败非零退出码）；Rust 侧用例内联在各 `.rs` 的 `mod tests` |
+| `parser_test.py` / `help_test.py` / `complete_test.py` / `derive_test.py` | 用例（有断言、失败非零退出码）；Rust 侧用例内联在各 `.rs` 的 `mod tests` |
 | `parser_test.cpp` / `parser_test.go` / `parser_test.zig` | 同一批样本的 C++ / Go / Zig 版本 |
 | `complete_test.cpp` / `complete_test.go` / `complete_test.zig` | `complete_test.py` 的对等用例（三种 shell 的脚本逐字节比对） |
 | `help_test.go` / `help_test.zig` | `help_test.py` 的对等用例（版式、折行、分组、错误块与着色） |
@@ -57,6 +58,11 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
 - `format_help(long=False)` / `format_usage()`：拿文本，不打印；`print_help()` 才写流。
 - `complete(parser, shell)`：由定义生成 `bash` / `zsh` / `fish` 的补全脚本（`shell` 只认这三种），候选按已敲定的
   子命令链给 —— 选项名（`hide` 的不列）、可见子命令名、位置参数的 `choices`；不判断「正在写取值」的语境。
+- `from_dataclass(cls, prog=None)` / `add_arguments(parser, cls)`：一条 dataclass 就是一条命令 —— 字段名去下划线
+  加 `--` 成选项名，注解决定转换器与数量形态（`int` / `float` 转数值，`bool` 当开关，`X | None` 可省取值，
+  `list[X]` 收成列表，`Literal[...]` / `Enum` 进 `choices`），无默认值的字段必填；
+  `field(metadata={"positional": True})` 标位置参数、`metadata={"help": "..."}` 给说明文字。认不出的注解在定义期
+  报错，不静默退回字符串。仅 Python 侧（其余四侧没有运行期注解）。
 
 运行用例：
 
@@ -64,6 +70,7 @@ build.add_argument("-j", "--jobs", type=int, default=4, env="DEMO_JOBS", help="�
 python -m labs.argparser.parser_test
 python -m labs.argparser.help_test
 python -m labs.argparser.complete_test
+python -m labs.argparser.derive_test
 cargo test -p labs
 cmake --build build/debug-dynamic --config Debug --target labs_argparser_test labs_argparser_complete_test
 ctest -C Debug -R labs_argparser
