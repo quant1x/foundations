@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.46] - 2026-11-15
+### Changed
+- feat[python]:为 license_audit 登记 console script
+  - pyproject.toml 的 [project.scripts] 增加 labs-license-audit = panshi.tool.license_audit.cli:main, 命名按 labs- 前缀与 kebab 形态
+  - panshi/tool/README.md 的入口列由 python -m 改为 labs-license-audit
+  - license_audit/README.md 的调用方式补 console script 一行, 源码树入口按现行包路径写
+  - 验证: pip install -e . 后 importlib.metadata 的 console_scripts 可见
+    labs-license-audit -> panshi.tool.license_audit.cli:main; labs-license-audit --help 正常输出;
+    python -m panshi.tool.license_audit.license_audit_test 8 项通过
+- release version 0.2.46
+
 ## [0.2.45] - 2026-11-15
 ### Changed
 - refactor[python,rust,go,cpp,zig]:将 argparser 由 labs 迁入 mpr
@@ -4633,7 +4644,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.46...HEAD
+[0.2.46]: https://codeberg.org/quant1x/foundations/compare/v0.2.45...v0.2.46
 [0.2.45]: https://codeberg.org/quant1x/foundations/compare/v0.2.44...v0.2.45
 [0.2.44]: https://codeberg.org/quant1x/foundations/compare/v0.2.43...v0.2.44
 [0.2.43]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...v0.2.43
