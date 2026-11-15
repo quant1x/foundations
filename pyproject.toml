@@ -98,6 +98,11 @@ local_scheme = "no-local-version"
 [tool.setuptools]
 include-package-data = false
 
+# 非 Python 数据文件不随包自动发行: license_audit 的声明文件骨架须在此显式声明,
+# 否则 wheel 里没有 notices-template.md, 缺声明文件时无法生成骨架。
+[tool.setuptools.package-data]
+"panshi.tool.license_audit" = ["notices-template.md"]
+
 # 包发现按前缀收口: 随包分发的是 panshi 契约层、工具与 mpr 基础库; 其余显式排除。
 # labs / docs / scripts 等不随发行物走。
 [tool.setuptools.packages.find]

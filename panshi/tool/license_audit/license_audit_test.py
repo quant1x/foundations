@@ -234,6 +234,17 @@ class NoticesTemplateTest(unittest.TestCase):
             self.assertNotIn(b"\r", raw)  # 仓库约定 LF
             self.assertTrue(raw.endswith(b"\n"))
 
+    def test_template_file_is_shipped(self):
+        """骨架是随包发行的独立 md: 存在、LF 收尾、每个围栏独立一行."""
+        self.assertTrue(notices._TEMPLATE_FILE.is_file())
+        raw = notices._TEMPLATE_FILE.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        self.assertTrue(raw.endswith(b"\n"))
+        lines = raw.decode("utf-8").splitlines()
+        for start, end, _, _ in notices._SECTIONS:
+            self.assertEqual(lines.count(start), 1, start)
+            self.assertEqual(lines.count(end), 1, end)
+
     def test_template_does_not_overwrite(self):
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
