@@ -1,112 +1,144 @@
-# argparser：合并 argparse 语义与 clap 交互的命令行解析
+# argparser：把 argparse 的语义与 clap 的交互合到一处
 
-把 Python `argparse` 的语义（选项 / 位置参数 / `nargs` / 取值动作 / 子命令 / 互斥组）与 Rust `clap` 的交互
-（富错误与建议、长短双解帮助、环境变量兜底、默认值标注、`--` 与 `=` 语法、短选项聚合）合到一处。
-只做定义与解析，不做 shell 补全、命令分发与业务校验。
+做参数定义与解析：选项 / 位置参数、数量形态、取值动作与类型转换、子命令、互斥与校验、帮助与错误版式。
+**不做** shell 补全、命令分发与业务校验；与 `mpr/flag` 无关（那是 Go `flag` 语义的最小实现，两者互不调用）。
 
 ## 1. 路线图
 
-| 语言 | 角色 | 载体 | 状态 |
-| --- | --- | --- | --- |
-| Python | spec | `labs/argparser/*.py` | 已落地（缺口见 §5） |
-| Rust | 生产 | 对标 `clap`，尚未落地 | 未落地 |
+**当前位置与下一步**：Python spec 已落地 —— 取值形态、十种动作、校验、子命令、帮助版式与错误类别都已铺开，
+用例 165 条全绿（§4.1）。下一步按 §2 的统一口径在 Rust 侧落地（本仓生产主线），落地后用同一批边界样本对拍
+（§4.6）；`c++` / `go` 当前无调用方，按需再说。
 
-下一里程碑：Rust 侧按本文件 §2 的口径逐项落地，用 §4 的同一批边界样本对拍；落地前不引入 Python 侧
-没有的行为分支。
+| 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| spec 定语义 | Python（spec） | `labs/argparser/spec.py` / `parser.py` / `help.py` / `error.py` | 已落地 | 由它确定语义、API 与失败口径 |
+| 生产实现 | Rust（生产） | 未落地（对标 `clap`） | 未落地 | 见 §5「Rust 侧落地」 |
+| 扩展 | C++（存量依赖） | — | 未落地 | 按需，当前无调用方，见 §5 |
+| 扩展 | Go（工具链 / 对等） | — | 未落地 | 按需，当前无调用方，见 §5 |
 
 ## 2. 功能清单
 
-先钉死两侧必须一致的口径：
+**统一口径（成稿必须保留本段）**：
 
-1. **扫描是单趟左到右**：选项就地取走它的取值，其余 token 攒起来交给位置参数；命中子命令名后，其余 token
-   整段交给子命令，此前攒下的 token 仍归本命令的位置参数。子命令名只在「本命令位置参数的最小需求已满足」
-   时才当子命令。
-2. **token 形态**：`--key`、`--key=value`、`-k`、`-kvalue`、`-k=value` 等价；`-abc` 按短选项聚合拆开
-   （首个短选项必须是不吃取值的开关，吃到吃取值的那个时，余下字符就是它的取值）；`--` 之后全是位置参数；
-   单个 `-` 是位置参数；`-1` / `-.5` 一律当取值 —— 因此负数形态的名字不能作选项名。
-3. **长选项前缀**：`allow_abbrev=True` 时唯一前缀可用，命中多个报歧义（列出候选）；关掉后只认全名。
-4. **数量形态**：`nargs` 取 `None`（一个）、整数 N、`?` / `*` / `+`、`REMAINDER`（`"..."`）。变长位置参数
-   先给后面的位置参数留够最小值，剩下的归自己，因此 `src*` 之后仍有一个位置参数时，最后一个 token 一定归后者；
-   `REMAINDER` 必须是最后一个位置参数，一旦轮到自己就把余下 token 全收下（含看起来像选项的）。
-5. **落值形态**：`nargs` 为整数、`*` / `+` / `REMAINDER`，或配了 `value_delimiter` 时恒为列表，其余为单值
-   （与 `argparse` 一致）；`nargs="?"` 裸写时取 `const`，没有 `const` 则 `None`。
-6. **缺省值来源与优先级**：命令行 > 环境变量（`env`，命中即算「出现过」）> `default` >
-   `Parser(argument_default=...)` > 动作的隐式缺省（`store` → `None`、`count` → 0、`store_true` → `False`、
-   `store_false` → `True`）。`SUPPRESS` 表示不写进命名空间。默认值不算「出现过」，因此不满足必填。
-7. **校验顺序**：互斥组（多于一个 / 必选组为空）→ `conflicts_with` → `requires` → 必填（选项与位置参数）。
+1. **扫描是单趟左到右**：选项就地取走它的取值，其余 token 攒起来交给位置参数；命中子命令名后其余 token 整段
+   交给子命令，此前攒下的 token 仍归本命令。子命令名只在本命令位置参数的最小需求已满足时才当子命令。
+2. **token 形态**：`--key`、`--key=value`、`-k`、`-kvalue`、`-k=value` 等价；`-abc` 按短选项聚合拆开（首个
+   短选项必须是不吃取值的开关，碰到吃取值的那个短选项时，余下字符就是它的取值）；`--` 之后全是位置参数；单个 `-`
+   是位置参数；`-1` / `-.5` 一律当取值，因此负数形态的名字不能作选项名。
+3. **长选项前缀**：`allow_abbrev=True` 时唯一前缀可用，命中多个报歧义并列候选；关掉后只认全名。
+4. **数量形态与落值**：`nargs` 取 `None`（一个）、整数 N、`?` / `*` / `+`、`REMAINDER`；整数、`*` / `+` /
+   `REMAINDER` 或配了 `value_delimiter` 时落值恒为列表，其余为单值；`nargs="?"` 裸写取 `const`（无 `const`
+   则 `None`）。变长位置参数先给后面的位置参数留够最小值，`REMAINDER` 必须是最后一个且一旦轮到自己就把余下
+   token 全收下（含看起来像选项的）。
+5. **缺省值优先级**：命令行 > 环境变量（`env`，命中即算「出现过」）> `default` > `argument_default` >
+   动作的隐式缺省（`store` → `None`、`count` → 0、`store_true` → `False`、`store_false` → `True`）；
+   `SUPPRESS` 表示不写进命名空间。默认值不算「出现过」，不满足必填。
+6. **校验顺序**：互斥组（多于一个 / 必选组为空）→ `conflicts_with` → `requires` → 必填（选项与位置参数），
    报第一处问题，不汇总。
-8. **失败约定**：`parse_args` 与 `parse_known_args` 只抛异常、不打印不退出 —— 用法错误抛 `UsageError`
-   （`kind` 取 `ErrorKind` 之一：`UNKNOWN_ARGUMENT` / `AMBIGUOUS_ARGUMENT` / `MISSING_VALUE` /
-   `INVALID_VALUE` / `MISSING_REQUIRED` / `CONFLICT`），`-h` / `--help` 抛 `HelpRequested(long=...)`，
-   `-V` / `--version` 抛 `VersionRequested`。`parse_or_exit` 负责输出与退出码：帮助与版本写 stdout 退 0，
+7. **返回值**：解析成功返回 `Namespace`（属性与下标两种读法，`as_dict()` 取普通字典）；`parse_known_args`
+   额外返回未匹配的位置 token 列表。
+8. **失败约定**：两个解析入口只抛异常、不打印不退出 —— 用法错误抛 `UsageError`（`kind` 取 `ErrorKind`
+   之一：未知参数 / 前缀歧义 / 缺取值 / 取值非法 / 缺必填 / 冲突），`-h` / `--help` 抛 `HelpRequested(long=...)`，
+   `-V` / `--version` 抛 `VersionRequested`。打印与退出码只由 `parse_or_exit` 承担：帮助与版本写 stdout 退 0，
    用法错误写 stderr 退 2。
-9. **文案语言**：错误正文与 usage 版式为英文且与 `clap` 同形（`error: ...` / `tip: ...` /
-   `For more information, try '--help'.`），跨语言对拍与用例断言都按这套；`about` / `help` 等用户文字由
-   调用方提供，不做翻译层。
-10. **帮助版式**：章节顺序 `Usage` → `Commands` → `Arguments` → `Options` → 自定义分组（按登记顺序）→
-    `epilog`；`-h` / `-V` 永远排在选项末尾；标注顺序 `[default: ...] [env: ...] [possible values: ...]`，
-    开关类动作不标默认值；`-h` 用 `help`、`--help` 用 `long_help` 并附可选值逐条说明；左列超过半幅时
-    说明换行并对齐说明列；宽度固定为 `max_width`，不探测终端。
-11. **着色**：`color` 取 `auto` / `always` / `never`；`auto` 看目标流是否终端且未设 `NO_COLOR`。着色只加在
-    标题、选项字面量与 `error:` / `tip:` 前缀上，不影响可见宽度与文本断言。
+9. **单位与精度**：本模块不涉数值计算，无单位与精度口径；数值类型只经 `type=` 转换器落地，精度由调用方给的
+   转换器决定。
+10. **文案语言**：错误正文与 usage 为英文且与 `clap` 同形（`error:` / `tip:` / `For more information, try
+    '--help'.`），跨语言对拍与用例断言都按这套；`about` / `help` 等用户文字由调用方给，不做翻译层。
+11. **平台差异**：只有两处且不改语义 —— 默认 `prog` 取 `sys.argv[0]` 的文件名（路径分隔符由
+    `os.path.basename` 吸收）；`color="auto"` 依目标流是否终端与 `NO_COLOR` 判定着色。帮助宽度固定
+    `max_width=100`、不读 `COLUMNS`，故各平台版式一致。
 
-| 功能 | Python | Rust | 状态 |
-| --- | --- | --- | --- |
-| 选项注册（短 / 长 / 别名） | `add_argument` + `alias` / `visible_alias` | 未落地 | 已落地 |
-| 位置参数与数量形态 | `add_argument("name", nargs=...)` | 未落地 | 已落地 |
-| 取值动作 | `Action` 十种；字符串形式兼容 clap 的 `SetTrue` 一类拼法 | 未落地 | 已落地 |
-| 类型转换 | `type=`（`ValueParser` / 可调用 / 内置类型）；`default` 类型推断；`parse_int` / `parse_float` 带闭区间、`parse_bool` | 未落地 | 已落地 |
-| 可选值 | `choices`：列表，或 `{值: 说明}` 字典（说明只在长帮助里列） | 未落地 | 已落地 |
-| 环境变量兜底 | `env=`（取值走同一套转换与可选值校验） | 未落地 | 已落地 |
-| 帮助标注 | 默认值 / 环境变量 / 可选值自动附加，`hide_default` 可关 | 未落地 | 已落地 |
-| 帮助分组 | `add_group(title, description)` | 未落地 | 已落地 |
-| 互斥组 | `add_mutually_exclusive_group(required=...)` | 未落地 | 已落地 |
-| 冲突与依赖 | `conflicts_with` / `requires`（接受 `dest` 或选项名） | 未落地 | 已落地 |
-| 子命令 | `add_subparsers`：别名、展示别名、必填、`dest` 落名 | 未落地 | 已落地 |
-| 全局参数 | `global_=True`：子命令内可用，并出现在子命令帮助 | 未落地 | 已落地 |
-| 长短双解帮助 | `-h` / `--help`，`long_about` / `long_help` | 未落地 | 已落地 |
-| 错误类别 | `UsageError.kind`（`ErrorKind`） | 未落地 | 已落地 |
-| 相似项建议 | 未知参数与非法可选值（Jaro-Winkler > 0.8） | 未落地 | 已落地 |
-| 着色 | `color` + `NO_COLOR` | 未落地 | 已落地 |
-| 已知参数解析 | `parse_known_args`：只容忍多余**位置** token | 未落地 | 部分落地（未知选项仍报错，见 §5） |
-| 退出码 | `parse_or_exit`：帮助 / 版本 0，用法错误 2 | 未落地 | 已落地 |
-| 派生式声明 | 未提供（逐条 `add_argument`） | 未落地 | 未落地 |
-| shell 补全 | 未提供 | 未落地 | 未落地 |
-| `@file` 前缀取参 | 未提供 | 未落地 | 未落地 |
-| `help` 子命令自动生成 | 未提供 | 未落地 | 未落地 |
-| `overrides_with` / `required_unless_present` / 多值组 | 未提供 | 未落地 | 未落地 |
+| 功能 | python（spec） | rust | c++ | go | zig | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 选项与位置参数登记 | `Parser.add_argument`（别名 / 展示别名 / `hide`） | — | — | — | — | 部分落地（缺 rust） |
+| 数量形态与落值 | `nargs` / `REMAINDER` / `value_delimiter` | — | — | — | — | 部分落地（缺 rust） |
+| 取值动作 | `Action`（十种，兼容 clap 的 `SetTrue` 拼法） | — | — | — | — | 部分落地（缺 rust） |
+| 类型转换 | `ValueParser` / `parse_int` / `parse_float` / `parse_bool`；按 `default` 类型推断 | — | — | — | — | 部分落地（缺 rust） |
+| 可选值 | `choices`（列表或 `{值: 说明}`） | — | — | — | — | 部分落地（缺 rust） |
+| 缺省值与环境变量 | `default` / `argument_default` / `env` / `SUPPRESS` | — | — | — | — | 部分落地（缺 rust） |
+| 校验 | `add_mutually_exclusive_group` / `conflicts_with` / `requires` / `required` | — | — | — | — | 部分落地（缺 rust） |
+| 子命令与全局参数 | `add_subparsers`（别名 / 必填 / `dest`）/ `global_` | — | — | — | — | 部分落地（缺 rust） |
+| 帮助与 usage 渲染 | `format_help(long=)` / `format_usage` / `print_help` / `add_group` | — | — | — | — | 部分落地（缺 rust） |
+| 错误与相似项建议 | `UsageError.kind` / `ErrorKind` / `best_match` | — | — | — | — | 部分落地（缺 rust） |
+| 解析入口与退出码 | `parse_args` / `parse_known_args` / `parse_or_exit` | — | — | — | — | 部分落地（缺 rust） |
+| 着色 | `color`（`auto` / `always` / `never`）+ `NO_COLOR` | — | — | — | — | 部分落地（缺 rust） |
+
+**单元格记法**：单载体只写符号，文件路径在 §1 声明；同一语言多载体时写「符号 @ 文件」；空位一律写 `—`。
 
 ## 3. 依赖
 
-- **出向**：只用标准库 —— `os` / `re` / `sys` / `dataclasses` / `enum` / `typing` / `textwrap`。
-  相似项建议的 Jaro-Winkler 写在本目录的 `error.py`：阈值与匹配口径是 CLI 特有（clap 用 0.8），
-  不是通用字符串工具，因此不进 `mpr/base`。
-- **入向**：暂无调用方。`mpr/flag` 与之无关（Go `flag` 语义，无子命令）；`panshi/tool` 下的工具仍用标准库
-  `argparse`。
+**出向依赖（本模块依赖的东西）**：本模块无三方运行时依赖 —— 只用标准库 `os` / `re` / `sys` / `dataclasses` /
+`enum` / `typing` / `textwrap`。相似项建议的 Jaro-Winkler 自带实现（`error.py`）：阈值 0.8 与「宁缺勿滥」
+的匹配口径是 CLI 特有，不属于通用字符串工具，因此不进 `mpr/base`。
+
+**入向依赖（谁依赖本模块）**：
+
+| 调用方 | 用途 | 备注 |
+| --- | --- | --- |
+| 暂无 | — | 新模块，尚未接入调用方；`mpr/flag` 是 Go `flag` 语义，与本模块互不依赖；`panshi/tool` 下的工具仍用标准库 `argparse`，是否迁移未排期 |
 
 ## 4. 测试
 
-- `python -m labs.argparser.parser_test`：选项取值形态（空格 / `=` / 粘值 / 聚合）、负数与 `--`、`nargs` 全形态、
-  `REMAINDER`、十种动作、`value_delimiter`、长选项前缀与歧义、未知参数建议、必填 / 互斥 / 冲突 / 依赖、
-  环境变量兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 / 帮助 prog）、`parse_known_args`、
-  `SUPPRESS` 与 `argument_default`、类型转换与区间、错误类别、退出码与输出流、定义期校验（重名 / 未知关键字 /
-  `REMAINDER` 位置）。
-- `python -m labs.argparser.help_test`：usage 组成（必填选项、`[OPTIONS]`、位置参数占位、`<COMMAND>`、`usage=`
-  覆盖）、章节顺序、`about` / `long_about` 切换、标注与 `hide` / `hide_default`、分组、左列对齐、
-  窄幅折行、子命令帮助继承全局参数、`-h` 与 `--help` 的区分、错误块版式、着色的开与关。
-- 未覆盖：`color="auto"` 的真实终端判定（需要 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套；
-  线程安全不在契约内（`Parser` 定义期可变、解析期只读）。
+### 4.1 单元测试
+
+| 语言 | 测试文件 | 用例数 | 运行命令 |
+| --- | --- | --- | --- |
+| Python（spec） | `labs/argparser/parser_test.py` | 113 | `python -m labs.argparser.parser_test` |
+| Python（spec） | `labs/argparser/help_test.py` | 52 | `python -m labs.argparser.help_test` |
+
+覆盖到的边界：取值形态（空格 / `=` / 粘值 / 短选项聚合 / 未认出的尾巴）、负数与 `--`、`nargs` 全形态与
+`REMAINDER`、十种动作与 `value_delimiter`、长选项前缀与歧义、未知参数与非法可选值的建议、必填 / 互斥 / 冲突 /
+依赖、`env` 兜底与非法环境变量、子命令（别名 / `dest` / 全局参数 / 必填 / `subcommand_negates_reqs`）、
+`parse_known_args` 与 `extras`、`SUPPRESS` / `argument_default`、类型转换与区间、错误类别、退出码与输出流、
+定义期校验（重名 / 未知关键字 / `REMAINDER` 之后加位置参数 / 命令链 `dest` 重复）、usage 组成与章节顺序、
+标注与 `hide`、分组、对齐与折行、`-h` 与 `--help` 的区分、着色开关。
+
+未覆盖及原因：`color="auto"` 的真实终端判定（需 TTY，用例只断言 `always` / `never`）；三层以上子命令嵌套
+（当前最深两层，无调用方需要）；线程安全不在契约内（定义期可变、解析期只读）。
+
+Rust / C++ / Go 未落地，暂无对应用例；落地时按 §4.6 与本文样本逐条对拍。
+
+### 4.2 覆盖率
+
+| 语言 | 工具 | 门槛 | 运行命令 |
+| --- | --- | --- | --- |
+| Python | `coverage` | 未设门槛（`pyproject.toml` 仅有 `[tool.coverage.report]` 的排除行） | `python -m coverage run --source=labs.argparser -m labs.argparser.parser_test && python -m coverage run --append --source=labs.argparser -m labs.argparser.help_test && python -m coverage report` |
+
+### 4.3 重复度
+
+本模块不涉及（本仓未引入 jscpd 门禁，根目录无 `.jscpd.json`）。引入后按
+[MODULE-TEMPLATE.md](../../docs/MODULE-TEMPLATE.md) §4.3 的口径计入全仓指标。
+
+### 4.4 静态检查
+
+| 语言 | 工具 | 运行命令 | 备注 |
+| --- | --- | --- | --- |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check labs/argparser` ＋ `python -m pyright labs/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic` |
+
+Rust / C++ / Go 未落地，无静态检查行。
+
+### 4.5 基准测试
+
+本模块不涉及 —— 无性能契约：解析是进程启动时的一次性动作，规模由命令行长度决定，没有值得设基线的吞吐或延迟
+指标。
+
+### 4.6 契约 / 一致性测试
+
+本模块不涉及 —— 当前只有 Python 一门实现，没有可互操作的第二侧（无序列化格式、无共享内存布局）。Rust 落地后
+按 [CONTRIBUTING.md](../../CONTRIBUTING.md) §7.3 处理：对拍样本按边界选取、清单写回本节，期望值只由 Python
+生成，Rust 只被比对。
 
 ## 5. TODO
 
-- **Rust 侧未落地**：按 §2 口径用 `clap` 落地，并用 §4 的样本对拍；对拍前不改 Python 侧语义。
-- **`parse_known_args` 不容忍未知选项**：未知选项后面的取值归属无法推断，静默收进 `extras` 会把错位传到
-  业务层。要做到 clap `ignore_errors` 那样的容忍，需要先定「未知选项是否连带吞掉一个取值」的口径。
-- **派生式声明**：`clap` 的 derive 宏在 Python 侧的对等物是「dataclass / 装饰器 + 类型注解」，涉及类型注解到
-  `type=` / `nargs` 的映射规则，尚未定口径。
-- **`help` 子命令自动生成**：`clap` 给带子命令的命令自动加 `help` 子命令；当前只能靠 `-h` / `--help`。
-- **shell 补全与 `@file` 前缀取参**：`argparse` 的 `fromfile_prefix_chars` 与 clap 的补全生成都未做。
-- **`overrides_with` / `required_unless_present` / 多值组**：三者的组合语义未定，先不提供，避免半套规则。
-- **负数形态的选项名**（`-1`）：当前一律当取值；要支持需引入「像选项的负数」判定，与 clap 的
-  `allow_negative_numbers` 一并设计。
-- **终端宽度自适应**：宽度固定为 `max_width`，不读 `COLUMNS` 与终端尺寸；`clap` 会按终端换行。
+| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| Rust 侧落地 | §2 全部语义与 §4.6 对拍 | 无技术阻塞，待排期 | §1 / §2 / §4.6 | #90 | 高 |
+| `parse_known_args` 容忍未知选项 | 未知选项是否连带吞掉一个取值 | 口径未定：吞错会把错位传进业务层，故当前一律报错 | §2 / §4.1 | #90 | 中 |
+| 派生式声明 | 类型注解 / dataclass 到 `type=` 与 `nargs` 的映射规则 | 映射规则未定，硬推会出现「注解说一套、解析做一套」 | §2 | #90 | 中 |
+| `help` 子命令自动生成 | 带子命令时自动加 `help` 子命令 | 无技术阻塞，待排期 | §2 / §4.1 | #90 | 低 |
+| shell 补全与 `@file` 前缀取参 | 补全生成、`fromfile_prefix_chars` 对等物 | 无技术阻塞，待排期 | §2 | #90 | 低 |
+| `overrides_with` / `required_unless_present` / 多值组 | 三者叠加时的优先级 | 组合语义未定，避免先落半套规则 | §2 | #90 | 低 |
+| 负数形态的选项名（`-1`） | 「像选项的负数」判定 | 需与 clap 的 `allow_negative_numbers` 一并设计 | §2 | #90 | 低 |
+| 终端宽度自适应 | 读 `COLUMNS` / 终端尺寸 | 无技术阻塞，待排期 | §2 / §4.1 | #90 | 低 |
+| C++ / Go 对等实现 | §2 全部语义 | 按需，当前无调用方 | §1 | #90 | 低 |
