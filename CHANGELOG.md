@@ -3,6 +3,111 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.42] - 2026-11-15
+### Changed
+- docs[multi]:argparser 的定位改为借鉴 argparse 与 clap
+  - 标题行的定位由「把 argparse 的语义与 clap 的交互合到一处」改为「借鉴 Python argparse 与
+    Rust clap 实现的命令行参数解析器」
+  - README 同步同一口径: 原第 3 行的「Python argparse 的语义 + Rust clap 的交互」并入标题, 不再
+    重复一遍定位
+  - 正文里「与 argparse 一致」「与 clap 同形」「兼容 clap 的 SetTrue 拼法」等是借用处的具体落点,
+    保持原样
+  - 关联 #90
+- feat[python]:argparser 由命令定义生成 bash / zsh / fish 补全脚本
+  - 新增 complete(parser, shell, prog=None): shell 只认 bash / zsh / fish, 其余抛 ValueError,
+    prog 缺省取 parser.prog
+  - 候选词按「已敲定的子命令链」给, 顺序为 选项名(hide 不列, 含自动的 -h / --help, 子命令里再追加
+    祖先的 global_ 选项) → 可见子命令名 → 位置参数的 choices, 去重保序, 含空白的词跳过; 不区分
+    「正在写取值」的语境, 也不补文件路径
+  - bash / zsh 用 case "$cmd|$word" 的子命令链状态机逐层下沉, fish 改用
+    __fish_seen_subcommand_from 条件; 函数名取 _argparser_<prog>(非标识符字符换成下划线),
+    换行一律 LF、脚本以单个 LF 收尾
+  - 包门脸导出 complete 与 SHELLS
+  - 用例 complete_test.py 27 条: 三种 shell 的骨架与注册行、状态机、hide 不进候选、全局参数下沉
+    子命令、位置参数 choices、prog 覆盖与函数名归一、fish 的单引号转义、未知 shell 报 ValueError
+  - 文档: argparser.md 统一口径新增第 16 条、功能清单新增「补全生成」行(python 已落地, 其余四侧
+    写 — 并在 TODO 登记)、§1 路线图与 §4.1 / §4.2 / §4.6 同步, 首段「不做 shell 补全」改为「不做
+    命令分发与业务校验」; README 补用法、文件表与用例命令
+  - 验证: parser_test 159 / help_test 54 / complete_test 27 全绿; ruff 与 pyright 均 0 报错;
+    生成的 bash 脚本过 bash -n(校验时按 LF 落盘); zsh 与 fish 本机无解释器, 只做人工审阅
+  - 关联 #90
+- feat[rust]:argparser 补上由命令定义生成补全脚本
+  - 新增 complete.rs：complete(parser, shell, prog) 输出 bash / zsh / fish 脚本，shell 只认这三种、
+    其余返回错误消息，prog 缺省取 parser.prog，与 Python spec 的 complete 同口径
+  - 候选词按「已敲定的子命令链」给：选项名（hide 不列，含自动的 -h / --help，子命令里再追加祖先的
+    global 选项）→ 可见子命令名 → 位置参数的 choices，去重保序，含空白的词跳过；不区分「正在写取值」
+    的语境，也不补文件路径
+  - bash / zsh 用 case "$cmd|$word" 的子命令链状态机逐层下沉，fish 改用 __fish_seen_subcommand_from
+    条件；函数名取 _argparser_<prog>（非标识符字符换成下划线），脚本以单个 LF 收尾
+  - 空的 help 与空的 about 不写 -d，与 Python 侧「说明为假值即不写」对齐
+  - mod.rs 登记 pub mod complete，并补模块文档里的一行
+  - 用例 4 条（内联 mod tests）：三种 shell 的脚本与 Python 样本逐字节比对、prog 覆盖与函数名归一、
+    无子命令时不留状态机、空说明文字不写 -d、未知 shell 报错
+  - 文档：argparser.md 的 §1 路线图与阶段表、§2 补全生成行（rust 列填入）、§4.1 用例数（56 → 61）、
+    §4.6 补全脚本的对拍状态、§5 TODO 收窄到 C++ / Go / Zig；README 文件表补 complete.rs
+  - 验证：cargo fmt -p labs -- --check 与 cargo clippy -p labs --all-targets -- -D warnings 均通过，
+    cargo test -p labs 61 条全绿
+  - 关联 #90
+- feat[cpp,go,zig]:argparser 补全生成补齐 C++ / Go / Zig 三侧
+  - C++: 新增 complete.hpp / complete.cpp, complete(parser, shell, prog) 生成 bash / zsh / fish 脚本,
+    shell 只认这三种、其余抛 std::invalid_argument, prog 用 std::optional 给; CMake 的 labs_argparser
+    目标纳入 complete.cpp
+  - Go: 新增 complete.go, 导出 Complete(parser, shell, prog) (string, error) 与 Shells, 子命令链遍历、
+    候选词去重、fish 转义与 Python spec 同口径; prog 传空串表示取 Parser.Prog()
+  - Zig: 新增 complete.zig, complete(parser, shell, prog) 生成脚本, shell 不认时返回
+    error.UnsupportedShell, 内存一律取自 parser.mem() 的 arena
+  - 三侧与 Rust 一致: 候选词按「已敲定的子命令链」给(选项名 hide 不列 → 可见子命令名 → 位置参数
+    choices), bash / zsh 走 case "$cmd|$word" 状态机, fish 用 __fish_seen_subcommand_from 条件,
+    空的 help / about 不写 -d
+  - 用例各 5 条: complete_test.cpp(9 处断言, 并新增 labs_argparser_complete 的 ctest 目标)、
+    complete_test.go、complete_test.zig, 都是三种 shell 的脚本与 Python 样本逐字节比对, 另加 prog 覆盖
+    与函数名归一、无子命令时不留状态机、空说明文字不写 -d、未知 shell 报错
+  - 文档: argparser.md 的 §1 路线图与阶段表、§2 补全生成行(五侧填满)、C++ / Go / Zig 命名差异补失败
+    口径、§4.1 用例数与 §4.6 对拍状态、§4.4 Zig 静态检查文件表、§5 TODO 删掉补全生成一项; README 文件表
+    与运行命令同步
+  - 验证: ctest -C Debug -R labs_argparser 2/2 通过; go vet 与 go test ./labs/argparser 通过、gofmt 无
+    输出; zig test 的 parser 25 / help 9 / complete 5 全过, zig fmt --check 通过; clang-format
+    --dry-run -Werror 三个新文件 0 违规
+  - 关联 #90
+- refactor[multi]:argparser 签名数字整体当取值, 口径固化为五侧一致
+  - 口径: 签名数字(可选 `+` / `-` 号加整数或小数, 如 `-1`、`-.5`、`+3`、`-1.5`)整个 token 就是一个取值
+    参数, 既不参与短选项聚合, 也不拆成「短选项 + 粘值」; 解析行为保持原样, 不引入 allow_negative_numbers
+    一类的开关
+  - 五侧判定由「负数形态」改名为「签名数字」并把 `+` 号纳入: python `_SIGNED_NUMBER`、rust
+    `is_signed_number`、c++ `is_signed_number`、go `isSignedNumber`、zig `is_signed_number`;
+    `is_option_token` / `IsOptionToken` 的注释同步为「签名数字以外的 `-` 开头 token 是选项」
+  - 定义期拒绝的文案改为「签名数字不能作选项名, 会被整体当成取值」, 五侧一致
+  - 用例: 解析与定义期两侧都按签名数字钉住 —— 位置参数依次收下 `-1` / `-.5` / `+1` / `-1.5` / `+.5`
+    (五侧同名用例各自断言), 定义期拒绝 `-1` 作名字的用例标签同步改名
+  - 文档: argparser.md §2 统一口径第 2 条改写为签名数字的整条规则, §4.1 覆盖边界与 Python 用例条数
+    (159 → 160, 合计 240 → 241)同步, §5 TODO 删掉「负数形态的选项名」一项
+  - 验证: python 用例 160 条全绿, ruff 与 pyright 均 0 报错; cargo fmt --check / clippy -D warnings 通过,
+    cargo test -p labs 61 条全绿; ctest 侧 labs_argparser 全部断言通过, clang-format 0 违规; go test 与
+    gofmt 通过; zig test 25 条全过、zig fmt --check 通过
+  - 关联 #90
+- feat[python]:argparser 增加由 dataclass 注解派生参数定义
+  - 新增 derive.py: from_dataclass(cls, prog=None, **parser_kwargs) 按字段顺序与类型注解建一条命令,
+    add_arguments(parser, cls) 把同一批定义挂到已有命令上(子命令场景), 返回登记到的参数定义
+  - 映射: str 不设 type; int / float 用 parse_int() / parse_float(); bool 当开关(默认真时 store_false,
+    不吃取值); X | None 给 nargs="?"; list / set / frozenset / tuple 给 nargs="*" 并按元素取转换器;
+    Literal 与 Enum 子类的取值进 choices、转换器按取值共同类型推; 其余注解在定义期抛 ValueError,
+    不静默退回字符串
+  - 字段名去下划线加 `--` 成选项名、dest 沿用字段名; field(metadata={"positional": True}) 标位置参数,
+    metadata={"help": "..."} 给说明文字; 没有 default 与 default_factory 的字段必填(位置参数除外);
+    default_factory 在定义时取一次值; Enum 默认值落成成员取值
+  - 定义期还挡住: 非 dataclass 报 TypeError、X | None 不是恰好两个成员、布尔出现在可空或多值位置、
+    Literal / Enum 取值类型不一致
+  - 用例 33 条(derive_test.py): 四种标量转换、布尔两种默认、可空裸写与带值、多值与元素转换、Literal 与
+    Enum 可选值、位置参数元数据、说明文字、字段顺序与 dest、挂载到已有命令、四类定义期报错
+  - 包门脸导出 from_dataclass / add_arguments
+  - 文档: argparser.md §2 第 17 条写映射表与派生规则, 功能清单补一行(python 已落地, 其余四侧无运行期
+    注解), §1 路线图与阶段表、§4.1 用例数与覆盖边界同步, §5 TODO 收口为无待办; README 文件表、用法与
+    运行命令同步
+  - 验证: parser_test 160 / help_test 54 / complete_test 27 / derive_test 33 全绿(合计 274), ruff 与
+    pyright 均 0 报错
+  - 关联 #90
+- release version 0.2.42
+
 ## [0.2.41] - 2026-11-15
 ### Changed
 - feat[python]:新增 labs/argparser 命令行解析模块
@@ -4495,7 +4600,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.42...HEAD
+[0.2.42]: https://codeberg.org/quant1x/foundations/compare/v0.2.41...v0.2.42
 [0.2.41]: https://codeberg.org/quant1x/foundations/compare/v0.2.40...v0.2.41
 [0.2.40]: https://codeberg.org/quant1x/foundations/compare/v0.2.39...v0.2.40
 [0.2.39]: https://codeberg.org/quant1x/foundations/compare/v0.2.38...v0.2.39
