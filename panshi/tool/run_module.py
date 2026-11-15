@@ -64,6 +64,9 @@ _GRAY = "\033[90m"
 _YELLOW = "\033[33m"
 _RESET = "\033[0m"
 
+# 帮助与版本行显示的命令名, 与 [project.scripts] 登记的 console script 一致
+prog = "labs-run-module"
+
 
 def _info(message: str) -> None:
     """以灰色打印一行运行信息."""
@@ -162,7 +165,7 @@ def _get_version() -> str:
 
 def _usage() -> None:
     """打印命令行用法说明 (--help / -h 与无参数时的提示)."""
-    _info("使用方法: labs-run-module [选项] <python文件> [参数...]")
+    _info(f"usage: {prog} [-V | -h] <python文件> [参数...]")
     _info("选项:")
     _info("  -V, --version  输出 panshi 版本号后退出")
     _info("  -h, --help     显示本帮助后退出")
@@ -175,7 +178,7 @@ def main() -> None:
 
     # --version / -V 与 --help / -h: 仅标识自身行为后退出 (须为首个参数, 避免吞掉透传参数)
     if args and args[0] in ("--version", "-V"):
-        print(f"labs-run-module {_get_version()}")
+        print(f"{prog} {_get_version()}")
         sys.exit(0)
     if args and args[0] in ("--help", "-h"):
         _usage()
