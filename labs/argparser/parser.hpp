@@ -268,6 +268,7 @@ private:
     void store_positional(const Argument& argument, const std::vector<std::string>& chunk,
                           Run& run) const;
     void finish(Run& run) const;
+    void apply_overrides(Run& run) const;
     void apply_env(Run& run) const;
     void validate(Run& run) const;
     void apply_defaults(Run& run) const;

@@ -471,3 +471,22 @@ test "取值的文本形态" {
     const list = [_]spec.Value{ .{ .string = "a" }, .{ .string = "b" } };
     try testing.expectEqualStrings("a, b", try (spec.Value{ .list = &list }).text(allocator));
 }
+
+test "覆盖: overrides_with 后出现者胜" {
+    const parser = try argparser.Parser.init(testing.allocator, "over");
+    defer parser.deinit();
+    _ = parser.with_color(.never);
+    _ = try parser.add_argument(&.{"--a"}, .{ .default_value = .{ .value = .{ .string = "A" } } });
+    _ = try parser.add_argument(&.{"--b"}, .{
+        .default_value = .{ .value = .{ .string = "B" } },
+        .overrides_with = &.{"a"},
+    });
+
+    const last_b = try expect_ok(parser, &.{ "--a", "1", "--b", "2" });
+    try testing.expectEqualStrings("2", try text(parser.mem(), last_b, "b"));
+    try testing.expectEqualStrings("A", try text(parser.mem(), last_b, "a"));
+
+    const last_a = try expect_ok(parser, &.{ "--b", "2", "--a", "1" });
+    try testing.expectEqualStrings("1", try text(parser.mem(), last_a, "a"));
+    try testing.expectEqualStrings("B", try text(parser.mem(), last_a, "b"));
+}

@@ -1244,11 +1244,70 @@ pub const Parser = struct {
         }
     }
 
-    /// 解析后收尾: 环境变量兜底 → 校验 → 填默认值。
+    /// 解析后收尾: 覆盖 → 环境变量兜底 → 校验 → 填默认值。
     fn finish(run: *Run) !void {
+        try apply_overrides(run);
         try apply_env(run);
         try validate(run);
         try apply_defaults(run);
+    }
+
+    /// 一对 `overrides_with` 的两个 dest。
+    const DestPair = struct {
+        first: []const u8,
+        second: []const u8,
+    };
+
+    /// `overrides_with` 双向生效: 一对里命令行上后出现的留下, 先出现的退回默认值。
+    fn apply_overrides(run: *Run) !void {
+        const allocator = run.allocator;
+        var registry = std.ArrayList(*spec.Argument).empty;
+        var named = std.ArrayList(NameEntry).empty;
+        for (run.parsers.items) |parser| {
+            for (parser.arguments.items) |argument| {
+                // 帮助 / 版本只在解析途中返回控制流, 从不落进命名空间, 各层同名不冲突
+                if (argument.action == .help or argument.action == .version) continue;
+                try registry.append(allocator, argument);
+            }
+            for (parser.names.items) |entry| {
+                try named.append(allocator, entry);
+            }
+        }
+
+        var pairs = std.ArrayList(DestPair).empty;
+        for (registry.items) |argument| {
+            for (argument.overrides_with) |reference| {
+                const other = try resolve_reference(run, registry.items, named.items, reference);
+                try pairs.append(allocator, .{ .first = argument.dest, .second = other });
+            }
+        }
+        if (pairs.items.len == 0) return;
+
+        var kept = std.ArrayList([]const u8).empty;
+        for (run.present.items) |dest| {
+            for (pairs.items) |pair| {
+                const other: ?[]const u8 = if (std.mem.eql(u8, pair.first, dest))
+                    pair.second
+                else if (std.mem.eql(u8, pair.second, dest))
+                    pair.first
+                else
+                    null;
+                if (other) |name| drop_dest(&kept, name);
+            }
+            try kept.append(allocator, dest);
+        }
+
+        // 落选的那个: 从出现记录与命名空间里摘掉, 收尾时按默认值重填
+        var index: usize = 0;
+        for (run.present.items) |dest| {
+            if (has_dest(kept.items, dest)) {
+                run.present.items[index] = dest;
+                index += 1;
+                continue;
+            }
+            run.namespace.remove(dest);
+        }
+        run.present.shrinkRetainingCapacity(index);
     }
 
     /// 构造带类别、本命令 usage 与帮助提示的用法错误。
@@ -1425,6 +1484,24 @@ fn apply_defaults(run: *Run) !void {
 }
 
 /// 在 registry 里按 dest 找参数。
+/// 列表里是否有该 dest。
+fn has_dest(items: []const []const u8, dest: []const u8) bool {
+    for (items) |item| {
+        if (std.mem.eql(u8, item, dest)) return true;
+    }
+    return false;
+}
+
+/// 从列表里摘掉该 dest; 没有时什么也不做。
+fn drop_dest(items: *std.ArrayList([]const u8), dest: []const u8) void {
+    for (items.items, 0..) |item, index| {
+        if (std.mem.eql(u8, item, dest)) {
+            _ = items.orderedRemove(index);
+            return;
+        }
+    }
+}
+
 fn find_dest(registry: []const *spec.Argument, dest: []const u8) ?*spec.Argument {
     for (registry) |argument| {
         if (std.mem.eql(u8, argument.dest, dest)) return argument;
@@ -1445,7 +1522,7 @@ fn resolve_reference(
     }
     const message = try std.fmt.allocPrint(
         run.allocator,
-        "conflicts_with / requires 指向了未登记的参数: {s}",
+        "overrides_with / conflicts_with / requires 指向了未登记的参数: {s}",
         .{reference},
     );
     return fail(run, .{ .definition = .{ .message = message } });

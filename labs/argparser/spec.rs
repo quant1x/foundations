@@ -131,6 +131,11 @@ impl Namespace {
         self.get(key).is_some()
     }
 
+    /// 抹掉一个已写入的取值; 没写过时什么也不做。
+    pub fn remove(&mut self, key: &str) {
+        self.values.retain(|(name, _)| name != key);
+    }
+
     /// 写入一个取值; 同名覆盖且位置不变。
     pub fn insert(&mut self, key: impl Into<String>, value: Value) {
         let key = key.into();
@@ -415,6 +420,8 @@ pub struct Argument {
     pub conflicts_with: Vec<String>,
     /// 依赖的参数 (名字或 `dest`)。
     pub requires: Vec<String>,
+    /// 与之互相覆盖的参数 (名字或 `dest`); 一对里命令行上后出现的留下。
+    pub overrides_with: Vec<String>,
     /// 一条 token 内的取值分隔符。
     pub value_delimiter: Option<String>,
     /// 是否从帮助里隐藏。
@@ -449,6 +456,7 @@ impl Default for Argument {
             visible_alias: Vec::new(),
             conflicts_with: Vec::new(),
             requires: Vec::new(),
+            overrides_with: Vec::new(),
             value_delimiter: None,
             hide: false,
             hide_default: false,

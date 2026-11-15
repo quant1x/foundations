@@ -249,6 +249,32 @@ except ValueError as exc:
 else:
     check("冲突引用未登记参数报 ValueError", False)
 
+# ---- 覆盖: overrides_with ----------------------------------------------
+
+over = Parser("over", color="never")
+over.add_argument("--a", default="A", help="甲")
+over.add_argument("--b", default="B", overrides_with=["a"], help="乙")
+check("后出现的留下", over.parse_args(["--a", "1", "--b", "2"]).as_dict()["b"] == "2")
+check("被覆盖方退回默认值", over.parse_args(["--a", "1", "--b", "2"]).as_dict()["a"] == "A")
+check("覆盖是双向的", over.parse_args(["--b", "2", "--a", "1"]).as_dict()["a"] == "1")
+check("反向时先出现的退回默认值", over.parse_args(["--b", "2", "--a", "1"]).as_dict()["b"] == "B")
+check("重复出现仍是最后那个赢", over.parse_args(["--a", "1", "--b", "2", "--a", "3"]).as_dict()["a"] == "3")
+
+one_way = Parser("one", color="never")
+one_way.add_argument("--x", default="X", help="甲")
+one_way.add_argument("--y", default="Y", overrides_with=["x"], help="乙")
+check("单侧声明双向生效", one_way.parse_args(["--x", "1", "--y", "2"]).as_dict()["y"] == "2")
+check("单侧声明的反向也生效", one_way.parse_args(["--y", "2", "--x", "1"]).as_dict()["x"] == "1")
+
+bad = Parser("bad", color="never")
+bad.add_argument("--a", overrides_with=["nope"], help="甲")
+try:
+    bad.parse_args(["--a", "1"])
+except ValueError as exc:
+    check("overrides_with 指向未登记参数报定义期错误", "未登记的参数" in str(exc), str(exc))
+else:
+    check("overrides_with 指向未登记参数报定义期错误", False)
+
 # ---- 环境变量兜底 ------------------------------------------------------
 
 os.environ["ARGPARSER_LEVEL"] = "warn"

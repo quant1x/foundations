@@ -558,6 +558,33 @@ func TestHelpAndVersionFlags(t *testing.T) {
 }
 
 // TestParseKnownKeepsExtrasInOrder 未知选项只收自身, extras 按命令行顺序排列。
+// TestOverridesWithKeepsTheLastOne 覆盖 `overrides_with` 的双向「后出现者留下」。
+func TestOverridesWithKeepsTheLastOne(t *testing.T) {
+	parser := NewParser("over").WithColor(ColorNever)
+	if _, err := parser.AddArgument([]string{"--a"}, Argument{Default: ValueOf("A")}); err != nil {
+		t.Fatalf("登记 --a 失败: %v", err)
+	}
+	if _, err := parser.AddArgument([]string{"--b"}, Argument{Default: ValueOf("B"), OverridesWith: []string{"a"}}); err != nil {
+		t.Fatalf("登记 --b 失败: %v", err)
+	}
+
+	lastB := parseOK(t, parser, []string{"--a", "1", "--b", "2"})
+	if got := text(t, lastB, "b"); got != "2" {
+		t.Fatalf("b = %q, 期望 2", got)
+	}
+	if got := text(t, lastB, "a"); got != "A" {
+		t.Fatalf("被覆盖的 a = %q, 期望退回默认值 A", got)
+	}
+
+	lastA := parseOK(t, parser, []string{"--b", "2", "--a", "1"})
+	if got := text(t, lastA, "a"); got != "1" {
+		t.Fatalf("a = %q, 期望 1", got)
+	}
+	if got := text(t, lastA, "b"); got != "B" {
+		t.Fatalf("被覆盖的 b = %q, 期望退回默认值 B", got)
+	}
+}
+
 // TestFromFilePrefixExpandsLines 覆盖 `@file` 展开: 每行一个 token、嵌套、打不开报错。
 func TestFromFilePrefixExpandsLines(t *testing.T) {
 	dir := t.TempDir()

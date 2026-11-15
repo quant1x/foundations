@@ -209,6 +209,8 @@ struct Argument {
     std::vector<std::string> conflicts_with;
     /// 依赖的其它参数 (名字或 `dest`); C++ 侧避开关键字 `requires`。
     std::vector<std::string> requires_args;
+    /// 与之互相覆盖的参数 (名字或 `dest`); 一对里命令行上后出现的留下。
+    std::vector<std::string> overrides_with;
     std::optional<std::string> value_delimiter;
     bool hide = false;
     bool hide_default = false;
@@ -253,6 +255,8 @@ public:
     bool contains(std::string_view key) const { return find(key) != nullptr; }
     /// 写入一个取值; 同名覆盖且位置不变。
     void set(std::string key, Value value);
+    /// 抹掉一个已写入的取值; 没写过时什么也不做。
+    void erase(std::string_view key);
     /// 按写入顺序遍历。
     const std::vector<std::pair<std::string, Value>>& entries() const { return entries_; }
     /// 已写入的条目数。

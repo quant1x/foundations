@@ -196,6 +196,8 @@ struct Parser::Run {
     bool tolerant = false;
     Namespace namespace_value;
     std::set<std::string> present;
+    /// 命令行上出现的 dest, 按出现顺序 (覆盖判定用)。
+    std::vector<std::string> seen;
     std::vector<const Parser*> parsers;
     std::vector<const Argument*> missing;
     std::vector<std::pair<std::size_t, std::string>> extras;
@@ -1170,6 +1172,7 @@ void Parser::apply(const Argument& argument, std::vector<Value> values, Run& run
         throw Failure{ParseError(VersionRequested{version_text()})};
     }
     run.present.insert(argument.dest);
+    run.seen.push_back(argument.dest);
     switch (argument.action) {
         case Action::COUNT: {
             std::int64_t count = 0;
@@ -1296,6 +1299,7 @@ void Parser::store_positional(const Argument& argument, const std::vector<std::s
         return;
     }
     run.present.insert(argument.dest);
+    run.seen.push_back(argument.dest);
     std::vector<Value> values = convert_texts(argument, chunk);
     if (argument.collects()) {
         run.namespace_value.set(argument.dest, Value::list(std::move(values)));
@@ -1305,9 +1309,68 @@ void Parser::store_positional(const Argument& argument, const std::vector<std::s
 }
 
 void Parser::finish(Run& run) const {
+    apply_overrides(run);
     apply_env(run);
     validate(run);
     apply_defaults(run);
+}
+
+void Parser::apply_overrides(Run& run) const {
+    std::map<std::string, const Argument*> registry;
+    std::map<std::string, const Argument*> by_name;
+    for (const Parser* parser : run.parsers) {
+        for (const auto& argument : parser->arguments_) {
+            // 帮助 / 版本只在解析途中返回控制流, 从不落进命名空间, 各层同名不冲突
+            if (argument->action == Action::HELP || argument->action == Action::VERSION) {
+                continue;
+            }
+            registry[argument->dest] = argument.get();
+        }
+        for (const std::string& name : parser->name_order_) {
+            by_name[name] = parser->arguments_[parser->by_name_.at(name)].get();
+        }
+    }
+    const auto resolve = [&registry, &by_name](const std::string& ref) -> std::string {
+        if (registry.count(ref) != 0) {
+            return ref;
+        }
+        const auto found = by_name.find(ref);
+        if (found == by_name.end()) {
+            throw Failure{ParseError(DefinitionError{
+                "overrides_with / conflicts_with / requires 指向了未登记的参数: " + ref})};
+        }
+        return found->second->dest;
+    };
+
+    std::map<std::string, std::vector<std::string>> pairs;
+    for (const auto& [dest, argument] : registry) {
+        for (const std::string& ref : argument->overrides_with) {
+            const std::string other = resolve(ref);
+            pairs[dest].push_back(other);
+            pairs[other].push_back(dest);
+        }
+    }
+    if (pairs.empty()) {
+        return;
+    }
+
+    std::set<std::string> kept;
+    for (const std::string& dest : run.seen) {
+        const auto found = pairs.find(dest);
+        if (found != pairs.end()) {
+            for (const std::string& other : found->second) {
+                kept.erase(other);
+            }
+        }
+        kept.insert(dest);
+    }
+    for (const std::string& dest : run.seen) {
+        if (kept.count(dest) != 0) {
+            continue;
+        }
+        run.present.erase(dest);
+        run.namespace_value.erase(dest);
+    }
 }
 
 void Parser::apply_env(Run& run) const {
@@ -1381,7 +1444,7 @@ void Parser::validate(Run& run) const {
         const auto found = by_name.find(ref);
         if (found == by_name.end()) {
             throw Failure{ParseError(DefinitionError{
-                "conflicts_with / requires 指向了未登记的参数: " + ref})};
+                "overrides_with / conflicts_with / requires 指向了未登记的参数: " + ref})};
         }
         return found->second->dest;
     };

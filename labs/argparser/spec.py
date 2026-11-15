@@ -184,6 +184,7 @@ class Argument:
     visible_alias: tuple[str, ...] = ()
     conflicts_with: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()
+    overrides_with: tuple[str, ...] = ()
     value_delimiter: str | None = None
     hide: bool = False
     hide_default: bool = False
@@ -301,6 +302,12 @@ class Namespace:
 
     def __setitem__(self, key: str, value: Any) -> None:
         self.__dict__[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        try:
+            del self.__dict__[key]
+        except KeyError:
+            raise KeyError(key) from None
 
     def __contains__(self, key: object) -> bool:
         return key in self.__dict__

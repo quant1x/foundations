@@ -530,6 +530,31 @@ void test_remainder_boundary_rejects_option_token() {
           rendered(parsed));
 }
 
+/// `overrides_with` 双向生效: 一对里后出现的留下, 先出现的退回默认值。
+void test_overrides_with_keeps_the_last_one() {
+    Parser parser("over");
+    parser.with_color(ColorChoice::NEVER);
+    Argument first;
+    first.default_value = DefaultValue::of(Value("A"));
+    parser.add_argument({"--a"}, first);
+    Argument second;
+    second.default_value = DefaultValue::of(Value("B"));
+    second.overrides_with = {"a"};
+    parser.add_argument({"--b"}, second);
+
+    Parsed last_b = run(parser, {"--a", "1", "--b", "2"});
+    check("后出现的留下",
+          last_b.namespace_value && text(*last_b.namespace_value, "b") == "2" &&
+              text(*last_b.namespace_value, "a") == "A",
+          rendered(last_b));
+
+    Parsed last_a = run(parser, {"--b", "2", "--a", "1"});
+    check("反向时同样是后出现的留下",
+          last_a.namespace_value && text(*last_a.namespace_value, "a") == "1" &&
+              text(*last_a.namespace_value, "b") == "B",
+          rendered(last_a));
+}
+
 void test_from_file_prefix_expands_lines() {
     const std::filesystem::path dir =
         std::filesystem::temp_directory_path() / "argparser-include";
@@ -1124,6 +1149,7 @@ int main() {
     test_parse_known_extras();
     test_remainder_boundary_rejects_option_token();
     test_from_file_prefix_expands_lines();
+    test_overrides_with_keeps_the_last_one();
     test_definition_errors_are_rejected();
     test_duplicated_dest_across_commands();
     test_usage_spec_shapes();

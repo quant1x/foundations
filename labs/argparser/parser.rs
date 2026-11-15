@@ -1165,6 +1165,7 @@ impl Parser {
         }
         let dest = arg.dest.clone();
         run.present.insert(dest.clone());
+        run.seen.push(dest.clone());
         match arg.action {
             Action::Count => {
                 let base = match run.namespace.get(&dest) {
@@ -1284,6 +1285,7 @@ impl Parser {
             return Ok(());
         }
         run.present.insert(arg.dest.clone());
+        run.seen.push(arg.dest.clone());
         let raw: Vec<String> = chunk.iter().map(|text| (*text).to_string()).collect();
         let values = self.convert_texts(arg, &raw)?;
         let value = if arg.collects() {
@@ -1296,9 +1298,73 @@ impl Parser {
     }
 
     fn finish<'a>(&'a self, run: &mut Run<'a>) -> Result<(), ParseError> {
+        self.apply_overrides(run)?;
         self.apply_env(run)?;
         self.validate(run)?;
         self.apply_defaults(run);
+        Ok(())
+    }
+
+    /// `overrides_with` 双向生效: 一对里命令行上后出现的留下, 先出现的退回默认值。
+    fn apply_overrides<'a>(&'a self, run: &mut Run<'a>) -> Result<(), ParseError> {
+        let parsers: Vec<&'a Parser> = run.parsers.clone();
+        let mut registry: BTreeMap<&'a str, &'a Argument> = BTreeMap::new();
+        let mut by_name: BTreeMap<&'a str, &'a Argument> = BTreeMap::new();
+        for parser in &parsers {
+            for arg in &parser.arguments {
+                if matches!(arg.action, Action::Help | Action::Version) {
+                    continue;
+                }
+                registry.insert(&arg.dest, arg);
+            }
+            for (name, index) in &parser.names {
+                by_name.insert(name.as_str(), &parser.arguments[*index]);
+            }
+        }
+
+        let mut pairs: BTreeMap<&'a str, BTreeSet<&'a str>> = BTreeMap::new();
+        for (dest, arg) in &registry {
+            for reference in &arg.overrides_with {
+                let other = match registry.get_key_value(reference.as_str()) {
+                    Some((key, _)) => *key,
+                    None => match by_name.get(reference.as_str()) {
+                        Some(found) => found.dest.as_str(),
+                        None => {
+                            return Err(ParseError::Definition {
+                                message: format!(
+                                    "overrides_with / conflicts_with / requires 指向了未登记的参数: {reference:?}"
+                                ),
+                            });
+                        }
+                    },
+                };
+                pairs.entry(dest).or_default().insert(other);
+                pairs.entry(other).or_default().insert(dest);
+            }
+        }
+        if pairs.is_empty() {
+            return Ok(());
+        }
+
+        let mut kept: BTreeSet<&str> = BTreeSet::new();
+        for dest in &run.seen {
+            if let Some(others) = pairs.get(dest.as_str()) {
+                for other in others {
+                    kept.remove(other);
+                }
+            }
+            kept.insert(dest.as_str());
+        }
+        let losers: Vec<String> = run
+            .seen
+            .iter()
+            .filter(|dest| !kept.contains(dest.as_str()))
+            .cloned()
+            .collect();
+        for dest in losers {
+            run.present.remove(&dest);
+            run.namespace.remove(&dest);
+        }
         Ok(())
     }
 
@@ -1384,7 +1450,9 @@ impl Parser {
             match by_name.get(reference) {
                 Some(arg) => Ok(arg.dest.as_str()),
                 None => Err(ParseError::Definition {
-                    message: format!("conflicts_with / requires 指向了未登记的参数: {reference:?}"),
+                    message: format!(
+                        "overrides_with / conflicts_with / requires 指向了未登记的参数: {reference:?}"
+                    ),
                 }),
             }
         };
@@ -1670,6 +1738,8 @@ struct Run<'a> {
     tolerant: bool,
     namespace: Namespace,
     present: BTreeSet<String>,
+    /// 命令行上出现的 dest, 按出现顺序 (覆盖判定用)。
+    seen: Vec<String>,
     parsers: Vec<&'a Parser>,
     missing: Vec<&'a Argument>,
     extras: Vec<(usize, String)>,
@@ -1682,6 +1752,7 @@ impl<'a> Run<'a> {
             tolerant,
             namespace: Namespace::new(),
             present: BTreeSet::new(),
+            seen: Vec::new(),
             parsers: Vec::new(),
             missing: Vec::new(),
             extras: Vec::new(),
@@ -2417,6 +2488,38 @@ mod tests {
                 other => panic!("应当是版本请求, 实际是 {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn overrides_with_keeps_the_last_one() {
+        let mut parser = Parser::new("over").with_color(ColorChoice::Never);
+        parser
+            .add_argument(
+                &["--a"],
+                Argument {
+                    default: DefaultValue::Value(Value::Str("A".into())),
+                    ..Argument::default()
+                },
+            )
+            .unwrap();
+        parser
+            .add_argument(
+                &["--b"],
+                Argument {
+                    default: DefaultValue::Value(Value::Str("B".into())),
+                    overrides_with: vec!["a".into()],
+                    ..Argument::default()
+                },
+            )
+            .unwrap();
+
+        let last_b = parser.parse(&argv(&["--a", "1", "--b", "2"])).unwrap();
+        assert_eq!(text(&last_b, "b"), "2");
+        assert_eq!(text(&last_b, "a"), "A");
+
+        let last_a = parser.parse(&argv(&["--b", "2", "--a", "1"])).unwrap();
+        assert_eq!(text(&last_a, "a"), "1");
+        assert_eq!(text(&last_a, "b"), "B");
     }
 
     #[test]

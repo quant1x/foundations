@@ -399,6 +399,7 @@ func (p *Parser) AddArgument(names []string, argument Argument) (*Argument, erro
 		VisibleAlias:      argument.VisibleAlias,
 		ConflictsWith:     argument.ConflictsWith,
 		Requires:          argument.Requires,
+		OverridesWith:     argument.OverridesWith,
 		ValueDelimiter:    argument.ValueDelimiter,
 		Hide:              argument.Hide,
 		HideDefault:       argument.HideDefault,
@@ -636,9 +637,11 @@ type extraToken struct {
 
 // run 一次解析的共享状态: 命名空间、出现记录、参与的命令链与待报缺口。
 type run struct {
-	tolerant   bool
-	namespace  *Namespace
-	present    map[string]bool
+	tolerant  bool
+	namespace *Namespace
+	present   map[string]bool
+	// seen 命令行上出现的 dest, 按出现顺序 (覆盖判定用)。
+	seen       []string
 	parsers    []*Parser
 	missing    []*Argument
 	extras     []extraToken
@@ -1183,6 +1186,7 @@ func (p *Parser) apply(arg *Argument, values []any, r *run) error {
 		return &VersionRequested{Parser: p}
 	}
 	r.present[arg.Dest] = true
+	r.seen = append(r.seen, arg.Dest)
 	switch arg.Action {
 	case Count:
 		base, ok := r.namespace.Get(arg.Dest)
@@ -1306,6 +1310,7 @@ func (p *Parser) storePositional(arg *Argument, chunk []string, r *run) error {
 		return nil
 	}
 	r.present[arg.Dest] = true
+	r.seen = append(r.seen, arg.Dest)
 	values, err := p.convertTexts(arg, chunk)
 	if err != nil {
 		return err
@@ -1320,6 +1325,9 @@ func (p *Parser) storePositional(arg *Argument, chunk []string, r *run) error {
 
 // finish 解析后收尾: 环境变量兜底 → 校验 → 填默认值。
 func (p *Parser) finish(r *run) error {
+	if err := p.applyOverrides(r); err != nil {
+		return err
+	}
 	if err := p.applyEnv(r); err != nil {
 		return err
 	}
@@ -1327,6 +1335,65 @@ func (p *Parser) finish(r *run) error {
 		return err
 	}
 	p.applyDefaults(r)
+	return nil
+}
+
+// applyOverrides `overrides_with` 双向生效: 一对里命令行上后出现的留下, 先出现的退回默认值。
+func (p *Parser) applyOverrides(r *run) error {
+	registry := map[string]*Argument{}
+	byName := map[string]*Argument{}
+	for _, parser := range r.parsers {
+		for _, arg := range parser.arguments {
+			// 帮助 / 版本只在解析途中返回控制流, 从不落进命名空间, 各层同名不冲突
+			if arg.Action == Help || arg.Action == Version {
+				continue
+			}
+			registry[arg.Dest] = arg
+		}
+		for _, name := range parser.nameOrder {
+			byName[name] = parser.byName[name]
+		}
+	}
+	resolve := func(ref string) (string, error) {
+		if _, ok := registry[ref]; ok {
+			return ref, nil
+		}
+		found, ok := byName[ref]
+		if !ok {
+			return "", &DefinitionError{Message: fmt.Sprintf("overrides_with / conflicts_with / requires 指向了未登记的参数: %q", ref)}
+		}
+		return found.Dest, nil
+	}
+
+	pairs := map[string][]string{}
+	for dest, arg := range registry {
+		for _, ref := range arg.OverridesWith {
+			other, err := resolve(ref)
+			if err != nil {
+				return err
+			}
+			pairs[dest] = append(pairs[dest], other)
+			pairs[other] = append(pairs[other], dest)
+		}
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+
+	kept := map[string]bool{}
+	for _, dest := range r.seen {
+		for _, other := range pairs[dest] {
+			delete(kept, other)
+		}
+		kept[dest] = true
+	}
+	for _, dest := range r.seen {
+		if kept[dest] {
+			continue
+		}
+		delete(r.present, dest)
+		r.namespace.Remove(dest)
+	}
 	return nil
 }
 
@@ -1400,7 +1467,7 @@ func (p *Parser) validate(r *run) error {
 		}
 		found, ok := byName[ref]
 		if !ok {
-			return "", &DefinitionError{Message: fmt.Sprintf("conflicts_with / requires 指向了未登记的参数: %q", ref)}
+			return "", &DefinitionError{Message: fmt.Sprintf("overrides_with / conflicts_with / requires 指向了未登记的参数: %q", ref)}
 		}
 		return found.Dest, nil
 	}

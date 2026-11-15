@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from typing import Any, Iterable, Sequence, TextIO
+from typing import Any, Callable, Iterable, Sequence, TextIO
 
 from .error import ErrorKind, HelpRequested, UsageError, VersionRequested, best_match, format_items
 from .spec import (
@@ -149,6 +149,7 @@ class _Run:
         self.tolerant = tolerant
         self.namespace = Namespace()
         self.present: set[str] = set()
+        self.seen: list[str] = []
         self.parsers: list[Parser] = []
         self.missing: list[Argument] = []
         self.extras: list[tuple[int, str]] = []
@@ -385,6 +386,7 @@ class Parser:
         env = kwargs.pop("env", None)
         conflicts_with = tuple(kwargs.pop("conflicts_with", ()))
         requires = tuple(kwargs.pop("requires", ()))
+        overrides_with = tuple(kwargs.pop("overrides_with", ()))
         value_delimiter = kwargs.pop("value_delimiter", None)
         hide = bool(kwargs.pop("hide", False))
         hide_default = bool(kwargs.pop("hide_default", False))
@@ -441,6 +443,7 @@ class Parser:
             visible_alias=visible_alias,
             conflicts_with=conflicts_with,
             requires=requires,
+            overrides_with=overrides_with,
             value_delimiter=value_delimiter,
             hide=hide,
             hide_default=hide_default,
@@ -829,6 +832,7 @@ class Parser:
             raise VersionRequested(parser=self)
         dest = arg.dest
         run.present.add(dest)
+        run.seen.append(dest)
         if action is Action.COUNT:
             base = run.namespace.get(dest)
             run.namespace[dest] = (base if isinstance(base, int) else _implicit_default(arg)) + 1
@@ -903,14 +907,60 @@ class Parser:
                 run.namespace[arg.dest] = None
             return
         run.present.add(arg.dest)
+        run.seen.append(arg.dest)
         values = self._convert_texts(arg, chunk)
         run.namespace[arg.dest] = values if arg.collects() else values[0]
 
     def _finish(self, run: _Run) -> None:
-        """解析后收尾: 环境变量兜底 → 校验 → 填默认值。"""
+        """解析后收尾: 覆盖 → 环境变量兜底 → 校验 → 填默认值。"""
+        self._apply_overrides(run)
         self._apply_env(run)
         self._validate(run)
         self._apply_defaults(run)
+
+    def _registry(self, run: _Run) -> tuple[dict[str, Argument], Callable[[str], str]]:
+        """命令链上的 dest → 参数, 以及「名字或 dest → dest」的引用解析器。"""
+        registry: dict[str, Argument] = {}
+        by_name: dict[str, Argument] = {}
+        for parser in run.parsers:
+            for arg in parser._arguments:
+                if arg.action in (Action.HELP, Action.VERSION):
+                    # 帮助 / 版本只在解析途中抛异常, 从不落进命名空间, 各层同名不冲突
+                    continue
+                if arg.dest in registry:
+                    raise ValueError(f"命令链上的 dest 重复: {arg.dest!r} (父命令与子命令不能共用 dest)")
+                registry[arg.dest] = arg
+            by_name.update(parser._by_name)
+
+        def resolve(ref: str) -> str:
+            if ref in registry:
+                return ref
+            found = by_name.get(ref)
+            if found is None:
+                raise ValueError(f"overrides_with / conflicts_with / requires 指向了未登记的参数: {ref!r}")
+            return found.dest
+
+        return registry, resolve
+
+    def _apply_overrides(self, run: _Run) -> None:
+        """`overrides_with` 双向生效: 一对里命令行上后出现的留下, 先出现的退回默认值。"""
+        registry, resolve = self._registry(run)
+        pairs: dict[str, set[str]] = {}
+        for arg in registry.values():
+            for ref in arg.overrides_with:
+                other = resolve(ref)
+                pairs.setdefault(arg.dest, set()).add(other)
+                pairs.setdefault(other, set()).add(arg.dest)
+        if not pairs:
+            return
+        kept: set[str] = set()
+        for dest in run.seen:
+            for other in pairs.get(dest, ()):
+                kept.discard(other)
+            kept.add(dest)
+        for dest in {item for item in run.seen if item not in kept}:
+            run.present.discard(dest)
+            del run.namespace[dest]
 
     def _apply_env(self, run: _Run) -> None:
         """命令行没出现时读环境变量; 命中即视为"出现过"。"""
@@ -938,25 +988,7 @@ class Parser:
         """互斥组 → 冲突 → 依赖 → 必填; 报出第一处问题。"""
         parsed = run.parsers
         leaf = parsed[-1]
-        registry: dict[str, Argument] = {}
-        by_name: dict[str, Argument] = {}
-        for parser in parsed:
-            for arg in parser._arguments:
-                if arg.action in (Action.HELP, Action.VERSION):
-                    # 帮助 / 版本只在解析途中抛异常, 从不落进命名空间, 各层同名不冲突
-                    continue
-                if arg.dest in registry:
-                    raise ValueError(f"命令链上的 dest 重复: {arg.dest!r} (父命令与子命令不能共用 dest)")
-                registry[arg.dest] = arg
-            by_name.update(parser._by_name)
-
-        def resolve(ref: str) -> str:
-            if ref in registry:
-                return ref
-            found = by_name.get(ref)
-            if found is None:
-                raise ValueError(f"conflicts_with / requires 指向了未登记的参数: {ref!r}")
-            return found.dest
+        registry, resolve = self._registry(run)
 
         def label(dest: str) -> str:
             return registry[dest].error_name()

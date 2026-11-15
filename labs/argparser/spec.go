@@ -393,23 +393,25 @@ type Choice struct {
 //
 // 位置参数没有 Names; 选项至少有一个以 `-` 开头的名字。
 type Argument struct {
-	Names             []string
-	Dest              string
-	Action            Action
-	Nargs             Nargs
-	Type              *ValueParser
-	Choices           []Choice
-	Default           DefaultValue
-	Const             DefaultValue
-	Required          bool
-	Metavar           string
-	Help              string
-	LongHelp          string
-	Env               string
-	Alias             []string
-	VisibleAlias      []string
-	ConflictsWith     []string
-	Requires          []string
+	Names         []string
+	Dest          string
+	Action        Action
+	Nargs         Nargs
+	Type          *ValueParser
+	Choices       []Choice
+	Default       DefaultValue
+	Const         DefaultValue
+	Required      bool
+	Metavar       string
+	Help          string
+	LongHelp      string
+	Env           string
+	Alias         []string
+	VisibleAlias  []string
+	ConflictsWith []string
+	Requires      []string
+	// OverridesWith 与之互相覆盖的参数(名字或 dest); 一对里命令行上后出现的留下。
+	OverridesWith     []string
 	ValueDelimiter    string
 	Hide              bool
 	HideDefault       bool
@@ -552,6 +554,20 @@ func (n *Namespace) Set(key string, value any) {
 		n.keys = append(n.keys, key)
 	}
 	n.values[key] = value
+}
+
+// Remove 抹掉一个已写入的取值; 没写过时什么也不做。
+func (n *Namespace) Remove(key string) {
+	if _, ok := n.values[key]; !ok {
+		return
+	}
+	delete(n.values, key)
+	for index, name := range n.keys {
+		if name == key {
+			n.keys = append(n.keys[:index], n.keys[index+1:]...)
+			break
+		}
+	}
 }
 
 // Keys 按写入顺序给出名字。

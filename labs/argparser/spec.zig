@@ -367,6 +367,8 @@ pub const Argument = struct {
     visible_alias: []const []const u8 = &.{},
     conflicts_with: []const []const u8 = &.{},
     requires_args: []const []const u8 = &.{},
+    /// 与之互相覆盖的参数 (名字或 `dest`); 一对里命令行上后出现的留下。
+    overrides_with: []const []const u8 = &.{},
     value_delimiter: ?[]const u8 = null,
     hide: bool = false,
     hide_default: bool = false,
@@ -485,6 +487,17 @@ pub const Namespace = struct {
             }
         }
         try self.entries.append(allocator, .{ .key = key, .value = value });
+    }
+
+    /// 抹掉一个已写入的取值; 没写过时什么也不做。
+    pub fn remove(self: *Namespace, key: []const u8) void {
+        var kept: usize = 0;
+        for (self.entries.items) |entry| {
+            if (std.mem.eql(u8, entry.key, key)) continue;
+            self.entries.items[kept] = entry;
+            kept += 1;
+        }
+        self.entries.shrinkRetainingCapacity(kept);
     }
 
     /// 已写入的条目数。
