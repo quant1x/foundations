@@ -12,7 +12,7 @@
   1. 解析仓库根 pyproject.toml 的 [project].dependencies / optional-dependencies,
      得到声明的运行时第三方依赖 (须随发行物归档的组件);
   2. AST 扫描仓库内随包分发的 Python 源码 (见 ``_SCAN_DIRS``, 与 pyproject.toml
-     的 package-dir 子包目录一致) 的顶层 import, 剔除标准库与项目内包, 交叉核对
+     packages.find 的 include 前缀一致) 的顶层 import, 剔除标准库与项目内包, 交叉核对
      是否已在上一步声明 (防止漏声明: 源码引入了第三方模块却未写入 dependencies
      会报缺失); vendor 引入的第三方源码整枝跳过, 它们的 import 属上游依赖;
   3. 对每个声明依赖, 从当前解释器 site-packages 的 dist-info 定位并复制
@@ -20,8 +20,9 @@
      Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用)。
 
 运行时第三方依赖须声明于 pyproject.toml [project].dependencies (build-system.requires
-仅构建期使用、不随产物分发, 不归档); 当前声明为 loguru (log/core.py 引入), 许可证
-文本自 site-packages dist-info 归档到 third_party/licenses/python/loguru-<version>/。
+仅构建期使用、不随产物分发, 不归档); 当前声明为 holidays (panshi.data 的节假日判定)
+与 requests (panshi.tool.git.issue 调用托管平台 API), 许可证文本自 site-packages
+dist-info 归档到 third_party/licenses/python/<name>-<version>/。
 声明与源码 import 交叉核对: 源码引入第三方模块却未写入 dependencies 报漏声明;
 声明但当前解释器未安装、或 dist-info 缺许可证文件均报缺失 (待人工处理)。
 """
@@ -42,14 +43,13 @@ LICENSE_NAME = re.compile(
 )
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 
-# 项目内顶层包: import 命中这些名字视为内部模块, 不算第三方
-_INTERNAL_TOP = {"panshi", "labs", "base", "runtime", "distributed", "machine", "tools", "log",
-                 "storage", "encoding"}
-# 仓库内 Python 源码目录 (随发行物分发或新增模块, 扫描第三方 import 的范围):
-# 与 pyproject.toml package-dir 注册的子包目录保持一致, 漏掉目录会导致该子包的
+# 项目内顶层包: import 命中这些名字视为内部模块, 不算第三方 (labs 不随发行物分发,
+# 但它是仓库内的顶层包, 由它的源码 import 出来的名字同样属项目内)
+_INTERNAL_TOP = {"panshi", "mpr", "labs"}
+# 仓库内 Python 源码目录 (随发行物分发, 扫描第三方 import 的范围):
+# 与 pyproject.toml packages.find 的 include 前缀保持一致, 漏掉目录会导致该子包的
 # 第三方 import 不被核对 (漏一个目录, 该子包的第三方依赖就会长期未声明而无告警)。
-_SCAN_DIRS = ("python", "base", "runtime", "distributed", "machine", "tools", "log",
-              "storage", "encoding")
+_SCAN_DIRS = ("panshi", "mpr")
 
 
 def _ensure_utf8() -> None:

@@ -31,10 +31,10 @@
 - 新增组件若旧文件无版权/主页等人工信息，工具将其入表（该格留空）并在根
   `THIRD-PARTY-TODO.md` 给出待办，人工在 md 表格补录后重跑自动消除——不存在
   「不确定却被静默放行」的模糊地带；
-- Java 主代码（`distributed/id/`）仅 import JDK 内置包，主发行物 jar 运行时零第三方
-  依赖；其 dev/test 依赖（junit-jupiter/disruptor，仅被 `benchmark/micro/` 基准代码
-  引用，不随 jar 分发）与 Python 运行时依赖（loguru）均正常声明、审计并归档
-  许可证全文；Maven 插件、setuptools 等构建期工具不随产物分发，不归档。
+- Python 运行时依赖（`holidays`、`requests`）与非运行时可选依赖（`[legacy]` / `[full]`）
+  均正常声明、审计并归档许可证全文；Java 扫描器按 Maven 布局（`pom.xml` + `base/` /
+  `runtime/` / `distributed/` / `benchmark/` / `tests/`）设计，本仓当前没有 Java 源码，
+  java 子命令按「无声明依赖」通过；Maven 插件、setuptools 等构建期工具不随产物分发，不归档。
 
 ## 调用方式
 
@@ -52,11 +52,11 @@ python -m panshi.tool.license_audit <lang>...   # 模块入口（安装为 pansh
 
 | 语言（子命令） | 扫描与归档内容 | 数据来源 |
 | --- | --- | --- |
-| `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明）。当前声明依赖为 loguru 0.7.3（wheel 未随附许可证文件，已按官方文本人工补录） | 当前解释器 site-packages（依赖需已 `pip install`） |
+| `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明，范围是 `panshi/` 与 `mpr/`，与 `packages.find` 一致）。当前声明依赖为 holidays 与 requests | 当前解释器 site-packages（依赖需已 `pip install`） |
 | `cpp` | `conan graph info` 解析依赖图（含 `tool_requires` 等闭包节点），导出各组件许可证到 `third_party/licenses/cpp/<name>-<version>/` | 本机 conan 缓存（依赖需已解析 / 缓存） |
 | `rust` | 基于 `Cargo.lock` 解析完整依赖闭包（含传递依赖），按许可证分组自动刷新 `THIRD-PARTY-NOTICES.md` 的直接依赖表与闭包机器区段，并把各 crate 许可证复制到 `third_party/licenses/rust/<crate>-<version>/` | 本地 cargo registry 源码缓存（先 `cargo build` / `cargo fetch` 即有） |
 | `go` | go-licenses `csv` / `save`：输出组件清单并把各模块 `LICENSE` 文本归档到 `third_party/licenses/go/<模块路径>/` | Go 工具链 + go-licenses（PATH / GOBIN 找不到时自动 `go install`） |
-| `java` | 解析 `pom.xml` 的 `<dependencies>`（Maven property 已展开），按源码引用证据推定角色（主代码 `base/`/`runtime/`/`distributed/` 引用 → direct；`benchmark/` 基准代码引用或 test/provided scope → dev/test），从各构件 jar 内提取 LICENSE / COPYING / NOTICE 条目归档到 `third_party/licenses/java/<artifactId>-<version>/`；扫描主代码与测试代码 import 提示未声明的第三方引用。当前 dev/test 依赖：junit-jupiter 5.8.2（EPL-2.0，jar 内 `META-INF/LICENSE.md`）、disruptor 3.4.4（Apache-2.0，jar 未随附许可证文件，已按官方全文人工补录） | 本机 maven 仓库 `~/.m2/repository`（依赖需已 `mvn -Pbench test` 或 `mvn dependency:resolve` 落地） |
+| `java` | 解析 `pom.xml` 的 `<dependencies>`（Maven property 已展开），按源码引用证据推定角色（主代码 `base/`/`runtime/`/`distributed/` 引用 → direct；`benchmark/` 基准代码引用或 test/provided scope → dev/test），从各构件 jar 内提取 LICENSE / COPYING / NOTICE 条目归档到 `third_party/licenses/java/<artifactId>-<version>/`；扫描主代码与测试代码 import 提示未声明的第三方引用。本仓当前无 Java 源码（无 `pom.xml`），子命令只输出空组件清单 | 本机 maven 仓库 `~/.m2/repository`（依赖需已 `mvn dependency:resolve` 落地） |
 
 ## 缺失与待办（THIRD-PARTY-TODO.md）
 
