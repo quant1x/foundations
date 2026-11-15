@@ -6,7 +6,7 @@
 | 项目 | 说明 | 状态 |
 | --- | --- | --- |
 | [sta](sta/) | 溯源式记账引擎（Source-Traceable Accounting）：无源不入账，入账必可溯 | 可用：票据→凭证→报表/申报全链路，A0–A102 自检全绿，HTTP 接口已开 |
-| [argparser](argparser/) | 命令行解析：Python `argparse` 的语义 + Rust `clap` 的交互 | 可用：Python spec 已落地，Rust / C++ / Go / Zig 四侧 `spec` / `error` / `parser` / `help` 四层齐；`parse_or_exit` / `print_help` 未落 |
+| [argparser](argparser/) | 命令行解析：Python `argparse` 的语义 + Rust `clap` 的交互 | 可用：Python spec 已落地，Rust / C++ / Go / Zig 四侧 `spec` / `error` / `parser` / `help` 四层与 `parse_or_exit` / `print_help` 入口齐 |
 | [misc](misc/) | 策略与算法实验：因子、公式、期权 / VIX、波浪、控盘度 | 存量代码，按需运行 |
 
 > 项目代号统一用 `sta`，不使用 finance 之类的领域词做目录名。
