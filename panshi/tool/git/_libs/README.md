@@ -21,5 +21,5 @@
 ## 边界
 
 - 只读本地 git 状态（当前分支、远端地址、远端默认分支），不联网；`--dry-run` 不因此退化。
-- 不写 `os.environ`，不缓存；`request()` 不在日志里输出令牌。
+- 不写 `os.environ`；`.env` 的读取与进程内缓存归 `mpr.base.dotenv`；`request()` 不在日志里输出令牌。
 - 工单语义的数据模型（`Issue` / `Label` / `Milestone`）留在 `issue/`，不在本包。

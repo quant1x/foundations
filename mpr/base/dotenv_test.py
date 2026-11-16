@@ -2,10 +2,10 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""`base/dotenv` 的离线回归: `.env` > 系统环境变量 > 默认值。
+"""`base/dotenv` 的离线回归: 项目根 `.env` > 主目录 `.env` > 系统环境变量 > 默认值。
 
 这套优先级与 mopr 的 spec 同口径(C++ / Rust / Go 照同一份逻辑实现), 所以这里不只验
-"读得到", 还逐条钉住"谁盖谁"以及 `.env` 的查找方向。
+"读得到", 还逐条钉住"谁盖谁"、两份 `.env` 的逐键合并、变量展开以及进程内缓存。
 """
 
 import os
@@ -19,22 +19,36 @@ from . import dotenv, filesystem
 
 class DotenvTest(unittest.TestCase):
     def setUp(self) -> None:
-        """起临时目录, 并把 `.env` 查找起点收窄到它, 真实仓库根的 `.env` 不会漏进来
+        """起临时目录当项目根, 主目录放它下面, 并清空进程内缓存
         """
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        # 查找起点收窄到临时目录: 真实仓库根的 .env 不会漏进来
-        starts = patch.object(dotenv, "_starts", return_value=[self.root])
-        starts.start()
-        self.addCleanup(starts.stop)
+        # 项目根标记: `_project_root` 靠它把临时目录认成项目根
+        (self.root / "pyproject.toml").write_text("", encoding="utf-8")
+        self.home = self.root / "home"
+        self.home.mkdir()
+        for patcher in (
+            patch.object(dotenv, "_starts", return_value=[self.root]),
+            patch.object(Path, "home", return_value=self.home),
+            patch.object(dotenv, "_cache", None),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def _env_file(self, text: str) -> None:
-        """在临时目录写一份 `.env`
+        """在项目根写一份 `.env`
 
         :param text: `.env` 全文
         """
         (self.root / ".env").write_text(text, encoding="utf-8")
+
+    def _home_env_file(self, text: str) -> None:
+        """在用户主目录写一份 `.env`
+
+        :param text: `.env` 全文
+        """
+        (self.home / ".env").write_text(text, encoding="utf-8")
 
     def test_dotenv_beats_os_env(self) -> None:
         """`.env` 与系统环境变量同名时以前者为准
@@ -44,9 +58,10 @@ class DotenvTest(unittest.TestCase):
             self.assertEqual("from-dotenv", dotenv.env("PANSHI_PROBE"))
 
     def test_os_env_used_when_dotenv_has_no_such_key(self) -> None:
-        """就近的 `.env` 没有该键时退到系统环境变量
+        """两处 `.env` 都没有该键时退到系统环境变量
         """
         self._env_file("PANSHI_OTHER=x\n")
+        self._home_env_file("PANSHI_ANOTHER=y\n")
         with patch.dict(os.environ, {"PANSHI_PROBE": "from-os"}, clear=False):
             self.assertEqual("from-os", dotenv.env("PANSHI_PROBE"))
 
@@ -72,41 +87,89 @@ class DotenvTest(unittest.TestCase):
         self.assertEqual("token", dotenv.env("PANSHI_PROBE"))
         self.assertEqual("a#b/c", dotenv.env("PANSHI_HASH"))
 
-    def test_values_are_not_expanded(self) -> None:
-        """值取字面量: `${NAME}` / `$NAME` 不换成别的变量, 键名也不做替换"""
-        self._env_file("PANSHI_BASE=/srv/data\nPANSHI_PROBE=${PANSHI_BASE}/panshi\n")
-        self.assertEqual("${PANSHI_BASE}/panshi", dotenv.env("PANSHI_PROBE"))
+    def test_values_expand_both_forms(self) -> None:
+        """`${NAME}` 与 `$NAME` 两种写法都换成引用到的取值"""
+        self._env_file("PANSHI_BASE=/srv/data\nPANSHI_BRACED=${PANSHI_BASE}/a\nPANSHI_BARE=$PANSHI_BASE/b\n")
+        self.assertEqual("/srv/data/a", dotenv.env("PANSHI_BRACED"))
+        self.assertEqual("/srv/data/b", dotenv.env("PANSHI_BARE"))
 
-    def test_finds_dotenv_upwards_from_cwd(self) -> None:
-        """起点在深目录时, 逐级向上找到项目根的 `.env`
+    def test_expansion_uses_the_merged_table(self) -> None:
+        """展开取合并表: 主目录那份的值引用到的键被项目根盖过时, 用的是项目根的值
         """
-        self._env_file("PANSHI_PROBE=up\n")
+        self._env_file("PANSHI_BASE=/project\n")
+        self._home_env_file("PANSHI_BASE=/home\nPANSHI_PROBE=${PANSHI_BASE}/panshi\n")
+        self.assertEqual("/project/panshi", dotenv.env("PANSHI_PROBE"))
+
+    def test_expansion_is_recursive(self) -> None:
+        """引用套引用: 逐层展开到底"""
+        self._env_file("PANSHI_C=leaf\nPANSHI_B=${PANSHI_C}\nPANSHI_A=${PANSHI_B}\n")
+        self.assertEqual("leaf", dotenv.env("PANSHI_A"))
+
+    def test_expansion_falls_back_to_os_env(self) -> None:
+        """合并表里没有的引用退到系统环境变量
+        """
+        self._env_file("PANSHI_PROBE=${PANSHI_OS_PROBE}/x\n")
+        with patch.dict(os.environ, {"PANSHI_OS_PROBE": "/from-os"}, clear=False):
+            self.assertEqual("/from-os/x", dotenv.env("PANSHI_PROBE"))
+
+    def test_undefined_reference_is_kept(self) -> None:
+        """引用在两边都查不到时原样保留, 不吃成空串"""
+        self._env_file("PANSHI_PROBE=${PANSHI_MISSING}/x\n")
+        self.assertEqual("${PANSHI_MISSING}/x", dotenv.env("PANSHI_PROBE"))
+
+    def test_circular_reference_is_kept(self) -> None:
+        """引用成环时环上各键停在字面量, 不递归到底也不抛错
+        """
+        self._env_file("PANSHI_A=${PANSHI_B}\nPANSHI_B=${PANSHI_A}\n")
+        self.assertEqual("${PANSHI_B}", dotenv.env("PANSHI_A"))
+        self.assertEqual("${PANSHI_A}", dotenv.env("PANSHI_B"))
+
+    def test_double_dollar_is_literal(self) -> None:
+        """`$$` 展开成字面 `$`, 后面的名字不再当引用"""
+        self._env_file("PANSHI_PROBE=$${PANSHI_OTHER}\n")
+        self.assertEqual("${PANSHI_OTHER}", dotenv.env("PANSHI_PROBE"))
+
+    def test_project_root_wins_per_key(self) -> None:
+        """两份 `.env` 逐键合并: 同名键取项目根, 只有主目录有的键取主目录
+        """
+        self._env_file("PANSHI_PROBE=from-root\nPANSHI_ONLY_ROOT=root\n")
+        self._home_env_file("PANSHI_PROBE=from-home\nPANSHI_ONLY_HOME=home\n")
+        self.assertEqual("from-root", dotenv.env("PANSHI_PROBE"))
+        self.assertEqual("root", dotenv.env("PANSHI_ONLY_ROOT"))
+        self.assertEqual("home", dotenv.env("PANSHI_ONLY_HOME"))
+
+    def test_home_dotenv_used_when_project_root_has_none(self) -> None:
+        """项目根没有 `.env` 时, 主目录那份就是全部依据
+        """
+        self._home_env_file("PANSHI_PROBE=from-home\n")
+        self.assertEqual("from-home", dotenv.env("PANSHI_PROBE"))
+
+    def test_home_only_when_project_root_is_unknown(self) -> None:
+        """定位不到项目根时只读主目录, 不拿工作目录附近的 `.env` 顶替
+        """
+        self._home_env_file("PANSHI_PROBE=from-home\n")
+        with patch.object(dotenv, "_project_root", return_value=None):
+            self.assertEqual("from-home", dotenv.env("PANSHI_PROBE"))
+
+    def test_project_root_is_located_upwards_from_cwd(self) -> None:
+        """起点在深目录时, 按项目根标记向上定位, 取项目根那份 `.env`
+        """
+        self._env_file("PANSHI_PROBE=root\n")
         nested = self.root / "a" / "b"
         nested.mkdir(parents=True)
+        self._home_env_file("PANSHI_PROBE=home\n")
         with patch.object(dotenv, "_starts", return_value=[nested]):
-            self.assertEqual("up", dotenv.env("PANSHI_PROBE"))
+            self.assertEqual("root", dotenv.env("PANSHI_PROBE"))
 
-    def test_nearest_dotenv_wins(self) -> None:
-        """就近者优先: 更近的 `.env` 没有该键时退环境变量, 不去翻远处的旧配置"""
-        self._env_file("PANSHI_PROBE=far\n")
-        nested = self.root / "a"
-        nested.mkdir()
-        (nested / ".env").write_text("PANSHI_OTHER=x\n", encoding="utf-8")
-        with patch.object(dotenv, "_starts", return_value=[nested]), \
-             patch.dict(os.environ, {"PANSHI_PROBE": "from-os"}, clear=False):
-            self.assertEqual("from-os", dotenv.env("PANSHI_PROBE"))
-
-    def test_home_dotenv_is_the_last_resort(self) -> None:
-        """各起点都没有 `.env` 时才退到用户主目录的 `~/.env`
+    def test_values_are_cached_in_process(self) -> None:
+        """首次取值读盘并缓存, 之后只查表 —— 进程内改 `.env` 不再重新读取
         """
-        home = self.root / "home"
-        home.mkdir()
-        (home / ".env").write_text("PANSHI_PROBE=from-home\n", encoding="utf-8")
-        empty = self.root / "nowhere"
-        empty.mkdir()
-        with patch.object(dotenv, "_starts", return_value=[empty]), \
-             patch.object(Path, "home", return_value=home):
-            self.assertEqual("from-home", dotenv.env("PANSHI_PROBE"))
+        self._env_file("PANSHI_PROBE=first\n")
+        self.assertEqual("first", dotenv.env("PANSHI_PROBE"))
+        self._env_file("PANSHI_PROBE=second\n")
+        with patch.object(dotenv, "_parse", wraps=dotenv._parse) as parsed:
+            self.assertEqual("first", dotenv.env("PANSHI_PROBE"))
+            self.assertEqual(0, parsed.call_count)
 
     def test_blank_key_is_empty(self) -> None:
         """空键与全空白键一律给空串

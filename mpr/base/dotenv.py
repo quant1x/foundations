@@ -10,19 +10,31 @@
 
 **优先级**（与 spec 一致，别在别处另起一套）：
 
-1. `.env` 文件；
-2. 系统环境变量；
-3. 调用方给的默认值。
+1. 项目根的 `.env`；
+2. 用户主目录的 `.env`；
+3. 系统环境变量；
+4. 调用方给的默认值。
 
-`.env` 按**路径最短优先**查找: 当前工作目录向上逐级找，其次入口脚本所在目录、本模块所在目录
-各向上找一次，都没有再退到用户主目录的 `~/.env`。找到的那份即最终依据，里面没有该键就交给
-系统环境变量，不再往更远处找。值按字面量取，`${NAME}` / `$NAME` 不展开。只读，不写
-`os.environ`，也不缓存 —— 长驻进程改了 `.env` 下一次调用即生效。
+`.env` 只存在于两处 —— 用户主目录 `~/.env` 与项目根 `.env`（项目根按 `environment` 的标记定位）。
+两份都读、逐键合并：同一个键两处都有时取项目根，只有主目录那份有时就用主目录的值，不存在
+"先找到哪份就停"。合并结果在进程内缓存成一张键值表，首次取值读盘并完成展开，之后只查表 ——
+不做热加载，长驻进程改了 `.env` 要重启才生效。只读，不写 `os.environ`。
+
+**变量展开**：值里的 `$NAME` 与 `${NAME}` 取同一张合并表（另一份 `.env` 里的键同样可用），
+表里没有的退到系统环境变量，都没有就原样保留；引用可以套引用，循环引用处同样原样保留。
+`$$` 是字面 `$`。
 """
 
 import os
+import re
 import sys
 from pathlib import Path
+
+# 进程内键值表: 主目录与项目根两份 `.env` 合并并展开后的结果, 首次取值时填充
+_cache: dict[str, str] | None = None
+
+# 展开目标: `$$`(转义) / `${NAME}` / `$NAME`
+_REFERENCE = re.compile(r'\$(\$)|\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)')
 
 
 def get_os_env(key: str) -> str:
@@ -54,7 +66,7 @@ def _value(raw: str) -> str:
 def _parse(path: Path) -> dict[str, str]:
     """解析 `.env`: 把整份文件读成键值对
 
-    只做最简解析: `KEY=VALUE`、`#` 注释、成对引号, 容忍 BOM 与 `export ` 前缀。值取字面量 —— 写成 `${NAME}` / `$NAME` 也不会换成别的变量, 键名同样不做替换, 需要拼接就把值写全。
+    只做最简解析: `KEY=VALUE`、`#` 注释、成对引号, 容忍 BOM 与 `export ` 前缀。键名不做替换, 值的展开在合并之后由 `_expand` 统一做。
 
     :param path: `.env` 文件路径
     :return: 键值对; 文件读不到时为空字典
@@ -73,21 +85,36 @@ def _parse(path: Path) -> dict[str, str]:
     return values
 
 
-def _find(start: Path) -> Path | None:
-    """向上查找: 从 `start` 起逐级向上找 `.env`
+def _expand(text: str, values: dict[str, str], seen: frozenset[str] = frozenset()) -> str:
+    """展开值: 把文本里的 `$NAME` / `${NAME}` 换成对应取值
 
-    :param start: 查找起点目录
-    :return: 命中的 `.env` 路径; 直到文件系统根都没找到时为 `None`
+    取值顺序为合并表 -> 系统环境变量; 都没有、或引用成环时该处原样保留(留痕好过静默吃成空串)。
+    被引用的值本身也带引用时继续展开。
+
+    :param text: 待展开的文本
+    :param values: 两份 `.env` 合并后的原始键值表
+    :param seen: 当前展开链上已引用过的键, 用于断环
+    :return: 展开后的文本
     """
-    for directory in (start, *start.parents):
-        candidate = directory / '.env'
-        if candidate.is_file():
-            return candidate
-    return None
+    def replace(match: re.Match) -> str:
+        if match.group(1):
+            return '$'
+        name = match.group(2) or match.group(3)
+        if name in seen:
+            return match.group(0)
+        if name in values:
+            referenced = values[name]
+        elif name in os.environ:
+            referenced = get_os_env(name)
+        else:
+            return match.group(0)
+        return _expand(referenced, values, seen | {name})
+
+    return _REFERENCE.sub(replace, text)
 
 
 def _starts() -> list[Path]:
-    """给查找起点: 按优先级去重后给出各起点目录
+    """给查找起点: 按优先级去重后给出定位项目根的各个起点目录
 
     顺序为工作目录、入口脚本所在目录、本模块所在目录。
 
@@ -103,25 +130,59 @@ def _starts() -> list[Path]:
     return starts
 
 
-def _nearest() -> Path | None:
-    """就近取 `.env`: 路径最短优先, 逐起点向上取最近的一份
+def _project_root() -> Path | None:
+    """定位项目根: 按 `environment` 的项目根标记向上查找
 
-    各起点都没有时退到用户主目录的 `~/.env`。
+    依次用各起点去找, 第一个能定位到项目根的起点即有效。`environment` 依赖本模块, 顶层导入会
+    成环, 故在此延迟导入。
 
-    :return: `.env` 路径; 一处都没有时为 `None`
+    :return: 项目根目录; 一处都定位不到时为 `None`
     """
+    from . import environment
+
     for start in _starts():
-        found = _find(start)
-        if found:
-            return found
-    home = Path.home() / '.env'
-    return home if home.is_file() else None
+        root = environment.find_project_root(str(start))
+        if root:
+            return Path(root)
+    return None
+
+
+def _paths() -> list[Path]:
+    """列出 `.env` 候选: 用户主目录在前、项目根在后, 后者覆盖前者
+
+    主目录一律用 `Path.home()`, 不走 `filesystem.homedir()` —— 后者本身靠 `.env` 定值, 会绕回来。
+
+    :return: 候选 `.env` 路径列表
+    """
+    home = Path.home()
+    paths = [home / '.env']
+    root = _project_root()
+    if root is not None and root != home:
+        paths.append(root / '.env')
+    return paths
+
+
+def _load() -> dict[str, str]:
+    """取键值表: 首次调用读盘、合并、展开并缓存, 之后直接用缓存
+
+    各候选 `.env` 依次覆盖前一份, 故项目根的同名键盖住主目录的、缺的键由主目录那份补上。
+    展开在合并之后做, 值里的引用因此能取到另一份 `.env` 的键。
+
+    :return: 合并并展开后的键值表
+    """
+    global _cache
+    if _cache is None:
+        values: dict[str, str] = {}
+        for path in _paths():
+            values.update(_parse(path))
+        _cache = {key: _expand(raw, values) for key, raw in values.items()}
+    return _cache
 
 
 def read_dotenv(key: str) -> str:
-    """只读 `.env`: 从项目附近最近的那份 `.env` 取指定键
+    """只读 `.env`: 从主目录与项目根两份 `.env` 的合并结果里取指定键
 
-    取到的那份即最终依据: 里面没有该键就返回空串, 不再往上或往别处找 (就近者优先, 免得远处的旧值悄悄顶替); 换系统环境变量兜底是 `env` 的事。不写入 `os.environ`。
+    两处都没有该键时返回空串; 换系统环境变量兜底是 `env` 的事。不写入 `os.environ`。
 
     :param key: 环境变量名, 前后空白会被去掉
     :return: 取值; 找不到、键为空或解析失败时为空串
@@ -129,8 +190,7 @@ def read_dotenv(key: str) -> str:
     key = key.strip()
     if not key:
         return ''
-    found = _nearest()
-    return _parse(found).get(key, '') if found else ''
+    return _load().get(key, '')
 
 
 def env(key: str, default: str = '') -> str:
