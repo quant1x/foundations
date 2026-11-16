@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.52] - 2026-11-16
+### Changed
+- fix[rust]: 调整rust工具链的说明
+- docs[multi]:梳理协作开发规范并补齐四语言文档注释
+  - AGENTS.md 收成智能体入口: 开工前必读、硬约束、主题索引、常用命令、交付前自检, 细则不再复述
+  - CONTRIBUTING.md 承接原 AGENTS.md 的 git 提交规范, 并补全语言角色、目录布局、命名、注释、文档、测试、变更流程、版本发布各节, 冲突时以本文为准
+  - 注释口径落到四门语言: python 的 docstring 按 :param / :return 三段写, rust 用 ///, go 用 //, zig 用 ///
+  - python: labs/sta 与 scripts 的报表、契约自检、抓取与图像脚本逐个补写; labs/misc 与 panshi 侧的注释随实现在位
+  - rust / go / zig: mpr 的 argparser、flag 与 panshi/cache 按实现补写, 接口实现方法不重复注释
+  - zig parser.zig 里原本挂在 Include 上的命令注释还给 Parser
+  - 验证: python compileall 与 ruff 全过、python -m labs.sta.validate 退出码 0; rust cargo fmt --check 与 clippy --all-targets -D warnings 全绿、cargo test -p quant1x-mpr 88 项通过; go vet 与 gofmt 无告警、go test ./mpr/flag/... ./mpr/argparser/... 两个包 ok; zig fmt --check 通过、四个测试文件 53 项全过
+- release version 0.2.52
+
 ## [0.2.51] - 2026-11-15
 ### Changed
 - docs[python]:清理 docstring 里失效的 python -m tools.<name> 口径
@@ -4814,7 +4827,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...HEAD
+[0.2.52]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...v0.2.52
 [0.2.51]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...v0.2.51
 [0.2.50]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...v0.2.50
 [0.2.49]: https://codeberg.org/quant1x/foundations/compare/v0.2.48...v0.2.49
