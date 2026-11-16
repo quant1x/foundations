@@ -6,7 +6,7 @@
 
 **为什么单独成模块**: `base/filesystem.homedir()` 也要认 `.env`（数据根目录由它推出来），
 而 `environment` 本来就依赖 `filesystem` —— 两边都往 `environment` 里塞会成环。这里只依赖
-标准库与同目录的 `expandvars` / `reload`（它们同样不依赖别的模块），谁都能安全引用；`environment`
+标准库与同目录的 `expandvars` / `hotreload`（它们同样不依赖别的模块），谁都能安全引用；`environment`
 再把它们重新导出，既有调用方不必改。
 
 **优先级**（与 spec 一致，别在别处另起一套）：
@@ -18,7 +18,7 @@
 
 `.env` 只存在于两处 —— 用户主目录 `~/.env` 与项目根 `.env`（项目根按 `environment` 的标记定位）。
 两份都读、逐键合并：同一个键两处都有时取项目根，只有主目录那份有时就用主目录的值，不存在
-"先找到哪份就停"。合并结果在进程内缓存成一张键值表，热加载由 `base/reload.py` 负责 —— 每次取值
+"先找到哪份就停"。合并结果在进程内缓存成一张键值表，热加载由 `base/hotreload.py` 负责 —— 每次取值
 比对两处 `.env` 的存在性与修改时间，任一份动过才重新读盘。只读，不写 `os.environ`。
 
 **变量展开**：值的展开交给 `base/expandvars.py`，键值表是那份合并结果（另一份 `.env` 里的键同样
@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 from .expandvars import expand
-from .reload import Reloader
+from .hotreload import Reloader
 
 
 def get_os_env(key: str) -> str:
@@ -152,7 +152,7 @@ _loader = Reloader(_paths, _parse_all)
 def _load() -> dict[str, str]:
     """取键值表: 两处 `.env` 没动就回缓存, 动过就重新读盘
 
-    判定与重取在 `base/reload.Reloader`, 每次取值只比对文件的存在性与修改时间。
+    判定与重取在 `base/hotreload.Reloader`, 每次取值只比对文件的存在性与修改时间。
 
     :return: 合并并展开后的键值表
     """
