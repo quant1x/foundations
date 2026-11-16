@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.54] - 2026-11-16
+### Changed
+- feat[python]:base/dotenv 改为两处 .env 逐键合并 + 进程内缓存 + 变量展开
+  - 查找口径: 只认用户主目录 `~/.env` 与项目根 `.env`, 两份都读、逐键合并, 同名键取项目根, 只有主目录那份有的键取主目录; 删掉原先的就近查找与 "找到哪份就停"
+  - 项目根: 按 `environment.find_project_root` 的标记向上定位, 起点仍为工作目录 / 入口脚本目录 / 本模块目录; `environment` 依赖本模块, 故在 `_project_root()` 内延迟导入以免成环; 主目录取 `Path.home()`, 不走 `filesystem.homedir()` 以免绕回自身
+  - 缓存: 合并结果落进程内键值表, 首次取值读盘, 之后只查表; 不做热加载
+  - 变量展开: `${NAME}` / `$NAME` 取合并表, 缺的退系统环境变量, 都查不到时原样保留; 引用可嵌套, 成环处保留字面量, `$$` 为字面 `$`
+  - dotenv_test: 19 项, 覆盖逐键合并、项目根向上定位、缓存只读一次盘、展开各分支
+  - _libs/README: 边界里 "不缓存" 随 `.env` 缓存下沉到 dotenv 一并修正
+  - 验证: python -m mpr.base.dotenv_test 19 项通过; panshi.tool.git.issue.issue_test 31 项、pr_test 32 项通过; 单独验证先导入 dotenv 再导入 environment 不成环; 静态检查无告警
+- release version 0.2.54
+
 ## [0.2.53] - 2026-11-16
 ### Changed
 - docs[python]:第三方声明表格分隔行统一为空格风格, 消除 markdownlint MD060/MD032/MD034
@@ -4836,7 +4848,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...HEAD
+[0.2.54]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...v0.2.54
 [0.2.53]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...v0.2.53
 [0.2.52]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...v0.2.52
 [0.2.51]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...v0.2.51
