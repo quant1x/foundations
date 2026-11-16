@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.55] - 2026-11-16
+### Changed
+- feat[python]:base 拆出 expandvars / reload 两个通用单元, dotenv 接入变量展开与热加载
+  - expandvars: 变量展开独立成模块, 公开 `expand(text, values, fallback=None)`; 支持 `$NAME` / `${NAME}`、递归展开、`$$` 转义, 引用查不到时原样保留, 引用成环时整段原样返回
+  - reload: 通用文件热加载容器 `Reloader(paths, load)`, 按 `(路径, st_mtime_ns)` 快照判定, 路径每次取值现问, `reset()` 作废缓存
+  - dotenv: 缓存改由 `Reloader` 承载, 两处 `.env` 的存在性与修改时间一动就重新读盘; 原 `_load` 拆成 `_parse_all`(读盘+合并+展开) 与 `_load`(取缓存), 展开交 `expandvars`
+  - 用例: 新增 expandvars_test 9 项、reload_test 7 项; dotenv_test 17 项, 原"缓存不重读"拆成未动不重读 / 改动后重读 / 运行期新建可发现
+  - README: 文件表补 expandvars.py 与 reload.py
+  - 验证: 上述三份用例全过; panshi.tool.git.issue.issue_test 31 项、pr_test 32 项通过; 静态检查无告警
+- release version 0.2.55
+
 ## [0.2.54] - 2026-11-16
 ### Changed
 - feat[python]:base/dotenv 改为两处 .env 逐键合并 + 进程内缓存 + 变量展开
@@ -4848,7 +4859,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...HEAD
+[0.2.55]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...v0.2.55
 [0.2.54]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...v0.2.54
 [0.2.53]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...v0.2.53
 [0.2.52]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...v0.2.52
