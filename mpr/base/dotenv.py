@@ -6,7 +6,8 @@
 
 **为什么单独成模块**: `base/filesystem.homedir()` 也要认 `.env`（数据根目录由它推出来），
 而 `environment` 本来就依赖 `filesystem` —— 两边都往 `environment` 里塞会成环。这里只依赖
-标准库，谁都能安全引用；`environment` 再把它们重新导出，既有调用方不必改。
+标准库与同目录的 `expandvars` / `reload`（它们同样不依赖别的模块），谁都能安全引用；`environment`
+再把它们重新导出，既有调用方不必改。
 
 **优先级**（与 spec 一致，别在别处另起一套）：
 
@@ -17,24 +18,19 @@
 
 `.env` 只存在于两处 —— 用户主目录 `~/.env` 与项目根 `.env`（项目根按 `environment` 的标记定位）。
 两份都读、逐键合并：同一个键两处都有时取项目根，只有主目录那份有时就用主目录的值，不存在
-"先找到哪份就停"。合并结果在进程内缓存成一张键值表，首次取值读盘并完成展开，之后只查表 ——
-不做热加载，长驻进程改了 `.env` 要重启才生效。只读，不写 `os.environ`。
+"先找到哪份就停"。合并结果在进程内缓存成一张键值表，热加载由 `base/reload.py` 负责 —— 每次取值
+比对两处 `.env` 的存在性与修改时间，任一份动过才重新读盘。只读，不写 `os.environ`。
 
-**变量展开**：值里的 `$NAME` 与 `${NAME}` 取同一张合并表（另一份 `.env` 里的键同样可用），
-表里没有的退到系统环境变量，都没有就原样保留；引用可以套引用，循环引用处同样原样保留。
-`$$` 是字面 `$`。
+**变量展开**：值的展开交给 `base/expandvars.py`，键值表是那份合并结果（另一份 `.env` 里的键同样
+可用），兜底表是系统环境变量。
 """
 
 import os
-import re
 import sys
 from pathlib import Path
 
-# 进程内键值表: 主目录与项目根两份 `.env` 合并并展开后的结果, 首次取值时填充
-_cache: dict[str, str] | None = None
-
-# 展开目标: `$$`(转义) / `${NAME}` / `$NAME`
-_REFERENCE = re.compile(r'\$(\$)|\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)')
+from .expandvars import expand
+from .reload import Reloader
 
 
 def get_os_env(key: str) -> str:
@@ -83,34 +79,6 @@ def _parse(path: Path) -> dict[str, str]:
         key, _, raw = line.partition('=')
         values[key.strip().removeprefix('export ').strip()] = _value(raw)
     return values
-
-
-def _expand(text: str, values: dict[str, str], seen: frozenset[str] = frozenset()) -> str:
-    """展开值: 把文本里的 `$NAME` / `${NAME}` 换成对应取值
-
-    取值顺序为合并表 -> 系统环境变量; 都没有、或引用成环时该处原样保留(留痕好过静默吃成空串)。
-    被引用的值本身也带引用时继续展开。
-
-    :param text: 待展开的文本
-    :param values: 两份 `.env` 合并后的原始键值表
-    :param seen: 当前展开链上已引用过的键, 用于断环
-    :return: 展开后的文本
-    """
-    def replace(match: re.Match) -> str:
-        if match.group(1):
-            return '$'
-        name = match.group(2) or match.group(3)
-        if name in seen:
-            return match.group(0)
-        if name in values:
-            referenced = values[name]
-        elif name in os.environ:
-            referenced = get_os_env(name)
-        else:
-            return match.group(0)
-        return _expand(referenced, values, seen | {name})
-
-    return _REFERENCE.sub(replace, text)
 
 
 def _starts() -> list[Path]:
@@ -162,21 +130,33 @@ def _paths() -> list[Path]:
     return paths
 
 
-def _load() -> dict[str, str]:
-    """取键值表: 首次调用读盘、合并、展开并缓存, 之后直接用缓存
+def _parse_all() -> dict[str, str]:
+    """读全量: 两份 `.env` 合并后逐键展开
 
     各候选 `.env` 依次覆盖前一份, 故项目根的同名键盖住主目录的、缺的键由主目录那份补上。
     展开在合并之后做, 值里的引用因此能取到另一份 `.env` 的键。
 
     :return: 合并并展开后的键值表
     """
-    global _cache
-    if _cache is None:
-        values: dict[str, str] = {}
-        for path in _paths():
-            values.update(_parse(path))
-        _cache = {key: _expand(raw, values) for key, raw in values.items()}
-    return _cache
+    values: dict[str, str] = {}
+    for path in _paths():
+        values.update(_parse(path))
+    environ = {name: value.strip() for name, value in os.environ.items()}
+    return {key: expand(raw, values, environ) for key, raw in values.items()}
+
+
+# 热加载容器: 两处 `.env` 的存在性/修改时间一动就重新读盘, 没动就用上一次的键值表
+_loader = Reloader(_paths, _parse_all)
+
+
+def _load() -> dict[str, str]:
+    """取键值表: 两处 `.env` 没动就回缓存, 动过就重新读盘
+
+    判定与重取在 `base/reload.Reloader`, 每次取值只比对文件的存在性与修改时间。
+
+    :return: 合并并展开后的键值表
+    """
+    return _loader.get()
 
 
 def read_dotenv(key: str) -> str:
