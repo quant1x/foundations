@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""Go `flag` 包语义的命令行解析。
+"""Go `flag` 包语义的命令行解析 —— 解析规则、报错文本与 usage 版式都对齐 Go。
 
 解析规则与 Go 一致: flag 以 `-` 或 `--` 开头, 值写在 `=` 之后或紧跟下一个参数;
 布尔 flag 不带值即为真; 遇到第一个非 flag 参数或 `--` 即停止解析, 其余原样留给调用方。
@@ -16,6 +16,8 @@
 `-h` / `-help` 在未定义同名 flag 时打印 usage 并抛出 `HelpRequested`; 其余错误打印错误与
 usage 后抛出 `FlagError`。`ErrorHandling.EXIT_ON_ERROR` 改为 `SystemExit(0)` / `SystemExit(2)`,
 与 Go 的退出码一致。
+
+本模块只做解析与 usage 渲染, **不读环境变量、不读配置文件、不做子命令分发**。
 """
 
 from __future__ import annotations
@@ -74,103 +76,212 @@ class Value(ABC):
 
     @property
     def value(self) -> Any:
-        """当前取值; 具体类型由子类收窄。"""
+        """当前取值; 具体类型由子类收窄。
+
+        :return: 已解析的取值; 基类无状态, 恒为 `None`
+        """
         return None
 
     def is_bool_flag(self) -> bool:
-        """是否布尔 flag: 为真时省略值即取 `true`, 不再消费下一个参数。"""
+        """是否布尔 flag: 为真时省略值即取 `true`, 不再消费下一个参数。
+
+        :return: 布尔 flag 为真, 其余为假
+        """
         return False
 
     def zero_string(self) -> str:
-        """零值的字符串形式, 用于决定 usage 里是否打印 `(default ...)`。"""
+        """零值的字符串形式, 用于决定 usage 里是否打印 `(default ...)`。
+
+        :return: 零值的字符串形式; 基类为空串
+        """
         return ""
 
     @abstractmethod
     def string(self) -> str:
-        """当前值的字符串形式。"""
+        """**渲染取值**: 当前值的字符串形式, usage 与默认值比较都用它。
+
+        :return: 当前值的字符串形式
+        """
+        raise NotImplementedError(f"{type(self).__name__} 未提供取值渲染: 须实现 string()")
 
     @abstractmethod
     def set(self, text: str) -> None:
-        """解析并写入取值; 非法输入抛 `ValueError`。"""
+        """**写入取值**: 解析并写入, 非法输入抛 `ValueError`。
+
+        :param text: 命令行上给出的原始文本(已去掉 flag 名与 `=`)
+        :raises ValueError: 文本不符合该类型的取值语法
+        """
+        raise NotImplementedError(f"{type(self).__name__} 未提供取值解析: 须实现 set()")
 
 
 class StringValue(Value):
+    """字符串取值: 原样保存, 不做转义与去引号。"""
+
     type_name = "string"
 
     def __init__(self, value: str = "") -> None:
+        """**建值**: 以给定字符串作为初值
+
+        :param value: 初值
+        """
         self._value = value
 
     @property
     def value(self) -> str:
+        """当前取值
+
+        :return: 已保存的字符串
+        """
         return self._value
 
     def string(self) -> str:
+        """当前取值的字符串形式
+
+        :return: 已保存的字符串
+        """
         return self._value
 
     def set(self, text: str) -> None:
+        """写入取值, 任何文本都合法
+
+        :param text: 待保存的文本
+        """
         self._value = text
 
 
 class BoolValue(Value):
+    """布尔取值: 只认 Go `strconv.ParseBool` 的写法(1/0、t/f、TRUE/FALSE 等)。"""
+
     type_name = ""
 
     def __init__(self, value: bool = False) -> None:
+        """**建值**: 以给定布尔作为初值
+
+        :param value: 初值, 按真值性转换
+        """
         self._value = bool(value)
 
     @property
     def value(self) -> bool:
+        """当前取值
+
+        :return: 已保存的布尔
+        """
         return self._value
 
     def is_bool_flag(self) -> bool:
+        """是否布尔 flag
+
+        :return: 恒为真
+        """
         return True
 
     def zero_string(self) -> str:
+        """零值的字符串形式
+
+        :return: 恒为 `false`
+        """
         return "false"
 
     def string(self) -> str:
+        """当前取值的字符串形式
+
+        :return: `true` 或 `false`
+        """
         return "true" if self._value else "false"
 
     def set(self, text: str) -> None:
+        """按 Go 的布尔写法解析并写入
+
+        :param text: 布尔文本
+        :raises ValueError: 不在 Go 接受的写法内
+        """
         self._value = _parse_bool(text)
 
 
 class IntValue(Value):
+    """64 位有符号整型取值: 语法与范围按 Go `strconv.ParseInt(s, 0, 64)`。"""
+
     type_name = "int"
 
     def __init__(self, value: int = 0) -> None:
+        """**建值**: 以给定整数作为初值
+
+        :param value: 初值
+        """
         self._value = int(value)
 
     @property
     def value(self) -> int:
+        """当前取值
+
+        :return: 已保存的整数
+        """
         return self._value
 
     def zero_string(self) -> str:
+        """零值的字符串形式
+
+        :return: 恒为 `0`
+        """
         return "0"
 
     def string(self) -> str:
+        """当前取值的字符串形式
+
+        :return: 十进制整数文本
+        """
         return str(self._value)
 
     def set(self, text: str) -> None:
+        """按 Go 的整型写法解析并写入
+
+        :param text: 整数文本, 支持 0x / 0b / 0o / 前导 0 与下划线
+        :raises ValueError: 语法非法或超出 int64 范围
+        """
         self._value = _parse_int64(text)
 
 
 class FloatValue(Value):
+    """64 位浮点取值: 语法与范围按 Go `strconv.ParseFloat(s, 64)`。"""
+
     type_name = "float"
 
     def __init__(self, value: float = 0.0) -> None:
+        """**建值**: 以给定浮点作为初值
+
+        :param value: 初值
+        """
         self._value = float(value)
 
     @property
     def value(self) -> float:
+        """当前取值
+
+        :return: 已保存的浮点
+        """
         return self._value
 
     def zero_string(self) -> str:
+        """零值的字符串形式
+
+        :return: 恒为 `0`
+        """
         return "0"
 
     def string(self) -> str:
+        """当前取值的字符串形式
+
+        :return: 最短十进制写法, 与 Go `%v` 在常见范围内一致
+        """
         return _format_float(self._value)
 
     def set(self, text: str) -> None:
+        """按 Go 的浮点写法解析并写入
+
+        :param text: 浮点文本, 支持十进制、十六进制与 Inf / NaN
+        :raises ValueError: 语法非法或溢出
+        """
         self._value = _parse_float64(text)
 
 
@@ -178,18 +289,36 @@ class FuncValue(Value):
     """把取值直接交给回调, 不保存状态, 对应 Go 的 `Func`。"""
 
     def __init__(self, fn: Callable[[str], None]) -> None:
+        """**建值**: 绑定接收取值的回调
+
+        :param fn: 每次 `set()` 时被调用的函数, 入参是命令行上的原始文本
+        """
         self._fn = fn
 
     def string(self) -> str:
+        """当前取值的字符串形式
+
+        :return: 恒为空串 —— 回调式 flag 没有可渲染的状态
+        """
         return ""
 
     def set(self, text: str) -> None:
+        """把文本原样交给回调
+
+        :param text: 命令行上给出的原始文本
+        """
         self._fn(text)
 
 
 @dataclass(slots=True)
 class Flag:
-    """注册到 `FlagSet` 的一项 flag。"""
+    """注册到 `FlagSet` 的一项 flag。
+
+    :param name: flag 名, 不含前导 `-`
+    :param usage: 用法说明, 可用反引号包住占位名(如 `` `file` ``)
+    :param value: 取值对象, 承担解析与渲染
+    :param default: 注册时的取值快照文本, 用于 usage 的 `(default ...)`
+    """
 
     name: str
     usage: str
@@ -213,6 +342,12 @@ class FlagSet:
         error_handling: ErrorHandling = ErrorHandling.CONTINUE_ON_ERROR,
         output: TextIO | None = None,
     ) -> None:
+        """**建解析器**: 空注册表, 尚未解析
+
+        :param name: 解析器名, 只用于 usage 首行(`Usage of <name>:`)与报错前缀
+        :param error_handling: 出错时的处理方式
+        :param output: 错误与 usage 的去向; 缺省取 `sys.stderr`
+        """
         self._name = name
         self.error_handling = error_handling
         self._output = output
@@ -224,41 +359,78 @@ class FlagSet:
 
     @property
     def name(self) -> str:
+        """解析器名
+
+        :return: 构造时给出的名字, 未给出则为空串
+        """
         return self._name
 
     @property
     def output(self) -> TextIO:
-        """错误与 usage 的输出去向; 未指定时取当前的 `sys.stderr`。"""
+        """错误与 usage 的输出去向; 未指定时取当前的 `sys.stderr`。
+
+        :return: 输出去向
+        """
         return sys.stderr if self._output is None else self._output
 
     @output.setter
     def output(self, stream: TextIO | None) -> None:
+        """改输出方向
+
+        :param stream: 新的输出去向; `None` 表示回到 `sys.stderr`
+        """
         self._output = stream
 
     @property
     def parsed(self) -> bool:
+        """是否已调用过 `parse()`
+
+        :return: 已解析为真
+        """
         return self._parsed
 
     @property
     def nflag(self) -> int:
-        """本次解析实际设置过的 flag 数。"""
+        """本次解析实际设置过的 flag 数。
+
+        :return: 设置过的 flag 个数
+        """
         return len(self._actual)
 
     @property
     def narg(self) -> int:
-        """解析停止后剩余的参数个数。"""
+        """解析停止后剩余的参数个数。
+
+        :return: 剩余参数个数
+        """
         return len(self._args)
 
     @property
     def args(self) -> list[str]:
-        """解析停止后剩余的参数, 原样保留(含 `--` 之后的内容)。"""
+        """解析停止后剩余的参数, 原样保留(含 `--` 之后的内容)。
+
+        :return: 剩余参数的副本
+        """
         return list(self._args)
 
     def arg(self, index: int) -> str:
+        """取第 `index` 个剩余参数
+
+        :param index: 从 0 开始的序号
+        :return: 该位置的参数
+        :raises IndexError: 序号越界
+        """
         return self._args[index]
 
     def var(self, value: _V, name: str, usage: str) -> _V:
-        """注册自定义 `Value`; 重名时抛 `ValueError`。"""
+        """注册自定义 `Value`; 重名时抛 `ValueError`。
+
+        :param value: 取值对象
+        :param name: flag 名, 不含前导 `-`
+        :param usage: 用法说明
+        :return: 传入的取值对象, 便于直接持有
+        :raises ValueError: 同名 flag 已注册
+        """
         if name in self._formal:
             prefix = f"{self._name} " if self._name else ""
             raise ValueError(f"{prefix}flag redefined: {name}")
@@ -266,25 +438,76 @@ class FlagSet:
         return value
 
     def bool(self, name: str, default: bool, usage: str) -> BoolValue:
+        """注册布尔 flag
+
+        :param name: flag 名
+        :param default: 缺省值
+        :param usage: 用法说明
+        :return: 取值对象
+        :raises ValueError: 同名 flag 已注册
+        """
         return self.var(BoolValue(default), name, usage)
 
     def string(self, name: str, default: str, usage: str) -> StringValue:
+        """注册字符串 flag
+
+        :param name: flag 名
+        :param default: 缺省值
+        :param usage: 用法说明
+        :return: 取值对象
+        :raises ValueError: 同名 flag 已注册
+        """
         return self.var(StringValue(default), name, usage)
 
     def int(self, name: str, default: int, usage: str) -> IntValue:
+        """注册整型 flag
+
+        :param name: flag 名
+        :param default: 缺省值
+        :param usage: 用法说明
+        :return: 取值对象
+        :raises ValueError: 同名 flag 已注册
+        """
         return self.var(IntValue(default), name, usage)
 
     def float(self, name: str, default: float, usage: str) -> FloatValue:
+        """注册浮点 flag
+
+        :param name: flag 名
+        :param default: 缺省值
+        :param usage: 用法说明
+        :return: 取值对象
+        :raises ValueError: 同名 flag 已注册
+        """
         return self.var(FloatValue(default), name, usage)
 
     def func(self, name: str, usage: str, fn: Callable[[str], None]) -> FuncValue:
+        """注册回调式 flag: 解析到的值交给 `fn`
+
+        :param name: flag 名
+        :param usage: 用法说明
+        :param fn: 接收取值的回调
+        :return: 取值对象
+        :raises ValueError: 同名 flag 已注册
+        """
         return self.var(FuncValue(fn), name, usage)
 
     def lookup(self, name: str) -> Flag | None:
+        """按名字查已注册的 flag
+
+        :param name: flag 名, 不含前导 `-`
+        :return: 已注册的 flag; 未注册返回 `None`
+        """
         return self._formal.get(name)
 
     def set(self, name: str, value: str) -> None:
-        """按名字设置取值, 不经过命令行参数。"""
+        """按名字设置取值, 不经过命令行参数。
+
+        :param name: flag 名, 不含前导 `-`
+        :param value: 待解析的文本
+        :raises FlagError: 该名字未注册
+        :raises ValueError: 文本不符合该 flag 的取值语法
+        """
         flag = self._formal.get(name)
         if flag is None:
             raise FlagError(f"no such flag -{name}")
@@ -292,17 +515,29 @@ class FlagSet:
         self._actual[name] = flag
 
     def visit_all(self, fn: Callable[[Flag], None]) -> None:
-        """按名字升序遍历全部已注册 flag。"""
+        """按名字升序遍历全部已注册 flag。
+
+        :param fn: 逐项回调
+        """
         for name in sorted(self._formal):
             fn(self._formal[name])
 
     def visit(self, fn: Callable[[Flag], None]) -> None:
-        """按名字升序遍历本次实际设置过的 flag。"""
+        """按名字升序遍历本次实际设置过的 flag。
+
+        :param fn: 逐项回调
+        """
         for name in sorted(self._actual):
             fn(self._actual[name])
 
     def parse(self, args: Sequence[str] | None = None) -> None:
-        """解析参数; 不传时取 `sys.argv[1:]`。"""
+        """解析参数; 不传时取 `sys.argv[1:]`。
+
+        :param args: 参数序列(不含程序名); 缺省取 `sys.argv[1:]`
+        :raises HelpRequested: 遇到 `-h` / `-help` 且未定义同名 flag
+        :raises FlagError: 语法错误、未定义 flag 或取值非法
+        :raises SystemExit: `EXIT_ON_ERROR` 模式下以 0(帮助)或 2(出错)退出
+        """
         self._parsed = True
         self._args = list(sys.argv[1:] if args is None else args)
         try:
@@ -339,6 +574,7 @@ class FlagSet:
             print(line, file=self.output)
 
     def _default_usage(self) -> None:
+        """打印 usage 首行与全部 flag 用法, 是 `self.usage` 的缺省实现。"""
         if self._name:
             print(f"Usage of {self._name}:", file=self.output)
         else:
@@ -346,14 +582,23 @@ class FlagSet:
         self.print_defaults()
 
     def _failf(self, message: str) -> FlagError:
-        """打印错误与 usage, 返回待抛出的异常。"""
+        """打印错误与 usage, 返回待抛出的异常。
+
+        :param message: 报错文本
+        :return: 已打印、待由调用方 `raise` 的异常
+        """
         err = FlagError(message)
         print(err, file=self.output)
         self.usage()
         return err
 
     def _parse_one(self) -> bool:
-        """解析一个 flag; 没有可解析的 flag 时返回假, `--` 亦终止解析。"""
+        """解析一个 flag; 没有可解析的 flag 时返回假, `--` 亦终止解析。
+
+        :return: 消费掉一个 flag 为真, 解析应就此停止为假
+        :raises HelpRequested: 遇到 `-h` / `-help`
+        :raises FlagError: 语法错误、未定义 flag 或取值非法
+        """
         if not self._args:
             return False
         text = self._args[0]
@@ -416,7 +661,11 @@ class FlagSet:
 
 
 def unquote_usage(flag: Flag) -> tuple[str, str]:
-    """取出 usage 里反引号包住的占位名, 对应 Go 的 `UnquoteUsage`。"""
+    """取出 usage 里反引号包住的占位名, 对应 Go 的 `UnquoteUsage`。
+
+    :param flag: 待渲染的 flag
+    :return: `(占位名, 去掉反引号后的 usage)`; 未指定时占位名取 `flag.value.type_name`
+    """
     usage = flag.usage
     start = usage.find("`")
     if start >= 0:
@@ -428,10 +677,21 @@ def unquote_usage(flag: Flag) -> tuple[str, str]:
 
 
 def _quote(text: str) -> str:
+    """给文本加上双引号并转义反斜杠与双引号, 用于报错与 usage 的默认值展示
+
+    :param text: 原文
+    :return: 可直接打印的带引号文本
+    """
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _parse_bool(text: str) -> bool:
+    """按 Go `strconv.ParseBool` 的写法解析布尔
+
+    :param text: 布尔文本
+    :return: 解析结果
+    :raises ValueError: 不在 Go 接受的写法内
+    """
     if text in ("1", "t", "T", "TRUE", "true", "True"):
         return True
     if text in ("0", "f", "F", "FALSE", "false", "False"):
@@ -451,7 +711,12 @@ _DIGITS = {
 
 
 def _parse_int64(text: str) -> int:
-    """按 Go `strconv.ParseInt(s, 0, 64)` 的口径解析: 支持 0x / 0b / 0o / 前导 0 与下划线。"""
+    """按 Go `strconv.ParseInt(s, 0, 64)` 的口径解析: 支持 0x / 0b / 0o / 前导 0 与下划线。
+
+    :param text: 整数文本
+    :return: 解析出的整数
+    :raises ValueError: 语法非法或超出 int64 范围
+    """
     negative = False
     body = text
     if body[:1] in ("+", "-"):
@@ -488,11 +753,20 @@ def _parse_int64(text: str) -> int:
 
 
 def _bad_int() -> ValueError:
+    """构造整型语法错误的异常
+
+    :return: 待抛出的 `ValueError`
+    """
     return ValueError("parse error")
 
 
 def _parse_float64(text: str) -> float:
-    """按 Go `strconv.ParseFloat(s, 64)` 的口径解析十进制 / 十六进制浮点与 Inf / NaN。"""
+    """按 Go `strconv.ParseFloat(s, 64)` 的口径解析十进制 / 十六进制浮点与 Inf / NaN。
+
+    :param text: 浮点文本
+    :return: 解析出的浮点
+    :raises ValueError: 语法非法或溢出
+    """
     if not text or text.strip() != text:
         raise _bad_float()
     lower = text.lower()
@@ -531,7 +805,13 @@ def _parse_float64(text: str) -> float:
 
 
 def _valid_underscores(part: str, digits: frozenset[str], allow_leading: bool = False) -> bool:
-    """下划线只能夹在两个数字之间; `allow_leading` 放行紧跟进制前缀的那一个。"""
+    """下划线只能夹在两个数字之间; `allow_leading` 放行紧跟进制前缀的那一个。
+
+    :param part: 待检查的片段(尾数或指数)
+    :param digits: 该进制下合法的数字字符集
+    :param allow_leading: 是否放行片段首位的下划线
+    :return: 下划线位置全部合法为真
+    """
     for index, ch in enumerate(part):
         if ch != "_":
             continue
@@ -550,7 +830,11 @@ _HEX_DIGITS = frozenset("0123456789abcdef")
 
 
 def _clean_decimal(text: str) -> str | None:
-    """校验十进制浮点写法并去掉下划线; 非法返回 `None`。"""
+    """校验十进制浮点写法并去掉下划线; 非法返回 `None`。
+
+    :param text: 带符号的十进制浮点文本(小写)
+    :return: 去掉下划线、可直接交给 `float()` 的文本; 写法非法返回 `None`
+    """
     sign = ""
     body = text
     if body[:1] in ("+", "-"):
@@ -578,7 +862,11 @@ def _clean_decimal(text: str) -> str | None:
 
 
 def _clean_hex_float(text: str) -> str | None:
-    """校验 Go 的十六进制浮点写法(p 指数必需)并去掉下划线; 非法返回 `None`。"""
+    """校验 Go 的十六进制浮点写法(p 指数必需)并去掉下划线; 非法返回 `None`。
+
+    :param text: 带符号的十六进制浮点文本(小写)
+    :return: 交给 `float.fromhex()` 的文本; 写法非法返回 `None`
+    """
     sign = ""
     body = text
     if body[:1] in ("+", "-"):
@@ -609,11 +897,19 @@ def _clean_hex_float(text: str) -> str | None:
 
 
 def _bad_float() -> ValueError:
+    """构造浮点语法错误的异常
+
+    :return: 待抛出的 `ValueError`
+    """
     return ValueError("parse error")
 
 
 def _format_float(value: float) -> str:
-    """浮点的最短十进制写法: 整数值去掉 `.0`, 与 Go `%v` 在常见范围内一致。"""
+    """浮点的最短十进制写法: 整数值去掉 `.0`, 与 Go `%v` 在常见范围内一致。
+
+    :param value: 待渲染的浮点
+    :return: 渲染后的文本
+    """
     if math.isnan(value):
         return "NaN"
     if math.isinf(value):

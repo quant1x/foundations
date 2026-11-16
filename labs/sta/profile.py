@@ -62,12 +62,28 @@ class ProfileEra:
 
 
 def _require(value: str, allowed, where: str) -> str:
+    """校验取值: 必须落在允许集合里
+
+    :param value: 取值
+    :param allowed: 允许集合
+    :param where: 出处, 用在报错信息里
+    :return: 原取值
+    :raises ContractError: 不在允许集合里
+    """
     if value not in allowed:
         raise ContractError('%s: 取值 %s 不在 %s 内' % (where, value, allowed))
     return value
 
 
 def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...]]:
+    """读画像: 把 `entity_profiles.yaml` 读成主体到画像序列的字典
+
+    区间必须首尾相接且不重叠; 分类本身有时点, 法律形式与增值税身份要在区间起止日都成立。
+
+    :param path: 画像文件路径
+    :return: 主体到画像序列的字典
+    :raises ContractError: 取值不合法 / 个体工商户规模非微型 / 分类在该日尚不存在 / 区间重叠或未封口 / 序列为空
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     out: Dict[str, Tuple[ProfileEra, ...]] = {}
     for i, item in enumerate(raw):
@@ -108,6 +124,13 @@ def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...
 
 
 def era_of(eras: Tuple[ProfileEra, ...], day: date) -> ProfileEra:
+    """取画像: 某日生效的画像段
+
+    :param eras: 该主体的画像序列
+    :param day: 判定日
+    :return: 该日生效的画像段
+    :raises ContractError: 命中数不是 1
+    """
     hits = [era for era in eras if era.span.covers(day)]
     if len(hits) != 1:
         raise ContractError('主体画像在 %s 命中 %d 段(应为 1)' % (day, len(hits)))
@@ -115,7 +138,11 @@ def era_of(eras: Tuple[ProfileEra, ...], day: date) -> ProfileEra:
 
 
 def _family(era: ProfileEra) -> str:
-    """当期事实指向的准则族, 不含年代版本。"""
+    """定准则族: 当期事实指向哪一族准则, 不含年代版本
+
+    :param era: 画像段
+    :return: 准则族代号
+    """
     if era.legal_form == 'individual_business':
         return 'individual_business'
     if era.industry in FINANCIAL_INDUSTRIES or era.listed_public or era.in_group:
@@ -126,7 +153,15 @@ def _family(era: ProfileEra) -> str:
 
 
 def _regime_code(family: str, day: date) -> str:
-    """把准则族落到当日实际施行的制度上: 2013 前没有小企业会计准则, 2007 前没有 CAS。"""
+    """落制度: 把准则族落到当日实际施行的制度上
+
+    2013 年前没有小企业会计准则, 2007 年前没有 CAS。
+
+    :param family: 准则族
+    :param day: 判定日
+    :return: 制度代号
+    :raises ContractError: 个体工商户会计制度在该日尚未施行
+    """
     if family == 'individual_business':
         if not valid_at('accounting_regime', 'individual_business', day):
             raise ContractError('个体工商户会计制度在 %s 尚未施行' % day)
@@ -141,16 +176,24 @@ def _regime_code(family: str, day: date) -> str:
 
 
 def base_regime(era: ProfileEra, day: date) -> str:
-    """当期事实直接决定的准则口径(已按当日施行的制度版本化), 不含路径规则。"""
+    """取当期口径: 由当期事实直接决定的准则口径, 已按施行版本化, 不含路径规则
+
+    :param era: 画像段
+    :param day: 判定日
+    :return: 制度代号
+    """
     return _regime_code(_family(era), day)
 
 
 def regime_at(eras: Tuple[ProfileEra, ...], day: date) -> str:
-    """按路径规则解析 day 适用的准则口径。
+    """解析口径: 按路径规则解析某日适用的会计制度
 
-    - 首段就满足 CAS 条件(新设即大型/金融/上市, 或收购来的高起点主体) → 当期即 CAS;
-    - 中途因规模或性质变化达标 → 次年 1 月 1 日起转 CAS;
-    - 一旦 CAS, 后续规模回落也不退回小企业准则。
+    首段就满足 CAS 条件 (新设即大型 / 金融 / 上市, 或收购来的高起点主体) 则当期即 CAS; 中途因规模或性质变化达标则次年 1 月 1 日起转 CAS; 一旦 CAS, 后续规模回落也不退回小企业准则。
+
+    :param eras: 该主体的画像序列
+    :param day: 判定日
+    :return: 制度代号
+    :raises ContractError: 画像为空或该日无适用区间
     """
     if not eras:
         raise ContractError('主体画像为空')
@@ -172,5 +215,9 @@ def regime_at(eras: Tuple[ProfileEra, ...], day: date) -> str:
 
 
 def vat_filing_period(era: ProfileEra) -> str:
-    """增值税申报期限: 小规模原则上按季, 一般纳税人按月。"""
+    """取申报期限: 小规模原则上按季, 一般纳税人按月
+
+    :param era: 画像段
+    :return: `quarterly` 或 `monthly`
+    """
     return 'quarterly' if era.vat_status == 'small_scale' else 'monthly'

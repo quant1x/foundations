@@ -82,6 +82,7 @@ where
         }
     }
 
+    /// 取锁; 中毒时取回内部值继续用 —— 缓存本身没坏。
     fn lock(&self) -> MutexGuard<'_, Inner<K, V>> {
         // 计算期间不持锁; 中毒说明计算侧 panic, 缓存本身仍然可用, 取回内部值继续
         self.inner

@@ -110,6 +110,7 @@ fn transitions(nodes: &[(Vec<String>, &Parser)]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// 生成 bash 补全脚本: 先按已输入词推进到命令链, 再按链给出候选词。
 fn bash(name: &str, nodes: &[(Vec<String>, &Parser)]) -> String {
     let function = function(name);
     let mut out = format!("{function}() {{\n    local cur cmd word\n");
@@ -135,6 +136,7 @@ fn bash(name: &str, nodes: &[(Vec<String>, &Parser)]) -> String {
     out
 }
 
+/// 生成 zsh 补全脚本: 结构同 bash, 候选走 `compadd`。
 fn zsh(name: &str, nodes: &[(Vec<String>, &Parser)]) -> String {
     let function = function(name);
     let mut out = format!(
@@ -162,6 +164,7 @@ fn zsh(name: &str, nodes: &[(Vec<String>, &Parser)]) -> String {
     out
 }
 
+/// 生成 fish 补全脚本: 每个选项一条 `complete -c`, 子命令用 `__fish_seen_subcommand_from` 限定。
 fn fish(name: &str, nodes: &[(Vec<String>, &Parser)]) -> String {
     let mut out = String::new();
     for (chain, parser) in nodes {

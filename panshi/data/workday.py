@@ -81,7 +81,18 @@ _ONE_DAY = timedelta(days=1)
 
 @dataclass(frozen=True)
 class DayRecord:
-    """某一天的作息判定结果。"""
+    """某一天的作息判定结果 —— 判定、依据与确定性三件事分开记
+
+    `is_workday` 为 `None` 表示"规则答不了"(行业相关或超出适用范围), 与 `False`(确定不上班)
+    不是一回事。
+
+    :param day: 被判定的日期(当地日期)
+    :param iso_code: 地区码; 兜底规则下为空串
+    :param is_workday: 是否上班; `None` 表示不确定
+    :param rest_basis: 休息安排的法律/惯例依据(statutory / custom / religious / flsa_economic 等)
+    :param certainty: 确定性(certain / sector_dependent / out_of_range)
+    :param note: 判定说明, 直接给人看
+    """
     day: date
     iso_code: str
     is_workday: bool | None      # None = uncertain (sector_dependent / out_of_range)
@@ -96,6 +107,11 @@ def classify_day(day: date, iso_code: str = "") -> DayRecord:
     """某天在某地区的"上不上班"判定(作息规则, 不含法定节假日)。
 
     不传 `iso_code` 走兜底双休; 传了未收录的码 -> 报错, 不拿兜底冒充当地规则。
+
+    :param day: 当地日期
+    :param iso_code: ISO 3166-1 alpha-2 大写地区码; 空串走兜底双休
+    :return: 该日的作息判定
+    :raises ValueError: 地区码未收录
     """
     if not iso_code:
         return _glb_classify(day)
@@ -111,12 +127,23 @@ def classify_day(day: date, iso_code: str = "") -> DayRecord:
 
 
 def is_workday(day: date, iso_code: str = "") -> bool | None:
-    """这天上不上班: `True` / `False`; 不确定时 `None`。"""
+    """这天上不上班: `True` / `False`; 不确定时 `None`。
+
+    :param day: 当地日期
+    :param iso_code: 地区码; 空串走兜底双休
+    :return: 上班为真、不上班为假、规则答不了为 `None`
+    :raises ValueError: 地区码未收录
+    """
     return classify_day(day, iso_code).is_workday
 
 
 def date_range(start: date, end: date) -> Iterator[date]:
-    """逐日迭代 `[start, end]` 闭区间。"""
+    """逐日迭代 `[start, end]` 闭区间。
+
+    :param start: 区间起日(含)
+    :param end: 区间止日(含); 早于 `start` 时迭代不出任何日期
+    :return: 日期的惰性迭代器
+    """
     current = start
     while current <= end:
         yield current
@@ -131,6 +158,12 @@ def workdays(start: date, end: date, iso_code: str = "") -> List[str]:
 
     **不含法定节假日**: 本模块只按作息答, 法定节假日归日历那边剔除 ——
     故这里叫"工作日", 不是"开市日"。
+
+    :param start: 区间起日(含)
+    :param end: 区间止日(含)
+    :param iso_code: 地区码; 空串走兜底双休
+    :return: 升序的工作日文本列表
+    :raises ValueError: `start` 晚于 `end`, 或地区码未收录
     """
     if start > end:
         raise ValueError(f"开始日期不得晚于结束日期: {start} > {end}")
@@ -157,6 +190,13 @@ _CN_SINGLE_REST_TO = date(1994, 2, 28)
 
 
 def _cn_classify(day: date) -> DayRecord:
+    """中国作息的三段判定: 单休 -> 大小周 -> 双休
+
+    大小周以 `_CN_ALT_ANCHOR` 做大周锚点, 按周交替; 锚点之后每两周轮一次。
+
+    :param day: 当地日期
+    :return: 该日的作息判定
+    """
     wd = day.weekday()
 
     # 双休
@@ -198,6 +238,13 @@ _US_FLSA_FROM = date(1940, 10, 24)
 
 
 def _us_classify(day: date) -> DayRecord:
+    """美国作息的渐进式判定: 1900 前周日休息 -> 周六半天 -> 五天制扩散 -> FLSA 后默认双休
+
+    分界点都是惯例或法律节点, 不是一刀切的制度变更, 故中间的年份如实标 `sector_dependent`。
+
+    :param day: 当地日期
+    :return: 该日的作息判定
+    """
     wd = day.weekday()
     year = day.year
 
@@ -251,6 +298,9 @@ def _glb_classify(day: date) -> DayRecord:
 
     `EPOCH` 之前**不给判定**: 那是规则自报的适用范围之外, 不是"没查到" ——
     不给判定 != 判定为工作日。
+
+    :param day: 当地日期
+    :return: 该日的作息判定
     """
     if day < EPOCH:
         return DayRecord(day, "", None, "custom", "out_of_range",
@@ -277,11 +327,21 @@ class WorkSpan:
     """某天的**工作时段**: 左闭右开 `[begin, end)` —— `end` 那一刻(18:00:00)已下班。
 
     `moment in span` 直答"这个点在不在时段内"。
+
+    :param begin: 上班时刻(带时区的完整时刻)
+    :param end: 下班时刻(带时区的完整时刻), 不含在时段内
     """
     begin: datetime
     end: datetime
 
     def __contains__(self, moment) -> bool:
+        """某时刻是否落在本时段内(左闭右开)
+
+        裸时刻(无时区)按本时段的时区解释。
+
+        :param moment: 待判定的时刻; 非 `datetime` 一律为假
+        :return: 在时段内为真
+        """
         if not isinstance(moment, datetime):
             return False
         if moment.tzinfo is None:                  # 裸时刻按本时段的时区解释
@@ -289,7 +349,10 @@ class WorkSpan:
         return self.begin <= moment < self.end
 
     def to_text(self) -> str:
-        """`HH:MM:SS-HH:MM:SS`"""
+        """时段的钟点文本
+
+        :return: `HH:MM:SS-HH:MM:SS`
+        """
         return f"{self.begin.time():%H:%M:%S}-{self.end.time():%H:%M:%S}"
 
 
@@ -301,6 +364,13 @@ def work_hours(day: date, iso_code: str = "",
     - 休息日 / 不确定(`sector_dependent`) / 不在范围(`out_of_range`): 一律 `None`;
     - 默认 09:00-18:00, `begin` / `end` 传 `datetime.time` 可覆盖;
     - 时段**不建模午休**, 也不支持跨夜班(`end` 须晚于 `begin`)。
+
+    :param day: 当地日期
+    :param iso_code: 地区码; 空串走兜底双休, 时区取 `UTC`
+    :param begin: 上班钟点; 缺省取 `DEFAULT_WORK_BEGIN`
+    :param end: 下班钟点; 缺省取 `DEFAULT_WORK_END`
+    :return: 工作时段; 当天不上班时为 `None`
+    :raises ValueError: `end` 不晚于 `begin`, 或地区码未收录
     """
     if is_workday(day, iso_code) is not True:
         return None                            # 不上班的日子没有"几点上班"这回事
@@ -322,6 +392,13 @@ def is_work_time(moment: datetime, iso_code: str = "",
     与 `is_workday` 是两个问题: 那边答"这天上班吗", 这边答"这个点上班吗"。不上班的日子
     (休息日 / 不确定 / 不在范围)**没有**"在不在工作时间"这回事, 一律 `None` —— `False`
     只留给"这天上班, 但这个点不在时段内"。
+
+    :param moment: 待判定的时刻; 裸时刻按该地区时区解释
+    :param iso_code: 地区码; 空串走兜底双休
+    :param begin: 上班钟点; 缺省取 `DEFAULT_WORK_BEGIN`
+    :param end: 下班钟点; 缺省取 `DEFAULT_WORK_END`
+    :return: 在时段内为真、上班但不在时段内为假、当天不上班为 `None`
+    :raises ValueError: `end` 不晚于 `begin`, 或地区码未收录
     """
     zone = ZoneInfo(timezone_of(iso_code))
     if moment.tzinfo is None:                      # 裸时刻按该地区时区解释
@@ -340,7 +417,12 @@ _MINUTES_PER_DAY = 24 * 60
 
 
 def _parse_time(text: str) -> time:
-    """`HH:MM[:SS]` -> `datetime.time`"""
+    """`HH:MM[:SS]` -> `datetime.time`
+
+    :param text: 钟点文本
+    :return: 解析出的钟点
+    :raises ValueError: 文本不是合法钟点
+    """
     try:
         return time.fromisoformat(text)
     except ValueError as exc:
@@ -367,11 +449,12 @@ class TimeRange(Generic[T]):
     iso_code: str
 
     def __init__(self, time_range: str, status: T, iso_code: str = ""):
-        """
-        构造
-        :param time_range: "HH:MM:SS ~ HH:MM:SS"(~ 或 - 分隔)
+        """**建区间**: 解析 `begin ~ end` 文本, 两端顺序颠倒时自动对调
+
+        :param time_range: `HH:MM:SS ~ HH:MM:SS`(`~` 或 `-` 分隔)
         :param status: 该区间的状态(本模块不解释)
-        :param iso_code: 区间钟点所属的地区(只用于空串取当前钟点时的时区)
+        :param iso_code: 区间钟点所属的地区(只用于取当前钟点时的时区)
+        :raises ValueError: 文本不是两个钟点
         """
         self.status = status
         self.iso_code = iso_code
@@ -387,6 +470,9 @@ class TimeRange(Generic[T]):
         """入参归一为**钟点**(与 begin / end 同钟面, 否则无从比较)。
 
         空串(缺省)取"当前钟点": 按 `iso_code` 的时区读数。
+
+        :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
+        :return: 归一后的钟点
         """
         if isinstance(moment, datetime):
             if moment.tzinfo is None:              # 裸时刻按该地区时区解释
@@ -401,26 +487,41 @@ class TimeRange(Generic[T]):
     def in_range(self, moment: time | datetime | str = "") -> T | None:
         """是否在本区间: 在 -> 该区间的 `status`; 不在 -> `None`
 
-        :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`
+        :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
+        :return: 落在本区间时返回 `status`, 否则 `None`
         """
         if self.begin <= self._moment(moment) < self.end:   # 左闭右开
             return self.status
         return None
 
     def is_valid(self) -> bool:
-        """时段是否有效: 两端都非午夜(零点边界不算有效)"""
+        """时段是否有效: 两端都非午夜(零点边界不算有效)
+
+        :return: 两端都不为零点时为真
+        """
         return self.begin != time(0) and self.end != time(0)
 
     def is_session_pre(self, moment: time | datetime | str = "") -> bool:
-        """是否早于本区间(沿用会话用语的"盘前")"""
+        """是否早于本区间(沿用会话用语的"盘前")
+
+        :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
+        :return: 早于 `begin` 为真
+        """
         return self._moment(moment) < self.begin
 
     def is_session_post(self, moment: time | datetime | str = "") -> bool:
-        """是否不早于 `end`(右开区间, 故 `>= end` 即"盘后")"""
+        """是否不早于 `end`(右开区间, 故 `>= end` 即"盘后")
+
+        :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
+        :return: 不早于 `end` 为真
+        """
         return self._moment(moment) >= self.end
 
     def get_duration_minutes(self) -> int:
-        """区间总时长(分钟); 反向边界已排序, 跨零点按跨天算(22:00~02:00 -> 240)"""
+        """区间总时长(分钟); 反向边界已排序, 跨零点按跨天算(22:00~02:00 -> 240)
+
+        :return: 时长(分钟)
+        """
         start = self.begin.hour * 60 + self.begin.minute
         end = self.end.hour * 60 + self.end.minute
         if end > start:
@@ -428,7 +529,11 @@ class TimeRange(Generic[T]):
         return (_MINUTES_PER_DAY - start) + end
 
     def get_elapsed_minutes(self, current: time | datetime | str = "") -> int:
-        """区间已经开始多少分钟(未开始 -> 0; 过 `end` 按 `end` 计)"""
+        """区间已经开始多少分钟(未开始 -> 0; 过 `end` 按 `end` 计)
+
+        :param current: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
+        :return: 已走过的分钟数
+        """
         moment = self._moment(current)
         end = min(self.end, moment)
         start = min(self.begin, end)

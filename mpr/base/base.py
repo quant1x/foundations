@@ -9,9 +9,9 @@ import yaml
 from mpr.base import file
 
 def get_quant1x_config_filename() -> str:
-    """
-    获取quant1x.yaml文件路径
-    :return:
+    """配置文件的查找路径: `~/runtime/etc/quant1x.yaml` 优先, 不存在则用 `~/.quant1x/quant1x.yaml`
+
+    :return: 配置文件路径
     """
     # 默认配置文件名
     default_config_filename = 'quant1x.yaml'
@@ -28,7 +28,12 @@ def get_quant1x_config_filename() -> str:
 
 # 安全加载YAML配置
 def load_config(file_path: str) -> dict:
-    """安全加载YAML配置"""
+    """安全加载 YAML 配置: 任何读取或语法问题都转成 `ValueError`
+
+    :param file_path: 配置文件路径
+    :return: 配置字典; 空文件时为空字典
+    :raises ValueError: 文件不存在、YAML 语法错误或读取失败
+    """
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
             config = yaml.safe_load(f) or {}
@@ -44,6 +49,10 @@ class Quant1XConfig:
     _instance = None
 
     def __new__(cls):
+        """取单例: 首次创建时初始化配置, 之后一律返回同一个实例
+
+        :return: 全局唯一的配置实例
+        """
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialize()

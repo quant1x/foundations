@@ -28,11 +28,20 @@ VENDORED_DIR_NAMES = frozenset(
 
 
 def _normalized(name: str) -> str:
+    """目录名的归一化形式: 小写, 去掉连字符与下划线
+
+    :param name: 目录名
+    :return: 归一化后的名字
+    """
     return name.lower().replace("-", "").replace("_", "")
 
 
 def is_vendored(d: Path) -> bool:
-    """目录 d 是否为 vendor 方式引入的第三方源码 (名字约定或嵌套仓库)."""
+    """目录 d 是否为 vendor 方式引入的第三方源码 (名字约定或嵌套仓库).
+
+    :param d: 待判定的目录
+    :return: 命中名字约定或含 `.git` 时为真
+    """
     return _normalized(d.name) in VENDORED_DIR_NAMES or (d / ".git").exists()
 
 

@@ -26,6 +26,11 @@ from labs.sta.store import Store
 
 
 def voucher(i: int) -> Voucher:
+    """造一张压测用凭证。
+
+    :param i: 序号, 用于生成凭证号与票据号
+    :return: Voucher
+    """
     return Voucher(no='B-%06d' % i, doc_id='BENCH-%d' % i,
                    date=date(2020, 1, 1), memo='bench',
                    lines=(Line('1001', Decimal('10.00')),
@@ -33,6 +38,10 @@ def voucher(i: int) -> Voucher:
 
 
 def main() -> int:
+    """按张数压测过账、试算与可选落库。
+
+    :return: 退出码, 正常为 0
+    """
     parser = argparse.ArgumentParser(description='STA 凭证量级压测')
     parser.add_argument('count', nargs='?', type=int, default=5000, help='凭证张数')
     parser.add_argument('--store', action='store_true', help='同时压测落库与回读')

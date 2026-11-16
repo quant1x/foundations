@@ -28,6 +28,8 @@ LIGHT = (-0.48, -0.60, 0.64)
 
 
 def main():
+    """给 logo 加轻微浮雕。
+    """
     ap = argparse.ArgumentParser(description="加轻微浮雕")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}-white-seal-inner.png")
     ap.add_argument("--out-dir", default="temp/logo")

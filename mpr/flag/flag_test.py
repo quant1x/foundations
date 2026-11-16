@@ -23,6 +23,12 @@ _failures = []
 
 
 def check(name: str, condition: bool, detail: str = "") -> None:
+    """记一条断言: 失败时不中断, 跑完统一以非零退出码收尾
+
+    :param name: 断言名, 输出与失败汇总都用它
+    :param condition: 断言结果
+    :param detail: 失败时附带的现场信息
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -31,7 +37,12 @@ def check(name: str, condition: bool, detail: str = "") -> None:
 
 
 def _parse_error(args: list[str], **kwargs) -> tuple[str, str]:
-    """跑一次注定失败的解析, 返回 (异常文本, 输出内容)。"""
+    """跑一次注定失败的解析, 取异常文本与当时的输出
+
+    :param args: 待解析的命令行
+    :param kwargs: 透传给 `FlagSet` 的关键字参数
+    :return: (异常文本, 输出内容); 没报错时异常文本为空串
+    """
     fs = FlagSet("demo", **kwargs)
     fs.output = io.StringIO()
     fs.bool("v", False, "verbose")
@@ -329,12 +340,22 @@ class CsvValue(Value):
     type_name = "csv"
 
     def __init__(self) -> None:
+        """构造: 起一份空的取值列表
+        """
         self.items: list[str] = []
 
     def string(self) -> str:
+        """取值形式: 各段用逗号连起来
+
+        :return: 逗号分隔的文本
+        """
         return ",".join(self.items)
 
     def set(self, text: str) -> None:
+        """收值: 按逗号拆成各段
+
+        :param text: 命令行上的取值
+        """
         self.items = text.split(",")
 
 
@@ -351,6 +372,11 @@ check("func 每次调用", _seen == ["a", "b"], str(_seen))
 
 
 def _reject(_text: str) -> None:
+    """自定义类型的回调: 一律抛 `ValueError`, 供测报错透传
+
+    :param _text: 命令行上的取值
+    :raises ValueError: 恒抛
+    """
     raise ValueError("nope")
 
 

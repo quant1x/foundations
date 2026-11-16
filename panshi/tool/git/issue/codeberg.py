@@ -66,30 +66,57 @@ REPO_ENV = "CODEBERG_REPO"
 
 
 def _token(token: str | None = None) -> str:
-    """取访问令牌: 参数优先, 其次按域名推出的 `CODEBERG_TOKEN`。"""
+    """取访问令牌: 参数优先, 其次按域名推出的 `CODEBERG_TOKEN`。
+
+    :param token: 显式给出的令牌
+    :return: 令牌文本
+    :raises GitHostError: 未给参数且配置项为空
+    """
     return token or require_token(TOKEN_ENV)
 
 
 def _repo(repo: str | None = None) -> str:
-    """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 当前仓库 origin → 内置默认值。"""
+    """仓库标识 `owner/name`: 参数 → `CODEBERG_REPO` → 当前仓库 origin → 内置默认值。
+
+    :param repo: 显式给出的仓库标识
+    :return: 规范化的 `owner/name`
+    :raises GitHostError: 标识不是 `owner/name` 形态
+    """
     owner, name = split_repo(repo, REPO_ENV, default=origin_repo() or DEFAULT_REPO)
     return f"{owner}/{name}"
 
 
 def repo_name(repo: str | None = None) -> str:
-    """当前仓库标识 `owner/name`, 供显示与仓库级标签映射使用。"""
+    """当前仓库标识 `owner/name`, 供显示与仓库级标签映射使用。
+
+    :param repo: 显式给出的仓库标识
+    :return: 规范化的 `owner/name`
+    """
     return _repo(repo)
 
 
 def _request(method: str, path: str, *, token: str | None = None,
              params: dict | None = None, payload: dict | None = None):
-    """Gitea 用 `Authorization: token` 请求头鉴权。"""
+    """Gitea 用 `Authorization: token` 请求头鉴权。
+
+    :param method: HTTP 方法
+    :param path: 相对 `API_BASE` 的路径
+    :param token: 访问令牌
+    :param params: 查询参数
+    :param payload: JSON 请求体
+    :return: 响应 JSON; 响应体为空时返回 `None`
+    :raises GitHostError: 状态码 >= 400
+    """
     return _base_request(method, f"{API_BASE}{path}", token=token or "",
                          auth="header", params=params, json_body=payload)
 
 
 def _date_of(value: str) -> str:
-    """把 `YYYY-MM-DD` 补成接口要的 RFC3339; 已带时刻的原样返回。"""
+    """把 `YYYY-MM-DD` 补成接口要的 RFC3339; 已带时刻的原样返回。
+
+    :param value: 日期或时刻文本
+    :return: RFC3339 文本; 入参为空时为空串
+    """
     text = (value or "").strip()
     if not text:
         return ""
@@ -97,6 +124,11 @@ def _date_of(value: str) -> str:
 
 
 def _issue_of(record: dict) -> Issue:
+    """把接口返回的工单对象转成 `Issue`
+
+    :param record: 接口返回的工单原始字典
+    :return: 工单对象
+    """
     milestone = record.get("milestone") or {}
     return Issue(
         number=record.get("number") or 0,
@@ -118,7 +150,13 @@ def _issue_of(record: dict) -> Issue:
 
 
 def list_labels(repo: str | None = None, token: str | None = None) -> list[Label]:
-    """仓库的全部标签。"""
+    """仓库的全部标签。
+
+    :param repo: 仓库标识; 缺省按 `_repo()` 推导
+    :param token: 访问令牌; 缺省读配置项
+    :return: 标签列表
+    :raises GitHostError: 接口失败
+    """
     records = _request("GET", f"/repos/{_repo(repo)}/labels",
                        token=token or _setting(TOKEN_ENV)) or []
     return [Label(id=r.get("id") or 0, name=r.get("name") or "", color=r.get("color") or "",
@@ -128,7 +166,14 @@ def list_labels(repo: str | None = None, token: str | None = None) -> list[Label
 
 def label_ids(names: Iterable[str], repo: str | None = None,
               token: str | None = None) -> list[int]:
-    """把标签名换成 ID; 有任何一个名字不存在就整单失败, 并列出仓库现有标签。"""
+    """把标签名换成 ID; 有任何一个名字不存在就整单失败, 并列出仓库现有标签。
+
+    :param names: 标签名
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 对应 ID 列表; 入参为空时为空列表
+    :raises CodebergError: 有名字在仓库里不存在
+    """
     wanted = [name for name in names if name]
     if not wanted:
         return []
@@ -148,6 +193,15 @@ def create_label(name: str, color: str = "#ededed", description: str = "",
 
     `exclusive=True` 只对**作用域标签**有意义: 同一 scope(名字最后一个 `/` 之前)内至多一个,
     因此名字必须含 `/`; 用它来保证"结案状态只能选一个"。
+
+    :param name: 标签名
+    :param color: 六位十六进制颜色, 可带 `#`
+    :param description: 标签说明
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param exclusive: 是否设为作用域互斥标签
+    :return: 新建的标签
+    :raises CodebergError: 名字为空、互斥标签缺 scope 前缀, 或接口失败
     """
     if not name.strip():
         raise CodebergError("标签名不能为空")
@@ -163,7 +217,18 @@ def create_label(name: str, color: str = "#ededed", description: str = "",
 def update_label(label_id: int, *, name: str | None = None, color: str | None = None,
                  description: str | None = None, exclusive: bool | None = None,
                  repo: str | None = None, token: str | None = None) -> Label:
-    """改标签: 只传要改的字段。改名字不影响已经打了这枚标签的工单(按 ID 关联)。"""
+    """改标签: 只传要改的字段。改名字不影响已经打了这枚标签的工单(按 ID 关联)。
+
+    :param label_id: 标签 ID
+    :param name: 新名字
+    :param color: 新颜色
+    :param description: 新说明
+    :param exclusive: 是否互斥
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 更新后的标签
+    :raises CodebergError: 没有要改的字段, 或接口失败
+    """
     payload: dict = {}
     if name is not None:
         payload["name"] = name
@@ -184,7 +249,16 @@ def update_label(label_id: int, *, name: str | None = None, color: str | None = 
 def list_milestones(state: str = "open", repo: str | None = None,
                     token: str | None = None, limit: int = 50,
                     page: int = 1) -> list[Milestone]:
-    """仓库的里程碑。"""
+    """仓库的里程碑。
+
+    :param state: 状态筛选(open / closed / all)
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param limit: 每页条数, 上限 50
+    :param page: 页码, 从 1 起
+    :return: 里程碑列表
+    :raises GitHostError: 接口失败
+    """
     records = _request("GET", f"/repos/{_repo(repo)}/milestones",
                        token=token or _setting(TOKEN_ENV),
                        params={"state": state, "limit": max(1, min(limit, 50)),
@@ -197,7 +271,16 @@ def list_milestones(state: str = "open", repo: str | None = None,
 
 def create_milestone(title: str, due_on: str = "", description: str = "",
                      repo: str | None = None, token: str | None = None) -> Milestone:
-    """建一个里程碑。`due_on` 传 `YYYY-MM-DD`。"""
+    """建一个里程碑。`due_on` 传 `YYYY-MM-DD`。
+
+    :param title: 里程碑标题
+    :param due_on: 截止日
+    :param description: 说明
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 新建的里程碑
+    :raises CodebergError: 标题为空, 或接口失败
+    """
     if not title.strip():
         raise CodebergError("里程碑标题不能为空")
     payload: dict = {"title": title.strip(), "description": description}
@@ -210,7 +293,14 @@ def create_milestone(title: str, due_on: str = "", description: str = "",
 
 
 def _milestone_id(milestone: str | int, repo: str | None, token: str | None) -> int | None:
-    """里程碑传 ID 就原样用, 传标题就查一次换 ID。"""
+    """里程碑传 ID 就原样用, 传标题就查一次换 ID。
+
+    :param milestone: 里程碑 ID 或标题; 空值表示不设里程碑
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 里程碑 ID; 不设时为 `None`
+    :raises CodebergError: 标题在仓库里不存在
+    """
     if milestone in ("", None):
         return None
     if isinstance(milestone, int):
@@ -231,7 +321,22 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                  repo: str | None = None, token: str | None = None,
                  closed: bool = False, state: str = "",
                  require_type: bool = True) -> Issue:
-    """建一张工单。`labels` 传本体名(见 labels.py), 平台名也认; 截止传 `YYYY-MM-DD`。"""
+    """建一张工单。`labels` 传本体名(见 labels.py), 平台名也认; 截止传 `YYYY-MM-DD`。
+
+    :param title: 标题
+    :param body: 正文(Markdown)
+    :param labels: 标签名
+    :param assignees: 指派的用户名
+    :param due_date: 截止日
+    :param milestone: 里程碑 ID 或标题
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param closed: 是否直接建成已关闭
+    :param state: 显式给出的原生状态; 空串表示由标签推出
+    :param require_type: 是否要求类别标签
+    :return: 新建的工单
+    :raises CodebergError: 标题为空、标签或状态不自洽、标签不存在, 或接口失败
+    """
     if not title.strip():
         raise CodebergError("标题不能为空")
     slug = _repo(repo)
@@ -261,6 +366,13 @@ def set_labels(index: int | str, names: Sequence[str], repo: str | None = None,
 
     `PATCH /issues/{index}` 的入参里**没有** labels 字段(EditIssueOption 只有
     assignee/assignees/body/due_date/milestone/ref/state/title), 标签要单独打这个接口。
+
+    :param index: 工单号
+    :param names: 新的标签名(整组替换)
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 替换后工单上的标签名
+    :raises CodebergError: 标签不存在, 或接口失败
     """
     slug = _repo(repo)
     wire_labels, _ = vocab.wire(HOST, names, repo=slug)
@@ -271,7 +383,14 @@ def set_labels(index: int | str, names: Sequence[str], repo: str | None = None,
 
 
 def get_issue(index: int | str, repo: str | None = None, token: str | None = None) -> Issue:
-    """取单张工单。"""
+    """取单张工单。
+
+    :param index: 工单号
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 工单对象
+    :raises GitHostError: 接口失败
+    """
     return _issue_of(_request("GET", f"/repos/{_repo(repo)}/issues/{index}",
                               token=token or _setting(TOKEN_ENV)) or {})
 
@@ -279,7 +398,16 @@ def get_issue(index: int | str, repo: str | None = None, token: str | None = Non
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
                 repo: str | None = None, token: str | None = None,
                 page: int = 1) -> list[Issue]:
-    """列工单。公开仓库可匿名读。"""
+    """列工单。公开仓库可匿名读。
+
+    :param state: 状态筛选(open / closed / all)
+    :param limit: 每页条数, 上限 50
+    :param query: 关键词
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param page: 页码, 从 1 起
+    :return: 工单列表(已排除 PR)
+    """
     params: dict = {"state": state, "limit": max(1, min(limit, 50)),
                     "page": max(1, page)}
     if query:
@@ -291,7 +419,15 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
 
 def list_comments(index: int | str, limit: int = 50, page: int = 1,
                   repo: str | None = None, token: str | None = None) -> list[dict]:
-    """列出工单评论的一页原始 API 记录。"""
+    """列出工单评论的一页原始 API 记录。
+
+    :param index: 工单号
+    :param limit: 每页条数, 上限 50
+    :param page: 页码, 从 1 起
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 评论原始字典列表
+    """
     records = _request(
         "GET", f"/repos/{_repo(repo)}/issues/{index}/comments",
         token=token or _setting(TOKEN_ENV),
@@ -308,6 +444,19 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
     """改工单: 只传要改的字段, 没传的保持原样。
 
     `due_date=""` 表示清除截止日; `state` 只能取 `open` / `closed`, 缺省由状态标签推出。
+
+    :param index: 工单号
+    :param title: 新标题
+    :param body: 新正文
+    :param labels: 新标签(整组替换)
+    :param assignees: 新指派(整组替换)
+    :param due_date: 新截止日; 空串表示清除
+    :param milestone: 新里程碑
+    :param state: 新原生状态
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 更新后的工单
+    :raises CodebergError: 没有要改的字段、状态非法或标签与状态不自洽
     """
     # 缺哪个就去取当前值补上: 没传的字段要保持原样, 但标签与状态必须一起判, 否则会漏掉
     # "把结案标签摘掉却没重开"这类不自洽
@@ -361,7 +510,15 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
 
 def add_comment(index: int | str, body: str, repo: str | None = None,
                 token: str | None = None) -> str:
-    """给某张工单追加评论, 返回评论的网页地址。"""
+    """给某张工单追加评论, 返回评论的网页地址。
+
+    :param index: 工单号
+    :param body: 评论正文
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 评论地址; 接口未返回时为空串
+    :raises CodebergError: 评论内容为空, 或接口失败
+    """
     if not body.strip():
         raise CodebergError("评论内容不能为空")
     slug = _repo(repo)

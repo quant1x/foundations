@@ -21,6 +21,7 @@ const Argument = spec.Argument;
 pub const Style = struct {
     enabled: bool = false,
 
+    /// 套上 ANSI 颜色码; 关闭着色或空串时原样返回。
     fn wrap(self: Style, allocator: std.mem.Allocator, code: []const u8, text: []const u8) ![]const u8 {
         if (!self.enabled or text.len == 0) return text;
         return std.fmt.allocPrint(allocator, "{s}{s}\x1b[0m", .{ code, text });
@@ -31,6 +32,7 @@ pub const Style = struct {
         return self.wrap(allocator, "\x1b[1m\x1b[4m", text);
     }
 
+    /// 强调。
     pub fn bold(self: Style, allocator: std.mem.Allocator, text: []const u8) ![]const u8 {
         return self.wrap(allocator, "\x1b[1m", text);
     }

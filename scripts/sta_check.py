@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
+    """跑 labs.sta.validate, 原样回传其退出码。
+
+    :return: 校验模块的退出码
+    """
     proc = subprocess.run([sys.executable, '-m', 'labs.sta.validate'], cwd=ROOT)
     return proc.returncode
 

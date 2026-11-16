@@ -263,10 +263,22 @@ PLATFORM_DEPENDENT_TYPES: dict[str, PlatformDependentSpec] = {
 #
 
 def _wrap_unsigned(value: int, bits: int) -> int:
+    """按位宽做无符号截断(two's complement 回绕)
+
+    :param value: 待截断的整数
+    :param bits: 位宽
+    :return: 落在 `[0, 2**bits)` 内的整数
+    """
     return int(value) & ((1 << bits) - 1)
 
 
 def _wrap_signed(value: int, bits: int) -> int:
+    """按位宽做有符号截断(two's complement 回绕)
+
+    :param value: 待截断的整数
+    :param bits: 位宽
+    :return: 落在 `[-2**(bits-1), 2**(bits-1))` 内的整数
+    """
     mask = (1 << bits) - 1
     raw = int(value) & mask
     sign_bit = 1 << (bits - 1)
@@ -278,6 +290,14 @@ class _SignedInt(int):
     _BITS: int = 0
 
     def __new__(cls, value=0, *args, **kwargs):
+        """**建值**: 按 `_BITS` 做有符号截断
+
+        :param value: 待转换的取值
+        :param args: 透传给 `int()` 的位置参数
+        :param kwargs: 透传给 `int()` 的关键字参数
+        :return: 截断后的实例
+        :raises TypeError: 子类没有覆盖 `_BITS`
+        """
         if cls._BITS <= 0:
             raise TypeError(
                 f"{cls.__name__} 未设置 _BITS，无法按位宽收窄；"
@@ -289,6 +309,10 @@ class _SignedInt(int):
         )
 
     def __repr__(self) -> str:
+        """可读形式: `i8(-24)` 这样的类型名加取值
+
+        :return: 带类型名的文本
+        """
         return f"{type(self).__name__}({int(self)})"
 
 
@@ -297,6 +321,14 @@ class _UnsignedInt(int):
     _BITS: int = 0
 
     def __new__(cls, value=0, *args, **kwargs):
+        """**建值**: 按 `_BITS` 做无符号截断
+
+        :param value: 待转换的取值
+        :param args: 透传给 `int()` 的位置参数
+        :param kwargs: 透传给 `int()` 的关键字参数
+        :return: 截断后的实例
+        :raises TypeError: 子类没有覆盖 `_BITS`
+        """
         if cls._BITS <= 0:
             raise TypeError(
                 f"{cls.__name__} 未设置 _BITS，无法按位宽收窄；"
@@ -308,6 +340,10 @@ class _UnsignedInt(int):
         )
 
     def __repr__(self) -> str:
+        """可读形式: `u16(65535)` 这样的类型名加取值
+
+        :return: 带类型名的文本
+        """
         return f"{type(self).__name__}({int(self)})"
 
 
@@ -368,6 +404,11 @@ else:
         __slots__ = ()
 
         def __new__(cls, value=0.0):
+            """**收窄**: 按 binary32 截断; 下溢归零、上溢饱和为 ±inf
+
+            :param value: 待收窄的浮点
+            :return: binary32 精度下的取值
+            """
             raw = float(value)
             try:
                 packed = struct.pack(">f", raw)
@@ -379,6 +420,10 @@ else:
             return float.__new__(cls, struct.unpack(">f", packed)[0])
 
         def __repr__(self) -> str:
+            """可读形式: `f32(1.5)`
+
+            :return: 带类型名的文本
+            """
             return f"f32({float(self)!r})"
 
     class f64(float):
@@ -386,6 +431,10 @@ else:
         __slots__ = ()
 
         def __repr__(self) -> str:
+            """可读形式: `f64(1.5)`
+
+            :return: 带类型名的文本
+            """
             return f"f64({float(self)!r})"
 
 
@@ -400,7 +449,12 @@ from typing import List, Type
 
 
 def _to_snake_case(word: str, trim_underline: bool = True) -> str:
-    """驼峰/混合命名转 snake_case (连续大写视为一个词: XMLParser -> xml_parser)."""
+    """驼峰/混合命名转 snake_case(连续大写视为一个词: XMLParser -> xml_parser)
+
+    :param word: 待转换的名字
+    :param trim_underline: 是否去掉转换后首尾的下划线
+    :return: snake_case 形式的名字
+    """
     s = re.sub('([a-z0-9])([A-Z])', r'\1_\2', word)
     s = re.sub('([A-Z]+)([A-Z][a-z])', r'\1_\2', s)
     s = re.sub(r'[^a-zA-Z0-9]+', '_', s).lower()
@@ -408,17 +462,12 @@ def _to_snake_case(word: str, trim_underline: bool = True) -> str:
 
 
 def get_field_names(cls: Type[T], trim_underline: bool = True) -> List[str]:
-    """获取 dataclass 类的所有字段名称列表 (snake_case 化, 可选择去除首尾下划线).
+    """取 dataclass 的字段名列表(snake_case 化, 可选择去掉首尾下划线)
 
-    Args:
-        cls (Type[T]): 需要获取字段名的 dataclass 类
-        trim_underline (bool): 是否去除字段名称的首尾下划线, 默认为 True
-
-    Returns:
-        List[str]: 包含所有字段名称的列表
-
-    Raises:
-        TypeError: 如果传入的类不是 dataclass 类型
+    :param cls: dataclass 类型
+    :param trim_underline: 是否去掉字段名首尾的下划线
+    :return: 字段名列表
+    :raises TypeError: 传入的不是 dataclass 类型
     """
     if not is_dataclass(cls):
         raise TypeError(

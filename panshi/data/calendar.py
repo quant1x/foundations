@@ -2,12 +2,22 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
+"""日历 —— 一份日历只需回答"某天成立哪些类型"与"哪些日子成立这些类型"
+
+本模块只有抽象面与预计算实现, **不含**节假日规则、地区码表与取数 —— 那些分别在
+`holiday_rules.py`、`calendar_zone.py` 与 `holiday/_api.py`; 本模块也不管时区换算,
+入参一律是 UTC 时间戳(秒)。
+
+数据源可以是预计算表、按规则现场推导或远端接口, 差异由子类承担。
+"""
+
 from abc import ABC, abstractmethod
 from bisect import bisect_right
 from enum import IntFlag
 from typing import Dict, Sequence, Tuple
 
-UtcTimestamp = float  # UTC 时间戳(秒)
+UtcTimestamp = float
+"""UTC 时间戳(秒)。"""
 
 
 class CalendarType(IntFlag):
@@ -40,12 +50,12 @@ class CalendarType(IntFlag):
 
     与 `HolidayMask` **同名同位**, 后者给的位就是要清掉的位。
     """
-    NONE = 0x00        # 任何类型都不成立: 不上班、所有场所都不开市
-    WORK = 0x01        # 上班: 官方机器的运转日(含调休补班)
-    EQUITY = 0x02      # 证券市场开市
-    FX = 0x04          # 外汇市场开市
+    NONE = 0x00        #: 任何类型都不成立: 不上班、所有场所都不开市
+    WORK = 0x01        #: 上班: 官方机器的运转日(含调休补班)
+    EQUITY = 0x02      #: 证券市场开市
+    FX = 0x04          #: 外汇市场开市
     # 0x08 / 0x10 / 0x20 / 0x40 其它场所, 与上面两位凑满 6 位
-    WEEKEND = 0x80     # 周末: 每周休息日
+    WEEKEND = 0x80     #: 周末: 每周休息日
 
 
 class HolidayMask(IntFlag):
@@ -63,11 +73,11 @@ class HolidayMask(IntFlag):
     ```
     """
 
-    NONE = 0x00                 # 不是节假日, 或该节假日照常上班、各场所照常开市
-    WORK = 0x01                 # 不上班
-    EQUITY = 0x02               # 证券市场休市
-    FX = 0x04                   # 外汇市场休市
-    ALL = WORK | FX | EQUITY    # 上班与已知场所全集, 映射表默认值
+    NONE = 0x00                 #: 不是节假日, 或该节假日照常上班、各场所照常开市
+    WORK = 0x01                 #: 不上班
+    EQUITY = 0x02               #: 证券市场休市
+    FX = 0x04                   #: 外汇市场休市
+    ALL = WORK | FX | EQUITY    #: 上班与已知场所全集, 映射表默认值
 
 
 class Calendar(ABC):
@@ -80,18 +90,32 @@ class Calendar(ABC):
 
     @abstractmethod
     def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
-        """某一天成立的类型; **不在册**时返回 `None`。
+        """**查一天**: 某一天成立的类型; **不在册**时返回 `None`。
 
         注意 `CalendarType.NONE`(0x00) 是**在册**的一个合法值(不上班、各场所都不开市),
         与"不在册"是两件事, 故这里用 `None` 而不是 `NONE` 表示后者。
+
+        :param utc_ts: UTC 时间戳(秒), 须正好落在某一天
+        :return: 该日成立的类型组合; 不在册返回 `None`
         """
+        raise NotImplementedError(f"{type(self).__name__} 未提供日历数据: 须实现 mask_of()")
 
     @abstractmethod
     def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
-        """承担指定全部角色的日期(升序); 不传即全部在册日期"""
+        """**筛日子**: 承担指定全部角色的日期(升序); 不传即全部在册日期
+
+        :param roles: 要求同时成立的类型组合, 缺省 `NONE` 表示不筛选
+        :return: 升序的 UTC 时间戳元组; 无满足条件的日期时为空元组
+        """
+        raise NotImplementedError(f"{type(self).__name__} 未提供日历数据: 须实现 select()")
 
     def test(self, utc_ts: UtcTimestamp, roles: CalendarType) -> bool:
-        """某一天是否承担指定的全部角色; 不在册一律为假"""
+        """某一天是否承担指定的全部角色; 不在册一律为假
+
+        :param utc_ts: UTC 时间戳(秒)
+        :param roles: 要求同时成立的类型组合; `NONE` 对在册日期恒为真
+        :return: 是否承担全部指定角色
+        """
         mask = self.mask_of(utc_ts)
         if mask is None:
             return False
@@ -100,7 +124,12 @@ class Calendar(ABC):
 
     def latest(self, utc_ts: UtcTimestamp,
                roles: CalendarType = CalendarType.NONE) -> UtcTimestamp | None:
-        """不晚于基准时刻、且承担指定全部角色的最近日期"""
+        """不晚于基准时刻、且承担指定全部角色的最近日期
+
+        :param utc_ts: 基准时刻(UTC 时间戳, 秒)
+        :param roles: 要求同时成立的类型组合, 缺省 `NONE` 表示不筛选
+        :return: 最近一个满足条件的日期(UTC 时间戳); 无则 `None`
+        """
         days = self.select(roles)
         idx = bisect_right(days, utc_ts)
         return days[idx - 1] if idx > 0 else None
@@ -118,6 +147,11 @@ class MarketCalendar(Calendar):
 
     def __init__(self, days: Sequence[UtcTimestamp],
                  masks: Sequence[CalendarType] | None = None):
+        """**建表**: 日期与掩码按下标对齐, 入参顺序不要求已排序
+
+        :param days: 在册日期(UTC 时间戳, 秒)
+        :param masks: 与 `days` 逐项对应的类型掩码; 缺省视为全部 `NONE`
+        """
         order = sorted(range(len(days)), key=days.__getitem__)
         self._days = [days[i] for i in order]
         if masks is None:
@@ -126,15 +160,29 @@ class MarketCalendar(Calendar):
             self._masks = [int(masks[i]) for i in order]
 
     def __len__(self) -> int:
+        """在册日期的条数
+
+        :return: 日期条数
+        """
         return len(self._days)
 
     def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
+        """某一天成立的类型; 不在册时返回 `None`
+
+        :param utc_ts: UTC 时间戳(秒)
+        :return: 该日成立的类型组合; 不在册返回 `None`
+        """
         idx = bisect_right(self._days, utc_ts) - 1
         if idx < 0 or self._days[idx] != utc_ts:
             return None
         return CalendarType(self._masks[idx])
 
     def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
+        """承担指定全部角色的日期(升序)
+
+        :param roles: 要求同时成立的类型组合, 缺省 `NONE` 表示不筛选
+        :return: 升序的 UTC 时间戳元组
+        """
         bits = int(roles)
         return tuple(d for d, m in zip(self._days, self._masks) if (m & bits) == bits)
 
@@ -142,15 +190,27 @@ class MarketCalendar(Calendar):
 # 日历注册表 (Registry)
 # Key: ExchangeCode -> Value: 一份 Calendar
 class MarketCalendarRegistry:
+    """按场所代码登记日历: 一个代码一份, 后登记覆盖先登记"""
+
     def __init__(self):
+        """**建空表**: 注册表初始不含任何日历"""
         self._calendars: Dict[str, Calendar] = {}
 
     def register(self, exchange_code: str, calendar: Calendar):
-        """注册一份日历"""
+        """注册一份日历, 同代码重复登记以后者为准
+
+        :param exchange_code: 场所代码(如 `SSE`), 调用方自定义, 本模块不做校验
+        :param calendar: 该场所的日历实例
+        """
         self._calendars[exchange_code] = calendar
 
     def get_calendar(self, exchange_code: str) -> Calendar:
-        """获取特定交易所的日历"""
+        """取某个场所的日历
+
+        :param exchange_code: 场所代码
+        :return: 已登记的日历实例
+        :raises ValueError: 代码未登记
+        """
         if exchange_code not in self._calendars:
             raise ValueError(f"Calendar not found for {exchange_code}")
         return self._calendars[exchange_code]

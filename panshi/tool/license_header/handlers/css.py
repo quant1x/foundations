@@ -44,6 +44,9 @@ class CssHandler(HtmlHandler):
 
         CSS 规范要求 ``@charset`` 位于样式表最前、其前不得有字符, 故头部不抢占
         第 1 行。
+
+        :param lines: 文件全文按行切分的结果
+        :return: `(前缀行, 前缀行数)`; 无 `@charset` 时为空列表与 0
         """
         if lines and lines[0].lstrip().lower().startswith("@charset"):
             return [lines[0]], 1

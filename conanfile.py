@@ -17,6 +17,11 @@ class FoundationsRecipe(ConanFile):
     generators = "CMakeToolchain", "CMakeDeps"
 
     def layout(self):
+        """把构建目录定成 build/<build_type>-<runtime>, 生成器文件也落在其下。
+
+        目录名与 CMakePresets.json 的 preset 一一对应, 两边指向同一处, 免得工具链
+        文件与产物分家。非 MSVC 一律按 dynamic 运行时归目录。
+        """
         build_type = str(self.settings.build_type).lower()
         if self.settings.compiler == "msvc":
             runtime = str(self.settings.compiler.runtime).lower()

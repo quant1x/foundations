@@ -24,10 +24,20 @@ __all__ = list(_EXPORTS)
 
 
 def __getattr__(name: str):
+    """按需加载公开名或子模块, 并缓存到模块字典里
+
+    :param name: 公开名或子模块名
+    :return: 对应的对象或模块
+    :raises AttributeError: 名字不在公开名表, 也不是子模块
+    """
     value = _load(name)
     globals()[name] = value
     return value
 
 
 def __dir__() -> list[str]:
+    """`dir(mpr.base)` 的名单
+
+    :return: 公开名与子模块名的升序列表
+    """
     return _dir_names()

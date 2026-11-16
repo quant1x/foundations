@@ -28,14 +28,26 @@ _COLLECTIONS = (list, set, frozenset, tuple)
 
 
 def from_dataclass(cls: type | object, prog: str | None = None, **parser_kwargs: Any) -> Parser:
-    """按 `cls` 的字段顺序与类型注解建一条命令。"""
+    """建命令: 按 `cls` 的字段顺序与类型注解建一条命令
+
+    :param cls: dataclass 类型或实例
+    :param prog: 命令名; `None` 表示交给 `Parser` 自行推断
+    :param parser_kwargs: 透传给 `Parser` 的关键字参数
+    :return: 登记好全部参数的解析器
+    """
     parser = Parser(prog, **parser_kwargs)
     add_arguments(parser, cls)
     return parser
 
 
 def add_arguments(parser: Parser, cls: type | object) -> list[Argument]:
-    """把 `cls` 的字段逐个登记到 `parser`, 返回登记到的参数定义。"""
+    """登记参数: 把 `cls` 的字段逐个登记到 `parser`
+
+    :param parser: 目标解析器
+    :param cls: dataclass 类型或实例
+    :return: 登记到的参数定义, 顺序与字段一致
+    :raises TypeError: `cls` 不是 dataclass
+    """
     kind = cls if isinstance(cls, type) else type(cls)
     if not dataclasses.is_dataclass(kind):
         raise TypeError(f"需要 dataclass 类型: {kind!r}")
@@ -48,19 +60,33 @@ def add_arguments(parser: Parser, cls: type | object) -> list[Argument]:
 
 
 def _names(item: dataclasses.Field[Any]) -> tuple[str, ...]:
-    """字段对应的参数名: 位置参数用字段名, 选项用 `--` 加去下划线的字段名。"""
+    """定参数名: 给出字段对应的参数名
+
+    位置参数用字段名, 选项用 `--` 加去下划线的字段名。
+
+    :param item: dataclass 字段
+    :return: 参数名元组
+    """
     if _is_positional(item):
         return (item.name,)
     return ("--" + item.name.replace("_", "-"),)
 
 
 def _is_positional(item: dataclasses.Field[Any]) -> bool:
-    """字段是否登记成位置参数。"""
+    """判位置参数: 字段是否登记成位置参数
+
+    :param item: dataclass 字段
+    :return: `metadata` 里 `positional` 为真即为 `True`
+    """
     return bool(item.metadata.get("positional", False))
 
 
 def _default_of(item: dataclasses.Field[Any]) -> Any:
-    """字段的默认取值; 没给时为 `_NO_DEFAULT`。"""
+    """取默认值: 取字段的默认取值
+
+    :param item: dataclass 字段
+    :return: 默认取值; 既无 `default` 也无 `default_factory` 时为 `_NO_DEFAULT`
+    """
     if item.default is not _NO_DEFAULT:
         return item.default
     if item.default_factory is not _NO_DEFAULT:
@@ -69,7 +95,14 @@ def _default_of(item: dataclasses.Field[Any]) -> Any:
 
 
 def _kwargs(item: dataclasses.Field[Any], annotation: Any) -> dict[str, Any]:
-    """一个字段翻成 `add_argument` 的关键字。"""
+    """翻关键字: 把一个字段翻成 `add_argument` 的关键字
+
+    布尔字段是开关: 默认假写 `store_true`, 默认真写 `store_false`; 其余按注解给数量形态与转换器, 无默认值的字段标为必填。
+
+    :param item: dataclass 字段
+    :param annotation: 字段的类型注解
+    :return: 关键字参数字典
+    """
     kwargs: dict[str, Any] = {}
     help_text = item.metadata.get("help")
     if help_text:
@@ -96,7 +129,13 @@ def _kwargs(item: dataclasses.Field[Any], annotation: Any) -> dict[str, Any]:
 
 
 def _shape(kwargs: dict[str, Any], annotation: Any) -> None:
-    """按注解给出数量形态与转换器。"""
+    """定数量形态: 按注解写入 `nargs` 与转换器
+
+    可空形态用 `?`, 多值形态用 `*`, 其余按标量处理。
+
+    :param kwargs: 待填充的关键字参数
+    :param annotation: 字段的类型注解
+    """
     origin = typing.get_origin(annotation)
     if origin is typing.Union or origin is UnionType:
         inner = _optional_inner(annotation)
@@ -117,7 +156,12 @@ def _shape(kwargs: dict[str, Any], annotation: Any) -> None:
 
 
 def _optional_inner(annotation: Any) -> Any:
-    """`X | None` 里的 `X`。"""
+    """取可空内层: 取 `X | None` 里的 `X`
+
+    :param annotation: 字段的类型注解
+    :return: 内层类型
+    :raises ValueError: 注解不是两元的 `X | None`
+    """
     args = typing.get_args(annotation)
     if type(None) not in args or len(args) != 2:
         raise ValueError(f"可空形态只能写成 X | None: {annotation!r}")
@@ -125,7 +169,13 @@ def _optional_inner(annotation: Any) -> Any:
 
 
 def _scalar(kwargs: dict[str, Any], annotation: Any) -> None:
-    """标量注解给出转换器与可选值。"""
+    """定标量形态: 按标量注解写入转换器与可选值
+
+    `Literal` 与 `Enum` 给出 `choices`, `int` / `float` 给出对应转换器, 其余非 `str` 注解在定义期报错。
+
+    :param kwargs: 待填充的关键字参数
+    :param annotation: 标量类型注解
+    """
     if annotation is bool:
         raise ValueError("布尔字段只能单独出现, 不能作为可空或多值的元素")
     origin = typing.get_origin(annotation)
@@ -149,7 +199,12 @@ def _scalar(kwargs: dict[str, Any], annotation: Any) -> None:
 
 
 def _common_kind(values: list[Any]) -> type:
-    """可选值的共同类型; 类型不一致时定义期报错。"""
+    """取共同类型: 取一组可选值的共同类型
+
+    :param values: 可选值列表
+    :return: 共同类型; 空列表时为 `str`
+    :raises ValueError: 可选值类型不一致
+    """
     if not values:
         return str
     kinds = {type(value) for value in values}

@@ -26,15 +26,18 @@ pub const Output = struct {
     context: ?*anyopaque = null,
     write_fn: *const fn (?*anyopaque, []const u8) void,
 
+    /// 写出全部字节。
     pub fn writeAll(self: Output, bytes: []const u8) void {
         self.write_fn(self.context, bytes);
     }
 };
 
+/// 默认输出去向: 写到 stderr。
 fn stderrWrite(_: ?*anyopaque, bytes: []const u8) void {
     std.debug.print("{s}", .{bytes});
 }
 
+/// string 取值的存储: 解析时会指向 arena 里新分配的字符串。
 const StringStorage = struct {
     value: []const u8,
 };
@@ -98,34 +101,42 @@ pub const FlagSet = struct {
         self.gpa.destroy(self);
     }
 
+    /// 解析器名字。
     pub fn nameOf(self: *const FlagSet) []const u8 {
         return self.name;
     }
 
+    /// 是否已经解析过。
     pub fn parsedFlag(self: *const FlagSet) bool {
         return self.parsed;
     }
 
+    /// 已设置的 flag 个数。
     pub fn nflag(self: *const FlagSet) usize {
         return self.actual.count();
     }
 
+    /// 还没被消耗的位置参数个数。
     pub fn narg(self: *const FlagSet) usize {
         return self.args.items.len - self.position;
     }
 
+    /// 还没被消耗的位置参数。
     pub fn remaining(self: *const FlagSet) []const []const u8 {
         return self.args.items[self.position..];
     }
 
+    /// 第 index 个未消耗的位置参数。
     pub fn arg(self: *const FlagSet, index: usize) []const u8 {
         return self.remaining()[index];
     }
 
+    /// 换掉错误与 usage 的输出去向。
     pub fn setOutput(self: *FlagSet, output: Output) void {
         self.output = output;
     }
 
+    /// 按名字查已注册的 flag。
     pub fn lookup(self: *const FlagSet, name: []const u8) ?*Flag {
         return self.formal.get(name);
     }
@@ -146,6 +157,7 @@ pub const FlagSet = struct {
         return flag;
     }
 
+    /// 注册 bool flag, 返回取值的存储地址。
     pub fn boolFlag(self: *FlagSet, name: []const u8, default: bool, usage_text: []const u8) !*bool {
         const storage = try self.allocator().create(bool);
         storage.* = default;
@@ -153,6 +165,7 @@ pub const FlagSet = struct {
         return storage;
     }
 
+    /// 注册 string flag, 返回取值的存储地址。
     pub fn stringFlag(self: *FlagSet, name: []const u8, default: []const u8, usage_text: []const u8) !*[]const u8 {
         const storage = try self.allocator().create(StringStorage);
         storage.* = .{ .value = try self.allocator().dupe(u8, default) };
@@ -160,6 +173,7 @@ pub const FlagSet = struct {
         return &storage.value;
     }
 
+    /// 注册 int flag, 返回取值的存储地址。
     pub fn intFlag(self: *FlagSet, name: []const u8, default: i64, usage_text: []const u8) !*i64 {
         const storage = try self.allocator().create(i64);
         storage.* = default;
@@ -167,6 +181,7 @@ pub const FlagSet = struct {
         return storage;
     }
 
+    /// 注册 float flag, 返回取值的存储地址。
     pub fn floatFlag(self: *FlagSet, name: []const u8, default: f64, usage_text: []const u8) !*f64 {
         const storage = try self.allocator().create(f64);
         storage.* = default;
@@ -174,6 +189,7 @@ pub const FlagSet = struct {
         return storage;
     }
 
+    /// 注册 func flag: 每次取值都交给回调。
     pub fn funcFlag(
         self: *FlagSet,
         name: []const u8,
@@ -230,6 +246,7 @@ pub const FlagSet = struct {
             try names.append(self.allocator(), name.*);
         }
         std.mem.sort([]const u8, names.items, {}, struct {
+            /// 名字升序, 供 printDefaults 排序。
             fn less(_: void, lhs: []const u8, rhs: []const u8) bool {
                 return std.mem.lessThan(u8, lhs, rhs);
             }
@@ -278,10 +295,12 @@ pub const FlagSet = struct {
         }
     }
 
+    /// 内部字符串统一走 arena。
     fn allocator(self: *FlagSet) std.mem.Allocator {
         return self.arena.allocator();
     }
 
+    /// 打印错误与 usage。
     fn printError(self: *FlagSet, comptime format: []const u8, args: anytype) !void {
         const message = try std.fmt.allocPrint(self.allocator(), format, args);
         self.output.writeAll(message);
@@ -289,6 +308,7 @@ pub const FlagSet = struct {
         try self.usage();
     }
 
+    /// 解析一个选项; 返回 false 表示本词不是选项。
     fn parseOne(self: *FlagSet) !bool {
         if (self.position >= self.args.items.len) {
             return false;
@@ -370,6 +390,7 @@ pub const FlagSet = struct {
         return true;
     }
 
+    /// 按取值类型写入文本; 类型不符回 ParseError。
     fn setValue(self: *FlagSet, value: Value, text: []const u8) !void {
         switch (value) {
             .bool_value => |storage| storage.* = try parseBool(text),
@@ -380,6 +401,7 @@ pub const FlagSet = struct {
         }
     }
 
+    /// 取值的字符串形式; snapshot 为真时复制一份到 arena。
     fn valueString(self: *FlagSet, value: Value, snapshot: bool) ![]const u8 {
         return switch (value) {
             .bool_value => |storage| if (storage.*) "true" else "false",
@@ -390,6 +412,7 @@ pub const FlagSet = struct {
         };
     }
 
+    /// 从用法里取出反引号包住的占位符; 没有就给类型名, 返回值是(占位符, 去掉反引号的用法)。
     fn unquoteUsage(self: *FlagSet, flag: *Flag) !struct { name: []const u8, usage: []const u8 } {
         const usage_text = flag.usage;
         if (std.mem.indexOfScalar(u8, usage_text, '`')) |start| {
@@ -406,6 +429,7 @@ pub const FlagSet = struct {
     }
 };
 
+/// 把内部错误码换成与 Go 一致的说明。
 fn describeError(err: anyerror) []const u8 {
     return switch (err) {
         error.ParseError => "parse error",
@@ -414,6 +438,7 @@ fn describeError(err: anyerror) []const u8 {
     };
 }
 
+/// 各类型的零值表示, 用于判断要不要打印默认值。
 fn zeroString(value: Value) []const u8 {
     return switch (value) {
         .bool_value => "false",
@@ -424,6 +449,7 @@ fn zeroString(value: Value) []const u8 {
     };
 }
 
+/// 各类型在帮助里的占位符名; 空串表示不占位。
 fn typeName(value: Value) []const u8 {
     return switch (value) {
         .bool_value => "",
@@ -434,10 +460,12 @@ fn typeName(value: Value) []const u8 {
     };
 }
 
+/// 只有 string 的默认值加引号。
 fn quotesDefault(value: Value) bool {
     return value == .string_value;
 }
 
+/// 按 Go 的 strconv 口径解析布尔。
 fn parseBool(text: []const u8) !bool {
     const truthy = [_][]const u8{ "1", "t", "T", "TRUE", "true", "True" };
     const falsy = [_][]const u8{ "0", "f", "F", "FALSE", "false", "False" };
@@ -454,6 +482,7 @@ fn parseBool(text: []const u8) !bool {
     return error.ParseError;
 }
 
+/// 单个字符的进制值; 非数字字符给 null。
 fn digitValue(ch: u8) ?u8 {
     if (ch >= '0' and ch <= '9') {
         return ch - '0';
@@ -467,6 +496,7 @@ fn digitValue(ch: u8) ?u8 {
     return null;
 }
 
+/// 下划线只许夹在两个同进制数字之间。
 fn validUnderscores(text: []const u8, base: u8) bool {
     for (text, 0..) |ch, index| {
         if (ch != '_') {
@@ -484,6 +514,7 @@ fn validUnderscores(text: []const u8, base: u8) bool {
     return true;
 }
 
+/// 解析整数: 可选正负号、0x/0o/0b 前缀与下划线分隔, 越界回 RangeError。
 fn parseInt64(allocator: std.mem.Allocator, text: []const u8) !i64 {
     var body = text;
     var negative = false;
@@ -560,6 +591,7 @@ fn parseInt64(allocator: std.mem.Allocator, text: []const u8) !i64 {
     return @intCast(magnitude);
 }
 
+/// 解析浮点: 支持 nan/inf、十进制与带 p 指数的十六进制形式。
 fn parseFloat64(text: []const u8) !f64 {
     if (text.len == 0 or !std.mem.eql(u8, std.mem.trim(u8, text, " \t\r\n"), text)) {
         return error.ParseError;
@@ -593,6 +625,7 @@ fn parseFloat64(text: []const u8) !f64 {
     return value;
 }
 
+/// 按 Python repr 口径输出浮点: 特殊值直写, 绝对值过大过小走科学计数。
 pub fn formatFloat(allocator: std.mem.Allocator, value: f64) ![]const u8 {
     if (value != value) {
         return "NaN";

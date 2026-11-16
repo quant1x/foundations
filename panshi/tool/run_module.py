@@ -69,12 +69,18 @@ prog = "labs-run-module"
 
 
 def _info(message: str) -> None:
-    """以灰色打印一行运行信息."""
+    """以灰色打印一行运行信息.
+
+    :param message: 要打印的内容
+    """
     print(f"{_GRAY}[run_module] {message}{_RESET}")
 
 
 def _warn(message: str) -> None:
-    """以黄色打印一行提示/警告."""
+    """以黄色打印一行提示/警告.
+
+    :param message: 要打印的内容
+    """
     print(f"{_YELLOW}[run_module] {message}{_RESET}")
 
 
@@ -87,6 +93,9 @@ def _resolve_run_target(file_path: str) -> Tuple[str, str]:
     - 包名按 pyproject.toml -> git 仓库名 -> 目录名 逐级降级 (降级提示经
       ``on_degrade`` 回传, 由本工具打印);
     - 模块基准目录由"项目根 + 包名"共同决定, 保证模块路径始终从顶层包的父目录算起。
+
+    :param file_path: 目标 python 文件的路径
+    :return: `(点分模块路径, python -m 的执行目录)`
     """
     file_path = os.path.normpath(file_path)
     file_dir = os.path.dirname(os.path.abspath(file_path))
@@ -117,12 +126,19 @@ def _resolve_run_target(file_path: str) -> Tuple[str, str]:
 
 
 def get_module_path(file_path: str) -> str:
-    """把文件路径换算为模块路径 (兼容入口, 详见 :func:`_resolve_run_target`)."""
+    """把文件路径换算为模块路径 (兼容入口, 详见 :func:`_resolve_run_target`).
+
+    :param file_path: 目标 python 文件的路径
+    :return: 点分模块路径
+    """
     return _resolve_run_target(file_path)[0]
 
 
 def _repo_root() -> str:
-    """本文件所在仓库根 (panshi/tool/ 的上两级)."""
+    """本文件所在仓库根 (panshi/tool/ 的上两级).
+
+    :return: 仓库根目录的绝对路径
+    """
     return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -131,6 +147,8 @@ def _get_version() -> str:
 
     依次尝试: 已安装的发行版元数据 -> 仓库根 ``_version.py`` (setuptools_scm
     生成) -> ``git describe``; 均不可得返回 ``unknown``。
+
+    :return: 版本号文本; 全部来源都取不到时为 `unknown`
     """
     try:
         from importlib.metadata import PackageNotFoundError, version

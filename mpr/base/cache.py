@@ -18,8 +18,11 @@ from mpr.base import exchange
 
 @cache
 def securities() -> pd.DataFrame:
-    """
-    证券列表
+    """取证券列表: 从 `meta_path` 下的 `securities.csv` 读证券代码与名称
+
+    列名统一转小写后只留 `code` / `name` 两列; 文件不存在时给空表。
+
+    :return: 含 `code` / `name` 两列的表
     """
     full_path = os.path.join(base.config.meta_path, 'securities.csv')
     if not os.path.isfile(full_path):
@@ -32,14 +35,23 @@ def securities() -> pd.DataFrame:
 
 @cache
 def block_list():
-    """
-    板块列表
+    """取板块列表: 从证券列表里筛出板块
+
+    板块代码在沪市以 `sh880` / `sh881` 开头。
+
+    :return: 板块的 `code` / `name` 两列
     """
     df = securities()
     return df[df['code'].astype(str).str.startswith(('sh880', 'sh881'))]
 
 
 def stock_name(code: str) -> str:
+    """取证券名称: 按代码查证券名称
+
+    :param code: 证券代码, 可带市场前缀或后缀
+    :return: 证券名称
+    :raises IndexError: 代码不在证券列表里
+    """
     corrected_symbol = exchange.correct_security_code(code)
     df = securities()
     tmp = df[df['code'] == corrected_symbol]
@@ -48,8 +60,12 @@ def stock_name(code: str) -> str:
 
 
 def klines(code: str) -> pd.DataFrame | None:
-    """
-    获取缓存的日线数据
+    """取日线: 读缓存的日线 CSV
+
+    路径为 `<kline_path>/<代码去掉末 3 位>/<完整代码>.csv`。
+
+    :param code: 证券代码, 可带市场前缀或后缀
+    :return: 日线表; 文件不存在时为 `None`
     """
     corrected_symbol = exchange.correct_security_code(code)
     suffix_length = 3  # 修正拼写并明确表示后缀长度
@@ -64,14 +80,10 @@ def klines(code: str) -> pd.DataFrame | None:
 
 
 def get_period_name(period: str = 'D') -> str:
-    """
-    根据周期标识返回中文名称
+    """周期中文名: 把周期标识换成中文名
 
-    Parameters:
-    period (str): 周期标识 'W', 'M', 'Q', 'Y'
-
-    Returns:
-    str: 中文周期名称
+    :param period: 周期标识, 取 `D` / `W` / `M` / `Q` / `Y`, 大小写不敏感
+    :return: 中文周期名; 认不出的标识原样返回
     """
     period_names = {
         'W': '周',
@@ -85,19 +97,13 @@ def get_period_name(period: str = 'D') -> str:
 
 
 def convert_klines_trading(klines, period='D'):
-    """
-    基于实际交易日的K线转换函数
+    """转周期: 按实际交易日把日线聚合成周 / 月 / 季 / 年线
 
-    Parameters:
-    klines (pd.DataFrame): 日线数据
-    period (str): 目标周期
-        'W' - 周线
-        'M' - 月线
-        'Q' - 季度线
-        'Y' - 年线
+    `date` 取分组内最后一个交易日; 开高低收按首开、最高、最低、末收聚合, 量与额求和。空表原样返回副本; 周期不在 `W` / `M` / `Q` / `Y` 内时只排序、不改周期。
 
-    Returns:
-    pd.DataFrame: 转换后的K线数据，date字段表示实际交易日
+    :param klines: 日线数据, 需含 `date` / `open` / `high` / `low` / `close` / `volume` / `amount` 列
+    :param period: 目标周期, 取 `W` / `M` / `Q` / `Y`, 大小写不敏感
+    :return: 转换后的表, `date` 为实际交易日
     """
     if klines.empty:
         return klines.copy()
@@ -130,8 +136,10 @@ def convert_klines_trading(klines, period='D'):
 
 # SectorFilename 板块缓存文件名
 def sector_filename(date: str = '') -> str:
-    """
-    板块缓存文件名
+    """拼板块文件名: 给出某交易日的板块缓存文件路径
+
+    :param date: 交易日, 格式 `YYYY-MM-DD`; 传空串则取 `last_trade_date()`
+    :return: `<meta_path>/blocks.<日期>` 路径
     """
     name = 'blocks'
     cache_date = date.strip()
@@ -143,8 +151,9 @@ def sector_filename(date: str = '') -> str:
 
 @cache
 def get_sector_list() -> pd.DataFrame:
-    """
-    获取板块列表
+    """取板块表: 读当日板块缓存文件, 并给代码补上沪市前缀
+
+    :return: 板块表, `code` 列已带 `sh` 前缀
     """
     sfn = sector_filename()
     df = pd.read_csv(sfn)
@@ -153,8 +162,12 @@ def get_sector_list() -> pd.DataFrame:
 
 
 def get_sector_constituents(code: str) -> list[str]:
-    """
-    获取板块成分股列表
+    """取成分股: 取某板块的成分股代码列表
+
+    成分股在缓存里是 JSON 数组文本, 逐个规整成 `<市场前缀><代码>`。
+
+    :param code: 板块代码
+    :return: 成分股代码列表; 板块不存在时为空列表
     """
     code = code.strip()
     security_code = exchange.correct_security_code(code)
@@ -174,13 +187,27 @@ def get_sector_constituents(code: str) -> list[str]:
 
 
 def date_format(date: str, layout: str = '%Y-%m-%d') -> str:
+    """重排日期: 自动识别常见日期写法后按指定格式输出
+
+    :param date: 日期字符串, 写法不限
+    :param layout: 输出格式
+    :return: 指定格式的日期字符串
+    :raises ValueError: 入参不是可解析的日期
+    """
     dt = parser.parse(date)  # 自动识别各种常见日期格式
     return dt.strftime(layout)
 
 
 @cache
 def get_minutes_data(code: str, date: str) -> DataFrame | None:
-    """获取分时数据"""
+    """取分时: 读某交易日的分时 CSV
+
+    路径为 `<data_path>/minutes/<年>/<YYYYMMDD>/<代码>.csv`。
+
+    :param code: 证券代码, 可带市场前缀或后缀
+    :param date: 交易日; 传空串则取 `last_trade_date()`
+    :return: 分时表; 文件不存在时为 `None`
+    """
     code = code.strip()
     corrected_symbol = exchange.correct_security_code(code)
     file_extension = '.csv'
@@ -201,6 +228,13 @@ def get_minutes_data(code: str, date: str) -> DataFrame | None:
 
 @cache
 def cache_f10(date: str | None = None) -> DataFrame:
+    """取 F10 缓存: 读某交易日的 F10 快照
+
+    路径为 `<data_path>/flash/<年>/f10.<YYYY-MM-DD>`。
+
+    :param date: 交易日, 格式 `YYYY-MM-DD`; 不传则取 `last_trade_date()`
+    :return: F10 全市场快照表
+    """
     factor_name = 'f10'
     trade_date = date or exchange.last_trade_date()
     file_extension = exchange.fix_trade_date(trade_date)
@@ -211,14 +245,11 @@ def cache_f10(date: str | None = None) -> DataFrame:
 
 
 def get_f10(code: str, date: str | None = None) -> Dict[str, Any]:
-    """
-    获取f10数据
-    Args:
-        code: 证券代码
-        date: 日期
+    """取 F10 记录: 取某只证券的 F10 数据
 
-    Returns:
-        返回f10数据
+    :param code: 证券代码, 可带市场前缀或后缀
+    :param date: 交易日, 格式 `YYYY-MM-DD`; 不传则取 `last_trade_date()`
+    :return: 列名到取值的字典; 该证券当日没有记录时为空字典
     """
     security_code = exchange.correct_security_code(code)
     df = cache_f10(date)
@@ -232,7 +263,14 @@ def get_f10(code: str, date: str | None = None) -> Dict[str, Any]:
 
 @cache
 def get_tick_transaction(code: str, date: str) -> DataFrame | None:
-    """获取分时"""
+    """取逐笔: 读某交易日的逐笔成交 CSV
+
+    路径为 `<data_path>/trans/<年>/<YYYYMMDD>/<代码>.csv`。
+
+    :param code: 证券代码, 可带市场前缀或后缀
+    :param date: 交易日; 传空串则取 `last_trade_date()`
+    :return: 逐笔表; 文件不存在时为 `None`
+    """
     code = code.strip()
     corrected_symbol = exchange.correct_security_code(code)
     file_extension = '.csv'

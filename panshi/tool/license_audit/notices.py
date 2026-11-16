@@ -76,7 +76,11 @@ _TEMPLATE_FILE = Path(__file__).with_name("notices-template.md")
 # ---------------------------------------------------------------- md 基础解析
 
 def _split_cells(line: str) -> List[str]:
-    """拆分 markdown 表格行 (去掉首尾 | 后按 | 切分, 单元格去空白)。"""
+    """拆分 markdown 表格行 (去掉首尾 | 后按 | 切分, 单元格去空白)。
+
+    :param line: 一行的原文
+    :return: 单元格文本列表
+    """
     body = line.strip()
     body = body.removeprefix("|")
     body = body.removesuffix("|")
@@ -84,13 +88,21 @@ def _split_cells(line: str) -> List[str]:
 
 
 def _is_sep_row(line: str) -> bool:
-    """是否为表格分隔行 (| --- | :---: | 等)。"""
+    """是否为表格分隔行 (| --- | :---: | 等)。
+
+    :param line: 一行的原文
+    :return: 是分隔行则为真
+    """
     cells = [c for c in _split_cells(line) if c]
     return bool(cells) and all(set(c) <= set("-: ") for c in cells)
 
 
 def _strip_dev_note(name_cell: str) -> str:
-    """组件名单元格去除行尾注 (如 ``criterion（dev 依赖，仅测试）``)。"""
+    """组件名单元格去除行尾注 (如 ``criterion（dev 依赖，仅测试）``)。
+
+    :param name_cell: 组件名单元格
+    :return: 去掉注释后的组件名
+    """
     return name_cell.split("（", 1)[0].strip()
 
 
@@ -98,6 +110,9 @@ def _parse_table_rows(seg_lines: List[str]) -> Tuple[List[str], List[Tuple[str, 
     """解析表格区段内容: 返回 (表头+分隔行, [(组件名, 单元格列表)] 保序)。
 
     仅处理 markdown 表格行; 组件名取首列并剥除 dev 注; 数据行保序。
+
+    :param seg_lines: 区段内的行
+    :return: `(表头两行, 组件行列表)`
     """
     rows = [ln for ln in seg_lines if ln.lstrip().startswith("|")]
     if len(rows) < 2:
@@ -118,6 +133,9 @@ def _parse_closure(seg_lines: List[str]):
     兼容两种组件条目形态:
       - 表格行 ``| name | version | purl | sha256 |`` (现行渲染);
       - 旧式列表行 ``- name version`` (历史版本, 兼容解析以保序继承)。
+
+    :param seg_lines: 区段内的行
+    :return: 分组列表(表达式 / 注文 / 组件条目)
     """
     groups: List[dict] = []
     cur: dict | None = None
@@ -151,6 +169,12 @@ def _parse_closure(seg_lines: List[str]):
 # ---------------------------------------------------------------- 区段渲染
 
 def _dev_suffix(kind: str, comp: Component) -> str:
+    """组件名的 dev 注后缀; 非 dev 依赖为空串
+
+    :param kind: 表格类型键
+    :param comp: 组件记录
+    :return: 括号注(含前导空格)或空串
+    """
     if comp.role != DEV:
         return ""
     return _DEV_NOTES.get(kind, _DEV_NOTE_DEFAULT)
@@ -159,7 +183,14 @@ def _dev_suffix(kind: str, comp: Component) -> str:
 def _render_table_section(
     kind: str, comps: List[Component], seg_lines: List[str], report: Report
 ) -> List[str]:
-    """重建组件表格数据行 (表头原样保留)."""
+    """重建组件表格数据行 (表头原样保留).
+
+    :param kind: 表格类型键(如 `cpp` / `rust-direct`)
+    :param comps: 本次扫描的组件
+    :param seg_lines: 区段内的现有行
+    :param report: 待办的收集器
+    :return: 新的区段行
+    """
     header, old_items = _parse_table_rows(seg_lines)
     if len(header) < 2:
         return list(seg_lines)  # 表格结构异常: 不动, 交人工
@@ -180,6 +211,11 @@ def _render_table_section(
 
     def emit_row(comp: Component, old_cells: List[str] | None) -> None:
         # 版本与许可证取本次扫描; 许可证元数据缺失时继承旧行既有值
+        """渲染并追加一行组件数据; 许可证列无法确定时不入表, 只登记待办
+
+        :param comp: 组件记录
+        :param old_cells: 旧行的单元格; 新增组件为 `None`
+        """
         lic = comp.license
         old_lic = old_cells[2] if old_cells is not None and len(old_cells) > 2 else ""
         if not lic:
@@ -225,7 +261,12 @@ def _render_table_section(
 
 
 def _purl_cargo(name: str, version: str) -> str:
-    """cargo crate 的 package-url: pkg:cargo/<name>@<version>。"""
+    """cargo crate 的 package-url: pkg:cargo/<name>@<version>。
+
+    :param name: crate 名
+    :param version: 版本
+    :return: purl 文本
+    """
     return f"pkg:cargo/{name}@{version}"
 
 
@@ -235,6 +276,11 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
     组件以表格行输出: ``| name | version | purl | sha256 |``, 其中 sha256
     取自 Cargo.lock checksum (crates.io 发布哈希), 保证与 SBOM/Dependency-Track
     可逐条溯源匹配。
+
+    :param comps: 本次扫描的 Rust 闭包组件
+    :param seg_lines: 区段内的现有行
+    :param report: 待办的收集器
+    :return: 新的区段行
     """
     old_groups = _parse_closure(seg_lines)
     old_note: Dict[str, str] = {}
@@ -305,7 +351,10 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
 # ---------------------------------------------------------------- 主入口
 
 def _read_template() -> str:
-    """读骨架文本; 文件缺失或读失败返回空串 (write_template 据此放弃生成)。"""
+    """读骨架文本; 文件缺失或读失败返回空串 (write_template 据此放弃生成)。
+
+    :return: 骨架文本; 读不到时为空串
+    """
     try:
         return _TEMPLATE_FILE.read_text(encoding="utf-8")
     except OSError:
@@ -313,7 +362,11 @@ def _read_template() -> str:
 
 
 def write_template(root: Path) -> Path | None:
-    """声明文件缺失时按模板生成骨架; 返回写入路径, 已存在或写入失败返回 None."""
+    """声明文件缺失时按模板生成骨架; 返回写入路径, 已存在或写入失败返回 None.
+
+    :param root: 仓库根目录
+    :return: 写入的声明文件路径; 未生成时为 `None`
+    """
     md = root / NOTICES_FILENAME
     if md.is_file():
         return None
@@ -328,7 +381,12 @@ def write_template(root: Path) -> Path | None:
 
 
 def refresh(root: Path, report: Report) -> bool:
-    """刷新 md 机器区段; 返回是否发生写回. 区段对应语言本次失败则保持原样。"""
+    """刷新 md 机器区段; 返回是否发生写回. 区段对应语言本次失败则保持原样。
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器
+    :return: 发生了写回为真
+    """
     md = root / NOTICES_FILENAME
     if not md.is_file():
         if write_template(root) is None:
@@ -377,6 +435,13 @@ def refresh(root: Path, report: Report) -> bool:
 
 
 def _find_section(lines: List[str], start_mark: str, end_mark: str):
+    """定位围栏注释之间的区段
+
+    :param lines: 文件全部行
+    :param start_mark: 起始围栏行
+    :param end_mark: 结束围栏行
+    :return: `(起始行号, 结束行号)`; 任一围栏缺失时对应项为 `None`
+    """
     s = e = None
     for i, ln in enumerate(lines):
         if ln.strip() == start_mark:

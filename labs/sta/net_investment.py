@@ -40,7 +40,15 @@ BIZ_RECYCLE = '业务类型=处置转回'
 
 
 def balance(ledger: Ledger, project: str, day: date) -> Decimal:
-    """某境外经营项目截至某日的累计净投资折算差额(贷方为正, 即 OCI 贷方余额)。"""
+    """取累计差额: 某境外经营项目截至某日的净投资折算差额
+
+    只统计 `4004` 下带该项目辅助核算的行, 贷方为正。
+
+    :param ledger: 账簿
+    :param project: 净投资项目名
+    :param day: 截止日
+    :return: 累计差额, 贷方为正
+    """
     tag = PROJECT_TAG % project
     total = Decimal('0.00')
     for voucher in ledger.vouchers:
@@ -55,11 +63,19 @@ def balance(ledger: Ledger, project: str, day: date) -> Decimal:
 def recycle(ledger: Ledger, book: Book, project: str, ratio: Decimal, day: date,
             income_account: str = DEFAULT_INCOME_ACCOUNT,
             memo: str = '') -> Decimal:
-    """处置境外经营时按比例转回净投资折算差额, 返回转回额。
+    """转回差额: 处置境外经营时按比例把折算差额转出到投资收益
 
-    - `ratio` 是本次处置比例(0–1): 部分处置只转这一份, 余下继续留在 4004;
-    - 全部处置传 1, 转完该项目余额为 0;
-    - 分录: 借 4004(净投资项目=X, 业务类型=处置转回) / 贷 投资收益, 金额为转回额。
+    部分处置只转这一份, 余下继续留在 `4004`; 全部处置传 1, 转完该项目余额为 0。分录为借 `4004`(业务类型=处置转回) / 贷投资收益。
+
+    :param ledger: 账簿
+    :param book: 账簿所属账套
+    :param project: 净投资项目名
+    :param ratio: 本次处置比例, 取值 `(0, 1]`
+    :param day: 处置日
+    :param income_account: 转回计入的损益科目
+    :param memo: 凭证摘要; 空串则按项目自动生成
+    :return: 转回额; 累计差额为零时返回 0
+    :raises ValueError: 处置比例超出 `(0, 1]`
     """
     if not (Decimal(0) < ratio <= Decimal(1)):
         raise ValueError('处置比例应在 (0, 1] 之间, 实为 %s' % ratio)

@@ -30,9 +30,19 @@ class Span:
     end: date | None = None
 
     def covers(self, day: date) -> bool:
+        """判覆盖: 该日是否落在区间内, 两端都含
+
+        :param day: 判定日
+        :return: 落在区间内为 `True`
+        """
         return self.start <= day and (self.end is None or day <= self.end)
 
     def overlaps(self, other: Span) -> bool:
+        """判重叠: 两个区间是否有交集
+
+        :param other: 另一个区间
+        :return: 有交集为 `True`
+        """
         if self.end is not None and other.start > self.end:
             return False
         if other.end is not None and self.start > other.end:
@@ -40,16 +50,29 @@ class Span:
         return True
 
     def __str__(self) -> str:
+        """可读形式: `起~止`, 未封口时写作 `起~至今`
+
+        :return: 区间文本
+        """
         return '%s~%s' % (self.start, self.end or '至今')
 
 
 def _span_of(record: object) -> Span:
-    """默认取区间: 记录自带 span 字段。"""
+    """取区间: 默认从记录的 `span` 字段取
+
+    :param record: 带 `span` 字段的记录
+    :return: 该记录的区间
+    """
     return cast(Span, getattr(record, 'span'))
 
 
 def as_date(value) -> date:
-    """YAML 里未加引号的日期会被解析成 date, 手写字符串则按 ISO 解析。"""
+    """转日期: YAML 里未加引号的日期会被解析成 `date`, 手写字符串则按 ISO 解析
+
+    :param value: 日期或日期字符串
+    :return: 日期
+    :raises ContractError: 无法解析成日期
+    """
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
@@ -63,7 +86,13 @@ def as_date(value) -> date:
 
 
 def parse_span(raw, where: str) -> Span:
-    """解析 {from, to} 结构; to 缺省表示至今。"""
+    """读区间: 解析 `{from, to}` 结构, `to` 缺省表示至今
+
+    :param raw: 原始字典
+    :param where: 出处, 用在报错信息里
+    :return: 区间
+    :raises ContractError: 缺 `from` 或 `to` 早于 `from`
+    """
     if not isinstance(raw, dict) or 'from' not in raw:
         raise ContractError('%s: 缺少 effective.from' % where)
     start = as_date(raw['from'])
@@ -85,28 +114,52 @@ class Period:
     label: str = ''
 
     def __post_init__(self):
+        """校验: 结束日不得早于起始日
+
+        :raises ContractError: 结束日早于起始日
+        """
         if self.end < self.start:
             raise ContractError('报告期间结束日 %s 早于起始日 %s' % (self.end, self.start))
 
     @property
     def year(self) -> int:
+        """取年份: 期间结束日所在年
+
+        :return: 年份
+        """
         return self.end.year
 
     @property
     def month(self) -> int:
+        """取月份: 期间结束日所在月
+
+        :return: 月份
+        """
         return self.end.month
 
     @property
     def fiscal_start(self) -> date:
-        """同一会计年度的起点; 短于一年的期间也从年度起点累计。"""
+        """取年度起点: 同一会计年度的 1 月 1 日, 短于一年的期间也从年度起点累计
+
+        :return: 该年度的起始日
+        """
         return date(self.end.year, 1, 1)
 
     def __str__(self) -> str:
+        """可读形式: 优先用标签, 没有标签时写 `起~止`
+
+        :return: 期间文本
+        """
         return self.label or '%s~%s' % (self.start, self.end)
 
 
 def parse_period(raw: str) -> Period:
-    """解析报告期间: 2026 / 2026Q2 / 2026H1 / 2026-08 / 2026-08-01 / 起..止。"""
+    """读期间: 支持 `2026` / `2026Q2` / `2026H1` / `2026-08` / `2026-08-01` / `起..止`
+
+    :param raw: 期间文本
+    :return: 报告期间
+    :raises ContractError: 期间为空或无法识别
+    """
     text = str(raw).strip()
     if not text:
         raise ContractError('报告期间为空')
@@ -152,7 +205,15 @@ def parse_period(raw: str) -> Period:
 
 def resolve_dated(records: Sequence[T], day: date, label: str,
                   key: Callable[[T], Span] = _span_of) -> T:
-    """按时点取唯一命中的记录。"""
+    """按日取记录: 在带区间的记录里找出唯一命中的那条
+
+    :param records: 记录序列
+    :param day: 判定日
+    :param label: 标签, 用在报错信息里
+    :param key: 取区间的函数; 默认取记录的 `span` 字段
+    :return: 唯一命中的记录
+    :raises ContractError: 零命中 (区间空洞) 或多命中 (区间重叠)
+    """
     hits = [r for r in records if key(r).covers(day)]
     if len(hits) == 1:
         return hits[0]
@@ -164,7 +225,13 @@ def resolve_dated(records: Sequence[T], day: date, label: str,
 
 def check_no_overlap(records: Iterable[T], label: str,
                      key: Callable[[T], Span] = _span_of) -> None:
-    """同组记录之间不得重叠, 否则 as-of 结果不确定。"""
+    """查重叠: 同组记录的区间不得重叠, 否则 as-of 结果不确定
+
+    :param records: 记录序列
+    :param label: 标签, 用在报错信息里
+    :param key: 取区间的函数; 默认取记录的 `span` 字段
+    :raises ContractError: 相邻两条区间重叠
+    """
     items = sorted(records, key=lambda r: key(r).start)
     for prev, cur in zip(items, items[1:]):
         if key(prev).overlaps(key(cur)):

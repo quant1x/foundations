@@ -30,7 +30,12 @@ from .lifecycle import (CEASING, LifecycleEra, cessation_day, state_at)
 
 
 def _by_code(ledger: Ledger, day: date) -> dict:
-    """按科目合并明细后的余额; 用试算平衡取数, 不在当期科目表里的旧码也不会漏掉。"""
+    """按科目合并余额: 用试算平衡取数, 当期科目表里没有的旧码也不会漏掉
+
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: 科目码到金额的字典
+    """
     totals = {}
     for (code, _sub), amount in ledger.trial_balance(day).items():
         totals[code] = totals.get(code, Decimal('0.00')) + amount
@@ -38,7 +43,15 @@ def _by_code(ledger: Ledger, day: date) -> dict:
 
 
 def outstanding(book: Book, ledger: Ledger, day: date) -> List[str]:
-    """尚未结清的项目: 非现金资产、负债、未结转损益。现金不在此列, 它是待分配财产。"""
+    """取未结清项: 非现金资产、负债、未结转损益
+
+    现金不在其中, 它是待分配财产。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: 未结清事项描述列表; 空列表表示已结清
+    """
     issues: List[str] = []
     accounts = {a.code: a for a in ledger.coa(book, day)}
     for code, balance in sorted(_by_code(ledger, day).items()):
@@ -60,10 +73,16 @@ def outstanding(book: Book, ledger: Ledger, day: date) -> List[str]:
 
 def distribute_remainder(book: Book, ledger: Ledger, day: date,
                          eras: Sequence[LifecycleEra]) -> Voucher | None:
-    """终止日把剩余财产分给所有者: 冲平权益与现金, 不确认新的损益。
+    """分配剩余财产: 终止日按账面余额冲平权益与现金, 不确认新的损益
 
-    分录按各权益科目的**账面余额**逐项冲销, 现金按各现金科目余额逐项转出;
-    借贷必须自然相等 —— 不等说明账未结清或账本身不平, 直接拒绝, 不做轧差。
+    分录按各权益科目与各现金科目的账面余额逐项冲销; 借贷必须自然相等, 不等说明账未结清或本身不平, 直接拒绝、不做轧差。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 终止日
+    :param eras: 该主体的生命周期
+    :return: 分配凭证; 权益与现金都为零时返回 `None`
+    :raises ContractError: 状态不是清算 / 不在终止日 / 仍有未结清项 / 借贷不平
     """
     state = state_at(tuple(eras), day)
     if state.state not in CEASING or state.state == 'merged':
@@ -99,6 +118,12 @@ def distribute_remainder(book: Book, ledger: Ledger, day: date,
 
 
 def remaining(book: Book, ledger: Ledger, day: date) -> Tuple[Decimal, List[str]]:
-    """清点剩余财产: 返回(现金合计, 未结清事项), 供注销前核验。"""
+    """清点剩余财产: 给出现金合计与未结清事项
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: `(现金合计, 未结清事项列表)`
+    """
     cash = sum((ledger.balance_of(code, day) for code in CASH), Decimal('0.00'))
     return cash, outstanding(book, ledger, day)

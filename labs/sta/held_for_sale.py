@@ -58,15 +58,34 @@ class HeldAsset:
 
     @property
     def net_recoverable(self) -> Decimal:
+        """取可收回净额: 公允价值减出售费用
+
+        :return: 可收回净额
+        """
         return self.fair_value - self.costs_to_sell
 
 
 def _require_account(book: Book, ledger: Ledger, day: date, code: str) -> None:
+    """校验科目: 该科目在该日必须已在用
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 判定日
+    :param code: 科目编码
+    :raises ContractError: 该科目在该日尚未施行
+    """
     if not any(a.code == code for a in ledger.coa(book, day)):
         raise ContractError('%s 在 %s 尚未施行, 不能划分为持有待售' % (code, day))
 
 
 def _carrying(asset: FixedAsset, day: date) -> Decimal:
+    """算账面价值: 原值减累计折旧, 并挡住已处置或未启用的资产
+
+    :param asset: 固定资产卡片
+    :param day: 判定日
+    :return: 账面价值
+    :raises ContractError: 资产已处置或尚未启用
+    """
     if asset.disposed and asset.disposed <= day:
         raise ContractError('%s 已于 %s 处置, 不能再划分为持有待售'
                             % (asset.id, asset.disposed))
@@ -77,10 +96,17 @@ def _carrying(asset: FixedAsset, day: date) -> Decimal:
 
 def classify(book: Book, ledger: Ledger, day: date,
              items: Sequence[HeldAsset], evidence: str = '') -> List[Voucher]:
-    """把资产划分为持有待售: 重分类 + 必要减值, 返回生成的凭证。
+    """划分单项资产: 重分类加必要减值, 返回生成的凭证
 
-    幂等: 同一资产在同一分类日只生成一次; 已入账的跳过。
-    `evidence` 写进凭证来源, 决议/协议编号不留空。
+    幂等: 同一资产在同一分类日只生成一次, 已入账的跳过。`evidence` 写进凭证来源, 决议或协议编号不留空。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 分类日, 必须是月末
+    :param items: 待分类资产
+    :param evidence: 举证
+    :return: 生成的凭证
+    :raises ContractError: 分类日不是月末 / 待售科目尚未施行 / 资产不属于本账套 / 当月折旧未计提
     """
     if day.day != _month_end(day).day:
         raise ContractError('持有待售分类日应为月末, 实为 %s' % day)
@@ -126,7 +152,13 @@ def classify(book: Book, ledger: Ledger, day: date,
 
 
 def holding(ledger: Ledger, asset_id: str, day: date) -> tuple[Decimal, Decimal]:
-    """该资产在持有待售科目上的(原账面价值, 已计提减值), 都按正数返回。"""
+    """取持有待售余额: 该资产在待售科目上的原账面价值与已计提减值, 都按正数返回
+
+    :param ledger: 账簿
+    :param asset_id: 资产卡片号
+    :param day: 判定日
+    :return: `(原账面价值, 已计提减值)`
+    """
     carrying, impairment = Decimal('0.00'), Decimal('0.00')
     for (code, sub), amount in ledger.trial_balance(day).items():
         if sub != asset_id:
@@ -140,11 +172,18 @@ def holding(ledger: Ledger, asset_id: str, day: date) -> tuple[Decimal, Decimal]
 
 def unclassify(book: Book, ledger: Ledger, day: date, asset: FixedAsset,
                rules=None, evidence: str = '') -> List[Voucher]:
-    """不再满足持有待售条件: 转回固定资产, 按"假定从未划分"的金额补提折旧并转回减值。
+    """转回固定资产: 按「假定从未划分」的金额补提折旧并转回减值
 
-    CAS 42: 应当假定不划分为持有待售类别情况下本应确认的折旧、摊销或减值进行计量,
-    差额计入当期损益。持有待售期间没提的折旧, 在这里一次性补上; 已计提的减值随分类
-    转回一并冲掉, 两者各自走自己的损益科目, 不混成一张"轧差"凭证。
+    CAS 42: 应当假定不划分为持有待售类别情况下本应确认的折旧与减值进行计量, 差额计入当期损益。持有待售期间没提的折旧在这里一次性补上; 已计提的减值随分类转回一并冲掉, 两者各走自己的损益科目, 不混成一张轧差凭证。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 转回日
+    :param asset: 固定资产卡片
+    :param rules: 规则集; `None` 表示现读
+    :param evidence: 举证
+    :return: 生成的凭证
+    :raises ContractError: 该资产不在持有待售科目上
     """
     asset_id = asset.id
     carrying, impairment = holding(ledger, asset_id, day)
@@ -198,9 +237,15 @@ def unclassify(book: Book, ledger: Ledger, day: date, asset: FixedAsset,
 
 
 def _disposal_accounts(book: Book, ledger: Ledger, day: date) -> tuple[str, str]:
-    """处置损益科目: 有 6115"资产处置损益"就用它, 2007 前退回营业外收支。
+    """取处置损益科目: 有 6115「资产处置损益」就用它, 2007 年前退回营业外收支
 
-    科目名是"损益"(财政部会计司 2018-03-14 解读), 利润表行名才是"资产处置收益"(30 号格式)。
+    科目名是「损益」(财政部会计司 2018-03-14 解读), 利润表行名才是「资产处置收益」。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 判定日
+    :return: `(收益科目, 损失科目)`
+    :raises ContractError: 科目表缺处置损益科目
     """
     names = {a.name: a.code for a in ledger.coa(book, day)}
     gain = names.get('资产处置损益') or names.get('营业外收入')
@@ -214,10 +259,19 @@ def _disposal_accounts(book: Book, ledger: Ledger, day: date) -> tuple[str, str]
 def revalue(book: Book, ledger: Ledger, day: date, asset_id: str,
             fair_value: Decimal, costs_to_sell: Decimal = Decimal('0.00'),
             evidence: str = '') -> Voucher | None:
-    """持有待售期间公允价值回升: 转回减值, 不超过已计提额, 也不超过分类时账面价值。
+    """重估: 持有待售期间公允价值回升时转回减值, 不超过已计提额
 
-    持有待售期间不再计提折旧, 所以"原账面价值"就是 1481 的余额; 转回上限因此是
-    已计提的 1482 余额, 不需要另存一份分类日快照。
+    持有待售期间不再计提折旧, 所以原账面价值就是 1481 的余额, 转回上限因此是已计提的 1482 余额, 不需要另存分类日快照。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 重估日, 必须是月末
+    :param asset_id: 资产卡片号
+    :param fair_value: 公允价值
+    :param costs_to_sell: 出售费用
+    :param evidence: 举证
+    :return: 转回凭证; 无需转回或已入账时为 `None`
+    :raises ContractError: 重估日不是月末, 或该资产不在持有待售科目上
     """
     if day.day != _month_end(day).day:
         raise ContractError('持有待售重估日应为月末, 实为 %s' % day)
@@ -245,7 +299,19 @@ def revalue(book: Book, ledger: Ledger, day: date, asset_id: str,
 
 def sell(book: Book, ledger: Ledger, day: date, asset_id: str,
          proceeds: Decimal, evidence: str = '') -> Voucher | None:
-    """出售持有待售资产: 冲销 1481/1482, 差额进处置损益; 同一天重放不重复入账。"""
+    """出售单项: 冲销 1481 与 1482, 差额进处置损益
+
+    同一天重放不重复入账。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 出售日
+    :param asset_id: 资产卡片号
+    :param proceeds: 出售价款
+    :param evidence: 举证
+    :return: 出售凭证; 已入账时为 `None`
+    :raises ContractError: 该资产不在持有待售科目上
+    """
     stamp = day.strftime('%Y%m%d')
     doc_id = 'HFS-SELL-%s-%s' % (asset_id, stamp)
     if ledger.submitted(doc_id):
@@ -273,16 +339,28 @@ def sell(book: Book, ledger: Ledger, day: date, asset_id: str,
 
 
 def group_tag(group_id: str) -> str:
-    """处置组的辅助核算标记。用 aux 而不是 sub: sub 要留给资产卡片号, 停折旧靠它。"""
+    """拼组标记: 处置组的辅助核算标记
+
+    用 aux 而不是 sub: sub 要留给资产卡片号, 停折旧靠它。
+
+    :param group_id: 处置组代号
+    :return: 辅助核算标记
+    """
     return '处置组:%s' % group_id
 
 
 def group_balances(book: Book, ledger: Ledger, day: date,
                    group_id: str) -> tuple[dict, dict]:
-    """处置组内按(科目, 明细)汇总的资产与负债余额(借方为正)。
+    """取组内余额: 按 (科目, 明细) 汇总组内资产与负债, 借方为正
 
-    归集只认辅助核算标记: 资产是资源、负债是义务, 打同一个组标记就是一揽子转让,
-    不需要另建归属表。组内不得含现金、损益或权益 —— 那些不是随组转让的项目。
+    归集只认辅助核算标记: 资产是资源、负债是义务, 打同一个组标记就是一揽子转让, 不需要另建归属表。组内不得含现金、损益或权益 —— 那些不是随组转让的项目。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param group_id: 处置组代号
+    :return: `(资产, 负债)` 两个字典
+    :raises ContractError: 组内含待售科目 / 现金 / 损益 / 权益, 科目不在当期科目表, 或组内无余额
     """
     tag = group_tag(group_id)
     accounts = {a.code: a for a in ledger.coa(book, day)}
@@ -323,7 +401,13 @@ def group_balances(book: Book, ledger: Ledger, day: date,
 
 def group_holding(ledger: Ledger, group_id: str,
                   day: date) -> tuple[Decimal, Decimal, Decimal]:
-    """处置组当前(资产, 负债, 已计提减值), 资产与负债都按正数返回。"""
+    """取组内持有待售余额: 资产、负债与已计提减值, 资产与负债按正数返回
+
+    :param ledger: 账簿
+    :param group_id: 处置组代号
+    :param day: 判定日
+    :return: `(资产, 负债, 已计提减值)`
+    """
     tag = group_tag(group_id)
     assets = liabilities = impairment = Decimal('0.00')
     for voucher in ledger.vouchers:
@@ -344,11 +428,19 @@ def group_holding(ledger: Ledger, group_id: str,
 def classify_group(book: Book, ledger: Ledger, day: date, group_id: str,
                    fair_value: Decimal, costs_to_sell: Decimal = Decimal('0.00'),
                    evidence: str = '') -> List[Voucher]:
-    """把处置组划分为持有待售: 资产转 1481、负债转 2245, 再按净资产孰低计提减值。
+    """划分处置组: 资产转 1481、负债转 2245, 再按净资产孰低计提减值
 
-    减值按整个处置组的净资产(资产 + 负债)与"公允价值 − 出售费用"比, 差额记在
-    1482(组级备抵), 不再往下分摊到单项资产 —— 分摊口径属于 CAS 42 第十六条的判断,
-    组级一笔可追溯, 也不会把存货、金融资产错摊进去。
+    减值按整个处置组的净资产与「公允价值 − 出售费用」比, 差额记在 1482 (组级备抵), 不再往下分摊到单项资产 —— 分摊口径属于 CAS 42 第十六条的判断, 组级一笔可追溯, 也不会把存货、金融资产错摊进去。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 分类日, 必须是月末
+    :param group_id: 处置组代号
+    :param fair_value: 公允价值
+    :param costs_to_sell: 出售费用
+    :param evidence: 举证
+    :return: 生成的凭证; 同一分类日已入账时为空列表
+    :raises ContractError: 分类日不是月末 / 待售科目尚未施行 / 组内余额不合规
     """
     if day.day != _month_end(day).day:
         raise ContractError('持有待售分类日应为月末, 实为 %s' % day)
@@ -396,7 +488,17 @@ def classify_group(book: Book, ledger: Ledger, day: date, group_id: str,
 
 def sell_group(book: Book, ledger: Ledger, day: date, group_id: str,
                proceeds: Decimal, evidence: str = '') -> Voucher | None:
-    """出售整个处置组: 买断价款 + 承接负债 与 组内净资产 的差额进处置损益。"""
+    """出售处置组: 买断价款加承接负债, 与组内净资产的差额进处置损益
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 出售日
+    :param group_id: 处置组代号
+    :param proceeds: 买断价款
+    :param evidence: 举证
+    :return: 出售凭证; 已入账时为 `None`
+    :raises ContractError: 该处置组不在持有待售科目上
+    """
     stamp = day.strftime('%Y%m%d')
     doc_id = 'HFSG-SELL-%s-%s' % (group_id, stamp)
     if ledger.submitted(doc_id):
@@ -426,5 +528,10 @@ def sell_group(book: Book, ledger: Ledger, day: date, group_id: str,
 
 
 def _month_end(day: date) -> date:
+    """取月末: 该月最后一天
+
+    :param day: 任意日期
+    :return: 当月最后一天
+    """
     import calendar
     return date(day.year, day.month, calendar.monthrange(day.year, day.month)[1])

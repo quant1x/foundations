@@ -49,7 +49,11 @@ prog = "labs-vscode-sync"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """CLI 入口: 解析参数并按当前（或指定）平台合并生成 ``.vscode/``."""
+    """CLI 入口: 解析参数并按当前(或指定)平台合并生成 ``.vscode/``.
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码 —— 0 已同步或无变化, 1 缺少分层源 / JSON 非法 / `--check` 有差异
+    """
     parser = argparse.ArgumentParser(
         prog=prog,
         description="按操作系统分层合并 VS Code 工作区配置（分层源 → .vscode/）",

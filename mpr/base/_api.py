@@ -40,7 +40,12 @@ SUBMODULES = frozenset(module for module, _ in EXPORTS.values()) | {"types"}
 
 
 def load(name: str):
-    """按名取用: 先查公开名表, 再落到同目录的子模块(`from mpr.base import file`)."""
+    """按名取用: 先查公开名表, 再落到同目录的子模块(`from mpr.base import file`).
+
+    :param name: 公开名或子模块名
+    :return: 对应的对象或模块
+    :raises AttributeError: 名字既不在公开名表也不是子模块
+    """
     entry = EXPORTS.get(name)
     if entry is not None:
         return getattr(importlib.import_module(f'.{entry[0]}', __package__), entry[1])
@@ -50,5 +55,8 @@ def load(name: str):
 
 
 def dir_names() -> list[str]:
-    """`dir(mpr.base)` 的名单: 公开名 + 子模块名."""
+    """`dir(mpr.base)` 的名单: 公开名 + 子模块名.
+
+    :return: 升序的名字列表
+    """
     return sorted({*EXPORTS, *SUBMODULES})

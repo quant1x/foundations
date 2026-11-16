@@ -38,6 +38,11 @@ class Regime:
     coa_base: str = ''
 
     def covers(self, day: date) -> bool:
+        """判覆盖: 该日是否落在制度生效区间内
+
+        :param day: 判定日
+        :return: 落在区间内为 `True`
+        """
         return self.span.covers(day)
 
 
@@ -114,7 +119,12 @@ class LocalPolicy:
 
 
 def assert_delegated(base: TaxRate, policy: LocalPolicy) -> None:
-    """地方政策的越权闸门: 中央/共享税种不接受地方口径。"""
+    """越权闸门: 中央/共享税种不接受地方口径
+
+    :param base: 全国法定税率
+    :param policy: 地方政策
+    :raises ContractError: 该税目不允许地方裁量
+    """
     if not base.delegated:
         raise ContractError('%s 非地方可裁量税目, %s 的政策 %s 越权'
                             % (policy.tax, policy.region, policy.id))
@@ -141,10 +151,13 @@ class DocKind:
 
 
 def _primary_covers(account, day: date) -> bool:
-    """主编码在 day 是否有效: 落在科目的生效区间内, 且没有被同名别名段顶替。
+    """判主编码有效: 落在科目生效区间内, 且没有被别名段顶替
 
-    科目换号后主编码就退役了 —— 1001 库存现金 2027 起改叫 cash, 2027 年以后再用 1001
-    就是查不到, 而不是"还认"。
+    科目换号后主编码就退役了 —— 1001 库存现金 2027 起改叫 cash, 2027 年以后再用 1001 就是查不到, 而不是「还认」。
+
+    :param account: 科目
+    :param day: 判定日
+    :return: 主编码在该日有效为 `True`
     """
     if not account.span.covers(day):
         return False
@@ -152,10 +165,14 @@ def _primary_covers(account, day: date) -> bool:
 
 
 def find_by_name(accounts, text: str, day: date) -> list:
-    """按名称 / 关键字 / 编码 / 别名找科目, 返回命中的 Account 列表。
+    """按名称 / 关键字 / 编码 / 别名找科目
 
-    政策文件写的是名称, 外部账套导入时也常见"库存现金""现金"混用 —— 先按名称精确匹配,
-    再退到关键字与编码, 全部命中都返回, 由调用方按制度与日期消歧, 不在这里替它挑一个。
+    政策文件写的是名称, 外部账套导入时也常见「库存现金」「现金」混用 —— 先按名称精确匹配, 再退到关键字与编码; 全部命中都返回, 由调用方按制度与日期消歧, 不在这里替它挑一个。
+
+    :param accounts: 候选科目
+    :param text: 检索词
+    :param day: 判定日
+    :return: 命中的科目列表; 精确匹配有命中时不再返回模糊命中
     """
     text = str(text).strip()
     exact, loose = [], []
@@ -172,7 +189,14 @@ def find_by_name(accounts, text: str, day: date) -> list:
 
 
 def resolve_key(accounts, code: str, day: date) -> str:
-    """对外口径的编码 → 内部身份 key。编码是别名, 同一时期只能指向一个科目。"""
+    """编码换身份: 编码是别名, 同一时期只能指向一个科目
+
+    :param accounts: 候选科目
+    :param code: 编码
+    :param day: 判定日
+    :return: 科目身份 key
+    :raises ContractError: 该日没有这个编码, 或同一编码指向多个科目
+    """
     hits = []
     for account in accounts:
         if account.code == code and _primary_covers(account, day):
@@ -190,7 +214,14 @@ def resolve_key(accounts, code: str, day: date) -> str:
 
 
 def code_for(accounts, key: str, day: date) -> str:
-    """内部身份 key → 当期该科目的编码。"""
+    """身份换编码: 取该科目在该日生效的编码
+
+    :param accounts: 候选科目
+    :param key: 科目身份
+    :param day: 判定日
+    :return: 该日生效的编码
+    :raises ContractError: 该科目在该日没有编码(停用或未启用)
+    """
     for account in accounts:
         if account.key != key:
             continue
@@ -203,7 +234,12 @@ def code_for(accounts, key: str, day: date) -> str:
 
 
 def _check_alias_collisions(accounts, regime_id: str) -> None:
-    """同一时期、同一编码不能指向两个不同身份: 编码可以被换掉, 但不能被两个科目同时占用。"""
+    """查撞车: 同一时期、同一编码不能指向两个不同身份
+
+    :param accounts: 该制度的全部科目
+    :param regime_id: 制度代号, 用在报错信息里
+    :raises ContractError: 同一编码在同一时期指向两个身份
+    """
     seen = []      # (code, span, key)
     for account in accounts:
         seen.append((account.code, account.span, account.key))
@@ -218,6 +254,13 @@ def _check_alias_collisions(accounts, regime_id: str) -> None:
 
 
 def _load(root: Path, name: str):
+    """读契约文件: 顶层必须是一个列表
+
+    :param root: 契约目录
+    :param name: 文件名
+    :return: 原始条目列表
+    :raises ContractError: 文件不存在或顶层不是列表
+    """
     path = Path(root) / name
     if not path.exists():
         raise ContractError('契约文件不存在: %s' % path)
@@ -228,6 +271,14 @@ def _load(root: Path, name: str):
 
 
 def _require(raw: Mapping, key: str, where: str) -> str:
+    """取必填字段: 缺失或空串即报错
+
+    :param raw: 原始条目
+    :param key: 字段名
+    :param where: 出处, 用在报错信息里
+    :return: 字段值
+    :raises ContractError: 字段缺失或为空
+    """
     value = raw.get(key)
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ContractError('%s: 缺少必填字段 %s' % (where, key))
@@ -241,6 +292,16 @@ class Book:
                  taxes: Sequence[TaxRate], doc_kinds: Sequence[DocKind],
                  local: Sequence[LocalPolicy] = (),
                  accounting: Mapping[str, Sequence[Account]] | None = None):
+        """构造: 收下四类契约并逐税种、逐辖区查区间重叠
+
+        :param regimes: 制度版本
+        :param coa: 制度代号到科目表
+        :param taxes: 全国法定税率
+        :param doc_kinds: 票种
+        :param local: 地方政策
+        :param accounting: 准则代号到科目表
+        :raises ContractError: 某制度的科目表为空, 或某税种 / 辖区 / 行业制度的区间重叠
+        """
         self.regimes = list(regimes)
         self._coa = {k: list(v) for k, v in coa.items()}
         self._accounting = {k: list(v) for k, v in (accounting or {}).items()}
@@ -265,6 +326,12 @@ class Book:
     # --- 加载 ---------------------------------------------------------------
     @classmethod
     def load(cls, root: Path = SPEC_DIR) -> Book:
+        """读契约: 从契约目录读出账套能看到的全部规则
+
+        :param root: 契约目录
+        :return: 已加载并自检过的账套
+        :raises ContractError: 文件缺失 / 必填字段缺失 / 基表未定义 / 补充科目重码 / 别名撞车 / 科目区间越出制度区间
+        """
         root = Path(root)
         regimes = [cls._regime(r, i) for i, r in enumerate(_load(root, 'regimes.yaml'))]
         coa = {}
@@ -317,6 +384,12 @@ class Book:
 
     @staticmethod
     def _regime(raw, i) -> Regime:
+        """读制度: 把原始条目转成 `Regime`
+
+        :param raw: 原始条目
+        :param i: 序号, 用在报错信息里
+        :return: 制度版本
+        """
         where = 'regimes[%d]' % i
         return Regime(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
                       span=parse_span(raw.get('effective'), where),
@@ -326,7 +399,13 @@ class Book:
 
     @staticmethod
     def _account(raw, where, regime_span: Span) -> Account:
-        """科目默认继承所属制度区间; 显式写 effective 时以显式为准(用于中途更名/停用)。"""
+        """读科目: 默认继承所属制度的区间, 显式写 `effective` 时以显式为准(用于中途更名或停用)
+
+        :param raw: 原始条目
+        :param where: 出处, 用在报错信息里
+        :param regime_span: 所属制度的区间
+        :return: 科目
+        """
         return Account(code=_require(raw, 'code', where), name=_require(raw, 'name', where),
                        category=_require(raw, 'category', where),
                        direction=_require(raw, 'direction', where),
@@ -348,6 +427,12 @@ class Book:
 
     @staticmethod
     def _tax(raw, i) -> TaxRate:
+        """读税率: 把原始条目转成 `TaxRate`
+
+        :param raw: 原始条目
+        :param i: 序号, 用在报错信息里
+        :return: 全国法定税率
+        """
         where = 'rates[%d]' % i
         return TaxRate(id=_require(raw, 'id', where), tax=_require(raw, 'tax', where),
                        rate=float(raw['rate']), span=parse_span(raw.get('effective'), where),
@@ -358,6 +443,13 @@ class Book:
 
     @staticmethod
     def _local(raw, where) -> LocalPolicy:
+        """读地方政策: 处理方式只认 `halve` / `exempt` / `rate`, 指定税率必须给值
+
+        :param raw: 原始条目
+        :param where: 出处, 用在报错信息里
+        :return: 地方政策
+        :raises ContractError: 处理方式不认识, 或指定税率没给值
+        """
         action = _require(raw, 'action', where)
         if action not in ('halve', 'exempt', 'rate'):
             raise ContractError('%s: 未知 action %s(仅 halve/exempt/rate)' % (where, action))
@@ -373,6 +465,12 @@ class Book:
 
     @staticmethod
     def _doc(raw, i) -> DocKind:
+        """读票种: 把原始条目转成 `DocKind`
+
+        :param raw: 原始条目
+        :param i: 序号, 用在报错信息里
+        :return: 票种
+        """
         where = 'doc_kinds[%d]' % i
         return DocKind(id=_require(raw, 'id', where), name=_require(raw, 'name', where),
                        span=parse_span(raw.get('effective'), where),
@@ -391,7 +489,13 @@ class Book:
 
     # --- 查询 ---------------------------------------------------------------
     def regime(self, day: date, industry: str = '') -> Regime:
-        """按日与行业取制度: 同期可并存多套分行业制度, 行业不符不算命中。"""
+        """按日与行业取制度: 同期可并存多套分行业制度, 行业不符不算命中
+
+        :param day: 判定日
+        :param industry: 行业
+        :return: 该日生效的制度
+        :raises ContractError: 区间空洞, 或命中的制度都限定了别的行业
+        """
         hits = [r for r in self.regimes if r.span.covers(day)]
         if not hits:
             raise ContractError('制度: %s 无生效记录(区间空洞)' % day)
@@ -407,11 +511,15 @@ class Book:
 
     def coa(self, day: date, accounting_regime: str | None = None,
             industry: str = '') -> List[Account]:
-        """当日生效的科目(同一编码可在制度内分段更名, 这里按区间过滤)。
+        """取当日科目表: 同一编码可在制度内分段更名, 这里按区间过滤
 
-        `accounting_regime` 是准则口径(企业会计准则/小企业会计准则/个体工商户会计制度…),
-        与制度时间轴正交。目前只收录了企业会计准则(含 2006 企业会计制度)的科目表; 其余
-        准则的科目表需要原文附录, 未收录时**直接报错**, 不拿 CAS 科目顶替。
+        `accounting_regime` 是准则口径, 与制度时间轴正交。
+
+        :param day: 判定日
+        :param accounting_regime: 准则口径; `None` 与 `cas` 等价
+        :param industry: 行业
+        :return: 该日生效的科目列表
+        :raises ContractError: 该准则的科目表尚未收录 / 该准则在该日尚未施行 / 行业与制度不符
         """
         if accounting_regime in (None, 'cas'):
             # 分行业制度: 行业不符直接拒绝, 不把工业科目套到商业企业上
@@ -431,36 +539,70 @@ class Book:
         return accounts
 
     def all_accounts(self) -> List[Account]:
-        """全部科目记录(含同一编码的多个时段), 供契约校验用。"""
+        """取全部科目记录: 含同一编码的多个时段, 供契约校验用
+
+        :return: 科目列表
+        """
         return [a for accounts in self._coa.values() for a in accounts]
 
     def coa_of(self, regime_id: str) -> List[Account]:
-        """某个制度版本的整张科目表(不按日过滤), 供契约校验用。"""
+        """取制度科目表: 某个制度版本的整张表, 不按日过滤
+
+        :param regime_id: 制度代号
+        :return: 科目列表
+        """
         return list(self._coa[regime_id])
 
     def account(self, day: date, code: str) -> Account:
+        """取科目: 某日某个编码对应的科目
+
+        :param day: 判定日
+        :param code: 科目编码
+        :return: 科目
+        :raises ContractError: 当期科目表里没有该编码
+        """
         for acc in self.coa(day):
             if acc.code == code:
                 return acc
         raise ContractError('科目 %s 在 %s 不适用(当期科目表无此编码)' % (code, day))
 
     def key_of(self, day: date, code: str) -> str:
-        """编码 → 身份; 支持别名(1001 / cash 都指向同一科目)。"""
+        """取身份: 编码换身份, 支持别名
+
+        :param day: 判定日
+        :param code: 科目编码
+        :return: 科目身份 key
+        """
         return resolve_key(self.coa(day), code, day)
 
     def code_of(self, day: date, key: str) -> str:
-        """身份 → 当期编码。"""
+        """取编码: 身份换当期编码
+
+        :param day: 判定日
+        :param key: 科目身份
+        :return: 科目编码
+        """
         return code_for(self.coa(day), key, day)
 
     def find(self, day: date, text: str) -> list:
-        """按名称/关键字/编码找科目(可能多命中, 由调用方消歧)。"""
+        """查科目: 按名称 / 关键字 / 编码找, 可能多命中
+
+        :param day: 判定日
+        :param text: 检索词
+        :return: 命中的科目列表
+        """
         return find_by_name(self.coa(day), text, day)
 
     def tax(self, day: date, tax: str = 'vat', region: str | None = None) -> EffectiveTax:
-        """全国法定税率 + 地方执行口径。
+        """取税率: 全国法定税率叠加地方执行口径
 
-        地方只能改 delegated 税目; 试图调整增值税这类中央/共享税, 直接报错 ——
-        这是"地方可以不一样, 但不能越权"的硬边界。
+        地方只能改 `delegated` 税目; 试图调整增值税这类中央 / 共享税直接报错。
+
+        :param day: 判定日
+        :param tax: 税种, 缺省为 `vat`
+        :param region: 行政区划代码; `None` 表示只要全国口径
+        :return: 叠加后的实际税负与命中的政策链
+        :raises ContractError: 该税种在该日无生效税率, 或地方政策越权
         """
         base = resolve_dated([t for t in self.taxes if t.tax == tax], day, '税率:%s' % tax)
         applied = []
@@ -480,13 +622,24 @@ class Book:
         return EffectiveTax(tax=tax, rate=rate, base=base, applied=tuple(applied))
 
     def doc_kind(self, day: date, kind_id: str) -> DocKind:
+        """取票种: 该票种在某日必须存在
+
+        :param day: 判定日
+        :param kind_id: 票种代号
+        :return: 票种
+        :raises ContractError: 未知票种或该日无此票种
+        """
         for doc in self.doc_kinds:
             if doc.id == kind_id:
                 return resolve_dated([doc], day, '票种:%s' % kind_id)
         raise ContractError('未知票种: %s' % kind_id)
 
     def later_accounts(self, day: date) -> Dict[str, Account]:
-        """在某日之后才出现的科目: 用于生成当期禁用清单(A2)。"""
+        """取后出科目: 某日之后才出现的科目, 用于生成当期禁用清单
+
+        :param day: 判定日
+        :return: 编码到科目的字典
+        """
         now = {a.code for a in self.coa(day)}
         later: Dict[str, Account] = {}
         for regime in self.regimes:

@@ -33,6 +33,13 @@ class PythonHandler(LanguageHandler):
     extensions = (".py",)
 
     def split_prefix(self, lines: List[str]) -> Tuple[List[str], int]:
+        """shebang 与 PEP 263 编码声明保持在文件最前 (头部置于其下).
+
+        编码声明不合规(大小写或别名)时改写成统一的那一行, 不保留原写法。
+
+        :param lines: 文件全文按行切分的结果
+        :return: `(前缀行, 正文起点行号)`; 无 shebang 与声明时为空列表与 0
+        """
         prefix: List[str] = []
         i = 0
         if lines and lines[0].startswith("#!"):
@@ -49,6 +56,12 @@ class PythonHandler(LanguageHandler):
         return prefix, i
 
     def has_target_header(self, text: str, year: int) -> bool:
+        """已写头的判据: 版权行、SPDX 行、以及前两行内合规的 UTF-8 编码声明
+
+        :param text: 文件全文
+        :param year: 目标头部里的版权年份
+        :return: 三项齐备为真
+        """
         if copyright_line(year) not in text:
             return False
         if spdx_line() not in text:
@@ -56,6 +69,12 @@ class PythonHandler(LanguageHandler):
         return any(_COOKIE_UTF8_RE.match(ln) for ln in text.splitlines()[:2])
 
     def header_lines(self, lines: List[str], year: int) -> List[str]:
+        """构建头部: 版权行 + SPDX 行; 文件前两行没有编码声明时在最前补一行
+
+        :param lines: 文件全文按行切分的结果
+        :param year: 目标头部里的版权年份
+        :return: 头部各行
+        """
         header = [
             f"{self.comment} {copyright_line(year)}",
             f"{self.comment} {spdx_line()}",

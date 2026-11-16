@@ -23,6 +23,8 @@ EDGE_BLUR = 0.8
 
 
 def main():
+    """给圆内补白底。
+    """
     ap = argparse.ArgumentParser(description="补圆内白底")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}.png")
     ap.add_argument("--out-dir", default="temp/logo")

@@ -28,6 +28,12 @@ SAT_LO, SAT_HI = 12, 32     # 饱和度低于 LO 视为中性灰，高于 HI 全
 
 
 def paper_red(bgr, q=REF_PERCENTILE):
+    """取图案红色的基准值, 按分位数统计。
+
+    :param bgr: BGR 图
+    :param q: 分位数
+    :return: RGB 三元组
+    """
     b, g, r = (bgr[..., i].astype(np.int16) for i in range(3))
     strong = (r - (g + b) / 2) > 90
     px = bgr[..., :3][strong].reshape(-1, 3)
@@ -35,11 +41,18 @@ def paper_red(bgr, q=REF_PERCENTILE):
 
 
 def to_hsv(rgb):
+    """RGB 转 OpenCV 的 HSV。
+
+    :param rgb: RGB 三元组
+    :return: HSV 三元组
+    """
     patch = np.array([[list(rgb[::-1])]], dtype=np.uint8)
     return cv2.cvtColor(patch, cv2.COLOR_BGR2HSV)[0, 0].astype(np.float32)
 
 
 def main():
+    """按目标色对整套 logo 改色。
+    """
     ap = argparse.ArgumentParser(description="整套 logo 改色")
     ap.add_argument("--src-dir", default="temp/logo")
     ap.add_argument("--out-dir", default="temp/logo/recolored")

@@ -40,6 +40,14 @@ class Term:
 
 @lru_cache(maxsize=4)
 def load_terms(path: Path = TERMS_PATH) -> Dict[str, Dict[str, Tuple[Term, ...]]]:
+    """读词表: 把 `taxonomy.yaml` 按种类与取值读成带生效区间的条目
+
+    同一取值下条目按起始日排序, 区间必须首尾相接且不得重叠 —— 同一时刻有两条就无从判断「当时这个词是什么」。
+
+    :param path: 词表路径
+    :return: 种类到「取值到条目元组」的字典
+    :raises ContractError: 出现未知种类、缺少必备种类, 或某取值的区间重叠 / 未封口
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
     out: Dict[str, Dict[str, Tuple[Term, ...]]] = {}
     for kind, values in raw.items():
@@ -68,7 +76,14 @@ def load_terms(path: Path = TERMS_PATH) -> Dict[str, Dict[str, Tuple[Term, ...]]
 
 
 def term_at(kind: str, value: str, day: date) -> Term:
-    """某个取值在某日的定义; 该日不存在这个取值即契约缺陷。"""
+    """取定义: 某个取值在某日的定义
+
+    :param kind: 词表种类, 取 `legal_form` / `vat_status` / `scale_standard` / `accounting_regime`
+    :param value: 取值
+    :param day: 判定日
+    :return: 该日生效的条目
+    :raises ContractError: 词表里没有这个取值, 或该日无定义
+    """
     table = load_terms().get(kind) or {}
     rows = table.get(value)
     if not rows:
@@ -77,13 +92,25 @@ def term_at(kind: str, value: str, day: date) -> Term:
 
 
 def valid_at(kind: str, value: str, day: date) -> bool:
+    """判存在: 某个取值在某日是否存在
+
+    :param kind: 词表种类
+    :param value: 取值
+    :param day: 判定日
+    :return: 该日存在这个取值为 `True`
+    """
     table = load_terms().get(kind) or {}
     rows = table.get(value)
     return bool(rows) and any(row.span.covers(day) for row in rows)
 
 
 def terms_at(kind: str, day: date) -> List[Term]:
-    """某日存在的全部取值, 按取值名排序。"""
+    """列取值: 某日存在的全部取值
+
+    :param kind: 词表种类
+    :param day: 判定日
+    :return: 条目列表, 按取值名排序
+    """
     table = load_terms().get(kind) or {}
     hits = []
     for rows in table.values():
@@ -94,6 +121,14 @@ def terms_at(kind: str, day: date) -> List[Term]:
 
 
 def require(kind: str, value: str, day: date) -> Term:
+    """取定义(带上下文): 同 `term_at`, 报错时补上取值与日期
+
+    :param kind: 词表种类
+    :param value: 取值
+    :param day: 判定日
+    :return: 该日生效的条目
+    :raises ContractError: 该取值在该日不可用
+    """
     try:
         return term_at(kind, value, day)
     except ContractError as e:

@@ -22,7 +22,17 @@ from .period import close_all
 
 def build(book: Book, rules, docs: Sequence[Document], flows=None,
           region: str | None = None, assets=None, fx=None) -> Ledger:
-    """从零建账: 导入 + 结转。"""
+    """从零建账: 导入凭证后结转到期末
+
+    :param book: 账套
+    :param rules: 规则集
+    :param docs: 单据
+    :param flows: 业务量
+    :param region: 地区代号
+    :param assets: 固定资产台账
+    :param fx: 汇率册
+    :return: 建好的账簿
+    """
     ledger = Ledger()
     Importer(book, rules, ledger, region=region, flows=flows, fx=fx).import_batch(docs)
     close_all(book, ledger, region=region, rules=rules, assets=assets, flows=flows, fx=fx)
@@ -31,7 +41,19 @@ def build(book: Book, rules, docs: Sequence[Document], flows=None,
 
 def rebuild(book: Book, rules, ledger: Ledger, docs: Sequence[Document],
             since: date, flows=None, region: str | None = None, assets=None, fx=None) -> int:
-    """反结账到 since 并重算该日之后的全部内容, 返回被丢弃的凭证数。"""
+    """局部重放: 反结账到 `since` 并重算该日之后的内容
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 待重放的账簿, 会被就地修改
+    :param docs: 全量单据
+    :param since: 重放起点日
+    :param flows: 业务量
+    :param region: 地区代号
+    :param assets: 固定资产台账
+    :param fx: 汇率册
+    :return: 被丢弃的凭证数
+    """
     removed = ledger.truncate(since)
     affected = [d for d in docs if d.issued >= since]
     Importer(book, rules, ledger, region=region, flows=flows, fx=fx).import_batch(affected)
@@ -41,7 +63,18 @@ def rebuild(book: Book, rules, ledger: Ledger, docs: Sequence[Document],
 
 def replay_matches(book: Book, rules, docs: Sequence[Document], since: date,
                    flows=None, region: str | None = None, assets=None, fx=None) -> tuple[bool, str]:
-    """局部重放 vs 全量重算: 一致返回 (True, '')。"""
+    """比对重放: 局部重放与全量重算逐张比对
+
+    :param book: 账套
+    :param rules: 规则集
+    :param docs: 全量单据
+    :param since: 重放起点日
+    :param flows: 业务量
+    :param region: 地区代号
+    :param assets: 固定资产台账
+    :param fx: 汇率册
+    :return: `(是否一致, 差异说明)`; 一致时说明为空串
+    """
     full = build(book, rules, docs, flows, region, assets, fx)
     partial = build(book, rules, docs, flows, region, assets, fx)
     rebuild(book, rules, partial, docs, since, flows, region, assets, fx)

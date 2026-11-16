@@ -46,23 +46,28 @@ type Value interface {
 	Set(string) error
 }
 
+// boolFlag 是布尔取值: IsBoolFlag 为真时允许省略取值。
 type boolFlag interface {
 	Value
 	IsBoolFlag() bool
 }
 
+// zeroStringer 给出取值的零值表示, 用于判断要不要打印默认值。
 type zeroStringer interface {
 	zeroString() string
 }
 
+// defaultQuoter 决定默认值在帮助里要不要加引号。
 type defaultQuoter interface {
 	quotesDefault() bool
 }
 
+// typeNamer 给出帮助里的占位符名(如 string / int), 空串表示不占位。
 type typeNamer interface {
 	typeName() string
 }
 
+// zeroString 取零值表示; 取值没实现 zeroStringer 时给空串。
 func zeroString(value Value) string {
 	if zero, ok := value.(zeroStringer); ok {
 		return zero.zeroString()
@@ -70,11 +75,13 @@ func zeroString(value Value) string {
 	return ""
 }
 
+// quotesDefault 判断默认值是否加引号; 未实现 defaultQuoter 按不加引号处理。
 func quotesDefault(value Value) bool {
 	quoter, ok := value.(defaultQuoter)
 	return ok && quoter.quotesDefault()
 }
 
+// typeName 取帮助里的占位符名; 未实现 typeNamer 时统一写 value。
 func typeName(value Value) string {
 	if namer, ok := value.(typeNamer); ok {
 		return namer.typeName()
@@ -344,6 +351,7 @@ func (f *FlagSet) Parse(arguments []string) error {
 	}
 }
 
+// defaultUsage 打印 "Usage of <name>:" 与全部默认值。
 func (f *FlagSet) defaultUsage() {
 	if f.name == "" {
 		fmt.Fprintln(f.Output(), "Usage:")
@@ -353,6 +361,7 @@ func (f *FlagSet) defaultUsage() {
 	f.PrintDefaults()
 }
 
+// failf 打印错误与用法后返回该错误; 是否退出由 ErrorHandling 决定。
 func (f *FlagSet) failf(format string, args ...any) error {
 	err := fmt.Errorf(format, args...)
 	fmt.Fprintln(f.Output(), err)
@@ -360,6 +369,7 @@ func (f *FlagSet) failf(format string, args ...any) error {
 	return err
 }
 
+// parseOne 解析一个选项: 拆出名字与内联值, 按类型写入; 返回 false 表示本词不是选项。
 func (f *FlagSet) parseOne() (bool, error) {
 	if len(f.args) == 0 {
 		return false, nil
@@ -435,6 +445,7 @@ func (f *FlagSet) parseOne() (bool, error) {
 	return true, nil
 }
 
+// quote 给取值加引号, 并转义反斜杠与引号。
 func quote(text string) string {
 	var builder strings.Builder
 	builder.WriteByte('"')
@@ -448,6 +459,7 @@ func quote(text string) string {
 	return builder.String()
 }
 
+// numError 把 strconv 的语法错误与越界错误映射成 errParse / errRange。
 func numError(err error) error {
 	var numberError *strconv.NumError
 	if errors.As(err, &numberError) {
@@ -461,6 +473,7 @@ func numError(err error) error {
 	return err
 }
 
+// formatFloat 按 Python repr 口径输出浮点: 特殊值直写, 绝对值过大过小走科学计数。
 func formatFloat(value float64) string {
 	if math.IsNaN(value) {
 		return "NaN"
@@ -478,6 +491,7 @@ func formatFloat(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
+// boolValue 是 bool 取值的 Value 实现。
 type boolValue bool
 
 func (b *boolValue) Set(text string) error {
@@ -494,6 +508,7 @@ func (b *boolValue) IsBoolFlag() bool   { return true }
 func (b *boolValue) zeroString() string { return "false" }
 func (b *boolValue) typeName() string   { return "" }
 
+// stringValue 是 string 取值的 Value 实现。
 type stringValue string
 
 func (s *stringValue) Set(text string) error { *s = stringValue(text); return nil }
@@ -501,6 +516,7 @@ func (s *stringValue) String() string        { return string(*s) }
 func (s *stringValue) typeName() string      { return "string" }
 func (s *stringValue) quotesDefault() bool   { return true }
 
+// int64Value 是 int 取值的 Value 实现(int64 口径)。
 type int64Value int64
 
 func (i *int64Value) Set(text string) error {
@@ -516,6 +532,7 @@ func (i *int64Value) String() string     { return strconv.FormatInt(int64(*i), 1
 func (i *int64Value) zeroString() string { return "0" }
 func (i *int64Value) typeName() string   { return "int" }
 
+// float64Value 是 float 取值的 Value 实现。
 type float64Value float64
 
 func (f *float64Value) Set(text string) error {
@@ -531,6 +548,7 @@ func (f *float64Value) String() string     { return formatFloat(float64(*f)) }
 func (f *float64Value) zeroString() string { return "0" }
 func (f *float64Value) typeName() string   { return "float" }
 
+// funcValue 把取值交给自定义函数处理。
 type funcValue func(string) error
 
 func (f *funcValue) Set(text string) error { return (*f)(text) }

@@ -62,7 +62,12 @@ SUPPORTED_EXTENSIONS: Tuple[str, ...] = tuple(sorted(_EXT_HANDLERS))
 
 
 def handler_for(suffix: str) -> LanguageHandler:
-    """按小写扩展名 (含点) 返回对应语言处理器."""
+    """按小写扩展名 (含点) 返回对应语言处理器.
+
+    :param suffix: 文件后缀, 含前导点(如 `.py`)
+    :return: 该后缀对应的处理器单例
+    :raises KeyError: 后缀不受支持
+    """
     return _EXT_HANDLERS[suffix]
 
 

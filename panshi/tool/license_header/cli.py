@@ -50,7 +50,14 @@ _TAG = {
 
 
 def run(paths: Sequence[Path], dry_run: bool, year: int, repo_root: Path) -> int:
-    """写入或预览 (--dry-run) 全部待处理文件."""
+    """写入或预览 (--dry-run) 全部待处理文件.
+
+    :param paths: 待处理的文件或目录; 空序列表示仓库根全部源码
+    :param dry_run: 只预览不写盘
+    :param year: 版权行年份
+    :param repo_root: 仓库根目录, 用于把路径显示成相对路径
+    :return: 退出码 —— 有文件处理出错为 1, 否则 0
+    """
     roots = list(paths) if paths else [repo_root]
     files = iter_source_files(roots, SUPPORTED_EXTENSIONS)
     if not files:
@@ -100,7 +107,13 @@ def run(paths: Sequence[Path], dry_run: bool, year: int, repo_root: Path) -> int
 
 
 def check(paths: Sequence[Path], year: int, repo_root: Path) -> int:
-    """检查模式: 存在缺失/待替换头部的文件时退出码为 1."""
+    """检查模式: 存在缺失/待替换头部的文件时退出码为 1.
+
+    :param paths: 待检查的文件或目录; 空序列表示仓库根全部源码
+    :param year: 版权行年份
+    :param repo_root: 仓库根目录, 用于把路径显示成相对路径
+    :return: 退出码 —— 有缺失时为 1, 全部合规为 0
+    """
     roots = list(paths) if paths else [repo_root]
     files = iter_source_files(roots, SUPPORTED_EXTENSIONS)
     missing = []
@@ -119,7 +132,11 @@ def check(paths: Sequence[Path], year: int, repo_root: Path) -> int:
 
 
 def _disp_width(text: str) -> int:
-    """按等宽终端估算显示宽度 (汉字/全角占 2, 其余占 1), 用于对齐输出."""
+    """按等宽终端估算显示宽度 (汉字/全角占 2, 其余占 1), 用于对齐输出.
+
+    :param text: 待测量的文本
+    :return: 估算的显示宽度
+    """
     return sum(2 if ord(ch) > 0xFF else 1 for ch in text)
 
 
@@ -128,6 +145,9 @@ def cmd_info(repo_root: Path) -> int:
 
     输出分两组: [采集] 项目配置解析出的必要信息 (模板/前缀/持有人/SPDX),
     [实施] 代入年份后即将写入文件的目标头部行。
+
+    :param repo_root: 仓库根目录, 必要信息从这里解析
+    :return: 退出码 —— 信息齐备为 0, 缺失或非法为 2
     """
     try:
         cfg, src = resolve_config(repo_root)
@@ -138,6 +158,11 @@ def cmd_info(repo_root: Path) -> int:
     m = header_meta()
 
     def _print_group(title: str, rows: Sequence[tuple[str, str]]) -> None:
+        """打印一组「标签 : 取值」, 标签按显示宽度右侧补齐
+
+        :param title: 该组的标题行
+        :param rows: 标签与取值的二元组序列
+        """
         width = max(_disp_width(label) for label, _ in rows)
         print(title)
         for label, value in rows:
@@ -164,6 +189,11 @@ def cmd_info(repo_root: Path) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     # 未显式传参时与 __main__ 一致读取 sys.argv[1:], 子命令分派才可靠
+    """CLI 入口: 分派 `info` 子命令, 否则走写入或检查模式
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码 —— 0 正常, 1 检查不通过或处理出错, 2 必要信息缺失或非法
+    """
     argv_list = list(sys.argv[1:]) if argv is None else list(argv)
     # 子命令 info 单独分派 (独立于根级 paths/flags 解析, 不引入位置参数冲突)
     if argv_list and argv_list[0] == "info":

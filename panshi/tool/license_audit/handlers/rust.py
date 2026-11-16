@@ -39,6 +39,12 @@ REGISTRY_HINT = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def cargo_metadata(root: Path) -> dict:
+    """取 Cargo.lock 解析出的完整依赖闭包(cargo metadata JSON)
+
+    :param root: 仓库根目录, 读其 Cargo.toml
+    :return: `cargo metadata` 的解析结果
+    :raises subprocess.CalledProcessError: cargo 执行失败
+    """
     result = subprocess.run(
         [
             "cargo",
@@ -58,6 +64,10 @@ def cargo_metadata(root: Path) -> dict:
 
 
 def registry_src_dirs() -> list:
+    """本地 cargo registry 的源码缓存目录(可能多个源)
+
+    :return: 升序的缓存目录列表; 没有缓存时为空列表
+    """
     cargo_home = Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")
     src_root = cargo_home / "registry" / "src"
     if not src_root.is_dir():
@@ -66,7 +76,12 @@ def registry_src_dirs() -> list:
 
 
 def find_license_files(pkg: dict, src_dirs: list):
-    """在本地 registry 缓存里定位 <crate>-<version> 目录并返回其许可证文件列表。"""
+    """在本地 registry 缓存里定位 <crate>-<version> 目录并返回其许可证文件列表。
+
+    :param pkg: 组件(name / version 两项)
+    :param src_dirs: 本地 registry 源码缓存目录
+    :return: `(缓存目录, 许可证文件列表)`; 未找到时为 `None` 与空列表
+    """
     want = f"{pkg['name']}-{pkg['version']}"
     for src_dir in src_dirs:
         hit = src_dir / want
@@ -80,7 +95,11 @@ def find_license_files(pkg: dict, src_dirs: list):
 
 
 def _direct_roles(meta: dict) -> dict:
-    """workspace 成员包的直接依赖名 -> 角色 (dev / direct)。"""
+    """workspace 成员包的直接依赖名 -> 角色 (dev / direct)。
+
+    :param meta: `cargo metadata` 的结果
+    :return: 依赖名到角色的映射
+    """
     members = set(meta.get("workspace_members") or [])
     roles: dict = {}
     for pkg in meta.get("packages", []):
@@ -101,6 +120,9 @@ def lock_checksums(root: Path) -> dict:
     checksum 为 cargo v4 lockfile 中 registry 依赖自带的完整性哈希
     (crates.io 发布的 sha256), 供 SBOM purl/digest 溯源; path/git 依赖
     无 checksum, 不参与 registry 归档与声明。
+
+    :param root: 仓库根目录
+    :return: `(组件名, 版本)` 到 sha256 的映射; 无 lock 或解析失败时为空字典
     """
     lock = root / "Cargo.lock"
     if not lock.is_file():
@@ -120,6 +142,12 @@ def lock_checksums(root: Path) -> dict:
 
 
 def run(root: Path, report=None) -> int:
+    """扫描 Rust 闭包: 分组打印组件清单, 并把许可证文本归档到 third_party/licenses/rust/
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 退出码, 扫描完成为 0
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):

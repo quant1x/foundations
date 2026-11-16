@@ -18,7 +18,12 @@ _failures: list[str] = []
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
-    """记一条断言; 失败时不中断, 跑完统一以非零退出码收尾。"""
+    """记一条断言: 失败时不中断, 跑完统一以非零退出码收尾
+
+    :param name: 断言名, 输出与失败汇总都用它
+    :param condition: 断言结果
+    :param detail: 失败时附带的现场信息
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -27,7 +32,12 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 
 def failure(parser: Parser, argv: list[str]) -> str:
-    """跑一次解析并取用法错误的文本; 没报错时返回空串。"""
+    """跑一次解析并取用法错误的文本
+
+    :param parser: 待测命令
+    :param argv: 待解析的命令行
+    :return: 错误文本; 没报错时为空串
+    """
     try:
         parser.parse_args(argv)
     except UsageError as exc:
@@ -111,6 +121,7 @@ check("登记结果的首个参数是必填", added[0].required, added[0])
 
 
 def _unsupported() -> None:
+    """建一个含不支持注解的 dataclass 并派生参数, 应在定义期报错"""
     @dataclass
     class Bad:
         payload: dict[str, str] = field(default_factory=dict)
@@ -119,6 +130,7 @@ def _unsupported() -> None:
 
 
 def _optional_bool() -> None:
+    """建一个布尔可空字段的 dataclass 并派生参数, 应在定义期报错"""
     @dataclass
     class Bad:
         flag: bool | None = None
@@ -127,6 +139,7 @@ def _optional_bool() -> None:
 
 
 def _mixed_literal() -> None:
+    """建一个可选值类型不一致的 dataclass 并派生参数, 应在定义期报错"""
     @dataclass
     class Bad:
         mixed: Literal[1, "two"] = 1

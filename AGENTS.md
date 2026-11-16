@@ -1,129 +1,86 @@
-# AGENTS.md
+# AGENTS.md — AI 助手入口
 
-本文件是所有 AI 智能体在本仓库作业的行为规范。执行任何任务前先读完本文，并始终按此行事。
+> **本仓库的规范源是 [CONTRIBUTING.md](CONTRIBUTING.md)**：规则、约定与判据全部在那里。
+> 本文件只做三件事 —— 告诉 AI 该读什么、哪些线不能踩、改完怎么验。**与 CONTRIBUTING.md 冲突时
+> 以后者为准**；本文件不复制细则，只给指针。
 
-架构与语义层的协作规范（语言角色、目录布局、命名、文档、测试、变更流程）见
-[CONTRIBUTING.md](CONTRIBUTING.md)；git 提交规范以本文为准。
+## 1. 开工前必读
 
-## 作业前置：容易漏的硬约束
+按顺序读，读完再动手：
 
-细则见 [CONTRIBUTING.md](CONTRIBUTING.md)，括号内是小节号；与本文冲突时按主题归属判定。
+| 顺序 | 读什么 | 为什么 |
+| --- | --- | --- |
+| 1 | [CONTRIBUTING.md](CONTRIBUTING.md) | 规范全集：语言角色、命名、注释、文档、测试、变更流程、提交 |
+| 2 | 目标目录的 `README.md` 与同名模块 `.md` | 该模块的口径、跨语言对照、已知缺口（§5 TODO） |
+| 3 | **该语义的 Python 实现（spec）与 Python 用例** | 语义以此为准；不要拿其它语言的既有实现反推 spec |
+| 4 | 碰到 `docs/finance` 下的 Markdown | 先读 [docs/finance/TRANSCRIBE.md](docs/finance/TRANSCRIBE.md) 的转录标准 |
 
-- **先建单**：每项任务先在 Codeberg 建 Issue，工单号写进提交信息正文（§8）。
-- **`temp/` 才是垃圾站**：一次性脚本、中间产物、草稿一律落 `temp/`，层级复刻源码结构（禁止扁平堆在 `temp/` 根），不入库、不进提交，文档与提交信息也不引用其路径（§3.5、§7.2）。
-- **只在项目目录内写文件**：脚本、临时文件、导出物、缓存一律落 `temp/`；**不得在项目目录之外创建或修改任何文件**（家目录、桌面、系统临时目录、外部仓库都不行）。只有用户明确要求时才可写到项目外（如改编辑器配置），并在回复里点名路径。
-- **文档同批**：改语义或新增公开 API 时，模块 `.md` 与代码同一提交，只改代码视同未完成（§6.2）；
-  骨架取 [docs/MODULE-TEMPLATE.md](docs/MODULE-TEMPLATE.md)（§6.3），且**五门语言的列与行一律预留** ——
-  必实现的是 python 与 rust，其余（含 `zig`）未实现写 `—` /「未落地」，不许删行删列。
-- **文件名**：文档用**串形**（`kebab-case`，半角连字符分隔，不用下划线）；唯一例外是模块档案随代码词干
-  （代码是 snake_case 就跟着），见 §6.6。
-- **运行用 `python -m`**：`python -m <包>.<模块>`；`python panshi/data/xxx.py` 会让包内相对导入失效（§5.5）。
-- **编码与行尾**：UTF-8 无 BOM、LF、末尾一个换行；`.py` 的编码声明写 `UTF-8`；`.bat` / `.cmd` 例外（§5.7）。
-- **法规原文转录标准**：整理或修改 `docs/finance` 下 Markdown 前，先读
-  [docs/finance/TRANSCRIBE.md](docs/finance/TRANSCRIBE.md)，按其中的规则执行：
-  UTF-8 无 BOM / LF、全角字母数字转半角、章 `##` / 节 `###`、表格一律内嵌 HTML
-  （禁止制表符画框与 Markdown 管道表）、举例标「略」即完整。
-  完成后用 `python scripts/finance_md_check.py` 自查，报错必须改到零。
+## 2. 硬约束
 
-## 编码前思考
+| # | 约束 | 细则 |
+| --- | --- | --- |
+| 1 | **Python 是 spec**，语义、API、默认行为、失败约定一律以它为准；生产实现为 **Rust**，Go / C++ / Zig 为可选对等实现 | [§2.2](CONTRIBUTING.md#22-语言角色与演进顺序) |
+| 2 | **不自己造东西**：不造 Python 里没有的结构 / 函数名 / 逻辑；需要新能力先补 Python spec，再推广 | [§4.1](CONTRIBUTING.md#41-总纲snake_case-优先) |
+| 3 | **读 spec 代码，不读注释猜**；怀疑 spec 有错时先跑 Python 验证，再与用户商定是否改 spec | [§2.2](CONTRIBUTING.md#22-语言角色与演进顺序) |
+| 4 | **注释只说"是什么 / 怎么做 / 为什么这样"**，不写"本轮改了啥、上一版是什么"；docstring 按 `:param:` / `:return:` / `:raises:` 三段 | [§5.1](CONTRIBUTING.md#51-注释只说是什么怎么做)、[§5.1.1](CONTRIBUTING.md#511-三类注释的格式唯一写法) |
+| 5 | **通用能力先查 `mpr/base`**，不写私有副本；缺就补 base | [§5.2](CONTRIBUTING.md#52-通用能力优先落-mprbase) |
+| 6 | **不擅自加开关**；调试开关一律 `debug_` 前缀 | [§5.3](CONTRIBUTING.md#53-调试开关) |
+| 7 | **写盘必须幂等**：同一批输入跑多遍，产物一致 | [§5.4](CONTRIBUTING.md#54-重复触发与幂等) |
+| 8 | **文档同批**：新目录带 `README.md`，跨语言模块带同名 `.md`，骨架取 [docs/MODULE-TEMPLATE.md](docs/MODULE-TEMPLATE.md) | [§6](CONTRIBUTING.md#6-文档规范) |
+| 9 | **对照表列序固定** `python → rust → c++ → go → zig`，**必实现的是 python 与 rust**；其余（含 `zig`）未实现写 `—` /「未落地」，不许删行删列 | [§6.3](CONTRIBUTING.md#63-模块-md-的五节结构) |
+| 10 | **编码与行尾**：UTF-8 无 BOM、LF、末尾一个换行；`.py` 的编码声明写 `UTF-8`；`.bat` / `.cmd` 例外 | [§5.7](CONTRIBUTING.md#57-文件编码与行尾) |
+| 11 | **运行用 `python -m`**：`python -m <包>.<模块>`；`python panshi/data/xxx.py` 会让包内相对导入失效 | [§5.5](CONTRIBUTING.md#55-python-包形态与导入) |
+| 12 | **卡点先抛"不支持"**：不支持的路径抛明确异常并登记 TODO，不许用空表 / 零值 / 静默降级糊过去；抽象方法体不许写 `...` | [§5.8](CONTRIBUTING.md#58-卡点先抛不支持)、[§5.9](CONTRIBUTING.md#59-抽象接口留给子类实现的方法必须抛异常) |
+| 13 | **`temp/` 才是垃圾站**：一次性脚本、中间产物、草稿落 `temp/`，层级复刻源码结构（禁止扁平堆在根），不入库、不进提交，文档与提交信息也不引用其路径 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站)、[§7.2](CONTRIBUTING.md#72-垃圾站temp) |
+| 14 | **只在项目目录内写文件**：脚本、临时文件、导出物、缓存一律落 `temp/`；**不得在项目目录之外创建或修改任何文件**（家目录、桌面、系统临时目录、外部仓库都不行）。只有用户明确要求时才可写到项目外（如改编辑器配置），并在回复里点名路径 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站) |
+| 15 | **文件名**：文档用**串形**（`kebab-case`，半角连字符分隔，不用下划线）；唯一例外是模块档案随代码词干（代码是 snake_case 就跟着） | [§6.6](CONTRIBUTING.md#66-文档文件名用串形) |
+| 16 | **先建单**：每项任务先在 Codeberg（`quant1x/foundations`）建 Issue，正文四段（背景 / 需求 / 不在本次范围 / 验收），工单号写进提交信息正文 | [§8.1](CONTRIBUTING.md#81-先建单再动手) |
+| 17 | **不擅自 `git commit` / `push` / `rebase`**；提交信息按模板，正文首条写工单号，Windows 下用 `-F` 传文件 | [§10](CONTRIBUTING.md#10-git-提交规范) |
+| 18 | **法规转录**：`docs/finance` 下的 Markdown 按 `TRANSCRIBE.md` 执行（全角字母数字转半角、章 `##` / 节 `###`、表格内嵌 HTML），改完 `python scripts/finance_md_check.py` 必须零报错 | [TRANSCRIBE.md](docs/finance/TRANSCRIBE.md) |
 
-- 明确假设，不确定时询问而非猜测。
-- 存在歧义时，列出多种解释，不默默选定单一方案。
-- 如果任务有明显更简单的做法，直接指出优化思路。
-- 发现代码矛盾、逻辑不一致时及时暂停，请求信息澄清。
+## 3. 主题索引
 
-## 简洁优先
+| 我要… | 去哪 |
+| --- | --- |
+| 查语言最低版本 / 验证环境 | [§2.1](CONTRIBUTING.md#21-最低版本) |
+| 判断"同构 / 异构"这类术语怎么用（语义 vs 实现） | [§2.3](CONTRIBUTING.md#23-术语语义与实现) |
+| 决定文件放哪、叫什么、包怎么登记 | [§3](CONTRIBUTING.md#3-目录与多语言布局) |
+| 临时脚本 / 一次性复现 / 中间产物放哪 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站) |
+| 定函数名 / 命名空间 / 标量宽度 | [§4](CONTRIBUTING.md#4-命名与数据契约) |
+| 写注释、写 docstring | [§5.1](CONTRIBUTING.md#51-注释只说是什么怎么做)、[§5.1.1](CONTRIBUTING.md#511-三类注释的格式唯一写法) |
+| 找某个通用能力该不该落 `mpr/base` | [§5.2](CONTRIBUTING.md#52-通用能力优先落-mprbase) |
+| 处理重复触发 / 幂等 | [§5.4](CONTRIBUTING.md#54-重复触发与幂等) |
+| 跑 Python、写 import | [§5.5](CONTRIBUTING.md#55-python-包形态与导入) |
+| 写模块文档 / 判"算不算完成" | [§6](CONTRIBUTING.md#6-文档规范) |
+| 写测试 | [§7](CONTRIBUTING.md#7-测试规范) |
+| 建单 / 立提案 / 变更顺序 | [§8](CONTRIBUTING.md#8-变更流程) |
+| 版本、tag、发布 | [§9](CONTRIBUTING.md#9-版本与发布) |
+| 写提交信息、处理 Windows 传参 | [§10](CONTRIBUTING.md#10-git-提交规范) |
+| 定工作方式（假设 / 简洁 / 精准 / 目标驱动） | [§11](CONTRIBUTING.md#11-工作准则) |
 
-- 用最少的代码解决问题，拒绝冗余实现。
-- 不为一次性需求创建抽象层、复杂架构。
-- 不盲目增加扩展性、可配置性，应对“未来可能用到”的场景。
-- 若代码可大幅精简，主动重写优化。
-- 校验标准：以资深工程师视角判断，代码若过于复杂，立即简化。
+## 4. 常用命令
 
-## 精准修改
+| 目的 | 命令 |
+| --- | --- |
+| Python 包化跑用例 | `python -m panshi.cache.cron_test`、`python -m mpr.flag.flag_test`（禁止 `pytest <目录>`） |
+| Rust 静态检查 | `cargo fmt --check`、`cargo clippy -- -D warnings` |
+| Rust 跑用例 | `cargo test --workspace` |
+| Go 跑用例 | `go test ./mpr/flag/... ./mpr/argparser` |
+| Zig 跑用例 | `zig test mpr/flag/flag_test.zig` |
+| C++ 构建与用例 | `conan install . -s build_type=Release -s compiler.runtime=dynamic`，再 `cmake --preset release-dynamic`、`cmake --build --preset release-dynamic` |
+| 法规转录自查 | `python scripts/finance_md_check.py` |
+| 编码自查（BOM / CRLF） | [§5.7](CONTRIBUTING.md#57-文件编码与行尾) 的 PowerShell 片段 |
+| 提交（Windows） | 写入 `.git/msg-<主题>.tmp` 并回读核对后 `git commit -F .git/msg-<主题>.tmp` |
+| 建工单 | `labs-git-issue create --title "特性[<scope>]:<一句话>" --body-file temp/issue.md --label type/feature` |
+| 查 / 关工单 | `labs-git-issue list --state open`、`... show --index <工单号>`、`... edit --index <工单号> --state closed --label status/done` |
+| 发布 | `labs-tool-publish --root .` |
 
-- 仅修改与当前任务直接相关的代码内容。
-- 不顺手优化相邻代码、注释、排版格式。
-- 不重构原本可以正常运行的代码模块。
-- 严格匹配项目现有代码风格，保留原有编码习惯。
-- 因本次修改产生的无效导入、废弃变量，可直接删除。
-- 发现项目中原有的死代码、冗余内容，仅做文字提醒，不擅自删除。
+## 5. 交付前自检
 
-## 目标驱动执行
-
-- 执行任务前，定义清晰、可落地的成功标准。
-- 将“修复 Bug”转化为：编写用例复现问题，再调试至用例正常通过。
-- 将“新增校验功能”转化为：针对异常输入编写测试用例，保证全部通过。
-- 将“代码重构”转化为：完成重构后，确保原有所有测试用例正常运行。
-- 多步骤复杂任务，先输出简短执行计划，同时标注每一步的验证方式。
-
-## git 提交规范
-
-### 1. 提交信息规范
-
-- **提交标题与正文必须使用中文**，准确说明本次变更内容；必要时可保留英文术语（如 `fmt`、`IntFlag`、`setuptools_scm`）作为对象标识。
-- **主题统一模板**：`<type>[<language>]:<summary>`。`<type>[<language>]` 是**给机器读的类型判别前缀**，
-  紧跟其后的**那一个冒号属于前缀的一部分**（与 conventional commits 同口径），故一律用**半角 `:`**；
-  冒号之后的 `<summary>` 是中文正文，其内的标点按中文书写习惯来写，**不受本条约束** ——
-  这条规则只管前缀后面这一个冒号。
-  - `<type>` 取值：`feat`（新特性）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`docs`（文档）、`test`（测试）、`chore`（例行维护）、`build`（构建与打包）。
-  - `<language>` 取值：`python`、`rust`、`go`、`cpp`、`zig`、`multi`。foundations 是单仓多语言库（monolibrary），同一语义可能有多种语言实现，必须如实标注；本仓库以 `python` 为 spec、`rust` 为生产主线，`go` / `cpp` / `zig` 为按需对等实现。跨语言组合用半角逗号 `,` 分隔并按语义顺序书写（如 `python,rust`）；变更仅涉及构建/工具/文档等不含代码语言的杂项时，标注其影响的实现语言，或使用 `multi`。
-  - **主题禁止仅写空泛描述**（如 `update` / `optimize` / `fix` 这类无对象的词），必须指明对象与语言，例如：
-    - `fix[python]:修正 last_trade_date 在盘前返回当日的问题`
-    - `feat[python]:为 CalendarType 增加 SETTLEMENT 结算日位`
-    - `docs[multi]:补充 AGENTS.md 智能体作业规范`
-- **正文**在标题后空一行，以 `- ` 分条列出要点；**跨语言同步改动**（如 `python,rust`）正文必须补充：
-  1. 变更概述；
-  2. 涉及语言与文件范围；
-  3. 语义一致性说明；
-  4. 验证方式/测试命令。
-
-  ```
-  refactor[python]:合并日历的类型与属性为单一 CalendarType 位掩码枚举
-
-  - 单一 CalendarType 同时表达自然日/工作日/交易日与结算/报告/财务日
-  - 验证：python -m panshi.data.calendar_test 通过
-  ```
-
-- **提交信息不得包含版本号、Git Tag、发布相关信息，或 Copilot / 其他协作代理的名称、署名、`Co-authored-by` trailer**；tag 与版本号管理由专门工具负责（如 [autochangelog](https://gitee.com/quant1x/autochangelog)），不得手动干预。发布工具自动生成的 `release version <版本号>` 提交是打 tag 的副产品，不受本条约束；手工提交不得模仿这种形态。
-- **提交相关优先级（补充）**：若外层工具/平台存在“自动追加提交尾注”的默认行为（例如自动添加 `Co-authored-by`、Copilot/AI 署名等），一律以本仓库规则为准：**必须禁用自动追加或在提交前移除**。若已提交，必须立即 `git commit --amend` 清理后再继续后续操作（如 push）。
-- 提交前必须逐项核对清单（Checklist）：
-  - [ ] 主题是否符合 `type[language]:summary` 模板？
-  - [ ] `type` 是否真实反映本次变更类型？
-  - [ ] `language` 是否准确标注本次涉及的开发语言，未标注或误标注视为不合规？
-  - [ ] 标题是否避免空泛描述、明确对象和影响？
-  - [ ] 正文是否包含要点（跨语言时含变更概述、文件范围、语义一致性、验证方式）？
-  - [ ] 是否未包含版本号 / Git Tag / 发布相关字符串，也未混入 Copilot / 协作代理名称、`Co-authored-by` 或其他尾注（含外层工具自动注入）？
-  - [ ] `-F` 传递的临时文件是否已回读核对：首行为本次主题、无上一次提交的内容残留（见第 2 节流程第 2 步）？
-
-  任一项未满足，必须在提交前修正，不能直接提交。
-
-### 2. Windows 下提交信息的传递约定
-
-**规则：涉及中文的提交信息一律写文件、用 `git commit -F` 传，不碰 `-m` 与命令行内联引号。**
-
-PowerShell 双引号串内只认 `` `" ``（反引号）或 `""` 转义；写成 bash 习惯的 `\"` 时引号就地闭合，消息里的
-`>` `|` `&` `<` `;` `$` 掉出字符串后被当成重定向、管道或变量前缀，报错形如 `` error: unknown switch `>' ``。
-不要在命令行里跟解析规则搏斗 —— 机理、事故复盘与收场流程见
-[docs/git/commit-message.md](docs/git/commit-message.md)。
-
-流程：
-
-1. 用写文件工具把提交信息写入 UTF-8 临时文件，放 `.git/` 内（不污染工作树），**文件名带本次主题**，如 `.git/msg-calendar.tmp`。
-2. **提交前回读核对**（不可跳过）：首行是本次主题、字节数与写入内容相符、无上一次残留。
-
-   ```
-   Get-Content .git/msg-calendar.tmp -Encoding utf8 -TotalCount 3
-   (Get-Item .git/msg-calendar.tmp).Length
-   ```
-
-3. 暂存后提交：`git add "<文件>"`，再 `git commit -F .git/msg-calendar.tmp`。
-4. 提交成功后删除临时文件：`Remove-Item .git/msg-calendar.tmp`。
-
-三条判据：
-
-- **不复用文件名**：固定文件名即便每次删了重建，也可能混入上一次的内容。
-- **覆写已有源码先删再写**：不删就写时回读全文（或 `git diff`）；看到重复标识符、拼在一起的标识符、缺引号缺括号，**删掉重敲**，不要在脏文件上局部修补 —— 修补会漏掉没被语法错误暴露的残留。
-- **失败只补提交**：解析阶段失败时 git 一个字都没收到，但 `;` / `&&` 的前序命令可能已执行；重写临时文件后只重跑 `git commit -F`，不必重新 `git add` 或 `git reset`，先用 `git diff --cached --stat` 确认暂存内容。
-
-编码与行尾口径见 CONTRIBUTING.md §5.7。
+1. **语义**：与 Python spec 逐值对拍过（不是"看起来一样"）；有差异先改实现，或与用户商定改 spec。
+2. **构建与用例**：相关用例通过（Python 包化、Rust `cargo test`）；跳过项要能说明原因。
+3. **注释**：没有"本轮 / 上一版 / 原来 / 曾经"这类变更叙事，docstring 按 [§5.1.1](CONTRIBUTING.md#511-三类注释的格式唯一写法) 的三段写。
+4. **文档**：目录 `README.md`、模块 `.md` 的路线图 / 功能表 / 测试 / TODO 与实际一致，无陈旧条目；五门语言的列与行齐全。
+5. **编码**：UTF-8 无 BOM、LF、末尾换行（[§5.7](CONTRIBUTING.md#57-文件编码与行尾)）。
+6. **提交信息**：符合 `type[language]:summary`，正文分条且首条是工单号，无版本号 / 代理署名（[§10.1](CONTRIBUTING.md#101-提交信息规范)）。
+7. **工单**：这轮任务在 Codeberg 有对应 Issue，状态与正文和实际落地一致（[§8.1](CONTRIBUTING.md#81-先建单再动手)）。

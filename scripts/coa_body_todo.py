@@ -28,6 +28,13 @@ OUT = ROOT / 'docs' / 'finance' / 'coa_body_todo.yaml'
 
 
 def candidates(item: dict, bodies: list, limit: int = 3) -> list:
+    """按类别与方向筛出候选本体, 再按名称相似度取前几名。
+
+    :param item: 待归位的科目
+    :param bodies: 候选本体清单
+    :param limit: 最多给几个
+    :return: [{score, code, name}, ...], 按相似度降序
+    """
     scored = []
     for body in bodies:
         if (body['category'], body['direction']) != (item['category'], item['direction']):
@@ -39,6 +46,10 @@ def candidates(item: dict, bodies: list, limit: int = 3) -> list:
 
 
 def main() -> int:
+    """把待归位的科目连同候选写成 TODO 清单。
+
+    :return: 退出码, 正常为 0
+    """
     raw = yaml.safe_load(BODY.read_text(encoding='utf-8')) or {}
     bodies = [dict(item, code=code) for section in raw.values()
               for code, item in section.items()

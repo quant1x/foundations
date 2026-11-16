@@ -70,6 +70,16 @@ class UsageError(ArgParserError):
         usage: str | None = None,
         hint: str | None = "For more information, try '--help'.",
     ) -> None:
+        """构造: 登记错误的结构化字段, 版式留给 `help.render_error`
+
+        :param message: 首行冒号前的错误消息
+        :param kind: 类别判据
+        :param reason: 接在首行冒号之后的原因
+        :param lines: 逐条缩进列在首行之下
+        :param tips: `tip:` 开头的建议行
+        :param usage: usage 行文本
+        :param hint: 末尾的帮助提示; `None` 表示不打印
+        """
         super().__init__(message)
         self.message = message
         self.kind = kind
@@ -81,6 +91,10 @@ class UsageError(ArgParserError):
 
     def __str__(self) -> str:
         # 延迟导入: 版式属于 help 模块, 放在模块顶部会与 parser 形成循环
+        """转文本: 渲染成不着色的错误块
+
+        :return: 错误块文本
+        """
         from .help import render_error
 
         return render_error(self)
@@ -92,6 +106,11 @@ class HelpRequested(ArgParserError):
     exit_code = 0
 
     def __init__(self, long: bool = False, parser: Parser | None = None) -> None:
+        """构造: 记录请求的是长帮助还是短帮助
+
+        :param long: 为真表示走长帮助 (`--help`)
+        :param parser: 发起请求的解析器, 供调用方渲染
+        """
         super().__init__("--help" if long else "-h")
         self.long = long
         self.parser = parser
@@ -103,12 +122,23 @@ class VersionRequested(ArgParserError):
     exit_code = 0
 
     def __init__(self, parser: Parser | None = None) -> None:
+        """构造: 记录发起版本请求的解析器
+
+        :param parser: 发起请求的解析器, 供调用方渲染
+        """
         super().__init__("--version")
         self.parser = parser
 
 
 def _jaro(left: str, right: str) -> float:
-    """Jaro 相似度, 匹配窗口为 `max(长度) // 2 - 1`。"""
+    """算相似度: 计算 Jaro 相似度
+
+    匹配窗口为 `max(长度) // 2 - 1`, 匹配后再按错位数折半修正。
+
+    :param left: 待比较字符串
+    :param right: 待比较字符串
+    :return: 相似度, 落在 `[0, 1]`
+    """
     if left == right:
         return 1.0
     left_len, right_len = len(left), len(right)
@@ -143,7 +173,12 @@ def _jaro(left: str, right: str) -> float:
 
 
 def jaro_winkler(left: str, right: str) -> float:
-    """Jaro-Winkler 相似度: 对相同前缀 (最多 4 字符) 加权。"""
+    """算相似度: 在 Jaro 之上给相同前缀(最多 4 字符)加权
+
+    :param left: 待比较字符串
+    :param right: 待比较字符串
+    :return: 相似度, 落在 `[0, 1]`
+    """
     score = _jaro(left, right)
     prefix = 0
     for a, b in zip(left, right):
@@ -154,10 +189,14 @@ def jaro_winkler(left: str, right: str) -> float:
 
 
 def best_match(word: str, candidates: Sequence[str], threshold: float = 0.8) -> str | None:
-    """在候选里挑最像 `word` 的一个; 相似度不到阈值就返回 `None` (宁缺勿滥)。
+    """挑最像的: 在候选里挑与 `word` 最相似的一个
 
-    阈值与 clap 的 `did_you_mean` 一致 (Jaro-Winkler > 0.8)。前缀相同的长选项容易越过阈值:
-    `--verbose` 与 `--version` 的相似度为 0.8825, 输入错一处时二者会互相推荐。
+    阈值与 clap 的 `did_you_mean` 一致 (Jaro-Winkler > 0.8)。前缀相同的长选项容易越过阈值: `--verbose` 与 `--version` 的相似度为 0.8825, 输入错一处时二者会互相推荐。
+
+    :param word: 用户输入的原文
+    :param candidates: 候选集合
+    :param threshold: 相似度下限
+    :return: 最相似的候选; 没人越过阈值时为 `None`
     """
     best: str | None = None
     best_score = threshold
@@ -171,5 +210,9 @@ def best_match(word: str, candidates: Sequence[str], threshold: float = 0.8) -> 
 
 
 def format_items(values: Sequence[Any]) -> str:
-    """把可选值拼成 `a, b, c` 形态 (字符串原样, 其余用 `str`)。"""
+    """拼清单: 把可选值拼成 `a, b, c` 形态
+
+    :param values: 取值序列
+    :return: 逗号加空格分隔的文本
+    """
     return ", ".join(str(value) for value in values)

@@ -35,6 +35,12 @@ class YearRow:
 
 
 def _label(rows, names) -> Decimal:
+    """取行金额: 按一组候选行名取第一个命中的金额
+
+    :param rows: 报表行
+    :param names: 候选行名
+    :return: 命中的金额; 一个都没命中时为零
+    """
     for row in rows:
         if row.label in names:
             return row.amount
@@ -43,6 +49,14 @@ def _label(rows, names) -> Decimal:
 
 def build(book: Book, ledger: Ledger, years: Sequence[int],
           shares=None) -> List[YearRow]:
+    """算逐年: 单主体逐年的利润表与资产负债表关键行
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param years: 年度序列
+    :param shares: 股本登记; `None` 表示现读
+    :return: 逐年比较行列表
+    """
     from .notes import eps_note
 
     out = []
@@ -67,7 +81,14 @@ def build(book: Book, ledger: Ledger, years: Sequence[int],
 
 def consolidated_years(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Document],
                        years: Sequence[int]) -> List[YearRow]:
-    """合并口径的逐年比较: 各主体相加后扣内部交易与未实现利润。"""
+    """算合并逐年: 各主体相加后扣内部交易与未实现利润
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param docs: 单据
+    :param years: 年度序列
+    :return: 逐年比较行列表
+    """
     from .multi import consolidated_summary
     from .reports import balance_sheet
 
@@ -89,7 +110,11 @@ def consolidated_years(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Do
 
 
 def render(rows: Sequence[YearRow]) -> str:
-    """逐年并排; 有每股收益时多一列, 没有就不留空列。"""
+    """渲染比较表: 逐年并排, 有每股收益时多一列、没有就不留空列
+
+    :param rows: 逐年比较行
+    :return: Markdown 表格文本
+    """
     has_eps = any(r.eps is not None for r in rows)
     head = '| 年度 | 营业收入 | 营业成本 | 净利润 | 资产合计 | 负债合计 | 所有者权益 |'
     sep = '| --- | --- | --- | --- | --- | --- | --- |'
@@ -107,12 +132,22 @@ def render(rows: Sequence[YearRow]) -> str:
 
 
 def retained_profit(book: Book, ledger: Ledger, day: date) -> Decimal:
-    """期末未分配利润(利润分配科目余额的正数表示亏损, 这里转换成"未分配利润"口径)。"""
+    """取期末未分配利润: 利润分配科目余额取反
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: 未分配利润; 科目表里没有「利润分配」时为零
+    """
     code = next((a.code for a in ledger.coa(book, day) if a.name == '利润分配'), None)
     return -ledger.balance_of(code, day) if code else Decimal('0.00')
 
 
 def main() -> int:
+    """跑一遍: 打印 2019-2026 的单主体与合并比较表
+
+    :return: 退出码
+    """
     from .documents import load_documents
     from .flows import load_flows
     from .fx import FxBook

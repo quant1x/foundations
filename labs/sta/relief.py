@@ -52,6 +52,12 @@ class Relief:
 
 
 def load(path: Path = RELIEF_PATH) -> list:
+    """读规则表: 从 `reliefs.yaml` 读减免条目
+
+    :param path: 规则表路径
+    :return: 减免规则列表
+    :raises ContractError: 处理方式不在 `exempt` / `halve` / `credit` / `base_deduct` 之内
+    """
     rows = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     out = []
     for i, row in enumerate(rows):
@@ -74,6 +80,16 @@ def load(path: Path = RELIEF_PATH) -> list:
 
 
 def _matches(relief: Relief, tax: str, day: date, who: Taxpayer) -> bool:
+    """判命中: 规则是否适用于该税种、该日与该纳税人
+
+    条件为三项: 生效日与税种集合、纳税人属性、起征点 (按月或按季销售额)。
+
+    :param relief: 减免规则
+    :param tax: 税种
+    :param day: 判定日
+    :param who: 纳税人属性
+    :return: 全部条件都满足为 `True`
+    """
     if day < relief.span_from or (relief.taxes and tax not in relief.taxes):
         return False
     if relief.taxpayer:
@@ -100,12 +116,27 @@ class Applied:
     @property
     def amount(self) -> Decimal:
         # 不在这里舍入: 统一交给 documents.money()(ROUND_HALF_UP), 否则会二次舍入差 1 分
+        """应纳税额: 基数乘税率, 不在这里舍入
+
+        :return: 未舍入的税额
+        """
         return self.base * Decimal(str(self.rate))
 
 
 def apply(tax: str, day: date, base: Decimal, rate: float, who: Taxpayer | None,
           rules: list | None = None) -> Applied:
-    """把减免叠到"税种 + 期间 + 纳税人 + 基数"上, 返回可解释的结果。"""
+    """叠加减免: 把豁免、基数扣减、减半、抵免依次叠到「税种 + 期间 + 纳税人 + 基数」上
+
+    顺序固定为 exempt → base_deduct → halve → credit; 命中的规则全记进 `hits`, 供凭证备注与断言核对。
+
+    :param tax: 税种
+    :param day: 判定日
+    :param base: 计税基数
+    :param rate: 法定税率
+    :param who: 纳税人属性; `None` 表示不适用任何减免
+    :param rules: 规则集; `None` 表示现读规则表
+    :return: 叠加后的结果
+    """
     result = Applied(tax=tax, base=base, rate=rate)
     if who is None:
         return result

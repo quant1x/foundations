@@ -43,7 +43,12 @@ class ShareRegister:
 
 
 def load_shares(path: Path = SHARES_PATH) -> Dict[str, ShareRegister]:
-    """读股本登记簿; 同一主体只能有一条, 变更日必须递增。"""
+    """读股本登记: 同一主体只能有一条, 变更日必须递增
+
+    :param path: 股本登记文件路径
+    :return: 主体到股本登记簿的字典; 文件不存在时为空字典
+    :raises ContractError: 缺主体 / 主体重复 / 股数为负 / 变更日未递增 / 变更为空
+    """
     source = Path(path)
     if not source.exists():
         return {}
@@ -75,7 +80,13 @@ def load_shares(path: Path = SHARES_PATH) -> Dict[str, ShareRegister]:
 
 
 def shares_at(register: ShareRegister, day: date) -> Decimal:
-    """某日发行在外的股数; 那天还没有登记就报错, 不默认 0 或期初数。"""
+    """取股数: 某日发行在外的股数
+
+    :param register: 股本登记簿
+    :param day: 查询日
+    :return: 该日累计股数; 那天还没有登记就报错, 不默认 0 或期初数
+    :raises ContractError: 该日尚无登记
+    """
     current = None
     for change in register.changes:
         if change.day <= day:
@@ -86,7 +97,16 @@ def shares_at(register: ShareRegister, day: date) -> Decimal:
 
 
 def weighted_average(register: ShareRegister, start: date, end: date) -> Decimal:
-    """加权平均股数: 每段股数 × 该段天数 ÷ 期间总天数, 按天加权。"""
+    """算加权平均: 每段股数 × 该段天数 ÷ 期间总天数, 按天加权
+
+    月内变更不会被算成整月的新数或老数。
+
+    :param register: 股本登记簿
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :return: 加权平均股数
+    :raises ContractError: 结束日早于起始日
+    """
     if end < start:
         raise ContractError('期间结束日早于起始日')
     days = (end - start).days + 1
@@ -103,11 +123,20 @@ def weighted_average(register: ShareRegister, start: date, end: date) -> Decimal
 
 def consolidated_eps(book, ledgers: dict, spec, start: date, end: date, fx=None,
                      ownership=None, shares=None) -> dict | None:
-    """合并口径每股收益: 分子用**归母净利润**, 分母用**母公司**的加权平均股数。
+    """算合并每股收益: 分子用归母净利润, 分母用母公司的加权平均股数
 
-    子公司股东不是集团的普通股股东, 少数股东损益也不进分子 —— 拿各主体净利润相加去除
-    股数是最常见的错法。股本登记挂在合并根节点上; 根是虚拟汇总节点时它本身没有股本,
-    返回 None(附注写"不适用"), 不替它挑一个成员当上市公司。
+    子公司股东不是集团的普通股股东, 少数股东损益也不进分子。股本登记挂在合并根节点上; 根是虚拟汇总节点时它本身没有股本, 返回 `None` (附注写「不适用」), 不替它挑一个成员当上市公司。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param spec: 合并口径
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :param fx: 汇率册
+    :param ownership: 股权图; `None` 表示现读
+    :param shares: 股本登记; `None` 表示现读
+    :return: 每股收益结果; 合并根没有股本登记时为 `None`
+    :raises ContractError: 没有股权图, 无法确定母公司
     """
     from .asof import Period
     from .consolidation import load_ownership
@@ -133,7 +162,15 @@ def consolidated_eps(book, ledgers: dict, spec, start: date, end: date, fx=None,
 
 def earnings_per_share(net_profit: Decimal, register: ShareRegister,
                        start: date, end: date) -> dict:
-    """基本/稀释每股收益; 分子是归母普通股股东的净利润。"""
+    """算每股收益: 基本与稀释两种口径
+
+    :param net_profit: 归母普通股股东的净利润
+    :param register: 股本登记簿
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :return: 含归属主体、净利润、加权股数、基本与稀释每股收益的字典
+    :raises ContractError: 加权平均股数为零
+    """
     weighted = weighted_average(register, start, end)
     if weighted == 0:
         raise ContractError('%s 的加权平均股数为零, 每股收益无定义' % register.entity)

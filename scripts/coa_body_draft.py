@@ -67,7 +67,11 @@ LEVELS = {k: tuple(v) for k, v in (yaml.safe_load(
 
 
 def liquidity(code: str) -> str:
-    """报表属性(流动/非流动): 与会计分类分开, 由编码段推。"""
+    """报表属性(流动/非流动): 与会计分类分开, 由编码段推。
+
+    :param code: 科目编码
+    :return: 报表属性; 非资产负债类科目给空串
+    """
     if code[0] == '1':
         if code in ('1481', '1482'):
             return '流动资产'
@@ -81,10 +85,19 @@ HEAD = "# COA 科目本体\n# 第一层是数字大类 1 资产 / 2 负债 / 3 �
 
 
 def norm(name: str) -> str:
+    """统一科目名写法: 「帐」归「账」、去空格。
+
+    :param name: 科目名
+    :return: 归一后的名字
+    """
     return name.replace('帐', '账').replace(' ', '').strip()
 
 
 def main() -> int:
+    """重建本体档案: 由 code_aliases.yaml 汇总各制度科目, 输出 body.yaml。
+
+    :return: 退出码, 正常为 0
+    """
     book = Book.load()
     # 护栏: 原 body.yaml 里的 tier 段数必须能由 code_aliases.yaml 重建出来, 少了就拒跑
     _cur = yaml.safe_load((OUT_COA / 'body.yaml').read_text(encoding='utf-8')) or {}
@@ -129,6 +142,12 @@ def main() -> int:
 
     # 同码合并：同制度 + 时间不重叠 = 分段更名
     def disjoint(a: dict, b: dict) -> bool:
+        """判断两条本体在同一制度内是否时段互斥。
+
+        :param a: 一条本体, 含 map
+        :param b: 另一条本体, 含 map
+        :return: 无重叠为 True
+        """
         shared = set(a['map']) & set(b['map'])
         if not shared:
             return False
@@ -145,7 +164,11 @@ def main() -> int:
         return True
 
     def merge_key(body: dict) -> str:
-        """4 位码可作合并键(同码分段更名); 3 位码只在制度内唯一, 跨行业会重码, 按名称当键。"""
+        """4 位码可作合并键(同码分段更名); 3 位码只在制度内唯一, 跨行业会重码, 按名称当键。
+
+        :param body: 一条本体
+        :return: 合并键
+        """
         code = body['code']
         return code if len(code) == 4 else 'name:' + body['name']
 

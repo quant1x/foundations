@@ -17,10 +17,21 @@ _failures = []
 
 
 def _dt(*args: int) -> datetime:
+    """按 UTC 组一个时刻, 省掉每处都写 `tzinfo=UTC`
+
+    :param args: 透传给 `datetime.datetime` 的位置参数(年月日时分秒)
+    :return: 带 UTC 时区的时刻
+    """
     return datetime(*args, tzinfo=UTC)
 
 
 def check(name: str, condition: bool, detail: str = "") -> None:
+    """记一条断言结果: 通过打印 `ok`, 失败登记并打印失败详情
+
+    :param name: 用例名
+    :param condition: 断言结果
+    :param detail: 失败时附带的说明
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -32,9 +43,17 @@ class FakeClock:
     """可拨动的时钟, 只用于用例。"""
 
     def __init__(self, moment: datetime):
+        """**建时钟**: 定在某个时刻上, 之后由用例手工拨动
+
+        :param moment: 初始时刻
+        """
         self.moment = moment
 
     def __call__(self) -> datetime:
+        """取当前时刻(供 `debug_clock` 调用)
+
+        :return: 最后一次拨到的时刻
+        """
         return self.moment
 
 
@@ -44,6 +63,11 @@ _calls = []
 
 @cron_cache("0 * * * *", debug_clock=_clock)
 def load(name: str = "x") -> int:
+    """被装饰的取样函数: 每次真实调用都记一笔
+
+    :param name: 调用标识, 参与组键
+    :return: 截至本次的调用次数
+    """
     _calls.append(name)
     return len(_calls)
 
@@ -61,6 +85,11 @@ _clock = FakeClock(_dt(2026, 10, 31, 9, 0))
 
 @cron_cache("0 * * * *", maxsize=1, debug_clock=_clock)
 def one(value: int) -> int:
+    """容量为 1 的被装饰函数, 用于验证 LRU 淘汰
+
+    :param value: 原样返回的取值
+    :return: 传入的取值
+    """
     return value
 
 
@@ -74,6 +103,11 @@ _clock = FakeClock(_dt(2026, 10, 31, 9, 0))
 
 @cron_cache("0 * * * *", maxsize=0, debug_clock=_clock)
 def passthrough(value: int) -> int:
+    """`maxsize=0` 下的被装饰函数: 只透传, 不缓存
+
+    :param value: 原样返回的取值
+    :return: 传入的取值
+    """
     return value
 
 
@@ -90,6 +124,10 @@ _clock = FakeClock(_dt(2026, 10, 31, 9, 0))
 
 @cron_cache("0 * * * *", debug_clock=_clock)
 def boom() -> None:
+    """必然抛异常的被装饰函数, 用于验证异常不入缓存
+
+    :raises RuntimeError: 每次调用都抛
+    """
     raise RuntimeError("boom")
 
 
@@ -105,6 +143,12 @@ _clock = FakeClock(_dt(2026, 10, 31, 9, 0))
 
 @cron_cache("0 * * * *", debug_clock=_clock)
 def keyed(a: int, b: int = 0) -> str:
+    """多参数被装饰函数, 用于验证按键隔离
+
+    :param a: 第一个位置参数
+    :param b: 第二个参数, 以关键字形式传入
+    :return: `a-b` 文本
+    """
     return f"{a}-{b}"
 
 
@@ -121,6 +165,11 @@ _clock = FakeClock(_dt(2026, 10, 31, 9, 0))
 
 @cron_cache("0 * * * *", debug_clock=_clock)
 def purged(key: str) -> str:
+    """用于验证 `purge_expired` 的被装饰函数
+
+    :param key: 原样返回的取值, 也是组键
+    :return: 传入的取值
+    """
     return key
 
 

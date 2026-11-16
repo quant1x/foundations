@@ -26,7 +26,12 @@ TODO_FILENAME = "THIRD-PARTY-TODO.md"
 
 
 def dump(root: Path, issues: List[str]) -> Path | None:
-    """把待办写入仓库根; 无待办时删除已存在清单。返回清单路径或 None。"""
+    """把待办写入仓库根; 无待办时删除已存在清单。返回清单路径或 None。
+
+    :param root: 仓库根目录
+    :param issues: 待人工处理的事项
+    :return: 清单路径; 无待办(或已删除旧清单)时返回 `None`
+    """
     todo = root / TODO_FILENAME
     if not issues:
         if todo.is_file():

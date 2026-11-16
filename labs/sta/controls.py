@@ -38,12 +38,25 @@ class Workflow:
     """人工凭证的提交-审核-入账流程。"""
 
     def __init__(self, ledger: Ledger, log: AuditLog | None = None):
+        """构造: 绑上账簿与操作日志
+
+        :param ledger: 账簿
+        :param log: 操作日志; `None` 表示不记日志
+        """
         self.ledger = ledger
         self.log = log
         self._drafts: Dict[str, Draft] = {}
 
     # --- 提交 ---------------------------------------------------------------
     def submit(self, voucher: Voucher, maker: str, role: str = 'maker') -> Draft:
+        """提交: 登记为草稿, 系统凭证与借贷不平的凭证一律拒绝
+
+        :param voucher: 凭证
+        :param maker: 制单人
+        :param role: 角色
+        :return: 草稿
+        :raises ControlError: 系统凭证 / 已在流程中 / 借贷不平
+        """
         require(role, 'submit')
         if maker == SYSTEM:
             raise ControlError('系统凭证不需要走人工审核流程')
@@ -59,6 +72,14 @@ class Workflow:
 
     # --- 审核 ---------------------------------------------------------------
     def approve(self, no: str, checker: str, role: str = 'checker') -> Draft:
+        """审核: 制单与审核不得同一人, 且只能审核草稿
+
+        :param no: 凭证号
+        :param checker: 审核人
+        :param role: 角色
+        :return: 审核后的草稿
+        :raises ControlError: 不在流程中 / 已审核过 / 制单与审核同一人
+        """
         require(role, 'approve')
         draft = self._get(no)
         if draft.status != 'draft':
@@ -73,6 +94,15 @@ class Workflow:
         return approved
 
     def reject(self, no: str, checker: str, reason: str, role: str = 'checker') -> Draft:
+        """退回: 制单与审核不得同一人, 退回后移出流程
+
+        :param no: 凭证号
+        :param checker: 审核人
+        :param reason: 退回原因
+        :param role: 角色
+        :return: 带退回状态的草稿
+        :raises ControlError: 不在流程中 / 制单与审核同一人
+        """
         require(role, 'reject')
         draft = self._get(no)
         if checker == draft.maker:
@@ -82,6 +112,14 @@ class Workflow:
 
     # --- 入账 ---------------------------------------------------------------
     def post(self, no: str, actor: str = '', role: str = 'bookkeeper') -> Voucher:
+        """入账: 只有已审核的凭证能入账
+
+        :param no: 凭证号
+        :param actor: 记账人
+        :param role: 角色
+        :return: 已入账的凭证
+        :raises ControlError: 不在流程中 / 未经审核
+        """
         require(role, 'post')
         draft = self._get(no)
         if draft.status != 'approved':
@@ -93,16 +131,31 @@ class Workflow:
         return draft.voucher
 
     def pending(self) -> List[Draft]:
+        """列待办: 还没审核通过的草稿
+
+        :return: 草稿列表
+        """
         return [d for d in self._drafts.values() if d.status != 'approved']
 
     def _get(self, no: str) -> Draft:
+        """取草稿: 按凭证号取流程中的草稿
+
+        :param no: 凭证号
+        :return: 草稿
+        :raises ControlError: 不在流程中
+        """
         if no not in self._drafts:
             raise ControlError('凭证 %s 不在流程中' % no)
         return self._drafts[no]
 
 
 def post_system(ledger: Ledger, voucher: Voucher) -> None:
-    """系统凭证: 直接入账, maker/checker 记为 system, 与人工凭证可区分。"""
+    """系统入账: 直接入账, `maker` / `checker` 记为 `system`, 与人工凭证可区分
+
+    :param ledger: 账簿
+    :param voucher: 凭证
+    :raises ControlError: 账簿拒收
+    """
     try:
         ledger.post(voucher)
     except LedgerError as e:

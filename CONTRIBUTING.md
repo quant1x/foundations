@@ -1,9 +1,9 @@
 # FOUNDATIONS — 协作规范
 
-> 本文件是**架构与语义层的规范源**：语言角色、目录布局、命名、文档、测试、变更流程。
-> git 提交规范与作业纪律的规范源是根目录 [AGENTS.md](AGENTS.md)（已含主题模板、Windows 传参与
-> 核对清单），本文件不复制其细则。两处冲突时按主题归属判定：提交与作业纪律 → AGENTS.md，架构 /
-> 语义 / 目录 / 文档 / 测试 → 本文件。
+> **本文件是本仓库唯一的规范源**：架构与语义、目录布局、命名与注释、文档、测试、变更流程、
+> git 提交与工作准则全部在这里。根目录的 [AGENTS.md](AGENTS.md) 只是面向 AI 的入口索引
+> （读什么、哪些线不能踩、改完怎么验）；与本文件冲突时**以本文件为准**。
+> 构建、依赖与发布的具体命令见 [README.md](README.md)「快速开始」与各工具目录的 `README.md`。
 
 foundations 是**单仓多语言库（monolibrary）**：同一份语义，Python 写 spec，Rust 写生产实现，
 两侧同名落地、跑同一批用例。
@@ -13,14 +13,16 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | 节 | 主题 | 你大概想找 |
 | --- | --- | --- |
 | [1](#1-项目定位与核心概念) | 项目定位与核心概念 | Spec / 生产实现 / 用例 / 契约 |
-| [2](#2-语言与版本基线) | 语言与版本基线 | 最低版本、语言角色、Go 存量定位 |
+| [2](#2-语言与版本基线) | 语言与版本基线 | 最低版本、语言角色、术语口径 |
 | [3](#3-目录与多语言布局) | 目录与多语言布局 | 根即实现根、同名不同后缀、`mod.rs` ↔ `__init__.py` |
-| [4](#4-命名与数据契约) | 命名与数据契约 | snake_case、Rust 可见性、标量宽度、字段口径 |
-| [5](#5-代码规范) | 代码规范 | 注释边界、base 优先、调试开关、幂等、导入、编码 |
+| [4](#4-命名与数据契约) | 命名与数据契约 | snake_case、C++ 命名空间、Rust 可见性、标量宽度、字段口径 |
+| [5](#5-代码规范) | 代码规范 | 注释格式、base 优先、调试开关、幂等、导入、编码、卡点与抽象接口 |
 | [6](#6-文档规范) | 文档规范 | 目录 README、模块 `.md` 五节、落地状态、文件名串形 |
-| [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍 |
-| [8](#8-变更流程) | 变更流程 | Spec → 实现 → 验证、何时先立提案 |
-| [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、autochangelog |
+| [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍、边界优先 |
+| [8](#8-变更流程) | 变更流程 | 先建单、RFC 提案、Spec → 实现 → 验证 |
+| [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、autochangelog、发布工具 |
+| [10](#10-git-提交规范) | git 提交规范 | 主题模板、正文、Windows 传参、禁止事项 |
+| [11](#11-工作准则) | 工作准则 | 编码前思考、简洁优先、精准修改、目标驱动执行 |
 
 ---
 
@@ -62,6 +64,8 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
   并更新 `pyproject.toml` / `rust-toolchain.toml`。
 - 版本基线变更时同批更新本表与 [README.md](README.md)。注意 `pyproject.toml` 的
   `[tool.pyright] pythonVersion` 是**类型检查目标**，不是运行基线，两者不要混用。
+- C++ 只以 **MSVC v143 + CMake ≥ 3.25 + Conan 2** 为验证环境；GCC / Clang 未纳入本仓验证矩阵，
+  新增 C++ 实现不要假设它们能直接编过。
 
 ### 2.2 语言角色与演进顺序
 
@@ -75,11 +79,30 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 
 - **主线是 Python → Rust**：语义先由 Python 定，Rust 为生产实现；Go / C++ / Zig 按需对等落地，
   不自行发明分支。
+- **必做与可选**：`python` 与 `rust` **必须实现**；`c++` / `go` / `zig` 为**可选对等实现**，
+  按需落地，未实现时对照表留 `—`，不改变该行的落地状态。
+- **对照表列序固定** `python → rust → c++ → go → zig`：本仓无 Java 存量，将来引入再在末尾增列；
+  列序与表头不因角色调整而改。
 - **新增语言或调整角色**：同批更新本节与 README，再投入使用；各语言公共 API 以 Python spec 为准。
 - **Go 不再"只冻不扩"**：新语义需要 Go 版本时，按 spec 对等实现。
 - **不得把某门语言当成全部语言的语义源头**（反例：文档写"以 Rust 为基准"）。语义判断以 Python
   为准。
-- 某能力只在非 Python 侧存在时，先补 Python spec，再谈落地，不允许"某语言有、Python 没有"长期并存。
+- **跨语言差异先由 Python 定案**：再推广到生产实现，最后到可选语言；某能力只在非 Python 侧存在时，
+  先补 Python spec，再谈落地，不允许"某语言有、Python 没有"长期并存。
+
+### 2.3 术语：语义与实现
+
+跨语言的文档、注释与提交信息按同一条分界用词：
+
+- **语义只谈"是否相同"**：行为、契约、默认值、失败约定只有**相同 / 不同**（可写"一致 / 等价 /
+  有差异"）。**不存在"语义同构"** —— 含义是抽象的，没有可供映射的结构。
+- **"同构 / 异构"只用于实现**：它描述代码的结构与形式（类型系统、内存布局、控制流、运行时）。
+  本仓 Rust / Go / C++ / Zig 的实现都是各语言原生代码，**结构不同 = 实现异构**；它们对外的行为
+  必须与 Python spec **语义相同**。
+- **标准表述**："实现异构、语义相同"。判断依据永远是 Python spec（§2.2），不写"以某语言为基准 /
+  参考实现"。
+- **例**：同一个 `value` / `label` 枚举，Python 用 `Enum`、Go 用 `iota` + `map`、C++ 用
+  `enum class` —— 实现各异，含义必须完全相同。
 
 ## 3. 目录与多语言布局
 
@@ -90,6 +113,9 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 Rust 侧用 `mpr/Cargo.toml`。其中根 `Cargo.toml` 是**工作区清单**，成员目录各自还有一份
 `Cargo.toml`。模块在两种语言里的路径取自同一目录相对路径，因此语义位置一致：
 `panshi/data/calendar.py` ↔ `panshi/data/calendar.rs` ↔ `panshi::data::calendar`。
+
+**导入 / 包含路径本身属于语义**：同一功能在各语言的模块路径必须同构，路径不同即视为语义不一致，
+与函数名、默认值同级对待。
 
 Rust 工作区成员：`panshi`（可发布，lib 根 `panshi/mod.rs`）、`mpr`（`quant1x-mpr`，lib 名 `mpr`，
 根 `mpr/mod.rs`，不依赖 panshi，`publish = false`）、`labs`（实验性，`publish = false`）、
@@ -115,6 +141,9 @@ panshi/data/
 **不得**按语言拆目录（`python/`、`rust/`）把同一功能物理隔开 —— 同目录并列才能形成"看到
 `calendar.py` 顺手去看 `calendar.rs` 和 `holiday/README.md`"的对照。工具链要求目录即成包时（Python 的
 `__init__.py`、Rust 的 `mod.rs`），在**该功能目录内**加同名入口文件对齐，层级不因此改道。
+
+**语义拆成几个模块，各语言就拆成几个文件**：不得把 Python 的多个职责合并进一个 `.rs` / `.go`；
+文件按本节同目录同名不同后缀对位。
 
 ### 3.3 包的登记
 
@@ -144,9 +173,9 @@ panshi/data/
   - 跨目录的全仓审计 / 迁移脚本放 `temp/<最近的相关目录>/`（如 `temp/scripts/`），同样不得落在根。
   - 自检：`temp/` 根目录出现散落文件，就是放错了。
 - **落点边界：只在项目目录内写**。智能体与脚本产生的临时文件、导出物、调试脚本都落 `temp/`，
-  **不得写到项目目录之外** —— 家目录、桌面、系统临时目录、外部仓库一律不写，避免到处留垃圾。
-  工具自身的缓存（`__pycache__/`、`target/`）例外，由工具管理。确需写到项目外（如修改编辑器配置）时，
-  必须先得到用户明确要求，并在回复里点名具体路径。
+  **不得写到项目目录之外** —— 家目录、桌面、系统临时目录（`%TEMP%` / `/tmp`）、外部仓库一律不写，
+  避免到处留垃圾。工具自身的缓存（`__pycache__/`、`target/`）例外，由工具管理。确需写到项目外
+  （如修改编辑器配置）时，必须先得到用户明确要求，并在回复里点名具体路径。
 - `temp/` 在 `.gitignore` 中，**不入库、不进提交**，也不属于交付物：里面允许乱，但只允许在 `temp/`
   里乱 —— 不要把这些文件塞进 `panshi/`、`mpr/`、`labs/` 等源码目录，会被下一个人当成契约。
 - 文档、代码与提交信息**不得引用 `temp/` 里的路径**（那条路径在别人机器上不存在）。需要长期存在的
@@ -156,14 +185,23 @@ panshi/data/
 
 ## 4. 命名与数据契约
 
-### 4.1 总纲：semantic name 优先
+### 4.1 总纲：snake_case 优先
 
-Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言惯例写 PascalCase，C++ / Zig 的
-函数名写 `snake_case`。各语言都不得用字形差异推翻语义名。
+只要目标语言允许小写蛇形，公开函数名**一律 snake_case**，不得用驼峰（lowerCamel / PascalCase）。
 
-跨语言"命名一致"指**语义名一致**，不是字形一致。反例：在 Python 侧写 `getQuarterByDate`，再声称
-"Rust 那边就是这么叫的" —— 正确写法是 Python / Rust 都叫 `get_quarter_by_date`，Go 叫
-`GetQuarterByDate`，谁都不能用自己的字形推翻语义名。
+跨语言"命名一致"指**语义名一致**，不是字形一致：
+
+| 语言 | 公开函数 | 说明 |
+| --- | --- | --- |
+| Python / Rust / C++ / Zig | `get_quarter_by_date` | 必须蛇形 |
+| Go | `GetQuarterByDate` | 导出标识符须大写开头，仅字形不同，逐词对应 |
+
+**禁止**反过来说"要与 Go 同名"而让 Python / Rust / C++ 保留驼峰。反例：在 Python 侧写
+`getQuarterByDate`，再声称"Rust 那边就是这么叫的" —— 正确写法是 Python / Rust 都叫
+`get_quarter_by_date`，Go 叫 `GetQuarterByDate`，谁都不能用自己的字形推翻语义名。
+
+语义名以 Python（spec）为准：新语义先在 Python 定名，其余语言沿用；若某能力只在非 spec 语言存在，
+先补 Python spec 再推广。跨语言对应关系登记在模块 `.md` 的功能清单。
 
 ### 4.2 代码内书写惯例
 
@@ -171,11 +209,25 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
 | --- | --- | --- | --- | --- |
 | Python | PascalCase | snake_case | snake_case | UPPER_SNAKE（`IntFlag` 成员） |
 | Rust | PascalCase | snake_case | snake_case | 变体 PascalCase、`const` SCREAMING_SNAKE |
-| Go | PascalCase | PascalCase（导出）/ camelCase（私有） | camelCase | PascalCase |
+| Go | PascalCase | PascalCase（导出）/ camelCase（私有） | camelCase（严禁蛇形） | PascalCase |
 | C++ | PascalCase | snake_case | snake_case | UPPER_SNAKE |
 | Zig | PascalCase | snake_case | snake_case | UPPER_SNAKE |
 
-### 4.3 Rust 模块树与可见性
+未列语言遵循其社区规范；正式纳入前须先进入 §2.1 的版本表。
+
+### 4.3 C++ 命名空间与头文件
+
+- **命名空间以 `mpr` 为根**，仓库根下的子目录为第二级：`mpr/flag/flag.hpp` → `mpr::flag`。
+- 存量 `mpr/argparser/` 仍是裸命名空间 `argparser`（未挂根），按模块逐个收敛，**不做一次性大范围
+  改名**；新写的 C++ 代码不再沿用该形态。
+- **头文件引用**：一律引号形式、以 `mpr/` 打头 —— `#include "mpr/argparser/spec.hpp"`。构建的
+  include 根是仓库根，源码树与安装布局都命中这一形态；**禁止**逐级回溯的 `"../base/cron.h"` 与
+  少了 `mpr/` 前缀的写法。同目录引用写文件名，第三方与标准库仍用尖括号
+  （`#include <string>` / `#include <spdlog/spdlog.h>`）。
+- **头文件守卫**：统一 `#pragma once`（本仓不写宏式守卫）。
+- C++ 是**存量依赖**、非必实现语言（§2.2）：新增 C++ 实现按需，不改变行的落地状态。
+
+### 4.4 Rust 模块树与可见性
 
 - `panshi/mod.rs` ↔ `panshi/__init__.py`，`panshi/data/calendar.rs` ↔ `panshi/data/calendar.py`：
   同目录、同词干，只换后缀。
@@ -184,24 +236,29 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
 - 公开路径即语义路径（`panshi::data::calendar::Calendar`），不得用 `pub use` 把符号
   搬到别的层级后当成新契约。
 
-### 4.4 公开符号命名
+### 4.5 公开符号命名
 
 - 类型名不受蛇形约束：类 / 枚举 / 结构体沿用 PascalCase，且**跨语言同名**（`Calendar`、
   `CalendarType`、`MarketCalendar`）。
 - 枚举成员按语言惯例书写、按语义对应，并在模块 `.md` 的功能清单里给出对照（Python
   `CalendarType.TRADING` ↔ Rust `CalendarType::Trading`）。**不得以某一侧的字形推翻另一侧**。
+- 函数名已含模块前缀时**不套同名命名空间**（`mmap_open` 直接位于 `mpr::base`，而非
+  `mpr::base::mmap::mmap_open`）。
 - 语义名以 Python（spec）为准：新语义先在 Python 定名，Rust 沿用；只有 Rust 侧存在的名字一律视为
   待补的 spec 缺口。
 
-### 4.5 标量类型
+### 4.6 标量类型
 
 - **Python 不做名义类型**：整数就是 `int`、浮点就是 `float`，不引入 `i8` / `u8` 一类的注解层，也不
   靠它们做越界校验。
 - **Rust 显式宽度**：整型写 `i32` / `i64` / `u32` / `u64`，浮点写 `f64`；**禁止** `usize` / `isize`
   穿过契约边界（长度与下标可在循环内部使用，但不进类型字段与序列化）。
+- **平台相关或非标量类型不进协议**：`size_t` / `char` / Zig 的平台宽度类型同样只在实现内部使用，
+  跨语言边界收敛到定宽标量（字符统一 `u32`，平台宽度收敛到 `u64` / `i64`）。
+- **不得自造别名**（`rust_i8` / `i8_t` 等）。
 - 宽度与单位（秒 / 毫秒 / 微秒、交易日序号 / Unix 时间戳）属契约，写进模块 `.md`，不靠读实现猜。
 
-### 4.6 数据契约
+### 4.7 数据契约
 
 跨语言共享的类型、字段名、默认值、缺失值表示与失败约定，以模块 `.md` 为准，禁止各语言各自定义；
 字段名统一小写蛇形。日期与时间必须写明时区口径（UTC 时间戳 / 交易所本地日）与粒度，且两侧一致
@@ -222,6 +279,75 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   不成立写的是过程。描述现状的失效不算过程（「该式恒为真，别照着注释信它的返回值」是现状）。
 - 跨语言差异、失败约定、平台与地区差异等**语义判据**写进模块 `.md`，不留在代码注释里。
 
+#### 5.1.1 三类注释的格式（唯一写法）
+
+样板参考 [panshi/tool/vscode_sync/layers.py](panshi/tool/vscode_sync/layers.py) 的模块 docstring 与
+[panshi/data/calendar.py](panshi/data/calendar.py) 的类 docstring。
+
+**① 源代码（模块）** —— 每个 `.py` 必须有模块 docstring：
+
+```python
+"""<领域> —— <一句话，关键词用 **加粗**>
+
+<做什么 / 不做什么（边界）/ 为什么这样，2-4 段>
+<需要展开时用 `## 小节` 分段>
+"""
+```
+
+- 首行固定 `<定位> —— <一句话>`，破折号前后各一空格，关键词加粗。
+- 必须交代边界：这个模块**不**负责什么，比负责什么更重要。
+- 规则口径（判据、单位、失败约定）写进模块 `.md`，模块 docstring 只留一句指向。
+
+**② 类** —— 每个类必须有 docstring，构造参数逐条登记：
+
+```python
+class X:
+    """<定位> —— <一句话，关键词用 **加粗**>
+
+    <不变量、构造约束、失败口径>
+
+    :param field_a: 说明
+    :param field_b: 说明
+    """
+```
+
+- **dataclass / 构造参数**：字段说明一律写成类 docstring 里的 `:param <字段名>:`。
+  **禁止**在字段行尾写 `# 注释`，**禁止**在字段下方挂裸字符串（后者在枚举成员上会变成死语句）。
+- **非构造属性**：用 `:ivar <名>:`。
+- **枚举成员**：不是构造参数，无法写 `:param:`，一律行尾 `#: 说明`。
+- 模块级常量：docstring 紧跟常量定义之后。
+
+**③ 函数 / 方法** —— **必须写，无一例外**（含私有函数）：
+
+```python
+def f(a: T, b: U = 1) -> R:
+    """**动词短语**: 一句话说明做什么
+
+    <边界、副作用、为什么这么写；可省略>
+
+    :param a: 说明（不重复类型，签名已有；标识符用反引号）
+    :param b: 说明
+    :return: 说明
+    :raises ValueError: 触发条件
+    """
+```
+
+- 段落顺序固定：首行 → 空行 → 说明 → 空行 → `:param` → `:return` → `:raises`。
+- `:return:` 是单数，不是 `:returns:`；无返回值则整行省略。
+- **类型不重复**：签名已经给出类型，`:` 后只写语义。
+- 只有一句也要按 `**短语**: 一句话` 起头；`@property`、一行 getter 同样适用（此时可省略 `:return:`）。
+
+**禁止的写法**（存量分批整改，新增代码不再出现）：
+
+| 禁止 | 替代 |
+| --- | --- |
+| `Args:` / `Returns:` / `Raises:`（Google 风） | `:param:` / `:return:` / `:raises:` |
+| `参数:` / `返回:` / `异常:`（中文标记） | 同上 |
+| `:returns:` | `:return:` |
+| 字段行尾 `# 说明`、字段下方裸字符串 | 类 docstring 的 `:param:` |
+| 枚举成员后跟 `"""..."""` | 行尾 `#:` |
+| docstring 里写"本轮 / 上一版 / 原来" | 写进提交信息 |
+
 ### 5.2 通用能力优先落 `mpr/base`
 
 `mpr/base/` 是基础库的通用能力层（配置、文件、日志、时间戳、网络、交易所适配、数值）。
@@ -237,7 +363,8 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   同名实现），业务模块只调用。
 - **跨语言同口径**：base 的新能力先由 Python 定名定语义，再 Rust 跟随；共用同一语义名、同一返回
   口径、同一失败约定。
-- **回扫既有实现**：base 统一某项能力后，把散落在调用方的私有实现收敛过来并确认已成死代码。
+- **回扫既有实现**：base 统一某项能力后，把散落在调用方的私有实现收敛过来并确认已成死代码；
+  收敛方向是**调用方改成 base 的口径**，不是把 base 改成迁就调用方。
 - **边界**：base 只收与业务域无关的通用能力；地区口径、会计科目、报表格式这类业务语义留在本模块
   （`panshi/`、`labs/sta/`）。
 
@@ -251,7 +378,7 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
 - 命名 `debug_auto_refresh`，不是 `auto_refresh` / `no_refresh` / `offline`；配套环境变量同样带前缀。
 - 默认值即生产行为（不传 = 交给模块自己判），调试值只能显式给出。
 - docstring 与模块 `.md` 写明「调试 / 自检用，生产路径不传、不设」。
-- 不得把它当功能开关写进业务调用方。
+- 不得把它当功能开关写进业务调用方（含跨仓库调用方）。
 
 ### 5.4 重复触发与幂等
 
@@ -264,6 +391,7 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   要么本身按事件唯一键去重。
 - **marker / 判陈时间戳变化不算破坏幂等**：它是元数据，不是业务数据。
 - **确实做不到幂等的路径必须登记**：在模块 `.md` 的 TODO 段写明"重复触发会怎样、为什么暂时接受"。
+  幂等是模块自己的责任，不能靠调用方传 `dedupe=true` 之类的开关兜底（同 §5.3）。
 - **用例要能证明**：涉及写盘的模块，至少有一条"同一批输入跑两遍，产物一致"，能比字节就别只比行数。
 
 ### 5.5 Python 包形态与导入
@@ -287,8 +415,12 @@ Python 与 Rust 的公开函数名一律 `snake_case`；Go 的导出名按语言
   `mpr/` 内部统一用绝对前缀 `mpr.*`。
   **禁止**"省略顶层包"的写法（`from data.calendar import ...`），它在源码形态下偶然可用，装出来
   就断。
-- **可执行验证走 `-m`**：`python -m labs.misc.option`、`python -m panshi.data.holiday._api`（后者
-  是实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
+- **跑用例同样只能包化**：`python -m panshi.data.calendar_test`、`python -m mpr.flag.flag_test`。
+  **禁止** `pytest <目录>` 这类目录形态 —— 目录没有 `__init__.py` 时，pytest 按文件路径推导包名会
+  把 `data/calendar` 推成顶层包，包内相对导入即越界；`--pyargs` 与 `--import-mode=importlib` 都
+  绕不开。
+- **可执行验证走 `-m`**：`python -m labs.misc.option`、`python -m panshi.data.holiday._api`（后者是
+  实现模块，门脸 `__init__.py` 没有 `__main__`）。禁止用 `python panshi/data/xxx.py` 这类路径
   形态 —— 模块会被当成脚本，包内相对导入失效。
 - 第三方与本仓同名时看清楚：PyPI 上的 `mopr` 是**外部已发布库**（本仓用的是它的 `io` / `config` /
   `base.Region`），与本仓的 `mpr` 不是一回事。
@@ -319,10 +451,30 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 - **钩子已随仓库分发**：`.githooks/pre-commit` 查本次新增行是否混入 BOM，`.githooks/commit-msg` 查
   提交信息编码与署名尾注。clone 后执行一次 `git config core.hooksPath .githooks` 生效。
 - **工具回写陷阱**：编辑器插件、`Set-Content`、跨平台拷贝可能把整份文件改成 CRLF 或加 BOM，而可见
-  字符一字未变 —— 症状是 `git status` 报整个文件被改动、`git diff` 为空。按仓库口径重新检出，不要
-  手工另存。
+  字符一字未变 —— 症状是 `git status` 报整个文件被改动、`git diff` 为空。按仓库口径重新检出
+  （`git checkout -- <文件>`），不要手工另存。
 - 新增**源码 / 配置 / 文档**类型时，把 `text eol=lf` 同批写进 `.gitattributes`，否则该类型不受行尾归一化保护；
   资料类不要加。
+
+**提交前自查**（PowerShell，一次看 BOM 与 CRLF，无输出即合规）：
+
+```powershell
+Get-ChildItem -Recurse -Include *.py,*.rs,*.go,*.cpp,*.hpp,*.h,*.zig,*.md -File | ForEach-Object {
+    $b = [IO.File]::ReadAllBytes($_.FullName)
+    # BOM 要全文找, 不能只看头三字节: 更隐蔽的是某次拼接把它混进了行中间
+    $bom = 0; $i = 0
+    while (($i = [Array]::IndexOf($b, [byte]0xEF, $i)) -ge 0) {
+        if ($i + 2 -lt $b.Length -and $b[$i+1] -eq 0xBB -and $b[$i+2] -eq 0xBF) { $bom++ }
+        $i++
+    }
+    $cr = 0; $j = 0
+    while (($j = [Array]::IndexOf($b, [byte]0x0D, $j)) -ge 0) { $cr++; $j++ }
+    if ($bom -gt 0 -or $cr -gt 0) { "$($_.FullName)  BOM=$bom  CR=$cr" }
+}
+```
+
+两个已踩过的失效点：只查 `$b[0..2]`（文件头三字节）会漏掉**行中间**混入的 BOM；`$cr` 若未赋值，
+`-or $cr -gt 0` 恒为假、CRLF 那半边形同虚设。
 
 ### 5.8 卡点先抛"不支持"
 
@@ -338,6 +490,47 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 
 **为什么**：空表会被下游读成"这一天 / 这只票没有数据"，把"没实现"伪装成事实；异常让缺口在第一次
 调用就暴露，也让调用方有明确的分支可判。
+
+配套：**不能因为"暂时不实现"就把契约裁掉** —— 条目留在 TODO 里（可压后），契约本身是业务需求。
+
+### 5.9 抽象接口留给子类实现的方法必须抛异常
+
+凡以抽象基类（`ABC` + `@abstractmethod`）或协议（`Protocol`）表达、**需要子类 / 实现方落地**的方法，
+方法体一律 `raise NotImplementedError(...)`，消息用中文写明「哪个能力没提供、须实现哪个方法」。
+**禁止**用 `...`、`pass`、`return None`、`return []` / `set()` 之类的空值占位。
+
+消息带上类型名，调用点一眼看到是谁没接：
+
+```python
+class Calendar(ABC):
+    @abstractmethod
+    def mask_of(self, utc_ts: float) -> CalendarType | None:
+        raise NotImplementedError(f"{type(self).__name__} 未提供日历: 须实现 mask_of()")
+```
+
+反例（不许出现）：
+
+```python
+@abstractmethod
+def mask_of(self, utc_ts: float) -> CalendarType | None:
+    """某一天成立的类型。"""
+```
+
+**为什么**：`...` 的方法体在漏实现时返回 `None`，上层拿到的是"空"而不是"错" —— 空集合会被读成
+「这天不在册 / 没有数据」，于是"没接"变成"少一天数据"，既没有异常也没有日志，接入方测不出来。
+抛异常则在第一次调用就炸，且消息直接指着要补哪个方法。
+
+**与 §5.8 的分工**：§5.8 管"某项能力整体没实现"（对外调用报不支持）；本节管"接口方法没被子类实现"
+（漏接）。两条都不许用空值代替异常。
+
+**合法的空与未实现必须分开**：某个参数 / 集合本来就允许为空时，空值表达"确实没有"；实现方压根没接
+这个能力时抛异常。
+
+**其它语言**：Rust trait 的必需方法与 C++ 纯虚函数由编译器强制，等价于本节；不要为了"先跑起来"给
+它们补空默认实现。确需默认实现时，方法体写明尚未提供什么（Rust 用 `unimplemented!("…须实现 xxx()")`），
+不许 `Default::default()` / 空容器糊过去。
+
+**存量**：本仓已按本节全量收敛，`panshi/`、`mpr/`、`labs/` 下不再有 docstring-only 的抽象方法体。
 
 ## 6. 文档规范
 
@@ -381,7 +574,8 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 - **可追溯**：§1 / §2 中任一非「已落地」行，必须在 §5 有对应对待办，并由 §5 的「关联章节」反向指回。
 - **同一功能跨语言填同一行**，功能名取语义名（动词短语或 API 名），不按文件切行。
 - **必实现语言是 `python` 与 `rust`**，`c++` / `go` / `zig` 可选：可选语言不落地不影响该行状态，但列与行照留、格内写 `—`。
-- **文档必须是全的**：五门语言的列与行一律预留到位（功能表留列，路线图表与 §4 各表留行）。**未实现不等于不写** —— 删行删列视同缺节；可行性、口径与 TODO 也要按语言交代清楚，不能只写已落地的那门。
+- **文档必须是全的**：五门语言的列与行一律预留到位（功能表留列，路线图表与 §4 各表留行）。**未实现不等于不写** ——
+  删行删列视同缺节；可行性、口径与 TODO 也要按语言交代清楚，不能只写已落地的那门。
 - **`zig` 必须显式占位**：`zig` 属可选语言，但**可选不等于可省略** —— §2 / §2.1 的表头要有 `zig` 列，§1 与 §4.1 / §4.2 / §4.4 / §4.5 的表要有 `zig` 行（该节的表存在时），无落地计划也照写（`—` /「未落地」）；缺 `zig` 列或行按缺节处理。
 
 "为什么这么定"的决定与已否决的替代方案，只在必要时补一小段说明；逐次改动流水归 CHANGELOG，不写进
@@ -408,6 +602,8 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 - **原始资料、口径依据、跨模块计划与盘点放 `docs/`**（现有 `docs/finance/` 即企业会计准则与科目
   表资料）。计划会随进度过期，与档案混在一处必然互相拖累。
 - `docs/` 每个子目录同样有 `README.md` 作索引，新增或移动文件时同步更新。
+- 跨语言差异、失败约定、平台差异等**语义判据**写进模块 `.md`，不要只留在代码注释里；本文件只放
+  跨模块通用的约定，不放某个功能的具体语义。
 
 ### 6.6 文档文件名用串形
 
@@ -435,7 +631,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 ### 7.1 入库用例：模块旁 `<模块>_test.py`
 
 - 与模块同目录、同词干，`if __name__ == "__main__":` 为入口，用 `python -m <包>.<模块>_test` 运行
-  （例：`panshi/data/calendar_test.py` → `python -m panshi.data.calendar_test`）。
+  （例：`panshi/cache/cron_test.py` → `python -m panshi.cache.cron_test`）。
 - 用例要有**断言**，失败时以非零退出码结束；不依赖人工看输出判断成败。
 - 不得依赖网络与外部数据源；必须依赖时用本地固定样本，并在模块 `.md` 的测试段说明来源。
 
@@ -465,24 +661,43 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 
 行为变更一律按 **Spec → 实现 → 验证** 顺序推进，任何一步都不得跳过验证。
 
-**先建单，再动手**：每项功能或任务先在 Codeberg 建一张 Issue，把背景、目标与验收写进正文；
-完成后把工单号写进提交信息正文。建单用本仓工具，不必开网页：
+### 8.1 先建单，再动手
+
+**每项功能或任务先在 Codeberg（`quant1x/foundations`）建一张 Issue**，把背景、需求、不在本次范围与
+验收写进正文（模板见 [.gitea/ISSUE_TEMPLATE/proposal.md](.gitea/ISSUE_TEMPLATE/proposal.md)）；完成后
+把工单号写进提交信息正文（§10.1）。建单用本仓工具，不必开网页：
 
 ```bash
-labs-git-issue create --title "feat: ..." --body-file temp/issue.md --label feature
+# 正文先落到 temp/ 下的文件（§3.5），再交给命令读
+labs-git-issue create --title "特性[panshi/data]:统一日历语义契约" \
+    --body-file temp/issue-calendar.md --label type/feature
+
 labs-git-issue list --state open
+labs-git-issue show --index <工单号>
+labs-git-issue comment --index <工单号> --body "已随 <sha> 落地"
+labs-git-issue edit --index <工单号> --state closed --label status/done
 ```
 
-用法与鉴权见 [panshi/tool/git/issue/README.md](panshi/tool/git/issue/README.md)。不建单直接改代码，事后
-就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从追溯。
+- `--host` / `--repo` 缺省都取 `origin` 远端地址，本仓不必显式写；它们是**全局参数**，写在子命令之前。
+- **标题模板** `<type>[<scope>]:<一句话>`：`type` 取 `特性` / `缺陷` / `任务` / `文档`（与本体
+  `type/feature|bug|task|docs` 对应），`scope` 取仓库目录（`panshi` / `labs/sta` / `tools` / `docs` /
+  `ci`），一句话说清**要什么**，不写"优化一下"、不用版本号代替。
+- **正文四段**：背景 / 需求 / 不在本次范围 / 验收 —— 缺一段就等于没定义做完。**属性不进正文**：标签、
+  指派、截止、里程碑用命令参数表达。
+- **工单号**：**建单接口返回的那个 id 就是工单号**，原样写进提交信息正文。托管方给的是整数还是字母
+  数字串不由我们约定，也不要在脚本或文档模板里假设它的位数与格式 —— 对使用者它只是一个字符串。
+- **令牌与仓库**走环境变量或仓库根 `.env`（已在 `.gitignore`）：`CODEBERG_TOKEN=...`。**不进命令行
+  参数**（会进 shell 历史）。
+- **收尾即关单**：任务完成、验证通过并经确认后，同一轮内就补落地说明并关单 —— `comment` 写
+  `已随 <sha> 落地：<验证结论>`，再 `edit --state closed --label status/done`。**已完成的工单不许留
+  在 open**，`list --state open` 里只该剩没开工的提案。
+- **无单不开工**：不建单直接改代码，事后就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从
+  追溯。
 
-1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。
-2. **实现跟进**：Rust 按 spec 逐项落地，不自行发明分支。
-3. **对拍验证**：用同一批边界样本跑两侧，逐值比对（§7.3）。
-4. **文档同批**：模块 `.md` 的功能清单、状态、TODO 与本轮改动一致。
-5. **一次提交**：两侧实现 + 用例 + 文档同一提交；只落一侧时状态如实标注。
+### 8.2 提案（RFC）：变更受理与裁决
 
-**需要先立提案**（在 issue 里写清背景、候选方案、影响面，长篇论证落 `docs/` 下的独立文档）：
+**需要先立提案**（在 issue 里写清背景、候选方案、影响面，长篇论证落 `docs/` 下的独立文档，新建子目录
+须同批补 `README.md` 索引）：
 
 - 新增或变更跨语言契约（类型、字段、返回值、失败约定）；
 - 破坏性变更（改公开 API、改落盘格式、改默认行为）；
@@ -491,7 +706,16 @@ labs-git-issue list --state open
 
 **不需要提案**：单侧重构、缺陷修复、用例补全、纯文档与注释修正 —— 直接提交。
 
-定案结论必须**回写仓库文档**：AI 协作者与后来人读的是仓库，不读 issue 评论。
+轻量约定：编号复用 Issue 号；公示无实质异议方可定案，但**无异议不等于采纳**；采纳后回写 spec 与模块
+`.md`，原 Issue 转实现跟踪。**定案结论必须回写仓库文档**：协作者与 AI 读的是仓库，不读 issue 评论。
+
+### 8.3 Spec → 实现 → 验证
+
+1. **Spec 先行**：先在 Python 侧把语义写成确定结果（代码 + 用例），边界口径写进模块 `.md`。
+2. **实现跟进**：Rust 按 spec 逐项落地，不自行发明分支。
+3. **对拍验证**：用同一批边界样本跑两侧，逐值比对（§7.3）。
+4. **文档同批**：模块 `.md` 的功能清单、状态、TODO 与本轮改动一致。
+5. **一次提交**：两侧实现 + 用例 + 文档同一提交；只落一侧时状态如实标注。
 
 ## 9. 版本与发布
 
@@ -507,10 +731,123 @@ labs-git-issue list --state open
   `publish = false`，不参与发布。
 - **Python 发布**：只发布 `panshi` 一个发行包（`labs-tool-publish --root .`），`mpr` 随其
   wheel / sdist 一并分发。
-- **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见
-  [AGENTS.md](AGENTS.md) 的提交规范）。
-- [CHANGELOG.md](CHANGELOG.md) 由 autochangelog 生成，**禁止手工编辑**。
+- **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见 §10.1）。
+- **CHANGELOG.md 由 autochangelog 生成，禁止手工编辑**；需手动维护版本号的技术栈配置文件（如
+  `Cargo.toml`）同样交给发布工具，不手动干预。
 - 发布走 `labs-tool-publish`（`panshi/tool/publish`，[说明](panshi/tool/publish/README.md)）：
   认项目名 → 按需装 `build` / `twine` → 构建 sdist + wheel → 版本查重 → `twine upload`。
   在仓库任意目录都能跑（向上找 `pyproject.toml`），`--root <dir>` 可指定别的项目；脚本形态的
   `scripts/publish.ps1` / `publish.sh` 保留给不装 panshi 的环境，逻辑与此一致。
+
+## 10. git 提交规范
+
+### 10.1 提交信息规范
+
+- **提交标题与正文必须使用中文**，准确说明本次变更内容；必要时可保留英文术语（如 `fmt`、`IntFlag`、`setuptools_scm`）作为对象标识。
+- **主题统一模板**：`<type>[<language>]:<summary>`。`<type>[<language>]` 是**给机器读的类型判别前缀**，
+  紧跟其后的**那一个冒号属于前缀的一部分**（与 conventional commits 同口径），故一律用**半角 `:`**；
+  冒号之后的 `<summary>` 是中文正文，其内的标点按中文书写习惯来写，**不受本条约束** ——
+  这条规则只管前缀后面这一个冒号。
+  - `<type>` 取值：`feat`（新特性）、`fix`（修复）、`refactor`（重构）、`perf`（性能）、`docs`（文档）、`test`（测试）、`chore`（例行维护）、`build`（构建与打包）。
+  - `<language>` 取值：`python`、`rust`、`go`、`cpp`、`zig`、`multi`。foundations 是单仓多语言库（monolibrary），同一语义可能有多种语言实现，必须如实标注；本仓库以 `python` 为 spec、`rust` 为生产主线，`go` / `cpp` / `zig` 为按需对等实现。跨语言组合用半角逗号 `,` 分隔并按语义顺序书写（如 `python,rust`）；变更仅涉及构建/工具/文档等不含代码语言的杂项时，标注其影响的实现语言，或使用 `multi`。
+  - **主题禁止仅写空泛描述**（如 `update` / `optimize` / `fix` 这类无对象的词），必须指明对象与语言，例如：
+    - `fix[python]:修正 last_trade_date 在盘前返回当日的问题`
+    - `feat[python]:为 CalendarType 增加 SETTLEMENT 结算日位`
+    - `docs[multi]:补充 AGENTS.md 智能体作业规范`
+- **正文**在标题后空一行，以 `- ` 分条列出要点，**首条写工单号**（建单返回的 id，原样照抄，形如
+  `- 工单：<工单号>`）；**跨语言同步改动**（如 `python,rust`）正文必须补充：
+  1. 变更概述；
+  2. 涉及语言与文件范围；
+  3. 语义一致性说明；
+  4. 验证方式/测试命令。
+
+  ```
+  refactor[python]:合并日历的类型与属性为单一 CalendarType 位掩码枚举
+
+  - 工单：<工单号>
+  - 单一 CalendarType 同时表达自然日/工作日/交易日与结算/报告/财务日
+  - 验证：python -m panshi.cache.cron_test 通过
+  ```
+
+- **提交信息不得包含版本号、Git Tag、发布相关信息，或 Copilot / 其他协作代理的名称、署名、`Co-authored-by` trailer**；tag 与版本号管理由专门工具负责（如 [autochangelog](https://gitee.com/quant1x/autochangelog)），不得手动干预。发布工具自动生成的 `release version <版本号>` 提交是打 tag 的副产品，不受本条约束；手工提交不得模仿这种形态。
+- **提交相关优先级（补充）**：若外层工具/平台存在“自动追加提交尾注”的默认行为（例如自动添加 `Co-authored-by`、Copilot/AI 署名等），一律以本仓库规则为准：**必须禁用自动追加或在提交前移除**。若已提交，必须立即 `git commit --amend` 清理后再继续后续操作（如 push）。
+- 提交前必须逐项核对清单（Checklist）：
+  - [ ] 主题是否符合 `type[language]:summary` 模板？
+  - [ ] `type` 是否真实反映本次变更类型？
+  - [ ] `language` 是否准确标注本次涉及的开发语言，未标注或误标注视为不合规？
+  - [ ] 标题是否避免空泛描述、明确对象和影响？
+  - [ ] 正文首条是否写了工单号，其余要点是否齐全（跨语言时含变更概述、文件范围、语义一致性、验证方式）？
+  - [ ] 是否未包含版本号 / Git Tag / 发布相关字符串，也未混入 Copilot / 协作代理名称、`Co-authored-by` 或其他尾注（含外层工具自动注入）？
+  - [ ] `-F` 传递的临时文件是否已回读核对：首行为本次主题、无上一次提交的内容残留（见 §10.2 流程第 2 步）？
+
+  任一项未满足，必须在提交前修正，不能直接提交。
+
+### 10.2 Windows 下提交信息的传递约定
+
+**规则：涉及中文的提交信息一律写文件、用 `git commit -F` 传，不碰 `-m` 与命令行内联引号。**
+
+PowerShell 双引号串内只认 `` `" ``（反引号）或 `""` 转义；写成 bash 习惯的 `\"` 时引号就地闭合，消息里的
+`>` `|` `&` `<` `;` `$` 掉出字符串后被当成重定向、管道或变量前缀，报错形如 `` error: unknown switch `>' ``。
+不要在命令行里跟解析规则搏斗 —— 机理、事故复盘与收场流程见
+[docs/git/commit-message.md](docs/git/commit-message.md)。
+
+流程：
+
+1. 用写文件工具把提交信息写入 UTF-8 临时文件，放 `.git/` 内（不污染工作树），**文件名带本次主题**，如 `.git/msg-calendar.tmp`。
+2. **提交前回读核对**（不可跳过）：首行是本次主题、字节数与写入内容相符、无上一次残留。
+
+  ```
+  Get-Content .git/msg-calendar.tmp -Encoding utf8 -TotalCount 3
+  (Get-Item .git/msg-calendar.tmp).Length
+  ```
+
+3. 暂存后提交：`git add "<文件>"`，再 `git commit -F .git/msg-calendar.tmp`。
+4. 提交成功后删除临时文件：`Remove-Item .git/msg-calendar.tmp`。
+
+三条判据：
+
+- **不复用文件名**：固定文件名即便每次删了重建，也可能混入上一次的内容。
+- **覆写已有源码先删再写**：不删就写时回读全文（或 `git diff`）；看到重复标识符、拼在一起的标识符、缺引号缺括号，**删掉重敲**，不要在脏文件上局部修补 —— 修补会漏掉没被语法错误暴露的残留。
+- **失败只补提交**：解析阶段失败时 git 一个字都没收到，但 `;` / `&&` 的前序命令可能已执行；重写临时文件后只重跑 `git commit -F`，不必重新 `git add` 或 `git reset`，先用 `git diff --cached --stat` 确认暂存内容。
+
+编码与行尾口径见 §5.7。
+
+### 10.3 禁止事项
+
+- 除非用户明确要求，不得执行 `git commit`、`git push`、`git rebase` 等写操作。
+- 不做破坏性 git 操作（`push --force`、`reset --hard` 等）。
+- tag 与版本号管理由 autochangelog 负责（§9），不得手动干预。
+
+## 11. 工作准则
+
+### 11.1 编码前思考
+
+- 先写明假设；不确定就问，不猜。
+- 有歧义时列出几种解释，不默默选定一种。
+- 任务有明显更简单的做法，直接说出来。
+- 发现代码矛盾或逻辑不一致，先暂停并请求澄清。
+
+### 11.2 简洁优先
+
+- 用最少的代码解决问题，不做冗余实现。
+- 一次性需求不建抽象层、不搭复杂架构。
+- 不预置扩展点与配置项去应付"以后可能用到"。
+- 能显著精简的代码就直接重写，不层层叠加。
+- 判据：以资深工程师的视角读一遍，过于复杂就立即简化。
+
+### 11.3 精准修改
+
+- 只改与当前任务直接相关的代码。
+- 不顺手优化相邻代码、注释与排版。
+- 不重构本来能正常运行的模块。
+- 严格沿用项目现有风格与编码习惯。
+- 本次改动留下的无效导入与废弃变量可以直接删。
+- 既有的死代码与冗余只做文字提醒，不擅自删除。
+
+### 11.4 目标驱动执行
+
+- 动手前先定清楚、可验收的成功标准。
+- 修 Bug：先写用例复现，再改到用例通过。
+- 新增校验：针对异常输入写用例，保证全部通过。
+- 重构：完成后原有测试全部照常通过。
+- 多步骤任务先给一段简短执行计划，每一步标明验证方式。

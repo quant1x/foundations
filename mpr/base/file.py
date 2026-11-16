@@ -6,28 +6,28 @@ import os
 
 
 def env(key: str) -> str:
-    """
-    获取环境变量
+    """取环境变量并去掉首尾空白
+
+    :param key: 环境变量名
+    :return: 变量值; 未设置时为空串
     """
     value = os.getenv(key, '')
     return value.strip()
 
 
 def mkdirs(path: str):
-    """
-    创建目录
-    :param path:
-    :return:
+    """建目录(含中间层级); 已存在则什么也不做
+
+    :param path: 目录路径
     """
     if not os.path.exists(path):
         os.makedirs(path)
 
 
 def touch(filename: str):
-    """
-    创建一个空文件
-    :param filename:
-    :return:
+    """建一个空文件, 父目录不存在时一并建出来
+
+    :param filename: 文件路径
     """
     directory = os.path.dirname(filename)
     mkdirs(directory)
@@ -36,10 +36,9 @@ def touch(filename: str):
 
 
 def homedir() -> str:
-    """
-    获取宿主目录
-    首先会依次获取环境变量QUANT1X_HOME, GOX_HOME, 如果不存在则用~
-    :return:
+    """取宿主目录: 依次看 `QUANT1X_HOME`、`GOX_HOME`, 都没有才用 `~`
+
+    :return: 宿主目录路径
     """
     user_home = env('QUANT1X_HOME')
     if len(user_home) == 0:

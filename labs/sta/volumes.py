@@ -33,17 +33,37 @@ class Volumes:
     rows: dict = field(default_factory=dict)
 
     def put(self, route: str, plane: str, values: dict, period: str = '本年') -> None:
-        """登记一组业务量。`period` 区分本年/上年——11 表要两栏对比。"""
+        """登记业务量: 记下一组 (航线, 机型) 的业务量
+
+        :param route: 航线
+        :param plane: 机型
+        :param values: 指标到数量的映射
+        :param period: 期间, 取 `本年` 或 `上年`
+        :raises ValueError: 出现不认识的指标
+        """
         unknown = set(values) - set(METRICS)
         if unknown:
             raise ValueError('未知业务量指标: %s' % '/'.join(sorted(unknown)))
         self.rows[(period, route, plane)] = {k: Decimal(str(v)) for k, v in values.items()}
 
     def get(self, route: str, plane: str, metric: str, period: str = '本年') -> Decimal:
+        """取业务量: 取某个指标的数量
+
+        :param route: 航线
+        :param plane: 机型
+        :param metric: 指标
+        :param period: 期间
+        :return: 数量; 没登记时为 0
+        """
         return self.rows.get((period, route, plane), {}).get(metric, Decimal(0))
 
     def by_route(self, metric: str, period: str = '本年') -> dict:
-        """把各机型的同一指标按航线加总——22 表是按航线看的。"""
+        """按航线汇总: 把各机型的同一指标按航线加总
+
+        :param metric: 指标
+        :param period: 期间
+        :return: 航线到数量的字典
+        """
         out: dict = {}
         for (row_period, route, _plane), values in self.rows.items():
             if row_period != period:
@@ -52,7 +72,12 @@ class Volumes:
         return out
 
     def by_plane(self, metric: str, period: str = '本年') -> dict:
-        """按机型汇总——民航企 03 表是按机型看的。"""
+        """按机型汇总: 把各航线的同一指标按机型加总
+
+        :param metric: 指标
+        :param period: 期间
+        :return: 机型到数量的字典
+        """
         out: dict = {}
         for (row_period, _route, plane), values in self.rows.items():
             if row_period != period:
@@ -61,19 +86,28 @@ class Volumes:
         return out
 
     def planes(self, period: str = '本年') -> tuple:
+        """列机型: 该期间出现过的机型
+
+        :param period: 期间
+        :return: 机型元组, 已排序
+        """
         return tuple(sorted({plane for (p, _r, plane) in self.rows if p == period}))
 
     def routes(self, period: str = '本年') -> tuple:
+        """列航线: 该期间出现过的航线
+
+        :param period: 期间
+        :return: 航线元组, 已排序
+        """
         return tuple(sorted({route for (p, route, _) in self.rows if p == period}))
 
 
 def load_volumes(path) -> Volumes:
-    """从 YAML 读业务量, 形如:
+    """读业务量: 从 YAML 读 `航线` / `机型` 加各指标的条目
 
-    - 航线: 国内
-      机型: B737
-      班次: 100
-      飞行小时: 2000
+    :param path: 业务量文件路径
+    :return: 业务量表
+    :raises KeyError: 某条缺 `航线` 或 `机型`
     """
     volumes = Volumes()
     for item in yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []:

@@ -19,6 +19,8 @@ from . import dotenv, filesystem
 
 class DotenvTest(unittest.TestCase):
     def setUp(self) -> None:
+        """起临时目录, 并把 `.env` 查找起点收窄到它, 真实仓库根的 `.env` 不会漏进来
+        """
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -28,30 +30,44 @@ class DotenvTest(unittest.TestCase):
         self.addCleanup(starts.stop)
 
     def _env_file(self, text: str) -> None:
+        """在临时目录写一份 `.env`
+
+        :param text: `.env` 全文
+        """
         (self.root / ".env").write_text(text, encoding="utf-8")
 
     def test_dotenv_beats_os_env(self) -> None:
+        """`.env` 与系统环境变量同名时以前者为准
+        """
         self._env_file("PANSHI_PROBE=from-dotenv\n")
         with patch.dict(os.environ, {"PANSHI_PROBE": "from-os"}, clear=False):
             self.assertEqual("from-dotenv", dotenv.env("PANSHI_PROBE"))
 
     def test_os_env_used_when_dotenv_has_no_such_key(self) -> None:
+        """就近的 `.env` 没有该键时退到系统环境变量
+        """
         self._env_file("PANSHI_OTHER=x\n")
         with patch.dict(os.environ, {"PANSHI_PROBE": "from-os"}, clear=False):
             self.assertEqual("from-os", dotenv.env("PANSHI_PROBE"))
 
     def test_default_when_neither_has_it(self) -> None:
+        """两处都没有该键时给默认值, 没给默认值则为空串
+        """
         self._env_file("PANSHI_OTHER=x\n")
         with patch.dict(os.environ, {"PANSHI_PROBE": ""}, clear=False):
             self.assertEqual("fallback", dotenv.env("PANSHI_PROBE", "fallback"))
             self.assertEqual("", dotenv.env("PANSHI_PROBE"))
 
     def test_quotes_and_padding_are_stripped(self) -> None:
+        """成对引号剥掉, 引号内的空白一并 trim
+        """
         self._env_file('PANSHI_PROBE="  quoted  "\nPANSHI_SINGLE=\'single\'\n')
         self.assertEqual("quoted", dotenv.env("PANSHI_PROBE"))
         self.assertEqual("single", dotenv.env("PANSHI_SINGLE"))
 
     def test_inline_comment_export_prefix_and_bom(self) -> None:
+        """BOM、`export ` 前缀与行内 `# 注释` 都要正确去掉
+        """
         self._env_file("\ufeffexport PANSHI_PROBE=token  # 备注\nPANSHI_HASH=\"a#b/c\"\n")
         self.assertEqual("token", dotenv.env("PANSHI_PROBE"))
         self.assertEqual("a#b/c", dotenv.env("PANSHI_HASH"))
@@ -62,6 +78,8 @@ class DotenvTest(unittest.TestCase):
         self.assertEqual("${PANSHI_BASE}/panshi", dotenv.env("PANSHI_PROBE"))
 
     def test_finds_dotenv_upwards_from_cwd(self) -> None:
+        """起点在深目录时, 逐级向上找到项目根的 `.env`
+        """
         self._env_file("PANSHI_PROBE=up\n")
         nested = self.root / "a" / "b"
         nested.mkdir(parents=True)
@@ -79,6 +97,8 @@ class DotenvTest(unittest.TestCase):
             self.assertEqual("from-os", dotenv.env("PANSHI_PROBE"))
 
     def test_home_dotenv_is_the_last_resort(self) -> None:
+        """各起点都没有 `.env` 时才退到用户主目录的 `~/.env`
+        """
         home = self.root / "home"
         home.mkdir()
         (home / ".env").write_text("PANSHI_PROBE=from-home\n", encoding="utf-8")
@@ -89,6 +109,8 @@ class DotenvTest(unittest.TestCase):
             self.assertEqual("from-home", dotenv.env("PANSHI_PROBE"))
 
     def test_blank_key_is_empty(self) -> None:
+        """空键与全空白键一律给空串
+        """
         self.assertEqual("", dotenv.read_dotenv(""))
         self.assertEqual("", dotenv.read_dotenv("   "))
 

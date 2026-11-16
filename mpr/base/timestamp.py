@@ -78,9 +78,10 @@ class TimeRange:
         return self.begin != '' and self.end != ''
 
     def is_session_pre(self, timestamp: str = "") -> bool:
-        """
-        是否盘前
-        :param timestamp: %H:%M:%S
+        """判盘前: 传入时刻是否早于时段起点
+
+        :param timestamp: `%H:%M:%S`; 传空串则取当前时刻
+        :return: 早于起点为 `True`
         """
         timestamp = timestamp.strip()
         if len(timestamp) == 0:
@@ -88,9 +89,10 @@ class TimeRange:
         return timestamp < self.begin
 
     def is_session_reg(self, timestamp: str = "") -> bool:
-        """
-        是否盘中
-        :param timestamp: %H:%M:%S
+        """判盘中: 传入时刻是否落在时段内
+
+        :param timestamp: `%H:%M:%S`; 传空串则取当前时刻
+        :return: 落在时段内为 `True`
         """
         timestamp = timestamp.strip()
         if len(timestamp) == 0:
@@ -98,9 +100,10 @@ class TimeRange:
         return self.is_trading(timestamp)
 
     def is_session_post(self, timestamp: str = "") -> bool:
-        """
-        是否盘后
-        :param timestamp: %H:%M:%S
+        """判盘后: 传入时刻是否晚于时段终点
+
+        :param timestamp: `%H:%M:%S`; 传空串则取当前时刻
+        :return: 晚于终点为 `True`
         """
         timestamp = timestamp.strip()
         if len(timestamp) == 0:

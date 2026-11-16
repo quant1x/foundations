@@ -696,6 +696,7 @@ type run struct {
 	subcommand string
 }
 
+// newRun 按容忍模式新建一次解析的共享状态。
 func newRun(tolerant bool) *run {
 	return &run{
 		tolerant:  tolerant,

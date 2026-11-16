@@ -16,6 +16,16 @@ from dataclasses import dataclass
 
 @dataclass
 class RiliRegion:
+    """rili.pro 的一个地区条目 —— 上游 `regionCode` 与 ISO 3166-1 alpha-2 的一行对照
+
+    字段只做查询与核对, 不含判定逻辑。
+
+    :param area: 上游给的大区分组(如 `亚洲` / `非洲`), 仅用于人工核对
+    :param regionNameZh: 中文地区名
+    :param regionName: 英文地区名(上游原文)
+    :param code: 上游的 `regionCode`(如 `hong-kong`)
+    :param iso_3166_1_alpha_2: ISO 3166-1 alpha-2 大写码(如 `HK`)
+    """
     area: str
     regionNameZh: str
     regionName: str

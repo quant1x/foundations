@@ -54,11 +54,22 @@ class StoreConflict(ValueError):
 
 
 def _d(value) -> str:
+    """格式化金额: 走 `money` 后转字符串, 以 TEXT 落库
+
+    :param value: 金额
+    :return: 两位小数的字符串
+    """
     return str(money(value))
 
 
 class Store:
     def __init__(self, path: Path | str):
+        """打开库: 建表、补列并打开 WAL
+
+        多进程或多线程共用一个库时, WAL 允许并发读, `busy_timeout` 让瞬时锁冲突等一会儿再说。
+
+        :param path: 库文件路径
+        """
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(self.path)
@@ -80,6 +91,10 @@ class Store:
 
     # --- 主体 ---------------------------------------------------------------
     def save_entities(self, entities: Iterable) -> None:
+        """存主体: 覆盖写入全部主体
+
+        :param entities: 主体列表
+        """
         with self.conn:
             for e in entities:
                 self.conn.execute('REPLACE INTO entities VALUES (?,?,?,?,?,?,?,?)',
@@ -88,6 +103,10 @@ class Store:
                                    1 if e.listed else 0))
 
     def load_entities(self):
+        """读主体: 按代号排序取出全部主体
+
+        :return: 主体列表
+        """
         from .multi import Entity
         rows = self.conn.execute(
             'SELECT id,name,region,capital,currency,jurisdiction,management_currency,listed '
@@ -98,10 +117,20 @@ class Store:
 
     # --- 票据 ---------------------------------------------------------------
     def save_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
+        """存票据: 一次事务写入该主体的全部票据
+
+        :param entity_id: 主体代号
+        :param docs: 票据
+        """
         with self.conn:
             self._write_documents(entity_id, docs)
 
     def _write_documents(self, entity_id: str, docs: Sequence[Document]) -> None:
+        """写票据行: 金额转字符串, 其余字段按 JSON 落库
+
+        :param entity_id: 主体代号
+        :param docs: 票据
+        """
         for doc in docs:
             payload = asdict(doc)
             payload['issued'] = doc.issued.isoformat()
@@ -117,6 +146,11 @@ class Store:
                                json.dumps(payload, ensure_ascii=False, default=str)))
 
     def load_documents(self, entity_id: str) -> List[Document]:
+        """读票据: 按代号排序取出该主体的票据, 金额还原成 `Decimal`
+
+        :param entity_id: 主体代号
+        :return: 票据列表
+        """
         rows = self.conn.execute('SELECT payload FROM documents WHERE entity=? ORDER BY id',
                                  (entity_id,)).fetchall()
         docs = []
@@ -132,25 +166,56 @@ class Store:
 
     # --- 账套 ---------------------------------------------------------------
     def save_ledger(self, entity_id: str, ledger: Ledger) -> None:
+        """存账套: 一次事务写入凭证、期间锁与外币头寸
+
+        :param entity_id: 主体代号
+        :param ledger: 账簿
+        :raises StoreConflict: 账簿版本与库中不一致
+        """
         with self.conn:
             self._write_ledger(entity_id, ledger)
 
     def save_import(self, entity_id: str, ledger: Ledger,
                     docs: Sequence[Document]) -> None:
-        """票据与凭证同一次提交 —— 不允许出现"票存了、账没存"的半截状态。"""
+        """存导入: 票据与凭证同一次提交
+
+        不允许出现「票存了、账没存」的半截状态。
+
+        :param entity_id: 主体代号
+        :param ledger: 账簿
+        :param docs: 票据
+        :raises StoreConflict: 账簿版本与库中不一致
+        """
         with self.conn:
             self._write_documents(entity_id, docs)
             self._write_ledger(entity_id, ledger)
 
     def has_data(self) -> bool:
+        """判有账: 库里是否已有凭证
+
+        :return: 已有凭证为 `True`
+        """
         return self.conn.execute('SELECT COUNT(*) FROM vouchers').fetchone()[0] > 0
 
     def version_of(self, entity_id: str) -> int:
+        """取版本: 该主体账套的版本号
+
+        :param entity_id: 主体代号
+        :return: 版本号; 没写过为 0
+        """
         row = self.conn.execute('SELECT version FROM ledger_state WHERE entity=?',
                                 (entity_id,)).fetchone()
         return int(row[0]) if row else 0
 
     def _write_ledger(self, entity_id: str, ledger: Ledger) -> None:
+        """写账套: 按 `doc_id` 做增量同步, 并刷新期间锁、外币头寸与版本号
+
+        逐票录入时每存一次只写新凭证, 不再全表删除重插。
+
+        :param entity_id: 主体代号
+        :param ledger: 账簿, 成功后版本号加一
+        :raises StoreConflict: 账簿版本与库中不一致
+        """
         current = self.version_of(entity_id)
         if ledger.version != current:
             raise StoreConflict('%s 账套版本 %d 与库中 %d 不一致, 请重新加载后再写'
@@ -187,6 +252,11 @@ class Store:
         ledger.version = current + 1
 
     def load_ledger(self, entity_id: str) -> Ledger:
+        """读账套: 还原凭证、期间锁、外币头寸与版本号
+
+        :param entity_id: 主体代号
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.version = self.version_of(entity_id)
         for no, doc_id, day, memo, lines, source, maker, checker in self.conn.execute(
@@ -212,11 +282,16 @@ class Store:
         return ledger
 
     def close(self) -> None:
+        """关库: 断开连接
+        """
         self.conn.close()
 
 
 def main() -> int:
-    """演示: 建账 -> 存盘 -> 重载 -> 比对。"""
+    """演示: 建账 → 存盘 → 重载 → 比对
+
+    :return: 退出码
+    """
     from .contracts import Book
     from .documents import load_documents
     from .flows import load_flows

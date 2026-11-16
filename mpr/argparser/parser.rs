@@ -600,6 +600,7 @@ impl Parser {
         }
     }
 
+    /// 登记一个参数: 名字与别名入索引表, `dest` 入表, 位置参数记入顺序, 本体追加到列表。
     fn push(&mut self, argument: Argument) {
         let index = self.arguments.len();
         for name in argument
@@ -777,6 +778,7 @@ impl Parser {
         self.expand_files_at(tokens, 0)
     }
 
+    /// 递归展开 `@file`: 每行当一个参数, 相对路径按当前文件所在目录解析。
     fn expand_files_at(&self, tokens: &[String], depth: usize) -> Result<Vec<String>, ParseError> {
         let Some(prefixes) = self.fromfile_prefix_chars.as_deref() else {
             return Ok(tokens.to_vec());
@@ -809,6 +811,7 @@ impl Parser {
         Ok(expanded)
     }
 
+    /// 主循环: `--` 之后全归位置参数, 选项走 `consume_option`, 其余交给 `assign_positionals` 与子命令。
     fn parse_tokens<'a>(
         &'a self,
         tokens: &[String],
@@ -864,6 +867,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 消费一个选项: 查名与别名、接上短选项粘连的值、按 action 处理帮助/版本/计数, 需要值时取值。
     fn consume_option<'a>(
         &'a self,
         tokens: &mut [String],
@@ -936,6 +940,7 @@ impl Parser {
         Ok(stop)
     }
 
+    /// 把 `-abc` 拆成 `-a -b -c`; 遇到需要值的选项时, 剩余字符即它的值。
     fn expand_cluster<'a>(
         &'a self,
         token: &str,
@@ -981,6 +986,7 @@ impl Parser {
         Ok(Some(expanded))
     }
 
+    /// 待定的位置参数够数后才认子命令, 否则同名的词仍按位置参数吃。
     fn subcommand_of<'a>(&'a self, token: &str, pending: &[(usize, String)]) -> Option<&'a Parser> {
         let subparsers = self.subparsers.as_ref()?;
         let child = subparsers.lookup(token)?;
@@ -991,6 +997,7 @@ impl Parser {
         }
     }
 
+    /// 未定义 `help` 子命令时, `help` 走内置帮助。
     fn help_subcommand_of(&self, token: &str, pending: &[(usize, String)]) -> bool {
         if token != "help" {
             return false;
@@ -1004,6 +1011,7 @@ impl Parser {
         pending.len() >= self.positional_minimum()
     }
 
+    /// 顺着 `help` 之后的词找到目标命令; 找不到就报用法错误。
     fn help_target<'a>(&'a self, rest: &[String]) -> Result<&'a Parser, ParseError> {
         let mut target: &'a Parser = self;
         for token in rest {
@@ -1026,6 +1034,7 @@ impl Parser {
         Ok(target)
     }
 
+    /// 位置参数至少要吃掉几个词, 按 `nargs` 取。
     fn positional_minimum(&self) -> usize {
         self.positionals
             .iter()
@@ -1033,6 +1042,7 @@ impl Parser {
             .sum()
     }
 
+    /// `REMAINDER` 是否已经可以开始收集。
     fn remainder_ready(&self, pending: &[(usize, String)]) -> bool {
         for (position, index) in self.positionals.iter().enumerate() {
             if self.arguments[*index].nargs != Nargs::Remainder {
@@ -1047,6 +1057,7 @@ impl Parser {
         false
     }
 
+    /// 按名字或别名查参数; 未命中且在容忍模式下尝试唯一前缀匹配。
     fn lookup<'a>(
         &'a self,
         name: &str,
@@ -1073,6 +1084,7 @@ impl Parser {
         Ok(None)
     }
 
+    /// 按前缀找唯一匹配: `--ver` 能落到 `--verbose`, 有歧义则列候选报错。
     fn abbreviate(&self, name: &str) -> Result<Option<&Argument>, ParseError> {
         let mut matched: BTreeMap<&str, &Argument> = BTreeMap::new();
         for (option, index) in &self.names {
@@ -1102,6 +1114,7 @@ impl Parser {
         Ok(matched.into_values().next())
     }
 
+    /// 短选项粘连形式 `-ovalue` 的拆分: 返回选项名与粘连上去的值。
     fn attached_short<'a>(
         &'a self,
         name: &str,
@@ -1128,6 +1141,7 @@ impl Parser {
         )))
     }
 
+    /// 按 `nargs` 连续取词作为选项值; 取不够时走 `fail_missing_value`。
     fn take_values(
         &self,
         arg: &Argument,
@@ -1157,6 +1171,7 @@ impl Parser {
         Ok((index, taken))
     }
 
+    /// 构造缺值错误, 并带上该选项的用法提示。
     fn fail_missing_value(&self, arg: &Argument, needed: usize, given: usize) -> UsageError {
         let name = arg.error_name();
         if needed <= 1 {
@@ -1172,6 +1187,7 @@ impl Parser {
         )
     }
 
+    /// 把取到的原始文本逐个交给 `convert`。
     fn convert_texts(&self, arg: &Argument, raw: &[String]) -> Result<Vec<Value>, ParseError> {
         let mut texts: Vec<&str> = Vec::new();
         for text in raw {
@@ -1186,6 +1202,7 @@ impl Parser {
             .collect()
     }
 
+    /// 把一段文本按参数类型转成值; 转换失败报用法错误。
     fn convert(&self, arg: &Argument, text: &str) -> Result<Value, ParseError> {
         let mut value = Value::Str(text.to_string());
         if let Some(parser) = &arg.value_parser {
@@ -1217,6 +1234,7 @@ impl Parser {
         Ok(value)
     }
 
+    /// 把转换好的值写进命名空间, 按 action 决定追加、合并还是覆盖。
     fn apply_values(
         &self,
         arg: &Argument,
@@ -1304,6 +1322,7 @@ impl Parser {
         }
     }
 
+    /// 把剩余的词分给位置参数: 先按 `nargs` 定量, 剩下的归 `REMAINDER`。
     fn assign_positionals<'a>(
         &'a self,
         pending: &[(usize, String)],
@@ -1340,6 +1359,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 把一批词写进某个位置参数的 `dest`, 同时记入出现记录。
     fn store_positional(
         &self,
         arg: &Argument,
@@ -1371,6 +1391,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 收尾: 取出子命令结果, 处理未满足的必填项与未归位的多余词。
     fn finish<'a>(&'a self, run: &mut Run<'a>) -> Result<(), ParseError> {
         self.apply_overrides(run)?;
         self.apply_env(run)?;
@@ -1442,6 +1463,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 按 `env` 声明的环境变量补值; 命令行已出现的选项不覆盖。
     fn apply_env<'a>(&'a self, run: &mut Run<'a>) -> Result<(), ParseError> {
         let parsers: Vec<&'a Parser> = run.parsers.clone();
         for parser in parsers {
@@ -1489,6 +1511,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 跑完所有校验: 必填、`choices`、自定义校验函数, 按注册顺序报第一个错误。
     fn validate<'a>(&'a self, run: &mut Run<'a>) -> Result<(), ParseError> {
         let parsers: Vec<&'a Parser> = run.parsers.clone();
         let Some(leaf) = parsers.last().copied() else {
@@ -1688,6 +1711,7 @@ impl Parser {
         Ok(())
     }
 
+    /// 给没出现的选项写默认值; 默认值按类型转换, 转不动就报错。
     fn apply_defaults<'a>(&'a self, run: &mut Run<'a>) {
         let parsers: Vec<&'a Parser> = run.parsers.clone();
         for parser in parsers {
@@ -1709,6 +1733,7 @@ impl Parser {
         }
     }
 
+    /// 构造未知参数错误; 容忍模式下改为收集到 `extras`。
     fn unknown_argument<'a>(&'a self, name: &str, chain: &[&'a Parser]) -> UsageError {
         let mut candidates: Vec<&str> = self.names.keys().map(String::as_str).collect();
         for parent in chain {
@@ -1735,6 +1760,7 @@ impl Parser {
         .with_tips(tips)
     }
 
+    /// 构造用法错误并结束本次解析。
     fn fail(&self, message: impl Into<String>, kind: ErrorKind) -> UsageError {
         let mut error = UsageError::new(message)
             .with_kind(kind)
@@ -1841,6 +1867,7 @@ impl Parser {
         parts.join(" ")
     }
 
+    /// 命令的主名; 匿名命令没有主名。
     fn primary_name(&self) -> Option<&str> {
         self.name.as_deref()
     }
@@ -1860,6 +1887,7 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
+    /// 按容忍模式新建一次解析的共享状态。
     fn new(tolerant: bool) -> Self {
         Self {
             tolerant,
@@ -1873,6 +1901,7 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// 按收集顺序返回多余词, 并清空缓冲区。
     fn sorted_extras(&mut self) -> Vec<String> {
         self.extras.sort_by_key(|(slot, _)| *slot);
         std::mem::take(&mut self.extras)

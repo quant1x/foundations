@@ -26,7 +26,13 @@ DEMO = Path(__file__).parent / 'data' / 'demo' / 'minhang_2004.yaml'
 
 
 def load(path=DEMO):
-    """读演示账套, 返回 (账簿, 业务量, 固定资产台账, 截止日)。截止日取最后一笔凭证的日期。"""
+    """读演示账套: 造一套账并返回建好的台账
+
+    截止日取最后一笔凭证的日期。
+
+    :param path: 演示账套文件路径
+    :return: `(账簿, 业务量, 固定资产台账, 截止日)`
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
     ledger = Ledger()
     ledger.org = raw['org']
@@ -50,7 +56,12 @@ def load(path=DEMO):
 
 
 def tables(book: Book | None = None, path=DEMO) -> dict:
-    """把演示账套能出的表都算一遍, 键是表号。"""
+    """算全部表: 把演示账套能出的表都算一遍
+
+    :param book: 账套; 不传则读默认账套
+    :param path: 演示账套文件路径
+    :return: 表号到表的字典
+    """
     from .reports import (minhang_01, minhang_02, minhang_03, minhang_04, minhang_05, minhang_06,
                           minhang_07, minhang_08, minhang_09, minhang_10, minhang_12,
                           minhang_11, minhang_13, minhang_14, minhang_16, minhang_20, minhang_21, minhang_22)

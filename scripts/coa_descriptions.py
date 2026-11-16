@@ -23,6 +23,10 @@ BALANCE = re.compile(r'本科目期末.*?余额.*?反映(.+?)[。\n]')
 
 
 def main() -> int:
+    """从原文抽出科目名称与核算内容, 生成科目说明。
+
+    :return: 退出码, 正常为 0
+    """
     lines = TEXT.read_text(encoding='utf-8').splitlines()
     entries, cur = [], None
     for line in lines:

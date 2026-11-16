@@ -33,6 +33,8 @@ CENTER_HINT = (530, 200)
 
 
 def main():
+    """把开光圆内涂白, 只保留内圈。
+    """
     ap = argparse.ArgumentParser(description="只保留内圈")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}-white.png")
     ap.add_argument("--glyph", default="docs/assets/seal-shu.png")

@@ -46,12 +46,25 @@ class ApiError(Exception):
     """带状态码的接口错误。"""
 
     def __init__(self, status: int, message: str):
+        """构造: 记下状态码与消息
+
+        :param status: HTTP 状态码
+        :param message: 错误消息
+        """
         super().__init__(message)
         self.status = status
         self.message = message
 
 
 def _param(query: dict, name: str, default: str | None = None) -> str:
+    """取查询参数: 缺省时用兜底值, 兜底为 `None` 即报错
+
+    :param query: 解析后的查询串
+    :param name: 参数名
+    :param default: 兜底值
+    :return: 参数值
+    :raises ApiError: 缺参数且没给兜底值
+    """
     values = query.get(name) or []
     if values:
         return values[0]
@@ -61,12 +74,23 @@ def _param(query: dict, name: str, default: str | None = None) -> str:
 
 
 def _optional(query: dict, name: str) -> str | None:
+    """取可选参数: 没有时给 `None`
+
+    :param query: 解析后的查询串
+    :param name: 参数名
+    :return: 参数值或 `None`
+    """
     values = query.get(name) or []
     return values[0] if values else None
 
 
 def _rate_policy(query: dict) -> str:
-    """流量折算政策: 默认期间平均, 也可显式指定交易发生日即期(大额离散项目)。"""
+    """流量折算政策: 默认期间平均, 也可显式指定交易发生日即期(大额离散项目)
+
+    :param query: 解析后的查询串
+    :return: 折算政策
+    :raises ApiError: 取值不在允许范围内
+    """
     raw = _optional(query, 'rate_policy') or 'period_average'
     if raw not in RATE_POLICIES:
         raise ApiError(400, 'rate_policy 取值 %s 不在 %s 内' % (raw, RATE_POLICIES))
@@ -74,7 +98,12 @@ def _rate_policy(query: dict) -> str:
 
 
 def _period_arg(query: dict):
-    """报告期间: 2026 / 2026Q2 / 2026H1 / 2026-08 / 起..止; 缺省按 year+month。"""
+    """报告期间: `2026` / `2026Q2` / `2026H1` / `2026-08` / `起..止`; 缺省按 year 加 month
+
+    :param query: 解析后的查询串
+    :return: 期间; 没传时为 `None`
+    :raises ApiError: 期间文本无法识别
+    """
     raw = _optional(query, 'period')
     if not raw:
         return None
@@ -85,6 +114,13 @@ def _period_arg(query: dict):
 
 
 def _day(query: dict, name: str = 'as_of') -> date:
+    """取日期参数: 缺省为今天
+
+    :param query: 解析后的查询串
+    :param name: 参数名
+    :return: 日期
+    :raises ApiError: 不是合法日期
+    """
     raw = _param(query, name, date.today().isoformat())
     try:
         return date.fromisoformat(raw)
@@ -93,6 +129,12 @@ def _day(query: dict, name: str = 'as_of') -> date:
 
 
 def _period(query: dict) -> tuple[int, int]:
+    """取年月: 缺省为当月
+
+    :param query: 解析后的查询串
+    :return: `(年, 月)`
+    :raises ApiError: 年月不合法
+    """
     today = date.today()
     try:
         year = int(_param(query, 'year', str(today.year)))
@@ -104,10 +146,20 @@ def _period(query: dict) -> tuple[int, int]:
 
 
 def _rows(rows) -> List[dict]:
+    """转表格行: 报表行转成可序列化的结构
+
+    :param rows: 报表行
+    :return: 行字典列表
+    """
     return [{'label': r.label, 'amount': str(r.amount)} for r in rows]
 
 
 def _report(report: Report) -> dict:
+    """转报表: 章节、行与合计一起转成可序列化的结构
+
+    :param report: 报表
+    :return: 报表字典
+    """
     return {'title': report.title,
             'sections': [{'name': name, 'rows': _rows(rows)}
                          for name, rows in report.sections],
@@ -115,12 +167,22 @@ def _report(report: Report) -> dict:
 
 
 def _voucher(voucher: Voucher) -> dict:
+    """转凭证: 只暴露凭证号、日期、摘要与分录
+
+    :param voucher: 凭证
+    :return: 凭证字典
+    """
     return {'no': voucher.no, 'date': voucher.date.isoformat(), 'memo': voucher.memo,
             'lines': [{'account': l.account, 'sub': l.sub, 'amount': str(l.amount)}
                       for l in voucher.lines]}
 
 
 def _document(doc: Document) -> dict:
+    """转票据: 只暴露接口需要的字段
+
+    :param doc: 票据
+    :return: 票据字典
+    """
     return {'id': doc.id, 'kind': doc.kind, 'issued': doc.issued.isoformat(),
             'amount': str(doc.amount), 'rate': str(doc.rate), 'purpose': doc.purpose,
             'event': doc.event, 'entity': doc.entity, 'currency': doc.currency,
@@ -133,6 +195,18 @@ class Service:
     def __init__(self, book: Book, rules: RuleBook, fx, entities: Sequence[Entity],
                  ledgers: Dict[str, Ledger], docs: Dict[str, List[Document]],
                  flows=None, store: Store | None = None, auth: Auth | None = None):
+        """构造: 收下账套、规则、账簿与票据, 写操作靠一把可重入锁串行化
+
+        :param book: 账套
+        :param rules: 规则集
+        :param fx: 汇率册
+        :param entities: 主体
+        :param ledgers: 主体到账簿
+        :param docs: 主体到票据
+        :param flows: `(合同列表, 付款列表)`
+        :param store: 持久化; `None` 表示纯内存
+        :param auth: 认证; `None` 表示本机无鉴权模式
+        """
         self.book, self.rules, self.fx = book, rules, fx
         self.entities = {e.id: e for e in entities}
         self.ledgers = dict(ledgers)
@@ -147,6 +221,11 @@ class Service:
     # --- 装载 ---------------------------------------------------------------
     @classmethod
     def load(cls, db: str | None = None) -> Service:
+        """装载服务: 有库就从库读, 没库就按示例批次建账并落库
+
+        :param db: 库文件路径; `None` 表示纯内存
+        :return: 服务对象
+        """
         book, rules, fx = Book.load(), RuleBook.load(), FxBook.load()
         flows = load_flows()
         store = Store(db) if db else None
@@ -168,11 +247,19 @@ class Service:
         return cls(book, rules, fx, entities, ledgers, docs, flows, store)
 
     def close(self) -> None:
+        """关库: 有持久化时断开连接
+        """
         if self.store:
             self.store.close()
 
     # --- 身份与范围 ---------------------------------------------------------
     def _user(self, headers) -> User | None:
+        """认身份: 未配置用户表时返回 `None`, 表示本机无鉴权
+
+        :param headers: 请求头
+        :return: 命中的用户
+        :raises ApiError: token 无效
+        """
         if self.auth is None:
             return None
         try:
@@ -181,6 +268,13 @@ class Service:
             raise ApiError(e.status, e.message) from None
 
     def _authorize(self, entity_id: str, headers) -> User | None:
+        """校验范围: 用户能否访问该主体
+
+        :param entity_id: 主体代号
+        :param headers: 请求头
+        :return: 命中的用户; 无鉴权时为 `None`
+        :raises ApiError: 越界访问
+        """
         user = self._user(headers)
         if user is not None:
             try:
@@ -191,18 +285,33 @@ class Service:
 
     # --- 查询 ---------------------------------------------------------------
     def entity(self, entity_id: str) -> Entity:
+        """取主体: 不存在时报 404
+
+        :param entity_id: 主体代号
+        :return: 主体
+        :raises ApiError: 主体不存在
+        """
         entity = self.entities.get(entity_id)
         if entity is None:
             raise ApiError(404, '主体 %s 不存在' % entity_id)
         return entity
 
     def health(self) -> dict:
+        """健康检查: 主体清单、各主体凭证数与库路径
+
+        :return: 健康信息
+        """
         return {'ok': True,
                 'entities': sorted(self.entities),
                 'vouchers': {k: len(v.vouchers) for k, v in self.ledgers.items()},
                 'store': str(self.store.path) if self.store else None}
 
     def entity_list(self, headers=None) -> dict:
+        """列主体: 按身份过滤可访问范围
+
+        :param headers: 请求头
+        :return: 主体信息列表
+        """
         visible = list(self.entities.values())
         user = self._user(headers)
         if user is not None and self.auth is not None:
@@ -217,6 +326,11 @@ class Service:
                              for e in visible]}
 
     def _profile_era(self, era) -> dict:
+        """转画像段: 区间与当期事实字段
+
+        :param era: 画像段
+        :return: 画像段字典
+        """
         return {'effective': {'from': era.span.start.isoformat(),
                               'to': era.span.end.isoformat() if era.span.end else None},
                 'legal_form': era.legal_form, 'industry': era.industry,
@@ -226,7 +340,13 @@ class Service:
                 'in_group': era.in_group, 'note': era.note}
 
     def entity_profile(self, entity_id: str, query: dict) -> dict:
-        """主体画像(只读): 当日事实、准则口径与申报期限。"""
+        """主体画像(只读): 当日事实、准则口径与申报期限
+
+        :param entity_id: 主体代号
+        :param query: 查询参数
+        :return: 画像信息
+        :raises ApiError: 主体没有画像, 或该日无适用区间
+        """
         from .asof import ContractError
         from .profile import era_of, load_profiles, regime_at, vat_filing_period
 
@@ -246,7 +366,13 @@ class Service:
                 'eras': [self._profile_era(e) for e in eras]}
 
     def entity_lifecycle(self, entity_id: str, query: dict) -> dict:
-        """生命周期(只读): 状态区间、当日状态、能否记账与终期。"""
+        """生命周期(只读): 状态区间、当日状态、能否记账与终期
+
+        :param entity_id: 主体代号
+        :param query: 查询参数
+        :return: 生命周期信息
+        :raises ApiError: 主体没有生命周期记录, 或该日无适用区间
+        """
         from .asof import ContractError
         from .lifecycle import (cessation_day, final_period, load_lifecycles,
                                 postable, state_at)
@@ -276,7 +402,12 @@ class Service:
                          for e in eras]}
 
     def taxonomy_terms(self, query: dict) -> dict:
-        """分类词表(只读): 某日存在的取值。不传 kind 则返回全部四类。"""
+        """分类词表(只读): 某日存在的取值; 不传 `kind` 则返回全部四类
+
+        :param query: 查询参数
+        :return: 词表取值
+        :raises ApiError: 词表种类不认识
+        """
         from .taxonomy import KINDS, terms_at
 
         day = _day(query)
@@ -293,6 +424,15 @@ class Service:
                           for name in kinds}}
 
     def view(self, entity_id: str, resource: str, query: dict, headers=None) -> dict:
+        """查询单主体资源: 报表、试算平衡、申报表与票据
+
+        :param entity_id: 主体代号
+        :param resource: 资源名
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 资源内容
+        :raises ApiError: 越界访问 / 主体不存在 / 未知资源 / 没有申报数据
+        """
         self._authorize(entity_id, headers)
         self.entity(entity_id)
         ledger = self.ledgers[entity_id]
@@ -346,6 +486,10 @@ class Service:
         raise ApiError(404, '未知资源 %s' % resource)
 
     def consolidation_list(self) -> dict:
+        """列合并口径: 名称、列报币种与成员
+
+        :return: 合并口径列表
+        """
         from .consolidation import load_consolidations
         return {'consolidations': [
             {'id': c.id, 'name': c.name,
@@ -355,6 +499,14 @@ class Service:
             for c in load_consolidations()]}
 
     def consolidation_sheet(self, consolidation_id: str, query: dict, headers=None) -> dict:
+        """合并资产负债表: 成员逐个校验访问范围
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 合并资产负债表
+        :raises ApiError: 口径不存在或越界访问
+        """
         from .consolidation import load_consolidations
 
         spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
@@ -374,7 +526,13 @@ class Service:
 
     def consolidation_eps(self, consolidation_id: str, query: dict,
                           headers=None) -> dict:
-        """合并口径每股收益: 分子归母净利润、分母母公司股数; 无普通股返回不适用。"""
+        """合并口径每股收益: 分子归母净利润、分母母公司股数; 无普通股返回不适用
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 每股收益信息
+        """
         from .eps import consolidated_eps
         import calendar as _cal
 
@@ -392,7 +550,13 @@ class Service:
 
     def consolidation_cashflow_note(self, consolidation_id: str, query: dict,
                                     headers=None) -> dict:
-        """合并现金流量表附注(折算政策/汇率来源/调节/抵消), 与主表同源。"""
+        """合并现金流量表附注(折算政策 / 汇率来源 / 调节 / 抵消), 与主表同源
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 附注与口径
+        """
         from .notes import consolidated_cashflow_note
 
         spec, members, _ = self._consolidation(consolidation_id, headers)
@@ -408,7 +572,13 @@ class Service:
 
     def consolidation_segment_note(self, consolidation_id: str, query: dict,
                                    headers=None) -> dict:
-        """分部报告(地区分部): 按主体归集收入与资产负债, 抵销后勾稽合并数。"""
+        """分部报告(地区分部): 按主体归集收入与资产负债, 抵销后勾稽合并数
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 分部表与 Markdown
+        """
         from .notes import render_segments, segment_note
 
         spec, members, docs = self._consolidation(consolidation_id, headers)
@@ -423,6 +593,13 @@ class Service:
                 'markdown': render_segments(note)}
 
     def _consolidation(self, consolidation_id: str, headers=None):
+        """取合并口径: 校验口径存在、成员齐全与访问范围, 并收集成员票据
+
+        :param consolidation_id: 合并口径
+        :param headers: 请求头
+        :return: `(口径, 成员账簿, 成员票据)`
+        :raises ApiError: 口径不存在 / 成员不在本账套 / 越界访问
+        """
         from .consolidation import load_consolidations, members_missing
         spec = next((c for c in load_consolidations() if c.id == consolidation_id), None)
         if spec is None:
@@ -443,6 +620,13 @@ class Service:
         return spec, members, docs
 
     def consolidation_income(self, consolidation_id: str, query: dict, headers=None) -> dict:
+        """合并利润表
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 合并利润表
+        """
         spec, members, docs = self._consolidation(consolidation_id, headers)
         year, month = _period(query)
         currency = _optional(query, 'currency') or spec.presentation_currency
@@ -451,6 +635,13 @@ class Service:
             period=_period_arg(query), spec=spec))
 
     def consolidation_cashflow(self, consolidation_id: str, query: dict, headers=None) -> dict:
+        """合并现金流量表
+
+        :param consolidation_id: 合并口径
+        :param query: 查询参数
+        :param headers: 请求头
+        :return: 合并现金流量表
+        """
         spec, members, _ = self._consolidation(consolidation_id, headers)
         year, _ = _period(query)
         currency = _optional(query, 'currency') or spec.presentation_currency
@@ -471,6 +662,16 @@ class Service:
 
     # --- 录票 ---------------------------------------------------------------
     def add_document(self, entity_id: str, payload, headers) -> dict:
+        """录票: 校验身份、角色与主体后入账, 成功即落库
+
+        已配置用户表时身份与角色取自 token; 否则由 `X-Actor` / `X-Role` 头给出。落库失败时丢弃内存里的这次改动并以库为准, 避免内存与库分叉。
+
+        :param entity_id: 主体代号
+        :param payload: 票据字段
+        :param headers: 请求头
+        :return: 入账结果
+        :raises ApiError: 缺操作人 / 角色不足 / 票据不合法 / 主体不符 / 账套已被改动 / 票据已入账 / 过账被拒
+        """
         user = self._authorize(entity_id, headers)
         entity = self.entity(entity_id)
         if user is not None:                 # 已配置用户表: 身份与角色都取自 token
@@ -522,7 +723,16 @@ class Service:
 
     # --- 路由 ---------------------------------------------------------------
     def route(self, method: str, path: str, query: dict, headers, body) -> tuple[int, Any, str]:
-        """按路径分发; 响应体可能是 JSON 结构, 也可能是页面(HTML 字符串)。"""
+        """按路径分发; 响应体可能是 JSON 结构, 也可能是页面(HTML 字符串)
+
+        :param method: HTTP 方法
+        :param path: 请求路径
+        :param query: 解析后的查询串
+        :param headers: 请求头
+        :param body: 请求体
+        :return: `(状态码, 响应内容, Content-Type)`
+        :raises ApiError: 路径未知或方法不支持
+        """
         parts = [p for p in path.split('/') if p]
         if not parts:
             return 200, PAGE, 'text/html; charset=utf-8'
@@ -560,6 +770,14 @@ class Service:
 
 @contextmanager
 def _server(service: Service, host: str = '127.0.0.1', port: int = 0):
+    """起一个线程内的 HTTP 服务: 绑定到指定地址并跑在后台线程
+
+    退出上下文时关停并释放端口。
+
+    :param service: 服务对象
+    :param host: 监听地址
+    :param port: 端口; 0 表示由系统分配
+    """
     handler = type('BoundHandler', (_Handler,), {'service': service})
     server = ThreadingHTTPServer((host, port), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -575,12 +793,22 @@ class _Handler(BaseHTTPRequestHandler):
     service: Service | None = None
 
     def do_GET(self) -> None:
+        """处理 GET: 交给统一的分发逻辑
+        """
         self._dispatch('GET')
 
     def do_POST(self) -> None:
+        """处理 POST: 交给统一的分发逻辑
+        """
         self._dispatch('POST')
 
     def _dispatch(self, method: str) -> None:
+        """分发: 解析请求、调用路由并写回响应
+
+        任何未预期异常都要显形, 不能只断连接。
+
+        :param method: HTTP 方法
+        """
         service = self.service
         if service is None:
             self.send_error(500, 'service 未绑定')
@@ -610,6 +838,11 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def log_message(self, fmt: str, *args) -> None:
+        """静默访问日志: 测试里不需要请求行输出
+
+        :param fmt: 格式串
+        :param args: 格式参数
+        """
         pass
 
 
@@ -723,6 +956,11 @@ $('#token').onchange = e => {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """命令行: 装载服务并起 HTTP 监听
+
+    :param argv: 命令行参数; `None` 表示取 `sys.argv[1:]`
+    :return: 退出码
+    """
     parser = argparse.ArgumentParser(prog='python -m labs.sta.api', description='STA HTTP 接口')
     parser.add_argument('--db', default=None, help='SQLite 路径; 缺省则纯内存')
     parser.add_argument('--host', default='127.0.0.1')

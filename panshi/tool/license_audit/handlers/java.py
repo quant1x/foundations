@@ -85,6 +85,8 @@ _SPDX_ALIAS = {
 
 
 def _ensure_utf8() -> None:
+    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
@@ -95,7 +97,12 @@ def _ensure_utf8() -> None:
 
 
 def _iter_java_files(root: Path, dirs: Tuple[str, ...]):
-    """遍历扫描目录下的 .java 文件; vendor 引入的第三方源码整枝剪掉."""
+    """遍历扫描目录下的 .java 文件; vendor 引入的第三方源码整枝剪掉.
+
+    :param root: 仓库根目录
+    :param dirs: 相对仓库根的扫描目录
+    :return: 源码文件路径的迭代器
+    """
     for name in dirs:
         base = root / name
         if not base.is_dir():
@@ -108,7 +115,11 @@ def _iter_java_files(root: Path, dirs: Tuple[str, ...]):
 
 
 def _pom_properties(pom_root: ET.Element) -> Dict[str, str]:
-    """读取 pom <properties> 为 {name: value} (供 ${...} 展开)。"""
+    """读取 pom <properties> 为 {name: value} (供 ${...} 展开)。
+
+    :param pom_root: 已解析的 pom 根元素
+    :return: 属性名到取值的映射; 无该节时为空字典
+    """
     props: Dict[str, str] = {}
     node = pom_root.find(f"{{{_NS}}}properties")
     if node is None:
@@ -124,9 +135,19 @@ def _pom_properties(pom_root: ET.Element) -> Dict[str, str]:
 
 
 def _expand_properties(text: str, props: Dict[str, str]) -> str:
-    """把 ${name} 从 properties 展开; 未命中的保留原样 (待后续定位失败提示)。"""
+    """把 ${name} 从 properties 展开; 未命中的保留原样 (待后续定位失败提示)。
+
+    :param text: 待展开的文本
+    :param props: 属性表
+    :return: 展开后的文本
+    """
 
     def repl(match: "re.Match[str]") -> str:
+        """单个 ${name} 的替换回调
+
+        :param match: 正则命中的 `${name}`
+        :return: 展开值; 未命中属性时返回原文
+        """
         name = match.group(1)
         return props.get(name, match.group(0))
 
@@ -138,6 +159,9 @@ def declared_dependencies(root: Path) -> list:
 
     返回 [(groupId, artifactId, version, scope)] 列表, 去重保序; scope 缺省
     视为 compile。
+
+    :param root: 仓库根目录
+    :return: 声明依赖列表; 无 pom 或解析失败时为空列表
     """
     pom = root / "pom.xml"
     if not pom.is_file():
@@ -153,6 +177,12 @@ def declared_dependencies(root: Path) -> list:
         return []
 
     def text(dep: ET.Element, tag: str) -> str:
+        """取依赖项某个子元素去空白后的文本
+
+        :param dep: `<dependency>` 元素
+        :param tag: 子元素名
+        :return: 元素文本; 元素缺失时为空串
+        """
         node = dep.find(f"{{{_NS}}}{tag}")
         return (node.text or "").strip() if node is not None else ""
 
@@ -174,7 +204,10 @@ def declared_dependencies(root: Path) -> list:
 
 
 def _m2_base() -> Path:
-    """本机 maven 仓库根: 环境变量 MAVEN_REPO 优先, 否则 ~/.m2/repository."""
+    """本机 maven 仓库根: 环境变量 MAVEN_REPO 优先, 否则 ~/.m2/repository.
+
+    :return: maven 仓库根目录
+    """
     env = os.environ.get("MAVEN_REPO")
     if env:
         return Path(env)
@@ -182,11 +215,26 @@ def _m2_base() -> Path:
 
 
 def _artifact_dir(m2: Path, group: str, artifact: str, version: str) -> Path:
+    """某 artifact 在 m2 仓库里的目录(groupId 按点拆成多级)
+
+    :param m2: maven 仓库根
+    :param group: groupId
+    :param artifact: artifactId
+    :param version: 版本
+    :return: artifact 目录
+    """
     return m2.joinpath(*group.split("."), artifact, version)
 
 
 def _artifact_spdx(m2: Path, group: str, artifact: str, version: str) -> str:
-    """从 m2 构件 pom 的 <licenses> 取许可证 (长名 -> SPDX 简写); 取不到返回空。"""
+    """从 m2 构件 pom 的 <licenses> 取许可证 (长名 -> SPDX 简写); 取不到返回空。
+
+    :param m2: maven 仓库根
+    :param group: groupId
+    :param artifact: artifactId
+    :param version: 版本
+    :return: 许可证标识; 取不到时为空串
+    """
     pom_file = _artifact_dir(m2, group, artifact, version) / f"{artifact}-{version}.pom"
     if not pom_file.is_file():
         return ""
@@ -211,13 +259,21 @@ def _candidate_tops(group: str) -> set:
     import 语句的完整包路径以 groupId 前缀开头即视为命中该依赖, 故候选 = groupId
     本身及其逐级截断 (至少保留两段, 如 org.junit.jupiter -> {org.junit.jupiter,
     org.junit}, com.lmax -> {com.lmax})。
+
+    :param group: groupId
+    :return: 候选前缀集合
     """
     parts = group.split(".")
     return {".".join(parts[: i + 1]) for i in range(len(parts) - 1, 0, -1)}
 
 
 def _collect_import_bodies(root: Path, dirs: Tuple[str, ...]) -> List[str]:
-    """收集 Java 源码 import 的第三方包路径 (剔 JDK 内置与项目内), 返回完整包体。"""
+    """收集 Java 源码 import 的第三方包路径 (剔 JDK 内置与项目内), 返回完整包体。
+
+    :param root: 仓库根目录
+    :param dirs: 相对仓库根的扫描目录
+    :return: 第三方 import 的完整包路径列表
+    """
     bodies: List[str] = []
     for path in _iter_java_files(root, dirs):
         try:
@@ -240,7 +296,11 @@ def _collect_import_bodies(root: Path, dirs: Tuple[str, ...]) -> List[str]:
 
 
 def _short_top(body: str) -> str:
-    """import 包体的可读顶层 (取前两段, 单段原样)。"""
+    """import 包体的可读顶层 (取前两段, 单段原样)。
+
+    :param body: 完整包路径
+    :return: 前两段组成的短名
+    """
     parts = body.split(".")
     return ".".join(parts[:2])
 
@@ -249,6 +309,12 @@ def _locate_license_files(m2: Path, group: str, artifact: str, version: str):
     """从 m2 仓库定位该 artifact 的 jar 并返回其内许可证条目内容.
 
     返回 [(显示名, bytes)]; 找不到 (未下载 / jar 内无许可证文件) 返回 []。
+
+    :param m2: maven 仓库根
+    :param group: groupId
+    :param artifact: artifactId
+    :param version: 版本
+    :return: `(显示名, 内容)` 列表; 找不到时为空列表
     """
     base = _artifact_dir(m2, group, artifact, version)
     if not base.is_dir():
@@ -288,11 +354,21 @@ def _locate_license_files(m2: Path, group: str, artifact: str, version: str):
 
 
 def run(root: Path, report=None) -> int:
+    """扫描 Java 依赖: 判定依赖角色, 并把 jar 内许可证文本归档到 third_party/licenses/java/
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 退出码, 扫描完成为 0
+    """
     _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 
     def issue(text: str) -> None:
+        """登记一条待办; 未提供收集器时静默跳过
+
+        :param text: 待办整句
+        """
         if report is not None:
             report.add_issue(text)
 
@@ -305,6 +381,12 @@ def run(root: Path, report=None) -> int:
     cands_by_dep = [(g, a, v, s, _candidate_tops(g)) for g, a, v, s in declared]
 
     def hits(bodies: List[str], cands: set) -> bool:
+        """import 包体是否命中候选前缀
+
+        :param bodies: import 包路径
+        :param cands: 候选前缀集合
+        :return: 任一命中为真
+        """
         return any(b.startswith(c) for b in bodies for c in cands)
 
     direct = []
@@ -322,6 +404,11 @@ def run(root: Path, report=None) -> int:
         print("- 无声明第三方依赖（主代码仅 import JDK 内置包，无需归档）。\n")
 
     def print_group(title: str, group: list) -> None:
+        """打印一组依赖及其许可证标识
+
+        :param title: 分组标题
+        :param group: 该组的依赖条目
+        """
         print(f"**{title}**\n")
         if not group:
             print("- 无\n")

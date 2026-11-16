@@ -38,15 +38,25 @@ TRANSACTION_TYPES = {'interco_trade': '购销商品', 'interco_loan': '资金拆
 
 
 def load_mpm(path: Path = MPM_PATH) -> list[dict]:
+    """读管理层指标: 取 `measures` 段
+
+    :param path: 指标文件路径
+    :return: 指标条目列表; 文件里没写该段时为空列表
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
     return raw.get('measures') or []
 
 
 def management_measures(book: Book, ledger: Ledger, year: int, month: int = 12):
-    """管理层业绩指标: 准则口径基础数 + 逐项调节 = 指标值。
+    """管理层业绩指标: 准则口径基础数加逐项调节得到指标值
 
-    返回 [(label, definition, source, base_label, base, [(调整项, 金额)], value)]。
-    指标不改报表, 只是附注里的补充口径; 每一项调节都能落回科目与区间。
+    返回 [(label, definition, source, base_label, base, [(调整项, 金额)], value)]。指标不改报表, 只是附注里的补充口径; 每一项调节都能落回科目与区间。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份, 缺省 12
+    :return: 指标列表
     """
     from .reports import _sum_range, profit_by_class
 
@@ -70,7 +80,12 @@ def management_measures(book: Book, ledger: Ledger, year: int, month: int = 12):
 
 
 def accumulated_of(asset: FixedAsset, as_of: date) -> Decimal:
-    """按卡片推算截至某月末的累计折旧。"""
+    """按卡片推算截至某月末的累计折旧
+
+    :param asset: 固定资产卡片
+    :param as_of: 截止日
+    :return: 累计折旧
+    """
     total = Decimal('0.00')
     for year in range(asset.start.year, as_of.year + 1):
         for month in range(1, 13):
@@ -81,6 +96,13 @@ def accumulated_of(asset: FixedAsset, as_of: date) -> Decimal:
 
 
 def fixed_asset_note(book: Book, ledger: Ledger, as_of: date) -> List[List[str]]:
+    """固定资产附注: 逐卡片给原值、累计折旧与净值, 已处置的整行为 0
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 表格行列表
+    """
     rows = []
     for asset in load_assets(org=getattr(ledger, 'org', '') or None):
         if asset.disposed and (asset.disposed.year, asset.disposed.month) <= (as_of.year, as_of.month):
@@ -93,6 +115,13 @@ def fixed_asset_note(book: Book, ledger: Ledger, as_of: date) -> List[List[str]]
 
 
 def tax_note(book: Book, as_of: date, region: str | None = None) -> List[List[str]]:
+    """税率附注: 同一税种只列期末适用档, 并给出地方口径的来源
+
+    :param book: 账套
+    :param as_of: 报表日
+    :param region: 行政区划代码; `None` 表示只列全国口径
+    :return: 表格行列表
+    """
     rows, seen = [], set()
     for item in book.taxes:
         if item.tax in seen:
@@ -108,6 +137,11 @@ def tax_note(book: Book, as_of: date, region: str | None = None) -> List[List[st
 
 
 def _policies(day: date) -> dict | None:
+    """取会计政策: 该日生效的那一段
+
+    :param day: 报表日
+    :return: 政策条目; 没有生效段时为 `None`
+    """
     import yaml as _yaml
     path = Path(__file__).parent / 'spec' / 'report' / 'policies.yaml'
     for row in _yaml.safe_load(path.read_text(encoding='utf-8')) or []:
@@ -121,6 +155,14 @@ def _policies(day: date) -> dict | None:
 
 
 def _account_code(book: Book, ledger: Ledger, day: date, name: str) -> str | None:
+    """查科目码: 按名称在当前科目表里找
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 判定日
+    :param name: 科目名称
+    :return: 科目编码; 没有该科目时为 `None`
+    """
     for account in ledger.coa(book, day):
         if account.name == name:
             return account.code
@@ -128,10 +170,14 @@ def _account_code(book: Book, ledger: Ledger, day: date, name: str) -> str | Non
 
 
 def related_parties(entity_ids, day: date, ownership=None) -> list[tuple[str, str, str, str]]:
-    """关联方关系: 从股权图推, 不另建一份名录。
+    """关联方关系: 从股权图推, 不另建一份名录
 
-    只列**有账簿的实体**: 虚拟汇总节点不是会计主体, 不能当成母公司披露。
-    返回 (主体, 关联方, 关系, 依据), 同一对关系只出现一次。
+    只列有账簿的实体: 虚拟汇总节点不是会计主体, 不能当成母公司披露。
+
+    :param entity_ids: 本账套已有的主体代号
+    :param day: 报表日
+    :param ownership: 股权图; `None` 表示现读
+    :return: `(主体, 关联方, 关系, 依据)` 列表, 同一对关系只出现一次
     """
     from .ownership import load_ownership
 
@@ -163,10 +209,15 @@ def related_parties(entity_ids, day: date, ownership=None) -> list[tuple[str, st
 
 def related_party_note(book: Book, ledger: Ledger, day: date,
                        entity_ids=None) -> dict:
-    """关联方附注: 关系取股权图、交易取合同主数据、余额取账簿内部往来。
+    """关联方附注: 关系取股权图、交易取合同主数据、余额取账簿内部往来
 
-    交易金额不解析凭证摘要去猜对方是谁 —— 关联方只认合同主数据里的
-    `counterparty_entity`, 缺这一项的合同不是关联交易。
+    交易金额不解析凭证摘要去猜对方是谁 —— 关联方只认合同主数据里的 `counterparty_entity`, 缺这一项的合同不是关联交易。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 报表日
+    :param entity_ids: 本账套已有的主体代号
+    :return: 含关系、交易与余额的字典
     """
     from .flows import load_flows
 
@@ -196,7 +247,12 @@ def related_party_note(book: Book, ledger: Ledger, day: date,
 
 
 def load_contingencies(path: Path = CONTINGENCY_PATH) -> list[dict]:
-    """或有事项契约: 概率档决定确认还是披露, 不允许自由文本糊过去。"""
+    """或有事项契约: 概率档决定确认还是披露, 不允许自由文本糊过去
+
+    :param path: 或有事项文件路径
+    :return: 条目列表
+    :raises ContractError: 概率档不认识 / 金额为负 / 已确认超过事项金额 / 很可能事项未全额确认 / 非很可能事项确认了预计负债
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     rows = []
     for i, item in enumerate(raw):
@@ -228,7 +284,14 @@ def load_contingencies(path: Path = CONTINGENCY_PATH) -> list[dict]:
 
 def contingency_note(book: Book, ledger: Ledger, day: date,
                      path: Path = CONTINGENCY_PATH) -> tuple[list[dict], Decimal]:
-    """截至报表日未了结的或有事项, 以及账簿上已确认的预计负债余额(贷方为正)。"""
+    """取或有事项附注: 截至报表日未了结的事项, 以及账簿上已确认的预计负债余额(贷方为正)
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 报表日
+    :param path: 或有事项文件路径
+    :return: `(事项列表, 已确认预计负债余额)`
+    """
     entity = getattr(ledger, 'org', '')
     rows = [r for r in load_contingencies(path)
             if r['entity'] == entity and r['as_of'] <= day
@@ -239,7 +302,12 @@ def contingency_note(book: Book, ledger: Ledger, day: date,
 
 
 def load_subsequent(path: Path = SUBSEQUENT_PATH) -> tuple[dict, list[dict]]:
-    """日后事项契约: 事项日必须落在(资产负债表日, 批准报出日]内。"""
+    """日后事项契约: 事项日必须落在 (资产负债表日, 批准报出日] 内
+
+    :param path: 日后事项文件路径
+    :return: `(主体到 (资产负债表日, 批准报出日) 的字典, 事项列表)`
+    :raises ContractError: 缺必备字段 / 批准报出日早于资产负债表日 / 事项日越界 / 事项性质不认识 / 调整事项没指明凭证
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
     approvals = {}
     for i, row in enumerate(raw.get('approvals') or ()):
@@ -278,7 +346,14 @@ def load_subsequent(path: Path = SUBSEQUENT_PATH) -> tuple[dict, list[dict]]:
 
 def subsequent_note(ledger: Ledger, day: date,
                     path: Path = SUBSEQUENT_PATH) -> tuple[list[dict], date | None]:
-    """日后事项: 调整事项必须已在账上(凭证晚于资产负债表日), 否则拒绝出附注。"""
+    """取日后事项附注: 调整事项必须已在账上(凭证晚于资产负债表日), 否则拒绝出附注
+
+    :param ledger: 账簿
+    :param day: 报表日
+    :param path: 日后事项文件路径
+    :return: `(事项列表, 批准报出日)`; 该主体没有登记时给 `([], None)`
+    :raises ContractError: 调整事项找不到对应凭证
+    """
     approvals, events = load_subsequent(path)
     entity = getattr(ledger, 'org', '')
     if entity not in approvals:
@@ -300,11 +375,21 @@ def subsequent_note(ledger: Ledger, day: date,
 
 def segment_note(book: Book, ledgers: dict, entities, spec, day: date, year: int,
                  currency: str, fx=None, docs=(), ownership=None) -> dict:
-    """地区分部(CAS 35): 以会计主体为分部, 收入与资产负债按主体归集。
+    """地区分部(CAS 35): 以会计主体为分部, 收入与资产负债按主体归集
 
-    分部不是凭业务线硬拆出来的 —— 账上没有经营分部的内部报告结构, 硬拆就是编数。
-    以法人主体、以其注册地为地区分部, 是这套账唯一有据可依的口径; 分部间交易取内部
-    票据, 抵销列 = 分部合计 − 合并数, 差额必须与内部交易、内部往来逐分对上。
+    分部不是凭业务线硬拆出来的 —— 账上没有经营分部的内部报告结构, 硬拆就是编数。以法人主体、以其注册地为地区分部, 是这套账唯一有据可依的口径; 分部间交易取内部票据, 抵销列 = 分部合计 − 合并数。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param entities: 主体列表或字典
+    :param spec: 合并口径
+    :param day: 报表日
+    :param year: 年份
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param docs: 单据
+    :param ownership: 股权图
+    :return: 分部行、合计、抵销与合并数
     """
     from .reports import balance_sheet, income_statement
     from .statements import (consolidated_balance_sheet,
@@ -360,7 +445,11 @@ def segment_note(book: Book, ledgers: dict, entities, spec, day: date, year: int
 
 
 def render_segments(note: dict) -> str:
-    """把分部数据渲染成附注表格; 数字全部来自 segment_note, 不另算。"""
+    """把分部数据渲染成附注表格; 数字全部来自 `segment_note`, 不另算
+
+    :param note: `segment_note` 的结果
+    :return: Markdown 文本
+    """
     head = ('| 分部 | 属地 | 对外交易收入 | 分部间交易收入 | 分部收入合计 | 资产总额 | 负债总额 |')
     lines = ['# 分部报告（地区分部）· %s (%s)' % (note['year'], note['currency']), '',
              head, '| --- | --- | --- | --- | --- | --- | --- |']
@@ -383,9 +472,16 @@ def render_segments(note: dict) -> str:
 
 def eps_note(book: Book, ledger: Ledger, year: int, end: date | None = None,
              shares=None) -> dict | None:
-    """每股收益: 有普通股登记才列报, 没有就返回 None(附注里写"不适用")。
+    """取每股收益附注: 有普通股登记才列报, 没有就返回 `None` (附注里写「不适用」)
 
     分子取归母普通股股东的净利润; 单主体没有少数股东, 就是净利润本身。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param end: 期末; `None` 表示 12 月 31 日
+    :param shares: 股本登记; `None` 表示现读
+    :return: 每股收益结果; 该主体没有股本登记时为 `None`
     """
     from .eps import earnings_per_share, load_shares
     from .reports import income_statement
@@ -404,6 +500,14 @@ def eps_note(book: Book, ledger: Ledger, year: int, end: date | None = None,
 
 
 def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -> str:
+    """渲染附注: 编制基础、税种、固定资产、会计政策、递延所得税、管理层指标、关联方、或有事项、日后事项、分部与每股收益
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :param region: 行政区划代码
+    :return: 附注全文
+    """
     regime = book.regime(as_of)
     out = ['# 财务报表附注', '', '## 一、编制基础', '',
            '本账套自 2006-01-01 起按原始票据记账, 报告期末（%s）适用的会计制度为 **%s**（%s）。'
@@ -535,10 +639,19 @@ def render(book: Book, ledger: Ledger, as_of: date, region: str | None = None) -
 def consolidated_cashflow_note(book: Book, ledgers, year: int, currency: str, fx,
                                settlements=None, rate_policy: str = 'period_average',
                                period=None) -> str:
-    """合并现金流量表附注: 政策、汇率来源、汇率影响调节与内部抵消。
+    """合并现金流量表附注: 政策、汇率来源、汇率影响调节与内部抵消
 
-    只做披露与勾稽, 不另算一套数: 表内每个金额都取自 `statements.consolidated_cashflow`,
-    OCI 余额取自 `multi.consolidated`, 两处口径与主表一致。
+    只做披露与勾稽, 不另算一套数: 表内每个金额都取自 `statements.consolidated_cashflow`, OCI 余额取自 `multi.consolidated`。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param year: 年份
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param settlements: 内部收付台账
+    :param rate_policy: 流量折算政策
+    :param period: 期间
+    :return: 附注全文
     """
     from . import statements
     from .cashflow import RATE_POLICY_LABELS
@@ -602,6 +715,10 @@ def consolidated_cashflow_note(book: Book, ledgers, year: int, currency: str, fx
 
 
 def main() -> int:
+    """跑一遍: 导入示例批次、结转后打印 2026 年附注
+
+    :return: 退出码
+    """
     from .contracts import Book as B
     from .documents import load_documents
     from .flows import load_flows

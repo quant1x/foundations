@@ -45,13 +45,21 @@ class HtmlHandler(LanguageHandler):
         """``<!DOCTYPE ...>`` 保持在文件最前 (四行头部置于其下).
 
         文档类型声明须先于任何内容才是惯例写法, 故头部不抢占第 1 行。
+
+        :param lines: 文件全文按行切分的结果
+        :return: `(前缀行, 正文起点行号)`; 无文档类型声明时为空列表与 0
         """
         if lines and lines[0].lstrip().lower().startswith("<!doctype"):
             return [lines[0]], 1
         return [], 0
 
     def header_lines(self, lines: List[str], year: int) -> List[str]:
-        """构建四行块注释头部: 开符 / 缩进的版权行与 SPDX 行 / 闭符."""
+        """构建四行块注释头部: 开符 / 缩进的版权行与 SPDX 行 / 闭符.
+
+        :param lines: 文件全文按行切分的结果
+        :param year: 目标头部里的版权年份
+        :return: 头部各行
+        """
         return [
             self.comment,
             f"{self.indent}{copyright_line(year)}",
@@ -65,6 +73,10 @@ class HtmlHandler(LanguageHandler):
         块内各行不带 ``<!--`` 前缀, 只能按状态判入 —— 否则旧头部块会漏删, 在文件
         里残留孤立的 ``-->``; 故自 ``<!--`` 起吞至含 ``-->`` 的行为止。逐行完整的
         ``<!-- ... -->`` (开闭同行) 仍按普通行注释逐行累计。
+
+        :param lines: 文件全文按行切分的结果
+        :param start: 注释段起始行号
+        :return: 注释段结束行号(不含)
         """
         end = start
         while end < len(lines):

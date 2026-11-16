@@ -33,7 +33,12 @@ from .lifecycle import LifecycleEra, cessation_day, postable, state_at
 
 
 def _positions(ledger: Ledger, day: date) -> Dict[tuple, Decimal]:
-    """按 (科目, 明细, 辅助核算) 汇总余额; 辅助核算一并保留, 不并成一个大数。"""
+    """汇总余额: 按 (科目, 明细, 辅助核算) 归类, 余额为零的不留
+
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: 位置键到金额的字典
+    """
     totals: Dict[tuple, Decimal] = {}
     for voucher in ledger.vouchers:
         if voucher.date > day:
@@ -48,9 +53,19 @@ def transfer_balances(book: Book, source: Ledger, target: Ledger, day: date,
                       eras: Sequence[LifecycleEra], successor_id: str = '',
                       target_eras: Sequence[LifecycleEra] | None = None
                       ) -> Tuple[Voucher, Voucher] | None:
-    """把被合并主体的全部余额按账面价值转到承接方, 返回 (转出凭证, 转入凭证)。
+    """划转余额: 把被合并主体的全部余额按账面价值转到承接方
 
-    幂等: 两侧都已入账时返回 None; 只有一侧入账视为数据缺陷, 直接报错。
+    同一控制下的吸收合并: 转出方归零、承接方按同一金额入账, 不确认损益也不产生新的计量基础。
+
+    :param book: 账簿所属账套
+    :param source: 转出方的账簿
+    :param target: 承接方的账簿
+    :param day: 合并日
+    :param eras: 转出方的生命周期
+    :param successor_id: 承接方代号; 空串表示不校验
+    :param target_eras: 承接方的生命周期; 给了才校验合并日可记账
+    :return: `(转出凭证, 转入凭证)`; 两侧都已入账时返回 `None`
+    :raises ContractError: 状态不是吸收合并 / 不在合并日 / 承接方不符 / 本位币或会计制度不一致 / 科目表缺项 / 损益成本未结转 / 内部往来未结清 / 账簿不平 / 只有一侧已入账 / 期间已结账
     """
     from .multi import INTERNAL_SUB
 

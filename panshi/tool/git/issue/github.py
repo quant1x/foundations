@@ -21,14 +21,31 @@ REPO_ENV = "GITHUB_REPO"
 
 
 def _token(token: str | None = None) -> str:
+    """取访问令牌(写操作必需): 参数优先, 其次 `GITHUB_TOKEN`。
+
+    :param token: 显式给出的令牌
+    :return: 令牌文本
+    :raises GitHostError: 未给参数且配置项为空
+    """
     return token or require_token(TOKEN_ENV)
 
 
 def _optional_token(token: str | None = None) -> str:
+    """读操作的令牌: 缺失时用空串走匿名请求(公开仓库可匿名读)。
+
+    :param token: 显式给出的令牌
+    :return: 令牌文本; 未配置时为空串
+    """
     return token or setting(TOKEN_ENV)
 
 
 def _split(repo: str | None = None) -> tuple[str, str]:
+    """仓库拆成 (owner, repo): 参数 → `GITHUB_REPO` → 当前仓库 origin。
+
+    :param repo: 显式给出的仓库标识
+    :return: `(owner, name)`
+    :raises GitHostError: 三处都取不到, 或标识不是 `owner/name` 形态
+    """
     value = repo or setting(REPO_ENV) or origin_repo()
     if not value:
         raise GitHostError("GitHub 仓库未指定; 请传 --repo owner/name、设置 GITHUB_REPO, "
@@ -37,17 +54,37 @@ def _split(repo: str | None = None) -> tuple[str, str]:
 
 
 def repo_name(repo: str | None = None) -> str:
+    """当前仓库标识 `owner/name`, 供显示与仓库级标签映射使用。
+
+    :param repo: 显式给出的仓库标识
+    :return: 规范化的 `owner/name`
+    """
     owner, name = _split(repo)
     return f"{owner}/{name}"
 
 
 def _request(method: str, path: str, *, token: str | None = None,
              params: dict | None = None, payload: dict | None = None):
+    """GitHub 走 Bearer 鉴权; `token` 为空时匿名请求。
+
+    :param method: HTTP 方法
+    :param path: 相对 `BASE` 的路径
+    :param token: 访问令牌
+    :param params: 查询参数
+    :param payload: JSON 请求体
+    :return: 响应 JSON; 响应体为空时返回 `None`
+    :raises GitHostError: 状态码 >= 400
+    """
     return request(method, f"{BASE}{path}", token=token or "", auth="bearer",
                    params=params, json_body=payload)
 
 
 def _issue_of(record: dict) -> Issue:
+    """把接口返回的工单对象转成 `Issue`
+
+    :param record: 接口返回的工单原始字典
+    :return: 工单对象
+    """
     milestone = record.get("milestone") or {}
     return Issue(
         number=record.get("number") or 0,
@@ -64,6 +101,11 @@ def _issue_of(record: dict) -> Issue:
 
 
 def _milestone_of(record: dict) -> Milestone:
+    """把接口返回的里程碑对象转成 `Milestone`
+
+    :param record: 接口返回的里程碑原始字典
+    :return: 里程碑对象
+    """
     return Milestone(
         id=record.get("number") or 0,
         title=record.get("title") or "",
@@ -77,6 +119,14 @@ def _milestone_of(record: dict) -> Milestone:
 
 def _milestone_number(milestone: str | int, repo: str | None,
                       token: str | None) -> int | None:
+    """里程碑传正整数就是编号, 传标题就查一次换编号。
+
+    :param milestone: 里程碑编号或标题; 空值表示不设里程碑
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 里程碑编号; 不设时为 `None`
+    :raises GitHostError: 编号非正, 或标题在仓库里不存在
+    """
     if milestone in ("", None):
         return None
     if str(milestone).isdigit():
@@ -91,6 +141,11 @@ def _milestone_number(milestone: str | int, repo: str | None,
 
 
 def _date_of(value: str) -> str:
+    """把 `YYYY-MM-DD` 补成 RFC3339(`T00:00:00Z`); 已带时刻的原样返回。
+
+    :param value: 日期或时刻文本
+    :return: RFC3339 文本; 入参为空时为空串
+    """
     text = (value or "").strip()
     return text if not text or "T" in text else f"{text}T00:00:00Z"
 
@@ -100,6 +155,22 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
                  milestone: str | int = "", repo: str | None = None,
                  token: str | None = None, closed: bool = False,
                  state: str = "", require_type: bool = True) -> Issue:
+    """建一张工单。`closed=True` 或结案标签会让它建成后立即关闭。
+
+    :param title: 标题
+    :param body: 正文(Markdown)
+    :param labels: 标签名(本体名或平台名)
+    :param assignees: 指派的用户名
+    :param due_date: 截止日; GitHub 无该字段, 传了即报错
+    :param milestone: 里程碑编号或标题
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param closed: 是否建成即关闭
+    :param state: 显式给出的原生状态; 空串表示由标签推出
+    :param require_type: 是否要求类别标签
+    :return: 新建的工单
+    :raises GitHostError: 标题为空、传了截止日、状态非法、标签或状态不自洽, 或接口失败
+    """
     if not title.strip():
         raise GitHostError("标题不能为空")
     if due_date:
@@ -128,6 +199,17 @@ def create_issue(title: str, body: str = "", labels: Sequence[str] = (),
 def list_issues(state: str = "open", limit: int = 30, query: str = "",
                 repo: str | None = None, token: str | None = None,
                 page: int = 1) -> list[Issue]:
+    """列工单; 带关键词时走搜索接口。已排除 PR(PR 也出现在 issues 里)。
+
+    :param state: 状态筛选(open / closed / all)
+    :param limit: 每页条数, 上限 50
+    :param query: 关键词
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param page: 页码, 从 1 起
+    :return: 工单列表
+    :raises GitHostError: 状态取值非法, 或接口失败
+    """
     if state not in ("open", "closed", "all"):
         raise GitHostError(f"GitHub state 只能是 open / closed / all, 收到 {state!r}")
     slug = repo_name(repo)
@@ -150,6 +232,15 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
 def list_comments(index: int | str, limit: int = 50, page: int = 1,
                   repo: str | None = None,
                   token: str | None = None) -> list[dict]:
+    """列评论的一页原始 API 记录。
+
+    :param index: 工单号
+    :param limit: 每页条数, 上限 100
+    :param page: 页码, 从 1 起
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 评论原始字典列表
+    """
     slug = repo_name(repo)
     return _request(
         "GET", f"/repos/{slug}/issues/{index}/comments",
@@ -160,6 +251,14 @@ def list_comments(index: int | str, limit: int = 50, page: int = 1,
 
 def get_issue(index: int | str, repo: str | None = None,
               token: str | None = None) -> Issue:
+    """取单张工单
+
+    :param index: 工单号
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 工单对象
+    :raises GitHostError: 接口失败
+    """
     slug = repo_name(repo)
     record = _request("GET", f"/repos/{slug}/issues/{index}",
                       token=_optional_token(token)) or {}
@@ -172,6 +271,23 @@ def update_issue(index: int | str, *, title: str | None = None,
                  due_date: str | None = None, milestone: str | int | None = None,
                  state: str | None = None, repo: str | None = None,
                  token: str | None = None) -> Issue:
+    """改工单: 只传要改的字段, 没传的保持原样。
+
+    只改标签时先读回当前状态, 免得状态标签与原生状态脱节。
+
+    :param index: 工单号
+    :param title: 新标题
+    :param body: 新正文
+    :param labels: 新标签(整组替换)
+    :param assignees: 新指派(整组替换)
+    :param due_date: 传非 None 即报错(GitHub 无该字段)
+    :param milestone: 新里程碑
+    :param state: 新原生状态
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 更新后的工单
+    :raises GitHostError: 传了截止日、没有要改的字段、状态非法, 或标签与状态不自洽
+    """
     if due_date is not None:
         raise GitHostError("GitHub issue 没有截止日期字段, 不能设置 --due")
     slug = repo_name(repo)
@@ -214,6 +330,15 @@ def update_issue(index: int | str, *, title: str | None = None,
 
 def add_comment(index: int | str, body: str, repo: str | None = None,
                 token: str | None = None) -> str:
+    """给某张工单追加评论, 返回评论的网页地址。
+
+    :param index: 工单号
+    :param body: 评论正文
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 评论地址; 接口未返回时为空串
+    :raises GitHostError: 评论内容为空, 或接口失败
+    """
     if not body.strip():
         raise GitHostError("评论内容不能为空")
     slug = repo_name(repo)
@@ -223,6 +348,13 @@ def add_comment(index: int | str, body: str, repo: str | None = None,
 
 
 def list_labels(repo: str | None = None, token: str | None = None) -> list[Label]:
+    """仓库的全部标签。
+
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 标签列表
+    :raises GitHostError: 接口失败
+    """
     slug = repo_name(repo)
     records = _request("GET", f"/repos/{slug}/labels", token=_optional_token(token),
                        params={"per_page": 100}) or []
@@ -234,6 +366,17 @@ def list_labels(repo: str | None = None, token: str | None = None) -> list[Label
 def create_label(name: str, color: str = "#ededed", description: str = "",
                  repo: str | None = None, token: str | None = None,
                  exclusive: bool = False) -> Label:
+    """建一个仓库标签。GitHub 没有互斥(作用域)概念。
+
+    :param name: 标签名
+    :param color: 六位十六进制颜色, 可带 `#`
+    :param description: 标签说明
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param exclusive: 互斥标记; GitHub 无该概念, 传了即报错
+    :return: 新建的标签
+    :raises GitHostError: 名字为空、传了互斥标记, 或接口失败
+    """
     if not name.strip():
         raise GitHostError("标签名不能为空")
     if exclusive:
@@ -251,6 +394,18 @@ def update_label(label_id: int, *, name: str | None = None,
                  color: str | None = None, description: str | None = None,
                  exclusive: bool | None = None, repo: str | None = None,
                  token: str | None = None) -> Label:
+    """改标签: 只传要改的字段。GitHub 的改名与改色走同一接口, 按旧名字定位。
+
+    :param label_id: 标签 ID
+    :param name: 新名字
+    :param color: 新颜色
+    :param description: 新说明
+    :param exclusive: 互斥标记; GitHub 无该概念, 传非 None 即报错
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 更新后的标签
+    :raises GitHostError: 传了互斥标记、没有要改的字段, 或标签 ID 不存在
+    """
     if exclusive is not None:
         raise GitHostError("GitHub 不支持互斥标签")
     payload: dict = {}
@@ -277,6 +432,16 @@ def update_label(label_id: int, *, name: str | None = None,
 def list_milestones(state: str = "open", repo: str | None = None,
                     token: str | None = None, limit: int = 50,
                     page: int = 1) -> list[Milestone]:
+    """仓库的里程碑
+
+    :param state: 状态筛选(open / closed / all)
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :param limit: 每页条数, 上限 100
+    :param page: 页码, 从 1 起
+    :return: 里程碑列表
+    :raises GitHostError: 状态取值非法, 或接口失败
+    """
     if state not in ("open", "closed", "all"):
         raise GitHostError(f"GitHub milestone state 只能是 open / closed / all, 收到 {state!r}")
     slug = repo_name(repo)
@@ -289,6 +454,16 @@ def list_milestones(state: str = "open", repo: str | None = None,
 def create_milestone(title: str, due_on: str = "", description: str = "",
                      repo: str | None = None,
                      token: str | None = None) -> Milestone:
+    """建一个里程碑。`due_on` 传 `YYYY-MM-DD`。
+
+    :param title: 里程碑标题
+    :param due_on: 截止日
+    :param description: 说明
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 新建的里程碑
+    :raises GitHostError: 标题为空, 或接口失败
+    """
     if not title.strip():
         raise GitHostError("里程碑标题不能为空")
     payload: dict = {"title": title.strip(), "description": description}

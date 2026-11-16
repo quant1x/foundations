@@ -57,10 +57,20 @@ class FxRate:
 
 class FxBook:
     def __init__(self, rates: Dict[str, List[FxRate]]):
+        """构造: 记下币种到报价序列的字典
+
+        :param rates: 币种到报价序列
+        """
         self.rates = rates
 
     @classmethod
     def load(cls, path: Path = FX_DIR / 'rates.yaml') -> FxBook:
+        """读汇率表: 兼容旧的单币种结构, 并校验报价机制
+
+        :param path: 汇率表路径
+        :return: 汇率册
+        :raises ContractError: 机制不认识或汇率表为空
+        """
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
         table = raw.get('currencies') or {}
         if not table and raw.get('rates'):            # 兼容旧的单币种结构
@@ -89,13 +99,21 @@ class FxBook:
         return cls(rates)
 
     def currencies(self) -> List[str]:
+        """列币种: 表里的币种加上本位币
+
+        :return: 币种列表, 已排序
+        """
         return sorted(set(self.rates) | {BASE})
 
     def quote(self, day: date, currency: str = BASE) -> FxRate:
-        """报告日可用的即期报价(含辖区/机制/定盘时点)。
+        """取报价: 报告日可用的即期报价 (含辖区、机制、定盘时点)
 
-        折算取的是"报告日可用的"即期, 缓存主键应为 (jurisdiction, currency, date,
-        mechanism, fixing_time) —— 只按币种+日期缓存, 换个辖区或机制会串价。
+        折算取的是「报告日可用的」即期, 缓存主键应为 (辖区, 币种, 日期, 机制, 定盘时点) —— 只按币种加日期缓存, 换个辖区或机制会串价。
+
+        :param day: 报告日
+        :param currency: 币种
+        :return: 该日生效的报价
+        :raises ContractError: 汇率表没有该币种, 或该日无有效报价
         """
         if currency == BASE:
             return FxRate(span=Span(date.min), rate=Decimal(1), source='本位币')
@@ -105,11 +123,22 @@ class FxBook:
         return resolve_dated(rows, day, '汇率:%s' % currency)
 
     def rate(self, day: date, currency: str = BASE) -> Decimal:
-        """1 单位 currency 折多少人民币; 本位币恒为 1。"""
+        """取汇率: 1 单位外币折多少人民币
+
+        :param day: 取价日
+        :param currency: 币种
+        :return: 汇率; 本位币恒为 1
+        """
         return self.quote(day, currency).rate
 
     def official_rate(self, day: date, currency: str = BASE) -> Decimal:
-        """法定折算只认 official 机制; market_proxy 只能作说明, 不能进账。"""
+        """取法定汇率: 只认 `official` 机制
+
+        :param day: 取价日
+        :param currency: 币种
+        :return: 汇率
+        :raises ContractError: 报价机制不是 `official`, 或该日无有效报价
+        """
         quote = self.quote(day, currency)
         if quote.mechanism != 'official':
             raise ContractError('%s 在 %s 的报价机制为 %s, 不能用于法定折算'
@@ -117,18 +146,44 @@ class FxBook:
         return quote.rate
 
     def convert(self, amount: Decimal, day: date, source: str, target: str = BASE) -> Decimal:
-        """任意币种折算: 经人民币套算, 结果保留两位。"""
+        """折算: 任意币种之间经人民币套算, 结果保留两位
+
+        :param amount: 金额
+        :param day: 取价日
+        :param source: 原币
+        :param target: 目标币
+        :return: 折算后的金额
+        """
         if source == target:
             return money(amount)
         return money(amount * self.rate(day, source) / self.rate(day, target))
 
     def to_cny(self, amount: Decimal, day: date, currency: str = BASE) -> Decimal:
+        """折人民币: 任意币种折成人民币
+
+        :param amount: 金额
+        :param day: 取价日
+        :param currency: 币种
+        :return: 人民币金额
+        """
         return self.convert(amount, day, currency, BASE)
 
 
 def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
             year: int, month: int, currency: str = BASE) -> Voucher | None:
-    """期末按账套本位币重估外币货币性项目; 无头寸或差额为零则不生成凭证。"""
+    """期末重估: 按账套本位币重估外币货币性项目
+
+    差额计入财务费用—汇兑差额; 只改本位币金额, 不改原币余额。无头寸或差额为零则不生成凭证。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param fx: 汇率册
+    :param year: 年份
+    :param month: 月份
+    :param currency: 账套本位币
+    :return: 重估凭证; 无头寸或差额为零时为 `None`
+    """
     positions = getattr(ledger, 'fx_positions', {})
     if not positions:
         return None
@@ -159,7 +214,12 @@ def revalue(book: Book, rules: RuleBook, ledger: Ledger, fx: FxBook,
 
 
 def _currency_tables():
-    """注册地表是唯一事实源; 只有 EUR 这类无单一注册地的币种在此补一条兜底源。"""
+    """建映射: 由注册地表反查币种的官方源与所属注册地
+
+    注册地表是唯一事实源, 只有 EUR 这类无单一注册地的币种在此补一条兜底源。
+
+    :return: `(币种到源, 源到币种, 币种到注册地)`
+    """
     jurisdictions, sources = {}, {}
     for item in load_jurisdictions():
         jurisdictions[item.currency] = item.code
@@ -174,29 +234,16 @@ CURRENCY_SOURCES, SOURCE_CURRENCY, JURISDICTIONS = _currency_tables()
 
 def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
                     jurisdiction: str | None = None) -> dict:
-    """从 mopr 取定盘收盘价, 返回 **1 单位 currency = ? 单位 base**。
+    """取定盘价: 从 mopr 取收盘价, 返回 `1 单位 currency = ? 单位 base`
 
-    `base` 是本位/列报货币, `jurisdiction` 是记账主体的注册地。源**由注册地唯一确定**
-    (`spec/geo/jurisdictions.yaml` 的 `fx_source`), 而不是让 mopr 按币对猜: 同一对货币, 中国
-    主体走人行、加纳主体走加纳银行, 得到的价与形成方式本就不同, 这种差异必须可解释。
+    `base` 是本位或列报货币, `jurisdiction` 是记账主体的注册地。源由注册地唯一确定 (见 `spec/geo/jurisdictions.yaml` 的 `fx_source`), 而不是让 mopr 按币对猜: 同一对货币, 中国主体走人行、加纳主体走加纳银行, 得到的价与形成方式本就不同, 这种差异必须可解释。
 
-    源确定后, 交叉汇率由该源自己套算: 本币锚 `CROSS_LOCAL`(如人行用 EUR/CNY 与 USD/CNY
-    套 EUR/USD), 本币锚缺格才降美元锚 `CROSS_USD`。`formation` 原样带出, 它是审计口径 ——
-    直接挂牌与套算出来的数值可能接近, 可信度不同。
-
-    mopr 新接口口径为 `exchange_rate(base, quote)` = **1 base = ? quote**, 其 `base` 是
-    表达式中等于 1 的一侧。本函数要「1 外币 = ? 本位币」, 故 `mopr.base=currency`、
-    `mopr.quote=本位币`; 两套命名里的 base 不是同一个东西。
-
-    注册地源在当前 mopr 里覆盖不到该币对时, 退到币种所属官方源, 并用
-    `cross_jurisdiction=True` 留痕: 这笔价不来自记账主体所在辖区, 披露时要能看见。
-    覆盖不到不等于当地没有官方价 —— 人行经 CFETS 公布 CNY/GHS 的中间价、参考汇率
-    (11:00)与即期价(11:30), 只是 mopr 的 PBOC 源尚未接这一列; 补齐后会自动回到 PBOC,
-    无需改调用方。
-    数据断层 (`DataGapError`) 原样抛出, 不拿别的源或陈旧数据顶替。
-
-    `value_date` 是实际取到价的那个定盘日(周末/节假日自然前溯), `publish_timestamp`
-    是官方发布时间(源未给时为 0), 两者不混用。
+    :param day: 取价日
+    :param currency: 外币
+    :param base: 本位或列报货币
+    :param jurisdiction: 记账主体的注册地; `None` 表示由 `base` 反查
+    :return: 含汇率、形成方式、出处与是否跨辖区等字段的字典
+    :raises ContractError: mopr 不可用 / 无法反查注册地 / 注册地未配置官方源 / 无可用汇率源
     """
     if currency == base:
         return {'rate': Decimal(1), 'base': base, 'foreign': currency,

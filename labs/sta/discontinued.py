@@ -33,6 +33,11 @@ class Discontinued:
 
 @lru_cache(maxsize=4)
 def load_discontinued(path: Path = PATH) -> Tuple[Discontinued, ...]:
+    """读台账: 从 `discontinued.yaml` 读终止经营标记
+
+    :param path: 台账文件路径
+    :return: 标记元组, 按文件顺序
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     rows = [Discontinued(entity=str(item['entity']), business=str(item['business']),
                          span=parse_span(item.get('effective'), 'discontinued'),
@@ -42,6 +47,13 @@ def load_discontinued(path: Path = PATH) -> Tuple[Discontinued, ...]:
 
 
 def is_discontinued(entity: str, business: str, day: date) -> bool:
+    """判终止经营: 某主体的某条业务线在该日是否按终止经营列报
+
+    :param entity: 主体
+    :param business: 业务线
+    :param day: 判定日
+    :return: 命中标记区间为 `True`; 业务线为空时为 `False`
+    """
     if not business:
         return False
     return any(row.entity == entity and row.business == business and row.span.covers(day)

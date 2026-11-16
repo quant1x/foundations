@@ -10,6 +10,10 @@ from . import iter_tool_names
 
 
 def main() -> int:
+    """打印本层可用的子包与调用方式, 只做索引不做实际功能
+
+    :return: 进程退出码, 恒为 0
+    """
     names = iter_tool_names()
     if names:
         print("panshi.tool 已注册子包:")

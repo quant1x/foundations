@@ -34,6 +34,11 @@ class Jurisdiction:
 
 
 def load_jurisdictions(path: Path = JURISDICTION_PATH) -> List[Jurisdiction]:
+    """读辖区表: 把 `jurisdictions.yaml` 读成注册地列表
+
+    :param path: 辖区文件路径
+    :return: 注册地列表, 按文件顺序
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     return [Jurisdiction(code=str(r['code']), name=str(r['name']),
                          currency=str(r['currency']), source=str(r.get('source', '')),
@@ -42,15 +47,35 @@ def load_jurisdictions(path: Path = JURISDICTION_PATH) -> List[Jurisdiction]:
 
 
 def statutory_currency(code: str, path: Path = JURISDICTION_PATH) -> str:
+    """取法定货币: 注册地的法定货币
+
+    :param code: 注册地代号
+    :param path: 辖区文件路径
+    :return: 法定货币代码
+    :raises ValueError: 注册地未登记
+    """
     return _find(code, path).currency
 
 
 def fx_source(code: str, path: Path = JURISDICTION_PATH) -> str:
-    """该注册地的官方汇率源; 未配置时返回空串(调用方据此报错, 不猜源)。"""
+    """取汇率源: 该注册地的官方汇率源
+
+    :param code: 注册地代号
+    :param path: 辖区文件路径
+    :return: 源代号; 未配置时为空串, 调用方据此报错, 不猜源
+    :raises ValueError: 注册地未登记
+    """
     return _find(code, path).fx_source
 
 
 def _find(code: str, path: Path) -> Jurisdiction:
+    """查注册地: 按代号取辖区
+
+    :param code: 注册地代号
+    :param path: 辖区文件路径
+    :return: 命中的辖区
+    :raises ValueError: 注册地未登记
+    """
     for item in load_jurisdictions(path):
         if item.code == code:
             return item
@@ -69,6 +94,11 @@ class Subdivision:
 
 
 def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
+    """读行政区划: 把 `subdivisions.yaml` 读成带生效区间的区划列表
+
+    :param path: 区划文件路径; `None` 表示取默认路径
+    :return: 区划列表, 按文件顺序
+    """
     from .asof import parse_span
 
     file = Path(path or (Path(__file__).parent / 'spec' / 'geo' / 'subdivisions.yaml'))
@@ -82,7 +112,13 @@ def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
 
 
 def region_on(region: str, day: date, path: Path | None = None) -> Subdivision | None:
-    """按日期与别名解析属地; 无命中返回 None(不做“取最近”兜底)。"""
+    """解析属地: 按日期与别名解析出区划
+
+    :param region: 区划代号或别名
+    :param day: 判定日
+    :param path: 区划文件路径; `None` 表示取默认路径
+    :return: 该日生效的区划; 无命中返回 `None`, 不做「取最近」兜底
+    """
     for item in load_subdivisions(path):
         if item.code == region or (item.national_code and item.national_code == region):
             if item.span.covers(day):

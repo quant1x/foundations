@@ -217,13 +217,13 @@ pub const SubParsers = struct {
     }
 };
 
-/// 一条命令: 参数定义、解析入口与 usage 片段。子命令本身也是 `Parser`。
 /// `@file` 展开要的两样东西: 前缀字符集与读文件用的 `Io`。
 pub const Include = struct {
     chars: []const u8,
     io: std.Io,
 };
 
+/// 一条命令: 参数定义、解析入口与 usage 片段。子命令本身也是 `Parser`。
 pub const Parser = struct {
     gpa: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
@@ -1110,6 +1110,7 @@ pub const Parser = struct {
         value: []const u8,
     };
 
+    /// 短选项粘值 `-ovalue` / `-o=value`: 短选项后面的部分就是它的取值。
     fn attached_short(self: *Parser, run: *Run, name: []const u8, chain: []const *Parser) !?Attached {
         if (std.mem.startsWith(u8, name, "--") or name.len <= 2) return null;
         const argument = (try self.lookup(run, name[0..2], chain)) orelse return null;
@@ -1125,6 +1126,7 @@ pub const Parser = struct {
         values: []const []const u8,
     };
 
+    /// 按 nargs 取走取值; REMAINDER 取到末尾, 不足最小数时报错。
     fn take_values(
         self: *Parser,
         run: *Run,
@@ -1670,6 +1672,7 @@ fn drop_dest(items: *std.ArrayList([]const u8), dest: []const u8) void {
     }
 }
 
+/// 按 dest 在注册表里找参数。
 fn find_dest(registry: []const *spec.Argument, dest: []const u8) ?*spec.Argument {
     for (registry) |argument| {
         if (std.mem.eql(u8, argument.dest, dest)) return argument;

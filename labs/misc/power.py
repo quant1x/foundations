@@ -48,13 +48,23 @@ class EnhancedControlDegreeFramework:
     }
 
     def __init__(self, params: Dict | None = None):
+        """构造: 合并默认参数并起空的内部状态
+
+        :param params: 覆盖默认值的参数, 键与 `DEFAULT_PARAMS` 一致
+        """
         self.params = {**self.DEFAULT_PARAMS, **(params or {})}
         self.results: Dict[str, Dict] = {}
         self.signals = pd.DataFrame()
         self.backtest_result: BacktestResult | None = None
 
     def _safe_zscore(self, x: pd.Series | np.ndarray) -> float:
-        """计算安全的Z-Score，兼容NumPy数组和Pandas Series"""
+        """算 Z 值: 用最后一个点相对整段的均值与标准差做标准化
+
+        样本不足两个时给 0.0, 标准差近零时分母加 1e-6 避免除零。
+
+        :param x: 输入序列
+        :return: 最后一个点的 Z 值
+        """
         x_values = np.asarray(x, dtype=float)
 
         if len(x_values) < 2:
@@ -64,7 +74,13 @@ class EnhancedControlDegreeFramework:
         return (x_values[-1] - mean) / (std + 1e-6)
 
     def _calculate_chip_metrics(self, df: pd.DataFrame, window: int) -> pd.DataFrame:
-        """计算筹码相关指标"""
+        """算筹码指标: 由价量推出获利比、筹码集中度与筹码位置
+
+        :param df: 日线表, 需含 `high` / `low` / `close` / `volume` 列
+        :param window: 滚动窗口
+        :return: 含 `profit_ratio` / `chip_concentration` / `chip_position_adj` / `chip_score` 的表
+        :raises ValueError: 缺少必要列
+        """
         results = pd.DataFrame(index=df.index)
 
         # 确保数据列存在
@@ -95,7 +111,11 @@ class EnhancedControlDegreeFramework:
         return results
 
     def _calculate_vp_metrics(self, df: pd.DataFrame) -> pd.DataFrame:
-        """计算量价关系指标"""
+        """算量价指标: 价升量缩时取控盘系数, 其余取它的负绝对值
+
+        :param df: 日线表, 需含 `close` / `volume` 列
+        :return: 只含 `vp_score` 一列的表
+        """
         results = pd.DataFrame(index=df.index)
 
         # 2. 量价关系
@@ -122,7 +142,11 @@ class EnhancedControlDegreeFramework:
         return results
 
     def _calculate_main_capital_metrics(self, df: pd.DataFrame) -> pd.DataFrame:
-        """计算主力资金指标"""
+        """算主力资金: 放量收阳记正、放量收阴记负, 再取 5 期和
+
+        :param df: 日线表, 需含 `open` / `close` / `volume` 列
+        :return: 只含 `main_capital_score` 一列的表
+        """
         results = pd.DataFrame(index=df.index)
 
         # 3. 主力资金活跃度
@@ -138,7 +162,13 @@ class EnhancedControlDegreeFramework:
         return results
 
     def _calculate_tech_metrics(self, df: pd.DataFrame) -> pd.DataFrame:
-        """计算技术指标"""
+        """算技术形态: 布林带宽度取倒数与实体占比各占一半
+
+        TA-Lib 只吃 float64 的 ndarray, 收盘价在这里显式转换。
+
+        :param df: 日线表, 需含 `open` / `high` / `low` / `close` 列
+        :return: 只含 `tech_score` 一列的表
+        """
         results = pd.DataFrame(index=df.index)
 
         # 4. 技术形态
@@ -161,7 +191,15 @@ class EnhancedControlDegreeFramework:
                           oversold: pd.Series,
                           overbought: pd.Series,
                           min_interval: int) -> pd.DataFrame:
-        """生成交易信号"""
+        """生成信号: 控盘度上穿超卖线记买、下穿超买线记卖, 两次之间留冷却期
+
+        :param df: 日线表, 只用它的索引
+        :param control_degree: 控盘度
+        :param oversold: 超卖阈值
+        :param overbought: 超买阈值
+        :param min_interval: 两次信号之间的最小间隔
+        :return: 含 `buy_signal` / `sell_signal` / `final_signal` 的表
+        """
         signal = pd.DataFrame(index=df.index)
         signal['prev_cd'] = control_degree.shift(1)
 
@@ -190,17 +228,15 @@ class EnhancedControlDegreeFramework:
                              name: str | None = None,
                              data: pd.DataFrame | None = None,
                              **kwargs) -> pd.DataFrame | None:
-        """
-        分析单只股票
+        """分析单只股票: 四类指标加权成控盘度, 再按动态阈值出信号
 
-        Args:
-            code: 股票代码
-            name: 股票名称(可选)
-            data: 股票数据(可选)
-            **kwargs: 可覆盖实例参数
+        四类指标先各自做滚动 Z 值再加权, 经 `tanh` 压到 0-100 得控盘度; 超买超卖阈值取控盘度的滚动分位数。
 
-        Returns:
-            包含信号的DataFrame或None(如果数据不足)
+        :param code: 证券代码
+        :param name: 证券名称; 不传则查缓存
+        :param data: 日线表; 不足 100 行时跳过
+        :param kwargs: 覆盖实例参数, 键与 `DEFAULT_PARAMS` 一致
+        :return: 含信号与控盘度的表; 数据不足时为 `None`
         """
         params = {**self.params, **kwargs}
 
@@ -258,7 +294,13 @@ class EnhancedControlDegreeFramework:
         return signal
 
     def _process_stock(self, item: str | Tuple[str, str]) -> pd.DataFrame | None:
-        """处理单只股票的辅助函数(用于并行处理)"""
+        """处理单只股票: 读缓存日线后交给 `analyze_single_stock`
+
+        供并行处理调用; 单只失败只打印并返回 `None`, 不影响其它股票。
+
+        :param item: 证券代码, 或 `(代码, 名称)` 元组
+        :return: 信号表; 读不到数据或分析失败时为 `None`
+        """
         if isinstance(item, (list, tuple)):
             code, name = item
         else:
@@ -292,16 +334,12 @@ class EnhancedControlDegreeFramework:
                       stock_list: Sequence[str | Tuple[str, str]],
                       parallel: bool = True,
                       **kwargs) -> pd.DataFrame:
-        """
-        批量分析股票
+        """批量分析: 逐只处理并汇总成一张信号表
 
-        Args:
-            stock_list: 股票列表(代码或(代码,名称)元组)
-            parallel: 是否使用并行处理
-            **kwargs: 暂未生效 —— 入参保留以兼容调用方, 真正覆盖 self.params 的实现待定
-
-        Returns:
-            包含所有股票信号的DataFrame
+        :param stock_list: 证券列表, 元素为代码或 `(代码, 名称)` 元组
+        :param parallel: 是否用线程池并行
+        :param kwargs: 保留给调用方, 当前不影响分析
+        :return: 全部信号汇总的表, 按日期作索引; 一只都没成时为空表
         """
         signals = []
 
@@ -339,15 +377,14 @@ class EnhancedControlDegreeFramework:
     def backtest(self,
                  holding_days: int = 10,
                  transaction_cost: float = 0.001) -> BacktestResult:
-        """
-        执行回测
+        """回测: 按买入信号入场, 持满 `holding_days` 后按收盘价出场
 
-        Args:
-            holding_days: 持有天数
-            transaction_cost: 交易成本(百分比)
+        买卖各计一次交易成本, 权益曲线由每笔净收益连乘得到。
 
-        Returns:
-            BacktestResult对象
+        :param holding_days: 持有天数
+        :param transaction_cost: 单边交易成本率
+        :return: 回测结果; 没有交易时各项指标为 `NaN`
+        :raises ValueError: 还没有信号
         """
         if self.signals.empty:
             raise ValueError("No signals to backtest")
@@ -430,12 +467,10 @@ class EnhancedControlDegreeFramework:
         return self.backtest_result
 
     def plot_stock(self, code: str, figsize: Tuple[int, int] = (14, 8)) -> None:
-        """
-        绘制股票分析结果
+        """画图: 上方画收盘价与买卖点, 下方画控盘度与超买超卖带
 
-        Args:
-            code: 股票代码
-            figsize: 图表大小
+        :param code: 证券代码
+        :param figsize: 图表尺寸
         """
         if code not in self.results:
             print(f"[{code}] 没有分析结果")
@@ -478,11 +513,9 @@ class EnhancedControlDegreeFramework:
         plt.show()
 
     def export_results(self, output_dir: str = 'output') -> None:
-        """
-        导出分析结果
+        """导出结果: 信号表与回测结果落 CSV / JSON
 
-        Args:
-            output_dir: 输出目录
+        :param output_dir: 输出目录, 不存在时创建
         """
         os.makedirs(output_dir, exist_ok=True)
 

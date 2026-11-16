@@ -21,6 +21,8 @@ def project_root() -> Path:
 
     以工作目录为准, 而不是按模块文件位置推 —— 装到 site-packages 后模块位置与
     要操作的项目无关, 令牌会静默读不到。找不到标记时退回工作目录本身。
+
+    :return: 项目根目录
     """
     cwd = Path.cwd()
     for parent in (cwd, *cwd.parents):
@@ -35,6 +37,9 @@ def host_of(url: str) -> str:
     认三种写法: `https://host/owner/repo.git`、`ssh://git@host/owner/repo.git`、
     `git@host:owner/repo.git`; 带端口或 `git@` 前缀一并剥掉。返回小写的第一段,
     取不到返回空串。
+
+    :param url: 仓库地址
+    :return: 域名第一段(小写); 取不到时为空串
     """
     text = (url or "").strip()
     if not text:
@@ -52,6 +57,10 @@ def token_env(host: str) -> str:
 
     `codeberg.org` → `CODEBERG_TOKEN`, `github.com` → `GITHUB_TOKEN`,
     `gitee.com` → `GITEE_TOKEN`; 多段域名只取第一段, 连字符换成下划线。
+
+    :param host: 域名或仓库地址
+    :return: 令牌的配置键
+    :raises GitHostError: 取不到域名第一段
     """
     first = host_of(host).upper().replace('-', '_')
     if not first:
@@ -60,7 +69,14 @@ def token_env(host: str) -> str:
 
 
 def split_repo(value: str | None, *env_names: str, default: str = "") -> tuple[str, str]:
-    """把 `owner/name` 拆成两段; 参数 → `.env`/环境变量 → 默认值。"""
+    """把 `owner/name` 拆成两段; 参数 → `.env`/环境变量 → 默认值。
+
+    :param value: 显式给出的仓库标识
+    :param env_names: 候选配置项名, 按优先级排列
+    :param default: 全部为空时的默认值
+    :return: `(owner, name)`
+    :raises GitHostError: 标识不是 `owner/name` 形态
+    """
     text = (value or first_setting(*env_names) or default).strip()
     if text.count("/") != 1 or not all(text.split("/")):
         raise GitHostError(f"仓库标识不合法: {text!r}, 应形如 owner/name")
@@ -69,7 +85,11 @@ def split_repo(value: str | None, *env_names: str, default: str = "") -> tuple[s
 
 
 def _git(*args: str) -> str:
-    """在项目根跑一条只读 git 命令, 失败返回空串。"""
+    """在项目根跑一条只读 git 命令, 失败返回空串。
+
+    :param args: git 子命令与参数
+    :return: 命令输出(去首尾空白); 失败时为空串
+    """
     try:
         return subprocess.check_output(
             ["git", *args], cwd=project_root(), stderr=subprocess.DEVNULL, text=True,
@@ -79,12 +99,18 @@ def _git(*args: str) -> str:
 
 
 def origin_url() -> str:
-    """当前仓库 origin 远端地址; 非 git 仓库 / 无 origin / 无 git 时返回空串。"""
+    """当前仓库 origin 远端地址; 非 git 仓库 / 无 origin / 无 git 时返回空串。
+
+    :return: 远端地址
+    """
     return _git("remote", "get-url", "origin")
 
 
 def origin_host() -> str:
-    """当前仓库 origin 远端域名第一段; 无 origin 时返回空串。"""
+    """当前仓库 origin 远端域名第一段; 无 origin 时返回空串。
+
+    :return: 域名第一段(小写)
+    """
     return host_of(origin_url())
 
 
@@ -93,6 +119,8 @@ def origin_repo() -> str:
 
     认三种写法: `https://host/owner/repo.git`、`ssh://git@host/owner/repo.git`、
     `git@host:owner/repo.git`; 端口与 `.git` 后缀一并剥掉。
+
+    :return: `owner/name`; 取不到时为空串
     """
     url = origin_url()
     if not url:
@@ -113,7 +141,11 @@ def origin_repo() -> str:
 
 
 def current_branch() -> str:
-    """当前检出分支名; detached HEAD 时抛错, 由调用方要求显式给 `--head`。"""
+    """当前检出分支名; detached HEAD 时抛错, 由调用方要求显式给 `--head`。
+
+    :return: 分支名
+    :raises GitHostError: 处于 detached HEAD
+    """
     branch = _git("symbolic-ref", "--short", "HEAD")
     if not branch:
         raise GitHostError("当前处于 detached HEAD, 无法推导源分支; 请用 --head 指定")
@@ -124,6 +156,9 @@ def origin_head() -> str:
     """远端默认分支名(读本地 `refs/remotes/origin/HEAD`), 不联网。
 
     本地没有该符号引用时抛错, 由调用方要求显式给 `--base`。
+
+    :return: 默认分支名
+    :raises GitHostError: 本地没有 `refs/remotes/origin/HEAD`
     """
     ref = _git("symbolic-ref", "refs/remotes/origin/HEAD")
     prefix = "refs/remotes/origin/"

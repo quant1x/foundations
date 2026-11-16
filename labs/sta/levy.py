@@ -38,7 +38,15 @@ class VatReturn:
 
 
 def vat_of(ledger: Ledger, year: int, month: int) -> VatReturn:
-    """按当月凭证汇总销项与进项(不看余额, 只看发生额)。"""
+    """汇总增值税: 按当月凭证汇总销项与进项, 不看余额只看发生额
+
+    结转、年结、迁移类凭证不计入。
+
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :return: 销项、进项与应纳税额
+    """
     output = input_tax = Decimal('0.00')
     for v in ledger.vouchers:
         if (v.date.year, v.date.month) != (year, month) or v.doc_id.startswith(('CLOSE-', 'YEAR-', 'MIGRATE-')):
@@ -55,10 +63,18 @@ def vat_of(ledger: Ledger, year: int, month: int) -> VatReturn:
 def accrue_surcharges(book: Book, rules: RuleBook, ledger: Ledger,
                       year: int, month: int, region: str | None = None,
                       taxpayer: Taxpayer | None = None) -> Voucher | None:
-    """按当期地方口径计提附加税费; 无应纳税额则不生成凭证。
+    """计提附加税费: 按当期地方口径计提, 无应纳税额则不生成凭证
 
-    `taxpayer` 给出纳税人与销售额后, 起征点/减半/留抵退税扣除按 `relief.py` 的规则表叠加;
-    不给则按法定费率全额计提(与旧行为一致)。
+    `taxpayer` 给出纳税人与销售额后, 起征点 / 减半 / 留抵退税扣除按 `relief.py` 的规则表叠加; 不给则按法定费率全额计提。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :param region: 地区代号
+    :param taxpayer: 纳税人属性
+    :return: 计提凭证; 应纳税额为零或减免后全免时为 `None`
     """
     period = vat_period(ledger, year, month)
     payable = period.payable if period else Decimal('0.00')
@@ -93,10 +109,16 @@ def accrue_surcharges(book: Book, rules: RuleBook, ledger: Ledger,
 
 def accrue_income_tax(book: Book, rules: RuleBook, ledger: Ledger, year: int,
                       month: int) -> Voucher | None:
-    """按**本年累计**利润预提所得税, 本月只补提差额。
+    """计提企业所得税: 按本年累计利润预提, 本月只补提差额
 
-    单月看盈亏会漏掉年内亏损抵减: 前几个月盈利、后几个月亏损, 全年可能不该交税。
-    所以口径是"累计利润 × 税率 − 本年已提", 差额为负则冲回。
+    单月看盈亏会漏掉年内亏损抵减: 前几个月盈利、后几个月亏损, 全年可能不该交税。口径是「累计利润 × 税率 − 本年已提」, 差额为负则冲回。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :return: 计提凭证; 差额为零时为 `None`
     """
     day = date(year, month, calendar.monthrange(year, month)[1])
     era = rules.of('income_tax').era(day)
@@ -132,7 +154,21 @@ def accrue_income_tax(book: Book, rules: RuleBook, ledger: Ledger, year: int,
 
 def accrue_stamp_duty(book: Book, rules: RuleBook, ledger: Ledger, contracts, year: int,
                       month: int, fx=None, currency: str = 'CNY') -> Voucher | None:
-    """按当月签订的合同计提印花税; 无合同则不计提。"""
+    """计提印花税: 按当月签订的合同计提, 无合同则不计提
+
+    内部合同 (集团内主体之间、带 `counterparty_entity`) 不是对外书立的应税凭证, 不计印花税。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param contracts: 合同列表
+    :param year: 年份
+    :param month: 月份
+    :param fx: 汇率册
+    :param currency: 本位币
+    :return: 计提凭证; 无合同或税额为零时为 `None`
+    :raises ContractError: 外币合同既没录汇率也没给汇率册
+    """
     era = rules.of('stamp_duty').era(date(year, month, 1))
     rate = rules.of('stamp_duty').policy.rate
     # 内部合同(集团内主体之间, 带 counterparty_entity)不是对外书立的应税凭证, 不计印花税
@@ -164,5 +200,11 @@ def accrue_stamp_duty(book: Book, rules: RuleBook, ledger: Ledger, contracts, ye
 
 
 def rate_detail(book: Book, day: date, region: str | None = None) -> list[tuple[str, float]]:
-    """当期适用的附加税费费率, 用于核对地方口径是否生效。"""
+    """列费率: 当期适用的附加税费费率, 用于核对地方口径是否生效
+
+    :param book: 账套
+    :param day: 判定日
+    :param region: 地区代号
+    :return: 税种与费率的对列表
+    """
     return [(t, book.tax(day, t, region).rate) for t in SURTAXES]

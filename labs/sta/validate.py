@@ -26,7 +26,11 @@ START, END = date(2006, 1, 1), date(2026, 12, 31)
 
 
 def check_regime_coverage(book: Book) -> list[str]:
-    """每个月初都必须解析到唯一制度, 不允许空洞或重叠。"""
+    """每个月初都必须解析到唯一制度, 不允许空洞或重叠。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs, day = [], START
     while day <= END:
         try:
@@ -37,6 +41,11 @@ def check_regime_coverage(book: Book) -> list[str]:
     return errs
 
 def check_tax_coverage(book: Book) -> list[str]:
+    """每个月初都必须解析到增值税税率, 不允许空洞或重叠。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs, day = [], START
     while day <= END:
         try:
@@ -47,7 +56,11 @@ def check_tax_coverage(book: Book) -> list[str]:
     return errs
 
 def check_a1(book: Book) -> list[str]:
-    """越界: 用错时点的科目。编码可跨制度重名, 因此按 编码+名称 判定。"""
+    """越界: 用错时点的科目。编码可跨制度重名, 因此按 编码+名称 判定。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     for day, code, name, why in [
         (date(2006, 6, 30), '2221', '应交税费', '2006 年的账用了 2007 的应交税费'),
@@ -65,7 +78,11 @@ def check_a1(book: Book) -> list[str]:
 
 
 def check_a2(book: Book) -> list[str]:
-    """当期科目表与后续新增科目必须互斥; 命中即为时空穿越。"""
+    """当期科目表与后续新增科目必须互斥; 命中即为时空穿越。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     for day in (date(2006, 6, 30), date(2012, 6, 30), date(2026, 6, 30)):
         now = {a.code for a in book.coa(day)}
@@ -77,7 +94,11 @@ def check_a2(book: Book) -> list[str]:
     return errs
 
 def check_a3(book: Book) -> list[str]:
-    """每条契约都要有可核对的出处; 未核实的单独计数提醒, 不阻断。"""
+    """每条契约都要有可核对的出处; 未核实的单独计数提醒, 不阻断。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     records = [('制度', r.id, r.source) for r in book.regimes]
     records += [('科目', '%s/%s' % (a.code, a.name), a.source) for a in book.all_accounts()]
@@ -89,7 +110,11 @@ def check_a3(book: Book) -> list[str]:
     return errs
 
 def check_a10(book: Book) -> list[str]:
-    """票种时效: 票据日期早于该票种问世, 必须拒绝。"""
+    """票种时效: 票据日期早于该票种问世, 必须拒绝。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     cases = [(date(2010, 6, 30), 'fully_digital', '全电发票在 2010 年还不存在'),
              (date(2015, 6, 30), 'vat_e_general', '电子普通发票在 2015 年年中还未推行'),
@@ -105,7 +130,11 @@ def check_a10(book: Book) -> list[str]:
     return errs
 
 def check_a11(book: Book) -> list[str]:
-    """A11 地方政策不得越权: 只能落在 delegated 税目上, 且必须能对上全国基准。"""
+    """A11 地方政策不得越权: 只能落在 delegated 税目上, 且必须能对上全国基准。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .asof import Span
     from .contracts import LocalPolicy, assert_delegated
 
@@ -134,7 +163,11 @@ def check_a11(book: Book) -> list[str]:
     return errs
 
 def check_a5(book: Book) -> list[str]:
-    """A5 跨期连续: 损益必须结平, 资产 = 负债 + 所有者权益, 年结后本年利润归零。"""
+    """A5 跨期连续: 损益必须结平, 资产 = 负债 + 所有者权益, 年结后本年利润归零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -157,6 +190,11 @@ def check_a5(book: Book) -> list[str]:
                         % (acc.code, acc.name, ledger.balance_of(acc.code)))
 
     def total(category: str) -> Decimal:
+        """汇总某类科目的余额合计。
+
+        :param category: 科目类别, 如「资产」
+        :return: 该类科目余额之和
+        """
         return sum((ledger.balance_of(a.code) for a in coa if a.category == category),
                    Decimal('0.00'))
 
@@ -172,7 +210,11 @@ def check_a5(book: Book) -> list[str]:
     return errs
 
 def check_a12(book: Book) -> list[str]:
-    """A12 报表勾稽: 三个时点的资产负债表都必须平, 且留抵税额列在资产侧。"""
+    """A12 报表勾稽: 三个时点的资产负债表都必须平, 且留抵税额列在资产侧。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -197,7 +239,11 @@ def check_a12(book: Book) -> list[str]:
     return errs
 
 def check_a13(book: Book) -> list[str]:
-    """A13 附加税费: 计提额 = 应纳增值税 × 当期（含地方）费率之和, 且地方口径确实更低。"""
+    """A13 附加税费: 计提额 = 应纳增值税 × 当期（含地方）费率之和, 且地方口径确实更低。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -233,7 +279,11 @@ def check_a13(book: Book) -> list[str]:
     return []
 
 def check_a14(book: Book) -> list[str]:
-    """A14 申报口径: 留抵逐月结转、应纳额计算正确、累计已缴不超过累计应纳。"""
+    """A14 申报口径: 留抵逐月结转、应纳额计算正确、累计已缴不超过累计应纳。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -262,7 +312,11 @@ def check_a14(book: Book) -> list[str]:
     return errs
 
 def check_a15(book: Book) -> list[str]:
-    """A15 折旧: 当月增加不提、次月起提、累计不超可折旧总额、提足即止。"""
+    """A15 折旧: 当月增加不提、次月起提、累计不超可折旧总额、提足即止。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .assets import load_assets
 
     errs = []
@@ -283,7 +337,11 @@ def check_a15(book: Book) -> list[str]:
     return errs
 
 def check_a21(book: Book) -> list[str]:
-    """A21 申报表勾稽: 主表各栏次必须满足表内算式(17=12-13+期初留抵, 19=11-18, 32=25+24-33)。"""
+    """A21 申报表勾稽: 主表各栏次必须满足表内算式(17=12-13+期初留抵, 19=11-18, 32=25+24-33)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .documents import load_documents
     from .filing import series, vat_lines
     from .importer import FIXTURE
@@ -308,7 +366,11 @@ def check_a21(book: Book) -> list[str]:
     return errs
 
 def check_a26(book: Book) -> list[str]:
-    """A26 导出: 文件齐全、非空, 且内容与内存报表逐字一致(不允许第二套口径)。"""
+    """A26 导出: 文件齐全、非空, 且内容与内存报表逐字一致(不允许第二套口径)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
 
     from .documents import load_documents
@@ -342,7 +404,11 @@ def check_a26(book: Book) -> list[str]:
 
 
 def check_a32(book: Book) -> list[str]:
-    """A32 外币应付: 入账与期末重估方向正确(负债增加为损失), 差额与预期一致。"""
+    """A32 外币应付: 入账与期末重估方向正确(负债增加为损失), 差额与预期一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -382,7 +448,11 @@ def check_a32(book: Book) -> list[str]:
 
 
 def check_a63(book: Book) -> list[str]:
-    """A63 合并现金流量表: 期末现金 = 各主体合计 = 合并资产负债表货币资金。"""
+    """A63 合并现金流量表: 期末现金 = 各主体合计 = 合并资产负债表货币资金。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -418,7 +488,11 @@ def check_a63(book: Book) -> list[str]:
 
 
 def check_a64(book: Book) -> list[str]:
-    """A64 合并现金流量表内部收付抵消: 每笔抵消可溯源到双边凭证, 且只动流量不动余额。"""
+    """A64 合并现金流量表内部收付抵消: 每笔抵消可溯源到双边凭证, 且只动流量不动余额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .cashflow import CASH, classify
@@ -514,7 +588,11 @@ def check_a64(book: Book) -> list[str]:
 
 
 def check_a65(book: Book) -> list[str]:
-    """A65 汇率变动影响: 流量按期间汇率、现金余额按期末官方即期, 差额单列且报表勾稽。"""
+    """A65 汇率变动影响: 流量按期间汇率、现金余额按期末官方即期, 差额单列且报表勾稽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -560,7 +638,11 @@ def check_a65(book: Book) -> list[str]:
 
 
 def check_a66(book: Book) -> list[str]:
-    """A66 汇率影响行契约: 政策可选且披露, 期初期末取官方即期, 轧差 = 期末−期初−流量。"""
+    """A66 汇率影响行契约: 政策可选且披露, 期初期末取官方即期, 轧差 = 期末−期初−流量。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -665,7 +747,13 @@ def check_a66(book: Book) -> list[str]:
 
 
 def _interco_case(book: Book, fx, net_investment: bool = False):
-    """A67–A69 共用造数: CNY 母公司 + USD 子公司, 7000 内部购销于 2026-06-01 入账。"""
+    """A67–A69 共用造数: CNY 母公司 + USD 子公司, 7000 内部购销于 2026-06-01 入账。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :param fx: 汇率簿, 供子公司折算
+    :param net_investment: 合同是否标注为净投资; 决定折算差进 OCI 还是进损益
+    :return: ({主体: 账簿}, [卖方票, 买方票], [两次导入结果])
+    """
     from decimal import Decimal
 
     from .documents import Document, money
@@ -699,7 +787,11 @@ def _interco_case(book: Book, fx, net_investment: bool = False):
 
 
 def check_a67(book: Book) -> list[str]:
-    """A67 净投资分流: 净投资折算差进 OCI, 普通往来进损益, 两者都不动现金影响行。"""
+    """A67 净投资分流: 净投资折算差进 OCI, 普通往来进损益, 两者都不动现金影响行。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -745,6 +837,11 @@ def check_a67(book: Book) -> list[str]:
             errs.append('A67 合同对方主体与收付双方不符却未被拒绝')
 
     def build(net_investment: bool):
+        """造 A67 的母子账套: 内部购销按 `net_investment` 决定走净投资还是普通往来。
+
+        :param net_investment: 合同是否标注为净投资
+        :return: {主体: 账簿}; 未入账的票会记进 errs
+        """
         ledgers, _, results = _interco_case(book, fx, net_investment)
         for doc, result in zip(('P-IC-S', 'S-IC-P'), results):
             if not hasattr(result, 'lines'):
@@ -797,7 +894,11 @@ def check_a67(book: Book) -> list[str]:
 
 
 def check_a68(book: Book) -> list[str]:
-    """A68 合并利润表汇兑差额: 普通往来单列一行并进净利润, 净投资那一支不出现。"""
+    """A68 合并利润表汇兑差额: 普通往来单列一行并进净利润, 净投资那一支不出现。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -816,6 +917,11 @@ def check_a68(book: Book) -> list[str]:
     errs = []
 
     def build(net_investment: bool):
+        """造 A68 的母子账套。
+
+        :param net_investment: 合同是否标注为净投资
+        :return: {主体: 账簿}
+        """
         return _interco_case(book, fx, net_investment)[0]
 
     for flag in (False, True):
@@ -846,7 +952,11 @@ def check_a68(book: Book) -> list[str]:
 
 
 def check_a69(book: Book) -> list[str]:
-    """A69 期间口径: 汇兑差额按报告期间的增量计算, 本期与累计各用各自的区间。"""
+    """A69 期间口径: 汇兑差额按报告期间的增量计算, 本期与累计各用各自的区间。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError, parse_period, parse_span
@@ -864,10 +974,20 @@ def check_a69(book: Book) -> list[str]:
     errs = []
 
     def diff(day: date) -> Decimal:
+        """取合并后留存收益侧的内部往来折算差额。
+
+        :param day: 折算日
+        :return: 折算差额
+        """
         merged = consolidated(ledgers, book=book, day=day, fx=fx)
         return merged.get((retained, '内部往来折算差额'), Decimal('0.00'))
 
     def report_of(period_text: str):
+        """按期间出合并利润表, 分节与合计两处都能取数。
+
+        :param period_text: 期间文本, 如「2026-06」
+        :return: (期间, {节名: {行名: 金额}}, {行名: 金额})
+        """
         period = parse_period(period_text)
         report = consolidated_income_statement(book, ledgers, [], 2026, 12, 'CNY', fx,
                                                period)
@@ -916,7 +1036,11 @@ def check_a69(book: Book) -> list[str]:
 
 
 def check_a70(book: Book) -> list[str]:
-    """A70 现金流期间: 期初期末按期间边界取余额, 内部收付只抵消落在本期间的部分。"""
+    """A70 现金流期间: 期初期末按期间边界取余额, 内部收付只抵消落在本期间的部分。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_period, parse_span
@@ -944,6 +1068,11 @@ def check_a70(book: Book) -> list[str]:
     errs = []
 
     def cash_at(when: date) -> Decimal:
+        """取当日现金类科目的余额合计。
+
+        :param when: 取数日
+        :return: 现金余额
+        """
         return sum((ledger.balance_of(code, when) for code in CASH), Decimal('0.00'))
 
     local = build_cashflow(book, ledger, 2026, period=q2)
@@ -996,7 +1125,11 @@ def check_a70(book: Book) -> list[str]:
 
 
 def check_a71(book: Book) -> list[str]:
-    """A71 期间覆盖: 分类口径与管理币种口径都按 period 取数, 两栏各用各自汇率。"""
+    """A71 期间覆盖: 分类口径与管理币种口径都按 period 取数, 两栏各用各自汇率。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_period, parse_span
@@ -1057,7 +1190,11 @@ def check_a71(book: Book) -> list[str]:
 
 
 def check_a72(book: Book) -> list[str]:
-    """A72 合并成员校验: 范围里缺席的主体必须显式列出, 不能静默合并成空表。"""
+    """A72 合并成员校验: 范围里缺席的主体必须显式列出, 不能静默合并成空表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .consolidation import Consolidation, load_consolidations, members_missing
     from .multi import load_entities
 
@@ -1085,13 +1222,29 @@ def check_a72(book: Book) -> list[str]:
 
 
 def check_a73(book: Book) -> list[str]:
-    """A73 主体画像: 划型与准则适用按路径规则解析, 次年生效、CAS 不退回、高起点直接定档。"""
+    """A73 主体画像: 划型与准则适用按路径规则解析, 次年生效、CAS 不退回、高起点直接定档。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .asof import ContractError, parse_span
     from .profile import (ProfileEra, base_regime, era_of, load_profiles, regime_at,
                           vat_filing_period)
 
     def era(start, legal='llc', industry='retail', scale='micro', vat='small_scale',
             end=None, listed_public=False, in_group=False):
+        """造一条 A73 的主体画像区间记录。
+
+        :param start: 起始日
+        :param legal: 法律形态
+        :param industry: 行业
+        :param scale: 规模划型
+        :param vat: 增值税身份
+        :param end: 截止日; 不给表示至今
+        :param listed_public: 是否上市公众公司
+        :param in_group: 是否集团内成员
+        :return: ProfileEra
+        """
         span = parse_span({'from': start, 'to': end} if end else {'from': start}, 'A73')
         return ProfileEra(span=span, legal_form=legal, industry=industry,
                           scale=scale, vat_status=vat,
@@ -1161,7 +1314,11 @@ def check_a73(book: Book) -> list[str]:
 
 
 def check_a74(book: Book) -> list[str]:
-    """A74 申报期间: 季度按区间聚合、留抵取期初前一日; 小规模优惠按期整体判定。"""
+    """A74 申报期间: 季度按区间聚合、留抵取期初前一日; 小规模优惠按期整体判定。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -1234,7 +1391,11 @@ def check_a74(book: Book) -> list[str]:
 
 
 def check_a75(book: Book) -> list[str]:
-    """A75 申报接口季度化: vat-return 接受 period, 季度口径与 filing.quarter 同源。"""
+    """A75 申报接口季度化: vat-return 接受 period, 季度口径与 filing.quarter 同源。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .api import ApiError, Service
     from .documents import load_documents
     from .filing import quarter, vat_lines
@@ -1272,7 +1433,11 @@ def check_a75(book: Book) -> list[str]:
 
 
 def check_a76(book: Book) -> list[str]:
-    """A76 生命周期: 迁移不中断, 注销终期从当年 1 月 1 日起, 终止后不得再记账。"""
+    """A76 生命周期: 迁移不中断, 注销终期从当年 1 月 1 日起, 终止后不得再记账。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
 
     from .asof import ContractError, parse_span
@@ -1280,6 +1445,15 @@ def check_a76(book: Book) -> list[str]:
                             postable, state_at)
 
     def era(start, state, end=None, region='', successor=''):
+        """造一条 A76 的生命周期区间记录。
+
+        :param start: 起始日
+        :param state: 存续状态
+        :param end: 截止日; 不给表示至今
+        :param region: 所在地区
+        :param successor: 承接主体
+        :return: LifecycleEra
+        """
         raw = {'from': start, 'to': end} if end else {'from': start}
         return LifecycleEra(span=parse_span(raw, 'A76'), state=state,
                             region=region, successor=successor)
@@ -1345,7 +1519,11 @@ def check_a76(book: Book) -> list[str]:
 
 
 def check_a77(book: Book) -> list[str]:
-    """A77 分类词表: 类别本身有时点, 1994 前没有增值税身份, 1987 前没有个体工商户。"""
+    """A77 分类词表: 类别本身有时点, 1994 前没有增值税身份, 1987 前没有个体工商户。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
 
     from .asof import ContractError, parse_span
@@ -1353,6 +1531,16 @@ def check_a77(book: Book) -> list[str]:
     from .taxonomy import term_at, terms_at, valid_at
 
     def era(start, legal='llc', industry='retail', scale='small', vat='general', end=None):
+        """造一条 A77 的主体画像区间记录。
+
+        :param start: 起始日
+        :param legal: 法律形态
+        :param industry: 行业
+        :param scale: 规模划型
+        :param vat: 增值税身份
+        :param end: 截止日; 不给表示至今
+        :return: ProfileEra
+        """
         raw = {'from': start, 'to': end} if end else {'from': start}
         return ProfileEra(span=parse_span(raw, 'A77'), legal_form=legal,
                           industry=industry, scale=scale, vat_status=vat)
@@ -1413,7 +1601,11 @@ def check_a77(book: Book) -> list[str]:
 
 
 def check_a78(book: Book) -> list[str]:
-    """A78 准则与科目表: 未收录的准则科目表直接报错; 终止后的新票被记账闸门拦住。"""
+    """A78 准则与科目表: 未收录的准则科目表直接报错; 终止后的新票被记账闸门拦住。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError, parse_span
@@ -1424,6 +1616,13 @@ def check_a78(book: Book) -> list[str]:
     from .rules import RuleBook
 
     def era(state, start, end=None):
+        """造一条 A78 的生命周期区间记录, 只带存续状态。
+
+        :param state: 存续状态
+        :param start: 起始日
+        :param end: 截止日; 不给表示至今
+        :return: LifecycleEra
+        """
         raw = {'from': start, 'to': end} if end else {'from': start}
         return LifecycleEra(span=parse_span(raw, 'A78'), state=state)
 
@@ -1471,6 +1670,11 @@ def check_a78(book: Book) -> list[str]:
     rules = RuleBook.load()
 
     def doc(day):
+        """造一张 100 元的税票, 票据日即入参。
+
+        :param day: 票据日期
+        :return: Document
+        """
         return Document(id='T-%s' % day, kind='none', issued=day, amount=money(100),
                         rate=Decimal(0), purpose='tax', event='tax', entity='SH-01')
 
@@ -1500,7 +1704,11 @@ def check_a78(book: Book) -> list[str]:
 
 
 def check_a79(book: Book) -> list[str]:
-    """A79 小企业科目映射: 同一张票在小企业账套产出 5xxx 科目, 且全部在科目表内。"""
+    """A79 小企业科目映射: 同一张票在小企业账套产出 5xxx 科目, 且全部在科目表内。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -1516,11 +1724,20 @@ def check_a79(book: Book) -> list[str]:
                      vat_status='general')
 
     def document():
+        """造 A79 的样票: 1000 元销售票, 2026-06-01 开出。
+
+        :return: Document
+        """
         return Document(id='A79-S1', kind='none', issued=date(2026, 6, 1),
                         amount=money(1000), rate=Decimal(0), purpose='sale',
                         event='sales', entity='SH-01')
 
     def post(ledger):
+        """把 A79 的样票过进给定账簿。
+
+        :param ledger: 目标账簿
+        :return: 导入结果
+        """
         return Importer(book, rules, ledger, flows=([], []), currency='CNY',
                         org='SH-01').import_one(document())
 
@@ -1553,7 +1770,11 @@ def check_a79(book: Book) -> list[str]:
 
 
 def check_a80(book: Book) -> list[str]:
-    """A80 小企业全链路: 建账→入账→结转→出表全部走 5xxx 科目, 报表平衡。"""
+    """A80 小企业全链路: 建账→入账→结转→出表全部走 5xxx 科目, 报表平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_span
@@ -1605,7 +1826,11 @@ def check_a80(book: Book) -> list[str]:
 
 
 def check_a81(book: Book) -> list[str]:
-    """A81 终止经营: 业务线标记按生效日打 aux, 损益分列且不重复计入经营。"""
+    """A81 终止经营: 业务线标记按生效日打 aux, 损益分列且不重复计入经营。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .discontinued import is_discontinued
@@ -1623,6 +1848,14 @@ def check_a81(book: Book) -> list[str]:
         return ['A81 示例台账未标记 SH-01 零售业务线']
 
     def sale(doc_id, day, business, amount):
+        """造一张销售票并过进外层账簿。
+
+        :param doc_id: 票据号
+        :param day: 票据日期
+        :param business: 业务线标签
+        :param amount: 金额
+        :return: 导入结果
+        """
         doc = Document(id=doc_id, kind='none', issued=day, amount=money(amount),
                        rate=Decimal(0), purpose='sale', event='sales',
                        entity='SH-01', business=business)
@@ -1637,6 +1870,11 @@ def check_a81(book: Book) -> list[str]:
             return ['A81 入账失败: %s' % voucher]
 
     def tagged(voucher):
+        """判断凭证是否带 `终止经营` 标签。
+
+        :param voucher: 凭证
+        :return: 命中为 True
+        """
         return any('终止经营' in line.aux for line in voucher.lines)
 
     if tagged(june):
@@ -1660,7 +1898,11 @@ def check_a81(book: Book) -> list[str]:
 
 
 def check_a82(book: Book) -> list[str]:
-    """A82 2027 附注: 管理层业绩指标有定义与来源, 调节表能从准则口径回算到指标值。"""
+    """A82 2027 附注: 管理层业绩指标有定义与来源, 调节表能从准则口径回算到指标值。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -1699,7 +1941,11 @@ def check_a82(book: Book) -> list[str]:
 
 
 def check_a83(book: Book) -> list[str]:
-    """A83 汇率元数据: 每条报价带辖区/机制/定盘时点; 法定折算拒绝 market_proxy。"""
+    """A83 汇率元数据: 每条报价带辖区/机制/定盘时点; 法定折算拒绝 market_proxy。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError, parse_span
@@ -1741,7 +1987,11 @@ def check_a83(book: Book) -> list[str]:
 
 
 def check_a84(book: Book) -> list[str]:
-    """A84 汇率来源: 源由注册地唯一确定, 交叉盘经该源本币锚, 换源必须留痕。"""
+    """A84 汇率来源: 源由注册地唯一确定, 交叉盘经该源本币锚, 换源必须留痕。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -1752,6 +2002,18 @@ def check_a84(book: Book) -> list[str]:
 
     def check(quote, currency, base, formation, source_code, source_j, book_j='CN',
               cross=False, pivot=None):
+        """A84 逐项断言: 汇率正数、币对方向、报价符号、形成方式、是否取倒数。
+
+        :param quote: 取价结果
+        :param currency: 外币
+        :param base: 本位币
+        :param formation: 预期的形成方式
+        :param source_code: 预期的源代号
+        :param source_j: 预期的出处说明
+        :param book_j: 账簿币种
+        :param cross: 是否为交叉盘
+        :param pivot: 交叉用的锚币
+        """
         tag = '%s/%s@%s' % (currency, base, book_j)
         if quote['rate'] <= 0:
             errs.append('A84 %s 汇率为非正数: %s' % (tag, quote['rate']))
@@ -1831,7 +2093,11 @@ def check_a84(book: Book) -> list[str]:
 
 
 def check_a85(book: Book) -> list[str]:
-    """A85 合并现金流量表附注: 政策/来源/调节/抵消/OCI 边界, 数字全部取自主表。"""
+    """A85 合并现金流量表附注: 政策/来源/调节/抵消/OCI 边界, 数字全部取自主表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import parse_period, parse_span
@@ -1921,7 +2187,11 @@ def check_a85(book: Book) -> list[str]:
 
 
 def check_a86(book: Book) -> list[str]:
-    """A86 注销清算: 未结清不得分配; 结清后按账面权益分尽, 现金与权益同时归零。"""
+    """A86 注销清算: 未结清不得分配; 结清后按账面权益分尽, 现金与权益同时归零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError, Span
@@ -1937,11 +2207,22 @@ def check_a86(book: Book) -> list[str]:
             LifecycleEra(Span(stop, None), 'deregistered'))
 
     def fresh() -> Ledger:
+        """造一本 1000 元开账的空账。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         open_books(book, ledger, start, Decimal('1000.00'))
         return ledger
 
     def refuse(ledger: Ledger, day: date, keyword: str, label: str):
+        """断言 A86 的调用被拒绝, 且理由里提到指定关键字。
+
+        :param ledger: 账簿
+        :param day: 调用日
+        :param keyword: 拒绝理由里应出现的关键字
+        :param label: 用例名, 用于报错
+        """
         try:
             distribute_remainder(book, ledger, day, eras)
         except ContractError as e:
@@ -2008,7 +2289,11 @@ def check_a86(book: Book) -> list[str]:
 
 
 def check_a87(book: Book) -> list[str]:
-    """A87 吸收合并: 账面价值原样结转, 转出方归零, 承接方等额承接, 不确认损益。"""
+    """A87 吸收合并: 账面价值原样结转, 转出方归零, 承接方等额承接, 不确认损益。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError, Span
@@ -2023,6 +2308,10 @@ def check_a87(book: Book) -> list[str]:
             LifecycleEra(Span(day, None), 'merged', successor='T-01'))
 
     def source() -> Ledger:
+        """造 A87 的迁出账套: 已入账 500 元生产设备。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'S-01'
         open_books(book, ledger, start, Decimal('1000.00'))
@@ -2032,12 +2321,23 @@ def check_a87(book: Book) -> list[str]:
         return ledger
 
     def target() -> Ledger:
+        """造 A87 的迁入账套: 期初 300 元、现金为 0。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'T-01'
         open_books(book, ledger, start, Decimal('300.00'), cash=Decimal('0.00'))
         return ledger
 
     def refuse(src: Ledger, dst: Ledger, keyword: str, label: str):
+        """断言 A87 的余额迁移被拒绝, 且理由里提到指定关键字。
+
+        :param src: 迁出账簿
+        :param dst: 迁入账簿
+        :param keyword: 拒绝理由里应出现的关键字
+        :param label: 用例名, 用于报错
+        """
         try:
             transfer_balances(book, src, dst, day, eras)
         except ContractError as e:
@@ -2108,7 +2408,11 @@ def check_a87(book: Book) -> list[str]:
 
 
 def check_a88(book: Book) -> list[str]:
-    """A88 只读资源: 画像/生命周期/分类词表走接口, 与契约解析同源。"""
+    """A88 只读资源: 画像/生命周期/分类词表走接口, 与契约解析同源。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .api import ApiError, Service
     from .documents import load_documents
     from .flows import load_flows
@@ -2127,6 +2431,12 @@ def check_a88(book: Book) -> list[str]:
                       load_flows())
 
     def call(path: str, query: dict):
+        """走服务路由发一次 GET, 只取状态码与响应体。
+
+        :param path: 接口路径
+        :param query: 查询参数
+        :return: (状态码, 响应体)
+        """
         status, body, _ = service.route('GET', path, query, None, None)
         return status, body
 
@@ -2189,7 +2499,11 @@ def check_a88(book: Book) -> list[str]:
 
 
 def check_a89(book: Book) -> list[str]:
-    """A89 持有待售: 固定资产按账面价值重分类、减值孰低、次月停折旧、报表单列。"""
+    """A89 持有待售: 固定资产按账面价值重分类、减值孰低、次月停折旧、报表单列。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -2209,6 +2523,10 @@ def check_a89(book: Book) -> list[str]:
                        tax_years=10, org='SH-01')
 
     def setup() -> Ledger:
+        """造一本带固定资产与一个月折旧的账。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'SH-01'
         open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
@@ -2300,7 +2618,11 @@ def check_a89(book: Book) -> list[str]:
 
 
 def check_a90(book: Book) -> list[str]:
-    """A90 导出期间: 利润表/现金流/申报按 period 出, 与内存报表逐字一致。"""
+    """A90 导出期间: 利润表/现金流/申报按 period 出, 与内存报表逐字一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
@@ -2325,6 +2647,11 @@ def check_a90(book: Book) -> list[str]:
     ledger = ledgers['SH-01']
 
     def text(path: Path) -> str:
+        """读文件正文, 去掉末尾换行。
+
+        :param path: 文件路径
+        :return: 正文
+        """
         return path.read_text(encoding='utf-8').rstrip(chr(10))
 
     with TemporaryDirectory() as root:
@@ -2366,7 +2693,11 @@ def check_a90(book: Book) -> list[str]:
 
 
 def check_a91(book: Book) -> list[str]:
-    """A91 归母/少数股东: 比例按配置算, 虚拟根与实体母公司结果一致。"""
+    """A91 归母/少数股东: 比例按配置算, 虚拟根与实体母公司结果一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -2397,6 +2728,11 @@ def check_a91(book: Book) -> list[str]:
                                Line('1002', Decimal('-1920.00')))))
 
     def spec(group_id: str) -> Consolidation:
+        """造一个只含 S-01 一个成员的合并口径。
+
+        :param group_id: 口径 id
+        :return: Consolidation
+        """
         return Consolidation(id=group_id, name=group_id, presentation_currency='CNY',
                              secondary_currency=None, members=('S-01',))
 
@@ -2494,7 +2830,11 @@ def check_a91(book: Book) -> list[str]:
 
 
 def check_a92(book: Book) -> list[str]:
-    """A92 合并报表归母/少数股东行: 与 allocate 同源, 虚拟根可出表。"""
+    """A92 合并报表归母/少数股东行: 与 allocate 同源, 虚拟根可出表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -2583,6 +2923,12 @@ def check_a92(book: Book) -> list[str]:
 
     # 多层持股: A 80% B, B 70% C; 归母 100, 少数股东 20 + 30 = 50
     def chain_ledger(org: str, invest: Decimal = Decimal('0.00')) -> Ledger:
+        """造股权链上的一个主体账: 期初 100 元、现金为 0, 可按需追加一笔投资。
+
+        :param org: 主体 id
+        :param invest: 追加的长期股权投资额; 为 0 不记
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = org
         open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
@@ -2615,7 +2961,11 @@ def check_a92(book: Book) -> list[str]:
 
 
 def check_a93(book: Book) -> list[str]:
-    """A93 购买法: 商誉按对价与可辨认净资产计量, 两种 NCI 基础都平衡。"""
+    """A93 购买法: 商誉按对价与可辨认净资产计量, 两种 NCI 基础都平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -2631,6 +2981,10 @@ def check_a93(book: Book) -> list[str]:
     start, day = date(2007, 1, 1), date(2026, 12, 31)
 
     def parent() -> Ledger:
+        """造母公司账: 期初 100 元全额作为对子公司的投资。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'P'
         open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
@@ -2640,12 +2994,22 @@ def check_a93(book: Book) -> list[str]:
         return ledger
 
     def sub() -> Ledger:
+        """造子公司账: 期初 100 元、现金为 0。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'S'
         open_books(book, ledger, start, Decimal('100.00'), cash=Decimal('0.00'))
         return ledger
 
     def sheet(nci_basis: str, nci_fair_value=None):
+        """按给定少数股东权益口径出合并资产负债表。
+
+        :param nci_basis: 少数股东权益的计量口径
+        :param nci_fair_value: 少数股东权益公允价值; 按账面口径时不传
+        :return: 合并资产负债表
+        """
         edge = Edge('P', 'S', Span(start, None), Decimal(80), Decimal(80),
                     method='acquisition', investment=Decimal('100.00'),
                     consideration=Decimal('100.00'),
@@ -2729,7 +3093,11 @@ def check_a93(book: Book) -> list[str]:
 
 
 def check_a94(book: Book) -> list[str]:
-    """A94 期中取得: 只并入取得日后的损益, 权益按取得日商誉与期末净资产计算。"""
+    """A94 期中取得: 只并入取得日后的损益, 权益按取得日商誉与期末净资产计算。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -2796,7 +3164,11 @@ def check_a94(book: Book) -> list[str]:
 
 
 def check_a95(book: Book) -> list[str]:
-    """A95 全处置: 处置前损益并入, 母公司处置损益替换为合并口径, 处置后出表。"""
+    """A95 全处置: 处置前损益并入, 母公司处置损益替换为合并口径, 处置后出表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -2811,6 +3183,12 @@ def check_a95(book: Book) -> list[str]:
     start, day, disposal = date(2007, 1, 1), date(2026, 12, 31), date(2026, 6, 30)
 
     def build(proceeds: Decimal = Decimal('1200.00'), tag: bool = True):
+        """造处置子公司的母子账: 子公司留一笔留存收益, 母公司按 `proceeds` 收款。
+
+        :param proceeds: 处置收款额
+        :param tag: 是否给子公司留存收益打标签
+        :return: (母公司账, 子公司账, 权益关系)
+        """
         sub = Ledger()
         sub.org = 'S'
         open_books(book, sub, start, Decimal('1000.00'), cash=Decimal('0.00'))
@@ -2930,7 +3308,11 @@ def check_a95(book: Book) -> list[str]:
 
 
 def check_a96(book: Book) -> list[str]:
-    """A96 丧失控制权但保留股权: 剩余股权按公允价值重计量, 合并损益按整体处置口径。"""
+    """A96 丧失控制权但保留股权: 剩余股权按公允价值重计量, 合并损益按整体处置口径。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -3061,7 +3443,11 @@ def check_a96(book: Book) -> list[str]:
 
 
 def check_a97(book: Book) -> list[str]:
-    """A97 投资收益进入利润表: 2007+ 用 6111, 2006 用 5201, 不再漏行。"""
+    """A97 投资收益进入利润表: 2007+ 用 6111, 2006 用 5201, 不再漏行。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -3090,7 +3476,11 @@ def check_a97(book: Book) -> list[str]:
 
 
 def check_a98(book: Book) -> list[str]:
-    """A98 商誉减值: 减值后资产与权益同减, 损失进入合并利润表。"""
+    """A98 商誉减值: 减值后资产与权益同减, 损失进入合并利润表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -3105,6 +3495,11 @@ def check_a98(book: Book) -> list[str]:
     start, day = date(2007, 1, 1), date(2026, 12, 31)
 
     def build(impairment: Decimal):
+        """造带商誉减值的母子账: 母公司投资高于子公司净资产, 差额即商誉。
+
+        :param impairment: 商誉减值额
+        :return: (母公司账, 子公司账, 权益关系)
+        """
         sub = Ledger()
         sub.org = 'S'
         open_books(book, sub, start, Decimal('100.00'), cash=Decimal('0.00'))
@@ -3157,7 +3552,11 @@ def check_a98(book: Book) -> list[str]:
 
 
 def check_a99(book: Book) -> list[str]:
-    """A99 所有者权益变动表: 期初 + 净利润 + 分配 = 期末, 与账簿逐分相等。"""
+    """A99 所有者权益变动表: 期初 + 净利润 + 分配 = 期末, 与账簿逐分相等。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .equity import statement
@@ -3168,6 +3567,11 @@ def check_a99(book: Book) -> list[str]:
     start, end = date(2026, 1, 1), date(2026, 12, 31)
 
     def build(close: bool = True) -> Ledger:
+        """造一本带收入与利润分配的账。
+
+        :param close: 是否结账到 2026-12
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'SH-01'
         open_books(book, ledger, date(2007, 1, 1), Decimal('1000.00'),
@@ -3188,6 +3592,12 @@ def check_a99(book: Book) -> list[str]:
     if cols[0] != '实收资本' or cols[-2] != '未分配利润' or cols[-1] != '合计':
         errs.append('A99 列结构不符: %s' % cols)
     def cell(label: str, column: str) -> Decimal:
+        """取某行某列的金额。
+
+        :param label: 行名
+        :param column: 列名
+        :return: 金额
+        """
         return rows[label][cols.index(column)]
     if cell('期初余额', '合计') != Decimal('1000.00'):
         errs.append('A99 期初合计 %s ≠ 1000' % cell('期初余额', '合计'))
@@ -3212,7 +3622,11 @@ def check_a99(book: Book) -> list[str]:
 
 
 def check_a100(book: Book) -> list[str]:
-    """A100 合并权益变动表: 归母与少数股东分列, 期初 + 净利润 = 期末。"""
+    """A100 合并权益变动表: 归母与少数股东分列, 期初 + 净利润 = 期末。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -3247,6 +3661,12 @@ def check_a100(book: Book) -> list[str]:
     rows = {label: cells for label, cells in report.rows}
     cols = list(report.columns)
     def cell(label, column):
+        """取某行某列的金额。
+
+        :param label: 行名
+        :param column: 列名
+        :return: 金额
+        """
         return rows[label][cols.index(column)]
     for label, parent_v, nci, total in (
             ('期初余额', Decimal('1000.00'), Decimal('200.00'), Decimal('1200.00')),
@@ -3260,7 +3680,11 @@ def check_a100(book: Book) -> list[str]:
 
 
 def check_a101(book: Book) -> list[str]:
-    """A101 现金流量表明细行: 按对手科目归类, 三类净额与明细合计一致。"""
+    """A101 现金流量表明细行: 按对手科目归类, 三类净额与明细合计一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .cashflow import build
@@ -3324,7 +3748,11 @@ def check_a101(book: Book) -> list[str]:
 
 
 def check_a102(book: Book) -> list[str]:
-    """A102 合并现金明细: 内部收付在明细行上抵消, 且明细合计仍等于三类净额。"""
+    """A102 合并现金明细: 内部收付在明细行上抵消, 且明细合计仍等于三类净额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .consolidation import load_consolidations
@@ -3369,7 +3797,11 @@ def check_a102(book: Book) -> list[str]:
 
 
 def check_a103(book: Book) -> list[str]:
-    """A103 境外经营处置: 累计折算差额随处置转入损益, 只转归母份额。"""
+    """A103 境外经营处置: 累计折算差额随处置转入损益, 只转归母份额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span, parse_span
@@ -3392,6 +3824,13 @@ def check_a103(book: Book) -> list[str]:
                rate=Decimal('7.00'), source='A103 造数')]})
 
     def build(stake: Decimal, investment: Decimal, proceeds: Decimal):
+        """造处置境外子公司的母子账: 子公司以 USD 记账。
+
+        :param stake: 持股比例
+        :param investment: 母公司投资额
+        :param proceeds: 处置收款额
+        :return: (母公司账, 子公司账, 权益关系)
+        """
         sub = Ledger()
         sub.org = 'S'
         sub.currency = 'USD'
@@ -3474,7 +3913,11 @@ def check_a103(book: Book) -> list[str]:
 
 
 def check_a104(book: Book) -> list[str]:
-    """A104 关联方附注: 关系取自股权图, 交易取自合同主数据, 余额两侧轧平。"""
+    """A104 关联方附注: 关系取自股权图, 交易取自合同主数据, 余额两侧轧平。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -3525,7 +3968,11 @@ def check_a104(book: Book) -> list[str]:
 
 
 def check_a105(book: Book) -> list[str]:
-    """A105 或有事项: 概率档决定确认还是披露, 附注合计勾稽预计负债余额。"""
+    """A105 或有事项: 概率档决定确认还是披露, 附注合计勾稽预计负债余额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -3578,7 +4025,11 @@ def check_a105(book: Book) -> list[str]:
 
 
 def check_a106(book: Book) -> list[str]:
-    """A106 日后事项: 窗口、类别与调整事项的账上体现都必须成立。"""
+    """A106 日后事项: 窗口、类别与调整事项的账上体现都必须成立。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -3646,7 +4097,11 @@ def check_a106(book: Book) -> list[str]:
 
 
 def check_a107(book: Book) -> list[str]:
-    """A107 分部报告: 地区分部按主体归集, 分部间抵销后与合并报表逐分相等。"""
+    """A107 分部报告: 地区分部按主体归集, 分部间抵销后与合并报表逐分相等。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .consolidation import load_consolidations
@@ -3706,7 +4161,11 @@ def check_a107(book: Book) -> list[str]:
 
 
 def check_a108(book: Book) -> list[str]:
-    """A108 完整商誉: 减值在归母与少数股东之间分摊, 负商誉全部归归母损益。"""
+    """A108 完整商誉: 减值在归母与少数股东之间分摊, 负商誉全部归归母损益。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -3722,6 +4181,14 @@ def check_a108(book: Book) -> list[str]:
 
     def build(consideration: Decimal, nci_fv: Decimal, impairment: Decimal = Decimal('0.00'),
               acquired: date = start):
+        """造分步取得子公司的母子账, 并直接出两张合并报表。
+
+        :param consideration: 本次支付对价
+        :param nci_fv: 少数股东权益公允价值
+        :param impairment: 已计提的商誉减值
+        :param acquired: 取得日
+        :return: (合并资产负债表, 合并利润表)
+        """
         parent = Ledger()
         parent.org = 'P'
         open_books(book, parent, acquired, consideration, cash=Decimal('0.00'))
@@ -3811,7 +4278,11 @@ def check_a108(book: Book) -> list[str]:
 
 
 def check_a109(book: Book) -> list[str]:
-    """A109 合并导出: 四表两附注落盘且与主表同源, 成员缺席显式拒绝。"""
+    """A109 合并导出: 四表两附注落盘且与主表同源, 成员缺席显式拒绝。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
@@ -3879,7 +4350,11 @@ def check_a109(book: Book) -> list[str]:
 
 
 def check_a110(book: Book) -> list[str]:
-    """A110 三层持股权益变动表: 成分按"母公司 + 子公司取得日后增量×持股"归属。"""
+    """A110 三层持股权益变动表: 成分按"母公司 + 子公司取得日后增量×持股"归属。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span
@@ -3894,6 +4369,11 @@ def check_a110(book: Book) -> list[str]:
     start, day = date(2007, 1, 1), date(2026, 12, 31)
 
     def build(invest: Decimal = Decimal('800.00')):
+        """造三层股权链 P→S1→S2。
+
+        :param invest: P 对 S1 的投资额
+        :return: ({主体: 账簿}, 权益关系, 合并口径)
+        """
         top = Ledger()
         top.org = 'P'
         open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
@@ -3928,6 +4408,12 @@ def check_a110(book: Book) -> list[str]:
     rows = {label: cells for label, cells in statement.rows}
 
     def cell(label: str, column: str) -> Decimal:
+        """取某行某列的金额。
+
+        :param label: 行名
+        :param column: 列名
+        :return: 金额
+        """
         return rows[label][columns.index(column)]
 
     # S2 净利 100 → S1 应享 70 → 归母 0.8×70 = 56; 少数 0.2×70 + 0.3×100 = 44
@@ -3977,7 +4463,11 @@ def check_a110(book: Book) -> list[str]:
 
 
 def check_a111(book: Book) -> list[str]:
-    """A111 持有待售的减值转回与出售: 转回不超已计提额, 出售冲平 1481/1482。"""
+    """A111 持有待售的减值转回与出售: 转回不超已计提额, 出售冲平 1481/1482。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -4065,7 +4555,11 @@ def check_a111(book: Book) -> list[str]:
 
 
 def check_a112(book: Book) -> list[str]:
-    """A112 含负债的处置组: 按辅助核算归集, 资产转 1481、负债转 2245, 报表分列。"""
+    """A112 含负债的处置组: 按辅助核算归集, 资产转 1481、负债转 2245, 报表分列。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -4079,6 +4573,10 @@ def check_a112(book: Book) -> list[str]:
     tag = group_tag('GRP-RETAIL')
 
     def setup() -> Ledger:
+        """造分部报表用的账: 一条零售业务线打了分部标签, 另一条没打。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'SH-01'
         open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
@@ -4163,7 +4661,11 @@ def check_a112(book: Book) -> list[str]:
 
 
 def check_a113(book: Book) -> list[str]:
-    """A113 合并税额不抵消: 一方留抵、一方应交, 资产与负债各列各的, 不互相轧差。"""
+    """A113 合并税额不抵消: 一方留抵、一方应交, 资产与负债各列各的, 不互相轧差。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -4210,7 +4712,11 @@ def check_a113(book: Book) -> list[str]:
 
 
 def check_a114(book: Book) -> list[str]:
-    """A114 成分归属: 三层人民币逐位等价旧口径; 两层外币按功能货币归属、只差商誉。"""
+    """A114 成分归属: 三层人民币逐位等价旧口径; 两层外币按功能货币归属、只差商誉。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import Span, parse_span
@@ -4226,6 +4732,10 @@ def check_a114(book: Book) -> list[str]:
     start, day = date(2007, 1, 1), date(2026, 12, 31)
 
     def three_level():
+        """造三层股权链 P→S1→S2。
+
+        :return: ({主体: 账簿}, 权益关系, 合并口径)
+        """
         top = Ledger()
         top.org = 'P'
         open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
@@ -4273,6 +4783,12 @@ def check_a114(book: Book) -> list[str]:
                rate=Decimal('7.00'), source='A114 造数')]})
 
     def two_level(acq_at: date, pre_re: Decimal):
+        """造两层股权链, 子公司以外币记账并带取得前留存收益。
+
+        :param acq_at: 取得日
+        :param pre_re: 取得前留存收益
+        :return: ({主体: 账簿}, 权益关系, 合并口径)
+        """
         top = Ledger()
         top.org = 'P'
         open_books(book, top, start, Decimal('1000.00'), cash=Decimal('0.00'))
@@ -4354,7 +4870,11 @@ def check_a114(book: Book) -> list[str]:
 
 
 def check_a115(book: Book) -> list[str]:
-    """A115 不再满足持有待售: 转回固定资产, 补提持有期折旧并转回减值。"""
+    """A115 不再满足持有待售: 转回固定资产, 补提持有期折旧并转回减值。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -4420,7 +4940,11 @@ def check_a115(book: Book) -> list[str]:
 
 
 def check_a116(book: Book) -> list[str]:
-    """A116 未实现利润按期末结存比例拆: 卖掉的已实现, 没卖的才冲回。"""
+    """A116 未实现利润按期末结存比例拆: 卖掉的已实现, 没卖的才冲回。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import Document, money
@@ -4437,6 +4961,11 @@ def check_a116(book: Book) -> list[str]:
         errs.append('A116 造数: 内部销售不含税 %s ≠ 10000' % sale.net)
 
     def buyer(stock: Decimal) -> Ledger:
+        """造内部采购方账: 按需记一笔 1405 存货。
+
+        :param stock: 存货金额; 为 0 不记
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'B'
         open_books(book, ledger, date(2007, 1, 1), Decimal('100000.00'))
@@ -4474,7 +5003,11 @@ def check_a116(book: Book) -> list[str]:
 
 
 def check_a117(book: Book) -> list[str]:
-    """A117 每股收益: 分母按天加权, 分子取归母; 没有普通股的主体一律不适用。"""
+    """A117 每股收益: 分母按天加权, 分子取归母; 没有普通股的主体一律不适用。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -4565,7 +5098,11 @@ def check_a117(book: Book) -> list[str]:
 
 
 def check_a118(book: Book) -> list[str]:
-    """A118 比较期间每股收益: 逐年加权股数各算各的, 没有普通股就不出这一列。"""
+    """A118 比较期间每股收益: 逐年加权股数各算各的, 没有普通股就不出这一列。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -4613,7 +5150,11 @@ def check_a118(book: Book) -> list[str]:
 
 
 def check_a119(book: Book) -> list[str]:
-    """A119 合并每股收益: 分子取归母净利润, 分母取母公司股数, 不拿净利润合计去除。"""
+    """A119 合并每股收益: 分子取归母净利润, 分母取母公司股数, 不拿净利润合计去除。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
     from tempfile import TemporaryDirectory
@@ -4685,7 +5226,11 @@ def check_a119(book: Book) -> list[str]:
 
 
 def check_a120(book: Book) -> list[str]:
-    """A120 1993 工业企业会计制度: 科目按行业取表、凭证能记、报表按会工 01/02 出。"""
+    """A120 1993 工业企业会计制度: 科目按行业取表、凭证能记、报表按会工 01/02 出。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -4758,7 +5303,11 @@ def check_a120(book: Book) -> list[str]:
 
 
 def check_a121(book: Book) -> list[str]:
-    """A121 1993 商品流通企业会计制度: 与工业同区间并存, 按行业各取各的科目与报表。"""
+    """A121 1993 商品流通企业会计制度: 与工业同区间并存, 按行业各取各的科目与报表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -4833,7 +5382,11 @@ def check_a121(book: Book) -> list[str]:
 
 
 def check_a122(book: Book) -> list[str]:
-    """A122 1993 旅游饮食服务制度: 47 个科目、无成本类、会服 01/02 报表按行业取。"""
+    """A122 1993 旅游饮食服务制度: 47 个科目、无成本类、会服 01/02 报表按行业取。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -4888,7 +5441,11 @@ def check_a122(book: Book) -> list[str]:
 
 
 def check_a123(book: Book) -> list[str]:
-    """A123 1993 施工企业制度: 65 个科目、四个成本类、会施 01/02 按行业取。"""
+    """A123 1993 施工企业制度: 65 个科目、四个成本类、会施 01/02 按行业取。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -4948,7 +5505,11 @@ def check_a123(book: Book) -> list[str]:
 
 
 def check_a124(book: Book) -> list[str]:
-    """A124 1993 房地产开发制度: 61 个科目、开发成本/开发间接费用、会开 01/02。"""
+    """A124 1993 房地产开发制度: 61 个科目、开发成本/开发间接费用、会开 01/02。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5006,7 +5567,11 @@ def check_a124(book: Book) -> list[str]:
 
 
 def check_a125(book: Book) -> list[str]:
-    """A125 1993 运输(交通)制度: 67 个科目、五个成本类; 会交 01/02 按原文编制说明还原。"""
+    """A125 1993 运输(交通)制度: 67 个科目、五个成本类; 会交 01/02 按原文编制说明还原。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5083,7 +5648,11 @@ def check_a125(book: Book) -> list[str]:
 
 
 def check_a126(book: Book) -> list[str]:
-    """A126 1993 铁路运输制度: 66 个科目、无成本类、会铁 01/02 报表。"""
+    """A126 1993 铁路运输制度: 66 个科目、无成本类、会铁 01/02 报表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5132,7 +5701,11 @@ def check_a126(book: Book) -> list[str]:
 
 
 def check_a127(book: Book) -> list[str]:
-    """A127 1993 农业企业制度: 68 个科目、六个成本类、农会 01/02 报表。"""
+    """A127 1993 农业企业制度: 68 个科目、六个成本类、农会 01/02 报表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5188,7 +5761,11 @@ def check_a127(book: Book) -> list[str]:
 
 
 def check_a128(book: Book) -> list[str]:
-    """A128 1993 对外经济合作制度: 68 个科目、五类、递延收入/成本两侧、外经会 01/02。"""
+    """A128 1993 对外经济合作制度: 68 个科目、五类、递延收入/成本两侧、外经会 01/02。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5239,7 +5816,11 @@ def check_a128(book: Book) -> list[str]:
 
 
 def check_a129(book: Book) -> list[str]:
-    """A129 1993 民航制度: 62 个科目、无成本类、票证结算两侧、会航 01/02。"""
+    """A129 1993 民航制度: 62 个科目、无成本类、票证结算两侧、会航 01/02。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5288,7 +5869,11 @@ def check_a129(book: Book) -> list[str]:
 
 
 def check_a130(book: Book) -> list[str]:
-    """A130 1993 邮电制度: 63 个科目、收支差额口径、会邮 01/02, 结账按名称回退。"""
+    """A130 1993 邮电制度: 63 个科目、收支差额口径、会邮 01/02, 结账按名称回退。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5342,7 +5927,11 @@ def check_a130(book: Book) -> list[str]:
 
 
 def check_a131(book: Book) -> list[str]:
-    """A131 1993 金融(银行)制度: 72 个科目、存贷款科目、会金 01/02。"""
+    """A131 1993 金融(银行)制度: 72 个科目、存贷款科目、会金 01/02。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5392,7 +5981,11 @@ def check_a131(book: Book) -> list[str]:
 
 
 def check_a132(book: Book) -> list[str]:
-    """A132 1993 金融(金融性公司)制度: 与银行业是两套科目, 同码不同义。"""
+    """A132 1993 金融(金融性公司)制度: 与银行业是两套科目, 同码不同义。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5451,7 +6044,11 @@ def check_a132(book: Book) -> list[str]:
 
 
 def check_a133(book: Book) -> list[str]:
-    """A133 外商投资: 不另立行业科目表, 参照行业科目 + 三金增设科目(制度第 70 条)。"""
+    """A133 外商投资: 不另立行业科目表, 参照行业科目 + 三金增设科目(制度第 70 条)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -5526,7 +6123,11 @@ _REPORT_PENDING: set[str] = set()
 
 
 def check_a134(book: Book) -> list[str]:
-    """A134 行业报表映射完整性: 映射引用的科目必须在科目表里, 资产负债权益科目必须都有落点。"""
+    """A134 行业报表映射完整性: 映射引用的科目必须在科目表里, 资产负债权益科目必须都有落点。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .reports import REPORT_DIR, _format_of
 
     import yaml as _yaml
@@ -5585,7 +6186,11 @@ def check_a134(book: Book) -> list[str]:
 
 
 def check_a135(book: Book) -> list[str]:
-    """A135 2001 制度报表格式: 会企 01/02 覆盖 2001-2006, 不再退化成平铺报表。"""
+    """A135 2001 制度报表格式: 会企 01/02 覆盖 2001-2006, 不再退化成平铺报表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5629,7 +6234,11 @@ def check_a135(book: Book) -> list[str]:
 
 
 def check_a136(book: Book) -> list[str]:
-    """A136 1993→2001 迁移: 按显式映射表搬科目, 缺表时拒绝而不是静默留旧科目。"""
+    """A136 1993→2001 迁移: 按显式映射表搬科目, 缺表时拒绝而不是静默留旧科目。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .asof import ContractError
@@ -5679,7 +6288,11 @@ def check_a136(book: Book) -> list[str]:
 
 
 def check_a137(book: Book) -> list[str]:
-    """A137 迁移表与行业特有科目: 旧表全覆盖、名称对得上、目标在切换日真的存在。"""
+    """A137 迁移表与行业特有科目: 旧表全覆盖、名称对得上、目标在切换日真的存在。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import yaml
 
     errs = []
@@ -5738,7 +6351,11 @@ def check_a137(book: Book) -> list[str]:
 
 
 def check_a138(book: Book) -> list[str]:
-    """A138 1993 金融 → 49 号: 目标只能是条文项目, 引用必须能在原文里逐字找到。"""
+    """A138 1993 金融 → 49 号: 目标只能是条文项目, 引用必须能在原文里逐字找到。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import re
 
     import yaml
@@ -5816,7 +6433,11 @@ def check_a138(book: Book) -> list[str]:
 
 
 def check_a139(book: Book) -> list[str]:
-    """A139 行业核算办法的科目继承: 基表不丢不改名, 增设科目与办法原文一致。"""
+    """A139 行业核算办法的科目继承: 基表不丢不改名, 增设科目与办法原文一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     regimes = {r.id: r for r in book.regimes}
     # 名称取自办法原文: 财会〔2003〕18 号(民航) / 财会〔2003〕27 号(施工)
@@ -5910,7 +6531,11 @@ def check_a139(book: Book) -> list[str]:
 
 
 def check_a140(book: Book) -> list[str]:
-    """A140 跨制度切换: 中间那次迁移没做时, 旧科目余额必须被拦下, 不能留在账上。"""
+    """A140 跨制度切换: 中间那次迁移没做时, 旧科目余额必须被拦下, 不能留在账上。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5944,7 +6569,11 @@ def check_a140(book: Book) -> list[str]:
 
 
 def check_a141(book: Book) -> list[str]:
-    """A141 企业自设科目: 能进科目表、报表按 parent 归并、换制度时原样结转。"""
+    """A141 企业自设科目: 能进科目表、报表按 parent 归并、换制度时原样结转。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5976,7 +6605,11 @@ def check_a141(book: Book) -> list[str]:
 
 
 def check_a142(book: Book) -> list[str]:
-    """A142 施工 1993→2001: 自设科目原样结转, 未登记时必须拒绝而不是硬塞。"""
+    """A142 施工 1993→2001: 自设科目原样结转, 未登记时必须拒绝而不是硬塞。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -5989,6 +6622,10 @@ def check_a142(book: Book) -> list[str]:
              ('401', '工程施工', '4101'), ('421', '机械作业', '4101'))
 
     def build():
+        """造 A142 用的施工企业空账。
+
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = 'A142'
         ledger.industry = '施工'
@@ -6034,7 +6671,11 @@ def check_a142(book: Book) -> list[str]:
 
 
 def check_a143(book: Book) -> list[str]:
-    """A143 民航 1993→2001→2003: 两次切换, 自设科目一路保留, 报表按 parent 归并。"""
+    """A143 民航 1993→2001→2003: 两次切换, 自设科目一路保留, 报表按 parent 归并。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6079,7 +6720,11 @@ def check_a143(book: Book) -> list[str]:
 
 
 def check_a144(book: Book) -> list[str]:
-    """A144 到期期限重分类: 委托贷款按到期日拆到短期/长期, 没标到期日的按短期。"""
+    """A144 到期期限重分类: 委托贷款按到期日拆到短期/长期, 没标到期日的按短期。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6117,7 +6762,11 @@ def check_a144(book: Book) -> list[str]:
 
 
 def check_a145(book: Book) -> list[str]:
-    """A145 负债侧期限重分类: 12 个月内到期的长期借款转列"一年内到期的长期负债"。"""
+    """A145 负债侧期限重分类: 12 个月内到期的长期借款转列"一年内到期的长期负债"。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6146,7 +6795,11 @@ def check_a145(book: Book) -> list[str]:
 
 
 def check_a146(book: Book) -> list[str]:
-    """A146 成本类科目余额必须进资产负债表(未完工成本属存货), 且两侧仍然平衡。"""
+    """A146 成本类科目余额必须进资产负债表(未完工成本属存货), 且两侧仍然平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6173,7 +6826,11 @@ def check_a146(book: Book) -> list[str]:
 
 
 def check_a147(book: Book) -> list[str]:
-    """A147 维度汇总: 一维按键出数, 二维按(航线, 机型)出键; 缺标签的分录不计入。"""
+    """A147 维度汇总: 一维按键出数, 二维按(航线, 机型)出键; 缺标签的分录不计入。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6204,7 +6861,11 @@ def check_a147(book: Book) -> list[str]:
 
 
 def check_a148(book: Book) -> list[str]:
-    """A148 民航企 01 矩阵: 项目 × 航线, 收入按贷方取正、成本按借方取正, 营业利润逐列算。"""
+    """A148 民航企 01 矩阵: 项目 × 航线, 收入按贷方取正、成本按借方取正, 营业利润逐列算。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6234,7 +6895,11 @@ def check_a148(book: Book) -> list[str]:
 
 
 def check_a149(book: Book) -> list[str]:
-    """A149 民航企 22 表内公式: 收入净额/贡献毛益/利润/各项水平值按原文栏号算对。"""
+    """A149 民航企 22 表内公式: 收入净额/贡献毛益/利润/各项水平值按原文栏号算对。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import minhang_22_row
@@ -6258,7 +6923,11 @@ def check_a149(book: Book) -> list[str]:
 
 
 def check_a150(book: Book) -> list[str]:
-    """A150 民航企 20: 一行一个(航线, 机型), 收入按运输类型拆栏, 净额减基金与税金。"""
+    """A150 民航企 20: 一行一个(航线, 机型), 收入按运输类型拆栏, 净额减基金与税金。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6294,7 +6963,11 @@ def check_a150(book: Book) -> list[str]:
 
 
 def check_a151(book: Book) -> list[str]:
-    """A151 民航企 22 的分摊: 分项之和等于原合计, 零权重不分摊, 权重比例正确。"""
+    """A151 民航企 22 的分摊: 分项之和等于原合计, 零权重不分摊, 权重比例正确。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import allocate_by, minhang_22_allocate
@@ -6316,7 +6989,11 @@ def check_a151(book: Book) -> list[str]:
 
 
 def check_a152(book: Book) -> list[str]:
-    """A152 业务量: 非金额数据不进分录, 按航线汇总后作为 22 表的分摊权重。"""
+    """A152 业务量: 非金额数据不进分录, 按航线汇总后作为 22 表的分摊权重。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import minhang_22_allocate
@@ -6343,7 +7020,11 @@ def check_a152(book: Book) -> list[str]:
 
 
 def check_a153(book: Book) -> list[str]:
-    """A153 民航企 22 端到端: 20 表收入 + 业务量 + 成本分摊 → 94 栏。"""
+    """A153 民航企 22 端到端: 20 表收入 + 业务量 + 成本分摊 → 94 栏。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6394,6 +7075,9 @@ def check_a154(book: Book) -> list[str]:
     """A154 民航企 03: 按机型列成本, 所有机型列等于各机型之和, 单位成本 = 成本 / 生产指标。
 
     行 25 间接营运费取 05 表的明细标签(与其合计同口径), 不再取单列的 `费用项=间接营运费`。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -6432,7 +7116,11 @@ def check_a154(book: Book) -> list[str]:
 
 
 def check_a155(book: Book) -> list[str]:
-    """A155 民航企 07/08/09: 合计取科目余额(含未打标签的部分), 明细按 `费用项=` 取。"""
+    """A155 民航企 07/08/09: 合计取科目余额(含未打标签的部分), 明细按 `费用项=` 取。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6475,6 +7163,9 @@ def check_a156(book: Book) -> list[str]:
     """A156 22 表的成本项从 03/08/09 取数: 叫法不同靠显式对照, 工资是"行3 − 行6"。
 
     间接营运费用走 05 的明细标签(03 行25 与 05 合计同口径), 不用单列的 `费用项=间接营运费`。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -6516,7 +7207,11 @@ def check_a156(book: Book) -> list[str]:
 
 
 def check_a157(book: Book) -> list[str]:
-    """A157 民航企 04 通用航空成本表与 06 机场服务费用表。"""
+    """A157 民航企 04 通用航空成本表与 06 机场服务费用表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6558,7 +7253,11 @@ def check_a157(book: Book) -> list[str]:
 
 
 def check_a158(book: Book) -> list[str]:
-    """A158 民航企 05 间接营运费用明细: 按业务线分列, "其中"行不进合计。"""
+    """A158 民航企 05 间接营运费用明细: 按业务线分列, "其中"行不进合计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6589,7 +7288,11 @@ def check_a158(book: Book) -> list[str]:
 
 
 def check_a159(book: Book) -> list[str]:
-    """A159 民航企 02: 四条航线下的同名项目靠标签前缀区分, 小计自下而上, 行1 = 行2 − 行23。"""
+    """A159 民航企 02: 四条航线下的同名项目靠标签前缀区分, 小计自下而上, 行1 = 行2 − 行23。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6625,6 +7328,9 @@ def check_a160(book: Book) -> list[str]:
     """A160 演示账套: 造数能把十张民航表跑通, 且三处勾稽成立。
 
     勾稽: 22 表逐航线 利润 = 收入净额 − 变动成本 − 固定成本; 02 表运输收入 = 20 表收入合计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -6650,7 +7356,11 @@ def check_a160(book: Book) -> list[str]:
 
 
 def check_a161(book: Book) -> list[str]:
-    """A161 民航企 10: 其他业务利润 = 收入 − 支出, 营业外净额 = 收入 − 支出, "其中"行不进合计。"""
+    """A161 民航企 10: 其他业务利润 = 收入 − 支出, 营业外净额 = 收入 − 支出, "其中"行不进合计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6679,7 +7389,11 @@ def check_a161(book: Book) -> list[str]:
 
 
 def check_a162(book: Book) -> list[str]:
-    """A162 民航企 12: 机型总成本 = 运输 + 通用 + 三项期间费用; 04 只算通用线, 不重复计运输成本。"""
+    """A162 民航企 12: 机型总成本 = 运输 + 通用 + 三项期间费用; 04 只算通用线, 不重复计运输成本。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6719,7 +7433,11 @@ def check_a162(book: Book) -> list[str]:
 
 
 def check_a163(book: Book) -> list[str]:
-    """A163 民航企 15: 借款按种类分组, 年初 + 本年增加 − 本年减少 = 年末。"""
+    """A163 民航企 15: 借款按种类分组, 年初 + 本年增加 − 本年减少 = 年末。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6748,7 +7466,11 @@ def check_a163(book: Book) -> list[str]:
 
 
 def check_a164(book: Book) -> list[str]:
-    """A164 民航企 16: 固定资产/存货取科目余额, 生产指标取业务量, 净值 = 原价 − 累计折旧。"""
+    """A164 民航企 16: 固定资产/存货取科目余额, 生产指标取业务量, 净值 = 原价 − 累计折旧。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6789,6 +7511,14 @@ def check_a164(book: Book) -> list[str]:
     from .assets import FixedAsset
 
     def card(no, cost, start, **kwargs):
+        """造一张固定资产卡片: 10 年折旧、残值率 5%。
+
+        :param no: 卡片号
+        :param cost: 原值
+        :param start: 启用日
+        :param kwargs: 其余字段原样透传
+        :return: FixedAsset
+        """
         return FixedAsset(id=no, name=no, cost=Decimal(cost), start=start, years=10,
                           salvage_rate=Decimal('0.05'), **kwargs)
 
@@ -6824,7 +7554,11 @@ def check_a164(book: Book) -> list[str]:
 
 
 def check_a165(book: Book) -> list[str]:
-    """A165 民航企 21: 业务量按(航线, 机型)成行, 列即各项业务量, 不碰账簿。"""
+    """A165 民航企 21: 业务量按(航线, 机型)成行, 列即各项业务量, 不碰账簿。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import minhang_21
@@ -6849,7 +7583,11 @@ def check_a165(book: Book) -> list[str]:
 
 
 def check_a166(book: Book) -> list[str]:
-    """A166 民航企 13: 成本按航线周转量分摊, 各航线合计之和等于成本费用总额。"""
+    """A166 民航企 13: 成本按航线周转量分摊, 各航线合计之和等于成本费用总额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6884,7 +7622,11 @@ def check_a166(book: Book) -> list[str]:
 
 
 def check_a167(book: Book) -> list[str]:
-    """A167 民航企 11: 收入水平 = 收入 ÷ 周转量; 客运/货邮运用拆分后的吨公里。"""
+    """A167 民航企 11: 收入水平 = 收入 ÷ 周转量; 客运/货邮运用拆分后的吨公里。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6928,7 +7670,11 @@ def check_a167(book: Book) -> list[str]:
 
 
 def check_a168(book: Book) -> list[str]:
-    """A168 期间取数: 给 since 就只算区间内发生额, 不给就是从建账起的累计。"""
+    """A168 期间取数: 给 since 就只算区间内发生额, 不给就是从建账起的累计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6955,7 +7701,11 @@ def check_a168(book: Book) -> list[str]:
 
 
 def check_a169(book: Book) -> list[str]:
-    """A169 民航企 14: 46 行表样; 两种切法的合计都等于行 1, 基金结余 = 年初 + 调整 + 提取 − 支出。"""
+    """A169 民航企 14: 46 行表样; 两种切法的合计都等于行 1, 基金结余 = 年初 + 调整 + 提取 − 支出。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -6993,7 +7743,11 @@ def check_a169(book: Book) -> list[str]:
 
 
 def check_a170(book: Book) -> list[str]:
-    """A170 报表勾稽: 演示账套跑出来的各表, 表内小计与明细要自洽。"""
+    """A170 报表勾稽: 演示账套跑出来的各表, 表内小计与明细要自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from . import demo
     from .tieout import check_minhang
 
@@ -7001,7 +7755,11 @@ def check_a170(book: Book) -> list[str]:
 
 
 def check_a171(book: Book) -> list[str]:
-    """A171 民航企 16 的架数与三项比率: 客座率 = 客公里/最大客公里, 载运率 = 吨公里/最大吨公里。"""
+    """A171 民航企 16 的架数与三项比率: 客座率 = 客公里/最大客公里, 载运率 = 吨公里/最大吨公里。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger
@@ -7031,7 +7789,11 @@ def check_a171(book: Book) -> list[str]:
 
 
 def check_a172(book: Book) -> list[str]:
-    """A172 跨表勾稽: 同一金额在 02/20、03/04/12、07/08/09/13 之间要对得上。"""
+    """A172 跨表勾稽: 同一金额在 02/20、03/04/12、07/08/09/13 之间要对得上。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from . import demo
     from .tieout import check_cross
 
@@ -7042,6 +7804,9 @@ def check_a173(book: Book) -> list[str]:
     """A173 民航企 01 的"通用航空/机场服务"两列: 按 `业务=` 取数, 不按航线。
 
     机场服务的收支本就不挂在某条航线上, 早先按 `航线=` 取永远是 0; 通用航空在 03/04/05 里叫"通用"。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -7083,6 +7848,9 @@ def check_a181(book: Book) -> list[str]:
 
     覆盖自 1993-07-01 起(SUPPORTED_FROM), 24 套制度全部纳入; 投影按**名称 + 该制度段载体码**
     还原, 码位数(1993 的 3 位 / 2001 起的 4 位)不参与身份判定。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from .coa_body import SUPPORTED_FROM, UnsupportedForBody, project
 
@@ -7118,6 +7886,9 @@ def check_a215(book: Book) -> list[str]:
 
     规则在 `tax/reliefs.yaml`, 判定在 `relief.apply()`; 这里验四档:
     小规模 8 万(只交城建税)、小规模 12 万(减半)、一般纳税人(全额)、留抵退税(扣减基数)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -7130,6 +7901,12 @@ def check_a215(book: Book) -> list[str]:
     rules = RuleBook.load()
 
     def run(region, who):
+        """按地区与征收机关计提附加税费, 返回各子目金额。
+
+        :param region: 所在地区
+        :param who: 征收机关
+        :return: {子目: 金额}; 未计提时为空字典
+        """
         ledger = Ledger()
         ledger.org = 'A215'
         ledger.industry = ''
@@ -7179,6 +7956,9 @@ def check_a214(book: Book) -> list[str]:
 
     这套制度不进 COA 企业本体(非企业主体), 报表格式也没取得(法规库页面被服务端截断),
     所以这里只守科目表与记账/结转; 出表必须报"缺报表格式", 不许拿企业格式套。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -7266,6 +8046,9 @@ def check_a213(book: Book) -> list[str]:
     编码只是载体, 写进映射就会随制度换码失效(4004 其他综合收益、2205 合同负债都是这么漏的)。
     small_* 与 mpm.yaml 不指向 book.regimes 的科目表; balance_1993 的 314/315 是外商投资企业
     增设科目, 本仓该制度科目表未收 —— 这三处显式豁免, 其余一律要求可解析。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     import yaml as _yaml
 
@@ -7282,6 +8065,10 @@ def check_a213(book: Book) -> list[str]:
         keys = set()
 
         def walk(node):
+            """递归收集 JSON 里 `accounts` 字段的科目键。
+
+            :param node: 待遍历的 JSON 节点
+            """
             if isinstance(node, dict):
                 for key, value in node.items():
                     if key == 'accounts' and isinstance(value, list):
@@ -7301,7 +8088,11 @@ def check_a213(book: Book) -> list[str]:
 
 
 def check_a212(book: Book) -> list[str]:
-    """A212 民航应上交及应弥补款项表: 105 行三栏并排, 应交/已交按贷方/借方发生额归集。"""
+    """A212 民航应上交及应弥补款项表: 105 行三栏并排, 应交/已交按贷方/借方发生额归集。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7336,7 +8127,11 @@ def check_a212(book: Book) -> list[str]:
 
 
 def check_a211(book: Book) -> list[str]:
-    """A211 民航利润分配表: 计提后在 9/18/25 三行体现, 净利润与未分配利润自洽。"""
+    """A211 民航利润分配表: 计提后在 9/18/25 三行体现, 净利润与未分配利润自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7366,7 +8161,11 @@ def check_a211(book: Book) -> list[str]:
 
 
 def check_a210(book: Book) -> list[str]:
-    """A210 会金融 01/02 保险版: 2019–2022 命中 fmt_2018_baoxian, 2023 起切会保险格式。"""
+    """A210 会金融 01/02 保险版: 2019–2022 命中 fmt_2018_baoxian, 2023 起切会保险格式。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7408,7 +8207,11 @@ def check_a210(book: Book) -> list[str]:
 
 
 def check_a209(book: Book) -> list[str]:
-    """A209 会金融 01/02 银行版: 命中 fmt_2018_yinhang, 吸收存款/发放贷款和垫款落位, 报表平衡。"""
+    """A209 会金融 01/02 银行版: 命中 fmt_2018_yinhang, 吸收存款/发放贷款和垫款落位, 报表平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7447,7 +8250,11 @@ def check_a209(book: Book) -> list[str]:
 
 
 def check_a208(book: Book) -> list[str]:
-    """A208 会证合 02 附表 1 与会保险 04: 合并利润分配三段, 保险权益变动表少"其他"行。"""
+    """A208 会证合 02 附表 1 与会保险 04: 合并利润分配三段, 保险权益变动表少"其他"行。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7481,7 +8288,11 @@ def check_a208(book: Book) -> list[str]:
 
 
 def check_a207(book: Book) -> list[str]:
-    """A207 会金融 04(证券版): 每列年初+变动=年末, 利润分配在盈余公积与未分配之间对冲为零。"""
+    """A207 会金融 04(证券版): 每列年初+变动=年末, 利润分配在盈余公积与未分配之间对冲为零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7519,7 +8330,11 @@ def check_a207(book: Book) -> list[str]:
 
 
 def check_a206(book: Book) -> list[str]:
-    """A206 会证合 02/03: 合并利润表的三段利润与少数股东损益、合并现金流量表的分段小计。"""
+    """A206 会证合 02/03: 合并利润表的三段利润与少数股东损益、合并现金流量表的分段小计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import zhengquan_consolidated_cashflow, zhengquan_consolidated_income
@@ -7541,7 +8356,11 @@ def check_a206(book: Book) -> list[str]:
 
 
 def check_a205(book: Book) -> list[str]:
-    """A205 会证合 01 合并资产负债表: 只做呈现(合并数由外部给), 双栏平衡、合并价差单列。"""
+    """A205 会证合 01 合并资产负债表: 只做呈现(合并数由外部给), 双栏平衡、合并价差单列。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .reports import zhengquan_consolidated_balance
@@ -7577,7 +8396,11 @@ def check_a205(book: Book) -> list[str]:
 
 
 def check_a204(book: Book) -> list[str]:
-    """A204 会证股 01 附表 1 / 02 附表 1: 股东权益增减变动与利润分配, 结转后两者自洽。"""
+    """A204 会证股 01 附表 1 / 02 附表 1: 股东权益增减变动与利润分配, 结转后两者自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7612,7 +8435,11 @@ def check_a204(book: Book) -> list[str]:
 
 
 def check_a203(book: Book) -> list[str]:
-    """A203 会证股 01/02: 股份公司资产负债表与利润表, 资产端净额口径、权益段"股本"。"""
+    """A203 会证股 01/02: 股份公司资产负债表与利润表, 资产端净额口径、权益段"股本"。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7657,7 +8484,11 @@ def check_a203(book: Book) -> list[str]:
 
 
 def check_a202(book: Book) -> list[str]:
-    """A202 会证股 02 附表 2 分部营业利润和资产表: 地区取自主体档案 region, 按主体汇总。"""
+    """A202 会证股 02 附表 2 分部营业利润和资产表: 地区取自主体档案 region, 按主体汇总。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7666,6 +8497,13 @@ def check_a202(book: Book) -> list[str]:
     from .reports import zhengquan_segment_region
 
     def build(org, fee, opex):
+        """造证券公司账: 一笔手续费收入加一笔营业费用。
+
+        :param org: 主体 id
+        :param fee: 手续费收入
+        :param opex: 营业费用
+        :return: 账簿
+        """
         ledger = Ledger()
         ledger.org = org
         ledger.industry = '证券'
@@ -7695,7 +8533,11 @@ def check_a202(book: Book) -> list[str]:
 
 
 def check_a201(book: Book) -> list[str]:
-    """A201 会保险 03(保险公司版): 保费/赔款/保单质押贷款三行按新准则口径归集, 净增加额自洽。"""
+    """A201 会保险 03(保险公司版): 保费/赔款/保单质押贷款三行按新准则口径归集, 净增加额自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7731,7 +8573,11 @@ def check_a201(book: Book) -> list[str]:
 
 
 def check_a200(book: Book) -> list[str]:
-    """A200 净投资折算差额处置转回: 部分处置按比例、剩余留在 4004、全部处置清零。"""
+    """A200 净投资折算差额处置转回: 部分处置按比例、剩余留在 4004、全部处置清零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7769,7 +8615,11 @@ def check_a200(book: Book) -> list[str]:
 
 
 def check_a199(book: Book) -> list[str]:
-    """A199 证券 2019 起会金融 03(现金流量表): 余额净增加额与凭证归集两种口径不重复计。"""
+    """A199 证券 2019 起会金融 03(现金流量表): 余额净增加额与凭证归集两种口径不重复计。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7805,7 +8655,11 @@ def check_a199(book: Book) -> list[str]:
 
 
 def check_a198(book: Book) -> list[str]:
-    """A198 证券会证 03(1999 版): 拆入/拆出、金融企业往来独有行, 与 2004 版行次不共用。"""
+    """A198 证券会证 03(1999 版): 拆入/拆出、金融企业往来独有行, 与 2004 版行次不共用。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7837,7 +8691,11 @@ def check_a198(book: Book) -> list[str]:
 
 
 def check_a197(book: Book) -> list[str]:
-    """A197 地方教育附加 2011 年前: 基准 0% + 省级政策(1%/2%/未开征), 2010-11-07 起全国 2%。"""
+    """A197 地方教育附加 2011 年前: 基准 0% + 省级政策(1%/2%/未开征), 2010-11-07 起全国 2%。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     cases = (
         ('330000', date(2006, 6, 30), 0.0),      # 浙江 2006-07-01 才开征
@@ -7879,7 +8737,11 @@ def check_a197(book: Book) -> list[str]:
 
 
 def check_a196(book: Book) -> list[str]:
-    """A196 证券会证 01 附表 2 所有者权益增减变动表: 各段年初+增加-减少=年末, 未分配三段自洽。"""
+    """A196 证券会证 01 附表 2 所有者权益增减变动表: 各段年初+增加-减少=年末, 未分配三段自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7914,7 +8776,11 @@ def check_a196(book: Book) -> list[str]:
 
 
 def check_a195(book: Book) -> list[str]:
-    """A195 证券会证 01 附表 3 受托投资管理业务表: 受托资产按用途拆, 不进资产负债表。"""
+    """A195 证券会证 01 附表 3 受托投资管理业务表: 受托资产按用途拆, 不进资产负债表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7946,7 +8812,11 @@ def check_a195(book: Book) -> list[str]:
 
 
 def check_a194(book: Book) -> list[str]:
-    """A194 证券分部报表(会证 02 附表 2/3): 按业务分部/地区分部出 10 行, 五组列各有本年/上年。"""
+    """A194 证券分部报表(会证 02 附表 2/3): 按业务分部/地区分部出 10 行, 五组列各有本年/上年。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -7987,7 +8857,11 @@ def check_a194(book: Book) -> list[str]:
 
 
 def check_a193(book: Book) -> list[str]:
-    """A193 证券会证 02 附表 1 利润分配表: 净利润→可供分配→可供投资者→未分配, 明细靠标签。"""
+    """A193 证券会证 02 附表 1 利润分配表: 净利润→可供分配→可供投资者→未分配, 明细靠标签。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8018,7 +8892,11 @@ def check_a193(book: Book) -> list[str]:
 
 
 def check_a192(book: Book) -> list[str]:
-    """A192 证券会证 01 附表 1 资产减值准备明细表: 增加/转回按对方科目拆, 年末=年初+增加-减少。"""
+    """A192 证券会证 01 附表 1 资产减值准备明细表: 增加/转回按对方科目拆, 年末=年初+增加-减少。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8047,7 +8925,11 @@ def check_a192(book: Book) -> list[str]:
 
 
 def check_a191(book: Book) -> list[str]:
-    """A191 证券会证 03 现金流量表(2004 版): 直接法按对方科目归行, 三段小计与现金净增加额自洽。"""
+    """A191 证券会证 03 现金流量表(2004 版): 直接法按对方科目归行, 三段小计与现金净增加额自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8079,7 +8961,11 @@ def check_a191(book: Book) -> list[str]:
 
 
 def check_a190(book: Book) -> list[str]:
-    """A190 电信分部报表(会企 02 附表 2/3): 按通信网/子公司出 10 行, 期间费用按成本占比分摊。"""
+    """A190 电信分部报表(会企 02 附表 2/3): 按通信网/子公司出 10 行, 期间费用按成本占比分摊。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8133,7 +9019,11 @@ def check_a190(book: Book) -> list[str]:
 
 
 def check_a189(book: Book) -> list[str]:
-    """A189 保险公司 2023 格式: 会保险 01/02 命中, 新旧准则科目的取数对, 报表平衡, 表样行齐全。"""
+    """A189 保险公司 2023 格式: 会保险 01/02 命中, 新旧准则科目的取数对, 报表平衡, 表样行齐全。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8192,7 +9082,11 @@ def check_a189(book: Book) -> list[str]:
 
 
 def check_a188(book: Book) -> list[str]:
-    """A188 生成器解冻: body.yaml 必须能由 sub_categories.yaml 回填二级/三级类别, 两边不漂移。"""
+    """A188 生成器解冻: body.yaml 必须能由 sub_categories.yaml 回填二级/三级类别, 两边不漂移。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import yaml as _yaml
 
     errs = []
@@ -8226,7 +9120,11 @@ def check_a188(book: Book) -> list[str]:
 
 
 def check_a187(book: Book) -> list[str]:
-    """A187 电信会企 02 附表 4/5: 按通信网+收入项/费用项取数, 未打标签的不进附表。"""
+    """A187 电信会企 02 附表 4/5: 按通信网+收入项/费用项取数, 未打标签的不进附表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8267,7 +9165,11 @@ def check_a187(book: Book) -> list[str]:
 
 
 def check_a186(book: Book) -> list[str]:
-    """A186 铁路 2004 报表披露: 会企 01 增列 8 个项目, 取自 1453/3102/1902/2185/2178/2332/2236。"""
+    """A186 铁路 2004 报表披露: 会企 01 增列 8 个项目, 取自 1453/3102/1902/2185/2178/2332/2236。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8310,7 +9212,11 @@ def check_a186(book: Book) -> list[str]:
 
 
 def check_a185(book: Book) -> list[str]:
-    """A185 教育费附加费率沿革: 1%(1986-07-01) → 2%(1990-08-01) → 3%(2005-10-01), 边界日各取对侧。"""
+    """A185 教育费附加费率沿革: 1%(1986-07-01) → 2%(1990-08-01) → 3%(2005-10-01), 边界日各取对侧。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     errs = []
     cases = ((date(1988, 1, 1), 0.01), (date(1990, 7, 31), 0.01), (date(1990, 8, 1), 0.02),
              (date(2005, 9, 30), 0.02), (date(2005, 10, 1), 0.03), (date(2020, 1, 1), 0.03))
@@ -8326,7 +9232,11 @@ def check_a185(book: Book) -> list[str]:
 
 
 def check_a184(book: Book) -> list[str]:
-    """A184 保险中介 2004 办法: 只增设 1905, 会企 01/02 增列存出营业保证金与四类佣金收入。"""
+    """A184 保险中介 2004 办法: 只增设 1905, 会企 01/02 增列存出营业保证金与四类佣金收入。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8375,7 +9285,11 @@ def check_a184(book: Book) -> list[str]:
 
 
 def check_a183(book: Book) -> list[str]:
-    """A183 证券 2019 起用会金融 01/02(财会〔2018〕36 号): 格式命中、只保留通用与证券公司项目、报表平衡。"""
+    """A183 证券 2019 起用会金融 01/02(财会〔2018〕36 号): 格式命中、只保留通用与证券公司项目、报表平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8423,7 +9337,11 @@ def check_a183(book: Book) -> list[str]:
 
 
 def check_a182(book: Book) -> list[str]:
-    """A182 证券两套制度: 科目数与区间、会证 01/02 格式命中、报表能出数且资产负债平衡。"""
+    """A182 证券两套制度: 科目数与区间、会证 01/02 格式命中、报表能出数且资产负债平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger, Line, Voucher
@@ -8507,6 +9425,9 @@ def check_a180(book: Book) -> list[str]:
 
     两个例子: ①库存现金能按旧名"现金"、英文"cash"检索到; ②5403 在民航是
     "民航基础设施建设基金", 在电信是"共同费用"——同一编码两个意思, 只能按制度+名称区分。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from datetime import date as _date
 
@@ -8539,6 +9460,9 @@ def check_a179(book: Book) -> list[str]:
 
     规则文件按 era 写着 role → 编码; 科目一旦换号或改名(1124 那类), 规则会静默指空。
     这里按每个 era 的起始日核对编码, 缺一个就报出来 —— 让换号必须同步改规则。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     import yaml
 
@@ -8566,11 +9490,24 @@ def check_a178(book: Book) -> list[str]:
 
     造一个"1001 库存现金 → 2027 起改叫 cash"的例子: 换号前后都解析到同一个 key,
     出表时按当期取对应编码; 两个科目同时占用一个编码则直接报错, 不允许猜。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from .asof import ContractError, Span
     from .contracts import Account, AccountAlias, _check_alias_collisions, code_for, resolve_key
 
     def card(code, name, key, category='资产', direction='借', aliases=()):
+        """造一个科目契约: 1993-07-01 起生效, 出处标为 A178 造数。
+
+        :param code: 科目编码
+        :param name: 科目名称
+        :param key: 跨语言语义键
+        :param category: 类别
+        :param direction: 余额方向
+        :param aliases: 别名
+        :return: Account
+        """
         return Account(code=code, name=name, category=category, direction=direction,
                        source='A178 造数', span=Span(date(1993, 7, 1), None), key=key,
                        aliases=tuple(aliases))
@@ -8613,6 +9550,9 @@ def check_a177(book: Book) -> list[str]:
     - 权益性交易差额 200 − 10%×1100 = 90 调资本公积;
     - 处置掉那 10 个点对应的留存 10(=10%×100) 补回, 留存 80;
     - 实收资本 800 + 资本公积 90 + 留存 80 = 970, 少数股东 330, 资产 1300。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -8688,6 +9628,9 @@ def check_a176(book: Book) -> list[str]:
     (全年平均 (6.6 + 11×6.8)/12 = 6.783333), 2026 年末 7.0。
     利润分配应为 100×6.6 + 100×6.783333 = 1338.33, 而不是 200×6.783333 = 1356.67。
     顺带守住期初导入与建账并存: 两者原先都用 doc_id=OPENING, 第二笔会被当成重复票据拒收。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -8737,6 +9680,9 @@ def check_a175(book: Book) -> list[str]:
     造数: 美元账套 2020 年初建账, 资本 1000(汇率 6.6)、2020 年赚 100(全年平均 6.6),
     2026 年末汇率 7.0。利润分配折算后应为 100×6.6 = 660, 而不是 100×7.0 = 700;
     差额由折算差额承接(贷方 440 = 7700 − 6600 − 660)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -8780,6 +9726,9 @@ def check_a174(book: Book) -> list[str]:
     CAS 19 第十四条: 部分处置的, 按处置的比例计算处置部分的折算差额转入当期损益。
     造数: S 资本 1000 美元(7.00 折算后 7000), 累计折算差额 500; P 持 80%, 卖 50 个点
     (proceeds 3500)、留 30%(FV 2100)。处置部分的差额 = 500 × 50% = 250。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
     """
     from decimal import Decimal
 
@@ -8844,7 +9793,11 @@ def check_a174(book: Book) -> list[str]:
 
 
 def check_a62(book: Book) -> list[str]:
-    """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。"""
+    """A62 2019 资产负债表映射: a2 口径合计与平铺口径一致, 无未映射行。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
 
     from .documents import load_documents
     from .fx import FxBook
@@ -8875,7 +9828,11 @@ def check_a62(book: Book) -> list[str]:
 
 
 def check_a61(book: Book) -> list[str]:
-    """A61 2027 资产负债表映射: 项目化后合计与未映射口径一致, 且无未映射余额。"""
+    """A61 2027 资产负债表映射: 项目化后合计与未映射口径一致, 且无未映射余额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
 
     from .documents import load_documents
     from .fx import FxBook
@@ -8909,7 +9866,11 @@ def check_a61(book: Book) -> list[str]:
 
 
 def check_a60(book: Book) -> list[str]:
-    """A60 2027 分层: 境外上市 2027 起用分类口径, 境内上市 2027 仍用 2019 格式。"""
+    """A60 2027 分层: 境外上市 2027 起用分类口径, 境内上市 2027 仍用 2019 格式。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .ledger import Ledger
     from .reports import income_statement
 
@@ -8934,7 +9895,11 @@ def check_a60(book: Book) -> list[str]:
 
 
 def check_a59(book: Book) -> list[str]:
-    """A59 2027 口径: 分类利润表的净利润与旧格式一致, 合计层级自洽。"""
+    """A59 2027 口径: 分类利润表的净利润与旧格式一致, 合计层级自洽。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -8961,7 +9926,11 @@ def check_a59(book: Book) -> list[str]:
 
 
 def check_a58(book: Book) -> list[str]:
-    """A58 损益分类勾稽: 五类合计 = 旧口径净利润; 利润总额与净利润关系成立。"""
+    """A58 损益分类勾稽: 五类合计 = 旧口径净利润; 利润总额与净利润关系成立。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -8987,7 +9956,11 @@ def check_a58(book: Book) -> list[str]:
 
 
 def check_a57(book: Book) -> list[str]:
-    """A57 损益分类: 每个损益类科目必须有 pl_class, 取值在五类之内。"""
+    """A57 损益分类: 每个损益类科目必须有 pl_class, 取值在五类之内。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     allowed = {'经营', '投资', '筹资', '所得税', '终止经营'}
     errs = []
     for account in book.all_accounts():
@@ -9001,7 +9974,11 @@ def check_a57(book: Book) -> list[str]:
 
 
 def check_a56(book: Book) -> list[str]:
-    """A56 辅助核算: 利息/研发分录带 aux, 且 a2 报表对应行金额一致。"""
+    """A56 辅助核算: 利息/研发分录带 aux, 且 a2 报表对应行金额一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -9038,7 +10015,11 @@ def check_a56(book: Book) -> list[str]:
 
 
 def check_a55(book: Book) -> list[str]:
-    """A55 属地时点: 重庆 1997-06-18 前后归属不同, 别名 500000 不得提前生效。"""
+    """A55 属地时点: 重庆 1997-06-18 前后归属不同, 别名 500000 不得提前生效。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .jurisdiction import region_on
 
     errs = []
@@ -9055,7 +10036,11 @@ def check_a55(book: Book) -> list[str]:
 
 
 def check_a54(book: Book) -> list[str]:
-    """A54 格式适用范围: 同一日期, 上市公司用 2017 版, 非上市继续用 2014 版。"""
+    """A54 格式适用范围: 同一日期, 上市公司用 2017 版, 非上市继续用 2014 版。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .reports import _format_of
 
     errs = []
@@ -9069,7 +10054,11 @@ def check_a54(book: Book) -> list[str]:
 
 
 def check_a53(book: Book) -> list[str]:
-    """A53 科目时点: 同一制度内同一编码区间不得重叠, 科目区间不得越出制度, 未来版本合法。"""
+    """A53 科目时点: 同一制度内同一编码区间不得重叠, 科目区间不得越出制度, 未来版本合法。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .asof import ContractError, check_no_overlap
 
     errs = []
@@ -9093,7 +10082,11 @@ def check_a53(book: Book) -> list[str]:
 
 
 def check_a52(book: Book) -> list[str]:
-    """A52 合并利润表/现金流量表: 与合并汇总勾稽, 可换列报币种, 接口可用。"""
+    """A52 合并利润表/现金流量表: 与合并汇总勾稽, 可换列报币种, 接口可用。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import json
     import urllib.request
     from decimal import Decimal
@@ -9147,7 +10140,11 @@ def check_a52(book: Book) -> list[str]:
 
 
 def check_a51(book: Book) -> list[str]:
-    """A51 接口币种: 三张表可带 currency; 合并接口按列报币种出表且平衡。"""
+    """A51 接口币种: 三张表可带 currency; 合并接口按列报币种出表且平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import json
     import urllib.error
     import urllib.request
@@ -9164,6 +10161,11 @@ def check_a51(book: Book) -> list[str]:
         base = 'http://127.0.0.1:%d' % server.server_address[1]
 
         def call(path):
+            """发一次 GET 并解析 JSON; HTTP 错误同样解析响应体。
+
+            :param path: 接口路径
+            :return: (状态码, 响应体)
+            """
             try:
                 with urllib.request.urlopen(base + path) as r:
                     return r.status, json.loads(r.read().decode('utf-8'))
@@ -9205,7 +10207,11 @@ def check_a51(book: Book) -> list[str]:
 
 
 def check_a50(book: Book) -> list[str]:
-    """A50 报表切币种: 同一本账可出任意币种的三张表, 报表平衡且账簿不变。"""
+    """A50 报表切币种: 同一本账可出任意币种的三张表, 报表平衡且账簿不变。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -9265,7 +10271,11 @@ def check_a50(book: Book) -> list[str]:
 
 
 def check_a49(book: Book) -> list[str]:
-    """A49 管理币种报表: 展示层折算, 报表平衡且账簿不被改写。"""
+    """A49 管理币种报表: 展示层折算, 报表平衡且账簿不被改写。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -9316,7 +10326,11 @@ def check_a49(book: Book) -> list[str]:
 
 
 def check_a48(book: Book) -> list[str]:
-    """A48 内部报表口径: 同一主体账簿记法定货币, 另出一套管理货币报表, 账簿不被改写。"""
+    """A48 内部报表口径: 同一主体账簿记法定货币, 另出一套管理货币报表, 账簿不被改写。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import money
@@ -9359,7 +10373,11 @@ def check_a48(book: Book) -> list[str]:
 
 
 def check_a46(book: Book) -> list[str]:
-    """A46 注册地与本币: 法定货币随注册地; 记账本位币必须一致; 录入汇率优先于汇率表。"""
+    """A46 注册地与本币: 法定货币随注册地; 记账本位币必须一致; 录入汇率优先于汇率表。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
 
@@ -9421,7 +10439,11 @@ def check_a46(book: Book) -> list[str]:
 
 
 def check_a47(book: Book) -> list[str]:
-    """A47 合并列报币种: 加纳虚拟汇总以 GHS 列报, 同时给中国集团折算 CNY; 币种不挂在主体上。"""
+    """A47 合并列报币种: 加纳虚拟汇总以 GHS 列报, 同时给中国集团折算 CNY; 币种不挂在主体上。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .consolidation import dual, dual_summary, load_consolidations
@@ -9470,7 +10492,11 @@ def check_a47(book: Book) -> list[str]:
 
 
 def check_a45(book: Book) -> list[str]:
-    """A45 合并折算: USD 子公司折成 CNY, 资本用历史汇率, 差额进折算储备, 合并试算归零。"""
+    """A45 合并折算: USD 子公司折成 CNY, 资本用历史汇率, 差额进折算储备, 合并试算归零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import Document, money
@@ -9530,7 +10556,11 @@ def check_a45(book: Book) -> list[str]:
 
 
 def check_a44(book: Book) -> list[str]:
-    """A44 多币种账套: 本位币 USD 的实体收 CNY/HKD, 按交易日折算, 期末按 USD 口径重估。"""
+    """A44 多币种账套: 本位币 USD 的实体收 CNY/HKD, 按交易日折算, 期末按 USD 口径重估。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import Document, money
@@ -9548,6 +10578,13 @@ def check_a44(book: Book) -> list[str]:
     day, year_end = date(2019, 9, 18), date(2026, 12, 31)
 
     def receipt(doc_id, currency, amount):
+        """造一张外币收款票。
+
+        :param doc_id: 票据号
+        :param currency: 外币
+        :param amount: 金额
+        :return: Document
+        """
         return Document(id=doc_id, kind='none', issued=day, amount=money(amount), rate=Decimal(0),
                         purpose='fx', event='fx_receipt', entity=entity.id, currency=currency)
 
@@ -9607,7 +10644,11 @@ def check_a44(book: Book) -> list[str]:
 
 
 def check_a43(book: Book) -> list[str]:
-    """A43 并发写入: 两个连接各持旧版本时, 后写者必须被版本校验拒绝, 不得静默覆盖。"""
+    """A43 并发写入: 两个连接各持旧版本时, 后写者必须被版本校验拒绝, 不得静默覆盖。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
     from pathlib import Path
 
@@ -9621,6 +10662,12 @@ def check_a43(book: Book) -> list[str]:
             file.unlink()
 
     def voucher(no, doc_id):
+        """造一张 10 元内转凭证。
+
+        :param no: 凭证号
+        :param doc_id: 票据号
+        :return: Voucher
+        """
         return Voucher(no=no, doc_id=doc_id, date=date(2026, 1, 31), memo='并发测试',
                        lines=(Line('1001', Decimal('10.00')), Line('1002', Decimal('-10.00'))))
 
@@ -9662,7 +10709,11 @@ def check_a43(book: Book) -> list[str]:
 
 
 def check_a42(book: Book) -> list[str]:
-    """A42 身份与账套权限: token 不可伪造, 角色与主体范围由服务端校验, 列表按范围过滤。"""
+    """A42 身份与账套权限: token 不可伪造, 角色与主体范围由服务端校验, 列表按范围过滤。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import json
     import urllib.error
     import urllib.request
@@ -9689,6 +10740,14 @@ def check_a42(book: Book) -> list[str]:
         base = 'http://127.0.0.1:%d' % server.server_address[1]
 
         def call(path, method='GET', body=None, token=None):
+            """发一次带 Bearer 令牌的请求并解析 JSON。
+
+            :param path: 接口路径
+            :param method: HTTP 方法
+            :param body: 请求体; 不给则不发送
+            :param token: 访问令牌
+            :return: (状态码, 响应体)
+            """
             headers = {'Content-Type': 'application/json'}
             if token:
                 headers['Authorization'] = 'Bearer ' + token
@@ -9740,7 +10799,11 @@ def check_a42(book: Book) -> list[str]:
 
 
 def check_a41(book: Book) -> list[str]:
-    """A41 递延所得税: 2006 无此科目且不确认; 2026 按暂时性差异 × 25% 确认, 与科目余额一致。"""
+    """A41 递延所得税: 2006 无此科目且不确认; 2026 按暂时性差异 × 25% 确认, 与科目余额一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .assets import load_assets
@@ -9794,7 +10857,11 @@ def check_a41(book: Book) -> list[str]:
 
 
 def check_a40(book: Book) -> list[str]:
-    """A40 接口层: 读接口与内存报表同源; 写接口不能绕过期间锁、查重与权限。"""
+    """A40 接口层: 读接口与内存报表同源; 写接口不能绕过期间锁、查重与权限。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     import json
     import urllib.error
     import urllib.request
@@ -9819,6 +10886,14 @@ def check_a40(book: Book) -> list[str]:
         base = 'http://127.0.0.1:%d' % server.server_address[1]
 
         def call(path, method='GET', body=None, headers=None):
+            """发一次可自定义请求头的请求并解析 JSON。
+
+            :param path: 接口路径
+            :param method: HTTP 方法
+            :param body: 请求体; 不给则不发送
+            :param headers: 追加的请求头
+            :return: (状态码, 响应体)
+            """
             data = json.dumps(body).encode('utf-8') if body is not None else None
             req = urllib.request.Request(base + path, data=data, method=method,
                                          headers={'Content-Type': 'application/json',
@@ -9876,7 +10951,11 @@ def check_a40(book: Book) -> list[str]:
 
 
 def check_a39(book: Book) -> list[str]:
-    """A39 附注文字披露: 主要会计政策非空, 且随制度切换(2006 与 2026 文本不同)。"""
+    """A39 附注文字披露: 主要会计政策非空, 且随制度切换(2006 与 2026 文本不同)。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .documents import load_documents
     from .importer import FIXTURE
     from .multi import build_ledgers, load_entities
@@ -9899,7 +10978,11 @@ def check_a39(book: Book) -> list[str]:
 
 
 def check_a38(book: Book) -> list[str]:
-    """A38 所得税: 所得税费用 = 利润总额 × 25%(亏损为 0), 净利润 = 利润总额 - 所得税。"""
+    """A38 所得税: 所得税费用 = 利润总额 × 25%(亏损为 0), 净利润 = 利润总额 - 所得税。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -9932,7 +11015,11 @@ def check_a38(book: Book) -> list[str]:
 
 
 def check_a37(book: Book) -> list[str]:
-    """A37 现金流量表: 三类净额之和 = 期末 − 期初, 且期末等于现金科目余额。"""
+    """A37 现金流量表: 三类净额之和 = 期末 − 期初, 且期末等于现金科目余额。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .cashflow import CASH, build
@@ -9961,7 +11048,11 @@ def check_a37(book: Book) -> list[str]:
 
 
 def check_a36(book: Book) -> list[str]:
-    """A36 期初余额: 借贷不平、含损益科目、科目不存在都必须拒绝; 合规导入后账平、报表平。"""
+    """A36 期初余额: 借贷不平、含损益科目、科目不存在都必须拒绝; 合规导入后账平、报表平。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .ledger import Ledger
@@ -9996,7 +11087,11 @@ def check_a36(book: Book) -> list[str]:
 
 
 def check_a35(book: Book) -> list[str]:
-    """A35 持久化: 存盘再读回, 凭证/期间锁/外币头寸/票据必须完全一致。"""
+    """A35 持久化: 存盘再读回, 凭证/期间锁/外币头寸/票据必须完全一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
 
     from .documents import load_documents
@@ -10054,7 +11149,11 @@ def check_a35(book: Book) -> list[str]:
 
 
 def check_a34(book: Book) -> list[str]:
-    """A34 合并多年度: 每年合并净利润 = 各主体净利润合计 - 当年未实现利润。"""
+    """A34 合并多年度: 每年合并净利润 = 各主体净利润合计 - 当年未实现利润。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .comparison import consolidated_years
@@ -10085,7 +11184,11 @@ def check_a34(book: Book) -> list[str]:
 
 
 def check_a33(book: Book) -> list[str]:
-    """A33 附注表格化: 导出的附注 CSV 与附注函数逐行一致。"""
+    """A33 附注表格化: 导出的附注 CSV 与附注函数逐行一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from pathlib import Path
 
     from .documents import load_documents
@@ -10122,7 +11225,11 @@ def check_a33(book: Book) -> list[str]:
 
 
 def check_a31(book: Book) -> list[str]:
-    """A31 多年度勾稽: 各年净利润之和 = 期末未分配利润; 每年资产负债表都平。"""
+    """A31 多年度勾稽: 各年净利润之和 = 期末未分配利润; 每年资产负债表都平。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .comparison import build, retained_profit
@@ -10152,7 +11259,11 @@ def check_a31(book: Book) -> list[str]:
 
 
 def check_a30(book: Book) -> list[str]:
-    """A30 外币应收: 入账按交易日汇率, 期末按期末汇率重估, 差额进财务费用。"""
+    """A30 外币应收: 入账按交易日汇率, 期末按期末汇率重估, 差额进财务费用。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents, money
@@ -10192,7 +11303,11 @@ def check_a30(book: Book) -> list[str]:
 
 
 def check_a29(book: Book) -> list[str]:
-    """A29 未实现利润抵消: 合并数 = 各主体合计 - 内部交易 - 未实现利润, 且抵消分录自身平衡。"""
+    """A29 未实现利润抵消: 合并数 = 各主体合计 - 内部交易 - 未实现利润, 且抵消分录自身平衡。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -10241,7 +11356,12 @@ def check_a29(book: Book) -> list[str]:
 
 
 def _group_members(ledgers: dict, group_id: str = 'CN-GROUP') -> dict:
-    """取某个合并口径的成员账套 —— 合并只能吃成员, 不能把别的集团、别的币种一起并进来。"""
+    """取某个合并口径的成员账套 —— 合并只能吃成员, 不能把别的集团、别的币种一起并进来。
+
+    :param ledgers: {主体 id: 账簿}
+    :param group_id: 合并口径 id; 未收录时原样返回全部账套
+    :return: 只含成员的 {主体 id: 账簿}
+    """
     from .consolidation import load_consolidations
 
     spec = next((s for s in load_consolidations() if s.id == group_id), None)
@@ -10251,7 +11371,11 @@ def _group_members(ledgers: dict, group_id: str = 'CN-GROUP') -> dict:
 
 
 def check_a28(book: Book) -> list[str]:
-    """A28 内部往来抵消: 各主体内部往来金额相等方向相反, 合并后归零。"""
+    """A28 内部往来抵消: 各主体内部往来金额相等方向相反, 合并后归零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -10280,7 +11404,11 @@ def check_a28(book: Book) -> list[str]:
 
 
 def check_a27(book: Book) -> list[str]:
-    """A27 外币折算: 交易日按当日汇率入账; 期末按期末汇率重估, 差额合计 = 期末 - 入账。"""
+    """A27 外币折算: 交易日按当日汇率入账; 期末按期末汇率重估, 差额合计 = 期末 - 入账。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -10316,7 +11444,11 @@ def check_a27(book: Book) -> list[str]:
 
 
 def check_a25(book: Book) -> list[str]:
-    """A25 权限与日志: 越权被拒; 操作日志哈希链可校验, 篡改即被识破。"""
+    """A25 权限与日志: 越权被拒; 操作日志哈希链可校验, 篡改即被识破。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from dataclasses import replace as dc_replace
     from decimal import Decimal
 
@@ -10352,7 +11484,11 @@ def check_a25(book: Book) -> list[str]:
 
 
 def check_a24(book: Book) -> list[str]:
-    """A24 多主体: 各自平衡、互不串账；同一期间上海与北京的附加税费口径必须不同。"""
+    """A24 多主体: 各自平衡、互不串账；同一期间上海与北京的附加税费口径必须不同。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -10393,7 +11529,11 @@ def check_a24(book: Book) -> list[str]:
 
 
 def check_a23(book: Book) -> list[str]:
-    """A23 岗位分离: 制单与审核不得同一人, 未审核不得入账。"""
+    """A23 岗位分离: 制单与审核不得同一人, 未审核不得入账。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .controls import ControlError, Workflow
@@ -10432,7 +11572,11 @@ def check_a23(book: Book) -> list[str]:
 
 
 def check_a22(book: Book) -> list[str]:
-    """A22 报表格式版本: 同一科目在不同年度格式下的行项目名称随格式通知变化, 取数不变。"""
+    """A22 报表格式版本: 同一科目在不同年度格式下的行项目名称随格式通知变化, 取数不变。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .reports import _income_mapping
 
     errs = []
@@ -10458,7 +11602,11 @@ def check_a22(book: Book) -> list[str]:
 
 
 def check_a20(book: Book) -> list[str]:
-    """A20 印花税: 计提额 = 当月签订合同金额 × 0.03%, 且 2016-05 起改列税金及附加。"""
+    """A20 印花税: 计提额 = 当月签订合同金额 × 0.03%, 且 2016-05 起改列税金及附加。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .assets import load_assets
@@ -10498,7 +11646,11 @@ def check_a20(book: Book) -> list[str]:
     return errs
 
 def check_a19(book: Book) -> list[str]:
-    """A19 附注勾稽: 固定资产附注净值 = 报表固定资产 - 累计折旧; 已处置资产在附注中清零。"""
+    """A19 附注勾稽: 固定资产附注净值 = 报表固定资产 - 累计折旧; 已处置资产在附注中清零。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .documents import load_documents
@@ -10525,7 +11677,11 @@ def check_a19(book: Book) -> list[str]:
     return errs
 
 def check_a18(book: Book) -> list[str]:
-    """A18 资产处置: 原值/已提折旧全额转出、清理科目结平、处置后不再计提。"""
+    """A18 资产处置: 原值/已提折旧全额转出、清理科目结平、处置后不再计提。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .assets import load_assets
     from .documents import load_documents
     from .importer import FIXTURE
@@ -10554,7 +11710,11 @@ def check_a18(book: Book) -> list[str]:
     return errs
 
 def check_a17(book: Book) -> list[str]:
-    """A17 票据更正: 已结账须显式反结账; 红冲保留原凭证, 损益经以前年度损益调整转出且账平。"""
+    """A17 票据更正: 已结账须显式反结账; 红冲保留原凭证, 损益经以前年度损益调整转出且账平。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from decimal import Decimal
 
     from .correction import CorrectionError, apply
@@ -10595,7 +11755,11 @@ def check_a17(book: Book) -> list[str]:
     return errs
 
 def check_a9(book: Book) -> list[str]:
-    """A9 重放一致: 反结账到 2019 年后重算, 结果必须与全量重算逐位一致。"""
+    """A9 重放一致: 反结账到 2019 年后重算, 结果必须与全量重算逐位一致。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .documents import load_documents
     from .flows import load_flows
     from .importer import FIXTURE
@@ -10607,7 +11771,11 @@ def check_a9(book: Book) -> list[str]:
     return [] if ok else ['A9 %s' % msg]
 
 def check_a16(book: Book) -> list[str]:
-    """A16 进项转出: 转出额 = 原票进项 × 比例, 且凭证贷方为"进项税额转出"。"""
+    """A16 进项转出: 转出额 = 原票进项 × 比例, 且凭证贷方为"进项税额转出"。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .documents import load_documents
     from .importer import FIXTURE
     from .ledger import Ledger
@@ -10633,6 +11801,15 @@ def check_a16(book: Book) -> list[str]:
     return errs
 
 def _importer(book: Book, rules, ledger, fx=None, flows=None):
+    """按默认口径装配导入器: 未给汇率簿与流量时各自从档案装载。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :param rules: 规则书
+    :param ledger: 目标账簿
+    :param fx: 汇率簿; 不给则 FxBook.load()
+    :param flows: 合同与收付流量; 不给则 load_flows()
+    :return: 装配好的 Importer
+    """
     from .flows import load_flows
     from .fx import FxBook
     from .importer import Importer
@@ -10640,7 +11817,11 @@ def _importer(book: Book, rules, ledger, fx=None, flows=None):
                     fx=fx or FxBook.load())
 
 def check_a6(book: Book) -> list[str]:
-    """A6 四流一致: 合同/发票/付款 的金额、日期、主体可对齐。"""
+    """A6 四流一致: 合同/发票/付款 的金额、日期、主体可对齐。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .documents import load_documents
     from .flows import load_flows, reconcile
     from .importer import FIXTURE
@@ -10664,7 +11845,11 @@ def check_a6(book: Book) -> list[str]:
     return errs
 
 def check_a7(book: Book) -> list[str]:
-    """A7 稽查断言: 当期断言集必须全通过。"""
+    """A7 稽查断言: 当期断言集必须全通过。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     from .audit import AuditBook
     from .documents import load_documents
     from .importer import FIXTURE, Importer
@@ -10678,7 +11863,11 @@ def check_a7(book: Book) -> list[str]:
     return ['A7 %s' % p for p in AuditBook.load().run(docs, ledger.vouchers, rules)]
 
 def _run_fixture(book: Book):
-    """用示例票据把导入管线跑一遍, 供 A4/A8 检查。"""
+    """用示例票据把导入管线跑一遍, 供 A4/A8 检查。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: (账簿, 导入器, 首次导入报告, 示例票据)
+    """
     from .documents import load_documents
     from .importer import FIXTURE
     from .ledger import Ledger
@@ -10691,7 +11880,11 @@ def _run_fixture(book: Book):
     return ledger, importer, first, docs
 
 def check_a4(book: Book) -> list[str]:
-    """借贷平衡: 逐凭证平衡, 全账借贷合计相等。"""
+    """借贷平衡: 逐凭证平衡, 全账借贷合计相等。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     ledger, _, first, _ = _run_fixture(book)
     errs = ['A4 凭证不平: %s' % v.no for v in ledger.vouchers if not v.balanced]
     debit, credit = ledger.total()
@@ -10702,7 +11895,11 @@ def check_a4(book: Book) -> list[str]:
     return errs
 
 def check_a8(book: Book) -> list[str]:
-    """幂等: 同一批票据重放, 不得新增任何凭证。"""
+    """幂等: 同一批票据重放, 不得新增任何凭证。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 错误信息列表, 空列表表示该项通过
+    """
     ledger, importer, _, docs = _run_fixture(book)
     before = len(ledger.vouchers)
     again = importer.import_batch(docs)
@@ -10716,8 +11913,11 @@ def check_a8(book: Book) -> list[str]:
 def unverified(book: Book) -> list[str]:
     """未核实契约: 按制度分组给数量与前几个例子。
 
-    逐条列几百行没人看, 也看不出"哪一批"没核; 分组后一眼能看出是某张科目表整体缺原件,
+    逐条列几百行没人看, 也看不出是哪一批没核; 分组后一眼能看出是某张科目表整体缺原件,
     还是零散几条漏标。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 未核实项说明列表, 空列表表示全部已核
     """
     out = []
     for regime in book.regimes:
@@ -10732,7 +11932,11 @@ def unverified(book: Book) -> list[str]:
     return out
 
 def assumed_codes(book: Book) -> list:
-    """名称有原文、4 位编号是本系统自定的科目: 不算未核实, 但也不能当成原文给的编号引用。"""
+    """名称有原文、4 位编号是本系统自定的科目: 不算未核实, 但也不能当成原文给的编号引用。
+
+    :param book: 契约书(制度 / 科目 / 税率 / 票种)
+    :return: 排序去重后的科目清单, 每条形如「1101 库存现金」
+    """
     out = []
     for regime in book.regimes:
         for account in book.coa_of(regime.id):
@@ -10742,6 +11946,10 @@ def assumed_codes(book: Book) -> list:
 
 
 def main() -> int:
+    """跑全部检查并打印结果, 顺带列出编号自定与未核实的契约。
+
+    :return: 退出码, 0 表示全部通过, 1 表示有失败项
+    """
     book = Book.load()
     failed = 0
     for name, fn in CHECKS:

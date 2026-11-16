@@ -22,7 +22,11 @@ CENT = Decimal('0.01')
 
 
 def money(value) -> Decimal:
-    """金额一律走 Decimal, 两位小数四舍五入; 浮点在账上不可接受。"""
+    """取金额: 统一成两位小数、四舍五入
+
+    :param value: 任意可转 `Decimal` 的取值
+    :return: 两位小数的金额
+    """
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
@@ -56,24 +60,41 @@ class Document:
 
     @property
     def fingerprint(self) -> str:
-        """查重指纹: 票种+票号+金额+开票日期。同一张票换个文件再导入也不会重复入账。"""
+        """查重指纹: 票种 + 票号 + 金额 + 开票日期
+
+        同一张票换个文件再导入也不会重复入账。
+
+        :return: 指纹文本
+        """
         return '%s|%s|%s|%s' % (self.kind, self.id, self.amount, self.issued)
 
     @property
     def net(self) -> Decimal:
-        """不含税金额。"""
+        """不含税金额: 价税合计按票面税率还原
+
+        :return: 不含税金额; 票面税率为零时为价税合计本身
+        """
         if self.rate <= 0:
             return self.amount
         return money(self.amount / (Decimal(1) + self.rate))
 
     @property
     def tax(self) -> Decimal:
-        """票面税额(含税 - 不含税, 保证两者相加等于票面金额)。"""
+        """票面税额: 价税合计减不含税金额, 保证两者相加等于票面金额
+
+        :return: 税额
+        """
         return self.amount - self.net
 
 
 def document_from(item: dict, where: str = 'document') -> Document:
-    """把一个字段字典(来自 YAML 或接口 JSON)转成票据; 缺字段直接抛错。"""
+    """转票据: 把字段字典 (来自 YAML 或接口 JSON) 转成票据
+
+    :param item: 字段字典
+    :param where: 出处, 用在报错信息里
+    :return: 票据
+    :raises ValueError: 缺 `entity` 或其它必填字段
+    """
     if not str(item.get('entity', '')).strip():
         raise ValueError('%s: 缺少字段 entity(会计主体)' % where)
     try:
@@ -109,7 +130,12 @@ def document_from(item: dict, where: str = 'document') -> Document:
 
 
 def load_documents(path: Path) -> List[Document]:
-    """从 YAML 批次文件读票据 —— 现阶段代替 OCR 的输入口。"""
+    """读票据: 从 YAML 批次文件读票据, 现阶段代替 OCR 的输入口
+
+    :param path: 批次文件路径
+    :return: 票据列表
+    :raises ValueError: 顶层不是列表或某条缺必填字段
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
@@ -118,7 +144,11 @@ def load_documents(path: Path) -> List[Document]:
 
 
 def dedupe(docs: Iterable[Document]) -> List[Document]:
-    """批内去重, 保留首次出现; 跨批去重由 Importer 负责。"""
+    """批内去重: 按查重指纹保留首次出现, 跨批去重由 `Importer` 负责
+
+    :param docs: 票据
+    :return: 去重后的票据列表
+    """
     seen, out = set(), []
     for doc in docs:
         if doc.fingerprint in seen:

@@ -91,7 +91,20 @@ class FlowIssue:
 
 def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
                payments: Path = FLOWS_DIR / 'payments.yaml', org: str | None = None):
+    """读四流台账: 读合同与付款, 可按会计主体过滤
+
+    :param contracts: 合同文件路径
+    :param payments: 付款文件路径
+    :param org: 会计主体; `None` 表示不过滤
+    :return: `(合同列表, 付款列表)`
+    """
     def read(path):
+        """读台账: 按 UTF-8 读 YAML 列表
+
+        :param path: 台账文件路径
+        :return: 条目列表
+        :raises ValueError: 顶层不是列表
+        """
         raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
         if not isinstance(raw, list):
             raise ValueError('%s: 顶层应为列表' % path)
@@ -122,9 +135,14 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
 def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
                      contracts: Sequence[Contract] | None = None
                      ) -> List[InternalSettlement]:
-    """读内部收付台账; 台账本身不合规直接拒绝, 不带着坏数据出合并报表。
+    """读内部收付: 台账本身不合规直接拒绝, 不带着坏数据出合并报表
 
     传 `contracts` 时顺带校验合同引用 —— 净投资性质只能从合同主数据取得, 台账不能自填。
+
+    :param path: 台账文件路径
+    :param contracts: 合同主数据; `None` 表示不校验引用
+    :return: 内部收付列表
+    :raises ValueError: 收付双方相同 / 金额非正 / 现金流量分类不认识 / 缺 `payer_doc` 或 `payee_doc` / 缺 `contract_id` / 合同不存在 / 合同对方主体与收付双方不符
     """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     if not isinstance(raw, list):
@@ -172,7 +190,13 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
 
 def reconcile(docs: Iterable[Document], contracts: Sequence[Contract],
               payments: Sequence[Payment]) -> List[FlowIssue]:
-    """返回不一致清单; 空列表表示四流对得上。"""
+    """对四流: 逐合同核对发票合计、付款合计、主体与日期先后
+
+    :param docs: 发票
+    :param contracts: 合同
+    :param payments: 付款
+    :return: 不一致清单; 空列表表示四流对得上
+    """
     docs = dedupe(docs)          # 同一张票重复扫描不应被算成两笔发票
     issues: List[FlowIssue] = []
     c_map: Dict[str, Contract] = {c.id: c for c in contracts}
@@ -224,6 +248,10 @@ def reconcile(docs: Iterable[Document], contracts: Sequence[Contract],
 
 
 def coverage(docs: Iterable[Document]) -> tuple[int, int]:
-    """(有合同的票据数, 票据总数) —— 覆盖率不足时由调用方决定是警告还是失败。"""
+    """算覆盖率: 有合同的票据数与票据总数
+
+    :param docs: 发票
+    :return: `(有合同的票据数, 票据总数)`
+    """
     docs = list(docs)
     return sum(1 for d in docs if d.contract), len(docs)

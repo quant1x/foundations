@@ -34,13 +34,29 @@ CAPITAL = '实收资本'
 
 
 def close_rate(fx, day: date, source: str, target: str) -> Decimal:
+    """取期末汇率: 原币对本位币在某日的比率
+
+    :param fx: 汇率册
+    :param day: 取价日
+    :param source: 原币
+    :param target: 目标币
+    :return: 汇率; 原币与目标币相同时为 1
+    """
     if source == target:
         return Decimal(1)
     return fx.official_rate(day, source) / fx.official_rate(day, target)
 
 
 def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal:
-    """期间平均汇率: 取各月末汇率的算术平均。"""
+    """取期间平均汇率: 某月各月末汇率的算术平均
+
+    :param fx: 汇率册
+    :param year: 年份
+    :param month: 月份
+    :param source: 原币
+    :param target: 目标币
+    :return: 平均汇率; 原币与目标币相同时为 1
+    """
     if source == target:
         return Decimal(1)
     end = date(year, month, calendar.monthrange(year, month)[1])
@@ -48,7 +64,15 @@ def average_rate(fx, year: int, month: int, source: str, target: str) -> Decimal
 
 
 def period_average_rate(fx, start: date, end: date, source: str, target: str) -> Decimal:
-    """任意期间的平均汇率: 区间内各月末即期的算术平均, 末月按期间结束日取。"""
+    """取期间平均汇率: 区间内各月末即期的算术平均, 末月按期间结束日取
+
+    :param fx: 汇率册
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :param source: 原币
+    :param target: 目标币
+    :return: 平均汇率; 原币与目标币相同时为 1
+    """
     if source == target:
         return Decimal(1)
     total, months = Decimal(0), 0
@@ -64,6 +88,12 @@ def period_average_rate(fx, start: date, end: date, source: str, target: str) ->
 
 
 def capital_date(ledger: Ledger, code: str) -> date | None:
+    """取资本投入日: 该科目最早一笔凭证的日期, 即历史汇率的取价日
+
+    :param ledger: 账簿
+    :param code: 科目编码
+    :return: 最早凭证日; 该科目没有凭证时为 `None`
+    """
     days = [v.date for v in ledger.vouchers if any(l.account == code for l in v.lines)]
     return min(days) if days else None
 
@@ -76,10 +106,17 @@ ACCUMULATED = ('盈余公积', '未分配利润', '本年利润', '利润分配'
 
 def _accumulated_translation(ledger: Ledger, account: str, day: date, fx,
                              source: str, target: str) -> Decimal:
-    """某个利润派生权益科目的折算后余额: 各年发生额 × 该年平均汇率, 逐年累加。
+    """折算利润派生权益: 各年发生额 × 该年平均汇率, 逐年累加
 
-    期初余额导入那笔(voucher 的 doc_id 是 `OPENING`)例外: 它是以前年度累计的结转,
-    没有逐年的发生日汇率, 用**结转日的即期汇率**比用建账当年的平均汇率更贴近事实。
+    期初余额导入那笔 (凭证的 `doc_id` 以 `OPENING` 开头) 是以前年度累计的结转, 没有逐年发生日汇率, 按结转日的即期汇率折。
+
+    :param ledger: 账簿
+    :param account: 科目编码
+    :param day: 截止日
+    :param fx: 汇率册
+    :param source: 原币
+    :param target: 目标币
+    :return: 折算后的余额, 贷方为正
     """
     years = sorted({voucher.date.year for voucher in ledger.vouchers
                     if any(line.account == account for line in voucher.lines)})
@@ -105,12 +142,17 @@ def _accumulated_translation(ledger: Ledger, account: str, day: date, fx,
 def translate_balances(book: Book, ledger: Ledger, day: date, fx,
                        target: str = 'CNY',
                        rate_day: date | None = None) -> tuple[dict, Decimal]:
-    """把一本账的余额表折成 target 货币; 返回 (余额表, 折算差额余额, 借方为正)。
+    """折算余额表: 把一本账的余额折成目标币
 
-    权益分三类折: 实收资本/资本公积走历史汇率, 盈余公积/未分配利润按各期平均汇率逐年累计
-    (CAS 19 第十三条), 其余科目一律期末汇率; 差额全部进折算差额, 不平由 OCI 承接。
-    `rate_day` 只给合并成分归属用: 把**取得日**的余额按**当期**汇率再折一次, 好让
-    "取得日净资产在取得日汇率与当期汇率之间的差"显形(它归 OCI, 不是合并价差)。
+    权益分三类折: 实收资本与资本公积走历史汇率, 盈余公积与未分配利润按各期平均汇率逐年累计, 其余科目一律期末汇率; 差额全部进折算差额, 不平由 OCI 承接。`rate_day` 只给合并成分归属用: 把取得日的余额按当期汇率再折一次, 让「取得日净资产在取得日汇率与当期汇率之间的差」显形。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param target: 目标币
+    :param rate_day: 取价日; `None` 表示用 `day`
+    :return: `(余额表, 折算差额余额)`, 借方为正
     """
     source = getattr(ledger, 'currency', 'CNY')
     balances = ledger.trial_balance(day)
@@ -143,9 +185,15 @@ def translate_balances(book: Book, ledger: Ledger, day: date, fx,
 
 def translation_reserve(book: Book, ledger: Ledger, day: date, fx,
                         target: str = 'CNY') -> Decimal:
-    """截至 day 的累计外币报表折算差额, 权益口径(贷方为正)。
+    """取累计折算差额: 截至某日的累计外币报表折算差额, 权益口径 (贷方为正)
 
-    处置境外经营时这一笔要从其他综合收益转入当期损益(IAS 21.48), 转出的正是
-    截至处置日的累计数, 不是当期新增数 —— 所以取累计余额, 不取期间增量。
+    处置境外经营时要整笔转入当期损益 (IAS 21.48), 转出的正是截至处置日的累计数, 不是当期新增数。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param target: 目标币
+    :return: 累计折算差额
     """
     return -translate_balances(book, ledger, day, fx, target)[1]

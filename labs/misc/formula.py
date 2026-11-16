@@ -10,27 +10,13 @@ from typing import Callable, Any
 
 
 def rolling_apply(S, N, func: Callable[..., Any], window_shift: int = 0) -> np.ndarray:
-    """
-    滚动窗口计算函数，对序列 S 进行滚动窗口计算，并返回结果数组。
+    """滚动计算: 对序列逐点取窗口交给 `func`, 结果长度与输入一致
 
-    Parameters
-    ----------
-    S : array-like
-        输入的序列数据，可以是 list、NumPy array 或 Pandas Series。
-    N : int, float, array-like
-        窗口大小。可以是固定值（所有窗口相同）或动态数组（每个位置窗口大小不同）。
-    func : Callable[[array-like, int], Any]
-        计算函数，接受窗口数据和窗口大小两个参数。
-    window_shift : int, optional
-        窗口偏移量：
-        - 0：标准滚动窗口（包含当前数据）
-        - 正整数n：窗口向右偏移n个位置（排除最近的n个数据）
-        默认为0。
-
-    Returns
-    -------
-    np.ndarray
-        计算结果数组，长度与 S 相同。
+    :param S: 输入序列, 可为 list / ndarray / Series
+    :param N: 窗口大小; 标量表示各点相同, 数组表示逐点不同
+    :param func: 计算函数, 收 `(窗口数据, 窗口长度)` 两个参数
+    :param window_shift: 窗口右移的位置数, 0 表示含当前点的标准窗口
+    :return: 结果数组; 窗口不足的位置为 `NaN`
     """
     s_len = len(S)
     ret = np.repeat(np.nan, s_len)
@@ -61,22 +47,12 @@ def rolling_apply(S, N, func: Callable[..., Any], window_shift: int = 0) -> np.n
 
 
 def MA(S, N, window_shift: int = 0):
-    """
-    计算移动平均
+    """算移动平均: 对每点取窗口均值
 
-    Parameters
-    ----------
-    S : array-like
-        输入序列
-    N : int
-        窗口大小
-    window_shift : int, optional
-        窗口偏移量，默认为0
-
-    Returns
-    -------
-    np.ndarray
-        移动平均序列
+    :param S: 输入序列
+    :param N: 窗口大小
+    :param window_shift: 窗口右移的位置数
+    :return: 移动平均序列
     """
     return rolling_apply(S, N, lambda T, W: np.mean(T), window_shift)
 

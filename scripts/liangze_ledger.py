@@ -21,6 +21,10 @@ OUT = BOOK.with_suffix('.md')
 
 
 def main() -> int:
+    """由台账工作簿生成法规资料清单。
+
+    :return: 退出码, 正常为 0
+    """
     import openpyxl
 
     book = openpyxl.load_workbook(BOOK, data_only=True)

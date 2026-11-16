@@ -74,16 +74,31 @@ class FileResult:
     """单个文件处理结果. status: skip / add / update / plan / error.
 
     add = 文件原本无版权/许可证头部 (纯新增); update = 替换了文件原有旧头部.
+
+    :param path: 被处理的文件
+    :param status: 处理结果状态
+    :param detail: 附加说明(写进结果行)
     """
 
     def __init__(self, path: Path, status: str, detail: str = "") -> None:
+        """**记一条结果**: 文件、状态与说明
+
+        :param path: 被处理的文件
+        :param status: 处理结果状态
+        :param detail: 附加说明
+        """
         self.path = path
         self.status = status
         self.detail = detail
 
 
 def copyright_line(year: int) -> str:
-    """copyright 模板行: \"<prefix> <year> <holder>\" (holder 必须已从配置解析)."""
+    """copyright 模板行: "<prefix> <year> <holder>" (holder 必须已从配置解析).
+
+    :param year: 版权年份
+    :return: 完整的版权行
+    :raises ConfigError: 版权持有人尚未解析
+    """
     if _active_holder is None:
         raise ConfigError(
             "版权持有人未解析: 必须先经 resolve_config() 从项目配置的作者字段取得"
@@ -92,7 +107,11 @@ def copyright_line(year: int) -> str:
 
 
 def spdx_line() -> str:
-    """当前生效的 SPDX 行完整文本 (由项目配置解析出的 SPDX id 决定)."""
+    """当前生效的 SPDX 行完整文本 (由项目配置解析出的 SPDX id 决定).
+
+    :return: 完整的 SPDX 行
+    :raises ConfigError: SPDX 尚未解析
+    """
     if _active_spdx_id is None:
         raise ConfigError(
             "SPDX license 未解析: 必须先经 resolve_config() 从标准项目配置取得"
@@ -101,7 +120,11 @@ def spdx_line() -> str:
 
 
 def header_meta() -> Dict[str, str]:
-    """当前生效的头部要素明细 (info 子命令展示用); 缺失即抛 :class:`ConfigError`."""
+    """当前生效的头部要素明细 (info 子命令展示用); 缺失即抛 :class:`ConfigError`.
+
+    :return: `prefix` / `holder` / `spdx_id` 三项
+    :raises ConfigError: 必要信息尚未解析
+    """
     if _active_holder is None or _active_spdx_id is None:
         raise ConfigError(
             "版权/许可证必要信息未解析: 必须先经 resolve_config() 从项目配置取得"
@@ -118,7 +141,12 @@ def configure(
     holder: str | None = None,
     spdx_id: str | None = None,
 ) -> None:
-    """按解析结果覆盖头部要素; 传 None 的项保持当前值 (必要项须由 resolve 提供)."""
+    """按解析结果覆盖头部要素; 传 None 的项保持当前值 (必要项须由 resolve 提供).
+
+    :param prefix: 版权行前缀
+    :param holder: 版权持有人
+    :param spdx_id: SPDX 标识
+    """
     global _active_prefix, _active_holder, _active_spdx_id
     if prefix is not None:
         _active_prefix = prefix
@@ -142,7 +170,11 @@ class ConfigError(Exception):
 
 
 def git_root_of(start: Path) -> Path | None:
-    """从 start 向上找首个含 .git (目录或文件, worktree) 的仓库根; 无则 None."""
+    """从 start 向上找首个含 .git (目录或文件, worktree) 的仓库根; 无则 None.
+
+    :param start: 起点(文件或目录)
+    :return: git 仓库根; 找不到时为 `None`
+    """
     for d in (start if start.is_dir() else start.parent, *start.parents):
         if (d / ".git").exists():
             return d
@@ -150,7 +182,11 @@ def git_root_of(start: Path) -> Path | None:
 
 
 def _project_root_of(start: Path) -> Path | None:
-    """定位项目根: 优先 git 仓库根; 非 git 时沿祖先找含标准配置/兜底配置的目录."""
+    """定位项目根: 优先 git 仓库根; 非 git 时沿祖先找含标准配置/兜底配置的目录.
+
+    :param start: 起点(文件或目录)
+    :return: 项目根; 找不到时为 `None`
+    """
     git_root = git_root_of(start)
     if git_root is not None:
         return git_root
@@ -163,7 +199,12 @@ def _project_root_of(start: Path) -> Path | None:
 
 
 def load_config(path: Path) -> Dict[str, str]:
-    """读取兜底配置 (TOML), 返回可覆盖字段 {prefix, holder, spdx_id}; 缺省项不含."""
+    """读取兜底配置 (TOML), 返回可覆盖字段 {prefix, holder, spdx_id}; 缺省项不含.
+
+    :param path: 兜底配置文件路径
+    :return: 已有的覆盖项
+    :raises ConfigError: 解析失败、结构不对或字段不是非空字符串
+    """
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError) as e:
@@ -189,7 +230,11 @@ def load_config(path: Path) -> Dict[str, str]:
 
 
 def _config_hint(fname: str) -> str:
-    """返回配置缺失时"怎么配置"的示例文本 (多行); 未知文件返回空串."""
+    """返回配置缺失时"怎么配置"的示例文本 (多行); 未知文件返回空串.
+
+    :param fname: 配置文件名
+    :return: 以换行开头的示例文本; 无示例时为空串
+    """
     hint = project_meta.CONFIG_HINTS.get(fname)
     return "" if hint is None else "\n" + hint.rstrip("\n")
 
@@ -208,7 +253,9 @@ def resolve_config(cwd: Path) -> Tuple[Dict[str, str], Path | None]:
     3. 三类标准配置全不存在 (纯 c++ / 纯 go 等) → 必须提供 ``license-header.toml``
        兜底配置且同时含 holder 与 spdx, 否则报错。
 
-    返回 (头部要素覆盖项, 信息来源文件); 解析失败抛 :class:`ConfigError`。
+    :param cwd: 起始目录, 用于向上定位项目根
+    :return: `(头部要素覆盖项, 信息来源文件)`; 未用兜底配置时文件项为 `None`
+    :raises ConfigError: 找不到项目根、无 SPDX 或无版权持有人
     """
     start = cwd.resolve()
     root = _project_root_of(start)
@@ -269,7 +316,11 @@ def resolve_config(cwd: Path) -> Tuple[Dict[str, str], Path | None]:
 
 
 def detect_eol(text: str) -> Tuple[str, bool]:
-    """返回 (行结束符, 原文本是否以换行结尾)."""
+    """返回 (行结束符, 原文本是否以换行结尾).
+
+    :param text: 文件全文
+    :return: `(行结束符, 是否以换行结尾)`
+    """
     if "\r\n" in text:
         return "\r\n", text.endswith("\r\n")
     if "\n" in text:
@@ -278,7 +329,11 @@ def detect_eol(text: str) -> Tuple[str, bool]:
 
 
 def is_excluded_dir(d: Path) -> bool:
-    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 非源码 / vendor 引入的源码)."""
+    """目录是否应整体跳过 (构建产物 / 虚拟环境 / 非源码 / vendor 引入的源码).
+
+    :param d: 待判定的目录
+    :return: 应跳过为真
+    """
     name = d.name
     return (
         name in EXCLUDE_DIRS
@@ -291,7 +346,12 @@ def is_excluded_dir(d: Path) -> bool:
 
 
 def iter_source_files(roots: Sequence[Path], extensions: Sequence[str]) -> List[Path]:
-    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物、非源码与 vendor 目录) / 默认仓库根全部源码."""
+    """收集待处理文件: 指定文件 / 目录 (剪枝跳过构建产物、非源码与 vendor 目录) / 默认仓库根全部源码.
+
+    :param roots: 待处理的文件或目录
+    :param extensions: 支持的扩展名(含前导点)
+    :return: 升序的文件列表
+    """
     files: List[Path] = []
     stack: List[Path] = []
     for root in roots:
@@ -331,6 +391,11 @@ def strip_old_header(lines: List[str], start: int, handler: LanguageHandler) -> 
     注释段边界按语言判定 (``handler.comment_block_end``): 纯行注释按注释符前缀,
     须逐行闭合的注释 (如 vue 的 ``<!-- ... -->``) 另可识别跨行块形式。
     否则原样返回 start (保留模块功能说明等非版权注释)。
+
+    :param lines: 文件全文按行切分的结果
+    :param start: 正文起点行号
+    :param handler: 该语言的写头策略
+    :return: 删掉旧头部后的正文起点行号
     """
     j = start
     while j < len(lines) and not lines[j].strip():
@@ -351,6 +416,10 @@ def header_action(text: str, handler: LanguageHandler) -> str:
     判定式与 transform()/process_file() 落盘一致: strip_old_header 是否把头部
     起始行前移 (命中并删除了旧版权/许可证头部块)。cli 的 dry-run 预览同样
     调用本函数, 保证预览提示与真实写盘的动作描述一致。
+
+    :param text: 文件全文
+    :param handler: 该语言的写头策略
+    :return: `add` 或 `update`
     """
     lines = text.splitlines()
     if not lines:
@@ -366,6 +435,11 @@ def transform(text: str, handler: LanguageHandler, year: int) -> Tuple[str, str]
     - 'add': 文件原本无旧版权/许可证头部, 本次为纯新增;
     - 'update': 文件原有旧头部 (持有人/SPDX/年份与目标不一致), 本次为整体替换。
     文本无需改动 (已含目标头部 / 变换结果与原文相同) 时返回 None。
+
+    :param text: 文件全文
+    :param handler: 该语言的写头策略
+    :param year: 版权年份
+    :return: `(新全文, 动作)`; 无需改动时为 `None`
     """
     if handler.has_target_header(text, year):
         return None
@@ -399,6 +473,13 @@ def transform(text: str, handler: LanguageHandler, year: int) -> Tuple[str, str]
 
 
 def process_file(path: Path, handler: LanguageHandler, year: int) -> FileResult:
+    """处理一个文件: 写头或替换旧头部并落盘(BOM 原样保留)
+
+    :param path: 目标文件
+    :param handler: 该语言的写头策略
+    :param year: 版权年份
+    :return: 该文件的处理结果
+    """
     raw = path.read_bytes()
     bom = raw.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM: 处理时剥离, 写回时原样保留
     if bom:

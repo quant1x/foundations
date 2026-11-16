@@ -19,6 +19,11 @@ PIPE = re.compile(r"^\s*\|.*\|\s*$", re.M)
 
 
 def check(path):
+    """检查一个法规 Markdown: BOM、CRLF、全角字母数字、表格与代码块。
+
+    :param path: 待检文件
+    :return: (问题清单, 评分); 非 UTF-8 只报一项
+    """
     raw = path.read_bytes()
     issues = []
     if raw.startswith(b"\xef\xbb\xbf"):
@@ -48,6 +53,10 @@ def check(path):
 
 
 def main():
+    """巡检 docs/finance 下的 Markdown 并打印违规。
+
+    :return: 退出码, 0 无违规 / 1 有违规
+    """
     rows = []
     for path in sorted(ROOT.rglob("*.md")):
         issues, score = check(path)

@@ -82,6 +82,7 @@ where
         self.tick = 0;
     }
 
+    /// 当前条目数。
     #[allow(clippy::len_without_is_empty)]
     pub(crate) fn len(&self) -> usize {
         self.entries.len()

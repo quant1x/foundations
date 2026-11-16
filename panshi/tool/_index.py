@@ -10,7 +10,10 @@ import pkgutil
 
 
 def iter_tool_names() -> list[str]:
-    """返回本层已注册的子包名(`panshi/tool/<name>/`, 按名排序)."""
+    """本层已注册的子包名(`panshi/tool/<name>/`, 按名排序).
+
+    :return: 升序的子包名列表; 没有子包时为空列表
+    """
     from panshi.tool import __path__ as tool_path
 
     return sorted(m.name for m in pkgutil.iter_modules(tool_path) if m.ispkg)

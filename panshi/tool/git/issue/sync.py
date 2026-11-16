@@ -27,6 +27,14 @@ PROVIDERS = {"codeberg": codeberg, "gitee": gitee, "github": github}
 
 @dataclass(frozen=True)
 class SyncResult:
+    """一次同步的结果计数与目标端独有的工单
+
+    :param created: 新建的工单数
+    :param updated: 更新的工单数
+    :param unchanged: 无需变更的工单数
+    :param comments_added: 新增的评论数
+    :param target_only: 目标端独有或源端已删除的工单
+    """
     created: int
     updated: int
     unchanged: int
@@ -35,7 +43,12 @@ class SyncResult:
 
 
 def provider_of(host: str) -> ModuleType:
-    """按托管方取适配器 (provider 本身是模块, 核心函数见 README); 不认识的托管方直接报错, 不静默换一家跑错仓库."""
+    """按托管方取适配器 (provider 本身是模块, 核心函数见 README); 不认识的托管方直接报错, 不静默换一家跑错仓库.
+
+    :param host: 托管方名
+    :return: 该托管方的适配器模块
+    :raises GitHostError: 托管方未知
+    """
     provider = PROVIDERS.get(host)
     if provider is None:
         raise GitHostError(f"未知托管方: {host!r}; 现有: {', '.join(sorted(PROVIDERS))}")
@@ -43,6 +56,12 @@ def provider_of(host: str) -> ModuleType:
 
 
 def _all_issues(provider, repo: str) -> list[Issue]:
+    """按页读全部工单(含已关闭)
+
+    :param provider: 托管方适配器
+    :param repo: 仓库标识
+    :return: 工单列表
+    """
     result: list[Issue] = []
     page = 1
     while True:
@@ -54,6 +73,13 @@ def _all_issues(provider, repo: str) -> list[Issue]:
 
 
 def _all_comments(provider, issue: Issue, repo: str) -> list[dict]:
+    """按页读一张工单的全部评论
+
+    :param provider: 托管方适配器
+    :param issue: 目标工单
+    :param repo: 仓库标识
+    :return: 评论列表(原始字典)
+    """
     result: list[dict] = []
     page = 1
     while True:
@@ -65,7 +91,12 @@ def _all_comments(provider, issue: Issue, repo: str) -> list[dict]:
 
 
 def _all_milestones(provider, repo: str) -> list[Milestone]:
-    """按页读里程碑; 本页没有新 ID 就停 —— 有的平台忽略 page 参数, 只靠"页不满"会死循环。"""
+    """按页读里程碑; 本页没有新 ID 就停 —— 有的平台忽略 page 参数, 只靠"页不满"会死循环。
+
+    :param provider: 托管方适配器
+    :param repo: 仓库标识
+    :return: 里程碑列表
+    """
     result: list[Milestone] = []
     seen: set[int] = set()
     page = 1
@@ -82,16 +113,37 @@ def _all_milestones(provider, repo: str) -> list[Milestone]:
 
 
 def _issue_marker(host: str, repo: str, number: int | str) -> str:
+    """工单的幂等标记(正文里的 HTML 注释)
+
+    :param host: 来源托管方
+    :param repo: 来源仓库标识
+    :param number: 来源单号
+    :return: 标记文本
+    """
     return f"<!-- {host}-issue:{repo}#{number} -->"
 
 
 def _comment_marker(host: str, repo: str, issue_number: int | str,
                     comment_id: int | str) -> str:
+    """评论的幂等标记(挂在镜像评论正文末尾)
+
+    :param host: 来源托管方
+    :param repo: 来源仓库标识
+    :param issue_number: 来源单号
+    :param comment_id: 来源评论 ID
+    :return: 标记文本
+    """
     return f"<!-- {host}-comment:{repo}#{issue_number}:{comment_id} -->"
 
 
 def _body_with_marker(body: str, marker: str, host: str) -> str:
-    """换掉**同一来源**的旧标记再追加新标记; 别的来源的标记原样留着, 免得互相覆盖。"""
+    """换掉**同一来源**的旧标记再追加新标记; 别的来源的标记原样留着, 免得互相覆盖。
+
+    :param body: 镜像工单当前正文
+    :param marker: 本次要写的标记
+    :param host: 来源托管方
+    :return: 更新后的正文
+    """
     pattern = re.compile(rf"(?m)^<!-- {host}-issue:[^#\s]+/[^#\s]+#[A-Za-z0-9_-]+ -->$")
     content = pattern.sub("", body or "")
     if not content:
@@ -101,7 +153,13 @@ def _body_with_marker(body: str, marker: str, host: str) -> str:
 
 
 def _marker_number(body: str, host: str, repo: str) -> str | None:
-    """读回本来源的幂等标记; Gitee 的单号是 `IKRKC9` 这类字符串, 不能只认数字。"""
+    """读回本来源的幂等标记; Gitee 的单号是 `IKRKC9` 这类字符串, 不能只认数字。
+
+    :param body: 目标工单正文
+    :param host: 来源托管方
+    :param repo: 来源仓库标识
+    :return: 来源单号; 没有标记时为 `None`
+    """
     pattern = re.compile(
         rf"^<!-- {host}-issue:{re.escape(repo)}#([A-Za-z0-9_-]+) -->$", re.MULTILINE
     )
@@ -115,6 +173,14 @@ def _target_issue(issue: Issue, source_host: str, source_repo: str,
 
     Gitee 靠工作项状态关单, 结案标签常常没挂; 这时把推出来的状态标签补上,
     否则目标端 `vocab.check` 会以"关闭的工单必须说明状态"拒收。
+
+    :param issue: 来源工单
+    :param source_host: 来源托管方
+    :param source_repo: 来源仓库标识
+    :param target_host: 目标托管方
+    :param target_repo: 目标仓库标识
+    :return: `(目标端标签列表, 目标端原生状态)`
+    :raises GitHostError: 标签与状态不自洽
     """
     canonical, extra = vocab.canonical(source_host, issue.labels, source_repo)
     status = vocab.status_of(source_host, issue.labels, issue.state, source_repo)
@@ -130,7 +196,14 @@ def _target_issue(issue: Issue, source_host: str, source_repo: str,
 
 def _source_label_metadata(source_host: str, source_repo: str,
                            target_host: str, target_repo: str) -> dict[str, Label]:
-    """目标端缺标签时按来源的配色与描述建, 名字用目标端的叫法。"""
+    """目标端缺标签时按来源的配色与描述建, 名字用目标端的叫法。
+
+    :param source_host: 来源托管方
+    :param source_repo: 来源仓库标识
+    :param target_host: 目标托管方
+    :param target_repo: 目标仓库标识
+    :return: 目标端标签名到来源标签的映射
+    """
     result: dict[str, Label] = {}
     for label in provider_of(source_host).list_labels(repo=source_repo):
         canonical, extra = vocab.canonical(source_host, (label.name,), source_repo)
@@ -143,6 +216,16 @@ def _source_label_metadata(source_host: str, source_repo: str,
 def _milestone_for_issue(title: str, source: dict[str, Milestone],
                          target: dict[str, Milestone], target_host: str,
                          target_repo: str) -> int | None:
+    """取目标端的里程碑 ID; 缺则在目标端按来源建一个
+
+    :param title: 来源工单引用的里程碑标题
+    :param source: 来源里程碑(标题 -> 里程碑)
+    :param target: 目标里程碑(标题 -> 里程碑), 新建后写回
+    :param target_host: 目标托管方
+    :param target_repo: 目标仓库标识
+    :return: 目标端里程碑 ID; 工单无里程碑时为 `None`
+    :raises GitHostError: 引用了来源未列出的里程碑
+    """
     if not title:
         return None
     if title not in source:
@@ -162,6 +245,12 @@ def _milestone_for_issue(title: str, source: dict[str, Milestone],
 
 
 def _comment_marker_from(body: str, host: str) -> str:
+    """从评论正文里取出来源标记
+
+    :param body: 评论正文
+    :param host: 来源托管方
+    :return: 标记文本; 没有时为空串
+    """
     match = re.search(
         rf"<!-- {host}-comment:[^#\s]+/[^#\s]+#[A-Za-z0-9_-]+:\d+ -->",
         body or "",
@@ -171,6 +260,17 @@ def _comment_marker_from(body: str, host: str) -> str:
 
 def _sync_comments(source_host: str, target_host: str, source_issue: Issue,
                    target_issue: Issue, source_repo: str, target_repo: str) -> int:
+    """把来源端未镜像过的评论补到目标工单(按来源评论 ID 去重)
+
+    :param source_host: 来源托管方
+    :param target_host: 目标托管方
+    :param source_issue: 来源工单
+    :param target_issue: 目标工单
+    :param source_repo: 来源仓库标识
+    :param target_repo: 目标仓库标识
+    :return: 本次新增的评论数
+    :raises GitHostError: 来源评论缺少 ID, 无法安全去重
+    """
     source_comments = _all_comments(provider_of(source_host), source_issue, source_repo)
     if not source_comments:
         return 0
@@ -198,6 +298,13 @@ def _sync_comments(source_host: str, target_host: str, source_issue: Issue,
 
 
 def _source_issue_id(issue: Issue, host: str) -> int:
+    """取工单的内部 ID(排序与去重的依据)
+
+    :param issue: 工单
+    :param host: 该工单所属托管方
+    :return: 内部 ID
+    :raises GitHostError: 缺少或无法解析内部 ID
+    """
     raw = issue.issue_id
     try:
         if raw is None:  # 缺 ID 与非法 ID 同样处理: 都无法安全去重
@@ -217,6 +324,15 @@ def sync_issues(source_host: str, source_repo: str, target_host: str,
     只读来源、只写目标: 目标端独有或来源端已删除的单不删不改, 只在结果里列出来。
     `limit>0` 时只处理按内部 ID 排序后的前 N 条(试跑用), 但幂等标记仍按**全量**来源识别,
     免得把还没处理到的镜像误报成"目标端独有"。
+
+    :param source_host: 来源托管方
+    :param source_repo: 来源仓库标识
+    :param target_host: 目标托管方
+    :param target_repo: 目标仓库标识
+    :param skip_assignees: 是否跳过指派(跨平台用户名一般不通用)
+    :param limit: 只处理前 N 条; 0 表示不限
+    :return: 同步结果
+    :raises GitHostError: 方向不合法、工单标记重复, 或引用了未列出的里程碑
     """
     if source_host not in SOURCE_HOSTS:
         raise GitHostError(f"sync 的来源只能是 {' / '.join(SOURCE_HOSTS)}, 收到 {source_host!r}")

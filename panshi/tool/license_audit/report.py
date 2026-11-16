@@ -53,6 +53,16 @@ class Component:
         archived: bool = True,
         checksum: str = "",
     ) -> None:
+        """**记一条组件**: 扫描元数据里能确定的字段
+
+        :param lang: 语言键(handlers.SUPPORTED_LANGUAGES 之一)
+        :param name: 组件名
+        :param version: 版本字符串
+        :param license: 许可证表达式原文; 空串表示元数据未标注
+        :param role: 依赖角色(DIRECT / DEV / TRANSITIVE), 仅 rust 有意义
+        :param archived: 许可证文本是否已归档
+        :param checksum: 组件完整性哈希原文; 无则为空串
+        """
         self.lang = lang
         self.name = name
         self.version = version
@@ -63,10 +73,17 @@ class Component:
 
     @property
     def key(self) -> str:
-        """组件唯一键 (同语言内 name+version; 同名多版本 crate 同时存在)。"""
+        """组件唯一键 (同语言内 name+version; 同名多版本 crate 同时存在)。
+
+        :return: 去重用的键
+        """
         return f"{self.lang}\x00{self.name}\x00{self.version}"
 
     def __repr__(self) -> str:  # pragma: no cover - 调试用
+        """调试用的可读形式
+
+        :return: `Component(...)` 文本
+        """
         return (
             f"Component({self.lang}, {self.name}, {self.version}, "
             f"license={self.license!r}, role={self.role!r}, archived={self.archived})"
@@ -77,6 +94,8 @@ class Report:
     """一次审计会话的扫描结果汇总."""
 
     def __init__(self) -> None:
+        """**建会话**: 空的组件表、待办表与状态位
+        """
         self.components: List[Component] = []
         self.issues: List[str] = []          # 待办项: 中文整句, 描述动作
         self._seen: set = set()              # 组件去重
@@ -87,17 +106,30 @@ class Report:
     # ---- 组件 ----
 
     def add_component(self, comp: Component) -> None:
+        """登记一条组件; 同键(同语言同名同版本)重复登记只留第一条
+
+        :param comp: 组件记录
+        """
         if comp.key in self._seen:
             return
         self._seen.add(comp.key)
         self.components.append(comp)
 
     def components_by(self, lang: str) -> List[Component]:
+        """某语言的组件列表
+
+        :param lang: 语言键
+        :return: 该语言的组件列表(按登记顺序)
+        """
         return [c for c in self.components if c.lang == lang]
 
     # ---- 待办 ----
 
     def add_issue(self, text: str) -> None:
+        """登记一条待人工处理项; 同文重复登记只留第一条
+
+        :param text: 待办整句(中文, 描述要做什么)
+        """
         if text in self._issue_seen:
             return
         self._issue_seen.add(text)
@@ -106,7 +138,11 @@ class Report:
     # ---- 语言成功状态 ----
 
     def mark_ok(self, lang: str, ok: bool) -> None:
-        """记录某语言本次是否扫描成功; 失败语言的 md 区段保持原样不刷新。"""
+        """记录某语言本次是否扫描成功; 失败语言的 md 区段保持原样不刷新。
+
+        :param lang: 语言键
+        :param ok: 本次是否成功
+        """
         self.ok[lang] = ok
 
 

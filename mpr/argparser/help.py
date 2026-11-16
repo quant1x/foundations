@@ -37,32 +37,70 @@ class Style:
     """ANSI 着色开关; 关闭时所有方法原样返回文本, 因此版式与宽度计算只看可见字符。"""
 
     def __init__(self, enabled: bool) -> None:
+        """定开关: 记录着色是否启用
+
+        :param enabled: 为真时各方法给文本套 ANSI 转义
+        """
         self.enabled = enabled
 
     def _wrap(self, code: str, text: str) -> str:
+        """套转义: 给文本包上转义码与复位码
+
+        :param code: ANSI 转义码
+        :param text: 待着色文本
+        :return: 开关关闭或文本为空时原样返回
+        """
         return f"{code}{text}{_RESET}" if self.enabled and text else text
 
     def heading(self, text: str) -> str:
-        """章节标题与 `Usage:` / `error:` 前缀。"""
+        """标题着色: 章节标题与 `Usage:` / `error:` 前缀
+
+        :param text: 待着色文本
+        :return: 着色后的文本
+        """
         return self._wrap(_ITALIC_UNDERLINE, text)
 
     def bold(self, text: str) -> str:
+        """加粗着色: 需要强调的文本
+
+        :param text: 待着色文本
+        :return: 着色后的文本
+        """
         return self._wrap(_BOLD, text)
 
     def literal(self, text: str) -> str:
-        """选项与命令字面量。"""
+        """字面量着色: 选项与命令字面量
+
+        :param text: 待着色文本
+        :return: 着色后的文本
+        """
         return self._wrap(_GREEN, text)
 
     def error(self, text: str) -> str:
+        """错误着色: `error:` 前缀
+
+        :param text: 待着色文本
+        :return: 着色后的文本
+        """
         return self._wrap(_RED, text)
 
     def warning(self, text: str) -> str:
-        """`tip:` 前缀。"""
+        """提示着色: `tip:` 前缀
+
+        :param text: 待着色文本
+        :return: 着色后的文本
+        """
         return self._wrap(_YELLOW, text)
 
 
 def _auto_color(stream: Any) -> bool:
-    """按目标流是否为终端决定着色; `NO_COLOR` 一律关闭。"""
+    """自动判色: 按目标流是否为终端决定着色
+
+    设置 `NO_COLOR` 环境变量时一律关闭。
+
+    :param stream: 目标输出流
+    :return: 需要着色为 `True`
+    """
     if os.environ.get("NO_COLOR"):
         return False
     try:
@@ -72,7 +110,14 @@ def _auto_color(stream: Any) -> bool:
 
 
 def _wrap_paragraphs(text: str, width: int, indent: str = "", first_indent: str | None = None) -> list[str]:
-    """按段落换行; `width` 是**含缩进在内**的整行宽度, 段间保留一个空行位。"""
+    """折行: 按段落把文本折成多行
+
+    :param text: 待折行文本, 换行符分段
+    :param width: 整行宽度(含缩进)
+    :param indent: 续行缩进
+    :param first_indent: 首行缩进; `None` 表示与 `indent` 相同
+    :return: 折好的各行; 段间保留一个空行位
+    """
     head = indent if first_indent is None else first_indent
     lines: list[str] = []
     for index, paragraph in enumerate(text.split("\n")):
@@ -89,7 +134,13 @@ def _wrap_paragraphs(text: str, width: int, indent: str = "", first_indent: str 
 
 
 def _format_value(value: Any) -> str:
-    """默认值在帮助里的写法: 布尔用 `true` / `false`, 其余 `str`。"""
+    """写默认值: 默认值在帮助里的写法
+
+    布尔用 `true` / `false`, 列表与元组逐个递归后逗号分隔, 其余用 `str`。
+
+    :param value: 默认值
+    :return: 帮助文本里的写法
+    """
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (list, tuple)):
@@ -98,7 +149,12 @@ def _format_value(value: Any) -> str:
 
 
 def _argument_text(arg: Argument, long: bool) -> str:
-    """一行说明文字: 帮助正文 + 默认值 / 环境变量 / 可选值。"""
+    """拼说明: 一行说明文字, 由帮助正文与默认值 / 环境变量 / 可选值拼成
+
+    :param arg: 参数定义
+    :param long: 为真时取长帮助, 并把各可选值的说明逐条续在后面
+    :return: 说明文字
+    """
     text = (arg.long_help if long and arg.long_help else arg.help) or ""
     extras: list[str] = []
     shows_default = arg.action in (Action.STORE, Action.APPEND, Action.EXTEND)
@@ -119,7 +175,13 @@ def _argument_text(arg: Argument, long: bool) -> str:
 
 
 def _visible_options(parser: Parser) -> list[Argument]:
-    """本命令的选项 + 祖先命令下沉的 `global_` 参数; 帮助 / 版本排最后 (与 clap 一致)。"""
+    """挑可见选项: 取本命令的选项与祖先下沉的全局参数
+
+    隐藏项剔除, 帮助 / 版本排最后(与 clap 一致)。
+
+    :param parser: 解析器
+    :return: 选项列表
+    """
     options = [arg for arg in parser.arguments if not arg.is_positional() and not arg.hide]
     options.extend(arg for arg in parser.global_arguments() if not arg.hide)
     tail = [arg for arg in options if arg.action in (Action.HELP, Action.VERSION)]
@@ -133,7 +195,17 @@ def _table(
     style: Style,
     description: str | None = None,
 ) -> str:
-    """`标题 + 两列表格`: 左列对齐, 右列折行并与右列首字符对齐。"""
+    """排表格: 输出标题加两列表格
+
+    左列对齐, 右列折行并与右列首字符对齐; 左列超宽时说明文字换到下一行并加深缩进。
+
+    :param title: 章节标题
+    :param rows: 左列与右列文本对
+    :param width: 整行宽度(含缩进)
+    :param style: 着色开关
+    :param description: 标题下的分组说明
+    :return: 表格文本; 无行时为空串
+    """
     if not rows:
         return ""
     left_width = min(max(len(left) for left, _ in rows), max(16, width // 3))
@@ -160,7 +232,13 @@ def _table(
 
 
 def _command_rows(parser: Parser) -> list[tuple[str, str]]:
-    """子命令章节的行: 名字 + 展示别名; 自动生成的 `help` 排在最后。"""
+    """排子命令行: 给出子命令章节的行
+
+    内容为名字加展示别名, 自动生成的 `help` 排在最后。
+
+    :param parser: 解析器
+    :return: 左列与右列文本对; 没有子命令时为空列表
+    """
     subparsers = parser.subparsers
     if subparsers is None:
         return []
@@ -174,13 +252,24 @@ def _command_rows(parser: Parser) -> list[tuple[str, str]]:
 
 
 def render_usage(parser: Parser) -> str:
-    """单行用法文本。"""
+    """渲染用法: 输出单行用法文本
+
+    :param parser: 解析器
+    :return: 用法行
+    """
     style = Style(parser._color_enabled())
     return f"{style.heading('Usage:')} {parser.usage_spec()}"
 
 
 def render_help(parser: Parser, long: bool = False) -> str:
-    """整段帮助文本, 段间空一行。"""
+    """渲染帮助: 输出整段帮助文本, 段间空一行
+
+    章节顺序为 `Usage` → `Commands` → `Arguments` → `Options` → 自定义分组 → `epilog`。
+
+    :param parser: 解析器
+    :param long: 为真时取长帮助与长说明
+    :return: 帮助文本
+    """
     style = Style(parser._color_enabled())
     width = parser.width()
     blocks: list[str] = []
@@ -214,7 +303,14 @@ def render_help(parser: Parser, long: bool = False) -> str:
 
 
 def render_error(error: UsageError, color: bool | None = None) -> str:
-    """错误块: 首行 `error:` + 缩进的细节 / 建议 + usage + 帮助提示。"""
+    """渲染错误: 输出错误块
+
+    首行是 `error:` 加消息, 之后依次是缩进的细节、`tip:` 建议、usage 行与帮助提示。
+
+    :param error: 用法错误
+    :param color: 是否着色; `None` 表示按 `sys.stderr` 是否为终端自动判定
+    :return: 错误块文本
+    """
     enabled = _auto_color(sys.stderr) if color is None else color
     style = Style(enabled)
     head = f"{style.error('error:')} {error.message}"

@@ -44,10 +44,20 @@ prog = "labs-license-audit"
 
 
 def _title(lang: str) -> str:
+    """语言区段的标题行, 右补 `=` 到固定宽度
+
+    :param lang: 语言名
+    :return: 补齐后的标题文本
+    """
     return f"== {lang} ==".ljust(48, "=")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI 入口: 依次跑各语言的第三方依赖扫描, 收尾刷新声明文件并落盘待办
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码 —— 0 全部成功且无待办, 1 有待人工处理项或某语言失败
+    """
     argv_list = list(sys.argv[1:]) if argv is None else list(argv)
     parser = argparse.ArgumentParser(
         prog=prog,

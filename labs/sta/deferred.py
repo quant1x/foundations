@@ -42,6 +42,16 @@ class DeferredPosition:
 
 def position(book: Book, ledger: Ledger, assets: Sequence[FixedAsset],
              day: date) -> DeferredPosition:
+    """算递延所得税: 由固定资产账面价值与计税基础算当期应确认的递延所得税资产
+
+    当期科目表里没有「递延所得税资产」时视为不适用, 各金额为 0; 差异为负(可抵扣)才确认资产。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param assets: 固定资产台账
+    :param day: 计算日
+    :return: 当期递延所得税位置
+    """
     codes = {a.name: a for a in ledger.coa(book, day)}
     dta = codes.get('递延所得税资产')
     if dta is None:
@@ -67,7 +77,15 @@ def position(book: Book, ledger: Ledger, assets: Sequence[FixedAsset],
 
 def accrue(book: Book, rules: RuleBook, ledger: Ledger, assets: Sequence[FixedAsset],
            year: int) -> Voucher | None:
-    """年末按暂时性差异补提(或冲回)递延所得税; 无差异则不生成凭证。"""
+    """年末计提: 按暂时性差异补提或冲回递延所得税
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param assets: 固定资产台账
+    :param year: 年度, 计算日取该年 12 月 31 日
+    :return: 生成的凭证; 制度不适用或差异为零时返回 `None`
+    """
     day = date(year, 12, 31)
     pos = position(book, ledger, assets, day)
     if not pos.applicable or pos.delta == 0:
@@ -83,6 +101,10 @@ def accrue(book: Book, rules: RuleBook, ledger: Ledger, assets: Sequence[FixedAs
 
 
 def main() -> int:
+    """跑一遍: 打印 2006 年与 2026 年的递延所得税位置
+
+    :return: 退出码
+    """
     from .assets import load_assets
     from .contracts import Book as B
     from .documents import load_documents

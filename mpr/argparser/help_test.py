@@ -15,7 +15,12 @@ _failures: list[str] = []
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
-    """记一条断言; 失败时不中断, 跑完统一以非零退出码收尾。"""
+    """记一条断言: 失败时不中断, 跑完统一以非零退出码收尾
+
+    :param name: 断言名, 输出与失败汇总都用它
+    :param condition: 断言结果
+    :param detail: 失败时附带的现场信息
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -24,7 +29,12 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 
 def failure(parser: Parser, argv: list[str]) -> str:
-    """跑一次注定失败的解析, 返回错误文本。"""
+    """跑一次注定失败的解析, 取错误文本
+
+    :param parser: 待测命令
+    :param argv: 待解析的命令行
+    :return: 错误文本
+    """
     try:
         parser.parse_args(argv)
     except UsageError as exc:
@@ -33,7 +43,12 @@ def failure(parser: Parser, argv: list[str]) -> str:
 
 
 def section(text: str, title: str) -> list[str]:
-    """取某个章节标题之后、下一个空行之前的行。"""
+    """取某个章节标题之后、下一个空行之前的行
+
+    :param text: 帮助全文
+    :param title: 章节标题
+    :return: 该章节正文各行; 没有该章节时为空列表
+    """
     lines = text.splitlines()
     try:
         start = lines.index(title) + 1
@@ -232,7 +247,11 @@ ansi = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def plain(text: str) -> str:
-    """去掉 ANSI 转义, 便于比较可见宽度。"""
+    """去掉 ANSI 转义, 便于比较可见宽度
+
+    :param text: 可能带转义的文本
+    :return: 剥掉转义后的文本
+    """
     return ansi.sub("", text)
 
 

@@ -64,6 +64,9 @@ def proxied_url(url: str) -> str:
     """GitHub 来源的 URL 加上 ``GH_PROXY`` 前缀; 其余与非 GitHub 来源原样返回。
 
     已带前缀的 URL 不再叠加, 避免 ``代理/代理/https://...`` 的双重包裹。
+
+    :param url: 原始地址
+    :return: 可能要加前缀的地址
     """
     if url.startswith(GH_PROXY):
         return url
@@ -74,7 +77,11 @@ def proxied_url(url: str) -> str:
 
 
 def last_modified(headers) -> datetime | None:
-    """从响应头取 ``Last-Modified``; 缺失或无法解析时返回 ``None``。"""
+    """从响应头取 ``Last-Modified``; 缺失或无法解析时返回 ``None``。
+
+    :param headers: 响应头
+    :return: UTC 时刻; 取不到时为 `None`
+    """
     raw = headers.get("Last-Modified") if headers else None
     if not raw:
         return None
@@ -90,7 +97,11 @@ def last_modified(headers) -> datetime | None:
 
 
 def _github_target(url: str) -> Tuple[str, str, str] | None:
-    """从 GitHub raw / blob URL 解析 ``(owner, repo, 文件路径)``; 非 GitHub 返回 ``None``。"""
+    """从 GitHub raw / blob URL 解析 ``(owner, repo, 文件路径)``; 非 GitHub 返回 ``None``。
+
+    :param url: 文件地址
+    :return: `(owner, repo, 文件路径)`; 非 GitHub 或形态不识别时为 `None`
+    """
     parts = [p for p in url.split("//", 1)[-1].split("/") if p]
     if not parts:
         return None
@@ -107,6 +118,10 @@ def github_file_mtime(url: str, timeout: float = DEFAULT_TIMEOUT) -> datetime | 
 
     ``raw.githubusercontent.com`` 不返回 ``Last-Modified``, 末次提交时间是该文件
     「最后一次被改到什么时刻」的等价口径, 比下载时刻更能代表网络资源本身。
+
+    :param url: 文件地址
+    :param timeout: 单次请求超时秒数
+    :return: UTC 时刻; 非 GitHub、取不到提交或解析失败时为 `None`
     """
     target = _github_target(url)
     if target is None:
@@ -145,6 +160,12 @@ def fetch(
     """下载 ``url`` 到 ``dest`` 并把文件 mtime 对齐到上游 ``Last-Modified``。
 
     返回是否成功。失败只打印原因不抛异常, 便于批量补录时继续处理其余条目。
+
+    :param url: 下载地址
+    :param dest: 落盘路径
+    :param use_proxy: 是否为 GitHub 来源加代理前缀
+    :param timeout: 单次请求超时秒数
+    :return: 下载成功为真
     """
     target = proxied_url(url) if use_proxy else url
     request = urllib.request.Request(target, headers={"User-Agent": USER_AGENT})
@@ -178,6 +199,11 @@ def fetch(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """CLI 入口: 按成对的「地址 落盘路径」逐个下载
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码 —— 全部成功为 0, 任一失败为 1
+    """
     parser = argparse.ArgumentParser(
         prog="python -m panshi.tool.license_audit.fetch",
         description="许可证全文补录下载器: GitHub 来源走 gh-proxy 前缀, 落盘后按 "

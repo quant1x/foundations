@@ -75,6 +75,7 @@ impl Parse for CronCacheArgs {
     }
 }
 
+/// 宏入口: 解析属性与函数项, 出错时转成 `compile_error!` 输出。
 pub(crate) fn expand_entry(attr: TokenStream, item: TokenStream) -> TokenStream {
     let args = parse_macro_input!(attr as CronCacheArgs);
     let func = parse_macro_input!(item as ItemFn);
@@ -84,6 +85,7 @@ pub(crate) fn expand_entry(attr: TokenStream, item: TokenStream) -> TokenStream 
     }
 }
 
+/// 把自由函数改写成带 cron 缓存的外壳: 参数元组作键, 原函数体挪进同名内部函数。
 fn expand(args: CronCacheArgs, func: ItemFn) -> syn::Result<TokenStream2> {
     let ItemFn {
         attrs,

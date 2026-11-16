@@ -165,11 +165,14 @@ _CALENDAR_DIR = os.path.join(
 def mask_from_holiday_type(holiday_type: int | None) -> HolidayMask:
     """把 rili.pro 的 `holiday_type` 折算成休市掩码。
 
-    折算口径依据 holiday.py 头部文档第二节: 类型落在 `CLOSED_HOLIDAY_TYPES` 内、
+    折算口径依据 `holiday/_api.py` 头部文档第二节: 类型落在 `CLOSED_HOLIDAY_TYPES` 内、
     或上游没标类型(`None` 兜底)的算休市, 其余(非公众假期/政府假日/区域假期)不休。
 
     这一步只认得出"是不是休市节假日", 分不清是哪个场所, 故默认置满 `ALL`。
     场所差异在 `holiday_rules._HOLIDAY_TYPES` 里逐条改。
+
+    :param holiday_type: 上游的类型码; `None` 表示上游未标
+    :return: 该类型要清零的位; 不休市时为 `NONE`
     """
     if holiday_type is None or holiday_type in CLOSED_HOLIDAY_TYPES:
         return HolidayMask.ALL
@@ -181,6 +184,9 @@ def rest_days_of(iso_code: str | None) -> Tuple[int, ...]:
 
     没有专属规则的地区(以及没有 ISO 码的地区)用缺省值 —— 周六日双休。
     **返回空元组表示该地区不设每周休息日**: 作息没有可靠依据, 不猜, 一天也不剔。
+
+    :param iso_code: ISO 3166-1 alpha-2 地区码; `None` 取缺省
+    :return: 升序的星期号元组; 空元组表示不剔每周休息日
     """
     if iso_code is None:
         return _DEFAULT_REST_DAYS
@@ -199,8 +205,9 @@ def holiday_mask_of(iso_code: str, name: str) -> Tuple[HolidayMask, bool]:
     名字内嵌日期的(如 CN 的 `休息日（由 2026-01-04 调休）`)走 `holiday_rules._HOLIDAY_NAME_PATTERNS`
     前缀匹配, 不进静态表 —— 每条名字都不同, 装不下。
 
-    返回 `(掩码, 是否全部命中)`; 有未命中的第二个值为 `False`, 由调用方决定是否记
-    warning —— 那是需要人工复核后补进规则表的部分。
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param name: 节日名, 可用 `; ` 拼接多个
+    :return: `(掩码, 是否全部命中)`; 有未命中的第二个值为假, 由调用方决定是否记 warning
     """
     table = _HOLIDAY_TYPES.get(iso_code)
     patterns = _HOLIDAY_NAME_PATTERNS.get(iso_code, ())
@@ -230,7 +237,11 @@ def holiday_mask_of(iso_code: str, name: str) -> Tuple[HolidayMask, bool]:
 
 
 def is_observed(name: str) -> bool:
-    """这个名字是不是上游给的补假条目(而非正日)。"""
+    """这个名字是不是上游给的补假条目(而非正日)。
+
+    :param name: 上游给的节日名
+    :return: 名字带补假后缀时为真
+    """
     return any(suffix in name for suffix in _OBSERVED_SUFFIXES)
 
 
@@ -245,7 +256,9 @@ def fact_trading_days(iso_code: str, until: date | None = None,
     返回的区间是**序列覆盖到、且已经发生过**的跨度: 区间内不在集合里的日期即"不开市"。
     区间外(序列没覆盖, 或还没发生)没有事实可依, 由调用方退回规则。
 
-    没有对应序列的(该地区没有事实数据)、文件都读不到、或区间为空时返回 `None`。
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param until: 取数截止日(含); 缺省取当天
+    :return: `(首日, 末日, 交易日集合)`; 没有对应序列、读不到文件或区间为空时返回 `None`
     """
     names = _FACT_SEQUENCES.get(iso_code)
     if not names:
@@ -287,6 +300,12 @@ def _next_free(day: date, taken: Dict[str, HolidayMask], rest_days: Tuple[int, .
     撞车会真实发生: 加纳 2010 年圣诞(六)与节礼日(日)同时落周末, 两天补假都指向
     `12-27`, 第二天必须再推一天才落到 `12-28`; 2011 年圣诞(日)的补假指向 `12-26`,
     而那天本就是节礼日, 补假得落到 `12-27`。
+
+    :param day: 拟用的补假日
+    :param taken: 已排好的闭市日(`YYYY-MM-DD` -> 掩码)
+    :param rest_days: 该地区的每周休息日
+    :param holiday_days: 该年各正日的日期文本集合, 补假须避开
+    :return: 第一个可用的补假日
     """
     while (day.weekday() in rest_days or day.isoformat() in taken
            or day.isoformat() in holiday_days):
@@ -300,6 +319,10 @@ def _closed_masks_of(iso_code: str, year: int = 0) -> Dict[str, HolidayMask]:
     一天可能只关一边(同一天多个节日名时掩码取并集, 如美股耶稣受难日只清 `EQUITY`),
     故掩码按日合并到一份表里, 再按场所筛 —— `closed_dates_of()` 拿它筛,
     `TradingCalendar` 拿它一趟把两个场所的闭市日都装走。
+
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param year: 年份; `<= 0` 时由 `holidays` 库取当年
+    :return: 升序的 `日期 -> 掩码` 表; 取不到清单时为空表
     """
     categories = _HOLIDAY_CATEGORIES.get(iso_code, _DEFAULT_CATEGORIES)
     subdiv = _HOLIDAY_SUBDIVISIONS.get(iso_code)
@@ -390,6 +413,11 @@ def closed_dates_of(iso_code: str, year: int = 0,
     补假怎么处理**按地区分**(见 `holiday_rules._RECOMPUTE_OBSERVED`): 口径不一致的(US / GH)跳过
     上游条目、按正日的星期自己推; 一致的(CN)直接采信上游给的日期。落在每周休息日的
     正日本身不算休市日 —— 休息日统一剔掉。
+
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param year: 年份; `<= 0` 时由 `holidays` 库取当年
+    :param market: 场所位(`FX` / `EQUITY` / `WORK`), 缺省汇市
+    :return: 升序的休市日期文本列表
     """
     return sorted(day for day, mask in _closed_masks_of(iso_code, year).items()
                   if mask & market)
@@ -412,6 +440,13 @@ class TradingCalendar(Calendar):
                  "_rest", "_tz")
 
     def __init__(self, iso_code: str, years: Iterable[int]):
+        """**装载**: 按 `years` 逐整年取闭市掩码, 并取该地区的事实交易日序列
+
+        某年取不到节假日数据时记入 `missing_years`, 该年只按每周休息日剔除。
+
+        :param iso_code: ISO 3166-1 alpha-2 地区码
+        :param years: 要装载的年份; 空集合表示不装任何日期(`mask_of` 一律返回 `None`)
+        """
         self._iso_code = iso_code
         self._tz = ZoneInfo(timezone_of(iso_code))
         self._closed: Dict[str, HolidayMask] = {}
@@ -435,24 +470,43 @@ class TradingCalendar(Calendar):
 
     @property
     def iso_code(self) -> str:
-        """这份日历属于哪个地区(ISO 3166-1 alpha-2)。"""
+        """这份日历属于哪个地区(ISO 3166-1 alpha-2)。
+
+        :return: 地区码
+        """
         return self._iso_code
 
     @property
     def closed_dates(self) -> Tuple[str, ...]:
-        """已装载的节假日(升序, `YYYY-MM-DD`): 放假或任一场所休市的日子。"""
+        """已装载的节假日(升序, `YYYY-MM-DD`): 放假或任一场所休市的日子。
+
+        :return: 升序的日期文本元组
+        """
         return tuple(sorted(self._closed))
 
     @property
     def missing_years(self) -> Tuple[int, ...]:
-        """没有节假日数据的年份; 这些年的日历只剔了每周休息日, 不完整。"""
+        """没有节假日数据的年份; 这些年的日历只剔了每周休息日, 不完整。
+
+        :return: 升序的年份元组
+        """
         return tuple(self._missing)
 
     def mask_of(self, utc_ts: UtcTimestamp) -> CalendarType | None:
+        """某一天成立的类型; 不在装载范围内时返回 `None`
+
+        :param utc_ts: UTC 时间戳(秒)
+        :return: 该日成立的类型组合; 范围外返回 `None`
+        """
         day = self._local_date(utc_ts)
         return self._mask_of_day(day) if day is not None else None
 
     def select(self, roles: CalendarType = CalendarType.NONE) -> Tuple[UtcTimestamp, ...]:
+        """承担指定全部角色的日期(升序)
+
+        :param roles: 要求同时成立的类型组合, 缺省 `NONE` 表示不筛选
+        :return: 升序的 UTC 时间戳元组; 未装载任何年份时为空元组
+        """
         first, last = self._first, self._last
         if first is None or last is None:
             return ()
@@ -471,6 +525,9 @@ class TradingCalendar(Calendar):
         掩码与 `CalendarType` 同名同位, 故直接取反即可清位; 清哪几位由规则表逐条
         声明 —— 上班与休市互不推导, 只关某个场所的节假日照常上班。最后一步的
         `EQUITY` 由事实数据定(见 `_apply_fact`)。
+
+        :param day: 当地日期
+        :return: 该日成立的类型组合
         """
         if day.weekday() in self._rest:
             return CalendarType.WEEKEND
@@ -485,6 +542,10 @@ class TradingCalendar(Calendar):
 
         只覆盖 `EQUITY` —— 序列说的是证券交易所开不开, 不管上班与汇市; 也只覆盖
         事实数据覆盖到的那一段, 段外原样返回按规则推出来的位。
+
+        :param day: 当地日期
+        :param mask: 按规则推出来的类型组合
+        :return: 校正 `EQUITY` 之后的类型组合
         """
         fact = self._fact
         if fact is None:
@@ -497,6 +558,11 @@ class TradingCalendar(Calendar):
         return mask & ~CalendarType.EQUITY
 
     def _local_date(self, utc_ts: UtcTimestamp) -> date | None:
+        """把 UTC 时间戳还原成当地的在册日期
+
+        :param utc_ts: UTC 时间戳(秒)
+        :return: 当地日期; 落在装载范围外或从未装载时返回 `None`
+        """
         first, last = self._first, self._last
         if first is None or last is None:
             return None
@@ -504,4 +570,9 @@ class TradingCalendar(Calendar):
         return day if first <= day <= last else None
 
     def _utc_ts(self, day: date) -> UtcTimestamp:
+        """当地零点对应的 UTC 时间戳
+
+        :param day: 当地日期
+        :return: 该日当地零点的时间戳(秒)
+        """
         return datetime.combine(day, time.min, tzinfo=self._tz).timestamp()

@@ -43,6 +43,14 @@ class CorrectionRecord:
 
 
 def _code(book: Book, day: date, name: str) -> str:
+    """查科目码: 按科目名称在指定日的科目表里取编码
+
+    :param book: 账套
+    :param day: 查询日
+    :param name: 科目名称
+    :return: 科目编码
+    :raises CorrectionError: 该日科目表里没有这个名称
+    """
     for acc in book.coa(day):
         if acc.name == name:
             return acc.code
@@ -51,7 +59,21 @@ def _code(book: Book, day: date, name: str) -> str:
 
 def _reverse_closed(book: Book, rules, ledger: Ledger, new_doc: Document, old: Document,
                     reason: str, flows, region) -> CorrectionRecord:
-    """已结账期间: 红冲原凭证 -> 按新票入账 -> 损益经以前年度损益调整转入利润分配。"""
+    """已结账期间更正: 红冲原凭证 → 按新票入账 → 损益经以前年度损益调整转入利润分配
+
+    红冲与新记都落在原凭证所在期间, 该期间会先临时反结账、改完再结回去。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param new_doc: 更正后的票据
+    :param old: 更正前的票据
+    :param reason: 更正原因, 写进红冲与调整凭证的摘要
+    :param flows: 业务量
+    :param region: 地区代号
+    :return: 更正记录, 附红冲、重记、调整三张凭证号
+    :raises CorrectionError: 原票据未入账, 或红冲后重新入账失败
+    """
     period = (new_doc.issued.year, new_doc.issued.month)
     original = next((v for v in ledger.vouchers if v.doc_id == new_doc.id), None)
     if original is None:
@@ -105,7 +127,24 @@ def _reverse_closed(book: Book, rules, ledger: Ledger, new_doc: Document, old: D
 def apply(book: Book, rules, ledger: Ledger, docs: Sequence[Document], doc_id: str,
           changes: dict, reason: str, reopen: bool = False, flows=None,
           region: str | None = None, assets=None) -> CorrectionRecord:
-    """按字段变更更正票据; 金额变化会连带重算税额与分录。"""
+    """按字段变更更正票据: 金额变化会连带重算税额与分录
+
+    期间未结账时从该月 1 日起重放; 已结账且要求反结账时走红冲路径。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param ledger: 账簿
+    :param docs: 全量单据
+    :param doc_id: 待更正票据的号
+    :param changes: 字段到新值的映射
+    :param reason: 更正原因
+    :param reopen: 已结账期间是否反结账后更正
+    :param flows: 业务量
+    :param region: 地区代号
+    :param assets: 固定资产台账
+    :return: 更正记录
+    :raises CorrectionError: 票据不在批次内 / 期间已结账但未要求反结账 / 期间未结账却要求反结账
+    """
     from .replay import rebuild
 
     old = next((d for d in docs if d.id == doc_id), None)

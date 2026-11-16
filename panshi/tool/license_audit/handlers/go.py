@@ -35,6 +35,13 @@ GO_LICENSES = "github.com/google/go-licenses@latest"
 
 
 def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.CompletedProcess:
+    """跑一条外部命令, 统一 UTF-8 解码
+
+    :param cmd: 命令与参数
+    :param cwd: 工作目录
+    :param capture: 是否捕获输出
+    :return: 完成的进程(含返回码与输出)
+    """
     return subprocess.run(
         cmd,
         cwd=cwd,
@@ -47,7 +54,10 @@ def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.Complet
 
 def _rmtree_force(target: Path) -> None:
     """递归删除 target; Windows 下先清只读位再删 (go module cache 的
-    LICENSE 文件常带只读属性, 归档时沿用, 只读文件无法直接删除)。"""
+    LICENSE 文件常带只读属性, 归档时沿用, 只读文件无法直接删除)。
+
+    :param target: 待删除的目录
+    """
     if not target.exists():
         return
     for p in target.rglob("*"):
@@ -59,6 +69,8 @@ def _rmtree_force(target: Path) -> None:
 
 
 def _ensure_utf8() -> None:
+    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
@@ -69,6 +81,11 @@ def _ensure_utf8() -> None:
 
 
 def find_or_install() -> str:
+    """定位 go-licenses: PATH → GOBIN / GOPATH/bin → 自动 go install
+
+    :return: 可执行的 go-licenses 路径
+    :raises SystemExit: 自动安装失败
+    """
     exe = "go-licenses.exe" if os.name == "nt" else "go-licenses"
     which = shutil.which("go-licenses")
     if which:
@@ -100,6 +117,10 @@ def third_party_modules(root: Path) -> list:
     ``go list -m all`` 只读 go.mod/go.sum, 不解析本地目录 package, 因此本地
     代码结构问题不会干扰审计输入收集; 逐行取模块路径与版本 (主模块行无 version
     版本仅路径)。子路径按主模块前缀一并排除 (本地子包不是独立模块, 不出现于此)。
+
+    :param root: 仓库根目录
+    :return: `(模块路径, 版本)` 列表
+    :raises SystemExit: `go list` 失败
     """
     result = _run(["go", "list", "-m", "all"], cwd=root)
     if result.returncode != 0:
@@ -115,6 +136,13 @@ def third_party_modules(root: Path) -> list:
 
 
 def run(root: Path, report=None) -> int:
+    """扫描 Go 依赖: 收集第三方模块、取许可类型、归档 LICENSE 文本
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 退出码, 扫描完成为 0
+    :raises SystemExit: 工具链缺失或 go-licenses 命令失败
+    """
     _ensure_utf8()
     if Report is not None and report is None:
         report = Report()

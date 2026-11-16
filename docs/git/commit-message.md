@@ -1,6 +1,6 @@
 # 提交信息的传递：PowerShell 转义与写文件回读
 
-本文件是 [AGENTS.md](../../AGENTS.md) 第 2 节的依据与复盘：规则本身写在 AGENTS.md，这里回答
+本文件是 [CONTRIBUTING.md](../../CONTRIBUTING.md) §10.2 的依据与复盘：规则本身写在 CONTRIBUTING.md，这里回答
 “为什么会失败”“踩过哪些坑”“失败了怎么收场”。
 
 ## 1. 失败机理：引号就地闭合，内容被重新解释

@@ -63,6 +63,14 @@ class GroupOwnership:
 
 
 def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
+    """读股权图: 把 `ownership.yaml` 读成集团到股权图的字典
+
+    同一对母子公司的持股区间不得重叠; 购买法边必须同时给出对价、可辨认净资产公允价值与 NCI 计量基础。
+
+    :param path: 股权图文件路径
+    :return: 集团到股权图的字典
+    :raises ContractError: 缺 root / 持股方式不认识 / 比例越界 / 购买法缺参 / 区间重叠 / edges 为空
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     out: Dict[str, GroupOwnership] = {}
     for i, item in enumerate(raw):
@@ -131,11 +139,23 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
 
 
 def edge_at(edge: Edge, day: date) -> bool:
+    """判有效: 该条边在某日是否有效
+
+    :param edge: 持股边
+    :param day: 判定日
+    :return: 有效为 `True`
+    """
     return edge.span.covers(day)
 
 
 def effective_stakes(group: GroupOwnership, day: date) -> Dict[str, Decimal]:
-    """从根节点出发的有效持股(0-1); 根节点为 1, 多路径相加。"""
+    """算有效持股: 从根节点出发逐层按持股比例相乘, 多路径相加
+
+    :param group: 股权图
+    :param day: 判定日
+    :return: 主体到有效持股 (0-1) 的字典
+    :raises ContractError: 股权图存在环
+    """
     adjacency: Dict[str, List[Edge]] = {}
     for edge in group.edges:
         if edge.span.covers(day):
@@ -143,6 +163,13 @@ def effective_stakes(group: GroupOwnership, day: date) -> Dict[str, Decimal]:
     stakes: Dict[str, Decimal] = {group.root: Decimal(1)}
 
     def walk(node: str, base: Decimal, path: Tuple[str, ...]) -> None:
+        """沿边下探: 累乘持股比例并记下每个主体的有效持股
+
+        :param node: 当前节点
+        :param base: 到达当前节点的累计比例
+        :param path: 从根节点到当前节点的路径, 用于判环
+        :raises ContractError: 路径上重复出现同一主体
+        """
         for edge in adjacency.get(node, ()):
             if edge.child in path:
                 raise ContractError('股权图在 %s 存在环: %s'
@@ -157,7 +184,13 @@ def effective_stakes(group: GroupOwnership, day: date) -> Dict[str, Decimal]:
 
 def investment_in_children(group: GroupOwnership, day: date,
                            ledger_ids) -> Decimal:
-    """有账簿的母公司对合并范围内子公司的长期股权投资合计。"""
+    """算长期股权投资: 有账簿的母公司对合并范围内子公司的投资合计
+
+    :param group: 股权图
+    :param day: 判定日
+    :param ledger_ids: 有账簿的主体
+    :return: 投资合计
+    """
     total = Decimal('0.00')
     for edge in group.edges:
         if edge.span.covers(day) and edge.parent in ledger_ids                 and edge.child in ledger_ids:
@@ -166,11 +199,13 @@ def investment_in_children(group: GroupOwnership, day: date,
 
 
 def stake_cuts(group: GroupOwnership, day: date) -> List[Tuple[Edge, Edge]]:
-    """持股比例下调、但股权图里这条路径没断: 不丧失控制权的部分处置。
+    """找部分处置: 持股比例下调但路径没断的边对
 
-    用两条相邻的边表示: 前一段 [..., D−1] 持 80%, 后一段 [D, ...] 持 70%, 且后一段在
-    `day` 仍有效。返回 [(前一段, 后一段)]。这不是"处置退出", 处置损益的处理口径完全不同
-    (CAS 33 第四十九条: 差额调整资本公积), 所以调用方不能把它当全处置来算。
+    用两条相邻的边表示: 前一段持 80%, 后一段持 70% 且在某日仍有效。这不是「处置退出」, 处置损益口径完全不同 (CAS 33 第四十九条: 差额调整资本公积), 调用方不能把它当全处置来算。
+
+    :param group: 股权图
+    :param day: 判定日
+    :return: `(前一段, 后一段)` 列表
     """
     out: List[Tuple[Edge, Edge]] = []
     for edge in group.edges:
@@ -186,4 +221,10 @@ def stake_cuts(group: GroupOwnership, day: date) -> List[Tuple[Edge, Edge]]:
 
 
 def acquisition_edges(group: GroupOwnership, day: date) -> List[Edge]:
+    """取购买法边: 某日有效且按购买法处理的持股边
+
+    :param group: 股权图
+    :param day: 判定日
+    :return: 持股边列表
+    """
     return [e for e in group.edges if e.span.covers(day) and e.method == 'acquisition']

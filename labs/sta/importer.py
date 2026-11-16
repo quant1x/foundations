@@ -44,9 +44,17 @@ class ImportReport:
 
     @property
     def ok(self) -> int:
+        """计入张数: 本批入账的凭证数
+
+        :return: 入账张数
+        """
         return len(self.accepted)
 
     def summary(self) -> str:
+        """摘要: 入账 / 重复 / 拒绝三项张数
+
+        :return: 摘要文本
+        """
         return '入账 %d 张 / 重复 %d 张 / 拒绝 %d 张' % (
             len(self.accepted), len(self.duplicated), len(self.rejected))
 
@@ -55,6 +63,18 @@ class Importer:
     def __init__(self, book: Book, rules: RuleBook, ledger: Ledger,
                  region: str | None = None, flows=None, fx=None, currency: str = 'CNY',
                  org: str | None = None, lifecycle=None):
+        """构造: 绑上账套、规则与账簿
+
+        :param book: 账套
+        :param rules: 规则集
+        :param ledger: 账簿
+        :param region: 企业所在地, 决定叠加哪一层地方政策
+        :param flows: `(合同列表, 付款列表)`
+        :param fx: 汇率册
+        :param currency: 账套记账本位币
+        :param org: 账套所属会计主体
+        :param lifecycle: 主体生命周期; 注销 / 吊销 / 被合并后拒绝新票
+        """
         self.book = book
         self.rules = rules
         self.ledger = ledger
@@ -70,11 +90,18 @@ class Importer:
 
     # --- 单张票据 -----------------------------------------------------------
     def remember(self, docs: Iterable[Document]) -> None:
-        """登记已入账的历史票据, 供跨批次引用(如进项转出追溯原票)。"""
+        """登记历史票据: 供跨批次引用 (如进项转出追溯原票)
+
+        :param docs: 已入账的票据
+        """
         self._docs.update({d.id: d for d in docs})
 
     def import_one(self, doc: Document) -> Voucher | str:
-        """返回凭证, 或返回拒绝/重复的原因串。"""
+        """导入一张: 校验 → 查重 → 分类 → 过账, 任何一步不过就整张拒绝
+
+        :param doc: 票据
+        :return: 入账的凭证; 拒绝或重复时给原因串, 重复固定为 `DUP`
+        """
         if not doc.entity:
             return '票据缺少会计主体'
         if self.org and doc.entity != self.org:
@@ -174,11 +201,25 @@ class Importer:
 
     def _classify(self, doc: Document, net_investment: bool = False,
                   accounting_regime: str = 'cas', discontinued: bool = False):
+        """分类: 交给 `posting.build_lines` 生成分录与摘要
+
+        :param doc: 票据
+        :param net_investment: 是否构成对境外经营的净投资
+        :param accounting_regime: 当期施行的会计制度
+        :param discontinued: 是否按终止经营列报
+        :return: `(分录, 摘要)`
+        :raises ContractError: 该业务在当前制度下无法分类
+        """
         return build_lines(self.book, self.rules, doc, net_investment,
                            accounting_regime, discontinued)
 
     # --- 批次 ---------------------------------------------------------------
     def import_batch(self, docs: Sequence[Document]) -> ImportReport:
+        """导入一批: 逐张处理并汇总
+
+        :param docs: 票据
+        :return: 导入报告
+        """
         report = ImportReport()
         for doc in docs:
             result = self.import_one(doc)
@@ -193,6 +234,10 @@ class Importer:
 
 
 def main() -> int:
+    """跑一遍: 读示例批次导入两遍并打印试算平衡
+
+    :return: 退出码; 借贷不平返回 1
+    """
     from .fx import FxBook
 
     book = Book.load()

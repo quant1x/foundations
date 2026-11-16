@@ -17,10 +17,21 @@ _failures = []
 
 
 def _dt(*args: int) -> datetime:
+    """按 UTC 组一个时刻, 省掉每处都写 `tzinfo=UTC`
+
+    :param args: 透传给 `datetime.datetime` 的位置参数(年月日时分秒)
+    :return: 带 UTC 时区的时刻
+    """
     return datetime(*args, tzinfo=UTC)
 
 
 def check(name: str, condition: bool, detail: str = "") -> None:
+    """记一条断言结果: 通过打印 `ok`, 失败登记并打印失败详情
+
+    :param name: 用例名
+    :param condition: 断言结果
+    :param detail: 失败时附带的说明
+    """
     if condition:
         print(f"ok   {name}")
     else:

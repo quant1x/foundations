@@ -36,6 +36,7 @@ func NewStyle(enabled bool) Style { return Style{enabled: enabled} }
 // Enabled 是否着色。
 func (s Style) Enabled() bool { return s.enabled }
 
+// wrap 套上 ANSI 颜色码; 关闭着色或空串时原样返回。
 func (s Style) wrap(code, text string) string {
 	if !s.enabled || text == "" {
 		return text
@@ -67,6 +68,7 @@ type helpRow struct {
 // widthOf 可见宽度: 码点个数, 与 Python 的 `len()` 同口径。
 func widthOf(text string) int { return utf8.RuneCountInString(text) }
 
+// spaces 生成 count 个空格; 非正数给空串。
 func spaces(count int) string {
 	if count <= 0 {
 		return ""

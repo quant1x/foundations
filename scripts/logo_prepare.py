@@ -26,6 +26,8 @@ ALPHA_SPAN = 45.0    # 边缘过渡带宽度
 
 
 def main():
+    """原图转透明镂空 logo。
+    """
     ap = argparse.ArgumentParser(description="原始图 -> 透明镂空 logo")
     ap.add_argument("--src", default="docs/assets/new-red-page-mouse.png")
     ap.add_argument("--out-dir", default="temp/logo")

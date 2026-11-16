@@ -30,10 +30,19 @@ _ACTIVE_REGIME = ContextVar('rule_regime', default='cas')
 
 
 def use_regime(name: str):
+    """切口径: 把当前分类用的准则口径切过去, 返回可用于回滚的 token
+
+    :param name: 准则口径
+    :return: 回滚 token
+    """
     return _ACTIVE_REGIME.set(name)
 
 
 def reset_regime(token) -> None:
+    """还原口径: 按 token 把准则口径改回去
+
+    :param token: `use_regime` 给出的 token
+    """
     _ACTIVE_REGIME.reset(token)
 
 
@@ -57,12 +66,28 @@ class Policy:
     source: str = ''
 
     def invoice_required(self, kind: str) -> bool:
+        """判要票: 该票种是否属于必须取票的
+
+        :param kind: 票种
+        :return: 需要取票为 `True`
+        """
         return kind not in self.no_tax_kinds
 
     def deductible(self, kind: str) -> bool:
+        """判可抵扣: 该票种是否在可抵扣清单里
+
+        :param kind: 票种
+        :return: 可抵扣为 `True`
+        """
         return kind in self.deductible_kinds
 
     def contract_required(self, purpose: str, kind: str) -> bool:
+        """判需合同: 该用途加票种是否必须挂在合同上
+
+        :param purpose: 用途
+        :param kind: 票种
+        :return: 需要合同为 `True`
+        """
         return purpose in self.contract_required_purposes and self.invoice_required(kind)
 
 
@@ -74,9 +99,22 @@ class EventRules:
     eras: Tuple[EraAccounts, ...]
 
     def era(self, day: date) -> EraAccounts:
+        """取当期映射: 某日生效的科目映射
+
+        :param day: 判定日
+        :return: 该日生效的科目映射
+        :raises ContractError: 该日无有效映射
+        """
         return resolve_dated(self.eras, day, '%s 规则' % self.event)
 
     def account(self, day: date, role: str) -> str:
+        """取科目: 某日某个科目角色的编码
+
+        :param day: 判定日
+        :param role: 科目角色
+        :return: 科目编码
+        :raises ContractError: 该日未定义该角色
+        """
         era = self.era(day)
         if role not in era.accounts:
             raise ContractError('%s 规则在 %s 未定义科目角色 %s' % (self.event, day, role))
@@ -88,11 +126,22 @@ class RuleBook:
 
     def __init__(self, events: Mapping[str, EventRules],
                  small: Mapping[str, EventRules] | None = None):
+        """构造: 记下基础规则与小企业变体
+
+        :param events: 业务类型到规则集
+        :param small: 小企业准则下的科目变体
+        """
         self.events: Dict[str, EventRules] = dict(events)
         self.small: Dict[str, EventRules] = dict(small or {})
 
     @classmethod
     def load(cls, root: Path = RULES_DIR) -> RuleBook:
+        """读规则: 从规则目录读全部业务规则与小企业变体
+
+        :param root: 规则目录
+        :return: 规则集
+        :raises ContractError: 重复的规则文件 / 目录为空 / 变体没有对应基础规则
+        """
         root = Path(root)
         events = {}
         for path in sorted(root.glob('*.yaml')):
@@ -116,6 +165,12 @@ class RuleBook:
 
     @staticmethod
     def _read(path: Path):
+        """读一个文件: 取出事件名与各期科目映射
+
+        :param path: 规则文件路径
+        :return: `(原始字典, 事件名, 科目映射元组)`
+        :raises ContractError: `accounts` 为空或 `eras` 为空
+        """
         raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
         event = str(raw.get('event') or path.stem)
         eras = []
@@ -135,6 +190,11 @@ class RuleBook:
 
     @classmethod
     def _load_one(cls, path: Path) -> EventRules:
+        """读基础规则: 连同政策口径一起读成 `EventRules`
+
+        :param path: 规则文件路径
+        :return: 该业务的规则集
+        """
         raw, event, eras = cls._read(path)
         pol = raw.get('policy') or {}
         policy = Policy(
@@ -148,6 +208,12 @@ class RuleBook:
         return EventRules(event=event, policy=policy, eras=eras)
 
     def of(self, event: str) -> EventRules:
+        """取业务规则: 按业务类型取规则集, 小企业口径下优先用变体
+
+        :param event: 业务类型
+        :return: 规则集
+        :raises ContractError: 未定义的业务类型
+        """
         if event not in self.events:
             raise ContractError('未定义的业务类型: %s' % event)
         if _ACTIVE_REGIME.get() == 'small_enterprise' and event in self.small:

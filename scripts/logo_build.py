@@ -28,6 +28,8 @@ STEPS = [
 
 
 def main():
+    """按 STEPS 依次调用各处理脚本, 出全套 logo。
+    """
     ap = argparse.ArgumentParser(description="logo 全流程")
     ap.add_argument("--out-dir", default="temp/logo")
     ap.add_argument("--src", default="docs/assets/new-red-page-mouse.png")

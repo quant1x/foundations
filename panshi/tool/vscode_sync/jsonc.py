@@ -43,6 +43,11 @@ def _copy_string(text: str, index: int, out: List[str]) -> int:
 
     字面量内部不识别任何注释起始符: ``"http://x"`` 与 ``"say \\"hi\\" // x"`` 里的
     ``//`` 都不是注释。
+
+    :param text: 全文
+    :param index: 开引号所在下标
+    :param out: 输出片段列表, 本函数向其追加
+    :return: 闭引号之后一位的下标
     """
     size = len(text)
     out.append(text[index])  # 开引号
@@ -137,7 +142,11 @@ def strip_trailing_commas(text: str) -> str:
 
 
 def _reject_constant(name: str) -> Any:
-    """拒收 ``NaN`` / ``Infinity``: 标准库 ``json`` 默认接受, JSON 与 VS Code 都不认."""
+    """拒收 ``NaN`` / ``Infinity``: 标准库 ``json`` 默认接受, JSON 与 VS Code 都不认.
+
+    :param name: 被拒的字面量原文
+    :raises ValueError: 恒抛出
+    """
     raise ValueError(f"非法字面量 {name}: JSON 与 VS Code 都不接受, 请改用字符串或 null")
 
 

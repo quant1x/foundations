@@ -123,6 +123,7 @@ func completeTransitions(nodes []commandNode) [][2]string {
 	return edges
 }
 
+// bashScript 生成 bash 补全脚本: 先按已输入词推进到命令链, 再按链给出候选词。
 func bashScript(name string, nodes []commandNode) string {
 	function := completionFunction(name)
 	var out strings.Builder
@@ -146,6 +147,7 @@ func bashScript(name string, nodes []commandNode) string {
 	return out.String()
 }
 
+// zshScript 生成 zsh 补全脚本: 结构同 bash, 候选走 compadd。
 func zshScript(name string, nodes []commandNode) string {
 	function := completionFunction(name)
 	var out strings.Builder
@@ -168,6 +170,7 @@ func zshScript(name string, nodes []commandNode) string {
 	return out.String()
 }
 
+// fishScript 生成 fish 补全脚本: 每个选项一条 complete -c, 子命令用 __fish_seen_subcommand_from 限定。
 func fishScript(name string, nodes []commandNode) string {
 	var out strings.Builder
 	for _, node := range nodes {

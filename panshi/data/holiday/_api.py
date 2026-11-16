@@ -107,10 +107,10 @@ _USER_AGENT = "panshi (+https://codeberg.org/quant1x/foundations)"
 
 @dataclass
 class Holiday:
-    """一条节假日。
+    """一条节假日 —— 上游(`RILI.PRO`)给的是**区间**而非单日
 
-    上游(`RILI.PRO`)给的是**区间**而非单日: `begin` 到 `end` 之间每一天都不开 ——
-    元旦是 01-01 到 01-03 三天。字段名与接口响应一一对应, 便于对照原始报文。
+    `begin` 到 `end` 之间每一天都不开 —— 元旦是 01-01 到 01-03 三天。字段名与接口响应
+    一一对应, 便于对照原始报文。
 
     `holiday_type` 是**可选的**: 上游有 34 个地区(含吉布提)整片不标类型, 此时它是 `None`,
     与"类型 0"不是一回事 —— 故此处用 `int | None` 原样留着, 不用 0 顶替。
@@ -119,6 +119,16 @@ class Holiday:
     `{1, 2, 6, 7, 8, 9}` 外加 `None` 兜底, 排除 `{3, 4, 5}`。此处不替上层判定, 只把原始
     类型交给日历侧按场所口径处理 —— 因为 `1` 与 `2` 同名(都叫"公众假期")却分属两批地区,
     只认其一会漏掉加纳(`2`)或英国(`7`)这类。
+
+    :param holiday_id: 上游的节假日 id
+    :param name: 中文名
+    :param name_en: 英文名
+    :param holiday_type: 上游的类型码; 未标类型为 `None`
+    :param type_name: 类型的中文名(与 `holiday_type` 不唯一对应)
+    :param type_color: 上游给的类型配色
+    :param begin: 区间起日, `YYYY-MM-DD`
+    :param end: 区间止日(含), `YYYY-MM-DD`; 缺省时退化为单日
+    :param comment: 上游备注
     """
     holiday_id: int = 0
     name: str = ""
@@ -131,7 +141,12 @@ class Holiday:
     comment: str = ""
 
     def dates(self) -> List[str]:
-        """把区间摊平成每一天的 `YYYY-MM-DD`。"""
+        """把区间摊平成每一天的 `YYYY-MM-DD`。
+
+        `end` 缺失时退化为单日, `end` 早于 `begin`(脏数据)返回空列表而不抛。
+
+        :return: 升序的逐日日期; 无 `begin` 或区间非法时为空列表
+        """
         if not self.begin:
             return []
         one_day = timedelta(days=1)
@@ -168,9 +183,10 @@ def get_holidays(iso_code: str, year: int = 0) -> List[Holiday]:
     要的是"哪几天不开", 用 `Holiday.dates()` 把每条摊平成逐日日期, 或 `dates_of()`
     一次拿整个地区的日期清单。
 
-    `year` 不给就取当年(按该地区时区算)。地区不在 `_RILI_REGION_CODE_MAP` 里的一概
-    返回空列表: 上游拿 `eu` / `uemoa` 这类答不出的地区给的是 HTTP 200 + 业务码 1003,
-    不是传输层错误 —— 统统算"没有数据", 不抛。
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param year: 年份; 不给或 `<= 0` 时取该地区当地的当年
+    :return: 按起日升序的节假日列表; 地区取不到数据时为空列表
+    :raises RuntimeError: 传输层失败(非 200)
     """
     region_code = _RILI_REGION_CODE_MAP.get(iso_code)
     if not region_code:
@@ -215,7 +231,15 @@ def get_holidays(iso_code: str, year: int = 0) -> List[Holiday]:
 
 
 def dates_of(iso_code: str, year: int = 0) -> List[str]:
-    """某地区某年放回家的**每一天**: 各节假日区间摊平后排序去重, `YYYY-MM-DD`。"""
+    """某地区某年放假的**每一天**: 各节假日区间摊平后排序去重, `YYYY-MM-DD`。
+
+    落在周六日的日期照样保留 —— 这一刀由日历侧按场所口径切。
+
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :param year: 年份; 不给或 `<= 0` 时取该地区当地的当年
+    :return: 升序去重的日期清单
+    :raises RuntimeError: 传输层失败(非 200)
+    """
     days = set()
     for holiday in get_holidays(iso_code, year):
         days.update(holiday.dates())

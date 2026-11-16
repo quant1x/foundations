@@ -43,6 +43,11 @@ class Consolidation:
 
 
 def load_consolidations(path: Path = CONSOLIDATIONS_PATH) -> List[Consolidation]:
+    """读合并口径: 从 `consolidations.yaml` 读各口径的名称、列报币种与成员
+
+    :param path: 口径文件路径
+    :return: 合并口径列表
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     return [Consolidation(id=str(r['id']), name=str(r['name']),
                           presentation_currency=str(r['presentation_currency']),
@@ -55,8 +60,11 @@ def load_consolidations(path: Path = CONSOLIDATIONS_PATH) -> List[Consolidation]
 def members_missing(spec: Consolidation, entity_ids) -> List[str]:
     """合并范围里在本账套中不存在的主体; 空列表表示范围可用。
 
-    虚拟合并(成员在别的系统里)不能靠"过滤后为空"糊过去 —— 调用方要么补齐账套,
-    要么显式报错, 否则会出一张全是零的合并报表。
+    虚拟合并(成员在别的系统里)不能靠「过滤后为空」糊过去 —— 调用方要么补齐账套, 要么显式报错, 否则会出一张全是零的合并报表。
+
+    :param spec: 合并口径
+    :param entity_ids: 本账套已有的主体代号
+    :return: 缺失的主体代号列表
     """
     known = set(entity_ids)
     return [member for member in spec.members if member not in known]
@@ -64,7 +72,16 @@ def members_missing(spec: Consolidation, entity_ids) -> List[str]:
 
 def dual(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
          spec: Consolidation) -> dict:
-    """按合并口径出两套合并试算: 列报币种 + 可选的第二币种。"""
+    """按合并口径出两套合并试算: 列报币种加可选的第二币种
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param docs: 单据, 只用于接口对齐
+    :param day: 报表日
+    :param fx: 汇率册
+    :param spec: 合并口径
+    :return: 两套试算与口径信息
+    """
     primary = consolidated(ledgers, book=book, day=day, fx=fx,
                            target=spec.presentation_currency)
     secondary = (consolidated(ledgers, book=book, day=day, fx=fx,
@@ -78,6 +95,16 @@ def dual(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
 
 def dual_summary(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
                  spec: Consolidation) -> dict:
+    """按合并口径出两套口径数字: 列报币种加可选的第二币种
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param docs: 单据
+    :param day: 报表日
+    :param fx: 汇率册
+    :param spec: 合并口径
+    :return: 两套口径数字与口径信息
+    """
     primary = consolidated_summary(book, ledgers, docs, day, fx=fx,
                                    presentation=spec.presentation_currency)
     secondary = (consolidated_summary(book, ledgers, docs, day, fx=fx,
@@ -91,13 +118,20 @@ def dual_summary(book: Book, ledgers: dict, docs: Sequence, day: date, fx,
 def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
              fx=None, ownership: GroupOwnership | None = None,
              period: Period | None = None, currency: str | None = None) -> dict:
-    """按股权图拆"归母/少数股东": 全额并表, 再按有效持股分配损益与权益。
+    """按股权图拆归母与少数股东: 全额并表, 再按有效持股分配损益与权益
 
-    根节点有账簿时, 自身余额一并纳入, 并扣除它对子公司的长期股权投资;
-    根节点是虚拟节点时, 没有自身余额与投资可扣 —— 两者用同一个公式:
-        合并权益 = Σ成员权益 − Σ母公司投资
-        少数股东权益 = Σ(成员权益 × 少数股东比例)
-        归母权益 = 合并权益 − 少数股东权益
+    根节点有账簿时自身余额一并纳入, 并扣除它对子公司的长期股权投资; 根节点是虚拟节点时没有自身余额与投资可扣, 两者共用同一个公式。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param spec: 合并口径
+    :param day: 报表日
+    :param fx: 汇率册
+    :param ownership: 股权图; `None` 表示现读
+    :param period: 期间; `None` 表示年初至报表日
+    :param currency: 列报币种; `None` 表示按口径取
+    :return: 各主体的持股与归母 / 少数股东的损益与权益
+    :raises ValueError: 没有股权图 / 成员不在本账套 / 成员无有效持股路径
     """
     from .statements import balance_sheet, income_statement
 
@@ -189,6 +223,11 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
     # 商誉减值: 完整商誉下少数股东同样承担, 归母只承担自己那份份额
     def parent_part(edge) -> Decimal:
+        """取归母承担份额: 完整商誉下少数股东同担减值, 归母只担自己那份
+
+        :param edge: 持股边
+        :return: 归母承担比例
+        """
         return edge.stake / Decimal(100) if edge.nci_basis == 'fair_value' else Decimal(1)
 
     impaired_ytd = [e for e in acquisition_edges(group, day)
@@ -227,7 +266,16 @@ def allocate(book: Book, ledgers: dict, spec: Consolidation, day: date,
 
 def _equity_items(book: Book, ledger: Ledger, day: date, fx,
                   target: str, rate_day: date | None = None) -> tuple[dict, Decimal]:
-    """单主体权益科目(贷方为正)与外币报表折算差额。"""
+    """取权益成分: 单主体权益科目 (贷方为正) 与外币报表折算差额
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :param rate_day: 取价日; `None` 表示用 `day`
+    :return: `(编码到 (科目名, 金额), 折算差额)`
+    """
     balances, reserve = translate_balances(book, ledger, day, fx, target, rate_day)
     accounts = {a.code: a for a in ledger.coa(book, day)}
     items = {}
@@ -243,7 +291,14 @@ def _equity_items(book: Book, ledger: Ledger, day: date, fx,
 
 def acquisition_since(spec: Consolidation, child: str, day: date,
                       ownership: GroupOwnership | None = None) -> date | None:
-    """成员在购买法下的并表起点; 同一控制/账面价值返回 None(按年初)。"""
+    """取并表起点: 成员在购买法下的并表起点, 同一控制 / 账面价值法返回 `None` (按年初)
+
+    :param spec: 合并口径
+    :param child: 子公司
+    :param day: 判定日
+    :param ownership: 股权图; `None` 表示现读
+    :return: 并表起点; 非购买法或没有股权图时为 `None`
+    """
     groups = ({ownership.group: ownership} if ownership is not None
               else load_ownership())
     group = groups.get(spec.id)
@@ -257,22 +312,31 @@ def acquisition_since(spec: Consolidation, child: str, day: date,
 def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
                          participants: dict, acquired_on: dict, day: date, fx,
                          target: str, investment_at) -> dict:
-    """按功能货币归属归母权益成分, 再折成列报币种。
+    """归属权益成分: 按功能货币归属归母权益成分, 再折成列报币种
 
-    每个主体先取**折算后**的权益成分(汇率口径由 `translate_balances` 给: 实收资本/资本公积
-    走历史汇率, 盈余公积/未分配利润按各期平均汇率逐年累计, 其余期末汇率), 减去取得日同口径
-    的成分, 差额才进合并权益。于是:
+    每个主体先取折算后的权益成分, 减去取得日同口径的成分, 差额才进合并权益 —— 取得日净资产在取得日折算一次就固化了, 之后的汇率变动归 OCI, 不进合并价差。外币报表折算差额单独归属, 并剔除被抵销内部投资自身的折算差; 单层同币种时自然退化成直接取数。
 
-    - 取得日净资产在取得日折算一次就固化了, 之后的汇率变动归 OCI, 不进合并价差;
-    - 跨币种时不会把"功能货币下的权益变动"直接乘持股比例 —— 先在功能货币里拆干净, 再折;
-    - 外币报表折算差额单独归属, 并剔除被抵销内部投资自身的折算差: 同一笔汇率变动
-      已经通过子公司净资产的重新折算确认过一次, 不剔除就是重复计量;
-    - 单层/同币种时折算率为 1、没有内部投资可剔, 自然退化成直接取数, 不需要分支。
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param group: 股权图
+    :param participants: 主体到持股比例
+    :param acquired_on: 主体到取得日
+    :param day: 报表日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :param investment_at: 按边取投资的函数
+    :return: 编码到 (科目名, 金额)
     """
 
     out: dict = {}
 
     def add(code: str, name: str, amount: Decimal) -> None:
+        """归集一笔: 同一科目按编码累加
+
+        :param code: 科目编码
+        :param name: 科目名称
+        :param amount: 金额, 为零时不写
+        """
         if not amount:
             return
         slot = out.setdefault(code, [name, Decimal('0.00')])
@@ -323,7 +387,15 @@ def attribute_components(book: Book, ledgers: dict, group: GroupOwnership,
 
 def _translated_equity(book: Book, ledger: Ledger, day: date, fx,
                        target: str) -> dict:
-    """折算后的权益余额(贷方为正, 按科目汇总), 汇率口径由 `translate_balances` 决定。"""
+    """取折算后权益: 贷方为正, 按科目汇总, 汇率口径由 `translate_balances` 决定
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日; 为空时给空字典
+    :param fx: 汇率册
+    :param target: 列报币种
+    :return: 编码到金额的字典
+    """
     if not day:
         return {}
     balances, _reserve = translate_balances(book, ledger, day, fx, target)
@@ -346,16 +418,19 @@ class BookValueDivergence(UserWarning):
 def check_book_value(book: Book, ledgers: dict, children: dict, day: date, fx,
                      target: str, discount: Decimal = Decimal('0.10'),
                      premium: Decimal = Decimal('0.20')) -> list:
-    """book_value 边的前提是"投资 ≈ 持股 × 取得日净资产"。
+    """查账面价值法前提: 投资是否约等于持股乘取得日净资产
 
-    折价与溢价是两种后果, 不能一刀切:
+    折价会把差额直接抬进合并权益, 「合并价差」因此混进非商誉成分, 发 `BookValueDivergence` 告警并建议改用购买法; 溢价只是商誉大一点, 只在诊断列表里记一条, 不告警。
 
-    - **折价**(投资 < 应享净资产)会把差额直接抬进合并权益, 「合并价差」因此混进
-      非商誉成分 → 发 `BookValueDivergence` 告警, 建议改用购买法并给出 INA;
-    - **溢价**只是商誉大一点, 合并价差本身是干净的 → 只在诊断列表里记一条, 不告警。
-
-    两个阈值都按应享净资产的百分比给, 调用方可调。只对 book_value 边且给了
-    investment 的边计算, 购买法/同一控制边不进入这里。
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param children: 母公司到持股边
+    :param day: 报表日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :param discount: 折价告警阈值, 按应享净资产的百分比
+    :param premium: 溢价记录阈值, 按应享净资产的百分比
+    :return: 偏差诊断列表
     """
     out = []
     for rows in children.values():
@@ -391,7 +466,15 @@ RETURNED = ('盈余公积', '未分配利润', '本年利润', '利润分配')
 
 
 def _retained_translated(book: Book, ledger: Ledger, day: date, fx, target: str) -> Decimal:
-    """折算后的留存类权益合计(贷方为正)。"""
+    """取折算后留存: 盈余公积、未分配利润、本年利润与利润分配的合计 (贷方为正)
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :return: 留存类权益合计
+    """
     accounts = {a.code: a for a in ledger.coa(book, day)}
     return sum((amount for code, amount in
                 _translated_equity(book, ledger, day, fx, target).items()
@@ -401,14 +484,18 @@ def _retained_translated(book: Book, ledger: Ledger, day: date, fx, target: str)
 
 def stake_cut_rows(book: Book, ledgers: dict, group: GroupOwnership, day: date,
                    fx, target: str) -> list:
-    """不丧失控制权的持股下调要动的账: [(母公司, 资本公积调整, 留存调整)]。
+    """算持股下调要动的账: `(母公司, 资本公积调整, 留存调整)`
 
-    以 P 持 S 80%、卖 10 个点(价款 200、对应成本 100、处置日 S 净资产 1100、
-    取得日以来留存 100)为例:
-    - 权益性交易差额 = 200 − 10%×1100 = 90, 进资本公积(CAS 33 第四十九条);
-    - 母公司账上确认了 100 的处置收益, 合并层要剔除 —— 它不是损益;
-    - 归属按**期末持股**算留存, 处置掉的那 10 个点对应的 10(=10%×100) 要补回留存。
-      三笔合起来: 资本公积 +90、留存 −100+10 = −90, 权益总额不变。
+    不丧失控制权的持股下调是权益性交易: 差额进资本公积 (CAS 33 第四十九条), 母公司账上确认的处置收益在合并层要剔除, 处置掉的比例对应的留存还要补回。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param group: 股权图
+    :param day: 报表日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :return: `(母公司, 资本公积调整, 留存调整)` 列表
+    :raises ValueError: 持股下调没给处置价款
     """
     out = []
     for prev, cur in stake_cuts(group, day):
@@ -434,6 +521,15 @@ def stake_cut_rows(book: Book, ledgers: dict, group: GroupOwnership, day: date,
 
 
 def _equity_code(book: Book, ledger: Ledger, day: date, name: str) -> str:
+    """取权益科目码: 按名称在当期科目表里找所有者权益科目
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 判定日
+    :param name: 科目名称
+    :return: 科目编码
+    :raises ValueError: 该日科目表里没有这个权益科目
+    """
     for account in ledger.coa(book, day):
         if account.name == name and account.category == '所有者权益':
             return account.code
@@ -444,11 +540,19 @@ def _equity_code(book: Book, ledger: Ledger, day: date, name: str) -> str:
 def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
               fx=None, ownership: GroupOwnership | None = None,
               currency: str | None = None) -> dict:
-    """合并权益工作底稿: 自下而上抵销投资, 算归母与少数股东。
+    """合并权益工作底稿: 自下而上抵销投资, 算归母与少数股东
 
-    对每个节点: 调整后权益 = 自身权益 + Σ(持股 × 子公司调整后权益 − 投资)。
-    子公司的少数股东按 (1−持股) × 子公司调整后权益计算, 并逐层累加。
-    这样多层持股不会把子公司的投资重复计入, 也不会漏掉间接少数股东。
+    对每个节点: 调整后权益 = 自身权益 + Σ(持股 × 子公司调整后权益 − 投资); 子公司的少数股东按 (1 − 持股) × 子公司调整后权益计算并逐层累加, 多层持股不会重复计入投资, 也不会漏掉间接少数股东。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param spec: 合并口径
+    :param day: 报表日
+    :param fx: 汇率册
+    :param ownership: 股权图; `None` 表示现读
+    :param currency: 列报币种
+    :return: 归母与少数股东的权益、商誉、合并价差等
+    :raises ValueError: 没有股权图 / 成员不在本账套 / 股权图有环 / 商誉减值超过账面价值
     """
     groups = ({ownership.group: ownership} if ownership is not None
               else load_ownership())
@@ -489,6 +593,14 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     holder_ccy = {e: getattr(l, 'currency', 'CNY') for e, l in ledgers.items()}
 
     def investment_at(edge, when: date) -> Decimal:
+        """取投资折算额: 持有方是外币主体时, 长期投资按期末汇率折算
+
+        抵销必须用折算后的金额, 否则资产里那笔投资消不干净, 资产与权益对不上。
+
+        :param edge: 持股边
+        :param when: 折算日
+        :return: 列报币种下的投资额
+        """
         base = edge.investment or (edge.consideration if edge.method == 'acquisition'
                                    else Decimal('0.00')) or Decimal('0.00')
         ccy = holder_ccy.get(edge.parent)
@@ -498,6 +610,13 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
                      / close_rate(fx, edge.span.start, ccy, target))
 
     def visit(node: str, path: tuple) -> tuple:
+        """递归算节点: 先算子公司再算自身, 结果进缓存
+
+        :param node: 当前节点
+        :param path: 从根节点到当前节点的路径, 用于判环
+        :return: `(调整后权益, 少数股东权益, 权益成分, 折算差额)`
+        :raises ValueError: 路径成环, 或购买法边缺实体母公司账套
+        """
         if node in path:
             raise ValueError('股权图存在环: %s' % ' -> '.join(path + (node,)))
         if node not in cache:
@@ -580,7 +699,13 @@ def worksheet(book: Book, ledgers: dict, spec: Consolidation, day: date,
     # 取得日: 只有"上面还有实体母公司"的节点才需要减取得日成分; 虚拟根的直属成员
     # 本身就是集团的顶层, 全额并入(否则成员实收资本会被当取得前净资产减掉)
     def holding_start(edge) -> date:
-        """这条边代表的持股从哪天开始: 持股下调会拆成多条边, 取得日不能被重置成下调日。"""
+        """取持股起点: 这条边代表的持股从哪天开始
+
+        持股下调会拆成多条边, 取得日不能被重置成下调日。
+
+        :param edge: 持股边
+        :return: 最早的连续持股起点
+        """
         start = edge.span.start
         moved = True
         while moved:

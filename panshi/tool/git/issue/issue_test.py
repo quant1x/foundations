@@ -21,6 +21,11 @@ from .._libs import config as _config, git as _git, http as _http
 
 
 def _record(**values):
+    """造一份平台返回的工单报文
+
+    :param values: 覆盖默认字段的取值
+    :return: 报文字典
+    """
     record = {
         "number": 7,
         "title": "Title",
@@ -36,17 +41,23 @@ def _record(**values):
 
 class GitHubAdapterTest(unittest.TestCase):
     def test_repository_must_be_configured(self):
+        """**用例**: 三处都取不到仓库标识时显式报错
+        """
         with patch.object(github, "setting", return_value=""), \
              patch.object(github, "origin_repo", return_value=""):
             with self.assertRaisesRegex(GitHostError, "仓库未指定"):
                 github.repo_name()
 
     def test_repository_defaults_to_origin(self):
+        """**用例**: 未配置时按 origin 远端推导仓库标识
+        """
         with patch.object(github, "setting", return_value=""), \
              patch.object(github, "origin_repo", return_value="acme/project"):
             self.assertEqual(github.repo_name(), "acme/project")
 
     def test_create_issue_maps_fields(self):
+        """**用例**: 建单报文按 GitHub 字段名映射, 标题去首尾空白
+        """
         with patch.object(github, "_request", return_value=_record()) as call:
             issue = github.create_issue(
                 " Title ", "Body", ["type/feature", "area/tooling"],
@@ -63,6 +74,8 @@ class GitHubAdapterTest(unittest.TestCase):
         })
 
     def test_create_legacy_issue_without_type_label(self):
+        """**用例**: `require_type=False` 时允许补录无类别标签的旧单
+        """
         with patch.object(github, "_request", return_value=_record()) as call:
             github.create_issue("Legacy", labels=["status/todo"],
                                 repo="acme/project", token="secret",
@@ -70,11 +83,15 @@ class GitHubAdapterTest(unittest.TestCase):
         self.assertEqual(call.call_args.kwargs["payload"]["labels"], ["status/todo"])
 
     def test_create_closed_issue_requires_closing_label(self):
+        """**用例**: 关闭的单缺结案标签时报错
+        """
         with self.assertRaisesRegex(GitHostError, "关闭的工单必须说明状态"):
             github.create_issue("Title", closed=True, labels=["type/feature"],
                                 repo="acme/project", token="secret")
 
     def test_create_closed_issue_maps_status(self):
+        """**用例**: 建即关闭分两步: 先建后改状态
+        """
         with patch.object(github, "_request",
                           side_effect=[_record(), _record(state="closed")]) as call:
             issue = github.create_issue("Title", labels=["type/feature", "status/done"],
@@ -88,11 +105,15 @@ class GitHubAdapterTest(unittest.TestCase):
         })
 
     def test_due_date_is_rejected(self):
+        """**用例**: GitHub 无截止日期字段, 传了即报错
+        """
         with self.assertRaisesRegex(GitHostError, "没有截止日期字段"):
             github.create_issue("Title", due_date="2026-11-15",
                                 labels=["type/feature"], repo="acme/project")
 
     def test_list_filters_pull_requests(self):
+        """**用例**: 列工单时剔除 PR, 每页条数上限 50
+        """
         issue = _record()
         pull_request = _record(number=8, pull_request={"url": "https://api.github.com/pulls/8"})
         with patch.object(github, "_request", return_value=[issue, pull_request]) as call:
@@ -102,6 +123,8 @@ class GitHubAdapterTest(unittest.TestCase):
                          {"state": "closed", "per_page": 50, "page": 1})
 
     def test_query_uses_repository_issue_search(self):
+        """**用例**: 带关键词时走搜索接口并拼出 scope 查询串
+        """
         with patch.object(github, "_request", return_value={"items": [_record()]}) as call:
             result = github.list_issues(query="label:bug crash", repo="acme/project")
         self.assertEqual(len(result), 1)
@@ -113,6 +136,8 @@ class GitHubAdapterTest(unittest.TestCase):
         })
 
     def test_update_labels_can_reopen_closed_issue(self):
+        """**用例**: 只改标签时按新状态标签把已关闭的单重新打开
+        """
         current = Issue(7, "Title", "closed", "url",
                         labels=("type/feature", "status/done"))
         with patch.object(github, "get_issue", return_value=current), \
@@ -125,6 +150,8 @@ class GitHubAdapterTest(unittest.TestCase):
         })
 
     def test_milestone_title_resolves_to_number(self):
+        """**用例**: 里程碑标题换成编号; 不存在的标题报错
+        """
         milestone = github._milestone_of({"number": 4, "title": "Next"})
         with patch.object(github, "list_milestones",
                           side_effect=[[milestone], []]):
@@ -133,6 +160,8 @@ class GitHubAdapterTest(unittest.TestCase):
                 github._milestone_number("missing", "acme/project", None)
 
     def test_create_milestone_formats_due_date(self):
+        """**用例**: 建里程碑时把 `YYYY-MM-DD` 补成 RFC3339
+        """
         record = {"number": 4, "title": "Next", "due_on": "2026-11-15T00:00:00Z"}
         with patch.object(github, "_request", return_value=record) as call:
             result = github.create_milestone(" Next ", "2026-11-15",
@@ -145,6 +174,8 @@ class GitHubAdapterTest(unittest.TestCase):
         })
 
     def test_update_label_encodes_name_in_path(self):
+        """**用例**: 改标签按旧名字定位, 名字里的 `/` 在路径里转义
+        """
         with patch.object(github, "list_labels",
                           return_value=[Label(2, "scope/name")]), \
                 patch.object(github, "_request",
@@ -157,6 +188,8 @@ class GitHubAdapterTest(unittest.TestCase):
         self.assertEqual(call.call_args.kwargs["payload"], {"new_name": "scope/new"})
 
     def test_github_uses_bearer_auth(self):
+        """**用例**: GitHub 走 Bearer 鉴权并带专用 Accept 头
+        """
         class Response:
             status_code = 200
             content = b'{"ok": true}'
@@ -164,6 +197,10 @@ class GitHubAdapterTest(unittest.TestCase):
 
             @staticmethod
             def json():
+                """返回响应体
+
+                :return: 固定报文
+                """
                 return {"ok": True}
 
         with patch.object(_http.requests, "request", return_value=Response()) as call:
@@ -176,6 +213,8 @@ class GitHubAdapterTest(unittest.TestCase):
                          "application/vnd.github+json")
 
     def test_github_label_mapping_is_canonical(self):
+        """**用例**: GitHub 的本体标签与平台标签同名, 映射恒等
+        """
         self.assertEqual(labels.wire("github", ["type/feature", "status/done"]),
                          (["type/feature", "status/done"], []))
         self.assertEqual(labels.canonical("github", ["area/tooling"]),
@@ -184,16 +223,22 @@ class GitHubAdapterTest(unittest.TestCase):
 
 class CodebergAdapterTest(unittest.TestCase):
     def test_issue_maps_internal_id(self):
+        """**用例**: Codeberg 工单的 `id` 落到内部 ID
+        """
         issue = codeberg._issue_of({"id": 1234, "number": 7})
         self.assertEqual(issue.issue_id, 1234)
 
     def test_create_legacy_issue_without_type_label(self):
+        """**用例**: 补录旧单时不强制类别标签
+        """
         with patch.object(codeberg, "_request", return_value={"number": 7}) as call:
             codeberg.create_issue("Legacy", labels=["status/todo"], repo="acme/project",
                                   token="secret", require_type=False)
         self.assertNotIn("labels", call.call_args.kwargs["payload"])
 
     def test_list_issues_excludes_pull_requests(self):
+        """**用例**: `pull_request` 为对象的是 PR 要剔除, 为 `null` 的仍是工单
+        """
         issue = {"number": 7, "title": "Open issue", "state": "open"}
         issue_with_null_pull_request = {
             "number": 9,
@@ -213,17 +258,23 @@ class CodebergAdapterTest(unittest.TestCase):
 
 class GiteeAdapterTest(unittest.TestCase):
     def test_issue_maps_internal_id_next_to_string_number(self):
+        """**用例**: Gitee 的字母数字单号与内部 ID 分别落到对应字段
+        """
         issue = gitee._issue_of({"id": 34447859, "number": "IKRKC9"})
         self.assertEqual(issue.issue_id, 34447859)
         self.assertEqual(issue.number, "IKRKC9")
 
     def test_list_issues_passes_page(self):
+        """**用例**: 列工单时透传页码, 每页条数上限 50
+        """
         with patch.object(gitee, "_call", return_value=[]) as call:
             gitee.list_issues(state="all", limit=60, repo="acme/project", page=2)
         self.assertEqual(call.call_args.kwargs["params"],
                          {"state": "all", "per_page": 50, "page": 2})
 
     def test_list_comments_passes_page_and_path(self):
+        """**用例**: 列评论的路径用字母数字单号, 页码透传
+        """
         with patch.object(gitee, "_call", return_value=[{"id": 1, "body": "x"}]) as call:
             result = gitee.list_comments("IKRKC9", limit=60, page=3,
                                          repo="acme/project")
@@ -233,6 +284,8 @@ class GiteeAdapterTest(unittest.TestCase):
         self.assertEqual(call.call_args.kwargs["params"], {"per_page": 50, "page": 3})
 
     def test_list_milestones_maps_description(self):
+        """**用例**: 里程碑说明字段被带出, 页码透传
+        """
         record = {"id": 3, "title": "0.2.0", "state": "open",
                   "due_on": "2026-11-15", "description": "Next"}
         with patch.object(gitee, "_call", return_value=[record]) as call:
@@ -246,6 +299,8 @@ class TokenConfigTest(unittest.TestCase):
     """令牌键由仓库地址域名第一段推出, 值默认取当前项目根 .env。"""
 
     def test_host_of_repo_urls(self):
+        """**用例**: 各种仓库地址写法都归到域名第一段
+        """
         cases = {
             "https://codeberg.org/quant1x/foundations.git": "codeberg",
             "https://github.com/owner/repo": "github",
@@ -261,6 +316,8 @@ class TokenConfigTest(unittest.TestCase):
             self.assertEqual(_base.host_of(url), expected, url)
 
     def test_token_env_from_domain(self):
+        """**用例**: 令牌键由域名第一段大写加 `_TOKEN` 推出, 连字符换下划线
+        """
         self.assertEqual(_base.token_env("codeberg.org"), "CODEBERG_TOKEN")
         self.assertEqual(_base.token_env("github.com"), "GITHUB_TOKEN")
         self.assertEqual(_base.token_env("gitee.com"), "GITEE_TOKEN")
@@ -268,16 +325,22 @@ class TokenConfigTest(unittest.TestCase):
         self.assertEqual(_base.token_env("my-git.example.com"), "MY_GIT_TOKEN")
 
     def test_providers_use_derived_key(self):
+        """**用例**: 三家适配器的令牌键都来自域名推导
+        """
         self.assertEqual(codeberg.TOKEN_ENV, "CODEBERG_TOKEN")
         self.assertEqual(gitee.TOKEN_ENV, "GITEE_TOKEN")
         self.assertEqual(github.TOKEN_ENV, "GITHUB_TOKEN")
 
     def test_providers_use_derived_repo_key(self):
+        """**用例**: 三家适配器的仓库键都来自域名推导
+        """
         self.assertEqual(codeberg.REPO_ENV, "CODEBERG_REPO")
         self.assertEqual(gitee.REPO_ENV, "GITEE_REPO")
         self.assertEqual(github.REPO_ENV, "GITHUB_REPO")
 
     def test_legacy_aliases_are_not_read(self):
+        """**用例**: 旧别名(`GH_TOKEN` / `LABS_GIT_*`)不再被读取
+        """
         with patch.dict(os.environ, {"GH_TOKEN": "gh", "LABS_GIT_TOKEN": "labs"}), \
              patch.object(_config, "env", return_value=""):
             for provider in (github, gitee):
@@ -290,6 +353,8 @@ class TokenConfigTest(unittest.TestCase):
                 github.repo_name()
 
     def test_origin_repo_from_remote_url(self):
+        """**用例**: 从 origin 地址取 `owner/name`; 形态不认识的返回空串
+        """
         cases = {
             "https://codeberg.org/quant1x/foundations.git": "quant1x/foundations",
             "ssh://git@codeberg.org:22/quant1x/foundations.git": "quant1x/foundations",
@@ -304,11 +369,15 @@ class TokenConfigTest(unittest.TestCase):
                 self.assertEqual(_base.origin_repo(), expected, url)
 
     def test_setting_reads_dotenv_first(self):
+        """**用例**: `.env` 优先于环境变量
+        """
         with patch.object(_config, "env", return_value="dotenv-token"):
             self.assertEqual(_base.require_token("GITHUB_TOKEN"), "dotenv-token")
             self.assertEqual(_base.setting("GITHUB_TOKEN"), "dotenv-token")
 
     def test_project_root_follows_cwd(self):
+        """**用例**: 项目根按工作目录向上找, 不按模块位置
+        """
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
             (root / "pyproject.toml").write_text("[project]\nname = 'demo'\n",
@@ -319,6 +388,8 @@ class TokenConfigTest(unittest.TestCase):
                 self.assertEqual(_base.project_root(), root)
 
     def test_origin_host_and_cli_default(self):
+        """**用例**: origin 域名推出托管方; CLI 未指定时按它选适配器
+        """
         with patch.object(_git.subprocess, "check_output",
                           return_value="https://gitee.com/quant1x/su-zhen-erp.git\n"):
             self.assertEqual(_base.origin_host(), "gitee")

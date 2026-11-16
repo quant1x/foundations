@@ -355,5 +355,5 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 ## 九、相关
 
-- 协作规范：[CONTRIBUTING.md](../../../../CONTRIBUTING.md) §8「先建单，再动手」
-- 提交规范：[AGENTS.md](../../../../AGENTS.md)
+- 协作规范：[CONTRIBUTING.md](../../../../CONTRIBUTING.md) §8「变更流程」（先建单，再动手）
+- 提交规范：[CONTRIBUTING.md](../../../../CONTRIBUTING.md) §10「git 提交规范」

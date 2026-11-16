@@ -51,21 +51,35 @@ class Entity:
 
     @property
     def statutory_currency(self) -> str:
+        """取法定货币: 注册地的法定货币
+
+        :return: 货币代码
+        """
         from .jurisdiction import statutory_currency
         return statutory_currency(self.jurisdiction)
 
     @property
     def currency(self) -> str:
-        """账簿口径 = 注册地法定货币。"""
+        """取账簿币种: 账簿口径即注册地法定货币
+
+        :return: 货币代码
+        """
         return self.statutory_currency
 
     @property
     def reporting_currency(self) -> str:
-        """内部报告口径。"""
+        """取报告币种: 内部报告口径, 未约定时同法定货币
+
+        :return: 货币代码
+        """
         return self.management_currency or self.statutory_currency
 
     def region_on(self, day):
-        """按日期取属地; 无沿革记录时回落到单一 region。"""
+        """取属地: 按日期沿革选属地, 无沿革记录时回落到单一 region
+
+        :param day: 判定日
+        :return: 该日属地代号
+        """
         for region, span in self.regions:
             if span.covers(day):
                 return region
@@ -73,13 +87,22 @@ class Entity:
 
     @property
     def listing_scope(self) -> str:
-        """报表格式适用范围: 境外上市 / 境内上市 / 非上市。"""
+        """取适用范围: 境外上市 / 境内上市 / 非上市
+
+        :return: `listed_abroad` / `listed_domestic` / `non_listed` 之一
+        """
         if self.listing:
             return self.listing
         return 'listed_domestic' if self.listed else 'non_listed' 
 
 
 def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
+    """读主体: 校验注册地已登记、管理币种在汇率表或注册地表内
+
+    :param path: 主体文件路径
+    :return: 主体列表
+    :raises ValueError: 管理货币既不在汇率表也不在注册地表内
+    """
     from .jurisdiction import statutory_currency
 
     from .fx import FxBook
@@ -109,13 +132,28 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
 
 
 def _jurisdictions():
+    """读注册地: 转发到 `load_jurisdictions`
+
+    :return: 注册地列表
+    """
     from .jurisdiction import load_jurisdictions
     return load_jurisdictions()
 
 
 def build_ledgers(book: Book, rules: RuleBook, docs: Sequence[Document], flows=None,
                   entities: Sequence[Entity] | None = None, fx=None) -> Dict[str, Ledger]:
-    """按主体分账: 建账、导入、结转, 地方口径取各自 region。"""
+    """按主体分账: 建账、导入、结转, 地方口径取各自 region
+
+    账套要推到全部业务的最晚日期: 没有本期业务的主体也要走完制度迁移与年结, 否则一笔 2026 报表里还挂着 2001 制度的科目。
+
+    :param book: 账套
+    :param rules: 规则集
+    :param docs: 全量单据
+    :param flows: `(合同列表, 付款列表)`
+    :param entities: 主体; `None` 表示现读
+    :param fx: 汇率册
+    :return: 主体代号到账簿的字典
+    """
     entities = entities or load_entities()
     from .lifecycle import load_lifecycles
     from .profile import load_profiles
@@ -169,7 +207,11 @@ TAX_ASSET = '留抵税额'             # 合并时按主体拆出的应交税费
 
 
 def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
-    """各主体的内部往来净额(按主体汇总, 应收为正、应付为负)。"""
+    """取内部往来净额: 按主体汇总, 应收为正、应付为负
+
+    :param ledgers: 各主体账簿
+    :return: 主体代号到净额的字典
+    """
     out: Dict[str, Decimal] = {}
     for entity_id, ledger in ledgers.items():
         total = sum((amount for (code, sub), amount in ledger.trial_balance().items()
@@ -179,6 +221,12 @@ def internal_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
 
 
 def _net_investment_balance(ledger: Ledger, as_of: date | None = None) -> Decimal:
+    """取净投资余额: 内部往来里打了净投资标记的部分
+
+    :param ledger: 账簿
+    :param as_of: 截止日; `None` 表示不限
+    :return: 净额
+    """
     return sum((line.amount for voucher in ledger.vouchers
                 if as_of is None or voucher.date <= as_of
                 for line in voucher.lines
@@ -187,16 +235,25 @@ def _net_investment_balance(ledger: Ledger, as_of: date | None = None) -> Decima
 
 
 def net_investment_balances(ledgers: Dict[str, Ledger]) -> Dict[str, Decimal]:
-    """各主体内部往来中属于净投资的部分(本位币计, 用于合并时分流折算差)。"""
+    """取各主体净投资: 本位币计, 用于合并时分流折算差额
+
+    :param ledgers: 各主体账簿
+    :return: 主体代号到净额的字典
+    """
     return {entity_id: _net_investment_balance(ledger) for entity_id, ledger in ledgers.items()}
 
 
 def internal_fx_split(ledgers: Dict[str, Ledger], day: date, fx,
                       target: str = 'CNY') -> tuple[Decimal, Decimal]:
-    """某日内部往来的折算差按性质拆分: (净投资, 普通往来), 已折到 target。
+    """拆折算差额: 某日内部往来的折算差按性质分成 (净投资, 普通往来), 已折到 `target`
 
-    内部往来是货币性项目, 按期末日即期折算即可, 不必把整本账的余额表都折一遍 ——
-    合并利润表要按期间算三次差额, 这里只碰内部往来科目, 成本与主体数成正比而不与科目数。
+    内部往来是货币性项目, 按期末日即期折算即可, 不必把整本账都折一遍 —— 合并利润表要按期间算三次差额, 这里只碰内部往来科目, 成本与主体数成正比而不与科目数。
+
+    :param ledgers: 各主体账簿
+    :param day: 折算日
+    :param fx: 汇率册
+    :param target: 列报币种
+    :return: `(净投资折算差, 普通往来折算差)`
     """
     from .translation import close_rate
 
@@ -213,7 +270,16 @@ def internal_fx_split(ledgers: Dict[str, Ledger], day: date, fx,
 
 def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date | None = None,
                  fx=None, target: str = 'CNY') -> Dict[tuple, Decimal]:
-    """合并试算: 各主体先折成本位币再逐科目相加, 内部往来对冲为零。"""
+    """合并试算: 各主体先折成本位币再逐科目相加, 内部往来对冲为零
+
+    :param ledgers: 各主体账簿
+    :param book: 账套; 涉及外币时必需
+    :param day: 报表日; 涉及外币时必需
+    :param fx: 汇率册; 涉及外币时必需
+    :param target: 列报币种
+    :return: (科目, 明细) 到金额的合并试算
+    :raises ValueError: 涉及不同本位币却没给 book / day / fx, 或内部往来未轧平
+    """
     from .translation import OCI_FX, translate_balances
 
     foreign = {getattr(l, 'currency', 'CNY') for l in ledgers.values()} - {target}
@@ -221,7 +287,11 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
         raise ValueError('合并涉及不同记账本位币(%s), 需提供 book/day/fx 做报表折算'
                          % ', '.join(sorted(foreign)))
     def balances_of(ledger: Ledger) -> Dict[tuple, Decimal]:
-        """给 day 就按那一天取余额: 合并报表可能不是年末, 不能悄悄用"当前"余额。"""
+        """取余额: 给 `day` 就按那一天取; 外币主体先做报表折算
+
+        :param ledger: 账簿
+        :return: (科目, 明细) 到金额
+        """
         if not foreign:
             return ledger.trial_balance(day)
         assert book is not None and day is not None and fx is not None  # 上面已保证
@@ -264,11 +334,15 @@ def consolidated(ledgers: Dict[str, Ledger], book: Book | None = None, day: date
 
 def eliminations(book: Book, docs: Sequence[Document], day: date,
                  ledgers: Dict[str, Ledger] | None = None) -> tuple[List[Line], Decimal]:
-    """内部交易抵消分录: 抵消收入成本 + 冲回存货中的未实现利润。
+    """内部交易抵消: 抵消收入成本, 并按买方期末结存比例冲回未实现利润
 
-    未实现利润按**期末实际结存比例**拆: 比例 = min(1, 买方期末存货余额 ÷ 本期内部购入
-    净额), 同一买方多笔内部采购按比例分摊。不给 `ledgers` 时退回"全额仍在存货中"的
-    保守假设(全部冲回) —— 那是旧口径, 只在拿不到账套时使用。
+    结存比例 = min(1, 买方期末存货余额 ÷ 本期内部购入净额); 不给 `ledgers` 时退回「全额仍在存货中」的保守假设。
+
+    :param book: 账套
+    :param docs: 单据
+    :param day: 报表日
+    :param ledgers: 各主体账簿; `None` 表示按全额冲回
+    :return: `(抵消分录, 未实现利润)`
     """
     from .ledger import Line as _Line
 
@@ -311,10 +385,18 @@ def eliminations(book: Book, docs: Sequence[Document], day: date,
 
 def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[Document],
                          day: date, fx=None, presentation: str = 'CNY') -> dict:
-    """合并报表口径的数字: 各主体报表相加, 再扣内部交易与未实现利润。
+    """合并口径数字: 各主体报表相加, 再扣内部交易与未实现利润
 
-    账簿已经结转, 损益科目余额为零, 所以抵消只能落在报表口径, 而不是再做一张
-    试算平衡层面的抵消分录 —— 这一点与手工合并工作底稿的做法一致。
+    账簿已结转, 损益科目余额为零, 所以抵消只能落在报表口径, 不再做试算平衡层面的抵消分录。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param docs: 单据
+    :param day: 报表日
+    :param fx: 汇率册
+    :param presentation: 列报币种
+    :return: 收入、成本、存货、利润、未实现利润等口径的数字
+    :raises ValueError: 涉及不同本位币却没给汇率册
     """
     from .reports import balance_sheet, income_statement
     from .translation import average_rate, close_rate, translate_balances
@@ -362,6 +444,11 @@ def consolidated_summary(book: Book, ledgers: Dict[str, Ledger], docs: Sequence[
 
 
 def summary(ledgers: Dict[str, Ledger]) -> List[str]:
+    """摘要: 逐主体给出凭证张数与借贷合计, 末行给合并合计
+
+    :param ledgers: 各主体账簿
+    :return: 摘要行列表
+    """
     lines = []
     for entity_id, ledger in ledgers.items():
         debit, credit = ledger.total()
@@ -375,6 +462,10 @@ def summary(ledgers: Dict[str, Ledger]) -> List[str]:
 
 
 def main() -> int:
+    """跑一遍: 建全部主体的账簿并打印摘要
+
+    :return: 退出码
+    """
     from .documents import load_documents
     from .flows import load_flows
     from .importer import FIXTURE

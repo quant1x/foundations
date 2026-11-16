@@ -92,6 +92,7 @@ pub trait Value {
 pub struct BoolFlag(Rc<Cell<bool>>);
 
 impl BoolFlag {
+    /// 以给定初值新建句柄。
     fn new(value: bool) -> Self {
         Self(Rc::new(Cell::new(value)))
     }
@@ -134,6 +135,7 @@ impl Value for BoolFlag {
 pub struct StringFlag(Rc<RefCell<String>>);
 
 impl StringFlag {
+    /// 以给定初值新建句柄。
     fn new(value: String) -> Self {
         Self(Rc::new(RefCell::new(value)))
     }
@@ -168,6 +170,7 @@ impl Value for StringFlag {
 pub struct IntFlag(Rc<Cell<i64>>);
 
 impl IntFlag {
+    /// 以给定初值新建句柄。
     fn new(value: i64) -> Self {
         Self(Rc::new(Cell::new(value)))
     }
@@ -202,6 +205,7 @@ impl Value for IntFlag {
 pub struct FloatFlag(Rc<Cell<f64>>);
 
 impl FloatFlag {
+    /// 以给定初值新建句柄。
     fn new(value: f64) -> Self {
         Self(Rc::new(Cell::new(value)))
     }
@@ -467,6 +471,7 @@ impl FlagSet {
         self.parse(std::env::args().skip(1))
     }
 
+    /// 按 `error_handling` 处置解析错误: 返回、退出(帮助退 0、其余退 2)或 panic。
     fn finish(&mut self, err: FlagError) -> Result<(), FlagError> {
         match self.error_handling {
             ErrorHandling::ContinueOnError => Err(err),
@@ -477,6 +482,7 @@ impl FlagSet {
         }
     }
 
+    /// 打印错误与用法, 返回 Invalid 错误; 是否继续由 `error_handling` 决定。
     fn failf(&mut self, message: String) -> FlagError {
         let err = FlagError::Invalid(message);
         let _ = writeln!(self.output, "{err}");
@@ -484,6 +490,7 @@ impl FlagSet {
         err
     }
 
+    /// 把文本写进已有 flag 的取值; 类型转换失败原样返回错误。
     fn set_value(&mut self, name: &str, value: &str) -> Result<(), String> {
         self.formal
             .get_mut(name)
@@ -492,6 +499,7 @@ impl FlagSet {
             .set(value)
     }
 
+    /// 解析一个选项: 拆出名字、内联值与粘连值, 按类型写入; 返回 false 表示本词不是选项。
     fn parse_one(&mut self) -> Result<bool, FlagError> {
         if self.args.is_empty() {
             return Ok(false);
@@ -583,6 +591,7 @@ pub fn unquote_usage(flag: &Flag) -> (String, String) {
     (flag.value.type_name().to_string(), usage.clone())
 }
 
+/// 拼一行帮助文本: 名字、占位符、用法, 非零默认值再追 `(default ...)`。
 fn default_line(flag: &Flag) -> String {
     let mut line = format!("  -{}", flag.name);
     let (placeholder, usage) = unquote_usage(flag);
@@ -606,6 +615,7 @@ fn default_line(flag: &Flag) -> String {
     line
 }
 
+/// 给默认值加引号, 并转义反斜杠与引号。
 fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -620,14 +630,17 @@ fn quote(text: &str) -> String {
     out
 }
 
+/// 统一的解析失败说明; 调用方负责补上下文。
 fn parse_error() -> String {
     "parse error".to_string()
 }
 
+/// 统一的越界说明; 调用方负责补上下文。
 fn range_error() -> String {
     "value out of range".to_string()
 }
 
+/// 按 `1/0`、`t/f`、`true/false`(各大小写) 解析布尔。
 fn parse_bool(text: &str) -> Result<bool, String> {
     match text {
         "1" | "t" | "T" | "TRUE" | "true" | "True" => Ok(true),
@@ -636,6 +649,7 @@ fn parse_bool(text: &str) -> Result<bool, String> {
     }
 }
 
+/// 解析整数: 可选正负号、`0x`/`0o`/`0b` 前缀与下划线分隔, 越界报错。
 fn parse_int64(text: &str) -> Result<i64, String> {
     let (negative, body) = match text.as_bytes().first() {
         Some(b'+') => (false, &text[1..]),
@@ -703,6 +717,7 @@ fn parse_int64(text: &str) -> Result<i64, String> {
     Ok(value)
 }
 
+/// 解析浮点: 支持 `nan`/`inf`、十进制与带 `p` 指数的十六进制形式。
 fn parse_float64(text: &str) -> Result<f64, String> {
     if text.is_empty() || text.trim() != text {
         return Err(parse_error());
@@ -740,6 +755,7 @@ fn parse_float64(text: &str) -> Result<f64, String> {
     Ok(value)
 }
 
+/// 校验十进制写法(单个小数点、下划线位置)并去掉下划线, 交给 `f64` 解析。
 fn clean_decimal(negative: bool, body: &str) -> Result<String, String> {
     let (mantissa, exponent) = match body.split_once('e') {
         Some((mantissa, exponent)) => (mantissa, Some(exponent)),
@@ -775,6 +791,7 @@ fn clean_decimal(negative: bool, body: &str) -> Result<String, String> {
     Ok(cleaned)
 }
 
+/// 校验十六进制浮点写法并去掉下划线, 保留 `0x`/`p` 供后续解析。
 fn clean_hex_float(negative: bool, body: &str) -> Result<String, String> {
     let (mantissa, exponent) = body[2..].split_once('p').ok_or_else(parse_error)?;
     if mantissa.is_empty() || !mantissa.chars().any(|ch| ch.is_ascii_hexdigit()) {
@@ -807,6 +824,7 @@ fn clean_hex_float(negative: bool, body: &str) -> Result<String, String> {
     Ok(cleaned)
 }
 
+/// 拆出指数符号与数字部分, 顺带校验数字与下划线位置。
 fn split_exponent(exponent: &str) -> Result<(&str, &str), String> {
     let (sign, digits) = match exponent.as_bytes().first() {
         Some(b'+') => ("+", &exponent[1..]),
@@ -822,6 +840,7 @@ fn split_exponent(exponent: &str) -> Result<(&str, &str), String> {
     Ok((sign, digits))
 }
 
+/// 下划线只许夹在两个同进制数字之间。
 fn valid_underscores(text: &str, base: u32) -> bool {
     let chars: Vec<char> = text.chars().collect();
     for (index, ch) in chars.iter().enumerate() {

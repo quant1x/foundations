@@ -76,6 +76,7 @@ pub fn parse_tz(name: &str) -> Result<Tz, CronError> {
         .map_err(|_| CronError::UnknownTimezone(name.to_string()))
 }
 
+/// 解析单个数字并校验落在区间内。
 fn parse_number(text: &str, field: &'static str, low: u32, high: u32) -> Result<u32, CronError> {
     let value: u32 = text
         .parse()
@@ -86,6 +87,7 @@ fn parse_number(text: &str, field: &'static str, low: u32, high: u32) -> Result<
     Ok(value)
 }
 
+/// 解析一个字段: 逗号分隔的项, 每项可带 `/步长`, 支持 `*` 与 `a-b` 区间。
 fn parse_field(
     text: &str,
     field: &'static str,
@@ -211,6 +213,7 @@ impl CronSchedule {
         self.tz
     }
 
+    /// 日期是否命中: 月须命中; 日与星期都受限时任一命中即可, 只限其一时按它判。
     fn day_matches(&self, day: NaiveDate) -> bool {
         if !self.months.contains(&day.month()) {
             return false;

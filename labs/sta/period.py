@@ -33,7 +33,15 @@ class ClosingError(ValueError):
 
 
 def _code(book: Book, ledger: Ledger, day: date, name) -> str:
-    """按名称取科目码; 名字随制度变(如邮电的"收支差额"), 所以允许给一组候选名。"""
+    """查科目码: 按名称取科目编码, 名字随制度变, 允许给一组候选名
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 查询日
+    :param name: 科目名或候选名
+    :return: 科目编码
+    :raises ClosingError: 该日科目表里没有这些名字
+    """
     names = (name,) if isinstance(name, str) else tuple(name)
     for acc in ledger.coa(book, day):
         if acc.name in names:
@@ -42,12 +50,31 @@ def _code(book: Book, ledger: Ledger, day: date, name) -> str:
 
 
 def pnl_codes(book: Book, ledger: Ledger, day: date) -> List[str]:
+    """列损益科目: 该日科目表里类别为损益的科目编码
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 查询日
+    :return: 科目编码列表
+    """
     return [a.code for a in ledger.coa(book, day) if a.category == '损益']
 
 
 def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
                bank: str | None = '', cash: Decimal = Decimal('1000.00')) -> Voucher:
-    """建账: 期初投入资本(银行 + 备用金)。没有这一步, 资产负债表上资产没有来源。"""
+    """建账: 记期初投入资本 (银行加备用金)
+
+    没有这一步, 资产负债表上资产没有来源。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 建账日
+    :param capital: 银行投入的资本
+    :param bank: 银行科目编码; 空表示按名称自动取
+    :param cash: 备用金金额
+    :return: 建账凭证
+    :raises ClosingError: 科目表里找不到现金或银行存款科目
+    """
     # 科目名随制度变: 2001 制度与两则两制叫"现金", 2007 后叫"库存现金"
     names = {a.name: a.code for a in ledger.coa(book, day)}
     cash_code = names.get('库存现金') or names.get('现金')
@@ -67,10 +94,15 @@ def open_books(book: Book, ledger: Ledger, day: date, capital: Decimal,
 
 
 def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
-    """制度切换重分类: 把旧科目余额搬到新科目, 旧科目清零。
+    """制度切换重分类: 把旧科目余额搬到新科目, 旧科目清零
 
-    只搬资产/负债/权益 —— 损益在年末已经结平。这条凭证是切换期"三方勾稽"的第二方,
-    第一方是上期报表, 第三方是本期期初余额。
+    只搬资产 / 负债 / 权益 —— 损益在年末已经结平。这条凭证是切换期「三方勾稽」的第二方, 第一方是上期报表, 第三方是本期期初余额。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 切换日
+    :return: 重分类凭证; 无事可做时返回 `None`
+    :raises ClosingError: 旧科目有余额却无处可去
     """
     prev = day - timedelta(days=1)
     industry = getattr(ledger, 'industry', '')
@@ -143,10 +175,19 @@ def migrate(book: Book, ledger: Ledger, day: date) -> Voucher | None:
 
 
 def _adopt_extensions(book: Book, ledger, old, prev: date, day: date, extensions, new):
-    """行业办法把原先自设的科目正式编号后, 把同名自设科目的余额改挂到法定科目。
+    """改挂自设科目: 行业办法把原先自设的科目正式编号后, 把同名自设科目的余额改挂到法定科目
 
-    只按**名称完全相同**匹配, 且只在本次切换新增的科目里找; 一条自设科目对上多个法定科目时拒绝,
-    不做猜测。改挂后自设科目仍然登记着(余额为 0), 报表按 parent 归并不受影响。
+    只按名称完全相同匹配, 且只在本次切换新增的科目里找; 一条自设科目对上多个法定科目时拒绝, 不做猜测。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param old: 旧制度
+    :param prev: 切换前一日
+    :param day: 切换日
+    :param extensions: 账套自设科目
+    :param new: 新制度
+    :return: 改挂凭证; 无余额可挂时返回 `None`
+    :raises ClosingError: 自设科目对上多个同名法定科目
     """
     old_codes = {acc.code for acc in book.coa_of(old.id)}
     fresh = [acc for acc in book.coa_of(new.id) if acc.code not in old_codes]
@@ -172,7 +213,14 @@ def _adopt_extensions(book: Book, ledger, old, prev: date, day: date, extensions
 
 
 def _migration(book: Book, old: str, new: str, industry: str):
-    """按(旧制度, 新制度, 行业)取显式迁移表; 没有就返回 None, 退回科目自带的 lineage。"""
+    """取迁移表: 按 (旧制度, 新制度, 行业) 找显式迁移表
+
+    :param book: 账套
+    :param old: 旧制度代号
+    :param new: 新制度代号
+    :param industry: 行业
+    :return: 迁移表; 没有则返回 `None`, 退回科目自带的 lineage
+    """
     path = Path(book.root) / 'coa' / 'migrations'
     for item in sorted(path.glob('*.yaml')) if path.exists() else []:
         raw = yaml.safe_load(item.read_text(encoding='utf-8')) or []
@@ -204,6 +252,13 @@ class _MigrationRow:
 
 
 def _row(raw: dict, where: str) -> _MigrationRow:
+    """读一条规则: 把字典转成 `_MigrationRow` 并校验策略与目标科目
+
+    :param raw: 规则字典
+    :param where: 出处, 用在报错信息里
+    :return: 迁移规则
+    :raises ContractError: 策略不认识, 或该策略缺 `target_code`
+    """
     from .asof import ContractError
     strategy = str(raw.get('strategy') or 'merge')
     if strategy not in _STRATEGIES:
@@ -222,12 +277,26 @@ class _MigrationTable(list):
     """迁移表: 一组旧码 → 新码的规则, 附带来源说明。"""
 
     def __init__(self, rows, source: str):
+        """构造: 记下规则与来源说明
+
+        :param rows: 迁移规则
+        :param source: 出处
+        """
         super().__init__(rows)
         self.source = source
 
 
 def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | None:
-    """结转当月损益; 当月无损益发生则不生成凭证, 但期间仍锁定。"""
+    """结转当月: 把损益类科目清零, 差额进本年利润
+
+    当月无损益发生则不生成凭证, 但期间仍锁定。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :return: 结转凭证; 无损益可结时为 `None`
+    """
     if ledger.is_closed(year, month):
         return None
     last = calendar.monthrange(year, month)[1]
@@ -259,7 +328,16 @@ def close_month(book: Book, ledger: Ledger, year: int, month: int) -> Voucher | 
 
 
 def close_year(book: Book, ledger: Ledger, year: int) -> Voucher | None:
-    """年末把本年利润转入利润分配; 先确保 12 月已结转。"""
+    """年结: 把本年利润转入利润分配
+
+    年结凭证属于 12 月账: 先临时反结账, 入账后再结回去。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :return: 年结凭证; 本年利润余额为零时为 `None`
+    :raises ClosingError: 12 月尚未结转
+    """
     if not ledger.is_closed(year, 12):
         raise ClosingError('%d 年 12 月尚未结转, 不能年结' % year)
     as_of = date(year, 12, 31)
@@ -285,9 +363,21 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
               rules=None, assets=None, flows=None, fx=None,
               currency: str = 'CNY', until: date | None = None,
               region_of=None) -> list[Voucher]:
-    """按时间顺序把发生过业务的月份逐月结转, 年末再年结。
+    """顺序结转: 逐月计提与结转, 年末再年结
 
-    until 用于把期间推进到指定年份(例如账上业务停在 2019, 但要出到 2026 的报表)。
+    `until` 用于把期间推进到指定年份 (例如账上业务停在 2019, 但要出到 2026 的报表)。年份必须连续: 中间没有业务的年份也要走一遍, 否则制度切换的重分类会被跳过。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param region: 地区代号
+    :param rules: 规则集; `None` 表示现读
+    :param assets: 固定资产台账; `None` 表示现读
+    :param flows: `(合同列表, 付款列表)`
+    :param fx: 汇率册; 给了才做期末重估
+    :param currency: 账套本位币
+    :param until: 推到该年份
+    :param region_of: 日期到地区代号的函数, 用于迁移后按当期属地取地方口径
+    :return: 本轮生成的凭证列表
     """
     if rules is None:
         from .rules import RuleBook
@@ -350,6 +440,10 @@ def close_all(book: Book, ledger: Ledger, region: str | None = None,
 
 
 def main() -> int:
+    """跑一遍: 导入示例批次、建账并结转, 打印本年利润与利润分配余额
+
+    :return: 退出码; 借贷不平返回 1
+    """
     from .documents import load_documents
     from .flows import load_flows
     from .fx import FxBook

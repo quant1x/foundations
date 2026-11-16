@@ -8,9 +8,11 @@ from git import Repo
 
 
 def detect_gitdir(path: str = './', retry_count: int = 0) -> str:
-    """
-    从当前目录开始检测是否git目录
-    :return:
+    """从给定目录向上找 git 仓库根(最多退三层)
+
+    :param path: 起始目录
+    :param retry_count: 已向上尝试的次数, 调用方一般不用传
+    :return: 仓库根目录; 找不到时为 `./`
     """
     path = path.strip()
     path = os.path.abspath(path)
@@ -25,11 +27,10 @@ def detect_gitdir(path: str = './', retry_count: int = 0) -> str:
 
 
 def project_version(incr: bool = False) -> tuple[str, str]:
-    """
-    获取项目版本号, 取自git的tag
-    这个函数不能在发行后运行, 只能用于打包时自动检测最新的tag作为版本号
-    :param incr:
-    :return:
+    """取项目版本: 从 git tag 里挑最大的 `vX.Y.Z`; 发行后不可用, 只服务于打包
+
+    :param incr: 是否把末位版本号加一
+    :return: `(版本号, 首个带标注标签的打标人)`; 没有任何 tag 时为 `0.0.0`
     """
     author = 'unknown'
     path = detect_gitdir()

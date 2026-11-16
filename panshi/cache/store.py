@@ -42,19 +42,30 @@ CacheInfo = namedtuple("CacheInfo", ["hits", "misses", "maxsize", "currsize"])
 
 
 class _Entry(NamedTuple):
+    """一条缓存记录: 取值与它失效的触发时刻
+
+    :param value: 被装饰函数的返回值
+    :param expires_at: 失效时刻(写入之后的下一个 cron 触发点)
+    """
     value: object
     expires_at: datetime
 
 
 def _make_key(args: Tuple[object, ...], kwargs: Dict[str, object]) -> object:
-    """参数键, 与 `lru_cache` 同口径: 位置参数原样, 关键字参数按名排序后整体成键。"""
+    """参数键, 与 `lru_cache` 同口径: 位置参数原样, 关键字参数按名排序后整体成键。
+
+    :param args: 位置参数
+    :param kwargs: 关键字参数
+    :return: 可直接做字典键的元组
+    """
     if kwargs:
         return (args, tuple(sorted(kwargs.items())))
     return args
 
 
 class _CronCache:
-    """`cron_cache` 返回的可调用对象, 持有缓存、计数与时钟。"""
+    """`cron_cache` 返回的可调用对象, 持有缓存、计数与时钟。
+    """
 
     def __init__(
         self,
@@ -64,6 +75,14 @@ class _CronCache:
         maxsize: int | None,
         clock: Callable[[], datetime],
     ):
+        """**建缓存对象**: 绑定被装饰函数、过期计划与时钟
+
+        :param func: 被装饰的函数
+        :param schedule: 已解析的 cron 计划, 用于算失效时刻
+        :param expr: 原始表达式, 供 `cache_parameters()` 回报
+        :param maxsize: 条目上限; `None` 不限, `0` 表示只透传不缓存
+        :param clock: 取当前时刻的函数, 返回带时区的时刻
+        """
         update_wrapper(self, func)
         self._func = func
         self._schedule = schedule
@@ -76,6 +95,14 @@ class _CronCache:
         self._misses = 0
 
     def __call__(self, *args, **kwargs):
+        """取缓存或调用被装饰函数
+
+        命中且未到失效时刻直接返回; 否则调用一次并按业务主键覆盖写入。
+
+        :param args: 位置参数, 参与组键
+        :param kwargs: 关键字参数, 参与组键
+        :return: 缓存值或本次调用结果
+        """
         key = _make_key(args, kwargs)
         now = self._clock()
         with self._lock:
@@ -100,7 +127,8 @@ class _CronCache:
         return value
 
     def cache_clear(self) -> None:
-        """清空所有条目与计数。"""
+        """清空所有条目与计数。
+        """
         with self._lock:
             self._data.clear()
             self._hits = 0
@@ -111,6 +139,8 @@ class _CronCache:
 
         语义上不必调 —— 过期条目在下一次读取时必然重算; 这个方法只为"返回值大、键会
         膨胀"的调用方退还内存, 不在读写路径上自动执行(避免每次写都扫一遍)。
+
+        :return: 删除的条目数
         """
         now = self._clock()
         with self._lock:
@@ -120,12 +150,18 @@ class _CronCache:
             return len(expired)
 
     def cache_info(self) -> CacheInfo:
-        """命中 / 未命中 / 容量 / 当前条目数, 字段与 `lru_cache.cache_info()` 一致。"""
+        """命中 / 未命中 / 容量 / 当前条目数, 字段与 `lru_cache.cache_info()` 一致。
+
+        :return: 计数快照
+        """
         with self._lock:
             return CacheInfo(self._hits, self._misses, self._maxsize, len(self._data))
 
     def cache_parameters(self) -> Dict[str, object]:
-        """构造该装饰器时使用的参数快照。"""
+        """构造该装饰器时使用的参数快照。
+
+        :return: `expr` / `maxsize` / `tz` 三项
+        """
         return {
             "expr": self._expr,
             "maxsize": self._maxsize,
@@ -146,6 +182,8 @@ def cron_cache(
     :param maxsize: 条目上限, `None` 不限制, `0` 表示只透传不缓存; 超出按 LRU 淘汰。
     :param tz: 表达式解释所用时区, 缺省 UTC。
     :param debug_clock: 调试 / 自检用的时钟, 返回带时区的当前时刻; 生产路径不传、不设。
+    :return: 装饰器
+    :raises ValueError: `maxsize` 不是 `None` 或非负整数, 或表达式非法
     """
     if maxsize is not None and (not isinstance(maxsize, int) or maxsize < 0):
         raise ValueError(f"maxsize 需要 None 或非负整数, 收到 {maxsize!r}")
@@ -154,6 +192,11 @@ def cron_cache(
     clock = debug_clock or (lambda: datetime.now(schedule.timezone))
 
     def decorator(func: Callable) -> Callable:
+        """把被装饰函数包成带缓存的调用对象
+
+        :param func: 被装饰的函数
+        :return: `_CronCache` 实例
+        """
         return _CronCache(func, schedule, expr, maxsize, clock)
 
     return decorator

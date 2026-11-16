@@ -44,6 +44,12 @@ currencies:'''
 
 
 def build(start: int, end: int) -> str:
+    """按年份生成汇率快照 YAML。
+
+    :param start: 起始年
+    :param end: 结束年; 当年取最新可得定盘价
+    :return: YAML 文本
+    """
     lines = [HEADER]
     for currency in CURRENCIES:
         lines.append('  %s:' % currency)
@@ -65,6 +71,11 @@ def build(start: int, end: int) -> str:
 
 
 def main(argv=None) -> int:
+    """生成或预览汇率快照。
+
+    :param argv: 命令行参数; 不给则取 sys.argv
+    :return: 退出码, 正常为 0
+    """
     ap = argparse.ArgumentParser(description='从 mopr 生成即期汇率快照')
     ap.add_argument('--write', action='store_true')
     ap.add_argument('--start', type=int, default=2006)

@@ -39,7 +39,11 @@ API = _codeberg  # 由 main() 按 --host 替换
 
 
 def _body_of(args: argparse.Namespace) -> str:
-    """正文来源: `--body-file` 优先(便于写长文与多行), 其次 `--body`。"""
+    """正文来源: `--body-file` 优先(便于写长文与多行), 其次 `--body`。
+
+    :param args: 已解析的命令行参数
+    :return: 正文文本; 两处都没给时为空串
+    """
     if getattr(args, "body_file", ""):
         return Path(args.body_file).read_text(encoding="utf-8")
     return getattr(args, "body", "") or ""
@@ -50,6 +54,10 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
 
     标签按**本体名**显示(英文槽位), 平台私有标签(月份、模块)原样跟在后面 —— 一张单在两个
     平台上说的是同一件事, 不必再看平台名。
+
+    :param issue: 待打印的工单
+    :param detail: 是否摊开属性与时间
+    :param repo: 仓库标识, 用于标签映射
     """
     known, extra = _labels.canonical(_host_name(), issue.labels, repo)
     labels = ",".join(known + extra) or "-"
@@ -66,7 +74,12 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
 
 
 def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
-    """本体里有、该平台没有对应的标签: 提示已忽略, 不静默丢弃。"""
+    """本体里有、该平台没有对应的标签: 提示已忽略, 不静默丢弃。
+
+    :param host: 托管方名
+    :param names: 本体标签名
+    :param repo: 仓库标识
+    """
     _, dropped = _labels.wire(host, names, repo)
     if dropped:
         print(f"注意: {host} 没有 {' / '.join(dropped)} 的对应标签, 本次忽略",
@@ -74,6 +87,12 @@ def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
 
 
 def _cmd_create(args: argparse.Namespace) -> int:
+    """`create` 子命令: 校验标签与状态, 打印干跑报文或真发请求
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    :raises GitHostError: 平台不支持截止日、标签或状态不自洽, 或接口失败
+    """
     body = _body_of(args)
     host = _host_name()
     slug = API.repo_name(args.repo)
@@ -99,6 +118,12 @@ def _cmd_create(args: argparse.Namespace) -> int:
 
 
 def _cmd_edit(args: argparse.Namespace) -> int:
+    """`edit` 子命令: 只改传入的字段
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    :raises GitHostError: 状态非法、标签与状态不自洽, 或接口失败
+    """
     body = _body_of(args) if (args.body or args.body_file) else None
     slug = API.repo_name(args.repo)
     if args.label:
@@ -113,12 +138,22 @@ def _cmd_edit(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
+    """`show` 子命令: 摊开打印单张工单
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    """
     _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
                  repo=API.repo_name(args.repo))
     return 0
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
+    """`list` 子命令: 逐个打印摘要行
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    """
     issues = API.list_issues(state=args.state, limit=args.limit, query=args.query,
                              repo=args.repo)
     if not issues:
@@ -131,12 +166,23 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_comment(args: argparse.Namespace) -> int:
+    """`comment` 子命令: 追加评论并打印地址
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    """
     url = API.add_comment(args.index, _body_of(args), repo=args.repo)
     print(url or f"#{args.index} 已追加评论")
     return 0
 
 
 def _cmd_label(args: argparse.Namespace) -> int:
+    """`label` 子命令: `map` 打映射表, `list` 列标签, `create` 建标签, `edit` 改标签
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    :raises GitHostError: 该托管方不支持改标签, 或接口失败
+    """
     if args.action == "map":
         host = _host_name()
         slug = API.repo_name(args.repo)
@@ -169,6 +215,12 @@ def _cmd_label(args: argparse.Namespace) -> int:
 
 
 def _cmd_milestone(args: argparse.Namespace) -> int:
+    """`milestone` 子命令: `list` 列里程碑, `create` 建里程碑
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    :raises GitHostError: 该托管方不支持建里程碑, 或接口失败
+    """
     if args.action == "list":
         for item in API.list_milestones(args.state, repo=args.repo):
             print(f"{item.id}\t{item.state}\t{(item.due_on or '-')[:10]}\t{item.title}\t"
@@ -183,6 +235,11 @@ def _cmd_milestone(args: argparse.Namespace) -> int:
 
 
 def _cmd_sync(args: argparse.Namespace) -> int:
+    """`sync` 子命令: 把来源工单幂等对齐到目标托管方, 列出目标端独有的单
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    """
     source_host = _host_name()
     source_repo = _sync.provider_of(source_host).repo_name(args.source_repo or None)
     target_repo = _sync.provider_of(args.target_host).repo_name(args.target_repo or None)
@@ -196,6 +253,10 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 
 
 def _host_name() -> str:
+    """反查当前适配器对应的托管方名
+
+    :return: 托管方名; 反查不到时返回缺省托管方
+    """
     for name, module in HOSTS.items():
         if module is API:
             return name
@@ -203,6 +264,10 @@ def _host_name() -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """构建命令行解析器(含 create / edit / show / list / comment / label / milestone / sync 子命令)
+
+    :return: 解析器
+    """
     parser = argparse.ArgumentParser(prog="labs-git-issue",
                                      description="把需求写进工单平台并维护属性")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
@@ -211,6 +276,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_body_args(p: argparse.ArgumentParser) -> None:
+        """给子命令挂 `--body` 与 `--body-file`
+
+        :param p: 目标子解析器
+        """
         p.add_argument("--body", default="", help="正文")
         p.add_argument("--body-file", default="", help="从文件读正文(UTF-8), 优先于 --body")
 
@@ -302,6 +371,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI 入口: 定托管方与状态取值后分派子命令
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码 —— 0 成功, 1 参数或调用失败
+    """
     global API
     args = build_parser().parse_args(argv)
     host = args.host

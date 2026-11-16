@@ -31,9 +31,18 @@ from .statements import cashflow as statement_cashflow
 def export_entity(book: Book, ledger: Ledger, entity_id: str, as_of: date,
                   out_dir: Path, region: str | None = None,
                   period=None) -> Dict[str, Path]:
-    """导出单主体报表; `period` 给出时按该区间出利润表、现金流量表与申报表。
+    """导出单主体: 资产负债、利润、附注、现金流、权益变动与申报表
 
-    `as_of` 只在没有 `period` 时使用; 给了区间就以区间结束日为资产负债表日。
+    `period` 给出时按该区间出利润表、现金流量表与申报表, 且以区间结束日为资产负债表日; 没有 `period` 时用 `as_of`。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param entity_id: 主体代号
+    :param as_of: 报表日
+    :param out_dir: 输出目录
+    :param region: 地区代号
+    :param period: 期间
+    :return: 文件名到文件路径的字典
     """
     if period is not None:
         as_of = period.end
@@ -41,6 +50,11 @@ def export_entity(book: Book, ledger: Ledger, entity_id: str, as_of: date,
     written: Dict[str, Path] = {}
 
     def save(name: str, text: str) -> None:
+        """落一个文件: 文本以 UTF-8 写盘并登记路径
+
+        :param name: 文件名
+        :param text: 文件内容, 末尾自动补一个换行
+        """
         path = out_dir / name
         path.write_text(text + '\n', encoding='utf-8')
         written[name] = path
@@ -77,7 +91,16 @@ def export_entity(book: Book, ledger: Ledger, entity_id: str, as_of: date,
 
 def export_all(book: Book, ledgers: Dict[str, Ledger], regions: Dict[str, str],
                as_of: date, root: Path, period=None) -> Dict[str, Dict[str, Path]]:
-    """按主体分别导出到 root/<entity>/。"""
+    """按主体导出: 每个主体落到 `root/<entity>/`
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param regions: 主体到地区代号
+    :param as_of: 报表日
+    :param root: 输出根目录
+    :param period: 期间
+    :return: 主体到「文件名到路径」的字典
+    """
     out = {}
     for entity_id, ledger in ledgers.items():
         out[entity_id] = export_entity(book, ledger, entity_id, as_of,
@@ -89,9 +112,22 @@ def export_all(book: Book, ledgers: Dict[str, Ledger], regions: Dict[str, str],
 def export_consolidation(book: Book, ledgers: Dict[str, Ledger], spec, as_of: date,
                          out_dir: Path, docs=(), settlements=None, fx=None,
                          period=None, ownership=None) -> Dict[str, Path]:
-    """导出一个合并口径: 四张报表 + 现金流附注 + 分部附注。
+    """导出合并口径: 四张报表加现金流附注与分部附注
 
     成员不在本账套时直接拒绝 —— 少一个成员出的合并报表是全零, 比不导出更糟。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param spec: 合并口径
+    :param as_of: 报表日
+    :param out_dir: 输出目录
+    :param docs: 单据
+    :param settlements: 内部收付台账
+    :param fx: 汇率册
+    :param period: 期间
+    :param ownership: 股权图
+    :return: 文件名到文件路径的字典
+    :raises ValueError: 合并口径的成员不在本账套
     """
     from .consolidation import members_missing
     from .equity import consolidated_statement
@@ -115,6 +151,11 @@ def export_consolidation(book: Book, ledgers: Dict[str, Ledger], spec, as_of: da
     written: Dict[str, Path] = {}
 
     def save(name: str, text: str) -> None:
+        """落一个文件: 文本以 UTF-8 写盘并登记路径
+
+        :param name: 文件名
+        :param text: 文件内容, 末尾自动补一个换行
+        """
         path = out_dir / name
         path.write_text(text + '\n', encoding='utf-8')
         written[name] = path
@@ -137,11 +178,20 @@ def export_consolidation(book: Book, ledgers: Dict[str, Ledger], spec, as_of: da
 
 
 def _entities():
+    """读主体清单: 转发到 `multi.load_entities`
+
+    :return: 主体列表
+    """
     from .multi import load_entities
     return load_entities()
 
 
 def main(argv=None) -> int:
+    """跑一遍: 导出全部主体与全部合并口径, 打印落盘清单
+
+    :param argv: 命令行参数; `None` 表示取 `sys.argv[1:]`
+    :return: 退出码
+    """
     import argparse
 
     from .asof import parse_period
@@ -186,6 +236,10 @@ def main(argv=None) -> int:
 
 
 def _rules():
+    """读规则集: 转发到 `RuleBook.load`
+
+    :return: 规则集
+    """
     from .rules import RuleBook
     return RuleBook.load()
 

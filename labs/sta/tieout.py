@@ -16,22 +16,38 @@ ZERO = Decimal('0.00')
 
 
 def _rows(table) -> dict:
+    """取行次余额: 行次到余额的字典
+
+    :param table: 报表矩阵
+    :return: 行次到余额的字典, 取每行最后一列
+    """
     return {line_no: row[-1] for (_label, line_no), row in table.rows}
 
 
 def _by_label(table) -> dict:
-    """按行名取整行: 01 表的行没有行次, 键就是项目名。"""
+    """取行: 项目名到整行的字典 (01 表的行没有行次, 键就是项目名)
+
+    :param table: 报表矩阵
+    :return: 项目名到整行的字典
+    """
     return {label: values for label, values in table.rows}
 
 
 def check_minhang(tables: dict) -> list:
-    """对民航那几张表做表内勾稽, 返回差异说明; 空列表表示全部成立。
+    """勾稽民航各表: 检查表内小计与明细的等式
 
-    `tables` 是 {表号: Matrix}, 缺哪张就跳过哪张。
+    :param tables: 表号到矩阵的字典, 缺哪张就跳过哪张
+    :return: 差异说明列表; 空列表表示全部成立
     """
     errs = []
 
     def tie(name, left, right):
+        """记差异: 两侧不等就记一条说明
+
+        :param name: 等式名
+        :param left: 左侧金额
+        :param right: 右侧金额
+        """
         if left != right:
             errs.append('%s: %s ≠ %s' % (name, left, right))
 
@@ -176,13 +192,20 @@ def check_minhang(tables: dict) -> list:
 
 
 def check_cross(tables: dict) -> list:
-    """跨表勾稽: 同一笔金额在不同表里应当对得上。
+    """勾稽跨表: 同一笔金额在不同表里应当对得上
 
-    这几条是财务系统最容易出错的地方——单表内部平, 表与表之间差一块。
+    :param tables: 表号到矩阵的字典
+    :return: 差异说明列表; 空列表表示全部成立
     """
     errs = []
 
     def tie(name, left, right):
+        """记差异: 两侧不等就记一条说明
+
+        :param name: 等式名
+        :param left: 左侧金额
+        :param right: 右侧金额
+        """
         if left != right:
             errs.append('%s: %s ≠ %s' % (name, left, right))
 

@@ -43,6 +43,10 @@ class Report:
     totals: tuple[Row, ...]
 
     def render(self) -> str:
+        """渲染成文本: 标题、各段逐行, 末行是合计。
+
+        :return: 多行文本, 每段末尾附该段合计
+        """
         out = [self.title]
         for name, rows in self.sections:
             out.append('  %s' % name)
@@ -56,6 +60,17 @@ class Report:
 def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
                      adoption: str = '', regime: str = 'cas',
                      industry: str = '') -> dict | None:
+    """取资产负债表映射: 先按时点解析报表格式, 该格式没配资产负债表时返回 None。
+
+    :param book: 账套
+    :param as_of: 报表日, 决定适用哪一版报表格式
+    :param listing: 上市状态, `non_listed` 表示非上市
+    :param adoption: 新准则执行状态(`a1` 未执行 / `a2` 已执行 / `partial`)
+    :param regime: 会计制度, 如 `cas` / `small_enterprise`
+    :param industry: 行业标识, 分行业格式据此选中
+    :return: 映射内容, 键为 `assets` / `liabilities` / `equity`; 无资产负债表格式时为 None
+    :raises ValueError: 该时点没有适用的报表格式(由 `_format_of` 抛出)
+    """
     import yaml as _yaml
     fmt = _format_of(book, as_of, listing, adoption, regime, industry)
     if not fmt.get('balance'):
@@ -72,6 +87,15 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
     `balances` 是"科目 -> 金额"的只读视图, 供管理币种/列报币种展示使用;
     不传时直接从账簿取数。`extra_assets` 是外部送入的资产列项(如合并时按主体划分出来、
     不与其他主体应交税费抵消的留抵税额), 只加在资产侧, 不参与科目映射。
+
+    :param book: 账套
+    :param ledger: 账簿, 科目表与余额从这里取
+    :param as_of: 报表日
+    :param balances: "科目 -> 金额"的只读视图; 传了就不取账簿余额, 也不做映射格式归集
+    :param oci: 外币报表折算差额, 正数传入, 列示时按权益减项(-oci)呈现
+    :param title: 报表标题, 缺省为 `资产负债表 <报表日>`
+    :param extra_assets: 外部送入的 (标签, 金额) 序列, 只加在资产侧
+    :return: 资产/负债/所有者权益三段, 并附四个合计行
     """
     regime = ledger.accounting_regime(as_of)
     mapping = _balance_mapping(book, as_of, getattr(ledger, 'listing', 'non_listed'),
@@ -122,7 +146,19 @@ def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
 def _format_of(book: Book, day: date, listing: str = 'non_listed',
                adoption: str = '', regime: str = 'cas',
                industry: str = '') -> dict:
-    """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。"""
+    """报表格式按时点解析, 与会计制度版本解耦(格式通知与准则修订不同步)。
+
+    候选行按"行业 → 非通用范围 → 上市 → 接轨状态 → 准则基础"的优先级排序, 取最具体的一条。
+
+    :param book: 账套, 保留在签名里供调用方统一传参, 解析本身不用
+    :param day: 报表日, 落在格式的生效区间内才算候选
+    :param listing: 上市状态, `non_listed` 表示非上市
+    :param adoption: 新准则执行状态(`a1` 未执行 / `a2` 已执行 / `partial`)
+    :param regime: 会计制度; `small_enterprise` 直接返回小企业格式
+    :param industry: 行业标识, 与格式行登记的行业一致才作候选
+    :return: 命中的格式行, 含 `income` / `balance` 文件名与 `basis`
+    :raises ValueError: 该时点没有适用的报表格式
+    """
     if regime == 'small_enterprise':
         # 小企业准则自带报表格式, 不参与 CAS 的格式通知时间轴
         return {'id': 'fmt_small', 'income': 'small_income.yaml',
@@ -163,6 +199,19 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
 def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
                     adoption: str = '', regime: str = 'cas',
                     industry: str = '') -> list[dict]:
+    """取利润表行项目映射: 读 `_format_of` 命中的格式文件里的 `income` 段。
+
+    映射文件缺失时返回空表, 由调用方给出空报表, 不在取数处抛错。
+
+    :param book: 账套, 保留在签名里供调用方统一传参, 解析本身不用
+    :param day: 报表日, 决定适用哪一版报表格式
+    :param listing: 上市状态, `non_listed` 表示非上市
+    :param adoption: 新准则执行状态(`a1` 未执行 / `a2` 已执行 / `partial`)
+    :param regime: 会计制度, 如 `cas` / `small_enterprise`
+    :param industry: 行业标识, 分行业格式据此选中
+    :return: 行项目列表, 每项含 `label` / `accounts` / `side` 等键; 文件不存在时为空表
+    :raises ValueError: 该时点没有适用的报表格式(由 `_format_of` 抛出)
+    """
     fmt = _format_of(book, day, listing, adoption, regime, industry)
     path = REPORT_DIR / str(fmt['income'])
     if not path.exists():
@@ -178,6 +227,12 @@ def _resolve_codes(ledger, book: Book, day: date, keys) -> list:
     用 `ledger.coa()` 而不是 `book.coa()`: 分行业科目表(1993 会工/会商…)只在对应行业生效,
     拿通用科目表解析会把行业专用科目全丢掉。
     本期不存在的科目直接跳过 —— 分行业/增设科目只在该行业账套上出现。
+
+    :param ledger: 账簿, 用它的 `coa()` 解析编码
+    :param book: 账套
+    :param day: 解析时点, 决定科目表版本
+    :param keys: 科目身份 key 序列
+    :return: 当期编码列表; 解析不到的 key 直接略过, 不出现在结果里
     """
     from .asof import ContractError
     from .contracts import code_for
@@ -194,6 +249,15 @@ def _resolve_codes(ledger, book: Book, day: date, keys) -> list:
 
 def _sum_range(ledger: Ledger, codes: Sequence[str], start: date, end: date,
                aux: str | None = None) -> Decimal:
+    """按借方发生额汇总指定科目在区间内的金额, 结账凭证不计入。
+
+    :param ledger: 账簿
+    :param codes: 科目编码序列
+    :param start: 起始日(含)
+    :param end: 截止日(含)
+    :param aux: 辅助核算标签, 给了就只取分录 `aux` 里带该标签的行
+    :return: 借方发生额合计
+    """
     total = Decimal('0.00')
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
@@ -218,6 +282,17 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
     `period` 决定"本期"是哪一段: 月度、季度、半年、年度或企业生命周期末段都只是不同的
     起止日; 不给时按 `year/month` 取整月, 保持原有调用方式不变。期间越短, 本期与累计的
     平均汇率差得越远, 所以两栏各给一个折算率, `rate_ytd` 缺省时与 `rate` 相同。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度; 给了 `period` 时被 `period` 的截止年覆盖
+    :param month: 月份; 给了 `period` 时被 `period` 的截止月覆盖
+    :param rate: 本期折算率, 仅用于展示币种折算
+    :param period: 期间; 不给时按 `year/month` 取整月
+    :param rate_ytd: 本年累计折算率, 缺省与 `rate` 相同
+    :param since: 取数起点, 给了就把起始日推到该日之后(不晚于原起始日)
+    :param until: 取数终点, 给了就把截止日收在该日之前(不早于原截止日)
+    :return: 报表, 两段(本期 / 本年累计)加四个合计行
     """
     import calendar as _cal
 
@@ -266,6 +341,12 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
             bucket['ytd'] += ytd
     # 终止经营是列报口径: 作为"其中"行单独披露, 不重复计入收入/费用合计
     def discontinued(start_day: date, end_day: date) -> Decimal:
+        """汇总区间内带 `终止经营` 标签的损益, 贷方为正; 结账凭证不计入。
+
+        :param start_day: 起始日(含)
+        :param end_day: 截止日(含)
+        :return: 损益合计(按分取整)
+        """
         total = Decimal('0.00')
         for voucher in ledger.vouchers:
             if not (start_day <= voucher.date <= end_day) \
@@ -293,6 +374,10 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
 
 
 def main() -> int:
+    """用样例数据跑一遍导入、开账与结账, 打印资产负债表与利润表。
+
+    :return: 进程退出码, 正常为 0
+    """
     from decimal import Decimal as D
 
     from .documents import load_documents
@@ -323,6 +408,15 @@ def profit_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
     """按损益类别汇总: 经营/投资/筹资/所得税/终止经营(贷方为正)。
 
     `period` 给出时按该区间取数; 缺省为年初至 `year/month` 月末(年度累计口径)。
+
+    :param book: 账套
+    :param ledger: 账簿, 类别取自 `coa()` 里的 `pl_class`
+    :param year: 年度, 缺省区间的起点年
+    :param month: 月份, 缺省区间的截止月
+    :param period: 期间; 给了就覆盖 `year/month`
+    :param since: 取数起点, 给了就把起始日推到该日之后
+    :param until: 取数终点, 给了就把截止日收在该日之前
+    :return: `{类别: 金额}`, 类别固定为经营/投资/筹资/所得税/终止经营
     """
     import calendar as _cal
 
@@ -347,6 +441,20 @@ def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
                        rate: Decimal, period: Period | None = None,
                        since: date | None = None,
                        until: date | None = None) -> Report:
+    """按损益类别出利润表(分类口径): 各类别逐行, 合计按经营→投资→筹资→终止经营逐级累加。
+
+    金额为 0 的类别不列行, 合计行照列。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度, 缺省区间的起点年
+    :param month: 月份, 缺省区间的截止月
+    :param rate: 折算率, 仅用于展示币种折算
+    :param period: 期间; 给了就覆盖 `year/month`
+    :param since: 取数起点, 透传给 `profit_by_class`
+    :param until: 取数终点, 透传给 `profit_by_class`
+    :return: 报表, 一段(损益类别)加五个合计行
+    """
     classes = {k: money(v * rate)
                for k, v in profit_by_class(book, ledger, year, month, period,
                                            since, until).items()}
@@ -365,7 +473,19 @@ def _classified_income(book: Book, ledger: Ledger, year: int, month: int,
 
 def _mapped_balance(book: Book, ledger: Ledger, as_of: date, mapping: dict,
                     oci, title) -> Report:
-    """按报表项目归集, 并承接旧口径的重分类: 资产贷方余额转负债、应交税费借方余额转资产。"""
+    """按报表项目归集, 并承接旧口径的重分类: 资产贷方余额转负债、应交税费借方余额转资产。
+
+    自设科目按登记的 parent 归并到法定科目; 本期科目表里不存在的项目整行不列示。
+    长期项目里 12 个月内到期的部分按 `maturity_split` 转列一年内到期的项目。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :param mapping: 报表格式映射, 含 `assets` / `liabilities` / `equity` 三段
+    :param oci: 外币报表折算差额, 正数传入, 列示时按权益减项(-oci)呈现
+    :param title: 报表标题, 缺省为 `资产负债表 <报表日>`
+    :return: 资产/负债/所有者权益三段, 并附四个合计行
+    """
     order = {'assets': [], 'liabilities': [], 'equity': []}
     item_of = {}
     present = {acc.code for acc in ledger.coa(book, as_of)}
@@ -504,6 +624,11 @@ def minhang_01(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     (`业务=`)——机场服务的收入与成本本来就不挂在某条航线上, 按航线取会永远读成 0。
     分录没标的维度不进对应列, 不设"未分类"列, 否则看不出明细覆盖到没到。
     收入按贷方余额取正, 成本费用按借方余额取正; 营业利润 = 收入 − 基金 − 成本 − 三项费用 − 税金。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是航线/业务, 末行为营业利润
     """
     cols = MINHANG_COLUMNS
     rows = []
@@ -534,7 +659,12 @@ MINHANG_22_INPUTS = (
 
 
 def _ratio(numerator: Decimal, denominator: Decimal) -> Decimal:
-    """比率类栏次: 分母为 0 时给 0, 不用 None 污染整行; 四舍五入到 6 位。"""
+    """比率类栏次: 分母为 0 时给 0, 不用 None 污染整行; 四舍五入到 6 位。
+
+    :param numerator: 分子
+    :param denominator: 分母
+    :return: 比率, 分母为 0 时为 0.000000
+    """
     if not denominator:
         return Decimal('0.000000')
     return (numerator / denominator).quantize(Decimal('0.000001'))
@@ -545,6 +675,9 @@ def minhang_22_row(values: dict) -> dict:
 
     `values` 传 L1..L48 里的输入栏(业务量、收入、成本), 返回全部输入栏 + 计算栏。
     公式照原文: L28 收入净额、L46 贡献毛益、L47 贡献毛益率、L64 利润, 以及 L65–L94 的各项水平值。
+
+    :param values: 输入栏的取值, 键为 `L<栏号>`; 缺的栏按 0 参与计算
+    :return: 输入栏原值 + 计算栏, 键为 `L<栏号>`
     """
     v = {key: Decimal(str(values.get(key, 0))) for key in MINHANG_22_INPUTS}
     v['L28'] = v['L21'] - v['L26'] - v['L27']                 # 收入净额
@@ -598,6 +731,12 @@ def minhang_20(book: Book, ledger: Ledger, as_of: date, since: date | None = Non
 
     收入类科目是贷方余额, 取正; 基金与税金是借方科目(计提), 也取正; 起降费从成本明细里取。
     某个(航线, 机型)只在任一来源出现过就出行——不做笛卡尔积, 免得凭空造出没有业务的组合。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :param since: 取数起点; 给了按区间取数(季度表), 不给是从建账起的累计
+    :return: 矩阵表, 行键为 (航线, 机型)
     """
     keys = set()
     # `since` 给了就按区间取数(季度表), 不给就是从建账起的累计
@@ -661,6 +800,10 @@ def allocate_by(total: Decimal, weights: dict) -> dict:
     """按权重把 `total` 分到各键上, 分项之和严格等于 total(尾差落在权重最大的键)。
 
     权重全为零时不分摊, 返回全零——不平均分, 平均分等于编数据。
+
+    :param total: 待分摊的合计
+    :param weights: {键: 权重}, 键即分摊结果的键
+    :return: {键: 分摊额}, 与 `weights` 同键, 分项之和等于 `total`
     """
     total = Decimal(str(total))
     positive = {k: Decimal(str(w)) for k, w in weights.items() if w}
@@ -683,6 +826,10 @@ def minhang_22_allocate(costs: dict, weights: dict) -> dict:
     `costs` 是 {成本项: 合计}, 键取自 MINHANG_22_WEIGHTS;
     `weights` 是 {权重名: {航线: 数值}} —— 业务量来自 `volumes.by_route()`,
     收入类权重来自 20 表。起降费不在此分摊: 原文规定从 20 表直接取数。
+
+    :param costs: {成本项: 合计}, 键取自 `MINHANG_22_WEIGHTS`; 表里没有的项不分摊
+    :param weights: {权重名: {航线: 数值}}
+    :return: {航线: {成本项: 金额}}, 只含权重名有数据、且成本项确有的组合
     """
     result = {}
     for item, metric in MINHANG_22_WEIGHTS.items():
@@ -704,6 +851,15 @@ def minhang_22(book: Book, ledger: Ledger, volumes, costs: dict | None = None,
     输入三块: 20 表(收入侧, 按航线跨机型汇总)、`volumes`(业务量, 按航线汇总)、
     `costs`(各成本费用表的合计)。成本先按原文权重分摊到航线, 再逐航线跑表内公式。
     栏次沿用原文的 L1–L94, 列名就是栏号——原文本身就是按栏号写公式的。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 需支持 `routes()` / `by_route(指标)`
+    :param costs: {成本项: 合计}; 不传就从 03/08/09 现取
+    :param as_of: 报表日, 必填
+    :param tables: 已算好的 (03, 08, 09) 矩阵, 传了就不再重算, 仅在 `costs` 未给时生效
+    :return: 矩阵表, 一行为一条航线, 列为 `L1`–`L94`
+    :raises ValueError: 没给 `as_of`
     """
     if as_of is None:                      # 表内取数一律按报表日, 没有默认日
         raise ValueError('民航企 22 需要报表日 as_of')
@@ -793,6 +949,11 @@ def _detail_by_plane(ledger, business: str, as_of: date) -> dict:
     """从 5401 取 {(机型, 费用项): 金额}; 给了 `business` 就只留该业务线的分录。
 
     运输成本与通用航空成本共用 5401, 不按业务线切开会把同一笔成本同时算进 03 和 04。
+
+    :param ledger: 账簿
+    :param business: 业务线标签(`运输` / `通用` / `机场服务`)
+    :param as_of: 报表日
+    :return: {(机型, 费用项): 金额}; 账上一条业务线标签都没有时退回不分业务线的口径
     """
     three = ledger.balance_by('5401', ('机型', '费用项', '业务'), as_of)
     if not three:
@@ -809,12 +970,25 @@ def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
 
     成本项按 `费用项=` 标签从 5401 取数; 生产指标(飞行小时、周转量)来自 `volumes`,
     按机型汇总。单位成本按"所有机型"那一列的成本除以对应生产指标。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供机型清单与飞行小时、吨公里
+    :param as_of: 报表日
+    :param business: 业务线标签, 用来把 5401 里另一条业务线的成本剔出去
+    :return: 矩阵表, 列是"所有机型"+各机型
     """
     detail = _detail_by_plane(ledger, business, as_of)
     planes = list(volumes.planes())
     planes += sorted({plane for (plane, _item) in detail if plane not in planes})
     columns = ('项目', '行次', '所有机型') + tuple(planes)
     def value_of(item, plane):
+        """取某机型的某费用项金额; `plane` 为空串时返回所有机型之和。
+
+        :param item: `费用项=` 标签
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 金额
+        """
         if plane:
             return detail.get((plane, item), Decimal('0.00'))
         return sum((detail.get((p, item), Decimal('0.00')) for p in planes), Decimal('0.00'))
@@ -838,6 +1012,13 @@ def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     total = {plane: direct[plane] + indirect[plane] for plane in direct}
 
     def line(label, line_no, mapping):
+        """拼一行: 行名与行次做键, 值按"所有机型"+各机型的顺序取。
+
+        :param label: 行名
+        :param line_no: 行次
+        :param mapping: {机型(空串为所有机型): 金额}
+        :return: (行键, 行元组)
+        """
         return ((label, line_no), (label, line_no) + tuple(mapping[p] for p in [''] + planes))
 
     rows.insert(0, line('一、运输成本', '1', total))
@@ -845,9 +1026,19 @@ def minhang_03(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     rows.append(line('2、间接营运费', '25', indirect))
 
     def hours_of(plane):
+        """取某机型的飞行小时; `plane` 为空串时返回所有机型之和。
+
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 飞行小时
+        """
         return hours.get(plane, Decimal(0)) if plane else sum(hours.values(), Decimal(0))
 
     def tons_of(plane):
+        """取某机型的吨公里; `plane` 为空串时返回所有机型之和。
+
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 吨公里
+        """
         return tons.get(plane, Decimal(0)) if plane else sum(tons.values(), Decimal(0))
 
     rows.append(line('二、运输飞行小时(小时)', '26', {p: hours_of(p) for p in [''] + planes}))
@@ -924,6 +1115,15 @@ def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as
 
     合计取科目总账余额; 小计行(如 07 的"一、国内销售机构费用")与"其中"行按标签取,
     不自动累加——原文的层级是"小计 + 其中", 自动累加容易把其中项算两遍。
+
+    :param ledger: 账簿
+    :param account: 费用科目编码, 如 5501
+    :param rows: (行次, 行名) 序列, 行名即 `费用项=` 标签
+    :param total_row: (行次, 行名), 合计行
+    :param title: 报表标题
+    :param as_of: 报表日
+    :param subtotals: {小计行次: 参与累加的明细行次}; 不给则只出明细行
+    :return: 矩阵表, 列是项目/行次/金额
     """
     detail = ledger.balance_by(account, '费用项', as_of)
     value = {line_no: detail.get(label, Decimal('0.00')) for line_no, label in rows}
@@ -941,19 +1141,37 @@ def _expense_table(ledger: Ledger, account: str, rows, total_row, title: str, as
 
 
 def minhang_07(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """民航企 07 营业费用表。"""
+    """民航企 07 营业费用表。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额
+    """
     return _expense_table(ledger, '5501', MINHANG_07_ROWS, MINHANG_07_TOTAL,
                           '营业费用表 %s' % as_of, as_of, MINHANG_07_SUBTOTALS)
 
 
 def minhang_08(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """民航企 08 管理费用表。"""
+    """民航企 08 管理费用表。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额
+    """
     return _expense_table(ledger, '5502', MINHANG_08_ROWS, MINHANG_08_TOTAL,
                           '管理费用表 %s' % as_of, as_of, MINHANG_08_SUBTOTALS)
 
 
 def minhang_09(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """民航企 09 财务费用表。"""
+    """民航企 09 财务费用表。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额
+    """
     return _expense_table(ledger, '5503', MINHANG_09_ROWS, MINHANG_09_TOTAL,
                           '财务费用表 %s' % as_of, as_of)
 
@@ -989,6 +1207,11 @@ def minhang_22_costs(three: Matrix, eight: Matrix | None = None,
 
     07 的代理费口径依赖"国内/国际 × 客/货 × BSP/CASS"的明细交叉, 这里不猜, 需要时由调用方
     显式传进来。起降费也不在这里: 22 表规定从 20 表直接取。
+
+    :param three: 03 运输成本表的矩阵
+    :param eight: 08 管理费用表的矩阵; 给了才出"管理费用"一项
+    :param nine: 09 财务费用表的矩阵; 给了才出"租机利息"与"其他财务费用"两项
+    :return: {成本项: 合计}, 键取自 `MINHANG_22_WEIGHTS`
     """
     cost_of = {line_no: row[2] for (_label, line_no), row in three.rows}
     costs = {}
@@ -1024,6 +1247,13 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
 
     取数口径与 03 相同(5401 + `机型=` + `费用项=`), 只是成本项少了国际口径的几行、
     多了作业准备费与作业赔偿费; 单位成本按飞行小时算, 没有吨公里口径。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供机型清单与飞行小时、耗油量
+    :param as_of: 报表日
+    :param business: 业务线标签, 用来把 5401 里运输成本那一部分剔出去
+    :return: 矩阵表, 列是"所有机型"+各机型
     """
     detail = _detail_by_plane(ledger, business, as_of)
     planes = list(volumes.planes())
@@ -1031,6 +1261,12 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     columns = ('项目', '行次', '所有机型') + tuple(planes)
 
     def value_of(item, plane):
+        """取某机型的某费用项金额; `plane` 为空串时返回所有机型之和。
+
+        :param item: `费用项=` 标签
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 金额
+        """
         if plane:
             return detail.get((plane, item), Decimal('0.00'))
         return sum((detail.get((p, item), Decimal('0.00')) for p in planes), Decimal('0.00'))
@@ -1052,6 +1288,13 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     total = {plane: direct[plane] + indirect[plane] for plane in direct}
 
     def line(label, line_no, mapping):
+        """拼一行: 行名与行次做键, 值按"所有机型"+各机型的顺序取。
+
+        :param label: 行名
+        :param line_no: 行次
+        :param mapping: {机型(空串为所有机型): 金额}
+        :return: (行键, 行元组)
+        """
         return ((label, line_no), (label, line_no) + tuple(mapping[p] for p in [''] + planes))
 
     rows.insert(0, line('一、通用航空成本', '1', total))
@@ -1059,9 +1302,19 @@ def minhang_04(book: Book, ledger: Ledger, volumes, as_of: date, business: str =
     rows.append(line('2.间接营运费', '23', indirect))
 
     def hours_of(plane):
+        """取某机型的飞行小时; `plane` 为空串时返回所有机型之和。
+
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 飞行小时
+        """
         return hours.get(plane, Decimal(0)) if plane else sum(hours.values(), Decimal(0))
 
     def fuel_of(plane):
+        """取某机型的耗油量; `plane` 为空串时返回所有机型之和。
+
+        :param plane: 机型; 空串表示"所有机型"
+        :return: 耗油量
+        """
         return fuel.get(plane, Decimal(0)) if plane else sum(fuel.values(), Decimal(0))
 
     rows.append(line('二、通用航空飞行小时(小时)', '24', {p: hours_of(p) for p in [''] + planes}))
@@ -1090,6 +1343,11 @@ def minhang_06(book: Book, ledger: Ledger, as_of: date) -> Matrix:
 
     机场服务费用是 5401 里按业务线分出来的一段, 所以要求分录带 `业务=机场服务` 标签;
     合计取该业务线的成本小计, 明细取 `费用项=` 标签。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额, 末行为机场服务费用合计
     """
     detail = ledger.balance_by('5401', ('业务', '费用项'), as_of)
     rows = []
@@ -1127,6 +1385,11 @@ def minhang_05(book: Book, ledger: Ledger, as_of: date) -> Matrix:
 
     合计取明细之和; 与 03 的"间接营运费"、04 的"间接营运费"是否对得上, 由调用方交叉核对——
     这里不替它兜底, 差异说明有的费用没打 `业务=` 或 `费用项=` 标签。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/运输成本/通用航空成本/合计
     """
     detail = ledger.balance_by('5401', ('业务', '费用项'), as_of)
     rows = []
@@ -1188,6 +1451,8 @@ def _minhang_02_tags() -> dict:
     表样里"客运收入"在四条航线下面各出现一次, 只按名称取数会互相串, 所以标签带上分组前缀:
     `国内航线/客运收入`、`机场服务/国内飞机起降服务收入`。机场服务那一段不编行号, 用项目名更好认。
     应扣基金(24–27)不在这里——它是 5403 的计提额, 不是 5101 的收入项, 见 `MINHANG_02_FUND`。
+
+    :return: {行次: `收入项=` 标签}
     """
     tags = {}
     for start, region in ((4, '国内航线'), (9, '国际航线'), (14, '香港航线'), (19, '澳门航线')):
@@ -1216,6 +1481,11 @@ def minhang_02(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     叶子行的标签见 `MINHANG_02_TAGS`(机场服务那一段用行号做尾缀, 因为表样的项目名太长);
     应扣基金(行 23–27)取 5403 的余额而不是 5101——基金是计提, 账上不冲收入项, 取 5101 会恒为 0。
     小计自下而上累加, 行 1"运输收入" = 行 2 未扣基金的收入 − 行 23 应扣基金。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额, 末行为主营业务收入合计
     """
     leaves = ledger.balance_by('5101', '收入项', as_of)
     fund = ledger.balance_by('5403', '航线', as_of)
@@ -1265,7 +1535,11 @@ MINHANG_10_ACCOUNTS = {
 
 
 def _minhang_10_name(label: str) -> str:
-    """把表样行名还原成取数标签: 去掉序号与"其中："前缀, 例如 "1.价拨材料收入" → "价拨材料收入"。"""
+    """把表样行名还原成取数标签: 去掉序号与"其中："前缀, 例如 "1.价拨材料收入" → "价拨材料收入"。
+
+    :param label: 表样里的行名
+    :return: 取数标签
+    """
     name = label.strip()
     if name.startswith('其中：') or name.startswith('其中:'):
         name = name.split('：', 1)[-1].split(':', 1)[-1]
@@ -1281,6 +1555,11 @@ def minhang_10(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     左半是其他业务(5102/5405), 右半是营业外(5301/5601); 三处小计按原文口径:
     (三)其他业务利润 = 收入 − 支出, 一、其他业务利润 = (三),
     三、营业外收支净额 = 营业外收入 − 营业外支出。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额
     """
     detail = {}
     for account in ('5102', '5405', '5301', '5601'):
@@ -1338,12 +1617,25 @@ def minhang_12(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
     分摊(原文只说"按机型收支明细表的三项费用…分摊", 没给权重, 这里取吨公里并在文档里写明)。
     生产情况按(航线, 机型)取业务量: 15–18 是四航线的吨公里、22–25 是飞行小时, 14 = 四航线之和;
     19 专业飞行换算吨公里(需换算系数)、27–29 熟练/公务/训练小时没有取数来源, 保持 0。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供机型清单、吨公里、飞行小时与按(航线, 机型)的拆分
+    :param as_of: 报表日
+    :return: 矩阵表, 列是"所有机型"+各机型; 单位指标在"所有机型"列上按合计算, 不是各机型比率的平均
     """
     planes = list(volumes.planes())
     revenue = ledger.balance_by('5101', ('航线', '机型'), as_of)
     three = minhang_03(book, ledger, volumes, as_of, business='运输')
     four = minhang_04(book, ledger, volumes, as_of, business='通用')
     def cost_of(table, line_no, plane):
+        """取某表某行次在某机型列上的金额; 行次不存在时给 0。
+
+        :param table: 矩阵表
+        :param line_no: 行次
+        :param plane: 机型, 须在该表的列里
+        :return: 金额
+        """
         return next(
             (row[2 + planes.index(plane) + 1] for (label, no), row in table.rows if no == line_no),
             Decimal('0.00'))
@@ -1419,6 +1711,11 @@ def minhang_15(book: Book, ledger: Ledger, as_of: date) -> Matrix:
     按 `借款种类=` 标签把 2301 长期借款分组; 年初数取年初余额, 本年增加/减少取区间发生额,
     年末数取期末余额。原文把增加数再拆"借入数 / 应付利息 / 外币折合差额", 这三项要更细的标签,
     本表只给增加数合计, 不拆。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日, 也是本年的截止日
+    :return: 矩阵表, 列是项目/行次/金额, 按 `MINHANG_15_GROUPS` 逐组出行
     """
     start = date(as_of.year, 1, 1)
     opening = ledger.balance_by('2301', '借款种类', start)
@@ -1500,6 +1797,10 @@ def minhang_16_assets(assets, as_of: date) -> dict:
     一张卡片就是一条台账, 原值口径与 1501 一致(台账是 1501 的明细账); 这里只汇总, 不插补。
     行 3 年初数 = 年初已在账上的卡片, 行 4/9 本年增加/减少按启用日与处置日落在本年判断,
     行 13 年末数 = 已启用且未处置的卡片; 行 14–30 是年末数按用途与类别的拆分。
+
+    :param assets: 固定资产台账卡片序列
+    :param as_of: 报表日, 也是本年的截止日
+    :return: {行次: 原价}, 行次为字符串
     """
     start = date(as_of.year, 1, 1)
     zero = Decimal('0.00')
@@ -1549,8 +1850,21 @@ def minhang_16(book: Book, ledger: Ledger, volumes, as_of: date, assets=None) ->
     两者应当相等); 不给就只出 1501 的原价, 明细留 0——不凭余额反推增减。
     累计折旧取 1502、高价周转件/航材消耗件取 1216/1215; 生产指标取 `volumes`。
     客座率/载运率/日利用率的公式原文没给, 按民航统计的通用口径算; 飞机架数来自业务量。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供生产指标与按(期间, 航线, 机型)的明细
+    :param as_of: 报表日, 也是本年的截止日
+    :param assets: 固定资产台账; 不给则只出科目余额, 增减明细留 0
+    :return: 矩阵表, 列是项目/行次/金额
     """
     def account_value(code, sign):
+        """按方向系数取科目期末余额。
+
+        :param code: 科目编码
+        :param sign: 方向系数
+        :return: 余额
+        """
         return sign * ledger.balance_of(code, as_of)
 
     values = {}
@@ -1605,6 +1919,9 @@ def minhang_21(volumes) -> Matrix:
     原文栏 16–22 把周转量按客运/行李/货物/邮件再拆四份, 对应 `Volumes` 里那 5 个拆分指标;
     哪个指标没录就是 0, 与"没有这一栏"是两回事。专包机的两项周转量原文没有栏位, 21 表不列,
     只给 11 表用。
+
+    :param volumes: 业务量
+    :return: 矩阵表, 行键为 (航线, 机型)
     """
     rows = []
     for (_period, route, plane) in sorted(volumes.rows):
@@ -1623,6 +1940,12 @@ def minhang_13(book: Book, ledger: Ledger, volumes, as_of: date) -> Matrix:
 
     原文的分摊依据是"总额除以运输飞行总周转量再乘以各航线周转量", 所以权重统一取吨公里。
     每段七行: 合计、运输成本、其中油料、其中折旧、营业费用、管理费用、财务费用。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供各航线吨公里作为分摊权重
+    :param as_of: 报表日
+    :return: 矩阵表, 列是项目/行次/金额, 四条航线各一段
     """
     weights = volumes.by_route('吨公里')
     three = minhang_03(book, ledger, volumes, as_of, business='运输')
@@ -1689,8 +2012,19 @@ def _minhang_11_values(tonnes: dict, revenues: dict) -> dict:
     两个入参都是 `{航线: (合计, 客运, 专包机客运, 货邮, 专包机货邮)}`——原文把专包机从客运/货邮里
     单列, 所以五项各自独立, 合计不重复包含。周转量段的行次是 base..base+4, 收入段与收入水平段
     用同一套偏移: 1=客运、2=专包机客运、3=货邮、4=专包机货邮。
+
+    :param tonnes: {航线: (合计, 客运, 专包机客运, 货邮, 专包机货邮)}, 单位吨公里
+    :param revenues: 同结构的收入
+    :return: {行次: 数值}, 含周转量、收入与按吨公里算的收入水平
     """
     def at(source, route, offset):
+        """取某航线元组的第 `offset` 项; 航线不存在时给 0。
+
+        :param source: {航线: 元组}
+        :param route: 航线
+        :param offset: 元组下标
+        :return: 数值
+        """
         row = source.get(route)
         return row[offset] if row else Decimal(0)
 
@@ -1720,6 +2054,13 @@ def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date,
     同一套 `收入项` 标签。专包机是独立口径: 它的周转量与收入都不含在客运/货邮里, 但含在航线合计里。
     `prior` 是上年的 {航线: {'吨公里','客运吨公里','专包机客运吨公里','货邮吨公里',
     '专包机货邮吨公里','收入','客运收入','专包机客运收入','货邮收入','专包机货邮收入'}}。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param volumes: 业务量, 提供各航线的吨公里及其拆分
+    :param as_of: 报表日
+    :param prior: 上年数, 键与 `volumes` 的指标名对齐; 不给则上年栏全为 0
+    :return: 矩阵表, 列为项目/行次/本年实际数/上年实际数
     """
     routes = ('国内', '国际', '香港', '澳门')
     leaves = ledger.balance_by('5101', '收入项', as_of)
@@ -1728,6 +2069,12 @@ def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date,
            '专包机货邮吨公里')}
 
     def leaf(route, name):
+        """取某航线某个收入项叶子行的金额, 贷方余额取正。
+
+        :param route: 航线
+        :param name: `收入项=` 标签
+        :return: 金额
+        """
         return -(leaves.get('%s航线/%s' % (route, name), Decimal('0.00')))
 
     tonnes = {}
@@ -1749,6 +2096,12 @@ def minhang_11(book: Book, ledger: Ledger, volumes, as_of: date,
     current = _minhang_11_values(tonnes, money)
 
     def past(route, key):
+        """取上年数; 没给 `prior` 或该键缺席时为 0。
+
+        :param route: 航线
+        :param key: 指标名
+        :return: 数值
+        """
         return Decimal(str((prior or {}).get(route, {}).get(key, 0)))
 
     previous = _minhang_11_values(
@@ -1829,6 +2182,11 @@ def minhang_14(book: Book, ledger: Ledger, as_of: date) -> Matrix:
 
     22 行的"其中"明细(12/13/15/16/18/25/28)与基金提取/支出的分解(34–38、40–44)暂不拆:
     伙食费与飞行小时费分属两类人员、提取与支出又同名, 要拆得先约定更细的辅助核算标签。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 报表日, 也是本年的截止日
+    :return: 矩阵表, 列是项目/行次/金额
     """
     zero = Decimal('0.00')
     items = ledger.balance_by('2151', '项目', as_of)
@@ -1890,7 +2248,15 @@ DIANXIN_COST_ITEMS = ('工资', '职工福利费', '折旧费', '修理费', '�
 
 
 def _sum_tags(ledger: Ledger, code: str, tags: tuple, start: date, end: date) -> Decimal:
-    """取某科目在期间内、且分录同时带齐全部辅助标签的金额合计(借方为正)。"""
+    """取某科目在期间内、且分录同时带齐全部辅助标签的金额合计(借方为正)。
+
+    :param ledger: 账簿
+    :param code: 科目编码
+    :param tags: 辅助标签序列, 需全部命中
+    :param start: 起始日(含)
+    :param end: 截止日(含)
+    :return: 借方发生额合计, 结账凭证不计入
+    """
     total = Decimal('0.00')
     for voucher in ledger.vouchers:
         if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -1910,6 +2276,13 @@ def dianxin_02_4(book: Book, ledger: Ledger, year: int, month: int = 12,
 
     取数: 5101 贷方, 分录同时带 `通信网=<网>` 与 `收入项=<项目>`; 小计与合计按叶子汇总,
     不打标签的收入进不了本表(会在 02 表主营业务收入里, 两张表差额即未标签部分)。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日
+    :param since: 本期起点; 给了就取该日至月末, 不给则从年初起
+    :return: 矩阵表, 列为项目/行次/本期数/本年累计数
     """
     import calendar as _cal
 
@@ -1919,6 +2292,14 @@ def dianxin_02_4(book: Book, ledger: Ledger, year: int, month: int = 12,
     b = end
 
     def amount(net, item, s, e):
+        """取某网某收入项在区间内的贷方发生额, 取正。
+
+        :param net: 通信网
+        :param item: `收入项=` 标签
+        :param s: 起始日(含)
+        :param e: 截止日(含)
+        :return: 金额
+        """
         return -_sum_tags(ledger, '5101', ('通信网=%s' % net, '收入项=%s' % item), s, e)
 
     rows, total_c, total_y = [], Decimal('0.00'), Decimal('0.00')
@@ -1952,6 +2333,13 @@ def dianxin_02_5(book: Book, ledger: Ledger, year: int, month: int = 12,
     """会企 02 附表 5 主营业务成本明细表(电信): 成本项目 × 七个通信网, 每网本期/累计 + 合计。
 
     取数: 5401 借方, 分录带 `通信网=<网>` 与 `费用项=<成本项目>`; "主营业务成本合计"按项目汇总。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日
+    :param since: 本期起点; 给了就取该日至月末, 不给则从年初起
+    :return: 矩阵表, 每个通信网各两栏(本期数/本年累计数), 末两栏是合计
     """
     import calendar as _cal
 
@@ -1964,6 +2352,14 @@ def dianxin_02_5(book: Book, ledger: Ledger, year: int, month: int = 12,
     columns += ['合计本期数', '合计本年累计数']
 
     def amount(net, item, s, e):
+        """取某网某成本项在区间内的借方发生额。
+
+        :param net: 通信网
+        :param item: `费用项=` 标签
+        :param s: 起始日(含)
+        :param e: 截止日(含)
+        :return: 金额
+        """
         return _sum_tags(ledger, '5401', ('通信网=%s' % net, '费用项=%s' % item), s, e)
 
     rows, col_c, col_y = [], {net: Decimal('0.00') for net in DIANXIN_NETS}, \
@@ -2014,6 +2410,14 @@ SEGMENT_INCOME_ACCOUNT = '5101'
 
 
 def _lines_in(ledger: Ledger, start: date, end: date, accounts: set):
+    """逐条产出区间内落在指定科目上的分录行, 结账凭证不计入。
+
+    :param ledger: 账簿
+    :param start: 起始日(含)
+    :param end: 截止日(含)
+    :param accounts: 科目编码集合
+    :return: 分录行生成器
+    """
     for voucher in ledger.vouchers:
         if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
             continue
@@ -2028,7 +2432,16 @@ def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
     """会企 02 附表 2/3 分部报表: dim='通信网' 是附表 2, dim='子公司' 是附表 3。
 
     行是 10 个经营指标, 列是各分部(本年/上年) + 抵消 + 未分配 + 合计(各两栏)。
-    `prior` 给 {(分部, 行名): 上年数}; 不给时上年栏为 0。
+    `prior` 给 {(分部, 指标键): 上年数}, 指标键即 `rev` / `cost` 等短名; 不给时上年栏为 0。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本年截止日
+    :param dim: 分部维度标签名, `通信网` 出附表 2, `子公司` 出附表 3
+    :param prior: {(分部, 指标键): 上年数}
+    :param since: 本年起点; 给了就从该日起算, 不给则从年初起
+    :return: 矩阵表, 每个分部两栏(本年/上年), 另加抵消、未分配、合计
     """
     import calendar as _cal
 
@@ -2043,6 +2456,15 @@ def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
     expense_codes = set(SEGMENT_EXPENSE_ACCOUNTS)
 
     def amount(accounts, prefix, value, extra=(), sign=1):
+        """按 `前缀=值` 标签汇总指定科目, `extra` 里的标签须同时命中, `sign` 控制方向。
+
+        :param accounts: 科目编码集合
+        :param prefix: 标签前缀, 如 `通信网`
+        :param value: 标签值, 即分部名
+        :param extra: 需要同时命中的附加标签
+        :param sign: 方向系数
+        :return: 金额
+        """
         tag = '%s=%s' % (prefix, value)
         total = Decimal('0.00')
         for line in _lines_in(ledger, span[0], span[1], accounts):
@@ -2053,6 +2475,12 @@ def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
         return total
 
     def column(prefix, value):
+        """算一个分部的一列: 收入/成本(含对外与分部间拆分)、资产、负债。
+
+        :param prefix: 标签前缀
+        :param value: 标签值, 即分部名
+        :return: {指标键: 金额}
+        """
         rev = -amount(income_codes, prefix, value)
         rev_ext = -amount(income_codes, prefix, value, extra=('分部=对外',))
         rev_int = -amount(income_codes, prefix, value, extra=('分部=分部间',))
@@ -2112,6 +2540,11 @@ def dianxin_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
 
 
 def _segment_key(label: str) -> str:
+    """把分部报表的行名换成指标短名, 供取值与上年数对位。
+
+    :param label: 表样行名
+    :return: `rev` / `rev_ext` / `cost` / `expense` / `profit` / `assets` / `liabs` 之一
+    """
     if label.startswith('一、营业收入'):
         return 'rev'
     if label.startswith('其中：对外营业收入'):
@@ -2134,7 +2567,12 @@ def _segment_key(label: str) -> str:
 
 
 def _segment_groups(ledger: Ledger, dim: str) -> list[str]:
-    """从分录的辅助标签里取出分部清单, 保持首次出现的顺序。"""
+    """从分录的辅助标签里取出分部清单, 保持首次出现的顺序。
+
+    :param ledger: 账簿
+    :param dim: 分部维度标签名, 如 `通信网` / `子公司`
+    :return: 分部名列表, 按首次出现的顺序
+    """
     prefix = '%s=' % dim
     seen = []
     for voucher in ledger.vouchers:
@@ -2228,6 +2666,13 @@ def zhengquan_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12,
 
     `prior` 给 {行次: 上年数}; 计算行(小计/净额)由本年各行的口径重算上年会有偏差,
     所以上年栏只填明细行, 小计类直接用 prior 里的值(不给就是 0)。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本年截止日; 本年区间从年初起
+    :param prior: {行次: 上年数}
+    :return: 矩阵表, 列为项目/行次/本年数/上年数
     """
     import calendar as _cal
 
@@ -2321,6 +2766,12 @@ def zhengquan_cashflow_2000(book: Book, ledger: Ledger, year: int, month: int = 
 
     与 2004 版的行项目不同——多了拆入/拆出资金、金融企业往来收支、受托资产管理几行,
     2004 版把它们并掉、换成"资金存款利息"。两版各用各的映射表, 不共用行次。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/行次/金额
     """
     import calendar as _cal
 
@@ -2335,7 +2786,19 @@ def zhengquan_cashflow_2000(book: Book, ledger: Ledger, year: int, month: int = 
 
 def _cashflow_direct(ledger: Ledger, start: date, end: date, rows_spec, map_spec,
                      sections) -> dict:
-    """直接法通用内核: 现金净变动按对方科目归行, 再按分段清单算小计/净额/现金净增加额。"""
+    """直接法通用内核: 现金净变动按对方科目归行, 再按分段清单算小计/净额/现金净增加额。
+
+    一张凭证只归一行: 按 `map_spec` 的顺序取第一个命中的对方科目, 不按比例拆分;
+    命中不了对方科目的, 按现金净额的正负落进经营段的流入/流出小计。
+
+    :param ledger: 账簿
+    :param start: 起始日(含)
+    :param end: 截止日(含)
+    :param rows_spec: ((行次, 行名), ...) 表样行
+    :param map_spec: ((对方科目元组, 流入行次, 流出行次), ...), 顺序即匹配优先级
+    :param sections: ((段名, 流入行次元组, 流出行次元组, 流入小计, 流出小计, 净额), ...)
+    :return: {行次: 金额}, 含各段小计、净额与第 85 行现金净增加额
+    """
     rows = {code: Decimal('0.00') for code, _name in rows_spec}
     for voucher in ledger.vouchers:
         if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -2386,6 +2849,13 @@ def zhengquan_impairment(book: Book, ledger: Ledger, year: int, month: int = 12,
 
     表样里的"其中：股票投资/长期股权投资/房屋建筑物"三行是明细口径, 本仓科目表没有对应明细,
     恒为 0 但保留行次, 免得与原文行号错位。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日
+    :param prior: 预留的上年数入口, 当前未参与计算
+    :return: 矩阵表, 列为项目/行次/年初余额/本年增加数/转回数/转出数/合计/年末余额
     """
     import calendar as _cal
 
@@ -2394,6 +2864,12 @@ def zhengquan_impairment(book: Book, ledger: Ledger, year: int, month: int = 12,
     open_day = date(year - 1, 12, 31)
 
     def balance(code, day):
+        """取备抵科目的贷方余额, 取正。
+
+        :param code: 科目编码
+        :param day: 取数日
+        :return: 贷方余额
+        """
         return -ledger.balance_of(code, day)
 
     rows, total_open, total_add, total_back, total_out, total_close = [], \
@@ -2481,7 +2957,17 @@ PROFIT_DIST_TAGS = {
 
 def zhengquan_profit_distribution(book: Book, ledger: Ledger, year: int,
                                   month: int = 12, prior: dict | None = None) -> Matrix:
-    """会证 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配利润。"""
+    """会证 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配利润。
+
+    明细行取 3151 的借方发生额, 靠 `利润分配=<项目名>` 标签区分。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 取数区间从年初起
+    :param prior: 预留的上年数入口, 当前未参与计算
+    :return: 矩阵表, 列为项目/行次与金额
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -2527,7 +3013,16 @@ ZHENGQUAN_SEG_INVEST = '4301'
 
 def zhengquan_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
                       dim: str = '业务分部', prior: dict | None = None) -> Matrix:
-    """会证 02 附表 2/3 分部报表: dim='业务分部' 出附表 2, '地区分部' 出附表 3。"""
+    """会证 02 附表 2/3 分部报表: dim='业务分部' 出附表 2, '地区分部' 出附表 3。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 取数区间从年初起
+    :param dim: 分部维度标签名
+    :param prior: {(分部名, 指标键): 上年数}; 不给则上年栏全为 0
+    :return: 矩阵表, 每个分部两栏(本年/上年), 另加其他、抵销、未分配项目、合计
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -2537,6 +3032,11 @@ def zhengquan_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
     liab_codes = {c for c, a in coa.items() if a.category == '负债'}
 
     def lines_in(accounts):
+        """逐条产出本年区间内落在指定科目上的分录行, 结账凭证不计入。
+
+        :param accounts: 科目编码集合
+        :return: 分录行生成器
+        """
         for voucher in ledger.vouchers:
             if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
                 continue
@@ -2545,8 +3045,20 @@ def zhengquan_segment(book: Book, ledger: Ledger, year: int, month: int = 12,
                     yield line
 
     def column(prefix, value):
+        """算一个分部的一列: 收入/支出(含对外与分部间拆分)、投资收益、资产、负债。
+
+        :param prefix: 标签前缀
+        :param value: 标签值, 即分部名
+        :return: {指标键: 金额}
+        """
         tag = '%s=%s' % (prefix, value)
         def take(accounts, sign):
+            """按分部标签汇总指定科目, `sign` 控制方向。
+
+            :param accounts: 科目编码集合
+            :param sign: 方向系数
+            :return: 金额
+            """
             return sum((sign * ln.amount for ln in lines_in(accounts)
                         if tag in (getattr(ln, 'aux', ()) or ())), Decimal('0.00'))
         rev = take(set(ZHENGQUAN_SEG_INCOME), -1)
@@ -2629,10 +3141,22 @@ TRUST_ASSET_ROWS = (
 
 
 def zhengquan_trust_account(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """会证 01 附表 3 受托投资管理业务表: 年初数/期末数两栏, 资产 1–5、负债 6–7。"""
+    """会证 01 附表 3 受托投资管理业务表: 年初数/期末数两栏, 资产 1–5、负债 6–7。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 期末日
+    :return: 矩阵表, 列为项目/行次/年初数/期末数
+    """
     opening = date(as_of.year - 1, 12, 31)
 
     def tagged(tag, day):
+        """取 1251 上带指定标签的累计金额, 截至 `day`。
+
+        :param tag: 辅助标签
+        :param day: 截止日(含)
+        :return: 金额
+        """
         total = Decimal('0.00')
         for voucher in ledger.vouchers:
             if voucher.date > day or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -2685,7 +3209,15 @@ EQUITY_SECTIONS = (
 
 def zhengquan_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12,
                             prior: dict | None = None) -> Matrix:
-    """会证 01 附表 2 所有者权益增减变动表: 各权益项目的年初/增加/减少/年末 + 其中明细。"""
+    """会证 01 附表 2 所有者权益增减变动表: 各权益项目的年初/增加/减少/年末 + 其中明细。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日; 取数区间从年初起
+    :param prior: {行次: 上年数}, 只用于第六段"未分配利润"的四个行次
+    :return: 矩阵表, 列为项目/行次/本年数/上年数
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -2693,6 +3225,12 @@ def zhengquan_equity_change(book: Book, ledger: Ledger, year: int, month: int = 
     opening_day = date(year - 1, 12, 31)
 
     def move(code, tag):
+        """取某权益科目本年增加/减少数; `tag` 非空时同时给出带该标签的部分。
+
+        :param code: 科目编码
+        :param tag: `权益变动=` 标签值; 传 None 只算合计
+        :return: (增加数, 减少数, 带标签的增加数, 带标签的减少数)
+        """
         added = reduced = added_tag = reduced_tag = Decimal('0.00')
         for voucher in ledger.vouchers:
             if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -2837,6 +3375,22 @@ def _mixed_cashflow(ledger: Ledger, start: date, end: date, opening: date,
 
     `balance_map`: 行名 -> (科目, 'in'/'out'); `flow_map`: 序列 [(行名, 对方科目集, 'in'/'out')];
     `sections`: [(流入小计行, 流出小计行, 净额行, 流入行名元组, 流出行名元组), ...]。
+
+    :param ledger: 账簿
+    :param start: 起始日(含)
+    :param end: 截止日(含)
+    :param opening: 期初日, 余额净增加额与期初现金余额都按它取
+    :param labels: 表样行名序列, 返回值的键即取自这里
+    :param balance_map: {行名: (科目, `in` / `out`)} 的余额净增加额口径
+    :param flow_map: [(行名, 对方科目集, `in` / `out`)] 的现金对方科目口径
+    :param sections: 各段的小计与净额定义
+    :param other_in: 经营段"收到其他"行名, 未归集的正差额进这里
+    :param other_out: 经营段"支付其他"行名, 未归集的负差额进这里
+    :param fx_line: 汇率变动影响行名
+    :param net_line: 现金净增加额行名
+    :param opening_line: 期初现金余额行名
+    :param closing_line: 期末现金余额行名
+    :return: {行名: 金额}
     """
     values = {label: Decimal('0.00') for label in labels}
     known = Decimal('0.00')
@@ -2886,7 +3440,14 @@ def _mixed_cashflow(ledger: Ledger, start: date, end: date, opening: date,
 
 
 def jinrong_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会金融 03 现金流量表(证券公司版): 通用项目 + 角标 1 项目, 本期/上期两栏。"""
+    """会金融 03 现金流量表(证券公司版): 通用项目 + 角标 1 项目, 本期/上期两栏。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/本期金额
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -3000,7 +3561,14 @@ INSURANCE_CASHFLOW_FLOW = (
 
 
 def insurance_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会保险 03 现金流量表(保险公司版): 保费/赔款/分出再保险三行是保险特有项目。"""
+    """会保险 03 现金流量表(保险公司版): 保费/赔款/分出再保险三行是保险特有项目。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/本期金额
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -3054,6 +3622,13 @@ def zhengquan_segment_region(book: Book, ledgers: dict, year: int, month: int = 
     """会证股 02 附表 2 分部营业利润和资产表: 每个记账主体一行, 按 region 合并同名地区。
 
     `ledgers` 是 {主体 id: Ledger}; 地区取主体档案的 `region`(没有就退回主体 id)。
+
+    :param book: 账套
+    :param ledgers: {主体 id: Ledger}
+    :param year: 年度
+    :param month: 月份, 决定截止日各科目余额的取数日
+    :param entities: 主体档案序列; 不给就从主体档案装载
+    :return: 矩阵表, 一行一个地区, 末行为合计
     """
     import calendar as _cal
 
@@ -3068,6 +3643,12 @@ def zhengquan_segment_region(book: Book, ledgers: dict, year: int, month: int = 
         groups.setdefault(region, []).append(ledger)
 
     def credit(ledger, code):
+        """取某主体某科目期末贷方余额, 取正。
+
+        :param ledger: 该主体的账簿
+        :param code: 科目编码
+        :return: 贷方余额
+        """
         return -ledger.balance_of(code, end)
 
     rows = []
@@ -3172,12 +3753,28 @@ STOCK_LIAB_ROWS = (
 
 
 def _stock_value(ledger, accounts, sign, day):
+    """汇总若干科目在某日的余额, 按 `sign` 调整方向。
+
+    :param ledger: 账簿
+    :param accounts: 科目编码序列; 空序列给 0
+    :param sign: 方向系数, 资产用 1, 负债与权益用 -1
+    :param day: 取数日
+    :return: 调整方向后的合计
+    """
     total = sum((ledger.balance_of(code, day) for code in accounts), Decimal('0.00'))
     return total * sign
 
 
 def zhengquan_stock_balance(book: Book, ledger: Ledger, as_of: date) -> Matrix:
-    """会证股 01 资产负债表(股份有限公司): 左资产 / 右负债与股东权益, 各带年初/期末。"""
+    """会证股 01 资产负债表(股份有限公司): 左资产 / 右负债与股东权益, 各带年初/期末。
+
+    明细行(客户资金存款、客户备付金、法定公益金等)本仓科目表没有对应科目, 恒 0 但保留行次。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param as_of: 期末日; 年初数取上年 12-31 的余额
+    :return: 矩阵表, 资产与负债左右并排, 各带年初数/期末数
+    """
     opening = date(as_of.year - 1, 12, 31)
     left = {}
     for no, label, accounts in STOCK_ASSET_ROWS:
@@ -3289,7 +3886,14 @@ STOCK_INCOME_ROWS = (
 
 
 def zhengquan_stock_income(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会证股 02 利润表(股份有限公司): 收入 8 项、支出 9 项, 本月数 + 本年累计数。"""
+    """会证股 02 利润表(股份有限公司): 收入 8 项、支出 9 项, 本月数 + 本年累计数。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 本月数与本年累计数都截止到该月末
+    :return: 矩阵表, 列为项目/行次/本月数/本年累计数
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])
@@ -3297,11 +3901,25 @@ def zhengquan_stock_income(book: Book, ledger: Ledger, year: int, month: int = 1
     year_start = date(year, 1, 1)
 
     def amount(codes, sign, start, stop):
+        """按方向系数汇总某批科目在区间内的发生额; 科目为空给 0。
+
+        :param codes: 科目编码序列
+        :param sign: 方向系数
+        :param start: 起始日(含)
+        :param stop: 截止日(含)
+        :return: 金额
+        """
         if not codes:
             return Decimal('0.00')
         return sign * _sum_range(ledger, codes, start, stop)
 
     def both(codes, sign):
+        """给出同一批科目的(本月数, 本年累计数)。
+
+        :param codes: 科目编码序列
+        :param sign: 方向系数
+        :return: (本月数, 本年累计数)
+        """
         return amount(codes, sign, month_start, end), amount(codes, sign, year_start, end)
 
     values = {}
@@ -3309,6 +3927,12 @@ def zhengquan_stock_income(book: Book, ledger: Ledger, year: int, month: int = 1
         values[no] = both(codes, sign)
 
     def total(no, parts, sign=1):
+        """把小计行定义为若干明细行之和, `sign` 控制方向; 本月与累计两列同口径。
+
+        :param no: 小计行的行次
+        :param parts: 参与累加的明细行次
+        :param sign: 方向系数
+        """
         values[no] = (sum((values[p][0] for p in parts), Decimal('0.00')) * sign,
                       sum((values[p][1] for p in parts), Decimal('0.00')) * sign)
 
@@ -3345,11 +3969,26 @@ STOCK_EQUITY_SECTIONS = (
 
 
 def zhengquan_stock_equity(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会证股 01 附表 1 股东权益增减变动表: 股本/资本公积/一般风险准备/盈余公积/公益金/未分配。"""
+    """会证股 01 附表 1 股东权益增减变动表: 股本/资本公积/一般风险准备/盈余公积/公益金/未分配。
+
+    上年栏留 0, 由调用方补——重算上年要再跑一遍上年账, 与 04 表同一处理。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/行次/上年数/本年数
+    """
     end = date(year, month, calendar.monthrange(year, month)[1])
     start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
 
     def move(code, tag):
+        """取某权益科目本年增加/减少数; `tag` 非空时第三项给出带该标签的净额。
+
+        :param code: 科目编码
+        :param tag: `权益变动=` 标签值; 传 None 只算合计
+        :return: (增加数, 减少数, 带标签的净额)
+        """
         added = reduced = tagged = Decimal('0.00')
         for voucher in ledger.vouchers:
             if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -3432,7 +4071,16 @@ STOCK_PROFIT_DIST_TAGS = {
 
 
 def zhengquan_stock_profit_dist(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会证股 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供股东分配 → 未分配利润。"""
+    """会证股 02 附表 1 利润分配表: 净利润 → 可供分配 → 可供股东分配 → 未分配利润。
+
+    上年栏留 0, 由调用方补。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/行次/本年实际/上年实际
+    """
     end = date(year, month, calendar.monthrange(year, month)[1])
     start = date(year, 1, 1)
     net = {t.label: t.amount for t in income_statement(book, ledger, year, month).totals}
@@ -3482,11 +4130,25 @@ def zhengquan_consolidated_balance(balances: dict, day: date, opening: dict | No
 
     `balances` 是合并后的试算余额 {(科目, 明细): 金额}, 由 `multi.consolidated()` +
     `consolidation.worksheet()` 提供; `nci` 是少数股东权益, `goodwill` 进"其中：合并价差"。
+
+    :param balances: 合并后的试算余额 {(科目, 明细): 金额}
+    :param day: 报表日, 用作标题与期末口径
+    :param opening: 年初的同结构试算余额; 不给则年初栏全为 0
+    :param nci: 少数股东权益, 列在负债与所有者权益之间
+    :param goodwill: 合并价差, 单列在"长期投资净额"下面
+    :return: 矩阵表, 资产与负债及所有者权益左右并排, 各带年初数/期末数
     """
     open_bal = opening or {}
     zero = Decimal('0.00')
 
     def value(codes, sign, source):
+        """从试算余额里按科目汇总, 明细一律取空串; `sign` 控制方向。
+
+        :param codes: 科目编码序列
+        :param sign: 方向系数
+        :param source: {(科目, 明细): 金额}
+        :return: 金额
+        """
         return sum((source.get((c, ''), zero) for c in codes), zero) * sign
 
     left = {}
@@ -3594,6 +4256,11 @@ def zhengquan_consolidated_income(parts: dict, nci_profit: Decimal = Decimal('0.
 
     `parts` 是合并后的明细数 {行次: 金额}(已抵销内部交易); `nci_profit` 是少数股东损益,
     `unrecognized` 是未确认的投资损失。行次与 1999 表样一致: 支出段从 15 起、18 号空缺。
+
+    :param parts: {行次: 金额}, 已抵销内部交易的合并数
+    :param nci_profit: 少数股东损益
+    :param unrecognized: 未确认的投资损失
+    :return: 矩阵表, 列为项目/行次/金额
     """
     zero = Decimal('0.00')
     value = {no: Decimal(str(parts.get(no, 0))) for no, _label in CONSOLIDATED_INCOME_ROWS}
@@ -3617,7 +4284,11 @@ def zhengquan_consolidated_income(parts: dict, nci_profit: Decimal = Decimal('0.
 
 
 def zhengquan_consolidated_cashflow(parts: dict) -> Matrix:
-    """会证合 03 合并现金流量表: 行项目与 1999 会证 03 相同, 数由合并流程给。"""
+    """会证合 03 合并现金流量表: 行项目与 1999 会证 03 相同, 数由合并流程给。
+
+    :param parts: {行次: 金额}, 已抵销内部交易的合并数
+    :return: 矩阵表, 列为项目/行次/金额
+    """
     zero = Decimal('0.00')
     value = {code: Decimal(str(parts.get(code, 0))) for code, _label in CASHFLOW_2000_ROWS}
     for _label, inflow_codes, outflow_codes, in_no, out_no, net_no in CASHFLOW_2000_SECTIONS:
@@ -3675,7 +4346,18 @@ EQUITY_CHANGE_ROWS = (
 
 def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12,
                           rows=EQUITY_CHANGE_ROWS, title: str | None = None) -> Matrix:
-    """会金融 04 所有者权益变动表(证券公司版): 每列按科目余额出年初/变动/年末, 行按变动原因拆。"""
+    """会金融 04 所有者权益变动表(证券公司版): 每列按科目余额出年初/变动/年末, 行按变动原因拆。
+
+    上年金额只留表头位置, 不重算。利润分配三行按 `利润分配=` 标签从利润分配科目取数。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日; 变动区间从年初起
+    :param rows: 行定义, 元素为 (行名, 键); 会保险 04 用它去掉"其他"一行
+    :param title: 报表标题, 缺省按会金融 04 命名
+    :return: 矩阵表, 列是各权益项目加所有者权益合计
+    """
     end = date(year, month, calendar.monthrange(year, month)[1])
     start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
 
@@ -3690,6 +4372,11 @@ def jinrong_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12
     retained = next((a.code for a in ledger.coa(book, end) if a.name == '利润分配'), '4104')
 
     def tag_sum(tag):
+        """取利润分配科目上带 `利润分配=<tag>` 标签的本年借方发生额。
+
+        :param tag: `利润分配=` 标签值
+        :return: 金额
+        """
         total = Decimal('0.00')
         for voucher in ledger.vouchers:
             if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -3786,6 +4473,9 @@ def zhengquan_consolidated_profit_dist(parts: dict) -> Matrix:
     """会证合 02 附表 1 合并利润分配表: 与合并利润表同为呈现层, 数由合并流程给。
 
     `parts` 给明细行次(1/2/3/4/9/10/11/16/17/18), 8/15/25 三个合计行由本函数算。
+
+    :param parts: {行次或指标键: 金额}
+    :return: 矩阵表, 列为项目/行次/本年实际/上年实际, 上年栏为 0
     """
     zero = Decimal('0.00')
     value = {key: Decimal(str(parts.get(no, parts.get(key, 0))))
@@ -3807,7 +4497,14 @@ INSURANCE_EQUITY_ROWS = tuple(r for r in EQUITY_CHANGE_ROWS if r[1] != 'other')
 
 
 def insurance_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会保险 04 所有者权益变动表(保险公司版): 与金险版共用计算, 行少"其他"一行。"""
+    """会保险 04 所有者权益变动表(保险公司版): 与金险版共用计算, 行少"其他"一行。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日
+    :return: 矩阵表, 列是各权益项目加所有者权益合计
+    """
     return jinrong_equity_change(book, ledger, year, month, rows=INSURANCE_EQUITY_ROWS,
                                  title='所有者权益变动表(会保险04表, 保险公司版) %d' % year)
 
@@ -3847,7 +4544,17 @@ MINHANG_DIST_AFTER = ('19', '20', '21', '22')
 
 def minhang_profit_distribution(book: Book, ledger: Ledger, year: int,
                                 month: int = 12) -> Matrix:
-    """民航 会企 02 表附表 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配。"""
+    """民航 会企 02 表附表 利润分配表: 净利润 → 可供分配 → 可供投资者 → 未分配。
+
+    提取与分配类明细取利润分配科目的借方发生额, 靠 `利润分配=` 标签区分; 科目编码按名称取,
+    不写死——2001 制度与 1999 证券口径的编码不同。上年栏留 0, 由调用方补。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/行次/本年实际/上年实际
+    """
     end = date(year, month, calendar.monthrange(year, month)[1])
     start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
     # 科目编码随制度变(2001 制度 3131 本年利润 / 3141 利润分配; 证券 1999 是 3141 / 3151),
@@ -3857,6 +4564,11 @@ def minhang_profit_distribution(book: Book, ledger: Ledger, year: int,
     current = names.get('本年利润', '3131')
 
     def tag_sum(tag):
+        """取利润分配科目上带 `利润分配=<tag>` 标签的本年借方发生额。
+
+        :param tag: `利润分配=` 标签值
+        :return: 金额
+        """
         total = Decimal('0.00')
         for voucher in ledger.vouchers:
             if not (start <= voucher.date <= end) or voucher.doc_id.startswith(CLOSING_PREFIX):
@@ -3928,6 +4640,12 @@ def payable_table(book: Book, ledger: Ledger, year: int, month: int = 12) -> Mat
 
     没打 `税种=` 标签的税款进不了本表(会和 0 混在一起), 这是覆盖度提示;
     增值税的"应交增值税"专栏行(3–14)要专栏数据, 本仓没有, 恒 0。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定截止日; 发生额取年初至该日
+    :return: 矩阵表, 三组"项目/行次/金额"并排, 共 35 行
     """
     end = date(year, month, calendar.monthrange(year, month)[1])
     start, opening_day = date(year, 1, 1), date(year - 1, 12, 31)
@@ -3935,6 +4653,11 @@ def payable_table(book: Book, ledger: Ledger, year: int, month: int = 12) -> Mat
     tax_accounts = {names.get('应交税金'), names.get('应交税费'), names.get('其他应交款')} - {None}
 
     def tax_values(tax):
+        """取某税种的(年初未交, 本年应交, 本年已交, 年末未交)。
+
+        :param tax: `税种=` 标签值
+        :return: (年初未交, 本年应交, 本年已交, 年末未交)
+        """
         open_amt = due = paid = close_amt = Decimal('0.00')
         tag = '税种=%s' % tax
         for voucher in ledger.vouchers:
@@ -3991,7 +4714,16 @@ def payable_table(book: Book, ledger: Ledger, year: int, month: int = 12) -> Mat
 # 本年应税所得取利润口径(311 已由月结归集); 个人所得税、转入逾期亏损没有对应科目, 由调用方补。
 # 年末留存利润 = 年初留存利润 + 本年应税所得 − 个人所得税 − 税后列支费用 − 转入逾期亏损。
 def geti_retained_profit(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
-    """会个体 03 表 留存利润表: 六行, 年末余额应与 312 留存利润科目一致。"""
+    """会个体 03 表 留存利润表: 六行, 年末余额应与 312 留存利润科目一致。
+
+    个人所得税与转入逾期亏损没有对应科目, 恒 0, 由调用方补。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/行次/本年数/上年数, 上年栏为 0
+    """
     import calendar as _cal
 
     end = date(year, month, _cal.monthrange(year, month)[1])

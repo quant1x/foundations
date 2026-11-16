@@ -16,7 +16,14 @@ SHELLS = ("bash", "zsh", "fish")
 
 
 def complete(parser: Parser, shell: str, prog: str | None = None) -> str:
-    """生成 `shell` 的补全脚本; `prog` 缺省取 `parser.prog`。"""
+    """生成补全: 按 `shell` 生成补全脚本
+
+    :param parser: 顶层命令
+    :param shell: shell 名, 取 `bash` / `zsh` / `fish`
+    :param prog: 脚本里的命令名; 缺省取 `parser.prog`
+    :return: 补全脚本全文
+    :raises ValueError: `shell` 不在支持范围内
+    """
     if shell not in SHELLS:
         raise ValueError(f"不支持的 shell: {shell!r}")
     name = prog or parser.prog
@@ -29,7 +36,12 @@ def complete(parser: Parser, shell: str, prog: str | None = None) -> str:
 
 
 def _walk(parser: Parser, chain: tuple[str, ...] = ()) -> Iterator[tuple[tuple[str, ...], Parser]]:
-    """按前序给出 (子命令链, 命令); 链为空的是顶层命令。"""
+    """遍历命令: 按前序给出 (子命令链, 命令)
+
+    :param parser: 当前命令
+    :param chain: 到达当前命令的子命令链, 顶层为空
+    :return: (子命令链, 命令) 的迭代器
+    """
     yield chain, parser
     subs = parser.subparsers
     if subs is None:
@@ -39,7 +51,13 @@ def _walk(parser: Parser, chain: tuple[str, ...] = ()) -> Iterator[tuple[tuple[s
 
 
 def _words(parser: Parser) -> list[str]:
-    """一个命令的候选词: 选项名、子命令名、位置参数的 `choices`, 按登记顺序去重。"""
+    """列候选词: 给出一个命令的候选词
+
+    选项名、子命令名、位置参数的 `choices` 按登记顺序去重; 含空白的词剔除。
+
+    :param parser: 命令
+    :return: 候选词列表
+    """
     collected: list[str] = []
     for argument in (*parser.arguments, *parser.global_arguments()):
         if not argument.hide:
@@ -56,18 +74,36 @@ def _words(parser: Parser) -> list[str]:
 
 
 def _function(name: str) -> str:
-    """脚本里的函数名: 非标识符字符一律换成下划线。"""
+    """拼函数名: 给出脚本里的函数名
+
+    非标识符字符一律换成下划线。
+
+    :param name: 命令名
+    :return: 函数名
+    """
     return f"_argparser_{''.join(char if char.isalnum() or char == '_' else '_' for char in name)}"
 
 
 def _transitions(nodes: list[tuple[tuple[str, ...], Parser]]) -> list[tuple[str, str]]:
-    """状态机里每条边: (键, 命中后的命令链文本)。键形如 `|alpha`、`alpha|beta`。"""
+    """列状态边: 给出状态机里每条边
+
+    键形如 `|alpha`、`alpha|beta`, 取值是命中后的命令链文本。
+
+    :param nodes: `_walk` 给出的 (子命令链, 命令) 列表
+    :return: (键, 命令链文本) 列表
+    """
     return [
         (f"{' '.join(chain[:-1])}|{chain[-1]}", " ".join(chain)) for chain, _ in nodes if chain
     ]
 
 
 def _bash(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
+    """生成 bash 脚本: 按命令树生成补全函数与注册行
+
+    :param name: 命令名
+    :param nodes: `_walk` 给出的 (子命令链, 命令) 列表
+    :return: bash 补全脚本
+    """
     function = _function(name)
     lines = [f"{function}() {{", "    local cur cmd word", '    cur="${COMP_WORDS[COMP_CWORD]}"', '    cmd=""']
     edges = _transitions(nodes)
@@ -88,6 +124,12 @@ def _bash(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
 
 
 def _zsh(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
+    """生成 zsh 脚本: 按命令树生成 `#compdef` 补全函数
+
+    :param name: 命令名
+    :param nodes: `_walk` 给出的 (子命令链, 命令) 列表
+    :return: zsh 补全脚本
+    """
     function = _function(name)
     lines = [f"#compdef {name}", "", f"{function}() {{", "    local -a candidates", '    local cmd="" word']
     edges = _transitions(nodes)
@@ -110,6 +152,12 @@ def _zsh(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
 
 
 def _fish(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
+    """生成 fish 脚本: 按命令树逐条生成 `complete` 行
+
+    :param name: 命令名
+    :param nodes: `_walk` 给出的 (子命令链, 命令) 列表
+    :return: fish 补全脚本
+    """
     lines: list[str] = []
     for chain, parser in nodes:
         condition = f" -n '__fish_seen_subcommand_from {chain[-1]}'" if chain else ""
@@ -136,7 +184,13 @@ def _fish(name: str, nodes: list[tuple[tuple[str, ...], Parser]]) -> str:
 
 
 def _fish_flag(flag: str) -> str | None:
-    """fish 的单选项拼法: `-h` → `-s h`, `--help` → `-l help`; 其余形态不补。"""
+    """翻 fish 选项: 把选项名翻成 fish 的拼法
+
+    `-h` 转 `-s h`, `--help` 转 `-l help`, 其余形态不补。
+
+    :param flag: 选项名
+    :return: fish 拼法; 形态不支持时为 `None`
+    """
     if flag.startswith("--") and len(flag) > 2:
         return f"-l {flag[2:]}"
     if len(flag) == 2 and flag.startswith("-"):
@@ -145,5 +199,11 @@ def _fish_flag(flag: str) -> str | None:
 
 
 def _quote(text: str) -> str:
-    """把说明文字放进单引号: 反斜杠与单引号各转义一层。"""
+    """转义引号: 把说明文字放进单引号
+
+    反斜杠与单引号各转义一层。
+
+    :param text: 原说明文字
+    :return: 可放进单引号的文本
+    """
     return text.replace("\\", "\\\\").replace("'", "\\'")

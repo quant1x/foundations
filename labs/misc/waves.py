@@ -12,15 +12,11 @@ import pandas as pd
 
 
 def filter_sequence(arr, op: str = '<='):
-    """
-    过滤数组，保留值升序且索引连续的元素
+    """筛子序列: 保留与前一个入选值满足比较关系的元素
 
-    Parameters:
-        arr (list): 输入数组
-        op (str): 比较符号
-
-    Returns:
-        list: 过滤后的数组
+    :param arr: 输入序列
+    :param op: 比较符号, 取 `<` / `<=` / `>` / `>=`
+    :return: 过滤后的元素列表; 空输入给空列表
     """
     if not arr:
         return []
@@ -45,15 +41,11 @@ def filter_sequence(arr, op: str = '<='):
 
 
 def filter_sequence_with_indices(arr, op: str = '<='):
-    """
-    过滤数组，返回符合升序条件的元素及其原索引
+    """筛子序列(带下标): 同 `filter_sequence`, 同时给出元素在原序列里的下标
 
-    Parameters:
-        arr (list): 输入数组
-        op (str): 比较符号
-
-    Returns:
-        tuple: (values, indices)
+    :param arr: 输入序列
+    :param op: 比较符号, 取 `<` / `<=` / `>` / `>=`
+    :return: `(入选元素, 入选下标)`; 空输入给两个空列表
     """
     if not arr:
         return [], []
@@ -81,16 +73,24 @@ def filter_sequence_with_indices(arr, op: str = '<='):
 
 
 def _compare(a: float, b: float) -> int:
-    """比较函数（完全复现C++的逻辑）"""
+    """三值比较: 给出 `a` 相对 `b` 的大小方向
+
+    :param a: 左值
+    :param b: 右值
+    :return: 小于为 -1, 大于为 1, 相等为 0
+    """
     return -1 if a < b else (1 if a > b else 0)
 
 
 def find_peaks_valleys(high_list: np.ndarray, low_list: np.ndarray) -> Tuple[List[int], List[int]]:
-    """
-    完全复现C++的波峰波谷检测算法：
-    1. 计算一阶差分
-    2. 处理平台区域
-    3. 通过二阶差分找极值点
+    """找波峰波谷: 由一阶差分的符号变化定位极值点
+
+    平台区域先按邻位差分补齐符号, 再看差分的变化方向: 高价由升转降记波峰, 低价由降转升记波谷。
+
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(波峰下标, 波谷下标)`
+    :raises ValueError: 两序列不等长或长度小于 3
     """
     n = len(high_list)
     if n != len(low_list) or n < 3:
@@ -150,15 +150,11 @@ def find_peaks_valleys(high_list: np.ndarray, low_list: np.ndarray) -> Tuple[Lis
 
 
 def find_monotonic_peaks(high_list, direction='left') -> list[int]:
-    """
-    单调上升波峰检测（仅返回峰值索引）
+    """找单调波峰: 沿指定方向扫描, 每段上升后的回落点即峰值
 
-    参数:
-        high_list: 输入数据列表
-        direction: 检测方向 ('left' 或 'right')
-
-    返回:
-        峰值索引列表，按原始顺序排列
+    :param high_list: 输入序列
+    :param direction: 扫描方向, 取 `left` 或 `right`
+    :return: 峰值下标, 按原始顺序排列
     """
     if not high_list:
         return []
@@ -189,30 +185,14 @@ def find_monotonic_peaks(high_list, direction='left') -> list[int]:
 
 
 def find_monotonic_extremes(data_list, direction='left', mode='peak') -> list[int]:
-    """单调序列极值检测（支持波峰和波谷检测）。
+    """找单调极值: 沿指定方向扫描, 每段单调变化结束处的极值点
 
-    从指定方向遍历数据，找到单调变化中的极值点（最大值或最小值）。
-    支持左向（正向）和右向（反向）扫描，并自动按原始顺序返回索引。
+    支持左右两个扫描方向与波峰 / 波谷两种模式, 结果一律按原始顺序返回。
 
-    Args:
-        data_list: 输入数据列表，应为数值型列表。
-        direction: 扫描方向，可选 'left'（从左到右）或 'right'（从右到左）。默认 'left'。
-        mode: 检测模式，可选 'peak'（波峰，找最大值）或 'valley'（波谷，找最小值）。默认 'peak'。
-
-    Returns:
-        极值点的索引列表，按原始数据顺序排列。
-
-    Examples:
-        >>> data = [3, 2, 1, 2, 3, 2, 1, 4, 3, 2, 5]
-        >>> # 波峰检测
-        >>> find_monotonic_extremes(data, 'left', 'peak')
-        [0, 7, 10]
-        >>> # 波谷检测
-        >>> find_monotonic_extremes(data, 'left', 'valley')
-        [2]
-        >>> # 右向扫描（结果仍按原始顺序返回）
-        >>> find_monotonic_extremes(data, 'right', 'peak')
-        [10]
+    :param data_list: 输入序列
+    :param direction: 扫描方向, 取 `left` 或 `right`
+    :param mode: 检测模式, 取 `peak` 找最大值或 `valley` 找最小值
+    :return: 极值下标, 按原始顺序排列
     """
     if not data_list:
         return []
@@ -248,6 +228,11 @@ def find_monotonic_extremes(data_list, direction='left', mode='peak') -> list[in
 
 
 def find_monotonic_peaks_around_max(lst: List[float]) -> List[int]:
+    """找波峰(绕最高点): 以最高点为界, 左右各扫一次波峰再合并
+
+    :param lst: 输入序列
+    :return: 波峰下标; 相邻两个只留更高的那个
+    """
     max_val = max(lst)
     max_idx = lst.index(max_val)
     left = find_monotonic_extremes(lst[:max_idx + 1], 'left', 'peak')
@@ -264,6 +249,11 @@ def find_monotonic_peaks_around_max(lst: List[float]) -> List[int]:
 
 
 def find_monotonic_valleys_around_min(lst: List[float]) -> List[int]:
+    """找波谷(绕最低点): 以最低点为界, 左右各扫一次波谷再合并
+
+    :param lst: 输入序列
+    :return: 波谷下标; 相邻两个只留更低的那个
+    """
     min_val = min(lst)
     min_idx = lst.index(min_val)
     left = find_monotonic_extremes(lst[:min_idx + 1], 'left', 'valley')
@@ -280,8 +270,12 @@ def find_monotonic_valleys_around_min(lst: List[float]) -> List[int]:
 
 
 def refine_peaks_by_valleys(peaks, valleys, high_list):
-    """
-    根据波谷的存在性，优化波峰序列：若两峰之间无谷，则保留更高者。
+    """筛波峰: 两峰之间没有波谷时只留更高者
+
+    :param peaks: 波峰下标
+    :param valleys: 波谷下标
+    :param high_list: 高价序列
+    :return: 筛过的波峰下标
     """
     # 1. 验证波峰之间是否有波谷 → 若无，则合并/剔除
     valid_peaks = []
@@ -307,8 +301,12 @@ def refine_peaks_by_valleys(peaks, valleys, high_list):
 
 
 def refine_valleys_by_peaks(valleys, peaks, low_list):
-    """
-    根据波峰的存在性，优化波谷序列：若两谷之间无峰，则保留更低者。
+    """筛波谷: 两谷之间没有波峰时只留更低者
+
+    :param valleys: 波谷下标
+    :param peaks: 波峰下标
+    :param low_list: 低价序列
+    :return: 筛过的波谷下标
     """
     # 2. 验证波谷之间是否有波峰 → 若无，则合并/剔除
     valid_valleys = []
@@ -334,9 +332,15 @@ def refine_valleys_by_peaks(valleys, peaks, low_list):
 
 
 def normalize_peaks_and_valleys(peaks, valleys, high_list, low_list):
-    """
-    将波峰和波谷序列合并并规范化，确保它们交替出现。
-    若连续出现同类型极值（如两个峰之间无谷），则保留更极端者（更高峰或更低谷）。
+    """规范交替: 合并波峰与波谷并确保两者交替出现
+
+    连续出现同类极值时只留更极端者 (更高的峰或更低的谷)。
+
+    :param peaks: 波峰下标
+    :param valleys: 波谷下标
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(规范后的波峰下标, 规范后的波谷下标)`
     """
     all_extremes = []
     peak_set = set(peaks)
@@ -372,27 +376,13 @@ def normalize_peaks_and_valleys(peaks, valleys, high_list, low_list):
 
 
 def detect_peaks_and_valleys(high_list: List[float], low_list: List[float]) -> Tuple[List[int], List[int]]:
-    """
-    检测并交叉验证波峰与波谷，确保交替性。
+    """检测波峰波谷: 分别检测后交叉验证, 确保波峰波谷交替
 
-    流程：
-    1. 分别检测 high_list 的波峰 和 low_list 的波谷（对称逻辑）
-    2. 交叉验证：相邻波峰之间必须有波谷，否则剔除较小者
-    3. 同理验证波谷之间必须有波峰
-    4. 最终确保波峰与波谷交替出现
+    先由高价序列找波峰、低价序列找波谷; 再删掉两峰之间无谷、两谷之间无峰时的较小者; 最后合并成交替序列。
 
-    Args:
-        high_list: 高价序列（K线 high）
-        low_list: 低价序列（K线 low）
-
-    Returns:
-        (peaks, valleys): 经交叉验证后的波峰和波谷索引列表
-
-    Examples:
-        >>> high_list = [3, 5, 4, 6, 8, 7, 9, 6, 7]
-        >>> low_list = [2, 4, 1, 3, 6, 5, 8, 4, 5]
-        >>> detect_peaks_and_valleys(high_list, low_list)
-        ([1, 4, 6], [2, 7])  # 示例输出（实际依数据而定）
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(波峰下标, 波谷下标)`, 均已排序
     """
     # 数据预处理
     if isinstance(high_list, np.ndarray):
@@ -434,22 +424,15 @@ def detect_peaks_and_valleys(high_list: List[float], low_list: List[float]) -> T
 
 
 def build_wave_segments(high_list: list, low_list: list, peaks: list, valleys: list):
-    """
-    根据波峰（high）和波谷（low）构建波浪段，严格按高低点判断趋势。
+    """切波段: 以关键点为端点切出各段, 并给出每段的趋势方向
 
-    规则：
-    - 段起点和终点必须是关键点（0, peaks, valleys, -1）
-    - 趋势判断基于：从“谷”到“峰”为上升，从“峰”到“谷”为下降
-    - 不依赖平均价、收盘价等模糊逻辑
+    端点取 0、各波峰波谷与末位; 谷到峰为上升, 峰到谷为下降, 两端都不是极值点时按高价或低价的相对高低判定。
 
-    Args:
-        high_list: 高价序列
-        low_list:  低价序列
-        peaks:     波峰索引（基于 high_list）
-        valleys:   波谷索引（基于 low_list）
-
-    Returns:
-        List[Tuple[start, end, is_rising]]
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :param peaks: 波峰下标
+    :param valleys: 波谷下标
+    :return: `(起点, 终点, 是否上升)` 列表
     """
     if not high_list or not low_list:
         return []
@@ -505,8 +488,16 @@ def build_wave_segments(high_list: list, low_list: list, peaks: list, valleys: l
 
 
 def detect_wave_recursive(high_list, low_list, start_idx, end_idx, level=1):
-    """
-    递归检测指定区间的次级波浪
+    """递归次级波: 在给定区间内检测次级浪并换算成全序列下标
+
+    区间短于 3 根或已达层级上限时不再下探。
+
+    :param high_list: 全序列高价
+    :param low_list: 全序列低价
+    :param start_idx: 区间起点下标
+    :param end_idx: 区间终点下标
+    :param level: 当前层级, 主波为 0
+    :return: `(起点, 终点, 层级, 是否上升)` 列表
     """
     if end_idx - start_idx < 3:
         return []
@@ -542,9 +533,11 @@ def detect_wave_recursive(high_list, low_list, start_idx, end_idx, level=1):
 
 
 def detect_complete_wave_structure(high_list, low_list):
-    """
-    检测完整波浪结构（主波 + 递归次级波）
-    支持高低序列输入
+    """检测完整结构: 主波加递归次级波
+
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(起点, 终点, 层级, 是否上升)` 列表, 按层级与起点排序; 长度不足 3 时为空列表
     """
     # 转为列表
     high_list = high_list.tolist() if isinstance(high_list, np.ndarray) else list(high_list)
@@ -580,15 +573,13 @@ def detect_complete_wave_structure(high_list, low_list):
 
 
 def standardize_peaks_valleys(peaks, valleys, high_list, low_list):
-    """
-    标准化波峰波谷序列，确保严格交替出现
-    参数:
-        peaks: 原始波峰索引列表
-        valleys: 原始波谷索引列表
-        high_list: 高价序列（用于比较高度）
-        low_list: 低价序列（用于比较低点）
-    返回:
-        (standard_peaks, standard_valleys)
+    """规范波峰波谷: 由首个关键点起交替补入, 波谷取最低、波峰取最高
+
+    :param peaks: 原始波峰下标
+    :param valleys: 原始波谷下标
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(规范后的波峰下标, 规范后的波谷下标)`
     """
     # 合并并排序所有关键点
     all_points = sorted(set(peaks + valleys))
@@ -650,9 +641,13 @@ def standardize_peaks_valleys(peaks, valleys, high_list, low_list):
 # --------------------------
 
 def format_wave_results(high_list, peaks, valleys, segments):
-    """
-    格式化检测结果为可视图层使用的结构
-    返回: (path_points, peak_points, valley_points)
+    """格式化结果: 转成视图层要用的三元组
+
+    :param high_list: 高价序列
+    :param peaks: 波峰下标
+    :param valleys: 波谷下标
+    :param segments: 波段列表, 只用于接口对齐
+    :return: `(走势点, 波峰点, 波谷点)`, 元素为 `(下标, 高价)`
     """
     path_indices = sorted(set(
         [0] + peaks + valleys + [len(high_list) - 1]
@@ -666,7 +661,12 @@ def format_wave_results(high_list, peaks, valleys, segments):
 
 
 def detect_main_wave_in_range(high_list, low_list):
-    """保持原有接口的兼容函数"""
+    """取主波: 检测波峰波谷后切段并格式化
+
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(波段, 走势点, 波峰点, 波谷点)`
+    """
     peaks, valleys = detect_peaks_and_valleys(high_list, low_list)
     segments = build_wave_segments(high_list, low_list, peaks, valleys)
     path_points, peak_points, valley_points = format_wave_results(
@@ -683,9 +683,17 @@ class WaveSegment:
     is_rising: bool
 
     def duration(self) -> int:
+        """取长度: 该段跨越多少根 K 线
+
+        :return: 终点减起点的差
+        """
         return self.end - self.start
 
     def __repr__(self):
+        """可读形式: `[起→终]↑(L层级)`
+
+        :return: 带方向的文本
+        """
         trend = "↑" if self.is_rising else "↓"
         return f"[{self.start}→{self.end}]{trend}(L{self.level})"
 
@@ -699,9 +707,15 @@ def determine_current_trend(
         low_list: list,
         lookback: int = 5
 ) -> dict:
-    """
-    基于波段结构判断当前趋势
-    segments: List[Tuple[start, end, level, is_rising]]
+    """判当前趋势: 由最近若干波段的方向与结构给出趋势与置信度
+
+    依据三项: 最近一段的方向、波峰波谷的高低演化 (HH / HL 等)、次级浪的动量占比; 置信度由三者叠加。
+
+    :param segments: 波段列表, 元素为 `(起点, 终点, 层级, 是否上升)`
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :param lookback: 回看的波段数
+    :return: 趋势、置信度与判决依据的字典
     """
     if not segments:
         return {"trend": "uncertain", "confidence": 0.0, "reason": "no segments"}
@@ -830,6 +844,16 @@ def determine_trend_from_last_5_extremes(
     # ----------------------------
     # Phase 0: 输入校验与预处理
     # ----------------------------
+    """判趋势(最近五个极值): 由结构模式与通道形态评分
+
+    先按 HH + HL、LH + LL、扩散、收敛四种结构赋初值, 再用上下轨斜率与现价相对轨道修正, 最后归一化取分最高者。
+
+    :param segments: 波段列表, 元素为 `(起点, 终点, 层级, 是否上升)`
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :param klines: 日线表, 需含 `date` 列
+    :return: 趋势、置信度、依据与极值点明细的字典
+    """
     if len(segments) < 2 or len(high_list) == 0 or len(low_list) == 0:
         return {"trend": "uncertain", "confidence": 0.0, "reason": "输入数据不足"}
 
@@ -882,9 +906,21 @@ def determine_trend_from_last_5_extremes(
     valley_prices = [p[2] for p in recent if p[1] == "valley"]
 
     def is_increasing(seq, threshold=0.02):
+        """判递增: 是否逐项递增且每项超过前一项的 `1 + threshold`
+
+        :param seq: 待判序列
+        :param threshold: 递增幅度下限
+        :return: 满足为 `True`
+        """
         return len(seq) >= 2 and all(seq[i + 1] > seq[i] * (1 + threshold) for i in range(len(seq) - 1))
 
     def is_decreasing(seq, threshold=0.02):
+        """判递减: 是否逐项递减且每项低于前一项的 `1 - threshold`
+
+        :param seq: 待判序列
+        :param threshold: 递减幅度下限
+        :return: 满足为 `True`
+        """
         return len(seq) >= 2 and all(seq[i + 1] < seq[i] * (1 - threshold) for i in range(len(seq) - 1))
 
     if len(peak_prices) >= 2 and len(valley_prices) >= 2:
@@ -916,6 +952,11 @@ def determine_trend_from_last_5_extremes(
         base_date = min(p1_date, p2_date, v1_date, v2_date, klines['date'].iloc[-1])
 
         def date_to_days(date):
+            """换算天数: 把时点换成相对基准日的天数
+
+            :param date: 待换算的时点
+            :return: 相对基准日的天数, 以 24 小时为一天
+            """
             return (date - base_date).total_seconds() / (24 * 3600)  # 转为天数（float）
 
         peak_days = [date_to_days(p1_date), date_to_days(p2_date)]
@@ -925,6 +966,12 @@ def determine_trend_from_last_5_extremes(
 
         # 拟合直线：y = kx + b
         def fit_line(x_vals, y_vals):
+            """拟合直线: 由两点给出 `y = kx + b`
+
+            :param x_vals: 两个横坐标
+            :param y_vals: 两个纵坐标
+            :return: `(斜率, 截距)`; 两点横坐标重合时斜率为 0
+            """
             x1, x2 = x_vals
             y1, y2 = y_vals
             if abs(x2 - x1) < 1e-8:

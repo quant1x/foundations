@@ -41,6 +41,13 @@ LICENSE_ATTR_RE = re.compile(
 
 
 def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.CompletedProcess:
+    """跑一条外部命令, 统一 UTF-8 解码
+
+    :param cmd: 命令与参数
+    :param cwd: 工作目录
+    :param capture: 是否捕获输出
+    :return: 完成的进程(含返回码与输出)
+    """
     return subprocess.run(
         cmd,
         cwd=cwd,
@@ -52,6 +59,8 @@ def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.Complet
 
 
 def _ensure_utf8() -> None:
+    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
@@ -62,6 +71,12 @@ def _ensure_utf8() -> None:
 
 
 def graph_info(root: Path) -> dict:
+    """取 conan 依赖图(`conan graph info . --format=json`)
+
+    :param root: 仓库根目录, 需有 conanfile.py
+    :return: 依赖图 JSON
+    :raises SystemExit: conan 执行失败
+    """
     result = _run(["conan", "graph", "info", ".", "--format=json"], cwd=root)
     if result.returncode != 0:
         raise SystemExit(f"conan graph info 失败: {result.stderr}")
@@ -69,6 +84,11 @@ def graph_info(root: Path) -> dict:
 
 
 def parse_ref(ref: str):
+    """把 `name/version[@user/channel]` 拆成名字与版本
+
+    :param ref: conan 引用
+    :return: `(名字, 版本)`; 形态不识别时为 `None`
+    """
     match = REF_RE.match(ref)
     if not match:
         return None
@@ -76,7 +96,11 @@ def parse_ref(ref: str):
 
 
 def recipe_license(base: Path) -> str:
-    """从缓存配方 conanfile.py 读取 license 字段(尽力而为)。"""
+    """从缓存配方 conanfile.py 读取 license 字段(尽力而为)。
+
+    :param base: 缓存的组件目录
+    :return: license 字段原文; 读不到时为空串
+    """
     for folder in ("e", "es"):
         recipe = base / folder / "conanfile.py"
         if not recipe.is_file():
@@ -92,7 +116,11 @@ def recipe_license(base: Path) -> str:
 
 
 def cache_license_files(base: Path):
-    """在 conan 缓存中找到组件的许可证文件列表(源码/导出/二进制包目录)。"""
+    """在 conan 缓存中找到组件的许可证文件列表(源码/导出/二进制包目录)。
+
+    :param base: 缓存的组件目录
+    :return: 许可证文件列表(去重排序); 无则空列表
+    """
     found = []
     for sub in ("s/src", "es", "e"):
         root = base / sub
@@ -124,6 +152,9 @@ def external_deps(graph: dict) -> list:
     根节点是本仓自身的 conan 包 (``graph.root`` 的 id → ref), 也可能带
     ``recipe: Consumer`` 标记, 两者都算项目自身而非第三方, 一律剔除;
     硬编码包名会在换仓库后失效, 故只认图结构。
+
+    :param graph: `conan graph info` 的 `graph` 段
+    :return: `{name, version, ref}` 列表
     """
     own_ids = {str(i) for i in (graph.get("root") or {})}
     deps = []
@@ -142,17 +173,34 @@ def external_deps(graph: dict) -> list:
 
 
 def run(root: Path, report=None) -> int:
+    """扫描 C++ 依赖: 解析 conan 依赖图并把许可证文本归档到 third_party/licenses/cpp/
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 退出码, 扫描完成为 0
+    """
     _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 
     def rec(name: str, version: str, license: str, archived: bool) -> None:
+        """登记一条组件; 未提供收集器时静默跳过
+
+        :param name: 组件名
+        :param version: 版本
+        :param license: 许可证类型原文
+        :param archived: 许可证文本是否已归档
+        """
         if report is not None:
             report.add_component(
                 Component("cpp", name, version, license, archived=archived)
             )
 
     def issue(text: str) -> None:
+        """登记一条待办; 未提供收集器时静默跳过
+
+        :param text: 待办整句
+        """
         if report is not None:
             report.add_issue(text)
 

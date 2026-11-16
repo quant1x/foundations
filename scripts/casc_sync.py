@@ -101,6 +101,11 @@ def fetch(url, binary=False, referer=None):
     更新时间优先取响应头 `Last-Modified`; 服务器不返回时用本次抓取时刻, 保证每个文件
     都有时间可追溯。只登记事实, 不与正文里的发布日期比对 —— 文档滞后、镜像未更新都属
     正常, 不做校验。
+
+    :param url: 页面或附件的地址
+    :param binary: 是否按二进制取回; 附件用 True
+    :param referer: 部分站点要求的来源页
+    :return: (内容, 更新时间); binary 为 True 时内容是字节, 否则是文本
     """
     headers = dict(UA)
     if referer:
@@ -122,11 +127,18 @@ class InfoCon(HTMLParser):
     """取条目页 div.infoCon 的内部 HTML。"""
 
     def __init__(self):
+        """初始化正文抽取状态: 嵌套深度 0、缓冲区为空。
+        """
         super().__init__()
         self.depth = 0
         self.buf = []
 
     def handle_starttag(self, tag, attrs):
+        """命中 infoCon 容器时开始记录, 容器内的标签原样拼回缓冲区。
+
+        :param tag: 标签名
+        :param attrs: 属性键值对列表
+        """
         if tag == 'div' and 'infoCon' in (dict(attrs).get('class') or ''):
             self.depth = 1
             return
@@ -139,6 +151,10 @@ class InfoCon(HTMLParser):
             self.buf.append(s + '>')
 
     def handle_endtag(self, tag):
+        """容器内闭合标签时回写, 容器本身闭合时结束记录。
+
+        :param tag: 标签名
+        """
         if self.depth:
             if tag == 'div':
                 self.depth -= 1
@@ -147,12 +163,20 @@ class InfoCon(HTMLParser):
             self.buf.append('</%s>' % tag)
 
     def handle_data(self, data):
+        """把容器内的文本片段收进缓冲区。
+
+        :param data: 文本片段
+        """
         if self.depth:
             self.buf.append(data)
 
 
 def to_md(inner):
-    """正文 HTML -> markdown: 章/附录提为二级标题, 剥掉百科链接只留文字。"""
+    """正文 HTML -> markdown: 章/附录提为二级标题, 剥掉百科链接只留文字。
+
+    :param inner: 正文 HTML 片段
+    :return: markdown 文本, 段间空一行
+    """
     inner = re.sub(r'<br\s*/?>', '\n', inner)
     inner = re.sub(r'</p\s*>', '\n', inner)
     inner = re.sub(r'<strong[^>]*>(.*?)</strong>',
@@ -170,7 +194,13 @@ def to_md(inner):
 
 
 def slug(kind, title, url):
-    """文件名: 准则按号+年, 解释按号, 其他规定/工作通知按发布年月日。"""
+    """文件名: 准则按号+年, 解释按号, 其他规定/工作通知按发布年月日。
+
+    :param kind: 条目类别, 取 standard / interpretation / misc / notice
+    :param title: 条目标题
+    :param url: 原文地址, 取不到号与日期时用来兜底
+    :return: 文件名词干(不含扩展名)
+    """
     if url in SLUG_OVERRIDE:
         return SLUG_OVERRIDE[url]
     if kind == 'standard':
@@ -189,11 +219,21 @@ def slug(kind, title, url):
 
 
 def pdf_text(data):
+    """把 PDF 字节转成纯文本。
+
+    :param data: PDF 字节
+    :return: 正文
+    """
     from pdfminer.high_level import extract_text
     return extract_text(io.BytesIO(data))
 
 
 def docx_text(data):
+    """把 docx 字节转成纯文本, 按段落换行。
+
+    :param data: docx 字节
+    :return: 正文
+    """
     ns = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
     root = ElementTree.fromstring(zipfile.ZipFile(io.BytesIO(data)).read('word/document.xml'))
     return '\n'.join(''.join(t.text or '' for t in p.iter(ns + 't')).strip()
@@ -201,7 +241,15 @@ def docx_text(data):
 
 
 def attachments_section(items, referer, slug, state, refresh=False):
-    """附件段: 已归档的直接复用(不重复下载), 新附件才取回并记录更新时间。"""
+    """附件段: 已归档的直接复用(不重复下载), 新附件才取回并记录更新时间。
+
+    :param items: [(url, 名称, 扩展名)]
+    :param referer: 下载附件时带的来源页
+    :param slug: 条目文件名词干, 附件按「词干_att<N>.<ext>」命名
+    :param state: 附件名到更新时间的登记表, 就地更新
+    :param refresh: 是否强制重下已归档原件
+    :return: 附件段的 markdown 文本
+    """
     lines = ['## 附件', '']
     for i, (url, name, ext) in enumerate(items, 1):
         local = '%s_att%d.%s' % (slug, i, ext)
@@ -241,7 +289,17 @@ def attachments_section(items, referer, slug, state, refresh=False):
 
 
 def build_entry(kind, url, title, name, atts=None, state=None, refresh=False):
-    """抓一个条目, 返回 (markdown, 页面更新时间)。"""
+    """抓一个条目, 返回 (markdown, 页面更新时间)。
+
+    :param kind: 条目类别, 决定头部写不写效力说明
+    :param url: 原文地址
+    :param title: 条目标题
+    :param name: 附件文件名的词干
+    :param atts: [(url, 名称)] 显式指定附件; 不给则从页面解析
+    :param state: 附件名到更新时间的登记表, 就地更新
+    :param refresh: 是否强制重下已归档原件
+    :return: (条目 markdown, 页面更新时间)
+    """
     page, page_mtime = fetch(url)
     parser = InfoCon()
     parser.feed(page)
@@ -274,17 +332,32 @@ def build_entry(kind, url, title, name, atts=None, state=None, refresh=False):
 
 
 def nav_urls(html):
-    """站点导航块的链接: 导航条目(关于我们/机构简介/…)与列表混在同一页, 必须靠 URL 排除。"""
+    """站点导航块的链接: 导航条目(关于我们/机构简介/…)与列表混在同一页, 必须靠 URL 排除。
+
+    :param html: 列表页 HTML
+    :return: 导航块里的 URL 集合
+    """
     m = NAV.search(html)
     return set('https:' + u for u in re.findall(r'href="(//www\.casc\.org\.cn/[^"]*)"',
                                                 m.group(1))) if m else set()
 
 
 def list_items(base, include=None, exclude=()):
-    """列表页 + 分页, 按站点顺序返回 [[url, title], ...]; 可按标题关键词筛选。"""
+    """列表页 + 分页, 按站点顺序返回 [[url, title], ...]; 可按标题关键词筛选。
+
+    :param base: 栏目根地址
+    :param include: 标题须包含的关键词; 不给则不过滤
+    :param exclude: 标题含则跳过的关键词
+    :return: [[url, title], ...], 按站点顺序
+    """
     items, seen = [], set()
 
     def collect(page_html, skip):
+        """收集一页里未被导航块与关键词排除的链接。
+
+        :param page_html: 页面 HTML
+        :param skip: 要跳过的 URL 集合
+        """
         for m in LINK.finditer(page_html):
             title = TAG.sub('', m.group(2)).strip()
             url = 'https:' + m.group(1)
@@ -317,6 +390,9 @@ def body_key(md):
 
     站点会把同一份文件同时挂进「工作通知」和「其他规定」, 两处条目 ID 不同、
     正文完全一样; 只按标题去重会误伤同名但内容不同的文件, 因此比对正文。
+
+    :param md: 条目 markdown
+    :return: 正文的 sha256 十六进制指纹
     """
     body = md.split('\n---\n', 1)[-1]
     kept = [l for l in body.splitlines()
@@ -325,7 +401,13 @@ def body_key(md):
 
 
 def save(path, text, dry_run):
-    """内容相同就不写盘, 返回 added/updated/unchanged。"""
+    """内容相同就不写盘, 返回 added/updated/unchanged。
+
+    :param path: 目标文件
+    :param text: 新内容
+    :param dry_run: 只比对不写盘
+    :return: 「added」/「updated」/「unchanged」之一
+    """
     old = open(path, encoding='utf-8').read() if os.path.exists(path) else None
     if old == text:
         return 'unchanged'
@@ -336,7 +418,11 @@ def save(path, text, dry_run):
 
 
 def render_index(sections):
-    """sections: [(标题, 说明, manifest)] -> 带标记的索引 markdown。"""
+    """sections: [(标题, 说明, manifest)] -> 带标记的索引 markdown。
+
+    :param sections: [(标题, 说明, manifest)]; manifest 每项含 n / title / url / mtime / file
+    :return: 索引 markdown 全文
+    """
     out = [BEGIN, '']
     for title, note, manifest in sections:
         rows = ['| # | 文件 | 原文 | 更新时间 | 本地 |',
@@ -352,6 +438,10 @@ def render_index(sections):
 
 
 def load_state():
+    """读附件更新时间的登记表。
+
+    :return: 状态字典; 文件缺失或解析失败时为空字典
+    """
     try:
         return json.load(open(STATE, encoding='utf-8'))
     except Exception:
@@ -359,13 +449,20 @@ def load_state():
 
 
 def save_state(state):
+    """写附件更新时间的登记表。
+
+    :param state: 状态字典
+    """
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE, 'w', encoding='utf-8') as fh:
         json.dump(state, fh, ensure_ascii=False, indent=0, sort_keys=True)
 
 
 def render_attachment_index():
-    """由各条目的「附件」段反查生成 attachments/README.md 的文件索引。"""
+    """由各条目的「附件」段反查生成 attachments/README.md 的文件索引。
+
+    :return: README.md 的内容
+    """
     rows, missing = [], []
     for md in sorted(Path(OUT_DIR).glob('*.md')):
         if md.name in ('README.md',):
@@ -403,6 +500,10 @@ def render_attachment_index():
 
 
 def main():
+    """抓取各栏目、写条目与索引, 最后打印统计。
+
+    :return: 退出码, 0 正常 / 1 有失败项 / 2 被限流中止
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--only', default='')

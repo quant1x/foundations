@@ -31,10 +31,12 @@ class UnsupportedForBody(ContractError):
 
 
 def load_body(path: Path = BODY_PATH) -> list:
-    """读本体并展平: 文件是"大类 → 科目名称 → 科目"的两层 map, 这里统一成 [{key, code, ...}]。
+    """读本体: 把两层 map 展平成科目行
 
-    第二层键是**科目名称**（身份），不是编码: 编码只是载体, 1993 行业制度的 3 位码跨行业会重码,
-    拿它当键会撞。用 map 而不是 list, 同一大类下名称唯一。
+    文件是「大类 → 科目名称 → 科目」两层结构, 第二层键是科目名称(身份)而不是编码 —— 编码只是载体, 1993 行业制度的 3 位码跨行业会重码, 拿它当键会撞。
+
+    :param path: 本体文件路径
+    :return: 科目行列表, 元素含 `key` / `code` / `section` 与科目自身字段
     """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
     out = []
@@ -50,9 +52,16 @@ def load_body(path: Path = BODY_PATH) -> list:
 
 def project(regime_id: str, since: date, body: list | None = None,
             tier: str | None = None) -> list:
-    """把本体投影成某套制度、某个时点起的科目表: [{code, name, category, direction}]。
+    """投影科目表: 把本体投成某套制度、某个时点起的科目表
 
-    `since` 早于 SUPPORTED_FROM 直接报错——1993-07-01 之前没有制度，不能拿后体系的口径去顶。
+    同一科目在同一制度下有多期映射时取起始日不晚于 `since` 的最新一期; `tier` 给了就只留该档位的映射。
+
+    :param regime_id: 制度代号
+    :param since: 时点
+    :param body: 已展平的本体; 不传则现读文件
+    :param tier: 档位闸, 如非上市企业不提前换码
+    :return: 科目表, 元素为 `{code, name, category, direction}`
+    :raises UnsupportedForBody: `since` 早于本体覆盖起点
     """
     if since < SUPPORTED_FROM:
         raise UnsupportedForBody(

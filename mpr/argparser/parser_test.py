@@ -30,7 +30,12 @@ _failures: list[str] = []
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
-    """记一条断言; 失败时不中断, 跑完统一以非零退出码收尾。"""
+    """记一条断言: 失败时不中断, 跑完统一以非零退出码收尾
+
+    :param name: 断言名, 输出与失败汇总都用它
+    :param condition: 断言结果
+    :param detail: 失败时附带的现场信息
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -39,7 +44,12 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 
 def failure(parser: Parser, argv: list[str]) -> str:
-    """跑一次注定失败的解析, 返回错误文本 (含 usage 与提示)。"""
+    """跑一次注定失败的解析, 取错误文本
+
+    :param parser: 待测命令
+    :param argv: 待解析的命令行
+    :return: 错误文本, 含 usage 与提示
+    """
     try:
         parser.parse_args(argv)
     except UsageError as exc:
@@ -48,7 +58,10 @@ def failure(parser: Parser, argv: list[str]) -> str:
 
 
 def _base() -> Parser:
-    """本节复用的命令: 计数 / 必填取值 / 可选值 / 位置参数。"""
+    """建本节复用的命令: 计数 / 必填取值 / 可选值 / 位置参数
+
+    :return: 建好的解析器
+    """
     parser = Parser("demo", about="演示命令行", color="never")
     parser.add_argument("-v", "--verbose", action="count", help="输出更详细")
     parser.add_argument("-o", "--output", required=True, help="输出文件")
@@ -58,7 +71,10 @@ def _base() -> Parser:
 
 
 def _tool() -> Parser:
-    """两级子命令: tool → build / run, build → release / debug。"""
+    """建两级子命令: `tool` → `build` / `run`, `build` → `release` / `debug`
+
+    :return: 建好的解析器
+    """
     parser = Parser("tool", about="工具集", version="9.9.9", color="never")
     parser.add_argument("-q", "--quiet", action="store_true", global_=True, help="安静模式")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -339,7 +355,12 @@ check("子命令沿用父命令版本", build_parser is not None and build_parse
 
 
 def help_target(parser: Parser, argv: list[str]) -> tuple[bool, str | None]:
-    """跑一次 `help ...`, 返回 (是否走长帮助, 目标命令的 prog)。"""
+    """跑一次 `help ...`, 取是否走长帮助与目标命令的 prog
+
+    :param parser: 待测命令
+    :param argv: 待解析的命令行
+    :return: (是否走长帮助, 目标命令的 prog); 没抛请求时为 `(False, None)`
+    """
     try:
         parser.parse_args(argv)
     except HelpRequested as exc:
@@ -464,7 +485,12 @@ check("按默认值类型推断转换器", parser.parse_args(["--port", "9000"])
 
 
 def kind_of(parser: Parser, argv: list[str]) -> ErrorKind | None:
-    """取一次失败解析的错误类别。"""
+    """取一次失败解析的错误类别
+
+    :param parser: 待测命令
+    :param argv: 待解析的命令行
+    :return: 错误类别; 没报错时为 `None`
+    """
     try:
         parser.parse_args(argv)
     except UsageError as exc:
@@ -522,7 +548,11 @@ check("parse_or_exit 把错误写到 stderr", str(err.getvalue()).startswith("er
 
 
 def _files_parser(prefix: str | None = "@") -> Parser:
-    """吃 `@file` 的命令: 一个选项加一组位置参数。"""
+    """建吃 `@file` 的命令: 一个选项加一组位置参数
+
+    :param prefix: `@file` 展开的前缀字符集; `None` 表示不展开
+    :return: 建好的解析器
+    """
     parser = Parser("files", color="never", fromfile_prefix_chars=prefix)
     parser.add_argument("-o", "--output", help="输出文件")
     parser.add_argument("files", nargs="*", help="输入文件")
@@ -530,7 +560,12 @@ def _files_parser(prefix: str | None = "@") -> Parser:
 
 
 def _write(path: str, body: str) -> str:
-    """按 UTF-8 写一段文本, 返回路径。"""
+    """按 UTF-8 写一段文本
+
+    :param path: 目标文件路径
+    :param body: 要写入的内容
+    :return: 写好的路径
+    """
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(body)
     return path
@@ -619,30 +654,40 @@ check("覆盖先于必填判定: 被覆盖掉的不再算出现过",
 
 
 def _dup_option() -> None:
+    """建一个重复登记同一选项名的命令, 应在定义期报错
+    """
     parser = Parser("x", color="never")
     parser.add_argument("--a", help="甲")
     parser.add_argument("--a", help="乙")
 
 
 def _dup_dest() -> None:
+    """建一个两个选项共用同一 dest 的命令, 应在定义期报错
+    """
     parser = Parser("x", color="never")
     parser.add_argument("--a", help="甲")
     parser.add_argument("--b", dest="a", help="乙")
 
 
 def _remainder_then_more() -> None:
+    """建一个 REMAINDER 位置参数后还接位置参数的命令, 应在定义期报错
+    """
     parser = Parser("x", color="never")
     parser.add_argument("rest", nargs=REMAINDER)
     parser.add_argument("tail", help="尾")
 
 
 def _two_subparsers() -> None:
+    """建一个登记两次子命令集合的命令, 应在定义期报错
+    """
     parser = Parser("x", color="never")
     parser.add_subparsers(title="Commands")
     parser.add_subparsers(title="More")
 
 
 def _dest_in_chain() -> None:
+    """建一个父子命令共用 dest 的命令, 应在解析期报错
+    """
     parser = Parser("x", color="never")
     parser.add_argument("-v", action="store_true", global_=True, help="甲")
     commands = parser.add_subparsers()

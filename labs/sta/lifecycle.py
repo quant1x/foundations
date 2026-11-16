@@ -39,6 +39,14 @@ class LifecycleEra:
 
 
 def load_lifecycles(path: Path = LIFECYCLES_PATH) -> Dict[str, Tuple[LifecycleEra, ...]]:
+    """读生命周期: 把 `lifecycles.yaml` 读成主体到状态序列的字典
+
+    区间必须首尾相接且不重叠; 迁移必须写明新属地, 合并必须写明承接主体。
+
+    :param path: 生命周期文件路径
+    :return: 主体到状态序列的字典
+    :raises ContractError: 状态不认识 / 缺少必填项 / 区间重叠或未封口 / 序列为空
+    """
     raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
     out: Dict[str, Tuple[LifecycleEra, ...]] = {}
     for i, item in enumerate(raw):
@@ -70,6 +78,13 @@ def load_lifecycles(path: Path = LIFECYCLES_PATH) -> Dict[str, Tuple[LifecycleEr
 
 
 def state_at(eras: Tuple[LifecycleEra, ...], day: date) -> LifecycleEra:
+    """取状态: 某日的生命周期条目
+
+    :param eras: 该主体的状态序列
+    :param day: 判定日
+    :return: 该日生效的条目
+    :raises ContractError: 命中数不是 1
+    """
     hits = [era for era in eras if era.span.covers(day)]
     if len(hits) != 1:
         raise ContractError('主体状态在 %s 命中 %d 段(应为 1)' % (day, len(hits)))
@@ -77,11 +92,21 @@ def state_at(eras: Tuple[LifecycleEra, ...], day: date) -> LifecycleEra:
 
 
 def postable(eras: Tuple[LifecycleEra, ...], day: date) -> bool:
-    """该日能否继续记账: 迁移后仍可, 注销/吊销/被合并后不可。"""
+    """判可记账: 该日能否继续记账, 迁移后仍可, 注销 / 吊销 / 被合并后不可
+
+    :param eras: 该主体的状态序列
+    :param day: 判定日
+    :return: 可记账为 `True`
+    """
     return state_at(eras, day).state in ('active', 'migrated')
 
 
 def cessation_day(eras: Tuple[LifecycleEra, ...]) -> date | None:
+    """取终止日: 第一个终止状态的起始日
+
+    :param eras: 该主体的状态序列
+    :return: 终止日; 未终止时为 `None`
+    """
     for era in eras:
         if era.state in CEASING:
             return era.span.start
@@ -89,7 +114,11 @@ def cessation_day(eras: Tuple[LifecycleEra, ...]) -> date | None:
 
 
 def final_period(eras: Tuple[LifecycleEra, ...]) -> Span | None:
-    """终期: 终止当年的 1 月 1 日至终止日; 未终止返回 None。"""
+    """取终期: 终止当年的 1 月 1 日至终止日
+
+    :param eras: 该主体的状态序列
+    :return: 终期区间; 未终止时为 `None`
+    """
     day = cessation_day(eras)
     if day is None:
         return None

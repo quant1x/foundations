@@ -31,6 +31,11 @@ class Unprojected(ValueError):
 
 
 def project(regime_id: str) -> list:
+    """把本体投影成某套制度的科目表。
+
+    :param regime_id: 制度代号
+    :return: [{code, name, ...}, ...]; 投影不出内容时抛 Unprojected
+    """
     book = Book.load()
     regime = next((r for r in book.regimes if r.id == regime_id), None)
     if regime is None:
@@ -42,6 +47,11 @@ def project(regime_id: str) -> list:
 
 
 def main(argv) -> int:
+    """对某套制度做投影, 与原表逐条比对并打印差额。
+
+    :param argv: 命令行参数, argv[1] 是制度代号
+    :return: 退出码, 0 一致 / 2 本体缺映射或投影有差 / 3 该制度不支持投影
+    """
     regime_id = argv[1] if len(argv) > 1 else 'zhunze_2007'
     book = Book.load()
     _regime = next(r for r in book.regimes if r.id == regime_id)

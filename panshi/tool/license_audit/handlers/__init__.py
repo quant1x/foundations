@@ -44,7 +44,14 @@ SUPPORTED_LANGUAGES: Tuple[str, ...] = tuple(_LANGS)
 
 
 def run_language(lang: str, root: Path, report: Report | None = None) -> int:
-    """按语言名调用对应实现 (lang 须在 SUPPORTED_LANGUAGES 内)."""
+    """按语言名调用对应实现 (lang 须在 SUPPORTED_LANGUAGES 内).
+
+    :param lang: 语言名
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 该语言的扫描返回码(0 已完成, 1 工具链缺失或清单解析失败)
+    :raises KeyError: 语言名不受支持
+    """
     return _LANGS[lang](root, report)
 
 

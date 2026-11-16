@@ -65,7 +65,8 @@ latest = registry.get_calendar("SSE").latest(utc_ts, CalendarType.TRADING | Cale
 
 ```
 foundations/
-├── AGENTS.md            # 智能体作业规范(含 git 提交规范), 改动前先读
+├── AGENTS.md            # 智能体入口: 读什么 / 不许做什么 / 改完怎么验
+├── CONTRIBUTING.md      # 协作规范唯一来源: 命名 / 目录 / 文档 / 测试 / 提交 / 工作准则
 ├── Cargo.toml           # rust 工作区清单: 成员 panshi / mpr / labs / crates/macros
 ├── CMakeLists.txt       # c++ 清单(MSVC + CMake + Conan)
 ├── conanfile.py         # conan 依赖与工具链生成
@@ -123,9 +124,11 @@ C++ 侧（Windows / MSVC）先 `conan install . -s build_type=Release -s compile
 
 ## 规范
 
-- 编码与提交规范见 [`AGENTS.md`](AGENTS.md)：作业前先看“编码前思考 / 简洁优先 / 精准修改 / 目标驱动执行”四节；
+- 规范正文见 [`CONTRIBUTING.md`](CONTRIBUTING.md)（唯一来源）：语言角色、目录布局、命名与注释、文档、测试、
+  变更流程、git 提交、工作准则；
+- 智能体入口见 [`AGENTS.md`](AGENTS.md)：开工前必读、硬约束、常用命令与交付自检；
 - 提交信息主题模板 `<type>[<language>]:<中文摘要>`，`<language>` 取 `python` / `rust` / `multi`；
-- Windows 下提交中文信息一律写 `.git/commit-msg.tmp` 用 `git commit -F` 传，别跟 PowerShell 的转义死磕。
+- Windows 下提交中文信息一律写 `.git/msg-<主题>.tmp` 用 `git commit -F` 传，别跟 PowerShell 的转义死磕。
 
 ## License
 

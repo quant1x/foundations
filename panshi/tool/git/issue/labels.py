@@ -129,13 +129,25 @@ _REVERSE: dict[tuple[str, str], dict[str, str]] = {}
 
 
 def host_labels(host: str, repo: str = "") -> dict[str, str | None]:
-    """取某托管方(可到仓库级)的映射表; 不认识的托管方直接报错, 不静默给空表。"""
+    """取某托管方(可到仓库级)的映射表; 不认识的托管方直接报错, 不静默给空表。
+
+    :param host: 托管方名
+    :param repo: 仓库标识; 命中有例外的仓库时用仓库级映射
+    :return: 本体名到平台标签名的映射(值 `None` 表示该平台无对应)
+    :raises GitHostError: 托管方未知
+    """
     if host not in HOST_LABELS:
         raise GitHostError(f"未知托管方: {host!r}; 现有映射: {', '.join(HOST_LABELS)}")
     return REPO_LABELS.get((host, repo), HOST_LABELS[host])
 
 
 def _reverse(host: str, repo: str = "") -> dict[str, str]:
+    """平台标签名 -> 本体名 的反向表(按托管方与仓库缓存)
+
+    :param host: 托管方名
+    :param repo: 仓库标识
+    :return: 平台名到本体名的映射
+    """
     key = (host, repo)
     if key not in _REVERSE:
         _REVERSE[key] = {wire: canon for canon, wire in host_labels(host, repo).items() if wire}
@@ -146,7 +158,13 @@ def _reverse(host: str, repo: str = "") -> dict[str, str]:
 
 
 def _canonical_one(host: str, name: str, repo: str = "") -> str:
-    """单个名字归一到本体: 本体名原样返回, 平台名换成本体名, 平台私有标签返回空串。"""
+    """单个名字归一到本体: 本体名原样返回, 平台名换成本体名, 平台私有标签返回空串。
+
+    :param host: 托管方名
+    :param name: 标签名
+    :param repo: 仓库标识
+    :return: 本体名; 认不出时为空串
+    """
     if name in host_labels(host, repo):
         return name
     return _reverse(host, repo).get(name, "")
@@ -157,6 +175,11 @@ def wire(host: str, labels: Iterable[str], repo: str = "") -> tuple[list[str], l
 
     返回 `(平台名, 被丢弃的本体名)`; 第二组是"该平台没有这一格"的, 调用方负责提示。
     平台私有的名字(月份、模块)原样透传, 否则读回既有单会丢信息。
+
+    :param host: 托管方名
+    :param labels: 本体名
+    :param repo: 仓库标识
+    :return: `(平台标签名列表, 被丢弃的本体名列表)`
     """
     table = host_labels(host, repo)
     names: list[str] = []
@@ -174,7 +197,13 @@ def wire(host: str, labels: Iterable[str], repo: str = "") -> tuple[list[str], l
 
 def canonical(host: str, labels: Iterable[str],
               repo: str = "") -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """平台标签名 -> 本体名; 认不出的留在第二组, 供展示时原样带出。"""
+    """平台标签名 -> 本体名; 认不出的留在第二组, 供展示时原样带出。
+
+    :param host: 托管方名
+    :param labels: 平台标签名
+    :param repo: 仓库标识
+    :return: `(本体名元组, 认不出的标签元组)`
+    """
     table = host_labels(host, repo)
     known: list[str] = []
     extra: list[str] = []
@@ -189,12 +218,24 @@ def canonical(host: str, labels: Iterable[str],
 
 
 def native_state(host: str, status: str) -> str:
-    """本体状态 -> 原生状态; 该平台没有这个状态时返回空串。"""
+    """本体状态 -> 原生状态; 该平台没有这个状态时返回空串。
+
+    :param host: 托管方名
+    :param status: 本体状态名
+    :return: 原生状态名; 无对应时为空串
+    """
     return STATUS_STATE.get(host, {}).get(status, "")
 
 
 def status_of(host: str, labels: Iterable[str], state: str = "", repo: str = "") -> str:
-    """反解一张单的本体状态: 状态标签优先, 没有标签才用原生状态兜底。"""
+    """反解一张单的本体状态: 状态标签优先, 没有标签才用原生状态兜底。
+
+    :param host: 托管方名
+    :param labels: 该单的标签
+    :param state: 原生状态
+    :param repo: 仓库标识
+    :return: 本体状态名; 反解不出时为空串
+    """
     known, _ = canonical(host, labels, repo)
     for name in known:
         if name.startswith("status/"):
@@ -213,6 +254,14 @@ def check(host: str, labels: Iterable[str], state: str = "",
     - 状态标签至多一个, 类别标签在**建单**时必须有(`require_type` 关掉则放行, 用于改既有单);
     - 原生状态缺省由状态标签推出; 两者矛盾时报错, 不替调用方猜;
     - 关单必须说明理由: 关闭态的单必须带结案状态, 结案状态也不能挂在开着的单上。
+
+    :param host: 托管方名
+    :param labels: 该单的标签
+    :param state: 显式给出的原生状态; 空串表示由标签推出
+    :param require_type: 是否要求类别标签
+    :param repo: 仓库标识
+    :return: 该单的原生状态
+    :raises GitHostError: 状态标签重复、缺类别、状态与原生状态矛盾, 或关闭却没说明状态
     """
     known, _ = canonical(host, labels, repo)
     statuses = [name for name in known if name.startswith("status/")]
@@ -237,7 +286,12 @@ def check(host: str, labels: Iterable[str], state: str = "",
 
 
 def table(host: str, repo: str = "") -> list[tuple[str, str, str]]:
-    """打印用的映射表: (本体名, 平台名, 备注), 缺格标 `—` 并说明会丢什么。"""
+    """打印用的映射表: (本体名, 平台名, 备注), 缺格标 `—` 并说明会丢什么。
+
+    :param host: 托管方名
+    :param repo: 仓库标识
+    :return: 三元组行列表
+    """
     rows: list[tuple[str, str, str]] = []
     current = host_labels(host, repo)
     for name in ALL_LABELS:

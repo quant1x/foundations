@@ -38,6 +38,10 @@ class EquityStatement:
     rows: Tuple[Tuple[str, Tuple[Decimal, ...]], ...]
 
     def render(self) -> str:
+        """渲染: Markdown 表格, 首列项目、其余各成分加合计
+
+        :return: 表格文本
+        """
         head = '| 项目 | %s |' % ' | '.join(self.columns)
         sep = '| --- |' + ' --- |' * len(self.columns)
         body = ['| %s | %s |' % (label, ' | '.join(str(v) for v in cells))
@@ -46,7 +50,13 @@ class EquityStatement:
 
 
 def _balances(book: Book, ledger: Ledger, day: date) -> Dict[str, Decimal]:
-    """按科目身份 key 取数: 换号时这张表不用跟着改。"""
+    """取各成分余额: 按科目身份 key 取数, 换号时这张表不用跟着改
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :return: 成分名到金额的字典, 贷方为正
+    """
     from .asof import ContractError
     from .contracts import code_for
 
@@ -64,7 +74,15 @@ def _balances(book: Book, ledger: Ledger, day: date) -> Dict[str, Decimal]:
 
 
 def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityStatement:
-    """按区间出所有者权益变动表; 要求期末权益已结账(损益已结转)。"""
+    """出权益变动表: 按区间给出期初、净利润、OCI、投入与分配、期末
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :return: 单主体所有者权益变动表
+    :raises ValueError: 结束日早于起始日, 或损益尚未结转
+    """
     if end < start:
         raise ValueError('结束日早于开始日')
     for account in ledger.coa(book, end):
@@ -79,6 +97,11 @@ def statement(book: Book, ledger: Ledger, start: date, end: date) -> EquityState
     rows: Dict[str, Dict[str, Decimal]] = {}
 
     def row(label: str) -> Dict[str, Decimal]:
+        """取行: 按行名取该行的成分金额, 没有就新起一行
+
+        :param label: 行名
+        :return: 成分名到金额的字典
+        """
         return rows.setdefault(label, {name: Decimal('0.00') for name in names})
 
     row('期初余额').update(opening)
@@ -130,6 +153,10 @@ class ConsolidatedEquityStatement:
     rows: Tuple[Tuple[str, Tuple[Decimal, ...]], ...]
 
     def render(self) -> str:
+        """渲染: Markdown 表格
+
+        :return: 表格文本
+        """
         head = '| 项目 | %s |' % ' | '.join(self.columns)
         sep = '| --- |' + ' --- |' * len(self.columns)
         body = ['| %s | %s |' % (label, ' | '.join(str(v) for v in cells))
@@ -139,7 +166,17 @@ class ConsolidatedEquityStatement:
 
 def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: date,
                            fx=None, ownership=None) -> ConsolidatedEquityStatement:
-    """合并口径权益变动表(扁平股权): 归母与少数股东分列, 期末勾稽到 allocate。"""
+    """出合并权益变动表: 归母与少数股东分列, 期末勾稽到 `allocate`
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param spec: 合并口径
+    :param start: 期间起始日
+    :param end: 期间结束日
+    :param fx: 汇率册
+    :param ownership: 股权图
+    :return: 合并所有者权益变动表
+    """
     from .consolidation import allocate, worksheet
 
     opening = worksheet(book, ledgers, spec, start - timedelta(days=1), fx,
@@ -147,6 +184,11 @@ def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: da
     closing = worksheet(book, ledgers, spec, end, fx, ownership=ownership)
 
     def by_component(result: dict) -> Dict[str, Decimal]:
+        """归成分: 把权益行按成分归集, 折算差额记进其他综合收益
+
+        :param result: 合并工作底稿的结果
+        :return: 成分名到金额的字典
+        """
         values = {name: Decimal('0.00') for name, _ in COMPONENTS}
         for name, amount, code in result['parent_rows']:
             if code == 'OCI-FX':
@@ -169,6 +211,13 @@ def consolidated_statement(book: Book, ledgers: dict, spec, start: date, end: da
     other_nci = money(closing_nci - opening_nci - nci_profit)
 
     def cells(components, parent, nci):
+        """拼一行: 各成分加归母、少数股东与合计
+
+        :param components: 成分到金额
+        :param parent: 归母合计
+        :param nci: 少数股东合计
+        :return: 该行各列的金额
+        """
         total = money(parent + nci)
         return tuple(components[name] for name in names) + (money(parent), money(nci), total)
 

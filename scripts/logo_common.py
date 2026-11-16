@@ -14,7 +14,11 @@ import numpy as np
 
 
 def load(path):
-    """读取 RGBA 图，返回 (BGR float32, alpha float32 0..1)。"""
+    """读取 RGBA 图，返回 (BGR float32, alpha float32 0..1)。
+
+    :param path: 图片路径
+    :return: (BGR 图, alpha); 无 alpha 通道时按全不透明处理
+    """
     im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if im is None:
         raise FileNotFoundError(path)
@@ -28,7 +32,12 @@ def load(path):
 
 
 def save(path, rgb, alpha):
-    """按预乘 alpha 写 PNG，避免缩放后边缘发灰。目录不存在时自动创建。"""
+    """按预乘 alpha 写 PNG，避免缩放后边缘发灰。目录不存在时自动创建。
+
+    :param path: 目标路径
+    :param rgb: BGR 图
+    :param alpha: 0..1 的不透明度
+    """
     a = np.clip(alpha, 0, 1)
     q = np.dstack([np.clip(rgb, 0, 255), a * 255]).round().astype(np.uint8)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -37,7 +46,13 @@ def save(path, rgb, alpha):
 
 
 def resize_rgba(rgb, alpha, size):
-    """预乘 alpha 后缩放到正方形尺寸，再还原。"""
+    """预乘 alpha 后缩放到正方形尺寸，再还原。
+
+    :param rgb: BGR 图
+    :param alpha: 0..1 的不透明度
+    :param size: 目标边长
+    :return: (缩放后的 BGR 图, alpha)
+    """
     f = np.dstack([rgb / 255.0, np.clip(alpha, 0, 1)])
     pre = np.dstack([f[..., :3] * f[..., 3:4], f[..., 3:4]])
     pre = cv2.resize(pre, (size, size), interpolation=cv2.INTER_AREA)
@@ -47,17 +62,36 @@ def resize_rgba(rgb, alpha, size):
 
 
 def red_mask(bgr, thresh=60):
-    """红色墨迹掩膜，用于提取图案本体。"""
+    """红色墨迹掩膜，用于提取图案本体。
+
+    :param bgr: BGR 图
+    :param thresh: 红分量高出绿蓝均值的阈值
+    :return: 0/1 掩膜
+    """
     b, g, r = (bgr[..., i].astype(np.int16) for i in range(3))
     return (((r - (g + b) / 2) > thresh)).astype(np.uint8)
 
 
 def fit_circle(alpha, hint, r_lo: float = 75, r_hi: float = 140, iters=4):
-    """最小二乘拟合开光圆环，返回 (cx, cy, r)。"""
+    """最小二乘拟合开光圆环，返回 (cx, cy, r)。
+
+    :param alpha: 0..1 的不透明度
+    :param hint: 圆心初值
+    :param r_lo: 首轮半径下限
+    :param r_hi: 首轮半径上限
+    :param iters: 迭代次数
+    :return: (cx, cy, r)
+    """
     ys, xs = np.nonzero(alpha > 0.5)
     cx, cy = hint
 
     def kasa(x, y):
+        """Kåsa 圆拟合: 解线性最小二乘得圆心与半径。
+
+        :param x: 样本点 x
+        :param y: 样本点 y
+        :return: (cx, cy, r)
+        """
         A = np.c_[2 * x, 2 * y, np.ones(len(x))]
         sol, *_ = np.linalg.lstsq(A, x**2 + y**2, rcond=None)
         c0, c1 = sol[0], sol[1]
@@ -73,7 +107,14 @@ def fit_circle(alpha, hint, r_lo: float = 75, r_hi: float = 140, iters=4):
 
 
 def load_glyph(path, dark_base=250.0, span=190.0, thresh=0.15):
-    """读取白底黑字的篆书图，返回 (ink 0..1, 墨迹外接框)。"""
+    """读取白底黑字的篆书图，返回 (ink 0..1, 墨迹外接框)。
+
+    :param path: 图片路径
+    :param dark_base: 视为全黑的灰度值
+    :param span: 灰度跨度, 决定墨迹浓度的换算
+    :param thresh: 判定有墨迹的阈值
+    :return: 裁到墨迹外接框的墨迹浓度图
+    """
     src = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if src is None:
         raise FileNotFoundError(path)
@@ -85,7 +126,14 @@ def load_glyph(path, dark_base=250.0, span=190.0, thresh=0.15):
 
 
 def scale_glyph(ink, height, thicken=0.0, blur=0.7):
-    """按指定高度等比缩放，并可选加粗笔画。"""
+    """按指定高度等比缩放，并可选加粗笔画。
+
+    :param ink: 墨迹浓度图
+    :param height: 目标高度
+    :param thicken: 加粗半径; 为 0 不加粗
+    :param blur: 加粗后的高斯半径
+    :return: 缩放后的墨迹浓度图
+    """
     gh = int(round(height))
     gw = int(round(ink.shape[1] * height / ink.shape[0]))
     crop = cv2.resize(ink, (gw, gh), interpolation=cv2.INTER_AREA)
@@ -97,7 +145,15 @@ def scale_glyph(ink, height, thicken=0.0, blur=0.7):
 
 
 def stamp(rgb, glyph, left, top, color):
-    """把字形按颜色盖到图上，left/top 为左上角整数坐标。"""
+    """把字形按颜色盖到图上，left/top 为左上角整数坐标。
+
+    :param rgb: 目标 BGR 图, 就地改写
+    :param glyph: 墨迹浓度图
+    :param left: 左上角 x
+    :param top: 左上角 y
+    :param color: 墨色
+    :return: 改写后的图
+    """
     gh, gw = glyph.shape
     region = rgb[top:top + gh, left:left + gw]
     a = glyph[..., None]

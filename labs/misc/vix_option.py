@@ -22,6 +22,11 @@ RISK_FREE_RATE = 0.02
 # 2. 获取数据（保持原样）
 # -------------------------------
 def fetch_risk_data(trade_date: str):
+    """取风险数据: 拉某交易日的期权风险指标并转成表
+
+    :param trade_date: 交易日期, 格式 `YYYYMMDD`
+    :return: 风险指标表; 拉不到数据时返回 `None`
+    """
     try:
         print(f"📡 正在获取 {trade_date} 风险数据...")
         data_list = option.option_risk_indicator_sse(date=trade_date)
@@ -53,6 +58,12 @@ def fetch_risk_data(trade_date: str):
 
 
 def fetch_price_data(symbol: str, end_month: str):
+    """取价格数据: 拉某标的某到期月的期权盘口并转成表
+
+    :param symbol: 标的名称
+    :param end_month: 到期月, 两位年份加两位月份
+    :return: 盘口表; 拉不到数据时返回 `None`
+    """
     try:
         print(f"💰 正在获取 {symbol} {end_month} 价格数据...")
         data_list = option.option_finance_board(symbol=symbol, end_month=f'20{end_month}')
@@ -84,6 +95,12 @@ def fetch_price_data(symbol: str, end_month: str):
 # 3. 计算“第四个星期三”函数
 # -------------------------------
 def get_fourth_wednesday(year: int, month: int) -> date:
+    """取第四个周三: 算某年某月的第四个星期三, 即当月期权到期日
+
+    :param year: 年份
+    :param month: 月份
+    :return: 该月第四个星期三的日期
+    """
     first_day = datetime(year, month, 1)
     weekday_of_first = first_day.weekday()
     first_wednesday = 1 + (2 - weekday_of_first) % 7
@@ -92,6 +109,11 @@ def get_fourth_wednesday(year: int, month: int) -> date:
 
 
 def calc_expire_date(yy_mm: str) -> date | None:
+    """算到期日: 由 `YYMM` 四位文本推出当月第四个星期三
+
+    :param yy_mm: 年份后两位加月份, 如 `2509`
+    :return: 到期日; 入参不是四位数字时为 `None`
+    """
     try:
         year = 2000 + int(yy_mm[:2])
         month = int(yy_mm[2:4])
@@ -105,6 +127,15 @@ def calc_expire_date(yy_mm: str) -> date | None:
 # 4. 提取并合并数据（保持原样）
 # -------------------------------
 def extract_and_merge_data(risk_df, price_df_dict, trade_date_str: str):
+    """合并数据: 取 300ETF 期权, 补上年月、到期日、剩余时间与盘口价
+
+    合约代码里的 `C` / `P` 记看涨看跌, 其后的四位年月推到期日; 剩余时间按自然日折算年; 隐含波动率落在 `(0.01, 1.0)` 之外的合约剔除。
+
+    :param risk_df: 风险指标表
+    :param price_df_dict: 到期月到盘口表的映射
+    :param trade_date_str: 交易日期, 格式 `YYYYMMDD`
+    :return: 合并后的表; 取不到 300ETF 期权、缺隐含波动率列或没有认沽合约时为 `None`
+    """
     df_300 = risk_df[risk_df['CONTRACT_ID'].str.startswith('510300')].copy()
     if df_300.empty:
         print("❌ 未找到 300ETF 期权数据")
@@ -189,6 +220,15 @@ def extract_and_merge_data(risk_df, price_df_dict, trade_date_str: str):
 # ✅ 修复版 _compute_variance（仅修复 KeyError 和 K0 逻辑）
 # -------------------------------
 def _compute_variance(df_term, T, r):
+    """算方差: 按 CBOE 方法由单到期日的一组成交价算年化方差
+
+    先用看涨减看跌的符号变化点插值出远期价 `F`, 把行权价截到 `0.7F`-`1.3F`, 再按相邻行权价的间距加权求和。
+
+    :param df_term: 单个到期日的合约表, 需含 `STRIKE` / `TYPE` / `PRICE`
+    :param T: 剩余时间, 单位为年
+    :param r: 无风险利率
+    :return: 年化方差; 剩余时间不足一天时为 `NaN`
+    """
     if T <= 1 / 365:
         return np.nan
 
@@ -279,6 +319,13 @@ def _compute_variance(df_term, T, r):
     return max(variance, 1e-6)
 
 def _compute_variance_v1(df_term, T, r):
+    """算方差(初版): 缺价的合约按最近行权价补, 其余同 `_compute_variance`
+
+    :param df_term: 单个到期日的合约表, 需含 `STRIKE` / `TYPE` / `PRICE`
+    :param T: 剩余时间, 单位为年
+    :param r: 无风险利率
+    :return: 年化方差; 剩余时间不足一天时为 `NaN`
+    """
     if T <= 1 / 365:
         return np.nan
 
@@ -383,6 +430,15 @@ def _compute_variance_v1(df_term, T, r):
 # ✅ 真实 VIX 计算函数（加插值日志）
 # -------------------------------
 def calculate_real_vix(df_300, trade_date_str: str, risk_free_rate: float = 0.02):
+    """算 VIX: 取夹住 30 天的两个到期日, 按剩余时间插值出 30 天方差
+
+    不足两个到期日、方差非正时给 `NaN`; 结果下限为 5.0。
+
+    :param df_300: 合并后的合约表
+    :param trade_date_str: 交易日期, 格式 `YYYYMMDD`
+    :param risk_free_rate: 无风险利率
+    :return: 恐慌指数
+    """
     current_date = datetime.strptime(trade_date_str, "%Y%m%d").date()
     today = pd.Timestamp(current_date)
 
@@ -446,6 +502,10 @@ def calculate_real_vix(df_300, trade_date_str: str, risk_free_rate: float = 0.02
 # 6. 主函数（移除保存逻辑）
 # -------------------------------
 def main():
+    """跑一遍: 取当日风险数据与盘口, 合并后算 VIX 并打印
+
+    VIX 算不出来时退回平均隐含波动率。
+    """
     trade_date = "20250819"
     print("🚀 开始执行 300ETF 恐慌指数监控...")
 

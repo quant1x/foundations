@@ -39,7 +39,12 @@ class OpeningLine:
 
 
 def load_opening(entity_id: str, path: Path | None = None) -> tuple[date | None, List[OpeningLine]]:
-    """返回 (期初日期, 明细); 没有期初文件时返回 (None, [])。"""
+    """读期初: 取某主体的期初余额表
+
+    :param entity_id: 主体代号
+    :param path: 期初文件路径; `None` 表示取 `data/opening` 下的同名文件
+    :return: `(期初日期, 明细)`; 没有期初文件时返回 `(None, [])`
+    """
     file = path or (OPENING_DIR / ('%s.yaml' % entity_id))
     if not Path(file).exists():
         return None, []
@@ -53,6 +58,14 @@ def load_opening(entity_id: str, path: Path | None = None) -> tuple[date | None,
 
 def validate(book: Book, ledger: Ledger, day: date,
              lines: Sequence[OpeningLine]) -> None:
+    """校验期初: 科目在该日科目表里存在、不含损益类、借贷相等
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 期初日期
+    :param lines: 期初明细
+    :raises OpeningError: 科目不存在 / 含损益类 / 借贷不平
+    """
     codes = {a.code for a in ledger.coa(book, day)}
     total = Decimal('0.00')
     for line in lines:
@@ -67,6 +80,16 @@ def validate(book: Book, ledger: Ledger, day: date,
 
 def import_opening(book: Book, ledger: Ledger, day: date, lines: Sequence[OpeningLine],
                    source: str = '期初余额导入') -> Voucher:
+    """导入期初: 校验通过后落一张期初凭证
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 期初日期
+    :param lines: 期初明细
+    :param source: 凭证来源
+    :return: 已入账的期初凭证
+    :raises OpeningError: 明细为空或未通过校验
+    """
     if not lines:
         raise OpeningError('期初为空')
     validate(book, ledger, day, lines)
@@ -79,6 +102,10 @@ def import_opening(book: Book, ledger: Ledger, day: date, lines: Sequence[Openin
 
 
 def main() -> int:
+    """跑一遍: 读 SH-01 的期初余额表并导入, 打印借贷合计与平衡结果
+
+    :return: 退出码; 没有期初文件时返回 1
+    """
     from .contracts import Book as B
     from .ledger import Ledger
 

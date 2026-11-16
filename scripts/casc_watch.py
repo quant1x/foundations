@@ -36,11 +36,20 @@ TAG = re.compile(r'<[^>]+>')
 
 
 def fetch(url: str) -> str:
+    """取回页面 HTML 文本。
+
+    :param url: 栏目地址
+    :return: 页面文本, 解码失败按替换字符处理
+    """
     req = urllib.request.Request(url, headers=UA)
     return urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'replace')
 
 
 def scan() -> list[tuple[str, str, str, str]]:
+    """按栏目巡检列表页, 挑出标题命中关键词的条目。
+
+    :return: [(栏目, 标题, URL, 栏目根地址)]; 取不到的栏目跳过
+    """
     rows, seen = [], set()
     for name, base in CATS.items():
         try:
@@ -60,6 +69,11 @@ def scan() -> list[tuple[str, str, str, str]]:
 
 
 def main(argv=None) -> int:
+    """巡检并打印待复核表格, 可按需落盘。
+
+    :param argv: 命令行参数; 不给则取 sys.argv
+    :return: 退出码, 正常为 0
+    """
     parser = argparse.ArgumentParser(description='会计准则新文件巡检')
     parser.add_argument('--write', action='store_true', help='另存 temp/casc_watch.md')
     args = parser.parse_args(argv)

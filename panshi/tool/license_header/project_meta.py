@@ -134,6 +134,11 @@ class MetaSource:
     ``spdx`` 提取到 SPDX 表达式时非 None (此后不再检索后续文件); 否则
     ``note`` 说明为何未提供 (缺字段 / file 式 license / 名称无法映射等),
     供 core 在报错提示中逐文件列出。
+
+    :param path: 配置文件路径
+    :param spdx: SPDX 表达式; 未提供时为 `None`
+    :param holder: 版权持有人 `Name <email>`; 未提供时为 `None`
+    :param note: 未提供 SPDX 的原因说明
     """
 
     path: Path
@@ -143,11 +148,19 @@ class MetaSource:
 
     @property
     def filename(self) -> str:
+        """配置文件名(不含目录), 用于报错提示
+
+        :return: 文件名
+        """
         return self.path.name
 
 
 def _read_toml(path: Path):
-    """读 TOML 并做防御性结构检查; 失败返回 None (原因并入调用方 note)."""
+    """读 TOML 并做防御性结构检查; 失败返回 None (原因并入调用方 note).
+
+    :param path: TOML 文件路径
+    :return: 顶层表; 读不了或顶层不是表时返回 `None`
+    """
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
@@ -162,6 +175,9 @@ def _holder_from(entries: list | None) -> str | None:
     ``Quant1X <wangfengxy@sina.cn>`` 一致); 全部无 email 时才回退首个 name-only。
     PEP 621 打包常把 name-only 与 name+email 分两条声明 (分别映射 Author 与
     Author-email, 见仓库 pyproject.toml), 故不能机械取 authors[0]。
+
+    :param entries: 作者/开发者条目列表
+    :return: `Name <email>` 或 `Name`; 取不到时为 `None`
     """
     fallback: str | None = None
     for ent in entries or []:
@@ -180,7 +196,11 @@ def _holder_from(entries: list | None) -> str | None:
 
 
 def pyproject_meta(path: Path) -> MetaSource:
-    """python: [project].license (PEP 639 表达式) / [project].authors[0]."""
+    """python: [project].license (PEP 639 表达式) / [project].authors[0].
+
+    :param path: pyproject.toml 路径
+    :return: 解析结果
+    """
     data = _read_toml(path)
     if data is None:
         return MetaSource(path, None, None, "TOML 解析失败或顶层非表")
@@ -206,7 +226,11 @@ def pyproject_meta(path: Path) -> MetaSource:
 
 
 def cargo_meta(path: Path) -> MetaSource:
-    """rust: [package].license 或 [workspace.package].license; authors[0]."""
+    """rust: [package].license 或 [workspace.package].license; authors[0].
+
+    :param path: Cargo.toml 路径
+    :return: 解析结果
+    """
     data = _read_toml(path)
     if data is None:
         return MetaSource(path, None, None, "TOML 解析失败或顶层非表")
@@ -246,7 +270,11 @@ def cargo_meta(path: Path) -> MetaSource:
 
 
 def _pom_name_to_spdx(name: str) -> str | None:
-    """pom <name>: 先查常见名映射表, 再接受形似 SPDX id 且非全名的直写."""
+    """pom <name>: 先查常见名映射表, 再接受形似 SPDX id 且非全名的直写.
+
+    :param name: `<licenses><license><name>` 的文本
+    :return: 对应的 SPDX id; 无法映射时为 `None`
+    """
     if not name:
         return None
     if name in POM_LICENSE_NAMES:
@@ -257,11 +285,21 @@ def _pom_name_to_spdx(name: str) -> str | None:
 
 
 def _pom_children(path: Path, root_el) -> MetaSource:
-    """按根元素命名空间解析 pom 子元素; 无命名空间的文档同样兼容."""
+    """按根元素命名空间解析 pom 子元素; 无命名空间的文档同样兼容.
+
+    :param path: pom.xml 路径
+    :param root_el: 已解析的根元素
+    :return: 解析结果
+    """
     # Maven POM 默认命名空间: http://maven.apache.org/POM/4.0.0
     ns = root_el.tag[: root_el.tag.find("}") + 1] if root_el.tag.startswith("{") else ""
 
     def qname(tag: str) -> str:
+        """按根元素命名空间拼接标签名; 文档无命名空间时原样返回
+
+        :param tag: 标签名
+        :return: 带命名空间前缀的标签名
+        """
         return f"{ns}{tag}" if ns else tag
 
     spdx: str | None = None
@@ -286,7 +324,11 @@ def _pom_children(path: Path, root_el) -> MetaSource:
 
 
 def pom_meta(path: Path) -> MetaSource:
-    """java: <licenses><license><name> 映射 SPDX; <developers><developer>[0]."""
+    """java: <licenses><license><name> 映射 SPDX; <developers><developer>[0].
+
+    :param path: pom.xml 路径
+    :return: 解析结果
+    """
     try:
         root_el = ET.parse(path).getroot()
     except (OSError, ET.ParseError):

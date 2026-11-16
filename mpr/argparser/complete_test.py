@@ -14,7 +14,12 @@ _failures: list[str] = []
 
 
 def check(name: str, condition: bool, detail: object = "") -> None:
-    """记一条断言; 失败时不中断, 跑完统一以非零退出码收尾。"""
+    """记一条断言: 失败时不中断, 跑完统一以非零退出码收尾
+
+    :param name: 断言名, 输出与失败汇总都用它
+    :param condition: 断言结果
+    :param detail: 失败时附带的现场信息
+    """
     if condition:
         print(f"ok   {name}")
     else:
@@ -23,7 +28,10 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 
 def tool() -> Parser:
-    """顶层三个选项 + 两条子命令, 子命令各带一个选项。"""
+    """建示例命令: 顶层三个选项加两条子命令, 子命令各带一个选项
+
+    :return: 建好的解析器
+    """
     parser = Parser("demo", about="演示")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose output", global_=True)
     parser.add_argument("--mode", help="mode")

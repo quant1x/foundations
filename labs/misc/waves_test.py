@@ -11,14 +11,24 @@ from labs.misc import waves
 
 # 线宽和透明度按层级衰减
 def get_wave_style(level):
+    """取线型: 层级越深线越细、越透明
+
+    :param level: 波段层级
+    :return: `(线宽, 透明度)`
+    """
     linewidth = max(1, 3 - level)
     alpha = max(0.4, 0.8 - 0.2 * level)
     return linewidth, alpha
 
 
 def plot_wave_structure(title, high_list, wave_segments, peaks=None, valleys=None):
-    """
-    绘制波浪结构图，带方向箭头和不同线条样式。
+    """画波浪结构: 按层级上色, 上升实线、下降虚线, 主次波末位加方向箭头
+
+    :param title: 图标题
+    :param high_list: 高价序列
+    :param wave_segments: 波段列表, 元素为 `(起点, 终点, 层级, 是否上升)`
+    :param peaks: 波峰下标, 给了就标红点
+    :param valleys: 波谷下标, 给了就标绿点
     """
     plt.figure(figsize=(16, 9))
     data = high_list if isinstance(high_list, list) else high_list.tolist()

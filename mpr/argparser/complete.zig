@@ -136,6 +136,7 @@ fn transitions(allocator: std.mem.Allocator, nodes: []const Node) ![]const Edge 
     return edges.toOwnedSlice(allocator);
 }
 
+/// 生成 bash 补全脚本: 先按已输入词推进到命令链, 再按链给出候选词。
 fn bash(allocator: std.mem.Allocator, name: []const u8, nodes: []const Node) ![]const u8 {
     const function = try function_name(allocator, name);
     var out = std.ArrayList(u8).empty;
@@ -162,6 +163,7 @@ fn bash(allocator: std.mem.Allocator, name: []const u8, nodes: []const Node) ![]
     return out.toOwnedSlice(allocator);
 }
 
+/// 生成 zsh 补全脚本: 结构同 bash, 候选走 compadd。
 fn zsh(allocator: std.mem.Allocator, name: []const u8, nodes: []const Node) ![]const u8 {
     const function = try function_name(allocator, name);
     var out = std.ArrayList(u8).empty;
@@ -191,6 +193,7 @@ fn zsh(allocator: std.mem.Allocator, name: []const u8, nodes: []const Node) ![]c
     return out.toOwnedSlice(allocator);
 }
 
+/// 生成 fish 补全脚本: 每个选项一条 complete -c, 子命令用 __fish_seen_subcommand_from 限定。
 fn fish(allocator: std.mem.Allocator, name: []const u8, nodes: []const Node) ![]const u8 {
     var out = std.ArrayList(u8).empty;
     for (nodes) |node| {

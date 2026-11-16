@@ -28,20 +28,35 @@ API = _codeberg
 
 
 def _body_of(args: argparse.Namespace) -> str:
-    """正文来源: `--body-file` 优先(便于写长文与多行), 其次 `--body`。"""
+    """正文来源: `--body-file` 优先(便于写长文与多行), 其次 `--body`。
+
+    :param args: 已解析的命令行参数
+    :return: 正文文本; 两处都没给时为空串
+    """
     if getattr(args, "body_file", ""):
         return Path(args.body_file).read_text(encoding="utf-8")
     return getattr(args, "body", "") or ""
 
 
 def _provider_of(host: str):
-    """按 host 取 provider; 未落地的托管方显式报错, 不静默降级。"""
+    """按 host 取 provider; 未落地的托管方显式报错, 不静默降级。
+
+    :param host: 托管方名
+    :return: 该托管方的实现模块
+    :raises NotImplementedError: 该托管方尚未实现
+    """
     if host not in IMPLEMENTED:
         raise NotImplementedError(f"pr 的 {host} 适配器未实现; 已实现 codeberg / gitee / github")
     return IMPLEMENTED[host]
 
 
 def _cmd_create(args: argparse.Namespace) -> int:
+    """`create` 子命令: 校验分支与标题, 打印干跑报文或真发请求
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    :raises GitHostError: 标题为空、分支为空, 或两端相同
+    """
     head = (args.head or current_branch()).strip()
     base = (args.base or origin_head()).strip()
     title = (args.title or "").strip()
@@ -67,6 +82,10 @@ def _cmd_create(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """构建命令行解析器
+
+    :return: 载有 `create` 子命令的解析器
+    """
     parser = argparse.ArgumentParser(prog="labs-git-pr",
                                      description="在 git 托管平台新建 Pull Request")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
@@ -86,6 +105,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """CLI 入口: 定托管方后分派子命令
+
+    :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
+    :return: 退出码; 托管方不受支持或调用失败为 1
+    """
     global API
     args = build_parser().parse_args(argv)
     host = args.host or origin_host() or DEFAULT_HOST

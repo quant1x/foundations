@@ -31,6 +31,11 @@ LINES_PATH = Path(__file__).parent / 'spec' / 'report' / 'cashflow_lines.yaml'
 
 @lru_cache(maxsize=4)
 def load_lines(path: Path = LINES_PATH) -> dict:
+    """读明细行规则: 取 `cashflow_lines.yaml` 的类别到规则列表
+
+    :param path: 规则文件路径
+    :return: 类别到规则列表的字典
+    """
     return yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
 INVESTING = {'1501', '1601', '1604', '1606', '1701', '1801', '1901',
              '1502', '1602', '1702'}          # 含累计折旧/摊销(处置时随资产冲销)
@@ -66,15 +71,29 @@ class CashFlow:
 
     @property
     def net(self) -> Decimal:
-        """三类活动净额; 再加汇率影响才是现金净增加额。"""
+        """算三类净额: 经营、投资、筹资之和
+
+        :return: 三类活动净额
+        """
         return money(self.operating + self.investing + self.financing)
 
     @property
     def change(self) -> Decimal:
+        """算净增加额: 三类净额再加汇率影响
+
+        :return: 现金及现金等价物净增加额
+        """
         return money(self.net + self.fx_effect)
 
 
 def _line_of(voucher, direction: str, category: str) -> str:
+    """定明细行: 按对手科目匹配规则表里的行名
+
+    :param voucher: 凭证
+    :param direction: 方向, 取 `in` 或 `out`
+    :param category: 活动类别
+    :return: 命中的行名; 一条规则都没命中时落到该类别的「其他」行
+    """
     counterpart = {line.account for line in voucher.lines if line.account not in CASH}
     for rule in load_lines().get(category, ()):
         if rule.get('direction') != direction:
@@ -86,7 +105,11 @@ def _line_of(voucher, direction: str, category: str) -> str:
 
 
 def classify(voucher) -> str:
-    """按对手科目判断一张凭证属于经营/投资/筹资哪一类。"""
+    """判类别: 按对手科目判断一张凭证属于经营、投资还是筹资
+
+    :param voucher: 凭证
+    :return: `operating` / `investing` / `financing` 之一
+    """
     codes = {l.account for l in voucher.lines if l.account not in CASH}
     if codes & INVESTING:
         return 'investing'
@@ -102,11 +125,17 @@ RATE_POLICY_LABELS = {'period_average': '期间平均汇率(近似)',
 
 def build(book: Book, ledger: Ledger, year: int | None = None, rate=None,
           period=None) -> CashFlow:
-    """按凭证逐笔归集现金收付; `rate(day)` 给出时逐笔按发生日即期折算。
+    """归集现金流量: 按凭证逐笔归集现金收付
 
-    期间由 `period` 决定(月/季/半年/年/自定义), 不给时按 `year` 取整年; 期初余额取
-    期间起始日前一日, 期末余额取期间结束日。不给 `rate` 时金额就是账簿本位币原值 ——
-    合并与抵消都在这个口径上做, 折算只发生在出表那一步。
+    期间由 `period` 决定 (月 / 季 / 半年 / 年 / 自定义), 不给时按 `year` 取整年; 期初余额取期间起始日前一日, 期末余额取期间结束日。不给 `rate` 时金额就是账簿本位币原值 —— 合并与抵消都在这个口径上做, 折算只发生在出表那一步。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份; `period` 给了可为 `None`
+    :param rate: 日期到汇率的函数; 给了才逐笔按发生日即期折算
+    :param period: 期间
+    :return: 现金流量表
+    :raises ValueError: 期间与年份都没给
     """
     if period is None:
         if year is None:  # 期间与年份至少给一个
@@ -147,6 +176,11 @@ def build(book: Book, ledger: Ledger, year: int | None = None, rate=None,
 
 
 def render(flow: CashFlow) -> str:
+    """渲染: Markdown 表格, 末尾附流量折算政策
+
+    :param flow: 现金流量表
+    :return: 表格文本
+    """
     rows = [('#', '项目', '金额')]
     rows += [('', label, amount) for label, amount in flow.lines]
     rows += [('一', '经营活动产生的现金流量净额', flow.operating),
@@ -164,6 +198,10 @@ def render(flow: CashFlow) -> str:
 
 
 def main() -> int:
+    """跑一遍: 打印 2019 与 2026 年的现金流量表
+
+    :return: 退出码
+    """
     from .documents import load_documents
     from .flows import load_flows
     from .fx import FxBook

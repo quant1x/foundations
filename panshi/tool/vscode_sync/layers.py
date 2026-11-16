@@ -81,7 +81,11 @@ NAMED_LISTS: Dict[str, Dict[str, str]] = {
 
 
 def detect_platform(platform_key: str | None = None) -> str | None:
-    """返回平台层后缀; ``platform_key`` 缺省时取 ``sys.platform``, 未收录返回 None."""
+    """返回平台层后缀; ``platform_key`` 缺省时取 ``sys.platform``, 未收录返回 None.
+
+    :param platform_key: 平台键; `None` 取当前系统
+    :return: 平台层后缀(如 `windows`); 未收录时为 `None`
+    """
     return PLATFORMS.get(platform_key or sys.platform)
 
 
@@ -90,6 +94,10 @@ def find_upward(start: Path, marker: str) -> Path | None:
 
     向上层数受 :data:`MAX_UP_LEVELS` 限制: 起始目录很深时不至于一路扫到文件系统根
     (语义与 ``base/environment.find_upward`` 一致, 找不到时返回 None)。
+
+    :param start: 起点目录
+    :param marker: 要查找的文件或目录名
+    :return: 含该标记的目录; 未找到时为 `None`
     """
     current = Path(start).resolve()
     for _ in range(MAX_UP_LEVELS):
@@ -116,6 +124,10 @@ def resolve_root(
     2. **共享层持有者**（以共享层目录名为标记向上找）—— 覆盖项目根标记缺失的工作区
        (裸目录 / 非 python 仓库), 以及"分层配置在上层、代码在子项目"这类布局;
     3. 都没有: 退回项目根或 ``start`` 自身, 由 :func:`sync` 报"未找到任何配置层"。
+
+    :param start: 起点目录
+    :param default_layer: 共享层目录名
+    :return: 工作区根目录
     """
     start = Path(start).resolve()
     project_root: Path | None = None
@@ -138,7 +150,14 @@ def layer_dirs(
     default_layer: str = DEFAULT_LAYER,
     prefix: str = PLATFORM_LAYER_PREFIX,
 ) -> List[Path]:
-    """按「共享层 -> 平台层」顺序返回已存在的配置层目录."""
+    """按「共享层 -> 平台层」顺序返回已存在的配置层目录.
+
+    :param root: 工作区根目录
+    :param platform: 平台层后缀; `None` 表示只用共享层
+    :param default_layer: 共享层目录名
+    :param prefix: 平台层目录名前缀
+    :return: 已存在的层目录(共享层在前)
+    """
     names = [default_layer] + ([f"{prefix}{platform}"] if platform else [])
     found = []
     for name in names:
@@ -149,7 +168,13 @@ def layer_dirs(
 
 
 def merge_value(base: Any, override: Any, named_key: str | None = None) -> Any:
-    """递归合并 base/override, override 优先; named_key 非空时列表按名字配对."""
+    """递归合并 base/override, override 优先; named_key 非空时列表按名字配对.
+
+    :param base: 低层取值
+    :param override: 高层取值
+    :param named_key: 列表按该键配对; `None` 表示列表整体替换
+    :return: 合并结果
+    """
     if isinstance(base, dict) and isinstance(override, dict):
         merged = dict(base)
         for key, value in override.items():
@@ -161,7 +186,13 @@ def merge_value(base: Any, override: Any, named_key: str | None = None) -> Any:
 
 
 def merge_named_list(base: List[Any], override: List[Any], named_key: str) -> List[Any]:
-    """按条目内的 named_key 配对: 同名条目递归合并, 新名字追加到末尾."""
+    """按条目内的 named_key 配对: 同名条目递归合并, 新名字追加到末尾.
+
+    :param base: 低层列表
+    :param override: 高层列表
+    :param named_key: 配对用的条目标识键
+    :return: 合并后的列表
+    """
     merged = list(base)
     positions = {
         item[named_key]: index
@@ -185,9 +216,14 @@ def merge_document(
 ) -> Dict[str, Any]:
     """把同一份 JSON 文档的各层依次合并.
 
-``named_lists`` 显式传空 dict 即表示"本文件无任何按名配对的列表", 故此处判
-``is None`` 而非真值 —— 否则空 dict 会被当作未指定而回落 VS Code 的规则。
-"""
+    ``named_lists`` 显式传空 dict 即表示"本文件无任何按名配对的列表", 故此处判
+    ``is None`` 而非真值 —— 否则空 dict 会被当作未指定而回落 VS Code 的规则。
+
+    :param name: 文件名(用于查按名配对的默认规则)
+    :param layers: 从低到高的各层文档
+    :param named_lists: 按名配对规则; `None` 取 :data:`NAMED_LISTS`
+    :return: 合并后的文档
+    """
     named = dict((NAMED_LISTS if named_lists is None else named_lists).get(name, {}))
     merged: Dict[str, Any] = {}
     for layer in layers:
@@ -209,6 +245,14 @@ def build_output(
     """按平台合并各配置层, 返回 {相对路径: 文本内容}.
 
     任一层出现非对象根或非法的 JSON 时抛 ``ValueError``（含分层源路径, 便于定位）。
+
+    :param root: 工作区根目录
+    :param platform: 平台层后缀; `None` 表示只用共享层
+    :param default_layer: 共享层目录名
+    :param prefix: 平台层目录名前缀
+    :param named_lists: 按名配对规则; `None` 取缺省规则
+    :return: 相对路径到产物文本的映射
+    :raises ValueError: 非 UTF-8、JSON 解析失败, 或根不是对象
     """
     root = Path(root)
     sources: Dict[str, List[Path]] = {}
@@ -253,6 +297,16 @@ def sync(
     """把分层源合并写入 ``root/<output_layer>/``（``check`` 时只校验不写盘）.
 
     返回进程退出码: 0 已同步或无变化; 1 缺少分层源 / 解析失败 / ``check`` 下有差异。
+
+    :param root: 工作区根目录
+    :param platform: 平台层后缀; `None` 表示只用共享层
+    :param check: 只校验不写盘
+    :param default_layer: 共享层目录名
+    :param output_layer: 产物目录名
+    :param prefix: 平台层目录名前缀
+    :param named_lists: 按名配对规则; `None` 取缺省规则
+    :param hint: 校验失败时提示的重跑命令
+    :return: 退出码
     """
     root = Path(root)
     try:

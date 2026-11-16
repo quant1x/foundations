@@ -46,6 +46,15 @@ class VatPeriod:
 
 
 def _amounts_span(ledger: Ledger, start: date, end: date):
+    """汇总区间: 区间内的销项、进项、已缴与进项转出
+
+    结转、年结、迁移与附加税费类凭证不计入。
+
+    :param ledger: 账簿
+    :param start: 区间起点
+    :param end: 区间终点
+    :return: `(销项, 进项, 已缴, 进项转出)`
+    """
     output = input_tax = paid = transfer = Decimal('0.00')
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
@@ -63,12 +72,24 @@ def _amounts_span(ledger: Ledger, start: date, end: date):
 
 
 def _amounts(ledger: Ledger, year: int, month: int):
+    """汇总整月: 按自然月取 `_amounts_span`
+
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :return: `(销项, 进项, 已缴, 进项转出)`
+    """
     return _amounts_span(ledger, date(year, month, 1),
                          date(year, month, calendar.monthrange(year, month)[1]))
 
 
 def series(ledger: Ledger, until: date) -> List[VatPeriod]:
-    """从账套最早凭证所在月开始, 逐月滚到 until, 留抵一路结转。"""
+    """逐月滚: 从账套最早凭证所在月滚到 `until`, 留抵一路结转
+
+    :param ledger: 账簿
+    :param until: 截止日
+    :return: 各月申报口径; 没有凭证时为空列表
+    """
     if not ledger.vouchers:
         return []
     first = min(v.date for v in ledger.vouchers)
@@ -101,15 +122,25 @@ SMALL_POLICY = Path(__file__).parent / 'spec' / 'tax' / 'vat_small.yaml'
 
 
 def _credit_before(ledger: Ledger, start: date) -> Decimal:
+    """取期初留抵: 区间开始日前一日的期末留抵
+
+    :param ledger: 账簿
+    :param start: 区间起点
+    :return: 期初留抵
+    """
     prior = series(ledger, start - timedelta(days=1))
     return prior[-1].closing_credit if prior else Decimal('0.00')
 
 
 def span(ledger: Ledger, start: date, end: date) -> VatPeriod:
-    """任意申报区间: 期初留抵取区间开始日前一日, 区间内销项/进项/转出/已缴合计。
+    """取区间口径: 任意申报区间的销项、进项、转出与已缴
 
-    留抵本身是线性的, 季度应纳税额与三个月应纳额相加等价; 真正的差别在免征判定 ——
-    小规模按**季度销售额**整体判断是否超过 30 万, 不是逐月判断后相加。
+    期初留抵取区间开始日前一日。留抵本身是线性的, 季度应纳税额与三个月应纳额相加等价; 真正的差别在免征判定 —— 小规模按季度销售额整体判断, 不是逐月判断后相加。
+
+    :param ledger: 账簿
+    :param start: 区间起点
+    :param end: 区间终点
+    :return: 该区间的申报口径
     """
     output, input_tax, paid, transfer = _amounts_span(ledger, start, end)
     opening = _credit_before(ledger, start)
@@ -121,6 +152,14 @@ def span(ledger: Ledger, start: date, end: date) -> VatPeriod:
 
 
 def quarter(ledger: Ledger, year: int, q: int) -> VatPeriod:
+    """取季度口径: 某年第几季度的申报口径
+
+    :param ledger: 账簿
+    :param year: 年份
+    :param q: 季度, 取 1-4
+    :return: 该季度的申报口径
+    :raises ValueError: 季度不在 1-4
+    """
     if not 1 <= q <= 4:
         raise ValueError('季度取值应为 1-4: %s' % q)
     start = date(year, 3 * (q - 1) + 1, 1)
@@ -141,6 +180,12 @@ class SmallScalePolicy:
 
 
 def small_scale_policy(day: date) -> SmallScalePolicy:
+    """取优惠政策: 某日生效的小规模纳税人免征额与征收率
+
+    :param day: 判定日
+    :return: 该日生效的政策
+    :raises ContractError: 该日无生效政策
+    """
     raw = yaml.safe_load(SMALL_POLICY.read_text(encoding='utf-8')) or []
     rows = [SmallScalePolicy(
         span=parse_span(item.get('effective'), 'vat_small'),
@@ -153,7 +198,15 @@ def small_scale_policy(day: date) -> SmallScalePolicy:
 
 
 def small_scale_exempt(day: date, sales: Decimal, quarterly: bool = True) -> bool:
-    """是否落在免征额内; 区间外无优惠政策, 一律不豁免(返回 False, 不抛错)。"""
+    """判免征: 销售额是否落在免征额内
+
+    区间外无优惠政策, 一律不豁免 (返回 `False`, 不抛错)。
+
+    :param day: 判定日
+    :param sales: 销售额
+    :param quarterly: 为真按季度免征额判, 否则按月
+    :return: 落在免征额内为 `True`
+    """
     try:
         policy = small_scale_policy(day)
     except ContractError:
@@ -163,7 +216,13 @@ def small_scale_exempt(day: date, sales: Decimal, quarterly: bool = True) -> boo
 
 
 def _sales_of(ledger: Ledger, start: date, end: date) -> Decimal:
-    """区间内主营业务收入(不含税), 用于申报表第 1 栏。"""
+    """取销售额: 区间内主营业务收入 (不含税), 用于申报表第 1 栏
+
+    :param ledger: 账簿
+    :param start: 区间起点
+    :param end: 区间终点
+    :return: 销售额
+    """
     total = Decimal('0.00')
     for v in ledger.vouchers:
         if not (start <= v.date <= end) or v.doc_id.startswith(CLOSING_PREFIX):
@@ -175,7 +234,12 @@ def _sales_of(ledger: Ledger, start: date, end: date) -> Decimal:
 
 
 def vat_lines(ledger: Ledger, period: VatPeriod) -> dict:
-    """按申报表口径展开各栏次, 含表内勾稽关系。"""
+    """展开栏次: 按申报表口径展开各栏, 含表内勾稽关系
+
+    :param ledger: 账簿
+    :param period: 申报区间
+    :return: 栏次键到金额的字典
+    """
     start = period.start or date(period.year, period.month, 1)
     end = period.end or date(period.year, period.month,
                              calendar.monthrange(period.year, period.month)[1])
@@ -201,6 +265,12 @@ def vat_lines(ledger: Ledger, period: VatPeriod) -> dict:
 
 
 def render(ledger: Ledger, period: VatPeriod) -> str:
+    """渲染申报表: 按格式文件逐栏输出 Markdown
+
+    :param ledger: 账簿
+    :param period: 申报区间
+    :return: 申报表文本
+    """
     import yaml as _yaml
     spec = _yaml.safe_load(FORMAT.read_text(encoding='utf-8'))['lines']
     values = vat_lines(ledger, period)
@@ -214,7 +284,13 @@ def render(ledger: Ledger, period: VatPeriod) -> str:
 
 
 def of(ledger: Ledger, year: int, month: int) -> VatPeriod | None:
-    """单月申报口径; 早于账套首张凭证的月份返回 None。"""
+    """取单月口径: 早于账套首张凭证的月份返回 `None`
+
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :return: 该月的申报口径; 早于首张凭证或无凭证时为 `None`
+    """
     if not ledger.vouchers:
         return None
     first = min(v.date for v in ledger.vouchers)
@@ -226,6 +302,10 @@ def of(ledger: Ledger, year: int, month: int) -> VatPeriod | None:
 
 
 def main() -> int:
+    """跑一遍: 导入示例批次并逐月打印申报口径
+
+    :return: 退出码
+    """
     from .contracts import Book
     from .documents import load_documents
     from .flows import load_flows

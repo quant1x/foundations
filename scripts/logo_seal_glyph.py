@@ -26,6 +26,8 @@ CENTER_HINT = (530, 200)    # 开光中心的粗略位置（1024 基准）
 
 
 def main():
+    """在开光内换上篆书字。
+    """
     ap = argparse.ArgumentParser(description="开光内换篆书字")
     ap.add_argument("--src", default="temp/logo/mouse-round-{size}-white.png")
     ap.add_argument("--glyph", default="docs/assets/seal-shu.png")

@@ -32,6 +32,7 @@ impl Style {
         self.enabled
     }
 
+    /// 给一段文字套上 ANSI 颜色码; 空串或关闭着色时原样返回。
     fn wrap(&self, code: &str, text: &str) -> String {
         if !self.enabled || text.is_empty() {
             return text.to_string();

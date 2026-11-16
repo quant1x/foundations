@@ -10,16 +10,12 @@ from pathlib import Path
 from .dotenv import env as _env
 
 def homedir() -> str:
-    """
-    获取当前用户的主目录
-    优先级:
-    1. PANSHI_HOME 环境变量
-    2. HOME 环境变量
-    3. USERPROFILE 环境变量 (Windows only)
-    4. 系统临时目录 (fallback)
+    """取主目录: 取当前用户的主目录
 
-    取值一律走 `dotenv.env`（**`.env` > 系统环境变量**）：测试在项目根写一行
-    `PANSHI_HOME=<临时目录>` 就能把数据根挪走，不必再逐个 patch `config.META_PATH`。
+    优先级: `PANSHI_HOME` > `HOME` > `USERPROFILE`(仅 Windows) > 系统临时目录。
+    取值一律走 `dotenv.env`(**`.env` > 系统环境变量**): 测试在项目根写一行 `PANSHI_HOME=<临时目录>` 就能把数据根挪走, 不必再逐个 patch `config.META_PATH`。
+
+    :return: 主目录路径
     """
     home = _env("PANSHI_HOME")
     if home:
@@ -37,8 +33,12 @@ def homedir() -> str:
     return tempfile.gettempdir()
 
 def expand_user(path: str) -> str:
-    """
-    展开用户主目录 (例如 "~/data" -> "/home/user/data")
+    """展开主目录: 把 `~` 前缀换成当前用户主目录
+
+    只认 `~` 本身与 `~` 后接一个路径分隔符 (`/` 或反斜杠) 的两种写法; 其它以 `~` 开头的路径原样返回。
+
+    :param path: 待展开的路径, 空串原样返回
+    :return: 展开后的路径
     """
     if not path:
         return path
@@ -123,25 +123,17 @@ def get_file_mtime(path: str) -> int:
 
 
 def update_file_mtime(path: str, timestamp: int | None = None) -> bool:
-    """更新文件的修改时间(mtime), 文件不存在时先创建空文件
-
-    Args:
-        path (str): 需要更新时间的文件路径
-        timestamp (int | None): Unix 时间戳, 单位毫秒, UTC 基准, 与 get_file_mtime
-            同口径; None(缺省)表示取当前时间
-
-    Returns:
-        bool: 设置成功为 True; 父目录不可创建 / 权限不足 / 路径是目录等 OSError
-            返回 False。不抛异常, 与 C++ 侧 std::error_code 口径对应。
+    """改 mtime: 把文件的修改时间设为指定毫秒时间戳, 文件不存在时先建空文件
 
     口径:
-        - 只改 mtime: atime 取设置前的原值保持不变(与函数名一致, C++ 侧的
-          std::filesystem::last_write_time 同样只改 mtime);
-        - 毫秒 -> 纳秒是整数乘法(ms * 1_000_000), 无浮点、无舍入: 设置值 t 回读必为 t
-          (精度上限取决于文件系统, NTFS 100 纳秒、ext4 纳秒, 均细于毫秒);
-        - timestamp 传 0 表示设置为 epoch 0(1970-01-01), 不再被当作"取当前时间"
-          的哨兵——该哨兵由 None 承担;
-        - 只吞 OSError; 参数类型错误等编程错误照常抛出, 不被静默。
+        - 只改 mtime, atime 保持设置前的原值;
+        - 毫秒 -> 纳秒为整数乘法, 无浮点无舍入, 设置值 t 回读必为 t;
+        - `timestamp` 传 0 表示设为 epoch 0, 取当前时间的哨兵由 `None` 承担;
+        - 只吞 `OSError`, 参数类型错误照常抛出。
+
+    :param path: 需要更新时间的目标文件路径
+    :param timestamp: Unix 时间戳, 单位毫秒, UTC 基准, 与 `get_file_mtime` 同口径; `None` 表示取当前时间
+    :return: 设置成功为 `True`; 父目录不可创建 / 权限不足 / 路径是目录等 `OSError` 返回 `False`
     """
     mtime_ns = (
         time.time_ns() if timestamp is None else timestamp * NANOSECONDS_PER_MILLISECOND
@@ -180,11 +172,12 @@ MARKER_SUFFIX = ".updated"
 
 
 def write_text_atomic(path: str, text: str) -> None:
-    """原子写文本：先写同目录临时文件，`fsync` 后 `os.replace` 覆盖目标
+    """原子写文本: 先写同目录临时文件, `fsync` 后 `os.replace` 覆盖目标
 
-    **崩溃/异常时目标文件保持原样**（要么旧的完整，要么新的完整），不会留下半截文件 ——
-    这是"写盘必须幂等"的底座：半截 CSV 会让下一次读盘把脏数据当事实。
-    失败路径上临时文件会被删掉，不留给下一次运行。
+    崩溃/异常时目标文件保持原样(要么旧的完整, 要么新的完整), 不会留下半截文件 —— 这是"写盘必须幂等"的底座: 半截 CSV 会让下一次读盘把脏数据当事实。失败路径上临时文件会被删掉, 不留给下一次运行。
+
+    :param path: 目标文件路径, 父目录不存在时逐级创建
+    :param text: 要写入的文本, 以 UTF-8 编码与 `newline=""` 原样落盘
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -205,21 +198,31 @@ def write_text_atomic(path: str, text: str) -> None:
 
 
 def marker_path(path: str) -> str:
-    """源数据文件对应的 marker 路径 —— **单点给出**, 各处不各拼一遍后缀"""
+    """拼 marker 路径: 给出源数据文件对应的 marker 路径
+
+    :param path: 源数据文件路径
+    :return: 源路径后接 `.updated` 的 marker 路径
+    """
     return f"{path}{MARKER_SUFFIX}"
 
 
 def touch_marker(path: str) -> bool:
-    """打点「这份数据刚更新完成」: marker 不存在则建, 存在则把 mtime 推到当下
+    """打点: 标记"这份数据刚更新完成"
 
-    返回口径同 `update_file_mtime()`。
+    marker 不存在则建, 存在则把 mtime 推到当下; 只改 marker 的时间, 不动资源文件本身。
+
+    :param path: 源数据文件路径
+    :return: 打点成功为 `True`, 口径同 `update_file_mtime()`
     """
     return update_file_mtime(marker_path(path))
 
 
 def marker_mtime(path: str) -> int:
-    """marker 的 mtime(毫秒, UTC 基准, 与 `get_file_mtime` 同口径)
+    """取 marker 时间: 取 marker 的 mtime
 
-    **没有 marker = 这份数据从未更新过** -> 哨兵 0(早于任何翻篇点, 判陈即"该补")。
+    没有 marker 表示这份数据从未更新过, 返回哨兵 0(早于任何翻篇点)。
+
+    :param path: 源数据文件路径
+    :return: mtime, 单位毫秒, UTC 基准, 与 `get_file_mtime` 同口径
     """
     return get_file_mtime(marker_path(path))

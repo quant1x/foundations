@@ -11,7 +11,11 @@ plt.rcParams["axes.unicode_minus"] = False
 
 
 def find_monotonic_peaks_left(data_list):
-    """左侧单调上升波峰检测"""
+    """找左半波峰: 从左向右扫描单调上升段, 上升结束处记一个波峰
+
+    :param data_list: 输入序列
+    :return: 波峰值列表, 按出现顺序; 空输入给空列表
+    """
     if len(data_list) == 0:
         return []
     PL = []
@@ -33,7 +37,11 @@ def find_monotonic_peaks_left(data_list):
 
 
 def find_monotonic_peaks_right(data_list):
-    """右侧单调上升波峰检测（从右向左）"""
+    """找右半波峰: 从右向左扫描单调上升段, 结果再翻回原顺序
+
+    :param data_list: 输入序列
+    :return: 波峰值列表, 按原序列顺序
+    """
     if len(data_list) == 0:
         return []
     PR = []
@@ -56,7 +64,12 @@ def find_monotonic_peaks_right(data_list):
 
 
 def detect_main_wave_in_range(high_list, low_list):
-    """在指定范围内检测主波浪，波峰来自high_list，波谷来自low_list"""
+    """取主波: 高价序列找波峰、低价序列找波谷, 以最高点分左右两半
+
+    :param high_list: 高价序列
+    :param low_list: 低价序列
+    :return: `(波浪段, 路径点, 主波峰列表, 波谷值列表)`; 任一序列为空时给四个空列表
+    """
     if len(high_list) == 0 or len(low_list) == 0:
         return [], [], [], []
 
@@ -170,8 +183,14 @@ def detect_main_wave_in_range(high_list, low_list):
 
 
 def detect_wave_recursive(high_data, low_data, start_idx, end_idx, level=0):
-    """
-    递归检测波浪结构（浪套浪），使用高价和低价序列
+    """递归次级波: 在给定区间内检测次级浪并换算成全序列下标
+
+    :param high_data: 全序列高价
+    :param low_data: 全序列低价
+    :param start_idx: 区间起点下标
+    :param end_idx: 区间终点下标
+    :param level: 当前层级, 主波为 0
+    :return: `(起点, 终点, 层级, 是否上升)` 列表
     """
     if end_idx - start_idx < 3:
         return []
@@ -206,7 +225,12 @@ def detect_wave_recursive(high_data, low_data, start_idx, end_idx, level=0):
 
 
 def detect_complete_wave_structure(high_data, low_data):
-    """检测完整的波浪结构（包括主波浪和次级波浪）"""
+    """检测完整结构: 主波加递归次级波, 并打印分段明细
+
+    :param high_data: 高价序列
+    :param low_data: 低价序列
+    :return: `(起点, 终点, 层级, 是否上升)` 列表, 按层级与起点排序; 长度不足 3 时为空列表
+    """
     print("=== 检测完整波浪结构 ===")
     high_list = high_data.tolist() if isinstance(high_data, np.ndarray) else list(high_data)
     low_list = low_data.tolist() if isinstance(low_data, np.ndarray) else list(low_data)
@@ -251,7 +275,12 @@ def detect_complete_wave_structure(high_data, low_data):
 
 
 def plot_wave_structure(high_data, low_data, wave_segments):
-    """绘制波浪结构图 - 支持高价和低价序列，并添加水印"""
+    """画波浪结构: 高低价各一条线, 波段按层级配色, 另铺一层斜向水印
+
+    :param high_data: 高价序列
+    :param low_data: 低价序列
+    :param wave_segments: 波段列表, 元素为 `(起点, 终点, 层级, 是否上升)`
+    """
     plt.figure(figsize=(14, 8))
     high_list = high_data.tolist() if isinstance(high_data, np.ndarray) else list(high_data)
     low_list = low_data.tolist() if isinstance(low_data, np.ndarray) else list(low_data)
@@ -272,6 +301,12 @@ def plot_wave_structure(high_data, low_data, wave_segments):
     tertiary_falling_color = '#ccffcc'
 
     def get_color(level, is_rising):
+        """取颜色: 主波红绿、次级淡红淡绿、更深层更淡
+
+        :param level: 波段层级
+        :param is_rising: 是否上升
+        :return: 颜色值
+        """
         if level == 0:
             return primary_rising_color if is_rising else primary_falling_color
         elif level == 1:
@@ -280,9 +315,19 @@ def plot_wave_structure(high_data, low_data, wave_segments):
             return tertiary_rising_color if is_rising else tertiary_falling_color
 
     def get_alpha(level):
+        """取透明度: 层级越深越透明
+
+        :param level: 波段层级
+        :return: 透明度
+        """
         return 1.0 if level == 0 else 0.8 if level == 1 else 0.6 if level == 2 else 0.4
 
     def get_linewidth(level):
+        """取线宽: 主波最粗, 层级越深越细
+
+        :param level: 波段层级
+        :return: 线宽
+        """
         return 3.0 if level == 0 else 2.0 if level == 1 else 1.5 if level == 2 else 1.0
 
     level_segments = {}

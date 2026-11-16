@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""每周休息日(weekend): 某地区一周里哪几天休息。
+"""每周休息日(weekend) —— 某地区一周里哪几天休息
 
 作息是**任意组合**, 不限于双休, 也可能为空:
 
@@ -69,6 +69,9 @@ def rest_days_of(iso_code: str) -> Tuple[int, ...]:
 
     未登记的地区(以及没有国别码的地区)按缺省 —— 周六日。
     **返回空元组表示该地区不设每周休息日**: 作息没有可靠依据, 一天也不休。
+
+    :param iso_code: ISO 3166-1 alpha-2 地区码
+    :return: 升序的星期号元组; 空元组表示不设每周休息日
     """
     return _REST_DAYS.get(iso_code, _DEFAULT_REST_DAYS)
 
@@ -83,6 +86,11 @@ class Weekend:
     __slots__ = ("_days", "_iso_code")
 
     def __init__(self, iso_code: str):
+        """**建对象**: 按地区码取该地区的每周休息日
+
+        :param iso_code: ISO 3166-1 alpha-2 大写地区码
+        :raises ValueError: 地区码不是两位大写字母
+        """
         if len(iso_code) != 2 or not all("A" <= char <= "Z" for char in iso_code):
             raise ValueError(f"地区码须为 ISO 3166-1 alpha-2 大写码: {iso_code!r}")
         self._iso_code = iso_code
@@ -90,18 +98,28 @@ class Weekend:
 
     @property
     def iso_code(self) -> str:
-        """地区码。"""
+        """地区码。
+
+        :return: 构造时给出的 ISO 3166-1 alpha-2 大写码
+        """
         return self._iso_code
 
     @property
     def days(self) -> Tuple[int, ...]:
-        """每周休息日的星期号(升序), 取值同 `date.weekday()`; 空元组表示不设休息日。"""
+        """每周休息日的星期号(升序), 取值同 `date.weekday()`; 空元组表示不设休息日。
+
+        :return: 星期号元组
+        """
         return self._days
 
     def dates(self, start: date, end: date) -> List[date]:
         """`[start, end]` 闭区间内落在休息日的每一天(升序)。
 
         `end` 早于 `start`、或不设每周休息日(`days` 为空)时返回空列表。
+
+        :param start: 区间起点(含)
+        :param end: 区间终点(含)
+        :return: 升序的休息日列表; 无则空列表
         """
         result: List[date] = []
         day = start

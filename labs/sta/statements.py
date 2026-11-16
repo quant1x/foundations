@@ -29,11 +29,23 @@ from .translation import (OCI_FX, average_rate, close_rate, period_average_rate,
 
 
 def target_of(ledger: Ledger, currency: str | None = None) -> str:
+    """取列报币种: 显式给的优先, 其次账簿约定的管理币种, 最后回落记账本位币
+
+    :param ledger: 账簿
+    :param currency: 指定的列报币种
+    :return: 生效的列报币种
+    """
     return currency or getattr(ledger, 'management_currency', '') or ledger.currency
 
 
 def _aggregate(balances: dict) -> tuple[dict, Decimal, list]:
-    """把(科目, 明细)余额并成"科目 -> 金额", 并把按主体拆出的留抵税额单列。"""
+    """并余额: 把 (科目, 明细) 余额并成「科目 → 金额」, 并把按主体拆出的留抵税额单列
+
+    各主体自己的留抵不与其他主体的应交税费对冲。
+
+    :param balances: (科目, 明细) 到金额
+    :return: `(科目余额, 折算差额, 单独列示的资产项)`
+    """
     from .multi import TAX_ASSET
 
     oci = balances.get(OCI_FX, Decimal('0.00'))
@@ -52,6 +64,16 @@ def _aggregate(balances: dict) -> tuple[dict, Decimal, list]:
 
 def balance_sheet(book: Book, ledger: Ledger, day: date, currency: str | None = None,
                   fx=None) -> Report:
+    """出资产负债表: 按列报币种展示, 换币种时按期末汇率折算、资本按历史汇率
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 报表日
+    :param currency: 列报币种; `None` 表示按 `target_of` 取
+    :param fx: 汇率册; 换币种时必需
+    :return: 资产负债表
+    :raises ValueError: 需要折算却没给汇率册
+    """
     target = target_of(ledger, currency)
     if target == ledger.currency:
         return _balance_sheet(book, ledger, day,
@@ -69,7 +91,19 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
                      currency: str | None = None, fx=None,
                      period=None, since: date | None = None,
                      until: date | None = None) -> Report:
-    """利润表: 本期与累计各用各自区间的平均汇率折算。"""
+    """出利润表: 本期与累计各用各自区间的平均汇率折算
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param period: 期间; `None` 表示按年月取整月
+    :param since: 起始日, 用于合并成分的持有期间
+    :param until: 截止日, 用于合并成分的持有期间
+    :return: 利润表
+    """
     import calendar as _cal
 
     target = target_of(ledger, currency)
@@ -92,11 +126,19 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int = 12,
 def cashflow(book: Book, ledger: Ledger, year: int | None = None,
              currency: str | None = None, fx=None,
              rate_policy: str = 'period_average', period=None) -> CashFlow:
-    """现金流量表: 流量按政策折算, 现金余额按期初期末官方即期, 差额单列汇率影响。
+    """出现金流量表: 流量按政策折算, 现金余额按期初期末官方即期, 差额单列汇率影响
 
-    `period` 决定报告期间(月/季/半年/年/自定义), 不给时按 `year` 取整年; 期初余额取
-    期间起始日前一日, 期末取期间结束日。`rate_policy` 是**披露项**, 不是内部实现细节:
-    准则以交易发生日即期为基准, 期间平均只是波动不大时允许的近似。
+    `period` 决定报告期间; 不给时按 `year` 取整年。`rate_policy` 是披露项, 不是内部实现细节: 准则以交易发生日即期为基准, 期间平均只是波动不大时允许的近似。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份; `period` 给了可为 `None`
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param rate_policy: 流量折算政策, 取 `period_average` 或 `txn_date_spot`
+    :param period: 期间
+    :return: 现金流量表
+    :raises ValueError: 流量折算政策不认识, 或期间与年份都没给
     """
     target = target_of(ledger, currency)
     if target == ledger.currency:
@@ -138,11 +180,19 @@ def cashflow(book: Book, ledger: Ledger, year: int | None = None,
 
 def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: str,
                                fx, spec=None, ownership=None) -> Report:
-    """合并资产负债表: 列报币种随参数, 内部往来已抵消。
+    """出合并资产负债表: 列报币种随参数, 内部往来已抵消
 
-    给出 `spec` 时按股权图拆归母/少数股东: 实体母公司取自身权益科目, 虚拟根取成员
-    权益 × 有效持股; 长期股权投资从资产侧剔除, 购买法商誉加到资产侧, 权益侧按
-    工作底稿重建。多层持股由 `worksheet` 自下而上逐层抵销, 不在这里另算。
+    给出 `spec` 时按股权图拆归母与少数股东: 实体母公司取自身权益科目, 虚拟根取成员权益乘有效持股; 长期股权投资从资产侧剔除, 购买法商誉加到资产侧, 权益侧按工作底稿重建。多层持股由 `worksheet` 自下而上逐层抵销, 不在这里另算。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param day: 报表日
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param spec: 合并口径
+    :param ownership: 股权图
+    :return: 合并资产负债表
+    :raises ValueError: 合并口径没有股权图, 或合并权益与资产减负债不平
     """
     from .reports import Row
 
@@ -210,6 +260,11 @@ def consolidated_balance_sheet(book: Book, ledgers: dict, day: date, currency: s
 
 
 def _merge_reports(reports: list) -> tuple[dict, dict]:
+    """并报表: 把各主体的表按章节与行名逐行相加, 同时记下行序
+
+    :param reports: 各主体的报表
+    :return: `(章节到行名到金额, 章节到行序)`
+    """
     merged: dict[str, dict[str, Decimal]] = {}
     order: dict[str, list] = {}
     for report in reports:
@@ -224,10 +279,15 @@ def _merge_reports(reports: list) -> tuple[dict, dict]:
 
 
 def _internal_fx_amount(ledgers: dict, day: date, fx, currency: str) -> Decimal:
-    """截至 day 的普通内部往来折算差(累计数); 净投资那一支在 OCI, 不在这里。
+    """取内部往来折算差: 截至某日的普通内部往来折算差额 (累计数)
 
-    只折算内部往来科目, 不做整本账的报表折算 —— 合并利润表要按期间算三次, 这里按
-    主体数 × 内部往来余额取数, 成本与科目总量无关。
+    只折算内部往来科目, 不做整本账的报表折算 —— 合并利润表要按期间算三次, 这里按主体数乘内部往来余额取数, 成本与科目总量无关。净投资那一支在 OCI, 不在这里。
+
+    :param ledgers: 各主体账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param currency: 列报币种
+    :return: 累计折算差额
     """
     from .multi import internal_fx_split
     return internal_fx_split(ledgers, day, fx, currency)[1]
@@ -236,11 +296,22 @@ def _internal_fx_amount(ledgers: dict, day: date, fx, currency: str) -> Decimal:
 def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, month: int,
                                   currency: str, fx, period=None,
                                   spec=None, ownership=None) -> Report:
-    """合并利润表: 各主体按期间折算后逐行相加, 再在**本期间内**抵消。
+    """出合并利润表: 各主体按期间折算后逐行相加, 再在本期间内抵消
 
-    内部交易、未实现利润、普通内部往来汇兑差额都按报告期间分别算"本期"和"本年累计",
-    不写死某一个期间; 期间由 `period` 决定(月/季/半年/年/自定义生命周期末段),
-    不给时按 year/month 取整月。净投资的折算差进 OCI, 不进利润表。
+    内部交易、未实现利润与普通内部往来汇兑差额都按报告期间分别算本期与本年累计; 净投资的折算差进 OCI, 不进利润表。
+
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param docs: 单据
+    :param year: 年份
+    :param month: 月份
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param period: 期间; `None` 表示按年月取整月
+    :param spec: 合并口径
+    :param ownership: 股权图
+    :return: 合并利润表
+    :raises ValueError: 合并口径没有股权图 / 处置缺 `disposal_proceeds` / 处置损益缺 sub 标记 / 保留股权缺 `retained_fair_value`
     """
     import calendar as _cal
     from datetime import timedelta
@@ -283,11 +354,22 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
     merged, order = _merge_reports(reports)
 
     def conv(amount: Decimal) -> Decimal:
+        """折算: 人民币口径直接取两位, 其余币种按当期平均汇率折算
+
+        :param amount: 金额
+        :return: 折算后的金额
+        """
         if currency == 'CNY':
             return money(amount)
         return money(amount * average_rate(fx, year, month, 'CNY', currency))
 
     def episode(lo: date, hi: date) -> tuple[Decimal, Decimal]:
+        """算明细: 某区间内的内部销售净额与未实现利润
+
+        :param lo: 区间起点
+        :param hi: 区间终点
+        :return: `(内部销售净额, 未实现利润)`
+        """
         subset = [d for d in docs if lo <= d.issued <= hi
                   and d.issued >= (since_by.get(d.entity) or date.min)
                   and d.issued <= (until_by.get(d.entity) or date.max)]
@@ -442,10 +524,17 @@ def consolidated_income_statement(book: Book, ledgers: dict, docs, year: int, mo
 
 def _settled_amount(s, start: date, end: date, currency: str, fx,
                     rate_policy: str = 'period_average') -> Decimal:
-    """内部收付在列报币种下的金额: 取台账的原币金额, 按本期间政策折算一次。
+    """折算内部收付: 取台账的原币金额, 按本期间政策折算一次
 
-    同一笔收付只有一个原币金额, 两侧抵消同一个数 —— 各自按本位币再折一遍, 两个主体
-    汇率不同就会得出两个数, 凭空多出或少掉一截现金流。
+    同一笔收付只有一个原币金额, 两侧抵消同一个数 —— 各自按本位币再折一遍, 两个主体汇率不同就会得出两个数, 凭空多出或少掉一截现金流。
+
+    :param s: 内部收付
+    :param start: 期间起点
+    :param end: 期间终点
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param rate_policy: 流量折算政策
+    :return: 列报币种下的金额
     """
     if s.currency == currency:
         return money(s.amount)
@@ -458,17 +547,20 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
                           settlements=None,
                           rate_policy: str = 'period_average',
                           period=None) -> CashFlow:
-    """合并现金流量表: 各主体按凭证原币汇总, 再按列报币种出表。
+    """出合并现金流量表: 各主体按凭证原币汇总, 再按列报币种出表
 
-    合并阶段不引入列报币种: 各主体的流量本来就是按凭证原币、交易日即期汇率入账的本位币
-    金额, 内部收付再按台账原币抵消同一个数。出表才谈得上 Closing —— 流量按选定政策折算
-    (期间平均或发生日即期, 见 rate_policy), 现金余额按报表日该列报货币的官方即期收盘价
-    折算(经人民币套算), 两者之差就是汇率变动对现金及现金等价物的影响。
+    合并阶段不引入列报币种: 各主体的流量本来就是按凭证原币与交易日即期入账的本位币金额, 内部收付再按台账原币抵消同一个数。抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进也没出; 两方分类可能不同, 因此按各自的类别分别扣减。
 
-    抵消只动流量、不动期初期末余额 —— 内部收付是同一笔钱在集团内换了个口袋, 钱没进
-    也没出。两方分类可能不同(如内部借款: 借入方筹资、借出方投资), 因此按各自的类别
-    分别扣减, 而不是假定两边同属一类。报告期间由 `period` 决定, 内部收付只抵消落在
-    本期间内的部分。
+    :param book: 账套
+    :param ledgers: 各主体账簿
+    :param year: 年份; `period` 给了可为 `None`
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param settlements: 内部收付台账; `None` 表示现读
+    :param rate_policy: 流量折算政策
+    :param period: 期间
+    :return: 合并现金流量表
+    :raises ValueError: 期间与年份都没给
     """
     from .cashflow import CashOffset, _line_of, load_lines
     from .flows import load_settlements
@@ -490,6 +582,14 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
             details[label] = details.get(label, Decimal('0.00')) + amount
 
     def line_for(entity: str, doc_id: str, direction: str, category: str) -> str:
+        """定明细行: 按凭证来源单据号找回原凭证再定行名
+
+        :param entity: 主体代号
+        :param doc_id: 凭证来源单据号
+        :param direction: 方向, 取 `in` 或 `out`
+        :param category: 活动类别
+        :return: 明细行名
+        """
         for voucher in ledgers[entity].vouchers:
             if voucher.doc_id == doc_id:
                 return _line_of(voucher, direction, category)
@@ -535,9 +635,18 @@ def consolidated_cashflow(book: Book, ledgers: dict, year: int | None, currency:
 def income_statement_by_class(book: Book, ledger: Ledger, year: int, month: int = 12,
                               currency: str | None = None, fx=None,
                               period=None) -> Report:
-    """按 CAS 30(2026) 的损益类别口径出利润表; 与旧格式并存。
+    """出分类利润表: 按 CAS 30(2026) 的损益类别口径展开
 
-    `period` 给出时按该区间取数(季/半年/自定义), 缺省为年初至 month 末的累计口径。
+    `period` 给出时按该区间取数 (季 / 半年 / 自定义), 缺省为年初至 month 末的累计口径。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :param currency: 列报币种
+    :param fx: 汇率册
+    :param period: 期间
+    :return: 分类口径利润表
     """
     import calendar as _cal
 

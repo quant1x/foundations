@@ -32,6 +32,12 @@ ROLES: Dict[str, set] = {
 
 
 def require(role: str, action: str) -> None:
+    """校验权限: 角色必须存在且被允许执行该动作
+
+    :param role: 角色
+    :param action: 动作
+    :raises PermissionError_: 角色不存在, 或角色无权执行该动作
+    """
     if role not in ROLES:
         raise PermissionError_('未知角色: %s' % role)
     if action not in ROLES[role]:
@@ -51,6 +57,10 @@ class LogEntry:
     digest: str
 
     def compute(self) -> str:
+        """算摘要: 本条内容与前序哈希拼起来取 SHA-256 前 16 位
+
+        :return: 摘要
+        """
         raw = '|'.join([str(self.seq), self.ts, self.actor, self.role, self.action,
                         self.target, self.detail, self.prev])
         return hashlib.sha256(raw.encode('utf-8')).hexdigest()[:16]
@@ -60,12 +70,18 @@ class AuditLog:
     """哈希链操作日志; 支持落盘与校验。"""
 
     def __init__(self, path: Path | None = None):
+        """构造: 指定落盘路径, 文件已存在时读回
+
+        :param path: 日志文件路径; `None` 表示只在内存里记
+        """
         self.path = Path(path) if path else None
         self.entries: List[LogEntry] = []
         if self.path and self.path.exists():
             self._load()
 
     def _load(self) -> None:
+        """读日志: 逐行反序列化到内存
+        """
         path = self.path
         if path is None:
             return
@@ -74,6 +90,15 @@ class AuditLog:
                 self.entries.append(LogEntry(**json.loads(line)))
 
     def record(self, actor: str, role: str, action: str, target: str, detail: str = '') -> LogEntry:
+        """追加一条: 序号递增, 前序哈希取上一条的摘要, 有落盘路径时同步追加
+
+        :param actor: 操作人
+        :param role: 角色
+        :param action: 动作
+        :param target: 操作对象
+        :param detail: 补充说明
+        :return: 新追加的条目
+        """
         prev = self.entries[-1].digest if self.entries else '0' * 16
         entry = LogEntry(seq=len(self.entries) + 1,
                          ts=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
@@ -88,7 +113,11 @@ class AuditLog:
         return entry
 
     def verify(self, entries: Sequence[LogEntry] | None = None) -> List[str]:
-        """校验哈希链; 返回问题清单, 空表示完好。"""
+        """校验哈希链: 序号连续、前序哈希衔接、内容与摘要一致
+
+        :param entries: 待校验的条目; `None` 表示校验本对象已载入的全部条目
+        :return: 问题清单; 空列表表示完好
+        """
         rows = list(entries if entries is not None else self.entries)
         problems = []
         prev = '0' * 16

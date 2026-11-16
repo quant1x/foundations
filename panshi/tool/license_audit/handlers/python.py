@@ -47,6 +47,8 @@ _SKIP_DIRS = {"build", "dist", "target", "temp", "node_modules", "__pycache__", 
 
 
 def _ensure_utf8() -> None:
+    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
+    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
@@ -57,7 +59,11 @@ def _ensure_utf8() -> None:
 
 
 def _read_pyproject(root: Path) -> dict:
-    """读仓库根 pyproject.toml; 缺失或非法返回空字典."""
+    """读仓库根 pyproject.toml; 缺失或非法返回空字典.
+
+    :param root: 仓库根目录
+    :return: 解析出的配置; 读不了时为空字典
+    """
     pyproject = root / "pyproject.toml"
     if not pyproject.is_file():
         return {}
@@ -75,6 +81,9 @@ def _declared_top_names(data: dict):
 
     认 ``[tool.setuptools] packages``（显式清单）与 ``[tool.setuptools.packages.find]``
     的 ``include``（前缀 / 通配写法, 取首段）; ``package-dir`` 用于 src 布局。
+
+    :param data: pyproject 的解析结果
+    :return: `(顶层包名列表, package-dir 前缀)`; 未声明时为空列表与空串
     """
     tool = (data.get("tool") or {}).get("setuptools") or {}
     prefix = ""
@@ -99,6 +108,9 @@ def _scan_dirs(root: Path) -> tuple:
     前缀 + ``package-dir``; 推导不出 (无 pyproject、无包配置) 时兜底取仓库根下含
     ``__init__.py`` 的目录。漏一个目录, 该目录的第三方 import 就不会被核对, 其第三方
     依赖会长期未声明而无告警。
+
+    :param root: 仓库根目录
+    :return: 相对仓库根的扫描目录元组
     """
     tops, prefix = _declared_top_names(_read_pyproject(root))
     dirs = []
@@ -116,7 +128,11 @@ def _scan_dirs(root: Path) -> tuple:
 
 
 def _iter_py_files(root: Path):
-    """遍历扫描目录下的 .py 文件; vendor 引入的第三方源码整枝剪掉."""
+    """遍历扫描目录下的 .py 文件; vendor 引入的第三方源码整枝剪掉.
+
+    :param root: 仓库根目录
+    :return: 源码文件路径的迭代器
+    """
     for name in _scan_dirs(root):
         base = root / name
         if not base.is_dir():
@@ -129,7 +145,11 @@ def _iter_py_files(root: Path):
 
 
 def _project_name(data: dict) -> str:
-    """``[project].name`` 转成 import 形态 (小写, ``-`` / ``.`` 归一为 ``_``); 未声明返回空串."""
+    """``[project].name`` 转成 import 形态 (小写, ``-`` / ``.`` 归一为 ``_``); 未声明返回空串.
+
+    :param data: pyproject 的解析结果
+    :return: 归一后的发行名; 未声明时为空串
+    """
     raw = str((data.get("project") or {}).get("name") or "").strip()
     return re.sub(r"[-_.]+", "_", raw).lower() if raw else ""
 
@@ -143,6 +163,9 @@ def _internal_top_names(root: Path) -> set:
     仓库根自身即包的布局(``package-dir`` 把包名映射到 ``"."``)根目录不在「含
     ``__init__.py`` 的子目录」之列, 故把 ``[project].name`` 归一后一并计入。
     全部按目标仓库的实际目录、文件名与 pyproject 推导, 新增包或模块无需改本文件。
+
+    :param root: 仓库根目录
+    :return: 内部顶层名集合
     """
     names = {
         p.name.lower()
@@ -159,7 +182,11 @@ def _internal_top_names(root: Path) -> set:
 
 
 def declared_dependencies(root: Path) -> list:
-    """从 pyproject.toml 提取声明的运行时第三方依赖名 (去重保序)."""
+    """从 pyproject.toml 提取声明的运行时第三方依赖名 (去重保序).
+
+    :param root: 仓库根目录
+    :return: 依赖的发行名列表; 无声明时为空列表
+    """
     data = _read_pyproject(root)
     if not data:
         return []
@@ -188,6 +215,9 @@ def _declared_import_keys(declared) -> set:
 
     发行名与顶层模块名可能不一致 (如 python-dotenv 提供 dotenv 模块):
     经 dist-info 的 top_level.txt 取每个发行包实际提供的顶层模块, 与发行名一起作为匹配键。
+
+    :param declared: 声明的发行名
+    :return: 可用于匹配 import 的顶层名集合
     """
     keys = {d.lower() for d in declared}
     for name in declared:
@@ -205,7 +235,12 @@ def _declared_import_keys(declared) -> set:
 
 
 def scan_third_party_imports(root: Path, declared: set) -> set:
-    """AST 扫描源码, 返回未被声明的第三方顶层模块名 (标准库/项目内/已声明剔除)."""
+    """AST 扫描源码, 返回未被声明的第三方顶层模块名 (标准库/项目内/已声明剔除).
+
+    :param root: 仓库根目录
+    :param declared: 已在 pyproject 声明的发行名
+    :return: 源码引入但未声明的顶层模块名
+    """
     stdlib = set(getattr(sys, "stdlib_module_names", ()))
     internal = _internal_top_names(root)
     third = set()
@@ -232,7 +267,11 @@ def scan_third_party_imports(root: Path, declared: set) -> set:
 
 
 def _locate_license_files(dist: importlib.metadata.Distribution):
-    """从 dist-info 定位许可证文件: 优先 licenses/ 目录, 其次 dist-info 根目录。"""
+    """从 dist-info 定位许可证文件: 优先 licenses/ 目录, 其次 dist-info 根目录。
+
+    :param dist: 已安装的发行包
+    :return: 许可证文件列表(去重排序); 无则空列表
+    """
     # locate_file("") 相对 site-packages 根解析, 并非 dist-info 目录; _path 才是
     info = getattr(dist, "_path", None) or dist.locate_file("")
     info = Path(str(info))
@@ -274,6 +313,9 @@ def _metadata_license(dist: importlib.metadata.Distribution) -> str:
       2. License 头里的短标识 (跳过 Copyright 行, 且长于 ``_LICENSE_MAX_LEN`` 视为
          整段全文不采用: numpy / matplotlib 的头就是以 Copyright 行起头的许可全文);
       3. ``License :: OSI Approved :: X`` 分类器 (短标识, 覆盖头里只有全文的情况)。
+
+    :param dist: 已安装的发行包
+    :return: 许可证类型原文; 未标注时为空串
     """
     expression = (dist.metadata.get("License-Expression") or "").strip()
     if expression:
@@ -294,11 +336,21 @@ def _metadata_license(dist: importlib.metadata.Distribution) -> str:
 
 
 def run(root: Path, report=None) -> int:
+    """扫描 Python 依赖: 核对声明与源码 import, 并把许可证文本归档到 third_party/licenses/python/
+
+    :param root: 仓库根目录
+    :param report: 组件记录与待办的收集器; `None` 表示不收集
+    :return: 退出码, 扫描完成为 0
+    """
     _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 
     def issue(text: str) -> None:
+        """登记一条待办; 未提供收集器时静默跳过
+
+        :param text: 待办整句
+        """
         if report is not None:
             report.add_issue(text)
 

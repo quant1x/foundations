@@ -28,18 +28,40 @@ from .translation import (close_rate, period_average_rate,
 
 
 def target_of(ledger: Ledger, currency: str | None = None) -> str:
+    """取管理币种: 显式给的优先, 其次账簿约定的管理币种, 最后回落记账本位币
+
+    :param ledger: 账簿
+    :param currency: 指定的管理币种
+    :return: 生效的管理币种
+    """
     return currency or getattr(ledger, 'management_currency', '') or ledger.currency
 
 
 def view(book: Book, ledger: Ledger, day: date, fx,
          currency: str | None = None) -> tuple[dict, Decimal]:
-    """按管理货币折算的余额表(只读); 返回 (余额表, 折算差额)。"""
+    """折算余额: 按管理币种折算的余额表 (只读)
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param currency: 管理币种; `None` 表示按 `target_of` 取
+    :return: `(余额表, 折算差额)`
+    """
     return translate_balances(book, ledger, day, fx, target_of(ledger, currency))
 
 
 def summary(book: Book, ledger: Ledger, day: date, fx,
             currency: str | None = None) -> dict:
-    """按管理货币折算的损益/存货口径(只读)。"""
+    """折算汇总: 按管理币种折算的损益与存货口径 (只读)
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param currency: 管理币种
+    :return: 汇总结果
+    """
     target = target_of(ledger, currency)
     return consolidated_summary(book, {getattr(ledger, 'org', 'ONE'): ledger}, [], day,
                                 fx=fx, presentation=target)
@@ -47,7 +69,15 @@ def summary(book: Book, ledger: Ledger, day: date, fx,
 
 def balance_sheet(book: Book, ledger: Ledger, day: date, fx,
                   currency: str | None = None) -> Report:
-    """管理币种资产负债表: 只读换算, 折算差额单列在权益。"""
+    """折算资产负债表: 只读换算, 折算差额单列在权益
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param day: 截止日
+    :param fx: 汇率册
+    :param currency: 管理币种
+    :return: 管理币种资产负债表
+    """
     target = target_of(ledger, currency)
     balances, reserve = view(book, ledger, day, fx, currency)
     aggregated: dict[str, Decimal] = {}
@@ -61,7 +91,17 @@ def balance_sheet(book: Book, ledger: Ledger, day: date, fx,
 
 def income_statement(book: Book, ledger: Ledger, year: int, month: int, fx,
                      currency: str | None = None, period=None) -> Report:
-    """管理币种利润表: 本期与累计各用各自区间的平均汇率折算。"""
+    """折算利润表: 本期与累计各用各自区间的平均汇率
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份
+    :param month: 月份
+    :param fx: 汇率册
+    :param currency: 管理币种
+    :param period: 期间; `None` 表示按年月取整月
+    :return: 管理币种利润表
+    """
     import calendar as _cal
 
     target = target_of(ledger, currency)
@@ -82,7 +122,17 @@ def income_statement(book: Book, ledger: Ledger, year: int, month: int, fx,
 
 def cashflow(book: Book, ledger: Ledger, year: int | None, fx,
              currency: str | None = None, period=None) -> CashFlow:
-    """管理币种现金流量表: 流量按期间平均、期初期末现金按各自时点汇率。"""
+    """折算现金流量表: 流量按期间平均汇率, 期初与期末现金按各自时点汇率
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年份; `period` 给了可为 `None`
+    :param fx: 汇率册
+    :param currency: 管理币种
+    :param period: 期间
+    :return: 管理币种现金流量表
+    :raises ValueError: 期间与年份都没给
+    """
     target = target_of(ledger, currency)
     base = build_cashflow(book, ledger, year, period=period)
     if period is None:

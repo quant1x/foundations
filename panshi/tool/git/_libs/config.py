@@ -12,12 +12,20 @@ from .http import GitHostError
 
 
 def setting(name: str) -> str:
-    """取配置项: `.env` 优先, 其次同名环境变量。"""
+    """取配置项: `.env` 优先, 其次同名环境变量。
+
+    :param name: 配置项名(即环境变量名)
+    :return: 配置值; 未设置时为空串
+    """
     return env(name)
 
 
 def first_setting(*names: str) -> str:
-    """按顺序取第一个非空配置项 —— 用于"新名字优先、旧名字兼容"。"""
+    """按顺序取第一个非空配置项 —— 用于"新名字优先、旧名字兼容"。
+
+    :param names: 候选配置项名, 按优先级排列
+    :return: 第一个非空值; 全部为空时为空串
+    """
     for name in names:
         value = setting(name)
         if value:
@@ -26,7 +34,12 @@ def first_setting(*names: str) -> str:
 
 
 def require_token(*names: str) -> str:
-    """取访问令牌; 缺失即报错并提示去哪生成, 不静默降级成匿名。"""
+    """取访问令牌; 缺失即报错并提示去哪生成, 不静默降级成匿名。
+
+    :param names: 候选配置项名, 按优先级排列
+    :return: 令牌文本
+    :raises GitHostError: 全部候选都为空
+    """
     value = first_setting(*names)
     if not value:
         raise GitHostError(f"缺少访问令牌: 写进当前项目根 .env, 或用环境变量 {' 或 '.join(names)} 临时覆盖")
