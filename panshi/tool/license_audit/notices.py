@@ -318,7 +318,7 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
         out_lines.append("")
         # 表格头: 供 Dependency-Track / 审计按 purl+sha256 精确匹配
         out_lines.append("| 组件 | 版本 | purl | sha256 |")
-        out_lines.append("|---|---|---|---|")
+        out_lines.append("| --- | --- | --- | --- |")
         # 行序: 旧行继承 (已移除的依赖自然消失) + 新 crate 追加
         old_items = old_item_order.get(expr, [])
         old_present = {(n, v): True for n, v in old_items}

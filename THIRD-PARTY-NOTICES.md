@@ -13,7 +13,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 每次运行对应子命令时，下列区段的数据行全部按本次扫描重建（组件行随依赖增删自动进出，版本 / 许可证 / dev 注 / purl / sha256 均为机器确定，以工具输出为准）：
 
 | 围栏区段 | 内容 | 刷新命令（仓库根执行） |
-|---|---|---|
+| --- | --- | --- |
 | `<!--PYTHON_COMPONENTS_START-->` ~ `_END` | Python 组件表 | `labs-license-audit python` |
 | `<!--CPP_COMPONENTS_START-->` ~ `_END` | C++（Conan）组件表 | `labs-license-audit cpp` |
 | `<!--RUST_DIRECT_START-->` ~ `_END` | Rust 直接依赖表 | `labs-license-audit rust` |
@@ -38,24 +38,24 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--PYTHON_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
-| PyYAML | 6.0.2 | MIT | PyYAML 项目（Copyright (c) 2017-2021 Ingy döt Net；2006-2016 Kirill Simonov，MIT 版权见归档文本）· https://pyyaml.org/ |
-| holidays | 0.108 | MIT | holidays 项目（Copyright (c) Vacanza Team and individual contributors；2017-2023 dr-prodigy；2014-2017 ryanss，MIT 版权见归档文本）· https://github.com/vacanza/holidays |
-| loguru | 0.7.3 | MIT License | loguru 项目（Copyright (c) 2017，MIT 版权见归档文本）· https://github.com/Delgan/loguru |
-| matplotlib | 3.11.2 | Python Software Foundation License | matplotlib 项目（matplotlib License，版权持有人与随附第三方组件声明见归档文本）· https://matplotlib.org |
-| numpy | 2.3.5 | BSD License | numpy 项目（Copyright (c) 2005-2025 NumPy Developers，BSD-3-Clause 版权见归档文本）· https://numpy.org |
-| pandas | 3.1.1 | BSD-3-Clause | pandas 项目（BSD 3-Clause 版权见归档文本）· https://pandas.pydata.org/ |
-| pdfminer.six | 20260107 | MIT | pdfminer.six 项目（Copyright (c) 2004-2016 Yusuke Shinyama，MIT 版权见归档文本）· https://github.com/pdfminer/pdfminer.six |
-| pyright | 1.1.414 | MIT | pyright 项目（Copyright (c) 2021 Robert Craigie，MIT 版权见归档文本）· https://github.com/RobertCraigie/pyright-python |
-| python-dateutil | 2.9.0.post0 | Dual License | dateutil 项目（Copyright 2017- Paul Ganssle 与 dateutil contributors，Apache-2.0 / BSD-3-Clause 双许可版权见归档文本）· https://github.com/dateutil/dateutil |
-| requests | 2.34.2 | Apache-2.0 | requests 项目（Apache-2.0 版权见归档文本）· https://requests.readthedocs.io |
-| ruff | 0.17.5 | MIT | ruff 项目（Copyright (c) 2022 Charles Marsh，MIT 版权见归档文本）· https://github.com/astral-sh/ruff |
-| tqdm | 4.70.1 | MPL-2.0 AND MIT | tqdm 项目（Copyright (c) 2013 noamraph 及贡献者，MPL-2.0 / MIT 版权见归档文本）· https://tqdm.github.io |
-| GitPython | 3.2.1 | BSD-3-Clause | GitPython 项目（Copyright (C) 2008, 2009 Michael Trier and contributors，BSD-3-Clause 版权见归档文本）· https://github.com/gitpython-developers/GitPython |
-| akshare | 1.20.64 | MIT | akshare 项目（Copyright (c) 2019-2026 AKFamily，MIT 版权见归档文本）· https://github.com/akfamily/akshare |
-| icecream | 2.2.0 | MIT | icecream 项目（Copyright 2018 Ansgar Grunseid，MIT 版权见归档文本）· https://github.com/gruns/icecream |
-| pandas-stubs | 3.1.0.261029 | BSD-3-Clause | pandas-stubs 项目（Copyright (c) 2022, pandas，BSD-3-Clause 版权见归档文本）· https://github.com/pandas-dev/pandas-stubs |
-| TA-Lib | 0.8.3 | BSD 2-Clause | TA-Lib 项目（BSD 2-Clause 版权见归档文本，文本未单列版权持有人）· https://github.com/ta-lib/ta-lib-python |
+| --- | --- | --- | --- |
+| PyYAML | 6.0.2 | MIT | PyYAML 项目（Copyright (c) 2017-2021 Ingy döt Net；2006-2016 Kirill Simonov，MIT 版权见归档文本）· <https://pyyaml.org/> |
+| holidays | 0.108 | MIT | holidays 项目（Copyright (c) Vacanza Team and individual contributors；2017-2023 dr-prodigy；2014-2017 ryanss，MIT 版权见归档文本）· <https://github.com/vacanza/holidays> |
+| loguru | 0.7.3 | MIT License | loguru 项目（Copyright (c) 2017，MIT 版权见归档文本）· <https://github.com/Delgan/loguru> |
+| matplotlib | 3.11.2 | Python Software Foundation License | matplotlib 项目（matplotlib License，版权持有人与随附第三方组件声明见归档文本）· <https://matplotlib.org> |
+| numpy | 2.3.5 | BSD License | numpy 项目（Copyright (c) 2005-2025 NumPy Developers，BSD-3-Clause 版权见归档文本）· <https://numpy.org> |
+| pandas | 3.1.1 | BSD-3-Clause | pandas 项目（BSD 3-Clause 版权见归档文本）· <https://pandas.pydata.org/> |
+| pdfminer.six | 20260107 | MIT | pdfminer.six 项目（Copyright (c) 2004-2016 Yusuke Shinyama，MIT 版权见归档文本）· <https://github.com/pdfminer/pdfminer.six> |
+| pyright | 1.1.414 | MIT | pyright 项目（Copyright (c) 2021 Robert Craigie，MIT 版权见归档文本）· <https://github.com/RobertCraigie/pyright-python> |
+| python-dateutil | 2.9.0.post0 | Dual License | dateutil 项目（Copyright 2017- Paul Ganssle 与 dateutil contributors，Apache-2.0 / BSD-3-Clause 双许可版权见归档文本）· <https://github.com/dateutil/dateutil> |
+| requests | 2.34.2 | Apache-2.0 | requests 项目（Apache-2.0 版权见归档文本）· <https://requests.readthedocs.io> |
+| ruff | 0.17.5 | MIT | ruff 项目（Copyright (c) 2022 Charles Marsh，MIT 版权见归档文本）· <https://github.com/astral-sh/ruff> |
+| tqdm | 4.70.1 | MPL-2.0 AND MIT | tqdm 项目（Copyright (c) 2013 noamraph 及贡献者，MPL-2.0 / MIT 版权见归档文本）· <https://tqdm.github.io> |
+| GitPython | 3.2.1 | BSD-3-Clause | GitPython 项目（Copyright (C) 2008, 2009 Michael Trier and contributors，BSD-3-Clause 版权见归档文本）· <https://github.com/gitpython-developers/GitPython> |
+| akshare | 1.20.64 | MIT | akshare 项目（Copyright (c) 2019-2026 AKFamily，MIT 版权见归档文本）· <https://github.com/akfamily/akshare> |
+| icecream | 2.2.0 | MIT | icecream 项目（Copyright 2018 Ansgar Grunseid，MIT 版权见归档文本）· <https://github.com/gruns/icecream> |
+| pandas-stubs | 3.1.0.261029 | BSD-3-Clause | pandas-stubs 项目（Copyright (c) 2022, pandas，BSD-3-Clause 版权见归档文本）· <https://github.com/pandas-dev/pandas-stubs> |
+| TA-Lib | 0.8.3 | BSD 2-Clause | TA-Lib 项目（BSD 2-Clause 版权见归档文本，文本未单列版权持有人）· <https://github.com/ta-lib/ta-lib-python> |
 <!--PYTHON_COMPONENTS_END-->
 
 许可证全文：见 `third_party/licenses/python/<发行名>-<版本>/` 下的归档文件（wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录；依赖声明与源码 import 交叉核对由 `panshi.tool.license_audit` 的 `python` 子命令审计核验，见「归档目录」与「更新流程」）。
@@ -64,7 +64,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--CPP_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--CPP_COMPONENTS_END-->
 
 本仓 `conanfile.py` 只生成 CMake 工具链、当前未声明第三方依赖，故 C++ 组件表为空；新增依赖后 `labs-license-audit cpp` 自动补齐本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
@@ -73,7 +73,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--RUST_DIRECT_START-->
 | 组件 | 版本 | 许可证 |
-|---|---|---|
+| --- | --- | --- |
 | chrono | 0.4.45 | MIT OR Apache-2.0 |
 | chrono-tz | 0.10.4 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
@@ -82,16 +82,18 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 <!--RUST_DIRECT_END-->
 
 多许可组件按 SPDX "OR" 语义，可在合规前提下选择其一履行：
+
 - 若选项均为宽松许可（MIT / Apache-2.0 / Unlicense / BSD 等），选择非 copyleft 选项履行，如 `Apache-2.0 OR MIT` 按 MIT 履行；
 - 若选项含 LGPL / GPL / AGPL 等 copyleft 许可，则选择非 copyleft 选项的前提是不触发该 copyleft 的适用条件（如动态链接、独立进程、不合并源码等），相应履行选择已按组标注，并在 `panshi.tool.license_audit` 中固化判定规则；
 - 本文件记录的选择均基于当前分发方式（二进制 / 源码 / 动态链接 / 独立进程）作出，如分发方式改变须复核。
+
 本表组件的多许可选项均含宽松许可，按上述原则选择非 copyleft 选项履行。**完整依赖闭包（含传递依赖）见下文「Rust 完整依赖闭包」（每行含 purl 与 sha256，可对接 SBOM/Dependency-Track），由脚本基于 `Cargo.lock` 机器生成，勿手抄。**
 
 ## Go
 
 <!--GO_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--GO_COMPONENTS_END-->
 
 本仓 `go.mod` 当前未声明第三方模块，Go 组件表为空；新增依赖后 `labs-license-audit go`（依赖 go-licenses，未安装时自动装到 GOBIN）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
@@ -102,7 +104,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--JAVA_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--JAVA_COMPONENTS_END-->
 
 许可证全文：`third_party/licenses/java/<artifactId>-<version>/`（从本机 m2 仓库 jar 内提取）；依赖声明、源码 import 与归档由 `panshi.tool.license_audit` 的 `java` 子命令审计核验，见「归档目录」与「更新流程」。
@@ -121,20 +123,20 @@ labs-license-audit rust
 **(MIT OR Apache-2.0) AND Unicode-3.0（代码按 MIT、Unicode 数据按 Unicode-3.0 履行）**
 
 | 组件 | 版本 | purl | sha256 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | unicode-ident | 1.0.27 | pkg:cargo/unicode-ident@1.0.27 | a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563 |
 
 **Apache-2.0 OR MIT（按 MIT 履行）**
 
 | 组件 | 版本 | purl | sha256 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | autocfg | 1.5.1 | pkg:cargo/autocfg@1.5.1 | f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53 |
 | pin-project-lite | 0.2.17 | pkg:cargo/pin-project-lite@0.2.17 | a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd |
 
 **MIT（单一许可，按 MIT 履行）**
 
 | 组件 | 版本 | purl | sha256 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | phf | 0.12.1 | pkg:cargo/phf@0.12.1 | 913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7 |
 | phf_shared | 0.12.1 | pkg:cargo/phf_shared@0.12.1 | 06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981 |
 | slab | 0.4.12 | pkg:cargo/slab@0.4.12 | 0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5 |
@@ -142,7 +144,7 @@ labs-license-audit rust
 **MIT OR Apache-2.0（按 MIT 履行）**
 
 | 组件 | 版本 | purl | sha256 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | android_system_properties | 0.1.6 | pkg:cargo/android_system_properties@0.1.6 | ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc |
 | bumpalo | 3.20.3 | pkg:cargo/bumpalo@3.20.3 | 72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649 |
 | cc | 1.10.0 | pkg:cargo/cc@1.10.0 | 86e055fa6e3e40ad6187ba25b6855eeb635d5271f8e0f0e1e9a5826b8d75bea0 |
@@ -205,7 +207,7 @@ labs-license-audit rust
 本项目每次发布产物均生成机器可读 SBOM（CycloneDX JSON/XML，由发布流程的 SBOM 工具生成，随产物分发而非常驻仓库），与 `THIRD-PARTY-NOTICES.md` 共同构成软件供应链合规证据：
 
 | 证据类型 | 文件 | 用途 |
-|---|---|---|
+| --- | --- | --- |
 | 法律声明 | `THIRD-PARTY-NOTICES.md` | 人类可读的许可证义务与履行选择说明 |
 | 机器证据 | CycloneDX SBOM（JSON/XML） | 依赖闭包、版本、purl、哈希 |
 | 原始数据 | `Cargo.lock` / `pyproject.toml` / `conanfile.py` / `go.mod` | 可复现构建（哈希与解析基线） |
@@ -219,7 +221,7 @@ labs-license-audit rust
 
 ## 审计工具
 
-本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 https://codeberg.org/quant1x/foundations 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
+本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 <https://codeberg.org/quant1x/foundations> 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
 
 - 安装：`pip install panshi`，安装后即得 `labs-license-audit` 命令，也可用 `python -m panshi.tool.license_audit` 调用；在 panshi 源码树内作业时用 `pip install -e .`；
 - 调用：`labs-license-audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；

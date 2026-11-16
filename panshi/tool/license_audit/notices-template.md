@@ -13,7 +13,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 每次运行对应子命令时，下列区段的数据行全部按本次扫描重建（组件行随依赖增删自动进出，版本 / 许可证 / dev 注 / purl / sha256 均为机器确定，以工具输出为准）：
 
 | 围栏区段 | 内容 | 刷新命令（仓库根执行） |
-|---|---|---|
+| --- | --- | --- |
 | `<!--PYTHON_COMPONENTS_START-->` ~ `_END` | Python 组件表 | `labs-license-audit python` |
 | `<!--CPP_COMPONENTS_START-->` ~ `_END` | C++（Conan）组件表 | `labs-license-audit cpp` |
 | `<!--RUST_DIRECT_START-->` ~ `_END` | Rust 直接依赖表 | `labs-license-audit rust` |
@@ -38,7 +38,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--PYTHON_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--PYTHON_COMPONENTS_END-->
 
 许可证全文：见 `third_party/licenses/python/<发行名>-<版本>/` 下的归档文件（wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录；依赖声明与源码 import 交叉核对由 `panshi.tool.license_audit` 的 `python` 子命令审计核验，见「归档目录」与「更新流程」）。
@@ -47,7 +47,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--CPP_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--CPP_COMPONENTS_END-->
 
 本仓 `conanfile.py` 只生成 CMake 工具链、当前未声明第三方依赖，故 C++ 组件表为空；新增依赖后 `labs-license-audit cpp` 自动补齐本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
@@ -56,20 +56,22 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--RUST_DIRECT_START-->
 | 组件 | 版本 | 许可证 |
-|---|---|---|
+| --- | --- | --- |
 <!--RUST_DIRECT_END-->
 
 多许可组件按 SPDX "OR" 语义，可在合规前提下选择其一履行：
+
 - 若选项均为宽松许可（MIT / Apache-2.0 / Unlicense / BSD 等），选择非 copyleft 选项履行，如 `Apache-2.0 OR MIT` 按 MIT 履行；
 - 若选项含 LGPL / GPL / AGPL 等 copyleft 许可，则选择非 copyleft 选项的前提是不触发该 copyleft 的适用条件（如动态链接、独立进程、不合并源码等），相应履行选择已按组标注，并在 `panshi.tool.license_audit` 中固化判定规则；
 - 本文件记录的选择均基于当前分发方式（二进制 / 源码 / 动态链接 / 独立进程）作出，如分发方式改变须复核。
+
 本表组件的多许可选项均含宽松许可，按上述原则选择非 copyleft 选项履行。**完整依赖闭包（含传递依赖）见下文「Rust 完整依赖闭包」（每行含 purl 与 sha256，可对接 SBOM/Dependency-Track），由脚本基于 `Cargo.lock` 机器生成，勿手抄。**
 
 ## Go
 
 <!--GO_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--GO_COMPONENTS_END-->
 
 本仓 `go.mod` 当前未声明第三方模块，Go 组件表为空；新增依赖后 `labs-license-audit go`（依赖 go-licenses，未安装时自动装到 GOBIN）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
@@ -80,7 +82,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 <!--JAVA_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 <!--JAVA_COMPONENTS_END-->
 
 许可证全文：`third_party/licenses/java/<artifactId>-<version>/`（从本机 m2 仓库 jar 内提取）；依赖声明、源码 import 与归档由 `panshi.tool.license_audit` 的 `java` 子命令审计核验，见「归档目录」与「更新流程」。
@@ -124,7 +126,7 @@ labs-license-audit rust
 本项目每次发布产物均生成机器可读 SBOM（CycloneDX JSON/XML，由发布流程的 SBOM 工具生成，随产物分发而非常驻仓库），与 `THIRD-PARTY-NOTICES.md` 共同构成软件供应链合规证据：
 
 | 证据类型 | 文件 | 用途 |
-|---|---|---|
+| --- | --- | --- |
 | 法律声明 | `THIRD-PARTY-NOTICES.md` | 人类可读的许可证义务与履行选择说明 |
 | 机器证据 | CycloneDX SBOM（JSON/XML） | 依赖闭包、版本、purl、哈希 |
 | 原始数据 | `Cargo.lock` / `pyproject.toml` / `conanfile.py` / `go.mod` | 可复现构建（哈希与解析基线） |
@@ -138,7 +140,7 @@ labs-license-audit rust
 
 ## 审计工具
 
-本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 https://codeberg.org/quant1x/foundations 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
+本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 <https://codeberg.org/quant1x/foundations> 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
 
 - 安装：`pip install panshi`，安装后即得 `labs-license-audit` 命令，也可用 `python -m panshi.tool.license_audit` 调用；在 panshi 源码树内作业时用 `pip install -e .`；
 - 调用：`labs-license-audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；
