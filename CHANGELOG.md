@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.53] - 2026-11-16
+### Changed
+- docs[python]:第三方声明表格分隔行统一为空格风格, 消除 markdownlint MD060/MD032/MD034
+  - notices-template.md: 7 处表格分隔行由 `|---|` 改为 `| --- | --- |`; SPDX 履行原则列表前后补空行; 源码地址裸 URL 包成自动链接
+  - notices.py: 闭包分组表头分隔行同步改为空格风格, 否则重跑工具会把紧凑写法写回
+  - THIRD-PARTY-NOTICES.md: 11 处分隔行、SPDX 列表空行、18 处裸 URL 一并刷新; 「版权 / 主页」列按组件名整格继承, 改写后重跑不回退
+  - 验证: license_audit_test 26 项通过; markdownlint-cli2 实跑, 模板与根声明 MD060/MD032/MD034 清零(仅余 MD013 与闭包组标题的 MD036); 改动后闭包区段仍解析为 4 组、40 条目且注文完整, Python 组件表 17 行可读回; 文件 UTF-8 无 BOM、LF、末尾换行
+- release version 0.2.53
+
 ## [0.2.52] - 2026-11-16
 ### Changed
 - fix[rust]: 调整rust工具链的说明
@@ -4827,7 +4836,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...HEAD
+[0.2.53]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...v0.2.53
 [0.2.52]: https://codeberg.org/quant1x/foundations/compare/v0.2.51...v0.2.52
 [0.2.51]: https://codeberg.org/quant1x/foundations/compare/v0.2.50...v0.2.51
 [0.2.50]: https://codeberg.org/quant1x/foundations/compare/v0.2.49...v0.2.50
