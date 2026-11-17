@@ -11,8 +11,9 @@
 | `git/pr/` | Pull Request：新建（Codeberg / Gitee / GitHub） | `labs-git-pr` |
 | `git/_libs/` | git 工具共用层：HTTP / 配置 / git 状态推导，不反向引用功能包 | — |
 | `publish/` | 发布流水线：构建、检查、上传 | `labs-tool-publish` |
-| `license_header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
-| `license_audit/` | 第三方依赖许可证审计与归档，按语言扫描 | `labs-license-audit` |
+| `license/` | 许可证合规工具域：`header/`（写头）与 `audit/`（审计）同处一层 | — |
+| `license/header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
+| `license/audit/` | 第三方依赖许可证审计与归档，按语言扫描，每个库只留最新版本并校验归档与声明一致 | `labs-license-audit` |
 | `vscode_sync/` | `.vscode-default/` + `.vscode-<platform>/` 深合并成 `.vscode/` | `labs-vscode-sync` |
 | `run_module.py` | 把 py 文件路径换算成模块路径并以 `python -m` 运行（VSCode Code Runner 用） | `labs-run-module` |
 | `vendored.py` | vendor 引入的第三方源码目录判定（目录名通则 + 嵌套仓库），供版权头与审计共用 | — |
@@ -22,16 +23,17 @@
 ## 调用
 
 ```bash
-python -m panshi.tool                 # 本层索引: 列出子包与用法
-python -m panshi.tool.license_audit   # 子包工具
-python -m panshi.tool.run_module x.py # 单文件工具
+python -m panshi.tool                        # 本层索引: 列出子包与用法
+python -m panshi.tool.license.audit          # 子包工具
+python -m panshi.tool.license.header -n      # 子包工具
+python -m panshi.tool.run_module x.py        # 单文件工具
 ```
 
 console script 在 `pip install -e .` 后可用；源码树内一律以 `python -m panshi.tool.<name>` 为准。
 
 ## 子工具结构约定
 
-子包工具按 `license_header/` 的形态组织：
+子包工具按 `license/header/` 的形态组织：
 
 ```text
 panshi/tool/<name>/
@@ -47,8 +49,9 @@ panshi/tool/<name>/
 
 ## 边界
 
-- 三个子包只依赖标准库；`run_module` 只用本仓的项目布局推演；
-- `license_audit` 的语言 handler 里内置包名与目录表按单一布局写死，要扫本仓需另开单调整；
+- 除 `git/issue` 调 API 用 `requests`（见 `pyproject.toml` 依赖注释）外，工具层只用标准库；`run_module` 只用本仓的项目布局推演；
+- `license/audit` 的语言 handler 里内置包名与目录表按单一布局写死，要扫本仓需另开单调整；
+- `license/audit` 对同一库只保留最高版本的记录与归档，被淘汰版本的目录随审计清理。
 - 全部 MIT（与 `pyproject.toml` 的 `license = "MIT"` 一致）。
 
 ## License

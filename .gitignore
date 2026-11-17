@@ -199,7 +199,7 @@ CMakeUserPresets.json
 # CMake 4.x 在配置阶段生成的系统信息缓存
 __cmake_systeminformation/
 
-# tools/license_audit 生成的许可证审计待办（有未清零项时生成，不随版本控制）
+# panshi/tool/license/audit 生成的许可证审计待办（有未清零项时生成，不随版本控制）
 THIRD-PARTY-TODO.md
 
 # 仓库根的 compile_commands.json 软链（指向 build/Release 下由 CMake 导出的产物）

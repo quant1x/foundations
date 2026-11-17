@@ -1,0 +1,157 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""``third_party/licenses/<lang>/`` 归档与声明版本的一致性.
+
+声明 (THIRD-PARTY-NOTICES.md 机器区段) 对同一第三方库只登记最高版本, 归档也必须
+跟着只剩那一个版本 —— 同一语言同一库存在第二个版本目录即属不一致:
+
+- :func:`prune_stale` 在刷新时直接删掉低于声明版本的归档目录, 使同一批输入重跑
+  产物相同;
+- :func:`check_archives` 是审计侧的校验: 声明为已归档的组件必须有对应目录, 同一
+  库不得有多个版本目录, 已有目录的版本必须与声明一致; 不符的三类返回待办句, 由
+  cli 收集进仓库根 THIRD-PARTY-TODO.md (人工确认后清理, 机器不擅自删除来源不明
+  或高于声明版本的目录)。
+
+目录名归属按「已知组件名 + ``-`` + 版本」优先匹配 (库名本身可能含 ``-``, 如
+``protobuf-java``), 匹配不上再退回右起第一个「版本样」分段; 都拆不出的目录(人工
+补录、来源不明)一律不动。
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+from typing import Dict, Iterable, List, Sequence
+
+from .report import Component, version_key
+
+# 目录名右起分段的「版本样」判据: 数字开头, 允许 v 前缀
+_VERSION_TAIL = re.compile(r"^v?\d")
+
+
+def rmtree_force(target: Path) -> None:
+    """递归删除目录; 先清只读位再删 (只读文件在 Windows 上删不掉)
+
+    :param target: 待删除的目录; 不存在时直接返回
+    """
+    if not target.exists():
+        return
+    for p in target.rglob("*"):
+        try:
+            p.chmod(0o755 if p.is_dir() else 0o644)
+        except OSError:
+            pass
+    shutil.rmtree(target)
+
+
+def split_dir_name(dirname: str, names: Iterable[str] = ()) -> tuple[str, str] | None:
+    """把归档目录名拆成 (组件名, 版本)
+
+    先按已知组件名做最长前缀匹配, 匹配不上再退回右起第一个「版本样」分段。
+
+    :param dirname: 归档子目录名 (`<name>-<version>`)
+    :param names: 已知组件名, 用于最长前缀匹配 (可省略)
+    :return: `(组件名, 版本)`; 拆不出时为 `None`
+    """
+    best = ""
+    for name in names:
+        if dirname.startswith(name + "-") and len(name) > len(best):
+            best = name
+    if best and dirname[len(best) + 1 :]:
+        return best, dirname[len(best) + 1 :]
+    head, _, tail = dirname.rpartition("-")
+    if head and _VERSION_TAIL.match(tail):
+        return head, tail
+    return None
+
+
+def prune_stale(root: Path, lang: str, components: Sequence[Component]) -> List[Path]:
+    """删除 ``third_party/licenses/<lang>/`` 下被最新版本淘汰的归档目录
+
+    只处理能归属到本次组件的目录, 且只删版本号低于保留版本的; 与保留版本同名、
+    版本更高或归属不明的目录一律留下 (由 :func:`check_archives` 报待办)。删除结果
+    按目录名排序打印。
+
+    :param root: 仓库根目录
+    :param lang: 语言键 (`third_party/licenses/<lang>/`)
+    :param components: 本次保留的组件 (同语言, 每个库一条)
+    :return: 已删除的目录列表(升序); 没有可删的为空列表
+    """
+    base = root / "third_party" / "licenses" / lang
+    if not base.is_dir():
+        return []
+    latest: Dict[str, str] = {c.name: c.version for c in components}
+    if not latest:
+        return []
+    removed: List[Path] = []
+    for entry in sorted(base.iterdir()):
+        if not entry.is_dir():
+            continue
+        parsed = split_dir_name(entry.name, latest)
+        if parsed is None:
+            continue
+        name, version = parsed
+        if name not in latest or not version:
+            continue
+        if version_key(version) >= version_key(latest[name]):
+            continue
+        rmtree_force(entry)
+        removed.append(entry)
+    if removed:
+        print(
+            f"\n已清理 {len(removed)} 个旧版本归档目录（同一库只留最新版本）: "
+            + "、".join(p.name for p in removed)
+        )
+    return removed
+
+
+def check_archives(root: Path, lang: str, components: Sequence[Component]) -> List[str]:
+    """校验归档目录与声明版本一一对应, 返回待办句
+
+    三项检查: 声明为已归档的组件必须有 ``<name>-<version>/``; 同一库不得存在多个
+    版本目录; 已存在目录的版本必须与声明版本一致。
+
+    :param root: 仓库根目录
+    :param lang: 语言键 (`third_party/licenses/<lang>/`)
+    :param components: 本次保留的组件 (同语言, 每个库一条)
+    :return: 待办句列表; 全部一致时为空列表
+    """
+    base = root / "third_party" / "licenses" / lang
+    latest: Dict[str, str] = {c.name: c.version for c in components}
+    groups: Dict[str, List[str]] = {}
+    if base.is_dir():
+        for entry in sorted(base.iterdir()):
+            if not entry.is_dir():
+                continue
+            parsed = split_dir_name(entry.name, latest)
+            if parsed is None:
+                continue
+            name, version = parsed
+            groups.setdefault(name, []).append(version)
+    issues: List[str] = []
+    for comp in components:
+        # 目录在但版本不符的情形由下面的版本检查报告, 这里只报「一个目录都没有」
+        if comp.archived and comp.name not in groups:
+            issues.append(
+                f"{lang} 归档 {comp.name}-{comp.version}/ 缺失：声明已按该版本入表，"
+                f"third_party/licenses/{lang}/ 下没有对应目录（补回许可证文本后重跑）"
+            )
+    for name, versions in groups.items():
+        if len(versions) > 1:
+            issues.append(
+                f"{lang} 归档 {name} 存在多个版本目录（{'、'.join(versions)}）：同一语言同一库"
+                f"只能保留与声明一致的一个版本（当前声明 "
+                f"{latest.get(name, '未声明')}），请删除多余目录后重跑"
+            )
+        elif name in latest and versions[0] != latest[name]:
+            issues.append(
+                f"{lang} 归档 {name}-{versions[0]}/ 与声明版本 {latest[name]} 不一致："
+                f"请删除该目录后重跑，或人工确认后改名对齐"
+            )
+    return issues
+
+
+__all__ = ["check_archives", "prune_stale", "rmtree_force", "split_dir_name"]

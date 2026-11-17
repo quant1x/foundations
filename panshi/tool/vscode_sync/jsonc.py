@@ -22,7 +22,7 @@ VS Code 的 settings.json / tasks.json / launch.json 按 **JSONC** 读取: 允�
 
 依赖边界 (为什么不引第三方 json5): json5 是 JSONC 的**超集**, 会放过上面这批
 VS Code 不认的写法, 把错误从同步阶段推到编辑器里; 且本工具刻意保持零第三方依赖
-(见 README「依赖边界」), 引入它要连带 pyproject 声明与 license_audit 归档。真正
+(见 README「依赖边界」), 引入它要连带 pyproject 声明与 license.audit 归档。真正
 需要的只是"去注释 + 容忍尾逗号", 标准库足够。
 
 用法::

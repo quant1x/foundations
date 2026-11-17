@@ -6,11 +6,11 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 
 ## 文档结构与维护边界
 
-本文件为「人工合规正文 + 机器生成区段」的混合文档：**带围栏注释（`<!--…_START-->` ~ `<!--…_END-->`）的区段由 `panshi.tool.license_audit` 按锁文件 / 工具链元数据自动全量重建**；围栏之外的内容一律人工维护。改文前先分清两类，避免人工手写被工具重跑覆盖。
+本文件为「人工合规正文 + 机器生成区段」的混合文档：**带围栏注释（`<!--…_START-->` ~ `<!--…_END-->`）的区段由 `panshi.tool.license.audit` 按锁文件 / 工具链元数据自动全量重建**；围栏之外的内容一律人工维护。改文前先分清两类，避免人工手写被工具重跑覆盖。
 
 ### 机器生成区段（勿手抄 / 勿手改，重跑即全量重建）
 
-每次运行对应子命令时，下列区段的数据行全部按本次扫描重建（组件行随依赖增删自动进出，版本 / 许可证 / dev 注 / purl / sha256 均为机器确定，以工具输出为准）：
+每次运行对应子命令时，下列区段的数据行全部按本次扫描重建（组件行随依赖增删自动进出，版本 / 许可证 / dev 注 / purl / sha256 均为机器确定，以工具输出为准）；**同一组件库存在多个版本时只列最高版本**，被淘汰版本的行随之消失：
 
 | 围栏区段 | 内容 | 刷新命令（仓库根执行） |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 ### 维护规则
 
 1. 新增 / 升级依赖只更新清单文件（`pyproject.toml` / `conanfile.py` / `Cargo.toml` / `go.mod` / `pom.xml`），不要直接在围栏区段手写组件行；
-2. 仓库根执行 `labs-license-audit`（不带语言 = 全部，按 python → c++ → rust → go → java 顺序）刷新全部机器区段与 `third_party/licenses/<lang>/` 归档；对应语言扫描失败时其区段保持原样不刷新；
+2. 仓库根执行 `labs-license-audit`（不带语言 = 全部，按 python → c++ → rust → go → java 顺序）刷新全部机器区段与 `third_party/licenses/<lang>/` 归档（每个库只保留最高版本的归档目录，旧版本目录同时清理）；对应语言扫描失败时其区段保持原样不刷新；
 3. 机器无法自动确定的事项写入根 `THIRD-PARTY-TODO.md`（无待办自动删除）；**发布前必须清零（退出码 0）**，处理方式见「更新流程」。
 
 ## Python（运行时依赖）
@@ -58,7 +58,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | TA-Lib | 0.8.3 | BSD 2-Clause | TA-Lib 项目（BSD 2-Clause 版权见归档文本，文本未单列版权持有人）· <https://github.com/ta-lib/ta-lib-python> |
 <!--PYTHON_COMPONENTS_END-->
 
-许可证全文：见 `third_party/licenses/python/<发行名>-<版本>/` 下的归档文件（wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录；依赖声明与源码 import 交叉核对由 `panshi.tool.license_audit` 的 `python` 子命令审计核验，见「归档目录」与「更新流程」）。
+许可证全文：见 `third_party/licenses/python/<发行名>-<版本>/` 下的归档文件（wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录；依赖声明与源码 import 交叉核对由 `panshi.tool.license.audit` 的 `python` 子命令审计核验，见「归档目录」与「更新流程」）。
 
 ## C++（Conan 依赖）
 
@@ -78,13 +78,13 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | chrono-tz | 0.10.4 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
-| syn | 2.0.119 | MIT OR Apache-2.0 |
+| syn | 3.0.10 | MIT OR Apache-2.0 |
 <!--RUST_DIRECT_END-->
 
 多许可组件按 SPDX "OR" 语义，可在合规前提下选择其一履行：
 
 - 若选项均为宽松许可（MIT / Apache-2.0 / Unlicense / BSD 等），选择非 copyleft 选项履行，如 `Apache-2.0 OR MIT` 按 MIT 履行；
-- 若选项含 LGPL / GPL / AGPL 等 copyleft 许可，则选择非 copyleft 选项的前提是不触发该 copyleft 的适用条件（如动态链接、独立进程、不合并源码等），相应履行选择已按组标注，并在 `panshi.tool.license_audit` 中固化判定规则；
+- 若选项含 LGPL / GPL / AGPL 等 copyleft 许可，则选择非 copyleft 选项的前提是不触发该 copyleft 的适用条件（如动态链接、独立进程、不合并源码等），相应履行选择已按组标注，并在 `panshi.tool.license.audit` 中固化判定规则；
 - 本文件记录的选择均基于当前分发方式（二进制 / 源码 / 动态链接 / 独立进程）作出，如分发方式改变须复核。
 
 本表组件的多许可选项均含宽松许可，按上述原则选择非 copyleft 选项履行。**完整依赖闭包（含传递依赖）见下文「Rust 完整依赖闭包」（每行含 purl 与 sha256，可对接 SBOM/Dependency-Track），由脚本基于 `Cargo.lock` 机器生成，勿手抄。**
@@ -107,11 +107,11 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | --- | --- | --- | --- |
 <!--JAVA_COMPONENTS_END-->
 
-许可证全文：`third_party/licenses/java/<artifactId>-<version>/`（从本机 m2 仓库 jar 内提取）；依赖声明、源码 import 与归档由 `panshi.tool.license_audit` 的 `java` 子命令审计核验，见「归档目录」与「更新流程」。
+许可证全文：`third_party/licenses/java/<artifactId>-<version>/`（从本机 m2 仓库 jar 内提取）；依赖声明、源码 import 与归档由 `panshi.tool.license.audit` 的 `java` 子命令审计核验，见「归档目录」与「更新流程」。
 
 ## Rust 完整依赖闭包（机器生成）
 
-生成/刷新命令（仓库根执行，`panshi.tool.license_audit` 工具按语言子命令）：
+生成/刷新命令（仓库根执行，`panshi.tool.license.audit` 工具按语言子命令）：
 
 ```text
 labs-license-audit rust
@@ -146,8 +146,6 @@ labs-license-audit rust
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | android_system_properties | 0.1.6 | pkg:cargo/android_system_properties@0.1.6 | ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc |
-| bumpalo | 3.20.3 | pkg:cargo/bumpalo@3.20.3 | 72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649 |
-| cc | 1.10.0 | pkg:cargo/cc@1.10.0 | 86e055fa6e3e40ad6187ba25b6855eeb635d5271f8e0f0e1e9a5826b8d75bea0 |
 | cfg-if | 1.0.5 | pkg:cargo/cfg-if@1.0.5 | 4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600 |
 | chrono | 0.4.45 | pkg:cargo/chrono@0.4.45 | 1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327 |
 | chrono-tz | 0.10.4 | pkg:cargo/chrono-tz@0.10.4 | a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3 |
@@ -167,8 +165,6 @@ labs-license-audit rust
 | rustversion | 1.0.23 | pkg:cargo/rustversion@1.0.23 | cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f |
 | shlex | 2.0.1 | pkg:cargo/shlex@2.0.1 | f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba |
 | siphasher | 1.0.4 | pkg:cargo/siphasher@1.0.4 | 33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256 |
-| syn | 2.0.119 | pkg:cargo/syn@2.0.119 | 872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297 |
-| syn | 3.0.9 | pkg:cargo/syn@3.0.9 | d78c8dee4c7bf0e14673097256fed6142ce9d3b85a408189d07482442145823b |
 | wasm-bindgen | 0.2.130 | pkg:cargo/wasm-bindgen@0.2.130 | a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c |
 | wasm-bindgen-macro | 0.2.130 | pkg:cargo/wasm-bindgen-macro@0.2.130 | 6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9 |
 | wasm-bindgen-macro-support | 0.2.130 | pkg:cargo/wasm-bindgen-macro-support@0.2.130 | 2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a |
@@ -179,15 +175,19 @@ labs-license-audit rust
 | windows-link | 0.2.1 | pkg:cargo/windows-link@0.2.1 | f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5 |
 | windows-result | 0.4.1 | pkg:cargo/windows-result@0.4.1 | 7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5 |
 | windows-strings | 0.5.1 | pkg:cargo/windows-strings@0.5.1 | 7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091 |
+| bumpalo | 3.20.4 | pkg:cargo/bumpalo@3.20.4 | 87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db |
+| cc | 1.11.2 | pkg:cargo/cc@1.11.2 | 33ef9e3e8154a45c7a95cff4c1299702106ad94062d7bb85fdc5d3a5afd91d45 |
+| syn | 3.0.10 | pkg:cargo/syn@3.0.10 | 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79 |
 <!--RUST_CLOSURE_END-->
 
 ## 归档目录 `third_party/licenses/`（按语言拆分）
 
 - `third_party/licenses/python/<name>-<version>/`：Python 组件许可证副本。生成/刷新：`labs-license-audit python`（pyproject 声明 + site-packages dist-info 导出；wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录）；
 - `third_party/licenses/rust/<crate>-<version>/`：Rust 组件许可证副本。生成/刷新：`labs-license-audit rust`（取自 cargo registry 缓存；上游 `.crate` 未随包分发许可证文件者已按 upstream 官方文本人工补录）；
+- 同一组件库存在多个版本时只保留与声明一致的最高版本目录：`labs-license-audit <lang>` 刷新时删除被淘汰版本的 `<name>-<version>/`（人工补录的文本在升级前请自行确认）；目录缺失 / 同库多版本并存 / 版本与声明不符的三类情形会写入根 `THIRD-PARTY-TODO.md` 待办，人工清理后重跑即消失；
 - C++ / Go / Java 侧当前无第三方组件，`third_party/licenses/` 下相应目录不存在；新增依赖后由同一命令生成。
 
-生成脚本输出的"缺失组件"清单表示本地无缓存、需人工补录的项目——**发布二进制产物前必须补齐**（当前归档：python 17 + rust 40 = 57 个组件目录，无缺失）。
+生成脚本输出的"缺失组件"清单表示本地无缓存、需人工补录的项目——**发布二进制产物前必须补齐**（当前归档：python 17 + rust 39 = 56 个组件目录，无缺失）。
 
 ## 更新流程
 
@@ -211,7 +211,7 @@ labs-license-audit rust
 | 法律声明 | `THIRD-PARTY-NOTICES.md` | 人类可读的许可证义务与履行选择说明 |
 | 机器证据 | CycloneDX SBOM（JSON/XML） | 依赖闭包、版本、purl、哈希 |
 | 原始数据 | `Cargo.lock` / `pyproject.toml` / `conanfile.py` / `go.mod` | 可复现构建（哈希与解析基线） |
-| 审计工具 | `panshi.tool.license_audit` | 生成与校验本文件机器区段 |
+| 审计工具 | `panshi.tool.license.audit` | 生成与校验本文件机器区段 |
 
 对应关系：
 
@@ -221,12 +221,12 @@ labs-license-audit rust
 
 ## 审计工具
 
-本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 <https://codeberg.org/quant1x/foundations> 的 `panshi/tool/license_audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
+本文件的机器区段与 `third_party/licenses/` 归档由 `labs-license-audit` 生成与校验。该工具随 `panshi` 发行（PyPI 包名 `panshi`，MIT 许可），源码在 <https://codeberg.org/quant1x/foundations> 的 `panshi/tool/license/audit/`；它对任意项目通用——在目标仓库根目录执行，扫描的是该仓库自己的清单文件：
 
-- 安装：`pip install panshi`，安装后即得 `labs-license-audit` 命令，也可用 `python -m panshi.tool.license_audit` 调用；在 panshi 源码树内作业时用 `pip install -e .`；
+- 安装：`pip install panshi`，安装后即得 `labs-license-audit` 命令，也可用 `python -m panshi.tool.license.audit` 调用；在 panshi 源码树内作业时用 `pip install -e .`；
 - 调用：`labs-license-audit <lang>...`，`<lang>` 取 `python` / `cpp` / `rust` / `go` / `java`；不带语言时按 python → c++ → rust → go → java 全跑；
 - 数据来源：本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 / Go 模块缓存 / `~/.m2/repository`），全程离线，不访问网络；
-- 产物：刷新本文件的围栏区段、把各组件许可证全文归档到 `third_party/licenses/<lang>/<name>-<version>/`、把机器无法确定的事项写入根 `THIRD-PARTY-TODO.md`（无待办自动删除）；
+- 产物：刷新本文件的围栏区段、把各组件许可证全文归档到 `third_party/licenses/<lang>/<name>-<version>/`（同一库只留最高版本，旧版本目录随刷新清理）、把机器无法确定的事项写入根 `THIRD-PARTY-TODO.md`（无待办自动删除）；
 - 退出码：`0` 指定对象全部成功且无待办；`1` 存在缺失 / 待人工处理项或工具链错误（其余语言继续执行）；
-- 补录：缺许可证全文时用 `python -m panshi.tool.license_audit.fetch <url> <落盘路径>` 从上游取回，GitHub 来源自动加代理前缀，落盘后按响应的 `Last-Modified` 对齐文件时间；
-- 工具定位、边界与各语言扫描口径见源码仓库中的模块文档 `panshi/tool/license_audit/README.md`。
+- 补录：缺许可证全文时用 `python -m panshi.tool.license.audit.fetch <url> <落盘路径>` 从上游取回，GitHub 来源自动加代理前缀，落盘后按响应的 `Last-Modified` 对齐文件时间；
+- 工具定位、边界与各语言扫描口径见源码仓库中的模块文档 `panshi/tool/license/audit/README.md`。

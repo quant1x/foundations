@@ -21,7 +21,7 @@ def main() -> int:
             print(f"  python -m panshi.tool.{name}")
     else:
         print("panshi.tool 下没有子包。")
-    print("调用方式: python -m panshi.tool.<name>  (如 python -m panshi.tool.license_audit)")
+    print("调用方式: python -m panshi.tool.<name>  (如 python -m panshi.tool.license.audit)")
     print("单文件工具: python -m panshi.tool.run_module <python文件>")
     print("新增工具的结构约定见 panshi/tool/README.md。")
     return 0

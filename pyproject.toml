@@ -9,7 +9,7 @@ description = "Quant1X Foundations"
 readme = { file = "README.md", content-type = "text/markdown" }
 keywords = ["monorepo", "foundations", "benchmark", "performance"]
 
-# PEP 639: license 为 SPDX 表达式字符串 (license_header 必要信息, 机器可读);
+# PEP 639: license 为 SPDX 表达式字符串 (license.header 必要信息, 机器可读);
 # 仓库根 LICENSE 文件经 license-files 收录分发, 语义与其一致。
 license = "MIT"
 license-files = ["LICENSE"]
@@ -47,9 +47,9 @@ labs-git-pr = "panshi.tool.git.pr.__main__:main"
 # 发布: 构建 wheel/sdist、查重、上传 PyPI
 labs-tool-publish = "panshi.tool.publish.__main__:main"
 # 版权头: 按语言在源码顶部写入版权行与 SPDX 行
-labs-license-header = "panshi.tool.license_header.cli:main"
+labs-license-header = "panshi.tool.license.header.cli:main"
 # 许可证审计: 按语言扫描/刷新第三方声明与许可证归档
-labs-license-audit = "panshi.tool.license_audit.cli:main"
+labs-license-audit = "panshi.tool.license.audit.cli:main"
 # 模块运行器: 把 py 文件路径换算成模块路径, 以 python -m 运行
 labs-run-module = "panshi.tool.run_module:main"
 # VS Code 配置: .vscode-default/ 与 .vscode-<platform>/ 深合并成 .vscode/
@@ -98,10 +98,10 @@ local_scheme = "no-local-version"
 [tool.setuptools]
 include-package-data = false
 
-# 非 Python 数据文件不随包自动发行: license_audit 的声明文件骨架须在此显式声明,
+# 非 Python 数据文件不随包自动发行: license.audit 的声明文件骨架须在此显式声明,
 # 否则 wheel 里没有 notices-template.md, 缺声明文件时无法生成骨架。
 [tool.setuptools.package-data]
-"panshi.tool.license_audit" = ["notices-template.md"]
+"panshi.tool.license.audit" = ["notices-template.md"]
 
 # 包发现按前缀收口: 随包分发的是 panshi 契约层、工具与 mpr 基础库; 其余显式排除。
 # labs / docs / scripts 等不随发行物走。

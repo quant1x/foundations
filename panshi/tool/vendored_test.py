@@ -10,8 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .license_audit.handlers.python import scan_third_party_imports
-from .license_header.core import iter_source_files
+from .license.audit.handlers.python import scan_third_party_imports
+from .license.header.core import iter_source_files
 from .vendored import is_vendored
 
 
@@ -89,6 +89,8 @@ class TraversalTest(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
+            # 扫描目录按「含 __init__.py 的顶层包」推导, 故先落一个包的入口
+            _write(root / "python" / "__init__.py")
             _write(root / "python" / "main.py", "import requests\n")
             _write(root / "python" / "vendor" / "lib.py", "import numpy\n")
 

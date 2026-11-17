@@ -13,8 +13,8 @@
    或整仓 clone 引入的源码。
 
 这类目录里的源码版权归上游: 头部不由本仓维护, 写头与检查都要整枝跳过; 其 import
-也属上游自己的依赖, 不能与本仓依赖声明交叉核对。判定结果由 ``license_header``
-的目录剪枝与 ``license_audit`` 的源码扫描共同使用, 保证两个工具的边界一致。
+也属上游自己的依赖, 不能与本仓依赖声明交叉核对。判定结果由 ``license.header``
+的目录剪枝与 ``license.audit`` 的源码扫描共同使用, 保证两个工具的边界一致。
 """
 
 from __future__ import annotations
