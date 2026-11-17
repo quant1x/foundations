@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.56] - 2026-11-17
+### Changed
+- refactor[python]:license_audit 与 license_header 合并为 panshi.tool.license 并按库只留最新版本
+  - 工单：#93
+  - 目录：panshi/tool/license_audit → panshi/tool/license/audit、license_header → panshi/tool/license/header，模块入口改为 panshi.tool.license.audit / panshi.tool.license.header；console script 名不变，pyproject 入口点与 package-data 同步，包内相对导入层级随之下沉
+  - 版本收敛：report 新增 version_key / latest_index / latest_components，组件按「同语言同名」只留最高版本（数字段按数值比，预发布低于同号正式版）；rust / cpp / java 归档前先收敛，python / go 本身单版本
+  - 归档一致性：新增 audit/archive.py（prune_stale / check_archives / split_dir_name），cli 收尾删除被淘汰版本的归档目录，并把「声明已归档却缺目录 / 同库多版本并存 / 目录版本与声明不符」记入根 THIRD-PARTY-TODO.md；扫描失败的语言本次不校验其归档，go 归档按模块路径落盘不参与版本收敛
+  - 产物：实跑 labs-license-audit rust，直接依赖与闭包由 41 行收敛为 39 行（syn 2.0.119 与 3.0.9 合并为 3.0.10），归档清掉 bumpalo-3.20.3 / cc-1.10.0 / syn-2.0.119 / syn-3.0.9，补入当前锁定版本的 3 个目录
+  - 文档：新增 license/README.md，同步 tool/README、audit README、handlers README、header README 的路径与口径，声明模板与根 THIRD-PARTY-NOTICES.md 补上「一库一版本 + 归档校验」说明
+  - 修复：vendored_test 的审计用例模板缺 __init__.py，扫描目录推导恒为空导致既有失败，补上后通过
+  - 验证：panshi.tool.license.audit.audit_test 44 项、panshi.tool.license.header.header_test 3 项、panshi.tool.vendored_test 5 项通过；ruff check 与 pyright 零报错；labs-license-header --check panshi/tool 71 个文件通过
+- release version 0.2.56
+
 ## [0.2.55] - 2026-11-16
 ### Changed
 - feat[python]:base 拆出 expandvars / reload 两个通用单元, dotenv 接入变量展开与热加载
@@ -4859,7 +4872,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...HEAD
+[0.2.56]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...v0.2.56
 [0.2.55]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...v0.2.55
 [0.2.54]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...v0.2.54
 [0.2.53]: https://codeberg.org/quant1x/foundations/compare/v0.2.52...v0.2.53
