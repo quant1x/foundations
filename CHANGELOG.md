@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.57] - 2026-11-17
+### Changed
+- refactor[python]:base/reload 改名 base/hotreload
+  - 文件: reload.py 改为 hotreload.py, reload_test.py 改为 hotreload_test.py, 用 git mv 保留历史
+  - dotenv: 导入改 from .hotreload import Reloader, 注释里的模块路径同步为 base/hotreload.py 与 base/hotreload.Reloader
+  - 用例: 导入与 Reloader 引用改走 hotreload
+  - README: 文件表 reload.py 改为 hotreload.py
+  - 未动: 类名 Reloader 与用例方法名保持原样, CHANGELOG 属历史记录不改
+  - 验证: python -m mpr.base.hotreload_test 7 项、python -m mpr.base.dotenv_test 17 项通过; 静态检查无告警
+- release version 0.2.57
+
 ## [0.2.56] - 2026-11-17
 ### Changed
 - refactor[python]:license_audit 与 license_header 合并为 panshi.tool.license 并按库只留最新版本
@@ -4872,7 +4883,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...HEAD
+[0.2.57]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...v0.2.57
 [0.2.56]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...v0.2.56
 [0.2.55]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...v0.2.55
 [0.2.54]: https://codeberg.org/quant1x/foundations/compare/v0.2.53...v0.2.54
