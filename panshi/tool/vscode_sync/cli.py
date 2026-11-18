@@ -35,6 +35,8 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from panshi import __version__
+
 from .layers import (
     DEFAULT_LAYER,
     PLATFORMS,
@@ -58,6 +60,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog=prog,
         description="按操作系统分层合并 VS Code 工作区配置（分层源 → .vscode/）",
     )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "--root",
         dest="root",

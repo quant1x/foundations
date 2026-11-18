@@ -43,6 +43,8 @@ from pathlib import Path
 from typing import Sequence, Tuple
 from urllib.parse import quote
 
+from panshi import __version__
+
 # 内地访问 GitHub 的加速代理前缀 (仅对 GitHub 域名生效, 且只加一层)
 GH_PROXY = "https://v4.gh-proxy.org/"
 
@@ -209,6 +211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="许可证全文补录下载器: GitHub 来源走 gh-proxy 前缀, 落盘后按 "
                     "响应的 Last-Modified 对齐文件时间",
     )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "pairs",
         nargs="+",

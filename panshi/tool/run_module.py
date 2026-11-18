@@ -51,7 +51,6 @@
 """
 
 import os
-import re
 import subprocess
 import sys
 from typing import Tuple
@@ -59,6 +58,8 @@ from typing import Tuple
 # 项目根定位 / 包名推演 / 模块路径换算只在 mpr/base/environment.py 实现一份,
 # 不要在本工具里另起副本
 from mpr.base import environment
+
+from panshi import __version__
 
 _GRAY = "\033[90m"
 _YELLOW = "\033[33m"
@@ -134,53 +135,6 @@ def get_module_path(file_path: str) -> str:
     return _resolve_run_target(file_path)[0]
 
 
-def _repo_root() -> str:
-    """本文件所在仓库根 (panshi/tool/ 的上两级).
-
-    :return: 仓库根目录的绝对路径
-    """
-    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-
-def _get_version() -> str:
-    """获取 panshi 版本号.
-
-    依次尝试: 已安装的发行版元数据 -> 仓库根 ``_version.py`` (setuptools_scm
-    生成) -> ``git describe``; 均不可得返回 ``unknown``。
-
-    :return: 版本号文本; 全部来源都取不到时为 `unknown`
-    """
-    try:
-        from importlib.metadata import PackageNotFoundError, version
-    except ImportError:  # 解释器过老 (Python < 3.8) 时跳过
-        pass
-    else:
-        try:
-            return version("panshi")
-        except PackageNotFoundError:
-            pass
-
-    version_file = os.path.join(_repo_root(), "_version.py")
-    try:
-        with open(version_file, "r", encoding="utf-8") as handle:
-            text = handle.read()
-    except OSError:
-        text = ""
-    matched = re.search(r"""^__version__\s*=.*?["']([^"']+)["']""", text, re.MULTILINE)
-    if matched:
-        return matched.group(1)
-
-    try:
-        described = subprocess.check_output(
-            ["git", "describe", "--tags", "--always"],
-            cwd=_repo_root(),
-            stderr=subprocess.DEVNULL,
-        ).decode("utf-8", errors="replace").strip()
-    except (OSError, subprocess.CalledProcessError):
-        described = ""
-    return described or "unknown"
-
-
 def _usage() -> None:
     """打印命令行用法说明 (--help / -h 与无参数时的提示)."""
     _info(f"usage: {prog} [-V | -h] <python文件> [参数...]")
@@ -196,7 +150,7 @@ def main() -> None:
 
     # --version / -V 与 --help / -h: 仅标识自身行为后退出 (须为首个参数, 避免吞掉透传参数)
     if args and args[0] in ("--version", "-V"):
-        print(f"{prog} {_get_version()}")
+        print(f"{prog} {__version__}")
         sys.exit(0)
     if args and args[0] in ("--help", "-h"):
         _usage()

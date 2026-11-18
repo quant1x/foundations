@@ -90,7 +90,7 @@ dev = [
 ]
 
 [tool.setuptools_scm]
-write_to = "_version.py"
+write_to = "panshi/_version.py"
 fallback_version = "0.0.0"
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"

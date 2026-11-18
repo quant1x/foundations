@@ -30,6 +30,7 @@ python -m panshi.tool.run_module x.py        # 单文件工具
 ```
 
 console script 在 `pip install -e .` 后可用；源码树内一律以 `python -m panshi.tool.<name>` 为准。
+所有 `labs-*` 入口都支持 `-V` / `--version`，输出版本号（`panshi.__version__`）后退出。
 
 ## 子工具结构约定
 

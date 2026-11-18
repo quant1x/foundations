@@ -43,6 +43,8 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from panshi import __version__
+
 from . import archive, notices, todo
 from .handlers import SUPPORTED_LANGUAGES, run_language
 from .report import Report
@@ -76,6 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "THIRD-PARTY-NOTICES.md 机器区段，机器无法自动确定的事项写入根 "
         "THIRD-PARTY-TODO.md。缺省语言 = 全部支持语言。",
     )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
         "languages",
         nargs="*",

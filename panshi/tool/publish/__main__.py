@@ -28,6 +28,8 @@ from pathlib import Path
 
 import requests
 
+from panshi import __version__
+
 PYPI_URL = "https://pypi.org/pypi/{name}/json"
 # build/ 也可能是别的工具的产物: 只删 setuptools 自己建的子目录, 目录本身不动
 BUILD_LEAVES = ("lib", "bdist.win-amd64", "bdist.linux-x86_64", "bdist.macosx-*")
@@ -375,6 +377,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="labs-tool-publish",
         description="把当前仓库的 Python 发行版发到 PyPI(sdist + wheel)")
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--root", default="", help="项目根; 缺省从当前目录向上找 pyproject.toml")
     parser.add_argument("--skip-clean", action="store_true",
                         help="不清理构建残留(保留 dist/ 与 <项目名>-<版本>/ 目录)")

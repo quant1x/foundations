@@ -18,6 +18,8 @@ import json
 import sys
 from pathlib import Path
 
+from panshi import __version__
+
 from . import gitee as _gitee
 from . import github as _github
 from . import labels as _labels
@@ -270,6 +272,8 @@ def build_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(prog="labs-git-issue",
                                      description="把需求写进工单平台并维护属性")
+    parser.add_argument("-V", "--version", action="version",
+                        version=f"%(prog)s {__version__}")
     parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
     parser.add_argument("--host", default="", choices=("", *HOSTS),
                         help="托管方, 缺省取 origin 远端域名的第一段, 再退回 codeberg")

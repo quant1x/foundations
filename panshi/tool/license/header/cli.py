@@ -25,6 +25,8 @@ import sys
 from pathlib import Path
 from typing import List, Sequence
 
+from panshi import __version__
+
 from .core import (
     DEFAULT_YEAR,
     ConfigError,
@@ -207,6 +209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "license-header.toml 兜底; 无内置默认, 缺失即报错 (退出码 2); "
         "子命令: info — 输出版权头必要信息",
     )
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("paths", nargs="*", type=Path, help="文件或目录; 缺省为仓库根全部源码")
     parser.add_argument("--dry-run", "-n", action="store_true", help="只预览将发生的改动, 不写文件")
     parser.add_argument("--check", action="store_true", help="检查模式: 存在缺失头部时退出码为 1")
