@@ -3,6 +3,45 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.59] - 2026-11-19
+### Changed
+- feat[python]:panshi/tool 各入口支持 -V/--version
+  - 工单：#95
+  - setuptools_scm 的 write_to 改为 panshi/_version.py，版本文件随 wheel / sdist 分发；
+    panshi/__init__ 导出 __version__（未构建过的源码树按 unknown 处理，不影响导入）
+  - 七个 console script 与 audit.fetch 的根解析器都加 -V / --version，输出「命令名 版本号」后
+    以 0 退出；run_module 删掉私有的元数据 / _version.py / git describe 取版本逻辑
+  - 新增 panshi.tool.version_test：各入口 -V 输出、--version 等值、run_module 走 sys.argv
+  - 验证：python -m panshi.tool.version_test 4 项通过；pip wheel 产物含 panshi/_version.py；
+    ruff check 与 pyright 零报错
+- fix[python]:license header 空文件不写头导致全仓 --check 永久报缺失
+  - 工单：#96
+  - core.transform 对空文本（含只有 BOM 的文件）按「无头部」处理：生成该语言头部行并以文件
+    自身行结束符收尾，动作记 add；写模式不再当「已含目标头部」跳过，检查模式不再报缺失
+  - 由工具为 panshi/data/__init__.py 补头（0 字节文件），header README 补空文件口径
+  - 用例：空文本写头后可过 has_target_header；0 字节文件落盘后 --check 认可
+  - 验证：labs-license-header --check 全仓 258 个文件通过；header_test 通过
+- fix[python]:license audit 未声明组件的归档目录改为自动删除
+  - 工单：#97
+  - Report 增加声明面（declare / declared_by），与「本次扫到元数据的组件」分开；python 登记
+    全部声明名（含本机未安装的），rust 用锁定闭包，cpp 用 conan 图节点，java 用 artifactId
+  - 新增 archive.prune_undeclared：删掉名字不在声明面的 <name>-<version>/ 目录，名字按小写 +
+    -/_/. 折叠比较，声明面为空时一个目录都不动；收尾顺序改为 prune_undeclared → prune_stale →
+    check_archives
+  - 文档：audit README、notices 模板与根 THIRD-PARTY-NOTICES.md 同步「依赖移除后归档与表行一并消失」
+  - 用例：未声明的单/多版本目录删除、名字归一不误删、空声明面不动手、全流程收尾无待办
+  - 验证：audit_test 54 项通过；temp 样例仓实测自动清理 apscheduler-3.11.3 且退出码 0
+- feat[python]:license header 支持忽略清单
+  - 工单：#98
+  - 仓库根 license-header.toml 增加 [ignore].paths（始终读取，与 [copyright]/[license] 的兜底
+    角色无关）：<dir>/** 连目录本身一起命中，* 不跨级、** 跨级
+  - 命中即整文件不碰：写头不改、--check 不判缺失，两者共用同一份判定，且优先于命令行点名
+  - 可见性：逐条打印 [ignore] <相对路径> 并计数，info 子命令列出当前生效条目
+  - 顺带修复 check() 传相对路径单个文件时 f.relative_to(repo_root) 抛 ValueError（改用 rel_posix）
+  - 用例：模式匹配、单文件不走写头且上游版权原样保留、--check 通过、过滤保序、无配置时行为不变
+  - 验证：header_test 11 项通过；样例仓实测忽略后上游版权不变；ruff 与 pyright 零报错
+- release version 0.2.59
+
 ## [0.2.58] - 2026-11-19
 ### Changed
 - fix[python]:license audit 归档待办按成因区分扫描环境较旧与库已移除
@@ -4901,7 +4940,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...HEAD
+[0.2.59]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...v0.2.59
 [0.2.58]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...v0.2.58
 [0.2.57]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...v0.2.57
 [0.2.56]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...v0.2.56
