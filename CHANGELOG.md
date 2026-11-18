@@ -3,6 +3,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.58] - 2026-11-19
+### Changed
+- fix[python]:license audit 归档待办按成因区分扫描环境较旧与库已移除
+  - 工单：#94
+  - 归档版本高于本次声明时，待办改为列出高出版本并说明本次扫描所用环境比归档时旧，先提示在发布
+    所用环境重跑（低于声明的目录会被自动清理），确认要按当前声明归档后再删除高版本目录；单目录
+    高出版本同样按此措辞
+  - 库已不在本次声明的组件中时，待办改为写明「已不在本次声明的组件中，确认不再随产物分发后删除
+    全部目录」，去掉「只能保留与声明一致的一个版本（当前声明 未声明）」这类前提不成立的说法
+  - 判定不变：仍只自动删除低于声明版本的目录，高出版本、归属不明、已无声明的一律不动手
+  - 文档：archive.py 模块 docstring、audit/README.md、notices-template.md 与根 THIRD-PARTY-NOTICES.md
+    同步成因说明
+  - 用例：新增归档版本高于声明、未声明库多版本、单目录低版本三项，test_version_mismatch_reported
+    随新措辞调整
+  - 验证：python -m panshi.tool.license.audit.audit_test 47 项通过；ruff check 与 pyright 零报错；
+    labs-license-header --check panshi/tool/license 34 个文件通过
+- release version 0.2.58
+
 ## [0.2.57] - 2026-11-17
 ### Changed
 - refactor[python]:base/reload 改名 base/hotreload
@@ -4883,7 +4901,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...HEAD
+[0.2.58]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...v0.2.58
 [0.2.57]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...v0.2.57
 [0.2.56]: https://codeberg.org/quant1x/foundations/compare/v0.2.55...v0.2.56
 [0.2.55]: https://codeberg.org/quant1x/foundations/compare/v0.2.54...v0.2.55
