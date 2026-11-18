@@ -12,7 +12,8 @@
 - :func:`check_archives` 是审计侧的校验: 声明为已归档的组件必须有对应目录, 同一
   库不得有多个版本目录, 已有目录的版本必须与声明一致; 不符的三类返回待办句, 由
   cli 收集进仓库根 THIRD-PARTY-TODO.md (人工确认后清理, 机器不擅自删除来源不明
-  或高于声明版本的目录)。
+  或高于声明版本的目录)。待办句按成因给动作: 高出版本说明本次扫描的环境比归档时
+  旧, 先提示在发布所用环境重跑; 已不在声明里的库提示确认后删除全部目录。
 
 目录名归属按「已知组件名 + ``-`` + 版本」优先匹配 (库名本身可能含 ``-``, 如
 ``protobuf-java``), 匹配不上再退回右起第一个「版本样」分段; 都拆不出的目录(人工
@@ -140,17 +141,43 @@ def check_archives(root: Path, lang: str, components: Sequence[Component]) -> Li
                 f"third_party/licenses/{lang}/ 下没有对应目录（补回许可证文本后重跑）"
             )
     for name, versions in groups.items():
-        if len(versions) > 1:
+        declared = latest.get(name)
+        listed = "、".join(versions)
+        if len(versions) == 1:
+            version = versions[0]
+            # 归属不明(已移除依赖等)或与声明一致: 不打扰
+            if declared is None or version == declared:
+                continue
+            if version_key(version) > version_key(declared):
+                issues.append(
+                    f"{lang} 归档 {name}-{version}/ 高于本次声明的 {declared}：说明本次扫描所用"
+                    f"的环境比归档时旧，先在发布所用环境重跑；确认要按 {declared} 归档后再删除"
+                    f"该目录或改名对齐"
+                )
+            else:
+                issues.append(
+                    f"{lang} 归档 {name}-{version}/ 与声明版本 {declared} 不一致："
+                    f"请删除该目录后重跑，或人工确认后改名对齐"
+                )
+            continue
+        if declared is None:
             issues.append(
-                f"{lang} 归档 {name} 存在多个版本目录（{'、'.join(versions)}）：同一语言同一库"
-                f"只能保留与声明一致的一个版本（当前声明 "
-                f"{latest.get(name, '未声明')}），请删除多余目录后重跑"
+                f"{lang} 归档 {name} 存在 {len(versions)} 个版本目录（{listed}）：该库已不在本次"
+                f"声明的组件中，确认不再随产物分发后删除全部目录（归档只保留随产物分发的组件）"
             )
-        elif name in latest and versions[0] != latest[name]:
+            continue
+        higher = [v for v in versions if version_key(v) > version_key(declared)]
+        if higher:
             issues.append(
-                f"{lang} 归档 {name}-{versions[0]}/ 与声明版本 {latest[name]} 不一致："
-                f"请删除该目录后重跑，或人工确认后改名对齐"
+                f"{lang} 归档 {name} 存在多个版本目录（{listed}）：其中 {'、'.join(higher)} 高于"
+                f"本次声明的 {declared}，说明本次扫描所用的环境比归档时旧；先在发布所用环境重跑"
+                f"（低于声明的目录会自动清理），确认要按 {declared} 归档后再删除高版本目录并重跑"
             )
+            continue
+        issues.append(
+            f"{lang} 归档 {name} 存在多个版本目录（{listed}）：同一语言同一库只能保留与声明一致"
+            f"的一个版本（当前声明 {declared}），请删除多余目录后重跑"
+        )
     return issues
 
 

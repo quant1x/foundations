@@ -241,12 +241,48 @@ class ArchiveCheckTest(unittest.TestCase):
             self.assertEqual(len(issues), 1)
             self.assertIn("多个版本", issues[0])
 
+    def test_multiple_versions_higher_than_declared_reported(self):
+        """**用例**: 归档版本高于声明时提示扫描环境较旧, 先重跑而不是直接删目录
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "matplotlib-3.10.9", "matplotlib-3.11.2")
+            issues = archive.check_archives(
+                root, "python", [Component("python", "matplotlib", "3.10.9")]
+            )
+            self.assertEqual(len(issues), 1)
+            self.assertIn("3.11.2 高于", issues[0])
+            self.assertIn("环境比归档时旧", issues[0])
+
+    def test_multiple_versions_undeclared_reported(self):
+        """**用例**: 库已不在声明里时提示删除全部目录, 不提「与声明一致的一个版本」
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "python-dotenv-1.1.1", "python-dotenv-1.2.3")
+            issues = archive.check_archives(root, "python", [])
+            self.assertEqual(len(issues), 1)
+            self.assertIn("已不在本次", issues[0])
+            self.assertNotIn("未声明", issues[0])
+
     def test_version_mismatch_reported(self):
-        """**用例**: 目录版本高于声明版本(未被清理)时报版本不一致
+        """**用例**: 目录版本高于声明版本(未被清理)时提示扫描环境较旧
         """
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
             _make_archive(root, "rust", "serde-2.0.0")
+            issues = archive.check_archives(
+                root, "rust", [Component("rust", "serde", "1.0.10")]
+            )
+            self.assertEqual(len(issues), 1)
+            self.assertIn("高于本次声明的 1.0.10", issues[0])
+
+    def test_lower_single_dir_reported_as_mismatch(self):
+        """**用例**: 目录版本低于声明(未被清理)时仍按版本不一致报待办
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "rust", "serde-0.9.0")
             issues = archive.check_archives(
                 root, "rust", [Component("rust", "serde", "1.0.10")]
             )
