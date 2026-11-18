@@ -10,7 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .core import iter_source_files
+from .core import configure, iter_source_files, process_file, transform
+from .handlers.python import PythonHandler
 
 
 def _write(path: Path, text: str = "") -> Path:
@@ -60,6 +61,37 @@ class TraversalScopeTest(unittest.TestCase):
 
             self.assertEqual(iter_source_files([root / "docs"], (".py",)), [doc_src])
             self.assertEqual(iter_source_files([temp_src], (".py",)), [temp_src])
+
+
+class EmptyFileTest(unittest.TestCase):
+    """空文件同样写头, 写模式与检查模式口径一致."""
+
+    def setUp(self):
+        """配好头部要素 (transform / process_file 依赖全局生效值)"""
+        configure(prefix="Copyright (C)", holder="Quant1X <wangfengxy@sina.cn>", spdx_id="MIT")
+
+    def test_empty_text_gets_header(self):
+        """**用例**: 空文本按纯新增写头: 编码声明 + 版权行 + SPDX 行, 且以换行收尾
+        """
+        result = transform("", PythonHandler(), 2026)
+        assert result is not None
+        text, action = result
+        self.assertEqual(action, "add")
+        self.assertTrue(text.startswith("# -*- coding: UTF-8 -*-\n"))
+        self.assertTrue(text.endswith("\n"))
+        self.assertTrue(PythonHandler().has_target_header(text, 2026))
+
+    def test_empty_file_written_then_passes_check(self):
+        """**用例**: 0 字节文件落盘写头后, 检查模式认它已合规
+        """
+        with tempfile.TemporaryDirectory() as home:
+            path = _write(Path(home) / "empty.py")
+            self.assertEqual(path.stat().st_size, 0)
+
+            result = process_file(path, PythonHandler(), 2026)
+            self.assertEqual(result.status, "add")
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(PythonHandler().has_target_header(text, 2026))
 
 
 if __name__ == "__main__":

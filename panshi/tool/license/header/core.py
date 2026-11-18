@@ -432,7 +432,8 @@ def header_action(text: str, handler: LanguageHandler) -> str:
 def transform(text: str, handler: LanguageHandler, year: int) -> Tuple[str, str] | None:
     """按语言处理策略返回 (注入头部后的完整文本, 写头动作), 动作 ∈ {'add', 'update'}:
 
-    - 'add': 文件原本无旧版权/许可证头部, 本次为纯新增;
+    - 'add': 文件原本无旧版权/许可证头部, 本次为纯新增; 空文件同样按纯新增处理,
+      只写头部并以自身行结束符收尾;
     - 'update': 文件原有旧头部 (持有人/SPDX/年份与目标不一致), 本次为整体替换。
     文本无需改动 (已含目标头部 / 变换结果与原文相同) 时返回 None。
 
@@ -446,7 +447,8 @@ def transform(text: str, handler: LanguageHandler, year: int) -> Tuple[str, str]
     eol, ends_with_newline = detect_eol(text)
     lines = text.splitlines()
     if not lines:
-        return None
+        # 空文件同样要带头: 否则写模式当「已含目标头部」跳过、检查模式却报缺失, 永远补不上
+        return eol.join(handler.header_lines([], year)) + eol, "add"
     action = header_action(text, handler)
 
     prefix: List[str] = []
