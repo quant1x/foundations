@@ -14,10 +14,12 @@ go-licenses / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
 被淘汰版本的归档目录在刷新时删除。
 
 一次审计收尾时:
-  1. 归档目录与声明版本对齐 (archive.prune_stale / archive.check_archives): 先删被
-     淘汰版本的目录, 再校验「声明为已归档却缺目录 / 同一库多版本并存 / 目录版本与
-     声明不符」并登记待办 —— 同一语言同一库的归档只能留一个版本, 且必须与声明表
-     中的版本一致 (扫描失败的语言本次不动其归档);
+  1. 归档目录与声明版本对齐 (archive.prune_undeclared / prune_stale / check_archives):
+     先删名字已不在声明面的目录 (依赖移除或改名), 再删被淘汰版本的目录, 最后校验
+     「声明为已归档却缺目录 / 同一库多版本并存 / 目录版本与声明不符」并登记待办 ——
+     同一语言同一库的归档只能留一个版本, 且必须与声明表中的版本一致 (扫描失败的语言
+     本次不动其归档); 声明面取各 handler 登记的声明名, 与「本次扫到元数据的组件」
+     不是一回事: 声明了但本机没装的库不会被当成残留删掉;
   2. 声明文件缺失时先按模板生成骨架 (notices.write_template), 再把扫描到的组件记录
      交给 notices.refresh() 刷新其机器区段 (表格/闭包列表; 人工列继承旧文件,
      新增且无法自动确定的部分登记为待办);
@@ -110,6 +112,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if lang not in _VERSIONED_ARCHIVES or not report.ok.get(lang):
             continue
         comps = report.components_by(lang)
+        archive.prune_undeclared(root, lang, report.declared_by(lang))
         archive.prune_stale(root, lang, comps)
         for text in archive.check_archives(root, lang, comps):
             print(f"[archive] {text}")

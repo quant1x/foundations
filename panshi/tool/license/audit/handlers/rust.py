@@ -183,6 +183,9 @@ def run(root: Path, report=None) -> int:
         closure.append(comp)
         if report is not None:
             report.add_component(comp)
+    # 声明面: 锁定闭包里的 crate 名 (归档收敛按它判定依赖是否还在)
+    if report is not None:
+        report.declare("rust", [c.name for c in closure])
     # 同一 crate 的多个版本只留最新: 闭包表、归档与待办按同一份清单收敛
     closure = latest_components(closure)
     closure.sort(

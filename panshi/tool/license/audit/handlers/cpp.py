@@ -211,6 +211,9 @@ def run(root: Path, report=None) -> int:
     newest = latest_index((d["name"], d["version"]) for d in deps)
     deps = [d for d in deps if newest.get(d["name"]) == d["version"]]
     deps.sort(key=lambda d: (d["name"].lower(), d["version"]))
+    # 声明面: 依赖图里的包名 (归档收敛按它判定依赖是否还在)
+    if report is not None:
+        report.declare("cpp", [d["name"] for d in deps])
 
     print("### C++（Conan）组件清单\n")
     missing = []

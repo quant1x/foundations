@@ -156,12 +156,13 @@ class Report:
     """一次审计会话的扫描结果汇总."""
 
     def __init__(self) -> None:
-        """**建会话**: 空的组件表、待办表与状态位
+        """**建会话**: 空的组件表、声明名表、待办表与状态位
         """
         self.components: List[Component] = []
         self.issues: List[str] = []          # 待办项: 中文整句, 描述动作
         self._latest: Dict[str, Component] = {}  # 组件键 -> 本次保留的最新版本记录
         self._issue_seen: set = set()        # 待办去重
+        self._declared: Dict[str, set] = {}  # 语言 -> 声明面组件名 (含未取到元数据的)
         self.ok: dict = {}                   # 语言 -> 本次扫描是否成功 (用于渲染)
         self.rendered_sections: set = set()  # 已刷新的 md 区段 (供提示)
 
@@ -191,6 +192,27 @@ class Report:
         :return: 该语言的组件列表(按登记顺序)
         """
         return [c for c in self.components if c.lang == lang]
+
+    # ---- 声明面 ----
+
+    def declare(self, lang: str, names: Iterable[str]) -> None:
+        """登记本次**声明面**的组件名 (清单里写了什么, 与是否扫到元数据无关)
+
+        归档收敛按声明面判定「依赖是否还在」: 声明的库即使本机未安装、取不到版本,
+        它的归档也不该被当成残留删除。
+
+        :param lang: 语言键
+        :param names: 组件名
+        """
+        self._declared.setdefault(lang, set()).update(n for n in names if n)
+
+    def declared_by(self, lang: str) -> set:
+        """某语言本次的声明面组件名集合
+
+        :param lang: 语言键
+        :return: 声明名集合; 未登记时为空集
+        """
+        return set(self._declared.get(lang, ()))
 
     # ---- 待办 ----
 

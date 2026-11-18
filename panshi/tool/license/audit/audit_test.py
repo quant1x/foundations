@@ -79,6 +79,14 @@ class ReportTest(unittest.TestCase):
         session.add_issue("补录 foo 的许可证文本")
         self.assertEqual(session.issues, ["补录 foo 的许可证文本"])
 
+    def test_declare_keeps_names_without_components(self):
+        """**用例**: 声明面登记与组件表分离, 未安装的依赖名也留在声明面
+        """
+        session = Report()
+        session.declare("python", ["requests", "pandas"])
+        self.assertEqual(session.declared_by("python"), {"requests", "pandas"})
+        self.assertEqual(session.components, [])
+
 
 class VersionKeyTest(unittest.TestCase):
     """版本号排序: 数字段按数值比, 预发布低于同号正式版."""
@@ -299,6 +307,77 @@ class ArchiveCheckTest(unittest.TestCase):
                 root, "rust", [Component("rust", "serde", "1.0.10", archived=False)]
             )
             self.assertEqual(issues, [])
+
+
+class ArchivePruneUndeclaredTest(unittest.TestCase):
+    """声明面外的归档目录: 依赖移除或改名后自动删除."""
+
+    def test_removed_dependency_dir_deleted(self):
+        """**用例**: 名字不在声明面的目录被删, 声明内的保留
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "apscheduler-3.11.3", "pandas-2.3.3")
+
+            removed = archive.prune_undeclared(root, "python", ["pandas"])
+            self.assertEqual([p.name for p in removed], ["apscheduler-3.11.3"])
+            self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
+
+    def test_all_versions_of_removed_library_deleted(self):
+        """**用例**: 未声明的库有多个版本时一并删除
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "python-dotenv-1.1.1",
+                          "python-dotenv-1.2.3", "python-dotenv-1.2.4")
+
+            removed = archive.prune_undeclared(root, "python", ["pandas"])
+            self.assertEqual(len(removed), 3)
+            self.assertEqual(_archive_names(root, "python"), [])
+
+    def test_name_normalization_keeps_declared(self):
+        """**用例**: 大小写与分隔符差异不误删 (PyYAML/pyyaml、python-dotenv/python_dotenv)
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "PyYAML-6.0.2", "python-dotenv-1.2.4")
+
+            removed = archive.prune_undeclared(root, "python", ["pyyaml", "python_dotenv"])
+            self.assertEqual(removed, [])
+            self.assertEqual(_archive_names(root, "python"), ["PyYAML-6.0.2", "python-dotenv-1.2.4"])
+
+    def test_empty_declared_keeps_everything(self):
+        """**用例**: 声明面为空(清单读不到)时一个目录都不动
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "pandas-2.3.3")
+
+            self.assertEqual(archive.prune_undeclared(root, "python", []), [])
+            self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
+
+    def test_unparsable_dir_kept(self):
+        """**用例**: 拆不出 `<name>-<version>` 的目录不动 (人工补录/来源不明)
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "NOTICE")
+
+            self.assertEqual(archive.prune_undeclared(root, "python", ["pandas"]), [])
+            self.assertEqual(_archive_names(root, "python"), ["NOTICE"])
+
+    def test_full_reconcile_leaves_no_issue(self):
+        """**用例**: 先删未声明、再删低版本, 收尾校验不再报待办
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "python", "apscheduler-3.11.3", "pandas-2.3.1", "pandas-2.3.3")
+            comps = [Component("python", "pandas", "2.3.3")]
+
+            archive.prune_undeclared(root, "python", ["pandas"])
+            archive.prune_stale(root, "python", comps)
+            self.assertEqual(archive.check_archives(root, "python", comps), [])
+            self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
 
 
 class TodoTest(unittest.TestCase):

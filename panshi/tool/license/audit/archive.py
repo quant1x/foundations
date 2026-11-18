@@ -9,6 +9,8 @@
 
 - :func:`prune_stale` 在刷新时直接删掉低于声明版本的归档目录, 使同一批输入重跑
   产物相同;
+- :func:`prune_undeclared` 删掉名字已不在本次声明面的目录 (依赖移除或改名), 判定用
+  归一化名 (小写、`-` / `_` / `.` 折叠), 声明面为空时不动手;
 - :func:`check_archives` 是审计侧的校验: 声明为已归档的组件必须有对应目录, 同一
   库不得有多个版本目录, 已有目录的版本必须与声明一致; 不符的三类返回待办句, 由
   cli 收集进仓库根 THIRD-PARTY-TODO.md (人工确认后清理, 机器不擅自删除来源不明
@@ -31,6 +33,20 @@ from .report import Component, version_key
 
 # 目录名右起分段的「版本样」判据: 数字开头, 允许 v 前缀
 _VERSION_TAIL = re.compile(r"^v?\d")
+
+# 组件名的分隔符差异: PyYAML / pyyaml、python-dotenv / python_dotenv
+_NAME_SEP = re.compile(r"[-_.]+")
+
+
+def name_key(name: str) -> str:
+    """组件名归一化键: 小写 + `-` / `_` / `.` 折叠为 `-`
+
+    清单与归档对同一库的写法可能不同, 归档归属按下标比较而不是字面。
+
+    :param name: 组件名
+    :return: 归一化键
+    """
+    return _NAME_SEP.sub("-", name.strip().lower())
 
 
 def rmtree_force(target: Path) -> None:
@@ -109,6 +125,43 @@ def prune_stale(root: Path, lang: str, components: Sequence[Component]) -> List[
     return removed
 
 
+def prune_undeclared(root: Path, lang: str, declared: Iterable[str]) -> List[Path]:
+    """删除归档里已不在声明面的组件目录 (依赖移除 / 改名)
+
+    只处理能拆出 ``<name>-<version>`` 的目录, 名字按 :func:`name_key` 比较 (不同语言对
+    同一库的大小写 / 分隔符写法不一致)。声明面为空 (清单读不到、本语言无依赖) 时一个
+    目录都不动 —— 否则清单解析失败会清空整个归档。删除结果按目录名排序打印。
+
+    :param root: 仓库根目录
+    :param lang: 语言键 (`third_party/licenses/<lang>/`)
+    :param declared: 本次声明面的组件名 (含未安装、未取到元数据的)
+    :return: 已删除的目录列表(升序); 没有可删的为空列表
+    """
+    base = root / "third_party" / "licenses" / lang
+    names = sorted({n for n in declared if n})
+    if not base.is_dir() or not names:
+        return []
+    keys = {name_key(n) for n in names}
+    removed: List[Path] = []
+    for entry in sorted(base.iterdir()):
+        if not entry.is_dir():
+            continue
+        parsed = split_dir_name(entry.name, names)
+        if parsed is None:
+            continue
+        name, _version = parsed
+        if name_key(name) in keys:
+            continue
+        rmtree_force(entry)
+        removed.append(entry)
+    if removed:
+        print(
+            f"\n已清理 {len(removed)} 个不在声明中的归档目录（依赖已移除或改名）: "
+            + "、".join(p.name for p in removed)
+        )
+    return removed
+
+
 def check_archives(root: Path, lang: str, components: Sequence[Component]) -> List[str]:
     """校验归档目录与声明版本一一对应, 返回待办句
 
@@ -181,4 +234,4 @@ def check_archives(root: Path, lang: str, components: Sequence[Component]) -> Li
     return issues
 
 
-__all__ = ["check_archives", "prune_stale", "rmtree_force", "split_dir_name"]
+__all__ = ["check_archives", "name_key", "prune_stale", "prune_undeclared", "rmtree_force", "split_dir_name"]

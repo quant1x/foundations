@@ -355,6 +355,9 @@ def run(root: Path, report=None) -> int:
             report.add_issue(text)
 
     declared = declared_dependencies(root)
+    # 声明面: 本机没装、取不到元数据的依赖也要算进来, 归档收敛按它判定「依赖是否还在」
+    if report is not None:
+        report.declare("python", declared)
 
     print("### Python（pyproject 声明依赖）组件清单\n")
     if not declared:

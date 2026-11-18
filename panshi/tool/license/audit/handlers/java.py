@@ -373,6 +373,9 @@ def run(root: Path, report=None) -> int:
             report.add_issue(text)
 
     declared = declared_dependencies(root)
+    # 声明面: pom 声明的 artifactId (归档收敛按它判定依赖是否还在)
+    if report is not None:
+        report.declare("java", [a for _, a, _, _ in declared])
     m2 = _m2_base()
     main_bodies = _collect_import_bodies(root, _SCAN_DIRS)
     test_bodies = _collect_import_bodies(root, _TEST_DIRS)
