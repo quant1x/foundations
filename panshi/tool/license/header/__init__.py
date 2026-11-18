@@ -33,16 +33,18 @@ PEP 639 表达式 MIT 提供, 位于检索链首位即生效来源); 版权持�
 文件作者/开发者字段 —— 同为必要信息, 缺失即报错要求补全 (无内置默认可回退,
 也不按组织猜默认)。子命令 info 可直接查看解析结果与来源文件。
 
-存在标准配置但均无 SPDX、或作者字段缺失、或三类标准配置全不存在 (纯 go /
-纯 c++ 等) 时都会报错退出 (退出码 2); 最后一种情形才需要兜底配置文件
-license-header.toml 提供信息 (holder 与 spdx 均不可缺省)::
+存在标准配置但均无 SPDX、或作者字段缺失时报错退出 (退出码 2); 三类标准配置全不存在
+(纯 go / 纯 c++ 等) 时, 元数据必须由仓库根 license-header.toml 的 [copyright] /
+[license] 段提供 (holder 与 spdx 均不可缺省)::
 
     [copyright]
     holder = "Quant1X <wangfengxy@sina.cn>"
     [license]
     spdx = "MIT"
 
-兜底配置 [copyright] 段可另提供 prefix 等字段 (缺省用内置常量)。
+该文件的 [ignore] 段与上面两段互不依赖: 忽略清单始终生效, 因此这个文件在有标准配置的
+仓库里常常只写 [ignore] (vendor 进来的第三方源码不改版权)。[copyright] 段可另提供
+prefix 等字段 (缺省用内置常量)。
 
 后续如需将本工具平铺为各语言独立实现 (license_header.go / license_header.rs /
 license_header.cpp 等), 以 handlers 中对应处理器为语义基准, 保持同参数语义

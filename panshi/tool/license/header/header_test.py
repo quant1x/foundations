@@ -16,6 +16,7 @@ from .core import (
     configure,
     filter_ignored,
     iter_source_files,
+    load_config,
     load_ignore,
     match_ignore,
     process_file,
@@ -168,6 +169,16 @@ class IgnoreTest(unittest.TestCase):
             _write(root / "third_party" / "stb_image.h", "// upstream\n")
 
             self.assertEqual(cli_check([root], 2026, root), 0)
+
+    def test_ignore_only_config_is_valid(self):
+        """**用例**: 只含 [ignore] 的配置文件正常解析 (元数据段缺省由标准配置提供)
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            self._config(root, "libs/**")
+
+            self.assertEqual(load_config(root / "license-header.toml"), {})
+            self.assertEqual(load_ignore(root), ("libs/**",))
 
     def test_filter_keeps_original_order(self):
         """**用例**: 过滤后两组都保持原顺序

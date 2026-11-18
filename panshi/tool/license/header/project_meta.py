@@ -19,7 +19,8 @@ header 不内置默认许可证: 许可证必须能从项目配置里真实读�
 ``{ file = ... }`` / ``{ text = ... }`` 等 PEP 621 旧写法无法给出 SPDX 表达式,
 视为该配置未提供必要信息, 交由顺序中的下一文件继续; 全部标准配置均无 SPDX
 时由 :mod:`core` 报错退出。三类标准配置全不存在 (纯 c++ / 纯 go 项目) 时,
-才允许以仓库根 ``license-header.toml`` 兜底。
+元数据才必须由仓库根 ``license-header.toml`` 的 ``[copyright]`` / ``[license]`` 段提供
+(该文件的 ``[ignore]`` 段与此无关, 始终生效, 故文件常只含忽略清单)。
 
 各函数返回 :class:`MetaSource`: 携带提取结果与缺失原因, 供 core 组装提示语。
 """
@@ -40,8 +41,9 @@ STANDARD_CONFIGS = (
     ("pom.xml", "pom_meta"),
 )
 
-# 兜底配置 (仅当仓库根三类标准配置全不存在时被读取)
-FALLBACK_CONFIG = "license-header.toml"
+# 仓库根配置文件: 两段互不依赖的用途 —— [ignore].paths 始终生效 (忽略清单);
+# [copyright] / [license] 仅在三类标准配置都提供不了 SPDX 时兜底, 故该文件常常只写 [ignore]
+CONFIG_FILENAME = "license-header.toml"
 
 # 各配置缺失必要信息时的"怎么配置"示例 (供 core 报错提示; 字段为配置文件名)
 CONFIG_HINTS: Dict[str, str] = {
@@ -64,13 +66,16 @@ CONFIG_HINTS: Dict[str, str] = {
         "      <name>Quant1X</name><email>name@example.com</email>\n"
         "    </developer></developers>\n"
     ),
-    FALLBACK_CONFIG: (
-        f"{FALLBACK_CONFIG} 兜底配置示例 (仓库根新建该文件):\n"
+    CONFIG_FILENAME: (
+        f"{CONFIG_FILENAME} 示例 (仓库根新建该文件):\n"
         "    [copyright]\n"
-        '    holder = "Quant1X <name@example.com>"  # 版权持有人 (必填)\n'
+        '    holder = "Quant1X <name@example.com>"  # 版权持有人 (标准配置全无时必填)\n'
         "    # prefix = \"Copyright (C)\"             # 可选, 默认即此\n"
         "    [license]\n"
-        '    spdx = "MIT"                 # SPDX 表达式 (必填)\n'
+        '    spdx = "MIT"                 # SPDX 表达式 (同上)\n'
+        "    # [ignore] 段与上面两段无关, 可单独存在:\n"
+        '    # [ignore]\n'
+        "    # paths = [\"mpr/3rd/**\"]\n"
     ),
 }
 

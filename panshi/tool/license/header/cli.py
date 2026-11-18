@@ -49,7 +49,7 @@ from .core import (
     spdx_line,
 )
 from .handlers import SUPPORTED_EXTENSIONS, handler_for
-from .project_meta import FALLBACK_CONFIG
+from .project_meta import CONFIG_FILENAME
 
 _TAG = {
     "add": "[add   ]",
@@ -206,7 +206,7 @@ def cmd_info(repo_root: Path) -> int:
     )
     patterns = load_ignore(repo_root)
     _print_group(
-        f"[忽略] {FALLBACK_CONFIG} 的 [ignore].paths (始终生效, 优先于点名)",
+        f"[忽略] {CONFIG_FILENAME} 的 [ignore].paths (始终生效, 优先于点名)",
         [(f"条目 {i + 1}", p) for i, p in enumerate(patterns)] or [("条目", "无")],
     )
     return 0
@@ -228,8 +228,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="labs-license-header",
         description="在源码文件顶部写入统一的版权/许可证头部; 版权持有人与 "
         "SPDX license 为必要信息 (copyright 模板必填变量), 按序取自仓库根标准 "
-        "项目配置 (pyproject.toml → Cargo.toml → pom.xml), 三类全无时需 "
-        "license-header.toml 兜底; 无内置默认, 缺失即报错 (退出码 2); "
+        "项目配置 (pyproject.toml → Cargo.toml → pom.xml), 三类全无时由 "
+        "license-header.toml 的 [copyright]/[license] 段兜底; 无内置默认, 缺失即报错 (退出码 2); "
         "仓库根 license-header.toml 的 [ignore].paths 所列文件与目录一律不处理"
         "(始终生效, 优先于点名); 子命令: info — 输出版权头必要信息",
     )

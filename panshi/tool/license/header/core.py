@@ -162,7 +162,7 @@ def configure(
 # 仅在三类标准配置全不存在时兜底 (纯 c++ / 纯 go 等无元数据项目)。必要信息
 # (版权持有人 + SPDX) 均无内置默认, 缺失即报错引导在项目配置中补全。
 # ---------------------------------------------------------------------------
-CONFIG_FILENAME = project_meta.FALLBACK_CONFIG
+CONFIG_FILENAME = project_meta.CONFIG_FILENAME
 
 
 class ConfigError(Exception):
@@ -182,7 +182,7 @@ def git_root_of(start: Path) -> Path | None:
 
 
 def _project_root_of(start: Path) -> Path | None:
-    """定位项目根: 优先 git 仓库根; 非 git 时沿祖先找含标准配置/兜底配置的目录.
+    """定位项目根: 优先 git 仓库根; 非 git 时沿祖先找含标准配置/配置文件的目录.
 
     :param start: 起点(文件或目录)
     :return: 项目根; 找不到时为 `None`
@@ -199,9 +199,9 @@ def _project_root_of(start: Path) -> Path | None:
 
 
 def load_config(path: Path) -> Dict[str, str]:
-    """读取兜底配置 (TOML), 返回可覆盖字段 {prefix, holder, spdx_id}; 缺省项不含.
+    """读取配置文件的元数据段 (TOML), 返回可覆盖字段 {prefix, holder, spdx_id}; 缺省项不含.
 
-    :param path: 兜底配置文件路径
+    :param path: 配置文件路径
     :return: 已有的覆盖项
     :raises ConfigError: 解析失败、结构不对或字段不是非空字符串
     """
@@ -251,10 +251,10 @@ def resolve_config(cwd: Path) -> Tuple[Dict[str, str], Path | None]:
     2. 存在标准配置但均未提供 SPDX (如 pyproject 仅 license={file=...},
        Cargo/pom 亦无表达式) → 报错并列出各文件缺失原因;
     3. 三类标准配置全不存在 (纯 c++ / 纯 go 等) → 必须提供 ``license-header.toml``
-       兜底配置且同时含 holder 与 spdx, 否则报错。
+       配置文件的 [copyright]/[license] 段且同时含 holder 与 spdx, 否则报错。
 
     :param cwd: 起始目录, 用于向上定位项目根
-    :return: `(头部要素覆盖项, 信息来源文件)`; 未用兜底配置时文件项为 `None`
+    :return: `(头部要素覆盖项, 信息来源文件)`; 元数据取自标准配置时文件项为 `None`
     :raises ConfigError: 找不到项目根、无 SPDX 或无版权持有人
     """
     start = cwd.resolve()
@@ -262,9 +262,9 @@ def resolve_config(cwd: Path) -> Tuple[Dict[str, str], Path | None]:
     if root is None:
         raise ConfigError(
             f"{start}: 非 git 目录且未发现 pyproject.toml / Cargo.toml / pom.xml "
-            f"或兜底配置 {CONFIG_FILENAME}, 无法确定版权/许可证。两种补法:\n"
+            f"或配置文件 {CONFIG_FILENAME}, 无法确定版权/许可证。两种补法:\n"
             "  1) 在该目录或其上层放置任一标准项目配置, 声明 SPDX 与作者字段;\n"
-            "  2) 提供兜底配置:"
+            "  2) 在该文件写 [copyright]/[license] 段:"
             + _config_hint(CONFIG_FILENAME)
         )
     reasons: List[str] = []
@@ -303,14 +303,15 @@ def resolve_config(cwd: Path) -> Tuple[Dict[str, str], Path | None]:
         missing = [k for k in ("holder", "spdx_id") if k not in cfg]
         if missing:
             raise ConfigError(
-                f"{fallback}: 兜底配置缺少必要信息 ({'、'.join(missing)}) —— "
-                "版权持有人与 SPDX 不可缺省"
+                f"{fallback}: 缺少必要信息 ({'、'.join(missing)}) —— 版权持有人与 SPDX 不可缺省。"
+                "该文件只写 [ignore] 也是允许的, 此时这两项须由 pyproject.toml / Cargo.toml / "
+                "pom.xml 提供; 三类标准配置都不存在时才需要在这里补 [copyright] 与 [license]"
                 + _config_hint(CONFIG_FILENAME)
             )
         return cfg, fallback
     raise ConfigError(
         f"{root}: 未发现 pyproject.toml / Cargo.toml / pom.xml 等标准配置, "
-        f"必须提供兜底配置 {CONFIG_FILENAME} (标注 SPDX 与版权持有人)"
+        f"必须在 {CONFIG_FILENAME} 写 [copyright] 与 [license] (标注 SPDX 与版权持有人)"
         + _config_hint(CONFIG_FILENAME)
     )
 
@@ -391,7 +392,7 @@ def load_ignore(repo_root: Path) -> Tuple[str, ...]:
     :param repo_root: 仓库根目录
     :return: 相对仓库根的忽略模式元组
     """
-    return project_meta.ignore_paths(repo_root / project_meta.FALLBACK_CONFIG)
+    return project_meta.ignore_paths(repo_root / project_meta.CONFIG_FILENAME)
 
 
 def rel_posix(path: Path, base: Path) -> str:

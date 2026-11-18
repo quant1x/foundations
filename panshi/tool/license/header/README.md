@@ -43,8 +43,12 @@
 2. 存在标准配置但均未提供 SPDX（如 `pyproject.toml` 仍是老式
    `license = { file = "LICENSE" }`）→ 报错并**逐文件列出缺失原因**与补全示例；
 3. 提供了 SPDX 但缺作者/开发者字段 → 报错引导补作者；
-4. 三类标准配置**全不存在**（纯 C++ / 纯 Go 等无元数据项目）→ 才需要仓库根
-   `license-header.toml` 兜底配置（该文件的 `[ignore]` 段例外，见下文忽略清单）。
+4. 三类标准配置**都不存在**（纯 C++ / 纯 Go 等无元数据项目）→ 元数据才必须由仓库根
+   `license-header.toml` 的 `[copyright]` / `[license]` 段提供。
+
+> `license-header.toml` 有两段互不依赖的用途：`[ignore].paths` 是**忽略清单，始终生效**
+> （见[忽略清单](#忽略清单ignorepaths)）；`[copyright]` / `[license]` 只在上面第 4 条成立
+> 时才必需 —— 该文件常常只写 `[ignore]`，元数据仍来自 `pyproject.toml` 等标准配置。
 
 > 本仓：`pyproject.toml`（PEP 639 表达式）与 `Cargo.toml` 均已声明 `MIT` 与
 > `Quant1X <wangfengxy@sina.cn>`，实际采集 **第一位的 `pyproject.toml`**；
@@ -157,15 +161,18 @@ labs-license-header info                      # 输出版权头必要信息 (纯
 | `pom.xml` | `<licenses><license><name>`——常见许可证全名自动映射 SPDX id，形似 SPDX id 的字符串直用 | `<developers><developer>`：`<name>` 必填，`<email>` 可选（无 email 回退仅姓名） |
 | `license-header.toml` | `[license].spdx = "<SPDX>"` | `[copyright].holder = "Name <email>"`；另可选 `[copyright].prefix`；`[ignore].paths` 始终读取 |
 
-`license-header.toml` 仅在仓库根三类标准配置全不存在时兜底，且 `holder` 与 `spdx`
-均不可缺省：
+`license-header.toml` 的 `[copyright]` / `[license]` 段仅在仓库根三类标准配置全不存在时兜底，
+此时 `holder` 与 `spdx` 均不可缺省；有标准配置时这两项可以省略，文件只留 `[ignore]` 即可：
 
 ```toml
-[copyright]
+[copyright]                 # 可选: 三类标准配置全无时才必需
 holder = "Quant1X <wangfengxy@sina.cn>"
 
 [license]
 spdx = "MIT"
+
+[ignore]                    # 可选: 与上面两段无关, 始终生效
+paths = ["mpr/3rd/**"]
 ```
 
 ## 忽略清单（`[ignore].paths`）
