@@ -44,7 +44,7 @@
    `license = { file = "LICENSE" }`）→ 报错并**逐文件列出缺失原因**与补全示例；
 3. 提供了 SPDX 但缺作者/开发者字段 → 报错引导补作者；
 4. 三类标准配置**全不存在**（纯 C++ / 纯 Go 等无元数据项目）→ 才需要仓库根
-   `license-header.toml` 兜底配置。
+   `license-header.toml` 兜底配置（该文件的 `[ignore]` 段例外，见下文忽略清单）。
 
 > 本仓：`pyproject.toml`（PEP 639 表达式）与 `Cargo.toml` 均已声明 `MIT` 与
 > `Quant1X <wangfengxy@sina.cn>`，实际采集 **第一位的 `pyproject.toml`**；
@@ -140,6 +140,8 @@ labs-license-header info                      # 输出版权头必要信息 (纯
   `third_party` / `3rdparty` / `vendor` / `vendored` / `external` / `extern`
   （连字符、下划线、大小写变体都算），或目录内含 `.git`（submodule、整仓 clone）。
   这类源码的版权头归上游，写头与 `--check` 都不碰它；
+- **忽略清单**：`license-header.toml` 的 `[ignore].paths` 命中的文件与目录跳过，见
+  [忽略清单](#忽略清单ignorepaths)；忽略优先于下方的点名强制；
 - **强制**：显式点名的文件与目录一律照常处理（`labs-license-header docs/api/x.py`、
   `labs-license-header temp/`），上述排除只作用于自动遍历；
 - 生成文件例外：`_version.py`（setuptools-scm 每次构建重写，不纳入写头与 `--check`）。
@@ -153,7 +155,7 @@ labs-license-header info                      # 输出版权头必要信息 (纯
 | `pyproject.toml` | `[project].license = "<SPDX>"`（字符串即表达式，PEP 639）；`license-files = ["LICENSE"]` 收录许可证文本 | `[project].authors[0]`（`name`/`email`） |
 | `Cargo.toml` | `[package].license = "<SPDX>"`；整仓共用可写 `[workspace.package]` + `license.workspace = true` | `[package].authors[0]` |
 | `pom.xml` | `<licenses><license><name>`——常见许可证全名自动映射 SPDX id，形似 SPDX id 的字符串直用 | `<developers><developer>`：`<name>` 必填，`<email>` 可选（无 email 回退仅姓名） |
-| `license-header.toml` | `[license].spdx = "<SPDX>"` | `[copyright].holder = "Name <email>"`；另可选 `[copyright].prefix` |
+| `license-header.toml` | `[license].spdx = "<SPDX>"` | `[copyright].holder = "Name <email>"`；另可选 `[copyright].prefix`；`[ignore].paths` 始终读取 |
 
 `license-header.toml` 仅在仓库根三类标准配置全不存在时兜底，且 `holder` 与 `spdx`
 均不可缺省：
@@ -165,6 +167,29 @@ holder = "Quant1X <wangfengxy@sina.cn>"
 [license]
 spdx = "MIT"
 ```
+
+## 忽略清单（`[ignore].paths`）
+
+vendor 进来的第三方源码（header-only 单文件库、被本地调整过的上游文件）不能改版权，
+用**忽略清单**排除。与上面两个段不同，`[ignore]` **始终读取** —— 只要仓库根有
+`license-header.toml` 就生效，与头部要素取自哪个配置文件无关：
+
+```toml
+[ignore]
+paths = [
+  "mpr/3rd/**",              # 目录连同其下所有文件
+  "mpr/data/stb_image.h",    # 单个文件
+  "**/*.inc",                # 任意层级的同扩展名文件
+]
+```
+
+- 路径相对仓库根，一律用 `/` 分隔；`<dir>/**` 连该目录本身一起命中，`*` 不跨级、`**` 跨级；
+- 目录名本身命中 vendor 通则（`third_party` / `vendor` 等）的仍按原规则整枝跳过，不必写进忽略清单；
+  忽略清单管的是躺在普通源码目录里的第三方文件；
+- 命中即**整文件不碰**：写头不改、`--check` 不判缺失，两者共用同一份判定；
+- **优先于点名**：即使命令行显式传了命中的文件或目录，也不处理；
+- 可见性：每个被忽略的文件打印一行 `[ignore] <相对路径>`，汇总里计「N 按忽略清单跳过」，
+  `info` 列出当前生效的条目 —— 不做静默跳过；忽略不计入失败，退出码不变。
 
 ## 退出码
 

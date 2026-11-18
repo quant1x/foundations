@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Dict, List, Sequence, Tuple
 
 from ...vendored import is_vendored
@@ -380,6 +380,75 @@ def iter_source_files(roots: Sequence[Path], extensions: Sequence[str]) -> List[
         stack.extend(d for d in dirs if not is_excluded_dir(d))
     files.sort(key=str)
     return files
+
+
+def load_ignore(repo_root: Path) -> Tuple[str, ...]:
+    """仓库根配置里的忽略清单 (无配置或未声明时为空).
+
+    忽略清单始终读取, 与 ``[copyright]`` / ``[license]`` 仅在无标准配置时兜底
+    的角色无关.
+
+    :param repo_root: 仓库根目录
+    :return: 相对仓库根的忽略模式元组
+    """
+    return project_meta.ignore_paths(repo_root / project_meta.FALLBACK_CONFIG)
+
+
+def rel_posix(path: Path, base: Path) -> str:
+    """相对 `base` 的正斜杠路径; 不在其下时为空串.
+
+    :param path: 目标路径
+    :param base: 基准目录
+    :return: 相对路径 (posix 形式); 无法相对化时为空串
+    """
+    try:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return ""
+
+
+def match_ignore(rel: str, patterns: Sequence[str]) -> bool:
+    """相对路径是否命中忽略清单.
+
+    ``<dir>/**`` 连同该目录本身一起命中 (目录整体剪枝); 其余按路径模式匹配
+    (`*` 不跨级, `**` 跨级).
+
+    :param rel: 相对仓库根的正斜杠路径
+    :param patterns: 忽略模式
+    :return: 命中任一模式为真
+    """
+    if not rel:
+        return False
+    for pat in patterns:
+        if pat.endswith("/**"):
+            prefix = pat[:-3]
+            if rel == prefix or rel.startswith(prefix + "/"):
+                return True
+        elif PurePosixPath(rel).match(pat):
+            return True
+    return False
+
+
+def filter_ignored(
+    files: Sequence[Path], patterns: Sequence[str], base: Path
+) -> Tuple[List[Path], List[Path]]:
+    """按忽略清单把候选文件分成「保留」与「忽略」两组.
+
+    :param files: 候选文件
+    :param patterns: 忽略模式 (相对 base)
+    :param base: 仓库根目录
+    :return: `(保留, 忽略)`, 两组都保持原顺序
+    """
+    if not patterns:
+        return list(files), []
+    kept: List[Path] = []
+    ignored: List[Path] = []
+    for f in files:
+        if match_ignore(rel_posix(f, base), patterns):
+            ignored.append(f)
+        else:
+            kept.append(f)
+    return kept, ignored
 
 
 def strip_old_header(lines: List[str], start: int, handler: LanguageHandler) -> int:

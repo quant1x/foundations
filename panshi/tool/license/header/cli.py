@@ -14,6 +14,11 @@ panshi.tool.license.header`` (或 console script ``labs-license-header``) 从仓
 必填变量) 按序取自仓库根标准项目配置 (pyproject.toml → Cargo.toml → pom.xml),
 无内置默认, 缺失即报错引导补全。
 
+忽略清单 = 仓库根 license-header.toml 的 ``[ignore].paths`` (相对仓库根, ``<dir>/**``
+连目录本身): 该段始终读取, 与 [copyright]/[license] 的兜底角色无关; 命中的文件与
+目录不做写头、不参与 ``--check``, 且优先于命令行点名 —— vendor 进来的第三方源码
+(header-only 单文件库等) 的版权信息原样保留。被忽略的文件逐条打印, 不静默消失。
+
 退出码: 0 正常 (check 全过 / 处理无错误); 1 check 发现缺失头部或处理出错;
 2 必要信息来源缺失或内容非法 (标准配置均无 SPDX/作者 / 三类全无且无兜底)。
 """
@@ -33,14 +38,18 @@ from .core import (
     FileResult,
     configure,
     copyright_line,
+    filter_ignored,
     header_action,
     header_meta,
     iter_source_files,
+    load_ignore,
     process_file,
+    rel_posix,
     resolve_config,
     spdx_line,
 )
 from .handlers import SUPPORTED_EXTENSIONS, handler_for
+from .project_meta import FALLBACK_CONFIG
 
 _TAG = {
     "add": "[add   ]",
@@ -48,6 +57,7 @@ _TAG = {
     "skip": "[skip  ]",
     "error": "[error ]",
     "plan": "[plan  ]",
+    "ignore": "[ignore]",
 }
 
 
@@ -62,6 +72,9 @@ def run(paths: Sequence[Path], dry_run: bool, year: int, repo_root: Path) -> int
     """
     roots = list(paths) if paths else [repo_root]
     files = iter_source_files(roots, SUPPORTED_EXTENSIONS)
+    files, ignored = filter_ignored(files, load_ignore(repo_root), repo_root)
+    for f in ignored:
+        print(f"{_TAG['ignore']} {rel_posix(f, repo_root)}")
     if not files:
         print("[skip] 未发现待处理源码文件")
         return 0
@@ -94,16 +107,17 @@ def run(paths: Sequence[Path], dry_run: bool, year: int, repo_root: Path) -> int
             line += f"  {r.detail}"
         print(line)
 
+    ignored_note = f", {len(ignored)} 按忽略清单跳过" if ignored else ""
     if dry_run:
         print(
             f"总计 {len(results)} 个文件: {counts['plan']} 待写入 (dry-run), "
-            f"{counts['skip']} 已含头部跳过, {counts['error']} 错误"
+            f"{counts['skip']} 已含头部跳过, {counts['error']} 错误" + ignored_note
         )
     else:
         print(
             f"总计 {len(results)} 个文件: {counts['add']} 添加头部, "
             f"{counts['update']} 替换旧头部, {counts['skip']} 已含头部跳过, "
-            f"{counts['error']} 错误"
+            f"{counts['error']} 错误" + ignored_note
         )
     return 1 if counts["error"] else 0
 
@@ -118,18 +132,22 @@ def check(paths: Sequence[Path], year: int, repo_root: Path) -> int:
     """
     roots = list(paths) if paths else [repo_root]
     files = iter_source_files(roots, SUPPORTED_EXTENSIONS)
+    files, ignored = filter_ignored(files, load_ignore(repo_root), repo_root)
+    for f in ignored:
+        print(f"{_TAG['ignore']} {rel_posix(f, repo_root)}")
     missing = []
     for f in files:
         handler = handler_for(f.suffix.lower())
         text = f.read_text(encoding="utf-8", errors="replace")
         if not handler.has_target_header(text, year):
-            missing.append(f.relative_to(repo_root))
+            missing.append(rel_posix(f, repo_root))
     if missing:
         for m in sorted(missing, key=str):
             print(f"[missing] {m}")
         print(f"{len(missing)} 个文件缺少目标头部")
         return 1
-    print(f"全部 {len(files)} 个源码文件已含目标头部, 检查通过")
+    ignored_note = f"；另有 {len(ignored)} 个按忽略清单跳过" if ignored else ""
+    print(f"全部 {len(files)} 个源码文件已含目标头部, 检查通过" + ignored_note)
     return 0
 
 
@@ -186,6 +204,11 @@ def cmd_info(repo_root: Path) -> int:
             ("SPDX 行", spdx_line()),
         ],
     )
+    patterns = load_ignore(repo_root)
+    _print_group(
+        f"[忽略] {FALLBACK_CONFIG} 的 [ignore].paths (始终生效, 优先于点名)",
+        [(f"条目 {i + 1}", p) for i, p in enumerate(patterns)] or [("条目", "无")],
+    )
     return 0
 
 
@@ -207,7 +230,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "SPDX license 为必要信息 (copyright 模板必填变量), 按序取自仓库根标准 "
         "项目配置 (pyproject.toml → Cargo.toml → pom.xml), 三类全无时需 "
         "license-header.toml 兜底; 无内置默认, 缺失即报错 (退出码 2); "
-        "子命令: info — 输出版权头必要信息",
+        "仓库根 license-header.toml 的 [ignore].paths 所列文件与目录一律不处理"
+        "(始终生效, 优先于点名); 子命令: info — 输出版权头必要信息",
     )
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("paths", nargs="*", type=Path, help="文件或目录; 缺省为仓库根全部源码")

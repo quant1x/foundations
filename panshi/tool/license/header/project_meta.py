@@ -31,7 +31,7 @@ import tomllib
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List, Tuple
 
 # 标准项目配置的检索顺序: python → rust → java; 每项为 (文件名, 解析函数)
 STANDARD_CONFIGS = (
@@ -166,6 +166,27 @@ def _read_toml(path: Path):
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def ignore_paths(path: Path) -> Tuple[str, ...]:
+    """读取配置里的忽略清单 (``[ignore].paths``); 文件缺失或未声明时为空.
+
+    与 ``[copyright]`` / ``[license]`` 的兜底角色无关: 只要配置文件存在就读, 用于把
+    vendor 进来的第三方源码排除在写头与 ``--check`` 之外。路径统一成正斜杠并相对
+    仓库根, 保持配置顺序。
+
+    :param path: ``license-header.toml`` 路径
+    :return: 忽略模式元组
+    """
+    data = _read_toml(path) or {}
+    section = data.get("ignore") or {}
+    items = section.get("paths") or []
+    patterns: List[str] = []
+    for item in items if isinstance(items, list) else []:
+        text = str(item).strip().replace("\\", "/")
+        if text:
+            patterns.append(text)
+    return tuple(patterns)
 
 
 def _holder_from(entries: list | None) -> str | None:

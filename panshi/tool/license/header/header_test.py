@@ -10,7 +10,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from .core import configure, iter_source_files, process_file, transform
+from .cli import check as cli_check
+from .cli import run as cli_run
+from .core import (
+    configure,
+    filter_ignored,
+    iter_source_files,
+    load_ignore,
+    match_ignore,
+    process_file,
+    transform,
+)
 from .handlers.python import PythonHandler
 
 
@@ -92,6 +102,86 @@ class EmptyFileTest(unittest.TestCase):
             self.assertEqual(result.status, "add")
             text = path.read_text(encoding="utf-8")
             self.assertTrue(PythonHandler().has_target_header(text, 2026))
+
+
+class IgnoreTest(unittest.TestCase):
+    """忽略清单: 命中即整文件不碰, 写头与 --check 同一份判定."""
+
+    def setUp(self):
+        """配好头部要素 (写头判定依赖全局生效值)"""
+        configure(prefix="Copyright (C)", holder="Quant1X <wangfengxy@sina.cn>", spdx_id="MIT")
+
+    def _config(self, root: Path, *patterns: str) -> None:
+        """在仓库根写 license-header.toml 的 [ignore].paths
+
+        :param root: 仓库根
+        :param patterns: 忽略模式
+        """
+        body = "[ignore]\npaths = [" + "".join(f'"{p}", ' for p in patterns) + "]\n"
+        _write(root / "license-header.toml", body)
+
+    def test_pattern_matching(self):
+        """**用例**: `<dir>/**` 连同目录本身命中, 单文件与 `**/*.h` 亦生效
+        """
+        self.assertTrue(match_ignore("mpr/3rd", ["mpr/3rd/**"]))
+        self.assertTrue(match_ignore("mpr/3rd/sub/stb.h", ["mpr/3rd/**"]))
+        self.assertFalse(match_ignore("mpr/3rdish/x.h", ["mpr/3rd/**"]))
+        self.assertTrue(match_ignore("mpr/data/stb_image.h", ["mpr/data/stb_image.h"]))
+        self.assertTrue(match_ignore("a/b/c.h", ["**/*.h"]))
+        self.assertFalse(match_ignore("mpr/x.c", ["**/*.h"]))
+
+    def test_load_ignore_without_config(self):
+        """**用例**: 没有 license-header.toml 时忽略清单为空
+        """
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(load_ignore(Path(home)), ())
+
+    def test_load_ignore_reads_with_standard_config_present(self):
+        """**用例**: 标准项目配置存在时 [ignore] 段照读 (不是仅兜底)
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _write(root / "pyproject.toml", '[project]\nname = "x"\n')
+            self._config(root, "mpr/3rd/**")
+            self.assertEqual(load_ignore(root), ("mpr/3rd/**",))
+
+    def test_write_leaves_ignored_file_untouched(self):
+        """**用例**: 写模式跳过命中文件, 第三方版权原样保留, 其余照常写头
+        """
+        third_party = "# Copyright (c) 2007 John Doe\n// stb style\n"
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            self._config(root, "third_party/**")
+            vendor = _write(root / "third_party" / "stb_image.h", third_party)
+            own = _write(root / "pkg" / "mod.py", "x = 1\n")
+
+            self.assertEqual(cli_run([root], False, 2026, root), 0)
+            self.assertEqual(vendor.read_text(encoding="utf-8"), third_party)
+            self.assertIn("# SPDX-License-Identifier: MIT", own.read_text(encoding="utf-8"))
+
+    def test_check_passes_with_ignored_file(self):
+        """**用例**: --check 不把命中文件判成缺失, 退出码 0
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            self._config(root, "third_party/**")
+            _write(root / "third_party" / "stb_image.h", "// upstream\n")
+
+            self.assertEqual(cli_check([root], 2026, root), 0)
+
+    def test_filter_keeps_original_order(self):
+        """**用例**: 过滤后两组都保持原顺序
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            a = _write(root / "a.py")
+            b = _write(root / "vendor" / "b.py")
+            c = _write(root / "c.py")
+            files = [a, b, c]
+
+            kept, ignored = filter_ignored(files, ["vendor/**"], root)
+            self.assertEqual(kept, [a, c])
+            self.assertEqual(ignored, [b])
 
 
 if __name__ == "__main__":
