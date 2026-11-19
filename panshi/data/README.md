@@ -34,9 +34,9 @@
   PyPI `tzdata` wheel（时区规则，首次使用时下载到 `~/.quant1x/meta/tzdb`）。
 - **下游**：调用方经 `closed_dates_of()` 取闭市日、经 `MarketCalendar` / `TradingCalendar` 取逐日角色；
   `panshi.cache.cron` 经 `zone.load()` 解析 cron 的时区名。
-- **Rust / Go 侧**：`zone` 与 `tzdb` 已按本目录的 Python 语义落地（`zone.rs` / `tzdb.rs`、
-  `zone.go` / `tzdb.go`）；其余模块（工作日、交易日历）尚未迁入，语义一律以 Python 为准
-  （见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
+- **Rust / Go 侧**：Rust 已落地 `zone` / `tzdb` / `region`（`zone.rs` / `tzdb.rs` / `region.rs`）；
+  Go 已落地 `zone` / `tzdb`，全量入口与 `region` 拆分待同步（#106）。其余模块（工作日、交易日历）
+  尚未迁入，语义一律以 Python 为准（见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
 
 ## 约定
 

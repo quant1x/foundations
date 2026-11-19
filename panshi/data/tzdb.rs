@@ -37,8 +37,12 @@ const TIMEOUT_SECONDS: u64 = 20;
 const LOCK_TIMEOUT_SECONDS: u64 = 30;
 /// 锁文件的存活上限: 进程崩溃留下的锁超过这个时间就被清理。
 const LOCK_STALE_SECONDS: u64 = 600;
-/// wheel 里时区树的根; 其余条目(`zones`、`__init__.py`)不取。
+/// wheel 里时区树的根; 其余条目(`__init__.py`、`*.tab`)不取。
 const ZONEINFO_PREFIX: &str = "tzdata/zoneinfo/";
+/// wheel 里的时区名清单(未排序), 作为 `zone::zones` 的权威来源。
+const ZONES_FILE: &str = "tzdata/zones";
+/// 落到 `<版本>/zones` 的清单文件名。
+const ZONES_LIST: &str = "zones";
 const CURRENT_FILE: &str = "current";
 const VERSION_FILE: &str = "version";
 const CHECKED_FILE: &str = "checked";
@@ -363,6 +367,7 @@ fn unpack(part: &Path, version: &str, blob: &[u8]) -> Result<(), TzdbError> {
     let mut archive = ZipArchive::new(Cursor::new(blob))
         .map_err(|error| TzdbError::new(format!("wheel 不是合法 zip: {error}")))?;
     let mut iana = String::new();
+    let mut listed: Vec<String> = Vec::new();
     for index in 0..archive.len() {
         let mut entry = archive
             .by_index(index)
@@ -374,6 +379,14 @@ fn unpack(part: &Path, version: &str, blob: &[u8]) -> Result<(), TzdbError> {
             .name()
             .map_err(|error| TzdbError::new(format!("zip 条目名无法解码: {error}")))?
             .to_string();
+        if name == ZONES_FILE {
+            let mut data = Vec::new();
+            entry
+                .read_to_end(&mut data)
+                .map_err(|error| TzdbError::new(format!("解压 {ZONES_FILE} 失败: {error}")))?;
+            listed = zones_of(&data);
+            continue;
+        }
         let Some(relative) = name.strip_prefix(ZONEINFO_PREFIX) else {
             continue;
         };
@@ -404,6 +417,9 @@ fn unpack(part: &Path, version: &str, blob: &[u8]) -> Result<(), TzdbError> {
     if !iana.is_empty() {
         write_atomic(&part.join(IANA_FILE), &(iana + "\n"))?;
     }
+    if !listed.is_empty() {
+        write_atomic(&part.join(ZONES_LIST), &(listed.join("\n") + "\n"))?;
+    }
     write_atomic(&part.join(VERSION_FILE), &(version.to_string() + "\n"))
 }
 
@@ -415,6 +431,20 @@ fn iana_of(source: &[u8]) -> String {
         }
     }
     String::new()
+}
+
+/// 从 wheel 的 `tzdata/zones` 清单取时区名: 去空行与注释, 去重后排序。
+fn zones_of(source: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(source);
+    let mut names: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 fn guard(relative: &str) -> Result<(), TzdbError> {

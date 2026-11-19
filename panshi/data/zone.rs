@@ -1,14 +1,15 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-//! 时区契约: 地区码表、tzdb 数据源与墙钟换算。
+//! 时区契约: 全量 tzdb 的访问与墙钟换算。
 //!
 //! 语义与 Python `panshi/data/zone.py` 一致:
 //!
-//! - **码表**: ISO 3166-1 alpha-2 → IANA 时区名; 未登记的返回 `UTC`, 纯数据不触盘;
 //! - **数据**: 时区规则一律从 `panshi::data::tzdb` 管的 TZif 树读, 不读系统
 //!   `/usr/share/zoneinfo`, 也不用内置副本 —— 否则同一台机器上的 Python 与 Rust
 //!   会拿到不同的规则;
+//! - **全量入口**: 任何 tzdb 里的名字都能 [`load`], 能 [`contains`] 判断, 能 [`zones`]
+//!   枚举。**哪个地区用哪个时区是业务口径**, 不在本模块 —— 见 `panshi::data::region`;
 //! - **歧义**: [`classify_local`] 只回答类型, [`to_timestamp`] 取跳前偏移(与 Python
 //!   的 PEP 495 `fold=0` 一致); 是否跳过缺口由调用方决定。
 //!
@@ -18,39 +19,14 @@
 use std::error::Error;
 use std::fmt;
 use std::fs;
+use std::io::Read;
+use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 
 use super::tzdb;
-
-const DEFAULT_TIMEZONE: &str = "UTC";
-
-/// 地区码 → IANA 时区; 只收本仓库用得到的地区。
-const TIMEZONES: &[(&str, &str)] = &[
-    ("CN", "Asia/Shanghai"),
-    ("HK", "Asia/Hong_Kong"),
-    ("MO", "Asia/Macau"),
-    ("TW", "Asia/Taipei"),
-    ("SG", "Asia/Singapore"),
-    ("JP", "Asia/Tokyo"),
-    ("US", "America/New_York"),
-    ("GB", "Europe/London"),
-    ("EU", "Europe/Berlin"),
-    ("GH", "Africa/Accra"),
-    ("DJ", "Africa/Djibouti"),
-    ("SL", "Africa/Freetown"),
-    // UEMOA 八国
-    ("BJ", "Africa/Porto-Novo"),
-    ("BF", "Africa/Ouagadougou"),
-    ("CI", "Africa/Abidjan"),
-    ("GW", "Africa/Bissau"),
-    ("ML", "Africa/Bamako"),
-    ("NE", "Africa/Niamey"),
-    ("SN", "Africa/Dakar"),
-    ("TG", "Africa/Lome"),
-];
 
 /// 墙钟时刻在该时区的类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,16 +65,71 @@ impl fmt::Display for ZoneError {
 
 impl Error for ZoneError {}
 
-/// 某地区的 IANA 时区; 未登记的返回 `UTC`。
-pub fn timezone_of(iso_code: Option<&str>) -> &'static str {
-    match iso_code {
-        Some(code) => TIMEZONES
-            .iter()
-            .find(|(key, _)| *key == code)
-            .map(|(_, zone)| *zone)
-            .unwrap_or(DEFAULT_TIMEZONE),
-        None => DEFAULT_TIMEZONE,
+/// 当前 tzdb 的全部时区名, 去重后排序。
+///
+/// 来源是 wheel 自带的 `tzdata/zones` 清单(安装时落到 `<版本>/zones`); 老缓存没有这份
+/// 清单时, 退化为遍历 `tzdata/zoneinfo/`。
+pub fn zones() -> Result<Vec<String>, ZoneError> {
+    let version_dir = tzdb::ensure().map_err(|error| ZoneError::Tzdb(error.to_string()))?;
+    let listing = read_listing(&version_dir);
+    if !listing.is_empty() {
+        return Ok(listing);
     }
+    let root = version_dir.join("tzdata").join("zoneinfo");
+    let mut names = Vec::new();
+    collect_zone_names(&root, &root, &mut names)
+        .map_err(|error| ZoneError::Tzdb(error.to_string()))?;
+    names.sort();
+    Ok(names)
+}
+
+/// 某个时区名是否可用。
+///
+/// 固定偏移(`UTC` / `Etc/UTC` / `Etc/GMT±n`)直接为真, 不触盘; 其余名字查全量清单。
+pub fn contains(name: &str) -> Result<bool, ZoneError> {
+    let key = canonical(name)?;
+    if fixed_offset(&key).is_some() {
+        return Ok(true);
+    }
+    Ok(zones()?.iter().any(|zone| zone == &key))
+}
+
+fn read_listing(version_dir: &Path) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(version_dir.join("zones")) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_string)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn collect_zone_names(
+    root: &Path,
+    directory: &Path,
+    names: &mut Vec<String>,
+) -> std::io::Result<()> {
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_zone_names(root, &path, names)?;
+            continue;
+        }
+        let mut magic = [0u8; 4];
+        let mut file = fs::File::open(&path)?;
+        if file.read_exact(&mut magic).is_err() || &magic != b"TZif" {
+            continue;
+        }
+        if let Ok(relative) = path.strip_prefix(root) {
+            names.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
 }
 
 /// 按时区名取 [`TimeZone`], 数据来自 tzdb 缓存。
@@ -269,10 +300,46 @@ mod tests {
     }
 
     #[test]
-    fn timezone_table() {
-        assert_eq!(timezone_of(Some("CN")), "Asia/Shanghai");
-        assert_eq!(timezone_of(Some("ZZ")), "UTC");
-        assert_eq!(timezone_of(None), "UTC");
+    fn zones_and_contains() {
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let base = std::env::temp_dir().join(format!("panshi-zones-{}", std::process::id()));
+        let zoneinfo = base
+            .join("2026.6")
+            .join("tzdata")
+            .join("zoneinfo")
+            .join("Test");
+        std::fs::create_dir_all(&zoneinfo).expect("建临时目录");
+        std::fs::write(
+            zoneinfo.join("Fixed"),
+            tzif(&[], &[(8 * 3600, false, "CST")]),
+        )
+        .expect("写 TZif");
+        std::fs::write(base.join("2026.6").join("version"), "2026.6\n").expect("写版本");
+        std::fs::write(base.join("current"), "2026.6\n").expect("写 current");
+        std::fs::write(base.join("2026.6").join("zones"), "Test/Fixed\nTest/Dst\n")
+            .expect("写清单");
+
+        // SAFETY: 由 ENV_LOCK 串行; 其余用例不读该变量
+        unsafe { std::env::set_var("PANSHI_TZDB_DIR", &base) };
+        let listing = zones();
+        let known = contains("Test/Fixed");
+        let unknown = contains("Mars/Olympus");
+        let fixed = contains("UTC").unwrap() && contains("Etc/GMT+8").unwrap();
+        std::fs::remove_file(base.join("2026.6").join("zones")).expect("删清单");
+        let fallback = zones();
+        unsafe { std::env::remove_var("PANSHI_TZDB_DIR") };
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(
+            listing.unwrap(),
+            vec!["Test/Dst".to_string(), "Test/Fixed".to_string()]
+        );
+        assert!(known.unwrap());
+        assert!(!unknown.unwrap());
+        assert!(fixed);
+        assert_eq!(fallback.unwrap(), vec!["Test/Fixed".to_string()]);
     }
 
     #[test]
@@ -377,10 +444,17 @@ mod tests {
         unsafe { std::env::set_var("PANSHI_HOME", &home) };
         let offset = offset_at("Asia/Shanghai", 0);
         let iana = iana_version();
+        let listing = zones();
+        let shanghai = contains("Asia/Shanghai");
         unsafe { std::env::remove_var("PANSHI_HOME") };
         let _ = std::fs::remove_dir_all(&home);
 
         assert_eq!(offset.expect("下载后应能取到上海时区"), 8 * 3600);
         assert!(iana.is_some(), "下载后应记录 IANA 版本");
+        assert!(
+            listing.expect("下载后应能枚举").len() > 500,
+            "全量清单应含数百个时区"
+        );
+        assert!(shanghai.expect("名字判断不应失败"));
     }
 }
