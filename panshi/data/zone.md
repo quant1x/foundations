@@ -2,10 +2,10 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：Python spec、Rust、Go 与 C++ 四侧均已落地 —— `load` / `offset_at` /
+**当前位置与下一步**：Python spec、Rust、Go、C++ 与 Zig 五侧均已落地 —— `load` / `offset_at` /
 `classify_local` / `to_timestamp`、全量入口 `zones` / `contains` 与 tzdb 引导一致，共用同一份
 缓存目录；地区码映射移交业务（`region.py` / `region.rs` / `region.go` / `region.hpp`）。
-Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
+Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 | 生产实现 | Rust（生产） | `panshi/data/zone.rs` + `tzdb.rs` | 已落地 | jiff + 同一份缓存；`zones` / `contains` 已同步，映射在 `region.rs` |
 | 扩展 | Go（工具链 / 对等） | `panshi/data/zone.go` + `tzdb.go` | 已落地 | 只用标准库；`zones` / `contains` 已同步，映射在 `region.go` |
 | 扩展 | C++（存量依赖） | `panshi/data/zone.{hpp,cpp}` + `tzdb` / `tzif` | 已落地 | 自写 TZif 解析；库依赖 libcurl / openssl / rapidjson / minizip |
-| 扩展 | Zig（技术储备） | `panshi/data/zone.zig` + `tzif.zig` | 部分落地 | 读已有缓存；下载与 env 解析待补（#110） |
+| 扩展 | Zig（技术储备） | `panshi/data/zone.zig` + `tzif.zig` + `tzdb.zig` | 已落地 | 显式传缓存根；锁无陈旧清理 |
 
 ## 2. 功能清单
 
@@ -41,7 +41,7 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 | 某时刻的 UTC 偏移 | `offset_at` | `offset_at` | `offset_at` | `OffsetAt` | `offsetAt` | 已落地 |
 | 墙钟类型（缺口 / 折叠） | `classify_local` | `classify_local` | `classify` | `ClassifyLocal` | `classify` | 已落地 |
 | 墙钟转时间戳 | `to_timestamp` | `to_timestamp` | `to_timestamp` | `ToTimestamp` | `toTimestamp` | 已落地 |
-| tzdb 引导（探测 / 下载 / 校验 / 换目录） | `tzdb.ensure` | `tzdb::ensure` | `detail::ensure` | `ensureTZDB` | —（#110） | 已落地（zig 未落地，可选语言） |
+| tzdb 引导（探测 / 下载 / 校验 / 换目录） | `tzdb.ensure` | `tzdb::ensure` | `detail::ensure` | `ensureTZDB` | `tzdb.ensure` | 已落地 |
 
 ### 2.1 两层 API 对照
 
@@ -49,7 +49,7 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 
 | 层 | 定位 | python（spec） | rust | c++ | go | zig |
 | --- | --- | --- | --- | --- | --- | --- |
-| 引导层 | 进程首次用到时准备数据 | `tzdb.ensure` / `zoneinfo_dir` | `tzdb::ensure` / `zoneinfo_dir` | — | `ensureTZDB` / `zoneinfoDir` | — |
+| 引导层 | 进程首次用到时准备数据 | `tzdb.ensure` / `zoneinfo_dir` | `tzdb::ensure` / `zoneinfo_dir` | `detail::ensure` / `zoneinfo_dir` | `ensureTZDB` / `zoneinfoDir` | `tzdb.ensure` |
 | 清单层 | 全量时区的枚举与判断 | `zones` / `contains` | `zones` / `contains` | `zones` / `contains` | `Zones` / `Contains` | `zones` / `contains` |
 | 换算层 | 调用方日常使用的纯函数 | `load` / `offset_at` / `classify_local` / `to_timestamp` | `load` / `offset_at` / `classify_local` / `to_timestamp` | `load` / `offset_at` / `classify` / `to_timestamp` | `Load` / `OffsetAt` / `ClassifyLocal` / `ToTimestamp` | `load` / `offsetAt` / `classify` / `toTimestamp` |
 
@@ -75,8 +75,8 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 
 **版本号是 wheel 版本**（如 `2026.6`），不是 IANA 的 `2026a`；两者的映射不由本模块承担。
 
-**语言差异**（环境导致，不改变语义）：Zig 不解析环境变量、不下载，调用方用
-`Cache{io, allocator, base}` 显式给出缓存根（引导待补，#110）；Rust / Go / C++ 只读进程环境变量，不解析 `.env`；刷新
+**语言差异**（环境导致，不改变语义）：Zig 不解析环境变量，调用方用 `Cache{io, allocator, base,
+managed}` 显式给出缓存根，锁也不清理陈旧文件；Rust / Go / C++ 只读进程环境变量，不解析 `.env`；刷新
 失败时静默沿用旧数据（无日志依赖）；Windows 上 Rust 与 C++ 的 `current` 替换不是原子的，读侧
 会重试 3 次（Go 的 `os.Rename` 在 Windows 上直接覆盖）。
 
@@ -104,7 +104,7 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 | `openssl` | 3.6 | 校验 wheel 摘要 | C++ | 与 libcurl 共用同一套加密库，不另引摘要实现 |
 | `rapidjson` | 1.1 | 解析 PyPI 索引 | C++ | header-only，无额外构建成本 |
 | `minizip` | 1.2 | 解 wheel(zip) | C++ | 标准库没有 zip |
-| Zig 标准库 | 0.17 | 文件读取与排序 | Zig | 计算层不引第三方依赖；下载引导待补 |
+| Zig 标准库 | 0.17 | 文件、HTTP、TLS、zip、sha256 | Zig | 全部走 `std.Io`，不引第三方依赖 |
 
 **入向依赖（谁依赖本模块）**：
 
@@ -126,9 +126,9 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 | Rust | `panshi/data/zone.rs` 内联 `mod tests` | 7 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
 | C++ | `panshi/data/zone_test.cpp` | 27 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
 | Go | `panshi/data/zone_test.go` | 6 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
-| Zig | `panshi/data/zone_test.zig` | 7 | `zig test panshi/data/zone_test.zig` |
+| Zig | `panshi/data/zone_test.zig` | 7 ＋ 1（真实下载，手动） | `zig test panshi/data/zone_test.zig`；网络用例跑 `zig test panshi/data/tzdb_live_test.zig` |
 
-**样本**：四侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
+**样本**：五侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
 Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实
 下载用例，验证探测 / 下载 / 解压 / 换目录整条路径。
 **仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
@@ -180,6 +180,5 @@ JSON，先比对字节摘要、再逐条断言。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Zig 下载引导 | 探测 / 下载 wheel / 解 zip / 文件锁 | 等 `std.Io` 的 HTTP 与 zip 写法稳定 | §1 / §2 | #111 | 中 |
 | `next_transition` | 下一个 transition 时刻的查询 | 尚无调用方；需要扫描 + 二分，Python 侧无现成接口 | §2 | — | 低 |
 | wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026f` 的对照 | 上游不提供稳定映射；已把 IANA 版本落盘，不做推断 | §2.2 | — | 低 |

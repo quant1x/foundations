@@ -3,12 +3,12 @@
 
 //! 时区契约: 全量 tzdb 的访问与墙钟换算。
 //!
-//! 语义与 `panshi/data/zone.py` 一致。Zig 侧**不下载数据**（0.17 的 `std.Io` 重写尚未
-//! 稳定）：调用方给出缓存根，本模块只读 `<根>/<版本>/tzdata/zoneinfo` 与清单。
+//! 语义与 `panshi/data/zone.py` 一致。调用方给出缓存根与 `io`；下载与探测在 `tzdb.zig`。
 //! 地区码映射属业务口径，见 `region.zig`。
 
 const std = @import("std");
 const tzif = @import("tzif.zig");
+const tzdb = @import("tzdb.zig");
 
 pub const Civil = tzif.Civil;
 
@@ -28,6 +28,8 @@ pub const Cache = struct {
     allocator: std.mem.Allocator,
     /// 缓存根，形如 `<home>/.quant1x/meta/tzdb`。
     base: []const u8,
+    /// 运维托管：只读，不探测、不下载。
+    managed: bool = false,
 };
 
 /// 一个可用的时区：命名时区读 TZif，固定偏移不触盘。
@@ -70,7 +72,7 @@ pub fn load(cache: Cache, name: []const u8) !Zone {
     if (parseFixed(key)) |offset| {
         return .{ .fixed = offset };
     }
-    const directory = try versionDirectory(cache);
+    const directory = try tzdb.ensure(options(cache));
     defer cache.allocator.free(directory);
     const path = try std.fmt.allocPrint(cache.allocator, "{s}/tzdata/zoneinfo/{s}", .{ directory, key });
     defer cache.allocator.free(path);
@@ -85,7 +87,7 @@ pub fn load(cache: Cache, name: []const u8) !Zone {
 
 /// 当前 tzdb 的全部时区名，去重后排序；调用方用 [`freeZoneNames`] 释放。
 pub fn zones(cache: Cache) ![][]const u8 {
-    const directory = try versionDirectory(cache);
+    const directory = try tzdb.ensure(options(cache));
     defer cache.allocator.free(directory);
     const path = try std.fmt.allocPrint(cache.allocator, "{s}/zones", .{directory});
     defer cache.allocator.free(path);
@@ -128,36 +130,15 @@ pub fn contains(cache: Cache, name: []const u8) !bool {
 
 /// 当前版本的 IANA 版本号（如 `2026f`）；未记录时返回空串。
 pub fn ianaVersion(cache: Cache) ![]u8 {
-    const directory = try versionDirectory(cache);
-    defer cache.allocator.free(directory);
-    const path = try std.fmt.allocPrint(cache.allocator, "{s}/iana", .{directory});
-    defer cache.allocator.free(path);
-    const text = readFile(cache, path) catch return cache.allocator.alloc(u8, 0);
-    defer cache.allocator.free(text);
-    return cache.allocator.dupe(u8, std.mem.trim(u8, text, " \t\r\n"));
+    return tzdb.ianaVersion(options(cache));
+}
+
+fn options(cache: Cache) tzdb.Options {
+    return .{ .io = cache.io, .allocator = cache.allocator, .base = cache.base, .managed = cache.managed };
 }
 
 fn readFile(cache: Cache, path: []const u8) ![]u8 {
     return std.Io.Dir.cwd().readFileAlloc(cache.io, path, cache.allocator, .limited(1 << 20));
-}
-
-fn versionDirectory(cache: Cache) ![]u8 {
-    const current_path = try std.fmt.allocPrint(cache.allocator, "{s}/current", .{cache.base});
-    defer cache.allocator.free(current_path);
-    const current = readFile(cache, current_path) catch return ZoneError.NotInitialized;
-    defer cache.allocator.free(current);
-    const version = std.mem.trim(u8, current[0 .. std.mem.indexOfScalar(u8, current, '\n') orelse current.len], " \t\r");
-    if (version.len == 0 or std.mem.indexOfAny(u8, version, "/\\") != null or
-        std.mem.eql(u8, version, ".") or std.mem.eql(u8, version, ".."))
-    {
-        return ZoneError.NotInitialized;
-    }
-    const sentinel_path = try std.fmt.allocPrint(cache.allocator, "{s}/{s}/version", .{ cache.base, version });
-    defer cache.allocator.free(sentinel_path);
-    const sentinel = readFile(cache, sentinel_path) catch return ZoneError.NotInitialized;
-    defer cache.allocator.free(sentinel);
-    if (!std.mem.eql(u8, std.mem.trim(u8, sentinel, " \t\r\n"), version)) return ZoneError.NotInitialized;
-    return std.fmt.allocPrint(cache.allocator, "{s}/{s}", .{ cache.base, version });
 }
 
 fn canonical(allocator: std.mem.Allocator, name: []const u8) ![]u8 {

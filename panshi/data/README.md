@@ -35,8 +35,8 @@
 - **下游**：调用方经 `closed_dates_of()` 取闭市日、经 `MarketCalendar` / `TradingCalendar` 取逐日角色；
   `panshi.cache.cron` 经 `zone.load()` 解析 cron 的时区名。
 - **Rust / Go / C++ / Zig 侧**：`zone` / `tzdb` / `region` 均已落地（`zone.{rs,go,hpp,zig}`、
-  `tzdb.{rs,go,hpp}`、`region.{rs,go,hpp,zig}`），C++ 与 Zig 的 TZif 解析在 `tzif.{hpp,cpp}` /
-  `tzif.zig`；Zig 只读缓存、不下载（#110）。其余模块（工作日、交易日历）尚未迁入，语义一律以
+  `tzdb.{rs,go,hpp,zig}`、`region.{rs,go,hpp,zig}`），C++ 与 Zig 的 TZif 解析在 `tzif.{hpp,cpp}` /
+  `tzif.zig`；Zig 需调用方显式传缓存根。其余模块（工作日、交易日历）尚未迁入，语义一律以
   Python 为准（见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
 
 ## 约定

@@ -98,7 +98,7 @@ const Fixture = struct {
     }
 
     fn cache(self: *const Fixture) zone.Cache {
-        return .{ .io = testing.io, .allocator = self.allocator, .base = self.base };
+        return .{ .io = testing.io, .allocator = self.allocator, .base = self.base, .managed = true };
     }
 
     fn deinit(self: *Fixture) void {
