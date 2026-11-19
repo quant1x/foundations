@@ -1,0 +1,75 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace panshi::data::detail {
+
+    /// 不带时区的墙钟时刻。
+    struct Civil {
+        int year   = 1970;
+        int month  = 1;
+        int day    = 1;
+        int hour   = 0;
+        int minute = 0;
+        int second = 0;
+    };
+
+    /// 墙钟(按 UTC 解释) → Unix 时间戳。
+    std::int64_t epoch_seconds(const Civil &civil);
+
+    /// Unix 时间戳 → 墙钟(按 UTC 解释)。
+    Civil civil_from_epoch(std::int64_t timestamp);
+
+    /// 一个 TZif 文件(v1/v2/v3)的解析结果与查询。
+    class Tzif {
+    public:
+        /// 解析 TZif 字节; 结构异常时抛 std::runtime_error。
+        static Tzif parse(const std::string &data);
+
+        /// 某时刻的 UTC 偏移, 单位秒。
+        [[nodiscard]] std::int32_t offset_at(std::int64_t timestamp) const;
+
+        /// 墙钟时刻对应的真实时刻个数: 0 缺口, 1 正常, 2 折叠。
+        [[nodiscard]] int candidate_count(const Civil &civil) const;
+
+        /// 用跳前偏移把墙钟推成时间戳(缺口与折叠都取较早一侧)。
+        [[nodiscard]] std::int64_t resolve_before(const Civil &civil) const;
+
+    private:
+        struct Transition {
+            std::int64_t at;
+            std::uint8_t type;
+        };
+        struct Type {
+            std::int32_t offset;
+            bool         dst;
+        };
+        struct Rule {
+            int kind    = 0;  // 0=Jn, 1=n, 2=Mm.w.d
+            int a       = 0;
+            int b       = 0;
+            int c       = 0;
+            int seconds = 7200;
+        };
+        struct Footer {
+            bool         valid      = false;
+            bool         has_dst    = false;
+            std::int32_t std_offset = 0;
+            std::int32_t dst_offset = 0;
+            Rule         start;
+            Rule         end;
+        };
+
+        std::vector<Transition> transitions_;
+        std::vector<Type>       types_;
+        Footer                  footer_;
+
+        [[nodiscard]] std::int32_t footer_offset(std::int64_t timestamp) const;
+    };
+
+}  // namespace panshi::data::detail

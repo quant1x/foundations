@@ -3,8 +3,13 @@
 # SPDX-License-Identifier: MIT
 
 # C++ 侧的 Conan 2 配方: 只负责生成 CMakeToolchain / CMakeDeps, 构建由
-# CMakePresets.json 驱动。当前没有第三方依赖; 新增依赖时在此声明并同步
-# CMakeLists.txt 的 find_package。
+# CMakePresets.json 驱动。新增依赖时在此声明并同步 CMakeLists.txt 的 find_package。
+#
+# 依赖理由:
+#   libcurl   — 取 PyPI 索引与 wheel。
+#   openssl   — 校验 wheel 的 sha256。
+#   rapidjson — 解析 PyPI 索引。
+#   minizip   — 解 wheel(zip)。
 
 from conan import ConanFile
 
@@ -15,6 +20,13 @@ class FoundationsRecipe(ConanFile):
     package_type = "static-library"
     settings = "os", "arch", "compiler", "build_type"
     generators = "CMakeToolchain", "CMakeDeps"
+
+    def requirements(self):
+        """运行时依赖: 时区解析与 tzdb 引导。"""
+        self.requires("libcurl/8.21.0")
+        self.requires("openssl/3.6.4")
+        self.requires("rapidjson/1.1.0")
+        self.requires("minizip/1.2.12")
 
     def layout(self):
         """把构建目录定成 build/<build_type>-<runtime>, 生成器文件也落在其下。

@@ -65,9 +65,15 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 <!--CPP_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
 | --- | --- | --- | --- |
+| bzip2 | 1.0.8 | bzip2-1.0.6 | Julian Seward · <https://sourceware.org/bzip2/> |
+| libcurl | 8.21.0 | curl | Daniel Stenberg 与贡献者 · <https://curl.se/> |
+| minizip | 1.2.12 | Zlib | Gilles Vollant 与 zlib 贡献者 · <https://www.winimage.com/zLibDll/minizip.html> |
+| openssl | 3.6.4 | Apache-2.0 | OpenSSL Project Authors · <https://www.openssl.org/> |
+| rapidjson | 1.1.0 | MIT | THL A29 Limited (Tencent) · <https://rapidjson.org/> |
+| zlib | 1.3.2 | Zlib | Jean-loup Gailly 与 Mark Adler · <https://zlib.net/> |
 <!--CPP_COMPONENTS_END-->
 
-本仓 `conanfile.py` 只生成 CMake 工具链、当前未声明第三方依赖，故 C++ 组件表为空；新增依赖后 `labs-license-audit cpp` 自动补齐本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
+本仓 `conanfile.py` 声明的 C++ 运行时依赖见上表；`labs-license-audit cpp` 按 conan 缓存刷新本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
 
 ## Rust（直接依赖）
 

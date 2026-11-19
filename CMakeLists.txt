@@ -38,6 +38,27 @@ target_include_directories(mpr_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(mpr_globmatch STATIC mpr/base/globmatch.cpp)
 target_include_directories(mpr_globmatch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# 时区: panshi/data/{tzdb,tzif,zone,region}.{hpp,cpp}, 语义见 panshi/data/zone.md。
+# TZif 由本仓解析(标准库没有从指定目录加载的接口), libcurl / openssl / rapidjson /
+# minizip 负责 tzdb 引导; 理由见 zone.md 的依赖段。
+find_package(CURL REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(RapidJSON REQUIRED)
+find_package(minizip REQUIRED)
+add_library(panshi_data STATIC
+    panshi/data/tzdb.cpp
+    panshi/data/tzif.cpp
+    panshi/data/zone.cpp
+    panshi/data/region.cpp
+)
+target_include_directories(panshi_data PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(panshi_data PUBLIC
+    CURL::libcurl
+    openssl::openssl
+    rapidjson
+    minizip::minizip
+)
+
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
     add_executable(mpr_flag_test mpr/flag/flag_test.cpp)
@@ -55,4 +76,8 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_globmatch_test mpr/base/globmatch_test.cpp)
     target_link_libraries(mpr_globmatch_test PRIVATE mpr_globmatch)
     add_test(NAME mpr_globmatch COMMAND mpr_globmatch_test)
+
+    add_executable(panshi_data_zone_test panshi/data/zone_test.cpp)
+    target_link_libraries(panshi_data_zone_test PRIVATE panshi_data)
+    add_test(NAME panshi_data_zone COMMAND panshi_data_zone_test)
 endif()
