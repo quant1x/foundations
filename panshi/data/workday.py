@@ -62,9 +62,8 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Generic, Iterator, List, TypeVar
-from zoneinfo import ZoneInfo
 
-from .zone import timezone_of
+from .zone import load, timezone_of
 
 T = TypeVar("T")
 
@@ -379,7 +378,7 @@ def work_hours(day: date, iso_code: str = "",
     if work_end <= work_begin:
         raise ValueError(f"下班时刻须晚于上班时刻: "
                          f"{work_begin:%H:%M:%S} -> {work_end:%H:%M:%S}(跨夜班不在本模块口径内)")
-    zone = ZoneInfo(timezone_of(iso_code))
+    zone = load(timezone_of(iso_code))
     return WorkSpan(datetime.combine(day, work_begin, tzinfo=zone),
                     datetime.combine(day, work_end, tzinfo=zone))
 
@@ -400,7 +399,7 @@ def is_work_time(moment: datetime, iso_code: str = "",
     :return: 在时段内为真、上班但不在时段内为假、当天不上班为 `None`
     :raises ValueError: `end` 不晚于 `begin`, 或地区码未收录
     """
-    zone = ZoneInfo(timezone_of(iso_code))
+    zone = load(timezone_of(iso_code))
     if moment.tzinfo is None:                      # 裸时刻按该地区时区解释
         moment = moment.replace(tzinfo=zone)
     day = moment.astimezone(zone).date()
@@ -474,15 +473,16 @@ class TimeRange(Generic[T]):
         :param moment: `HH:MM:SS` / `datetime.time` / `datetime.datetime`; 缺省取当前钟点
         :return: 归一后的钟点
         """
+        zone = load(timezone_of(self.iso_code))
         if isinstance(moment, datetime):
             if moment.tzinfo is None:              # 裸时刻按该地区时区解释
-                moment = moment.replace(tzinfo=ZoneInfo(timezone_of(self.iso_code)))
-            return moment.astimezone(ZoneInfo(timezone_of(self.iso_code))).time()
+                moment = moment.replace(tzinfo=zone)
+            return moment.astimezone(zone).time()
         if isinstance(moment, time):
             return moment
         if isinstance(moment, str) and moment.strip():
             return _parse_time(moment.strip())
-        return datetime.now(ZoneInfo(timezone_of(self.iso_code))).time()
+        return datetime.now(zone).time()
 
     def in_range(self, moment: time | datetime | str = "") -> T | None:
         """是否在本区间: 在 -> 该区间的 `status`; 不在 -> `None`

@@ -1,0 +1,433 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""tzdb 引导与时区换算的用例: 固定偏移、缺口/折叠、每日探测与失败降级。
+
+运行: python -m panshi.data.zone_test
+
+样本由 `_tzif()` 在内存里现拼: 一个固定 +8 的时区与一个带两次 DST 转换的时区, 覆盖
+缺口与折叠。**仓库不保存任何 TZif 字节** —— 二进制数据一旦入库就会与下载到的版本互相
+打架。用例不出网: 探测与下载一律 patch 掉。
+"""
+
+import hashlib
+import io
+import struct
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest import mock
+
+from panshi.data import _tzdb, zone
+from panshi.data._tzdb import TzdbError
+
+_VERSION = "2026.6"
+
+# 2024-03-10T07:00Z 前拨(-5 -> -4), 2024-11-03T06:00Z 回拨(-4 -> -5)
+_SPRING = 1710054000
+_AUTUMN = 1730613600
+
+_EAST8 = (8 * 3600, False, "CST")
+_EST = (-5 * 3600, False, "EST")
+_EDT = (-4 * 3600, True, "EDT")
+
+_failures = []
+
+
+def check(name: str, condition: bool, detail: str = "") -> None:
+    """记一条断言结果: 通过打印 `ok`, 失败登记并打印失败详情。
+
+    :param name: 用例名
+    :param condition: 断言结果
+    :param detail: 失败时附带的说明
+    """
+    if condition:
+        print(f"ok   {name}")
+    else:
+        _failures.append(name)
+        print(f"FAIL {name}" + (f" | {detail}" if detail else ""))
+
+
+def _tzif(transitions: list[tuple[int, int]], types: list[tuple[int, bool, str]]) -> bytes:
+    """拼一个 TZif v1(RFC 8536): 头 + 转移时刻 + 类型索引 + 类型记录 + 缩写。
+
+    v1 只有 32 位时刻, 用例里的时刻都在 2024 年, 够用; 也省掉 64 位块与 footer。
+
+    :param transitions: `(Unix 时间戳, 类型下标)` 列表, 按时间升序
+    :param types: `(UTC 偏移秒, 是否夏令时, 缩写)` 列表
+    :return: TZif 字节
+    """
+    designations = bytearray()
+    indices = []
+    for _, _, name in types:
+        indices.append(len(designations))
+        designations += name.encode("ascii") + b"\x00"
+
+    body = bytearray(b"TZif\x00" + b"\x00" * 15)
+    body += struct.pack(">6I", 0, 0, 0, len(transitions), len(types), len(designations))
+    for moment, _ in transitions:
+        body += struct.pack(">i", moment)
+    for _, kind in transitions:
+        body += bytes([kind])
+    for (offset, is_dst, _), index in zip(types, indices):
+        body += struct.pack(">iBB", offset, 1 if is_dst else 0, index)
+    body += designations
+    return bytes(body)
+
+
+def _wheel(files: dict[str, bytes]) -> bytes:
+    """在内存里拼一个 wheel(zip), 只放用例需要的条目。
+
+    :param files: 条目名 -> 字节
+    :return: zip 字节
+    """
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def _build_root(checked: bool = True) -> Path:
+    """在临时目录里铺一份"已装好"的 tzdb, 时区由 `_tzif()` 现拼。
+
+    :param checked: 是否写入"今天已探测"的标记
+    :return: 缓存根
+    """
+    root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+    zoneinfo = root / _VERSION / "tzdata" / "zoneinfo"
+    zones = {
+        "Test/Fixed": _tzif([], [_EAST8]),
+        "Test/Dst": _tzif([(_SPRING, 1), (_AUTUMN, 0)], [_EST, _EDT]),
+    }
+    for name, data in zones.items():
+        target = zoneinfo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    (root / _VERSION / "version").write_text(_VERSION + "\n", encoding="utf-8")
+    (root / "current").write_text(_VERSION + "\n", encoding="utf-8")
+    if checked:
+        (root / "checked").write_text(datetime.now(timezone.utc).date().isoformat() + "\n", encoding="utf-8")
+    return root
+
+
+def _index(version: str, url: str, digest: str) -> dict:
+    """拼一份最小可用的 PyPI 索引。
+
+    :param version: 版本号
+    :param url: wheel 地址
+    :param digest: sha256
+    :return: 索引字典
+    """
+    return {
+        "info": {"version": version},
+        "urls": [{
+            "filename": f"tzdata-{version}-py2.py3-none-any.whl",
+            "url": url,
+            "digests": {"sha256": digest},
+            "yanked": False,
+        }],
+    }
+
+
+def _use_root(root: Path) -> None:
+    """把 `_tzdb.root` 指到临时目录, 并清掉 `load` 的进程内缓存。
+
+    :param root: 缓存根
+    """
+    _tzdb.root = lambda: root
+    zone.load.cache_clear()
+
+
+_ORIGINAL_ROOT = _tzdb.root
+
+
+def _restore() -> None:
+    """恢复被替换的 `root`, 并清缓存。"""
+    _tzdb.root = _ORIGINAL_ROOT
+    zone.load.cache_clear()
+
+
+def case_timezone_table() -> None:
+    """地区码表: 已登记、未登记与空值。"""
+    check("timezone_of CN", zone.timezone_of("CN") == "Asia/Shanghai")
+    check("timezone_of 未登记", zone.timezone_of("ZZ") == "UTC")
+    check("timezone_of None", zone.timezone_of(None) == "UTC")
+
+
+def case_fixed_offset() -> None:
+    """固定偏移: 不读盘, 符号按 POSIX 反着来。"""
+    check("UTC 偏移为 0", zone.offset_at("UTC", 0) == 0)
+    check("Etc/GMT+8 是 UTC-8", zone.offset_at("Etc/GMT+8", 0) == -8 * 3600)
+    check("Etc/GMT-8 是 UTC+8", zone.offset_at("Etc/GMT-8", 0) == 8 * 3600)
+
+
+def case_load() -> None:
+    """从 tzdb 读取: 偏移、未知键与非法名。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        moment = datetime(2024, 7, 1, tzinfo=timezone.utc).timestamp()
+        check("固定 +8", zone.offset_at("Test/Fixed", moment) == 28800)
+        check("DST 夏季 -4", zone.offset_at("Test/Dst", moment) == -4 * 3600)
+        try:
+            zone.load("Mars/Olympus")
+            check("未知键抛错", False)
+        except Exception as error:  # noqa: BLE001 —— 只关心类型
+            check("未知键抛错", isinstance(error, KeyError))
+        for bad in ["../etc/passwd", "/abs/path", "Test\\Dst", "", "Test/../Dst"]:
+            try:
+                zone.load(bad)
+                check(f"非法名被拒 {bad!r}", False)
+            except ValueError:
+                check(f"非法名被拒 {bad!r}", True)
+    finally:
+        _restore()
+
+
+def case_classify() -> None:
+    """墙钟类型: 缺口、折叠与正常。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        check("春季缺口", zone.classify_local("Test/Dst", datetime(2024, 3, 10, 2, 30)) == "gap")
+        check("秋季折叠", zone.classify_local("Test/Dst", datetime(2024, 11, 3, 1, 30)) == "fold")
+        check("正常时刻", zone.classify_local("Test/Dst", datetime(2024, 7, 1, 12, 0)) == "ok")
+    finally:
+        _restore()
+
+
+def case_to_timestamp() -> None:
+    """墙钟转时间戳: 缺口取跳前偏移, 普通值逐秒对齐。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        gap = zone.to_timestamp("Test/Dst", datetime(2024, 3, 10, 2, 30))
+        check("缺口按 EST(-5) 解释", gap == _SPRING + 1800)
+        wall = zone.to_timestamp("Test/Fixed", datetime(2024, 7, 1, 0, 0))
+        check("固定 +8 当日零点", wall == datetime(2024, 6, 30, 16, 0, tzinfo=timezone.utc).timestamp())
+        try:
+            zone.to_timestamp("Test/Fixed", datetime.now(timezone.utc))
+            check("带时区的入参被拒", False)
+        except ValueError:
+            check("带时区的入参被拒", True)
+    finally:
+        _restore()
+
+
+def case_daily_skip() -> None:
+    """今天已探测: 不再访问索引。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("不该探测")) as probe:
+            _tzdb.ensure()
+            _tzdb.ensure()
+        check("当天只探测零次", probe.call_count == 0)
+    finally:
+        _restore()
+
+
+def case_refresh_failure_keeps_data() -> None:
+    """刷新失败: 记日志继续用旧数据, 并把今天标记成已探测。"""
+    root = _build_root(checked=False)
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index", side_effect=TzdbError("索引 500")):
+            version = _tzdb.ensure()
+        check("失败仍返回旧版本", version.name == _VERSION)
+        check("失败也写探测标记", (root / "checked").is_file())
+    finally:
+        _restore()
+
+
+def case_cold_start_failure() -> None:
+    """冷启动失败: 抛错, 不静默降级。"""
+    root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index", side_effect=TzdbError("断网")):
+            try:
+                _tzdb.ensure()
+                check("冷启动失败抛错", False)
+            except TzdbError:
+                check("冷启动失败抛错", True)
+        check("冷启动失败不写 current", not (root / "current").exists())
+        check("冷启动失败不写 checked", not (root / "checked").exists())
+    finally:
+        _restore()
+
+
+def case_cold_start_ignores_checked() -> None:
+    """没有数据时, 哪怕今天已经写过探测标记, 也要尝试下载。"""
+    root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+    (root / "checked").write_text(datetime.now(timezone.utc).date().isoformat() + "\n", encoding="utf-8")
+    blob = _wheel({"tzdata/zoneinfo/Test/Fixed": _tzif([], [_EAST8])})
+    digest = hashlib.sha256(blob).hexdigest()
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index",
+                               return_value=_index("2027.1", "https://example/a.whl", digest)) as probe:
+            with mock.patch.object(_tzdb, "_download", return_value=blob):
+                version = _tzdb.ensure()
+        check("有标记但无数据仍下载", probe.call_count == 1)
+        check("下载后可用", version.name == "2027.1")
+    finally:
+        _restore()
+
+
+def case_load_triggers_download() -> None:
+    """首次 `zone.load` 自己把数据拉下来, 不需要调用方先 ensure。"""
+    root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+    blob = _wheel({"tzdata/zoneinfo/Test/Fixed": _tzif([], [_EAST8])})
+    digest = hashlib.sha256(blob).hexdigest()
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index",
+                               return_value=_index("2027.1", "https://example/a.whl", digest)):
+            with mock.patch.object(_tzdb, "_download", return_value=blob):
+                moment = datetime(2024, 7, 1, tzinfo=timezone.utc).timestamp()
+                check("load 触发下载", zone.offset_at("Test/Fixed", moment) == 28800)
+        check("load 后 current 就绪", (root / "current").read_text(encoding="utf-8").strip() == "2027.1")
+    finally:
+        _restore()
+
+
+def case_managed_mode() -> None:
+    """显式 `PANSHI_TZDB_DIR`: 只读, 不探测、不下载、不建目录。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "managed", return_value=True):
+            with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
+                version = _tzdb.ensure()
+        check("托管模式读现成数据", version.name == _VERSION)
+
+        empty = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+        _use_root(empty)
+        with mock.patch.object(_tzdb, "managed", return_value=True):
+            with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
+                try:
+                    _tzdb.ensure()
+                    check("托管模式缺数据报错", False)
+                except TzdbError:
+                    check("托管模式缺数据报错", True)
+        check("托管模式不写标记", not (empty / "checked").exists() and not (empty / ".lock").exists())
+    finally:
+        _restore()
+
+
+def case_upgrade() -> None:
+    """版本更新: 校验通过后切 `current` 并保留旧目录。"""
+    root = _build_root()
+    blob = _wheel({
+        "tzdata/zoneinfo/Test/Fixed": _tzif([], [_EAST8]),
+        "tzdata/zoneinfo/README.txt": b"not a zone",
+        "tzdata/zoneinfo/tzdata.zi": b"# version 2027b\n# public domain\n",
+    })
+    digest = hashlib.sha256(blob).hexdigest()
+    try:
+        _use_root(root)
+        (root / "checked").unlink()
+        with mock.patch.object(_tzdb, "_fetch_index",
+                               return_value=_index("2027.1", "https://example/a.whl", digest)):
+            with mock.patch.object(_tzdb, "_download", return_value=blob):
+                version = _tzdb.ensure()
+        check("切到新版本", version.name == "2027.1")
+        check("旧版本保留", (root / _VERSION / "version").is_file())
+        check("current 指向新版本", (root / "current").read_text(encoding="utf-8").strip() == "2027.1")
+        tree = root / "2027.1" / "tzdata" / "zoneinfo"
+        check("区文件落盘", (tree / "Test" / "Fixed").is_file())
+        check("非 TZif 条目跳过", not (tree / "README.txt").exists())
+        check("IANA 版本落盘", (root / "2027.1" / "iana").read_text(encoding="utf-8").strip() == "2027b")
+        check("iana_version 可读", _tzdb.iana_version() == "2027b")
+    finally:
+        _restore()
+
+
+def case_digest_mismatch() -> None:
+    """摘要不符: 不落盘, 旧版本原样保留。"""
+    root = _build_root()
+    blob = _wheel({"tzdata/zoneinfo/Test/Fixed": _tzif([], [_EAST8])})
+    try:
+        _use_root(root)
+        (root / "checked").unlink()
+        with mock.patch.object(_tzdb, "_fetch_index",
+                               return_value=_index("2027.1", "https://example/a.whl", "0" * 64)):
+            with mock.patch.object(_tzdb, "_download", return_value=blob):
+                version = _tzdb.ensure()
+        check("摘要不符保留旧版本", version.name == _VERSION)
+        check("摘要不符不落新目录", not (root / "2027.1").exists())
+    finally:
+        _restore()
+
+
+def case_zip_slip() -> None:
+    """zip 条目越界: 抛错, 不留半截目录。"""
+    root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
+    blob = _wheel({
+        "tzdata/zoneinfo/Test/Fixed": _tzif([], [_EAST8]),
+        "tzdata/zoneinfo/../../evil.txt": b"boom",
+    })
+    digest = hashlib.sha256(blob).hexdigest()
+    try:
+        _use_root(root)
+        with mock.patch.object(_tzdb, "_fetch_index",
+                               return_value=_index("2027.1", "https://example/a.whl", digest)):
+            with mock.patch.object(_tzdb, "_download", return_value=blob):
+                try:
+                    _tzdb.ensure()
+                    check("越界条目被拒", False)
+                except TzdbError:
+                    check("越界条目被拒", True)
+        check("越界不留半截目录", not (root / "2027.1.part").exists())
+        check("越界不写 current", not (root / "current").exists())
+    finally:
+        _restore()
+
+
+def case_offset_seconds() -> None:
+    """偏移一律返回整秒, 不返回 timedelta。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        moment = datetime(2024, 1, 15, tzinfo=timezone.utc).timestamp()
+        value = zone.offset_at("Test/Dst", moment)
+        check("冬季 -5 小时", value == -5 * 3600 and isinstance(value, int))
+        check("时间戳不漂移", zone.to_timestamp("Test/Fixed", datetime(2024, 1, 1)) == 1704038400)
+    finally:
+        _restore()
+
+
+def main() -> int:
+    """跑全部用例。
+
+    :return: 全过为 0, 有失败为 1
+    """
+    case_timezone_table()
+    case_fixed_offset()
+    case_load()
+    case_classify()
+    case_to_timestamp()
+    case_daily_skip()
+    case_refresh_failure_keeps_data()
+    case_cold_start_failure()
+    case_cold_start_ignores_checked()
+    case_load_triggers_download()
+    case_managed_mode()
+    case_upgrade()
+    case_digest_mismatch()
+    case_zip_slip()
+    case_offset_seconds()
+    print()
+    if _failures:
+        print(f"FAILED: {len(_failures)} 项 -> {', '.join(_failures)}")
+        return 1
+    print("all passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

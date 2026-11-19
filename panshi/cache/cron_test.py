@@ -77,11 +77,11 @@ for _name, _expr in _invalid:
     else:
         check(f"invalid/{_name}", False, f"{_expr!r} 未抛 ValueError")
 
-_shanghai = CronSchedule("0 9 * * *", tz="Asia/Shanghai")
+_utc8 = CronSchedule("0 9 * * *", tz="Etc/GMT-8")
 check(
     "时区按墙钟解释",
-    _shanghai.next_after(_dt(2026, 10, 31, 0, 0)) == _dt(2026, 10, 31, 1, 0),
-    "上海 09:00 应为 UTC 01:00",
+    _utc8.next_after(_dt(2026, 10, 31, 0, 0)) == _dt(2026, 10, 31, 1, 0),
+    "UTC+8 的 09:00 应为 UTC 01:00",
 )
 check("matches 命中", CronSchedule("0 9 * * 1-5").matches(_dt(2026, 11, 2, 9, 0)))
 check("matches 非整分", not CronSchedule("0 9 * * 1-5").matches(_dt(2026, 11, 2, 9, 0, 1)))

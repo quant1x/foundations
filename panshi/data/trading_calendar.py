@@ -123,7 +123,6 @@ import logging
 import os
 from datetime import date, datetime, time, timedelta
 from typing import Dict, FrozenSet, Iterable, List, Tuple
-from zoneinfo import ZoneInfo
 
 import holidays as holidays_lib
 
@@ -151,7 +150,7 @@ from .holiday_rules import (
     _SATURDAY,
     _SUNDAY,
 )
-from .zone import timezone_of
+from .zone import load, timezone_of
 
 logger = logging.getLogger(__name__)
 
@@ -448,7 +447,7 @@ class TradingCalendar(Calendar):
         :param years: 要装载的年份; 空集合表示不装任何日期(`mask_of` 一律返回 `None`)
         """
         self._iso_code = iso_code
-        self._tz = ZoneInfo(timezone_of(iso_code))
+        self._tz = load(timezone_of(iso_code))
         self._closed: Dict[str, HolidayMask] = {}
         self._missing: List[int] = []
         span = sorted({int(year) for year in years})

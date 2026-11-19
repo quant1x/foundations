@@ -92,9 +92,8 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Dict, List
-from zoneinfo import ZoneInfo
 
-from ..zone import timezone_of
+from ..zone import load, timezone_of
 
 # 节假日 数据源: RILI.PRO
 # https://rili.pro/api/holiday/getDatesList?regionCode=ghana&year=
@@ -192,7 +191,7 @@ def get_holidays(iso_code: str, year: int = 0) -> List[Holiday]:
     if not region_code:
         return []
     if year <= 0:
-        year = datetime.now(ZoneInfo(timezone_of(iso_code))).year
+        year = datetime.now(load(timezone_of(iso_code))).year
     query = urllib.parse.urlencode({"regionCode": region_code, "year": year})
     request = urllib.request.Request(
         f"{HOLIDAY_API_URL}?{query}",

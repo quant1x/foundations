@@ -202,6 +202,21 @@ labs-license-audit rust
 7. 各语言脚本新报的"缺失/待人工补录"项补齐后再发版；
 8. 版本发布时，各语言产物随附 `THIRD-PARTY-NOTICES.md` 与本语言归档 `third_party/licenses/<lang>/`；仓库根 `THIRD-PARTY-NOTICES.md` 与 `third_party/licenses/` 完整归档随源码发布。
 
+## 运行时获取的组件（非声明依赖）
+
+`tzdata` 由 `panshi.data._tzdb` 在运行时从 PyPI 下载，不出现在构建期清单，因此上面的机器区段
+不会收录它；记账在此，供安全问卷与 SBOM 补充。
+
+| 项 | 内容 |
+| --- | --- |
+| 组件 | PyPI `tzdata` wheel（内含 IANA 时区库的 zic 产物） |
+| 获取方式 | 运行时 `GET https://pypi.org/pypi/tzdata/json` 取版本与 sha256，再下载对应 wheel；仅在未设置 `PANSHI_TZDB_DIR` 的机器上发生 |
+| 版本 | 缓存目录的 `current` 记 wheel 版本（如 `2026.6`），`iana` 记数据集版本（如 `2026f`） |
+| 许可证 | wheel 的打包代码 Apache-2.0（Copyright (c) 2020 Paul Ganssle，2026 Stan Ulbrych）；tzdb 数据为 public domain |
+| 本仓的分发行为 | 不分发该 wheel；只从其中取出 TZif 数据落到本机缓存，Apache-2.0 的分发义务（随附 LICENSE / NOTICE）不由本仓触发 |
+| 托管部署 | 设置 `PANSHI_TZDB_DIR` 时全程不访问网络，数据由运维提供；本条目仍适用 |
+| SBOM 对应 | 发布 SBOM 时需补一条 `pkg:pypi/tzdata@<current>`；版本以各部署机器的 `current` 为准，非固定值 |
+
 ## SBOM 与合规映射
 
 本项目每次发布产物均生成机器可读 SBOM（CycloneDX JSON/XML，由发布流程的 SBOM 工具生成，随产物分发而非常驻仓库），与 `THIRD-PARTY-NOTICES.md` 共同构成软件供应链合规证据：

@@ -57,8 +57,9 @@
 
 - **出向**：Rust 侧 `chrono`（日期运算与 UTC 时钟）与 `chrono-tz`（IANA 时区库）。
   理由：标准库没有日历类型，也没有时区数据库；cron 的"下一天 / 下月 / 闰日"和命名时区
-  （如 `Asia/Shanghai`）无法在不引入第三方库的前提下可靠实现。Python 侧用标准库 `zoneinfo`，
-  两侧时区口径一致。
+  （如 `Asia/Shanghai`）无法在不引入第三方库的前提下可靠实现。Python 侧用标准库 `zoneinfo`
+  读自建 tzdb（见 [data/zone.md](../data/zone.md)）；Rust 侧仍是 chrono-tz 自带的 2025b，
+  两侧版本尚未对齐，见 TODO。
 - **过程宏**：`panshi-macros` 依赖 `syn` / `quote` / `proc-macro2`，只在编译期使用，不进运行时。
 - **入向**：暂无其它模块依赖本模块。
 
@@ -73,6 +74,8 @@
 
 ## 5. TODO
 
+- Rust 侧换掉 `chrono` / `chrono-tz`（chrono 已被 RUSTSEC-2026-0543 标为 unmaintained），
+  改用 jiff 并接同一份 tzdb 缓存，#105。
 - Rust 的 LRU 淘汰是线性找最久未使用（`maxsize` 缺省 128，足够）；上限放大后再换 O(1) 结构。
 - 宏不支持泛型函数与 `async fn`：泛型的每个单态化都需要独立静态缓存，`async` 需要额外生成 wrapper；
   两者目前都在编译期直接报错。

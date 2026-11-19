@@ -9,15 +9,16 @@
 - **5 段语法**: 分 时 日 月 周。支持 `*`、`a`、`a-b`、`*/n`、`a-b/n`、`a/n` 与逗号列表;
   不提供秒级字段, 也不认 `@daily` 这类别名。
 - **周字段**: `0` 与 `7` 都是周日; 日与周**同时**受限时按 Vixie cron 的 OR 语义。
-- **时区**: `tz` 接受 `ZoneInfo` 名或 `tzinfo`, 缺省 UTC; 表达式按该时区的墙钟解释。
+- **时区**: `tz` 接受 IANA 时区名或 `tzinfo`, 缺省 UTC; 表达式按该时区的墙钟解释。
   跨 DST 缺口不做特殊处理 —— 不存在的墙钟时刻照常构造, 由调用方按业务口径取舍。
 - **可触发性**: 段数、越界、区间反向、步长非法、永不成立(如 `0 0 30 2 *`)都在构造时抛
   `ValueError`, 消息指出是哪一段、为什么。
 """
 
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import datetime, time, timedelta, timezone, tzinfo
 from typing import FrozenSet
-from zoneinfo import ZoneInfo
+
+from ..data.zone import load
 
 __all__ = ["CronSchedule"]
 
@@ -36,17 +37,20 @@ _FIELD_SPECS = (
 def _resolve_tz(tz: str | tzinfo | None) -> tzinfo:
     """把字符串或 tzinfo 统一成 tzinfo; 缺省 UTC。
 
-    :param tz: `ZoneInfo` 名、`tzinfo` 实例, 或 `None`
+    字符串走 `panshi.data.zone.load`, 与其余模块共用同一份 tzdb; `None` 直接给
+    `datetime.timezone.utc`, 连固定偏移的查表都省掉。
+
+    :param tz: IANA 时区名、`tzinfo` 实例, 或 `None`
     :return: 解析出的时区
     :raises TypeError: 传入既不是字符串也不是 `tzinfo`
     """
     if tz is None:
-        return ZoneInfo("UTC")
+        return timezone.utc
     if isinstance(tz, str):
-        return ZoneInfo(tz)
+        return load(tz)
     if isinstance(tz, tzinfo):
         return tz
-    raise TypeError(f"tz 需要 ZoneInfo 名或 tzinfo, 收到 {type(tz).__name__}")
+    raise TypeError(f"tz 需要 IANA 时区名或 tzinfo, 收到 {type(tz).__name__}")
 
 
 def _to_int(text: str, low: int, high: int, label: str) -> int:
