@@ -108,6 +108,7 @@ def _build_root(checked: bool = True) -> Path:
         target.write_bytes(data)
     (root / _VERSION / "version").write_text(_VERSION + "\n", encoding="utf-8")
     (root / "current").write_text(_VERSION + "\n", encoding="utf-8")
+    (root / _VERSION / "zones").write_text("Test/Dst\nTest/Fixed\n", encoding="utf-8")
     if checked:
         (root / "checked").write_text(datetime.now(timezone.utc).date().isoformat() + "\n", encoding="utf-8")
     return root
@@ -150,11 +151,21 @@ def _restore() -> None:
     zone.load.cache_clear()
 
 
-def case_timezone_table() -> None:
-    """地区码表: 已登记、未登记与空值。"""
-    check("timezone_of CN", zone.timezone_of("CN") == "Asia/Shanghai")
-    check("timezone_of 未登记", zone.timezone_of("ZZ") == "UTC")
-    check("timezone_of None", zone.timezone_of(None) == "UTC")
+def case_zones() -> None:
+    """全量入口: 清单有序、存在判断覆盖固定偏移, 缺清单时退化为扫描。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        names = zone.zones()
+        check("zones 有序", list(names) == sorted(names))
+        check("zones 含全部区", "Test/Fixed" in names and "Test/Dst" in names)
+        check("contains 已知", zone.contains("Test/Fixed"))
+        check("contains 未知", not zone.contains("Mars/Olympus"))
+        check("contains 固定偏移", zone.contains("UTC") and zone.contains("Etc/GMT+8"))
+        (root / _VERSION / "zones").unlink()
+        check("无清单时退化扫描", "Test/Fixed" in zone.zones())
+    finally:
+        _restore()
 
 
 def case_fixed_offset() -> None:
@@ -406,7 +417,7 @@ def main() -> int:
 
     :return: 全过为 0, 有失败为 1
     """
-    case_timezone_table()
+    case_zones()
     case_fixed_offset()
     case_load()
     case_classify()

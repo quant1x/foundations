@@ -57,7 +57,13 @@ LOCK_STALE_SECONDS = 600
 """锁文件的存活上限: 进程崩溃留下的锁超过这个时间就被清理。"""
 
 ZONEINFO_PREFIX = "tzdata/zoneinfo/"
-"""wheel 里时区树的根; 其余条目(`tzdata/zones`、`__init__.py`)不取。"""
+"""wheel 里时区树的根; 其余条目(`__init__.py`、`*.tab`)不取。"""
+
+ZONES_FILE = "tzdata/zones"
+"""wheel 里的时区名清单: 598 行, 未排序, 作为 `zone.zones()` 的权威来源。"""
+
+ZONES_LIST = "zones"
+"""落到 `<版本>/zones` 的清单文件名。"""
 
 CURRENT_FILE = "current"
 VERSION_FILE = "version"
@@ -388,10 +394,17 @@ def _install(base: Path, version: str, blob: bytes) -> None:
     zoneinfo = part / "tzdata" / "zoneinfo"
     zoneinfo.mkdir(parents=True, exist_ok=True)
     iana = ""
+    listed: list[str] = []
     try:
         with zipfile.ZipFile(io.BytesIO(blob)) as archive:
             for entry in archive.infolist():
-                if entry.is_dir() or not entry.filename.startswith(ZONEINFO_PREFIX):
+                if entry.is_dir():
+                    continue
+                if entry.filename == ZONES_FILE:
+                    with archive.open(entry) as source:
+                        listed = _zones_of(source.read())
+                    continue
+                if not entry.filename.startswith(ZONEINFO_PREFIX):
                     continue
                 relative = entry.filename[len(ZONEINFO_PREFIX):]
                 _guard(relative)
@@ -408,6 +421,8 @@ def _install(base: Path, version: str, blob: bytes) -> None:
                 target.write_bytes(data)
         if iana:
             write_text_atomic(str(part / IANA_FILE), iana + "\n")
+        if listed:
+            write_text_atomic(str(part / ZONES_LIST), "\n".join(listed) + "\n")
         write_text_atomic(str(part / VERSION_FILE), version + "\n")
         os.replace(part, final)
     except BaseException:
@@ -426,6 +441,20 @@ def _iana_of(source: bytes) -> str:
         if line.startswith("# version "):
             return line[len("# version "):].strip()
     return ""
+
+
+def _zones_of(source: bytes) -> list[str]:
+    """从 wheel 的 `tzdata/zones` 清单取时区名: 去空行与注释, 去重后排序。
+
+    :param source: 清单内容
+    :return: 排序后的时区名
+    """
+    names = {
+        line.strip()
+        for line in source.decode("utf-8", errors="replace").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    return sorted(names)
 
 
 def _guard(relative: str) -> None:

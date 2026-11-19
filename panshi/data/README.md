@@ -16,7 +16,8 @@
 | [holiday_rules.py](holiday_rules.py) | 节假日与作息规则表：**只有数据**, 各地区“名字 → 休市掩码”映射、取名单的分类 / 语言 / subdivision、补假口径、每周休息日 |
 | [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：**只有功能**, `holidays` 库出清单 → 查 `holiday_rules` 得掩码 → 剔休息日 → `TradingCalendar` |
 | [calendar_zone.py](calendar_zone.py) | 地区码表：rili.pro 的 `regionCode` ↔ ISO 3166-1 alpha-2 ↔ 中英文名，只是码表，不含判定逻辑 |
-| [zone.py](zone.py) | 时区契约：ISO 3166-1 alpha-2 → IANA 时区码表，以及按名取时区、偏移查询、墙钟类型与换算；口径见 [zone.md](zone.md) |
+| [zone.py](zone.py) | 时区契约：全量 tzdb 的访问（按名加载、偏移、墙钟类型与换算、`zones` / `contains`）；口径见 [zone.md](zone.md) |
+| [region.py](region.py) | 地区码 → 时区：**业务默认映射**，表外返回 `UTC`；基础设施不参与这个对应 |
 | [tzdb.py](tzdb.py) | tzdb 引导（实现模块，不作为公开 API）：缓存目录、每日探测、下载 wheel、摘要校验与原子换目录；与 `tzdb.rs` 同名同职 |
 | `__init__.py` | 包标记（空文件） |
 
@@ -33,8 +34,9 @@
   PyPI `tzdata` wheel（时区规则，首次使用时下载到 `~/.quant1x/meta/tzdb`）。
 - **下游**：调用方经 `closed_dates_of()` 取闭市日、经 `MarketCalendar` / `TradingCalendar` 取逐日角色；
   `panshi.cache.cron` 经 `zone.load()` 解析 cron 的时区名。
-- **Rust 侧**：`panshi/data/zone.rs` 与 `tzdb.rs` 已按本目录的 Python 语义落地；其余模块（工作日、
-  交易日历）尚未迁入，语义一律以 Python 为准（见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
+- **Rust / Go 侧**：`zone` 与 `tzdb` 已按本目录的 Python 语义落地（`zone.rs` / `tzdb.rs`、
+  `zone.go` / `tzdb.go`）；其余模块（工作日、交易日历）尚未迁入，语义一律以 Python 为准
+  （见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
 
 ## 约定
 

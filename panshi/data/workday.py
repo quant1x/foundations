@@ -63,7 +63,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Generic, Iterator, List, TypeVar
 
-from .zone import load, timezone_of
+from .region import timezone_of
+from .zone import load
 
 T = TypeVar("T")
 

@@ -217,7 +217,7 @@ class HolidayMask(IntFlag):
 ## 八、以 ISO 码挂载的地区
 
 规则表**一律以 ISO 3166-1 alpha-2 码为键**(见 §一), 不经任何地区枚举 —— 下表两地
-照样能挂规则表, 也能拿到完整的 `TradingCalendar`(时区由 [zone.py](../zone.py) 的
+照样能挂规则表, 也能拿到完整的 `TradingCalendar`(时区由 [region.py](../region.py) 的
 `timezone_of()` 提供)。
 
 | 地区 | ISO 键 | holidays 库 | rili.pro | CFETS 基准 | 明细 |

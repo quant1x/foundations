@@ -2,15 +2,14 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""时区契约 —— 地区码表、tzdb 数据源与墙钟换算。
+"""时区契约 —— 全量 tzdb 的访问与墙钟换算。
 
 两件事:
 
-- **码表**: ISO 3166-1 alpha-2 → IANA 时区名。只收本仓库用得到的地区; 未登记一律 `UTC`。
-  纯数据, 不触网、不读盘。
-- **数据**: 时区规则一律从 `tzdb` 管的 TZif 树读, 不读系统的
-  `/usr/share/zoneinfo`, 也不认已安装的 `tzdata` 包 —— 那两处会让同一台机器上的
-  Python 与 Rust 拿到不同的规则。
+- **数据源**: 时区规则一律从 `tzdb` 管的 TZif 树读, 不读系统的 `/usr/share/zoneinfo`,
+  也不认已安装的 `tzdata` 包 —— 那两处会让同一台机器上的 Python 与 Rust 拿到不同的规则;
+- **全量入口**: 任何 tzdb 里的名字都能 [`load`][], 能 [`contains`][] 判断, 能 [`zones`][]
+  枚举。**哪个地区用哪个时区是业务口径**, 不在本模块 —— 见 `panshi/data/region.py`。
 
 墙钟换算是"可能歧义"的: 夏令时前跳会在本地时间上留下不存在的**缺口**(gap), 回拨会让
 同一钟点出现两次(**折叠**/fold)。本模块把判断与取值分开 —— [`classify_local`][]
@@ -23,51 +22,65 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
-from pathlib import PurePosixPath
-from typing import Dict
+from pathlib import Path, PurePosixPath
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from . import tzdb
-
-_DEFAULT_TIMEZONE = "UTC"
-
-_TIMEZONES: Dict[str, str] = {
-    "CN": "Asia/Shanghai",
-    "HK": "Asia/Hong_Kong",
-    "MO": "Asia/Macau",
-    "TW": "Asia/Taipei",
-    "SG": "Asia/Singapore",
-    "JP": "Asia/Tokyo",
-    "US": "America/New_York",
-    "GB": "Europe/London",
-    "EU": "Europe/Berlin",
-    "GH": "Africa/Accra",
-    "DJ": "Africa/Djibouti",
-    "SL": "Africa/Freetown",
-    # UEMOA 八国
-    "BJ": "Africa/Porto-Novo",
-    "BF": "Africa/Ouagadougou",
-    "CI": "Africa/Abidjan",
-    "GW": "Africa/Bissau",
-    "ML": "Africa/Bamako",
-    "NE": "Africa/Niamey",
-    "SN": "Africa/Dakar",
-    "TG": "Africa/Lome",
-}
 
 _GMT_ZONE = re.compile(r"^Etc/GMT([+-])(\d{1,2})$")
 """`Etc/GMT+N` 一类固定偏移: 符号与直觉相反, `+8` 是 UTC-8(zic 沿用 POSIX 的写法)。"""
 
 
-def timezone_of(iso_code: str | None) -> str:
-    """某地区的 IANA 时区; 未登记的返回 `UTC`。
+def zones() -> tuple[str, ...]:
+    """当前 tzdb 的全部时区名, 去重后排序。
 
-    :param iso_code: ISO 3166-1 alpha-2 地区码; `None` / 空串视为未登记
-    :return: IANA 时区名, 不可判定时为 `UTC`
+    来源是 wheel 自带的 `tzdata/zones` 清单(安装时落到 `<版本>/zones`); 老缓存没有这份
+    清单时, 退化为遍历 `tzdata/zoneinfo/`。
+
+    :return: 排序后的时区名
+    :raises tzdb.TzdbError: 冷启动且 tzdb 下载失败
     """
-    if not iso_code:
-        return _DEFAULT_TIMEZONE
-    return _TIMEZONES.get(iso_code, _DEFAULT_TIMEZONE)
+    version_dir = tzdb.ensure()
+    listed = _read_listing(version_dir)
+    if listed:
+        return listed
+    root = version_dir / "tzdata" / "zoneinfo"
+    if not root.is_dir():
+        return ()
+    return tuple(sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()))
+
+
+def contains(name: str) -> bool:
+    """某个时区名是否可用。
+
+    固定偏移(`UTC` / `Etc/UTC` / `Etc/GMT±n`)直接为真, 不触盘; 其余名字查全量清单。
+
+    :param name: IANA 时区名, 大小写敏感
+    :return: 可用为真
+    :raises ValueError: 名字是绝对路径、含反斜杠 / 冒号, 或带 `.` / `..` 段
+    """
+    key = _canonical(name)
+    if _fixed_offset(key) is not None:
+        return True
+    return key in _read_listing(tzdb.ensure())
+
+
+def _read_listing(version_dir: Path) -> tuple[str, ...]:
+    """读 `<版本>/zones` 清单; 没有或为空时返回空元组。
+
+    :param version_dir: 版本目录
+    :return: 排序后的时区名
+    """
+    try:
+        text = (version_dir / "zones").read_text(encoding="utf-8")
+    except OSError:
+        return ()
+    names = {
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    return tuple(sorted(names))
 
 
 @lru_cache(maxsize=None)

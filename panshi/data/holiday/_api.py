@@ -93,7 +93,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Dict, List
 
-from ..zone import load, timezone_of
+from ..region import timezone_of
+from ..zone import load
 
 # 节假日 数据源: RILI.PRO
 # https://rili.pro/api/holiday/getDatesList?regionCode=ghana&year=

@@ -18,7 +18,7 @@
 - 显式传未收录的地区码报错，不拿兜底值冒充属地规则。
 - 日期用 `datetime.date`，**不做时区投影** —— 传进来的就是当地日期；
   由调用方按地区时区从绝对时刻取日期。工作时段与区间另用 `datetime.datetime` /
-  `datetime.time`，时区按 `timezone_of(iso_code)` 取，不在 DST 运算中硬加固定 24 小时。
+  `datetime.time`，时区按 `region.timezone_of(iso_code)` 取，不在 DST 运算中硬加固定 24 小时。
 
 ### 公开 API
 
@@ -30,7 +30,7 @@
 | `workdays(start, end, iso_code="")` | 升序 `YYYY-MM-DD` 字符串列表；仅收明确工作日 |
 | `work_hours(day, iso_code="", begin=None, end=None)` | `WorkSpan \| None` |
 | `is_work_time(moment, iso_code="", begin=None, end=None)` | `bool \| None`；不上班的日期无工作时段 |
-| `timezone_of(iso_code)` | 该地区的 IANA 时区，未登记返回 `UTC` |
+| `timezone_of(iso_code)` | 该地区的默认时区（来自业务映射 [region.py](region.py)），未登记返回 `UTC` |
 | `TimeRange(text, status, iso_code="")` | 每日复用的纯钟点区间 |
 
 `EPOCH`、`DEFAULT_WORK_BEGIN`、`DEFAULT_WORK_END` 分别是兜底起始日、默认 09:00、18:00。
@@ -61,7 +61,7 @@
 - 键一律用 ISO 3166-1 alpha-2 码，不引入地区枚举；
 - 依赖仅标准库（`datetime`），不读文件、不联网；时区一律经 [zone.py](zone.py) 的 `load()` 取，
   首次调用可能触发 tzdb 引导（口径见 [zone.md](zone.md)）；
-- 时区由 [zone.py](zone.py) 的 `timezone_of()` 提供，未登记的一律 `UTC`；
+- 时区由 [region.py](region.py) 的 `timezone_of()` 提供（业务默认映射），未登记的一律 `UTC`；
 
 ## ③ 测试
 

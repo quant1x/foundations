@@ -25,7 +25,7 @@ rili.pro —— 这样就不受 rili.pro 只有 2022 ~ 2026 年数据的限制, 
 
 **规则表一律以 ISO 3166-1 alpha-2 码为键**(`CN` / `HK` / `MO` / `TW` ……), 不引入任何
 地区枚举 —— 主体裁定、一地多规则、一规则跨多地, 枚举都表达不了。ISO 码同时就是
-`holidays` 库取清单用的地区码。时区由 `zone.timezone_of(iso_code)` 提供。
+`holidays` 库取清单用的地区码。时区由 `region.timezone_of(iso_code)` 提供。
 
 判定一条龙:
 
@@ -110,7 +110,7 @@ holidays 库出节假日清单(日期 + 名字)
   闭市集合为空,
   产出的日历只剔休息日 —— 不抛, 记 warning。
 - 清单里出现映射表没覆盖的节假日名时记 warning, 由人工复核后补进 `holiday_rules._HOLIDAY_TYPES`。
-- 日期按该地区时区(`zone.timezone_of(iso_code)`)的当地零点转为 UTC 时间戳。
+- 日期按该地区时区(`region.timezone_of(iso_code)`)的当地零点转为 UTC 时间戳。
 - 映射表的来源与核对: rili.pro usa 2022 ~ 2026 逐年实测, 并以 CFETS 的
   USD 官方休市日(`~/.mopr/meta/calendar/`)对 2026、2027 两年做过核对。
 - 加纳(`GH`)的规则只对 2002 起负责: `holidays` 库 1994 ~ 2001 对该地区返回 0 条,
@@ -150,7 +150,8 @@ from .holiday_rules import (
     _SATURDAY,
     _SUNDAY,
 )
-from .zone import load, timezone_of
+from .region import timezone_of
+from .zone import load
 
 logger = logging.getLogger(__name__)
 
