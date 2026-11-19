@@ -1,0 +1,67 @@
+const std = @import("std");
+
+// Zig 侧的构建入口：暴露模块，并把离线用例挂到 `zig build test`。
+// 真实下载用例单独放在 `test-live`，默认不跑。
+
+const TestCase = struct {
+    name: []const u8,
+    path: []const u8,
+};
+
+const offline_tests = [_]TestCase{
+    .{ .name = "mpr_flag", .path = "mpr/flag/flag_test.zig" },
+    .{ .name = "mpr_argparser_parser", .path = "mpr/argparser/parser_test.zig" },
+    .{ .name = "mpr_argparser_complete", .path = "mpr/argparser/complete_test.zig" },
+    .{ .name = "mpr_argparser_help", .path = "mpr/argparser/help_test.zig" },
+    .{ .name = "mpr_globmatch", .path = "mpr/base/globmatch_test.zig" },
+    .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
+};
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    // 对外模块：消费者用 `@import("panshi_data")` 等拿到公开声明。
+    _ = b.addModule("panshi_data", .{
+        .root_source_file = b.path("panshi/data/zone.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("mpr_flag", .{
+        .root_source_file = b.path("mpr/flag/flag.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("mpr_argparser", .{
+        .root_source_file = b.path("mpr/argparser/parser.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("mpr_globmatch", .{
+        .root_source_file = b.path("mpr/base/globmatch.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const test_step = b.step("test", "运行全部离线用例");
+    for (offline_tests) |item| {
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{
+            .name = item.name,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(item.path),
+                .target = target,
+                .optimize = optimize,
+            }),
+        })).step);
+    }
+
+    const live_step = b.step("test-live", "运行真实下载用例（需要网络）");
+    live_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        .name = "panshi_data_tzdb_live",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("panshi/data/tzdb_live_test.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    })).step);
+}

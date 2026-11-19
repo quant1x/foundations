@@ -66,7 +66,7 @@
 | Rust 静态检查 | `cargo fmt --check`、`cargo clippy -- -D warnings` |
 | Rust 跑用例 | `cargo test --workspace` |
 | Go 跑用例 | `go test ./mpr/flag/... ./mpr/argparser` |
-| Zig 跑用例 | `zig test mpr/flag/flag_test.zig` |
+| Zig 跑用例 | `zig build test`（真实下载：`zig build test-live`；单文件仍可 `zig test ...`） |
 | C++ 构建与用例 | `conan install . -s build_type=Release -s compiler.runtime=dynamic`，再 `cmake --preset release-dynamic`、`cmake --build --preset release-dynamic` |
 | 法规转录自查 | `python scripts/finance_md_check.py` |
 | 编码自查（BOM / CRLF） | [§5.7](CONTRIBUTING.md#57-文件编码与行尾) 的 PowerShell 片段 |
