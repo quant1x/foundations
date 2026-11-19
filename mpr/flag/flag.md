@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | Python | spec | `mpr/flag/flag.py` | 已落地 |
 | Rust | 生产 | `mpr/flag/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`，`publish = false`） | 已落地 |
-| C++ | 存量依赖 | `mpr/flag/flag.hpp` / `flag.cpp`（根 CMake + Conan） | 已落地 |
+| C++ | 存量依赖 | `mpr/flag/flag.h` / `flag.cpp`（根 CMake + Conan） | 已落地 |
 | Go | 工具链 / 对等实现 | `mpr/flag/flag.go` | 已落地 |
 | Zig | 技术储备 | `mpr/flag/flag.zig` | 部分落地（缺自定义 Value 与遍历） |
 

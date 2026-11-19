@@ -11,7 +11,7 @@
 #include <limits>
 #include <system_error>
 
-#include "mpr/flag/flag.hpp"
+#include "mpr/flag/flag.h"
 
 namespace mpr::flag {
 

@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-#include "tzif.hpp"
+#include "tzif.h"
 
 namespace panshi::data {
 

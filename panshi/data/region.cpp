@@ -4,7 +4,7 @@
 #include <string>
 #include <unordered_map>
 
-#include "region.hpp"
+#include "region.h"
 
 namespace panshi::data {
     namespace {

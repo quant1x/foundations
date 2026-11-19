@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "mpr/argparser/error.hpp"
+#include "mpr/argparser/error.h"
 
 namespace argparser {
 

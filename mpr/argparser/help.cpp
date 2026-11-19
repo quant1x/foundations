@@ -9,10 +9,10 @@
 #include <utility>
 #include <vector>
 
-#include "mpr/argparser/error.hpp"
-#include "mpr/argparser/help.hpp"
-#include "mpr/argparser/parser.hpp"
-#include "mpr/argparser/spec.hpp"
+#include "mpr/argparser/error.h"
+#include "mpr/argparser/help.h"
+#include "mpr/argparser/parser.h"
+#include "mpr/argparser/spec.h"
 
 namespace argparser {
     namespace {

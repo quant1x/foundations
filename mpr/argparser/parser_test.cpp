@@ -11,8 +11,8 @@
 #include <utility>
 #include <vector>
 
-#include "mpr/argparser/help.hpp"
-#include "mpr/argparser/parser.hpp"
+#include "mpr/argparser/help.h"
+#include "mpr/argparser/parser.h"
 
 namespace {
 

@@ -36,7 +36,7 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py`、`mpr/**/*.py` |
 | **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `mpr` 基础库（`publish = false`）+ `crates/macros` 过程宏 |
 | **tooling** | Go | 工具链与对等实现 | `mpr/**/*.go` |
-| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
+| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.h` |
 | **reserve** | Zig | 技术验证，不承诺生产 | `mpr/**/*.zig` |
 
 一致性规则（违反即视为缺陷）：

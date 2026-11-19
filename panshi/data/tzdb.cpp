@@ -28,7 +28,7 @@
 #include <thread>
 #include <vector>
 
-#include "tzdb.hpp"
+#include "tzdb.h"
 
 #ifdef _WIN32
 #include <fcntl.h>

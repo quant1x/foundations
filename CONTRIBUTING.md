@@ -78,7 +78,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | 1 | **Python（spec / 研究）** | 先行实现，确定语义、API、默认行为与失败约定；以用例固化边界 | `panshi/`、`mpr/` 与 `labs/` 下的 `.py` |
 | 2 | **Rust（生产）** | spec 确定后逐项落地，面向服务的性能与内存 / 类型安全 | Cargo 工作区的 `panshi`、`mpr`（`publish = false`，lib 名 `mpr`）与 `crates/macros` |
 | — | **Go（工具链 / 对等实现）** | 工具链与对等实现 | `mpr/**/*.go` |
-| — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.hpp` |
+| — | **C++（存量依赖）** | 早期项目依赖的兼容实现，MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.h` |
 | — | **Zig（技术储备）** | 技术验证，不承诺生产 | `mpr/**/*.zig`（按需） |
 
 - **主线是 Python → Rust**：语义先由 Python 定，Rust 为生产实现；Go / C++ / Zig 按需对等落地，
@@ -139,7 +139,7 @@ panshi/data/
     └── …              # 其余地区, 一地区一份
 ```
 
-同一功能需要 Go / C++ / Zig 版本时，在同目录再放同词干的 `*.go` / `*.cpp` + `*.hpp` / `*.zig`，
+同一功能需要 Go / C++ / Zig 版本时，在同目录再放同词干的 `*.go` / `*.cpp` + `*.h` / `*.zig`，
 仍只换后缀、不按语言拆目录。
 
 **不得**按语言拆目录（`python/`、`rust/`）把同一功能物理隔开 —— 同目录并列才能形成"看到
@@ -169,7 +169,8 @@ panshi/data/
 写作 `holiday/chn.md`、`holiday/hkg.md`，索引入口是 `holiday/README.md`；Python 模块的角色后缀用
 `_test`。前缀只用于同族分组，功能名已唯一的文件直接以功能名命名（`calendar.py`、`types.py`）。
 
-扩展名同样收口：**本仓自有的 YAML 一律 `.yaml`，禁止 `.yml`** —— 源码、配置与数据同等适用，
+扩展名同样收口：**本仓自有的 C++ 源码：头文件一律 `.h`，禁止 `.hpp`；源文件用 `.cpp`** —— 这是
+硬规定，新增与改名一律照此办理；许可证工具对外支持的扩展名不在本条范围内。**本仓自有的 YAML 一律 `.yaml`，禁止 `.yml`** —— 源码、配置与数据同等适用，
 不因工具默认或外部样例而破例；`docs/` 下的外部资料不受此约束，保持原样。
 
 ### 3.5 `temp/`：仓库的垃圾站
@@ -226,10 +227,10 @@ panshi/data/
 
 ### 4.3 C++ 命名空间与头文件
 
-- **命名空间以 `mpr` 为根**，仓库根下的子目录为第二级：`mpr/flag/flag.hpp` → `mpr::flag`。
+- **命名空间以 `mpr` 为根**，仓库根下的子目录为第二级：`mpr/flag/flag.h` → `mpr::flag`。
 - 存量 `mpr/argparser/` 仍是裸命名空间 `argparser`（未挂根），按模块逐个收敛，**不做一次性大范围
   改名**；新写的 C++ 代码不再沿用该形态。
-- **头文件引用**：一律引号形式、以 `mpr/` 打头 —— `#include "mpr/argparser/spec.hpp"`。构建的
+- **头文件引用**：一律引号形式、以 `mpr/` 打头 —— `#include "mpr/argparser/spec.h"`。构建的
   include 根是仓库根，源码树与安装布局都命中这一形态；**禁止**逐级回溯的 `"../base/cron.h"` 与
   少了 `mpr/` 前缀的写法。同目录引用写文件名，第三方与标准库仍用尖括号
   （`#include <string>` / `#include <spdlog/spdlog.h>`）。
@@ -468,7 +469,7 @@ ipynb / wiki / txt 等不设任何属性，新增这类文件不必回来补规�
 **提交前自查**（PowerShell，一次看 BOM 与 CRLF，无输出即合规）：
 
 ```powershell
-Get-ChildItem -Recurse -Include *.py,*.rs,*.go,*.cpp,*.hpp,*.h,*.zig,*.md -File | ForEach-Object {
+Get-ChildItem -Recurse -Include *.py,*.rs,*.go,*.cpp,*.h,*.zig,*.md -File | ForEach-Object {
     $b = [IO.File]::ReadAllBytes($_.FullName)
     # BOM 要全文找, 不能只看头三字节: 更隐蔽的是某次拼接把它混进了行中间
     $bom = 0; $i = 0

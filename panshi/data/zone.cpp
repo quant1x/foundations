@@ -10,8 +10,8 @@
 #include <optional>
 #include <string>
 
-#include "tzdb.hpp"
-#include "zone.hpp"
+#include "tzdb.h"
+#include "zone.h"
 
 namespace panshi::data {
     namespace {

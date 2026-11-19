@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "mpr/flag/flag.hpp"
+#include "mpr/flag/flag.h"
 
 using mpr::flag::Flag;
 using mpr::flag::FlagError;

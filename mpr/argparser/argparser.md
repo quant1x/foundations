@@ -18,7 +18,7 @@
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `mpr/argparser/spec.py` / `parser.py` / `help.py` / `error.py` / `complete.py` / `derive.py` | 已落地 | 由它确定语义、API 与失败口径 |
 | 生产实现 | Rust（生产） | `mpr/argparser/spec.rs` / `error.rs` / `parser.rs` / `help.rs` / `complete.rs` | 已落地 | 四层与入口齐（`parse_or_exit` / `print_help`），另加补全生成，与 Python spec 同口径 |
-| 扩展 | C++（存量依赖） | `mpr/argparser/spec.hpp` / `spec.cpp` / `error.hpp` / `error.cpp` / `parser.hpp` / `parser.cpp` / `help.hpp` / `help.cpp` / `complete.hpp` / `complete.cpp` | 已落地 | 四层与入口齐，另加补全生成；CMake 目标 `mpr_argparser`，当前无调用方 |
+| 扩展 | C++（存量依赖） | `mpr/argparser/spec.h` / `spec.cpp` / `error.h` / `error.cpp` / `parser.h` / `parser.cpp` / `help.h` / `help.cpp` / `complete.h` / `complete.cpp` | 已落地 | 四层与入口齐，另加补全生成；CMake 目标 `mpr_argparser`，当前无调用方 |
 | 扩展 | Go（工具链 / 对等） | `mpr/argparser/spec.go` / `error.go` / `parser.go` / `help.go` / `complete.go` | 已落地 | 四层与入口齐，另加补全生成；包 `mpr/argparser`，当前无调用方 |
 | 扩展 | Zig（技术储备） | `mpr/argparser/spec.zig` / `error.zig` / `parser.zig` / `help.zig` / `complete.zig` | 已落地 | 四层与入口齐，另加补全生成；无 `build.zig`，用例直接 `zig test` |
 
@@ -254,7 +254,7 @@ Rust 的 61 条里有 9 条（`help.rs` 内联 `mod tests`）与 5 条补全生�
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/argparser` ＋ `python -m pyright mpr/argparser` | 规则族见 `pyproject.toml` 的 `[tool.ruff.lint]`（`E4/E7/E9/F` + `UP037/UP045`），类型检查为 `basic`，实测两条命令均 0 报错；`Namespace` 的属性读法由类上的 `__getattr__` 声明，类型检查据此认可任意属性名 |
 | Rust | `cargo fmt` ＋ `cargo clippy -D warnings` | `cargo fmt -p quant1x-mpr -- --check` ＋ `cargo clippy -p quant1x-mpr --all-targets -- -D warnings` | 组件见根 `rust-toolchain.toml` |
-| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror mpr/argparser/*.hpp mpr/argparser/*.cpp` ＋ `clang-tidy mpr/argparser/*.cpp -- -std=c++20 -I.` | 配置在仓库根（`.clang-format` / `.clang-tidy` / `.clangd`），实测 12 个源文件 0 违规、7 个 TU 0 告警；`Value` 的值语义递归按 `NOLINT(misc-no-recursion)` 豁免，系统头 `xutility` 由 `HeaderFilter` 排除；clangd 走 `.clangd` 的兜底参数（`-std=c++20` 与 `-I../..`）—— CMake 走 VS 生成器，不导出 `compile_commands.json` |
+| C++ | `clang-format --dry-run -Werror` ＋ `clang-tidy` | `clang-format --dry-run -Werror mpr/argparser/*.h mpr/argparser/*.cpp` ＋ `clang-tidy mpr/argparser/*.cpp -- -std=c++20 -I.` | 配置在仓库根（`.clang-format` / `.clang-tidy` / `.clangd`），实测 12 个源文件 0 违规、7 个 TU 0 告警；`Value` 的值语义递归按 `NOLINT(misc-no-recursion)` 豁免，系统头 `xutility` 由 `HeaderFilter` 排除；clangd 走 `.clangd` 的兜底参数（`-std=c++20` 与 `-I../..`）—— CMake 走 VS 生成器，不导出 `compile_commands.json` |
 | Go | `gofmt -l` ＋ `go vet` | `gofmt -l mpr/argparser` ＋ `go vet ./mpr/argparser` | 实测两条命令均无输出 |
 | Zig | `zig fmt --check` | `zig fmt --check mpr/argparser/spec.zig mpr/argparser/error.zig mpr/argparser/parser.zig mpr/argparser/help.zig mpr/argparser/complete.zig mpr/argparser/parser_test.zig mpr/argparser/help_test.zig mpr/argparser/complete_test.zig` | 实测通过；本模块无 `build.zig`，不提供 `zig build test` |
 

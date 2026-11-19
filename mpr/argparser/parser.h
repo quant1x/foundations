@@ -13,8 +13,8 @@
 #include <variant>
 #include <vector>
 
-#include "mpr/argparser/error.hpp"
-#include "mpr/argparser/spec.hpp"
+#include "mpr/argparser/error.h"
+#include "mpr/argparser/spec.h"
 
 namespace argparser {
 

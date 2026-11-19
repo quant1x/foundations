@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "mpr/base/globmatch.hpp"
+#include "mpr/base/globmatch.h"
 
 using mpr::base::globmatch::matches;
 using mpr::base::globmatch::matches_any;

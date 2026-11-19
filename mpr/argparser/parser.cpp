@@ -10,7 +10,7 @@
 #include <set>
 #include <stdexcept>
 
-#include "mpr/argparser/parser.hpp"
+#include "mpr/argparser/parser.h"
 
 #if defined(_WIN32)
 #include <io.h>
@@ -18,7 +18,7 @@
 #include <unistd.h>
 #endif
 
-#include "mpr/argparser/help.hpp"
+#include "mpr/argparser/help.h"
 
 namespace argparser {
 

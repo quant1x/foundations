@@ -13,7 +13,7 @@
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `mpr/base/globmatch.py` | 已落地 | 语义、API 与边界以它为准 |
 | 生产实现 | Rust（生产） | `mpr/base/globmatch.rs`（`mpr::base::globmatch`） | 已落地 | 与 Python 同一批样本 |
-| 扩展 | C++（存量依赖） | `mpr/base/globmatch.hpp` / `globmatch.cpp` | 已落地 | 根 CMake 目标 `mpr_globmatch` |
+| 扩展 | C++（存量依赖） | `mpr/base/globmatch.h` / `globmatch.cpp` | 已落地 | 根 CMake 目标 `mpr_globmatch` |
 | 扩展 | Go（工具链 / 对等） | `mpr/base/globmatch.go`（`package base`） | 已落地 | `Match` / `MatchAny` |
 | 扩展 | Zig（技术储备） | `mpr/base/globmatch.zig` | 已落地 | `zig test` 直接跑 |
 

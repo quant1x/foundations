@@ -24,8 +24,8 @@
 #include <utility>
 #include <vector>
 
-#include "region.hpp"
-#include "zone.hpp"
+#include "region.h"
+#include "zone.h"
 
 #ifdef _WIN32
 #include <process.h>

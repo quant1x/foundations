@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include "mpr/argparser/complete.hpp"
-#include "mpr/argparser/parser.hpp"
-#include "mpr/argparser/spec.hpp"
+#include "mpr/argparser/complete.h"
+#include "mpr/argparser/parser.h"
+#include "mpr/argparser/spec.h"
 
 namespace {
 

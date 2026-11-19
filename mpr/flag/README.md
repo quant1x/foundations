@@ -9,7 +9,7 @@ Go `flag` 语义的参数解析，跨语言同口径。只做解析，不管子�
 | `flag.py` | Python spec；包门脸是 `__init__.py` |
 | `flag.rs` | Rust 实现，由 `mpr/mod.rs` 的 `#[path]` 指向，路径 `mpr::flag` |
 | `flag.go` | Go 实现，包 `flag` |
-| `flag.hpp` / `flag.cpp` | C++ 实现，命名空间 `mpr::flag` |
+| `flag.h` / `flag.cpp` | C++ 实现，命名空间 `mpr::flag` |
 | `flag.zig` | Zig 实现（技术储备） |
 | `flag.md` | 功能清单、解析口径、测试与 TODO |
 | `flag_test.py` / `.go` / `.cpp` / `.zig` | 各语言用例 |
