@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.62] - 2026-11-19
+### Changed
+- docs[multi]:明确本仓是 Quant1X 组织的并行研究项目
+  - 工单：#104
+  - README 新增「与组织内其它项目的关系」：本仓为 Quant1X（鲲腾）组织内其它项目（如集成项目
+    quant1x、工具库 mopr）做功能研究与试错，语义先在这里成形，稳定后由对方按需迁入
+  - 三条边界：仓内自足（不依赖组织内其它项目的实现）、允许阶段性重复（本仓负责试错与收敛）、
+    迁出即各自发展（不做跨仓双向同步）
+  - CONTRIBUTING §1 补同口径一段作为契约侧出处；AGENTS 保持只做入口索引
+  - 验证：仅 Markdown 改动；labs-license-header --check 267 个文件通过
+- release version 0.2.62
+
 ## [0.2.61] - 2026-11-19
 ### Changed
 - docs[multi]:globmatch 与忽略清单文档去掉 gitignore 参照
@@ -4993,7 +5005,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...HEAD
+[0.2.62]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...v0.2.62
 [0.2.61]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...v0.2.61
 [0.2.60]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...v0.2.60
 [0.2.59]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...v0.2.59
