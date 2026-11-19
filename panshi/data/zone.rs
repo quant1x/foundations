@@ -457,4 +457,104 @@ mod tests {
         );
         assert!(shanghai.expect("名字判断不应失败"));
     }
+
+    #[test]
+    fn matches_python_samples() {
+        use sha2::{Digest, Sha256};
+
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let base = std::env::temp_dir().join(format!("panshi-samples-{}", std::process::id()));
+        let zoneinfo = base.join("2026.6").join("tzdata").join("zoneinfo").join("Test");
+        std::fs::create_dir_all(&zoneinfo).expect("建临时目录");
+        let fixed_bytes = tzif(&[], &[(8 * 3600, false, "CST")]);
+        let dst_bytes = tzif(
+            &[(SPRING, 1), (AUTUMN, 0)],
+            &[(-5 * 3600, false, "EST"), (-4 * 3600, true, "EDT")],
+        );
+        std::fs::write(zoneinfo.join("Fixed"), &fixed_bytes).expect("写 TZif");
+        std::fs::write(zoneinfo.join("Dst"), &dst_bytes).expect("写 TZif");
+        std::fs::write(base.join("2026.6").join("version"), "2026.6
+").expect("写版本");
+        std::fs::write(base.join("current"), "2026.6
+").expect("写 current");
+        std::fs::write(base.join("2026.6").join("zones"), "Test/Dst
+Test/Fixed
+").expect("写清单");
+
+        // SAFETY: 由 ENV_LOCK 串行; 其余用例不读该变量
+        unsafe { std::env::set_var("PANSHI_TZDB_DIR", &base) };
+
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/data/zone_samples.json"
+        ))
+        .expect("读取对拍样本");
+        let samples: serde_json::Value = serde_json::from_str(&raw).expect("解析对拍样本");
+
+        let mut hashes_ok = true;
+        for (name, bytes) in [("Test/Fixed", &fixed_bytes), ("Test/Dst", &dst_bytes)] {
+            let digest: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+            hashes_ok &= samples["sha256"][name].as_str() == Some(digest.as_str());
+        }
+        let names = zones().expect("清单");
+        let expected: Vec<&str> = samples["zones"]
+            .as_array()
+            .expect("zones")
+            .iter()
+            .map(|value| value.as_str().expect("zone name"))
+            .collect();
+        let names_ok = names == expected;
+
+        let mut offsets = Vec::new();
+        for case in samples["offsets"].as_array().expect("offsets") {
+            let name = case["zone"].as_str().expect("zone");
+            let timestamp = case["timestamp"].as_i64().expect("timestamp");
+            let expected_offset = case["offset"].as_i64().expect("offset") as i32;
+            offsets.push((offset_at(name, timestamp).expect("offset_at"), expected_offset));
+        }
+
+        let mut civils = Vec::new();
+        for case in samples["civils"].as_array().expect("civils") {
+            let name = case["zone"].as_str().expect("zone");
+            let parts = case["civil"].as_array().expect("civil");
+            let civil = date(
+                parts[0].as_i64().expect("year") as i16,
+                parts[1].as_i64().expect("month") as i8,
+                parts[2].as_i64().expect("day") as i8,
+            )
+            .at(
+                parts[3].as_i64().expect("hour") as i8,
+                parts[4].as_i64().expect("minute") as i8,
+                parts[5].as_i64().expect("second") as i8,
+                0,
+            );
+            let zone = load(name).expect("load");
+            let kind = match classify_in(&zone, civil) {
+                LocalKind::Ok => "ok",
+                LocalKind::Gap => "gap",
+                LocalKind::Fold => "fold",
+            };
+            civils.push((
+                kind.to_string(),
+                case["kind"].as_str().expect("kind").to_string(),
+                to_timestamp_in(&zone, civil).expect("to_timestamp"),
+                case["timestamp"].as_i64().expect("timestamp"),
+            ));
+        }
+
+        unsafe { std::env::remove_var("PANSHI_TZDB_DIR") };
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert!(hashes_ok, "TZif 字节应与 Python 样本一致");
+        assert!(names_ok, "时区清单应与样本一致");
+        for (actual, expected) in offsets {
+            assert_eq!(actual, expected);
+        }
+        for (actual_kind, expected_kind, actual_ts, expected_ts) in civils {
+            assert_eq!(actual_kind, expected_kind);
+            assert_eq!(actual_ts, expected_ts);
+        }
+    }
 }

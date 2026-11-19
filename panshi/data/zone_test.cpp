@@ -1,9 +1,16 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-// zone 的用例: 固定偏移、非法名、缺口 / 折叠、全量清单与托管目录。
+// zone 的用例: 固定偏移、非法名、缺口 / 折叠、全量清单、托管目录与对拍样本。
 //
 // 样本在内存里现拼 TZif, 仓库不保存任何 TZif 字节; 常规用例不出网。
+
+#ifdef _WIN32
+#define NOMINMAX
+#endif
+
+#include <openssl/evp.h>
+#include <rapidjson/document.h>
 
 #include <algorithm>
 #include <chrono>
@@ -116,19 +123,92 @@ namespace {
 
     constexpr std::int32_t spring = 1'710'054'000;  // 2024-03-10T07:00Z 前拨
     constexpr std::int32_t autumn = 1'730'613'600;  // 2024-11-03T06:00Z 回拨
+
+    std::string sha256_hex(const std::string &data) {
+        unsigned char digest[EVP_MAX_MD_SIZE];
+        unsigned int  length  = 0;
+        EVP_MD_CTX   *context = EVP_MD_CTX_new();
+        EVP_DigestInit_ex(context, EVP_sha256(), nullptr);
+        EVP_DigestUpdate(context, data.data(), data.size());
+        EVP_DigestFinal_ex(context, digest, &length);
+        EVP_MD_CTX_free(context);
+        static const char *hex = "0123456789abcdef";
+        std::string        text;
+        for (unsigned int index = 0; index < length; ++index) {
+            text.push_back(hex[digest[index] >> 4]);
+            text.push_back(hex[digest[index] & 0x0F]);
+        }
+        return text;
+    }
 }  // namespace
 
 int main() {
-    const fs::path base = fs::temp_directory_path() /
-                          ("panshi-zone-cpp-" +
-                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Fixed", build_tzif({}, {{8 * 3600, false, "CST"}}));
-    write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Dst",
-               build_tzif({{spring, 1}, {autumn, 0}}, {{-5 * 3600, false, "EST"}, {-4 * 3600, true, "EDT"}}));
+    const fs::path    base        = fs::temp_directory_path() /
+                                    ("panshi-zone-cpp-" +
+                                     std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const std::string fixed_bytes = build_tzif({}, {{8 * 3600, false, "CST"}});
+    const std::string dst_bytes   = build_tzif({{spring, 1}, {autumn, 0}},
+                                               {{-5 * 3600, false, "EST"}, {-4 * 3600, true, "EDT"}});
+    write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Fixed", fixed_bytes);
+    write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Dst", dst_bytes);
     write_file(base / "2026.6" / "version", "2026.6\n");
     write_file(base / "2026.6" / "zones", "Test/Dst\nTest/Fixed\n");
     write_file(base / "current", "2026.6\n");
     set_env("PANSHI_TZDB_DIR", base.string());
+
+    {
+        std::ifstream       stream(std::string(PANSHI_SOURCE_DIR) + "/panshi/data/zone_samples.json", std::ios::binary);
+        std::string         raw((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        rapidjson::Document samples;
+        samples.Parse(raw.c_str());
+        check("样本可解析", !samples.HasParseError() && samples.IsObject());
+
+        const auto &hashes = samples["sha256"];
+        check("TZif 摘要一致",
+              std::string(hashes["Test/Fixed"].GetString()) == sha256_hex(fixed_bytes) &&
+                  std::string(hashes["Test/Dst"].GetString()) == sha256_hex(dst_bytes));
+
+        const auto names    = panshi::data::zones();
+        bool       names_ok = names.size() == samples["zones"].Size();
+        for (rapidjson::SizeType index = 0; names_ok && index < names.size(); ++index) {
+            names_ok = names[index] == samples["zones"][index].GetString();
+        }
+        check("清单与样本一致", names_ok);
+
+        bool offsets_ok = true;
+        for (const auto &item : samples["offsets"].GetArray()) {
+            offsets_ok &= panshi::data::load(item["zone"].GetString()).offset_at(item["timestamp"].GetInt64()) ==
+                          item["offset"].GetInt();
+        }
+        check("偏移与样本一致", offsets_ok);
+
+        bool civils_ok = true;
+        for (const auto &item : samples["civils"].GetArray()) {
+            const auto               &parts = item["civil"].GetArray();
+            const panshi::data::Civil civil{parts[0].GetInt(),
+                                            parts[1].GetInt(),
+                                            parts[2].GetInt(),
+                                            parts[3].GetInt(),
+                                            parts[4].GetInt(),
+                                            parts[5].GetInt()};
+            const auto                zone = panshi::data::load(item["zone"].GetString());
+            const char               *kind = nullptr;
+            switch (zone.classify(civil)) {
+                case panshi::data::LocalKind::OK:
+                    kind = "ok";
+                    break;
+                case panshi::data::LocalKind::GAP:
+                    kind = "gap";
+                    break;
+                case panshi::data::LocalKind::FOLD:
+                    kind = "fold";
+                    break;
+            }
+            civils_ok &= std::string(kind) == item["kind"].GetString() &&
+                         zone.to_timestamp(civil) == item["timestamp"].GetInt64();
+        }
+        check("墙钟与样本一致", civils_ok);
+    }
 
     check("UTC 偏移为 0", panshi::data::load("UTC").offset_at(0) == 0);
     check("Etc/GMT+8 是 UTC-8", panshi::data::load("Etc/GMT+8").offset_at(0) == -8 * 3600);

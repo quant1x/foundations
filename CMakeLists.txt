@@ -79,5 +79,6 @@ if(FOUNDATIONS_BUILD_TESTS)
 
     add_executable(panshi_data_zone_test panshi/data/zone_test.cpp)
     target_link_libraries(panshi_data_zone_test PRIVATE panshi_data)
+    target_compile_definitions(panshi_data_zone_test PRIVATE PANSHI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME panshi_data_zone COMMAND panshi_data_zone_test)
 endif()

@@ -11,10 +11,14 @@ package data
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -249,5 +253,91 @@ func TestLiveDownload(t *testing.T) {
 	}
 	if ok, err := Contains("Asia/Shanghai"); err != nil || !ok {
 		t.Errorf("Contains(Asia/Shanghai) = %v, %v", ok, err)
+	}
+}
+
+type pythonSamples struct {
+	Zones   []string          `json:"zones"`
+	Hashes  map[string]string `json:"sha256"`
+	Offsets []struct {
+		Zone      string `json:"zone"`
+		Timestamp int64  `json:"timestamp"`
+		Offset    int    `json:"offset"`
+	} `json:"offsets"`
+	Civils []struct {
+		Zone      string `json:"zone"`
+		Civil     [6]int `json:"civil"`
+		Kind      string `json:"kind"`
+		Timestamp int64  `json:"timestamp"`
+	} `json:"civils"`
+}
+
+// TestPythonSamples 读 Python 生成的样本: 先比对 TZif 摘要, 再逐条断言。
+func TestPythonSamples(t *testing.T) {
+	raw, err := os.ReadFile("zone_samples.json")
+	if err != nil {
+		t.Fatalf("读取对拍样本: %v", err)
+	}
+	var samples pythonSamples
+	if err := json.Unmarshal(raw, &samples); err != nil {
+		t.Fatalf("解析对拍样本: %v", err)
+	}
+
+	base := t.TempDir()
+	zoneinfo := filepath.Join(base, "2026.6", "tzdata", "zoneinfo", "Test")
+	if err := os.MkdirAll(zoneinfo, 0o755); err != nil {
+		t.Fatalf("建临时目录: %v", err)
+	}
+	fixed := buildTZif(nil, []tzType{{offset: 8 * 3600, name: "CST"}})
+	dst := buildTZif(
+		[]tzTransition{{at: spring, kind: 1}, {at: autumn, kind: 0}},
+		[]tzType{{offset: -5 * 3600, name: "EST"}, {offset: -4 * 3600, dst: true, name: "EDT"}},
+	)
+	for name, data := range map[string][]byte{"Fixed": fixed, "Dst": dst} {
+		if err := os.WriteFile(filepath.Join(zoneinfo, name), data, 0o644); err != nil {
+			t.Fatalf("写 TZif: %v", err)
+		}
+	}
+	for path, content := range map[string]string{
+		filepath.Join(base, "2026.6", "version"): "2026.6\n",
+		filepath.Join(base, "current"):           "2026.6\n",
+		filepath.Join(base, "2026.6", "zones"):   "Test/Dst\nTest/Fixed\n",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("写 %s: %v", path, err)
+		}
+	}
+	t.Setenv("PANSHI_TZDB_DIR", base)
+
+	for name, data := range map[string][]byte{"Test/Fixed": fixed, "Test/Dst": dst} {
+		digest := fmt.Sprintf("%x", sha256.Sum256(data))
+		if samples.Hashes[name] != digest {
+			t.Errorf("%s 的 TZif 摘要不一致: %s != %s", name, digest, samples.Hashes[name])
+		}
+	}
+
+	names, err := Zones()
+	if err != nil {
+		t.Fatalf("Zones: %v", err)
+	}
+	if !slices.Equal(names, samples.Zones) {
+		t.Errorf("清单 = %v, 期望 %v", names, samples.Zones)
+	}
+	for _, item := range samples.Offsets {
+		offset, err := OffsetAt(item.Zone, item.Timestamp)
+		if err != nil || offset != item.Offset {
+			t.Errorf("%s@%d = %d (%v), 期望 %d", item.Zone, item.Timestamp, offset, err, item.Offset)
+		}
+	}
+	for _, item := range samples.Civils {
+		civil := time.Date(item.Civil[0], time.Month(item.Civil[1]), item.Civil[2], item.Civil[3], item.Civil[4], item.Civil[5], 0, time.UTC)
+		kind, err := ClassifyLocal(item.Zone, civil)
+		if err != nil || string(kind) != item.Kind {
+			t.Errorf("%s %v 分类 = %q (%v), 期望 %q", item.Zone, item.Civil, kind, err, item.Kind)
+		}
+		stamp, err := ToTimestamp(item.Zone, civil)
+		if err != nil || stamp != item.Timestamp {
+			t.Errorf("%s %v 时间戳 = %d (%v), 期望 %d", item.Zone, item.Civil, stamp, err, item.Timestamp)
+		}
 	}
 }
