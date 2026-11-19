@@ -9,6 +9,9 @@
 //!
 //! 与 Python 3.13 `PurePath.full_match()`、bash `globstar` 同义; 只做匹配,
 //! 不接触文件系统。
+//!
+//! 路径与模式都可写成**项目根绝对形式** (前导 `/`), 与相对形式等价: 匹配一律以
+//! 项目根为锚, `/mpr/3rd/a.h` 与 `mpr/3rd/a.h` 是同一个位置, 两侧可混写。
 
 const std = @import("std");
 

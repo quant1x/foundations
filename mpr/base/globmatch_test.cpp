@@ -55,6 +55,14 @@ namespace {
         check("segment/unclosed-class", matches("a[b.h", "a[b.h"));
     }
 
+    void root_absolute_form() {
+        check("root-abs/path", matches("/mpr/3rd/a.h", "mpr/3rd/**"));
+        check("root-abs/pattern", matches("mpr/3rd/a.h", "/mpr/3rd/**"));
+        check("root-abs/both", matches("/mpr/3rd/a.h", "/mpr/3rd/**"));
+        check("root-abs/no-prefix", !matches("/x/mpr/3rd/a.h", "/mpr/3rd/**"));
+        check("root-abs/globstar", matches("/a/b.h", "/**/*.h"));
+    }
+
     void dotfile_and_case() {
         check("dotfile", matches(".hidden.h", "*.h"));
         check("case-sensitive", !matches("A.H", "*.h"));
@@ -86,6 +94,7 @@ int main() {
     globstar_zero_or_more_segments();
     anchored();
     single_segment_wildcards();
+    root_absolute_form();
     dotfile_and_case();
     trailing_globstar_needs_one_segment();
     empty_inputs();

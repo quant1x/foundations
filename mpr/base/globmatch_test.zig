@@ -41,6 +41,14 @@ test "single segment wildcards" {
     try expectMatch("a[b.h", "a[b.h", true);
 }
 
+test "root absolute form" {
+    try expectMatch("/mpr/3rd/a.h", "mpr/3rd/**", true);
+    try expectMatch("mpr/3rd/a.h", "/mpr/3rd/**", true);
+    try expectMatch("/mpr/3rd/a.h", "/mpr/3rd/**", true);
+    try expectMatch("/x/mpr/3rd/a.h", "/mpr/3rd/**", false);
+    try expectMatch("/a/b.h", "/**/*.h", true);
+}
+
 test "dotfile and case" {
     try expectMatch(".hidden.h", "*.h", true);
     try expectMatch("A.H", "*.h", false);

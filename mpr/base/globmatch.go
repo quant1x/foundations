@@ -14,6 +14,9 @@ import "strings"
 // (`*` 不跨段、大小写敏感、点开头的名字照常匹配)。模式以 `/**` 结尾时追加一个
 // 隐式 `*`(要求目录下至少一个条目), 等价 `/**/*`。
 //
+// 路径与模式都可写成项目根绝对形式 (前导 `/`), 与相对形式等价: 匹配一律以项目根为锚,
+// `/mpr/3rd/a.h` 与 `mpr/3rd/a.h` 是同一个位置, 两侧可混写。
+//
 // path 或 pattern 为空时返回 false。
 func Match(path, pattern string) bool {
 	if path == "" || pattern == "" {

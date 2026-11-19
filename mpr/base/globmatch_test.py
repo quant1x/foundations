@@ -50,6 +50,15 @@ class MatchTest(unittest.TestCase):
         self.assertFalse(match("az.h", "a[a-].h"))
         self.assertTrue(match("a[b.h", "a[b.h"))
 
+    def test_root_absolute_form(self):
+        """**用例**: 项目根绝对写法（前导 `/`）与相对写法等价, 两侧可混写
+        """
+        self.assertTrue(match("/mpr/3rd/a.h", "mpr/3rd/**"))
+        self.assertTrue(match("mpr/3rd/a.h", "/mpr/3rd/**"))
+        self.assertTrue(match("/mpr/3rd/a.h", "/mpr/3rd/**"))
+        self.assertFalse(match("/x/mpr/3rd/a.h", "/mpr/3rd/**"))
+        self.assertTrue(match("/a/b.h", "/**/*.h"))
+
     def test_dotfile_and_case(self):
         """**用例**: 点开头的名字照常匹配 (fnmatch 语义), 大小写敏感
         """

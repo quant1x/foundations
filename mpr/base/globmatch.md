@@ -21,8 +21,11 @@
 
 **统一口径**：
 
-- **输入**：`path` 与 `pattern` 均为 `/` 分隔的字符串；连续 `/` 与首尾 `/` 视同分隔符（空段丢弃）。
+- **输入**：`path` 与 `pattern` 均为 `/` 分隔的字符串；连写 `/` 视同分隔符（空段丢弃）。
   `path` 或 `pattern` 为空时一律返回假。
+- **项目根绝对形式**：两者都可带前导 `/`，表示「从项目根算起」，与相对写法等价
+  （`/mpr/3rd/a.h` ≡ `mpr/3rd/a.h`，两侧可混写）；匹配本身始终以项目根为锚，前导 `/` 只是显式标记。
+  文件系统绝对路径（`D:/repo/...`、`/home/...`）不是本模块的输入，调用方须先相对化。
 - **锚定**：从第一个段起整条比对，不做「右对齐」（`libs/*.h` 不命中 `x/libs/a.h`）。
 - **段匹配**：`**`（整段）匹配零到多段；模式以 `/**` 结尾时要求目录下至少一个条目（等价
   `/**/*`，即 `a/**` 不命中 `a` 本身）；其余段按 `*`（任意序列，可空）、`?`（单个 Unicode 标量）、
@@ -59,11 +62,11 @@
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `mpr/base/globmatch_test.py` | 8 | `python -m mpr.base.globmatch_test` |
-| Rust | `mpr/base/globmatch.rs` 内联 `mod tests` | 7 | `cargo test -p quant1x-mpr --lib globmatch` |
-| C++ | `mpr/base/globmatch_test.cpp` | 7 | `ctest --test-dir build/debug-dynamic -C Debug -R mpr_globmatch` |
-| Go | `mpr/base/globmatch_test.go` | 7 | `go test ./mpr/base/` |
-| Zig | `mpr/base/globmatch_test.zig` | 7 | `zig test mpr/base/globmatch_test.zig` |
+| Python（spec） | `mpr/base/globmatch_test.py` | 9 | `python -m mpr.base.globmatch_test` |
+| Rust | `mpr/base/globmatch.rs` 内联 `mod tests` | 8 | `cargo test -p quant1x-mpr --lib globmatch` |
+| C++ | `mpr/base/globmatch_test.cpp` | 8 | `ctest --test-dir build/debug-dynamic -C Debug -R mpr_globmatch` |
+| Go | `mpr/base/globmatch_test.go` | 8 | `go test ./mpr/base/` |
+| Zig | `mpr/base/globmatch_test.zig` | 8 | `zig test mpr/base/globmatch_test.zig` |
 
 Python 侧另有 1 项与 `PurePosixPath.full_match()` 的逐例对拍（3.13 以下自动跳过），用来钉住
 「规则名」对应的语义。

@@ -68,6 +68,24 @@ func TestSingleSegmentWildcards(t *testing.T) {
 	}
 }
 
+func TestRootAbsoluteForm(t *testing.T) {
+	cases := []struct {
+		path, pattern string
+		want          bool
+	}{
+		{"/mpr/3rd/a.h", "mpr/3rd/**", true},
+		{"mpr/3rd/a.h", "/mpr/3rd/**", true},
+		{"/mpr/3rd/a.h", "/mpr/3rd/**", true},
+		{"/x/mpr/3rd/a.h", "/mpr/3rd/**", false},
+		{"/a/b.h", "/**/*.h", true},
+	}
+	for _, c := range cases {
+		if got := Match(c.path, c.pattern); got != c.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", c.path, c.pattern, got, c.want)
+		}
+	}
+}
+
 func TestDotfileAndCase(t *testing.T) {
 	if !Match(".hidden.h", "*.h") {
 		t.Error(`Match(".hidden.h", "*.h") = false, want true`)

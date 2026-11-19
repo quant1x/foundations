@@ -9,6 +9,9 @@
 //!
 //! 与 Python 3.13 `PurePath.full_match()`、bash `globstar` 同义; 只做匹配,
 //! 不接触文件系统。
+//!
+//! 路径与模式都可写成**项目根绝对形式** (前导 `/`), 与相对形式等价: 匹配一律以
+//! 项目根为锚, `/mpr/3rd/a.h` 与 `mpr/3rd/a.h` 是同一个位置, 两侧可混写。
 
 /// 单条模式是否匹配整条路径 (锚定)
 ///
@@ -217,6 +220,15 @@ mod tests {
         assert!(matches("a-.h", "a[a-].h"));
         assert!(!matches("az.h", "a[a-].h"));
         assert!(matches("a[b.h", "a[b.h"));
+    }
+
+    #[test]
+    fn root_absolute_form() {
+        assert!(matches("/mpr/3rd/a.h", "mpr/3rd/**"));
+        assert!(matches("mpr/3rd/a.h", "/mpr/3rd/**"));
+        assert!(matches("/mpr/3rd/a.h", "/mpr/3rd/**"));
+        assert!(!matches("/x/mpr/3rd/a.h", "/mpr/3rd/**"));
+        assert!(matches("/a/b.h", "/**/*.h"));
     }
 
     #[test]

@@ -10,6 +10,9 @@
 ``/**/*``), 与 :meth:`pathlib.PurePath.full_match` 一致. 也即与 Python 3.13 的
 ``PurePath.full_match()``、bash 的 ``globstar`` 同义.
 
+路径与模式都可写成**项目根绝对形式** (前导 ``/``), 与相对形式等价: 匹配一律以项目根为锚,
+``/mpr/3rd/a.h`` 与 ``mpr/3rd/a.h`` 是同一个位置, 两侧可混写.
+
 只做匹配, 不碰文件系统; 配置段怎么定义由调用方负责。
 """
 
