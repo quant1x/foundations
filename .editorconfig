@@ -4,7 +4,7 @@
 root = true
 
 # ---- 源码 ----
-[*.{py,rs,go,cpp,hpp,h,zig,sh,ps1}]
+[*.{py,rs,go,cpp,h,zig,sh,ps1}]
 charset = utf-8
 end_of_line = lf
 insert_final_newline = true
@@ -31,13 +31,13 @@ max_line_length = 100
 indent_style = tab
 
 # C++：MSVC + CMake + Conan，4 空格
-[*.{cpp,hpp,h}]
+[*.{cpp,h}]
 indent_style = space
 indent_size = 4
 max_line_length = 120
 
 # Zig：zig fmt 用 4 空格
-[*.zig]
+[*.{zig,zon}]
 indent_style = space
 indent_size = 4
 max_line_length = 120
