@@ -3,6 +3,37 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.60] - 2026-11-19
+### Changed
+- fix[python]:license header 配置文件按两段独立用途命名与报错
+  - 工单：#99
+  - project_meta.FALLBACK_CONFIG 改名 CONFIG_FILENAME，注释写明 [ignore].paths 始终生效、
+    [copyright] / [license] 仅在标准配置给不出 SPDX 时兜底；core / cli 的引用同步
+  - 缺元数据时报错补口径：只写 [ignore] 是允许的，此时 holder / spdx 须由 pyproject.toml /
+    Cargo.toml / pom.xml 提供，三类都不存在时才要求写 [copyright] 与 [license]；
+    CONFIG_HINTS 的示例带上注释掉的 [ignore] 段
+  - 文档：README 配置来源第 4 条与 license-header.toml 示例按两段独立用途重写，
+    __init__ 与 --help 同步
+  - 用例：只含 [ignore] 的配置 load_config 返回空覆盖项且不报错
+  - 验证：header_test 12 项、audit_test 54 项、version_test 4 项通过；ruff check 与 pyright
+    零报错；labs-license-header --check 全仓 258 个文件通过
+- feat[python,rust,cpp,go,zig]:忽略清单改为锚定 globstar，路径匹配收敛到 mpr/base
+  - 工单：#100
+  - 变更概述：license header 忽略清单的匹配规则从 pathlib 的右对齐 match 改为锚定 globstar，
+    并把路径匹配能力从 panshi/tool 收敛到 mpr/base，同批补齐 C++ / Go / Zig 对等实现
+  - 文件范围：python — mpr/base/globmatch.py、mpr/base/_api.py（SUBMODULES 收录）、
+    panshi/tool/license/header/{core,cli,project_meta}.py 及 README；rust — mpr/base/globmatch.rs、
+    mpr/base/mod.rs、mpr/mod.rs；c++ — mpr/base/globmatch.hpp / .cpp 与 CMake 目标 mpr_globmatch；
+    go — mpr/base/globmatch.go；zig — mpr/base/globmatch.zig；用例与 mpr/base/globmatch.md 同批
+  - 语义一致性：五语言同一批样本逐条对齐（globstar 零/多段、尾段 /** 要求至少一个条目、锚定、
+    单段通配、未闭合 [ 按字面量、[a-] 尾随连字符、大小写敏感、空输入）；Python 另与
+    PurePosixPath.full_match() 做 12 条路径 × 11 条模式对拍，零分歧
+  - 验证：python -m mpr.base.globmatch_test 8 项、cargo test -p quant1x-mpr 95 项、
+    go test ./mpr/base/ 7 项、zig test 7 项、ctest -R mpr_globmatch 1/1 通过；
+    cargo fmt/clippy、gofmt/go vet、zig fmt、ruff/pyright 均无告警；
+    labs-license-header --check 267 个文件通过
+- release version 0.2.60
+
 ## [0.2.59] - 2026-11-19
 ### Changed
 - feat[python]:panshi/tool 各入口支持 -V/--version
@@ -4940,7 +4971,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...HEAD
+[0.2.60]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...v0.2.60
 [0.2.59]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...v0.2.59
 [0.2.58]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...v0.2.58
 [0.2.57]: https://codeberg.org/quant1x/foundations/compare/v0.2.56...v0.2.57
