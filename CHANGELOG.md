@@ -3,6 +3,129 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.63] - 2026-11-19
+### Changed
+- feat[python]:tzdb 自建与托管模式，zone 增加加载与墙钟换算
+  - 工单：#105
+  - 数据源改为 PyPI tzdata wheel：首次使用时下载并解出 TZif 到缓存目录，每天最多探测一次，
+    按索引给出的 sha256 校验，解到临时目录后整体改名并原子切换 current，旧版本保留
+  - 冷启动不看探测标记，没有数据就每次尝试；显式设置 PANSHI_TZDB_DIR 即托管模式，只读、
+    不探测、不下载、不建目录，缺数据直接报错
+  - 只落 TZif 与 tzdata.zi 里的 IANA 版本：其它条目（__init__.py、*.tab、leapseconds）跳过；
+    zip 条目挡住绝对路径、..、反斜杠与冒号
+  - zone 新增 load / offset_at / classify_local / to_timestamp；UTC 与 Etc/GMT±n 直接构造，
+    不触发下载；缺口与折叠分开回答，取值按 PEP 495 的 fold=0
+  - workday / trading_calendar / holiday._api / cache.cron 的 ZoneInfo 调用改走 zone.load；
+    cron 的缺省时区改用 datetime.timezone.utc，用例改用 Etc/GMT-8 以保持离线
+  - 文档：新增 zone.md（路线图、功能、依赖、测试、TODO 与缓存契约），同步 data/README、
+    workday.md、cache.md；THIRD-PARTY-NOTICES 增「运行时获取的组件」人工条目
+  - 验证：python -m panshi.data.zone_test 47 项、python -m panshi.cache.cron_test、
+    python -m panshi.cache.store_test 全过；ruff / pyright 无告警；真实下载落 598 个 TZif，
+    IANA 版本按 tzdata.zi 首行写入 iana
+- feat[python,rust]:tzdb 落地 Rust 侧并统一模块名
+  - 工单：#105
+  - Rust 侧新增 panshi/data/tzdb.rs 与 zone.rs：与 Python 同一份缓存契约（托管模式、每日探测、
+    sha256 校验、只落 TZif、记录 IANA 版本、原子换目录、文件锁），TZif 由 jiff 解析
+  - 移除 chrono / chrono-tz（chrono 已被 RUSTSEC-2026-0543 标为 unmaintained）：cron、store 与
+    过程宏用例改用 jiff；next_after 的入参与返回值统一为 Timestamp，删除同义的 next_after_utc
+  - tzdb 引导新增 ureq / serde_json / zip / sha2；jiff 关闭内置数据源，只读自建缓存
+  - Python 的 _tzdb.py 改名 tzdb.py：跨语言同一语义的词干必须一字不差（CONTRIBUTING §3.2），
+    私有性改由 __all__ 与模块文档表达
+  - 文档：zone.md 的路线图 / 功能表 / 依赖 / 测试 / TODO 按 Rust 落地更新；cache.md、两份 README、
+    macros/README、CONTRIBUTING §5.6 同步
+  - 依赖台账：labs-license-audit rust 刷新，移除 chrono 系归档，新增依赖的许可证目录，
+    r-efi 补 MIT / Apache-2.0 / LGPL-2.1 全文，新许可证组补履行注文，待办清零
+  - 验证：cargo test --workspace（panshi 22、mpr 96）全过；cargo fmt --check 与
+    clippy -D warnings 通过；python -m panshi.data.zone_test 47 项、panshi.cache.cron_test、
+    panshi.cache.store_test 全过
+- test[rust]:补 tzdb 真实下载用例
+  - 工单：#105
+  - 新增 #[ignore] 的 live_download_from_pypi：临时 PANSHI_HOME 下从 PyPI 实拉一次，
+    覆盖探测 / 下载 / 解压 / 换目录 / IANA 版本落盘
+  - zone.md 的用例数与 TODO 同步，删掉「Rust 下载路径无用例」
+  - 验证：cargo test -p panshi --lib data::zone -- --ignored 通过；cargo fmt --check 与
+    clippy -D warnings 干净
+- feat[python]:zone 暴露全量时区清单，地区映射移交业务
+  - 工单：#107
+  - zone 新增 zones() 与 contains()：598 个时区名可枚举、可判断；固定偏移直接为真，不触盘
+  - 安装 wheel 时把 tzdata/zones 落到 <版本>/zones；老缓存没有清单时退化为遍历 zoneinfo
+  - timezone_of 与那张 20 条表移到 region.py，明确标注为业务默认映射；workday /
+    trading_calendar / holiday._api 改从 region 导入，行为不变
+  - zone 不再承载地区映射；Rust / Go 尚未同步 zones / contains，已在 zone.md 标注（#107）
+  - 验证：python -m panshi.data.zone_test 50 项、python -m panshi.data.region_test 3 项、
+    panshi.cache.cron_test 与 store_test 全过；ruff / pyright 无告警；真实下载后 zones() 返回
+    598 项且有序
+- feat[rust]:同步全量时区入口，地区映射移交业务
+  - 工单：#108
+  - zone 新增 zones() 与 contains()：全量清单来自 <版本>/zones，缺清单时遍历 TZif 目录
+  - tzdb 安装时把 tzdata/zones 落到 <版本>/zones，与 Python 同布局
+  - timezone_of 与那张表移到 region.rs，标注为业务默认映射；zone 不再承载地区映射
+  - zone.md 的路线图 / 功能表 / 两层 API / TODO 同步；Go 的缺口保留（#106）
+  - 验证：cargo test -p panshi 25 通过、1 忽略；真实下载用例（--ignored）通过，zones() 取到
+    全量清单并可用于 contains；cargo fmt --check 与 clippy -D warnings 干净
+- feat[go]:tzdb 的 Go 对等实现与全量时区入口
+  - 工单：#106
+  - 新增 panshi/data/zone.go 与 tzdb.go：与 Python / Rust 同一份缓存契约（托管模式、每日探测、
+    sha256 校验、只落 TZif、IANA 版本、原子换目录、文件锁），只用标准库
+  - zone 提供 Zones / Contains：清单来自 <版本>/zones，缺清单时遍历 TZif 目录；固定偏移不触盘
+  - timezone_of 与那张表放到 region.go，标注为业务默认映射；zone 不再承载地区映射
+  - 用例：zone_test.go 覆盖码表之外的固定偏移 / 非法名 / 缺口折叠 / 托管目录 / 全量清单，
+    region_test.go 覆盖映射；TestLiveDownload 默认跳过，PANSHI_LIVE_TZDB=1 时跑真实下载
+  - zone.md 的路线图 / 功能表 / 两层 API / 测试 / TODO 同步，data/README 更新
+  - 验证：go test ./... 全过；gofmt -l 无输出；go vet 无告警；真实下载用例通过，清单 > 500 项
+- feat[cpp]:tzdb 的 C++ 对等实现与全量时区入口
+  - 工单：#109
+  - 新增 panshi/data/tzdb.{hpp,cpp}：与三侧同一份缓存契约（托管模式、每日探测、sha256、
+    只落 TZif、IANA 版本、zones 清单、原子换目录、文件锁），依赖 libcurl / openssl /
+    rapidjson / minizip
+  - 新增 tzif.{hpp,cpp}：RFC 8536 TZif v1/v2/v3 解析（转移表 + POSIX footer）；标准库没有
+    从自建目录加载的接口，date 的 manual 模式读的是 IANA 源码，均不采用
+  - 新增 zone.{hpp,cpp} 与 region.{hpp,cpp}：zones / contains / load / offset_at /
+    classify / to_timestamp；地区映射属业务口径
+  - CMake 注册 panshi_data 与 panshi_data_zone_test；22 条离线用例，仓库不存 TZif 字节
+  - 文档：zone.md 的四侧对照、依赖理由与测试行；data/README 更新
+  - 台账：labs-license-audit cpp 刷新，rapidjson 许可证人工补录，待办清零
+  - 验证：cmake 构建通过；ctest -R panshi_data 通过；clang-format --dry-run -Werror 通过
+- feat[zig]:zone 计算层与只读 tzdb 缓存
+  - 工单：#110
+  - 新增 tzif.zig：TZif v1/v2/v3 解析（转移表、类型记录、POSIX footer）
+  - 新增 zone.zig：Cache(io/allocator/base) + load / zones / contains / ianaVersion；
+    Zone 提供 offsetAt / classify / toTimestamp；固定偏移不触盘
+  - 新增 region.zig：业务默认映射，表外返回 UTC
+  - 新增 zone_test.zig：6 条离线用例，现拼 TZif，仓库不存二进制
+  - 文档：zone.md 填 Zig 列并标注只读缓存；data/README 更新
+  - 验证：zig test panshi/data/zone_test.zig 6 条通过；zig fmt --check 通过
+  - 下载引导不在本次范围，另开 #111
+- test[python,zig]:zone 计算层跨语言对拍样本
+  - 工单：#112
+  - Python 新增 --write-samples：输出 zone_samples.json，含两个合成 TZif 的 SHA-256、清单、
+    偏移用例与墙钟(分类 + 时间戳)用例
+  - 常规用例重新计算并与样本比对，防止代码与样本漂移
+  - Zig 读同一份 JSON：先比对 TZif 字节摘要，再逐条断言偏移 / 分类 / 时间戳
+  - 文档：zone.md 的测试段写明样本来源与用法
+  - 验证：python -m panshi.data.zone_test 全过；zig test 7 条全过；ruff 通过
+- test[rust,go,cpp]:zone 用例接入 Python 对拍样本
+  - 工单：#113
+  - Rust / Go / C++ 读 zone_samples.json：先比对 TZif 的 SHA-256，再断言清单、偏移与墙钟
+  - Rust 用 serde_json + sha2；Go 用 encoding/json + crypto/sha256；C++ 用 rapidjson + EVP
+  - CMake 为测试传入源码根，供定位样本
+  - zone.md 的用例数与契约测试段同步
+  - 验证：python / cargo / go / ctest / zig 五侧用例全过；clang-format 通过
+- feat[zig]:tzdb 下载引导
+  - 工单：#111
+  - 新增 tzdb.zig：缓存根、每日探测、std.http.Client 下载、std.zip 解包、sha256 校验、
+    只落 TZif、IANA 版本、原子换目录；显式接收 io / allocator / base，不读环境变量
+  - zone.zig 的 Cache 增加 managed：托管模式只读；load / zones / ianaVersion 走 tzdb.ensure
+  - 真实下载用例 tzdb_live_test.zig（手动运行）：下载后 Asia/Shanghai 可用、清单 > 500
+  - 文档：zone.md 五侧全部「已落地」，Zig 的差异（显式 base、锁不清理陈旧）写明
+  - 验证：zig test zone_test 7 条、tzdb_live_test 1 条；python / go / ctest 全过；zig fmt 通过
+- fix[zig]:清理陈旧的 tzdb 锁
+  - 工单：#114
+  - 锁创建遇到 PathAlreadyExists 时读 mtime，超过 10 分钟删除并重试，与其余四侧一致
+  - zone.md 去掉 Zig 的「锁无陈旧清理」差异
+  - 验证：zig test zone_test 7 条、tzdb_live_test 1 条；zig fmt 通过
+- release version 0.2.63
+
 ## [0.2.62] - 2026-11-19
 ### Changed
 - docs[multi]:明确本仓是 Quant1X 组织的并行研究项目
@@ -5005,7 +5128,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...HEAD
+[0.2.63]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...v0.2.63
 [0.2.62]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...v0.2.62
 [0.2.61]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...v0.2.61
 [0.2.60]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...v0.2.60
