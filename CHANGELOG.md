@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.64] - 2026-11-19
+### Changed
+- refactor[python,rust,go]:补齐 tzif 读取模块
+  - 工单：#115
+  - 三侧新增 tzif 模块：只做「TZif 字节 → 运行时对象」，解析分别委托 zoneinfo / jiff /
+    time.LoadLocationFromTZData；不重复实现解析器
+  - zone 的加载改走各自的 tzif.parse / Parse；C++ / Zig 的 tzif 仍自解析
+  - 文档：data/README 与 zone.md 写明五侧 tzif 的分工
+  - 验证：python / cargo / go 用例全过；ruff / pyright / cargo fmt / gofmt 通过
+- refactor[cpp]:头文件扩展名统一为 .h
+  - 工单：#116
+  - mpr 与 panshi/data 的 11 个头文件由 .hpp 改为 .h，包含与文档引用同步
+  - CONTRIBUTING 增加硬规定：本仓自有 C++ 源码的头文件一律 .h，禁止 .hpp；
+    许可证工具对外支持的扩展名不在本条范围
+  - 验证：cmake 构建通过；ctest 5 项全过；python -m panshi.tool.license.header.header_test 通过
+- release version 0.2.64
+
 ## [0.2.63] - 2026-11-19
 ### Changed
 - feat[python]:tzdb 自建与托管模式，zone 增加加载与墙钟换算
@@ -5128,7 +5145,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...HEAD
+[0.2.64]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...v0.2.64
 [0.2.63]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...v0.2.63
 [0.2.62]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...v0.2.62
 [0.2.61]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...v0.2.61
