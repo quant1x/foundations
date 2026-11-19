@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.65] - 2026-11-19
+### Changed
+- build[zig]:补 build.zig.zon 骨架
+  - 工单：#117
+  - 新增根目录 build.zig.zon：name = .foundations、fingerprint 固定、version 0.0.0、
+    minimum_zig_version 0.17.1、dependencies 为空；paths 纳入 mpr / panshi/data / LICENSE
+  - .editorconfig 的 C++ 与源码扩展名去掉 .hpp，.zon 归入 Zig 的 4 空格规则；
+    .gitattributes 为 *.zon 加 text eol=lf
+  - 验证：zig ast-check 与 zig fmt --check 对 build.zig.zon 通过
+- release version 0.2.65
+
 ## [0.2.64] - 2026-11-19
 ### Changed
 - refactor[python,rust,go]:补齐 tzif 读取模块
@@ -5145,7 +5156,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...HEAD
+[0.2.65]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...v0.2.65
 [0.2.64]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...v0.2.64
 [0.2.63]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...v0.2.63
 [0.2.62]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...v0.2.62
