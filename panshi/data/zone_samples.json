@@ -1,0 +1,78 @@
+{
+  "zones": [
+    "Test/Dst",
+    "Test/Fixed"
+  ],
+  "sha256": {
+    "Test/Fixed": "c0714850c6971c2f948e5972f8dc3dfa5ec16074c52e0ba64dbda522de64e573",
+    "Test/Dst": "ac444015a7ff0aa292486244352db8e41f2f61a9d631ebca702d70ffa49f3a81"
+  },
+  "offsets": [
+    {
+      "zone": "Test/Fixed",
+      "timestamp": 0,
+      "offset": 28800
+    },
+    {
+      "zone": "Test/Fixed",
+      "timestamp": 1704038400,
+      "offset": 28800
+    },
+    {
+      "zone": "Test/Dst",
+      "timestamp": 0,
+      "offset": -18000
+    },
+    {
+      "zone": "Test/Dst",
+      "timestamp": 1720000000,
+      "offset": -14400
+    },
+    {
+      "zone": "Test/Dst",
+      "timestamp": 1730613600,
+      "offset": -18000
+    }
+  ],
+  "civils": [
+    {
+      "zone": "Test/Dst",
+      "civil": [
+        2024,
+        3,
+        10,
+        2,
+        30,
+        0
+      ],
+      "kind": "gap",
+      "timestamp": 1710055800
+    },
+    {
+      "zone": "Test/Dst",
+      "civil": [
+        2024,
+        11,
+        3,
+        1,
+        30,
+        0
+      ],
+      "kind": "fold",
+      "timestamp": 1730611800
+    },
+    {
+      "zone": "Test/Dst",
+      "civil": [
+        2024,
+        7,
+        1,
+        12,
+        0,
+        0
+      ],
+      "kind": "ok",
+      "timestamp": 1719849600
+    }
+  ]
+}

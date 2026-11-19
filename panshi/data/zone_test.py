@@ -13,7 +13,9 @@
 
 import hashlib
 import io
+import json
 import struct
+import sys
 import tempfile
 import zipfile
 from datetime import datetime, timezone
@@ -24,6 +26,8 @@ from panshi.data import tzdb, zone
 from panshi.data.tzdb import TzdbError
 
 _VERSION = "2026.6"
+
+_SAMPLES = Path(__file__).with_name("zone_samples.json")
 
 # 2024-03-10T07:00Z 前拨(-5 -> -4), 2024-11-03T06:00Z 回拨(-4 -> -5)
 _SPRING = 1710054000
@@ -90,6 +94,17 @@ def _wheel(files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
+def _synthetic_zones() -> dict[str, bytes]:
+    """两个合成时区: 一个固定 +8, 一个带春季前拨与秋季回拨。
+
+    :return: 时区名 -> TZif 字节
+    """
+    return {
+        "Test/Fixed": _tzif([], [_EAST8]),
+        "Test/Dst": _tzif([(_SPRING, 1), (_AUTUMN, 0)], [_EST, _EDT]),
+    }
+
+
 def _build_root(checked: bool = True) -> Path:
     """在临时目录里铺一份"已装好"的 tzdb, 时区由 `_tzif()` 现拼。
 
@@ -98,10 +113,7 @@ def _build_root(checked: bool = True) -> Path:
     """
     root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
     zoneinfo = root / _VERSION / "tzdata" / "zoneinfo"
-    zones = {
-        "Test/Fixed": _tzif([], [_EAST8]),
-        "Test/Dst": _tzif([(_SPRING, 1), (_AUTUMN, 0)], [_EST, _EDT]),
-    }
+    zones = _synthetic_zones()
     for name, data in zones.items():
         target = zoneinfo / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -412,11 +424,74 @@ def case_offset_seconds() -> None:
         _restore()
 
 
+def case_samples(write: bool = False) -> None:
+    """跨语言对拍样本: 期望值只由本模块生成, 其它语言读同一份 JSON。
+
+    :param write: 为真时把样本写入 `zone_samples.json`
+    """
+    samples = _sample_data()
+    if write:
+        _SAMPLES.write_text(
+            json.dumps(samples, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+        )
+        check("样本已写入", True)
+        return
+    if not _SAMPLES.is_file():
+        check("样本文件存在", False, "先运行 python -m panshi.data.zone_test --write-samples")
+        return
+    expected = json.loads(_SAMPLES.read_text(encoding="utf-8"))
+    check("样本与当前实现一致", samples == expected)
+
+
+def _sample_data() -> dict:
+    """按当前实现算出对拍样本。
+
+    :return: 时区名、TZif 摘要、偏移与墙钟用例
+    """
+    zones = _synthetic_zones()
+    root = _build_root()
+    try:
+        _use_root(root)
+        offsets = [
+            {"zone": name, "timestamp": moment, "offset": zone.offset_at(name, moment)}
+            for name, moment in [
+                ("Test/Fixed", 0),
+                ("Test/Fixed", 1704038400),
+                ("Test/Dst", 0),
+                ("Test/Dst", 1720000000),
+                ("Test/Dst", 1730613600),
+            ]
+        ]
+        civils = []
+        for name, civil in [
+            ("Test/Dst", datetime(2024, 3, 10, 2, 30)),
+            ("Test/Dst", datetime(2024, 11, 3, 1, 30)),
+            ("Test/Dst", datetime(2024, 7, 1, 12, 0)),
+        ]:
+            civils.append({
+                "zone": name,
+                "civil": [civil.year, civil.month, civil.day, civil.hour, civil.minute, civil.second],
+                "kind": zone.classify_local(name, civil),
+                "timestamp": zone.to_timestamp(name, civil),
+            })
+        return {
+            "zones": sorted(zones),
+            "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in zones.items()},
+            "offsets": offsets,
+            "civils": civils,
+        }
+    finally:
+        _restore()
+
+
 def main() -> int:
     """跑全部用例。
 
     :return: 全过为 0, 有失败为 1
     """
+    if "--write-samples" in sys.argv:
+        case_samples(write=True)
+        return 0
     case_zones()
     case_fixed_offset()
     case_load()
@@ -432,6 +507,7 @@ def main() -> int:
     case_digest_mismatch()
     case_zip_slip()
     case_offset_seconds()
+    case_samples()
     print()
     if _failures:
         print(f"FAILED: {len(_failures)} 项 -> {', '.join(_failures)}")

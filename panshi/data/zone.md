@@ -122,16 +122,20 @@ Zig 侧已落地计算层与只读缓存；下载引导待补（#110）。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/data/zone_test.py` | 50 | `python -m panshi.data.zone_test` |
+| Python（spec） | `panshi/data/zone_test.py` | 51 | `python -m panshi.data.zone_test` |
 | Rust | `panshi/data/zone.rs` 内联 `mod tests` | 6 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
 | C++ | `panshi/data/zone_test.cpp` | 22 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
 | Go | `panshi/data/zone_test.go` | 5 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
-| Zig | `panshi/data/zone_test.zig` | 6 | `zig test panshi/data/zone_test.zig` |
+| Zig | `panshi/data/zone_test.zig` | 7 | `zig test panshi/data/zone_test.zig` |
 
 **样本**：四侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
 Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实
 下载用例，验证探测 / 下载 / 解压 / 换目录整条路径。
 **仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
+
+**跨语言对拍**：`zone_samples.json` 由 Python 生成（`python -m panshi.data.zone_test --write-samples`），
+内含两个合成 TZif 的 SHA-256、清单、偏移与墙钟用例；Zig 的用例读同一份 JSON，先比对字节摘要、
+再逐条断言。其它语言可照同一份样本扩展。
 
 **地区映射**的用例在 `panshi/data/region_test.py`（3 项）、`region.rs` 的 `mod tests`（3 项）与
 `region_test.go`（1 项），不属于本模块。
@@ -170,7 +174,7 @@ Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`�
 
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
-| 偏移 / 缺口 / 折叠 / 非法名 | `zone_test.py`、`zone.rs`、`zone_test.go`、`zone_test.cpp`、`zone_test.zig` | 同一组时刻的分类与偏移一致 | 五个模块的用例命令见 §4.1 |
+| 偏移 / 缺口 / 折叠 | `zone_samples.json`（Python 生成）；Zig 已接入，其余四侧仍用内联期望值 | TZif 字节摘要一致；同一组时刻的偏移与分类一致 | `python -m panshi.data.zone_test` ＋ `zig test panshi/data/zone_test.zig` |
 
 ## 5. TODO
 

@@ -16,6 +16,13 @@ const testing = std.testing;
 const TzType = struct { offset: i32, dst: bool, name: []const u8 };
 const TzTransition = struct { at: i32, kind: u8 };
 
+const Samples = struct {
+    zones: []const []const u8,
+    sha256: std.json.Value,
+    offsets: []const struct { zone: []const u8, timestamp: i64, offset: i32 },
+    civils: []const struct { zone: []const u8, civil: [6]i32, kind: []const u8, timestamp: i64 },
+};
+
 const spring = 1_710_054_000; // 2024-03-10T07:00Z 前拨
 const autumn = 1_730_613_600; // 2024-11-03T06:00Z 回拨
 
@@ -161,6 +168,66 @@ test "托管目录与全量清单" {
     const iana = try zone.ianaVersion(cache);
     defer allocator.free(iana);
     try testing.expectEqualStrings("2026f", iana);
+}
+
+fn expectHash(expected: std.json.Value, name: []const u8, bytes: []const u8) !void {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+    const hex = std.fmt.bytesToHex(digest, .lower);
+    const value = expected.object.get(name) orelse return error.TestUnexpectedResult;
+    try testing.expectEqualStrings(&hex, value.string);
+}
+
+test "与 Python 样本一致" {
+    const allocator = testing.allocator;
+    var fixture = try Fixture.init(allocator);
+    defer fixture.deinit();
+    const raw = try std.Io.Dir.cwd().readFileAlloc(testing.io, "panshi/data/zone_samples.json", allocator, .limited(1 << 20));
+    defer allocator.free(raw);
+    const parsed = try std.json.parseFromSlice(Samples, allocator, raw, .{});
+    defer parsed.deinit();
+    const samples = parsed.value;
+
+    const fixed = try buildTzif(allocator, &.{}, &.{.{ .offset = 8 * 3600, .dst = false, .name = "CST" }});
+    defer allocator.free(fixed);
+    const dst = try buildTzif(
+        allocator,
+        &.{ .{ .at = spring, .kind = 1 }, .{ .at = autumn, .kind = 0 } },
+        &.{ .{ .offset = -5 * 3600, .dst = false, .name = "EST" }, .{ .offset = -4 * 3600, .dst = true, .name = "EDT" } },
+    );
+    defer allocator.free(dst);
+    try expectHash(samples.sha256, "Test/Fixed", fixed);
+    try expectHash(samples.sha256, "Test/Dst", dst);
+
+    const names = try zone.zones(fixture.cache());
+    defer zone.freeZoneNames(allocator, names);
+    try testing.expectEqual(samples.zones.len, names.len);
+    for (samples.zones, names) |expected, actual| try testing.expectEqualStrings(expected, actual);
+
+    for (samples.offsets) |case| {
+        var item = try zone.load(fixture.cache(), case.zone);
+        defer item.deinit();
+        try testing.expectEqual(case.offset, item.offsetAt(case.timestamp));
+    }
+    for (samples.civils) |case| {
+        var item = try zone.load(fixture.cache(), case.zone);
+        defer item.deinit();
+        const civil = tzif.Civil{
+            .year = case.civil[0],
+            .month = @intCast(case.civil[1]),
+            .day = @intCast(case.civil[2]),
+            .hour = @intCast(case.civil[3]),
+            .minute = @intCast(case.civil[4]),
+            .second = @intCast(case.civil[5]),
+        };
+        const kind = switch (item.classify(civil)) {
+            .ok => "ok",
+            .gap => "gap",
+            .fold => "fold",
+        };
+        try testing.expectEqualStrings(case.kind, kind);
+        try testing.expectEqual(case.timestamp, item.toTimestamp(civil));
+    }
 }
 
 test "地区映射" {
