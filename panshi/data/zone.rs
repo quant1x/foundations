@@ -211,6 +211,10 @@ fn canonical(name: &str) -> Result<String, ZoneError> {
 mod tests {
     use super::*;
     use jiff::civil::date;
+    use std::sync::Mutex;
+
+    /// 改环境变量的用例串行执行: 变量是进程级的。
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     /// 2024-03-10T07:00Z 前拨(-5 -> -4), 2024-11-03T06:00Z 回拨(-4 -> -5)
     const SPRING: i32 = 1_710_054_000;
@@ -326,7 +330,6 @@ mod tests {
     #[test]
     fn load_reads_managed_directory() {
         // 托管模式: 显式设置 PANSHI_TZDB_DIR 后只读, 不探测、不下载
-        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _guard = ENV_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -353,5 +356,31 @@ mod tests {
 
         assert_eq!(offset.unwrap(), 8 * 3600);
         assert_eq!(iana.as_deref(), Some("2026f"));
+    }
+
+    /// 真实的探测 + 下载 + 解压 + 换目录, 需要网络; 默认忽略, 手动跑:
+    /// `cargo test -p panshi --lib data::zone -- --ignored`
+    #[test]
+    #[ignore = "需要网络: 会从 PyPI 下载 tzdata"]
+    fn live_download_from_pypi() {
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        // 设了托管目录就与"下载"无关了, 不参与本用例
+        if std::env::var_os("PANSHI_TZDB_DIR").is_some() {
+            return;
+        }
+
+        let home = std::env::temp_dir().join(format!("panshi-tzdb-live-{}", std::process::id()));
+        std::fs::create_dir_all(&home).expect("建临时主目录");
+        // SAFETY: 由 ENV_LOCK 串行; 其余用例要么不读该变量, 要么同样持锁
+        unsafe { std::env::set_var("PANSHI_HOME", &home) };
+        let offset = offset_at("Asia/Shanghai", 0);
+        let iana = iana_version();
+        unsafe { std::env::remove_var("PANSHI_HOME") };
+        let _ = std::fs::remove_dir_all(&home);
+
+        assert_eq!(offset.expect("下载后应能取到上海时区"), 8 * 3600);
+        assert!(iana.is_some(), "下载后应记录 IANA 版本");
     }
 }

@@ -108,14 +108,15 @@
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/data/zone_test.py` | 47 | `python -m panshi.data.zone_test` |
-| Rust | `panshi/data/zone.rs` 内联 `mod tests` | 6 | `cargo test -p panshi data::zone` |
+| Rust | `panshi/data/zone.rs` 内联 `mod tests` | 6 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
 | C++ | `panshi/data/zone_test.cpp` | — | 未落地 |
 | Go | `panshi/data/zone_test.go` | — | 未落地 |
 | Zig | `panshi/data/zone.zig` 内联 `test` | — | 未落地 |
 
 **样本**：两侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
-Rust 另有托管目录用例，读一份临时写出的 TZif 与 `iana`。**仓库不保存任何 TZif 字节**：二进制一旦
-入库，就会与下载到的版本互为第二事实。用例不出网：索引与下载一律 patch 掉 / 不触发。
+Rust 另有托管目录用例，读一份临时写出的 TZif 与 `iana`；还有一条 `#[ignore]` 的真实下载用例，
+验证探测 / 下载 / 解压 / 换目录整条路径（`cargo test -p panshi --lib data::zone -- --ignored`）。
+**仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
 
 ### 4.2 覆盖率
 
@@ -157,7 +158,6 @@ Rust 另有托管目录用例，读一份临时写出的 TZif 与 `iana`。**仓
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Rust 下载路径无用例 | `ensure` 的探测 / 下载 / 换目录 | 需要网络或 HTTP 桩；托管模式与安装路径已有用例 | §4.1 | #105 | 低 |
 | C++ / Go / Zig 实现 | 三侧读取器与用例 | 无技术阻塞，待排期 | §1 / §2 | #105 | 中 |
 | `next_transition` | 下一个 transition 时刻的查询 | 尚无调用方；需要扫描 + 二分，Python 侧无现成接口 | §2 | — | 低 |
 | wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026f` 的对照 | 上游不提供稳定映射；已把 IANA 版本落盘，不做推断 | §2.2 | — | 低 |
