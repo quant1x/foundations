@@ -56,8 +56,9 @@ fn open_quotes() -> Vec<String> { ... }
 
 ## 上下游
 
-- **上游**：Rust 侧依赖 `chrono` 与 `chrono-tz`（理由见 [cache.md](cache.md) 的依赖段）；属性宏在
-  仓库根的 `crates/macros/`（`panshi-macros`），只在编译期使用；Python 侧只用标准库 `zoneinfo`。
+- **上游**：Rust 侧依赖 `jiff` 与 tzdb 引导的 `ureq` / `serde_json` / `zip` / `sha2`（理由见
+  [cache.md](cache.md) 与 [../data/zone.md](../data/zone.md) 的依赖段）；属性宏在仓库根的
+  `crates/macros/`（`panshi-macros`），只在编译期使用；Python 侧用标准库 `zoneinfo` 读同一份自建 tzdb。
 - **下游**：取数侧按"整点 / 开盘前 / 每周"节奏换批的调用方。
 
 ## 约定

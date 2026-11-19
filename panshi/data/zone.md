@@ -2,14 +2,14 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：Python spec 已落地 —— 码表、`load` / `offset_at` / `classify_local` / `to_timestamp`
-与 tzdb 引导（每日探测、下载、校验、原子换目录）齐备，用例覆盖缺口 / 折叠 / 摘要不符 / 越界条目 /
-冷启动失败。下一步是 Rust 侧换掉 chrono-tz 并接同一份缓存目录（#105），再按需补 C++ / Go / Zig。
+**当前位置与下一步**：Python spec 与 Rust 生产实现均已落地 —— 码表、`load` / `offset_at` /
+`classify_local` / `to_timestamp` 与 tzdb 引导（每日探测、下载、校验、原子换目录）两侧一致，
+共用同一份缓存目录。下一步是按需补 C++ / Go / Zig（见 §5）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
-| spec 定语义 | Python（spec） | `panshi/data/zone.py` + `_tzdb.py` | 已落地 | 语义、失败口径与缓存契约以它为准 |
-| 生产实现 | Rust（生产） | `panshi/data/zone.rs` | 未落地 | 依赖 chrono 已 unmaintained，换 jiff 后一并落地，见 §5 |
+| spec 定语义 | Python（spec） | `panshi/data/zone.py` + `tzdb.py` | 已落地 | 语义、失败口径与缓存契约以它为准 |
+| 生产实现 | Rust（生产） | `panshi/data/zone.rs` + `tzdb.rs` | 已落地 | jiff + 同一份缓存；下载路径无单测，见 §5 |
 | 扩展 | C++（存量依赖） | `panshi/data/zone.hpp` / `.cpp` | 未落地 | 见 §5 |
 | 扩展 | Go（工具链 / 对等） | `panshi/data/zone.go` | 未落地 | 见 §5 |
 | 扩展 | Zig（技术储备） | `panshi/data/zone.zig` | 未落地 | 见 §5 |
@@ -34,12 +34,12 @@
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 地区码转 IANA 时区 | `timezone_of` | — | — | — | — | 部分落地（缺 rust） |
-| 按时区名取 `tzinfo` | `load` | — | — | — | — | 部分落地（缺 rust） |
-| 某时刻的 UTC 偏移 | `offset_at` | — | — | — | — | 部分落地（缺 rust） |
-| 墙钟类型（缺口 / 折叠） | `classify_local` | — | — | — | — | 部分落地（缺 rust） |
-| 墙钟转时间戳 | `to_timestamp` | — | — | — | — | 部分落地（缺 rust） |
-| tzdb 引导（探测 / 下载 / 校验 / 换目录） | `_tzdb.ensure` | — | — | — | — | 部分落地（缺 rust） |
+| 地区码转 IANA 时区 | `timezone_of` | `timezone_of` | — | — | — | 已落地 |
+| 按时区名取 `tzinfo` | `load` | `load` | — | — | — | 已落地 |
+| 某时刻的 UTC 偏移 | `offset_at` | `offset_at` | — | — | — | 已落地 |
+| 墙钟类型（缺口 / 折叠） | `classify_local` | `classify_local` | — | — | — | 已落地 |
+| 墙钟转时间戳 | `to_timestamp` | `to_timestamp` | — | — | — | 已落地 |
+| tzdb 引导（探测 / 下载 / 校验 / 换目录） | `tzdb.ensure` | `tzdb::ensure` | — | — | — | 部分落地（rust 下载路径无用例） |
 
 ### 2.1 两层 API 对照
 
@@ -47,8 +47,8 @@
 
 | 层 | 定位 | python（spec） | rust | c++ | go | zig |
 | --- | --- | --- | --- | --- | --- | --- |
-| 引导层 | 进程首次用到时准备数据 | `_tzdb.ensure` / `zoneinfo_dir` | — | — | — | — |
-| 换算层 | 调用方日常使用的纯函数 | `load` / `offset_at` / `classify_local` / `to_timestamp` | — | — | — | — |
+| 引导层 | 进程首次用到时准备数据 | `tzdb.ensure` / `zoneinfo_dir` | `tzdb::ensure` / `zoneinfo_dir` | — | — | — |
+| 换算层 | 调用方日常使用的纯函数 | `load` / `offset_at` / `classify_local` / `to_timestamp` | `load` / `offset_at` / `classify_local` / `to_timestamp` | — | — | — |
 
 ### 2.2 缓存契约
 
@@ -72,6 +72,9 @@
 
 **版本号是 wheel 版本**（如 `2026.6`），不是 IANA 的 `2026a`；两者的映射不由本模块承担。
 
+**语言差异**（环境导致，不改变语义）：Rust 侧只读进程环境变量，不解析 `.env`；刷新失败时静默
+沿用旧数据（无日志依赖）；Windows 上 `current` 的替换不是原子的，读侧会重试 3 次。
+
 ## 3. 依赖
 
 **出向依赖（本模块依赖的东西）**：
@@ -82,6 +85,11 @@
 | 标准库 `urllib` / `zipfile` / `hashlib` | Python 3.12+ | 取索引与 wheel、解压、摘要 | Python | 不做私有 HTTP / 解压实现 |
 | `mpr.base.dotenv.env` | 本仓 | 读 `PANSHI_TZDB_DIR`（`.env` 优先） | Python | 与全仓配置读取同一优先级 |
 | `mpr.base.filesystem` | 本仓 | `homedir()`、原子写文本 | Python | 不另写一份路径推导与原子写 |
+| `jiff` | 1.0 | 日期运算、UTC 时钟、TZif 解析 | Rust | 标准库没有日历与时区；关掉内置数据源，只读自建缓存 |
+| `ureq` | 3.5 | 取索引与 wheel | Rust | 标准库没有 HTTP / TLS |
+| `serde_json` | 1 | 解析 PyPI 索引 | Rust | 只需读几个字段，但手写 JSON 解析不划算 |
+| `zip` | 9.7 | 解 wheel | Rust | wheel 是 zip，标准库没有 |
+| `sha2` | 0.11 | 校验 wheel 摘要 | Rust | 其余依赖都不提供通用摘要入口 |
 
 **入向依赖（谁依赖本模块）**：
 
@@ -91,6 +99,7 @@
 | `panshi/data/trading_calendar.py` | `load` 取地区时区 | 日历的当地零点 |
 | `panshi/data/holiday/_api.py` | `load` 取地区时区 | 缺省年份按地区时区取 |
 | `panshi/cache/cron.py` | `load` 解析 cron 的时区名 | 字符串走本模块；`None` 直接给 `timezone.utc`，不触盘 |
+| `panshi/cache/cron.rs` | `load` 解析 cron 的时区名 | 同一口径；`parse_tz` 返回 `jiff::tz::TimeZone` |
 
 ## 4. 测试
 
@@ -99,21 +108,21 @@
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/data/zone_test.py` | 47 | `python -m panshi.data.zone_test` |
-| Rust | `panshi/data/zone.rs` 内联 `mod tests` | — | 未落地 |
+| Rust | `panshi/data/zone.rs` 内联 `mod tests` | 6 | `cargo test -p panshi data::zone` |
 | C++ | `panshi/data/zone_test.cpp` | — | 未落地 |
 | Go | `panshi/data/zone_test.go` | — | 未落地 |
 | Zig | `panshi/data/zone.zig` 内联 `test` | — | 未落地 |
 
-**样本**：用例在内存里用 `_tzif()` 现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），
-覆盖缺口与折叠。**仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。
-用例不出网：索引与下载一律 patch 掉。
+**样本**：两侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
+Rust 另有托管目录用例，读一份临时写出的 TZif 与 `iana`。**仓库不保存任何 TZif 字节**：二进制一旦
+入库，就会与下载到的版本互为第二事实。用例不出网：索引与下载一律 patch 掉 / 不触发。
 
 ### 4.2 覆盖率
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
 | Python | `coverage` | 未设门槛 | `python -m coverage run --source=panshi.data.zone -m panshi.data.zone_test && python -m coverage report` |
-| Rust | `cargo-llvm-cov` | — | 未落地 |
+| Rust | `cargo-llvm-cov` | 未设门槛 | `cargo llvm-cov -p panshi --lib` |
 | C++ | `lcov` 或 `gcovr` | — | 未落地 |
 | Go | `go test -cover` | — | 未落地 |
 | Zig | `zig build test` | — | 未落地 |
@@ -126,8 +135,8 @@
 
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
-| Python | `ruff` ＋ `pyright` | `python -m ruff check panshi/data/zone*.py panshi/data/_tzdb.py` ＋ `python -m pyright panshi/data/zone*.py panshi/data/_tzdb.py` | 两者都要 |
-| Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | — | 未落地 |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check panshi/data/zone*.py panshi/data/tzdb.py` ＋ `python -m pyright panshi/data/zone*.py panshi/data/tzdb.py` | 两者都要 |
+| Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | `cargo fmt --all --check` ＋ `cargo clippy -p panshi --all-targets -- -D warnings` | 两者都跑 |
 | C++ | `clang-tidy` ＋ `clang-format --dry-run -Werror` | — | 未落地 |
 | Go | `gofmt -l` ＋ `go vet` | — | 未落地 |
 | Zig | `zig fmt --check` ＋ `zig build test` | — | 未落地 |
@@ -138,14 +147,17 @@
 
 ### 4.6 契约 / 一致性测试
 
-本模块不涉及（Rust 侧尚未落地）。Rust 落地后按 §4.1 的同一批边界生成样本：偏移、缺口、折叠、
-未知键与非法名，期望值只由 Python 生成。
+两侧使用同一组边界样本，期望值以 Python 为准：
+
+| 场景 | 测试位置 | 断言内容 | 运行命令 |
+| --- | --- | --- | --- |
+| 偏移 / 缺口 / 折叠 / 非法名 | `zone_test.py` 与 `zone.rs` 的 `mod tests` | 同一组时刻的分类与偏移一致 | `python -m panshi.data.zone_test` ＋ `cargo test -p panshi data::zone` |
 
 ## 5. TODO
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Rust 侧实现 | 换 jiff、引导下载、`mod tests` | 无技术阻塞，待排期 | §1 / §2 / §4.1 | #105 | 高 |
+| Rust 下载路径无用例 | `ensure` 的探测 / 下载 / 换目录 | 需要网络或 HTTP 桩；托管模式与安装路径已有用例 | §4.1 | #105 | 低 |
 | C++ / Go / Zig 实现 | 三侧读取器与用例 | 无技术阻塞，待排期 | §1 / §2 | #105 | 中 |
 | `next_transition` | 下一个 transition 时刻的查询 | 尚无调用方；需要扫描 + 二分，Python 侧无现成接口 | §2 | — | 低 |
-| wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026a` 的对照 | 上游不提供稳定映射，不做推断 | §2.2 | — | 低 |
+| wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026f` 的对照 | 上游不提供稳定映射；已把 IANA 版本落盘，不做推断 | §2.2 | — | 低 |

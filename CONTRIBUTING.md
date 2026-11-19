@@ -149,6 +149,11 @@ panshi/data/
 **语义拆成几个模块，各语言就拆成几个文件**：不得把 Python 的多个职责合并进一个 `.rs` / `.go`；
 文件按本节同目录同名不同后缀对位。
 
+**跨语言词干一字不差**：同一语义的文件名不得给某一门语言加 `_` 前缀或其它语言特有记号 ——
+`tzdb.py` ↔ `tzdb.rs`，不是 `_tzdb.py` ↔ `tzdb.rs`。原因不只是风格：Go 的构建会忽略 `_`
+开头的目录，C++ 保留全局作用域的 `_` 前缀，加了前缀就没有可移植的统一写法；路径本身是语义。
+只有**没有跨语言对等物**的单语言实现模块才可以带 `_`（如 `holiday/_api.py`、Rust 的 `lru.rs`）。
+
 ### 3.3 包的登记
 
 - Python 侧包清单以各级 `pyproject.toml` 的 `[tool.setuptools]` / `packages.find` 为准；
@@ -435,8 +440,8 @@ def f(a: T, b: U = 1) -> R:
 - **错误用 `Result`**：可恢复失败返回 `Result<T, E>`，不 `panic`、不 `unwrap` 上生产路径；错误类型
   与 Python 侧的异常语义一一对应，对应关系写进模块 `.md`。
 - **未实现的语义用 `unimplemented!("<缺什么>")` 显式抛出**，不返回零值 / 空集合（见 §5.8）。
-- **依赖控制在必要范围**：当前运行时依赖只有 `chrono` 与 `chrono-tz`（理由见
-  [panshi/cache/cache.md](panshi/cache/cache.md) 的依赖段），过程宏 crate 的 `syn` / `quote` 只在编译期。
+- **依赖控制在必要范围**：当前运行时依赖为 `jiff` 与 tzdb 引导的 `ureq` / `serde_json` / `zip` / `sha2`
+  （理由见 [panshi/data/zone.md](panshi/data/zone.md) 的依赖段），过程宏 crate 的 `syn` / `quote` 只在编译期。
   新增依赖须在模块 `.md` 的依赖段写明"为什么必须是它"，并评估跨平台构建成本。
 - `Cargo.lock` 与 `_version.py` 不入库（库的惯例），不要为它们添加提交。
 

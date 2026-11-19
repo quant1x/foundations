@@ -16,8 +16,14 @@ repository = "https://codeberg.org/quant1x/foundations"
 
 [workspace.dependencies]
 # 运行时依赖
-chrono = "0.4"
-chrono-tz = "0.10"
+# 日期运算与时区。关掉默认的 tz 数据源, 只留 std 与 tzdb-zoneinfo: 时区数据一律由
+# `panshi::data::tzdb` 从自建缓存读, 不用系统库、也不内置副本。
+jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+# tzdb 引导: HTTPS / JSON / zip / 摘要, 标准库都没有这些能力
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+serde_json = "1"
+zip = { version = "9.7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2 = "0.11"
 # 过程宏依赖(只在编译期使用)
 proc-macro2 = "1"
 quote = "1"

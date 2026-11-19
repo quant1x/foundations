@@ -16,7 +16,7 @@
 use std::hash::Hash;
 use std::sync::{Mutex, MutexGuard};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use super::cron::CronSchedule;
 use super::lru::LeastRecentlyUsed;
@@ -30,12 +30,12 @@ pub struct CacheInfo {
     pub currsize: usize,
 }
 
-/// 调试 / 自检用的时钟: 返回 UTC 当前时刻。生产路径不注入, 直接用 `Utc::now`。
-pub type Clock = Box<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+/// 调试 / 自检用的时钟: 返回 UTC 当前时刻。生产路径不注入, 直接用 `Timestamp::now`。
+pub type Clock = Box<dyn Fn() -> Timestamp + Send + Sync>;
 
 struct Entry<V> {
     value: V,
-    expires_at: DateTime<Utc>,
+    expires_at: Timestamp,
 }
 
 struct Inner<K, V> {
@@ -47,7 +47,7 @@ struct Inner<K, V> {
 /// 按 cron 触发点过期的缓存。
 ///
 /// ```ignore
-/// let schedule = CronSchedule::parse("0 9 * * 1-5", Tz::Asia__Shanghai)?;
+/// let schedule = CronSchedule::parse("0 9 * * 1-5", parse_tz("Etc/GMT-8")?)?;
 /// let cache = CronCache::new(schedule, Some(128));
 /// let quotes = cache.get_or_insert_with("SSE", || fetch_open_quotes("SSE"))?;
 /// ```
@@ -65,7 +65,7 @@ where
 {
     /// 用系统时钟构造缓存; `maxsize` 为 `None` 不限、`0` 只透传。
     pub fn new(schedule: CronSchedule, maxsize: Option<usize>) -> Self {
-        Self::with_clock(schedule, maxsize, Box::new(Utc::now))
+        Self::with_clock(schedule, maxsize, Box::new(Timestamp::now))
     }
 
     /// 注入时钟, 仅供调试与用例(对应 Python 侧的 `debug_clock`)。
@@ -117,7 +117,7 @@ where
             return value;
         }
         // 解析期已校验可触发, 这里只做防御: 万一算不出下一次触发点, 本次不写缓存
-        let Ok(expires_at) = self.schedule.next_after_utc(now) else {
+        let Ok(expires_at) = self.schedule.next_after(now) else {
             return value;
         };
 
@@ -179,15 +179,17 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use chrono::TimeZone;
+    use jiff::civil::date;
 
-    fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
+    fn utc(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
+        date(year, month, day)
+            .at(hour, minute, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("用例时刻必须存在")
+            .timestamp()
     }
 
-    fn clock_at(moment: DateTime<Utc>) -> (Clock, Arc<Mutex<DateTime<Utc>>>) {
+    fn clock_at(moment: Timestamp) -> (Clock, Arc<Mutex<Timestamp>>) {
         let shared = Arc::new(Mutex::new(moment));
         let handle = Arc::clone(&shared);
         (Box::new(move || *handle.lock().expect("时钟锁")), shared)
@@ -286,13 +288,16 @@ mod tests {
 mod macro_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use chrono::{DateTime, TimeZone, Utc};
+    use jiff::Timestamp;
+    use jiff::civil::date;
     use panshi_macros::cron_cache;
 
-    fn fixed_clock() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, 31, 9, 0, 0)
-            .single()
+    fn fixed_clock() -> Timestamp {
+        date(2026, 10, 31)
+            .at(9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("用例时刻必须存在")
+            .timestamp()
     }
 
     static COUNTED: AtomicUsize = AtomicUsize::new(0);
@@ -311,7 +316,7 @@ mod macro_tests {
         value * 10
     }
 
-    #[cron_cache("0 9 * * 1-5", tz = "Asia/Shanghai", debug_clock = fixed_clock)]
+    #[cron_cache("0 9 * * 1-5", tz = "Etc/GMT-8", debug_clock = fixed_clock)]
     fn daily() -> &'static str {
         "ok"
     }

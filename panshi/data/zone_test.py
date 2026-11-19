@@ -20,8 +20,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from panshi.data import _tzdb, zone
-from panshi.data._tzdb import TzdbError
+from panshi.data import tzdb, zone
+from panshi.data.tzdb import TzdbError
 
 _VERSION = "2026.6"
 
@@ -133,20 +133,20 @@ def _index(version: str, url: str, digest: str) -> dict:
 
 
 def _use_root(root: Path) -> None:
-    """把 `_tzdb.root` 指到临时目录, 并清掉 `load` 的进程内缓存。
+    """把 `tzdb.root` 指到临时目录, 并清掉 `load` 的进程内缓存。
 
     :param root: 缓存根
     """
-    _tzdb.root = lambda: root
+    tzdb.root = lambda: root
     zone.load.cache_clear()
 
 
-_ORIGINAL_ROOT = _tzdb.root
+_ORIGINAL_ROOT = tzdb.root
 
 
 def _restore() -> None:
     """恢复被替换的 `root`, 并清缓存。"""
-    _tzdb.root = _ORIGINAL_ROOT
+    tzdb.root = _ORIGINAL_ROOT
     zone.load.cache_clear()
 
 
@@ -222,9 +222,9 @@ def case_daily_skip() -> None:
     root = _build_root()
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("不该探测")) as probe:
-            _tzdb.ensure()
-            _tzdb.ensure()
+        with mock.patch.object(tzdb, "_fetch_index", side_effect=AssertionError("不该探测")) as probe:
+            tzdb.ensure()
+            tzdb.ensure()
         check("当天只探测零次", probe.call_count == 0)
     finally:
         _restore()
@@ -235,8 +235,8 @@ def case_refresh_failure_keeps_data() -> None:
     root = _build_root(checked=False)
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index", side_effect=TzdbError("索引 500")):
-            version = _tzdb.ensure()
+        with mock.patch.object(tzdb, "_fetch_index", side_effect=TzdbError("索引 500")):
+            version = tzdb.ensure()
         check("失败仍返回旧版本", version.name == _VERSION)
         check("失败也写探测标记", (root / "checked").is_file())
     finally:
@@ -248,9 +248,9 @@ def case_cold_start_failure() -> None:
     root = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index", side_effect=TzdbError("断网")):
+        with mock.patch.object(tzdb, "_fetch_index", side_effect=TzdbError("断网")):
             try:
-                _tzdb.ensure()
+                tzdb.ensure()
                 check("冷启动失败抛错", False)
             except TzdbError:
                 check("冷启动失败抛错", True)
@@ -268,10 +268,10 @@ def case_cold_start_ignores_checked() -> None:
     digest = hashlib.sha256(blob).hexdigest()
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index",
+        with mock.patch.object(tzdb, "_fetch_index",
                                return_value=_index("2027.1", "https://example/a.whl", digest)) as probe:
-            with mock.patch.object(_tzdb, "_download", return_value=blob):
-                version = _tzdb.ensure()
+            with mock.patch.object(tzdb, "_download", return_value=blob):
+                version = tzdb.ensure()
         check("有标记但无数据仍下载", probe.call_count == 1)
         check("下载后可用", version.name == "2027.1")
     finally:
@@ -285,9 +285,9 @@ def case_load_triggers_download() -> None:
     digest = hashlib.sha256(blob).hexdigest()
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index",
+        with mock.patch.object(tzdb, "_fetch_index",
                                return_value=_index("2027.1", "https://example/a.whl", digest)):
-            with mock.patch.object(_tzdb, "_download", return_value=blob):
+            with mock.patch.object(tzdb, "_download", return_value=blob):
                 moment = datetime(2024, 7, 1, tzinfo=timezone.utc).timestamp()
                 check("load 触发下载", zone.offset_at("Test/Fixed", moment) == 28800)
         check("load 后 current 就绪", (root / "current").read_text(encoding="utf-8").strip() == "2027.1")
@@ -300,17 +300,17 @@ def case_managed_mode() -> None:
     root = _build_root()
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "managed", return_value=True):
-            with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
-                version = _tzdb.ensure()
+        with mock.patch.object(tzdb, "managed", return_value=True):
+            with mock.patch.object(tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
+                version = tzdb.ensure()
         check("托管模式读现成数据", version.name == _VERSION)
 
         empty = Path(tempfile.mkdtemp(prefix="panshi-tzdb-"))
         _use_root(empty)
-        with mock.patch.object(_tzdb, "managed", return_value=True):
-            with mock.patch.object(_tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
+        with mock.patch.object(tzdb, "managed", return_value=True):
+            with mock.patch.object(tzdb, "_fetch_index", side_effect=AssertionError("托管模式不该探测")):
                 try:
-                    _tzdb.ensure()
+                    tzdb.ensure()
                     check("托管模式缺数据报错", False)
                 except TzdbError:
                     check("托管模式缺数据报错", True)
@@ -331,10 +331,10 @@ def case_upgrade() -> None:
     try:
         _use_root(root)
         (root / "checked").unlink()
-        with mock.patch.object(_tzdb, "_fetch_index",
+        with mock.patch.object(tzdb, "_fetch_index",
                                return_value=_index("2027.1", "https://example/a.whl", digest)):
-            with mock.patch.object(_tzdb, "_download", return_value=blob):
-                version = _tzdb.ensure()
+            with mock.patch.object(tzdb, "_download", return_value=blob):
+                version = tzdb.ensure()
         check("切到新版本", version.name == "2027.1")
         check("旧版本保留", (root / _VERSION / "version").is_file())
         check("current 指向新版本", (root / "current").read_text(encoding="utf-8").strip() == "2027.1")
@@ -342,7 +342,7 @@ def case_upgrade() -> None:
         check("区文件落盘", (tree / "Test" / "Fixed").is_file())
         check("非 TZif 条目跳过", not (tree / "README.txt").exists())
         check("IANA 版本落盘", (root / "2027.1" / "iana").read_text(encoding="utf-8").strip() == "2027b")
-        check("iana_version 可读", _tzdb.iana_version() == "2027b")
+        check("iana_version 可读", tzdb.iana_version() == "2027b")
     finally:
         _restore()
 
@@ -354,10 +354,10 @@ def case_digest_mismatch() -> None:
     try:
         _use_root(root)
         (root / "checked").unlink()
-        with mock.patch.object(_tzdb, "_fetch_index",
+        with mock.patch.object(tzdb, "_fetch_index",
                                return_value=_index("2027.1", "https://example/a.whl", "0" * 64)):
-            with mock.patch.object(_tzdb, "_download", return_value=blob):
-                version = _tzdb.ensure()
+            with mock.patch.object(tzdb, "_download", return_value=blob):
+                version = tzdb.ensure()
         check("摘要不符保留旧版本", version.name == _VERSION)
         check("摘要不符不落新目录", not (root / "2027.1").exists())
     finally:
@@ -374,11 +374,11 @@ def case_zip_slip() -> None:
     digest = hashlib.sha256(blob).hexdigest()
     try:
         _use_root(root)
-        with mock.patch.object(_tzdb, "_fetch_index",
+        with mock.patch.object(tzdb, "_fetch_index",
                                return_value=_index("2027.1", "https://example/a.whl", digest)):
-            with mock.patch.object(_tzdb, "_download", return_value=blob):
+            with mock.patch.object(tzdb, "_download", return_value=blob):
                 try:
-                    _tzdb.ensure()
+                    tzdb.ensure()
                     check("越界条目被拒", False)
                 except TzdbError:
                     check("越界条目被拒", True)

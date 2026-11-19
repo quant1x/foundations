@@ -1,0 +1,357 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 时区契约: 地区码表、tzdb 数据源与墙钟换算。
+//!
+//! 语义与 Python `panshi/data/zone.py` 一致:
+//!
+//! - **码表**: ISO 3166-1 alpha-2 → IANA 时区名; 未登记的返回 `UTC`, 纯数据不触盘;
+//! - **数据**: 时区规则一律从 `panshi::data::tzdb` 管的 TZif 树读, 不读系统
+//!   `/usr/share/zoneinfo`, 也不用内置副本 —— 否则同一台机器上的 Python 与 Rust
+//!   会拿到不同的规则;
+//! - **歧义**: [`classify_local`] 只回答类型, [`to_timestamp`] 取跳前偏移(与 Python
+//!   的 PEP 495 `fold=0` 一致); 是否跳过缺口由调用方决定。
+//!
+//! 与 Python 的差异(语言环境导致, 见 `zone.md`): 本模块不做事先缓存, 每次 `load`
+//! 读一次 TZif; 时区名规范化与 Python 相同(折叠空段与 `.`, 拒绝 `..`、绝对路径)。
+
+use std::error::Error;
+use std::fmt;
+use std::fs;
+
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
+
+use super::tzdb;
+
+const DEFAULT_TIMEZONE: &str = "UTC";
+
+/// 地区码 → IANA 时区; 只收本仓库用得到的地区。
+const TIMEZONES: &[(&str, &str)] = &[
+    ("CN", "Asia/Shanghai"),
+    ("HK", "Asia/Hong_Kong"),
+    ("MO", "Asia/Macau"),
+    ("TW", "Asia/Taipei"),
+    ("SG", "Asia/Singapore"),
+    ("JP", "Asia/Tokyo"),
+    ("US", "America/New_York"),
+    ("GB", "Europe/London"),
+    ("EU", "Europe/Berlin"),
+    ("GH", "Africa/Accra"),
+    ("DJ", "Africa/Djibouti"),
+    ("SL", "Africa/Freetown"),
+    // UEMOA 八国
+    ("BJ", "Africa/Porto-Novo"),
+    ("BF", "Africa/Ouagadougou"),
+    ("CI", "Africa/Abidjan"),
+    ("GW", "Africa/Bissau"),
+    ("ML", "Africa/Bamako"),
+    ("NE", "Africa/Niamey"),
+    ("SN", "Africa/Dakar"),
+    ("TG", "Africa/Lome"),
+];
+
+/// 墙钟时刻在该时区的类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalKind {
+    /// 唯一对应。
+    Ok,
+    /// 夏令时前跳跳过的钟点, 现实中不存在。
+    Gap,
+    /// 回拨后重复出现的钟点, 有两个对应时刻。
+    Fold,
+}
+
+/// 时区解析或换算失败的原因。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ZoneError {
+    /// 名字为空、绝对路径、含反斜杠 / 冒号, 或带 `.` / `..` 段
+    InvalidName(String),
+    /// 名字合法但 tzdb 里没有
+    UnknownZone(String),
+    /// tzdb 无法就绪
+    Tzdb(String),
+    /// 时刻越界或 TZif 解析失败
+    Time(String),
+}
+
+impl fmt::Display for ZoneError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidName(name) => write!(f, "非法时区名: {name:?}"),
+            Self::UnknownZone(name) => write!(f, "tzdb 里没有这个时区: {name:?}"),
+            Self::Tzdb(message) => write!(f, "tzdb 不可用: {message}"),
+            Self::Time(message) => write!(f, "时刻换算失败: {message}"),
+        }
+    }
+}
+
+impl Error for ZoneError {}
+
+/// 某地区的 IANA 时区; 未登记的返回 `UTC`。
+pub fn timezone_of(iso_code: Option<&str>) -> &'static str {
+    match iso_code {
+        Some(code) => TIMEZONES
+            .iter()
+            .find(|(key, _)| *key == code)
+            .map(|(_, zone)| *zone)
+            .unwrap_or(DEFAULT_TIMEZONE),
+        None => DEFAULT_TIMEZONE,
+    }
+}
+
+/// 按时区名取 [`TimeZone`], 数据来自 tzdb 缓存。
+///
+/// 固定偏移(`UTC` / `Etc/UTC` / `Etc/GMT±n`)直接构造, 不触发下载。
+pub fn load(name: &str) -> Result<TimeZone, ZoneError> {
+    let key = canonical(name)?;
+    if let Some(fixed) = fixed_offset(&key) {
+        return Ok(fixed);
+    }
+    let directory = tzdb::zoneinfo_dir().map_err(|error| ZoneError::Tzdb(error.to_string()))?;
+    let path = key
+        .split('/')
+        .fold(directory, |path, segment| path.join(segment));
+    let data = fs::read(&path).map_err(|_| ZoneError::UnknownZone(key.clone()))?;
+    TimeZone::tzif(&key, &data).map_err(|error| ZoneError::Time(error.to_string()))
+}
+
+/// 某时刻在该时区的 UTC 偏移, 单位秒(东八区为 `28800`)。
+pub fn offset_at(name: &str, timestamp: i64) -> Result<i32, ZoneError> {
+    let zone = load(name)?;
+    let moment =
+        Timestamp::from_second(timestamp).map_err(|error| ZoneError::Time(error.to_string()))?;
+    Ok(zone.to_offset(moment).seconds())
+}
+
+/// 墙钟时刻在该时区的类型。
+pub fn classify_local(name: &str, civil: DateTime) -> Result<LocalKind, ZoneError> {
+    let zone = load(name)?;
+    Ok(classify_in(&zone, civil))
+}
+
+/// 把墙钟时刻换算成 Unix 时间戳, 单位秒。
+///
+/// 歧义按跳前偏移解释: 缺口取跳前偏移, 折叠取较早的那一次 —— 与 Python 的
+/// `fold=0` 一致。需要跳过缺口的调用方先用 [`classify_local`] 判断。
+pub fn to_timestamp(name: &str, civil: DateTime) -> Result<i64, ZoneError> {
+    let zone = load(name)?;
+    to_timestamp_in(&zone, civil)
+}
+
+/// 当前版本的 IANA 版本号(如 `2026f`); 未就绪或未记录时为空。
+///
+/// 与 wheel 版本(`2026.6`)不是一回事: 前者是数据集自身的版本, 后者是 PyPI 包版本。
+pub fn iana_version() -> Option<String> {
+    tzdb::iana_version()
+}
+
+fn classify_in(zone: &TimeZone, civil: DateTime) -> LocalKind {
+    match zone.to_ambiguous_zoned_datetime(civil).offset() {
+        AmbiguousOffset::Unambiguous { .. } => LocalKind::Ok,
+        AmbiguousOffset::Gap { .. } => LocalKind::Gap,
+        AmbiguousOffset::Fold { .. } => LocalKind::Fold,
+    }
+}
+
+fn to_timestamp_in(zone: &TimeZone, civil: DateTime) -> Result<i64, ZoneError> {
+    let offset = match zone.to_ambiguous_zoned_datetime(civil).offset() {
+        AmbiguousOffset::Unambiguous { offset } => offset,
+        AmbiguousOffset::Gap { before, .. } | AmbiguousOffset::Fold { before, .. } => before,
+    };
+    offset
+        .to_timestamp(civil)
+        .map(|timestamp| timestamp.as_second())
+        .map_err(|error| ZoneError::Time(error.to_string()))
+}
+
+fn fixed_offset(name: &str) -> Option<TimeZone> {
+    if name == "UTC" || name == "Etc/UTC" {
+        return Some(TimeZone::UTC);
+    }
+    let rest = name.strip_prefix("Etc/GMT")?;
+    let (sign, digits) = if let Some(digits) = rest.strip_prefix('+') {
+        ('+', digits)
+    } else {
+        ('-', rest.strip_prefix('-')?)
+    };
+    if digits.is_empty() || digits.len() > 2 {
+        return None;
+    }
+    let hours: i8 = digits.parse().ok()?;
+    if hours > 14 {
+        return None;
+    }
+    // POSIX 写法与直觉相反: `Etc/GMT+8` 是 UTC-8
+    let signed = if sign == '+' { -hours } else { hours };
+    Offset::from_hours(signed).ok().map(TimeZone::fixed)
+}
+
+fn canonical(name: &str) -> Result<String, ZoneError> {
+    let text = name.trim();
+    if text.is_empty() || text.starts_with('/') || text.contains('\\') || text.contains(':') {
+        return Err(ZoneError::InvalidName(name.to_string()));
+    }
+    let mut segments = Vec::new();
+    for segment in text.split('/') {
+        match segment {
+            "" | "." => continue,
+            ".." => return Err(ZoneError::InvalidName(name.to_string())),
+            other => segments.push(other),
+        }
+    }
+    if segments.is_empty() {
+        return Err(ZoneError::InvalidName(name.to_string()));
+    }
+    Ok(segments.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::date;
+
+    /// 2024-03-10T07:00Z 前拨(-5 -> -4), 2024-11-03T06:00Z 回拨(-4 -> -5)
+    const SPRING: i32 = 1_710_054_000;
+    const AUTUMN: i32 = 1_730_613_600;
+
+    /// 拼一个 TZif v1(RFC 8536): 头 + 转移时刻 + 类型索引 + 类型记录 + 缩写。
+    fn tzif(transitions: &[(i32, u8)], types: &[(i32, bool, &str)]) -> Vec<u8> {
+        let mut designations = Vec::new();
+        let mut indices = Vec::new();
+        for (_, _, name) in types {
+            indices.push(designations.len() as u8);
+            designations.extend_from_slice(name.as_bytes());
+            designations.push(0);
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(b"TZif\0");
+        out.extend_from_slice(&[0u8; 15]);
+        for count in [
+            0u32,
+            0,
+            0,
+            transitions.len() as u32,
+            types.len() as u32,
+            designations.len() as u32,
+        ] {
+            out.extend_from_slice(&count.to_be_bytes());
+        }
+        for (moment, _) in transitions {
+            out.extend_from_slice(&moment.to_be_bytes());
+        }
+        for (_, kind) in transitions {
+            out.push(*kind);
+        }
+        for (index, (offset, is_dst, _)) in types.iter().enumerate() {
+            out.extend_from_slice(&offset.to_be_bytes());
+            out.push(if *is_dst { 1 } else { 0 });
+            out.push(indices[index]);
+        }
+        out.extend_from_slice(&designations);
+        out
+    }
+
+    fn dst_zone() -> TimeZone {
+        TimeZone::tzif(
+            "Test/Dst",
+            &tzif(
+                &[(SPRING, 1), (AUTUMN, 0)],
+                &[(-5 * 3600, false, "EST"), (-4 * 3600, true, "EDT")],
+            ),
+        )
+        .expect("合成的 TZif 应可解析")
+    }
+
+    #[test]
+    fn timezone_table() {
+        assert_eq!(timezone_of(Some("CN")), "Asia/Shanghai");
+        assert_eq!(timezone_of(Some("ZZ")), "UTC");
+        assert_eq!(timezone_of(None), "UTC");
+    }
+
+    #[test]
+    fn fixed_offsets_need_no_data() {
+        assert_eq!(offset_at("UTC", 0).unwrap(), 0);
+        assert_eq!(offset_at("Etc/GMT+8", 0).unwrap(), -8 * 3600);
+        assert_eq!(offset_at("Etc/GMT-8", 0).unwrap(), 8 * 3600);
+        assert!(fixed_offset("Etc/GMT+8").is_some());
+        assert!(fixed_offset("Etc/GMT-15").is_none());
+    }
+
+    #[test]
+    fn invalid_names_are_rejected() {
+        for name in [
+            "../etc/passwd",
+            "/abs/path",
+            "Asia\\Shanghai",
+            "",
+            "Asia/../Shanghai",
+        ] {
+            assert!(
+                matches!(load(name), Err(ZoneError::InvalidName(_))),
+                "{name:?} 应被拒绝"
+            );
+        }
+        assert_eq!(canonical("Asia//Shanghai").unwrap(), "Asia/Shanghai");
+    }
+
+    #[test]
+    fn classifies_gap_fold_and_plain() {
+        let zone = dst_zone();
+        assert_eq!(
+            classify_in(&zone, date(2024, 3, 10).at(2, 30, 0, 0)),
+            LocalKind::Gap
+        );
+        assert_eq!(
+            classify_in(&zone, date(2024, 11, 3).at(1, 30, 0, 0)),
+            LocalKind::Fold
+        );
+        assert_eq!(
+            classify_in(&zone, date(2024, 7, 1).at(12, 0, 0, 0)),
+            LocalKind::Ok
+        );
+    }
+
+    #[test]
+    fn gap_uses_offset_before_transition() {
+        let zone = dst_zone();
+        let gap = to_timestamp_in(&zone, date(2024, 3, 10).at(2, 30, 0, 0)).unwrap();
+        assert_eq!(gap, i64::from(SPRING) + 1800);
+        let fold = to_timestamp_in(&zone, date(2024, 11, 3).at(1, 30, 0, 0)).unwrap();
+        assert_eq!(fold, i64::from(AUTUMN) - 1800);
+    }
+
+    #[test]
+    fn load_reads_managed_directory() {
+        // 托管模式: 显式设置 PANSHI_TZDB_DIR 后只读, 不探测、不下载
+        static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        let base = std::env::temp_dir().join(format!("panshi-zone-{}", std::process::id()));
+        let zoneinfo = base.join("2026.6").join("tzdata").join("zoneinfo");
+        let zone_dir = zoneinfo.join("Test");
+        std::fs::create_dir_all(&zone_dir).expect("建临时目录");
+        std::fs::write(
+            zone_dir.join("Fixed"),
+            tzif(&[], &[(8 * 3600, false, "CST")]),
+        )
+        .expect("写 TZif");
+        std::fs::write(base.join("2026.6").join("version"), "2026.6\n").expect("写版本");
+        std::fs::write(base.join("current"), "2026.6\n").expect("写 current");
+        std::fs::write(base.join("2026.6").join("iana"), "2026f\n").expect("写 IANA 版本");
+
+        // SAFETY: 进程内只有本用例设置该变量, 且用 ENV_LOCK 串行; 其余用例不读它
+        unsafe { std::env::set_var("PANSHI_TZDB_DIR", &base) };
+        let offset = offset_at("Test/Fixed", 0);
+        let iana = iana_version();
+        unsafe { std::env::remove_var("PANSHI_TZDB_DIR") };
+        let _ = std::fs::remove_dir_all(&base);
+
+        assert_eq!(offset.unwrap(), 8 * 3600);
+        assert_eq!(iana.as_deref(), Some("2026f"));
+    }
+}

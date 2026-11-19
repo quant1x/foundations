@@ -50,16 +50,15 @@
   `retain` / `clear` / `len`），`store` 只消费它，不自己维护顺序。
 - **宏的适用范围**：`#[cron_cache]` 只支持非泛型、同步的自由函数；参数需 owned 且 `Hash + Eq + Clone`，
   返回值需 `Clone`。泛型、`async fn`、方法、引用参数都在编译期报错。
-- **DST**：Rust 用 `LocalResult`，缺口里的墙钟时刻直接跳过；Python 按墙钟构造，由调用方取舍。
+- **DST**：Rust 用 jiff 的 `AmbiguousOffset::Gap` 判定缺口，缺口里的墙钟时刻直接跳过；Python 按墙钟构造，由调用方取舍。
 - **时钟注入**：Python 的 `debug_clock` 可返回任意时区；Rust 的 `with_clock` 只收 UTC。
 
 ## 3. 依赖
 
-- **出向**：Rust 侧 `chrono`（日期运算与 UTC 时钟）与 `chrono-tz`（IANA 时区库）。
-  理由：标准库没有日历类型，也没有时区数据库；cron 的"下一天 / 下月 / 闰日"和命名时区
-  （如 `Asia/Shanghai`）无法在不引入第三方库的前提下可靠实现。Python 侧用标准库 `zoneinfo`
-  读自建 tzdb（见 [data/zone.md](../data/zone.md)）；Rust 侧仍是 chrono-tz 自带的 2025b，
-  两侧版本尚未对齐，见 TODO。
+- **出向**：Rust 侧 `jiff`（日期运算、UTC 时钟与时区）；tzdb 引导另需 `ureq` / `serde_json` /
+  `zip` / `sha2`，理由见 [data/zone.md](../data/zone.md) 的依赖段。理由：标准库既没有日历类型，
+  也没有时区数据库与 HTTPS；cron 的"下一天 / 下月 / 闰日"和命名时区无法在不引入第三方库的
+  前提下可靠实现。两侧时区数据都来自自建 tzdb，版本一致。
 - **过程宏**：`panshi-macros` 依赖 `syn` / `quote` / `proc-macro2`，只在编译期使用，不进运行时。
 - **入向**：暂无其它模块依赖本模块。
 
@@ -74,8 +73,6 @@
 
 ## 5. TODO
 
-- Rust 侧换掉 `chrono` / `chrono-tz`（chrono 已被 RUSTSEC-2026-0543 标为 unmaintained），
-  改用 jiff 并接同一份 tzdb 缓存，#105。
 - Rust 的 LRU 淘汰是线性找最久未使用（`maxsize` 缺省 128，足够）；上限放大后再换 O(1) 结构。
 - 宏不支持泛型函数与 `async fn`：泛型的每个单态化都需要独立静态缓存，`async` 需要额外生成 wrapper；
   两者目前都在编译期直接报错。

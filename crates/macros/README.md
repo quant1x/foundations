@@ -18,7 +18,7 @@ fn open_quotes() -> Vec<String> {
 | 表达式（位置参数） | 是 | 5 段 cron（分 时 日 月 周），规则见 `panshi/cache/cron.rs` |
 | `tz = "Asia/Shanghai"` | 否 | 表达式所在时区，缺省 `"UTC"` |
 | `maxsize = 128` | 否 | 条目上限，`0` 只透传；缺省 128，超出按 LRU 淘汰 |
-| `debug_clock = path` | 否 | 调试 / 用例注入的时钟，签名 `fn() -> chrono::DateTime<chrono::Utc>` |
+| `debug_clock = path` | 否 | 调试 / 用例注入的时钟，签名 `fn() -> jiff::Timestamp` |
 
 ## 展开结果
 

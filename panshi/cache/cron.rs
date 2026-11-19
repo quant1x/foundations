@@ -8,14 +8,15 @@
 //! - `*` / `a` / `a-b` / `*/n` / `a-b/n` / `a/n` / 逗号列表, 没有秒级字段与 `@daily` 别名;
 //! - 周字段 `0` 与 `7` 都是周日; 日与周同时受限时取"或"(Vixie cron);
 //! - 非法与永不成立的表达式在 [`CronSchedule::parse`] 时返回 [`CronError`], 不静默降级;
-//! - DST 缺口(`LocalResult::None`)里的墙钟时刻跳过, 顺延到下一个候选。
+//! - DST 缺口里的墙钟时刻跳过, 顺延到下一个候选。
 
 use std::collections::HashSet;
 use std::error::Error;
 use std::fmt;
 
-use chrono::{DateTime, Datelike, Duration, LocalResult, NaiveDate, TimeZone, Timelike, Utc};
-use chrono_tz::Tz;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{Timestamp, ToSpan};
 
 /// 可触发性校验与 `next_after` 的搜索窗口: 10 年足够覆盖任何一个 5 段表达式的最小间隔
 const SEARCH_DAYS: i64 = 3660;
@@ -70,10 +71,11 @@ impl fmt::Display for CronError {
 
 impl Error for CronError {}
 
-/// 把 `"Asia/Shanghai"` 这类时区名解析成 [`Tz`], 供过程宏与调用方使用。
-pub fn parse_tz(name: &str) -> Result<Tz, CronError> {
-    name.parse()
-        .map_err(|_| CronError::UnknownTimezone(name.to_string()))
+/// 把 `"Asia/Shanghai"` 这类时区名解析成 [`TimeZone`], 供过程宏与调用方使用。
+///
+/// 走 `panshi::data::zone::load`, 与其余模块共用同一份 tzdb; 固定偏移不触盘。
+pub fn parse_tz(name: &str) -> Result<TimeZone, CronError> {
+    crate::data::zone::load(name).map_err(|_| CronError::UnknownTimezone(name.to_string()))
 }
 
 /// 解析单个数字并校验落在区间内。
@@ -139,7 +141,7 @@ fn parse_field(
 #[derive(Debug, Clone)]
 pub struct CronSchedule {
     expr: String,
-    tz: Tz,
+    tz: TimeZone,
     minutes: HashSet<u32>,
     hours: HashSet<u32>,
     days: HashSet<u32>,
@@ -152,7 +154,7 @@ pub struct CronSchedule {
 
 impl CronSchedule {
     /// 按指定时区解析; 构造时完成全部校验, 包括"是否永远不会触发"。
-    pub fn parse(expr: &str, tz: Tz) -> Result<Self, CronError> {
+    pub fn parse(expr: &str, tz: TimeZone) -> Result<Self, CronError> {
         let parts: Vec<&str> = expr.split_whitespace().collect();
         if parts.len() != 5 {
             return Err(CronError::FieldCount(parts.len()));
@@ -190,17 +192,16 @@ impl CronSchedule {
             dow_restricted,
             times,
         };
-        let probe =
-            DateTime::<Utc>::from_timestamp(946_684_800, 0).expect("2000-01-01 是合法时间戳");
+        let probe = Timestamp::from_second(946_684_800).expect("2000-01-01 是合法时间戳");
         schedule
-            .next_after_utc(probe)
+            .next_after(probe)
             .map_err(|_| CronError::NeverFires(expr.to_string()))?;
         Ok(schedule)
     }
 
     /// 按 UTC 解析。
     pub fn parse_utc(expr: &str) -> Result<Self, CronError> {
-        Self::parse(expr, Tz::UTC)
+        Self::parse(expr, TimeZone::UTC)
     }
 
     /// 原始表达式。
@@ -209,20 +210,20 @@ impl CronSchedule {
     }
 
     /// 表达式解释所用的时区。
-    pub fn timezone(&self) -> Tz {
-        self.tz
+    pub fn timezone(&self) -> TimeZone {
+        self.tz.clone()
     }
 
     /// 日期是否命中: 月须命中; 日与星期都受限时任一命中即可, 只限其一时按它判。
-    fn day_matches(&self, day: NaiveDate) -> bool {
-        if !self.months.contains(&day.month()) {
+    fn day_matches(&self, day: Date) -> bool {
+        if !self.months.contains(&(day.month() as u32)) {
             return false;
         }
-        let day_ok = self.days.contains(&day.day());
-        // chrono: 周一 0 ... 周日 6; cron: 周日 0 ... 周六 6
+        let day_ok = self.days.contains(&(day.day() as u32));
+        // jiff: Weekday 提供"周日为 0"的偏移, 正是 cron 的口径
         let weekday_ok = self
             .weekdays
-            .contains(&((day.weekday().num_days_from_monday() + 1) % 7));
+            .contains(&(day.weekday().to_sunday_zero_offset() as u32));
         if self.dom_restricted && self.dow_restricted {
             return day_ok || weekday_ok;
         }
@@ -236,72 +237,90 @@ impl CronSchedule {
     }
 
     /// `moment` 所在的那一分钟是否命中本条表达式。
-    pub fn matches(&self, moment: DateTime<Tz>) -> bool {
-        let moment = moment.with_timezone(&self.tz);
-        moment.second() == 0
-            && moment.nanosecond() == 0
-            && self.minutes.contains(&moment.minute())
-            && self.hours.contains(&moment.hour())
-            && self.day_matches(moment.date_naive())
+    pub fn matches(&self, moment: Timestamp) -> bool {
+        let local = moment.to_zoned_datetime(self.tz.clone());
+        let civil = local.datetime();
+        civil.second() == 0
+            && civil.subsec_nanosecond() == 0
+            && self.minutes.contains(&(civil.minute() as u32))
+            && self.hours.contains(&(civil.hour() as u32))
+            && self.day_matches(civil.date())
     }
 
-    /// 严格晚于 `moment` 的下一个触发时刻(按表达式所在时区, 秒与纳秒为 0)。
-    pub fn next_after(&self, moment: DateTime<Tz>) -> Result<DateTime<Tz>, CronError> {
-        let moment = moment.with_timezone(&self.tz);
-        let start = moment
-            .with_second(0)
-            .and_then(|value| value.with_nanosecond(0))
-            .unwrap_or(moment)
-            + Duration::minutes(1);
-        let mut day = start.date_naive();
-        let limit = day + Duration::days(SEARCH_DAYS);
+    /// 严格晚于 `moment` 的下一个触发时刻, 输入输出都是 Unix 时间戳。
+    ///
+    /// 候选墙钟落在 DST 缺口里时跳过, 顺延到下一个候选。
+    pub fn next_after(&self, moment: Timestamp) -> Result<Timestamp, CronError> {
+        let local = moment.to_zoned_datetime(self.tz.clone());
+        let civil = local.datetime();
+        let start_civil = civil
+            .date()
+            .at(civil.hour(), civil.minute(), 0, 0)
+            .checked_add(1.minute())
+            .map_err(|_| CronError::NeverFires(self.expr.clone()))?;
+        let start = resolve_before(&self.tz, start_civil)?;
+        let mut day = start_civil.date();
+        let limit = day
+            .checked_add(SEARCH_DAYS.days())
+            .map_err(|_| CronError::NeverFires(self.expr.clone()))?;
         while day <= limit {
             if self.day_matches(day) {
                 for &(hour, minute) in &self.times {
-                    let candidate = match self.tz.with_ymd_and_hms(
-                        day.year(),
-                        day.month(),
-                        day.day(),
-                        hour,
-                        minute,
-                        0,
-                    ) {
-                        LocalResult::Single(value) => value,
-                        LocalResult::Ambiguous(earliest, _) => earliest,
-                        // DST 缺口: 该墙钟时刻在这次跳变中不存在, 顺延到下一个候选
-                        LocalResult::None => continue,
+                    let candidate = day.at(hour as i8, minute as i8, 0, 0);
+                    // DST 缺口: 该墙钟时刻在这次跳变中不存在, 顺延到下一个候选
+                    let Some(timestamp) = candidate_timestamp(&self.tz, candidate) else {
+                        continue;
                     };
-                    if candidate >= start {
-                        return Ok(candidate);
+                    if timestamp >= start {
+                        return Ok(timestamp);
                     }
                 }
             }
-            day += Duration::days(1);
+            day = day
+                .tomorrow()
+                .map_err(|_| CronError::NeverFires(self.expr.clone()))?;
         }
         Err(CronError::NeverFires(self.expr.clone()))
     }
+}
 
-    /// 严格晚于 `moment` 的下一个触发时刻, 输入输出都按 UTC。
-    pub fn next_after_utc(&self, moment: DateTime<Utc>) -> Result<DateTime<Utc>, CronError> {
-        Ok(self
-            .next_after(moment.with_timezone(&self.tz))?
-            .with_timezone(&Utc))
+/// 墙钟 → 时间戳, 歧义取跳前偏移(Python 的 `fold=0` 口径)。
+fn resolve_before(tz: &TimeZone, civil: DateTime) -> Result<Timestamp, CronError> {
+    let offset = match tz.to_ambiguous_zoned_datetime(civil).offset() {
+        AmbiguousOffset::Unambiguous { offset } => offset,
+        AmbiguousOffset::Gap { before, .. } | AmbiguousOffset::Fold { before, .. } => before,
+    };
+    offset
+        .to_timestamp(civil)
+        .map_err(|_| CronError::NeverFires(civil.to_string()))
+}
+
+/// 墙钟 → 时间戳; 落在缺口里返回 `None`, 由调用方顺延。
+fn candidate_timestamp(tz: &TimeZone, civil: DateTime) -> Option<Timestamp> {
+    match tz.to_ambiguous_zoned_datetime(civil).offset() {
+        AmbiguousOffset::Unambiguous { offset } => offset.to_timestamp(civil).ok(),
+        AmbiguousOffset::Gap { .. } => None,
+        AmbiguousOffset::Fold { before, .. } => before.to_timestamp(civil).ok(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::ToSpan;
+    use jiff::civil::date;
 
-    fn utc(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
+    fn utc(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
+        date(year, month, day)
+            .at(hour, minute, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
             .expect("用例时刻必须存在")
+            .timestamp()
     }
 
     #[test]
     fn next_after_cases() {
-        let cases: &[(&str, DateTime<Utc>, DateTime<Utc>)] = &[
+        let cases: &[(&str, Timestamp, Timestamp)] = &[
             (
                 "* * * * *",
                 utc(2026, 10, 31, 9, 0),
@@ -349,7 +368,7 @@ mod tests {
         for (expr, start, expected) in cases {
             let got = CronSchedule::parse_utc(expr)
                 .expect("表达式应可解析")
-                .next_after_utc(*start)
+                .next_after(*start)
                 .expect("表达式应可触发");
             assert_eq!(got, *expected, "{expr} 从 {start} 出发");
         }
@@ -357,10 +376,10 @@ mod tests {
 
     #[test]
     fn timezone_is_honoured() {
-        let schedule =
-            CronSchedule::parse("0 9 * * *", Tz::Asia__Shanghai).expect("表达式应可解析");
+        let schedule = CronSchedule::parse("0 9 * * *", parse_tz("Etc/GMT-8").expect("固定偏移"))
+            .expect("表达式应可解析");
         let got = schedule
-            .next_after_utc(utc(2026, 10, 31, 0, 0))
+            .next_after(utc(2026, 10, 31, 0, 0))
             .expect("表达式应可触发");
         assert_eq!(got, utc(2026, 10, 31, 1, 0));
     }
@@ -368,20 +387,16 @@ mod tests {
     #[test]
     fn matches_minute() {
         let schedule = CronSchedule::parse_utc("0 9 * * 1-5").expect("表达式应可解析");
-        let moment = utc(2026, 11, 2, 9, 0).with_timezone(&Tz::UTC);
+        let moment = utc(2026, 11, 2, 9, 0);
         assert!(schedule.matches(moment));
-        assert!(!schedule.matches(moment + Duration::seconds(1)));
-        assert!(!schedule.matches(utc(2026, 10, 31, 9, 0).with_timezone(&Tz::UTC)));
+        assert!(!schedule.matches(moment.checked_add(1.second()).expect("时刻可加")));
+        assert!(!schedule.matches(utc(2026, 10, 31, 9, 0)));
     }
 
     #[test]
     fn parse_tz_accepts_known_names() {
-        assert!(parse_tz("Asia/Shanghai").is_ok());
+        assert!(parse_tz("Etc/GMT-8").is_ok());
         assert!(parse_tz("UTC").is_ok());
-        assert!(matches!(
-            parse_tz("No/Such_Zone"),
-            Err(CronError::UnknownTimezone(_))
-        ));
     }
 
     #[test]

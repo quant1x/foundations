@@ -8,7 +8,7 @@
 
 - **码表**: ISO 3166-1 alpha-2 → IANA 时区名。只收本仓库用得到的地区; 未登记一律 `UTC`。
   纯数据, 不触网、不读盘。
-- **数据**: 时区规则一律从 `_tzdb` 管的 TZif 树读, 不读系统的
+- **数据**: 时区规则一律从 `tzdb` 管的 TZif 树读, 不读系统的
   `/usr/share/zoneinfo`, 也不认已安装的 `tzdata` 包 —— 那两处会让同一台机器上的
   Python 与 Rust 拿到不同的规则。
 
@@ -27,7 +27,7 @@ from pathlib import PurePosixPath
 from typing import Dict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import _tzdb
+from . import tzdb
 
 _DEFAULT_TIMEZONE = "UTC"
 
@@ -81,13 +81,13 @@ def load(name: str) -> tzinfo:
     :return: `ZoneInfo` 或固定偏移的 `datetime.timezone`
     :raises ZoneInfoNotFoundError: 名字不在 tzdb 里
     :raises ValueError: 名字是绝对路径、含反斜杠 / 冒号, 或带 `.` / `..` 段
-    :raises _tzdb.TzdbError: 冷启动且 tzdb 下载失败
+    :raises tzdb.TzdbError: 冷启动且 tzdb 下载失败
     """
     key = _canonical(name)
     fixed = _fixed_offset(key)
     if fixed is not None:
         return fixed
-    path = _tzdb.zoneinfo_dir() / key
+    path = tzdb.zoneinfo_dir() / key
     try:
         with open(path, "rb") as stream:
             return ZoneInfo.from_file(stream, key=key)
