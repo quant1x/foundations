@@ -155,7 +155,7 @@ func Load(name string) (*time.Location, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownZone, key)
 	}
-	zone, err := time.LoadLocationFromTZData(key, data)
+	zone, err := Parse(key, data)
 	if err != nil {
 		return nil, fmt.Errorf("解析 TZif 失败 %s: %w", key, err)
 	}

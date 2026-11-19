@@ -80,8 +80,9 @@ managed}` 显式给出缓存根；Rust / Go / C++ 只读进程环境变量，不
 失败时静默沿用旧数据（无日志依赖）；Windows 上 Rust 与 C++ 的 `current` 替换不是原子的，读侧
 会重试 3 次（Go 的 `os.Rename` 在 Windows 上直接覆盖）。
 
-**TZif 解析**：Python 用标准库、Rust 用 jiff、Go 用 `time.LoadLocationFromTZData`；C++ 由本仓
-`tzif.cpp` 解析（RFC 8536，含 POSIX footer）。`std::chrono::tzdb` 无法指向自建目录，MSVC 走注册表；
+**TZif 解析**：五侧都有 `tzif` 模块。Python / Rust / Go 的 `tzif` 只做 parse，分别委托标准库
+`zoneinfo`、jiff、`time.LoadLocationFromTZData`；C++ 与 Zig 的 `tzif` 自己解析（RFC 8536，含 POSIX footer），
+因为它们的标准库没有该能力。`std::chrono::tzdb` 无法指向自建目录，MSVC 走注册表；
 `date` 的 manual 模式读的是 IANA **源码**，接不上 zic 产物，故都不采用。
 
 ## 3. 依赖

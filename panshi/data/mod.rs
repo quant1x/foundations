@@ -8,4 +8,5 @@
 
 pub mod region;
 pub(crate) mod tzdb;
+pub mod tzif;
 pub mod zone;

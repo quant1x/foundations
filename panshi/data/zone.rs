@@ -145,7 +145,7 @@ pub fn load(name: &str) -> Result<TimeZone, ZoneError> {
         .split('/')
         .fold(directory, |path, segment| path.join(segment));
     let data = fs::read(&path).map_err(|_| ZoneError::UnknownZone(key.clone()))?;
-    TimeZone::tzif(&key, &data).map_err(|error| ZoneError::Time(error.to_string()))
+    super::tzif::parse(&key, &data).map_err(|error| ZoneError::Time(error.to_string()))
 }
 
 /// 某时刻在该时区的 UTC 偏移, 单位秒(东八区为 `28800`)。
@@ -466,7 +466,11 @@ mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let base = std::env::temp_dir().join(format!("panshi-samples-{}", std::process::id()));
-        let zoneinfo = base.join("2026.6").join("tzdata").join("zoneinfo").join("Test");
+        let zoneinfo = base
+            .join("2026.6")
+            .join("tzdata")
+            .join("zoneinfo")
+            .join("Test");
         std::fs::create_dir_all(&zoneinfo).expect("建临时目录");
         let fixed_bytes = tzif(&[], &[(8 * 3600, false, "CST")]);
         let dst_bytes = tzif(
@@ -475,13 +479,10 @@ mod tests {
         );
         std::fs::write(zoneinfo.join("Fixed"), &fixed_bytes).expect("写 TZif");
         std::fs::write(zoneinfo.join("Dst"), &dst_bytes).expect("写 TZif");
-        std::fs::write(base.join("2026.6").join("version"), "2026.6
-").expect("写版本");
-        std::fs::write(base.join("current"), "2026.6
-").expect("写 current");
-        std::fs::write(base.join("2026.6").join("zones"), "Test/Dst
-Test/Fixed
-").expect("写清单");
+        std::fs::write(base.join("2026.6").join("version"), "2026.6\n").expect("写版本");
+        std::fs::write(base.join("current"), "2026.6\n").expect("写 current");
+        std::fs::write(base.join("2026.6").join("zones"), "Test/Dst\nTest/Fixed\n")
+            .expect("写清单");
 
         // SAFETY: 由 ENV_LOCK 串行; 其余用例不读该变量
         unsafe { std::env::set_var("PANSHI_TZDB_DIR", &base) };
@@ -495,7 +496,10 @@ Test/Fixed
 
         let mut hashes_ok = true;
         for (name, bytes) in [("Test/Fixed", &fixed_bytes), ("Test/Dst", &dst_bytes)] {
-            let digest: String = Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+            let digest: String = Sha256::digest(bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect();
             hashes_ok &= samples["sha256"][name].as_str() == Some(digest.as_str());
         }
         let names = zones().expect("清单");
@@ -512,7 +516,10 @@ Test/Fixed
             let name = case["zone"].as_str().expect("zone");
             let timestamp = case["timestamp"].as_i64().expect("timestamp");
             let expected_offset = case["offset"].as_i64().expect("offset") as i32;
-            offsets.push((offset_at(name, timestamp).expect("offset_at"), expected_offset));
+            offsets.push((
+                offset_at(name, timestamp).expect("offset_at"),
+                expected_offset,
+            ));
         }
 
         let mut civils = Vec::new();

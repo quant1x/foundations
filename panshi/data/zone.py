@@ -23,9 +23,9 @@ import re
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfoNotFoundError
 
-from . import tzdb
+from . import tzdb, tzif
 
 _GMT_ZONE = re.compile(r"^Etc/GMT([+-])(\d{1,2})$")
 """`Etc/GMT+N` 一类固定偏移: 符号与直觉相反, `+8` 是 UTC-8(zic 沿用 POSIX 的写法)。"""
@@ -102,10 +102,10 @@ def load(name: str) -> tzinfo:
         return fixed
     path = tzdb.zoneinfo_dir() / key
     try:
-        with open(path, "rb") as stream:
-            return ZoneInfo.from_file(stream, key=key)
+        data = path.read_bytes()
     except FileNotFoundError as error:
         raise ZoneInfoNotFoundError(f"tzdb 里没有这个时区: {key!r}") from error
+    return tzif.parse(key, data)
 
 
 def offset_at(name: str, timestamp: float) -> int:

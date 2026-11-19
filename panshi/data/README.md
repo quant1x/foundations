@@ -19,6 +19,7 @@
 | [zone.py](zone.py) | 时区契约：全量 tzdb 的访问（按名加载、偏移、墙钟类型与换算、`zones` / `contains`）；口径见 [zone.md](zone.md) |
 | [region.py](region.py) | 地区码 → 时区：**业务默认映射**，表外返回 `UTC`；基础设施不参与这个对应 |
 | [tzdb.py](tzdb.py) | tzdb 引导（实现模块，不作为公开 API）：缓存目录、每日探测、下载 wheel、摘要校验与原子换目录；与 `tzdb.rs` 同名同职 |
+| [tzif.py](tzif.py) | TZif 读取（实现模块）：字节 → `ZoneInfo`，解析交给标准库；C++ / Zig 因标准库没有该能力而自解析 |
 | `__init__.py` | 包标记（空文件） |
 
 ## 子目录
@@ -35,8 +36,8 @@
 - **下游**：调用方经 `closed_dates_of()` 取闭市日、经 `MarketCalendar` / `TradingCalendar` 取逐日角色；
   `panshi.cache.cron` 经 `zone.load()` 解析 cron 的时区名。
 - **Rust / Go / C++ / Zig 侧**：`zone` / `tzdb` / `region` 均已落地（`zone.{rs,go,hpp,zig}`、
-  `tzdb.{rs,go,hpp,zig}`、`region.{rs,go,hpp,zig}`），C++ 与 Zig 的 TZif 解析在 `tzif.{hpp,cpp}` /
-  `tzif.zig`；Zig 需调用方显式传缓存根。其余模块（工作日、交易日历）尚未迁入，语义一律以
+  `tzdb.{rs,go,hpp,zig}`、`tzif.{rs,go,hpp,zig}`、`region.{rs,go,hpp,zig}`），其中 Python / Rust / Go 的
+  `tzif` 只做 parse（委托运行时），C++ 与 Zig 自解析；Zig 需调用方显式传缓存根。其余模块（工作日、交易日历）尚未迁入，语义一律以
   Python 为准（见 [CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2）。
 
 ## 约定
