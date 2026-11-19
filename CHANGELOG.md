@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.66] - 2026-11-19
+### Changed
+- build[zig]:补 build.zig
+  - 工单：#118
+  - 暴露 panshi_data（root zone.zig）/ mpr_flag / mpr_argparser / mpr_globmatch 模块
+  - zig build test 跑 6 个离线用例；test-live 单独跑真实下载，默认不执行
+  - AGENTS 的 Zig 用例命令改为 zig build test
+  - 验证：zig build test 与 test-live 通过；zig fmt --check 与 zig ast-check 通过
+- release version 0.2.66
+
 ## [0.2.65] - 2026-11-19
 ### Changed
 - build[zig]:补 build.zig.zon 骨架
@@ -5156,7 +5166,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...HEAD
+[0.2.66]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...v0.2.66
 [0.2.65]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...v0.2.65
 [0.2.64]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...v0.2.64
 [0.2.63]: https://codeberg.org/quant1x/foundations/compare/v0.2.62...v0.2.63
