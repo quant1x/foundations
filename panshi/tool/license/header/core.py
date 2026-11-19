@@ -415,7 +415,7 @@ def match_ignore(rel: str, patterns: Sequence[str]) -> bool:
 
     规则 = **锚定仓库根的 glob, ``**`` 为 globstar (零到多段)**, 实现见
     :func:`mpr.base.globmatch.match` —— 与 Python 3.13 ``PurePath.full_match()`` /
-    bash ``globstar`` / gitignore 的 ``**`` 同义: ``*`` 不跨段、大小写敏感、点开头的
+    bash ``globstar`` 同义: ``*`` 不跨段、大小写敏感、点开头的
     名字照常匹配; 以 ``/**`` 结尾的模式表示该目录下至少一个条目 (等价 ``/**/*``);
     ``libs/*.h`` 只匹配仓库根下的 ``libs/``, 任意深度请写 ``**/*.h``.
 

@@ -26,7 +26,7 @@
 | `timestamp.py` | 时间区间与交易时段 |
 | `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
 | `numerics.py` | 数值判定与取整 |
-| `globmatch.py` / `.rs` / `.hpp` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` / gitignore 的 `**` 同义）；五语言对等实现 |
+| `globmatch.py` / `.rs` / `.hpp` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` 同义）；五语言对等实现 |
 | `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |

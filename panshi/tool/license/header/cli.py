@@ -15,8 +15,8 @@ panshi.tool.license.header`` (或 console script ``labs-license-header``) 从仓
 无内置默认, 缺失即报错引导补全。
 
 忽略清单 = 仓库根 license-header.toml 的 ``[ignore].paths``: 匹配规则为锚定仓库根的
-glob, ``**`` 为 globstar (零到多段), 与 Python 3.13 ``PurePath.full_match()`` / gitignore
-的 ``**`` 同义, 见 :func:`core.match_ignore`。该段始终读取, 与 [copyright]/[license] 的
+glob, ``**`` 为 globstar (零到多段), 与 Python 3.13 ``PurePath.full_match()`` 同义,
+见 :func:`core.match_ignore`。该段始终读取, 与 [copyright]/[license] 的
 兜底角色无关; 命中的文件不做写头、不参与 ``--check``, 且优先于命令行点名 —— vendor
 进来的第三方源码 (header-only 单文件库等) 的版权信息原样保留。被忽略的文件逐条打印,
 不静默消失。

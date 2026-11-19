@@ -8,9 +8,9 @@
 :func:`fnmatch.fnmatchcase` (`*` / `?` / ``[...]``, 不跨段、大小写敏感、点开头的
 名字照常匹配). 模式以 ``/**`` 结尾时要求该目录下至少还有一个条目 (等价
 ``/**/*``), 与 :meth:`pathlib.PurePath.full_match` 一致. 也即与 Python 3.13 的
-``PurePath.full_match()``、bash 的 ``globstar``、gitignore 的 ``**`` 同义.
+``PurePath.full_match()``、bash 的 ``globstar`` 同义.
 
-不支持 gitignore 的 ``!`` 反选与结尾 ``/`` 的目录写法; 只做匹配, 不碰文件系统.
+只做匹配, 不碰文件系统; 配置段怎么定义由调用方负责。
 """
 
 from __future__ import annotations

@@ -7,8 +7,8 @@
 //! 通配 (`*` 不跨段、大小写敏感、点开头的名字照常匹配)。模式以 `/**` 结尾时要求
 //! 目录下至少一个条目, 等价 `/**/*`。
 //!
-//! 与 Python 3.13 `PurePath.full_match()`、bash `globstar`、gitignore 的 `**`
-//! 同义; 不支持 `!` 反选与结尾 `/` 的目录写法, 也不接触文件系统。
+//! 与 Python 3.13 `PurePath.full_match()`、bash `globstar` 同义; 只做匹配,
+//! 不接触文件系统。
 
 const std = @import("std");
 
