@@ -1,0 +1,404 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! TZif(RFC 8536)v1/v2/v3 解析: 转移表、类型记录与 POSIX footer。
+//!
+//! 与 `panshi/data/tzif.cpp` 同一口径; 只做字节解析, 不碰文件与网络。
+
+const std = @import("std");
+
+/// 不带时区的墙钟时刻。
+pub const Civil = struct {
+    year: i32 = 1970,
+    month: u8 = 1,
+    day: u8 = 1,
+    hour: u8 = 0,
+    minute: u8 = 0,
+    second: u8 = 0,
+};
+
+const Transition = struct {
+    at: i64,
+    kind: u8,
+};
+
+const TypeInfo = struct {
+    offset: i32,
+    dst: bool,
+};
+
+const Rule = struct {
+    kind: u8 = 0, // 0=Jn, 1=n, 2=Mm.w.d
+    a: i32 = 0,
+    b: i32 = 0,
+    c: i32 = 0,
+    seconds: i32 = 7200,
+};
+
+const Footer = struct {
+    valid: bool = false,
+    has_dst: bool = false,
+    std_offset: i32 = 0,
+    dst_offset: i32 = 0,
+    start: Rule = .{},
+    end: Rule = .{},
+};
+
+const Counts = struct {
+    isutcnt: u32 = 0,
+    isstdcnt: u32 = 0,
+    leapcnt: u32 = 0,
+    timecnt: u32 = 0,
+    typecnt: u32 = 0,
+    charcnt: u32 = 0,
+};
+
+pub const ParseError = error{Malformed} || std.mem.Allocator.Error;
+
+/// 一个 TZif 文件的解析结果与查询。
+pub const Tzif = struct {
+    allocator: std.mem.Allocator,
+    transitions: []Transition,
+    types: []TypeInfo,
+    footer: Footer,
+
+    pub fn deinit(self: *Tzif) void {
+        self.allocator.free(self.transitions);
+        self.allocator.free(self.types);
+        self.* = undefined;
+    }
+
+    pub fn parse(allocator: std.mem.Allocator, data: []const u8) ParseError!Tzif {
+        if (data.len < 44 or !std.mem.eql(u8, data[0..4], "TZif")) return error.Malformed;
+        const modern = data[4] == '2' or data[4] == '3' or data[4] == '4';
+        var counts = readCounts(data, 0) orelse return error.Malformed;
+        var offset: usize = 44;
+        var width: usize = 4;
+        if (modern) {
+            offset += blockSize(counts, 4);
+            if (offset + 44 > data.len) return error.Malformed;
+            counts = readCounts(data, offset) orelse return error.Malformed;
+            offset += 44;
+            width = 8;
+        }
+
+        const transitions = try allocator.alloc(Transition, counts.timecnt);
+        errdefer allocator.free(transitions);
+        const types = try allocator.alloc(TypeInfo, counts.typecnt);
+        errdefer allocator.free(types);
+
+        var cursor = offset;
+        for (transitions) |*transition| {
+            if (cursor + width > data.len) return error.Malformed;
+            transition.at = if (width == 8)
+                std.mem.readInt(i64, data[cursor..][0..8], .big)
+            else
+                @as(i64, std.mem.readInt(i32, data[cursor..][0..4], .big));
+            transition.kind = 0;
+            cursor += width;
+        }
+        for (transitions) |*transition| {
+            if (cursor >= data.len) return error.Malformed;
+            transition.kind = data[cursor];
+            cursor += 1;
+        }
+        for (types) |*type_info| {
+            if (cursor + 6 > data.len) return error.Malformed;
+            type_info.offset = std.mem.readInt(i32, data[cursor..][0..4], .big);
+            type_info.dst = data[cursor + 4] != 0;
+            cursor += 6;
+        }
+        cursor += counts.charcnt;
+        cursor += @as(usize, counts.leapcnt) * (width + 4);
+        cursor += counts.isstdcnt;
+        cursor += counts.isutcnt;
+
+        var footer: Footer = .{};
+        if (modern and cursor < data.len and data[cursor] == '\n') {
+            const end = std.mem.indexOfScalarPos(u8, data, cursor + 1, '\n') orelse data.len;
+            footer = parseFooter(data[cursor + 1 .. end]);
+        }
+        return .{
+            .allocator = allocator,
+            .transitions = transitions,
+            .types = types,
+            .footer = footer,
+        };
+    }
+
+    pub fn offsetAt(self: *const Tzif, timestamp: i64) i32 {
+        if (self.transitions.len == 0) {
+            return if (self.footer.valid) self.footerOffset(timestamp) else self.types[0].offset;
+        }
+        if (timestamp < self.transitions[0].at) {
+            for (self.types) |type_info| {
+                if (!type_info.dst) return type_info.offset;
+            }
+            return self.types[0].offset;
+        }
+        if (timestamp > self.transitions[self.transitions.len - 1].at and self.footer.valid) {
+            return self.footerOffset(timestamp);
+        }
+        var low: usize = 0;
+        var high: usize = self.transitions.len;
+        while (low < high) {
+            const middle = (low + high) / 2;
+            if (self.transitions[middle].at <= timestamp) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        return self.types[self.transitions[low - 1].kind].offset;
+    }
+
+    pub fn candidateCount(self: *const Tzif, civil: Civil) usize {
+        const wall = epochSeconds(civil);
+        var offsets = [3]i32{
+            self.offsetAt(wall - kSecondsPerDay),
+            self.offsetAt(wall),
+            self.offsetAt(wall + kSecondsPerDay),
+        };
+        std.mem.sort(i32, &offsets, {}, std.sort.asc(i32));
+        var count: usize = 0;
+        var previous: ?i32 = null;
+        for (offsets) |offset| {
+            if (previous != null and previous.? == offset) continue;
+            previous = offset;
+            const instant = wall - offset;
+            if (instant + self.offsetAt(instant) == wall) count += 1;
+        }
+        return count;
+    }
+
+    pub fn resolveBefore(self: *const Tzif, civil: Civil) i64 {
+        const wall = epochSeconds(civil);
+        var offsets = [3]i32{
+            self.offsetAt(wall - kSecondsPerDay),
+            self.offsetAt(wall),
+            self.offsetAt(wall + kSecondsPerDay),
+        };
+        std.mem.sort(i32, &offsets, {}, std.sort.asc(i32));
+        var earliest: ?i64 = null;
+        var previous: ?i32 = null;
+        for (offsets) |offset| {
+            if (previous != null and previous.? == offset) continue;
+            previous = offset;
+            const instant = wall - offset;
+            if (instant + self.offsetAt(instant) == wall) {
+                if (earliest == null or instant < earliest.?) earliest = instant;
+            }
+        }
+        if (earliest) |value| return value;
+        return wall - self.offsetAt(wall - kSecondsPerDay);
+    }
+
+    fn footerOffset(self: *const Tzif, timestamp: i64) i32 {
+        if (!self.footer.has_dst) return self.footer.std_offset;
+        const year = civilFromEpoch(timestamp).year;
+        const start = ruleDay(self.footer.start, year) * kSecondsPerDay +
+            self.footer.start.seconds - self.footer.std_offset;
+        const end = ruleDay(self.footer.end, year) * kSecondsPerDay +
+            self.footer.end.seconds - self.footer.dst_offset;
+        const dst = if (start < end)
+            (timestamp >= start and timestamp < end)
+        else
+            (timestamp >= start or timestamp < end);
+        return if (dst) self.footer.dst_offset else self.footer.std_offset;
+    }
+};
+
+const kSecondsPerDay: i64 = 86_400;
+
+/// 墙钟(按 UTC 解释) → Unix 时间戳。
+pub fn epochSeconds(civil: Civil) i64 {
+    return daysFromCivil(civil.year, civil.month, civil.day) * kSecondsPerDay +
+        @as(i64, civil.hour) * 3600 + @as(i64, civil.minute) * 60 + @as(i64, civil.second);
+}
+
+/// Unix 时间戳 → 墙钟(按 UTC 解释)。
+pub fn civilFromEpoch(timestamp: i64) Civil {
+    const days = @divFloor(timestamp, kSecondsPerDay);
+    var seconds = timestamp - days * kSecondsPerDay;
+    var z = days + 719468;
+    const era = @divFloor(if (z >= 0) z else z - 146096, 146097);
+    z -= era * 146097;
+    const doe: u32 = @intCast(z);
+    const yoe: u32 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const year: i64 = @as(i64, yoe) + era * 400;
+    const doy: u32 = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const mp: u32 = (5 * doy + 2) / 153;
+    const day: u32 = doy - (153 * mp + 2) / 5 + 1;
+    const month: u32 = if (mp < 10) mp + 3 else mp - 9;
+    var civil = Civil{
+        .year = @intCast(year + @intFromBool(month <= 2)),
+        .month = @intCast(month),
+        .day = @intCast(day),
+    };
+    civil.hour = @intCast(@divFloor(seconds, 3600));
+    seconds -= @as(i64, civil.hour) * 3600;
+    civil.minute = @intCast(@divFloor(seconds, 60));
+    civil.second = @intCast(seconds - @as(i64, civil.minute) * 60);
+    return civil;
+}
+
+fn daysFromCivil(year_in: i32, month: u8, day: u8) i64 {
+    var year = year_in;
+    year -= @intFromBool(month <= 2);
+    const era = @divFloor(if (year >= 0) @as(i64, year) else @as(i64, year) - 399, 400);
+    const yoe: u32 = @intCast(@as(i64, year) - era * 400);
+    const mp: i64 = @as(i64, month) + (if (month > 2) @as(i64, -3) else 9);
+    const doy: u32 = @intCast(@divTrunc(153 * mp + 2, 5) + @as(i64, day) - 1);
+    const doe: u32 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + @as(i64, doe) - 719468;
+}
+
+fn weekdayFromDays(days: i64) u8 {
+    return @intCast(@mod(days + 4, 7));
+}
+
+fn isLeap(year: i32) bool {
+    return (@mod(year, 4) == 0 and @mod(year, 100) != 0) or @mod(year, 400) == 0;
+}
+
+fn daysInMonth(year: i32, month: u8) u8 {
+    const table = [12]u8{ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    if (month == 2 and isLeap(year)) return 29;
+    return table[month - 1];
+}
+
+fn ruleDay(rule: Rule, year: i32) i64 {
+    const jan1 = daysFromCivil(year, 1, 1);
+    if (rule.kind == 0) {
+        var offset: i64 = rule.a - 1;
+        if (isLeap(year) and rule.a >= 60) offset += 1;
+        return jan1 + offset;
+    }
+    if (rule.kind == 1) {
+        return jan1 + rule.a;
+    }
+    const first = daysFromCivil(year, @intCast(rule.a), 1);
+    const weekday = weekdayFromDays(first);
+    var day: i32 = 1 + @mod(rule.c - @as(i32, weekday) + 7, 7) + (rule.b - 1) * 7;
+    const last: i32 = daysInMonth(year, @intCast(rule.a));
+    while (day > last) day -= 7;
+    return daysFromCivil(year, @intCast(rule.a), @intCast(day));
+}
+
+fn readCounts(data: []const u8, offset: usize) ?Counts {
+    if (offset + 44 > data.len) return null;
+    return .{
+        .isutcnt = std.mem.readInt(u32, data[offset + 20 ..][0..4], .big),
+        .isstdcnt = std.mem.readInt(u32, data[offset + 24 ..][0..4], .big),
+        .leapcnt = std.mem.readInt(u32, data[offset + 28 ..][0..4], .big),
+        .timecnt = std.mem.readInt(u32, data[offset + 32 ..][0..4], .big),
+        .typecnt = std.mem.readInt(u32, data[offset + 36 ..][0..4], .big),
+        .charcnt = std.mem.readInt(u32, data[offset + 40 ..][0..4], .big),
+    };
+}
+
+fn blockSize(counts: Counts, width: usize) usize {
+    return @as(usize, counts.timecnt) * (width + 1) +
+        @as(usize, counts.typecnt) * 6 + counts.charcnt +
+        @as(usize, counts.leapcnt) * (width + 4) + counts.isstdcnt + counts.isutcnt;
+}
+
+fn parseFooter(text: []const u8) Footer {
+    var position: usize = 0;
+    var footer = Footer{};
+    skipName(text, &position);
+    if (position >= text.len) return footer;
+    footer.std_offset = -(parseOffset(text, &position) catch return footer);
+    footer.dst_offset = footer.std_offset;
+    footer.valid = true;
+    if (position >= text.len or text[position] == ',') return footer;
+    skipName(text, &position);
+    footer.has_dst = true;
+    if (position < text.len and text[position] != ',') {
+        footer.dst_offset = -(parseOffset(text, &position) catch footer.std_offset + 3600);
+    } else {
+        footer.dst_offset = footer.std_offset + 3600;
+    }
+    if (position >= text.len or text[position] != ',') {
+        footer.has_dst = false;
+        return footer;
+    }
+    position += 1;
+    parseRule(text, &position, &footer.start);
+    if (position < text.len and text[position] == '/') {
+        position += 1;
+        footer.start.seconds = parseOffset(text, &position) catch 7200;
+    }
+    position += 1;
+    parseRule(text, &position, &footer.end);
+    if (position < text.len and text[position] == '/') {
+        position += 1;
+        footer.end.seconds = parseOffset(text, &position) catch 7200;
+    }
+    return footer;
+}
+
+fn skipName(text: []const u8, position: *usize) void {
+    if (position.* < text.len and text[position.*] == '<') {
+        if (std.mem.indexOfScalarPos(u8, text, position.*, '>')) |end| {
+            position.* = end + 1;
+        } else {
+            position.* = text.len;
+        }
+        return;
+    }
+    while (position.* < text.len and std.ascii.isAlphabetic(text[position.*])) position.* += 1;
+}
+
+fn parseOffset(text: []const u8, position: *usize) !i32 {
+    var sign: i32 = 1;
+    if (position.* < text.len and (text[position.*] == '+' or text[position.*] == '-')) {
+        sign = if (text[position.*] == '-') -1 else 1;
+        position.* += 1;
+    }
+    var hours: i32 = 0;
+    if (!readNumber(text, position, &hours)) return error.Malformed;
+    var minutes: i32 = 0;
+    var seconds: i32 = 0;
+    if (position.* < text.len and text[position.*] == ':') {
+        position.* += 1;
+        _ = readNumber(text, position, &minutes);
+        if (position.* < text.len and text[position.*] == ':') {
+            position.* += 1;
+            _ = readNumber(text, position, &seconds);
+        }
+    }
+    return sign * (hours * 3600 + minutes * 60 + seconds);
+}
+
+fn readNumber(text: []const u8, position: *usize, out: *i32) bool {
+    if (position.* >= text.len or !std.ascii.isDigit(text[position.*])) return false;
+    out.* = 0;
+    while (position.* < text.len and std.ascii.isDigit(text[position.*])) {
+        out.* = out.* * 10 + @as(i32, text[position.*] - '0');
+        position.* += 1;
+    }
+    return true;
+}
+
+fn parseRule(text: []const u8, position: *usize, rule: *Rule) void {
+    if (position.* >= text.len) return;
+    if (text[position.*] == 'J') {
+        position.* += 1;
+        rule.kind = 0;
+        _ = readNumber(text, position, &rule.a);
+        return;
+    }
+    if (text[position.*] == 'M') {
+        position.* += 1;
+        rule.kind = 2;
+        _ = readNumber(text, position, &rule.a);
+        position.* += 1;
+        _ = readNumber(text, position, &rule.b);
+        position.* += 1;
+        _ = readNumber(text, position, &rule.c);
+        return;
+    }
+    rule.kind = 1;
+    _ = readNumber(text, position, &rule.a);
+}
