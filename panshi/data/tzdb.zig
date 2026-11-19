@@ -168,6 +168,10 @@ fn lock(options: Options) !void {
     while (attempt < 300) : (attempt += 1) {
         const file = std.Io.Dir.cwd().createFile(options.io, path, .{ .exclusive = true, .truncate = false }) catch |err| switch (err) {
             error.PathAlreadyExists => {
+                if (lockStale(options, path)) {
+                    std.Io.Dir.cwd().deleteFile(options.io, path) catch {};
+                    continue;
+                }
                 std.Io.sleep(options.io, .fromMilliseconds(100), .real) catch {};
                 continue;
             },
@@ -177,6 +181,12 @@ fn lock(options: Options) !void {
         return;
     }
     return Error.LockTimeout;
+}
+
+fn lockStale(options: Options, path: []const u8) bool {
+    const stat = std.Io.Dir.cwd().statFile(options.io, path, .{}) catch return false;
+    const now = std.Io.Timestamp.now(options.io, .real);
+    return stat.mtime.durationTo(now).nanoseconds > 10 * 60 * std.time.ns_per_s;
 }
 
 fn unlock(options: Options) void {

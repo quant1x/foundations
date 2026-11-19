@@ -13,7 +13,7 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 | 生产实现 | Rust（生产） | `panshi/data/zone.rs` + `tzdb.rs` | 已落地 | jiff + 同一份缓存；`zones` / `contains` 已同步，映射在 `region.rs` |
 | 扩展 | Go（工具链 / 对等） | `panshi/data/zone.go` + `tzdb.go` | 已落地 | 只用标准库；`zones` / `contains` 已同步，映射在 `region.go` |
 | 扩展 | C++（存量依赖） | `panshi/data/zone.{hpp,cpp}` + `tzdb` / `tzif` | 已落地 | 自写 TZif 解析；库依赖 libcurl / openssl / rapidjson / minizip |
-| 扩展 | Zig（技术储备） | `panshi/data/zone.zig` + `tzif.zig` + `tzdb.zig` | 已落地 | 显式传缓存根；锁无陈旧清理 |
+| 扩展 | Zig（技术储备） | `panshi/data/zone.zig` + `tzif.zig` + `tzdb.zig` | 已落地 | 显式传缓存根 |
 
 ## 2. 功能清单
 
@@ -76,7 +76,7 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 **版本号是 wheel 版本**（如 `2026.6`），不是 IANA 的 `2026a`；两者的映射不由本模块承担。
 
 **语言差异**（环境导致，不改变语义）：Zig 不解析环境变量，调用方用 `Cache{io, allocator, base,
-managed}` 显式给出缓存根，锁也不清理陈旧文件；Rust / Go / C++ 只读进程环境变量，不解析 `.env`；刷新
+managed}` 显式给出缓存根；Rust / Go / C++ 只读进程环境变量，不解析 `.env`；刷新
 失败时静默沿用旧数据（无日志依赖）；Windows 上 Rust 与 C++ 的 `current` 替换不是原子的，读侧
 会重试 3 次（Go 的 `os.Rename` 在 Windows 上直接覆盖）。
 
