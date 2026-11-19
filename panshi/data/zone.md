@@ -2,16 +2,16 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：Python spec 与 Rust 生产实现均已落地 —— `load` / `offset_at` /
-`classify_local` / `to_timestamp`、全量入口 `zones` / `contains` 与 tzdb 引导三侧一致，
-共用同一份缓存目录；地区码映射移交业务（`region.py` / `region.rs`）。Go 尚未同步全量入口与
-region 拆分（#106）。下一步是按需补 C++ / Zig（见 §5）。
+**当前位置与下一步**：Python spec、Rust 与 Go 三侧均已落地 —— `load` / `offset_at` /
+`classify_local` / `to_timestamp`、全量入口 `zones` / `contains` 与 tzdb 引导一致，共用同一份
+缓存目录；地区码映射移交业务（`region.py` / `region.rs` / `region.go`）。下一步是按需补
+C++ / Zig（见 §5）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `panshi/data/zone.py` + `tzdb.py` | 已落地 | 语义、失败口径与缓存契约以它为准；地区映射在 `region.py` |
 | 生产实现 | Rust（生产） | `panshi/data/zone.rs` + `tzdb.rs` | 已落地 | jiff + 同一份缓存；`zones` / `contains` 已同步，映射在 `region.rs` |
-| 扩展 | Go（工具链 / 对等） | `panshi/data/zone.go` + `tzdb.go` | 部分落地 | 缺 `zones` / `contains`，且仍有 `timezone_of`（#106） |
+| 扩展 | Go（工具链 / 对等） | `panshi/data/zone.go` + `tzdb.go` | 已落地 | 只用标准库；`zones` / `contains` 已同步，映射在 `region.go` |
 | 扩展 | C++（存量依赖） | `panshi/data/zone.hpp` / `.cpp` | 未落地 | 见 §5 |
 | 扩展 | Zig（技术储备） | `panshi/data/zone.zig` | 未落地 | 见 §5 |
 
@@ -35,8 +35,8 @@ region 拆分（#106）。下一步是按需补 C++ / Zig（见 §5）。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 全量时区清单 | `zones` | `zones` | — | — | — | 部分落地（go 未同步） |
-| 时区是否存在 | `contains` | `contains` | — | — | — | 部分落地（go 未同步） |
+| 全量时区清单 | `zones` | `zones` | — | `Zones` | — | 已落地 |
+| 时区是否存在 | `contains` | `contains` | — | `Contains` | — | 已落地 |
 | 按时区名取 `tzinfo` | `load` | `load` | — | `Load` | — | 已落地 |
 | 某时刻的 UTC 偏移 | `offset_at` | `offset_at` | — | `OffsetAt` | — | 已落地 |
 | 墙钟类型（缺口 / 折叠） | `classify_local` | `classify_local` | — | `ClassifyLocal` | — | 已落地 |
@@ -50,7 +50,7 @@ region 拆分（#106）。下一步是按需补 C++ / Zig（见 §5）。
 | 层 | 定位 | python（spec） | rust | c++ | go | zig |
 | --- | --- | --- | --- | --- | --- | --- |
 | 引导层 | 进程首次用到时准备数据 | `tzdb.ensure` / `zoneinfo_dir` | `tzdb::ensure` / `zoneinfo_dir` | — | `ensureTZDB` / `zoneinfoDir` | — |
-| 清单层 | 全量时区的枚举与判断 | `zones` / `contains` | `zones` / `contains` | — | — | — |
+| 清单层 | 全量时区的枚举与判断 | `zones` / `contains` | `zones` / `contains` | — | `Zones` / `Contains` | — |
 | 换算层 | 调用方日常使用的纯函数 | `load` / `offset_at` / `classify_local` / `to_timestamp` | `load` / `offset_at` / `classify_local` / `to_timestamp` | — | `Load` / `OffsetAt` / `ClassifyLocal` / `ToTimestamp` | — |
 
 ### 2.2 缓存契约
@@ -123,8 +123,8 @@ Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`�
 下载用例，验证探测 / 下载 / 解压 / 换目录整条路径。
 **仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
 
-**地区映射**的用例在 `panshi/data/region_test.py`（3 项）与 `region.rs` 的 `mod tests`（3 项），
-不属于本模块。
+**地区映射**的用例在 `panshi/data/region_test.py`（3 项）、`region.rs` 的 `mod tests`（3 项）与
+`region_test.go`（1 项），不属于本模块。
 
 ### 4.2 覆盖率
 
@@ -166,7 +166,6 @@ Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`�
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Go 同步 | `zones` / `contains`，以及 `timezone_of` 移到 region | 无技术阻塞，待排期 | §1 / §2 | #106 | 高 |
-| C++ / Zig 实现 | 两侧读取器与用例 | 无技术阻塞，待排期 | §1 / §2 | #106 | 中 |
+| C++ / Zig 实现 | 两侧读取器与用例 | 无技术阻塞，待排期 | §1 / §2 | — | 中 |
 | `next_transition` | 下一个 transition 时刻的查询 | 尚无调用方；需要扫描 + 二分，Python 侧无现成接口 | §2 | — | 低 |
 | wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026f` 的对照 | 上游不提供稳定映射；已把 IANA 版本落盘，不做推断 | §2.2 | — | 低 |
