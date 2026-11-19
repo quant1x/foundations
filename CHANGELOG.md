@@ -3,6 +3,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.61] - 2026-11-19
+### Changed
+- docs[multi]:globmatch 与忽略清单文档去掉 gitignore 参照
+  - 工单：#101
+  - 规则只按自身名字描述：锚定仓库根的 glob，`**` 为 globstar（零到多段），与 Python 3.13
+    PurePath.full_match()、bash globstar 同义；删除与 .gitignore 的同义比较、「不支持 ! /
+    结尾 /」的负向清单
+  - globmatch.md §5 去掉「补齐 gitignore 写法」的待办行，§1 的下一步改为「仅剩接口形态统一」
+  - 保留 core.py 里「.gitignore 追踪的文件不纳入写头」的既有说明（讲的是 git 追踪，与本模块无关）
+  - 验证：grep gitignore 仅剩 core.py 那处；python -m mpr.base.globmatch_test 8 项、
+    panshi.tool.license.header.header_test 13 项通过；ruff / pyright、cargo fmt、gofmt、
+    zig fmt 均无告警
+- feat[python,rust,cpp,go,zig]:globmatch 支持项目根绝对写法（前导 /）
+  - 工单：#102
+  - 规则固化：path 与 pattern 都可带前导 `/`，表示从项目根算起，与相对写法等价、可混写；
+    匹配始终以项目根为锚，前导 `/` 不放松锚定（`/x/mpr/3rd/a.h` 对 `/mpr/3rd/**` 仍不命中）
+  - 五语言各加 root_absolute_form 用例：Python 9 项、Rust 8 项、C++ 8 项、Go 8 项、Zig 8 项
+  - 文档：globmatch.md §2 增加「项目根绝对形式」条目与「文件系统绝对路径不是本模块输入」的边界，
+    §4.1 用例数同步；五语言模块文档与 header README 的忽略清单节写明等价关系
+  - 验证：cargo fmt/test、gofmt / go test、zig fmt/test、ctest mpr_globmatch、ruff / pyright 全绿
+- release version 0.2.61
+
 ## [0.2.60] - 2026-11-19
 ### Changed
 - fix[python]:license header 配置文件按两段独立用途命名与报错
@@ -4971,7 +4993,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.61...HEAD
+[0.2.61]: https://codeberg.org/quant1x/foundations/compare/v0.2.60...v0.2.61
 [0.2.60]: https://codeberg.org/quant1x/foundations/compare/v0.2.59...v0.2.60
 [0.2.59]: https://codeberg.org/quant1x/foundations/compare/v0.2.58...v0.2.59
 [0.2.58]: https://codeberg.org/quant1x/foundations/compare/v0.2.57...v0.2.58
