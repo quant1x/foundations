@@ -177,8 +177,8 @@ def ignore_paths(path: Path) -> Tuple[str, ...]:
     """读取配置里的忽略清单 (``[ignore].paths``); 文件缺失或未声明时为空.
 
     与 ``[copyright]`` / ``[license]`` 的兜底角色无关: 只要配置文件存在就读, 用于把
-    vendor 进来的第三方源码排除在写头与 ``--check`` 之外。路径统一成正斜杠并相对
-    仓库根, 保持配置顺序。
+    vendor 进来的第三方源码排除在写头与 ``--check`` 之外。路径统一成正斜杠并去掉前导
+    ``./`` / ``/`` (模式本来就锚定仓库根), 保持配置顺序。
 
     :param path: ``license-header.toml`` 路径
     :return: 忽略模式元组
@@ -189,6 +189,9 @@ def ignore_paths(path: Path) -> Tuple[str, ...]:
     patterns: List[str] = []
     for item in items if isinstance(items, list) else []:
         text = str(item).strip().replace("\\", "/")
+        while text.startswith("./"):
+            text = text[2:]
+        text = text.lstrip("/")
         if text:
             patterns.append(text)
     return tuple(patterns)

@@ -36,7 +36,7 @@ EXPORTS: dict[str, tuple[str, str]] = {
     'seconds_to_timestamp': ('timestamp', 'seconds_to_timestamp'),
 }
 
-SUBMODULES = frozenset(module for module, _ in EXPORTS.values()) | {"types"}
+SUBMODULES = frozenset(module for module, _ in EXPORTS.values()) | {"globmatch", "types"}
 
 
 def load(name: str):

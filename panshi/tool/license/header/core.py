@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import re
 import tomllib
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Sequence, Tuple
+
+from mpr.base import globmatch
 
 from ...vendored import is_vendored
 from . import project_meta
@@ -411,23 +413,17 @@ def rel_posix(path: Path, base: Path) -> str:
 def match_ignore(rel: str, patterns: Sequence[str]) -> bool:
     """相对路径是否命中忽略清单.
 
-    ``<dir>/**`` 连同该目录本身一起命中 (目录整体剪枝); 其余按路径模式匹配
-    (`*` 不跨级, `**` 跨级).
+    规则 = **锚定仓库根的 glob, ``**`` 为 globstar (零到多段)**, 实现见
+    :func:`mpr.base.globmatch.match` —— 与 Python 3.13 ``PurePath.full_match()`` /
+    bash ``globstar`` / gitignore 的 ``**`` 同义: ``*`` 不跨段、大小写敏感、点开头的
+    名字照常匹配; 以 ``/**`` 结尾的模式表示该目录下至少一个条目 (等价 ``/**/*``);
+    ``libs/*.h`` 只匹配仓库根下的 ``libs/``, 任意深度请写 ``**/*.h``.
 
     :param rel: 相对仓库根的正斜杠路径
     :param patterns: 忽略模式
     :return: 命中任一模式为真
     """
-    if not rel:
-        return False
-    for pat in patterns:
-        if pat.endswith("/**"):
-            prefix = pat[:-3]
-            if rel == prefix or rel.startswith(prefix + "/"):
-                return True
-        elif PurePosixPath(rel).match(pat):
-            return True
-    return False
+    return globmatch.match_any(rel, patterns)
 
 
 def filter_ignored(

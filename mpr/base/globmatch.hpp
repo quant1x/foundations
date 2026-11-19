@@ -1,0 +1,25 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include <string_view>
+#include <vector>
+
+namespace mpr::base::globmatch {
+
+    /// 单条模式是否匹配整条路径 (锚定)。
+    ///
+    /// 整条路径从根起逐段比对: `**` 匹配零到多段, 其余段按 `*` / `?` / `[...]`
+    /// 通配 (`*` 不跨段、大小写敏感、点开头的名字照常匹配)。模式以 `/**` 结尾时
+    /// 要求目录下至少一个条目, 等价 `/**/*`。`path` 或 `pattern` 为空时为假。
+    ///
+    /// @param path `/` 分隔的路径
+    /// @param pattern `/` 分隔的模式
+    /// @return 整条匹配为真
+    bool matches(std::string_view path, std::string_view pattern);
+
+    /// 任一条模式匹配整条路径即为真。
+    bool matches_any(std::string_view path, const std::vector<std::string_view> &patterns);
+
+}// namespace mpr::base::globmatch

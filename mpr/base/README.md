@@ -1,7 +1,8 @@
 # base：通用能力层
 
 配置、文件、日志、时间戳、网络、交易所适配、数值，以及进程环境与项目布局推演。`panshi/tool` 下的
-工具只借用这里的项目布局部分（`environment` / `filesystem` / `dotenv`），其余模块供 `mpr` / `panshi` 与源码树内的存量代码使用。
+工具只借用这里的项目布局部分（`environment` / `filesystem` / `dotenv` / `globmatch`），其余模块供
+`mpr` / `panshi` 与源码树内的存量代码使用。
 
 **收什么**：与业务域无关的通用能力。
 **不收什么**：策略与因子（`labs/misc`）、契约层的数据口径（`panshi/data`）。
@@ -25,6 +26,7 @@
 | `timestamp.py` | 时间区间与交易时段 |
 | `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
 | `numerics.py` | 数值判定与取整 |
+| `globmatch.py` / `.rs` / `.hpp` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` / gitignore 的 `**` 同义）；五语言对等实现 |
 | `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |

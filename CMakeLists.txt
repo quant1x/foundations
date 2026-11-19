@@ -34,6 +34,10 @@ add_library(mpr_argparser STATIC
 )
 target_include_directories(mpr_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# 路径匹配: mpr/base/globmatch.{hpp,cpp}, 语义见 mpr/base/globmatch.md。
+add_library(mpr_globmatch STATIC mpr/base/globmatch.cpp)
+target_include_directories(mpr_globmatch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
     add_executable(mpr_flag_test mpr/flag/flag_test.cpp)
@@ -47,4 +51,8 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_argparser_complete_test mpr/argparser/complete_test.cpp)
     target_link_libraries(mpr_argparser_complete_test PRIVATE mpr_argparser)
     add_test(NAME mpr_argparser_complete COMMAND mpr_argparser_complete_test)
+
+    add_executable(mpr_globmatch_test mpr/base/globmatch_test.cpp)
+    target_link_libraries(mpr_globmatch_test PRIVATE mpr_globmatch)
+    add_test(NAME mpr_globmatch COMMAND mpr_globmatch_test)
 endif()

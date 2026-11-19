@@ -122,14 +122,23 @@ class IgnoreTest(unittest.TestCase):
         _write(root / "license-header.toml", body)
 
     def test_pattern_matching(self):
-        """**用例**: `<dir>/**` 连同目录本身命中, 单文件与 `**/*.h` 亦生效
+        """**用例**: 忽略清单按锚定 globstar 匹配 (完整语义表见 mpr.base.globmatch_test)
         """
-        self.assertTrue(match_ignore("mpr/3rd", ["mpr/3rd/**"]))
-        self.assertTrue(match_ignore("mpr/3rd/sub/stb.h", ["mpr/3rd/**"]))
-        self.assertFalse(match_ignore("mpr/3rdish/x.h", ["mpr/3rd/**"]))
-        self.assertTrue(match_ignore("mpr/data/stb_image.h", ["mpr/data/stb_image.h"]))
-        self.assertTrue(match_ignore("a/b/c.h", ["**/*.h"]))
-        self.assertFalse(match_ignore("mpr/x.c", ["**/*.h"]))
+        self.assertTrue(match_ignore("mpr/3rd/stb.h", ["mpr/3rd/**"]))
+        self.assertTrue(match_ignore("stb.h", ["**/*.h"]))
+        self.assertFalse(match_ignore("x/mpr/3rd/a.h", ["mpr/3rd/**"]))
+        self.assertFalse(match_ignore("libs/sub/stb.h", ["libs/*.h"]))
+
+    def test_load_ignore_normalizes_patterns(self):
+        """**用例**: 反斜杠转 `/`，前导 `./` 与前导 `/` 去掉（模式本来就锚定仓库根）
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _write(
+                root / "license-header.toml",
+                '[ignore]\npaths = ["./libs/**", "/mpr/3rd/**", "a\\\\b\\\\c.h"]\n',
+            )
+            self.assertEqual(load_ignore(root), ("libs/**", "mpr/3rd/**", "a/b/c.h"))
 
     def test_load_ignore_without_config(self):
         """**用例**: 没有 license-header.toml 时忽略清单为空

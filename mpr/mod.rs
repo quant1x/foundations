@@ -13,3 +13,7 @@ pub mod flag;
 
 // argparser 的模块入口即 `mpr/argparser/mod.rs`, 与目录同形, 无需 path 属性。
 pub mod argparser;
+
+// base 的 Rust 侧实现与 Python 同目录同形: `mpr::base::globmatch` ↔
+// `mpr.base.globmatch`; 模块入口为 `mpr/base/mod.rs`, 与目录同形。
+pub mod base;

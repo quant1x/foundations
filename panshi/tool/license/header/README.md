@@ -144,8 +144,8 @@ labs-license-header info                      # 输出版权头必要信息 (纯
   `third_party` / `3rdparty` / `vendor` / `vendored` / `external` / `extern`
   （连字符、下划线、大小写变体都算），或目录内含 `.git`（submodule、整仓 clone）。
   这类源码的版权头归上游，写头与 `--check` 都不碰它；
-- **忽略清单**：`license-header.toml` 的 `[ignore].paths` 命中的文件与目录跳过，见
-  [忽略清单](#忽略清单ignorepaths)；忽略优先于下方的点名强制；
+- **忽略清单**：`license-header.toml` 的 `[ignore].paths` 命中的文件跳过（覆盖目录写
+  `<dir>/**`），见[忽略清单](#忽略清单ignorepaths)；忽略优先于下方的点名强制；
 - **强制**：显式点名的文件与目录一律照常处理（`labs-license-header docs/api/x.py`、
   `labs-license-header temp/`），上述排除只作用于自动遍历；
 - 生成文件例外：`_version.py`（setuptools-scm 每次构建重写，不纳入写头与 `--check`）。
@@ -190,7 +190,21 @@ paths = [
 ]
 ```
 
-- 路径相对仓库根，一律用 `/` 分隔；`<dir>/**` 连该目录本身一起命中，`*` 不跨级、`**` 跨级；
+- **匹配规则：锚定仓库根的 glob，`**` 为 globstar（匹配零到多段）** —— 与 Python 3.13
+  `PurePath.full_match()`、bash 的 `globstar`、gitignore 的 `**` 同义（实现：
+  `mpr/base/globmatch.py`，本工具只负责读取清单与过滤）；`*` / `?` / `[...]`
+  按段解释（`*` 不跨 `/`、大小写敏感、点开头的名字照常匹配），以 `/**` 结尾的模式表示
+  该目录下**至少一个**条目（等价 `/**/*`）。模式只匹配**文件**，覆盖一个目录请写 `<dir>/**`：
+
+  | 模式 | 命中 | 不命中 |
+  | --- | --- | --- |
+  | `mpr/3rd/**` | `mpr/3rd/stb.h`、`mpr/3rd/a/b.h` | `mpr/3rdish/x.h`、`x/mpr/3rd/a.h` |
+  | `libs/*.h` | `libs/stb.h` | `libs/sub/stb.h`、`x/libs/stb.h` |
+  | `**/*.h` | `stb.h`、`a/b/stb.h` | `stb.c` |
+  | `a/**/c.h` | `a/c.h`、`a/x/y/c.h` | `b/a/c.h` |
+
+  不支持 gitignore 的 `!` 反选与结尾 `/` 的目录写法（目录一律写 `<dir>/**`）；路径里的
+  `./` 前缀与前导 `/` 会被去掉（锚定本来就是仓库根）；
 - 目录名本身命中 vendor 通则（`third_party` / `vendor` 等）的仍按原规则整枝跳过，不必写进忽略清单；
   忽略清单管的是躺在普通源码目录里的第三方文件；
 - 命中即**整文件不碰**：写头不改、`--check` 不判缺失，两者共用同一份判定；

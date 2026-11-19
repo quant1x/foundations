@@ -14,10 +14,12 @@ panshi.tool.license.header`` (或 console script ``labs-license-header``) 从仓
 必填变量) 按序取自仓库根标准项目配置 (pyproject.toml → Cargo.toml → pom.xml),
 无内置默认, 缺失即报错引导补全。
 
-忽略清单 = 仓库根 license-header.toml 的 ``[ignore].paths`` (相对仓库根, ``<dir>/**``
-连目录本身): 该段始终读取, 与 [copyright]/[license] 的兜底角色无关; 命中的文件与
-目录不做写头、不参与 ``--check``, 且优先于命令行点名 —— vendor 进来的第三方源码
-(header-only 单文件库等) 的版权信息原样保留。被忽略的文件逐条打印, 不静默消失。
+忽略清单 = 仓库根 license-header.toml 的 ``[ignore].paths``: 匹配规则为锚定仓库根的
+glob, ``**`` 为 globstar (零到多段), 与 Python 3.13 ``PurePath.full_match()`` / gitignore
+的 ``**`` 同义, 见 :func:`core.match_ignore`。该段始终读取, 与 [copyright]/[license] 的
+兜底角色无关; 命中的文件不做写头、不参与 ``--check``, 且优先于命令行点名 —— vendor
+进来的第三方源码 (header-only 单文件库等) 的版权信息原样保留。被忽略的文件逐条打印,
+不静默消失。
 
 退出码: 0 正常 (check 全过 / 处理无错误); 1 check 发现缺失头部或处理出错;
 2 必要信息来源缺失或内容非法 (标准配置均无 SPDX/作者 / 三类全无且无兜底)。
