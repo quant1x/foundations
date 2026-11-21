@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.67] - 2026-11-21
+### Changed
+- fix[python]:标准流固定 UTF-8, 输出不再跟随控制台代码页
+  - 工单：119
+  - 新增 mpr/base/console.py 的 utf8_stdio(), 把标准输入 / 输出 / 错误切到 UTF-8; 幂等, 标准流缺失或不可重配时保持原样
+  - 八个入口在 main() 起始处调用: git/issue、git/pr、publish、license/header、license/audit、run_module、vscode_sync 与 python -m panshi.tool
+  - license/audit 四个 handler 与 rust 里的内联副本删除, 统一到同一实现
+  - 文档同批: mpr/base 与 panshi/tool 的 README 各补一行, CONTRIBUTING 5.7 补入口约定
+  - 验证: python -m mpr.base.console_test 与 issue/sync/pr/audit/header/layers/jsonc/vendored/version 用例通过; 重定向与管道下 encoding 均为 utf-8, 8 个入口 --version 正常, ruff 无告警
+- release version 0.2.67
+
 ## [0.2.66] - 2026-11-19
 ### Changed
 - build[zig]:补 build.zig
@@ -5166,7 +5177,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...HEAD
+[0.2.67]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...v0.2.67
 [0.2.66]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...v0.2.66
 [0.2.65]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...v0.2.65
 [0.2.64]: https://codeberg.org/quant1x/foundations/compare/v0.2.63...v0.2.64
