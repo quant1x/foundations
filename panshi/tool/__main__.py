@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from mpr.base import console
+
 from . import iter_tool_names
 
 
@@ -14,6 +16,7 @@ def main() -> int:
 
     :return: 进程退出码, 恒为 0
     """
+    console.utf8_stdio()
     names = iter_tool_names()
     if names:
         print("panshi.tool 已注册子包:")

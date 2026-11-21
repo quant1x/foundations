@@ -45,6 +45,7 @@ panshi/tool/<name>/
 ```
 
 - 入口返回退出码 int，`__main__.py` 用 `raise SystemExit(main())`；
+- 入口第一件事调用 `mpr.base.console.utf8_stdio()`：标准输入 / 输出 / 错误固定为 UTF-8，输出不随控制台代码页（`chcp`）变化；
 - 只用标准库时不要引第三方依赖；确需新增，按 `pyproject.toml` 的依赖注释同步登记；
 - 需要 console script 时在 `pyproject.toml` 的 `[project.scripts]` 注册，命名用 `labs-` 前缀。
 

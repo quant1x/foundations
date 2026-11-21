@@ -28,6 +28,7 @@ from pathlib import Path
 
 import requests
 
+from mpr.base import console
 from panshi import __version__
 
 PYPI_URL = "https://pypi.org/pypi/{name}/json"
@@ -395,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
     :return: 退出码 —— 0 成功, 1 流程失败, 2 版本已存在
     """
+    console.utf8_stdio()
     args = build_parser().parse_args(argv)
     python = sys.executable
     root: Path | None = None

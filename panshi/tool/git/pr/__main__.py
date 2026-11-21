@@ -16,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 
+from mpr.base import console
 from panshi import __version__
 
 from . import codeberg as _codeberg
@@ -115,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
     :return: 退出码; 托管方不受支持或调用失败为 1
     """
     global API
+    console.utf8_stdio()
     args = build_parser().parse_args(argv)
     host = args.host or origin_host() or DEFAULT_HOST
     if host not in HOSTS:

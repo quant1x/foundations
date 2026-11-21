@@ -20,6 +20,7 @@
 | `_api.py` | 再导出表与按需加载逻辑 |
 | `app.py` / `file.py` / `filesystem.py` | 应用定位、文件与目录操作、主目录 |
 | `environment.py` / `dotenv.py` | 项目布局推演（项目根、包名、模块路径）、`.env` 读取 |
+| `console.py` | 标准流编码：把 stdin / stdout / stderr 固定为 UTF-8，与运行环境的代码页解耦 |
 | `expandvars.py` | 文本变量展开（`$NAME` / `${NAME}`，含递归、断环与 `$$` 转义） |
 | `hotreload.py` | 文件热加载（按 mtime 快照决定是否重新取数），`dotenv` 的缓存即挂在它上面 |
 | `logger.py` | 日志门面 |

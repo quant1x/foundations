@@ -58,18 +58,6 @@ def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.Complet
     )
 
 
-def _ensure_utf8() -> None:
-    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
-    """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8")
-            except ValueError:
-                pass
-
-
 def graph_info(root: Path) -> dict:
     """取 conan 依赖图(`conan graph info . --format=json`)
 
@@ -179,7 +167,6 @@ def run(root: Path, report=None) -> int:
     :param report: 组件记录与待办的收集器; `None` 表示不收集
     :return: 退出码, 扫描完成为 0
     """
-    _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 

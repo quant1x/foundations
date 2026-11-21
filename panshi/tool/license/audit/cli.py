@@ -45,6 +45,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+from mpr.base import console
 from panshi import __version__
 
 from . import archive, notices, todo
@@ -74,6 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     :return: 退出码 —— 0 全部成功且无待办, 1 有待人工处理项或某语言失败
     """
     argv_list = list(sys.argv[1:]) if argv is None else list(argv)
+    console.utf8_stdio()
     parser = argparse.ArgumentParser(
         prog=prog,
         description="按语言扫描/刷新第三方依赖声明与许可证归档：自动刷新 "

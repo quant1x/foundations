@@ -84,18 +84,6 @@ _SPDX_ALIAS = {
 }
 
 
-def _ensure_utf8() -> None:
-    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
-    """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8")
-            except ValueError:
-                pass
-
-
 def _iter_java_files(root: Path, dirs: Tuple[str, ...]):
     """遍历扫描目录下的 .java 文件; vendor 引入的第三方源码整枝剪掉.
 
@@ -360,7 +348,6 @@ def run(root: Path, report=None) -> int:
     :param report: 组件记录与待办的收集器; `None` 表示不收集
     :return: 退出码, 扫描完成为 0
     """
-    _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 

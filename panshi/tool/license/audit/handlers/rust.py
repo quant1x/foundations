@@ -148,13 +148,6 @@ def run(root: Path, report=None) -> int:
     :param report: 组件记录与待办的收集器; `None` 表示不收集
     :return: 退出码, 扫描完成为 0
     """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8")
-            except ValueError:
-                pass
     if Report is not None and report is None:
         report = Report()
     meta = cargo_metadata(root)

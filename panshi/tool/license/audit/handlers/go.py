@@ -53,18 +53,6 @@ def _run(cmd: list, cwd: Path | None = None, capture=True) -> subprocess.Complet
     )
 
 
-def _ensure_utf8() -> None:
-    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
-    """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8")
-            except ValueError:
-                pass
-
-
 def find_or_install() -> str:
     """定位 go-licenses: PATH → GOBIN / GOPATH/bin → 自动 go install
 
@@ -128,7 +116,6 @@ def run(root: Path, report=None) -> int:
     :return: 退出码, 扫描完成为 0
     :raises SystemExit: 工具链缺失或 go-licenses 命令失败
     """
-    _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
     tool = find_or_install()

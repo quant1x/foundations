@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 from typing import List, Sequence
 
+from mpr.base import console
 from panshi import __version__
 
 from .core import (
@@ -222,6 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     :return: 退出码 —— 0 正常, 1 检查不通过或处理出错, 2 必要信息缺失或非法
     """
     argv_list = list(sys.argv[1:]) if argv is None else list(argv)
+    console.utf8_stdio()
     # 子命令 info 单独分派 (独立于根级 paths/flags 解析, 不引入位置参数冲突)
     if argv_list and argv_list[0] == "info":
         return cmd_info(Path.cwd())

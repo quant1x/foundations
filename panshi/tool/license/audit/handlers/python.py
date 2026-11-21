@@ -46,18 +46,6 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 _SKIP_DIRS = {"build", "dist", "target", "temp", "node_modules", "__pycache__", "__pypackages__"}
 
 
-def _ensure_utf8() -> None:
-    """把标准输出与标准错误切到 UTF-8, 免 Windows 控制台中文乱码
-    """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            try:
-                reconfigure(encoding="utf-8")
-            except ValueError:
-                pass
-
-
 def _read_pyproject(root: Path) -> dict:
     """读仓库根 pyproject.toml; 缺失或非法返回空字典.
 
@@ -342,7 +330,6 @@ def run(root: Path, report=None) -> int:
     :param report: 组件记录与待办的收集器; `None` 表示不收集
     :return: 退出码, 扫描完成为 0
     """
-    _ensure_utf8()
     if Report is not None and report is None:
         report = Report()
 

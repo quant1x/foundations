@@ -57,7 +57,7 @@ from typing import Tuple
 
 # 项目根定位 / 包名推演 / 模块路径换算只在 mpr/base/environment.py 实现一份,
 # 不要在本工具里另起副本
-from mpr.base import environment
+from mpr.base import console, environment
 
 from panshi import __version__
 
@@ -146,6 +146,7 @@ def _usage() -> None:
 
 def main() -> None:
     """CLI 入口: 换算模块路径并以 python -m 运行 (由 console script labs-run-module 调用)."""
+    console.utf8_stdio()
     args = sys.argv[1:]
 
     # --version / -V 与 --help / -h: 仅标识自身行为后退出 (须为首个参数, 避免吞掉透传参数)

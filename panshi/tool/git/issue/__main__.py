@@ -18,6 +18,7 @@ import json
 import sys
 from pathlib import Path
 
+from mpr.base import console
 from panshi import __version__
 
 from . import gitee as _gitee
@@ -381,6 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     :return: 退出码 —— 0 成功, 1 参数或调用失败
     """
     global API
+    console.utf8_stdio()
     args = build_parser().parse_args(argv)
     host = args.host
     if not host:
