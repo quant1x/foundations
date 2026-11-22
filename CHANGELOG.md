@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.68] - 2026-11-23
+### Changed
+- feat[python]:labs-git-issue show 打印工单正文
+  - 工单：#120
+  - _print_issue 增 body 参数：show 在属性行之后原样打印正文，空正文不留空段；create / edit 的回显仍只打属性
+  - README 维护段的 show 注释补「与正文」，实现与「单张的全部字段」的定位对齐
+  - 用例：show 带出正文、空正文止于链接两条
+  - 验证：python -m panshi.tool.git.issue.issue_test 33 条通过；ruff check 两个文件通过；cd foundations 后 python -m panshi.tool.git.issue show --index 120 打出正文，全程未传 --host / --repo / 令牌
+- release version 0.2.68
+
 ## [0.2.67] - 2026-11-21
 ### Changed
 - fix[python]:标准流固定 UTF-8, 输出不再跟随控制台代码页
@@ -5177,7 +5187,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...HEAD
+[0.2.68]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...v0.2.68
 [0.2.67]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...v0.2.67
 [0.2.66]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...v0.2.66
 [0.2.65]: https://codeberg.org/quant1x/foundations/compare/v0.2.64...v0.2.65
