@@ -52,7 +52,8 @@ def _body_of(args: argparse.Namespace) -> str:
     return getattr(args, "body", "") or ""
 
 
-def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
+def _print_issue(issue: Issue, detail: bool = False, repo: str = "",
+                 body: bool = False) -> None:
     """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。
 
     标签按**本体名**显示(英文槽位), 平台私有标签(月份、模块)原样跟在后面 —— 一张单在两个
@@ -61,6 +62,7 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
     :param issue: 待打印的工单
     :param detail: 是否摊开属性与时间
     :param repo: 仓库标识, 用于标签映射
+    :param body: 是否在属性之后打印正文(原文输出, 空正文不打印)
     """
     known, extra = _labels.canonical(_host_name(), issue.labels, repo)
     labels = ",".join(known + extra) or "-"
@@ -74,6 +76,9 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
     print(f"    平台标签: {','.join(issue.labels) or '-'}")
     print(f"    创建: {issue.created_at or '-'}    关闭: {issue.closed_at or '-'}")
     print(f"    {issue.url}")
+    if body and issue.body.strip():
+        print()
+        print(issue.body.strip())
 
 
 def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
@@ -147,7 +152,7 @@ def _cmd_show(args: argparse.Namespace) -> int:
     :return: 退出码, 成功为 0
     """
     _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
-                 repo=API.repo_name(args.repo))
+                 repo=API.repo_name(args.repo), body=True)
     return 0
 
 

@@ -403,5 +403,36 @@ class TokenConfigTest(unittest.TestCase):
             self.assertTrue(listed.called)
 
 
+class CliShowTest(unittest.TestCase):
+    def test_show_prints_body_after_metadata(self):
+        """**用例**: `show` 在属性之后把正文原文带出来
+        """
+        issue = Issue(number=7, title="Title", state="open",
+                      url="https://github.com/acme/project/issues/7", body="## 背景\n\n正文")
+        with patch.object(cli, "origin_host", return_value="github"), \
+             patch.object(github, "repo_name", return_value="acme/project"), \
+             patch.object(github, "get_issue", return_value=issue):
+            buffer = StringIO()
+            with redirect_stdout(buffer):
+                code = cli.main(["--repo", "acme/project", "show", "--index", "7"])
+        self.assertEqual(code, 0)
+        text = buffer.getvalue()
+        self.assertIn("## 背景", text)
+        self.assertIn("正文", text)
+
+    def test_show_skips_empty_body(self):
+        """**用例**: 正文为空时不留空段, 输出止于链接
+        """
+        issue = Issue(number=7, title="Title", state="open",
+                      url="https://github.com/acme/project/issues/7", body=" \n")
+        with patch.object(cli, "origin_host", return_value="github"), \
+             patch.object(github, "repo_name", return_value="acme/project"), \
+             patch.object(github, "get_issue", return_value=issue):
+            buffer = StringIO()
+            with redirect_stdout(buffer):
+                cli.main(["--repo", "acme/project", "show", "--index", "7"])
+        self.assertTrue(buffer.getvalue().rstrip().endswith("issues/7"))
+
+
 if __name__ == "__main__":
     unittest.main()

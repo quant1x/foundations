@@ -192,7 +192,7 @@ labs-git-issue create --title "..." --body "..." --due 2026-11-15 --dry-run
 ## 四、维护
 
 ```bash
-labs-git-issue show --index 12          # 单张的全部字段
+labs-git-issue show --index 12          # 单张的全部字段与正文
 labs-git-issue list --state open        # 摘要列表
 labs-git-issue edit --index 12 --due 2026-11-15
 labs-git-issue edit --index 12 --assignee wangfeng --label type/feature --label area/data
