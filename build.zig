@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
 const std = @import("std");
 
 // Zig 侧的构建入口：暴露模块，并把离线用例挂到 `zig build test`。

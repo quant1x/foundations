@@ -23,6 +23,7 @@ from .core import (
     transform,
 )
 from .handlers.python import PythonHandler
+from .handlers.zig import ZigHandler
 
 
 def _write(path: Path, text: str = "") -> Path:
@@ -51,6 +52,17 @@ class TraversalScopeTest(unittest.TestCase):
             _write(root / "panshi" / "data" / "temp" / "nested.py")
 
             self.assertEqual(iter_source_files([root], (".py",)), [own])
+
+    def test_zig_build_dirs_skipped(self):
+        """**用例**: `.zig-cache` 与 `zig-out` 下是构建产物, 其中的 `.zig` 不进遍历结果
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            own = _write(root / "src" / "main.zig")
+            _write(root / ".zig-cache" / "o" / "dependencies.zig")
+            _write(root / "zig-out" / "lib" / "gen.zig")
+
+            self.assertEqual(iter_source_files([root], (".zig",)), [own])
 
     def test_same_named_file_is_not_a_dir(self):
         """**用例**: 与排除目录同名的**文件**(`docs.py` / `temp.py`)照常处理
@@ -202,6 +214,55 @@ class IgnoreTest(unittest.TestCase):
             kept, ignored = filter_ignored(files, ["vendor/**"], root)
             self.assertEqual(kept, [a, c])
             self.assertEqual(ignored, [b])
+
+
+class ZigHandlerTest(unittest.TestCase):
+    """zig: 头部置顶, `//!` 文档注释与声明不被误删, 重复执行幂等."""
+
+    SOURCE = (
+        "//! 模块说明。\n"
+        "\n"
+        "const std = @import(\"std\");\n"
+    )
+
+    def setUp(self):
+        """配好头部要素 (transform 依赖全局生效值)"""
+        configure(prefix="Copyright (C)", holder="Quant1X <wangfengxy@sina.cn>", spdx_id="MIT")
+
+    def test_header_precedes_doc_comment(self):
+        """**用例**: 无头部的 zig 文件写入版权行与 SPDX 行, 且位于 `//!` 之上
+        """
+        result = transform(self.SOURCE, ZigHandler(), 2026)
+        assert result is not None
+        text, action = result
+        self.assertEqual(action, "add")
+        self.assertTrue(text.startswith("// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>\n"))
+        self.assertIn("//! 模块说明。", text)
+        self.assertLess(text.index("SPDX-License-Identifier"), text.index("//! 模块说明。"))
+
+    def test_second_pass_is_noop(self):
+        """**用例**: 已含目标头部的 zig 文本再跑一次返回 None (不叠加)
+        """
+        first = transform(self.SOURCE, ZigHandler(), 2026)
+        assert first is not None
+        self.assertIsNone(transform(first[0], ZigHandler(), 2026))
+
+    def test_old_header_replaced(self):
+        """**用例**: 旧版权头部整段替换, 不保留旧行也不重复
+        """
+        old = (
+            "// Copyright (C) 2025 Someone Else\n"
+            "// SPDX-License-Identifier: Apache-2.0\n"
+            "\n"
+            "//! 模块说明。\n"
+        )
+        result = transform(old, ZigHandler(), 2026)
+        assert result is not None
+        text, action = result
+        self.assertEqual(action, "update")
+        self.assertNotIn("Someone Else", text)
+        self.assertNotIn("Apache-2.0", text)
+        self.assertEqual(text.count("SPDX-License-Identifier"), 1)
 
 
 if __name__ == "__main__":

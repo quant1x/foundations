@@ -10,6 +10,7 @@
 | `cpp.py` | `.c` `.h` `.cc` `.cpp` `.hpp` 等 |
 | `rust.py` | `.rs` |
 | `go.py` | `.go` |
+| `zig.py` | `.zig` |
 | `java.py` | `.java` |
 | `javascript.py` | `.js` `.jsx` `.mjs` |
 | `typescript.py` | `.ts` `.tsx` |

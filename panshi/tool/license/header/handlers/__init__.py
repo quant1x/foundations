@@ -5,16 +5,17 @@
 """panshi.tool.license.header.handlers — 各语言各自实现.
 
 子模块划分: base.py 为语言写头策略抽象基类 (抽象处理流程), python.py /
-cpp.py / rust.py / go.py / java.py / javascript.py / typescript.py / html.py /
-css.py / vue.py 为各语言单独实现; 本 __init__.py 仅承担注册与统一调度 (扩展名 ->
-处理器), 各处理器为无状态单例, 供总入口按文件后缀分派。
+cpp.py / rust.py / go.py / zig.py / java.py / javascript.py / typescript.py /
+html.py / css.py / vue.py 为各语言单独实现; 本 __init__.py 仅承担注册与统一调度
+(扩展名 -> 处理器), 各处理器为无状态单例, 供总入口按文件后缀分派。
 
-cpp / rust / go / java / javascript / typescript 头部结构一致 (仅注释符与扩展名
-不同), 语义要点:
+cpp / rust / go / zig / java / javascript / typescript 头部结构一致 (仅注释符与
+扩展名不同), 语义要点:
 - cpp / java / javascript / typescript: 无特殊约束, 头部直接位于文件最前;
 - rust:  ``//!`` 模块文档与 ``#![...]`` 内部属性允许被头部行注释前置;
 - go:   平台分文件的 ``//go:build`` 构建约束允许被行注释与空行前置 (core 的
         ``strip_old_header`` 以空行分段, 平台符号不会被误删);
+- zig:  ``//!`` 容器级文档注释允许被头部行注释前置;
 - html: 头部为成对闭合的四行块注释 (``<!--`` / 缩进两行要素 / ``-->``), 块内
         不重复出现注释符; 注释段边界由 ``comment_block_end`` 另作识别 (见 html.py);
 - css:  同为成对闭合的四行块注释 (``/*`` / 缩进两行要素 / ``*/``), 直接继承
@@ -41,6 +42,7 @@ from .python import PythonHandler
 from .rust import RustHandler
 from .typescript import TypeScriptHandler
 from .vue import VueHandler
+from .zig import ZigHandler
 
 _EXT_HANDLERS: Dict[str, LanguageHandler] = {}
 for _handler in (
@@ -48,6 +50,7 @@ for _handler in (
     CppHandler(),
     RustHandler(),
     GoHandler(),
+    ZigHandler(),
     JavaHandler(),
     JavaScriptHandler(),
     TypeScriptHandler(),
@@ -77,6 +80,7 @@ __all__ = [
     "CppHandler",
     "RustHandler",
     "GoHandler",
+    "ZigHandler",
     "JavaHandler",
     "JavaScriptHandler",
     "TypeScriptHandler",

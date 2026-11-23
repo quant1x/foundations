@@ -53,9 +53,11 @@ EXCLUDE_DIRS = {
     ".pytest_cache",
     ".cargo",
     ".conan",
+    ".zig-cache",
     "__pycache__",
     "node_modules",
     "target",
+    "zig-out",
     "dist",
 }
 

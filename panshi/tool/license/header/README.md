@@ -2,12 +2,12 @@
 
 > **panshi.tool 的子工具**（模块目录 `panshi/tool/license/header/`，随 panshi 一并分发）。
 >
-> 对仓库内 Python / C++ / Rust / Go / Java / JavaScript / TypeScript / HTML / CSS /
+> 对仓库内 Python / C++ / Rust / Go / Zig / Java / JavaScript / TypeScript / HTML / CSS /
 > Vue 源码文件在顶部**统一写入**版权行与 SPDX 许可证行头部，**幂等**：已含目标头部的
 > 文件自动跳过，旧版权头部自动识别替换。适用于以 `MIT`（或任意 SPDX
 > 表达式）授权的仓库整仓铺头。
 
-行注释语言（Python / C++ / Rust / Go / Java / JavaScript / TypeScript）：
+行注释语言（Python / C++ / Rust / Go / Zig / Java / JavaScript / TypeScript）：
 
 ```
 # -*- coding: UTF-8 -*-
@@ -105,6 +105,7 @@ labs-license-header info                      # 输出版权头必要信息 (纯
 | c++ | `.c` `.cc` `.cpp` `.h` `.hpp` | `//` | 头部直接位于文件最前 |
 | rust | `.rs` | `//` | `//!` 模块文档、`#![...]` 内部属性允许被头部行注释前置 |
 | go | `.go` | `//` | 平台分文件的 `//go:build` 构建约束允许被头部行注释与空行前置 |
+| zig | `.zig` | `//` | `//!` 容器级文档注释允许被头部行注释前置；构建缓存与产物目录（`.zig-cache`、`zig-out`）不遍历 |
 | java | `.java` | `//` | 头部直接位于文件最前 |
 | javascript | `.js` `.mjs` `.cjs` `.jsx` | `//` | 头部直接位于文件最前（ESM/CommonJS/JSX 同为行注释） |
 | typescript | `.ts` `.mts` `.cts` `.tsx` | `//` | 头部直接位于文件最前（含 `.d.ts` 声明文件） |
@@ -136,7 +137,7 @@ labs-license-header info                      # 输出版权头必要信息 (纯
 - 只处理上表支持扩展名且非排除的文件；参数可指定文件或目录，缺省为仓库根全部；
 - 目录剪枝：构建产物 / 虚拟环境 / 第三方等（`.git`、`.venv`、`venv`、
   `.cargo`、`node_modules`、`__pycache__`、`target`、`dist`、`build*`、
-  `cmake-build*`、`*.egg-info` 等）；
+  `cmake-build*`、`.zig-cache`、`zig-out`、`*.egg-info` 等）；
 - 非源码目录：`docs` 与 `temp`，**不论在哪一级**都不写头、不参与 `--check` ——
   `docs/` 里的文件常是外部原文或资料，`temp/` 是仓库垃圾站（见
   [CONTRIBUTING.md](../../../../CONTRIBUTING.md) §3.5、§6.5）；
@@ -249,6 +250,7 @@ panshi/tool/license/header/
     ├── cpp.py         # c++ (.c/.cc/.cpp/.h/.hpp)
     ├── rust.py        # rust
     ├── go.py          # go
+    ├── zig.py         # zig
     ├── java.py        # java
     ├── javascript.py  # javascript (.js/.mjs/.cjs/.jsx)
     ├── typescript.py  # typescript (.ts/.mts/.cts/.tsx)

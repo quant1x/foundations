@@ -22,7 +22,7 @@ labs-license-header (等价于 python -m panshi.tool.license.header)::
 架构 (抽象处理流程, 各语言各自实现, 总入口统一处理):
 - cli:      总入口, 统一处理命令行参数、文件遍历调度、结果汇总与退出码;
 - core:     语言无关框架 (标准项目配置解析、EOL/BOM 保留、旧头部识别与删除、文本变换与落盘);
-- handlers: 各语言各自实现 (python/c++/rust/go/java/javascript/typescript/html/vue
+- handlers: 各语言各自实现 (python/c++/rust/go/zig/java/javascript/typescript/html/vue
             的写头语义差异), 以注释符、须置顶行、注释段边界、幂等判定与头部行构建
             表达差异。
 
