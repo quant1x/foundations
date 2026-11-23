@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.69] - 2026-11-23
+### Changed
+- feat[python]:license-header 支持 Zig 源码
+  - 工单：121
+  - 新增 ZigHandler：注释符 `//`, 扩展名 `.zig`, 头部两行行注释, 与 Rust/Go 同构; `//!` 容器级文档注释允许被头部前置
+  - 扩展名表注册 ZigHandler, handlers 包文档与 __all__ 同步
+  - 遍历剪枝增加 `.zig-cache` / `zig-out`, 避免给生成的 `dependencies.zig` 写头
+  - header README 与 handlers README 同批更新语言表、剪枝清单与目录结构
+  - 补 build.zig 头部: 仓库内唯一缺头的 Zig 文件, 其余 18 个已含目标头部
+  - 验证: python -m panshi.tool.license.header --check 由 294 增至 314 个文件全部通过; python -m panshi.tool.license.header.header_test 17 项通过; zig build test 通过; ruff check 与 pyright 对改动目录零报错
+- release version 0.2.69
+
 ## [0.2.68] - 2026-11-23
 ### Changed
 - feat[python]:labs-git-issue show 打印工单正文
@@ -5187,7 +5199,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...HEAD
+[0.2.69]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...v0.2.69
 [0.2.68]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...v0.2.68
 [0.2.67]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...v0.2.67
 [0.2.66]: https://codeberg.org/quant1x/foundations/compare/v0.2.65...v0.2.66
