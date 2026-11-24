@@ -6,7 +6,7 @@ import os
 
 import yaml
 
-from mpr.base import file
+from mpr.base import filesystem
 
 def get_quant1x_config_filename() -> str:
     """配置文件的查找路径: `~/runtime/etc/quant1x.yaml` 优先, 不存在则用 `~/.quant1x/quant1x.yaml`
@@ -17,7 +17,7 @@ def get_quant1x_config_filename() -> str:
     default_config_filename = 'quant1x.yaml'
     yaml_filename = os.path.join('~', 'runtime', 'etc', default_config_filename)
     yaml_filename = os.path.expanduser(yaml_filename)
-    user_home = file.homedir()
+    user_home = filesystem.homedir()
     if not os.path.isfile(yaml_filename):
         quant1x_root = os.path.join(user_home, '.quant1x')
         yaml_filename = os.path.join(quant1x_root, default_config_filename)
@@ -60,7 +60,7 @@ class Quant1XConfig:
 
     def _initialize(self):
         """初始化配置"""
-        self.__home_path = file.homedir()
+        self.__home_path = filesystem.homedir()
         self.__config_filename = get_quant1x_config_filename()
         self.__config = load_config(self.__config_filename)
 

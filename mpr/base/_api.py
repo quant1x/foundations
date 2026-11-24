@@ -19,9 +19,9 @@ EXPORTS: dict[str, tuple[str, str]] = {
     'max_procs': ('device', 'max_procs'),
     'project_path': ('devp', 'project_path'),
     'redirect': ('devp', 'redirect'),
-    'mkdirs': ('file', 'mkdirs'),
-    'touch': ('file', 'touch'),
-    'homedir': ('file', 'homedir'),
+    'mkdirs': ('filesystem', 'mkdirs'),
+    'touch': ('filesystem', 'touch'),
+    'homedir': ('filesystem', 'homedir'),
     'logger': ('logger', 'logger'),
     'ip_is_private': ('network', 'ip_is_private'),
     'ip_is_secure': ('network', 'ip_is_secure'),
@@ -40,7 +40,7 @@ SUBMODULES = frozenset(module for module, _ in EXPORTS.values()) | {"console", "
 
 
 def load(name: str):
-    """按名取用: 先查公开名表, 再落到同目录的子模块(`from mpr.base import file`).
+    """按名取用: 先查公开名表, 再落到同目录的子模块(`from mpr.base import filesystem`).
 
     :param name: 公开名或子模块名
     :return: 对应的对象或模块

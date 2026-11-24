@@ -5,7 +5,7 @@
 import os.path
 import sys
 
-from mpr.base import file
+from mpr.base import filesystem
 
 
 def application() -> tuple[str, str, str]:
@@ -29,7 +29,7 @@ def getuser():
     获取用户名
     :return:
     """
-    home = file.homedir()
+    home = filesystem.homedir()
     _, username = os.path.split(home)
     return username
 

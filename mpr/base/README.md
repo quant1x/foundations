@@ -10,7 +10,7 @@
 ## 加载方式
 
 `__init__.py` 只做曝光，取用按需加载（表与逻辑在 `_api.py`）：导入包或某个子模块时，不会连带
-`loguru` / `numpy` 等可选依赖。`__all__` 列出的是再导出名；`from mpr.base import file`
+`loguru` / `numpy` 等可选依赖。`__all__` 列出的是再导出名；`from mpr.base import filesystem`
 这类写法取到子模块本身。
 
 ## 文件
@@ -18,7 +18,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `_api.py` | 再导出表与按需加载逻辑 |
-| `app.py` / `file.py` / `filesystem.py` | 应用定位、文件与目录操作、主目录 |
+| `app.py` / `filesystem.py` | 应用定位、文件与目录操作、主目录 |
 | `environment.py` / `dotenv.py` | 项目布局推演（项目根、包名、模块路径）、`.env` 读取 |
 | `console.py` | 标准流编码：把 stdin / stdout / stderr 固定为 UTF-8，与运行环境的代码页解耦 |
 | `expandvars.py` | 文本变量展开（`$NAME` / `${NAME}`，含递归、断环与 `$$` 转义） |
