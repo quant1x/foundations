@@ -29,6 +29,7 @@
 | `numerics.py` | 数值判定与取整 |
 | `globmatch.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` 同义）；五语言对等实现 |
 | `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
+| `vercmp.py` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |
 | `types.py` / `types.md` | 跨语言标量类型契约（`i8..u64` / `f32` / `f64`） |
