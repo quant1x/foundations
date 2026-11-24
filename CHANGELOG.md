@@ -3,6 +3,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.70] - 2026-11-25
+### Changed
+- feat[python]:新增多版本体系解析与排序模块 vercmp
+  #122
+
+  - 新增 mpr/base/vercmp.py:支持 SemVer、PEP 440、Go 工具链、Debian、RPM、Maven 与纯数字多段七种体系的解析、规范化与排序
+  - 提供 Version、parse_version、compare_versions、sort_versions 入口;跨体系拒绝比较,非法输入抛 VersionError
+  - 补 mpr/base/vercmp_test.py 共 55 项用例与五节模块档案 vercmp.md
+  - 更新 mpr/base/README.md 与 _api.py 的模块清单和按需加载表
+- fix[cpp]:消除 conanfile.py 的 pyright 类型误报
+  #123
+
+  - requirements() 与 layout() 用 cast(Any, ...) 取 self.requires / self.settings 的运行时形态, 不改变运行时行为
+  - msvc 分支对 settings.compiler 再 cast 一次, 抵消 pyright 在等值比较后的 Literal 收窄
+  - 验证: python -m pyright conanfile.py 0 errors; ruff 通过; conan inspect 输出不变
+- refactor[mpr]:将 file.py 并入 filesystem.py
+  #124
+
+  - 删除 mpr/base/file.py;app.py / base.py / logger.py 改用 filesystem.homedir()
+  - _api.py 的 mkdirs / touch / homedir 导出改指向 filesystem, README 文件表与示例同步
+  - 行为变化: 不再识别 QUANT1X_HOME / GOX_HOME, 统一 PANSHI_HOME > HOME > USERPROFILE > 临时目录
+  - 验证: python -m mpr.base.dotenv_test 17 项、hotreload_test 7 项通过; ruff 与 pyright 无报错
+- release version 0.2.70
+
 ## [0.2.69] - 2026-11-23
 ### Changed
 - feat[python]:license-header 支持 Zig 源码
@@ -5199,7 +5223,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...HEAD
+[0.2.70]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...v0.2.70
 [0.2.69]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...v0.2.69
 [0.2.68]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...v0.2.68
 [0.2.67]: https://codeberg.org/quant1x/foundations/compare/v0.2.66...v0.2.67
