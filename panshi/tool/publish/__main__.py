@@ -16,6 +16,8 @@
 - 子进程一律带 `PYTHONSAFEPATH=1`: 工作目录不进 `sys.path`, 仓库里的 `build/` 才不会顶替
   已安装的 `build` 包(否则 `python -m build` 报 "No module named build.__main__");
 - 版本已存在 PyPI 默认拒绝(退出码 2), `--allow-existing` 才继续;
+- 成功与失败都清构建残留, 工作区不留 `dist/` / `*.egg-info` / `build/` 子目录;
+  `--skip-clean` 才保留, 用于复现;
 - 本工具的每一行都 flush: 子进程继承同一个标准输出, 不刷新时父进程的块缓冲会把
   `[n/8]` 表头挤到子进程输出之后, 重定向到文件时日志顺序颠倒。
 """
@@ -125,14 +127,21 @@ def banner(message: str) -> None:
     print(f"== {message} ==", flush=True)
 
 
-def dist_hint(report: Steps, root: Path) -> None:
-    """失败后指出 dist/ 的位置: 重试与排查都靠它
+def cleanup_on_failure(root: Path | None, project: str, skip: bool) -> None:
+    """失败时也把工作区恢复干净: 构建残留一并清掉, 重试会重新构建
 
-    :param report: 进度汇报
-    :param root: 项目根目录
+    :param root: 项目根; 还没解析出来时为 `None`
+    :param project: 项目名; 还没读到时为空串
+    :param skip: `--skip-clean` 时保留, 与正常收尾同口径
     """
-    if (root / "dist").is_dir():
-        report.detail(f"保留 {root / 'dist'} 供排查")
+    if root is None or not project or skip:
+        return
+    try:
+        # 只读文件会让 Windows 上的删除失败, 清之前先摘掉只读位
+        clear_readonly(root)
+        clean_artifacts(root, project)
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------- 项目信息
@@ -315,6 +324,7 @@ def clean_residuals(root: Path, project: str) -> int:
 
 def clean_artifacts(root: Path, project: str) -> int:
     """清构建残留: dist / .eggs / *.egg-info / build 下的 setuptools 子目录, 加上解包残留。
+    清空后的 `build/` 一并删掉, 还留着别的工具产物的则不动。
 
     :param root: 项目根目录
     :param project: 项目名
@@ -331,6 +341,9 @@ def clean_artifacts(root: Path, project: str) -> int:
         for path in root.glob(f"build/{leaf}"):
             if _rmtree(path):
                 removed += 1
+    build_dir = root / "build"
+    if build_dir.is_dir() and not any(build_dir.iterdir()) and _rmtree(build_dir):
+        removed += 1
     return removed + clean_residuals(root, project)
 
 
@@ -468,8 +481,6 @@ def main(argv: list[str] | None = None) -> int:
     report = Steps()
     root: Path | None = None
     name = ""
-    # 构建一开始 dist/ 就可能留下产物, 之后的失败才值得提示它的位置
-    building = False
     try:
         report.start("项目根")
         root = resolve_root(args.root)
@@ -493,7 +504,6 @@ def main(argv: list[str] | None = None) -> int:
             removed = clean_artifacts(root, name)
             report.ok(f"删除 {removed} 项" if removed else "无残留")
 
-        building = True
         report.start("构建 sdist + wheel")
         report.live()
         build(report, root, python)
@@ -528,19 +538,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except VersionExists as exc:
         report.fail(str(exc))
-        if root is not None and building:
-            dist_hint(report, root)
+        cleanup_on_failure(root, name, args.skip_clean)
         return 2
     except PublishError as exc:
         report.fail(str(exc))
-        if root is not None and name and not args.skip_clean:
-            # 只清解包残留, dist/ 留着复现与重试
-            try:
-                clean_residuals(root, name)
-            except OSError:
-                pass
-        if root is not None and building:
-            dist_hint(report, root)
+        cleanup_on_failure(root, name, args.skip_clean)
         return 1
 
 

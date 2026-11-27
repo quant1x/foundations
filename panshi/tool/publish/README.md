@@ -26,9 +26,9 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 | 2 项目名 | 读 `[project] name`；产物名与 PyPI 名都由它推 | 同上 |
 | 3 依赖 | 缺 `build` / `twine` 才装，装之前先升 pip | 退出码 1；`--dry-run` 下只报缺什么 |
 | 4 清理旧残留 | 去只读位，删 `dist/` / `.eggs` / `*.egg-info` / setuptools 子目录 / 解包残留 | 退出码 1；`--skip-clean` 跳过 |
-| 5 构建 | `python -m build --sdist --wheel`，再从 `dist/` 认出发行物 | 保留 `dist/` 供排查，退出码 1 |
+| 5 构建 | `python -m build --sdist --wheel`，再从 `dist/` 认出发行物 | 失败后一并清掉构建残留，退出码 1 |
 | 6 查重 | 查 PyPI 上是否已有同版本 | 有则退出码 2（`--allow-existing` 放行）；PyPI 无响应则跳过 |
-| 7 上传 | `python -m twine upload` | 保留 `dist/`，退出码 1 |
+| 7 上传 | `python -m twine upload` | 失败后一并清掉构建残留，退出码 1 |
 | 8 收尾清理 | 再清一次本次构建残留 | 退出码 1；`--skip-clean` 跳过 |
 
 ## 终端输出
@@ -56,11 +56,10 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 == 发布完成: quant1x-mpb 0.2.3 → PyPI ==
 ```
 
-某一步失败时停在该步，退出码与表格一致：
+某一步失败时停在该步，退出码与表格一致；失败后同样清理构建残留，工作区恢复干净（`--skip-clean` 时保留）：
 
 ```text
 [FAIL] 第 6/8 步 版本查重: quant1x-mpb 0.2.3 已在 PyPI 上; 确认要覆盖式重传请加 --allow-existing
-  保留 D:\projects\quant1x\mpb\dist 供排查
 ```
 
 ## 三条实现约定
@@ -70,7 +69,7 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 - **产物名按归一后的名字认**：`[project] name` 是 `Demo_Pkg` 时 setuptools 产出
   `demo_pkg-1.2.3.tar.gz`，所以下划线、连字符、原始写法三种前缀都会试。
 - **`build/` 只清 setuptools 自己的子目录**（`lib`、`bdist.*`）：它也可能是别的工具的输出树
-  （例如 CMake），整目录删掉会误伤。
+  （例如 CMake），整目录删掉会误伤；清空之后目录本身才删。
 
 ## 边界
 
