@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.77] - 2026-11-28
+### Changed
+- fix[python]:Rust 闭包组标题改用真标题消除 MD036
+  - 工单：133
+  - notices.py: 闭包组标题由整行加粗改为 `###` 真标题, 新生成文件不再触发 MD036
+  - _parse_closure 兼容旧版加粗标题, 旧文件重跑时注文与组件行序照常继承并平移
+  - THIRD-PARTY-NOTICES.md: 重跑 rust 审计, 14 个组标题全部转为 `###`
+  - audit_test.py: 新增真标题渲染与旧加粗兼容解析用例
+  - 验证: python -m panshi.tool.license.audit.audit_test 89 项通过; ruff check 通过
+- release version 0.2.77
+
 ## [0.2.76] - 2026-11-27
 ### Changed
 - feat[python]:各语言许可证审计自动补齐文本与版权/主页
@@ -5335,7 +5346,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...HEAD
+[0.2.77]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...v0.2.77
 [0.2.76]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...v0.2.76
 [0.2.75]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...v0.2.75
 [0.2.74]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...v0.2.74
