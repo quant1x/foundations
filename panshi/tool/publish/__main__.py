@@ -301,6 +301,7 @@ def _run(report: Steps, args: list[str], cwd: Path,
 
     不接管子进程的 stdout: 子进程的 stdout 仍是终端, 于是它按行输出、按行显示,
     不会因为"stdout 是管道不是终端"而改成块缓冲, 也不会多出一层转发.
+    Python 子进程加 `-u`: 标准流缓冲为 0, 写一行落一行, 不把最后一批攒到退出.
 
     :param report: 进度汇报, 用于打印命令行
     :param args: 命令与参数
@@ -308,9 +309,14 @@ def _run(report: Steps, args: list[str], cwd: Path,
     :param extra_env: 追加的环境变量
     :return: 进程退出码
     """
-    shown = ["python" if arg == sys.executable else arg for arg in args]
+    argv = list(args)
+    if argv and argv[0] == sys.executable:
+        # 显式 -u: 子进程的 stdout/stderr 缓冲为 0, 写一行落一行
+        argv = [argv[0], "-u", *argv[1:]]
+    shown = ["python" if arg == sys.executable else arg for arg in argv]
     report.detail("$ " + " ".join(shown))
-    code = subprocess.run(args, cwd=cwd, env={**_env(), **(extra_env or {})}).returncode
+    code = subprocess.run(argv, cwd=cwd, env={**_env(), **(extra_env or {})},
+                          bufsize=0).returncode
     # 子命令刚往同一个控制台写了东西, 回来后立刻把本进程的缓冲冲掉, 不留到退出
     sys.stdout.flush()
     return code
