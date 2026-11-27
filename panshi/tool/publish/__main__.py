@@ -18,8 +18,9 @@
 - 版本已存在 PyPI 默认拒绝(退出码 2), `--allow-existing` 才继续;
 - 成功与失败都清构建残留, 工作区不留 `dist/` / `*.egg-info` / `build/` 子目录;
   `--skip-clean` 才保留, 用于复现;
-- 本工具的每一行都 flush: 子进程继承同一个标准输出, 不刷新时父进程的块缓冲会把
-  `[n/8]` 表头挤到子进程输出之后, 重定向到文件时日志顺序颠倒。
+- 子进程输出由本进程捕获后逐行转发(合并 stdout/stderr), 控制台始终只有一个写入者:
+  VS Code / Zed 的 ConPTY 在"子进程整块倒出输出后立刻退出"时会丢尾部, 转发去掉这段窗口;
+- 本工具的每一行都 flush: 输出必须即时到达终端, 攒到退出再写会撞上终端收尾的时间窗。
 """
 
 from __future__ import annotations
@@ -90,6 +91,13 @@ class Steps:
         """
         for line in message.splitlines() or [""]:
             print(f"  {line}", flush=True)
+
+    def output(self, line: str) -> None:
+        """子进程的一行输出, 原样贴左打印
+
+        :param line: 已去掉行尾换行与回车的正文
+        """
+        print(line, flush=True)
 
     def ok(self, message: str = "") -> None:
         """该步结束
@@ -206,7 +214,9 @@ def artifact_stems(name: str) -> tuple[str, ...]:
 
 
 def _env() -> dict[str, str]:
-    """子进程环境: 关掉工作目录进 `sys.path`, 并固定 UTF-8 与非交互
+    """子进程环境: 关掉工作目录进 `sys.path`, 并固定 UTF-8、非交互与无缓冲
+
+    `PYTHONUNBUFFERED` 让子进程按行吐输出: 攒到退出再整块写, 正是终端丢掉尾部的时机.
 
     :return: 子进程环境变量
     """
@@ -214,15 +224,20 @@ def _env() -> dict[str, str]:
         **os.environ,
         "PYTHONSAFEPATH": "1",
         "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
         "TWINE_NON_INTERACTIVE": "1",
     }
 
 
 def _run(report: Steps, args: list[str], cwd: Path,
          extra_env: dict[str, str] | None = None) -> int:
-    """在指定目录跑一条子进程命令: 先回显命令, 输出直接继承本进程的标准流
+    """在指定目录跑一条子进程命令, 输出逐行转发到当前步骤
 
-    :param report: 进度汇报, 用于打印命令行
+    子进程的 stdout 与 stderr 合并后由本进程读出来再打: 控制台始终只有一个写入者,
+    不会出现"子进程把缓冲区整块倒进终端后立刻退出"的时间窗——VS Code / Zed 的
+    ConPTY 正是在这个窗口丢尾部输出.
+
+    :param report: 进度汇报, 用于打印命令行与转发输出
     :param args: 命令与参数
     :param cwd: 工作目录
     :param extra_env: 追加的环境变量
@@ -230,7 +245,15 @@ def _run(report: Steps, args: list[str], cwd: Path,
     """
     shown = ["python" if arg == sys.executable else arg for arg in args]
     report.detail("$ " + " ".join(shown))
-    return subprocess.run(args, cwd=cwd, env={**_env(), **(extra_env or {})}).returncode
+    process = subprocess.Popen(args, cwd=cwd, env={**_env(), **(extra_env or {})},
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, encoding="utf-8", errors="replace", bufsize=1)
+    assert process.stdout is not None
+    for raw in process.stdout:
+        # 进度条用 \r 回写同一行: 只保留最后一段, 日志里不留裸回车
+        report.output(raw.split("\r")[-1].rstrip("\r\n"))
+    process.stdout.close()
+    return process.wait()
 
 
 def has_module(python: str, module: str) -> bool:
