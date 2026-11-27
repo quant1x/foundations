@@ -3,6 +3,60 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.72] - 2026-11-27
+### Changed
+- fix[python]:发布工具日志改为一步一行, 去掉空行与耗时
+  - 工单：125
+  - 快步骤只占一行 `[n/8] 标题: 结果`；构建与上传先打表头，子进程输出跟在其后，结束补 `[ OK ] 结果`
+  - 去掉步骤之间的空行与每步耗时；失败行统一为 `[FAIL] 第 n/8 步 标题: 原因`
+  - 清理步骤不再逐条打印删除项，只报删除项数；只读位处理与查重不再另打过程行
+  - 文档同批：README 的终端输出示例改为紧凑格式
+  - 验证：`--dry-run`、样例工程全流程（上传打桩）、`--skip-clean` + `--allow-existing`、版本已存在与构建失败两条失败路径
+- fix[python]:发布失败同样清理构建残留
+  - 工单：125
+  - 去掉失败后“保留 dist/ 供排查”的行为：除 --skip-clean 外，成功与失败都清掉 dist/、*.egg-info、build/ 与解包残留
+  - 清空后的 build/ 目录一并删除，仍留着别的工具产物时不动
+  - 失败清理前先去掉只读位，避免 Windows 上删除失败留下半截目录
+  - 文档同批：README 的失败口径、build/ 清理约定与实现同步
+  - 验证：样例工程在版本已存在(退出码 2)与构建失败(退出码 1)后只剩源文件；--skip-clean 下产物仍保留
+- fix[python]:发布工具改为逐行转发子进程输出
+  - 工单：126
+  - build/twine/pip 的 stdout 与 stderr 合并后由工具读出来逐行打印，不再继承控制台：终端始终只有一个写入者，去掉“子进程整块倒出输出后立刻退出”的时间窗（VS Code / Zed 的 ConPTY 在该窗口丢尾部）
+  - 子进程环境加 PYTHONUNBUFFERED=1，输出按行到达而不是攒到退出
+  - 行内回车只保留最后一段，进度条覆盖不在日志里留裸 \r
+  - 文档同批：README 终端输出说明与模块文档同步
+  - 验证：样例工程全流程输出完整，构建期逐行实时（同一子进程三行输出分别在 0.06/0.66/1.26s 到达）；版本已存在与构建失败退出码不变；ruff 与 version_test 通过
+- fix[python]:发布工具退出前等终端排空, 不再丢尾部日志
+  - 工单：126
+  - 在 mpb 工程上复现并量出：VS Code 里丢的正好是最后 24 行 / 926 字节，即进程退出时还没被 ConPTY 转发完的尾部
+  - 输出接在终端上时，flush 后停 0.3 秒再退出，让终端把最后几行渲染完；重定向到文件或管道时不停
+  - 文档同批：README 的终端输出说明补上这次停顿的原因
+  - 验证：tty 下 0.30s、非 tty 0.00s；成功路径与失败路径输出完整、退出码不变；ruff 与 version_test 通过
+- fix[python]:发布工具按终端宽度折行, 避免控制台改用绝对光标
+  - 工单：126
+  - 用 ConPTY 抓到终端实际收到的字节流: 输出本身完整, 但 build 有一条 144 字符的长行, 写满最后一列后 conhost 发 ESC[<row>;<col>H 按屏幕坐标重绘, 终端对这种回跳处理不一致时, 后面的输出就被画花或看不见
+  - 所有日志改为按显示宽度折行(全角算两列), 并留两列余量; 重定向到文件或管道时不折
+  - 验证: 同一份 mpb 发布在 ConPTY 下重跑, 除启动序列外不再出现 ESC 定位序列, 尾部 24 行与结尾横幅完整; ruff、version_test 通过
+  - 文档同批: README 终端输出与模块文档补充折行原因
+- refactor[python]:发布工具不再接管子进程输出
+  - 工单：126
+  - _run 改回直接继承控制台: 接管 stdout 后子进程会把它当管道、自己改成块缓冲, 输出攒成一批才出现, 反而更不像实时
+  - 去掉转发专用的 Steps.output、PYTHONUNBUFFERED 与相关说明; 子进程的 stderr 也不再被合并到 stdout
+  - 保留每步一行、按终端宽度折行、退出前排空
+  - 验证: 样例工程全流程输出完整, 版本已存在仍为退出码 2; ruff 与 version_test 通过
+- fix[python]:子命令结束后立刻刷新 stdout, 子进程不再缓冲输出
+  - 工单：126
+  - _run 在子进程返回后立刻 sys.stdout.flush(), 本进程的缓冲不留到退出
+  - 子进程环境加 PYTHONUNBUFFERED=1: 不设的话子进程按 8KB 块缓冲攒到退出才写, 那一批正好撞上终端丢尾部的时机
+  - 文档同批: README 终端输出说明补充子进程不缓冲
+  - 验证: 样例全流程与版本已存在路径输出完整、退出码不变; ruff 与 version_test 通过
+- fix[python]:子进程改为 -u 运行并把 bufsize 设为 0
+  - 工单：126
+  - Python 子进程的命令行插 -u: 标准流缓冲为 0, 写一行落一行, 不把最后一批攒到退出
+  - subprocess.run 显式传 bufsize=0
+  - 验证: 样例全流程输出完整, 命令回显为 python -u -m build --sdist --wheel; ruff 与 version_test 通过
+- release version 0.2.72
+
 ## [0.2.71] - 2026-11-27
 ### Changed
 - add[python]: 新增myTT代码
@@ -5236,7 +5290,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...HEAD
+[0.2.72]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...v0.2.72
 [0.2.71]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...v0.2.71
 [0.2.70]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...v0.2.70
 [0.2.69]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...v0.2.69
