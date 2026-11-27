@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.73] - 2026-11-27
+### Changed
+- fix[python]:修正 labs/formula 指标函数的类型检查与单行语句告警
+  - 工单：127
+  - formula.py: Series.values 改为 to_numpy()(20 处), 常量窗口进入 rolling/range 前收敛为 int(6 处), 7 处单行语句拆行
+  - formula_plus.py: HHV/LLV 同口径修正, 删除 3 条失效的 # type: 注释, 2 处单行语句拆行
+  - pyproject.toml: pyright extraPaths 增加 ../quant1x, 覆盖可编辑安装不提供静态导入路径的情况
+  - labs/formula/__init__.py: 通配重导出补 noqa 说明
+  - 验证: python -m pyright labs/formula 零报错; python -m ruff check . 通过; 76 个函数与改前版本逐值对拍一致
+- release version 0.2.73
+
 ## [0.2.72] - 2026-11-27
 ### Changed
 - fix[python]:发布工具日志改为一步一行, 去掉空行与耗时
@@ -5290,7 +5301,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...HEAD
+[0.2.73]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...v0.2.73
 [0.2.72]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...v0.2.72
 [0.2.71]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...v0.2.71
 [0.2.70]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...v0.2.70
