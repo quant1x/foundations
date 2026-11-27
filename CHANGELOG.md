@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.75] - 2026-11-27
+### Changed
+- fix[python]:go 许可证审计改为只读扫描模块缓存
+  - 工单：129
+  - handlers/go.py: 改为 go list -mod=readonly -m -json all 取构建列表, 从模块缓存根目录读 LICENSE/LICENCE/COPYING/UNLICENSE 并识别 SPDX 类型, 删除 go-licenses 与自动 go install
+  - 依赖信息不全时直接失败并提示先 go mod tidy, 不再改写目标项目的 go.mod/go.sum；归档按模块路径落盘并清理已移除模块的目录
+  - audit_test.py: 新增类型识别、JSON 流解析、只读参数、归档复制与清理、空构建列表清理等用例
+  - README / docstring / notices 模板 / THIRD-PARTY-NOTICES.md 同步为模块缓存口径
+  - 验证: python -m panshi.tool.license.audit.audit_test 65 项通过; ruff check 通过; -mod=mod 探针上 go.mod/go.sum 字节不变
+- release version 0.2.75
+
 ## [0.2.74] - 2026-11-27
 ### Changed
 - fix[python]:发布工具上传时按项目根给出 dist 下的发行物路径
@@ -5311,7 +5322,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...HEAD
+[0.2.75]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...v0.2.75
 [0.2.74]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...v0.2.74
 [0.2.73]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...v0.2.73
 [0.2.72]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...v0.2.72
