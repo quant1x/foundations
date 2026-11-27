@@ -20,6 +20,8 @@
   `--skip-clean` 才保留, 用于复现;
 - 子进程输出由本进程捕获后逐行转发(合并 stdout/stderr), 控制台始终只有一个写入者:
   VS Code / Zed 的 ConPTY 在"子进程整块倒出输出后立刻退出"时会丢尾部, 转发去掉这段窗口;
+- 接终端时按宽度折行(全角按两列算, 留两列余量): 写满最后一列会触发控制台的延迟折行,
+  它会改用绝对光标重绘, 终端对这种回跳的处理一旦不一致, 后面的输出就被画花;
 - 本工具的每一行都 flush: 输出必须即时到达终端, 攒到退出再写会撞上终端收尾的时间窗。
 """
 
@@ -33,6 +35,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import unicodedata
 from pathlib import Path
 
 import requests
@@ -53,6 +56,61 @@ class PublishError(RuntimeError):
 
 class VersionExists(PublishError):
     """目标版本已在 PyPI 上; 单独成类是为了给出退出码 2(与脚本口径一致)。"""
+
+
+def _cell_width(char: str) -> int:
+    """一个字符占几列: 全角与宽字符占两列, 其余占一列
+
+    :param char: 单个字符
+    :return: 1 或 2
+    """
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def _limit() -> int:
+    """折行宽度: 接在终端上时取终端列数减一, 重定向到文件或管道时不折
+
+    :return: 每行最多占几列; 0 表示不折
+    """
+    if not sys.stdout.isatty():
+        return 0
+    # 留两列余量: 写满最后一列会触发控制台的延迟折行, 那时它会改用绝对光标定位
+    return max(40, shutil.get_terminal_size().columns - 2)
+
+
+def _wrap(text: str, limit: int) -> list[str]:
+    """按显示宽度折行, 不做贪婪断词
+
+    控制台转发超宽行时会改用"屏幕坐标 + 绝对光标"重绘, 终端对这种回跳的处理一旦与
+    控制台不一致, 后面的输出就被画到别处甚至看不见; 自己先折好, 终端就只见到普通换行.
+
+    :param text: 待折的一行
+    :param limit: 每行最多占几列; 0 表示不折
+    :return: 折好的若干行
+    """
+    if limit <= 0 or not text:
+        return [text]
+    lines: list[str] = []
+    current = ""
+    width = 0
+    for char in text:
+        size = _cell_width(char)
+        if width + size > limit:
+            lines.append(current)
+            current, width = "", 0
+        current += char
+        width += size
+    lines.append(current)
+    return lines
+
+
+def _emit(text: str) -> None:
+    """打一行; 超过终端宽度时按显示宽度折成多行
+
+    :param text: 正文
+    """
+    for part in _wrap(text, _limit()):
+        print(part, flush=True)
 
 
 class Steps:
@@ -82,7 +140,7 @@ class Steps:
         """
         if self._printed:
             return
-        print(f"[{self._index}/{self._total}] {self._title}", flush=True)
+        _emit(f"[{self._index}/{self._total}] {self._title}")
         self._printed = True
 
     def detail(self, message: str) -> None:
@@ -91,14 +149,14 @@ class Steps:
         :param message: 正文; 带换行时按行拆开, 每行都缩进
         """
         for line in message.splitlines() or [""]:
-            print(f"  {line}", flush=True)
+            _emit(f"  {line}")
 
     def output(self, line: str) -> None:
         """子进程的一行输出, 原样贴左打印
 
         :param line: 已去掉行尾换行与回车的正文
         """
-        print(line, flush=True)
+        _emit(line)
 
     def ok(self, message: str = "") -> None:
         """该步结束
@@ -106,10 +164,10 @@ class Steps:
         :param message: 结果摘要; 空串时只留标题
         """
         if self._printed:
-            print(f"[ OK ] {message}" if message else "[ OK ]", flush=True)
+            _emit(f"[ OK ] {message}" if message else "[ OK ]")
             return
         text = f": {message}" if message else ""
-        print(f"[{self._index}/{self._total}] {self._title}{text}", flush=True)
+        _emit(f"[{self._index}/{self._total}] {self._title}{text}")
 
     def fail(self, message: str) -> None:
         """该步失败, 流程到此为止
@@ -117,7 +175,7 @@ class Steps:
         :param message: 失败原因
         """
         head = f"第 {self._index}/{self._total} 步 {self._title}" if self._title else "发布"
-        print(f"[FAIL] {head}: {message}", flush=True)
+        _emit(f"[FAIL] {head}: {message}")
 
 
 def note(message: str) -> None:
@@ -125,7 +183,7 @@ def note(message: str) -> None:
 
     :param message: 正文
     """
-    print(f"[INFO] {message}", flush=True)
+    _emit(f"[INFO] {message}")
 
 
 def banner(message: str) -> None:
@@ -133,7 +191,7 @@ def banner(message: str) -> None:
 
     :param message: 正文
     """
-    print(f"== {message} ==", flush=True)
+    _emit(f"== {message} ==")
 
 
 def drain_console() -> None:
