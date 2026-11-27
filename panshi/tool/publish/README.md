@@ -54,7 +54,7 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 [ OK ] quant1x_mpb-0.2.3.tar.gz, quant1x_mpb-0.2.3-py3-none-any.whl
 [6/8] 版本查重: PyPI 上还没有 0.2.3
 [7/8] 上传到 PyPI
-  $ python -m twine upload quant1x_mpb-0.2.3.tar.gz quant1x_mpb-0.2.3-py3-none-any.whl
+  $ python -m twine upload dist/quant1x_mpb-0.2.3.tar.gz dist/quant1x_mpb-0.2.3-py3-none-any.whl
 ...（twine 原始输出）
 [ OK ] quant1x-mpb 0.2.3
 [8/8] 收尾清理: 删除 2 项

@@ -523,14 +523,14 @@ def upload(report: Steps, python: str, root: Path, files: tuple[Path, ...],
 
     :param report: 进度汇报
     :param python: 解释器路径
-    :param root: 项目根目录, 也是 twine 的工作目录(所以传相对文件名)
-    :param files: 待上传的发行物
+    :param root: 项目根目录, 也是 twine 的工作目录
+    :param files: 待上传的发行物, 都位于 `root` 之下(通常是 `dist/`)
     :param no_rich: 是否关掉进度条
     :raises PublishError: 上传失败
     """
     extra = {"TWINE_DISABLE_PROGRESS_BAR": "1"} if no_rich else {}
-    code = _run(report, [python, "-m", "twine", "upload", *(path.name for path in files)],
-                root, extra)
+    names = [path.relative_to(root).as_posix() for path in files]
+    code = _run(report, [python, "-m", "twine", "upload", *names], root, extra)
     if code != 0:
         raise PublishError(f"twine upload 退出码 {code}; 原因见上面的 twine 输出")
 
