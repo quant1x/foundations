@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.74] - 2026-11-27
+### Changed
+- fix[python]:发布工具上传时按项目根给出 dist 下的发行物路径
+  - 工单：128
+  - upload() 传给 twine 的改为 relative_to(root) 的路径, 不再只传文件名导致 twine 在项目根找不到 dist/ 里的发行物
+  - README 第 7 步的命令样例同步为 dist/<发行物>
+  - 新增 panshi/tool/publish/publish_test.py: 断言交给 twine 的每个路径按 cwd 拼出都指向存在的文件
+  - 验证: python -m panshi.tool.publish.publish_test 与 python -m panshi.tool.version_test 通过; pyright 与 ruff 对 panshi/tool/publish 零报错; 旧实现下该用例失败
+- release version 0.2.74
+
 ## [0.2.73] - 2026-11-27
 ### Changed
 - fix[python]:修正 labs/formula 指标函数的类型检查与单行语句告警
@@ -5301,7 +5311,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...HEAD
+[0.2.74]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...v0.2.74
 [0.2.73]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...v0.2.73
 [0.2.72]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...v0.2.72
 [0.2.71]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...v0.2.71
