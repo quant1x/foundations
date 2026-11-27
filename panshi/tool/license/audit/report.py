@@ -9,10 +9,10 @@ cli 收尾时:
   1. 把组件记录交给 notices.py 刷新 THIRD-PARTY-NOTICES.md 的机器区段;
   2. 把全部待办项交给 todo.py 落到仓库根 THIRD-PARTY-TODO.md (有待办则退出码 1)。
 
-组件记录 (Component) 只承载扫描元数据可确定的字段 (语言/组件名/版本/许可证
-表达式/直接依赖标记); 「版权/主页」等人工信息不在扫描结果内, 由 notices.py
-渲染时从既有 THIRD-PARTY-NOTICES.md 继承, 无法继承的新增项才会产生待办,
-绝不由本模块编造。
+组件记录 (Component) 承载扫描可确定的字段 (语言/组件名/版本/许可证表达式/依赖
+角色); Go 侧还带上从许可证正文提取的版权行与 pkg.go.dev 模块页地址。notices.py
+渲染时优先继承旧文件的人工值, 旧值缺失 (或上次就是本工具自动填的) 时使用扫描值,
+仍无法确定的才产生待办, 绝不编造。
 
 同一第三方库 (同语言同名) 在依赖图里可能同时存在多个版本, 声明与归档只需覆盖
 最新版本: 登记时按 :func:`version_key` 取最高版本, 旧版本记录就地淘汰;
@@ -82,10 +82,16 @@ class Component:
       role:     依赖角色 (DIRECT / DEV / TRANSITIVE), 仅 rust 有意义;
       archived: 许可证文本已归档 (本机缓存导出或既有人工补录目录放行);
       checksum: 组件完整性哈希原文 (rust 取自 Cargo.lock checksum, 即
-                crates.io 发布的 sha256; 其他语言无则为空串)。
+                crates.io 发布的 sha256; 其他语言无则为空串);
+      copyright: 从许可证正文提取的版权行 (模板占位与折行噪声已剔除);
+      homepage:  组件主页 (go 取 pkg.go.dev 模块页, python 取 Project-URL,
+                cpp/java 取配方或 POM 的 url)。
     """
 
-    __slots__ = ("lang", "name", "version", "license", "role", "archived", "checksum")
+    __slots__ = (
+        "lang", "name", "version", "license", "role", "archived", "checksum",
+        "copyright", "homepage",
+    )
 
     def __init__(
         self,
@@ -96,6 +102,8 @@ class Component:
         role: str = TRANSITIVE,
         archived: bool = True,
         checksum: str = "",
+        copyright: str = "",
+        homepage: str = "",
     ) -> None:
         """**记一条组件**: 扫描元数据里能确定的字段
 
@@ -106,6 +114,8 @@ class Component:
         :param role: 依赖角色(DIRECT / DEV / TRANSITIVE), 仅 rust 有意义
         :param archived: 许可证文本是否已归档
         :param checksum: 组件完整性哈希原文; 无则为空串
+        :param copyright: 从许可证正文提取的版权行; 无则为空串
+        :param homepage: 组件主页; 无则为空串
         """
         self.lang = lang
         self.name = name
@@ -114,6 +124,8 @@ class Component:
         self.role = role
         self.archived = archived
         self.checksum = checksum
+        self.copyright = copyright
+        self.homepage = homepage
 
     @property
     def key(self) -> str:

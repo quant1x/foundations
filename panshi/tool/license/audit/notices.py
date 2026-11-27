@@ -4,8 +4,8 @@
 
 """THIRD-PARTY-NOTICES.md 机器区段刷新器.
 
-仓库根 THIRD-PARTY-NOTICES.md 是人工维护的合规文档: 头部说明、C++/Go 表格的
-「版权 / 主页」列、表外注记、归档目录与更新流程段均含人工信息, 一律原样保留。
+仓库根 THIRD-PARTY-NOTICES.md 是人工维护的合规文档: 头部说明、表外注记、归档目录
+与更新流程段均含人工信息, 一律原样保留。
 工具只刷新带围栏注释 (``<!--..._START-->`` ~ ``<!--..._END-->``) 的机器区段:
 
   - ``CPP_COMPONENTS`` / ``GO_COMPONENTS`` / ``PYTHON_COMPONENTS`` /
@@ -16,10 +16,12 @@
 
 刷新时的「人工列继承」规则 (保证不改动既有合规内容):
   - 表格「版权 / 主页」单元格: 按组件名从旧文件继承 (与版本无关, 升级/换版本
-    自动延续); 本次扫描新增且旧文件没有的组件, 该格留空并产生待办, 绝不编造;
+    自动延续); 旧值缺失或上次由本工具自动填时就改用扫描值 (go 有版权行与
+    pkg.go.dev 主页), 仍无可用值才留空并产生待办, 绝不编造;
   - 闭包分组的「履行注文」(如「按 MIT 履行」, 或含 copyleft 选项时的
     「选择 X：不触发 copyleft 条件」): 按许可证表达式原文从旧文件继承;
-    新出现的许可证表达式组待办提示人工补注文。
+    新出现的组按表达式自动生成 (AND 同时履行、宽松 OR 按优先表选一项、
+    单一许可直接写明), 只有 copyleft 选项的 OR 组才留给人工。
 
 依赖已移除的组件行/组由本模块删除, 新增组件自动入表 — 均属机器可确定更新。
 同一库的多个版本在登记阶段已收敛为最高版本 (见 report.Report.add_component), 本模块
@@ -34,6 +36,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -182,6 +185,25 @@ def _dev_suffix(kind: str, comp: Component) -> str:
     return _DEV_NOTES.get(kind, _DEV_NOTE_DEFAULT)
 
 
+def _auto_attribution(comp: Component) -> str:
+    """扫描结果里的版权/主页自动值: `（版权行）· <主页>`, 都缺时为空串
+
+    :param comp: 组件记录
+    :return: 表格「版权 / 主页」列文本
+    """
+    parts = []
+    if comp.copyright:
+        text = comp.copyright.replace("|", "\\|")
+        parts.append(f"（{text}）")
+    if comp.homepage:
+        parts.append(f"<{comp.homepage}>")
+    return " · ".join(parts)
+
+
+# 本工具此前自动填过的单元格: 允许用本次扫描结果覆盖 (人工条目不会长这样)
+_AUTO_CELL = re.compile(r"^(?:（[^）]*） · )?<https?://[^>]+>$")
+
+
 def _render_table_section(
     kind: str, comps: List[Component], seg_lines: List[str], report: Report
 ) -> List[str]:
@@ -239,6 +261,11 @@ def _render_table_section(
             if old_cells is not None and len(old_cells) > copy_idx:
                 copyright_cell = old_cells[copy_idx]
             if not copyright_cell:
+                copyright_cell = _auto_attribution(comp)
+            elif _AUTO_CELL.match(copyright_cell):
+                # 旧值是上次自动填的: 按本次扫描刷新 (算法改进后能纠正)
+                copyright_cell = _auto_attribution(comp) or copyright_cell
+            if not copyright_cell:
                 issues.append(
                     f"{lang} 组件 {comp.name} {comp.version}：版权/主页信息无法自动确定，"
                     f"请在 THIRD-PARTY-NOTICES.md 表格该行「版权 / 主页」列补录后重跑"
@@ -270,6 +297,41 @@ def _purl_cargo(name: str, version: str) -> str:
     :return: purl 文本
     """
     return f"pkg:cargo/{name}@{version}"
+
+
+# OR 组里按此顺序优先选择宽松许可; copyleft 选项从不自动选择
+_PERMISSIVE_PREFERENCE = (
+    "MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "ISC",
+    "Apache-2.0", "0BSD", "Unlicense", "CC0-1.0", "Zlib",
+    "BSL-1.0", "Unicode-3.0",
+)
+
+
+def _fulfillment_note(expr: str) -> str:
+    """按许可表达式自动生成履行注文
+
+    - 含 ``AND``: 各许可同时适用，同时履行;
+    - ``OR`` (含 ``A/B`` 写法): 按 :data:`_PERMISSIVE_PREFERENCE` 选宽松许可;
+      只有 copyleft 选项时返回空串, 分发方式需人工判断;
+    - 单一许可: 单一许可，按 X 履行。
+
+    :param expr: 许可证表达式原文
+    :return: 履行注文; 需要人工判断时为空串
+    """
+    text = (expr or "").strip()
+    if not text:
+        return ""
+    if " AND " in text:
+        return "各许可同时适用，同时履行"
+    options = text.split(" OR ") if " OR " in text else text.split("/")
+    options = [o.strip() for o in options if o.strip()]
+    if len(options) <= 1:
+        return f"单一许可，按 {text} 履行"
+    bases = [o.split(" WITH ", 1)[0].strip("() ").strip() for o in options]
+    for pref in _PERMISSIVE_PREFERENCE:
+        if pref in bases:
+            return f"按 {pref} 履行"
+    return ""
 
 
 def _render_closure_section(comps: List[Component], seg_lines: List[str], report: Report) -> List[str]:
@@ -306,7 +368,7 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
     out_lines: List[str] = []
     for idx, expr in enumerate(order):
         pkgs = groups[expr]
-        note = old_note.get(expr)
+        note = old_note.get(expr) or _fulfillment_note(expr)
         # 空注文与缺注文同等对待: 组标题已存在但注文未填时仍要报待办,
         # 否则首次生成后待办消失, 空注文会一直留在文件里。
         if not note:

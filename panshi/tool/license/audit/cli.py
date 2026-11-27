@@ -53,7 +53,7 @@ from .handlers import SUPPORTED_LANGUAGES, run_language
 from .report import Report
 
 # 归档目录按 `<name>-<version>/` 分目录的语言; go 侧以模块路径落盘 (无版本段),
-# 每次扫描按构建列表重建目录并清理已移除的模块, 不参与版本收敛
+# 每次扫描按包依赖重建目录并清理已移除的模块, 不参与版本收敛
 _VERSIONED_ARCHIVES = ("python", "cpp", "rust", "java")
 
 prog = "labs-license-audit"

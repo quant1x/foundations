@@ -27,8 +27,9 @@
 再按语言校验归档与声明一致 (目录缺失 / 同库多版本并存 / 版本不符 -> 待办) ——
 third_party/licenses/ 与声明表始终一一对应。
 
-数据来源均为本机缓存 (site-packages / conan 缓存 / cargo registry / go 模块缓存 /
-m2 仓库), 全程离线。C++ 发布前刷新见 BUILDING.md 2.8、Rust 见 3.2、Go 见 5.3,
+数据来源优先取本机缓存 (site-packages / conan 缓存 / cargo registry / go 模块缓存 /
+m2 仓库), Go 侧缓存缺口时从 pkg.go.dev 补取, 其余全程离线。C++ 发布前刷新见
+BUILDING.md 2.8、Rust 见 3.2、Go 见 5.3,
 总则见 6。
 
 架构 (统一 CLI 调度, 各语言单独实现):

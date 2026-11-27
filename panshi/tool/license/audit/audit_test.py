@@ -6,7 +6,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from importlib.metadata import Distribution
@@ -14,10 +18,12 @@ from pathlib import Path
 from typing import cast
 from unittest import mock
 
-from . import archive, notices, todo
+from . import archive, license_text, notices, todo
 from .handlers import cpp as cpp_scanner
 from .handlers import go as go_scanner
+from .handlers import java as java_scanner
 from .handlers import python as py_scanner
+from .handlers import rust as rust_scanner
 from .report import (
     DIRECT,
     Component,
@@ -592,13 +598,14 @@ class ConanDepsTest(unittest.TestCase):
 class ClosureNoteTest(unittest.TestCase):
     """闭包分组缺履行注文时必须一直报待办, 不能因文件里已有空组而静默."""
 
-    def _report(self):
+    def _report(self, license: str = "MIT"):
         """造一份只含一个 Rust 直接依赖的会话
 
+        :param license: 组件的许可证表达式
         :return: 已登记的会话
         """
         report = Report()
-        report.add_component(Component("rust", "chrono", "0.4.45", "MIT", role=DIRECT))
+        report.add_component(Component("rust", "chrono", "0.4.45", license, role=DIRECT))
         report.mark_ok("rust", True)
         return report
 
@@ -612,17 +619,28 @@ class ClosureNoteTest(unittest.TestCase):
             # 骨架的 Rust 直接依赖表为三列, 不产生「版权 / 主页」待办
             self.assertFalse(any("chrono" in i and "版权" in i for i in report.issues))
 
-    def test_missing_note_reported_every_run(self):
-        """**用例**: 履行注文为空时每轮都要报待办, 不因组已存在而静默
+    def test_permissive_note_generated_automatically(self):
+        """**用例**: 宽松 / AND 表达式自动生成履行注文, 不再报待办
         """
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
-            first = self._report()
+            report = self._report()
+            notices.refresh(root, report)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn("**MIT（单一许可，按 MIT 履行）**", text)
+            self.assertFalse(any("履行注文" in issue for issue in report.issues))
+
+    def test_missing_note_reported_every_run(self):
+        """**用例**: 只有 copyleft 选项的 OR 组仍需人工判断, 每轮都报待办
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            first = self._report("GPL-3.0 OR LGPL-3.0")
             notices.refresh(root, first)
             self.assertTrue(any("履行注文" in issue for issue in first.issues))
 
             # 第二次: 文件里已有该组但注文仍为空, 待办必须继续出现
-            second = self._report()
+            second = self._report("GPL-3.0 OR LGPL-3.0")
             notices.refresh(root, second)
             self.assertTrue(any("履行注文" in issue for issue in second.issues))
 
@@ -692,7 +710,244 @@ class NoticesTemplateTest(unittest.TestCase):
             self.assertIn("python", report.rendered_sections)
 
 
+class PythonAutomationTest(unittest.TestCase):
+    """Python 侧的自动归集: 构建期依赖、import 名映射、主页与 SPDX 文本."""
+
+    def test_build_requirements_names(self):
+        """**用例**: build-system.requires 取发行名, 忽略版本与 extras
+        """
+        data = {"build-system": {"requires": [
+            "setuptools>=61", "setuptools_scm[toml]>=8",
+        ]}}
+        self.assertEqual(py_scanner._build_requirements(data),
+                         ["setuptools", "setuptools_scm"])
+
+    def test_import_name_maps_to_declared_distribution(self):
+        """**用例**: sklearn 归到已声明的 scikit-learn; 构建依赖 import 不算未声明
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            pkg = root / "demo"
+            pkg.mkdir()
+            (pkg / "__init__.py").write_text("", encoding="utf-8", newline="\n")
+            (pkg / "a.py").write_text(
+                "import sklearn\nimport setuptools_scm\n",
+                encoding="utf-8", newline="\n",
+            )
+            with mock.patch.object(
+                py_scanner.importlib.metadata, "packages_distributions",
+                return_value={"sklearn": ["scikit-learn"]},
+            ):
+                self.assertEqual(
+                    py_scanner.scan_third_party_imports(
+                        root, {"scikit-learn"}, {"setuptools_scm"}
+                    ),
+                    set(),
+                )
+                self.assertEqual(
+                    py_scanner.scan_third_party_imports(root, set(), set()),
+                    {"sklearn", "setuptools_scm"},
+                )
+
+    def test_metadata_homepage_prefers_repository(self):
+        """**用例**: 主页从 Project-URL 取, 优先 homepage/repository 而不是文档页
+        """
+        class _Meta:
+            data = {"Project-URL": [
+                "documentation, https://docs.example",
+                "repository, https://repo.example",
+            ]}
+
+            def get_all(self, key):
+                return self.data.get(key, [])
+
+            def get(self, key, default=None):
+                return self.data.get(key, default)
+
+        class _Dist:
+            metadata = _Meta()
+
+        self.assertEqual(py_scanner._metadata_homepage(_Dist()),
+                         "https://repo.example")
+
+    def test_fetch_spdx_text_uses_proxy(self):
+        """**用例**: 缺许可证文本时按 SPDX 标识取官方文本, GitHub 来源走代理
+        """
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return b"Apache License\n"
+
+        with mock.patch.object(license_text.urllib.request, "urlopen",
+                               return_value=_Resp()) as urlopen:
+            spdx, text = license_text.fetch_spdx_text("Apache-2.0")
+        self.assertEqual((spdx, text), ("Apache-2.0", "Apache License\n"))
+        self.assertIn("v4.gh-proxy.org", urlopen.call_args[0][0].full_url)
+
+
+class RustFetchTest(unittest.TestCase):
+    """本地缓存缺 crate 时的 crates.io 下载与 SPDX 文本回退."""
+
+    def _crate(self) -> bytes:
+        """造一个含根许可证与源码文件的 .crate 字节串
+
+        :return: tar.gz 字节
+        """
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+            for name, body in (
+                ("demo-1.0.0/LICENSE", b"MIT\n"),
+                ("demo-1.0.0/src/lib.rs", b"//\n"),
+            ):
+                info = tarfile.TarInfo(name)
+                info.size = len(body)
+                tar.addfile(info, io.BytesIO(body))
+        return buf.getvalue()
+
+    def test_crate_license_extracted_with_checksum(self):
+        """**用例**: 下载 .crate 后按 checksum 校验并取出根目录许可证
+        """
+        data = self._crate()
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return data
+
+        with mock.patch.object(rust_scanner.urllib.request, "urlopen",
+                               return_value=_Resp()):
+            files = rust_scanner._download_crate_licenses(
+                {"name": "demo", "version": "1.0.0"},
+                hashlib.sha256(data).hexdigest(),
+            )
+        self.assertEqual(files, [("LICENSE", "MIT\n")])
+
+    def test_crate_checksum_mismatch_rejected(self):
+        """**用例**: 下载内容与 Cargo.lock sha256 不符时不采用
+        """
+        data = self._crate()
+
+        class _Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return data
+
+        with mock.patch.object(rust_scanner.urllib.request, "urlopen",
+                               return_value=_Resp()):
+            files = rust_scanner._download_crate_licenses(
+                {"name": "demo", "version": "1.0.0"}, "0" * 64
+            )
+        self.assertEqual(files, [])
+
+    def test_spdx_files_for_expression(self):
+        """**用例**: .crate 也没有文本时按表达式里的 SPDX 标识逐个取官方文本
+        """
+        with mock.patch.object(
+            rust_scanner, "fetch_spdx_text",
+            side_effect=lambda token: (token, f"{token} text\n"),
+        ):
+            files = rust_scanner._spdx_license_files("MIT OR Apache-2.0")
+        self.assertEqual(files, [
+            ("SPDX-Apache-2.0.txt", "Apache-2.0 text\n"),
+            ("SPDX-MIT.txt", "MIT text\n"),
+        ])
+
+
+class JavaLayoutTest(unittest.TestCase):
+    """Java 扫描目录与内部包按仓库实际布局推导 (不依赖固定 Maven 目录名)."""
+
+    def test_scan_layout_and_internal_packages(self):
+        """**用例**: quant1x 式根目录布局推导出主代码/测试目录与内部包前缀
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            src = root / "quant1x" / "id"
+            src.mkdir(parents=True)
+            (src / "Id.java").write_text(
+                "package quant1x.id;\n", encoding="utf-8", newline="\n"
+            )
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "T.java").write_text(
+                "package tests;\n", encoding="utf-8", newline="\n"
+            )
+            main, test = java_scanner._scan_layout(root)
+            self.assertEqual((main, test), (("quant1x",), ("tests",)))
+            internal = java_scanner._internal_packages(root, main + test)
+            self.assertIn("quant1x.id.", internal)
+            self.assertIn("tests.", internal)
+
+
 class NoticesTest(unittest.TestCase):
+    def test_fulfillment_note_rules(self):
+        """**用例**: 履行注文自动生成: 单一/OR 选宽松/AND 同时履行/copyleft 待人工
+        """
+        self.assertEqual(notices._fulfillment_note("MIT"),
+                         "单一许可，按 MIT 履行")
+        self.assertEqual(notices._fulfillment_note("Apache-2.0 OR MIT"),
+                         "按 MIT 履行")
+        self.assertEqual(notices._fulfillment_note("MIT/Apache-2.0"),
+                         "按 MIT 履行")
+        self.assertEqual(notices._fulfillment_note("Apache-2.0 AND ISC"),
+                         "各许可同时适用，同时履行")
+        self.assertEqual(notices._fulfillment_note("LGPL-3.0 OR GPL-3.0"), "")
+
+    def test_auto_attribution_fills_empty_cell(self):
+        """**用例**: 组件自带版权与主页时自动填第四列, 不再登记待办
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            report.add_component(Component(
+                "go", "github.com/x/y", "v1.0.0", "MIT",
+                copyright="Copyright (c) 2020 X",
+                homepage="https://pkg.go.dev/github.com/x/y",
+            ))
+            report.mark_ok("go", True)
+            notices.refresh(root, report)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn(
+                "| github.com/x/y | v1.0.0 | MIT | "
+                "（Copyright (c) 2020 X） · <https://pkg.go.dev/github.com/x/y> |",
+                text,
+            )
+            self.assertFalse(
+                any("版权/主页信息无法自动确定" in issue for issue in report.issues)
+            )
+
+    def test_stale_auto_cell_is_refreshed(self):
+        """**用例**: 上次自动填的版权/主页列随本次扫描结果刷新
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            homepage = "https://github.com/x/y"
+            for copyright in ("Copyright (c) 2019 Old", "Copyright (c) 2020 New"):
+                report = Report()
+                report.add_component(Component(
+                    "go", "github.com/x/y", "v1.0.0", "MIT",
+                    copyright=copyright, homepage=homepage,
+                ))
+                report.mark_ok("go", True)
+                notices.refresh(root, report)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn(f"（Copyright (c) 2020 New） · <{homepage}>", text)
+            self.assertNotIn("Copyright (c) 2019 Old", text)
+
     def test_split_cells_trims_edges(self):
         """**用例**: 表格行拆单元格时去掉首尾竖线与空白
         """
@@ -780,6 +1035,61 @@ class GoLicenseTypeTest(unittest.TestCase):
         """
         self.assertEqual(go_scanner.license_types("All rights reserved.\n"), [])
 
+    def test_bsd3_with_contributor_clause(self):
+        """**用例**: 第三条款写作「contributors may not be used」的 BSD-3 也识别
+        """
+        text = (
+            "Redistribution and use in source and binary forms, with or without "
+            "modification, are permitted.\nThe names of its contributors may not be "
+            "used to endorse or promote products derived from this software.\n"
+        )
+        self.assertEqual(go_scanner.license_types(text), ["BSD-3-Clause"])
+
+    def test_copyright_notice_extraction(self):
+        """**用例**: 从许可证正文提取版权行, 去重并跳过模板占位
+        """
+        text = (
+            "Copyright (c) 2013, Patrick Mezard\nAll rights reserved.\n"
+            "Copyright (c) 2013, Patrick Mezard\n"
+        )
+        self.assertEqual(license_text.copyright_notice([text]),
+                         "Copyright (c) 2013, Patrick Mezard")
+        self.assertEqual(
+            license_text.copyright_notice(
+                ["Copyright (c) 2012-2016 Dave Collins <dave@davec.name>\n"]
+            ),
+            "Copyright (c) 2012-2016 Dave Collins",
+        )
+        self.assertEqual(
+            license_text.copyright_notice(
+                ["Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>\n"]
+            ),
+            "Copyright (c) Yasuhiro MATSUMOTO",
+        )
+        self.assertEqual(
+            license_text.copyright_notice(
+                ["Copyright (c) <year> <copyright holders>\n"]
+            ),
+            "",
+        )
+        self.assertEqual(
+            license_text.copyright_notice(
+                ["Copyright [yyyy] [name of copyright owner]\n"]
+            ),
+            "",
+        )
+
+    def test_copyright_notice_skips_wrapped_lines(self):
+        """**用例**: 折行后的 copyright notice / COPYRIGHT HOLDERS 行不当作版权
+        """
+        text = (
+            "copyright notice and this permission notice appear in all copies.\n"
+            "COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY.\n"
+            "Copyright (c) 2013 Fatih Arslan\n"
+        )
+        self.assertEqual(license_text.copyright_notice([text]),
+                         "Copyright (c) 2013 Fatih Arslan")
+
 
 class GoModulesTest(unittest.TestCase):
     """go list 输出解析、主模块与本地替换过滤、只读参数."""
@@ -791,25 +1101,36 @@ class GoModulesTest(unittest.TestCase):
         self.assertEqual([o["Path"] for o in objects], ["a", "b"])
 
     def test_go_list_is_read_only(self):
-        """**用例**: 取构建列表固定带 `-mod=readonly`, 覆盖目标项目的 -mod=mod
+        """**用例**: 取依赖包固定带 `-mod=readonly`, 覆盖目标项目的 -mod=mod
         """
         done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
         with mock.patch.object(go_scanner, "_run", return_value=done) as run:
             go_scanner.go_modules(Path("."))
-        self.assertIn("-mod=readonly", run.call_args[0][0])
+        cmd = run.call_args[0][0]
+        self.assertIn("-mod=readonly", cmd)
+        self.assertIn("-deps", cmd)
+        self.assertIn("-test", cmd)
 
-    def test_filter_main_and_local_replace(self):
-        """**用例**: 跳过主模块与本地目录替换, replace 到模块时用替换版本与目录
+    def test_filter_main_local_replace_and_std(self):
+        """**用例**: 按包所属模块归集, 跳过主模块/标准库/本地替换, 同模块去重
         """
         raw = [
-            {"Path": "example.com/main", "Main": True, "Dir": "/tmp/main"},
-            {"Path": "github.com/a", "Version": "v1.0.0", "Dir": "/cache/a"},
-            {"Path": "github.com/local", "Version": "",
-             "Replace": {"Path": "../local", "Dir": "/tmp/local"}},
-            {"Path": "github.com/forked", "Version": "v1.0.0",
-             "Replace": {"Path": "github.com/fork", "Version": "v1.2.0",
-                         "Dir": "/cache/fork"}},
-            {"Path": "github.com/pending", "Version": "v2.0.0"},
+            {"ImportPath": "example.com/main",
+             "Module": {"Path": "example.com/main", "Main": True, "Dir": "/tmp/main"}},
+            {"ImportPath": "fmt"},
+            {"ImportPath": "github.com/a/pkg",
+             "Module": {"Path": "github.com/a", "Version": "v1.0.0", "Dir": "/cache/a"}},
+            {"ImportPath": "github.com/a/pkg2",
+             "Module": {"Path": "github.com/a", "Version": "v1.0.0", "Dir": "/cache/a"}},
+            {"ImportPath": "github.com/local/pkg",
+             "Module": {"Path": "github.com/local", "Version": "",
+                        "Replace": {"Path": "../local", "Dir": "/tmp/local"}}},
+            {"ImportPath": "github.com/forked/pkg",
+             "Module": {"Path": "github.com/forked", "Version": "v1.0.0",
+                        "Replace": {"Path": "github.com/fork", "Version": "v1.2.0",
+                                    "Dir": "/cache/fork"}}},
+            {"ImportPath": "github.com/pending/pkg",
+             "Module": {"Path": "github.com/pending", "Version": "v2.0.0"}},
         ]
         with mock.patch.object(go_scanner, "go_modules", return_value=raw):
             modules = go_scanner.third_party_modules(Path("."))
@@ -884,7 +1205,128 @@ class GoArchiveTest(unittest.TestCase):
                 self.assertEqual(go_scanner.run(root, report), 0)
             archived = root / "third_party" / "licenses" / "go" / "github.com" / "x" / "y"
             self.assertTrue((archived / "LICENSE").is_file())
+            comp = report.components_by("go")[0]
+            self.assertEqual(comp.license, "MIT")
+            self.assertEqual(comp.homepage, "https://pkg.go.dev/github.com/x/y")
+
+
+class GoPkgDevTest(unittest.TestCase):
+    """pkg.go.dev licenses 页解析与缓存缺源码时的远程补取."""
+
+    PAGE = (
+        '<section class="License" id="lic-0">'
+        '<h2 class="go-textTitle"><div id="#lic-0">Apache-2.0, MIT</div></h2>'
+        '<pre class="License-contents">\nMIT &amp; Apache\n</pre>'
+        "</section>\n"
+        '<div class="License-source go-textSubtle">'
+        "Source: github.com/x/y@v1.0.0/LICENSE</div>"
+    )
+
+    def test_parse_single_file(self):
+        """**用例**: 页面的许可类型与全文按 Source 文件名解析出来
+        """
+        parsed = go_scanner.parse_pkg_licenses(self.PAGE)
+        self.assertIsNotNone(parsed)
+        types, files = parsed
+        self.assertEqual(types, ["Apache-2.0", "MIT"])
+        self.assertEqual(files, [("LICENSE", "MIT & Apache\n")])
+
+    def test_parse_no_license_page(self):
+        """**用例**: 页面没有许可证正文时返回 None, 由调用方保留待办
+        """
+        self.assertIsNone(go_scanner.parse_pkg_licenses("<p>No license</p>"))
+
+    def test_url_candidates_with_dash(self):
+        """**用例**: 仓库名带横线时补「横线后的包名」候选, 模块页与包页各两档
+        """
+        urls = go_scanner.pkg_license_urls("github.com/pmezard/go-difflib", "v1.0.0")
+        self.assertEqual(urls, [
+            "https://pkg.go.dev/github.com/pmezard/go-difflib@v1.0.0?tab=licenses",
+            "https://pkg.go.dev/github.com/pmezard/go-difflib/difflib@v1.0.0?tab=licenses",
+            "https://pkg.go.dev/github.com/pmezard/go-difflib?tab=licenses",
+            "https://pkg.go.dev/github.com/pmezard/go-difflib/difflib?tab=licenses",
+        ])
+
+    def test_url_candidates_without_dash(self):
+        """**用例**: 仓库名无横线时不拼包名, 只有模块页两档
+        """
+        urls = go_scanner.pkg_license_urls("gitee.com/quant1x/pandas", "v0.0.0")
+        self.assertEqual(urls, [
+            "https://pkg.go.dev/gitee.com/quant1x/pandas@v0.0.0?tab=licenses",
+            "https://pkg.go.dev/gitee.com/quant1x/pandas?tab=licenses",
+        ])
+
+    def test_fetch_falls_back_to_next_candidate(self):
+        """**用例**: 模块页没有许可证时自动试包页候选
+        """
+        class _Page:
+            def __init__(self, body):
+                self._body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return self._body.encode("utf-8")
+
+        pages = [_Page("<p>not found</p>"), _Page(self.PAGE)]
+        with mock.patch.object(go_scanner.urllib.request, "urlopen",
+                               side_effect=pages) as urlopen:
+            parsed = go_scanner.fetch_pkg_licenses(
+                "github.com/pmezard/go-difflib", "v1.0.0"
+            )
+        self.assertEqual(parsed[0], ["Apache-2.0", "MIT"])
+        self.assertIn("/difflib@v1.0.0?", urlopen.call_args[0][0].full_url)
+
+    def test_cache_miss_fetches_pkg_dev(self):
+        """**用例**: 缓存缺源码时从 pkg.go.dev 取类型与全文并归档
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            modules = [("github.com/x/y", "v1.0.0", None)]
+            fetched = (["MIT"], [("LICENSE", "MIT text\n")])
+            with mock.patch.object(go_scanner, "third_party_modules",
+                                   return_value=modules), \
+                    mock.patch.object(go_scanner, "fetch_pkg_licenses",
+                                      return_value=fetched):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(go_scanner.run(root, report), 0)
+            archived = root / "third_party" / "licenses" / "go" / "github.com" / "x" / "y"
+            self.assertEqual((archived / "LICENSE").read_text(encoding="utf-8"),
+                             "MIT text\n")
             self.assertEqual([c.license for c in report.components_by("go")], ["MIT"])
+            self.assertEqual(report.issues, [])
+
+    def test_cache_hit_does_not_fetch(self):
+        """**用例**: 本地缓存有许可证文件时不访问 pkg.go.dev
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            src = root / "cache" / "y"
+            src.mkdir(parents=True)
+            (src / "LICENSE").write_text(GoLicenseTypeTest.MIT,
+                                         encoding="utf-8", newline="\n")
+            with mock.patch.object(go_scanner, "third_party_modules",
+                                   return_value=[("github.com/x/y", "v1.0.0", src)]), \
+                    mock.patch.object(go_scanner, "fetch_pkg_licenses") as fetch:
+                go_scanner.run(root, Report())
+            fetch.assert_not_called()
+
+    def test_fetch_failure_keeps_todo(self):
+        """**用例**: 缓存与 pkg.go.dev 都取不到时保留待办, 不静默通过
+        """
+        with tempfile.TemporaryDirectory() as home:
+            report = Report()
+            with mock.patch.object(go_scanner, "third_party_modules",
+                                   return_value=[("github.com/x/y", "v1.0.0", None)]), \
+                    mock.patch.object(go_scanner, "fetch_pkg_licenses",
+                                      return_value=None):
+                go_scanner.run(Path(home), report)
+            self.assertTrue(any("pkg.go.dev 也未取到" in i for i in report.issues))
 
 
 if __name__ == "__main__":

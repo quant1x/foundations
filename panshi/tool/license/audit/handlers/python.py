@@ -17,13 +17,16 @@
      会报缺失); vendor 引入的第三方源码整枝跳过, 它们的 import 属上游依赖;
   3. 对每个声明依赖, 从当前解释器 site-packages 的 dist-info 定位并复制
      LICENSE/COPYING/NOTICE 文件到 third_party/licenses/python/<name>-<version>/, 一并打印
-     Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用)。
+     Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用); dist-info 没带文本时按
+     元数据的 SPDX 类型取官方文本补录;
+  4. 组件表的「版权 / 主页」列自动取许可证正文的版权行与元数据的 Project-URL。
 
 运行时第三方依赖须声明于 pyproject.toml [project].dependencies (build-system.requires
-仅构建期使用、不随产物分发, 不归档), 许可证文本自 site-packages dist-info 归档到
-third_party/licenses/python/<name>-<version>/。
-声明与源码 import 交叉核对: 源码引入第三方模块却未写入 dependencies 报漏声明;
-声明但当前解释器未安装、或 dist-info 缺许可证文件均报缺失 (待人工处理)。
+仅构建期使用、不随产物分发, 不归档, 但源码 import 到它们不算未声明), 许可证文本自
+site-packages dist-info 归档到 third_party/licenses/python/<name>-<version>/。
+声明与源码 import 交叉核对: 源码引入第三方模块却未写入 dependencies 报漏声明
+(import 名经 packages_distributions 映射到发行名); 声明但当前解释器未安装、
+dist-info 与 SPDX 官方文本都取不到才报缺失 (待人工处理)。
 """
 
 import ast
@@ -35,6 +38,7 @@ import sys
 from pathlib import Path
 
 from ....vendored import is_vendored
+from ..license_text import copyright_notice, fetch_spdx_text, read_texts
 from ..report import Component, Report
 
 LICENSE_NAME = re.compile(
@@ -198,6 +202,24 @@ def declared_dependencies(root: Path) -> list:
     return out
 
 
+def _build_requirements(data: dict) -> list:
+    """从 pyproject 的 ``build-system.requires`` 取构建期依赖名
+
+    构建期依赖不随产物分发, 不归档; 但源码 import 到它们时不算「未声明」。
+
+    :param data: pyproject 的解析结果
+    :return: 构建期依赖的发行名列表
+    """
+    names: list = []
+    for req in (data.get("build-system") or {}).get("requires") or []:
+        if not isinstance(req, str):
+            continue
+        m = NAME_RE.match(req.strip())
+        if m and m.group(0).lower() not in {n.lower() for n in names}:
+            names.append(m.group(0))
+    return names
+
+
 def _declared_import_keys(declared) -> set:
     """把声明的发行名展开为可匹配源码 import 的顶层名集合 (小写).
 
@@ -222,15 +244,32 @@ def _declared_import_keys(declared) -> set:
     return keys
 
 
-def scan_third_party_imports(root: Path, declared: set) -> set:
+def _dist_key(name: str) -> str:
+    """发行名归一化键: 小写并把 ``_`` / ``.`` 折叠为 ``-``
+
+    :param name: 发行名或 import 名
+    :return: 比较用的键
+    """
+    return name.strip().lower().replace("_", "-").replace(".", "-")
+
+
+def scan_third_party_imports(root: Path, declared: set, extra: set = ()) -> set:
     """AST 扫描源码, 返回未被声明的第三方顶层模块名 (标准库/项目内/已声明剔除).
 
+    import 名与发行名不一致时 (如 ``sklearn`` -> ``scikit-learn``) 经
+    ``importlib.metadata.packages_distributions()`` 映射后再判定; ``extra``
+    收构建期依赖名 (build-system.requires), 避免把它们误报为未声明。
+
     :param root: 仓库根目录
-    :param declared: 已在 pyproject 声明的发行名
+    :param declared: 已在 pyproject 声明的运行时发行名
+    :param extra: 额外视为已声明的发行名 (构建期依赖)
     :return: 源码引入但未声明的顶层模块名
     """
     stdlib = set(getattr(sys, "stdlib_module_names", ()))
     internal = _internal_top_names(root)
+    known = {_dist_key(n) for n in _declared_import_keys(declared)}
+    known |= {_dist_key(n) for n in extra}
+    provided = importlib.metadata.packages_distributions()
     third = set()
     for path in _iter_py_files(root):
         try:
@@ -251,7 +290,11 @@ def scan_third_party_imports(root: Path, declared: set) -> set:
                 if top in stdlib or top.lower() in internal:
                     continue
                 third.add(top)
-    return {n for n in third if n.lower() not in _declared_import_keys(declared)}
+    return {
+        n for n in third
+        if _dist_key(n) not in known
+        and not any(_dist_key(d) in known for d in provided.get(n, ()))
+    }
 
 
 def _locate_license_files(dist: importlib.metadata.Distribution):
@@ -323,6 +366,23 @@ def _metadata_license(dist: importlib.metadata.Distribution) -> str:
     return ""
 
 
+def _metadata_homepage(dist: importlib.metadata.Distribution) -> str:
+    """从 dist-info 元数据取项目主页 (Project-URL 优先, 兼容 Home-page)
+
+    :param dist: 已安装的发行包
+    :return: 主页 URL; 元数据未标注时为空串
+    """
+    urls = {}
+    for item in dist.metadata.get_all("Project-URL") or []:
+        label, sep, url = item.partition(",")
+        if sep:
+            urls[label.strip().lower()] = url.strip()
+    for key in ("homepage", "repository", "source", "documentation"):
+        if urls.get(key):
+            return urls[key]
+    return (dist.metadata.get("Home-page") or "").strip()
+
+
 def run(root: Path, report=None) -> int:
     """扫描 Python 依赖: 核对声明与源码 import, 并把许可证文本归档到 third_party/licenses/python/
 
@@ -342,6 +402,7 @@ def run(root: Path, report=None) -> int:
             report.add_issue(text)
 
     declared = declared_dependencies(root)
+    build_requires = _build_requirements(_read_pyproject(root))
     # 声明面: 本机没装、取不到元数据的依赖也要算进来, 归档收敛按它判定「依赖是否还在」
     if report is not None:
         report.declare("python", declared)
@@ -361,22 +422,40 @@ def run(root: Path, report=None) -> int:
             print(f"- {name} — [当前解释器未安装]")
             continue
         version = dist.version or "?"
+        license_type = _metadata_license(dist)
         target = root / "third_party" / "licenses" / "python" / f"{name}-{version}"
         files = _locate_license_files(dist)
-        if not files:
-            # dist-info 无许可证文件 (上游分发物未随附): 归档目录已有按上游官方
-            # 文本人工补录 -> 放行; 否则视为缺失待补录
-            existing = sorted(target.glob("*")) if target.is_dir() else []
-            if not existing:
-                missing.append(f"{name} {version}（dist-info 无 LICENSE/COPYING/NOTICE 文件）")
-                print(f"- {name} {version} — [dist-info 缺许可证文件]")
-                continue
-            manual += 1
-            print(f"- {name} {version} — [归档目录已有人工补录文本放行]")
+        texts: list = []
+        if files:
+            texts = read_texts(files)
+        else:
+            # dist-info 无许可证文件 (上游分发物未随附): 归档目录已有文本就沿用;
+            # 否则按元数据声明的 SPDX 类型取官方文本补录
+            existing = sorted(p for p in target.glob("*") if p.is_file()) if target.is_dir() else []
+            if existing:
+                texts = read_texts(existing)
+                manual += 1
+                print(f"- {name} {version} — [归档目录已有人工补录文本放行]")
+            else:
+                spdx, text = fetch_spdx_text(license_type)
+                if not text:
+                    missing.append(f"{name} {version}（dist-info 无 LICENSE/COPYING/NOTICE 文件）")
+                    print(f"- {name} {version} — [dist-info 缺许可证文件]")
+                    continue
+                target.mkdir(parents=True, exist_ok=True)
+                (target / f"SPDX-{spdx}.txt").write_text(
+                    text, encoding="utf-8", newline="\n"
+                )
+                texts = [text]
+                archived += 1
+                print(f"- {name} {version} — [按 SPDX 官方 {spdx} 文本补取]")
         if report is not None and Component is not None:
-            report.add_component(
-                Component("python", name, version, _metadata_license(dist), archived=True)
-            )
+            report.add_component(Component(
+                "python", name, version, license_type,
+                archived=True,
+                copyright=copyright_notice(texts),
+                homepage=_metadata_homepage(dist),
+            ))
         if not files:
             continue
         target.mkdir(parents=True, exist_ok=True)
@@ -396,7 +475,7 @@ def run(root: Path, report=None) -> int:
     print(f"\n已归档 {archived} 个许可证文件。")
 
     # 源码出现第三方 import 但未在 pyproject 声明 -> 漏声明, 视为缺失
-    undeclared = scan_third_party_imports(root, set(declared))
+    undeclared = scan_third_party_imports(root, set(declared), set(build_requires))
     if undeclared:
         print("\n### 未声明第三方 import（源码引入但 pyproject.toml 未声明）\n")
         for name in sorted(undeclared):

@@ -15,11 +15,12 @@ python/gen_third_party_cpp.py (仓库根执行):
   2. 对每个 host 上下文的外部依赖, 经 `conan cache path <ref>` 定位缓存目录,
      从其源码/导出目录提取 LICENSE/COPYING/NOTICE 文件, 复制到
      third_party/licenses/cpp/<name>-<version>/;
-  3. 尽力从缓存中配方的 conanfile.py 读取 license 字段, 一并打印
+  3. 从缓存配方 conanfile.py 读取 license / homepage 字段; 缓存缺许可证文本时
+     按 license 字段取 SPDX 官方文本补齐, 版权行取许可证正文, 一并打印
      Markdown 组件行(供 THIRD-PARTY-NOTICES.md 引用)。
 
-前置: 本机已配置 conan2, 且相关依赖已解析/缓存(许可证文本取自本地缓存,
-不访问网络)。
+前置: 本机已配置 conan2, 且相关依赖已解析/缓存; 许可证文本优先取自本地缓存,
+缺文本时才访问 SPDX 官方文本 (GitHub 来源走代理)。
 """
 
 import json
@@ -29,6 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ..license_text import copyright_notice, fetch_spdx_text, read_texts
 from ..report import Component, Report, latest_index
 
 LICENSE_NAME = re.compile(
@@ -37,6 +39,9 @@ LICENSE_NAME = re.compile(
 REF_RE = re.compile(r"^([^/@#]+)/([^/@#]+)")
 LICENSE_ATTR_RE = re.compile(
     r"""license\s*=\s*(?:"([^"]+)"|'([^']+)')"""
+)
+HOMEPAGE_ATTR_RE = re.compile(
+    r"""homepage\s*=\s*(?:"([^"]+)"|'([^']+)')"""
 )
 
 
@@ -98,6 +103,26 @@ def recipe_license(base: Path) -> str:
         except OSError:
             continue
         m = LICENSE_ATTR_RE.search(text)
+        if m:
+            return (m.group(1) or m.group(2)).strip()
+    return ""
+
+
+def recipe_homepage(base: Path) -> str:
+    """从缓存配方 conanfile.py 读取 homepage 字段(尽力而为)。
+
+    :param base: 缓存的组件目录
+    :return: homepage 原文; 读不到时为空串
+    """
+    for folder in ("e", "es"):
+        recipe = base / folder / "conanfile.py"
+        if not recipe.is_file():
+            continue
+        try:
+            text = recipe.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = HOMEPAGE_ATTR_RE.search(text)
         if m:
             return (m.group(1) or m.group(2)).strip()
     return ""
@@ -170,18 +195,23 @@ def run(root: Path, report=None) -> int:
     if Report is not None and report is None:
         report = Report()
 
-    def rec(name: str, version: str, license: str, archived: bool) -> None:
+    def rec(name: str, version: str, license: str, archived: bool,
+            texts=(), homepage: str = "") -> None:
         """登记一条组件; 未提供收集器时静默跳过
 
         :param name: 组件名
         :param version: 版本
         :param license: 许可证类型原文
         :param archived: 许可证文本是否已归档
+        :param texts: 许可证全文列表 (取版权行)
+        :param homepage: 组件主页
         """
         if report is not None:
-            report.add_component(
-                Component("cpp", name, version, license, archived=archived)
-            )
+            report.add_component(Component(
+                "cpp", name, version, license, archived=archived,
+                copyright=copyright_notice(list(texts)),
+                homepage=homepage,
+            ))
 
     def issue(text: str) -> None:
         """登记一条待办; 未提供收集器时静默跳过
@@ -212,26 +242,41 @@ def run(root: Path, report=None) -> int:
         export_dir = Path(cache.stdout.strip())
         base = export_dir.parent if export_dir.name == "e" else export_dir
         license_attr = recipe_license(base) if base.is_dir() else ""
+        homepage = recipe_homepage(base) if base.is_dir() else ""
         files = cache_license_files(base) if base.is_dir() else []
         target = root / "third_party" / "licenses" / "cpp" / f"{dep['name']}-{dep['version']}"
         if not files:
             # 本地缓存没有许可证文件, 但归档目录已存在(人工补录)时放行,
             # 与 rust.py 对人工补录组件的处理保持一致。
-            existing = sorted(target.glob("*")) if target.is_dir() else []
+            existing = sorted(p for p in target.glob("*") if p.is_file()) if target.is_dir() else []
             if existing:
                 archived += len(existing)
                 manual += 1
-                rec(dep["name"], dep["version"], license_attr, True)
+                rec(dep["name"], dep["version"], license_attr, True,
+                    read_texts(existing), homepage)
                 print(
                     f"- {ref} — {license_attr or 'license 未获取'} — "
                     f"人工补录 {len(existing)} 个文件到 {target.name}/"
                 )
                 continue
-            rec(dep["name"], dep["version"], license_attr, False)
+            spdx, text = fetch_spdx_text(license_attr)
+            if text:
+                target.mkdir(parents=True, exist_ok=True)
+                (target / f"SPDX-{spdx}.txt").write_text(
+                    text, encoding="utf-8", newline="\n"
+                )
+                archived += 1
+                rec(dep["name"], dep["version"], license_attr, True, [text], homepage)
+                print(
+                    f"- {ref} — {license_attr or 'license 未获取'} — "
+                    f"[按 SPDX 官方 {spdx} 文本补取]"
+                )
+                continue
+            rec(dep["name"], dep["version"], license_attr, False, (), homepage)
             missing.append(f"{ref}（{license_attr or '未知'}）")
             issue(
-                f"cpp 组件 {ref}（license 声明：{license_attr or '未标注'}）：本机 conan 缓存"
-                f"与归档目录均无许可证文本，请从上游官方获取全文后补录到 "
+                f"cpp 组件 {ref}（license 声明：{license_attr or '未标注'}）：本机 conan 缓存、"
+                f"归档目录与 SPDX 官方文本均未取到许可证，请从上游官方获取全文后补录到 "
                 f"third_party/licenses/cpp/{dep['name']}-{dep['version']}/ 后重跑"
             )
             print(f"- {ref} — {license_attr or 'license 未获取'} — [缺许可证文件]")
@@ -247,7 +292,8 @@ def run(root: Path, report=None) -> int:
             else:
                 missing.append(f"{ref}: 复制失败 {f.name}")
                 issue(f"cpp 组件 {ref}: 复制许可证文件失败 {f.name}")
-        rec(dep["name"], dep["version"], license_attr, True)
+        rec(dep["name"], dep["version"], license_attr, True,
+            read_texts(files), homepage)
         print(
             f"- {ref} — {license_attr or 'license 未获取'} — "
             f"归档 {len(files)} 个文件到 third_party/licenses/cpp/{dep['name']}-{dep['version']}/"

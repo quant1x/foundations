@@ -11,14 +11,14 @@
 
 | 文件 | 扫描对象 |
 | --- | --- |
-| `python.py` | `pyproject.toml` 声明 + site-packages 归档 |
-| `cpp.py` | Conan 2 依赖图 |
-| `rust.py` | cargo 依赖闭包 |
-| `go.py` | go.mod 构建列表 + 本机模块缓存中的模块根许可证 |
-| `java.py` | `pom.xml` 依赖 |
+| `python.py` | `pyproject.toml` 声明 + site-packages 归档（缺文本按 SPDX 官方文本补取） |
+| `cpp.py` | Conan 2 依赖图（缺文本时按配方 license 取 SPDX 官方文本） |
+| `rust.py` | cargo 依赖闭包（本地无缓存时下载 `.crate` 并按 sha256 校验，仍无文本取 SPDX） |
+| `go.py` | 包依赖（含测试）归集的模块 + 本机模块缓存中的模块根许可证 |
+| `java.py` | `pom.xml` 依赖（扫描目录/内部包按仓库推导，缺文本时按 POM licenses 取 SPDX） |
 
 **边界**：`python.py` 的扫描目录与内部包名按**目标仓库**的 `pyproject.toml` 推导（setuptools 的
 `packages` / `packages.find.include` / `package-dir`，推导不出时兜底取仓库根下含 `__init__.py` 的目录；
 `[project].name` 归一为 import 形态后也计入内部名，覆盖「仓库根自身即包」的布局），
-换仓库不用改代码；`java.py` 的主代码目录与内置包前缀仍按 Maven 布局写死（`_INTERNAL_PREFIXES` /
-`_SCAN_DIRS`），换布局需要先改常量。
+换仓库不用改代码；`java.py` 的扫描目录按根目录里实际含 `.java` 的目录推导、内部包前缀按源码
+`package` 声明推导，换布局也不用改常量。

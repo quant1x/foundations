@@ -18,11 +18,11 @@ go → java), 供 cli 分派。
 缺许可证文本、依赖未安装、人工列待补等「机器无法自动确定」事项一律只登记待办,
 不影响返回码 —— 否则个别组件缺文本会把已确定组件的整段表格一起作废。
 
-数据来源均为本机缓存, 全程离线:
+数据来源优先取本机缓存, Go 侧缓存缺源码或许可证文件时从 pkg.go.dev 补取, 其余全程离线:
 - python: 当前解释器 site-packages (依赖需已 pip install);
 - cpp:    conan 缓存 (依赖需已解析 / 缓存);
 - rust:   cargo registry 源码缓存 (先 cargo build / cargo fetch 即有);
-- go:     本机模块缓存 (依赖需已 go mod download);
+- go:     本机模块缓存 (依赖需已 go mod download), 缺口时用 pkg.go.dev licenses 页;
 - java:   本机 maven 仓库 ~/.m2/repository (依赖需已 mvn dependency:resolve)。
 """
 
