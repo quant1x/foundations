@@ -767,7 +767,7 @@ class PythonAutomationTest(unittest.TestCase):
         class _Dist:
             metadata = _Meta()
 
-        self.assertEqual(py_scanner._metadata_homepage(_Dist()),
+        self.assertEqual(py_scanner._metadata_homepage(cast(Distribution, _Dist())),
                          "https://repo.example")
 
     def test_fetch_spdx_text_uses_proxy(self):
@@ -1240,7 +1240,7 @@ class GoPkgDevTest(unittest.TestCase):
         """**用例**: 页面的许可类型与全文按 Source 文件名解析出来
         """
         parsed = go_scanner.parse_pkg_licenses(self.PAGE)
-        self.assertIsNotNone(parsed)
+        assert parsed is not None
         types, files = parsed
         self.assertEqual(types, ["Apache-2.0", "MIT"])
         self.assertEqual(files, [("LICENSE", "MIT & Apache\n")])
@@ -1292,6 +1292,7 @@ class GoPkgDevTest(unittest.TestCase):
             parsed = go_scanner.fetch_pkg_licenses(
                 "github.com/pmezard/go-difflib", "v1.0.0"
             )
+        assert parsed is not None
         self.assertEqual(parsed[0], ["Apache-2.0", "MIT"])
         self.assertIn("/difflib@v1.0.0?", urlopen.call_args[0][0].full_url)
 
