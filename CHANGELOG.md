@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.71] - 2026-11-27
+### Changed
+- add[python]: 新增myTT代码
+- fix[python]:发布工具按八步输出进度与成功失败结论
+  - 工单：125
+  - 每步先打 `[n/8] 标题`，结束打 `[ OK ]` / `[WARN]` / `[FAIL]` 并带该步耗时；序号固定，被参数跳过的步骤照样占号
+  - 失败行写明第几步失败，构建之后失败时提示 `dist/` 的保留位置；成功结尾给包名、版本与总耗时
+  - 所有日志行 flush，修正重定向与管道下 `[n/8]` 表头被 build 输出挤到后面、顺序颠倒的问题
+  - 子进程命令以 `$ ` 回显；只读位处理与 PyPI 查重动手前先说明，去掉 pip 升级成功即报“已是最新”的不实结论
+  - 文档同批：README 步骤表改为八步并补成功/失败示例，包文档由“五步”改为八步
+  - 验证：`python -m panshi.tool.publish --dry-run`、样例工程全流程（上传打桩）、版本已存在/构建失败/根目录缺失三条失败路径、`python -m panshi.tool.version_test` 均符合预期
+- release version 0.2.71
+
 ## [0.2.70] - 2026-11-25
 ### Changed
 - feat[python]:新增多版本体系解析与排序模块 vercmp
@@ -5223,7 +5236,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.71...HEAD
+[0.2.71]: https://codeberg.org/quant1x/foundations/compare/v0.2.70...v0.2.71
 [0.2.70]: https://codeberg.org/quant1x/foundations/compare/v0.2.69...v0.2.70
 [0.2.69]: https://codeberg.org/quant1x/foundations/compare/v0.2.68...v0.2.69
 [0.2.68]: https://codeberg.org/quant1x/foundations/compare/v0.2.67...v0.2.68
