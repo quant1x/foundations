@@ -36,12 +36,12 @@ def deprecated(version: str, reason: str):
 
 @deprecated(version="0.1.0", reason="合并到base里面, 以后不会单独出现序列版本")
 def HHV(S, N):  # HHV,支持N为序列版本
-    # type: (np.ndarray, Optional[int,float, np.ndarray]) -> np.ndarray
     """
     HHV(C, 5)  # 最近5天收盘最高价
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).rolling(N).max().values
+        N = int(N)
+        return pd.Series(S).rolling(N).max().to_numpy()
     else:
         res = np.repeat(np.nan, len(S))
         for i in range(len(S)):
@@ -51,12 +51,12 @@ def HHV(S, N):  # HHV,支持N为序列版本
 
 @deprecated(version="0.1.0", reason="合并到base里面, 以后不会单独出现序列版本")
 def LLV(S, N):  # LLV,支持N为序列版本
-    # type: (np.ndarray, Optional[int,float, np.ndarray]) -> np.ndarray
     """
     LLV(C, 5)  # 最近5天收盘最低价
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).rolling(N).min().values
+        N = int(N)
+        return pd.Series(S).rolling(N).min().to_numpy()
     else:
         res = np.repeat(np.nan, len(S))
         for i in range(len(S)):
@@ -87,7 +87,6 @@ def DSMA(X, N):  # 偏差自适应移动平均线   type: (np.ndarray, int) -> n
 
 
 def SUMBARSFAST(X, A):
-    # type: (np.ndarray, Optional[np.ndarray, float, int]) -> np.ndarray
     """
     通达信SumBars函数的Python实现  by jqz1226
     SumBars函数将X向前累加, 直到大于等于A, 返回这个区间的周期数. 例如SUMBARS(VOL, CAPITAL),求完全换手的周期数. 
@@ -95,12 +94,14 @@ def SUMBARSFAST(X, A):
     :param A: 数组(一组)或者浮点数(一个)或者整数(一个), 累加截止的界限数
     :return:  数组. 各K线分别对应的周期数
     """
-    if any(X <= 0):   raise ValueError('数组X的每个元素都必须大于0！')
+    if any(X <= 0):
+        raise ValueError('数组X的每个元素都必须大于0！')
 
     X = np.flipud(X)  # 倒转
     length = len(X)
 
-    if isinstance(A * 1.0, float):  A = np.repeat(A, length)  # 是单值则转化为数组
+    if isinstance(A * 1.0, float):
+        A = np.repeat(A, length)  # 是单值则转化为数组
     A = np.flipud(A)  # 倒转
     sumbars = np.zeros(length)  # 初始化sumbars为0
     Sigma = np.insert(np.cumsum(X), 0, 0.0)  # 在累加值前面插入一个0.0(元素变多1个, 便于引用)

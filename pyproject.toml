@@ -132,7 +132,9 @@ typeCheckingMode = "basic"
 # 生成物与临时目录不参与检查: build/ 是旧构建的包副本(与源码重复计数), temp/ 是垃圾站
 exclude = ["build", "target", "temp", "**/__pycache__"]
 # scripts/ 里的同步脚本运行时把 labs/ 挂到 sys.path 上再 import sta.*, 这里照同一口径解析
-extraPaths = ["labs"]
+# 兄弟仓 quant1x 以可编辑方式安装, 它的 __editable__*.pth 是导入钩子, pyright 不解析,
+# 因此补上源码根(含 quant1x/ 包的目录); 该目录不存在时 pyright 直接忽略
+extraPaths = ["labs", "../quant1x"]
 
 [tool.ruff]
 # 与 requires-python 对齐; 决定哪些改写(如 UP045)可用

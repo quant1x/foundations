@@ -169,7 +169,7 @@ def REF(S, N=1):
     :return:
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).shift(N).values
+        return pd.Series(S).shift(N).to_numpy()
     else:
         s_len = len(S)
         res = np.repeat(np.nan, s_len)
@@ -186,7 +186,7 @@ def DIFF(S, N=1):
     :param N:
     :return:
     """
-    return pd.Series(S).diff(N).values  # np.diff(S)直接删除nan, 会少一行
+    return pd.Series(S).diff(N).to_numpy()  # np.diff(S)直接删除nan, 会少一行
 
 
 def STD(S, N):
@@ -196,7 +196,7 @@ def STD(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).std(ddof=0).values
+    return pd.Series(S).rolling(N).std(ddof=0).to_numpy()
 
 
 def SUM(S, N):
@@ -207,7 +207,8 @@ def SUM(S, N):
     :return:
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).rolling(N).sum().values if N > 0 else pd.Series(S).cumsum().values
+        N = int(N)
+        return pd.Series(S).rolling(N).sum().to_numpy() if N > 0 else pd.Series(S).cumsum().to_numpy()
     else:
         s_len = len(S)
         res = np.repeat(np.nan, s_len)
@@ -236,7 +237,8 @@ def HHV(S, N):
     :return:
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).rolling(N).max().values
+        N = int(N)
+        return pd.Series(S).rolling(N).max().to_numpy()
     else:
         res = np.repeat(np.nan, len(S))
         for i in range(len(S)):
@@ -253,7 +255,8 @@ def LLV(S, N):
     :return:
     """
     if isinstance(N, (int, float)):
-        return pd.Series(S).rolling(N).min().values
+        N = int(N)
+        return pd.Series(S).rolling(N).min().to_numpy()
     else:
         res = np.repeat(np.nan, len(S))
         for i in range(len(S)):
@@ -269,7 +272,7 @@ def HHVBARS(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).apply(lambda x: np.argmax(x[::-1]), raw=True).values
+    return pd.Series(S).rolling(N).apply(lambda x: np.argmax(x[::-1]), raw=True).to_numpy()
 
 
 def LLVBARS(S, N):
@@ -279,7 +282,7 @@ def LLVBARS(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).apply(lambda x: np.argmin(x[::-1]), raw=True).values
+    return pd.Series(S).rolling(N).apply(lambda x: np.argmin(x[::-1]), raw=True).to_numpy()
 
 
 def MA(S, N):
@@ -298,7 +301,7 @@ def V1_MA(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).mean().values
+    return pd.Series(S).rolling(N).mean().to_numpy()
 
 
 def EMA(S, N):
@@ -308,7 +311,7 @@ def EMA(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).ewm(span=N, adjust=False).mean().values
+    return pd.Series(S).ewm(span=N, adjust=False).mean().to_numpy()
 
 
 def SMA(S, N, M=1):
@@ -319,7 +322,7 @@ def SMA(S, N, M=1):
     :param M:
     :return:
     """
-    return pd.Series(S).ewm(alpha=M / N, adjust=False).mean().values  # com=N-M/M
+    return pd.Series(S).ewm(alpha=M / N, adjust=False).mean().to_numpy()  # com=N-M/M
 
 
 def WMA(S, N):
@@ -329,7 +332,7 @@ def WMA(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).apply(lambda x: x[::-1].cumsum().sum() * 2 / N / (N + 1), raw=True).values
+    return pd.Series(S).rolling(N).apply(lambda x: x[::-1].cumsum().sum() * 2 / N / (N + 1), raw=True).to_numpy()
 
 
 def DMA(S, A):
@@ -339,12 +342,14 @@ def DMA(S, A):
     :param A:
     :return:
     """
-    if isinstance(A, (int, float)):  return pd.Series(S).ewm(alpha=A, adjust=False).mean().values
+    if isinstance(A, (int, float)):
+        return pd.Series(S).ewm(alpha=A, adjust=False).mean().to_numpy()
     A = np.array(A)
     A[np.isnan(A)] = 1.0
     Y = np.zeros(len(S))
     Y[0] = S[0]
-    for i in range(1, len(S)): Y[i] = A[i] * S[i] + (1 - A[i]) * Y[i - 1]  # A支持序列 by jqz1226
+    for i in range(1, len(S)):
+        Y[i] = A[i] * S[i] + (1 - A[i]) * Y[i - 1]  # A支持序列 by jqz1226
     return Y
 
 
@@ -366,7 +371,8 @@ def V1_AVEDEV(S, N):
     :return:
     """
     if isinstance(N, (int, float)):  # 常量
-        return pd.Series(S).rolling(N).apply(lambda x: (np.abs(x - x.mean())).mean()).values
+        N = int(N)
+        return pd.Series(S).rolling(N).apply(lambda x: (np.abs(x - x.mean())).mean()).to_numpy()
     else:
         s_len = len(S)
         res = np.repeat(np.nan, s_len)
@@ -389,7 +395,7 @@ def SLOPE(S, N):
     :param N:
     :return:
     """
-    return pd.Series(S).rolling(N).apply(lambda x: np.polyfit(range(N), x, deg=1)[0], raw=True).values
+    return pd.Series(S).rolling(N).apply(lambda x: np.polyfit(range(N), x, deg=1)[0], raw=True).to_numpy()
 
 
 def FORCAST(S, N):
@@ -411,8 +417,9 @@ def V2_FORCAST(S, N):
     :return:
     """
     if isinstance(N, (int, float)):  # 常量
+        N = int(N)
         return pd.Series(S).rolling(N).apply(lambda x: np.polyval(np.polyfit(range(N), x, deg=1), N - 1),
-                                             raw=True).values
+                                             raw=True).to_numpy()
     else:
         s_len = len(S)
         res = np.repeat(np.nan, s_len)
@@ -432,8 +439,9 @@ def V1_FORCAST(S, N):
     :return:
     """
     if isinstance(N, (int, float)):  # 常量
+        N = int(N)
         return pd.Series(S).rolling(N).apply(lambda x: np.polyval(np.polyfit(range(N), x, deg=1), N - 1),
-                                             raw=True).values
+                                             raw=True).to_numpy()
     else:
         s_len = len(S)
         res = np.repeat(np.nan, s_len)
@@ -446,7 +454,7 @@ def V1_FORCAST(S, N):
                 R = window
                 d = pd.Series(t).rolling(R).apply(
                     lambda x: np.polyval(np.polyfit(range(R), x, deg=1), window - 1),
-                    raw=True).values
+                    raw=True).to_numpy()
                 res[pos - 1:pos] = d[window - 1:window]
             start += 1
         return res
@@ -498,7 +506,8 @@ def FILTER(S, N):
     :param N:
     :return:
     """
-    for i in range(len(S)): S[i + 1:i + 1 + N] = 0 if S[i] else S[i + 1:i + 1 + N]
+    for i in range(len(S)):
+        S[i + 1:i + 1 + N] = 0 if S[i] else S[i + 1:i + 1 + N]
     return S  # 例: FILTER(C==H,5) 涨停后, 后5天不再发出信号
 
 
@@ -509,7 +518,8 @@ def BARSLAST(S):
     :return:
     """
     M = np.concatenate(([0], np.where(S, 1, 0)))
-    for i in range(1, len(M)):  M[i] = 0 if M[i] else M[i - 1] + 1
+    for i in range(1, len(M)):
+        M[i] = 0 if M[i] else M[i - 1] + 1
     return M[1:]
 
 
@@ -520,7 +530,8 @@ def BARSLASTCOUNT(S):
     :return:
     """
     rt = np.zeros(len(S) + 1)  # BARSLASTCOUNT(CLOSE>OPEN)表示统计连续收阳的周期数
-    for i in range(len(S)): rt[i + 1] = rt[i] + 1 if S[i] else rt[i + 1]
+    for i in range(len(S)):
+        rt[i + 1] = rt[i] + 1 if S[i] else rt[i + 1]
     return rt[1:]
 
 
@@ -532,7 +543,7 @@ def BARSSINCEN(S, N):
     :return:
     """
     return pd.Series(S).rolling(N).apply(lambda x: N - 1 - np.argmax(x) if np.argmax(x) or x[0] else 0,
-                                         raw=True).fillna(0).values.astype(int)
+                                         raw=True).fillna(0).to_numpy().astype(int)
 
 def CROSS(S1, S2):
     """
@@ -576,7 +587,7 @@ def VALUEWHEN(S, X):
     :param X:
     :return:
     """
-    return pd.Series(np.where(S, X, np.nan)).ffill().values
+    return pd.Series(np.where(S, X, np.nan)).ffill().to_numpy()
 
 
 def BETWEEN(S, A, B):
@@ -597,7 +608,8 @@ def TOPRANGE(S):
     :return:
     """
     rt = np.zeros(len(S))
-    for i in range(1, len(S)):  rt[i] = np.argmin(np.flipud(S[:i] < S[i]))
+    for i in range(1, len(S)):
+        rt[i] = np.argmin(np.flipud(S[:i] < S[i]))
     return rt.astype('int')
 
 
@@ -608,7 +620,8 @@ def LOWRANGE(S):
     :return:
     """
     rt = np.zeros(len(S))
-    for i in range(1, len(S)):  rt[i] = np.argmin(np.flipud(S[:i] > S[i]))
+    for i in range(1, len(S)):
+        rt[i] = np.argmin(np.flipud(S[:i] > S[i]))
     return rt.astype('int')
 
 
