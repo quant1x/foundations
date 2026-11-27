@@ -328,7 +328,7 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             root = Path(home)
             _make_archive(root, "python", "apscheduler-3.11.3", "pandas-2.3.3")
 
-            removed = archive.prune_undeclared(root, "python", ["pandas"])
+            removed = archive.prune_undeclared(root, "python", ["pandas"], ["pandas", "apscheduler", "python-dotenv"])
             self.assertEqual([p.name for p in removed], ["apscheduler-3.11.3"])
             self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
 
@@ -340,7 +340,7 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             _make_archive(root, "python", "python-dotenv-1.1.1",
                           "python-dotenv-1.2.3", "python-dotenv-1.2.4")
 
-            removed = archive.prune_undeclared(root, "python", ["pandas"])
+            removed = archive.prune_undeclared(root, "python", ["pandas"], ["pandas", "apscheduler", "python-dotenv"])
             self.assertEqual(len(removed), 3)
             self.assertEqual(_archive_names(root, "python"), [])
 
@@ -351,7 +351,7 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             root = Path(home)
             _make_archive(root, "python", "PyYAML-6.0.2", "python-dotenv-1.2.4")
 
-            removed = archive.prune_undeclared(root, "python", ["pyyaml", "python_dotenv"])
+            removed = archive.prune_undeclared(root, "python", ["pyyaml", "python_dotenv"], ["pyyaml", "python_dotenv"])
             self.assertEqual(removed, [])
             self.assertEqual(_archive_names(root, "python"), ["PyYAML-6.0.2", "python-dotenv-1.2.4"])
 
@@ -362,7 +362,7 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             root = Path(home)
             _make_archive(root, "python", "pandas-2.3.3")
 
-            self.assertEqual(archive.prune_undeclared(root, "python", []), [])
+            self.assertEqual(archive.prune_undeclared(root, "python", [], ["pandas"]), [])
             self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
 
     def test_unparsable_dir_kept(self):
@@ -372,8 +372,50 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             root = Path(home)
             _make_archive(root, "python", "NOTICE")
 
-            self.assertEqual(archive.prune_undeclared(root, "python", ["pandas"]), [])
+            self.assertEqual(archive.prune_undeclared(root, "python", ["pandas"], ["pandas", "apscheduler", "python-dotenv"]), [])
             self.assertEqual(_archive_names(root, "python"), ["NOTICE"])
+
+    def test_vendored_dir_outside_managed_kept(self):
+        """**用例**: 机器区段没声明过的 vendored 归档, 即使不在依赖图里也保留
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "cpp", "pandas-1.0.0",
+                          "moodycamel-concurrentqueue-36c5755")
+
+            removed = archive.prune_undeclared(
+                root, "cpp", ["pandas"], ["pandas"]
+            )
+            self.assertEqual(removed, [])
+            self.assertEqual(_archive_names(root, "cpp"),
+                             ["moodycamel-concurrentqueue-36c5755", "pandas-1.0.0"])
+
+    def test_empty_managed_keeps_everything(self):
+        """**用例**: 旧文件没有机器区段时安全默认是不删任何目录
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            _make_archive(root, "cpp", "pandas-1.0.0")
+
+            self.assertEqual(archive.prune_undeclared(root, "cpp", ["pandas"], []), [])
+            self.assertEqual(_archive_names(root, "cpp"), ["pandas-1.0.0"])
+
+    def test_machine_names_limit_cleanup_scope(self):
+        """**用例**: 清理范围取旧机器区段, vendored 目录不在依赖图也保留
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            report.add_component(Component("cpp", "pandas", "1.0.0", "MIT"))
+            report.mark_ok("cpp", True)
+            notices.refresh(root, report)
+            _make_archive(root, "cpp", "pandas-1.0.0", "vendored-lib-deadbeef")
+
+            managed = notices.component_names(root, "cpp")
+            removed = archive.prune_undeclared(root, "cpp", ["pandas"], managed)
+            self.assertEqual(removed, [])
+            self.assertEqual(_archive_names(root, "cpp"),
+                             ["pandas-1.0.0", "vendored-lib-deadbeef"])
 
     def test_full_reconcile_leaves_no_issue(self):
         """**用例**: 先删未声明、再删低版本, 收尾校验不再报待办
@@ -383,7 +425,7 @@ class ArchivePruneUndeclaredTest(unittest.TestCase):
             _make_archive(root, "python", "apscheduler-3.11.3", "pandas-2.3.1", "pandas-2.3.3")
             comps = [Component("python", "pandas", "2.3.3")]
 
-            archive.prune_undeclared(root, "python", ["pandas"])
+            archive.prune_undeclared(root, "python", ["pandas"], ["pandas", "apscheduler", "python-dotenv"])
             archive.prune_stale(root, "python", comps)
             self.assertEqual(archive.check_archives(root, "python", comps), [])
             self.assertEqual(_archive_names(root, "python"), ["pandas-2.3.3"])
@@ -894,6 +936,18 @@ class JavaLayoutTest(unittest.TestCase):
 
 
 class NoticesTest(unittest.TestCase):
+    def test_component_names_only_from_machine_sections(self):
+        """**用例**: 清理白名单只取机器区段, 不含人工表/其它语言
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            report = Report()
+            report.add_component(Component("python", "requests", "2.34.2", "Apache-2.0"))
+            report.mark_ok("python", True)
+            notices.refresh(root, report)
+            self.assertEqual(notices.component_names(root, "python"), {"requests"})
+            self.assertEqual(notices.component_names(root, "cpp"), set())
+
     def test_parse_closure_accepts_legacy_bold_titles(self):
         """**用例**: 旧文件里加粗的组标题仍能被解析, 升级后平移为真标题
         """

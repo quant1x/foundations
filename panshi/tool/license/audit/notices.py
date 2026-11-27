@@ -450,6 +450,38 @@ def write_template(root: Path) -> Path | None:
     return md
 
 
+def component_names(root: Path, lang: str) -> set:
+    """读现有声明文件机器区段里的组件名 (本工具的清理范围)
+
+    只统计围栏内的组件表格与闭包行; 人工维护的表格、vendored 组件不在其中,
+    归档清理据此区分「本工具声明过、现已移除」与「从未声明的归档」。
+
+    :param root: 仓库根目录
+    :param lang: 语言键
+    :return: 组件名集合; 文件缺失或该语言没有机器区段时为空集
+    """
+    md = root / NOTICES_FILENAME
+    if not md.is_file():
+        return set()
+    lines = md.read_text(encoding="utf-8", errors="replace").splitlines()
+    names: set = set()
+    for start_mark, end_mark, stype, table_lang in _SECTIONS:
+        section_lang = _CLOSURE_LANG if stype == "closure" else _DIRECT_TABLE_LANG[table_lang]
+        if section_lang != lang:
+            continue
+        s, e = _find_section(lines, start_mark, end_mark)
+        if s is None or e is None:
+            continue
+        seg = lines[s + 1 : e]
+        if stype == "closure":
+            for group in _parse_closure(seg):
+                names.update(n for n, _ in group["items"])
+        else:
+            _header, items = _parse_table_rows(seg)
+            names.update(_strip_dev_note(n) for n, _ in items)
+    return names
+
+
 def refresh(root: Path, report: Report) -> bool:
     """刷新 md 机器区段; 返回是否发生写回. 区段对应语言本次失败则保持原样。
 

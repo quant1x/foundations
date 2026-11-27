@@ -15,7 +15,8 @@ go 模块缓存 / site-packages dist-info / m2 仓库) 解析。本 CLI 按语�
 
 一次审计收尾时:
   1. 归档目录与声明版本对齐 (archive.prune_undeclared / prune_stale / check_archives):
-     先删名字已不在声明面的目录 (依赖移除或改名), 再删被淘汰版本的目录, 最后校验
+     先删旧机器区段声明过、本次声明面已不存在的目录 (依赖移除或改名; vendored /
+     人工目录不在清理范围), 再删被淘汰版本的目录, 最后校验
      「声明为已归档却缺目录 / 同一库多版本并存 / 目录版本与声明不符」并登记待办 ——
      同一语言同一库的归档只能留一个版本, 且必须与声明表中的版本一致 (扫描失败的语言
      本次不动其归档); 声明面取各 handler 登记的声明名, 与「本次扫到元数据的组件」
@@ -114,7 +115,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if lang not in _VERSIONED_ARCHIVES or not report.ok.get(lang):
             continue
         comps = report.components_by(lang)
-        archive.prune_undeclared(root, lang, report.declared_by(lang))
+        archive.prune_undeclared(
+            root, lang, report.declared_by(lang), notices.component_names(root, lang)
+        )
         archive.prune_stale(root, lang, comps)
         for text in archive.check_archives(root, lang, comps):
             print(f"[archive] {text}")

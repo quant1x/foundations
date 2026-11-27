@@ -253,7 +253,7 @@ def _dist_key(name: str) -> str:
     return name.strip().lower().replace("_", "-").replace(".", "-")
 
 
-def scan_third_party_imports(root: Path, declared: set, extra: set = ()) -> set:
+def scan_third_party_imports(root: Path, declared: set, extra: set | None = None) -> set:
     """AST 扫描源码, 返回未被声明的第三方顶层模块名 (标准库/项目内/已声明剔除).
 
     import 名与发行名不一致时 (如 ``sklearn`` -> ``scikit-learn``) 经
@@ -268,7 +268,7 @@ def scan_third_party_imports(root: Path, declared: set, extra: set = ()) -> set:
     stdlib = set(getattr(sys, "stdlib_module_names", ()))
     internal = _internal_top_names(root)
     known = {_dist_key(n) for n in _declared_import_keys(declared)}
-    known |= {_dist_key(n) for n in extra}
+    known |= {_dist_key(n) for n in (extra or set())}
     provided = importlib.metadata.packages_distributions()
     third = set()
     for path in _iter_py_files(root):
