@@ -279,7 +279,10 @@ def artifact_stems(name: str) -> tuple[str, ...]:
 
 
 def _env() -> dict[str, str]:
-    """子进程环境: 关掉工作目录进 `sys.path`, 并固定 UTF-8 与非交互
+    """子进程环境: 关掉工作目录进 `sys.path`, 固定 UTF-8 与非交互, 并关掉 Python 的输出缓冲
+
+    `PYTHONUNBUFFERED` 让子进程每写一行就落到控制台: 攒在 8KB 块缓冲里等退出才写,
+    那一批正好撞上终端丢弃尾部的时机.
 
     :return: 子进程环境变量
     """
@@ -287,6 +290,7 @@ def _env() -> dict[str, str]:
         **os.environ,
         "PYTHONSAFEPATH": "1",
         "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
         "TWINE_NON_INTERACTIVE": "1",
     }
 
@@ -306,7 +310,10 @@ def _run(report: Steps, args: list[str], cwd: Path,
     """
     shown = ["python" if arg == sys.executable else arg for arg in args]
     report.detail("$ " + " ".join(shown))
-    return subprocess.run(args, cwd=cwd, env={**_env(), **(extra_env or {})}).returncode
+    code = subprocess.run(args, cwd=cwd, env={**_env(), **(extra_env or {})}).returncode
+    # 子命令刚往同一个控制台写了东西, 回来后立刻把本进程的缓冲冲掉, 不留到退出
+    sys.stdout.flush()
+    return code
 
 
 def has_module(python: str, module: str) -> bool:
