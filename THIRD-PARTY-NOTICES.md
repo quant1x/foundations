@@ -105,7 +105,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | --- | --- | --- | --- |
 <!--GO_COMPONENTS_END-->
 
-本仓 `go.mod` 当前未声明第三方模块，Go 组件表为空；新增依赖后 `labs-license-audit go`（依赖 go-licenses，未安装时自动装到 GOBIN）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
+本仓 `go.mod` 当前未声明第三方模块，Go 组件表为空；新增依赖后 `labs-license-audit go`（读构建列表与本机模块缓存，不改写 `go.mod` / `go.sum`）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
 
 ## Java（pom.xml 声明依赖）
 
@@ -298,7 +298,7 @@ labs-license-audit rust
 2. Python：新增 pip 依赖须同步声明于 `pyproject.toml [project].dependencies`，`labs-license-audit python` 核验声明与源码 import 并刷新 `third_party/licenses/python/`（如有）；
 3. C++：待 conan2 完成新依赖解析/缓存后，`labs-license-audit cpp` 刷新 `third_party/licenses/cpp/`；
 4. Rust：`labs-license-audit rust` 刷新闭包表格（含 purl/sha256）与 `third_party/licenses/rust/` 归档；
-5. Go：`labs-license-audit go` 刷新 `third_party/licenses/go/`（依赖 go-licenses，未安装会自动装到 GOBIN）；
+5. Go：`labs-license-audit go` 刷新 `third_party/licenses/go/`（读构建列表与本机模块缓存，不改写 `go.mod` / `go.sum`）；
 6. Java：新增 maven 依赖须同步声明于 `pom.xml <dependencies>`，`labs-license-audit java` 从本机 m2 仓库提取 jar 内许可证并刷新 `third_party/licenses/java/`（如有）；
 7. 各语言脚本新报的"缺失/待人工补录"项补齐后再发版；
 8. 版本发布时，各语言产物随附 `THIRD-PARTY-NOTICES.md` 与本语言归档 `third_party/licenses/<lang>/`；仓库根 `THIRD-PARTY-NOTICES.md` 与 `third_party/licenses/` 完整归档随源码发布。

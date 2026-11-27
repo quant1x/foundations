@@ -9,7 +9,7 @@
     python -m panshi.tool.license.audit python      # 仅 Python (pyproject 声明 + site-packages 归档)
     python -m panshi.tool.license.audit cpp         # 仅 C++ (Conan 2 依赖图扫描 + 归档)
     python -m panshi.tool.license.audit rust        # 仅 Rust (cargo 闭包扫描 + 归档)
-    python -m panshi.tool.license.audit go          # 仅 Go (go-licenses 扫描 + 归档)
+    python -m panshi.tool.license.audit go          # 仅 Go (模块缓存扫描 + 归档)
     python -m panshi.tool.license.audit java        # 仅 Java (pom.xml 声明 + m2 jar 归档)
     python -m panshi.tool.license.audit             # 缺省: 依次运行 python/cpp/rust/go/java 全部
 
@@ -27,7 +27,7 @@
 再按语言校验归档与声明一致 (目录缺失 / 同库多版本并存 / 版本不符 -> 待办) ——
 third_party/licenses/ 与声明表始终一一对应。
 
-数据来源均为本机缓存 (site-packages / conan 缓存 / cargo registry / go-licenses /
+数据来源均为本机缓存 (site-packages / conan 缓存 / cargo registry / go 模块缓存 /
 m2 仓库), 全程离线。C++ 发布前刷新见 BUILDING.md 2.8、Rust 见 3.2、Go 见 5.3,
 总则见 6。
 

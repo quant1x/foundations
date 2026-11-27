@@ -13,8 +13,7 @@
 ## 定位与边界
 
 - 数据来源均为本机缓存（site-packages / conan 缓存 / cargo registry 源码缓存 /
-  go 模块缓存 / `~/.m2/repository`），**全程离线**，不访问网络（Go 侧
-  go-licenses 未安装时自动 `go install` 一次）；
+  go 模块缓存 / `~/.m2/repository`），**全程离线**，不访问网络；
 - 源码 import 交叉核对（python / java）跳过 vendor 引入的第三方源码：目录名为
   `third_party` / `3rdparty` / `vendor` / `vendored` / `external` / `extern`
   或目录内含 `.git`（submodule、整仓 clone）即整枝剪掉（判定见
@@ -70,7 +69,7 @@ python -m panshi.tool.license.audit <lang>...   # 模块入口（安装为 pansh
 | `python` | 解析 `pyproject.toml` 的 `dependencies` / `optional-dependencies`，把各组件 dist-info 的许可证文件复制到 `third_party/licenses/python/<name>-<version>/`（dist-info 无文本且归档目录无补录时按缺失待人工处理）；AST 扫描源码 import 交叉核对（防漏声明；扫描目录按**目标仓库** pyproject 的 setuptools 包配置推导，无配置时兜底顶层 `__init__.py` 目录），声明侧取 `[project].dependencies` 与 `optional-dependencies` | 当前解释器 site-packages（依赖需已 `pip install`） |
 | `cpp` | `conan graph info` 解析依赖图（含 `tool_requires` 等闭包节点），导出各组件许可证到 `third_party/licenses/cpp/<name>-<version>/` | 本机 conan 缓存（依赖需已解析 / 缓存） |
 | `rust` | 基于 `Cargo.lock` 解析完整依赖闭包（含传递依赖），按许可证分组自动刷新 `THIRD-PARTY-NOTICES.md` 的直接依赖表与闭包机器区段，并把各 crate 许可证复制到 `third_party/licenses/rust/<crate>-<version>/` | 本地 cargo registry 源码缓存（先 `cargo build` / `cargo fetch` 即有） |
-| `go` | go-licenses `csv` / `save`：输出组件清单并把各模块 `LICENSE` 文本归档到 `third_party/licenses/go/<模块路径>/` | Go 工具链 + go-licenses（PATH / GOBIN 找不到时自动 `go install`） |
+| `go` | 读 `go list -mod=readonly -m -json all` 的构建列表，从本机模块缓存取各模块根目录的 `LICENSE` / `LICENCE` / `COPYING` / `UNLICENSE`，按正文识别 SPDX 类型并把全文归档到 `third_party/licenses/go/<模块路径>/`（口径与 pkg.go.dev 的 licenses 页一致） | Go 工具链 + 本机模块缓存（依赖需已 `go mod download`）；`-mod=readonly` 保证不改写目标项目的 go.mod / go.sum |
 | `java` | 解析 `pom.xml` 的 `<dependencies>`（Maven property 已展开），按源码引用证据推定角色（主代码 `base/`/`runtime/`/`distributed/` 引用 → direct；`benchmark/` 基准代码引用或 test/provided scope → dev/test），从各构件 jar 内提取 LICENSE / COPYING / NOTICE 条目归档到 `third_party/licenses/java/<artifactId>-<version>/`；扫描主代码与测试代码 import 提示未声明的第三方引用。本仓当前无 Java 源码（无 `pom.xml`），子命令只输出空组件清单 | 本机 maven 仓库 `~/.m2/repository`（依赖需已 `mvn dependency:resolve` 落地） |
 
 各扫描器取到同一库的多条版本记录时，归档前统一收敛为最高版本（`report.latest_index` /
@@ -146,7 +145,7 @@ panshi/tool/license/audit/
     ├── python.py      # python: pyproject 声明 + site-packages dist-info + import 核对
     ├── cpp.py         # c++: conan graph info 依赖图
     ├── rust.py        # rust: Cargo.lock 依赖闭包
-    ├── go.py          # go: go-licenses csv/save
+    ├── go.py          # go: 构建列表 + 模块缓存许可证
     └── java.py        # java: pom.xml 声明 + import 角色推定 + jar 内条目归档
 ```
 

@@ -225,8 +225,8 @@ def _render_table_section(
                 lic = old_lic  # 元数据缺失但旧声明存在: 维持既有值
             else:
                 issues.append(
-                    f"{lang} 组件 {comp.name} {comp.version}：许可证类型未能从工具链"
-                    f"元数据确定且旧声明缺失，请人工确认后在归档文本基础上补录许可证列"
+                    f"{lang} 组件 {comp.name} {comp.version}：许可证类型未能自动确定"
+                    f"且旧声明缺失，请人工确认后在归档文本基础上补录许可证列"
                 )
                 return  # 不确定: 不入表 (待办中显式列出)
         cells = [

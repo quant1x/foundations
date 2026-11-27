@@ -6,7 +6,7 @@
 
 三方组件 (Python 的 pip 依赖、C++ 的 conan 依赖、Rust 的 cargo 依赖、Go 的 go
 模块依赖、Java 的 maven 依赖) 的许可证声明由各语言独立工具链 (conan / cargo /
-go-licenses / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
+go 模块缓存 / site-packages dist-info / m2 仓库) 解析。本 CLI 按语言
 统一调度 handlers 包内对应实现 (python/cpp/rust/go/java, 顺序即缺省运行顺序),
 每个实现暴露 ``run(root, report)`` 并返回退出码 int。
 
@@ -52,8 +52,8 @@ from . import archive, notices, todo
 from .handlers import SUPPORTED_LANGUAGES, run_language
 from .report import Report
 
-# 归档目录按 `<name>-<version>/` 分目录的语言; go 侧 go-licenses 以模块路径落盘
-# (无版本段), 且每次 save 前整体清空, 天然只留一份, 不参与版本收敛
+# 归档目录按 `<name>-<version>/` 分目录的语言; go 侧以模块路径落盘 (无版本段),
+# 每次扫描按构建列表重建目录并清理已移除的模块, 不参与版本收敛
 _VERSIONED_ARCHIVES = ("python", "cpp", "rust", "java")
 
 prog = "labs-license-audit"

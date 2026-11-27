@@ -14,7 +14,7 @@
 | `python.py` | `pyproject.toml` 声明 + site-packages 归档 |
 | `cpp.py` | Conan 2 依赖图 |
 | `rust.py` | cargo 依赖闭包 |
-| `go.py` | `go-licenses` 输出 |
+| `go.py` | go.mod 构建列表 + 本机模块缓存中的模块根许可证 |
 | `java.py` | `pom.xml` 依赖 |
 
 **边界**：`python.py` 的扫描目录与内部包名按**目标仓库**的 `pyproject.toml` 推导（setuptools 的

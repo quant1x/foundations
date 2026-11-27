@@ -6,14 +6,17 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from importlib.metadata import Distribution
 from pathlib import Path
 from typing import cast
+from unittest import mock
 
 from . import archive, notices, todo
 from .handlers import cpp as cpp_scanner
+from .handlers import go as go_scanner
 from .handlers import python as py_scanner
 from .report import (
     DIRECT,
@@ -713,6 +716,175 @@ class NoticesTest(unittest.TestCase):
         """
         self.assertEqual(notices._purl_cargo("serde", "1.0.0"),
                          "pkg:cargo/serde@1.0.0")
+
+
+class GoLicenseTypeTest(unittest.TestCase):
+    """Go 模块根许可证正文的类型识别 (口径与 pkg.go.dev 的 licenses 页一致)."""
+
+    MIT = (
+        "MIT License\n\nPermission is hereby granted, free of charge, to any person "
+        "obtaining a copy of this software...\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", "
+        "WITHOUT WARRANTY OF ANY KIND.\n"
+    )
+    APACHE = "Apache License\nVersion 2.0, January 2004\nhttp://www.apache.org/licenses/\n"
+    BSD3 = (
+        "Redistribution and use in source and binary forms, with or without "
+        "modification, are permitted.\nNeither the name of the copyright holder nor "
+        "the names of its contributors may be used to endorse.\n"
+    )
+    BSD2 = (
+        "Redistribution and use in source and binary forms, with or without "
+        "modification, are permitted.\n"
+    )
+    ISC = (
+        "Permission to use, copy, modify, and/or distribute this software for any "
+        "purpose with or without fee is hereby granted.\n"
+    )
+    MPL = (
+        "Mozilla Public License Version 2.0\n\nThis Source Code Form is subject to "
+        "the terms of the Mozilla Public License. If a copy of the MPL was not "
+        "distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.\n"
+    )
+    GPL3 = (
+        "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n\nEveryone is permitted "
+        "to copy and distribute verbatim copies of this license document.\n"
+    )
+
+    def test_single_license_texts(self):
+        """**用例**: 常见单许可正文各自识别为对应 SPDX 标识
+        """
+        self.assertEqual(go_scanner.license_types(self.MIT), ["MIT"])
+        self.assertEqual(go_scanner.license_types(self.APACHE), ["Apache-2.0"])
+        self.assertEqual(go_scanner.license_types(self.BSD3), ["BSD-3-Clause"])
+        self.assertEqual(go_scanner.license_types(self.BSD2), ["BSD-2-Clause"])
+        self.assertEqual(go_scanner.license_types(self.ISC), ["ISC"])
+        self.assertEqual(go_scanner.license_types(self.MPL), ["MPL-2.0"])
+        self.assertEqual(go_scanner.license_types(self.GPL3), ["GPL-3.0"])
+
+    def test_multiple_licenses_in_one_file(self):
+        """**用例**: 一份 LICENSE 同时含 Apache 与 MIT 正文时两个都识别, 按字母序
+        """
+        self.assertEqual(
+            go_scanner.license_types(self.APACHE + "\n" + self.MIT),
+            ["Apache-2.0", "MIT"],
+        )
+
+    def test_mpl_text_does_not_report_gpl(self):
+        """**用例**: MPL 正文里引用 GPL 不构成双许可 (缺 GPL 前言时不报 GPL)
+        """
+        text = self.MPL + "\nThis is compatible with the GNU General Public License.\n"
+        self.assertEqual(go_scanner.license_types(text), ["MPL-2.0"])
+
+    def test_unknown_text_is_empty(self):
+        """**用例**: 无法识别的正文返回空列表, 由调用方登记待办
+        """
+        self.assertEqual(go_scanner.license_types("All rights reserved.\n"), [])
+
+
+class GoModulesTest(unittest.TestCase):
+    """go list 输出解析、主模块与本地替换过滤、只读参数."""
+
+    def test_json_stream_parses_consecutive_objects(self):
+        """**用例**: `go list -json` 的连续对象流按顺序解析
+        """
+        objects = go_scanner._json_objects('{"Path":"a"}\n{"Path":"b"}\n')
+        self.assertEqual([o["Path"] for o in objects], ["a", "b"])
+
+    def test_go_list_is_read_only(self):
+        """**用例**: 取构建列表固定带 `-mod=readonly`, 覆盖目标项目的 -mod=mod
+        """
+        done = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(go_scanner, "_run", return_value=done) as run:
+            go_scanner.go_modules(Path("."))
+        self.assertIn("-mod=readonly", run.call_args[0][0])
+
+    def test_filter_main_and_local_replace(self):
+        """**用例**: 跳过主模块与本地目录替换, replace 到模块时用替换版本与目录
+        """
+        raw = [
+            {"Path": "example.com/main", "Main": True, "Dir": "/tmp/main"},
+            {"Path": "github.com/a", "Version": "v1.0.0", "Dir": "/cache/a"},
+            {"Path": "github.com/local", "Version": "",
+             "Replace": {"Path": "../local", "Dir": "/tmp/local"}},
+            {"Path": "github.com/forked", "Version": "v1.0.0",
+             "Replace": {"Path": "github.com/fork", "Version": "v1.2.0",
+                         "Dir": "/cache/fork"}},
+            {"Path": "github.com/pending", "Version": "v2.0.0"},
+        ]
+        with mock.patch.object(go_scanner, "go_modules", return_value=raw):
+            modules = go_scanner.third_party_modules(Path("."))
+        self.assertEqual(modules, [
+            ("github.com/a", "v1.0.0", Path("/cache/a")),
+            ("github.com/forked", "v1.2.0", Path("/cache/fork")),
+            ("github.com/pending", "v2.0.0", None),
+        ])
+
+
+class GoArchiveTest(unittest.TestCase):
+    """模块缓存许可证文件的复制与陈旧归档清理."""
+
+    def test_copy_license_files_only(self):
+        """**用例**: 只复制模块根下的许可证文件, 归档文件去掉只读位
+        """
+        with tempfile.TemporaryDirectory() as home:
+            src = Path(home) / "cache" / "github.com" / "x" / "y"
+            src.mkdir(parents=True)
+            (src / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+            (src / "COPYING").write_text("MIT\n", encoding="utf-8", newline="\n")
+            (src / "README.md").write_text("no\n", encoding="utf-8", newline="\n")
+            target = Path(home) / "third_party" / "licenses" / "go" / "github.com" / "x" / "y"
+            files = go_scanner.license_files(src)
+            self.assertEqual([f.name for f in files], ["COPYING", "LICENSE"])
+            self.assertEqual(go_scanner.copy_licenses(files, target), 2)
+            self.assertFalse((target / "README.md").exists())
+            self.assertTrue((target / "LICENSE").is_file())
+
+    def test_prune_removes_undeclared_keeps_declared(self):
+        """**用例**: 本次不在构建列表的模块归档被删, 声明面目录 (含人工补录) 保留
+        """
+        with tempfile.TemporaryDirectory() as home:
+            base = Path(home) / "third_party" / "licenses" / "go"
+            keep = base / "github.com" / "kept" / "mod"
+            keep.mkdir(parents=True)
+            (keep / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+            stale = base / "github.com" / "gone" / "mod"
+            stale.mkdir(parents=True)
+            (stale / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+            go_scanner.prune_archives(base, [keep])
+            self.assertTrue((keep / "LICENSE").is_file())
+            self.assertFalse(stale.exists())
+            self.assertFalse((base / "github.com" / "gone").exists())
+
+    def test_empty_build_list_clears_archives(self):
+        """**用例**: go.mod 已无第三方依赖时, 旧归档目录随本次扫描清掉
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            stale = root / "third_party" / "licenses" / "go" / "github.com" / "gone"
+            stale.mkdir(parents=True)
+            (stale / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+            with mock.patch.object(go_scanner, "third_party_modules", return_value=[]):
+                self.assertEqual(go_scanner.run(root, Report()), 0)
+            self.assertFalse(stale.exists())
+
+    def test_run_archives_and_registers_components(self):
+        """**用例**: 扫描写入归档并把模块与识别出的许可类型登记到报告
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            src = root / "cache" / "github.com" / "x" / "y"
+            src.mkdir(parents=True)
+            (src / "LICENSE").write_text(
+                GoLicenseTypeTest.MIT, encoding="utf-8", newline="\n"
+            )
+            report = Report()
+            modules = [("github.com/x/y", "v1.0.0", src)]
+            with mock.patch.object(go_scanner, "third_party_modules",
+                                   return_value=modules):
+                self.assertEqual(go_scanner.run(root, report), 0)
+            archived = root / "third_party" / "licenses" / "go" / "github.com" / "x" / "y"
+            self.assertTrue((archived / "LICENSE").is_file())
+            self.assertEqual([c.license for c in report.components_by("go")], ["MIT"])
 
 
 if __name__ == "__main__":
