@@ -146,12 +146,18 @@ def _parse_closure(seg_lines: List[str]):
     cur: dict | None = None
     for ln in seg_lines:
         s = ln.strip()
-        if s.startswith("**") and s.endswith("**"):
-            title = s[2:-2]
+        if s.startswith("### "):
+            title = s[4:].strip()
+        elif s.startswith("**") and s.endswith("**"):
+            title = s[2:-2]  # 兼容旧文件里加粗的组标题
+        else:
+            title = ""
+        if title:
             expr, _, note = title.partition("（")
             cur = {"expr": expr.strip(), "note": note[:-1] if note else "", "items": []}
             groups.append(cur)
-        elif cur is None:
+            continue
+        if cur is None:
             continue
         elif s.startswith("- "):
             parts = s[2:].strip().split(None, 1)
@@ -377,7 +383,7 @@ def _render_closure_section(comps: List[Component], seg_lines: List[str], report
                 f"补充该组的履行注文（如「按 MIT 履行」，或含 copyleft 选项时注明"
                 f"「选择 X（当前分发方式不触发 copyleft 条件）」）后重跑"
             )
-        title = f"**{expr}（{note}）**" if note else f"**{expr}**"
+        title = f"### {expr}（{note}）" if note else f"### {expr}"
         out_lines.append(title)
         out_lines.append("")
         # 表格头: 供 Dependency-Track / 审计按 purl+sha256 精确匹配

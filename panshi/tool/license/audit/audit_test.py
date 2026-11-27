@@ -627,7 +627,7 @@ class ClosureNoteTest(unittest.TestCase):
             report = self._report()
             notices.refresh(root, report)
             text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
-            self.assertIn("**MIT（单一许可，按 MIT 履行）**", text)
+            self.assertIn("### MIT（单一许可，按 MIT 履行）", text)
             self.assertFalse(any("履行注文" in issue for issue in report.issues))
 
     def test_missing_note_reported_every_run(self):
@@ -894,6 +894,20 @@ class JavaLayoutTest(unittest.TestCase):
 
 
 class NoticesTest(unittest.TestCase):
+    def test_parse_closure_accepts_legacy_bold_titles(self):
+        """**用例**: 旧文件里加粗的组标题仍能被解析, 升级后平移为真标题
+        """
+        groups = notices._parse_closure([
+            "**MIT（按 MIT 履行）**",
+            "",
+            "| 组件 | 版本 | purl | sha256 |",
+            "| --- | --- | --- | --- |",
+            "| serde | 1.0.0 | pkg:cargo/serde@1.0.0 | abc |",
+        ])
+        self.assertEqual(groups[0]["expr"], "MIT")
+        self.assertEqual(groups[0]["note"], "按 MIT 履行")
+        self.assertEqual(groups[0]["items"], [("serde", "1.0.0")])
+
     def test_fulfillment_note_rules(self):
         """**用例**: 履行注文自动生成: 单一/OR 选宽松/AND 同时履行/copyleft 待人工
         """

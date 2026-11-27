@@ -129,13 +129,13 @@ labs-license-audit rust
 组件按许可证分组如下（每组件附 purl 与 Cargo.lock checksum sha256，可与 CycloneDX SBOM / Dependency-Track 逐条对应；多许可组件按 SPDX "OR" 选择其一履行，选择依据与 copyleft 触发条件见各组标题与上文原则）：
 
 <!--RUST_CLOSURE_START-->
-**(MIT OR Apache-2.0) AND Unicode-3.0（代码按 MIT、Unicode 数据按 Unicode-3.0 履行）**
+### (MIT OR Apache-2.0) AND Unicode-3.0（代码按 MIT、Unicode 数据按 Unicode-3.0 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | unicode-ident | 1.0.27 | pkg:cargo/unicode-ident@1.0.27 | a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563 |
 
-**Apache-2.0 OR MIT（按 MIT 履行）**
+### Apache-2.0 OR MIT（按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ labs-license-audit rust
 | zeroize | 1.9.2 | pkg:cargo/zeroize@1.9.2 | 85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa |
 | zeroize_derive | 1.5.0 | pkg:cargo/zeroize_derive@1.5.0 | 3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328 |
 
-**MIT（单一许可，按 MIT 履行）**
+### MIT（单一许可，按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ labs-license-audit rust
 | zip | 9.7.3 | pkg:cargo/zip@9.7.3 | 63e50f7b2212e4635244be3c363b53273d159f2523eb7db3096c1d2861c1b603 |
 | zmij | 1.0.23 | pkg:cargo/zmij@1.0.23 | 29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b |
 
-**MIT OR Apache-2.0（按 MIT 履行）**
+### MIT OR Apache-2.0（按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
@@ -216,56 +216,56 @@ labs-license-audit rust
 | windows_x86_64_gnullvm | 0.52.6 | pkg:cargo/windows_x86_64_gnullvm@0.52.6 | 24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d |
 | windows_x86_64_msvc | 0.52.6 | pkg:cargo/windows_x86_64_msvc@0.52.6 | 589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec |
 
-**Apache-2.0 AND ISC（两者同时适用，同时履行）**
+### Apache-2.0 AND ISC（两者同时适用，同时履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | ring | 0.17.14 | pkg:cargo/ring@0.17.14 | a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7 |
 
-**Apache-2.0 OR ISC OR MIT（按 MIT 履行）**
+### Apache-2.0 OR ISC OR MIT（按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | rustls | 0.23.46 | pkg:cargo/rustls@0.23.46 | 48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf |
 
-**Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT（按 MIT 履行）**
+### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT（按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | wasi | 0.11.1+wasi-snapshot-preview1 | pkg:cargo/wasi@0.11.1+wasi-snapshot-preview1 | ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b |
 
-**BSD-3-Clause（单一许可，保留版权与免责声明）**
+### BSD-3-Clause（单一许可，保留版权与免责声明）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | subtle | 2.6.1 | pkg:cargo/subtle@2.6.1 | 13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292 |
 
-**CC0-1.0 OR MIT-0 OR Apache-2.0（按 MIT-0 履行）**
+### CC0-1.0 OR MIT-0 OR Apache-2.0（按 MIT-0 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | constant_time_eq | 0.6.1 | pkg:cargo/constant_time_eq@0.6.1 | 9eb6feb175df65d0a3ccd3e73484e940d0ac664e8034f0519fd49a93db3071d9 |
 
-**CDLA-Permissive-2.0（单一许可，按原条款履行）**
+### CDLA-Permissive-2.0（单一许可，按原条款履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | webpki-roots | 1.0.12 | pkg:cargo/webpki-roots@1.0.12 | 7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297 |
 
-**ISC（单一许可，按 ISC 履行）**
+### ISC（单一许可，按 ISC 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | rustls-webpki | 0.103.17 | pkg:cargo/rustls-webpki@0.103.17 | e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5 |
 | untrusted | 0.9.0 | pkg:cargo/untrusted@0.9.0 | 8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1 |
 
-**MIT OR Apache-2.0 OR LGPL-2.1-or-later（按 MIT 履行，不触发 LGPL 条件）**
+### MIT OR Apache-2.0 OR LGPL-2.1-or-later（按 MIT 履行，不触发 LGPL 条件）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
 | r-efi | 6.0.0 | pkg:cargo/r-efi@6.0.0 | f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf |
 
-**Unlicense OR MIT（按 MIT 履行）**
+### Unlicense OR MIT（按 MIT 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
@@ -274,7 +274,7 @@ labs-license-audit rust
 | jiff-static | 1.0.1 | pkg:cargo/jiff-static@1.0.1 | c0127e9bde3c6130d6169e7d8d68676e4be69c4bf7573c308b6f960a5089c428 |
 | memchr | 2.8.3 | pkg:cargo/memchr@2.8.3 | cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98 |
 
-**Zlib（单一许可，按 Zlib 履行）**
+### Zlib（单一许可，按 Zlib 履行）
 
 | 组件 | 版本 | purl | sha256 |
 | --- | --- | --- | --- |
