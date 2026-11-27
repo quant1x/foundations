@@ -39,6 +39,7 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 `build` / `twine` / `pip` 的 stdout 与 stderr 由工具捕获后逐行转发，不直接继承控制台：
 终端始终只面对一个写入者，也就没有"子进程把缓冲区整块倒进终端后立刻退出"的窗口
 （VS Code / Zed 的 ConPTY 会在这种窗口丢尾部输出）。所有行逐行 flush，重定向到文件时顺序与终端一致。
+此外，输出接在终端上时会在退出前停 0.3 秒：ConPTY 是异步转发，进程立刻退出会丢掉最后二十来行。
 
 ```text
 [1/8] 项目根: D:\projects\quant1x\mpb\pyproject.toml

@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -133,6 +134,19 @@ def banner(message: str) -> None:
     :param message: 正文
     """
     print(f"== {message} ==", flush=True)
+
+
+def drain_console() -> None:
+    """退出前把最后几行交给终端
+
+    ConPTY 是"控制台缓冲 → 异步转发 → 终端渲染"的链路, 进程退出时尚未转发完的尾部会被
+    丢掉: VS Code 与 Zed 的终端实测只丢最后二十来行, Windows Terminal 直接渲染不受影响.
+    停一下让转发追平; 输出被重定向到文件或管道时不需要.
+    """
+    if os.name != "nt" or not sys.stdout.isatty():
+        return
+    sys.stdout.flush()
+    time.sleep(0.3)
 
 
 def cleanup_on_failure(root: Path | None, project: str, skip: bool) -> None:
@@ -567,6 +581,9 @@ def main(argv: list[str] | None = None) -> int:
         report.fail(str(exc))
         cleanup_on_failure(root, name, args.skip_clean)
         return 1
+    finally:
+        # 无论成败, 都等终端把最后几行渲染完再退出
+        drain_console()
 
 
 if __name__ == "__main__":
