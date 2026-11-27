@@ -1,7 +1,7 @@
 # 发布工具
 
 把当前仓库的 Python 发行版发到 PyPI：读 `pyproject.toml` 认项目名 → 备 `build` / `twine` →
-构建 sdist + wheel → 版本查重 → `twine upload` → 清残留。
+清理旧残留 → 构建 sdist + wheel → 版本查重 → `twine upload` → 收尾清理。
 
 一处实现、两个平台共用，也能被其它 Python 代码直接 import。
 
@@ -18,15 +18,52 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 
 模块形态参数一致：`python -m panshi.tool.publish --help`。
 
-## 五步与失败口径
+## 八步与失败口径
 
-| 步骤 | 做什么 | 失败时 |
+| 步骤 | 做什么 | 失败 / 跳过时 |
 | --- | --- | --- |
 | 1 项目根 | `--root` → 当前目录向上找 `pyproject.toml` | 退出码 1，不动任何文件 |
 | 2 项目名 | 读 `[project] name`；产物名与 PyPI 名都由它推 | 同上 |
-| 3 依赖 | 缺 `build` / `twine` 才装，装之前先升 pip | 退出码 1 |
-| 4 构建 | `python -m build --sdist --wheel` | 保留 `dist/` 供排查，只清解包残留，退出码 1 |
-| 5 查重/上传 | PyPI 有同版本则拒绝（`--allow-existing` 放行）；`python -m twine upload` | 版本已存在退出码 2，上传失败退出码 1 |
+| 3 依赖 | 缺 `build` / `twine` 才装，装之前先升 pip | 退出码 1；`--dry-run` 下只报缺什么 |
+| 4 清理旧残留 | 去只读位，删 `dist/` / `.eggs` / `*.egg-info` / setuptools 子目录 / 解包残留 | 退出码 1；`--skip-clean` 跳过 |
+| 5 构建 | `python -m build --sdist --wheel`，再从 `dist/` 认出发行物 | 保留 `dist/` 供排查，退出码 1 |
+| 6 查重 | 查 PyPI 上是否已有同版本 | 有则退出码 2（`--allow-existing` 放行）；PyPI 无响应则跳过 |
+| 7 上传 | `python -m twine upload` | 保留 `dist/`，退出码 1 |
+| 8 收尾清理 | 再清一次本次构建残留 | 退出码 1；`--skip-clean` 跳过 |
+
+## 终端输出
+
+每一步先打一行 `[n/8] 标题`，结束打一行 `[ OK ]` / `[WARN]` / `[FAIL]` 并带该步耗时；
+序号固定，被参数跳过的步骤照样占号，所以日志里的 `[4/8]` 永远指清理旧残留。
+子进程的命令以 `$ ` 回显，输出紧随其后；所有行逐行 flush，重定向到文件时顺序与终端一致。
+
+```text
+[4/8] 清理旧残留
+  去掉只读位, 大仓库需要几秒
+  只读位: 处理 23817 个文件
+  删除 dist
+[ OK ] 删除 1 项 (7.9s)
+
+[5/8] 构建 sdist + wheel
+  $ python -m build --sdist --wheel
+* Creating isolated environment: venv+pip...
+* Building sdist...
+  sdist: panshi-0.2.71.tar.gz
+  wheel: panshi-0.2.71-py3-none-any.whl
+  版本: 0.2.71
+[ OK ] (12.4s)
+
+== 发布完成: panshi 0.2.71 → PyPI, 总耗时 42.1s ==
+```
+
+某一步失败时停在该步，退出码与表格一致：
+
+```text
+[6/8] 版本查重
+  查询 PyPI: panshi
+[FAIL] 第 6/8 步 版本查重 失败: panshi 0.2.71 已在 PyPI 上; 确认要覆盖式重传请加 --allow-existing (0.4s)
+  保留 D:\projects\quant1x\foundations\dist 供排查
+```
 
 ## 三条实现约定
 
