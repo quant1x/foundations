@@ -6,7 +6,8 @@
 
 顺序固定成八步, 每一步失败都停在这一步、不往下走:
 项目根 → 项目名 → 依赖(build/twine) → 清理旧残留 → 构建 sdist+wheel → 版本查重 → 上传 → 收尾清理。
-每一步开头打一行 `[n/8] 标题`, 结束打一行 `[ OK ]` / `[WARN]` / `[FAIL]` 并带该步耗时;
+快步骤一行到底(`[n/8] 标题: 结果`), 构建与上传要接子进程输出, 先打 `[n/8] 标题`、
+输出跟在下面, 结束时补一行 `[ OK ] 结果`; 失败统一是 `[FAIL] 第 n/8 步 标题: 原因`.
 步骤序号固定, 因参数跳过的步骤照样占号, 便于和 README 的步骤表对照。
 
 用法见 README.md; 关键约定:
@@ -27,7 +28,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import tomllib
 from pathlib import Path
 
@@ -52,32 +52,37 @@ class VersionExists(PublishError):
 
 
 class Steps:
-    """按步骤汇报进度: 每步一行表头, 过程行缩进, 结束一行结论并带耗时。
+    """按步骤汇报进度: 快步骤一行到底, 输出多的步骤先打表头再打结果。
 
-    表头与结论都从最左侧起, 形成 `[n/8]` 与 `[ OK ]` 两列, 扫一眼就能看到走到第几步;
-    过程行缩进两格, 与状态行区分开。
+    快步骤只占一行, 形如 `[n/8] 标题: 结果`; 构建与上传要接子进程输出, 先打
+    `[n/8] 标题`, 输出紧随其后, 结束时补一行 `[ OK ] 结果`.
     """
 
     def __init__(self, total: int = TOTAL_STEPS) -> None:
         self._total = total
         self._index = 0
         self._title = ""
-        self._started = 0.0
+        self._printed = False
 
-    def begin(self, title: str) -> None:
-        """开始一步: 打印 `[n/total] 标题` 并记下起始时刻
+    def start(self, title: str) -> None:
+        """登记一步, 决定这一行的形态
 
         :param title: 该步名称
         """
         self._index += 1
         self._title = title
-        self._started = time.perf_counter()
-        if self._index > 1:
-            print()
-        print(f"[{self._index}/{self._total}] {title}", flush=True)
+        self._printed = False
+
+    def live(self) -> None:
+        """先把表头打出来: 该步后面要接子进程输出, 不能等结束才报
+        """
+        if self._printed:
+            return
+        print(f"[{self._index}/{self._total}] {self._title}", flush=True)
+        self._printed = True
 
     def detail(self, message: str) -> None:
-        """打印该步名下的一行事实(路径、命令、产物、结果细节)
+        """该步名下的一行补充(命令、排查提示)
 
         :param message: 正文; 带换行时按行拆开, 每行都缩进
         """
@@ -85,18 +90,15 @@ class Steps:
             print(f"  {line}", flush=True)
 
     def ok(self, message: str = "") -> None:
-        """该步成功结束
+        """该步结束
 
-        :param message: 结果摘要; 空串表示只看耗时
+        :param message: 结果摘要; 空串时只留标题
         """
-        self._close(" OK ", message)
-
-    def warn(self, message: str) -> None:
-        """该步结束但没完全按预期走(参数跳过、查重不可用等), 流程继续
-
-        :param message: 结果摘要
-        """
-        self._close("WARN", message)
+        if self._printed:
+            print(f"[ OK ] {message}" if message else "[ OK ]", flush=True)
+            return
+        text = f": {message}" if message else ""
+        print(f"[{self._index}/{self._total}] {self._title}{text}", flush=True)
 
     def fail(self, message: str) -> None:
         """该步失败, 流程到此为止
@@ -104,23 +106,7 @@ class Steps:
         :param message: 失败原因
         """
         head = f"第 {self._index}/{self._total} 步 {self._title}" if self._title else "发布"
-        print(f"[FAIL] {head} 失败: {message} ({self._elapsed()})", flush=True)
-
-    def _close(self, tag: str, message: str) -> None:
-        """打印一行结论, 形如 `[ OK ] 删除 3 项 (0.2s)`
-
-        :param tag: 状态标签( ` OK ` / WARN )
-        :param message: 结果摘要; 空串时只留耗时
-        """
-        text = f"{message} " if message else ""
-        print(f"[{tag}] {text}({self._elapsed()})", flush=True)
-
-    def _elapsed(self) -> str:
-        """本步已耗时, 一位小数
-
-        :return: 形如 `1.2s` 的字符串
-        """
-        return f"{time.perf_counter() - self._started:.1f}s"
+        print(f"[FAIL] {head}: {message}", flush=True)
 
 
 def note(message: str) -> None:
@@ -136,7 +122,6 @@ def banner(message: str) -> None:
 
     :param message: 正文
     """
-    print()
     print(f"== {message} ==", flush=True)
 
 
@@ -260,17 +245,14 @@ def _pip_install(report: Steps, python: str, package: str) -> None:
     :param package: 包名
     :raises PublishError: 两种方式都装不上
     """
-    report.detail(f"安装缺失的依赖: {package}")
     if _run(report, [python, "-m", "pip", "install", "--disable-pip-version-check", package],
             Path.cwd()) == 0:
-        report.detail(f"已安装: {package}")
         return
     # 系统解释器或不可写的 site-packages 会拒绝全局安装, 退到 --user
-    report.detail(f"全局安装失败, 改用 --user 重试: {package}")
+    report.detail("全局安装失败, 改用 --user 重试")
     if _run(report, [python, "-m", "pip", "install", "--disable-pip-version-check", "--user",
                      package], Path.cwd()) != 0:
         raise PublishError(f"依赖安装失败: {package}")
-    report.detail(f"已安装(用户目录): {package}")
 
 
 def ensure_deps(report: Steps, python: str, dry_run: bool) -> None:
@@ -287,42 +269,36 @@ def ensure_deps(report: Steps, python: str, dry_run: bool) -> None:
         return
     names = ", ".join(package for package, _ in missing)
     if dry_run:
-        report.warn(f"缺 {names}; 干跑不安装")
+        report.ok(f"缺 {names}; 干跑不安装")
         return
-    report.detail(f"缺: {names}")
+    report.live()
     # 升级成功不等于"本来就是最新", 只报命令结果, 不替 pip 下结论
     if _run(report, [python, "-m", "pip", "install", "--disable-pip-version-check", "--upgrade",
-                     "pip"], Path.cwd()) == 0:
-        report.detail("pip 自升级完成")
-    else:
+                     "pip"], Path.cwd()) != 0:
         report.detail("pip 自升级失败, 用现有 pip 继续")
     for package, _ in missing:
         _pip_install(report, python, package)
-    report.ok(f"已就绪: {names}")
+    report.ok(f"已安装: {names}")
 
 
 # ---------------------------------------------------------------- 清理
 
 
-def _rmtree(report: Steps, root: Path, path: Path) -> bool:
-    """删目录并打印相对路径; 不存在则什么也不做
+def _rmtree(path: Path) -> bool:
+    """删目录; 不存在则什么也不做
 
-    :param report: 进度汇报
-    :param root: 项目根目录, 用于把路径打成相对形式
     :param path: 待删除的目录
     :return: 真删掉了为真
     """
     if not path.is_dir():
         return False
-    report.detail(f"删除 {path.relative_to(root).as_posix()}")
     shutil.rmtree(path, ignore_errors=True)
     return True
 
 
-def clean_residuals(report: Steps, root: Path, project: str) -> int:
+def clean_residuals(root: Path, project: str) -> int:
     """清根目录里 `<项目名>-<版本>/` 这种解包残留(只认版本段以数字开头的)。
 
-    :param report: 进度汇报
     :param root: 项目根目录
     :param project: 项目名
     :return: 删掉的目录数
@@ -332,51 +308,45 @@ def clean_residuals(report: Steps, root: Path, project: str) -> int:
         prefix = f"{stem}-"
         for path in root.glob(f"{stem}-*"):
             tail = path.name[len(prefix):]
-            if path.is_dir() and tail[:1].isdigit() and _rmtree(report, root, path):
+            if path.is_dir() and tail[:1].isdigit() and _rmtree(path):
                 removed += 1
     return removed
 
 
-def clean_artifacts(report: Steps, root: Path, project: str) -> int:
+def clean_artifacts(root: Path, project: str) -> int:
     """清构建残留: dist / .eggs / *.egg-info / build 下的 setuptools 子目录, 加上解包残留。
 
-    :param report: 进度汇报
     :param root: 项目根目录
     :param project: 项目名
     :return: 删掉的项数
     """
     removed = 0
     for name in ("dist", ".eggs"):
-        if _rmtree(report, root, root / name):
+        if _rmtree(root / name):
             removed += 1
     for path in root.glob("*.egg-info"):
-        if _rmtree(report, root, path):
+        if _rmtree(path):
             removed += 1
     for leaf in BUILD_LEAVES:
         for path in root.glob(f"build/{leaf}"):
-            if _rmtree(report, root, path):
+            if _rmtree(path):
                 removed += 1
-    return removed + clean_residuals(report, root, project)
+    return removed + clean_residuals(root, project)
 
 
-def clear_readonly(report: Steps, root: Path) -> int:
+def clear_readonly(root: Path) -> None:
     """把只读位去掉: 第三方许可文本常带只读属性, setuptools 复制进 sdist 后
     在 Windows 上删除会失败(WinError 5/145)。
 
-    :param report: 进度汇报
     :param root: 项目根目录
-    :return: 处理过的文件数
     """
-    count = 0
     for path in root.rglob("*"):
         if ".git" in path.parts or not path.is_file():
             continue
-        count += 1
         try:
             path.chmod(path.stat().st_mode | 0o200)
         except OSError:
             continue
-    return count
 
 
 # ---------------------------------------------------------------- 构建与上传
@@ -487,7 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI 入口: 八步依次执行, 每步打印 `[n/8]` 进度与 `[ OK ]` / `[FAIL]` 结论
+    """CLI 入口: 八步依次执行, 每步一行进度, 失败停在该步
 
     :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
     :return: 退出码 —— 0 成功, 1 流程失败, 2 版本已存在
@@ -496,74 +466,65 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     python = sys.executable
     report = Steps()
-    started = time.perf_counter()
     root: Path | None = None
     name = ""
     # 构建一开始 dist/ 就可能留下产物, 之后的失败才值得提示它的位置
     building = False
     try:
-        report.begin("项目根")
+        report.start("项目根")
         root = resolve_root(args.root)
-        report.detail(str(root / "pyproject.toml"))
-        report.ok()
+        report.ok(str(root / "pyproject.toml"))
 
-        report.begin("项目名")
+        report.start("项目名")
         name = project_name(root)
-        report.detail(f"[project] name: {name}")
-        report.detail(f"PyPI 名: {pypi_name(name)}")
-        report.ok()
+        report.ok(f"{name} (PyPI: {pypi_name(name)})")
 
-        report.begin("依赖")
+        report.start("依赖")
         ensure_deps(report, python, args.dry_run)
         if args.dry_run:
-            note(f"干跑结束: 第 4-{TOTAL_STEPS} 步(清理/构建/查重/上传/收尾)未执行")
+            note(f"干跑结束: 第 4-{TOTAL_STEPS} 步未执行")
             return 0
 
-        report.begin("清理旧残留")
+        report.start("清理旧残留")
         if args.skip_clean:
-            report.warn("跳过 (--skip-clean)")
+            report.ok("跳过 (--skip-clean)")
         else:
-            report.detail("去掉只读位, 大仓库需要几秒")
-            count = clear_readonly(report, root)
-            report.detail(f"只读位: 处理 {count} 个文件")
-            removed = clean_artifacts(report, root, name)
+            clear_readonly(root)
+            removed = clean_artifacts(root, name)
             report.ok(f"删除 {removed} 项" if removed else "无残留")
 
         building = True
-        report.begin("构建 sdist + wheel")
+        report.start("构建 sdist + wheel")
+        report.live()
         build(report, root, python)
         sdist, wheel, version = artifacts(root, name)
-        report.detail(f"sdist: {sdist.name}")
-        report.detail(f"wheel: {wheel.name}")
-        report.detail(f"版本: {version}")
-        report.ok()
+        report.ok(f"{sdist.name}, {wheel.name}")
 
-        report.begin("版本查重")
-        report.detail(f"查询 PyPI: {pypi_name(name)}")
+        report.start("版本查重")
         found = existing_version(pypi_name(name), version)
         if found is None:
-            report.warn("PyPI 无响应, 跳过查重(真重复时 PyPI 会拒绝)")
+            report.ok("PyPI 无响应, 跳过查重")
         elif found and not args.allow_existing:
             raise VersionExists(f"{pypi_name(name)} {version} 已在 PyPI 上; "
                                 f"确认要覆盖式重传请加 --allow-existing")
         elif found:
-            report.warn(f"{version} 已存在, 因 --allow-existing 继续")
+            report.ok(f"{version} 已存在, 因 --allow-existing 继续")
         else:
             report.ok(f"PyPI 上还没有 {version}")
 
-        report.begin("上传到 PyPI")
+        report.start("上传到 PyPI")
+        report.live()
         upload(report, python, root, (sdist, wheel), args.no_rich)
         report.ok(f"{pypi_name(name)} {version}")
 
-        report.begin("收尾清理")
+        report.start("收尾清理")
         if args.skip_clean:
-            report.warn("跳过 (--skip-clean)")
+            report.ok("跳过 (--skip-clean)")
         else:
-            removed = clean_artifacts(report, root, name)
+            removed = clean_artifacts(root, name)
             report.ok(f"删除 {removed} 项" if removed else "无残留")
 
-        banner(f"发布完成: {pypi_name(name)} {version} → PyPI, "
-               f"总耗时 {time.perf_counter() - started:.1f}s")
+        banner(f"发布完成: {pypi_name(name)} {version} → PyPI")
         return 0
     except VersionExists as exc:
         report.fail(str(exc))
@@ -575,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         if root is not None and name and not args.skip_clean:
             # 只清解包残留, dist/ 留着复现与重试
             try:
-                clean_residuals(report, root, name)
+                clean_residuals(root, name)
             except OSError:
                 pass
         if root is not None and building:

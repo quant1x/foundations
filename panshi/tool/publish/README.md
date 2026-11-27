@@ -33,36 +33,34 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 
 ## 终端输出
 
-每一步先打一行 `[n/8] 标题`，结束打一行 `[ OK ]` / `[WARN]` / `[FAIL]` 并带该步耗时；
-序号固定，被参数跳过的步骤照样占号，所以日志里的 `[4/8]` 永远指清理旧残留。
-子进程的命令以 `$ ` 回显，输出紧随其后；所有行逐行 flush，重定向到文件时顺序与终端一致。
+八步各占一行，形如 `[n/8] 标题: 结果`。构建与上传要接子进程输出，先打 `[n/8] 标题`、
+输出紧跟其后，结束时补一行 `[ OK ] 结果`；失败是 `[FAIL] 第 n/8 步 标题: 原因`。
+序号固定，被参数跳过的步骤照样占号，所以 `[4/8]` 永远指清理旧残留。
+所有行逐行 flush，重定向到文件时顺序与终端一致。
 
 ```text
-[4/8] 清理旧残留
-  去掉只读位, 大仓库需要几秒
-  只读位: 处理 23817 个文件
-  删除 dist
-[ OK ] 删除 1 项 (7.9s)
-
+[1/8] 项目根: D:\projects\quant1x\mpb\pyproject.toml
+[2/8] 项目名: quant1x-mpb (PyPI: quant1x-mpb)
+[3/8] 依赖: build 与 twine 都已安装
+[4/8] 清理旧残留: 删除 4 项
 [5/8] 构建 sdist + wheel
   $ python -m build --sdist --wheel
-* Creating isolated environment: venv+pip...
-* Building sdist...
-  sdist: panshi-0.2.71.tar.gz
-  wheel: panshi-0.2.71-py3-none-any.whl
-  版本: 0.2.71
-[ OK ] (12.4s)
-
-== 发布完成: panshi 0.2.71 → PyPI, 总耗时 42.1s ==
+...（build 原始输出）
+[ OK ] quant1x_mpb-0.2.3.tar.gz, quant1x_mpb-0.2.3-py3-none-any.whl
+[6/8] 版本查重: PyPI 上还没有 0.2.3
+[7/8] 上传到 PyPI
+  $ python -m twine upload quant1x_mpb-0.2.3.tar.gz quant1x_mpb-0.2.3-py3-none-any.whl
+...（twine 原始输出）
+[ OK ] quant1x-mpb 0.2.3
+[8/8] 收尾清理: 删除 2 项
+== 发布完成: quant1x-mpb 0.2.3 → PyPI ==
 ```
 
 某一步失败时停在该步，退出码与表格一致：
 
 ```text
-[6/8] 版本查重
-  查询 PyPI: panshi
-[FAIL] 第 6/8 步 版本查重 失败: panshi 0.2.71 已在 PyPI 上; 确认要覆盖式重传请加 --allow-existing (0.4s)
-  保留 D:\projects\quant1x\foundations\dist 供排查
+[FAIL] 第 6/8 步 版本查重: quant1x-mpb 0.2.3 已在 PyPI 上; 确认要覆盖式重传请加 --allow-existing
+  保留 D:\projects\quant1x\mpb\dist 供排查
 ```
 
 ## 三条实现约定
