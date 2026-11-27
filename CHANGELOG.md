@@ -3,6 +3,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.76] - 2026-11-27
+### Changed
+- feat[python]:各语言许可证审计自动补齐文本与版权/主页
+  - 工单：132（关联 130、131）
+  - license_text.py: 新增共用的版权行提取、SPDX 官方文本下载（GitHub 走代理）与全文读取, 各语言 handler 复用
+  - go: 归集改为包依赖（-deps -test）, 缓存缺源码时按 pkg.go.dev 模块页/包页/无版本页回退, 修正 BSD-3 判定, 版权行与 pkg.go.dev 主页自动填表
+  - python: dist-info 缺文本时按元数据 SPDX 类型取官方文本, 主页取 Project-URL, import 名经 packages_distributions 映射, build-system.requires 视为已声明
+  - rust: 本地无缓存时下载 .crate 并按 Cargo.lock sha256 校验, 仍无文本取 SPDX 官方文本; 履行注文按表达式自动生成, 仅 copyleft OR 组留待办
+  - cpp/java: 缺文本时按配方 license / POM licenses 取 SPDX 官方文本, 版权行与 homepage/url 自动填表; Java 扫描目录与内部包按仓库实际布局推导
+  - 文档、notices 模板与 THIRD-PARTY-NOTICES.md 同步自动补取口径
+  - 验证: python -m panshi.tool.license.audit.audit_test 88 项通过; ruff check 通过; quant1x 全语言审计退出码 0 且待办清零
+- release version 0.2.76
+
 ## [0.2.75] - 2026-11-27
 ### Changed
 - fix[python]:go 许可证审计改为只读扫描模块缓存
@@ -5322,7 +5335,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...HEAD
+[0.2.76]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...v0.2.76
 [0.2.75]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...v0.2.75
 [0.2.74]: https://codeberg.org/quant1x/foundations/compare/v0.2.73...v0.2.74
 [0.2.73]: https://codeberg.org/quant1x/foundations/compare/v0.2.72...v0.2.73
