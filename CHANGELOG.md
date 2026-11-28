@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.78] - 2026-11-28
+### Changed
+- fix[python]:清理 audit_test 的 pyright 类型告警
+  - 工单：134
+  - 测试里的 fake _Dist 显式 cast 为 Distribution, 满足 _metadata_homepage 的参数类型
+  - parse_pkg_licenses / fetch_pkg_licenses 的可空返回值改用 assert 收窄后再解包与下标
+  - 验证: pyright panshi/tool/license/audit/audit_test.py 0 报错; audit_test 89 项通过; ruff check 通过
+- fix[python]:归档清理只删除本工具声明过的组件
+  - 工单：135
+  - notices.py: 新增 component_names, 只从声明文件机器围栏区段读组件名, 作为归档清理的管理面
+  - archive.py: prune_undeclared 增加 managed 参数, 目录须在旧机器区段出现过且不在本次声明面才删除; vendored/人工表目录永不清理, managed 为空时不删
+  - cli.py: 收尾清理传入 notices.component_names 得出的管理面
+  - audit_test.py: 覆盖 vendored 目录保留、旧机器区段限定清理范围、managed 为空不删
+  - handlers/python.py: scan_third_party_imports 的 extra 参数改为 set | None, 消除 pyright 类型告警
+  - 验证: audit_test 93 项通过; ruff check 与 pyright 均 0 报错
+- release version 0.2.78
+
 ## [0.2.77] - 2026-11-28
 ### Changed
 - fix[python]:Rust 闭包组标题改用真标题消除 MD036
@@ -5346,7 +5363,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...HEAD
+[0.2.78]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...v0.2.78
 [0.2.77]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...v0.2.77
 [0.2.76]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...v0.2.76
 [0.2.75]: https://codeberg.org/quant1x/foundations/compare/v0.2.74...v0.2.75
