@@ -193,6 +193,13 @@ namespace panshi::wal {
         }
     }
 
+    int File::descriptor() const {
+        if (handle_ == nullptr) {
+            throw std::runtime_error("文件未打开");
+        }
+        return ::fileno(handle_);
+    }
+
     void fsync_dir(const std::filesystem::path &path) {
 #ifndef _WIN32
         const int fd = ::open(path.c_str(), O_RDONLY);

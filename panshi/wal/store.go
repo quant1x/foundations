@@ -67,6 +67,8 @@ type PageStore struct {
 	activeTx          *PageTx
 	closed            bool
 	mu                sync.Mutex
+	lockFile          *os.File
+	lockPath          string
 	flushStop         chan struct{}
 	flushDone         chan struct{}
 	flushErr          error
@@ -167,6 +169,14 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 		store.lastCheckpointLSN = checkpoint.LSN
 	}
 	store.recovery.CheckpointLSN = store.lastCheckpointLSN
+	store.lockPath = filepath.Join(path, "store.lock")
+	lock, err := acquireWriterLock(store.lockPath)
+	if err != nil {
+		_ = pageCache.close()
+		_ = log.close()
+		return nil, err
+	}
+	store.lockFile = lock
 	if config.FlushIntervalMS > 0 {
 		store.flushStop = make(chan struct{})
 		store.flushDone = make(chan struct{})
@@ -295,6 +305,10 @@ func (s *PageStore) Close() error {
 	if logErr := s.log.close(); err == nil {
 		err = logErr
 	}
+	if lockErr := releaseWriterLock(s.lockPath, s.lockFile); err == nil {
+		err = lockErr
+	}
+	s.lockFile = nil
 	return err
 }
 

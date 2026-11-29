@@ -3,9 +3,18 @@
 
 #include <algorithm>
 #include <chrono>
+#include <mutex>
 #include <random>
+#include <set>
 #include <string>
 #include <system_error>
+
+#ifdef _WIN32
+#include <io.h>
+#include <windows.h>
+#else
+#include <sys/file.h>
+#endif
 #include <utility>
 
 #include "panshi/wal/file.h"
@@ -49,6 +58,58 @@ namespace panshi::wal {
                 static_cast<std::uint32_t>(start), std::span<const std::uint8_t>(page).subspan(start, end - start + 1)};
         }
 
+        std::mutex            lock_registry_mutex;
+        std::set<std::string> lock_registry;
+
+        std::string lock_key(const std::filesystem::path &path) {
+            return std::filesystem::absolute(path).lexically_normal().string();
+        }
+
+        File acquire_lock(const std::filesystem::path &root) {
+            const std::filesystem::path path = root / "store.lock";
+            {
+                std::lock_guard guard(lock_registry_mutex);
+                if (lock_registry.contains(lock_key(path))) {
+                    throw WalStateError("库已被其他写者占用");
+                }
+            }
+            File file = std::filesystem::exists(path) ? File::open(path) : File::truncate_create(path);
+#ifdef _WIN32
+            OVERLAPPED overlapped{};
+            if (::LockFileEx(reinterpret_cast<HANDLE>(::_get_osfhandle(file.descriptor())),
+                             LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                             0,
+                             1,
+                             0,
+                             &overlapped) == 0) {
+                throw WalStateError("库已被其他写者占用");
+            }
+#else
+            if (::flock(file.descriptor(), LOCK_EX | LOCK_NB) != 0) {
+                throw WalStateError("库已被其他写者占用");
+            }
+#endif
+            {
+                std::lock_guard guard(lock_registry_mutex);
+                lock_registry.insert(lock_key(path));
+            }
+            return file;
+        }
+
+        void release_lock(File &file, const std::filesystem::path &path) {
+            if (file.is_open()) {
+#ifdef _WIN32
+                OVERLAPPED overlapped{};
+                ::UnlockFileEx(reinterpret_cast<HANDLE>(::_get_osfhandle(file.descriptor())), 0, 1, 0, &overlapped);
+#else
+                ::flock(file.descriptor(), LOCK_UN);
+#endif
+                file.close();
+            }
+            std::lock_guard guard(lock_registry_mutex);
+            lock_registry.erase(lock_key(path));
+        }
+
         std::vector<std::uint8_t> uint32_bytes(std::uint32_t value) {
             std::vector<std::uint8_t> buf(4);
             write_u32(buf, 0, value);
@@ -69,34 +130,39 @@ namespace panshi::wal {
         }
         data_path_ = root_ / "store.data";
         wal_dir_   = root_ / "wal";
+        lock_      = acquire_lock(root_);
+        try {
+            const Page0Header header = open_data(store_id);
+            store_id_                = header.store_id;
+            page_count_              = header.page_count;
+            free_pages_              = header.free_pages;
 
-        const Page0Header header = open_data(store_id);
-        store_id_                = header.store_id;
-        page_count_              = header.page_count;
-        free_pages_              = header.free_pages;
+            const WalReader reader(wal_dir_, config_.page_size, config_.segment_size, store_id_);
+            const WalScan   scan = reader.scan(0);
+            log_                 = std::make_unique<WalLog>(
+                wal_dir_, config_.page_size, config_.segment_size, store_id_, header.generation);
+            pager_ = std::make_unique<Pager>(data_path_, config_.page_size, config_.pool_bytes, *log_);
+            pager_->ensure_crcs(header.page_count);
 
-        const WalReader reader(wal_dir_, config_.page_size, config_.segment_size, store_id_);
-        const WalScan   scan = reader.scan(0);
-        log_                 = std::make_unique<WalLog>(
-            wal_dir_, config_.page_size, config_.segment_size, store_id_, header.generation);
-        pager_ = std::make_unique<Pager>(data_path_, config_.page_size, config_.pool_bytes, *log_);
-        pager_->ensure_crcs(header.page_count);
+            const auto [batches, pages] = replay(scan);
+            pager_->flush(true);
+            const Page0Header refreshed = decode_page0(pager_->read(0));
+            page_count_                 = refreshed.page_count;
+            free_head_                  = refreshed.free_head;
+            free_pages_                 = refreshed.free_pages;
+            pager_->truncate_pages(page_count_);
+            log_->resume(scan.end_lsn);
 
-        const auto [batches, pages] = replay(scan);
-        pager_->flush(true);
-        const Page0Header refreshed = decode_page0(pager_->read(0));
-        page_count_                 = refreshed.page_count;
-        free_head_                  = refreshed.free_head;
-        free_pages_                 = refreshed.free_pages;
-        pager_->truncate_pages(page_count_);
-        log_->resume(scan.end_lsn);
-
-        last_checkpoint_lsn_ = scan.last_checkpoint() != nullptr ? scan.last_checkpoint()->lsn : 0;
-        last_record_lsn_     = scan.last_record_lsn();
-        recovery_ = RecoveryReport{scan.torn_at, scan.reason, batches, pages, scan.end_lsn, last_checkpoint_lsn_};
-        fsync_dir(root_);
-        if (config_.flush_interval_ms > 0) {
-            flush_thread_ = std::thread([this] { flush_loop(); });
+            last_checkpoint_lsn_ = scan.last_checkpoint() != nullptr ? scan.last_checkpoint()->lsn : 0;
+            last_record_lsn_     = scan.last_record_lsn();
+            recovery_ = RecoveryReport{scan.torn_at, scan.reason, batches, pages, scan.end_lsn, last_checkpoint_lsn_};
+            fsync_dir(root_);
+            if (config_.flush_interval_ms > 0) {
+                flush_thread_ = std::thread([this] { flush_loop(); });
+            }
+        } catch (...) {
+            release_lock(lock_, root_ / "store.lock");
+            throw;
         }
     }
 
@@ -194,6 +260,7 @@ namespace panshi::wal {
         if (log_) {
             log_->close();
         }
+        release_lock(lock_, root_ / "store.lock");
     }
 
     Page0Header PageStore::open_data(const std::optional<StoreId> &store_id) {

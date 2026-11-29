@@ -56,6 +56,9 @@ func TestFailureMatrix(t *testing.T) {
 			if _, err := store.Checkpoint(); err != nil {
 				t.Fatal(err)
 			}
+			if err := store.Close(); err != nil {
+				t.Fatal(err)
+			}
 			live, err := Open(root, config, &id)
 			if err != nil {
 				t.Fatal(err)

@@ -62,6 +62,9 @@ namespace panshi::wal {
 
         [[nodiscard]] bool is_open() const { return handle_ != nullptr; }
 
+        /// 底层文件描述符, 供平台文件锁使用。
+        [[nodiscard]] int descriptor() const;
+
     private:
         explicit File(std::FILE *handle) : handle_(handle) {}
 

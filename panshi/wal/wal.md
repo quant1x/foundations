@@ -73,7 +73,7 @@ Python / Go / C++ 可用；下一步是 #149 的 Rust / Zig 对等实现与多�
 | 页级 CRC（旁路表） | `Pager` 自动校验 | `Pager` | `Pager` | `pager`（包内） | `Pager` | 已落地 |
 | 增量页记录 | 批次内首改整页、后续写字节区间 | 同名 | 同名 | 同名 | 同名 | 已落地 |
 | 后台刷脏线程 | `StoreConfig.flush_interval_ms` | — | `StoreConfig::flush_interval_ms` | `StoreConfig.FlushIntervalMS` | — | 部分落地（Python / Go / C++） |
-| 跨进程写者互斥 | `store.lock` 排它锁 | `store.lock` 排它锁 | — | — | — | 部分落地（Python / Rust） |
+| 跨进程写者互斥 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | — | 部分落地（Python / Rust / C++ / Go） |
 | 脏页写回与合并 | `Pager.flush` | `Pager::flush` | `Pager::flush` | `pager.flush`（包内） | `Pager.flush` | 已落地 |
 | checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | `PageStore::checkpoint` | `PageStore.Checkpoint` | `PageStore.checkpoint` | 已落地 |
 | 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig::auto_checkpoint_bytes` | `StoreConfig.AutoCheckpointBytes` | `StoreConfig.auto_checkpoint_bytes` | 已落地 |
@@ -112,8 +112,8 @@ Python 的六组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 242 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
 | Rust | `panshi/wal/*.rs` 内联 `mod tests` | 48 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 135 | `go test ./panshi/wal/` |
-| C++ | `panshi/wal/wal_test.cpp` | 137 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
+| Go | `panshi/wal/*_test.go` | 138 | `go test ./panshi/wal/` |
+| C++ | `panshi/wal/wal_test.cpp` | 139 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig` | 16 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
@@ -161,4 +161,4 @@ Python 的六组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 后台刷脏线程的对等实现 | Python、Go、C++ 已有可选后台线程；Rust / Zig 未落地 | 需要改并发模型，见 #149 | §2、§2.1 | #149 | 中 |
-| 多进程读与文件锁 | Python / Rust 已有写者排它锁；Go / C++ / Zig 与读者可见性未落地 | 见 #149 | §2.1 | #149 | 低 |
+| 多进程读与文件锁 | Python / Rust / C++ / Go 已有写者排它锁；Zig 与读者可见性未落地 | 见 #149 | §2.1 | #149 | 低 |

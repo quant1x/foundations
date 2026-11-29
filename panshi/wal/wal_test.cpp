@@ -632,6 +632,18 @@ namespace {
                                       [&] { PageStore store(truncated_root, test_config(), id); });
     }
 
+    // ---- 写者锁 -----------------------------------------------------------
+
+    void writer_lock() {
+        const fs::path root = workspace("writer-lock");
+        const StoreId  id   = test_store_id();
+        PageStore      store(root, test_config(), id);
+        check_throws<WalStateError>("写者锁/第二个写者被拒", [&] { PageStore second(root, test_config(), id); });
+        store.close();
+        PageStore again(root, test_config(), id);
+        check("写者锁/释放后可重开", again.page_count() == 1);
+    }
+
     // ---- 后台刷脏 ---------------------------------------------------------
 
     void background_flush() {
@@ -889,6 +901,7 @@ int main() {
         transaction();
         checkpoint_and_recovery();
         identity();
+        writer_lock();
         background_flush();
         page_checksum();
         log_and_reader();
