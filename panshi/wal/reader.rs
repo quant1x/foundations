@@ -188,6 +188,7 @@ impl WalReader {
                     reason = format!("记录类型 {} 与载荷长度不符", header.kind);
                     break;
                 }
+                #[allow(clippy::collapsible_if)]
                 if header.kind == fmt::KIND_PAGE_DELTA {
                     if let Err(error) = fmt::decode_delta(&payload, self.page_size) {
                         torn_at = Some(seg_base + offset);

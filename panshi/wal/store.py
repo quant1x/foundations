@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 from threading import Event, RLock, Thread
+from typing import BinaryIO
 
 from .errors import (
     CrashInjected,
@@ -25,6 +26,49 @@ from . import format as fmt
 from .log import WalLog
 from .pager import Pager
 from .reader import WalReader
+
+def _acquire_lock(path: Path) -> BinaryIO:
+    """取库目录的写者排它锁。
+
+    :param path: 锁文件路径
+    :return: 持有锁的文件句柄
+    :raises WalStateError: 其它写者已持有锁
+    """
+    handle = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:  # pragma: no cover - 平台分支
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        handle.close()
+        raise WalStateError("库已被其他写者占用") from exc
+    return handle
+
+
+def _release_lock(handle: BinaryIO) -> None:
+    """释放写者锁并关闭句柄。
+
+    :param handle: `_acquire_lock` 返回的句柄
+    """
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:  # pragma: no cover - 平台分支
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    finally:
+        handle.close()
+
 
 __all__ = [
     "StoreConfig",
@@ -306,6 +350,7 @@ class PageStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.data_path = self.root / "store.data"
         self.wal_dir = self.root / "wal"
+        self._lock_handle: BinaryIO | None = _acquire_lock(self.root / "store.lock")
         if store_id is not None:
             fmt.validate_store_id(store_id)
 
@@ -488,6 +533,9 @@ class PageStore:
             self._tx_open = False
             self._pager.close()
             self._log.close()
+            if self._lock_handle is not None:
+                _release_lock(self._lock_handle)
+                self._lock_handle = None
 
     def __enter__(self) -> "PageStore":
         return self

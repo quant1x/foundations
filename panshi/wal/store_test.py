@@ -8,6 +8,7 @@
 """
 
 import hashlib
+import os
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -243,6 +244,46 @@ try:
 finally:
     store_module._diff_span = original
 store.close()
+
+# ---- 写者锁 -------------------------------------------------------------
+
+root = workspace("store-lock")
+store = open_store(root)
+
+
+def probe_lock(path: Path) -> bool:
+    """尝试用独立句柄取排它锁
+
+    :param path: 锁文件路径
+    :return: 是否成功
+    """
+    handle = open(path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return False
+    handle.close()
+    return True
+
+
+check("写者锁排它", not probe_lock(root / "store.lock"))
+try:
+    open_store(root)
+except WalStateError:
+    check("第二个写者被拒", True)
+else:
+    check("第二个写者被拒", False, "未抛 WalStateError")
+store.close()
+check("写者锁释放", probe_lock(root / "store.lock"))
 
 # ---- 空闲页链表 ---------------------------------------------------------
 

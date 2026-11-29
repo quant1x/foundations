@@ -136,6 +136,7 @@ pub struct PageStore {
     commits: u64,
     recovery: RecoveryReport,
     debug_crash_at: Option<CrashStage>,
+    _lock: File,
 }
 
 impl PageStore {
@@ -180,6 +181,14 @@ impl PageStore {
     ) -> Result<Self> {
         config.validate()?;
         fs::create_dir_all(path)?;
+        let lock_file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(path.join("store.lock"))?;
+        if lock_file.try_lock().is_err() {
+            return Err(WalError::State("库已被其他写者占用".to_string()));
+        }
         let data_path = path.join("store.data");
         let wal_dir = path.join("wal");
         let header = open_data(&data_path, &wal_dir, &config, store_id)?;
@@ -253,6 +262,7 @@ impl PageStore {
                 checkpoint_lsn: last_checkpoint_lsn,
             },
             debug_crash_at: debug,
+            _lock: lock_file,
         })
     }
 
@@ -1161,6 +1171,18 @@ mod tests {
             hex(&first[..120]),
             expected["wal_header_sample"].as_str().unwrap()
         );
+    }
+
+    #[test]
+    fn writer_lock_blocks_second_open() {
+        let root = workspace("rust-store-lock");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert!(matches!(
+            PageStore::open(&root, config(), Some(STORE_ID)),
+            Err(WalError::State(_))
+        ));
+        drop(store);
+        assert!(PageStore::open(&root, config(), Some(STORE_ID)).is_ok());
     }
 
     #[test]

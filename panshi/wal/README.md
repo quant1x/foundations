@@ -93,7 +93,7 @@ store.checkpoint();
 | [reader.py](reader.py) | 只读扫描、批次聚合、撕裂定位 |
 | [pager.py](pager.py) | 数据文件、缓冲池、脏页写回与写前规则 |
 | [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复 |
-| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 239 项） |
+| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 242 项） |
 | [golden_test.py](golden_test.py) | 跨语言金样本校验 |
 | [fixtures/golden.json](fixtures/golden.json) | 固定配置与操作序列的字节摘要 |
 | [mod.rs](mod.rs) | Rust 模块声明 |
