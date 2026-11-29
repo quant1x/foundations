@@ -3,6 +3,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.82] - 2026-11-29
+### Changed
+- fix[python]:Rust 闭包解析固定按已提交 Cargo.lock 取数
+  - handlers/rust.py 的 cargo metadata 补 --locked，锁与清单不同步时命令失败，不再就地重写目标项目的 Cargo.lock
+  - 失败改抛 SystemExit 并提示先用 cargo update / cargo build 同步，与 go 侧 -mod=readonly 同义
+  - 模块行为说明补上 --locked 口径
+  - audit_test.py 新增 RustMetadataTest：断言命令含 --locked、失败提示含 Cargo.lock
+  - 验证：pytest panshi/tool/license/audit/audit_test.py -q 99 passed；在 quant1x 重跑 rust 子命令退出码 0、产物字节不变
+  工单：#140
+- fix[python]:工具链失败统一抛 RuntimeError，修正 --locked 用例的异常类型
+  - 工单：139
+  - go.py / cpp.py 的 raise SystemExit 改为 RuntimeError，cli 的 except Exception 才能兜住并继续其余语言
+  - rust 侧失败同口径：f11fb08 的提交信息写的是 SystemExit，实际代码已为 RuntimeError，此处据实订正说明
+  - test_locked_failure_asks_to_sync 改断言 RuntimeError；新增 HandlerFailureTest 覆盖 go list 与 conan 失败
+  - 验证：python -m panshi.tool.license.audit.audit_test 101 用例通过；python -m panshi.tool.license.audit rust 退出码 0 且 THIRD-PARTY-NOTICES.md 无变化；ruff / pyright 无报错
+- docs[rust]:订正 rust-toolchain.toml 注释的前提与错误断言，同步 Rust 版本基线
+  - 工单：141
+  - 头部补上 rustup 代理前提（PATH 上的 cargo / rustc 为 shim），去掉无法兑现的 CI / 生产一致性保证
+  - 删掉「1.100.0 起完整支持 edition 2024」的错误断言（edition 2024 在 1.85.0 已稳定）
+  - rust-analyzer 段的报错改为 proc-macro ABI 不一致，不再误写成 invalid metadata version
+  - CONTRIBUTING.md 最低版本表的 Rust 由 1.98.1 改为 1.100.1
+- release version 0.2.82
+
 ## [0.2.81] - 2026-11-29
 ### Changed
 - fix[python]:骨架待办改为条件登记，元数据齐备时不再写待办文件
@@ -5390,7 +5413,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...HEAD
+[0.2.82]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...v0.2.82
 [0.2.81]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...v0.2.81
 [0.2.80]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...v0.2.80
 [0.2.79]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...v0.2.79
