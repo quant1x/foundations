@@ -3,7 +3,7 @@
 
 // Package base 与 Python 包 `mpr/base/` 对应的通用能力 (仅收录已有 Go 实现的模块)。
 //
-// 语义以 Python 侧为准; 当前包含锚定 glob 匹配 (globmatch)。
+// 语义以 Python 侧为准; 当前包含锚定 glob 匹配 (globmatch) 与操作系统页大小 (device)。
 package base
 
 import "strings"

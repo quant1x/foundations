@@ -28,7 +28,8 @@
 | `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
 | `numerics.py` | 数值判定与取整 |
 | `globmatch.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` 同义）；五语言对等实现 |
-| `pattern.py` / `device.py` / `version.py` | 单例、CPU 数、版本读取 |
+| `device.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `device.md` | 操作系统页大小；五语言对等实现 |
+| `pattern.py` / `version.py` | 单例、版本读取 |
 | `vercmp.py` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |

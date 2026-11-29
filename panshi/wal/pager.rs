@@ -1,0 +1,259 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 数据文件与缓冲池: 定长页读写、LRU 缓存、脏页写回与写前规则。
+//!
+//! 与 Python 侧 `panshi/wal/pager.py` 同义。一页只有在
+//! `log.durable_lsn() >= page_lsn` 之后才允许写进数据文件; 连续脏页合并成一次写。
+
+use std::collections::{HashMap, VecDeque};
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
+
+use crate::wal::errors::{Result, WalError};
+use crate::wal::format as fmt;
+use crate::wal::log::WalLog;
+
+struct Frame {
+    data: Vec<u8>,
+    page_lsn: u64,
+    dirty: bool,
+}
+
+/// 数据文件的页读写与缓冲池。
+pub struct Pager {
+    file: File,
+    page_size: usize,
+    max_pages: usize,
+    pool: HashMap<u32, Frame>,
+    order: VecDeque<u32>,
+    hits: u64,
+    misses: u64,
+}
+
+impl Pager {
+    /// 打开数据文件并建立缓冲池。
+    ///
+    /// # 参数
+    /// - `path`: 数据文件路径
+    /// - `page_size`: 页大小
+    /// - `pool_bytes`: 缓冲池字节数
+    pub fn open(path: &Path, page_size: u32, pool_bytes: usize) -> Result<Self> {
+        if pool_bytes == 0 {
+            return Err(WalError::Size("pool_bytes 必须为正".to_string()));
+        }
+        let file = OpenOptions::new().read(true).write(true).open(path)?;
+        Ok(Self {
+            file,
+            page_size: page_size as usize,
+            max_pages: (pool_bytes / page_size as usize).max(64),
+            pool: HashMap::new(),
+            order: VecDeque::new(),
+            hits: 0,
+            misses: 0,
+        })
+    }
+
+    /// 读一页; 命中缓冲池直接返回副本。
+    ///
+    /// # 错误
+    /// 页超出数据文件长度时返回 [`WalError::Corrupt`]。
+    pub fn read(&mut self, log: &mut WalLog, pgno: u32) -> Result<Vec<u8>> {
+        if let Some(frame) = self.pool.get(&pgno) {
+            let data = frame.data.clone();
+            self.touch(pgno);
+            self.hits += 1;
+            return Ok(data);
+        }
+        self.misses += 1;
+        let data = self.read_disk(pgno)?;
+        self.pool.insert(
+            pgno,
+            Frame {
+                data: data.clone(),
+                page_lsn: 0,
+                dirty: false,
+            },
+        );
+        self.order.push_back(pgno);
+        self.evict(log)?;
+        Ok(data)
+    }
+
+    /// 把一页放进缓冲池并标脏。
+    pub fn write(&mut self, log: &mut WalLog, pgno: u32, data: &[u8], page_lsn: u64) -> Result<()> {
+        if data.len() != self.page_size {
+            return Err(WalError::Size(format!(
+                "页 {pgno} 长度 {} 不等于 {}",
+                data.len(),
+                self.page_size
+            )));
+        }
+        match self.pool.get_mut(&pgno) {
+            Some(frame) => {
+                frame.data.copy_from_slice(data);
+                frame.page_lsn = page_lsn;
+                frame.dirty = true;
+            }
+            None => {
+                self.pool.insert(
+                    pgno,
+                    Frame {
+                        data: data.to_vec(),
+                        page_lsn,
+                        dirty: true,
+                    },
+                );
+            }
+        }
+        self.touch(pgno);
+        self.evict(log)
+    }
+
+    /// 恢复专用: 直接整页覆盖数据文件, 不进缓冲池。
+    pub fn replay_write(&mut self, pgno: u32, data: &[u8]) -> Result<()> {
+        if data.len() != self.page_size {
+            return Err(WalError::Size(format!(
+                "页 {pgno} 长度 {} 不等于 {}",
+                data.len(),
+                self.page_size
+            )));
+        }
+        self.pool.remove(&pgno);
+        self.order.retain(|item| *item != pgno);
+        self.file
+            .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
+        self.file.write_all(data)?;
+        Ok(())
+    }
+
+    /// 把脏页按页号顺序写回, 连续页合并成一次写。
+    ///
+    /// # 返回
+    /// 写回的页数。
+    pub fn flush(&mut self, log: &mut WalLog, sync: bool) -> Result<usize> {
+        let mut dirty: Vec<u32> = self
+            .pool
+            .iter()
+            .filter(|(_, frame)| frame.dirty)
+            .map(|(pgno, _)| *pgno)
+            .collect();
+        dirty.sort_unstable();
+        if dirty.is_empty() {
+            if sync {
+                self.file.sync_all()?;
+            }
+            return Ok(0);
+        }
+        for run in self.runs(&dirty) {
+            self.persist_run(log, &run)?;
+        }
+        if sync {
+            self.file.sync_all()?;
+        }
+        Ok(dirty.len())
+    }
+
+    /// 把数据文件截到指定页数。
+    pub fn truncate_pages(&mut self, page_count: u32) -> Result<()> {
+        self.file
+            .set_len(u64::from(page_count) * self.page_size as u64)?;
+        Ok(())
+    }
+
+    /// 缓冲池中的页数。
+    #[must_use]
+    pub fn cached_pages(&self) -> usize {
+        self.pool.len()
+    }
+
+    /// 缓冲池中尚未写回的页数。
+    #[must_use]
+    pub fn dirty_pages(&self) -> usize {
+        self.pool.values().filter(|frame| frame.dirty).count()
+    }
+
+    /// 缓冲池命中次数。
+    #[must_use]
+    pub fn hits(&self) -> u64 {
+        self.hits
+    }
+
+    /// 缓冲池未命中次数。
+    #[must_use]
+    pub fn misses(&self) -> u64 {
+        self.misses
+    }
+
+    fn touch(&mut self, pgno: u32) {
+        self.order.retain(|item| *item != pgno);
+        self.order.push_back(pgno);
+    }
+
+    fn read_disk(&mut self, pgno: u32) -> Result<Vec<u8>> {
+        let mut data = vec![0u8; self.page_size];
+        self.file
+            .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
+        match self.file.read_exact(&mut data) {
+            Ok(()) => Ok(data),
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+                Err(WalError::Corrupt(format!("页 {pgno} 超出数据文件长度")))
+            }
+            Err(error) => Err(WalError::Io(error)),
+        }
+    }
+
+    fn runs(&self, dirty: &[u32]) -> Vec<Vec<u32>> {
+        let mut runs: Vec<Vec<u32>> = Vec::new();
+        let mut current: Vec<u32> = Vec::new();
+        for pgno in dirty {
+            let split = !current.is_empty()
+                && (*pgno != current[current.len() - 1] + 1
+                    || current.len() * self.page_size + self.page_size > fmt::IO_BATCH_BYTES);
+            if split {
+                runs.push(std::mem::take(&mut current));
+            }
+            current.push(*pgno);
+        }
+        if !current.is_empty() {
+            runs.push(current);
+        }
+        runs
+    }
+
+    fn persist_run(&mut self, log: &mut WalLog, run: &[u32]) -> Result<()> {
+        let mut max_lsn = 0u64;
+        let mut blob = Vec::with_capacity(run.len() * self.page_size);
+        for pgno in run {
+            if let Some(frame) = self.pool.get(pgno) {
+                max_lsn = max_lsn.max(frame.page_lsn);
+                blob.extend_from_slice(&frame.data);
+            }
+        }
+        if log.durable_lsn() < max_lsn {
+            log.sync()?;
+        }
+        self.file
+            .seek(SeekFrom::Start(u64::from(run[0]) * self.page_size as u64))?;
+        self.file.write_all(&blob)?;
+        for pgno in run {
+            if let Some(frame) = self.pool.get_mut(pgno) {
+                frame.dirty = false;
+            }
+        }
+        Ok(())
+    }
+
+    fn evict(&mut self, log: &mut WalLog) -> Result<()> {
+        while self.pool.len() > self.max_pages {
+            let pgno = *self.order.front().expect("池非空");
+            if self.pool.get(&pgno).is_some_and(|frame| frame.dirty) {
+                self.persist_run(log, &[pgno])?;
+            }
+            self.pool.remove(&pgno);
+            self.order.pop_front();
+        }
+        Ok(())
+    }
+}

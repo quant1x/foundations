@@ -38,6 +38,10 @@ target_include_directories(mpr_argparser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(mpr_globmatch STATIC mpr/base/globmatch.cpp)
 target_include_directories(mpr_globmatch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# 系统页大小: mpr/base/device.{h,cpp}, 语义见 mpr/base/device.md。
+add_library(mpr_device STATIC mpr/base/device.cpp)
+target_include_directories(mpr_device PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 # 时区: panshi/data/{tzdb,tzif,zone,region}.{hpp,cpp}, 语义见 panshi/data/zone.md。
 # TZif 由本仓解析(标准库没有从指定目录加载的接口), libcurl / openssl / rapidjson /
 # minizip 负责 tzdb 引导; 理由见 zone.md 的依赖段。
@@ -76,6 +80,10 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_globmatch_test mpr/base/globmatch_test.cpp)
     target_link_libraries(mpr_globmatch_test PRIVATE mpr_globmatch)
     add_test(NAME mpr_globmatch COMMAND mpr_globmatch_test)
+
+    add_executable(mpr_device_test mpr/base/device_test.cpp)
+    target_link_libraries(mpr_device_test PRIVATE mpr_device)
+    add_test(NAME mpr_device COMMAND mpr_device_test)
 
     add_executable(panshi_data_zone_test panshi/data/zone_test.cpp)
     target_link_libraries(panshi_data_zone_test PRIVATE panshi_data)

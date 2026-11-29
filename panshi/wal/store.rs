@@ -1,0 +1,949 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 页存储门脸: 事务、页分配、提交、checkpoint 与打开即恢复。
+//!
+//! 与 Python 侧 `panshi/wal/store.py` 同义。一个库目录由 `store.data` 与 `wal/` 组成;
+//! 写事务在私有页副本上修改, 提交时按页号升序把整页镜像写进 WAL, `fsync` 后才发布到缓冲池。
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::wal::errors::{Result, WalError};
+use crate::wal::format as fmt;
+use crate::wal::log::WalLog;
+use crate::wal::pager::Pager;
+use crate::wal::reader::WalReader;
+
+/// 业务侧传入的库配置, 一经建库即成为格式身份的一部分。
+#[derive(Debug, Clone)]
+pub struct StoreConfig {
+    pub page_size: u32,
+    pub segment_size: u64,
+    pub pool_bytes: usize,
+    pub auto_checkpoint_bytes: Option<u64>,
+    pub sync: bool,
+}
+
+impl Default for StoreConfig {
+    fn default() -> Self {
+        Self {
+            page_size: fmt::DEFAULT_PAGE_SIZE,
+            segment_size: fmt::DEFAULT_SEGMENT_SIZE,
+            pool_bytes: fmt::DEFAULT_POOL_BYTES,
+            auto_checkpoint_bytes: Some(fmt::DEFAULT_AUTO_CHECKPOINT_BYTES),
+            sync: true,
+        }
+    }
+}
+
+impl StoreConfig {
+    /// 校验尺寸参数。
+    ///
+    /// # 错误
+    /// 页大小、段大小或缓冲池非法时返回 [`WalError::Size`]。
+    pub fn validate(&self) -> Result<()> {
+        fmt::validate_page_size(self.page_size)?;
+        fmt::validate_segment_size(self.segment_size, self.page_size)?;
+        if self.pool_bytes == 0 {
+            return Err(WalError::Size("pool_bytes 必须为正".to_string()));
+        }
+        if self.auto_checkpoint_bytes == Some(0) {
+            return Err(WalError::Size(
+                "auto_checkpoint_bytes 必须为正或 None".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// 库的运行时统计。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreStats {
+    pub page_count: u32,
+    pub free_pages: u32,
+    pub cached_pages: usize,
+    pub dirty_pages: usize,
+    pub pool_hits: u64,
+    pub pool_misses: u64,
+    pub oldest_lsn: u64,
+    pub next_lsn: u64,
+    pub durable_lsn: u64,
+    pub segment_count: usize,
+    pub wal_bytes: u64,
+    pub checkpoint_lsn: u64,
+    pub commits: u64,
+}
+
+/// 一次 checkpoint 的结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckpointStats {
+    pub pages_written: usize,
+    pub redo_lsn: u64,
+    pub segments_removed: u64,
+}
+
+/// 打开时恢复过程的结论。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecoveryReport {
+    pub torn_at: Option<u64>,
+    pub reason: String,
+    pub replayed_batches: u64,
+    pub replayed_pages: u64,
+    pub end_lsn: u64,
+    pub checkpoint_lsn: u64,
+}
+
+/// 测试用崩溃注入点。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrashStage {
+    AfterWalAppend,
+    AfterWalSync,
+    AfterDataFlush,
+    AfterCheckpointRecord,
+    AfterPoolApply,
+}
+
+impl CrashStage {
+    fn message(self) -> String {
+        let name = match self {
+            CrashStage::AfterWalAppend => "after_wal_append",
+            CrashStage::AfterWalSync => "after_wal_sync",
+            CrashStage::AfterDataFlush => "after_data_flush",
+            CrashStage::AfterCheckpointRecord => "after_checkpoint_record",
+            CrashStage::AfterPoolApply => "after_pool_apply",
+        };
+        format!("注入崩溃点: {name}")
+    }
+}
+
+/// 以 WAL 为核心的页存储。
+pub struct PageStore {
+    root: PathBuf,
+    data_path: PathBuf,
+    config: StoreConfig,
+    store_id: [u8; fmt::STORE_ID_SIZE],
+    page_count: u32,
+    free_pages: u32,
+    log: WalLog,
+    pager: Pager,
+    last_record_lsn: u64,
+    last_checkpoint_lsn: u64,
+    commits: u64,
+    recovery: RecoveryReport,
+    debug_crash_at: Option<CrashStage>,
+}
+
+impl PageStore {
+    /// 打开或建库。
+    ///
+    /// # 参数
+    /// - `path`: 库目录
+    /// - `config`: 页大小、段大小、缓冲池与 checkpoint 配置
+    /// - `store_id`: 仅建库时生效的 16 字节库标识; `None` 自动生成
+    ///
+    /// # 错误
+    /// 配置非法、页 0 或段头身份不符、数据文件与 WAL 状态矛盾。
+    pub fn open(
+        path: impl AsRef<Path>,
+        config: StoreConfig,
+        store_id: Option<[u8; fmt::STORE_ID_SIZE]>,
+    ) -> Result<Self> {
+        Self::open_impl(path.as_ref(), config, store_id, None)
+    }
+
+    /// 带崩溃注入点打开; 仅用于用例。
+    ///
+    /// # 参数
+    /// - `path`: 库目录
+    /// - `config`: 库配置
+    /// - `store_id`: 建库时的库标识
+    /// - `stage`: 注入点
+    pub fn open_with_crash(
+        path: impl AsRef<Path>,
+        config: StoreConfig,
+        store_id: Option<[u8; fmt::STORE_ID_SIZE]>,
+        stage: CrashStage,
+    ) -> Result<Self> {
+        Self::open_impl(path.as_ref(), config, store_id, Some(stage))
+    }
+
+    fn open_impl(
+        path: &Path,
+        config: StoreConfig,
+        store_id: Option<[u8; fmt::STORE_ID_SIZE]>,
+        debug: Option<CrashStage>,
+    ) -> Result<Self> {
+        config.validate()?;
+        fs::create_dir_all(path)?;
+        let data_path = path.join("store.data");
+        let wal_dir = path.join("wal");
+        let header = open_data(&data_path, &wal_dir, &config, store_id)?;
+        let sid = header.store_id;
+
+        let scan = WalReader::new(&wal_dir, config.page_size, config.segment_size, sid)?.scan(0)?;
+        let mut log = WalLog::open(
+            &wal_dir,
+            config.page_size,
+            config.segment_size,
+            sid,
+            header.generation,
+        )?;
+        let mut pager = Pager::open(&data_path, config.page_size, config.pool_bytes)?;
+
+        let redo_lsn = scan
+            .last_checkpoint()
+            .map_or(0, |checkpoint| checkpoint.end_lsn);
+        let mut replayed_batches = 0u64;
+        let mut replayed_pages = 0u64;
+        for batch in &scan.batches {
+            if batch.start_lsn < redo_lsn {
+                continue;
+            }
+            replayed_batches += 1;
+            for record in &batch.records {
+                let pgno =
+                    u32::from_le_bytes(record.payload[0..4].try_into().expect("载荷长度已校验"));
+                pager.replay_write(pgno, &record.payload[8..])?;
+                replayed_pages += 1;
+            }
+        }
+        pager.flush(&mut log, true)?;
+        let refreshed = fmt::decode_page0(&pager.read(&mut log, 0)?)?;
+        pager.truncate_pages(refreshed.page_count)?;
+        log.resume(scan.end_lsn)?;
+        fsync_dir(path)?;
+        let last_record_lsn = scan.last_record_lsn();
+        let last_checkpoint_lsn = scan.last_checkpoint().map_or(0, |item| item.lsn);
+        let torn_at = scan.torn_at;
+        let reason = scan.reason;
+        let end_lsn = scan.end_lsn;
+
+        Ok(Self {
+            root: path.to_path_buf(),
+            data_path,
+            config,
+            store_id: sid,
+            page_count: refreshed.page_count,
+            free_pages: refreshed.free_pages,
+            log,
+            pager,
+            last_record_lsn,
+            last_checkpoint_lsn,
+            commits: 0,
+            recovery: RecoveryReport {
+                torn_at,
+                reason,
+                replayed_batches,
+                replayed_pages,
+                end_lsn,
+                checkpoint_lsn: last_checkpoint_lsn,
+            },
+            debug_crash_at: debug,
+        })
+    }
+
+    /// 建库时确定、随数据文件与段文件复制的 16 字节库标识。
+    #[must_use]
+    pub fn store_id(&self) -> [u8; fmt::STORE_ID_SIZE] {
+        self.store_id
+    }
+
+    /// 已提交的页数(含页 0)。
+    #[must_use]
+    pub fn page_count(&self) -> u32 {
+        self.page_count
+    }
+
+    /// 读取一页的已提交内容。
+    ///
+    /// # 错误
+    /// 页号越界时返回 [`WalError::Corrupt`]。
+    pub fn get(&mut self, pgno: u32) -> Result<Vec<u8>> {
+        if pgno < 1 || pgno >= self.page_count {
+            return Err(WalError::Corrupt(format!(
+                "页号 {pgno} 越界: 当前页数 {}, 可用 1..{}",
+                self.page_count,
+                self.page_count - 1
+            )));
+        }
+        self.pager.read(&mut self.log, pgno)
+    }
+
+    /// 取运行时统计。
+    #[must_use]
+    pub fn stats(&self) -> StoreStats {
+        StoreStats {
+            page_count: self.page_count,
+            free_pages: self.free_pages,
+            cached_pages: self.pager.cached_pages(),
+            dirty_pages: self.pager.dirty_pages(),
+            pool_hits: self.pager.hits(),
+            pool_misses: self.pager.misses(),
+            oldest_lsn: self.log.oldest_lsn(),
+            next_lsn: self.log.next_lsn(),
+            durable_lsn: self.log.durable_lsn(),
+            segment_count: self.log.segment_count(),
+            wal_bytes: self.log.size_bytes(),
+            checkpoint_lsn: self.last_checkpoint_lsn,
+            commits: self.commits,
+        }
+    }
+
+    /// 取打开时的恢复结论。
+    #[must_use]
+    pub fn recovery(&self) -> &RecoveryReport {
+        &self.recovery
+    }
+
+    /// 开始一个写事务; Rust 的 `&mut self` 已保证同一时刻只有一个。
+    pub fn begin(&mut self) -> PageTx<'_> {
+        PageTx {
+            store: self,
+            copies: BTreeMap::new(),
+            new_pages: BTreeSet::new(),
+            freed: BTreeSet::new(),
+        }
+    }
+
+    /// 把缓冲池中的脏页写回数据文件(不 `fsync`)。
+    ///
+    /// # 返回
+    /// 写回的页数。
+    pub fn flush(&mut self) -> Result<usize> {
+        self.pager.flush(&mut self.log, false)
+    }
+
+    /// 刷盘并推进 redo 点, 回收 redo 之前的整段。
+    ///
+    /// # 错误
+    /// I/O 失败或注入崩溃。
+    pub fn checkpoint(&mut self) -> Result<CheckpointStats> {
+        self.log.sync()?;
+        let pages = self.pager.flush(&mut self.log, true)?;
+        self.maybe_crash(CrashStage::AfterDataFlush)?;
+        let checkpoint_lsn = self.log.append(
+            fmt::KIND_CHECKPOINT,
+            self.last_record_lsn,
+            0,
+            &self.page_count.to_le_bytes(),
+        )?;
+        self.log.sync()?;
+        self.last_record_lsn = checkpoint_lsn;
+        self.last_checkpoint_lsn = checkpoint_lsn;
+        self.maybe_crash(CrashStage::AfterCheckpointRecord)?;
+        let removed = self
+            .log
+            .recycle(fmt::segment_of(checkpoint_lsn, self.config.segment_size))?;
+        Ok(CheckpointStats {
+            pages_written: pages,
+            redo_lsn: checkpoint_lsn
+                + fmt::align(fmt::RECORD_HEADER_SIZE + 4, fmt::ALIGNMENT) as u64,
+            segments_removed: removed,
+        })
+    }
+
+    fn auto_checkpoint(&mut self) -> Result<()> {
+        if let Some(limit) = self.config.auto_checkpoint_bytes
+            && self.log.next_lsn() - self.last_checkpoint_lsn >= limit
+        {
+            self.checkpoint()?;
+        }
+        Ok(())
+    }
+
+    fn maybe_crash(&self, stage: CrashStage) -> Result<()> {
+        if self.debug_crash_at == Some(stage) {
+            return Err(WalError::Injected(stage.message()));
+        }
+        Ok(())
+    }
+
+    /// 库目录。
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// 数据文件路径。
+    #[must_use]
+    pub fn data_path(&self) -> &Path {
+        &self.data_path
+    }
+}
+
+/// 单写者事务: 页副本、分配、释放与提交。
+pub struct PageTx<'a> {
+    store: &'a mut PageStore,
+    copies: BTreeMap<u32, Vec<u8>>,
+    new_pages: BTreeSet<u32>,
+    freed: BTreeSet<u32>,
+}
+
+impl PageTx<'_> {
+    /// 事务视图下的页数(含本次分配)。
+    #[must_use]
+    pub fn page_count(&self) -> u32 {
+        match self.copies.get(&0) {
+            Some(page) => fmt::decode_page0(page).map_or(0, |header| header.page_count),
+            None => self.store.page_count,
+        }
+    }
+
+    /// 取一页的私有副本, 可原地修改。
+    ///
+    /// # 错误
+    /// 页号越界、页已在本次事务里释放。
+    pub fn get(&mut self, pgno: u32) -> Result<&mut [u8]> {
+        let limit = self.page_count();
+        if pgno < 1 || pgno >= limit {
+            return Err(WalError::Corrupt(format!(
+                "页号 {pgno} 越界: 当前页数 {limit}, 可用 1..{}",
+                limit - 1
+            )));
+        }
+        if self.freed.contains(&pgno) {
+            return Err(WalError::State(format!("页 {pgno} 已在本次事务中释放")));
+        }
+        self.ensure_page(pgno)?;
+        Ok(self.copies.get_mut(&pgno).expect("刚插入").as_mut_slice())
+    }
+
+    /// 分配一页: 优先复用空闲页, 否则追加到文件末尾。
+    ///
+    /// # 错误
+    /// 空闲页链表损坏。
+    pub fn allocate(&mut self) -> Result<u32> {
+        self.ensure_page0()?;
+        let mut header = self.page0_header()?;
+        let pgno;
+        if header.free_head != 0 {
+            pgno = header.free_head;
+            if pgno < 1 || pgno >= header.page_count {
+                return Err(WalError::Corrupt(format!("空闲页链表指向非法页号 {pgno}")));
+            }
+            self.ensure_page(pgno)?;
+            let page = self.copies.get(&pgno).expect("刚读取");
+            let next = u32::from_le_bytes(page[0..4].try_into().expect("页长已校验"));
+            header.free_head = next;
+            header.free_pages -= 1;
+            self.copies
+                .insert(pgno, vec![0u8; self.store.config.page_size as usize]);
+            self.new_pages.insert(pgno);
+            self.freed.remove(&pgno);
+        } else {
+            pgno = header.page_count;
+            header.page_count += 1;
+            self.copies
+                .insert(pgno, vec![0u8; self.store.config.page_size as usize]);
+            self.new_pages.insert(pgno);
+        }
+        self.store_page0(&header)?;
+        Ok(pgno)
+    }
+
+    /// 释放一页, 压入空闲页链表。
+    ///
+    /// # 错误
+    /// 页号越界或重复释放。
+    pub fn free(&mut self, pgno: u32) -> Result<()> {
+        let limit = self.page_count();
+        if pgno < 1 || pgno >= limit {
+            return Err(WalError::Corrupt(format!(
+                "页号 {pgno} 越界: 当前页数 {limit}"
+            )));
+        }
+        if self.freed.contains(&pgno) {
+            return Err(WalError::State(format!("页 {pgno} 已释放")));
+        }
+        self.ensure_page0()?;
+        let mut header = self.page0_header()?;
+        self.ensure_page(pgno)?;
+        let free_head = header.free_head;
+        {
+            let page = self.copies.get_mut(&pgno).expect("刚读取");
+            page.fill(0);
+            page[0..4].copy_from_slice(&free_head.to_le_bytes());
+        }
+        header.free_head = pgno;
+        header.free_pages += 1;
+        self.store_page0(&header)?;
+        self.freed.insert(pgno);
+        Ok(())
+    }
+
+    /// 提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
+    ///
+    /// # 返回
+    /// 提交记录的 LSN; 无变化时返回当前 WAL 末尾, 不写任何记录。
+    pub fn commit(self) -> Result<u64> {
+        let store = self.store;
+        let mut changed: Vec<u32> = Vec::new();
+        for (pgno, data) in &self.copies {
+            if self.new_pages.contains(pgno) {
+                changed.push(*pgno);
+            } else {
+                let base = store.pager.read(&mut store.log, *pgno)?;
+                if *data != base {
+                    changed.push(*pgno);
+                }
+            }
+        }
+        changed.sort_unstable();
+        let page_count = match self.copies.get(&0) {
+            Some(page0) => fmt::decode_page0(page0)?.page_count,
+            None => store.page_count,
+        };
+        if changed.is_empty() {
+            return Ok(store.log.next_lsn());
+        }
+
+        let batch_start = store.log.next_lsn();
+        let mut prev = store.last_record_lsn;
+        for pgno in &changed {
+            let mut payload = Vec::with_capacity(8 + store.config.page_size as usize);
+            payload.extend_from_slice(&pgno.to_le_bytes());
+            payload.extend_from_slice(&[0u8; 4]);
+            payload.extend_from_slice(&self.copies[pgno]);
+            prev = store
+                .log
+                .append(fmt::KIND_PAGE, prev, batch_start, &payload)?;
+        }
+        let commit_lsn = store.log.append(
+            fmt::KIND_COMMIT,
+            prev,
+            batch_start,
+            &page_count.to_le_bytes(),
+        )?;
+        store.maybe_crash(CrashStage::AfterWalAppend)?;
+        if store.config.sync {
+            store.log.sync()?;
+        }
+        store.maybe_crash(CrashStage::AfterWalSync)?;
+
+        for pgno in &changed {
+            store
+                .pager
+                .write(&mut store.log, *pgno, &self.copies[pgno], commit_lsn)?;
+        }
+        if let Some(page0) = self.copies.get(&0) {
+            let header = fmt::decode_page0(page0)?;
+            store.page_count = header.page_count;
+            store.free_pages = header.free_pages;
+        }
+        store.last_record_lsn = commit_lsn;
+        store.commits += 1;
+        store.maybe_crash(CrashStage::AfterPoolApply)?;
+        store.auto_checkpoint()?;
+        Ok(commit_lsn)
+    }
+
+    fn ensure_page0(&mut self) -> Result<()> {
+        if !self.copies.contains_key(&0) {
+            let data = self.store.pager.read(&mut self.store.log, 0)?;
+            self.copies.insert(0, data);
+        }
+        Ok(())
+    }
+
+    fn ensure_page(&mut self, pgno: u32) -> Result<()> {
+        if !self.copies.contains_key(&pgno) {
+            let data = self.store.pager.read(&mut self.store.log, pgno)?;
+            self.copies.insert(pgno, data);
+        }
+        Ok(())
+    }
+
+    fn page0_header(&self) -> Result<fmt::Page0Header> {
+        fmt::decode_page0(self.copies.get(&0).expect("已就位"))
+    }
+
+    fn store_page0(&mut self, header: &fmt::Page0Header) -> Result<()> {
+        let raw = fmt::encode_page0(header)?;
+        let page = self.copies.get_mut(&0).expect("已就位");
+        page[..fmt::PAGE0_HEADER_SIZE].copy_from_slice(&raw);
+        Ok(())
+    }
+}
+
+fn open_data(
+    data_path: &Path,
+    wal_dir: &Path,
+    config: &StoreConfig,
+    store_id: Option<[u8; fmt::STORE_ID_SIZE]>,
+) -> Result<fmt::Page0Header> {
+    let size = fs::metadata(data_path).map_or(0, |meta| meta.len());
+    if size > 0 {
+        if size < fmt::PAGE0_HEADER_SIZE as u64 {
+            return Err(WalError::Corrupt(format!(
+                "数据文件只有 {size} 字节, 不足页 0 头"
+            )));
+        }
+        let mut handle = File::open(data_path)?;
+        let mut head = [0u8; fmt::PAGE0_HEADER_SIZE];
+        handle.read_exact(&mut head)?;
+        let header = fmt::decode_page0(&head)?;
+        if header.page_size != config.page_size {
+            return Err(WalError::Format(format!(
+                "page_size 不一致: 库是 {}, 配置是 {}",
+                header.page_size, config.page_size
+            )));
+        }
+        if header.segment_size != config.segment_size {
+            return Err(WalError::Format(format!(
+                "segment_size 不一致: 库是 {}, 配置是 {}",
+                header.segment_size, config.segment_size
+            )));
+        }
+        if size < u64::from(header.page_size) {
+            return Err(WalError::Corrupt(format!(
+                "数据文件只有 {size} 字节, 不足一页"
+            )));
+        }
+        if let Some(expected) = store_id
+            && header.store_id != expected
+        {
+            return Err(WalError::Format("store_id 与已有库不一致".to_string()));
+        }
+        return Ok(header);
+    }
+
+    if wal_dir.exists() {
+        for entry in fs::read_dir(wal_dir)? {
+            let entry = entry?;
+            if entry
+                .file_name()
+                .to_str()
+                .and_then(fmt::parse_segment_filename)
+                .is_some()
+            {
+                return Err(WalError::Corrupt(
+                    "数据文件缺失但 WAL 段存在, 拒绝建库".to_string(),
+                ));
+            }
+        }
+    }
+    let identifier = store_id.unwrap_or_else(random_store_id);
+    let header = fmt::Page0Header {
+        page_size: config.page_size,
+        page_count: 1,
+        free_head: 0,
+        free_pages: 0,
+        generation: 1,
+        segment_size: config.segment_size,
+        store_id: identifier,
+    };
+    let raw = fmt::encode_page0(&header)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(data_path)?;
+    file.write_all(&raw)?;
+    file.write_all(&vec![
+        0u8;
+        config.page_size as usize - fmt::PAGE0_HEADER_SIZE
+    ])?;
+    file.sync_all()?;
+    if let Some(parent) = data_path.parent() {
+        fsync_dir(parent)?;
+    }
+    Ok(header)
+}
+
+fn random_store_id() -> [u8; fmt::STORE_ID_SIZE] {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos());
+    let mut state = nanos ^ (u128::from(std::process::id()) << 64);
+    let mut out = [0u8; fmt::STORE_ID_SIZE];
+    for chunk in out.chunks_mut(8) {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        chunk.copy_from_slice(&(state as u64).to_le_bytes());
+    }
+    out
+}
+
+#[cfg(unix)]
+fn fsync_dir(path: &Path) -> Result<()> {
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn fsync_dir(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    const STORE_ID: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+    fn config() -> StoreConfig {
+        StoreConfig {
+            page_size: 512,
+            segment_size: 1024 * 1024,
+            pool_bytes: 64 * 512,
+            auto_checkpoint_bytes: None,
+            sync: true,
+        }
+    }
+
+    fn workspace(name: &str) -> PathBuf {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("仓库根")
+            .join("temp")
+            .join("wal")
+            .join(name);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("建目录");
+        root
+    }
+
+    fn sha(path: &Path) -> String {
+        let bytes = fs::read(path).expect("读文件");
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        let digest = hasher.finalize();
+        let mut out = String::with_capacity(digest.len() * 2);
+        for byte in digest {
+            out.push_str(&format!("{byte:02x}"));
+        }
+        out
+    }
+
+    #[test]
+    fn commit_and_reopen() {
+        let root = workspace("rust-store-basic");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.page_count(), 1);
+        assert_eq!(store.store_id(), STORE_ID);
+
+        let mut tx = store.begin();
+        let first = tx.allocate().unwrap();
+        let second = tx.allocate().unwrap();
+        tx.get(first).unwrap().fill(0x11);
+        tx.get(second).unwrap().fill(0x22);
+        let commit = tx.commit().unwrap();
+        assert_eq!((first, second), (1, 2));
+        assert_eq!(store.page_count(), 3);
+        assert!(commit >= 64);
+        assert_eq!(store.get(first).unwrap(), vec![0x11; 512]);
+        drop(store);
+
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.page_count(), 3);
+        assert_eq!(store.get(second).unwrap(), vec![0x22; 512]);
+        assert!(store.recovery().replayed_batches >= 1);
+    }
+
+    #[test]
+    fn free_list_reuse() {
+        let root = workspace("rust-store-free");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let a = tx.allocate().unwrap();
+        let b = tx.allocate().unwrap();
+        tx.commit().unwrap();
+        assert_eq!((a, b), (1, 2));
+
+        let mut tx = store.begin();
+        tx.free(a).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(store.stats().free_pages, 1);
+
+        let mut tx = store.begin();
+        let reused = tx.allocate().unwrap();
+        tx.get(reused).unwrap()[0] = 0x33;
+        tx.commit().unwrap();
+        assert_eq!(reused, a);
+        assert_eq!(store.page_count(), 3);
+        assert_eq!(store.stats().free_pages, 0);
+        assert_eq!(store.get(reused).unwrap()[0], 0x33);
+    }
+
+    #[test]
+    fn checkpoint_and_reopen() {
+        let root = workspace("rust-store-checkpoint");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x77);
+        tx.commit().unwrap();
+        let stats = store.checkpoint().unwrap();
+        assert!(stats.pages_written >= 2);
+        assert!(stats.redo_lsn > 0);
+        assert_eq!(store.stats().dirty_pages, 0);
+        drop(store);
+
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.recovery().replayed_batches, 0);
+        assert_eq!(store.get(page).unwrap()[0], 0x77);
+        assert_eq!(store.page_count(), 2);
+    }
+
+    #[test]
+    fn auto_checkpoint_and_reopen() {
+        let root = workspace("rust-store-auto");
+        let mut cfg = config();
+        cfg.auto_checkpoint_bytes = Some(2048);
+        let mut store = PageStore::open(&root, cfg.clone(), Some(STORE_ID)).unwrap();
+        for index in 0..8u8 {
+            let mut tx = store.begin();
+            let page = tx.allocate().unwrap();
+            tx.get(page).unwrap().fill(index + 1);
+            tx.commit().unwrap();
+        }
+        assert!(store.stats().checkpoint_lsn > 0);
+        assert_eq!(store.stats().segment_count, 1);
+        drop(store);
+
+        let mut store = PageStore::open(&root, cfg, Some(STORE_ID)).unwrap();
+        assert_eq!(store.page_count(), 9);
+        assert_eq!(store.get(8).unwrap()[0], 8);
+        assert_eq!(store.recovery().replayed_batches, 0);
+    }
+
+    #[test]
+    fn crash_after_wal_sync_keeps_commit() {
+        let root = workspace("rust-store-crash");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x11);
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+
+        let mut store =
+            PageStore::open_with_crash(&root, config(), Some(STORE_ID), CrashStage::AfterWalSync)
+                .unwrap();
+        let mut tx = store.begin();
+        tx.get(page).unwrap().fill(0x22);
+        let error = tx.commit().unwrap_err();
+        assert!(matches!(error, WalError::Injected(_)));
+        let durable = store.stats().durable_lsn;
+        drop(store);
+
+        truncate_wal(&root, durable);
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.get(page).unwrap()[0], 0x22);
+    }
+
+    fn truncate_wal(root: &Path, durable: u64) {
+        let wal = root.join("wal");
+        for entry in fs::read_dir(&wal).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name();
+            let Some(segno) = name.to_str().and_then(fmt::parse_segment_filename) else {
+                continue;
+            };
+            let base = fmt::segment_base(segno, 1024 * 1024);
+            let path = entry.path();
+            if base >= durable {
+                fs::remove_file(path).unwrap();
+                continue;
+            }
+            let size = fs::metadata(&path).unwrap().len();
+            let keep = (durable - base).min(size);
+            let file = OpenOptions::new().write(true).open(&path).unwrap();
+            file.set_len(keep).unwrap();
+        }
+    }
+
+    #[test]
+    fn golden_matches_python() {
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/golden.json")).expect("金样本 JSON");
+        let root = workspace("rust-store-golden");
+        let page_size = expected["page_size"].as_u64().unwrap() as u32;
+        let segment_size = expected["segment_size"].as_u64().unwrap();
+        let pool_bytes = expected["pool_bytes"].as_u64().unwrap() as usize;
+        let store_id: [u8; 16] = hex16(expected["store_id"].as_str().unwrap());
+        let config = StoreConfig {
+            page_size,
+            segment_size,
+            pool_bytes,
+            auto_checkpoint_bytes: None,
+            sync: true,
+        };
+        let mut store = PageStore::open(&root, config, Some(store_id)).unwrap();
+
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x11);
+        tx.commit().unwrap();
+
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x22);
+        tx.commit().unwrap();
+
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x33);
+        tx.commit().unwrap();
+
+        let mut tx = store.begin();
+        tx.free(2).unwrap();
+        tx.commit().unwrap();
+
+        let mut tx = store.begin();
+        tx.get(1).unwrap().fill(0x44);
+        tx.commit().unwrap();
+
+        store.checkpoint().unwrap();
+        drop(store);
+
+        assert_eq!(
+            fs::metadata(root.join("store.data")).unwrap().len() as u64,
+            expected["data_size"].as_u64().unwrap()
+        );
+        assert_eq!(
+            sha(&root.join("store.data")),
+            expected["data_sha256"].as_str().unwrap()
+        );
+        for segment in expected["segments"].as_array().unwrap() {
+            let name = segment["name"].as_str().unwrap();
+            assert_eq!(
+                sha(&root.join("wal").join(name)),
+                segment["sha256"].as_str().unwrap(),
+                "{name}"
+            );
+        }
+        let first = fs::read(
+            root.join("wal")
+                .join(expected["segments"][0]["name"].as_str().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(
+            hex(&first[..120]),
+            expected["wal_header_sample"].as_str().unwrap()
+        );
+    }
+
+    fn hex16(text: &str) -> [u8; 16] {
+        let mut out = [0u8; 16];
+        for (index, chunk) in text.as_bytes().chunks(2).enumerate() {
+            out[index] = u8::from_str_radix(std::str::from_utf8(chunk).unwrap(), 16).unwrap();
+        }
+        out
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            out.push_str(&format!("{byte:02x}"));
+        }
+        out
+    }
+}

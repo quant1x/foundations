@@ -8,7 +8,8 @@ authors.workspace = true
 repository.workspace = true
 readme = "README.md"
 # 只打包本 crate 的 Rust 与文档: 同目录还有 Python spec, 不进 crate。
-include = ["**/*.rs", "**/*.md"]
+# 金样本是 Rust 用例的编译期输入(`include_str!`), 必须随 crate 走。
+include = ["**/*.rs", "**/*.md", "wal/fixtures/*.json"]
 
 # 仓库不使用 src/: lib 根就是 `panshi/mod.rs`, 与 Python 的 `panshi/` 同一棵树。
 [lib]

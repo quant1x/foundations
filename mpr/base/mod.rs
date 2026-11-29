@@ -6,4 +6,5 @@
 //! 只声明已有 Rust 实现的模块; Python 独占的模块(如 `dotenv` / `environment`)
 //! 不在此处出现, 语义仍以 Python 为准。
 
+pub mod device;
 pub mod globmatch;
