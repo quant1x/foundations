@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.81] - 2026-11-29
+### Changed
+- fix[python]:骨架待办改为条件登记，元数据齐备时不再写待办文件
+  - 工单：138
+  - 删除无条件的 TEMPLATE_TODO，改为 meta_todo 按缺失项判断
+  - 头部项目名 / 版权持有人 / SPDX 齐备时不登记待办，THIRD-PARTY-TODO.md 不被写出
+  - 缺项时文案点明缺失字段与补全位置（pyproject.toml / Cargo.toml / pom.xml）
+  - 新增用例覆盖元数据齐备时 issues 为空；NoticesTemplateTest 9 条通过
+  - 验证：python -m panshi.tool.license.audit.audit_test 通过，ruff / pyright 无报错
+- release version 0.2.81
+
 ## [0.2.80] - 2026-11-29
 ### Changed
 - fix[python]:合规骨架按目标项目填充项目信息并订正 LICENSE 版权人
@@ -5379,7 +5390,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...HEAD
+[0.2.81]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...v0.2.81
 [0.2.80]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...v0.2.80
 [0.2.79]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...v0.2.79
 [0.2.78]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...v0.2.78
