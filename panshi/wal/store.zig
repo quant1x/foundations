@@ -325,6 +325,7 @@ pub const PageStore = struct {
             &self.log,
         );
         errdefer self.pager.deinit();
+        try self.pager.ensureCrcs(header.page_count);
 
         const replayed = try self.replay(&scan);
         _ = try self.pager.flush(true);

@@ -62,6 +62,7 @@ data = root / "store.data"
 data.write_bytes(b"".join(page_of(index) for index in range(4)))
 log = WalLog(root / "wal", page_size=PAGE_SIZE, segment_size=SEGMENT_SIZE, store_id=STORE_ID)
 pager = Pager(data, page_size=PAGE_SIZE, pool_bytes=64 * PAGE_SIZE, log=log)
+pager.ensure_crcs(4)
 
 check("读盘计未命中", pager.read(1)[0] == 1 and pager.misses == 1)
 check("二次读命中", pager.read(1)[0] == 1 and pager.hits == 1)

@@ -1,15 +1,16 @@
 # wal：用整页镜像 WAL 保证崩溃安全的定长页存储
 
 写事务在私有页副本上修改，提交时把变化页的整页镜像按页号升序写进 WAL，`fsync` 成功后才发布
-到缓冲池；脏页按写前规则刷回数据文件，checkpoint 推进 redo 点并回收整段。Python 定语义，Rust
-是生产实现，Go、C++ 与 Zig 是对等实现，五处同名同义、产物逐字节一致。
+到缓冲池；脏页按写前规则刷回数据文件，每页 CRC 存在旁路表，checkpoint 推进 redo 点并回收整段。
+Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五处同名同义、产物逐字节一致。
 
 边界：止于页——页内结构（槽位页、B 树）、SQL 与 MVCC、多进程共享索引、复制协议都不在本模块。
 
 ## 1. 路线图
 
 **当前位置与下一步**：五门语言全部落地 —— Python spec、Rust 生产实现，以及 Go、C++、Zig 对等实现，
-覆盖格式、段管理、缓冲池、事务、checkpoint 与打开恢复。下一步是 §5 的增量页记录与后台刷脏。
+覆盖格式、段管理、缓冲池、事务、页级 CRC、checkpoint 与打开恢复。下一步是 §5 的增量页记录、
+后台刷脏与多进程读。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -39,6 +40,10 @@
   它复活。
 - **写前规则**：一页只有在 `durable_lsn >= page_lsn` 之后才允许写进数据文件；刷脏时先补齐 WAL
   的 `fsync`。
+- **页校验**：每页的 CRC-32C 存在旁路表 `store.crc`（每页 4 字节，第 `pgno` 项），读页时校验；
+  数据文件 `fsync` 之后才 `fsync` 校验表，checkpoint 只在两者都持久后推进 redo。校验表缺失时按
+  数据文件重建；读页不符报 `WalCorruptError`。校验表是旁路文件，不改变段与页 0 的字节布局，
+  `format_version` 仍为 1；增量页记录落地时统一升到 2。
 - **提交顺序**：变化页按页号升序写记录，只写字节有差异的页；访问顺序不影响 WAL 字节。
 - **崩溃语义**：`commit()` 在 WAL `fsync` 成功后返回；`checkpoint()` 先刷数据文件并 `fsync`，
   再写 checkpoint 记录与推进 redo 点；恢复从最后一个 checkpoint 整页覆盖重放。
@@ -65,6 +70,7 @@
 | 页分配与空闲链表 | `PageTx.allocate` / `free` | `PageTx::allocate` / `free` | `PageTx::allocate` / `free` | `PageTx.Allocate` / `Free` | `PageTx.allocate` / `free` | 已落地 |
 | 提交与回滚 | `PageTx.commit` / `rollback` | `PageTx::commit` / `Drop` | `PageTx::commit` / `rollback` | `PageTx.Commit` / `Rollback` | `PageTx.commit` / `rollback` | 已落地 |
 | 缓冲池与写前规则 | `Pager` | `Pager` | `Pager` | `pager`（包内） | `Pager` | 已落地 |
+| 页级 CRC（旁路表） | `Pager` 自动校验 | `Pager` | `Pager` | `pager`（包内） | `Pager` | 已落地 |
 | 脏页写回与合并 | `Pager.flush` | `Pager::flush` | `Pager::flush` | `pager.flush`（包内） | `Pager.flush` | 已落地 |
 | checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | `PageStore::checkpoint` | `PageStore.Checkpoint` | `PageStore.checkpoint` | 已落地 |
 | 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig::auto_checkpoint_bytes` | `StoreConfig.AutoCheckpointBytes` | `StoreConfig.auto_checkpoint_bytes` | 已落地 |
@@ -91,7 +97,7 @@
 
 | 调用方 | 用途 | 备注 |
 | --- | --- | --- |
-| — | — | 暂无调用方；首个接入后在此登记 |
+| 五语言单元用例 | 格式、事务、恢复、checkpoint 的回归与跨语言对拍 | 单元测试即调用方；首个生产调用方接入后在此追加 |
 
 ## 4. 测试
 
@@ -101,11 +107,11 @@ Python 的六组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 215 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 41 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 105 | `go test ./panshi/wal/` |
-| C++ | `panshi/wal/wal_test.cpp` | 132 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
-| Zig | `panshi/wal/wal_test.zig` | 15 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
+| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 218 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 42 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 121 | `go test ./panshi/wal/` |
+| C++ | `panshi/wal/wal_test.cpp` | 135 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
+| Zig | `panshi/wal/wal_test.zig` | 16 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点、
@@ -152,7 +158,6 @@ Python 的六组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 增量页记录 | 首改整页、后续写字节区间，降低 `page_size × 变化页数` 的写放大 | 无技术阻塞，待排期 | §2 | — | 中 |
-| 页级 CRC | 静默损坏检测；崩溃安全不依赖它 | 无技术阻塞，待排期 | §2 | — | 低 |
 | 后台刷脏线程 | 目前只在淘汰 / `flush` / `checkpoint` 时写回 | 无技术阻塞，待排期 | §2 | — | 中 |
 | 多进程读与文件锁 | `-shm` 共享索引、跨进程写者互斥 | 无技术阻塞，待排期 | §2.1 | — | 低 |
 | Python CRC 性能 | 纯 Python 查表实现，吞吐低于 Rust | 仅影响 spec 侧用例与离线工具 | §4.5 | — | 低 |

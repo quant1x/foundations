@@ -288,6 +288,31 @@ check("重开页数", store.page_count == 2)
 store.close()
 check("重开不改数据文件", sha(root / "store.data") == before)
 
+# 页校验: 旁路表缺失时按数据文件补齐; 数据页被改坏时报 WalCorruptError
+root = workspace("store-crc")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+crc_page = tx.allocate()
+fill(tx.get(crc_page), 0x99)
+tx.commit()
+store.checkpoint()
+check("页校验表长度", (root / "store.crc").stat().st_size == store.page_count * 4)
+store.close()
+
+# 删掉校验表: 重开时按已有数据页重建
+(root / "store.crc").unlink()
+store = open_store(root)
+check("缺校验表时重建", store.get(crc_page)[0] == 0x99)
+store.close()
+
+# 改坏数据页: 重开时不重放该页, 读页报校验不符
+data = bytearray((root / "store.data").read_bytes())
+data[PAGE_SIZE] ^= 0xFF
+(root / "store.data").write_bytes(bytes(data))
+store = open_store(root)
+expect("数据页 CRC 不符", WalCorruptError, store.get, crc_page)
+store.close()
+
 # 未 checkpoint 的提交: 重开时从 WAL 重放
 root = workspace("store-replay")
 store = open_store(root, store_id=STORE_ID)

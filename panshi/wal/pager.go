@@ -5,7 +5,12 @@ package wal
 
 import (
 	"container/list"
+	"encoding/binary"
+	"errors"
+	"io"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 type frame struct {
@@ -16,6 +21,7 @@ type frame struct {
 
 type pager struct {
 	file     *os.File
+	crc      *os.File
 	pageSize int
 	maxPages int
 	frames   map[uint32]*frame
@@ -32,12 +38,18 @@ func openPager(path string, pageSize uint32, poolBytes int) (*pager, error) {
 	if err != nil {
 		return nil, err
 	}
+	crcPath := strings.TrimSuffix(path, filepath.Ext(path)) + ".crc"
+	crc, err := osOpenFile(crcPath, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		_ = fileClose(file)
+		return nil, err
+	}
 	maxPages := poolBytes / int(pageSize)
 	if maxPages < 64 {
 		maxPages = 64
 	}
 	return &pager{
-		file: file, pageSize: int(pageSize), maxPages: maxPages,
+		file: file, crc: crc, pageSize: int(pageSize), maxPages: maxPages,
 		frames: make(map[uint32]*frame), order: list.New(),
 	}, nil
 }
@@ -96,8 +108,59 @@ func (p *pager) replayWrite(pgno uint32, data []byte) error {
 			break
 		}
 	}
-	_, err := fileWriteAt(p.file, data, int64(pgno)*int64(p.pageSize))
+	if _, err := fileWriteAt(p.file, data, int64(pgno)*int64(p.pageSize)); err != nil {
+		return err
+	}
+	return p.writeCrc(pgno, data)
+}
+
+func (p *pager) readCrc(pgno uint32) (uint32, bool, error) {
+	raw := make([]byte, 4)
+	if _, err := fileReadAt(p.crc, raw, int64(pgno)*4); err != nil {
+		if errors.Is(err, io.EOF) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	return binary.LittleEndian.Uint32(raw), true, nil
+}
+
+func (p *pager) writeCrc(pgno uint32, data []byte) error {
+	raw := make([]byte, 4)
+	binary.LittleEndian.PutUint32(raw, crc32c(data))
+	_, err := fileWriteAt(p.crc, raw, int64(pgno)*4)
 	return err
+}
+
+func (p *pager) ensureCrcs(pageCount uint32) error {
+	info, err := fileStat(p.file)
+	if err != nil {
+		return err
+	}
+	crcInfo, err := fileStat(p.crc)
+	if err != nil {
+		return err
+	}
+	limit := uint32(info.Size() / int64(p.pageSize))
+	if pageCount < limit {
+		limit = pageCount
+	}
+	page := make([]byte, p.pageSize)
+	for pgno := uint32(0); pgno < limit; pgno++ {
+		if int64(pgno)*4+4 <= crcInfo.Size() {
+			continue
+		}
+		if _, err := fileReadAt(p.file, page, int64(pgno)*int64(p.pageSize)); err != nil {
+			return err
+		}
+		if err := p.writeCrc(pgno, page); err != nil {
+			return err
+		}
+	}
+	if crcInfo.Size() > int64(pageCount)*4 {
+		return fileTruncate(p.crc, int64(pageCount)*4)
+	}
+	return nil
 }
 
 func (p *pager) flush(log *walLog, sync bool) (int, error) {
@@ -110,7 +173,10 @@ func (p *pager) flush(log *walLog, sync bool) (int, error) {
 	sortUint32(dirty)
 	if len(dirty) == 0 {
 		if sync {
-			return 0, fileSync(p.file)
+			if err := fileSync(p.file); err != nil {
+				return 0, err
+			}
+			return 0, fileSync(p.crc)
 		}
 		return 0, nil
 	}
@@ -123,15 +189,27 @@ func (p *pager) flush(log *walLog, sync bool) (int, error) {
 		if err := fileSync(p.file); err != nil {
 			return 0, err
 		}
+		if err := fileSync(p.crc); err != nil {
+			return 0, err
+		}
 	}
 	return len(dirty), nil
 }
 
 func (p *pager) truncatePages(pageCount uint32) error {
-	return fileTruncate(p.file, int64(pageCount)*int64(p.pageSize))
+	if err := fileTruncate(p.file, int64(pageCount)*int64(p.pageSize)); err != nil {
+		return err
+	}
+	return fileTruncate(p.crc, int64(pageCount)*4)
 }
 
-func (p *pager) close() error { return fileClose(p.file) }
+func (p *pager) close() error {
+	err := fileClose(p.file)
+	if crcErr := fileClose(p.crc); err == nil {
+		err = crcErr
+	}
+	return err
+}
 
 func (p *pager) cachedPages() int { return len(p.frames) }
 func (p *pager) dirtyPages() int {
@@ -156,6 +234,16 @@ func (p *pager) readDisk(pgno uint32) ([]byte, error) {
 	data := make([]byte, p.pageSize)
 	if _, err := fileReadAt(p.file, data, offset); err != nil {
 		return nil, err
+	}
+	expected, ok, err := p.readCrc(pgno)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, errf(ErrCorrupt, "页 %d 缺少校验值", pgno)
+	}
+	if crc32c(data) != expected {
+		return nil, errf(ErrCorrupt, "页 %d CRC 不符", pgno)
 	}
 	return data, nil
 }
@@ -199,6 +287,9 @@ func (p *pager) persistRun(log *walLog, run []uint32) error {
 	}
 	for _, pgno := range run {
 		if item, ok := p.frames[pgno]; ok {
+			if err := p.writeCrc(pgno, item.data); err != nil {
+				return err
+			}
 			item.dirty = false
 		}
 	}

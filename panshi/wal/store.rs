@@ -193,6 +193,7 @@ impl PageStore {
             header.generation,
         )?;
         let mut pager = Pager::open(&data_path, config.page_size, config.pool_bytes)?;
+        pager.ensure_crcs(header.page_count)?;
 
         let redo_lsn = scan
             .last_checkpoint()

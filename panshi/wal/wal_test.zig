@@ -723,3 +723,48 @@ test "撕裂尾部与身份校验" {
     const other_reader = try WalReader.init(io, allocator, root, 512, 1 << 20, other);
     try expectFailure(other_reader.scan(0), error.Format);
 }
+
+test "页校验" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "crc");
+    const id = testStoreId();
+    var page_no: u32 = 0;
+    {
+        const store = try PageStore.open(io, allocator, root, testConfig(), id);
+        defer store.deinit();
+        const tx = try store.begin();
+        defer tx.deinit();
+        page_no = try tx.allocate();
+        fillPage(try tx.get(page_no), 0x99);
+        _ = try tx.commit();
+        _ = try store.checkpoint();
+        var crc_buf: [160]u8 = undefined;
+        const crc_path = try std.fmt.bufPrint(&crc_buf, "{s}/store.crc", .{root});
+        const stat = try std.Io.Dir.cwd().statFile(io, crc_path, .{});
+        try testing.expectEqual(@as(u64, store.pageCount()) * 4, stat.size);
+    }
+
+    var crc_buf: [160]u8 = undefined;
+    const crc_path = try std.fmt.bufPrint(&crc_buf, "{s}/store.crc", .{root});
+    try std.Io.Dir.cwd().deleteFile(io, crc_path);
+    {
+        const store = try PageStore.open(io, allocator, root, testConfig(), id);
+        defer store.deinit();
+        const data = try store.get(page_no);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x99), data[0]);
+    }
+
+    var data_buf: [160]u8 = undefined;
+    const data_path = try std.fmt.bufPrint(&data_buf, "{s}/store.data", .{root});
+    var bytes = try std.Io.Dir.cwd().readFileAlloc(io, data_path, allocator, .limited(1 << 20));
+    defer allocator.free(bytes);
+    bytes[512] ^= 0xFF;
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = data_path, .data = bytes });
+    {
+        const store = try PageStore.open(io, allocator, root, testConfig(), id);
+        defer store.deinit();
+        try expectFailure(store.get(page_no), error.Corrupt);
+    }
+}

@@ -24,7 +24,7 @@ Python 是 spec，Rust 是生产主线，Go / C++ / Zig 按需对等实现，各
 | `cache/` | 按 cron 表达式过期的缓存装饰器 `cron_cache`（表达式对象在 `cron.py`） | [cache/README.md](cache/README.md) |
 | `data/` | 数据域契约：日历、交易日历、节假日、地区码与银行名录 | [data/README.md](data/README.md) |
 | `tool/` | 工程任务工具：工单、发布，以及版权头/许可证审计/VS Code 同步/模块运行器 | [tool/README.md](tool/README.md) |
-| `wal/` | WAL 页存储：缓冲池、事务、脏页写回、checkpoint 与崩溃恢复 | [wal/README.md](wal/README.md) |
+| `wal/` | WAL 页存储：缓冲池、事务、脏页写回、页校验、checkpoint 与崩溃恢复 | [wal/README.md](wal/README.md) |
 
 ## 约定
 

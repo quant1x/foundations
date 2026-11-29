@@ -311,6 +311,9 @@ func TestPagerCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := p.ensureCrcs(70); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := openPager(dataPath, 512, 0); !errors.Is(err, ErrSize) {
 		t.Fatal("池大小")
 	}

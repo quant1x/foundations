@@ -91,7 +91,7 @@ namespace panshi::wal {
     }
 
     File File::truncate_create(const std::filesystem::path &path) {
-        std::FILE *handle = open_handle(path, "wb");
+        std::FILE *handle = open_handle(path, "w+b");
         if (handle == nullptr) {
             throw std::system_error(errno, std::generic_category(), "创建 " + path.string());
         }
@@ -155,6 +155,12 @@ namespace panshi::wal {
             throw std::system_error(errno, std::generic_category(), "截断文件");
         }
 #endif
+    }
+
+    void File::flush() {
+        if (std::fflush(handle_) != 0) {
+            throw std::runtime_error("刷新文件缓冲失败");
+        }
     }
 
     void File::sync() {

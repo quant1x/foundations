@@ -37,6 +37,45 @@ func failNthSync(t *testing.T, nth int) {
 	t.Cleanup(func() { fileSync = old })
 }
 
+func failNthReadAt(t *testing.T, nth int) {
+	old := fileReadAt
+	count := 0
+	fileReadAt = func(file *os.File, data []byte, offset int64) (int, error) {
+		count++
+		if count == nth {
+			return 0, errBoom
+		}
+		return old(file, data, offset)
+	}
+	t.Cleanup(func() { fileReadAt = old })
+}
+
+func failNthFileStat(t *testing.T, nth int) {
+	old := fileStat
+	count := 0
+	fileStat = func(file *os.File) (os.FileInfo, error) {
+		count++
+		if count == nth {
+			return nil, errBoom
+		}
+		return old(file)
+	}
+	t.Cleanup(func() { fileStat = old })
+}
+
+func failNthClose(t *testing.T, nth int) {
+	old := fileClose
+	count := 0
+	fileClose = func(file *os.File) error {
+		count++
+		if count == nth {
+			return errBoom
+		}
+		return old(file)
+	}
+	t.Cleanup(func() { fileClose = old })
+}
+
 func failNthTruncate(t *testing.T, nth int) {
 	old := fileTruncate
 	count := 0
@@ -485,6 +524,9 @@ func TestPagerReadEvictError(t *testing.T) {
 	osWriteFile(dataPath, make([]byte, 3*512), 0o644)
 	log := mustOpenLog(t, root)
 	p, _ := openPager(dataPath, 512, 1<<20)
+	if err := p.ensureCrcs(3); err != nil {
+		t.Fatal(err)
+	}
 	p.maxPages = 1
 	p.frames[0] = &frame{data: make([]byte, 512), dirty: true}
 	p.order.PushBack(uint32(0))
@@ -587,5 +629,199 @@ func TestCommitRecordError(t *testing.T) {
 	failNthWriteAt(t, 3)
 	if _, err := tx.Commit(); !errors.Is(err, errBoom) {
 		t.Fatal("commit record")
+	}
+}
+
+func crcPager(t *testing.T, name string, pages int) (*pager, string) {
+	t.Helper()
+	root := workspace(t, name)
+	dataPath := filepath.Join(root, "store.data")
+	if err := osWriteFile(dataPath, make([]byte, pages*512), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err := openPager(dataPath, 512, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.close() })
+	return p, dataPath
+}
+
+func TestPagerCrcOpenError(t *testing.T) {
+	root := workspace(t, "pager-crc-open")
+	dataPath := filepath.Join(root, "store.data")
+	if err := osWriteFile(dataPath, make([]byte, 512), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	failNthOpenFile(t, 2)
+	if _, err := openPager(dataPath, 512, 1024); !errors.Is(err, errBoom) {
+		t.Fatal("crc 打开失败")
+	}
+}
+
+func TestPagerCrcReadBranches(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-read", 2)
+	// 缺校验值(EOF)
+	if _, err := p.read(nil, 0); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("缺校验值")
+	}
+	// 校验表读的一般错误
+	_ = fileClose(p.crc)
+	if _, err := p.read(nil, 1); err == nil || errors.Is(err, ErrCorrupt) {
+		t.Fatal("crc 读错误")
+	}
+}
+
+func TestPagerCrcEnsureErrors(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+	}{
+		{"data-stat", func(t *testing.T) { breakFileStat(t) }},
+		{"crc-stat", func(t *testing.T) { failNthFileStat(t, 2) }},
+		{"data-read", func(t *testing.T) { failNthReadAt(t, 1) }},
+		{"crc-write", func(t *testing.T) { failNthWriteAt(t, 1) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := crcPager(t, "pager-crc-ensure-"+tc.name, 2)
+			tc.setup(t)
+			if err := p.ensureCrcs(2); !errors.Is(err, errBoom) {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestPagerCrcEnsureShrink(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-shrink", 4)
+	if err := p.ensureCrcs(4); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ensureCrcs(2); err != nil {
+		t.Fatal(err)
+	}
+	info, err := p.crc.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != 8 {
+		t.Fatalf("crc 长度 = %d", info.Size())
+	}
+}
+
+func TestPagerCrcEnsureTruncateError(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-shrink-error", 4)
+	if err := p.ensureCrcs(4); err != nil {
+		t.Fatal(err)
+	}
+	failNthTruncate(t, 1)
+	if err := p.ensureCrcs(2); !errors.Is(err, errBoom) {
+		t.Fatal("crc 截断失败")
+	}
+}
+
+func TestPagerCrcPersistError(t *testing.T) {
+	root := workspace(t, "pager-crc-persist")
+	dataPath := filepath.Join(root, "store.data")
+	if err := osWriteFile(dataPath, make([]byte, 2*512), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log := mustOpenLog(t, root)
+	defer log.close()
+	p, err := openPager(dataPath, 512, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	if err := p.ensureCrcs(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.write(log, 0, make([]byte, 512), 0); err != nil {
+		t.Fatal(err)
+	}
+	failNthWriteAt(t, 2)
+	if _, err := p.flush(log, false); !errors.Is(err, errBoom) {
+		t.Fatal("crc 写失败")
+	}
+}
+
+func TestPagerCrcSyncError(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-sync", 2)
+	failNthSync(t, 2)
+	if _, err := p.flush(nil, true); !errors.Is(err, errBoom) {
+		t.Fatal("crc 同步失败")
+	}
+}
+
+func TestPagerCrcTruncateError(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-truncate", 2)
+	failNthTruncate(t, 2)
+	if err := p.truncatePages(1); !errors.Is(err, errBoom) {
+		t.Fatal("crc 截断失败")
+	}
+}
+
+func TestPagerCrcCloseError(t *testing.T) {
+	p, _ := crcPager(t, "pager-crc-close", 1)
+	failNthClose(t, 2)
+	if err := p.close(); !errors.Is(err, errBoom) {
+		t.Fatal("crc 关闭失败")
+	}
+}
+
+func TestPagerCrcMismatch(t *testing.T) {
+	p, dataPath := crcPager(t, "pager-crc-mismatch", 2)
+	if err := p.ensureCrcs(2); err != nil {
+		t.Fatal(err)
+	}
+	_ = p.close()
+
+	bytes, err := osReadFile(dataPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bytes[512] ^= 0xFF
+	if err := osWriteFile(dataPath, bytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p, err = openPager(dataPath, 512, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.close()
+	if _, err := p.read(nil, 1); !errors.Is(err, ErrCorrupt) {
+		t.Fatal("crc 不符")
+	}
+}
+
+func TestOpenCrcEnsureError(t *testing.T) {
+	root := workspace(t, "open-crc-error")
+	failNthFileStat(t, 2)
+	if _, err := Open(root, testConfig(), nil); !errors.Is(err, errBoom) {
+		t.Fatal("补齐校验值失败")
+	}
+}
+
+func TestCheckpointSecondSyncError(t *testing.T) {
+	root := workspace(t, "checkpoint-second-sync")
+	store, err := Open(root, testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	tx, err := store.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Allocate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	failNthSync(t, 4)
+	if _, err := store.Checkpoint(); !errors.Is(err, errBoom) {
+		t.Fatal("checkpoint 第二次 sync")
 	}
 }

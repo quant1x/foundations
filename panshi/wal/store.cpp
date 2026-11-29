@@ -59,6 +59,7 @@ namespace panshi::wal {
         log_                 = std::make_unique<WalLog>(
             wal_dir_, config_.page_size, config_.segment_size, store_id_, header.generation);
         pager_ = std::make_unique<Pager>(data_path_, config_.page_size, config_.pool_bytes, *log_);
+        pager_->ensure_crcs(header.page_count);
 
         const auto [batches, pages] = replay(scan);
         pager_->flush(true);

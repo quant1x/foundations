@@ -98,6 +98,11 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 		return nil, err
 	}
 	store.pager = pageCache
+	if err := pageCache.ensureCrcs(header.PageCount); err != nil {
+		_ = pageCache.close()
+		_ = log.close()
+		return nil, err
+	}
 
 	redo := uint64(0)
 	if checkpoint, ok := scan.LastCheckpoint(); ok {

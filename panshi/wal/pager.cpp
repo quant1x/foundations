@@ -12,6 +12,15 @@ namespace panshi::wal {
 
     namespace {
 
+        File open_crc(const std::filesystem::path &data_path) {
+            std::filesystem::path crc_path = data_path;
+            crc_path.replace_extension(".crc");
+            if (std::filesystem::exists(crc_path)) {
+                return File::open(crc_path);
+            }
+            return File::truncate_create(crc_path);
+        }
+
         std::size_t max_pages_from(std::int64_t pool_bytes, std::uint32_t page_size) {
             if (pool_bytes <= 0) {
                 throw WalSizeError("pool_bytes 必须为正, 收到 " + std::to_string(pool_bytes));
@@ -22,7 +31,11 @@ namespace panshi::wal {
     }  // namespace
 
     Pager::Pager(std::filesystem::path path, std::uint32_t page_size, std::int64_t pool_bytes, WalLog &log)
-        : page_size_(page_size), log_(log), max_pages_(max_pages_from(pool_bytes, page_size)), file_(File::open(path)) {
+        : page_size_(page_size)
+        , log_(log)
+        , max_pages_(max_pages_from(pool_bytes, page_size))
+        , file_(File::open(path))
+        , crc_(open_crc(path)) {
     }
 
     std::vector<std::uint8_t> Pager::read(std::uint32_t pgno) {
@@ -77,6 +90,7 @@ namespace panshi::wal {
             frames_.erase(found);
         }
         file_.write_at(static_cast<std::uint64_t>(pgno) * page_size_, data);
+        write_crc(pgno, data);
     }
 
     std::size_t Pager::flush(bool sync) {
@@ -90,6 +104,7 @@ namespace panshi::wal {
         if (dirty.empty()) {
             if (sync) {
                 file_.sync();
+                crc_.sync();
             }
             return 0;
         }
@@ -98,16 +113,46 @@ namespace panshi::wal {
         }
         if (sync) {
             file_.sync();
+            crc_.sync();
+        } else {
+            file_.flush();
+            crc_.flush();
         }
         return dirty.size();
     }
 
     void Pager::truncate_pages(std::uint32_t page_count) {
         file_.truncate_to(static_cast<std::uint64_t>(page_count) * page_size_);
+        crc_.truncate_to(static_cast<std::uint64_t>(page_count) * 4);
+    }
+
+    void Pager::ensure_crcs(std::uint32_t page_count) {
+        const auto                data_pages = static_cast<std::uint32_t>(file_.size() / page_size_);
+        const std::uint32_t       limit      = std::min(page_count, data_pages);
+        std::vector<std::uint8_t> page(page_size_);
+        for (std::uint32_t pgno = 0; pgno < limit; ++pgno) {
+            const std::uint64_t index = static_cast<std::uint64_t>(pgno) * 4;
+            if (index + 4 <= crc_.size()) {
+                continue;
+            }
+            file_.read_exact(static_cast<std::uint64_t>(pgno) * page_size_, page);
+            write_crc(pgno, page);
+        }
+        if (crc_.size() > static_cast<std::uint64_t>(page_count) * 4) {
+            crc_.truncate_to(static_cast<std::uint64_t>(page_count) * 4);
+        }
+        crc_.flush();
+    }
+
+    void Pager::write_crc(std::uint32_t pgno, std::span<const std::uint8_t> data) {
+        std::array<std::uint8_t, 4> raw{};
+        write_u32(raw, 0, crc32c(data));
+        crc_.write_at(static_cast<std::uint64_t>(pgno) * 4, raw);
     }
 
     void Pager::close() {
         file_.close();
+        crc_.close();
     }
 
     std::size_t Pager::dirty_pages() const {
@@ -128,6 +173,15 @@ namespace panshi::wal {
         }
         std::vector<std::uint8_t> data(page_size_);
         file_.read_exact(offset, data);
+        const std::uint64_t index = static_cast<std::uint64_t>(pgno) * 4;
+        if (index + 4 > crc_.size()) {
+            throw WalCorruptError("页 " + std::to_string(pgno) + " 缺少校验值");
+        }
+        std::array<std::uint8_t, 4> raw{};
+        crc_.read_exact(index, raw);
+        if (crc32c(data) != read_u32(raw, 0)) {
+            throw WalCorruptError("页 " + std::to_string(pgno) + " CRC 不符");
+        }
         return data;
     }
 
@@ -190,6 +244,7 @@ namespace panshi::wal {
         for (const std::uint32_t pgno : run) {
             const auto found = frames_.find(pgno);
             if (found != frames_.end()) {
+                write_crc(pgno, found->second.data);
                 found->second.dirty = false;
             }
         }

@@ -625,6 +625,40 @@ namespace {
                                       [&] { PageStore store(truncated_root, test_config(), id); });
     }
 
+    // ---- 页校验 -----------------------------------------------------------
+
+    void page_checksum() {
+        const fs::path root = workspace("crc");
+        const StoreId  id   = test_store_id();
+        {
+            PageStore store(root, test_config(), id);
+            auto      tx   = store.begin();
+            auto      page = tx->allocate();
+            fill_page(tx->get(page), 0x99);
+            tx->commit();
+            store.checkpoint();
+            check("校验/表长度",
+                  fs::file_size(root / "store.crc") == static_cast<std::uintmax_t>(store.page_count()) * 4);
+        }
+        fs::remove(root / "store.crc");
+        {
+            PageStore  store(root, test_config(), id);
+            const auto data = store.get(1);
+            check("校验/缺表重建", data[0] == 0x99);
+        }
+        {
+            const fs::path data_path = root / "store.data";
+            auto           bytes     = read_bytes(data_path);
+            bytes[512] ^= 0xFF;
+            std::ofstream output(data_path, std::ios::binary);
+            output.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
+        {
+            PageStore store(root, test_config(), id);
+            check_throws<WalCorruptError>("校验/数据页 CRC 不符", [&] { (void)store.get(1); });
+        }
+    }
+
     // ---- 配置身份 ---------------------------------------------------------
 
     void identity() {
@@ -821,6 +855,7 @@ int main() {
         transaction();
         checkpoint_and_recovery();
         identity();
+        page_checksum();
         log_and_reader();
     } catch (const std::exception &error) {
         std::cout << "FAIL 未捕获异常: " << error.what() << std::endl;

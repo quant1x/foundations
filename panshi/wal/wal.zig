@@ -424,11 +424,11 @@ pub const File = struct {
         };
     }
 
-    /// 在目录句柄下创建或截断文件。
+    /// 在目录句柄下创建或截断文件; 句柄可读写。
     pub fn createTruncateAt(io: std.Io, dir: std.Io.Dir, name: []const u8) !File {
         return .{
             .io = io,
-            .handle = try dir.createFile(io, name, .{}),
+            .handle = try dir.createFile(io, name, .{ .read = true }),
         };
     }
 
@@ -459,9 +459,14 @@ pub const File = struct {
         return try self.handle.?.length(self.io);
     }
 
+    /// 从偏移读, 返回实际读到的字节数; 不把短读当错误。
+    pub fn readAt(self: *const File, offset: u64, out: []u8) !usize {
+        return try self.handle.?.readPositionalAll(self.io, out, offset);
+    }
+
     /// 从偏移读满 `out.len` 字节。
     pub fn readExact(self: *const File, offset: u64, out: []u8) !void {
-        const count = try self.handle.?.readPositionalAll(self.io, out, offset);
+        const count = try self.readAt(offset, out);
         if (count != out.len) {
             return error.Corrupt;
         }

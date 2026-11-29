@@ -336,7 +336,9 @@ class PageStore:
             page_size=self.config.page_size,
             pool_bytes=self.config.pool_bytes,
             log=self._log,
+            crc_path=self.root / "store.crc",
         )
+        self._pager.ensure_crcs(header.page_count)
 
         replayed_batches, replayed_pages = self._replay(scan)
         self._pager.flush(sync=True)

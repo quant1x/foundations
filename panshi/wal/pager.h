@@ -49,6 +49,9 @@ namespace panshi::wal {
 
         void truncate_pages(std::uint32_t page_count);
 
+        /// 为已有页补齐缺失的校验值, 并把校验表截到 `page_count` 项。
+        void ensure_crcs(std::uint32_t page_count);
+
         void close();
 
         [[nodiscard]] std::size_t   cached_pages() const { return frames_.size(); }
@@ -65,6 +68,7 @@ namespace panshi::wal {
         };
 
         std::vector<std::uint8_t>               read_disk(std::uint32_t pgno) const;
+        void                                    write_crc(std::uint32_t pgno, std::span<const std::uint8_t> data);
         void                                    touch(std::uint32_t pgno);
         void                                    evict();
         std::vector<std::vector<std::uint32_t>> runs(const std::vector<std::uint32_t> &dirty) const;
@@ -74,6 +78,7 @@ namespace panshi::wal {
         WalLog                                  &log_;
         std::size_t                              max_pages_;
         File                                     file_;
+        File                                     crc_;
         std::unordered_map<std::uint32_t, Frame> frames_;
         std::list<std::uint32_t>                 order_;
         std::uint64_t                            hits_   = 0;

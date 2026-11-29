@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-//! 数据文件与缓冲池: 定长页读写、LRU 缓存、脏页写回与写前规则。
+//! 数据文件与缓冲池: 定长页读写、LRU 缓存、脏页写回、页校验与写前规则。
 //!
 //! 与 Python 侧 `panshi/wal/pager.py` 同义。一页只有在
 //! `log.durable_lsn() >= page_lsn` 之后才允许写进数据文件; 连续脏页合并成一次写。
+//! 每页的 CRC-32C 存在旁路表 `store.crc`(每页 4 字节), 数据文件 `sync` 之后才 `sync` 校验表。
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::{File, OpenOptions};
@@ -24,6 +25,7 @@ struct Frame {
 /// 数据文件的页读写与缓冲池。
 pub struct Pager {
     file: File,
+    crc: File,
     page_size: usize,
     max_pages: usize,
     pool: HashMap<u32, Frame>,
@@ -44,8 +46,15 @@ impl Pager {
             return Err(WalError::Size("pool_bytes 必须为正".to_string()));
         }
         let file = OpenOptions::new().read(true).write(true).open(path)?;
+        let crc = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path.with_extension("crc"))?;
         Ok(Self {
             file,
+            crc,
             page_size: page_size as usize,
             max_pages: (pool_bytes / page_size as usize).max(64),
             pool: HashMap::new(),
@@ -125,6 +134,46 @@ impl Pager {
         self.file
             .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
         self.file.write_all(data)?;
+        self.write_crc(pgno, data)?;
+        Ok(())
+    }
+
+    /// 为已有页补齐缺失的校验值, 并把校验表截到 `page_count` 项。
+    ///
+    /// # 错误
+    /// 数据文件读失败或校验表写失败时返回 [`WalError::Io`]。
+    pub fn ensure_crcs(&mut self, page_count: u32) -> Result<()> {
+        let data_pages = (self.file.metadata()?.len() / self.page_size as u64) as u32;
+        let limit = page_count.min(data_pages);
+        for pgno in 0..limit {
+            if self.read_crc(pgno)?.is_none() {
+                let mut page = vec![0u8; self.page_size];
+                self.file
+                    .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
+                self.file.read_exact(&mut page)?;
+                self.write_crc(pgno, &page)?;
+            }
+        }
+        if self.crc.metadata()?.len() > u64::from(page_count) * 4 {
+            self.crc.set_len(u64::from(page_count) * 4)?;
+        }
+        self.crc.flush()?;
+        Ok(())
+    }
+
+    fn read_crc(&mut self, pgno: u32) -> Result<Option<u32>> {
+        self.crc.seek(SeekFrom::Start(u64::from(pgno) * 4))?;
+        let mut raw = [0u8; 4];
+        match self.crc.read_exact(&mut raw) {
+            Ok(()) => Ok(Some(u32::from_le_bytes(raw))),
+            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn write_crc(&mut self, pgno: u32, data: &[u8]) -> Result<()> {
+        self.crc.seek(SeekFrom::Start(u64::from(pgno) * 4))?;
+        self.crc.write_all(&fmt::crc32c(data, 0).to_le_bytes())?;
         Ok(())
     }
 
@@ -143,14 +192,17 @@ impl Pager {
         if dirty.is_empty() {
             if sync {
                 self.file.sync_all()?;
+                self.crc.sync_all()?;
             }
             return Ok(0);
         }
         for run in self.runs(&dirty) {
             self.persist_run(log, &run)?;
         }
+        self.crc.flush()?;
         if sync {
             self.file.sync_all()?;
+            self.crc.sync_all()?;
         }
         Ok(dirty.len())
     }
@@ -159,6 +211,7 @@ impl Pager {
     pub fn truncate_pages(&mut self, page_count: u32) -> Result<()> {
         self.file
             .set_len(u64::from(page_count) * self.page_size as u64)?;
+        self.crc.set_len(u64::from(page_count) * 4)?;
         Ok(())
     }
 
@@ -200,6 +253,12 @@ impl Pager {
         let mut data = vec![0u8; self.page_size];
         self.file.seek(SeekFrom::Start(offset))?;
         self.file.read_exact(&mut data)?;
+        let expected = self
+            .read_crc(pgno)?
+            .ok_or_else(|| WalError::Corrupt(format!("页 {pgno} 缺少校验值")))?;
+        if fmt::crc32c(&data, 0) != expected {
+            return Err(WalError::Corrupt(format!("页 {pgno} CRC 不符")));
+        }
         Ok(data)
     }
 
@@ -237,6 +296,10 @@ impl Pager {
             .seek(SeekFrom::Start(u64::from(run[0]) * self.page_size as u64))?;
         self.file.write_all(&blob)?;
         for pgno in run {
+            if let Some(frame) = self.pool.get(pgno) {
+                let data = frame.data.clone();
+                self.write_crc(*pgno, &data)?;
+            }
             if let Some(frame) = self.pool.get_mut(pgno) {
                 frame.dirty = false;
             }
@@ -292,7 +355,8 @@ mod tests {
         let root = workspace(name);
         let path = data_file(&root, 4);
         let log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
-        let pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        pager.ensure_crcs(4).unwrap();
         (root, log, pager)
     }
 
@@ -347,6 +411,7 @@ mod tests {
         let path = data_file(&root, 70);
         let mut log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
         let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        pager.ensure_crcs(70).unwrap();
         for pgno in 0..70u32 {
             pager.read(&mut log, pgno).unwrap();
         }
@@ -369,6 +434,36 @@ mod tests {
         pager.write(&mut log, 2, &[0xBBu8; PAGE], page_lsn).unwrap();
         assert!(pager.flush(&mut log, false).unwrap() >= 1);
         assert!(log.durable_lsn() > before);
+    }
+
+    #[test]
+    fn crc_repairs_and_detects_corruption() {
+        let root = workspace("rust-pager-crc");
+        let path = data_file(&root, 4);
+        let mut log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        assert!(matches!(pager.read(&mut log, 0), Err(WalError::Corrupt(_))));
+
+        pager.ensure_crcs(4).unwrap();
+        assert_eq!(pager.read(&mut log, 1).unwrap()[0], 1);
+        assert_eq!(fs::metadata(root.join("store.crc")).unwrap().len(), 16);
+
+        pager.ensure_crcs(2).unwrap();
+        assert_eq!(fs::metadata(root.join("store.crc")).unwrap().len(), 8);
+
+        pager.truncate_pages(2).unwrap();
+        assert_eq!(
+            fs::metadata(root.join("store.data")).unwrap().len(),
+            2 * PAGE as u64
+        );
+
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[PAGE] ^= 0xFF;
+        fs::write(&path, &bytes).unwrap();
+        drop(pager);
+
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        assert!(matches!(pager.read(&mut log, 1), Err(WalError::Corrupt(_))));
     }
 
     #[test]

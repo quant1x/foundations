@@ -52,6 +52,9 @@ namespace panshi::wal {
 
         void truncate_to(std::uint64_t size);
 
+        /// 把用户态缓冲交给操作系统(不做 `fsync`)。
+        void flush();
+
         /// 把用户态缓冲交给操作系统并 `fsync`。
         void sync();
 

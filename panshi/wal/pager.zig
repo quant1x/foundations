@@ -24,6 +24,8 @@ pub const Pager = struct {
     log: *log_mod.WalLog,
     max_pages: usize,
     file: wal.File,
+    crc: wal.File,
+    crc_path: []u8,
     frames: std.AutoHashMap(u32, Frame),
     order: std.ArrayList(u32),
     hits: u64 = 0,
@@ -42,6 +44,14 @@ pub const Pager = struct {
             return error.Size;
         }
         const pages: usize = @intCast(@divTrunc(pool_bytes, @as(i64, page_size)));
+        const extension = std.fs.path.extension(path);
+        const stem = path[0 .. path.len - extension.len];
+        const crc_path = try std.mem.concat(allocator, u8, &.{ stem, ".crc" });
+        errdefer allocator.free(crc_path);
+        const crc = wal.File.open(io, crc_path) catch |err| switch (err) {
+            error.FileNotFound => try wal.File.createTruncate(io, crc_path),
+            else => return err,
+        };
         return .{
             .io = io,
             .allocator = allocator,
@@ -49,6 +59,8 @@ pub const Pager = struct {
             .log = log,
             .max_pages = @max(64, pages),
             .file = try wal.File.open(io, path),
+            .crc = crc,
+            .crc_path = crc_path,
             .frames = std.AutoHashMap(u32, Frame).init(allocator),
             .order = .empty,
         };
@@ -62,6 +74,8 @@ pub const Pager = struct {
         self.frames.deinit();
         self.order.deinit(self.allocator);
         self.file.close();
+        self.crc.close();
+        self.allocator.free(self.crc_path);
         self.* = undefined;
     }
 
@@ -111,6 +125,7 @@ pub const Pager = struct {
             self.allocator.free(old.value.data);
         }
         try self.file.writeAt(@as(u64, pgno) * @as(u64, self.page_size), data);
+        try self.writeCrc(pgno, data);
     }
 
     /// 把脏页按页号顺序写回数据文件, 连续页合并成一次写。
@@ -127,6 +142,7 @@ pub const Pager = struct {
         if (dirty.items.len == 0) {
             if (sync) {
                 try self.file.sync();
+                try self.crc.sync();
             }
             return 0;
         }
@@ -144,16 +160,38 @@ pub const Pager = struct {
         }
         if (sync) {
             try self.file.sync();
+            try self.crc.sync();
         }
         return dirty.items.len;
     }
 
     pub fn truncatePages(self: *Pager, page_count: u32) !void {
         try self.file.truncate(@as(u64, page_count) * @as(u64, self.page_size));
+        try self.crc.truncate(@as(u64, page_count) * 4);
+    }
+
+    /// 为已有页补齐缺失的校验值, 并把校验表截到 `page_count` 项。
+    pub fn ensureCrcs(self: *Pager, page_count: u32) !void {
+        const data_pages: u32 = @intCast((try self.file.size()) / self.page_size);
+        const limit = @min(page_count, data_pages);
+        const page = try self.allocator.alloc(u8, self.page_size);
+        defer self.allocator.free(page);
+        var pgno: u32 = 0;
+        while (pgno < limit) : (pgno += 1) {
+            if (try self.crc.size() >= @as(u64, pgno) * 4 + 4) {
+                continue;
+            }
+            try self.file.readExact(@as(u64, pgno) * @as(u64, self.page_size), page);
+            try self.writeCrc(pgno, page);
+        }
+        if (try self.crc.size() > @as(u64, page_count) * 4) {
+            try self.crc.truncate(@as(u64, page_count) * 4);
+        }
     }
 
     pub fn close(self: *Pager) void {
         self.file.close();
+        self.crc.close();
     }
 
     pub fn cachedPages(self: *const Pager) usize {
@@ -180,6 +218,10 @@ pub const Pager = struct {
         const data = try self.allocator.alloc(u8, self.page_size);
         errdefer self.allocator.free(data);
         try self.file.readExact(offset, data);
+        const expected = (try self.readCrc(pgno)) orelse return error.Corrupt;
+        if (wal.crc32c(data, 0) != expected) {
+            return error.Corrupt;
+        }
         return data;
     }
 
@@ -218,6 +260,21 @@ pub const Pager = struct {
         }
     }
 
+    fn readCrc(self: *Pager, pgno: u32) !?u32 {
+        var raw: [4]u8 = undefined;
+        const count = try self.crc.readAt(@as(u64, pgno) * 4, &raw);
+        if (count != 4) {
+            return null;
+        }
+        return std.mem.readInt(u32, &raw, .little);
+    }
+
+    fn writeCrc(self: *Pager, pgno: u32, data: []const u8) !void {
+        var raw: [4]u8 = undefined;
+        std.mem.writeInt(u32, &raw, wal.crc32c(data, 0), .little);
+        try self.crc.writeAt(@as(u64, pgno) * 4, &raw);
+    }
+
     fn persistRun(self: *Pager, run: []const u32) !void {
         var max_lsn: u64 = 0;
         var blob: std.ArrayList(u8) = .empty;
@@ -234,6 +291,7 @@ pub const Pager = struct {
         try self.file.writeAt(@as(u64, run[0]) * @as(u64, self.page_size), blob.items);
         for (run) |pgno| {
             if (self.frames.getPtr(pgno)) |frame| {
+                try self.writeCrc(pgno, frame.data);
                 frame.dirty = false;
             }
         }
