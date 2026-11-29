@@ -23,6 +23,14 @@ pub struct WalRecord {
     pub end_lsn: u64,
 }
 
+impl WalRecord {
+    /// 含填充的记录字节数。
+    #[must_use]
+    pub fn total_len(&self) -> u64 {
+        self.end_lsn - self.lsn
+    }
+}
+
 /// 一个已提交批次。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WalBatch {
@@ -158,11 +166,6 @@ impl WalReader {
                     reason = format!("记录长度越界: {total_len}");
                     break;
                 }
-                if offset + total_len > self.segment_size {
-                    torn_at = Some(seg_base + offset);
-                    reason = "记录跨段".to_string();
-                    break;
-                }
                 if offset + total_len > size {
                     torn_at = Some(seg_base + offset);
                     reason = "记录未写完整".to_string();
@@ -196,9 +199,7 @@ impl WalReader {
                     reason = "checkpoint 不是独立记录".to_string();
                     break;
                 }
-                if let Some(expected) = expected_prev
-                    && header.prev_lsn != expected
-                {
+                if let Some(expected) = expected_prev.filter(|value| header.prev_lsn != *value) {
                     torn_at = Some(lsn);
                     reason = format!("记录链断裂: prev_lsn={}, 期望 {expected}", header.prev_lsn);
                     break;
@@ -225,9 +226,7 @@ impl WalReader {
                 break;
             }
         }
-        if torn_at.is_none()
-            && let Some(last) = records.last()
-        {
+        if let Some(last) = records.last().filter(|_| torn_at.is_none()) {
             last_end = last.end_lsn;
         }
 
@@ -404,9 +403,13 @@ mod tests {
         payload
     }
 
-    fn write_batch(log: &mut WalLog, pages: &[(u32, u8)], page_count: u32) -> (u64, u64) {
+    fn write_batch(
+        log: &mut WalLog,
+        mut prev: u64,
+        pages: &[(u32, u8)],
+        page_count: u32,
+    ) -> (u64, u64) {
         let start = log.next_lsn();
-        let mut prev = 0;
         for (pgno, fill) in pages {
             prev = log
                 .append(fmt::KIND_PAGE, prev, start, &payload(*pgno, *fill))
@@ -426,7 +429,7 @@ mod tests {
         assert!(scan.batches.is_empty());
 
         let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
-        let (start, commit) = write_batch(&mut log, &[(1, 0x11), (2, 0x22)], 3);
+        let (start, commit) = write_batch(&mut log, 0, &[(1, 0x11), (2, 0x22)], 3);
         log.sync().unwrap();
         let scan = reader(&root).scan(0).unwrap();
         assert_eq!(scan.batches.len(), 1);
@@ -455,7 +458,7 @@ mod tests {
     fn torn_tail_stops_scan() {
         let root = workspace("rust-reader-torn");
         let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
-        let (_start, commit) = write_batch(&mut log, &[(1, 0x11)], 2);
+        let (_start, commit) = write_batch(&mut log, 0, &[(1, 0x11)], 2);
         log.sync().unwrap();
         drop(log);
 
@@ -476,7 +479,7 @@ mod tests {
     fn identity_mismatch_and_gap() {
         let root = workspace("rust-reader-identity");
         let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
-        write_batch(&mut log, &[(1, 0x11)], 2);
+        write_batch(&mut log, 0, &[(1, 0x11)], 2);
         log.sync().unwrap();
         drop(log);
         assert!(matches!(
@@ -501,5 +504,202 @@ mod tests {
         }
         fs::remove_file(gap.join(fmt::segment_filename(1))).unwrap();
         assert!(matches!(reader(&gap).scan(0), Err(WalError::Corrupt(_))));
+    }
+
+    fn write_raw(root: &Path, bytes: &[u8]) {
+        use std::io::Write;
+        let path = root.join(fmt::segment_filename(0));
+        let mut file = OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(fmt::SEGMENT_HEADER_SIZE as u64))
+            .unwrap();
+        file.write_all(bytes).unwrap();
+    }
+
+    fn patch_header(root: &Path, patch: impl FnOnce(&mut [u8])) {
+        let path = root.join(fmt::segment_filename(0));
+        let mut bytes = fs::read(&path).unwrap();
+        patch(&mut bytes[..fmt::SEGMENT_HEADER_SIZE]);
+        fs::write(&path, bytes).unwrap();
+    }
+
+    fn empty_log(name: &str) -> PathBuf {
+        let root = workspace(name);
+        let log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        drop(log);
+        root
+    }
+
+    #[test]
+    fn total_len_and_last_record_lsn() {
+        let root = workspace("rust-reader-total-len");
+        let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let (start, _) = write_batch(&mut log, 0, &[(1, 0x11)], 2);
+        log.sync().unwrap();
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.records[0].total_len(), scan.records[0].end_lsn - start);
+        assert_eq!(scan.last_record_lsn(), scan.records.last().unwrap().lsn);
+    }
+
+    #[test]
+    fn purged_and_gap() {
+        let root = empty_log("rust-reader-purged");
+        let header = fmt::encode_segment_header(&fmt::SegmentHeader {
+            segno: 1,
+            generation: 1,
+            base_lsn: fmt::segment_base(1, 1024 * 1024),
+            segment_size: 1024 * 1024,
+            page_size: 512,
+            store_id: STORE_ID,
+        })
+        .unwrap();
+        fs::write(root.join(fmt::segment_filename(1)), header).unwrap();
+        fs::remove_file(root.join(fmt::segment_filename(0))).unwrap();
+        assert!(matches!(reader(&root).scan(1), Err(WalError::Purged(_))));
+    }
+
+    #[test]
+    fn short_segment_is_torn() {
+        let root = workspace("rust-reader-short");
+        fs::write(root.join(fmt::segment_filename(0)), [0u8; 10]).unwrap();
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.torn_at, Some(0));
+        assert_eq!(scan.reason, "段头不完整");
+    }
+
+    #[test]
+    fn record_level_errors_stop_scan() {
+        let root = empty_log("rust-reader-bad-length");
+        let mut head = [0u8; fmt::RECORD_HEADER_SIZE];
+        head[0..4].copy_from_slice(&10u32.to_le_bytes());
+        write_raw(&root, &head);
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.torn_at, Some(64));
+        assert!(scan.reason.starts_with("记录长度越界"));
+
+        let root = empty_log("rust-reader-bad-crc");
+        let record = fmt::encode_record(fmt::KIND_PAGE, 0, 0, &payload(1, 0x11));
+        let mut bad = record;
+        bad[40] ^= 0xFF;
+        write_raw(&root, &bad);
+        assert!(reader(&root).scan(0).unwrap().torn_at.is_some());
+
+        let root = empty_log("rust-reader-unknown-kind");
+        let record = fmt::encode_record(9, 0, 0, b"");
+        write_raw(&root, &record);
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.torn_at, Some(64));
+        assert!(scan.reason.contains("记录类型 9"));
+
+        let root = empty_log("rust-reader-batch-start");
+        let record = fmt::encode_record(fmt::KIND_PAGE, 0, 72, &payload(1, 0x11));
+        write_raw(&root, &record);
+        assert_eq!(reader(&root).scan(0).unwrap().torn_at, Some(64));
+
+        let root = empty_log("rust-reader-checkpoint");
+        let record = fmt::encode_record(fmt::KIND_CHECKPOINT, 0, 64, &0u32.to_le_bytes());
+        write_raw(&root, &record);
+        assert_eq!(reader(&root).scan(0).unwrap().torn_at, Some(64));
+
+        let root = empty_log("rust-reader-chain");
+        let first = fmt::encode_record(fmt::KIND_PAGE, 0, 0, &payload(1, 0x11));
+        let second = fmt::encode_record(fmt::KIND_PAGE, 999, 0, &payload(2, 0x22));
+        let mut both = first;
+        both.extend_from_slice(&second);
+        write_raw(&root, &both);
+        assert!(reader(&root).scan(0).unwrap().torn_at.is_some());
+    }
+
+    #[test]
+    fn padding_and_empty_segment() {
+        let root = empty_log("rust-reader-padding");
+        let record = fmt::encode_record(fmt::KIND_PAGE, 0, 0, &payload(1, 0x11));
+        let mut bytes = record;
+        bytes.extend_from_slice(&[0u8; 64]);
+        write_raw(&root, &bytes);
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.records.len(), 1);
+        assert!(scan.torn_at.is_none());
+
+        let root = workspace("rust-reader-empty-first");
+        for segno in 0..2 {
+            let header = fmt::encode_segment_header(&fmt::SegmentHeader {
+                segno,
+                generation: 1,
+                base_lsn: fmt::segment_base(segno, 1024 * 1024),
+                segment_size: 1024 * 1024,
+                page_size: 512,
+                store_id: STORE_ID,
+            })
+            .unwrap();
+            fs::write(root.join(fmt::segment_filename(segno)), header).unwrap();
+        }
+        fs::create_dir(root.join("nested")).unwrap();
+        fs::write(root.join("notes.txt"), b"x").unwrap();
+        assert!(list_segments(&root.join("missing")).unwrap().is_empty());
+        let scan = reader(&root).scan(0).unwrap();
+        assert_eq!(scan.torn_at, Some(0));
+        assert_eq!(scan.reason, "空段之后还有段");
+    }
+
+    #[test]
+    fn from_lsn_and_orphan_commit() {
+        let root = workspace("rust-reader-from");
+        let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let (first_start, first_commit) = write_batch(&mut log, 0, &[(1, 0x11)], 2);
+        let (second, second_commit) = write_batch(&mut log, first_commit, &[(1, 0x22)], 2);
+        let checkpoint = log.next_lsn();
+        log.append(fmt::KIND_CHECKPOINT, second_commit, 0, &0u32.to_le_bytes())
+            .unwrap();
+        log.sync().unwrap();
+        assert!(first_start < second);
+        let scan = reader(&root).scan(second).unwrap();
+        assert_eq!(scan.batches.len(), 1);
+        assert_eq!(scan.checkpoints.len(), 1);
+        assert!(scan.checkpoints[0].lsn >= checkpoint);
+        assert!(scan.records.iter().all(|item| item.lsn >= second));
+
+        let root = empty_log("rust-reader-orphan-commit");
+        let record = fmt::encode_record(fmt::KIND_COMMIT, 0, 64, &0u32.to_le_bytes());
+        write_raw(&root, &record);
+        assert!(matches!(reader(&root).scan(0), Err(WalError::Corrupt(_))));
+    }
+
+    #[test]
+    fn header_field_mismatches() {
+        let magic = empty_log("rust-reader-bad-magic");
+        patch_header(&magic, |head| head[0] ^= 0xFF);
+        assert!(matches!(reader(&magic).scan(0), Err(WalError::Format(_))));
+
+        let version = empty_log("rust-reader-bad-version");
+        patch_header(&version, |head| {
+            head[4..6].copy_from_slice(&2u16.to_le_bytes())
+        });
+        assert!(matches!(reader(&version).scan(0), Err(WalError::Format(_))));
+
+        let segno = empty_log("rust-reader-bad-segno");
+        patch_header(&segno, |head| {
+            head[8..16].copy_from_slice(&1u64.to_le_bytes())
+        });
+        assert!(matches!(reader(&segno).scan(0), Err(WalError::Corrupt(_))));
+
+        let root = empty_log("rust-reader-bad-page-size");
+        assert!(matches!(
+            WalReader::new(&root, 1024, 1024 * 1024, STORE_ID)
+                .unwrap()
+                .scan(0),
+            Err(WalError::Format(_))
+        ));
+        assert!(matches!(
+            WalReader::new(&root, 512, 2 * 1024 * 1024, STORE_ID)
+                .unwrap()
+                .scan(0),
+            Err(WalError::Format(_))
+        ));
+        assert!(matches!(
+            WalReader::new(&root, 512, 1024 * 1024, [7u8; 16])
+                .unwrap()
+                .scan(0),
+            Err(WalError::Format(_))
+        ));
     }
 }

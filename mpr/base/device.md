@@ -52,10 +52,10 @@
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `mpr/base/device_test.py` | 3 | `python -m mpr.base.device_test` |
-| Rust | `mpr/base/device.rs` 内联 `mod tests` | 1 | `cargo test -p quant1x-mpr --lib device` |
+| Python（spec） | `mpr/base/device_test.py` | 9 | `python -m mpr.base.device_test` |
+| Rust | `mpr/base/device.rs` 内联 `mod tests` | 2 | `cargo test -p quant1x-mpr --lib device` |
 | C++ | `mpr/base/device_test.cpp` | 1 | `ctest --test-dir build/release-dynamic -C Release -R mpr_device` |
-| Go | `mpr/base/device_test.go` | 1 | `go test ./mpr/base/ -run TestOSPageSize` |
+| Go | `mpr/base/device_test.go` | 2 | `go test ./mpr/base/ -run TestOSPageSize` |
 | Zig | `mpr/base/device_test.zig` | 1 | `zig test mpr/base/device_test.zig` |
 
 各语言断言同一口径：返回值为正、是 2 的幂、不小于 512；Python 与 Zig 另断言重复调用取值一致。
@@ -64,10 +64,10 @@
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
-| Python | `coverage` | 未设门槛 | `python -m coverage run --source=mpr.base.device -m mpr.base.device_test && python -m coverage report` |
-| Rust | `cargo-llvm-cov` | 未设门槛 | `cargo llvm-cov -p quant1x-mpr --lib device` |
+| Python | `coverage` | 100%（行） | `python -m coverage run --source=mpr.base.device -m mpr.base.device_test && python -m coverage report` |
+| Rust | `cargo-llvm-cov` | 100%（行） | `cargo llvm-cov -p quant1x-mpr --lib --summary-only`（`device.rs` 的 Missed Lines 为 0） |
 | C++ | `lcov` / `gcovr` | 未设门槛 | 本仓未接入 |
-| Go | `go test -cover` | 未设门槛 | `go test ./mpr/base/ -cover` |
+| Go | `go test -cover` | 100%（语句） | `go test ./mpr/base/ -cover` |
 | Zig | 待定 | 未设门槛 | 本仓未接入 |
 
 ### 4.3 重复度

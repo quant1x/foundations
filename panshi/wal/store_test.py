@@ -8,8 +8,10 @@
 """
 
 import hashlib
+from dataclasses import replace
 from pathlib import Path
 import shutil
+from unittest.mock import patch
 
 from panshi.wal.errors import (
     CrashInjected,
@@ -20,7 +22,7 @@ from panshi.wal.errors import (
 )
 from panshi.wal import format as fmt
 from panshi.wal.reader import WalReader
-from panshi.wal.store import PageStore, StoreConfig
+from panshi.wal.store import PageStore, StoreConfig, _fsync_dir
 
 _failures = []
 STORE_ID = bytes(range(fmt.STORE_ID_SIZE))
@@ -395,6 +397,85 @@ for stage in ("after_data_flush", "after_checkpoint_record"):
     check(f"checkpoint 崩溃后内容-{stage}", store.get(page)[0] == 0x22)
     check("checkpoint 崩溃后可再 checkpoint", store.checkpoint().redo_lsn > 0)
     store.close()
+
+# ---- 其余分支: 配置、页视图、空闲页损坏、打开失败与目录 fsync -------------
+
+expect("自动 checkpoint 为零", WalSizeError, config, auto_checkpoint_bytes=0)
+
+root = workspace("store-page-api")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+pgno = tx.allocate()
+page = tx.get(pgno)
+page[0] = 0x5A
+check("页长度", len(page) == PAGE_SIZE)
+check("页读写", page[0] == 0x5A and page.tobytes()[0] == 0x5A)
+tx.rollback()
+
+tx = store.begin()
+expect("事务取页 0", WalCorruptError, tx.get, 0)
+expect("事务页号越界", WalCorruptError, tx.get, 99)
+page = tx.allocate()
+tx.free(page)
+expect("读已释放页", WalStateError, tx.get, page)
+tx.rollback()
+
+before = store.stats().next_lsn
+tx = store.begin()
+check("空事务不写日志", tx.commit() == before)
+store.close()
+
+root = workspace("store-flush")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+tx.allocate()
+tx.allocate()
+tx.commit()
+check("flush 返回页数", store.flush() >= 2)
+tx = store.begin()
+expect("事务中 checkpoint", WalStateError, store.checkpoint)
+tx.rollback()
+with store:
+    pass
+check("上下文管理关闭", store._pager._file.closed)
+
+root = workspace("store-free-corrupt")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+tx.allocate()
+tx.commit()
+store.checkpoint()
+store.close()
+path = root / "store.data"
+raw = bytearray(path.read_bytes())
+head = fmt.decode_page0(bytes(raw[:PAGE_SIZE]))
+raw[: fmt.PAGE0_HEADER_SIZE] = fmt.encode_page0(replace(head, free_head=99))
+path.write_bytes(raw)
+store = open_store(root)
+tx = store.begin()
+expect("空闲页链表损坏", WalCorruptError, tx.allocate)
+tx.rollback()
+store.close()
+
+root = workspace("store-short-data")
+(root / "store.data").write_bytes(b"\x00" * 10)
+expect("数据文件不足页 0 头", WalCorruptError, open_store, root)
+
+root = workspace("store-truncated-page")
+store = open_store(root, store_id=STORE_ID)
+store.close()
+path = root / "store.data"
+path.write_bytes(path.read_bytes()[:100])
+expect("数据文件不足一页", WalCorruptError, open_store, root)
+
+with (
+    patch("panshi.wal.store.os.name", "posix"),
+    patch("panshi.wal.store.os.open", return_value=7),
+    patch("panshi.wal.store.os.fsync") as synced,
+    patch("panshi.wal.store.os.close"),
+):
+    _fsync_dir(root)
+check("目录 fsync", synced.called)
 
 print()
 if _failures:

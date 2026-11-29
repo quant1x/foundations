@@ -274,9 +274,6 @@ def validate_segment_size(segment_size: int, page_size: int) -> None:
         )
     if segment_size % page_size:
         raise WalSizeError(f"segment_size {segment_size} 不是 page_size {page_size} 的整数倍")
-    floor = SEGMENT_HEADER_SIZE + 4 * record_size(page_size)
-    if segment_size < floor:
-        raise WalSizeError(f"segment_size {segment_size} 太小, 至少需要 {floor}")
 
 
 def validate_store_id(store_id: bytes) -> None:

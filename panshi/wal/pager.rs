@@ -192,16 +192,15 @@ impl Pager {
     }
 
     fn read_disk(&mut self, pgno: u32) -> Result<Vec<u8>> {
-        let mut data = vec![0u8; self.page_size];
-        self.file
-            .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
-        match self.file.read_exact(&mut data) {
-            Ok(()) => Ok(data),
-            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
-                Err(WalError::Corrupt(format!("页 {pgno} 超出数据文件长度")))
-            }
-            Err(error) => Err(WalError::Io(error)),
+        let offset = u64::from(pgno) * self.page_size as u64;
+        let size = self.file.metadata()?.len();
+        if offset + self.page_size as u64 > size {
+            return Err(WalError::Corrupt(format!("页 {pgno} 超出数据文件长度")));
         }
+        let mut data = vec![0u8; self.page_size];
+        self.file.seek(SeekFrom::Start(offset))?;
+        self.file.read_exact(&mut data)?;
+        Ok(data)
     }
 
     fn runs(&self, dirty: &[u32]) -> Vec<Vec<u32>> {
@@ -255,5 +254,144 @@ impl Pager {
             self.order.pop_front();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    const STORE_ID: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    const PAGE: usize = 512;
+
+    fn workspace(name: &str) -> PathBuf {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("仓库根")
+            .join("temp")
+            .join("wal")
+            .join(name);
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("建目录");
+        root
+    }
+
+    fn data_file(root: &std::path::Path, pages: u8) -> PathBuf {
+        let path = root.join("store.data");
+        let mut bytes = Vec::new();
+        for index in 0..pages {
+            bytes.extend(std::iter::repeat_n(index, PAGE));
+        }
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn open(name: &str) -> (PathBuf, WalLog, Pager) {
+        let root = workspace(name);
+        let path = data_file(&root, 4);
+        let log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        (root, log, pager)
+    }
+
+    #[test]
+    fn errors_and_reads() {
+        let root = workspace("rust-pager-errors");
+        let empty = root.join("store.data");
+        fs::write(&empty, vec![0u8; PAGE]).unwrap();
+        assert!(matches!(
+            Pager::open(&empty, 512, 0),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            Pager::open(&root.join("missing.data"), 512, 1024),
+            Err(WalError::Io(_))
+        ));
+
+        let (_root, mut log, mut pager) = open("rust-pager-read");
+        assert_eq!(pager.read(&mut log, 1).unwrap()[0], 1);
+        assert_eq!(pager.misses(), 1);
+        assert_eq!(pager.read(&mut log, 1).unwrap()[0], 1);
+        assert_eq!(pager.hits(), 1);
+        assert!(matches!(
+            pager.read(&mut log, 99),
+            Err(WalError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn write_and_length_errors() {
+        let (_root, mut log, mut pager) = open("rust-pager-write");
+        assert!(matches!(
+            pager.write(&mut log, 1, &[0u8; 10], 0),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            pager.replay_write(1, &[0u8; 10]),
+            Err(WalError::Size(_))
+        ));
+
+        pager.write(&mut log, 1, &[0xAAu8; PAGE], 0).unwrap();
+        assert_eq!(pager.dirty_pages(), 1);
+        assert_eq!(pager.flush(&mut log, false).unwrap(), 1);
+        assert_eq!(pager.dirty_pages(), 0);
+        assert_eq!(pager.flush(&mut log, true).unwrap(), 0);
+        assert_eq!(pager.flush(&mut log, false).unwrap(), 0);
+    }
+
+    #[test]
+    fn clean_pages_are_evicted() {
+        let root = workspace("rust-pager-clean-evict");
+        let path = data_file(&root, 70);
+        let mut log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        for pgno in 0..70u32 {
+            pager.read(&mut log, pgno).unwrap();
+        }
+        assert!(pager.cached_pages() <= pager.max_pages);
+    }
+
+    #[test]
+    fn runs_and_write_ahead() {
+        let (_root, mut log, mut pager) = open("rust-pager-runs");
+        assert!(pager.runs(&[]).is_empty());
+        assert_eq!(
+            pager.runs(&[1, 2, 3, 7, 8]),
+            vec![vec![1, 2, 3], vec![7, 8]]
+        );
+        pager.persist_run(&mut log, &[99]).unwrap();
+
+        log.append(fmt::KIND_PAGE, 0, 0, &vec![0u8; 512]).unwrap();
+        let page_lsn = log.next_lsn();
+        let before = log.durable_lsn();
+        pager.write(&mut log, 2, &[0xBBu8; PAGE], page_lsn).unwrap();
+        assert!(pager.flush(&mut log, false).unwrap() >= 1);
+        assert!(log.durable_lsn() > before);
+    }
+
+    #[test]
+    fn eviction_persists_dirty_page() {
+        let (root, mut log, mut pager) = open("rust-pager-evict");
+        for pgno in 4..70u32 {
+            let lsn = log.next_lsn();
+            pager
+                .write(&mut log, pgno, &[pgno as u8; PAGE], lsn)
+                .unwrap();
+        }
+        assert!(pager.cached_pages() <= pager.max_pages);
+        let bytes = fs::read(root.join("store.data")).unwrap();
+        assert_eq!(bytes[4 * PAGE], 4);
+
+        pager.replay_write(0, &[0x7Fu8; PAGE]).unwrap();
+        pager.flush(&mut log, true).unwrap();
+        let bytes = fs::read(root.join("store.data")).unwrap();
+        assert_eq!(bytes[0], 0x7F);
+        pager.truncate_pages(3).unwrap();
+        assert_eq!(
+            fs::metadata(root.join("store.data")).unwrap().len(),
+            3 * PAGE as u64
+        );
     }
 }

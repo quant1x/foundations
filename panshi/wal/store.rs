@@ -347,9 +347,11 @@ impl PageStore {
     }
 
     fn auto_checkpoint(&mut self) -> Result<()> {
-        if let Some(limit) = self.config.auto_checkpoint_bytes
-            && self.log.next_lsn() - self.last_checkpoint_lsn >= limit
-        {
+        let reached = self
+            .config
+            .auto_checkpoint_bytes
+            .is_some_and(|limit| self.log.next_lsn() - self.last_checkpoint_lsn >= limit);
+        if reached {
             self.checkpoint()?;
         }
         Ok(())
@@ -603,29 +605,31 @@ fn open_data(
                 "数据文件只有 {size} 字节, 不足一页"
             )));
         }
-        if let Some(expected) = store_id
-            && header.store_id != expected
-        {
-            return Err(WalError::Format("store_id 与已有库不一致".to_string()));
-        }
+        store_id
+            .filter(|expected| header.store_id != *expected)
+            .map_or(Ok(()), |_| {
+                Err(WalError::Format("store_id 与已有库不一致".to_string()))
+            })?;
         return Ok(header);
     }
 
-    if wal_dir.exists() {
+    let orphan = if wal_dir.exists() {
+        let mut found = false;
         for entry in fs::read_dir(wal_dir)? {
             let entry = entry?;
-            if entry
+            found |= entry
                 .file_name()
                 .to_str()
                 .and_then(fmt::parse_segment_filename)
-                .is_some()
-            {
-                return Err(WalError::Corrupt(
-                    "数据文件缺失但 WAL 段存在, 拒绝建库".to_string(),
-                ));
-            }
+                .is_some();
         }
-    }
+        found
+    } else {
+        false
+    };
+    orphan
+        .then(|| WalError::Corrupt("数据文件缺失但 WAL 段存在, 拒绝建库".to_string()))
+        .map_or(Ok(()), Err)?;
     let identifier = store_id.unwrap_or_else(random_store_id);
     let header = fmt::Page0Header {
         page_size: config.page_size,
@@ -648,12 +652,10 @@ fn open_data(
         config.page_size as usize - fmt::PAGE0_HEADER_SIZE
     ])?;
     file.sync_all()?;
-    if let Some(parent) = data_path.parent() {
-        fsync_dir(parent)?;
-    }
+    #[cfg(unix)]
+    fsync_dir(data_path.parent().unwrap_or(Path::new(".")))?;
     Ok(header)
 }
-
 fn random_store_id() -> [u8; fmt::STORE_ID_SIZE] {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -843,21 +845,186 @@ mod tests {
         let wal = root.join("wal");
         for entry in fs::read_dir(&wal).unwrap() {
             let entry = entry.unwrap();
-            let name = entry.file_name();
-            let Some(segno) = name.to_str().and_then(fmt::parse_segment_filename) else {
-                continue;
-            };
+            let segno = entry
+                .file_name()
+                .to_str()
+                .and_then(fmt::parse_segment_filename)
+                .unwrap();
             let base = fmt::segment_base(segno, 1024 * 1024);
-            let path = entry.path();
-            if base >= durable {
-                fs::remove_file(path).unwrap();
-                continue;
-            }
-            let size = fs::metadata(&path).unwrap().len();
-            let keep = (durable - base).min(size);
-            let file = OpenOptions::new().write(true).open(&path).unwrap();
-            file.set_len(keep).unwrap();
+            let size = fs::metadata(entry.path()).unwrap().len();
+            let keep = durable.saturating_sub(base).min(size);
+            OpenOptions::new()
+                .write(true)
+                .open(entry.path())
+                .unwrap()
+                .set_len(keep)
+                .unwrap();
         }
+    }
+
+    #[test]
+    fn config_and_crash_stage_messages() {
+        let cfg = StoreConfig::default();
+        assert!(cfg.validate().is_ok());
+        assert!(matches!(
+            StoreConfig {
+                pool_bytes: 0,
+                ..StoreConfig::default()
+            }
+            .validate(),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            StoreConfig {
+                auto_checkpoint_bytes: Some(0),
+                ..StoreConfig::default()
+            }
+            .validate(),
+            Err(WalError::Size(_))
+        ));
+        for stage in [
+            CrashStage::AfterWalAppend,
+            CrashStage::AfterDataFlush,
+            CrashStage::AfterCheckpointRecord,
+            CrashStage::AfterPoolApply,
+        ] {
+            assert!(stage.message().contains("注入崩溃点"));
+        }
+    }
+
+    #[test]
+    fn api_error_paths() {
+        let root = workspace("rust-store-api-errors");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert!(matches!(store.get(0), Err(WalError::Corrupt(_))));
+        assert!(matches!(store.get(9), Err(WalError::Corrupt(_))));
+        assert_eq!(store.root(), root.as_path());
+        assert_eq!(store.data_path(), root.join("store.data"));
+
+        let mut tx = store.begin();
+        assert!(matches!(tx.get(0), Err(WalError::Corrupt(_))));
+        assert!(matches!(tx.get(9), Err(WalError::Corrupt(_))));
+        assert!(matches!(tx.free(0), Err(WalError::Corrupt(_))));
+        assert!(matches!(tx.free(9), Err(WalError::Corrupt(_))));
+        let page = tx.allocate().unwrap();
+        tx.free(page).unwrap();
+        assert!(matches!(tx.free(page), Err(WalError::State(_))));
+        assert!(matches!(tx.get(page), Err(WalError::State(_))));
+        tx.commit().unwrap();
+        assert!(store.flush().is_ok());
+
+        let before = store.stats().next_lsn;
+        let tx = store.begin();
+        assert_eq!(tx.commit().unwrap(), before);
+    }
+
+    #[test]
+    fn random_store_id_and_free_list_corruption() {
+        let root = workspace("rust-store-random-id");
+        let store = PageStore::open(&root, config(), None).unwrap();
+        assert_ne!(store.store_id(), [0u8; 16]);
+        drop(store);
+
+        let mut store = PageStore::open(&root, config(), None).unwrap();
+        let mut tx = store.begin();
+        tx.allocate().unwrap();
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+
+        let path = root.join("store.data");
+        let mut bytes = fs::read(&path).unwrap();
+        let mut header = fmt::decode_page0(&bytes[..64]).unwrap();
+        header.free_head = 99;
+        bytes[..64].copy_from_slice(&fmt::encode_page0(&header).unwrap());
+        fs::write(&path, bytes).unwrap();
+
+        let mut store = PageStore::open(&root, config(), None).unwrap();
+        let mut tx = store.begin();
+        assert!(matches!(tx.allocate(), Err(WalError::Corrupt(_))));
+    }
+
+    #[test]
+    fn open_data_error_paths() {
+        let short = workspace("rust-store-short-data");
+        fs::write(short.join("store.data"), [0u8; 10]).unwrap();
+        assert!(matches!(
+            PageStore::open(&short, config(), Some(STORE_ID)),
+            Err(WalError::Corrupt(_))
+        ));
+
+        let orphan = workspace("rust-store-orphan-wal");
+        fs::create_dir(orphan.join("wal")).unwrap();
+        fs::write(orphan.join("wal").join("notes.txt"), b"x").unwrap();
+        let header = fmt::encode_segment_header(&fmt::SegmentHeader {
+            segno: 0,
+            generation: 1,
+            base_lsn: 0,
+            segment_size: 1024 * 1024,
+            page_size: 512,
+            store_id: STORE_ID,
+        })
+        .unwrap();
+        fs::write(orphan.join("wal").join(fmt::segment_filename(0)), header).unwrap();
+        assert!(matches!(
+            PageStore::open(&orphan, config(), Some(STORE_ID)),
+            Err(WalError::Corrupt(_))
+        ));
+
+        let root = workspace("rust-store-open-mismatch");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        drop(store);
+        assert!(matches!(
+            PageStore::open(
+                &root,
+                StoreConfig {
+                    page_size: 1024,
+                    ..config()
+                },
+                Some(STORE_ID)
+            ),
+            Err(WalError::Format(_))
+        ));
+        assert!(matches!(
+            PageStore::open(
+                &root,
+                StoreConfig {
+                    segment_size: 2 * 1024 * 1024,
+                    ..config()
+                },
+                Some(STORE_ID)
+            ),
+            Err(WalError::Format(_))
+        ));
+        assert!(matches!(
+            PageStore::open(&root, config(), Some([7u8; 16])),
+            Err(WalError::Format(_))
+        ));
+
+        let truncated = workspace("rust-store-truncated");
+        let store = PageStore::open(&truncated, config(), Some(STORE_ID)).unwrap();
+        drop(store);
+        let path = truncated.join("store.data");
+        let bytes = fs::read(&path).unwrap();
+        fs::write(&path, &bytes[..100]).unwrap();
+        assert!(matches!(
+            PageStore::open(&truncated, config(), Some(STORE_ID)),
+            Err(WalError::Corrupt(_))
+        ));
+
+        let root = workspace("rust-store-nosync");
+        let mut store = PageStore::open(
+            &root,
+            StoreConfig {
+                sync: false,
+                ..config()
+            },
+            Some(STORE_ID),
+        )
+        .unwrap();
+        let mut tx = store.begin();
+        tx.allocate().unwrap();
+        tx.commit().unwrap();
     }
 
     #[test]

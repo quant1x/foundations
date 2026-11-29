@@ -97,4 +97,11 @@ mod tests {
         assert!(size.is_power_of_two(), "size={size}");
         assert_eq!(os_page_size().unwrap(), size);
     }
+
+    #[test]
+    fn invalid_values_are_rejected() {
+        assert!(validate(-1).is_err());
+        assert!(validate(0).is_err());
+        assert!(validate(3).is_err());
+    }
 }

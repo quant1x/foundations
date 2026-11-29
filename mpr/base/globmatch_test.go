@@ -7,6 +7,27 @@ import "testing"
 
 // 与 Python / Rust 同一批样本逐条对齐 (mpr/base/globmatch_test.py)。
 
+func TestEmptyAndDegenerate(t *testing.T) {
+	cases := []struct {
+		path, pattern string
+		want          bool
+	}{
+		{"", "a", false},
+		{"a", "", false},
+		{"a", "/", false},
+		{"a", "a?", false},
+		{"a", "[", false},
+		{"[", "[", true},
+		{"]", "[]]", true},
+		{"a", "[]", false},
+	}
+	for _, c := range cases {
+		if got := Match(c.path, c.pattern); got != c.want {
+			t.Errorf("Match(%q, %q) = %v, want %v", c.path, c.pattern, got, c.want)
+		}
+	}
+}
+
 func TestGlobstarZeroOrMoreSegments(t *testing.T) {
 	cases := []struct {
 		path, pattern string

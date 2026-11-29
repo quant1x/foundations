@@ -197,9 +197,6 @@ impl WalLog {
             if segno >= keep_segno {
                 break;
             }
-            if segno == self.segno {
-                return Err(WalError::State(format!("不能回收正在写入的段 {segno}")));
-            }
             fs::remove_file(self.root.join(fmt::segment_filename(segno)))?;
             removed += 1;
         }
@@ -218,10 +215,9 @@ impl WalLog {
         } else {
             end_lsn
         };
-        let mut segno = fmt::segment_of(end_lsn, self.segment_size);
+        let segno = fmt::segment_of(end_lsn, self.segment_size);
         let mut offset = end_lsn % self.segment_size;
         if offset < fmt::SEGMENT_HEADER_SIZE as u64 {
-            segno += 1;
             offset = fmt::SEGMENT_HEADER_SIZE as u64;
             end_lsn = fmt::segment_base(segno, self.segment_size) + offset;
         }
@@ -303,9 +299,9 @@ fn list_segments(root: &Path) -> Result<Vec<u64>> {
         if !entry.file_type()?.is_file() {
             continue;
         }
-        if let Some(name) = entry.file_name().to_str()
-            && let Some(segno) = fmt::parse_segment_filename(name)
-        {
+        let name = entry.file_name();
+        let segno = name.to_str().and_then(fmt::parse_segment_filename);
+        if let Some(segno) = segno {
             segments.push(segno);
         }
     }
@@ -448,5 +444,60 @@ mod tests {
                 .unwrap(),
             end
         );
+        log.flush();
+        assert!(log.size_bytes() >= 64);
+        assert!(log.segment_count() >= 1);
+    }
+
+    #[test]
+    fn corrupt_segment_header_is_rejected() {
+        let root = workspace("rust-log-corrupt");
+        fs::write(root.join(fmt::segment_filename(0)), [0u8; 10]).unwrap();
+        assert!(matches!(
+            WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1),
+            Err(WalError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn oversized_record_is_rejected() {
+        let root = workspace("rust-log-oversized");
+        let mut log = open_log(&root);
+        let payload = vec![0u8; 1024 * 1024];
+        assert!(matches!(
+            log.append(fmt::KIND_PAGE, 0, 0, &payload),
+            Err(WalError::Size(_))
+        ));
+    }
+
+    #[test]
+    fn resume_to_boundary_and_create_segment() {
+        let root = workspace("rust-log-resume-boundary");
+        let mut log = open_log(&root);
+        log.append(fmt::KIND_PAGE, 0, 0, &payload(1)).unwrap();
+        log.resume(1024 * 1024).unwrap();
+        assert_eq!(log.next_lsn(), 1024 * 1024 + 64);
+        assert!(root.join(fmt::segment_filename(1)).exists());
+        assert_eq!(log.oldest_lsn(), 0);
+    }
+
+    #[test]
+    fn exact_fill_and_resume_cleanup() {
+        let root = workspace("rust-log-exact-fill");
+        let mut log = open_log(&root);
+        let filler = vec![0u8; 1024 * 1024 - 64 - 32];
+        let filled = log.append(fmt::KIND_PAGE, 0, 0, &filler).unwrap();
+        assert_eq!(log.next_lsn(), 1024 * 1024);
+        log.append(fmt::KIND_PAGE, filled, filled, b"\x01").unwrap();
+        assert_eq!(log.segment_count(), 2);
+
+        fs::create_dir(root.join("nested")).unwrap();
+        fs::write(root.join("notes.txt"), b"x").unwrap();
+        assert_eq!(log.segment_count(), 2);
+        assert!(list_segments(&root.join("missing")).unwrap().is_empty());
+
+        log.resume(64).unwrap();
+        assert_eq!(log.segment_count(), 1);
+        assert!(!root.join(fmt::segment_filename(1)).exists());
     }
 }

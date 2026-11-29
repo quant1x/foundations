@@ -9,8 +9,9 @@
 
 from pathlib import Path
 import shutil
+from unittest.mock import patch
 
-from panshi.wal.errors import WalSizeError, WalStateError
+from panshi.wal.errors import WalCorruptError, WalSizeError, WalStateError
 from panshi.wal import format as fmt
 from panshi.wal.log import WalLog
 
@@ -157,6 +158,83 @@ log.append(fmt.KIND_PAGE, 0, 0, payload(1))
 log.resume(0)
 check("复位到起点", log.next_lsn == fmt.SEGMENT_HEADER_SIZE)
 check("复位到起点后文件长度", (root / fmt.segment_filename(0)).stat().st_size == 64)
+log.close()
+
+# 段文件不足 64 字节
+root = workspace("log-tiny")
+(root / fmt.segment_filename(0)).write_bytes(b"\x00" * 10)
+try:
+    open_log(root)
+except WalCorruptError:
+    check("段头不足报错", True)
+else:
+    check("段头不足报错", False, "未抛 WalCorruptError")
+
+# 复位到段边界: 落到下一段的段头之后
+root = workspace("log-resume-boundary")
+log = open_log(root)
+log.append(fmt.KIND_PAGE, 0, 0, payload(1))
+log.resume(SEGMENT_SIZE)
+check("复位到段边界", log.next_lsn == SEGMENT_SIZE + fmt.SEGMENT_HEADER_SIZE)
+check("复位创建下一段", (root / fmt.segment_filename(1)).exists())
+log.close()
+
+# 复位删除多余的段
+root = workspace("log-resume-delete")
+log = open_log(root)
+previous = 0
+while log.segment_count < 2:
+    previous = log.append(fmt.KIND_PAGE, previous, previous, payload(2))
+log.resume(fmt.SEGMENT_HEADER_SIZE)
+check("复位删除后段数", log.segment_count == 1)
+check("复位删除后无第二段", not (root / fmt.segment_filename(1)).exists())
+log.close()
+
+# 记录刚好填满一段: 下一次追加先遇到 remaining == 0 再轮转
+root = workspace("log-exact-fill")
+log = open_log(root)
+filler = b"\x00" * (SEGMENT_SIZE - fmt.SEGMENT_HEADER_SIZE - fmt.RECORD_HEADER_SIZE)
+filled = log.append(fmt.KIND_PAGE, 0, 0, filler)
+check("刚好填满一段", log.next_lsn == SEGMENT_SIZE)
+log.append(fmt.KIND_PAGE, filled, filled, b"\x01" * 8)
+check("填满后轮转", log.segment_count == 2)
+log.close()
+
+# 上下文管理
+root = workspace("log-context")
+with open_log(root) as log:
+    log.append(fmt.KIND_PAGE, 0, 0, payload(3))
+check("上下文管理关闭文件", log._file is None)
+
+# 关闭后追加
+root = workspace("log-closed")
+log = open_log(root)
+log.close()
+try:
+    log.append(fmt.KIND_PAGE, 0, 0, payload(4))
+except WalStateError:
+    check("关闭后追加报错", True)
+else:
+    check("关闭后追加报错", False, "未抛 WalStateError")
+
+# 段目录里的非文件条目不计入段
+root = workspace("log-dir-entry")
+(root / "nested").mkdir()
+log = open_log(root)
+check("跳过目录条目", log.segment_count == 1)
+log.close()
+
+# POSIX 目录 fsync: 在 Windows 上也要走到
+root = workspace("log-fsync-dir")
+log = open_log(root)
+with (
+    patch("panshi.wal.log.os.name", "posix"),
+    patch("panshi.wal.log.os.open", return_value=7) as opened,
+    patch("panshi.wal.log.os.fsync") as synced,
+    patch("panshi.wal.log.os.close") as closed,
+):
+    log._fsync_dir()
+check("目录 fsync 调用", opened.called and synced.called and closed.called)
 log.close()
 
 print()

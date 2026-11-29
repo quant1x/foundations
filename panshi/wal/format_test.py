@@ -9,6 +9,7 @@
 
 from panshi.wal.errors import WalFormatError, WalSizeError
 from panshi.wal import format as fmt
+import struct
 
 _failures = []
 
@@ -139,6 +140,64 @@ corrupt = bytearray(head)
 corrupt[12] ^= 0x01
 expect_error("页 0 CRC 检出", WalFormatError, fmt.decode_page0, bytes(corrupt))
 expect_error("页 0 长度不足", WalFormatError, fmt.decode_page0, head[:10])
+
+# ---- 解码失败的分支: 改字段后重新封 CRC, 让校验走到对应的 if ----------
+
+
+def reseal_segment(buf: bytearray) -> bytes:
+    """重算段头 CRC
+
+    :param buf: 段头字节
+    :return: 重新封好的段头
+    """
+    struct.pack_into("<I", buf, 56, fmt.crc32c(bytes(buf[:56])))
+    return bytes(buf)
+
+
+def reseal_record(buf: bytearray, total: int) -> bytes:
+    """重算记录 CRC
+
+    :param buf: 记录字节
+    :param total: 记录总长
+    :return: 重新封好的记录
+    """
+    struct.pack_into("<I", buf, 4, 0)
+    struct.pack_into("<I", buf, 4, fmt.crc32c(bytes(buf[:total])))
+    return bytes(buf)
+
+
+blob = bytearray(fmt.encode_segment_header(header))
+struct.pack_into("<H", blob, 4, 2)
+expect_error("段头版本不符", WalFormatError, fmt.decode_segment_header, reseal_segment(blob))
+
+blob = bytearray(fmt.encode_segment_header(header))
+struct.pack_into("<H", blob, 6, 32)
+expect_error("段头长度字段不符", WalFormatError, fmt.decode_segment_header, reseal_segment(blob))
+
+blob = bytearray(fmt.encode_segment_header(header))
+struct.pack_into("<Q", blob, 24, 1)
+expect_error("段头 base_lsn 不符", WalFormatError, fmt.decode_segment_header, reseal_segment(blob))
+
+page = bytearray(fmt.encode_page0(page0))
+struct.pack_into("<I", page, 0, 0xDEADBEEF)
+expect_error("页 0 magic 不符", WalFormatError, fmt.decode_page0, reseal_segment(page))
+
+page = bytearray(fmt.encode_page0(page0))
+struct.pack_into("<H", page, 4, 2)
+struct.pack_into("<I", page, 56, fmt.crc32c(bytes(page[:56])))
+expect_error("页 0 版本不符", WalFormatError, fmt.decode_page0, bytes(page))
+
+record = fmt.encode_record(fmt.KIND_PAGE, 0, 0, b"\x01\x02\x03")
+expect_error("记录长度越界", WalFormatError, fmt.decode_record, record[: fmt.RECORD_HEADER_SIZE])
+
+raw = bytearray(record)
+struct.pack_into("<I", raw, 28, 0)
+expect_error(
+    "记录载荷长度不符",
+    WalFormatError,
+    fmt.decode_record,
+    reseal_record(raw, fmt.RECORD_HEADER_SIZE + 3),
+)
 
 print()
 if _failures:

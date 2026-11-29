@@ -58,3 +58,31 @@ impl From<io::Error> for WalError {
 
 /// 本模块统一的结果类型。
 pub type Result<T> = std::result::Result<T, WalError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error as _;
+
+    #[test]
+    fn display_source_and_conversion() {
+        for error in [
+            WalError::Format("f".to_string()),
+            WalError::Corrupt("c".to_string()),
+            WalError::Purged("p".to_string()),
+            WalError::Size("s".to_string()),
+            WalError::State("t".to_string()),
+            WalError::Injected("i".to_string()),
+        ] {
+            assert!(!error.to_string().is_empty());
+            assert!(error.source().is_none());
+        }
+
+        let io = WalError::Io(io::Error::other("x"));
+        assert!(io.to_string().contains("I/O"));
+        assert!(io.source().is_some());
+
+        let converted: WalError = io::Error::other("y").into();
+        assert!(matches!(converted, WalError::Io(_)));
+    }
+}

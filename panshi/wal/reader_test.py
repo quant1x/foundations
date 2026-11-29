@@ -279,6 +279,133 @@ else:
     check("孤立提交报错", False, "未抛 WalCorruptError")
 log.close()
 
+# ---- 记录级与段头级的失败分支 -------------------------------------------
+
+
+def write_raw(root: Path, data: bytes) -> None:
+    """把记录写到第一段的第一条记录位置
+
+    :param root: 段目录
+    :param data: 记录字节
+    """
+    with open(root / fmt.segment_filename(0), "r+b") as handle:
+        handle.seek(fmt.SEGMENT_HEADER_SIZE)
+        handle.write(data)
+
+
+def empty_log(name: str) -> Path:
+    """建一个只有段头的日志
+
+    :param name: 测试目录名
+    :return: 段目录
+    """
+    root = workspace(name)
+    open_log(root).close()
+    return root
+
+
+def patch_header(root: Path, patch) -> None:
+    """改写第一段段头
+
+    :param root: 段目录
+    :param patch: 接收 bytearray 的修改函数
+    """
+    path = root / fmt.segment_filename(0)
+    data = bytearray(path.read_bytes())
+    patch(data)
+    path.write_bytes(data)
+
+
+root = workspace("reader-total-len")
+log = open_log(root)
+write_batch(log, {1: 0x11}, 2)
+log.sync()
+scan = reader(root).scan()
+record = scan.records[0]
+check("记录含填充长度", record.total_len == record.end_lsn - record.lsn)
+check("最后记录 LSN", scan.last_record_lsn == scan.records[-1].lsn)
+log.close()
+
+root = workspace("reader-short")
+(root / fmt.segment_filename(0)).write_bytes(b"\x00" * 10)
+scan = reader(root).scan()
+check("段头不足定位", scan.torn_at == 0 and scan.reason == "段头不完整")
+
+root = empty_log("reader-bad-length")
+write_raw(root, (10).to_bytes(4, "little") + b"\x00" * 28)
+scan = reader(root).scan()
+check("记录长度越界", scan.torn_at == fmt.SEGMENT_HEADER_SIZE and "记录长度越界" in scan.reason)
+
+root = empty_log("reader-bad-crc")
+bad = bytearray(fmt.encode_record(fmt.KIND_PAGE, 0, 0, page_payload(1, 0x11)))
+bad[40] ^= 0xFF
+write_raw(root, bytes(bad))
+check("坏 CRC 停在原地", reader(root).scan().torn_at == fmt.SEGMENT_HEADER_SIZE)
+
+root = empty_log("reader-unknown-kind")
+write_raw(root, fmt.encode_record(9, 0, 0, b""))
+scan = reader(root).scan()
+check("未知类型", scan.torn_at == fmt.SEGMENT_HEADER_SIZE and "记录类型 9" in scan.reason)
+
+root = empty_log("reader-batch-start")
+write_raw(root, fmt.encode_record(fmt.KIND_PAGE, 0, 72, page_payload(1, 0x11)))
+check("批次起点晚于记录", reader(root).scan().torn_at == fmt.SEGMENT_HEADER_SIZE)
+
+root = empty_log("reader-checkpoint")
+write_raw(root, fmt.encode_record(fmt.KIND_CHECKPOINT, 0, 64, (0).to_bytes(4, "little")))
+check("checkpoint 非独立记录", reader(root).scan().torn_at == fmt.SEGMENT_HEADER_SIZE)
+
+root = empty_log("reader-chain")
+first = fmt.encode_record(fmt.KIND_PAGE, 0, 0, page_payload(1, 0x11))
+second = fmt.encode_record(fmt.KIND_PAGE, 999, 0, page_payload(2, 0x22))
+write_raw(root, first + second)
+check("记录链断裂", reader(root).scan().torn_at is not None)
+
+root = workspace("reader-empty-first")
+for segno in (0, 1):
+    header = fmt.encode_segment_header(
+        fmt.SegmentHeader(
+            segno=segno,
+            generation=1,
+            base_lsn=fmt.segment_base(segno, SEGMENT_SIZE),
+            segment_size=SEGMENT_SIZE,
+            page_size=PAGE_SIZE,
+            store_id=STORE_ID,
+        )
+    )
+    (root / fmt.segment_filename(segno)).write_bytes(header)
+(root / "nested").mkdir()
+(root / "notes.txt").write_bytes(b"x")
+scan = reader(root).scan()
+check("空段之后还有段", scan.torn_at == 0 and scan.reason == "空段之后还有段")
+
+root = empty_log("reader-bad-magic")
+patch_header(root, lambda data: data.__setitem__(0, data[0] ^ 0xFF))
+try:
+    reader(root).scan()
+except WalFormatError:
+    check("段头 magic 不符", True)
+else:
+    check("段头 magic 不符", False, "未抛 WalFormatError")
+
+root = empty_log("reader-bad-version")
+patch_header(root, lambda data: data.__setitem__(slice(4, 6), (2).to_bytes(2, "little")))
+try:
+    reader(root).scan()
+except WalFormatError:
+    check("段头版本不符", True)
+else:
+    check("段头版本不符", False, "未抛 WalFormatError")
+
+root = empty_log("reader-bad-segno")
+patch_header(root, lambda data: data.__setitem__(slice(8, 16), (1).to_bytes(8, "little")))
+try:
+    reader(root).scan()
+except WalCorruptError:
+    check("段号与文件名不符", True)
+else:
+    check("段号与文件名不符", False, "未抛 WalCorruptError")
+
 print()
 if _failures:
     print(f"FAILED: {', '.join(_failures)}")

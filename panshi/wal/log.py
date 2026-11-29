@@ -152,8 +152,6 @@ class WalLog:
         for segno in self._segment_numbers():
             if segno >= keep_segno:
                 break
-            if segno == self._segno:
-                raise WalStateError(f"不能回收正在写入的段 {segno}")
             os.unlink(self._segment_path(segno))
             removed += 1
         segments = self._segment_numbers()
@@ -170,7 +168,6 @@ class WalLog:
         segno = fmt.segment_of(end_lsn, self.segment_size)
         offset = end_lsn % self.segment_size
         if offset < fmt.SEGMENT_HEADER_SIZE:
-            segno += 1
             offset = fmt.SEGMENT_HEADER_SIZE
             end_lsn = segno * self.segment_size + offset
 

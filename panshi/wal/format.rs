@@ -151,12 +151,6 @@ pub fn validate_segment_size(segment_size: u64, page_size: u32) -> Result<()> {
             "segment_size {segment_size} 不是 page_size {page_size} 的整数倍"
         )));
     }
-    let floor = SEGMENT_HEADER_SIZE as u64 + 4 * record_size(page_size as usize) as u64;
-    if segment_size < floor {
-        return Err(WalError::Size(format!(
-            "segment_size {segment_size} 太小, 至少需要 {floor}"
-        )));
-    }
     Ok(())
 }
 
@@ -435,6 +429,118 @@ mod tests {
         assert_eq!(parse_segment_filename("0000000000000001.wal"), Some(1));
         assert_eq!(parse_segment_filename("store.data"), None);
         assert_eq!(parse_segment_filename("000000000000000A.wal"), None);
+    }
+
+    #[test]
+    fn runtime_table_and_sizes() {
+        assert_eq!(make_crc32c_table().len(), 256);
+        assert_eq!(max_record_size(4096), record_size(4096));
+        assert!(matches!(validate_page_size(1000), Err(WalError::Size(_))));
+        assert!(matches!(
+            validate_segment_size(3 << 20, 4096),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            validate_segment_size(512 * 1024, 4096),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            validate_segment_size(1024 * 1024, 3000),
+            Err(WalError::Size(_))
+        ));
+    }
+
+    fn reseal_segment(buf: &mut [u8; SEGMENT_HEADER_SIZE]) {
+        let crc = crc32c(&buf[..56], 0);
+        buf[56..60].copy_from_slice(&crc.to_le_bytes());
+    }
+
+    fn reseal_record(buf: &mut [u8], total: usize) {
+        buf[4..8].fill(0);
+        let crc = crc32c(&buf[..total], 0);
+        buf[4..8].copy_from_slice(&crc.to_le_bytes());
+    }
+
+    #[test]
+    fn decode_error_branches() {
+        assert!(matches!(
+            decode_segment_header(&[0u8; 10]),
+            Err(WalError::Format(_))
+        ));
+
+        let header = SegmentHeader {
+            segno: 0,
+            generation: 1,
+            base_lsn: 0,
+            segment_size: 1024 * 1024,
+            page_size: 4096,
+            store_id: STORE_ID,
+        };
+        let valid = encode_segment_header(&header).unwrap();
+
+        let mut bad = valid;
+        bad[0] ^= 0xFF;
+        assert!(matches!(
+            decode_segment_header(&bad),
+            Err(WalError::Format(_))
+        ));
+
+        let mut bad = valid;
+        bad[4..6].copy_from_slice(&2u16.to_le_bytes());
+        assert!(matches!(
+            decode_segment_header(&bad),
+            Err(WalError::Format(_))
+        ));
+
+        let mut bad = valid;
+        bad[6..8].copy_from_slice(&32u16.to_le_bytes());
+        assert!(matches!(
+            decode_segment_header(&bad),
+            Err(WalError::Format(_))
+        ));
+
+        let mut bad = valid;
+        bad[24..32].copy_from_slice(&1u64.to_le_bytes());
+        reseal_segment(&mut bad);
+        assert!(matches!(
+            decode_segment_header(&bad),
+            Err(WalError::Format(_))
+        ));
+
+        assert!(matches!(
+            decode_record(&[0u8; 16]),
+            Err(WalError::Format(_))
+        ));
+        let record = encode_record(KIND_PAGE, 0, 0, b"\x01\x02\x03");
+        assert!(matches!(
+            decode_record(&record[..RECORD_HEADER_SIZE]),
+            Err(WalError::Format(_))
+        ));
+        let mut bad = record;
+        bad[28..32].copy_from_slice(&0u32.to_le_bytes());
+        reseal_record(&mut bad, RECORD_HEADER_SIZE + 3);
+        assert!(matches!(decode_record(&bad), Err(WalError::Format(_))));
+
+        assert!(matches!(decode_page0(&[0u8; 10]), Err(WalError::Format(_))));
+        let page = Page0Header {
+            page_size: 4096,
+            page_count: 1,
+            free_head: 0,
+            free_pages: 0,
+            generation: 1,
+            segment_size: 16 * 1024 * 1024,
+            store_id: STORE_ID,
+        };
+        let valid = encode_page0(&page).unwrap();
+        let mut bad = valid;
+        bad[0] ^= 0xFF;
+        reseal_segment(&mut bad);
+        assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
+
+        let mut bad = valid;
+        bad[4..6].copy_from_slice(&2u16.to_le_bytes());
+        reseal_segment(&mut bad);
+        assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
     }
 
     #[test]

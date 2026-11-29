@@ -97,8 +97,8 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 167 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 18 | `cargo test -p panshi wal` |
+| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 215 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 41 | `cargo test -p panshi wal` |
 | C++ | — | 未落地 | — |
 | Go | — | 未落地 | — |
 | Zig | — | 未落地 | — |
@@ -111,8 +111,8 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
-| Python | `coverage` | 未设门槛 | `python -m coverage run --source=panshi.wal -m panshi.wal.store_test && python -m coverage report` |
-| Rust | `cargo-llvm-cov` | 未设门槛 | `cargo llvm-cov -p panshi --lib` |
+| Python | `coverage` | 100%（行） | `python -m coverage erase`；六个用例逐个 `python -m coverage run -a --source=panshi.wal --omit="*/panshi/wal/*_test.py" -m panshi.wal.<name>_test`；`python -m coverage report` |
+| Rust | `cargo-llvm-cov` | 100%（行） | `cargo llvm-cov -p panshi --lib --summary-only`（`wal/*.rs` 行的 Missed Lines 均为 0） |
 | C++ | — | 未落地 | — |
 | Go | — | 未落地 | — |
 | Zig | — | 未落地 | — |

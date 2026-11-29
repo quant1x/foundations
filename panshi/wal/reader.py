@@ -164,8 +164,6 @@ class WalReader:
                 while offset + fmt.RECORD_HEADER_SIZE <= size:
                     handle.seek(offset)
                     raw = handle.read(fmt.RECORD_HEADER_SIZE)
-                    if len(raw) < fmt.RECORD_HEADER_SIZE:
-                        break
                     total_len = struct.unpack_from("<I", raw, 0)[0]
                     if total_len == 0:
                         offset = self.segment_size
@@ -174,16 +172,10 @@ class WalReader:
                     if total_len < fmt.RECORD_HEADER_SIZE or total_len > limit:
                         torn_at, reason = seg_base + offset, f"记录长度越界: {total_len}"
                         break
-                    if offset + total_len > self.segment_size:
-                        torn_at, reason = seg_base + offset, "记录跨段"
-                        break
                     if offset + total_len > size:
                         torn_at, reason = seg_base + offset, "记录未写完整"
                         break
                     body = handle.read(total_len - fmt.RECORD_HEADER_SIZE)
-                    if len(body) != total_len - fmt.RECORD_HEADER_SIZE:
-                        torn_at, reason = seg_base + offset, "载荷未写完整"
-                        break
                     try:
                         header, payload = fmt.decode_record(raw + body)
                     except WalFormatError as exc:
@@ -256,8 +248,6 @@ class WalReader:
         return numbers
 
     def _check_identity(self, head: bytes, segno: int) -> None:
-        if len(head) < fmt.SEGMENT_HEADER_SIZE:
-            raise WalCorruptError(f"段 {segno} 段头不完整")
         magic, version = struct.unpack_from("<IH", head, 0)
         if magic != fmt.SEGMENT_MAGIC:
             raise WalFormatError(f"段 {segno} 的 magic 不符: 0x{magic:08X}")

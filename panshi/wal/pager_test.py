@@ -141,6 +141,33 @@ else:
 pager.close()
 log.close()
 
+# 非法尺寸: 池大小与页长
+root = workspace("pager-invalid")
+data = root / "store.data"
+data.write_bytes(page_of(0))
+log = WalLog(root / "wal", page_size=PAGE_SIZE, segment_size=SEGMENT_SIZE, store_id=STORE_ID)
+try:
+    Pager(data, page_size=PAGE_SIZE, pool_bytes=0, log=log)
+except ValueError:
+    check("池大小非法", True)
+else:
+    check("池大小非法", False, "未抛 ValueError")
+pager = Pager(data, page_size=PAGE_SIZE, pool_bytes=64 * PAGE_SIZE, log=log)
+try:
+    pager.write(1, b"short", 0)
+except ValueError:
+    check("写入页长不符", True)
+else:
+    check("写入页长不符", False, "未抛 ValueError")
+try:
+    pager.replay_write(1, b"short")
+except ValueError:
+    check("恢复页长不符", True)
+else:
+    check("恢复页长不符", False, "未抛 ValueError")
+pager.close()
+log.close()
+
 print()
 if _failures:
     print(f"FAILED: {', '.join(_failures)}")
