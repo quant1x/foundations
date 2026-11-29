@@ -68,11 +68,11 @@ def graph_info(root: Path) -> dict:
 
     :param root: 仓库根目录, 需有 conanfile.py
     :return: 依赖图 JSON
-    :raises SystemExit: conan 执行失败
+    :raises RuntimeError: conan 执行失败
     """
     result = _run(["conan", "graph", "info", ".", "--format=json"], cwd=root)
     if result.returncode != 0:
-        raise SystemExit(f"conan graph info 失败: {result.stderr}")
+        raise RuntimeError(f"conan graph info 失败: {result.stderr}")
     return json.loads(result.stdout)
 
 

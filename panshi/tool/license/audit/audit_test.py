@@ -896,7 +896,7 @@ class PythonAutomationTest(unittest.TestCase):
 
 
 class RustMetadataTest(unittest.TestCase):
-    """闭包解析严格落在已提交的 Cargo.lock 上."""
+    """闭包解析严格落在仓库现有的 Cargo.lock 上."""
 
     def test_cargo_metadata_is_locked(self):
         """**用例**: 解析闭包固定带 `--locked`, 不改写目标项目的 Cargo.lock
@@ -909,16 +909,37 @@ class RustMetadataTest(unittest.TestCase):
         self.assertIn("--locked", cmd)
 
     def test_locked_failure_asks_to_sync(self):
-        """**用例**: 锁与清单不同步时提示先同步, 不抛 CalledProcessError
+        """**用例**: 锁与清单不同步时提示先同步, 且抛 RuntimeError 以便 cli 继续其余语言
         """
         error = subprocess.CalledProcessError(
             101, ["cargo"], stderr="the lock file needs to be updated but --locked was passed")
         with mock.patch.object(rust_scanner.subprocess, "run", side_effect=error):
-            with self.assertRaises(SystemExit) as raised:
+            with self.assertRaises(RuntimeError) as raised:
                 rust_scanner.cargo_metadata(Path("."))
         message = str(raised.exception)
         self.assertIn("Cargo.lock", message)
         self.assertIn("--locked", message)
+
+
+class HandlerFailureTest(unittest.TestCase):
+    """工具链失败抛 RuntimeError: cli 的 except Exception 兜得住, 其余语言继续."""
+
+    def test_go_list_failure_raises_runtime_error(self):
+        """**用例**: `go list` 失败抛 RuntimeError 并提示 go mod tidy
+        """
+        failed = subprocess.CompletedProcess(["go"], 1, "", "missing go.sum entry")
+        with mock.patch.object(go_scanner, "_run", return_value=failed):
+            with self.assertRaises(RuntimeError) as raised:
+                go_scanner.go_modules(Path("."))
+        self.assertIn("go mod tidy", str(raised.exception))
+
+    def test_conan_failure_raises_runtime_error(self):
+        """**用例**: conan 调用失败抛 RuntimeError, 不中断整轮审计
+        """
+        failed = subprocess.CompletedProcess(["conan"], 1, "", "conan: not found")
+        with mock.patch.object(cpp_scanner, "_run", return_value=failed):
+            with self.assertRaises(RuntimeError):
+                cpp_scanner.graph_info(Path("."))
 
 
 class RustFetchTest(unittest.TestCase):

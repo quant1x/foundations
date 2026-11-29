@@ -110,7 +110,7 @@ def go_modules(root: Path) -> list:
 
     :param root: 仓库根目录
     :return: `go list` 输出的包对象列表
-    :raises SystemExit: 命令失败 (缺 go.sum 条目或 go.mod 需要更新等)
+    :raises RuntimeError: 命令失败 (缺 go.sum 条目或 go.mod 需要更新等)
     """
     result = _run(
         ["go", "list", "-mod=readonly", "-deps", "-test", "-json", "./..."],
@@ -119,7 +119,7 @@ def go_modules(root: Path) -> list:
     if result.returncode != 0:
         if "matched no packages" in result.stderr:
             return []
-        raise SystemExit(
+        raise RuntimeError(
             "go list -mod=readonly -deps -test ./... 失败 (审计不修改 go.mod/go.sum, "
             f"请先在项目内执行 go mod tidy): {result.stderr.strip()}"
         )
@@ -135,7 +135,7 @@ def third_party_modules(root: Path) -> list:
 
     :param root: 仓库根目录
     :return: 三元组列表, 按模块路径排序 (短路径在前, 避免归档同名父目录互相覆盖)
-    :raises SystemExit: `go list` 失败
+    :raises RuntimeError: `go list` 失败
     """
     modules = {}
     for pkg in go_modules(root):
@@ -351,7 +351,7 @@ def run(root: Path, report=None) -> int:
     :param root: 仓库根目录
     :param report: 组件记录与待办的收集器; `None` 表示不收集
     :return: 退出码, 扫描完成为 0
-    :raises SystemExit: go 工具链缺失或 `go list` 失败
+    :raises RuntimeError: go 工具链缺失或 `go list` 失败
     """
     if Report is not None and report is None:
         report = Report()
