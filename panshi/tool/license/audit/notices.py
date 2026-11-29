@@ -72,11 +72,12 @@ _DEV_NOTE_DEFAULT = "（dev 依赖，仅测试）"
 # 声明文件固定落在仓库根; 缺失时按 notices-template.md 生成骨架, 围栏与 _SECTIONS 一一对应
 NOTICES_FILENAME = "THIRD-PARTY-NOTICES.md"
 
-# 骨架生成后要提示人工补的待办 (cli 与 refresh 共用同一句, 由 Report 去重)
-TEMPLATE_TODO = (
-    "仓库根不存在第三方声明文件：已按模板生成骨架，请补充头部说明与各组件表"
-    "「版权 / 主页」列后重跑"
-)
+# 骨架头部占位符对应的配置位置: 取不到时按缺失项给出去哪里补
+_META_FIELDS = {
+    "PROJECT": "pyproject.toml [project].name / Cargo.toml [package].name / pom.xml <artifactId>",
+    "HOLDER": "pyproject.toml [project].authors / Cargo.toml [package].authors / pom.xml <developers>",
+    "SPDX": "pyproject.toml [project].license / Cargo.toml [package].license / pom.xml <licenses>",
+}
 
 # 声明文件骨架: 与代码同目录的独立 md, 随包发行 (package-data 见 pyproject), 便于直接编辑
 _TEMPLATE_FILE = Path(__file__).with_name("notices-template.md")
@@ -462,6 +463,25 @@ def _project_info(root: Path) -> Dict[str, str]:
     return info
 
 
+def meta_todo(root: Path) -> str | None:
+    """骨架头部元数据的缺项提示; 项目名 / 持有人 / 许可齐备时为 None.
+
+    三项都能从目标仓库配置取到时头部即为实际取值, 无需人工补充, 不产生待办。
+
+    :param root: 仓库根目录
+    :return: 待办文案; 无缺项时为 `None`
+    """
+    info = _project_info(root)
+    missing = [key for key in _META_FIELDS if key not in info]
+    if not missing:
+        return None
+    where = "; ".join(_META_FIELDS[key] for key in missing)
+    return (
+        f"仓库根 {NOTICES_FILENAME} 已按模板生成骨架，但头部取不到 {'、'.join(missing)}"
+        f"（当前为通用表述）：请在标准项目配置补全后重跑 —— {where}"
+    )
+
+
 def _render_template(text: str, info: Dict[str, str]) -> str:
     """用目标项目的取值替换骨架占位符; 缺项时退化为中性表述.
 
@@ -550,7 +570,9 @@ def refresh(root: Path, report: Report) -> bool:
                 f"仓库根 {NOTICES_FILENAME} 不存在且无法生成：机器区段无法刷新, 请先建立该声明文件"
             )
             return False
-        report.add_issue(TEMPLATE_TODO)
+        note = meta_todo(root)
+        if note:
+            report.add_issue(note)
     lines = md.read_text(encoding="utf-8", errors="replace").splitlines()
 
     changed = False
@@ -608,4 +630,4 @@ def _find_section(lines: List[str], start_mark: str, end_mark: str):
     return s, e
 
 
-__all__ = ["NOTICES_FILENAME", "TEMPLATE_TODO", "refresh", "write_template"]
+__all__ = ["NOTICES_FILENAME", "meta_todo", "refresh", "write_template"]

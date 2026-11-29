@@ -774,14 +774,32 @@ class NoticesTemplateTest(unittest.TestCase):
             self.assertNotIn("{{", text)
 
     def test_refresh_generates_template_and_reports_todo(self):
-        """**用例**: 缺声明文件时刷新自动生成骨架并登记待办
+        """**用例**: 缺声明文件且取不到项目元数据时生成骨架并登记缺项待办
         """
         with tempfile.TemporaryDirectory() as home:
             root = Path(home)
             report = Report()
             notices.refresh(root, report)
             self.assertTrue((root / notices.NOTICES_FILENAME).is_file())
-            self.assertTrue(any("已按模板生成骨架" in issue for issue in report.issues))
+            self.assertTrue(
+                any("已按模板生成骨架" in issue and "PROJECT" in issue for issue in report.issues)
+            )
+
+    def test_refresh_with_meta_reports_no_todo(self):
+        """**用例**: 头部元数据齐备时生成骨架不登记待办
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo-pkg"\nlicense = "MIT"\n'
+                'authors = [{ name = "Demo Org", email = "dev@example.com" }]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            report = Report()
+            notices.refresh(root, report)
+            self.assertTrue((root / notices.NOTICES_FILENAME).is_file())
+            self.assertEqual(report.issues, [])
 
     def test_refresh_renders_into_generated_template(self):
         """**用例**: 生成骨架后同一轮即把组件表格渲染进去

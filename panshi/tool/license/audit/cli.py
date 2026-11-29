@@ -125,8 +125,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # 收尾 2: 声明文件缺失时生成骨架, 再刷新机器区段 (人工列继承, 不确定项进待办)
     if notices.write_template(root) is not None:
-        print(f"[notices] 已生成 {notices.NOTICES_FILENAME} 骨架, 请补充头部说明与版权列")
-        report.add_issue(notices.TEMPLATE_TODO)
+        print(f"[notices] 已生成 {notices.NOTICES_FILENAME} 骨架")
+        note = notices.meta_todo(root)
+        if note:
+            report.add_issue(note)
     notices.refresh(root, report)
     for section in sorted(report.rendered_sections):
         print(f"[notices] 已刷新 THIRD-PARTY-NOTICES.md 机器区段 {section}")
