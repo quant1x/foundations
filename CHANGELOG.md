@@ -3,6 +3,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.83] - 2026-11-29
+### Changed
+- fix[python]:sdist 改为包含式清单，只打包 Python 源码与包数据
+  - 工单：142
+  - MANIFEST.in 先用 global-exclude * 清空 setuptools_scm 文件查找器塞进来的 SCM 文件，再按清单加入要随包分发的内容
+  - sdist 由 280 个文件降到 209 个：去掉 third_party 归档，以及 panshi/mpr 下的 .rs/.go/.cpp/.h/.zig、Cargo.toml、CMakeLists.txt、conanfile.py、build.zig(.zon)、.clang-*、.vscode-*
+  - 随包数据显式登记 notices-template.md 与 zone_samples.json；THIRD-PARTY-NOTICES.md 随源码分发，许可证全文归档不进包
+  - 删除已失效的 mpr/_version.py 排除项：该文件已不再生成
+  - 验证：wheel 内容前后完全一致；由新 sdist 重建 wheel 并 pip install 后 import panshi, mpr 正常
+- feat[python]:发布工具在构建后校验 sdist 只含 Python 源码与包数据
+  - 工单：143
+  - 新增第 6 步「校验 sdist 内容」：按语言归集其它语言的源码后缀与构建清单，出现未声明的条目即失败并列出命中文件
+  - 支持 [tool.labs-publish] languages 声明随包分发的其它语言（rust / go / c++ / zig / java / kotlin / c#），声明后整组放行，未知名报错
+  - build-system 出现 maturin / setuptools-rust / scikit-build / setuptools-zig 等后端时，失败信息提示去声明对应语言，不自动放行
+  - 步骤数 8 改为 9，README、包说明与模块说明同步
+  - 验证：publish_test 6 条通过；改前 sdist 命中 54 个、改后 0 个；ruff / pyright 无报错
+- chore[rust]:升级依赖要求并把过程宏迁到 syn 3
+  - 工单：144
+  - Cargo.toml 的 zip 下限由 9.7 抬到 9.9；syn 由 2 升到 3，其余依赖的兼容范围已覆盖最新版，不动
+  - crates/macros 按 syn 3 的 ItemFn 新增字段调整解构（补 ..），宏生成结果不变
+  - 重跑 labs-license-audit rust：THIRD-PARTY-NOTICES.md 与 third_party/licenses/rust/ 收敛到 Cargo.lock 当前版本
+  - 验证：cargo test --workspace 通过；cargo clippy --workspace --all-targets -- -D warnings 与 cargo fmt --check 干净
+- release version 0.2.83
+
 ## [0.2.82] - 2026-11-29
 ### Changed
 - fix[python]:Rust 闭包解析固定按已提交 Cargo.lock 取数
@@ -5413,7 +5437,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...HEAD
+[0.2.83]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...v0.2.83
 [0.2.82]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...v0.2.82
 [0.2.81]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...v0.2.81
 [0.2.80]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...v0.2.80
