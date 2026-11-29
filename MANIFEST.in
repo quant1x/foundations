@@ -1,48 +1,27 @@
-# sdist 只放构建 panshi 契约层、工具与随包分发的 mpr 基础库所需的文件;
-# crates/、labs/、docs/、scripts/ 等继续挡在外面。
+# sdist 只放工程约定随 Python 发行物分发的内容 —— 包含式清单: 先清空 setuptools_scm
+# 文件查找器塞进来的全部 SCM 文件, 再按下面的清单重新加入。其它语言的源码与构建脚本
+# (rust / c++ / go / zig)、仓库级合规物都不在清单里, 因此不会进包; 新增随包内容要在
+# 这里显式登记。
 # wheel 侧的同一约束见 pyproject.toml 的 [tool.setuptools.packages.find] —— 两处要一起改。
 
+global-exclude *
+
+# 构建入口与元数据
 include pyproject.toml
+include MANIFEST.in
 include README.md
 include LICENSE
 include CHANGELOG.md
+# 第三方组件声明: 随源码分发合规口径 (许可证全文归档在仓库里, 不进包)
+include THIRD-PARTY-NOTICES.md
 
-graft panshi
-graft mpr
+# 包源码与模块文档 (panshi 契约层、工具与随包分发的 mpr 基础库)
+recursive-include panshi *.py *.md
+recursive-include mpr *.py *.md
 
-prune docs
-prune labs
-prune crates
-prune mpr/build
-prune mpr/dist
-prune mpr/quant1x_mpr.egg-info
-exclude mpr/_version.py
-exclude mpr/flag/flag.rs mpr/flag/flag.go mpr/flag/flag.cpp mpr/flag/flag.hpp mpr/flag/flag.zig
-exclude mpr/flag/flag_test.go mpr/flag/flag_test.cpp mpr/flag/flag_test.zig
-# argparser 只带 Python 侧; rust / go / c++ / zig 源文件与用例不进 sdist
-exclude mpr/argparser/*.rs mpr/argparser/*.go mpr/argparser/*.cpp mpr/argparser/*.hpp mpr/argparser/*.zig
-prune scripts
-prune temp
-prune build
-prune dist
-prune .gitea
-prune .githooks
-prune .vscode
-
-# 根目录里只与其它语言/协作流程相关的文件, 构建 panshi 用不到
-exclude AGENTS.md
-exclude CONTRIBUTING.md
-exclude Cargo.toml
-exclude Cargo.lock
-exclude go.mod
-exclude lib.rs
-exclude rust-toolchain.toml
-exclude .editorconfig
-exclude .gitattributes
-exclude .gitignore
-
-prune quant1x_foundations.egg-info
+# 随包数据: pyproject [tool.setuptools.package-data] 里的骨架, 与包内模块直接读取的对拍样本
+include panshi/tool/license/audit/notices-template.md
+include panshi/data/zone_samples.json
 
 global-exclude *.py[cod]
 global-exclude __pycache__
-recursive-exclude * *.egg-info
