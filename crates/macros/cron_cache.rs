@@ -92,6 +92,7 @@ fn expand(args: CronCacheArgs, func: ItemFn) -> syn::Result<TokenStream2> {
         vis,
         sig,
         block,
+        ..
     } = func;
 
     if let Some(asyncness) = sig.asyncness {
