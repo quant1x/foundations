@@ -35,9 +35,9 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 | --- | --- | --- | --- |
 | **spec** | Python | 定义数据契约、算法语义、边界条件；以可执行用例把语义固化下来；负责人工校对与快速试错 | `panshi/**/*.py`、`mpr/**/*.py` |
 | **production** | Rust | 按 spec 逐项实现，面向服务的性能与内存/类型安全；不允许自行发明语义 | Cargo 工作区：`panshi` crate + `mpr` 基础库（`publish = false`）+ `crates/macros` 过程宏 |
-| **tooling** | Go | 工具链与对等实现 | `mpr/**/*.go` |
-| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `mpr/**/*.cpp` / `*.h` |
-| **reserve** | Zig | 技术验证，不承诺生产 | `mpr/**/*.zig` |
+| **tooling** | Go | 工具链与对等实现 | `panshi/**/*.go`、`mpr/**/*.go` |
+| **legacy** | C++ | 早期项目依赖的兼容实现；MSVC + CMake + Conan | `panshi/**/*.cpp` / `*.h`、`mpr/**/*.cpp` / `*.h` |
+| **reserve** | Zig | 技术验证，不承诺生产 | `panshi/**/*.zig`、`mpr/**/*.zig` |
 
 一致性规则（违反即视为缺陷）：
 
@@ -85,12 +85,13 @@ foundations/
 ├── conanfile.py         # conan 依赖与工具链生成
 ├── go.mod               # go 模块清单
 ├── pyproject.toml       # panshi 的 python 清单
-├── panshi/              # 契约层: data / cache / tool
+├── panshi/              # 契约层: data / cache / wal / tool
 │   ├── Cargo.toml       # crate 清单, lib 根指向 mod.rs
 │   ├── mod.rs           # crate 入口
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
+│   ├── wal/             # WAL 页存储(python + rust + go + c++ + zig)
 │   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
 ├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
