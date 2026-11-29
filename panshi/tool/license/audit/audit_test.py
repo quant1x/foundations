@@ -895,6 +895,32 @@ class PythonAutomationTest(unittest.TestCase):
         self.assertIn("v4.gh-proxy.org", urlopen.call_args[0][0].full_url)
 
 
+class RustMetadataTest(unittest.TestCase):
+    """闭包解析严格落在已提交的 Cargo.lock 上."""
+
+    def test_cargo_metadata_is_locked(self):
+        """**用例**: 解析闭包固定带 `--locked`, 不改写目标项目的 Cargo.lock
+        """
+        done = subprocess.CompletedProcess([], 0, stdout='{"packages": []}', stderr="")
+        with mock.patch.object(rust_scanner.subprocess, "run", return_value=done) as run:
+            rust_scanner.cargo_metadata(Path("."))
+        cmd = run.call_args[0][0]
+        self.assertIn("metadata", cmd)
+        self.assertIn("--locked", cmd)
+
+    def test_locked_failure_asks_to_sync(self):
+        """**用例**: 锁与清单不同步时提示先同步, 不抛 CalledProcessError
+        """
+        error = subprocess.CalledProcessError(
+            101, ["cargo"], stderr="the lock file needs to be updated but --locked was passed")
+        with mock.patch.object(rust_scanner.subprocess, "run", side_effect=error):
+            with self.assertRaises(SystemExit) as raised:
+                rust_scanner.cargo_metadata(Path("."))
+        message = str(raised.exception)
+        self.assertIn("Cargo.lock", message)
+        self.assertIn("--locked", message)
+
+
 class RustFetchTest(unittest.TestCase):
     """本地缓存缺 crate 时的 crates.io 下载与 SPDX 文本回退."""
 

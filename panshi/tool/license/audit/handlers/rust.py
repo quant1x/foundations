@@ -10,7 +10,8 @@ python/gen_third_party.py (仓库根执行):
     python -m panshi.tool.license.audit rust        # 从仓库根执行
 
 行为:
-  1. 读取 cargo metadata（基于 Cargo.lock 的完整解析闭包，含传递依赖）;
+  1. 读取 cargo metadata --locked（基于 Cargo.lock 的完整解析闭包，含传递依赖;
+     清单与锁不同步时失败并提示同步, 不改写目标的 Cargo.lock）;
   2. 按许可证字段分组, 以 Markdown 打印组件清单(用于 THIRD-PARTY-NOTICES.md 的
      Rust 闭包小节);
   3. 从本地 cargo registry 缓存复制各组件的 LICENSE/COPYING/NOTICE 文件到
@@ -52,25 +53,35 @@ _SPDX_TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 def cargo_metadata(root: Path) -> dict:
     """取 Cargo.lock 解析出的完整依赖闭包(cargo metadata JSON)
 
+    ``--locked`` 让解析严格落在仓库现有的 ``Cargo.lock`` 上: 清单与锁不同步时命令失败,
+    不会就地重写锁文件, 声明面因此始终等于本次构建所用的闭包。
+
     :param root: 仓库根目录, 读其 Cargo.toml
     :return: `cargo metadata` 的解析结果
-    :raises subprocess.CalledProcessError: cargo 执行失败
+    :raises RuntimeError: cargo 执行失败 (锁文件与清单不同步等)
     """
-    result = subprocess.run(
-        [
-            "cargo",
-            "metadata",
-            "--format-version",
-            "1",
-            "--manifest-path",
-            str(root / "Cargo.toml"),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    try:
+        result = subprocess.run(
+            [
+                "cargo",
+                "metadata",
+                "--locked",
+                "--format-version",
+                "1",
+                "--manifest-path",
+                str(root / "Cargo.toml"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(
+            "cargo metadata --locked 失败 (审计不修改 Cargo.lock, 请先在项目内让清单与"
+            f"锁文件同步, 如 cargo update / cargo build): {error.stderr.strip()}"
+        ) from error
     return json.loads(result.stdout)
 
 
