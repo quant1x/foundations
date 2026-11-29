@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.80] - 2026-11-29
+### Changed
+- fix[python]:合规骨架按目标项目填充项目信息并订正 LICENSE 版权人
+  - 工单：137
+  - 根 LICENSE 版权人与 pyproject 的 [project].authors 对齐为 Quant1X <wangfengxy@sina.cn>
+  - notices-template.md 的项目名 / 版权持有人 / 许可改为占位符，由 write_template 按目标仓库的标准项目配置填充，取不到时退化为中性表述
+  - 模板内「本仓 conanfile.py / go.mod / pom.xml」等只对本仓成立的状态断言改为条件表述，去掉归档组件数
+  - project_meta.MetaSource 增加项目名，三个解析器分别取 pyproject / Cargo.toml / pom.xml 的 name
+  - 验证：python -m panshi.tool.license.audit.audit_test 与 python -m panshi.tool.license.header.header_test 通过，ruff / pyright 无报错
+- release version 0.2.80
+
 ## [0.2.79] - 2026-11-29
 ### Changed
 - chore[mutil]: 更新rust工具链版本到1.100.1
@@ -5368,7 +5379,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...HEAD
+[0.2.80]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...v0.2.80
 [0.2.79]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...v0.2.79
 [0.2.78]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...v0.2.78
 [0.2.77]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...v0.2.77
