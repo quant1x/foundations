@@ -19,6 +19,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_globmatch", .path = "mpr/base/globmatch_test.zig" },
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
     .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
+    .{ .name = "panshi_wal", .path = "panshi/wal/wal_test.zig" },
 };
 
 pub fn build(b: *std.Build) void {
@@ -43,6 +44,11 @@ pub fn build(b: *std.Build) void {
     });
     _ = b.addModule("mpr_globmatch", .{
         .root_source_file = b.path("mpr/base/globmatch.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    _ = b.addModule("panshi_wal", .{
+        .root_source_file = b.path("panshi/wal/store.zig"),
         .target = target,
         .optimize = optimize,
     });

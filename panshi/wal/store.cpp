@@ -1,0 +1,448 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+#include <algorithm>
+#include <random>
+#include <string>
+#include <system_error>
+#include <utility>
+
+#include "panshi/wal/file.h"
+#include "panshi/wal/log.h"
+#include "panshi/wal/pager.h"
+#include "panshi/wal/reader.h"
+#include "panshi/wal/store.h"
+
+namespace panshi::wal {
+
+    namespace {
+
+        void validate_config(const StoreConfig &config) {
+            validate_page_size(config.page_size);
+            validate_segment_size(config.segment_size, config.page_size);
+            if (config.pool_bytes <= 0) {
+                throw WalSizeError("pool_bytes 必须为正, 收到 " + std::to_string(config.pool_bytes));
+            }
+            if (config.auto_checkpoint_bytes && *config.auto_checkpoint_bytes == 0) {
+                throw WalSizeError("auto_checkpoint_bytes 必须为正或 std::nullopt");
+            }
+        }
+
+        std::vector<std::uint8_t> uint32_bytes(std::uint32_t value) {
+            std::vector<std::uint8_t> buf(4);
+            write_u32(buf, 0, value);
+            return buf;
+        }
+
+    }  // namespace
+
+    // ---- PageStore --------------------------------------------------------
+
+    PageStore::PageStore(std::filesystem::path path, const StoreConfig &config, std::optional<StoreId> store_id)
+        : root_(std::move(path)), config_(config) {
+        validate_config(config_);
+        std::error_code error;
+        std::filesystem::create_directories(root_, error);
+        if (error) {
+            throw std::system_error(error, "创建库目录 " + root_.string());
+        }
+        data_path_ = root_ / "store.data";
+        wal_dir_   = root_ / "wal";
+
+        const Page0Header header = open_data(store_id);
+        store_id_                = header.store_id;
+        page_count_              = header.page_count;
+        free_pages_              = header.free_pages;
+
+        const WalReader reader(wal_dir_, config_.page_size, config_.segment_size, store_id_);
+        const WalScan   scan = reader.scan(0);
+        log_                 = std::make_unique<WalLog>(
+            wal_dir_, config_.page_size, config_.segment_size, store_id_, header.generation);
+        pager_ = std::make_unique<Pager>(data_path_, config_.page_size, config_.pool_bytes, *log_);
+
+        const auto [batches, pages] = replay(scan);
+        pager_->flush(true);
+        const Page0Header refreshed = decode_page0(pager_->read(0));
+        page_count_                 = refreshed.page_count;
+        free_head_                  = refreshed.free_head;
+        free_pages_                 = refreshed.free_pages;
+        pager_->truncate_pages(page_count_);
+        log_->resume(scan.end_lsn);
+
+        last_checkpoint_lsn_ = scan.last_checkpoint() != nullptr ? scan.last_checkpoint()->lsn : 0;
+        last_record_lsn_     = scan.last_record_lsn();
+        recovery_ = RecoveryReport{scan.torn_at, scan.reason, batches, pages, scan.end_lsn, last_checkpoint_lsn_};
+        fsync_dir(root_);
+    }
+
+    PageStore::~PageStore() {
+        try {
+            close();
+        } catch (...) {
+            // 析构不抛出: 文件由 File 的析构兜底关闭。
+        }
+    }
+
+    std::uint32_t PageStore::page_count() const {
+        return page_count_;
+    }
+
+    std::vector<std::uint8_t> PageStore::get(std::uint32_t pgno) {
+        std::lock_guard lock(mutex_);
+        if (pgno < 1 || pgno >= page_count_) {
+            throw WalCorruptError("页号 " + std::to_string(pgno) + " 越界: 当前页数 " + std::to_string(page_count_));
+        }
+        return pager_->read(pgno);
+    }
+
+    StoreStats PageStore::stats() {
+        std::lock_guard lock(mutex_);
+        StoreStats      stats;
+        stats.page_count     = page_count_;
+        stats.free_pages     = free_pages_;
+        stats.cached_pages   = pager_->cached_pages();
+        stats.dirty_pages    = pager_->dirty_pages();
+        stats.pool_hits      = pager_->hits();
+        stats.pool_misses    = pager_->misses();
+        stats.oldest_lsn     = log_->oldest_lsn();
+        stats.next_lsn       = log_->next_lsn();
+        stats.durable_lsn    = log_->durable_lsn();
+        stats.segment_count  = log_->segment_count();
+        stats.wal_bytes      = log_->size_bytes();
+        stats.checkpoint_lsn = last_checkpoint_lsn_;
+        stats.commits        = commits_;
+        return stats;
+    }
+
+    std::unique_ptr<PageTx> PageStore::begin() {
+        std::lock_guard lock(mutex_);
+        if (tx_open_) {
+            throw WalStateError("已有未结束的写事务");
+        }
+        std::unique_ptr<PageTx> tx(new PageTx(*this));
+        tx_open_   = true;
+        active_tx_ = tx.get();
+        return tx;
+    }
+
+    std::size_t PageStore::flush() {
+        std::lock_guard lock(mutex_);
+        return pager_->flush(false);
+    }
+
+    CheckpointStats PageStore::checkpoint() {
+        std::lock_guard lock(mutex_);
+        require_no_tx();
+        log_->sync();
+        const std::size_t   pages          = pager_->flush(true);
+        const std::uint64_t checkpoint_lsn = log_->append(
+            KIND_CHECKPOINT, last_record_lsn_, 0, uint32_bytes(page_count_));
+        log_->sync();
+        last_record_lsn_          = checkpoint_lsn;
+        last_checkpoint_lsn_      = checkpoint_lsn;
+        const std::size_t removed = log_->recycle(segment_of(checkpoint_lsn, config_.segment_size));
+        return CheckpointStats{pages, checkpoint_lsn + align_up(RECORD_HEADER_SIZE + 4), removed};
+    }
+
+    void PageStore::close() {
+        std::lock_guard lock(mutex_);
+        if (closed_) {
+            return;
+        }
+        closed_ = true;
+        if (active_tx_ != nullptr) {
+            active_tx_->done_ = true;
+            active_tx_        = nullptr;
+        }
+        tx_open_ = false;
+        if (pager_) {
+            pager_->close();
+        }
+        if (log_) {
+            log_->close();
+        }
+    }
+
+    Page0Header PageStore::open_data(const std::optional<StoreId> &store_id) {
+        std::error_code     error;
+        const bool          exists = std::filesystem::exists(data_path_, error);
+        const std::uint64_t size   = exists ? std::filesystem::file_size(data_path_, error) : 0;
+        if (exists && size > 0) {
+            if (size < PAGE0_HEADER_SIZE) {
+                throw WalCorruptError("数据文件只有 " + std::to_string(size) + " 字节, 不足页 0 头");
+            }
+            std::vector<std::uint8_t> raw(PAGE0_HEADER_SIZE);
+            File                      file = File::open(data_path_);
+            file.read_exact(0, raw);
+            const Page0Header header = decode_page0(raw);
+            if (header.page_size != config_.page_size) {
+                throw WalFormatError("page_size 不一致: 库是 " + std::to_string(header.page_size) + ", 配置是 " +
+                                     std::to_string(config_.page_size));
+            }
+            if (size < header.page_size) {
+                throw WalCorruptError("数据文件只有 " + std::to_string(size) + " 字节, 不足一页");
+            }
+            if (header.segment_size != config_.segment_size) {
+                throw WalFormatError("segment_size 不一致: 库是 " + std::to_string(header.segment_size) + ", 配置是 " +
+                                     std::to_string(config_.segment_size));
+            }
+            if (store_id && header.store_id != *store_id) {
+                throw WalFormatError("store_id 与已有库不一致");
+            }
+            return header;
+        }
+
+        if (!list_segments(wal_dir_).empty()) {
+            throw WalCorruptError("数据文件缺失但 WAL 段存在, 拒绝建库");
+        }
+        StoreId identifier{};
+        if (store_id) {
+            identifier = *store_id;
+        } else {
+            std::random_device device;
+            for (auto &byte : identifier) {
+                byte = static_cast<std::uint8_t>(device());
+            }
+        }
+        Page0Header header;
+        header.page_size    = config_.page_size;
+        header.page_count   = 1;
+        header.segment_size = config_.segment_size;
+        header.store_id     = identifier;
+        header.generation   = 1;
+
+        std::vector<std::uint8_t> raw(config_.page_size, 0);
+        const auto                encoded = encode_page0(header);
+        std::copy(encoded.begin(), encoded.end(), raw.begin());
+        File file = File::truncate_create(data_path_);
+        file.write_at(0, raw);
+        file.sync();
+        file.close();
+        fsync_dir(root_);
+        return header;
+    }
+
+    std::pair<std::uint64_t, std::uint64_t> PageStore::replay(const WalScan &scan) {
+        const WalRecord    *checkpoint = scan.last_checkpoint();
+        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
+        std::uint64_t       batches    = 0;
+        std::uint64_t       pages      = 0;
+        for (const WalBatch &batch : scan.batches) {
+            if (batch.start_lsn < redo) {
+                continue;
+            }
+            ++batches;
+            for (const WalRecord &record : batch.records) {
+                const std::uint32_t pgno = read_u32(record.payload, 0);
+                pager_->replay_write(pgno, std::span<const std::uint8_t>(record.payload).subspan(8));
+                ++pages;
+            }
+        }
+        return {batches, pages};
+    }
+
+    std::uint64_t PageStore::commit(PageTx &tx) {
+        std::lock_guard            lock(mutex_);
+        std::vector<std::uint32_t> changed;
+        for (const auto &[pgno, data] : tx.copies_) {
+            if (tx.new_pages_.contains(pgno)) {
+                changed.push_back(pgno);
+                continue;
+            }
+            if (data != pager_->read(pgno)) {
+                changed.push_back(pgno);
+            }
+        }
+        std::sort(changed.begin(), changed.end());
+        const std::uint32_t page_count = tx.page_count();
+        if (changed.empty()) {
+            tx.finish();
+            return log_->next_lsn();
+        }
+
+        const std::uint64_t batch_start = log_->next_lsn();
+        std::uint64_t       prev        = last_record_lsn_;
+        for (const std::uint32_t pgno : changed) {
+            std::vector<std::uint8_t> payload(8 + config_.page_size, 0);
+            write_u32(payload, 0, pgno);
+            const std::vector<std::uint8_t> &page = tx.copies_.at(pgno);
+            std::copy(page.begin(), page.end(), payload.begin() + 8);
+            prev = log_->append(KIND_PAGE, prev, batch_start, payload);
+        }
+        const std::uint64_t commit_lsn = log_->append(KIND_COMMIT, prev, batch_start, uint32_bytes(page_count));
+        if (config_.sync) {
+            log_->sync();
+        }
+        for (const std::uint32_t pgno : changed) {
+            pager_->write(pgno, tx.copies_.at(pgno), commit_lsn);
+        }
+        if (tx.copies_.contains(0)) {
+            const Page0Header header = tx.page0();
+            page_count_              = header.page_count;
+            free_head_               = header.free_head;
+            free_pages_              = header.free_pages;
+        }
+        last_record_lsn_ = commit_lsn;
+        ++commits_;
+        tx.finish();
+        auto_checkpoint();
+        return commit_lsn;
+    }
+
+    void PageStore::auto_checkpoint() {
+        if (!config_.auto_checkpoint_bytes) {
+            return;
+        }
+        if (log_->next_lsn() - last_checkpoint_lsn_ >= *config_.auto_checkpoint_bytes) {
+            checkpoint();
+        }
+    }
+
+    void PageStore::require_no_tx() const {
+        if (tx_open_) {
+            throw WalStateError("有未结束的写事务, 不能 checkpoint");
+        }
+    }
+
+    // ---- PageTx -----------------------------------------------------------
+
+    std::uint32_t PageTx::page_count() {
+        const auto found = copies_.find(0);
+        if (found != copies_.end()) {
+            return decode_page0(found->second).page_count;
+        }
+        return store_.page_count_;
+    }
+
+    std::span<std::uint8_t> PageTx::get(std::uint32_t pgno) {
+        ensure_alive();
+        const std::uint32_t limit = page_count();
+        if (pgno < 1 || pgno >= limit) {
+            throw WalCorruptError("页号 " + std::to_string(pgno) + " 越界: 当前页数 " + std::to_string(limit));
+        }
+        if (freed_.contains(pgno)) {
+            throw WalStateError("页 " + std::to_string(pgno) + " 已在本次事务中释放");
+        }
+        auto found = copies_.find(pgno);
+        if (found == copies_.end()) {
+            std::vector<std::uint8_t> data;
+            {
+                std::lock_guard lock(store_.mutex_);
+                data = store_.pager_->read(pgno);
+            }
+            found = copies_.emplace(pgno, std::move(data)).first;
+        }
+        return std::span<std::uint8_t>(found->second);
+    }
+
+    std::uint32_t PageTx::allocate() {
+        ensure_alive();
+        ensure_page0();
+        Page0Header   header = page0();
+        std::uint32_t pgno   = 0;
+        if (header.free_head != 0) {
+            pgno = header.free_head;
+            if (pgno < 1 || pgno >= header.page_count) {
+                throw WalCorruptError("空闲页链表指向非法页号 " + std::to_string(pgno));
+            }
+            auto found = copies_.find(pgno);
+            if (found == copies_.end()) {
+                std::vector<std::uint8_t> data;
+                {
+                    std::lock_guard lock(store_.mutex_);
+                    data = store_.pager_->read(pgno);
+                }
+                found = copies_.emplace(pgno, std::move(data)).first;
+            }
+            header.free_head = read_u32(found->second, 0);
+            --header.free_pages;
+            copies_.at(pgno).assign(store_.config_.page_size, 0);
+            new_pages_.insert(pgno);
+            freed_.erase(pgno);
+        } else {
+            pgno = header.page_count;
+            ++header.page_count;
+            copies_.emplace(pgno, std::vector<std::uint8_t>(store_.config_.page_size, 0));
+            new_pages_.insert(pgno);
+        }
+        store_page0(header);
+        return pgno;
+    }
+
+    void PageTx::free(std::uint32_t pgno) {
+        ensure_alive();
+        const std::uint32_t limit = page_count();
+        if (pgno < 1 || pgno >= limit) {
+            throw WalCorruptError("页号 " + std::to_string(pgno) + " 越界: 当前页数 " + std::to_string(limit));
+        }
+        if (freed_.contains(pgno)) {
+            throw WalStateError("页 " + std::to_string(pgno) + " 已释放");
+        }
+        ensure_page0();
+        Page0Header header = page0();
+        auto        found  = copies_.find(pgno);
+        if (found == copies_.end()) {
+            std::vector<std::uint8_t> data;
+            {
+                std::lock_guard lock(store_.mutex_);
+                data = store_.pager_->read(pgno);
+            }
+            found = copies_.emplace(pgno, std::move(data)).first;
+        }
+        std::vector<std::uint8_t> &page = found->second;
+        std::fill(page.begin(), page.end(), std::uint8_t{0});
+        write_u32(page, 0, header.free_head);
+        header.free_head = pgno;
+        ++header.free_pages;
+        store_page0(header);
+        freed_.insert(pgno);
+    }
+
+    std::uint64_t PageTx::commit() {
+        ensure_alive();
+        return store_.commit(*this);
+    }
+
+    void PageTx::rollback() {
+        ensure_alive();
+        copies_.clear();
+        new_pages_.clear();
+        freed_.clear();
+        finish();
+    }
+
+    void PageTx::ensure_alive() const {
+        if (done_) {
+            throw WalStateError("事务已结束");
+        }
+    }
+
+    void PageTx::ensure_page0() {
+        if (copies_.contains(0)) {
+            return;
+        }
+        std::vector<std::uint8_t> data;
+        {
+            std::lock_guard lock(store_.mutex_);
+            data = store_.pager_->read(0);
+        }
+        copies_.emplace(0, std::move(data));
+    }
+
+    Page0Header PageTx::page0() const {
+        return decode_page0(copies_.at(0));
+    }
+
+    void PageTx::store_page0(const Page0Header &header) {
+        const auto                 encoded = encode_page0(header);
+        std::vector<std::uint8_t> &page    = copies_.at(0);
+        std::copy(encoded.begin(), encoded.end(), page.begin());
+    }
+
+    void PageTx::finish() {
+        done_             = true;
+        store_.tx_open_   = false;
+        store_.active_tx_ = nullptr;
+    }
+
+}  // namespace panshi::wal

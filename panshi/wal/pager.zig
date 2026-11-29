@@ -1,0 +1,241 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 数据文件与缓冲池: 定长页读写、LRU 缓存、脏页写回与写前规则。
+//!
+//! 语义以 `panshi/wal/pager.py` 为准。写前规则: 一页只有在日志里覆盖它的记录已 `sync`
+//! (`durable_lsn >= page_lsn`)之后, 才允许写进数据文件。刷盘时把连续脏页合并成一次写,
+//! 单次不超过 `IO_BATCH_BYTES`。
+
+const std = @import("std");
+const wal = @import("wal.zig");
+const log_mod = @import("log.zig");
+
+const Frame = struct {
+    data: []u8,
+    page_lsn: u64,
+    dirty: bool,
+};
+
+pub const Pager = struct {
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    page_size: u32,
+    log: *log_mod.WalLog,
+    max_pages: usize,
+    file: wal.File,
+    frames: std.AutoHashMap(u32, Frame),
+    order: std.ArrayList(u32),
+    hits: u64 = 0,
+    misses: u64 = 0,
+
+    /// 打开数据文件; `pool_bytes` 换算成页数, 下限 64 页。
+    pub fn init(
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+        page_size: u32,
+        pool_bytes: i64,
+        log: *log_mod.WalLog,
+    ) !Pager {
+        if (pool_bytes <= 0) {
+            return error.Size;
+        }
+        const pages: usize = @intCast(@divTrunc(pool_bytes, @as(i64, page_size)));
+        return .{
+            .io = io,
+            .allocator = allocator,
+            .page_size = page_size,
+            .log = log,
+            .max_pages = @max(64, pages),
+            .file = try wal.File.open(io, path),
+            .frames = std.AutoHashMap(u32, Frame).init(allocator),
+            .order = .empty,
+        };
+    }
+
+    pub fn deinit(self: *Pager) void {
+        var iterator = self.frames.valueIterator();
+        while (iterator.next()) |frame| {
+            self.allocator.free(frame.data);
+        }
+        self.frames.deinit();
+        self.order.deinit(self.allocator);
+        self.file.close();
+        self.* = undefined;
+    }
+
+    /// 读一页; 命中缓冲池直接返回副本。返回的切片由调用方释放。
+    pub fn read(self: *Pager, pgno: u32) ![]u8 {
+        if (self.frames.getPtr(pgno)) |frame| {
+            self.hits += 1;
+            try self.touch(pgno);
+            return try self.allocator.dupe(u8, frame.data);
+        }
+        self.misses += 1;
+        const data = try self.readDisk(pgno);
+        errdefer self.allocator.free(data);
+        const result = try self.allocator.dupe(u8, data);
+        errdefer self.allocator.free(result);
+        try self.insertFrame(pgno, data, 0, false);
+        return result;
+    }
+
+    /// 把一页放进缓冲池并标脏。
+    pub fn write(self: *Pager, pgno: u32, data: []const u8, page_lsn: u64) !void {
+        if (data.len != self.page_size) {
+            return error.Size;
+        }
+        if (self.frames.getPtr(pgno)) |frame| {
+            @memcpy(frame.data, data);
+            frame.page_lsn = page_lsn;
+            frame.dirty = true;
+            try self.touch(pgno);
+        } else {
+            const copy = try self.allocator.dupe(u8, data);
+            var owned = true;
+            errdefer if (owned) self.allocator.free(copy);
+            try self.insertFrame(pgno, copy, page_lsn, true);
+            owned = false;
+        }
+        try self.evict();
+    }
+
+    /// 恢复专用: 直接整页覆盖数据文件, 不进缓冲池。
+    pub fn replayWrite(self: *Pager, pgno: u32, data: []const u8) !void {
+        if (data.len != self.page_size) {
+            return error.Size;
+        }
+        if (self.frames.fetchRemove(pgno)) |old| {
+            self.removeOrder(pgno);
+            self.allocator.free(old.value.data);
+        }
+        try self.file.writeAt(@as(u64, pgno) * @as(u64, self.page_size), data);
+    }
+
+    /// 把脏页按页号顺序写回数据文件, 连续页合并成一次写。
+    pub fn flush(self: *Pager, sync: bool) !usize {
+        var dirty: std.ArrayList(u32) = .empty;
+        defer dirty.deinit(self.allocator);
+        var iterator = self.frames.iterator();
+        while (iterator.next()) |entry| {
+            if (entry.value_ptr.dirty) {
+                try dirty.append(self.allocator, entry.key_ptr.*);
+            }
+        }
+        std.mem.sort(u32, dirty.items, {}, std.sort.asc(u32));
+        if (dirty.items.len == 0) {
+            if (sync) {
+                try self.file.sync();
+            }
+            return 0;
+        }
+
+        const page_bytes: usize = self.page_size;
+        var start: usize = 0;
+        for (dirty.items, 0..) |pgno, index| {
+            const is_last = index + 1 == dirty.items.len;
+            const disjoint = !is_last and dirty.items[index + 1] != pgno + 1;
+            const too_big = (index - start + 2) * page_bytes > wal.IO_BATCH_BYTES;
+            if (is_last or disjoint or too_big) {
+                try self.persistRun(dirty.items[start .. index + 1]);
+                start = index + 1;
+            }
+        }
+        if (sync) {
+            try self.file.sync();
+        }
+        return dirty.items.len;
+    }
+
+    pub fn truncatePages(self: *Pager, page_count: u32) !void {
+        try self.file.truncate(@as(u64, page_count) * @as(u64, self.page_size));
+    }
+
+    pub fn close(self: *Pager) void {
+        self.file.close();
+    }
+
+    pub fn cachedPages(self: *const Pager) usize {
+        return self.frames.count();
+    }
+
+    pub fn dirtyPages(self: *Pager) usize {
+        var count: usize = 0;
+        var iterator = self.frames.valueIterator();
+        while (iterator.next()) |frame| {
+            if (frame.dirty) {
+                count += 1;
+            }
+        }
+        return count;
+    }
+
+    fn readDisk(self: *Pager, pgno: u32) ![]u8 {
+        const offset = @as(u64, pgno) * @as(u64, self.page_size);
+        const length = try self.file.size();
+        if (offset + @as(u64, self.page_size) > length) {
+            return error.Corrupt;
+        }
+        const data = try self.allocator.alloc(u8, self.page_size);
+        errdefer self.allocator.free(data);
+        try self.file.readExact(offset, data);
+        return data;
+    }
+
+    fn insertFrame(self: *Pager, pgno: u32, data: []u8, page_lsn: u64, dirty: bool) !void {
+        errdefer _ = self.frames.remove(pgno);
+        try self.frames.put(pgno, .{ .data = data, .page_lsn = page_lsn, .dirty = dirty });
+        try self.order.append(self.allocator, pgno);
+    }
+
+    fn touch(self: *Pager, pgno: u32) !void {
+        self.removeOrder(pgno);
+        try self.order.append(self.allocator, pgno);
+    }
+
+    fn removeOrder(self: *Pager, pgno: u32) void {
+        for (self.order.items, 0..) |item, index| {
+            if (item == pgno) {
+                _ = self.order.orderedRemove(index);
+                return;
+            }
+        }
+    }
+
+    fn evict(self: *Pager) !void {
+        while (self.frames.count() > self.max_pages) {
+            const pgno = self.order.items[0];
+            if (self.frames.getPtr(pgno)) |frame| {
+                if (frame.dirty) {
+                    try self.persistRun(&.{pgno});
+                }
+            }
+            _ = self.order.orderedRemove(0);
+            if (self.frames.fetchRemove(pgno)) |old| {
+                self.allocator.free(old.value.data);
+            }
+        }
+    }
+
+    fn persistRun(self: *Pager, run: []const u32) !void {
+        var max_lsn: u64 = 0;
+        var blob: std.ArrayList(u8) = .empty;
+        defer blob.deinit(self.allocator);
+        for (run) |pgno| {
+            if (self.frames.getPtr(pgno)) |frame| {
+                max_lsn = @max(max_lsn, frame.page_lsn);
+                try blob.appendSlice(self.allocator, frame.data);
+            }
+        }
+        if (self.log.durable_lsn < max_lsn) {
+            try self.log.sync();
+        }
+        try self.file.writeAt(@as(u64, run[0]) * @as(u64, self.page_size), blob.items);
+        for (run) |pgno| {
+            if (self.frames.getPtr(pgno)) |frame| {
+                frame.dirty = false;
+            }
+        }
+    }
+};

@@ -1,0 +1,643 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! 页存储门脸: 事务、页分配、提交、checkpoint 与打开即恢复。
+//!
+//! 语义以 `panshi/wal/store.py` 为准。一个库目录由 `store.data`(定长页) 与 `wal/`(段文件)
+//! 组成。写事务在私有页副本上修改, 提交时按页号升序把变化页的整页镜像写进 WAL, `sync`
+//! 成功后放进缓冲池 —— 读者只看到已提交状态。打开时从最后一个 checkpoint 起重放整页镜像,
+//! 并截掉撕裂尾部。
+
+const std = @import("std");
+const wal = @import("wal.zig");
+const log_mod = @import("log.zig");
+const pager_mod = @import("pager.zig");
+const reader_mod = @import("reader.zig");
+
+/// 业务侧传入的库配置, 一经建库即成为格式身份的一部分。
+pub const StoreConfig = struct {
+    /// 页大小, 512..65536 的 2 的幂; 不随 OS 页大小漂移。
+    page_size: u32 = wal.DEFAULT_PAGE_SIZE,
+    /// WAL 段大小, 1 MiB..1 GiB 的 2 的幂。
+    segment_size: u64 = wal.DEFAULT_SEGMENT_SIZE,
+    /// 缓冲池字节数。
+    pool_bytes: i64 = wal.DEFAULT_POOL_BYTES,
+    /// WAL 增长到该字节数时自动 checkpoint; `null` 关闭。
+    auto_checkpoint_bytes: ?u64 = wal.DEFAULT_AUTO_CHECKPOINT_BYTES,
+    /// 提交是否 `sync` WAL; `false` 只用于测试与非持久场景。
+    sync: bool = true,
+};
+
+/// 库的运行时统计。
+pub const StoreStats = struct {
+    page_count: u32 = 0,
+    free_pages: u32 = 0,
+    cached_pages: usize = 0,
+    dirty_pages: usize = 0,
+    pool_hits: u64 = 0,
+    pool_misses: u64 = 0,
+    oldest_lsn: u64 = 0,
+    next_lsn: u64 = 0,
+    durable_lsn: u64 = 0,
+    segment_count: usize = 0,
+    wal_bytes: u64 = 0,
+    checkpoint_lsn: u64 = 0,
+    commits: u64 = 0,
+};
+
+/// 一次 checkpoint 的结果。
+pub const CheckpointStats = struct {
+    pages_written: usize = 0,
+    redo_lsn: u64 = 0,
+    segments_removed: usize = 0,
+};
+
+/// 打开时恢复过程的结论。
+pub const RecoveryReport = struct {
+    torn_at: ?u64 = null,
+    reason: []const u8 = "",
+    replayed_batches: u64 = 0,
+    replayed_pages: u64 = 0,
+    end_lsn: u64 = 0,
+    checkpoint_lsn: u64 = 0,
+};
+
+const Replayed = struct {
+    batches: u64,
+    pages: u64,
+};
+
+/// 单写者事务: 页副本、分配、释放与提交。
+///
+/// 由 `PageStore.begin()` 创建; `commit()` 或 `rollback()` 之后不可再用。
+/// 调用方负责在事务结束后调用 `deinit`。
+pub const PageTx = struct {
+    store: *PageStore,
+    copies: std.AutoHashMap(u32, []u8),
+    new_pages: std.AutoHashMap(u32, void),
+    freed: std.AutoHashMap(u32, void),
+    done: bool = false,
+
+    /// 释放页副本与自身; 未提交的事务在这里被丢弃。
+    pub fn deinit(self: *PageTx) void {
+        if (!self.done) {
+            self.store.finishTx(self);
+        }
+        var iterator = self.copies.valueIterator();
+        while (iterator.next()) |page| {
+            self.store.allocator.free(page.*);
+        }
+        self.copies.deinit();
+        self.new_pages.deinit();
+        self.freed.deinit();
+        self.store.allocator.destroy(self);
+    }
+
+    /// 事务视图下的页数(含本次分配)。
+    pub fn pageCount(self: *PageTx) !u32 {
+        if (self.copies.get(0)) |page0| {
+            return (try wal.decodePage0(page0)).page_count;
+        }
+        return self.store.page_count;
+    }
+
+    /// 取一页的私有副本, 可原地修改; 生命周期到事务结束。
+    pub fn get(self: *PageTx, pgno: u32) ![]u8 {
+        try self.ensureAlive();
+        const limit = try self.pageCount();
+        if (pgno < 1 or pgno >= limit) {
+            return error.Corrupt;
+        }
+        if (self.freed.contains(pgno)) {
+            return error.State;
+        }
+        if (self.copies.getPtr(pgno)) |page| {
+            return page.*;
+        }
+        const data = try self.store.pager.read(pgno);
+        errdefer self.store.allocator.free(data);
+        try self.copies.put(pgno, data);
+        return data;
+    }
+
+    /// 分配一页: 优先复用空闲页, 否则追加到文件末尾。
+    pub fn allocate(self: *PageTx) !u32 {
+        try self.ensureAlive();
+        try self.ensurePage0();
+        var header = try wal.decodePage0(self.copies.get(0).?);
+        var pgno: u32 = 0;
+        if (header.free_head != 0) {
+            pgno = header.free_head;
+            if (pgno < 1 or pgno >= header.page_count) {
+                return error.Corrupt;
+            }
+            var free_page: []u8 = undefined;
+            if (self.copies.getPtr(pgno)) |page| {
+                free_page = page.*;
+            } else {
+                const data = try self.store.pager.read(pgno);
+                errdefer self.store.allocator.free(data);
+                try self.copies.put(pgno, data);
+                free_page = data;
+            }
+            header.free_head = wal.readU32(free_page, 0);
+            header.free_pages -= 1;
+            const blank = try self.store.allocator.alloc(u8, self.store.config.page_size);
+            @memset(blank, 0);
+            self.store.allocator.free(free_page);
+            self.copies.put(pgno, blank) catch |err| {
+                self.store.allocator.free(blank);
+                return err;
+            };
+            try self.new_pages.put(pgno, {});
+            _ = self.freed.remove(pgno);
+        } else {
+            pgno = header.page_count;
+            header.page_count += 1;
+            const blank = try self.store.allocator.alloc(u8, self.store.config.page_size);
+            @memset(blank, 0);
+            self.copies.put(pgno, blank) catch |err| {
+                self.store.allocator.free(blank);
+                return err;
+            };
+            try self.new_pages.put(pgno, {});
+        }
+        try self.storePage0(header);
+        return pgno;
+    }
+
+    /// 释放一页, 压入空闲页链表。
+    pub fn free(self: *PageTx, pgno: u32) !void {
+        try self.ensureAlive();
+        const limit = try self.pageCount();
+        if (pgno < 1 or pgno >= limit) {
+            return error.Corrupt;
+        }
+        if (self.freed.contains(pgno)) {
+            return error.State;
+        }
+        try self.ensurePage0();
+        var header = try wal.decodePage0(self.copies.get(0).?);
+        var page: []u8 = undefined;
+        if (self.copies.getPtr(pgno)) |slot| {
+            page = slot.*;
+        } else {
+            const data = try self.store.pager.read(pgno);
+            errdefer self.store.allocator.free(data);
+            try self.copies.put(pgno, data);
+            page = data;
+        }
+        @memset(page, 0);
+        wal.writeU32(page, 0, header.free_head);
+        header.free_head = pgno;
+        header.free_pages += 1;
+        try self.storePage0(header);
+        try self.freed.put(pgno, {});
+    }
+
+    /// 提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
+    pub fn commit(self: *PageTx) !u64 {
+        try self.ensureAlive();
+        return try self.store.commitTx(self);
+    }
+
+    /// 回滚事务: 丢弃全部私有副本。
+    pub fn rollback(self: *PageTx) !void {
+        try self.ensureAlive();
+        self.store.finishTx(self);
+    }
+
+    fn ensureAlive(self: *PageTx) !void {
+        if (self.done) {
+            return error.State;
+        }
+    }
+
+    fn ensurePage0(self: *PageTx) !void {
+        if (self.copies.contains(0)) {
+            return;
+        }
+        const data = try self.store.pager.read(0);
+        errdefer self.store.allocator.free(data);
+        try self.copies.put(0, data);
+    }
+
+    fn storePage0(self: *PageTx, header: wal.Page0Header) !void {
+        const encoded = try wal.encodePage0(header);
+        const page0 = self.copies.getPtr(0) orelse return error.State;
+        @memcpy(page0.*[0..wal.PAGE0_HEADER_SIZE], &encoded);
+    }
+};
+
+/// 以 WAL 为核心的页存储: 事务、页分配、提交、checkpoint 与打开即恢复。
+pub const PageStore = struct {
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    root: []const u8,
+    wal_path: []const u8,
+    data_path: []const u8,
+    config: StoreConfig,
+    store_id: wal.StoreId,
+    page_count: u32,
+    free_head: u32,
+    free_pages: u32,
+    log: log_mod.WalLog,
+    pager: pager_mod.Pager,
+    last_record_lsn: u64 = 0,
+    last_checkpoint_lsn: u64 = 0,
+    commits: u64 = 0,
+    recovery: RecoveryReport,
+    tx_open: bool = false,
+    active_tx: ?*PageTx = null,
+    closed: bool = false,
+
+    /// 打开或建库; `store_id` 只在建库时生效, `null` 表示随机生成。
+    pub fn open(
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+        config: StoreConfig,
+        store_id: ?wal.StoreId,
+    ) !*PageStore {
+        try validateConfig(config);
+        const root = try allocator.dupe(u8, path);
+        errdefer allocator.free(root);
+        const data_path = try std.fs.path.join(allocator, &.{ path, "store.data" });
+        errdefer allocator.free(data_path);
+        const wal_path = try std.fs.path.join(allocator, &.{ path, "wal" });
+        errdefer allocator.free(wal_path);
+
+        const self = try allocator.create(PageStore);
+        errdefer allocator.destroy(self);
+        self.io = io;
+        self.allocator = allocator;
+        self.root = root;
+        self.wal_path = wal_path;
+        self.data_path = data_path;
+        self.config = config;
+        self.page_count = 1;
+        self.free_head = 0;
+        self.free_pages = 0;
+        self.last_record_lsn = 0;
+        self.last_checkpoint_lsn = 0;
+        self.commits = 0;
+        self.recovery = .{};
+        self.tx_open = false;
+        self.active_tx = null;
+        self.closed = false;
+        self.log = undefined;
+        self.pager = undefined;
+
+        try std.Io.Dir.cwd().createDirPath(io, path);
+        const header = try self.openData(store_id);
+        self.store_id = header.store_id;
+        self.page_count = header.page_count;
+        self.free_pages = header.free_pages;
+
+        const reader = try reader_mod.WalReader.init(
+            io,
+            allocator,
+            self.wal_path,
+            config.page_size,
+            config.segment_size,
+            self.store_id,
+        );
+        var scan = try reader.scan(0);
+        defer scan.deinit();
+
+        self.log = try log_mod.WalLog.init(
+            io,
+            allocator,
+            self.wal_path,
+            config.page_size,
+            config.segment_size,
+            self.store_id,
+            header.generation,
+        );
+        errdefer self.log.deinit();
+
+        self.pager = try pager_mod.Pager.init(
+            io,
+            allocator,
+            self.data_path,
+            config.page_size,
+            config.pool_bytes,
+            &self.log,
+        );
+        errdefer self.pager.deinit();
+
+        const replayed = try self.replay(&scan);
+        _ = try self.pager.flush(true);
+
+        const page0 = try self.pager.read(0);
+        defer self.allocator.free(page0);
+        const refreshed = try wal.decodePage0(page0);
+        self.page_count = refreshed.page_count;
+        self.free_head = refreshed.free_head;
+        self.free_pages = refreshed.free_pages;
+        try self.pager.truncatePages(self.page_count);
+        try self.log.rewind(scan.end_lsn);
+
+        self.last_checkpoint_lsn = if (scan.lastCheckpoint()) |last| last.lsn else 0;
+        self.last_record_lsn = scan.lastRecordLsn();
+        const reason = try allocator.dupe(u8, scan.reason);
+        errdefer allocator.free(reason);
+        self.recovery = .{
+            .torn_at = scan.torn_at,
+            .reason = reason,
+            .replayed_batches = replayed.batches,
+            .replayed_pages = replayed.pages,
+            .end_lsn = scan.end_lsn,
+            .checkpoint_lsn = self.last_checkpoint_lsn,
+        };
+        try wal.fsyncDir(io, path);
+        return self;
+    }
+
+    /// 关闭文件; 释放本实例与路径。
+    pub fn deinit(self: *PageStore) void {
+        self.close();
+        self.pager.deinit();
+        self.log.deinit();
+        self.allocator.free(self.recovery.reason);
+        self.allocator.free(self.data_path);
+        self.allocator.free(self.wal_path);
+        self.allocator.free(self.root);
+        self.allocator.destroy(self);
+    }
+
+    /// 建库时确定、随数据文件与段文件复制的 16 字节库标识。
+    pub fn storeId(self: *const PageStore) wal.StoreId {
+        return self.store_id;
+    }
+
+    /// 已提交的页数(含页 0)。
+    pub fn pageCount(self: *const PageStore) u32 {
+        return self.page_count;
+    }
+
+    /// 读取一页的已提交内容; 返回的切片由调用方释放。
+    pub fn get(self: *PageStore, pgno: u32) ![]u8 {
+        if (pgno < 1 or pgno >= self.page_count) {
+            return error.Corrupt;
+        }
+        return self.pager.read(pgno);
+    }
+
+    pub fn stats(self: *PageStore) !StoreStats {
+        return .{
+            .page_count = self.page_count,
+            .free_pages = self.free_pages,
+            .cached_pages = self.pager.cachedPages(),
+            .dirty_pages = self.pager.dirtyPages(),
+            .pool_hits = self.pager.hits,
+            .pool_misses = self.pager.misses,
+            .oldest_lsn = self.log.oldestLsn(),
+            .next_lsn = self.log.next_lsn,
+            .durable_lsn = self.log.durable_lsn,
+            .segment_count = try self.log.segmentCount(),
+            .wal_bytes = try self.log.sizeBytes(),
+            .checkpoint_lsn = self.last_checkpoint_lsn,
+            .commits = self.commits,
+        };
+    }
+
+    /// 打开时的恢复结论。
+    pub fn recoveryReport(self: *const PageStore) *const RecoveryReport {
+        return &self.recovery;
+    }
+
+    /// 开始一个写事务; 同一时刻只允许一个。
+    pub fn begin(self: *PageStore) !*PageTx {
+        if (self.tx_open) {
+            return error.State;
+        }
+        const tx = try self.allocator.create(PageTx);
+        tx.* = .{
+            .store = self,
+            .copies = std.AutoHashMap(u32, []u8).init(self.allocator),
+            .new_pages = std.AutoHashMap(u32, void).init(self.allocator),
+            .freed = std.AutoHashMap(u32, void).init(self.allocator),
+        };
+        self.tx_open = true;
+        self.active_tx = tx;
+        return tx;
+    }
+
+    /// 把缓冲池中的脏页写回数据文件(不 `sync`), 返回写回的页数。
+    pub fn flush(self: *PageStore) !usize {
+        return self.pager.flush(false);
+    }
+
+    /// 刷盘并推进 redo 点, 回收 redo 之前的整段。
+    pub fn checkpoint(self: *PageStore) !CheckpointStats {
+        if (self.tx_open) {
+            return error.State;
+        }
+        try self.log.sync();
+        const pages = try self.pager.flush(true);
+        var count_bytes: [4]u8 = undefined;
+        wal.writeU32(&count_bytes, 0, self.page_count);
+        const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &count_bytes);
+        try self.log.sync();
+        self.last_record_lsn = checkpoint_lsn;
+        self.last_checkpoint_lsn = checkpoint_lsn;
+        const removed = try self.log.recycle(wal.segmentOf(checkpoint_lsn, self.config.segment_size));
+        return .{
+            .pages_written = pages,
+            .redo_lsn = checkpoint_lsn + wal.alignUp(@as(u64, wal.RECORD_HEADER_SIZE) + 4, @as(u64, wal.ALIGNMENT)),
+            .segments_removed = removed,
+        };
+    }
+
+    /// 结束未完成事务并关闭文件; 需要持久化的调用方先 `commit` 或 `checkpoint`。
+    pub fn close(self: *PageStore) void {
+        if (self.closed) {
+            return;
+        }
+        self.closed = true;
+        if (self.active_tx) |tx| {
+            tx.done = true;
+        }
+        self.active_tx = null;
+        self.tx_open = false;
+        self.pager.close();
+        self.log.close();
+    }
+
+    fn commitTx(self: *PageStore, tx: *PageTx) !u64 {
+        var changed: std.ArrayList(u32) = .empty;
+        defer changed.deinit(self.allocator);
+        var iterator = tx.copies.iterator();
+        while (iterator.next()) |entry| {
+            const pgno = entry.key_ptr.*;
+            if (tx.new_pages.contains(pgno)) {
+                try changed.append(self.allocator, pgno);
+                continue;
+            }
+            const base = try self.pager.read(pgno);
+            defer self.allocator.free(base);
+            if (!std.mem.eql(u8, entry.value_ptr.*, base)) {
+                try changed.append(self.allocator, pgno);
+            }
+        }
+        std.mem.sort(u32, changed.items, {}, std.sort.asc(u32));
+        const page_count = try tx.pageCount();
+        if (changed.items.len == 0) {
+            self.finishTx(tx);
+            return self.log.next_lsn;
+        }
+
+        const batch_start = self.log.next_lsn;
+        var prev = self.last_record_lsn;
+        for (changed.items) |pgno| {
+            const payload = try self.allocator.alloc(u8, 8 + self.config.page_size);
+            defer self.allocator.free(payload);
+            @memset(payload, 0);
+            wal.writeU32(payload, 0, pgno);
+            @memcpy(payload[8..], tx.copies.get(pgno).?);
+            prev = try self.log.append(wal.KIND_PAGE, prev, batch_start, payload);
+        }
+        var count_bytes: [4]u8 = undefined;
+        wal.writeU32(&count_bytes, 0, page_count);
+        const commit_lsn = try self.log.append(wal.KIND_COMMIT, prev, batch_start, &count_bytes);
+        if (self.config.sync) {
+            try self.log.sync();
+        }
+        for (changed.items) |pgno| {
+            try self.pager.write(pgno, tx.copies.get(pgno).?, commit_lsn);
+        }
+        if (tx.copies.get(0)) |page0| {
+            const header = try wal.decodePage0(page0);
+            self.page_count = header.page_count;
+            self.free_head = header.free_head;
+            self.free_pages = header.free_pages;
+        }
+        self.last_record_lsn = commit_lsn;
+        self.commits += 1;
+        self.finishTx(tx);
+        try self.autoCheckpoint();
+        return commit_lsn;
+    }
+
+    fn finishTx(self: *PageStore, tx: *PageTx) void {
+        tx.done = true;
+        self.tx_open = false;
+        self.active_tx = null;
+    }
+
+    fn autoCheckpoint(self: *PageStore) !void {
+        const limit = self.config.auto_checkpoint_bytes orelse return;
+        if (self.log.next_lsn - self.last_checkpoint_lsn >= limit) {
+            _ = try self.checkpoint();
+        }
+    }
+
+    fn replay(self: *PageStore, scan: *const reader_mod.WalScan) !Replayed {
+        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+        var batches: u64 = 0;
+        var pages: u64 = 0;
+        for (scan.batches) |batch| {
+            if (batch.start_lsn < redo) {
+                continue;
+            }
+            batches += 1;
+            for (batch.records) |record| {
+                const pgno = wal.readU32(record.payload, 0);
+                try self.pager.replayWrite(pgno, record.payload[8..]);
+                pages += 1;
+            }
+        }
+        return .{ .batches = batches, .pages = pages };
+    }
+
+    fn openData(self: *PageStore, store_id: ?wal.StoreId) !wal.Page0Header {
+        const stat: ?std.Io.File.Stat = blk: {
+            const value = std.Io.Dir.cwd().statFile(self.io, self.data_path, .{}) catch |err| switch (err) {
+                error.FileNotFound => break :blk null,
+                else => return err,
+            };
+            break :blk value;
+        };
+        if (stat) |info| {
+            if (info.size > 0) {
+                if (info.size < wal.PAGE0_HEADER_SIZE) {
+                    return error.Corrupt;
+                }
+                var file = try wal.File.open(self.io, self.data_path);
+                defer file.close();
+                var raw: [wal.PAGE0_HEADER_SIZE]u8 = undefined;
+                try file.readExact(0, &raw);
+                const header = try wal.decodePage0(&raw);
+                if (header.page_size != self.config.page_size) {
+                    return error.Format;
+                }
+                if (info.size < header.page_size) {
+                    return error.Corrupt;
+                }
+                if (header.segment_size != self.config.segment_size) {
+                    return error.Format;
+                }
+                if (store_id) |expected| {
+                    if (!std.mem.eql(u8, &header.store_id, &expected)) {
+                        return error.Format;
+                    }
+                }
+                return header;
+            }
+        }
+
+        const wal_dir = std.Io.Dir.cwd().openDir(self.io, self.wal_path, .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return err,
+        };
+        if (wal_dir) |dir| {
+            defer dir.close(self.io);
+            const segments = try wal.listSegments(self.io, self.allocator, dir);
+            defer self.allocator.free(segments);
+            if (segments.len > 0) {
+                return error.Corrupt;
+            }
+        }
+
+        var identifier: wal.StoreId = undefined;
+        if (store_id) |expected| {
+            identifier = expected;
+        } else {
+            self.io.random(&identifier);
+        }
+        const header = wal.Page0Header{
+            .page_size = self.config.page_size,
+            .page_count = 1,
+            .free_head = 0,
+            .free_pages = 0,
+            .generation = 1,
+            .segment_size = self.config.segment_size,
+            .store_id = identifier,
+        };
+        const encoded = try wal.encodePage0(header);
+        const raw = try self.allocator.alloc(u8, self.config.page_size);
+        defer self.allocator.free(raw);
+        @memset(raw, 0);
+        @memcpy(raw[0..wal.PAGE0_HEADER_SIZE], &encoded);
+        var file = try wal.File.createTruncate(self.io, self.data_path);
+        defer file.close();
+        try file.writeAt(0, raw);
+        try file.sync();
+        try wal.fsyncDir(self.io, self.root);
+        return header;
+    }
+};
+
+fn validateConfig(config: StoreConfig) !void {
+    try wal.validatePageSize(config.page_size);
+    try wal.validateSegmentSize(config.segment_size, config.page_size);
+    if (config.pool_bytes <= 0) {
+        return error.Size;
+    }
+    if (config.auto_checkpoint_bytes) |limit| {
+        if (limit == 0) {
+            return error.Size;
+        }
+    }
+}

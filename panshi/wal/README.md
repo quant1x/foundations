@@ -2,7 +2,7 @@
 
 固定页的数据文件 + 追加式 WAL：写事务在私有页副本上修改，提交时把变化页的整页镜像写进 WAL，
 `fsync` 成功后才发布到缓冲池；脏页按写前规则刷回数据文件，checkpoint 推进 redo 点并回收整段。
-Python 是 spec，Rust 是生产实现；语义对照、配置与测试见 [wal.md](wal.md)。
+Python 是 spec，Rust 是生产实现，Go、C++ 与 Zig 是对等实现；语义对照、配置与测试见 [wal.md](wal.md)。
 
 **收什么**：页缓冲、页分配、脏页刷盘、checkpoint 写回、崩溃恢复、WAL 段管理。
 **不收什么**：页内结构（槽位页、B 树）、SQL 与 MVCC、多进程共享索引、复制协议。
@@ -44,8 +44,42 @@ assert_eq!(&store.get(page)?[..8], b"record-1");
 store.checkpoint()?;
 ```
 
+```zig
+const std = @import("std");
+const wal = @import("panshi_wal");
+
+// io 与 allocator 由调用方提供
+const config = wal.StoreConfig{ .page_size = 4096, .segment_size = 16 << 20, .pool_bytes = 64 << 20 };
+var store = try wal.PageStore.open(io, allocator, "data/ledger", config, null);
+defer store.deinit();
+
+const tx = try store.begin();
+defer tx.deinit();
+const page = try tx.allocate();
+@memset(try tx.get(page), 0x31);
+_ = try tx.commit();
+_ = try store.checkpoint();
+```
+
+```cpp
+#include "panshi/wal/store.h"
+
+panshi::wal::StoreConfig config;
+config.page_size = 4096;
+panshi::wal::PageStore store("data/ledger", config);
+
+auto tx   = store.begin();
+auto page = tx->allocate();
+auto view = tx->get(page);
+std::fill(view.begin(), view.begin() + 8, std::uint8_t{0x31});
+tx->commit();
+
+store.checkpoint();
+```
+
 配置由业务侧传入，默认值只是可移植基线（`page_size=4096`）；Python 侧单机自用可显式传
-`mpr.base.device.os_page_size()` 换取本机 I/O 粒度，代价是该库不再跨平台通用；Rust 侧按显式值配置。
+`mpr.base.device.os_page_size()` 换取本机 I/O 粒度，代价是该库不再跨平台通用；Rust / Go / C++ 侧按
+显式值配置。
 
 ## 文件
 
@@ -66,16 +100,32 @@ store.checkpoint()?;
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec |
 | [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（105 项，语句覆盖 100%） |
+| [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |
+| [file.h](file.h) / [file.cpp](file.cpp) | C++ 的按偏移读写、截断、`fsync` |
+| [log.h](log.h) / [log.cpp](log.cpp) | C++ 的段追加、轮转、整段回收、崩溃后复位 |
+| [reader.h](reader.h) / [reader.cpp](reader.cpp) | C++ 的只读扫描、批次聚合、撕裂定位 |
+| [pager.h](pager.h) / [pager.cpp](pager.cpp) | C++ 的缓冲池、脏页合并写回与写前规则 |
+| [store.h](store.h) / [store.cpp](store.cpp) | C++ 的 `PageStore` / `PageTx` |
+| [wal_test.cpp](wal_test.cpp) | C++ 用例（132 项，含金样本逐字节对拍） |
+| [wal.zig](wal.zig) | Zig 的常量、错误集、编解码、LSN 换算与 CRC-32C |
+| [log.zig](log.zig) | Zig 的段追加、轮转、整段回收、崩溃后复位 |
+| [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |
+| [pager.zig](pager.zig) | Zig 的缓冲池、脏页合并写回与写前规则 |
+| [store.zig](store.zig) | Zig 的 `PageStore` / `PageTx` |
+| [wal_test.zig](wal_test.zig) | Zig 用例（15 项，含金样本逐字节对拍） |
 | [wal.md](wal.md) | 模块文档：路线图、功能清单、依赖、测试、TODO |
 
 **公开路径**：Python 门脸只导出 `panshi.wal` 的 `PageStore` / `StoreConfig` / 错误类型与只读扫描
 类型，其余走子模块（`panshi.wal.store` / `panshi.wal.reader`）；Rust 不做再导出，路径为
-`panshi::wal::store::PageStore`、`panshi::wal::reader::WalReader`。
+`panshi::wal::store::PageStore`、`panshi::wal::reader::WalReader`；C++ 路径为
+`panshi::wal::PageStore`、`panshi::wal::WalReader`，库目标是 `panshi_wal`；Zig 的模块名是
+`panshi_wal`（根文件 `panshi/wal/store.zig`），`@import("panshi_wal")` 后按
+`PageStore` / `PageTx` / `WalReader` 使用。
 
 ## 上下游
 
 - **上游**：无三方运行时依赖；Python 侧可按需引用 `mpr` 的通用能力（如 `mpr.base.device.os_page_size`，
-  只作本机调优提示）。
+  只作本机调优提示）。C++ 的用例用 `rapidjson` 读金样本，是测试依赖。
 - **下游**：暂无模块依赖 `panshi.wal`，首个调用方接入后在此登记。
 
 ## 约定

@@ -42,6 +42,17 @@ target_include_directories(mpr_globmatch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(mpr_device STATIC mpr/base/device.cpp)
 target_include_directories(mpr_device PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# WAL 页存储: panshi/wal/*.{h,cpp}, 语义见 panshi/wal/wal.md。只用标准库。
+add_library(panshi_wal STATIC
+    panshi/wal/file.cpp
+    panshi/wal/wal.cpp
+    panshi/wal/log.cpp
+    panshi/wal/reader.cpp
+    panshi/wal/pager.cpp
+    panshi/wal/store.cpp
+)
+target_include_directories(panshi_wal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 # 时区: panshi/data/{tzdb,tzif,zone,region}.{hpp,cpp}, 语义见 panshi/data/zone.md。
 # TZif 由本仓解析(标准库没有从指定目录加载的接口), libcurl / openssl / rapidjson /
 # minizip 负责 tzdb 引导; 理由见 zone.md 的依赖段。
@@ -84,6 +95,11 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_device_test mpr/base/device_test.cpp)
     target_link_libraries(mpr_device_test PRIVATE mpr_device)
     add_test(NAME mpr_device COMMAND mpr_device_test)
+
+    add_executable(panshi_wal_test panshi/wal/wal_test.cpp)
+    target_link_libraries(panshi_wal_test PRIVATE panshi_wal rapidjson)
+    target_compile_definitions(panshi_wal_test PRIVATE PANSHI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME panshi_wal COMMAND panshi_wal_test)
 
     add_executable(panshi_data_zone_test panshi/data/zone_test.cpp)
     target_link_libraries(panshi_data_zone_test PRIVATE panshi_data)
