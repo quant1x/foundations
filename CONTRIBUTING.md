@@ -59,7 +59,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | 语言 | 最低版本 | 权威出处 |
 | --- | --- | --- |
 | Python | 3.12+ | `pyproject.toml` 的 `requires-python` |
-| Rust | 1.98.1（edition 2024） | `rust-toolchain.toml` 的 `channel` |
+| Rust | 1.100.1（edition 2024） | `rust-toolchain.toml` 的 `channel` |
 | Go | 1.27+ | `go.mod` 的 `go` 指令 |
 | C++ | C++20，MSVC v143（19.4x） | 根 `CMakeLists.txt` 与 `conanfile.py` |
 | Zig | 0.17+ | 各模块的 `build.zig`（按需） |
