@@ -8,6 +8,8 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 )
 
 // StoreStats 是库的运行时统计。
@@ -59,10 +61,15 @@ type PageStore struct {
 	lastRecordLSN     uint64
 	lastCheckpointLSN uint64
 	commits           uint64
+	images            map[uint32][]byte
 	recovery          RecoveryReport
 	txOpen            bool
 	activeTx          *PageTx
 	closed            bool
+	mu                sync.Mutex
+	flushStop         chan struct{}
+	flushDone         chan struct{}
+	flushErr          error
 }
 
 // Open 打开或建库；storeID 为 nil 时自动生成。
@@ -73,7 +80,7 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 	if err := osMkdirAll(path, 0o755); err != nil {
 		return nil, err
 	}
-	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), walDir: filepath.Join(path, "wal"), config: config}
+	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), walDir: filepath.Join(path, "wal"), config: config, images: make(map[uint32][]byte)}
 	header, err := openData(store.dataPath, store.walDir, config, storeID)
 	if err != nil {
 		return nil, err
@@ -114,8 +121,7 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 		}
 		store.recovery.ReplayedBatches++
 		for _, record := range batch.Records {
-			pgno := binary.LittleEndian.Uint32(record.Payload[:4])
-			if err := pageCache.replayWrite(pgno, record.Payload[8:]); err != nil {
+			if err := replayRecord(pageCache, record, config.PageSize); err != nil {
 				_ = pageCache.close()
 				_ = log.close()
 				return nil, err
@@ -161,6 +167,11 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 		store.lastCheckpointLSN = checkpoint.LSN
 	}
 	store.recovery.CheckpointLSN = store.lastCheckpointLSN
+	if config.FlushIntervalMS > 0 {
+		store.flushStop = make(chan struct{})
+		store.flushDone = make(chan struct{})
+		go store.flushLoop(time.Duration(config.FlushIntervalMS) * time.Millisecond)
+	}
 	return store, nil
 }
 
@@ -168,10 +179,16 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 func (s *PageStore) StoreID() [StoreIDSize]byte { return s.storeID }
 
 // PageCount 返回已提交的页数。
-func (s *PageStore) PageCount() uint32 { return s.pageCount }
+func (s *PageStore) PageCount() uint32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pageCount
+}
 
 // Get 读取一页的已提交内容。
 func (s *PageStore) Get(pgno uint32) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if pgno < 1 || pgno >= s.pageCount {
 		return nil, errf(ErrCorrupt, "页号 %d 越界: 当前页数 %d", pgno, s.pageCount)
 	}
@@ -180,6 +197,8 @@ func (s *PageStore) Get(pgno uint32) ([]byte, error) {
 
 // Stats 返回运行时统计。
 func (s *PageStore) Stats() StoreStats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	segments, _ := listSegments(s.walDir)
 	var size int64
 	for _, segno := range segments {
@@ -202,6 +221,8 @@ func (s *PageStore) Recovery() RecoveryReport { return s.recovery }
 
 // Begin 开始一个写事务。
 func (s *PageStore) Begin() (*PageTx, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.txOpen {
 		return nil, errf(ErrState, "已有未结束的写事务")
 	}
@@ -211,10 +232,20 @@ func (s *PageStore) Begin() (*PageTx, error) {
 }
 
 // Flush 把脏页写回数据文件（不 fsync）。
-func (s *PageStore) Flush() (int, error) { return s.pager.flush(s.log, false) }
+func (s *PageStore) Flush() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pager.flush(s.log, false)
+}
 
 // Checkpoint 刷盘、推进 redo 点并回收整段。
 func (s *PageStore) Checkpoint() (CheckpointStats, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.checkpointLocked()
+}
+
+func (s *PageStore) checkpointLocked() (CheckpointStats, error) {
 	var stats CheckpointStats
 	if s.txOpen {
 		return stats, errf(ErrState, "有未结束的写事务, 不能 checkpoint")
@@ -233,6 +264,7 @@ func (s *PageStore) Checkpoint() (CheckpointStats, error) {
 	if err := s.log.sync(); err != nil {
 		return stats, err
 	}
+	s.images = make(map[uint32][]byte)
 	s.lastRecordLSN = checkpointLSN
 	s.lastCheckpointLSN = checkpointLSN
 	removed, err := s.log.recycle(segmentOf(checkpointLSN, s.config.SegmentSize))
@@ -244,6 +276,12 @@ func (s *PageStore) Checkpoint() (CheckpointStats, error) {
 
 // Close 关闭文件。
 func (s *PageStore) Close() error {
+	if s.flushStop != nil {
+		close(s.flushStop)
+		<-s.flushDone
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.closed {
 		return nil
 	}
@@ -265,10 +303,30 @@ func (s *PageStore) autoCheckpoint() error {
 		return nil
 	}
 	if s.log.nextLSN-s.lastCheckpointLSN >= *s.config.AutoCheckpointBytes {
-		_, err := s.Checkpoint()
+		_, err := s.checkpointLocked()
 		return err
 	}
 	return nil
+}
+
+func (s *PageStore) flushLoop(interval time.Duration) {
+	defer close(s.flushDone)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.flushStop:
+			return
+		case <-ticker.C:
+			s.mu.Lock()
+			if _, err := s.pager.flush(s.log, false); err != nil {
+				s.flushErr = err
+				s.mu.Unlock()
+				return
+			}
+			s.mu.Unlock()
+		}
+	}
 }
 
 // PageTx 是单写者事务。
@@ -282,6 +340,12 @@ type PageTx struct {
 
 // PageCount 返回事务视图下的页数。
 func (t *PageTx) PageCount() uint32 {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
+	return t.pageCountLocked()
+}
+
+func (t *PageTx) pageCountLocked() uint32 {
 	if page0, ok := t.copies[0]; ok {
 		header, err := decodePage0(page0)
 		if err == nil {
@@ -293,10 +357,12 @@ func (t *PageTx) PageCount() uint32 {
 
 // Get 取一页的私有副本。
 func (t *PageTx) Get(pgno uint32) ([]byte, error) {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
 	if t.done {
 		return nil, errf(ErrState, "事务已结束")
 	}
-	limit := t.PageCount()
+	limit := t.pageCountLocked()
 	if pgno < 1 || pgno >= limit {
 		return nil, errf(ErrCorrupt, "页号 %d 越界: 当前页数 %d", pgno, limit)
 	}
@@ -315,6 +381,8 @@ func (t *PageTx) Get(pgno uint32) ([]byte, error) {
 
 // Allocate 分配一页。
 func (t *PageTx) Allocate() (uint32, error) {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
 	if t.done {
 		return 0, errf(ErrState, "事务已结束")
 	}
@@ -353,10 +421,12 @@ func (t *PageTx) Allocate() (uint32, error) {
 
 // Free 释放一页。
 func (t *PageTx) Free(pgno uint32) error {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
 	if t.done {
 		return errf(ErrState, "事务已结束")
 	}
-	limit := t.PageCount()
+	limit := t.pageCountLocked()
 	if pgno < 1 || pgno >= limit {
 		return errf(ErrCorrupt, "页号 %d 越界: 当前页数 %d", pgno, limit)
 	}
@@ -388,6 +458,8 @@ func (t *PageTx) Free(pgno uint32) error {
 
 // Commit 提交事务。
 func (t *PageTx) Commit() (uint64, error) {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
 	if t.done {
 		return 0, errf(ErrState, "事务已结束")
 	}
@@ -407,7 +479,7 @@ func (t *PageTx) Commit() (uint64, error) {
 		}
 	}
 	sortUint32(changed)
-	pageCount := t.PageCount()
+	pageCount := t.pageCountLocked()
 	if len(changed) == 0 {
 		t.done = true
 		store.txOpen = false
@@ -416,15 +488,35 @@ func (t *PageTx) Commit() (uint64, error) {
 	}
 	batchStart := store.log.nextLSN
 	prev := store.lastRecordLSN
+	written := 0
 	for _, pgno := range changed {
-		payload := make([]byte, 8+int(store.config.PageSize))
-		binary.LittleEndian.PutUint32(payload[:4], pgno)
-		copy(payload[8:], t.copies[pgno])
-		lsn, err := store.log.append(KindPage, prev, batchStart, payload)
+		page := t.copies[pgno]
+		var err error
+		if base, ok := store.images[pgno]; ok {
+			offset, chunk := diffSpan(base, page)
+			if chunk == nil {
+				continue
+			}
+			if 12+len(chunk) < 8+int(store.config.PageSize) {
+				payload, _ := encodeDeltaPayload(pgno, offset, chunk)
+				prev, err = store.log.append(KindPageDelta, prev, batchStart, payload)
+			} else {
+				prev, err = appendFullPage(store.log, pgno, page, prev, batchStart, store.config.PageSize)
+			}
+		} else {
+			prev, err = appendFullPage(store.log, pgno, page, prev, batchStart, store.config.PageSize)
+		}
 		if err != nil {
 			return 0, err
 		}
-		prev = lsn
+		store.images[pgno] = page
+		written++
+	}
+	if written == 0 {
+		t.done = true
+		store.txOpen = false
+		store.activeTx = nil
+		return store.log.nextLSN, nil
 	}
 	commitLSN, err := store.log.append(KindCommit, prev, batchStart, uint32LE(pageCount))
 	if err != nil {
@@ -458,6 +550,8 @@ func (t *PageTx) Commit() (uint64, error) {
 
 // Rollback 回滚事务。
 func (t *PageTx) Rollback() {
+	t.store.mu.Lock()
+	defer t.store.mu.Unlock()
 	t.copies = nil
 	t.newPages = nil
 	t.freed = nil
@@ -557,6 +651,37 @@ func openData(dataPath, walDir string, config StoreConfig, storeID *[StoreIDSize
 		return header, err
 	}
 	return header, syncDirectory(filepath.Dir(dataPath))
+}
+
+func replayRecord(pageCache *pager, record WalRecord, pageSize uint32) error {
+	if record.Kind == KindPageDelta {
+		pgno, offset, chunk, _ := decodeDelta(record.Payload, pageSize)
+		return pageCache.replayPatch(pgno, offset, chunk)
+	}
+	pgno := binary.LittleEndian.Uint32(record.Payload[:4])
+	return pageCache.replayWrite(pgno, record.Payload[8:])
+}
+
+func diffSpan(base, page []byte) (uint32, []byte) {
+	start := 0
+	for start < len(page) && base[start] == page[start] {
+		start++
+	}
+	if start == len(page) {
+		return 0, nil
+	}
+	end := len(page) - 1
+	for base[end] == page[end] {
+		end--
+	}
+	return uint32(start), page[start : end+1]
+}
+
+func appendFullPage(log *walLog, pgno uint32, page []byte, prev, batchStart uint64, pageSize uint32) (uint64, error) {
+	payload := make([]byte, 8+int(pageSize))
+	binary.LittleEndian.PutUint32(payload[:4], pgno)
+	copy(payload[8:], page)
+	return log.append(KindPage, prev, batchStart, payload)
 }
 
 func uint32LE(value uint32) []byte {

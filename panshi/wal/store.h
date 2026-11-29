@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -13,6 +14,8 @@
 #include <set>
 #include <span>
 #include <string>
+#include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -35,6 +38,8 @@ namespace panshi::wal {
         std::int64_t pool_bytes = DEFAULT_POOL_BYTES;
         /// WAL 增长到该字节数时自动 checkpoint; `std::nullopt` 关闭。
         std::optional<std::uint64_t> auto_checkpoint_bytes = DEFAULT_AUTO_CHECKPOINT_BYTES;
+        /// 后台刷脏线程的间隔(毫秒); 0 关闭。
+        std::int64_t flush_interval_ms = 0;
         /// 提交是否 `fsync` WAL; `false` 只用于测试与非持久场景。
         bool sync = true;
     };
@@ -194,27 +199,37 @@ namespace panshi::wal {
         [[nodiscard]] Page0Header               open_data(const std::optional<StoreId> &store_id);
         std::pair<std::uint64_t, std::uint64_t> replay(const WalScan &scan);
         std::uint64_t                           commit(PageTx &tx);
+        std::uint64_t                           append_full_page(std::uint32_t                 pgno,
+                                                                 std::span<const std::uint8_t> page,
+                                                                 std::uint64_t                 prev,
+                                                                 std::uint64_t                 batch_start);
         void                                    auto_checkpoint();
+        void                                    flush_loop();
         void                                    require_no_tx() const;
 
-        std::filesystem::path   root_;
-        std::filesystem::path   data_path_;
-        std::filesystem::path   wal_dir_;
-        StoreConfig             config_;
-        StoreId                 store_id_{};
-        std::uint32_t           page_count_ = 1;
-        std::uint32_t           free_head_  = 0;
-        std::uint32_t           free_pages_ = 0;
-        std::unique_ptr<WalLog> log_;
-        std::unique_ptr<Pager>  pager_;
-        std::uint64_t           last_record_lsn_     = 0;
-        std::uint64_t           last_checkpoint_lsn_ = 0;
-        std::uint64_t           commits_             = 0;
-        RecoveryReport          recovery_;
-        bool                    tx_open_   = false;
-        PageTx                 *active_tx_ = nullptr;
-        bool                    closed_    = false;
-        std::recursive_mutex    mutex_;
+        std::filesystem::path                                        root_;
+        std::filesystem::path                                        data_path_;
+        std::filesystem::path                                        wal_dir_;
+        StoreConfig                                                  config_;
+        StoreId                                                      store_id_{};
+        std::uint32_t                                                page_count_ = 1;
+        std::uint32_t                                                free_head_  = 0;
+        std::uint32_t                                                free_pages_ = 0;
+        std::unique_ptr<WalLog>                                      log_;
+        std::unique_ptr<Pager>                                       pager_;
+        std::uint64_t                                                last_record_lsn_     = 0;
+        std::uint64_t                                                last_checkpoint_lsn_ = 0;
+        std::unordered_map<std::uint32_t, std::vector<std::uint8_t>> images_;
+        std::uint64_t                                                commits_ = 0;
+        RecoveryReport                                               recovery_;
+        bool                                                         tx_open_   = false;
+        PageTx                                                      *active_tx_ = nullptr;
+        bool                                                         closed_    = false;
+        std::recursive_mutex                                         mutex_;
+        std::thread                                                  flush_thread_;
+        std::mutex                                                   flush_cv_mutex_;
+        std::condition_variable                                      flush_cv_;
+        bool                                                         flush_stop_ = false;
     };
 
 }  // namespace panshi::wal

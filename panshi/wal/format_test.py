@@ -167,7 +167,7 @@ def reseal_record(buf: bytearray, total: int) -> bytes:
 
 
 blob = bytearray(fmt.encode_segment_header(header))
-struct.pack_into("<H", blob, 4, 2)
+struct.pack_into("<H", blob, 4, 3)
 expect_error("段头版本不符", WalFormatError, fmt.decode_segment_header, reseal_segment(blob))
 
 blob = bytearray(fmt.encode_segment_header(header))
@@ -183,9 +183,23 @@ struct.pack_into("<I", page, 0, 0xDEADBEEF)
 expect_error("页 0 magic 不符", WalFormatError, fmt.decode_page0, reseal_segment(page))
 
 page = bytearray(fmt.encode_page0(page0))
-struct.pack_into("<H", page, 4, 2)
+struct.pack_into("<H", page, 4, 3)
 struct.pack_into("<I", page, 56, fmt.crc32c(bytes(page[:56])))
 expect_error("页 0 版本不符", WalFormatError, fmt.decode_page0, bytes(page))
+
+delta = fmt.encode_delta_payload(3, 10, b"abcd")
+pgno, offset, chunk = fmt.decode_delta(delta, 512)
+check("增量往返", pgno == 3 and offset == 10 and chunk == b"abcd")
+expect_error("增量载荷长度不足", WalFormatError, fmt.decode_delta, b"short", 512)
+bad = bytearray(delta)
+struct.pack_into("<I", bad, 8, 3)
+expect_error("增量长度不符", WalFormatError, fmt.decode_delta, bytes(bad), 512)
+bad = bytearray(delta)
+struct.pack_into("<I", bad, 4, 510)
+expect_error("增量区间越界", WalFormatError, fmt.decode_delta, bytes(bad), 512)
+expect_error("增量不小于整页", WalFormatError, fmt.decode_delta, fmt.encode_delta_payload(1, 0, bytes(510)), 512)
+expect_error("增量区间为空", WalSizeError, fmt.encode_delta_payload, 1, 0, b"")
+expect_error("增量偏移越界", WalSizeError, fmt.encode_delta_payload, 1, fmt.MAX_PAGE_SIZE, b"x")
 
 record = fmt.encode_record(fmt.KIND_PAGE, 0, 0, b"\x01\x02\x03")
 expect_error("记录长度越界", WalFormatError, fmt.decode_record, record[: fmt.RECORD_HEADER_SIZE])

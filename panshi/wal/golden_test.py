@@ -79,6 +79,10 @@ tx = store.begin()
 fill(tx.get(1), 0x44)
 tx.commit()
 
+tx = store.begin()
+tx.get(1).data[0] = 0x45
+tx.commit()
+
 store.checkpoint()
 store.close()
 

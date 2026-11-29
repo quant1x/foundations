@@ -260,6 +260,43 @@ namespace panshi::wal {
         return record;
     }
 
+    std::vector<std::uint8_t>
+    encode_delta_payload(std::uint32_t pgno, std::uint32_t offset, std::span<const std::uint8_t> chunk) {
+        if (chunk.empty() || static_cast<std::uint64_t>(offset) + chunk.size() > MAX_PAGE_SIZE) {
+            throw WalSizeError("增量区间非法: offset=" + std::to_string(offset) +
+                               ", len=" + std::to_string(chunk.size()));
+        }
+        std::vector<std::uint8_t> payload(12 + chunk.size(), 0);
+        write_u32(payload, 0, pgno);
+        write_u32(payload, 4, offset);
+        write_u32(payload, 8, static_cast<std::uint32_t>(chunk.size()));
+        std::copy(chunk.begin(), chunk.end(), payload.begin() + 12);
+        return payload;
+    }
+
+    DecodedDelta decode_delta(std::span<const std::uint8_t> payload, std::uint32_t page_size) {
+        if (payload.size() < 12) {
+            throw WalFormatError("增量载荷长度不足: " + std::to_string(payload.size()));
+        }
+        DecodedDelta delta;
+        delta.pgno                 = read_u32(payload, 0);
+        delta.offset               = read_u32(payload, 4);
+        const std::uint32_t length = read_u32(payload, 8);
+        if (length == 0 || payload.size() != 12 + length) {
+            throw WalFormatError("增量长度不符: length=" + std::to_string(length) +
+                                 ", payload=" + std::to_string(payload.size()));
+        }
+        if (static_cast<std::uint64_t>(delta.offset) + length > page_size) {
+            throw WalFormatError("增量区间越界: offset=" + std::to_string(delta.offset) +
+                                 ", length=" + std::to_string(length));
+        }
+        if (12 + length >= 8 + page_size) {
+            throw WalFormatError("增量载荷不小于整页载荷");
+        }
+        delta.chunk = payload.subspan(12);
+        return delta;
+    }
+
     std::array<std::uint8_t, PAGE0_HEADER_SIZE> encode_page0(const Page0Header &header) {
         validate_page_size(header.page_size);
         validate_segment_size(header.segment_size, header.page_size);

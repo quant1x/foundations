@@ -17,7 +17,7 @@ import (
 
 // 格式常量。
 const (
-	FormatVersion     = 1
+	FormatVersion     = 2
 	SegmentMagic      = 0x57414C31
 	Page0Magic        = 0x50534731
 	SegmentHeaderSize = 64
@@ -29,6 +29,7 @@ const (
 	KindCommit     = 1
 	KindPage       = 2
 	KindCheckpoint = 3
+	KindPageDelta  = 4
 
 	DefaultPageSize            = 4096
 	MinPageSize                = 512
@@ -65,12 +66,46 @@ func errf(kind error, format string, args ...any) error {
 	return &Error{Kind: kind, Msg: fmt.Sprintf(format, args...)}
 }
 
+// encodeDeltaPayload 编码增量页载荷: 页号 + 起始偏移 + 长度 + 字节区间。
+func encodeDeltaPayload(pgno, offset uint32, chunk []byte) ([]byte, error) {
+	if len(chunk) == 0 || uint64(offset)+uint64(len(chunk)) > MaxPageSize {
+		return nil, errf(ErrSize, "增量区间非法: offset=%d, len=%d", offset, len(chunk))
+	}
+	payload := make([]byte, 12+len(chunk))
+	binary.LittleEndian.PutUint32(payload[0:], pgno)
+	binary.LittleEndian.PutUint32(payload[4:], offset)
+	binary.LittleEndian.PutUint32(payload[8:], uint32(len(chunk)))
+	copy(payload[12:], chunk)
+	return payload, nil
+}
+
+// decodeDelta 解码并校验增量页载荷。
+func decodeDelta(payload []byte, pageSize uint32) (uint32, uint32, []byte, error) {
+	if len(payload) < 12 {
+		return 0, 0, nil, errf(ErrFormat, "增量载荷长度不足: %d", len(payload))
+	}
+	pgno := binary.LittleEndian.Uint32(payload[0:])
+	offset := binary.LittleEndian.Uint32(payload[4:])
+	length := binary.LittleEndian.Uint32(payload[8:])
+	if length == 0 || len(payload) != 12+int(length) {
+		return 0, 0, nil, errf(ErrFormat, "增量长度不符: length=%d, payload=%d", length, len(payload))
+	}
+	if uint64(offset)+uint64(length) > uint64(pageSize) {
+		return 0, 0, nil, errf(ErrFormat, "增量区间越界: offset=%d, length=%d", offset, length)
+	}
+	if 12+int(length) >= 8+int(pageSize) {
+		return 0, 0, nil, errf(ErrFormat, "增量载荷不小于整页载荷")
+	}
+	return pgno, offset, payload[12:], nil
+}
+
 // StoreConfig 是业务侧传入的库配置。
 type StoreConfig struct {
 	PageSize            uint32
 	SegmentSize         uint64
 	PoolBytes           int
 	AutoCheckpointBytes *uint64
+	FlushIntervalMS     int
 	Sync                bool
 }
 
@@ -98,6 +133,9 @@ func (c StoreConfig) validate() error {
 	}
 	if c.AutoCheckpointBytes != nil && *c.AutoCheckpointBytes == 0 {
 		return errf(ErrSize, "auto_checkpoint_bytes 必须为正或 nil")
+	}
+	if c.FlushIntervalMS < 0 {
+		return errf(ErrSize, "flush_interval_ms 不能为负")
 	}
 	return nil
 }

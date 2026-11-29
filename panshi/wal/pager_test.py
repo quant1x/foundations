@@ -129,6 +129,8 @@ pager.replay_write(0, page_of(0x7F))
 pager.flush(sync=True)
 with open(data, "rb") as handle:
     check("恢复写入直达文件", handle.read(PAGE_SIZE) == page_of(0x7F))
+pager.replay_patch(0, 5, b"\xAB")
+check("增量覆盖磁盘页", pager.read(0)[5] == 0xAB)
 pager.truncate_pages(3)
 check("截断页数", data.stat().st_size == 3 * PAGE_SIZE)
 
@@ -166,6 +168,25 @@ except ValueError:
     check("恢复页长不符", True)
 else:
     check("恢复页长不符", False, "未抛 ValueError")
+pager.close()
+log.close()
+
+root = workspace("pager-crc-read")
+data = root / "store.data"
+data.write_bytes(page_of(0))
+log = WalLog(root / "wal", page_size=PAGE_SIZE, segment_size=SEGMENT_SIZE, store_id=STORE_ID)
+pager = Pager(data, page_size=PAGE_SIZE, pool_bytes=64 * PAGE_SIZE, log=log)
+try:
+    pager.read(0)
+except WalCorruptError:
+    check("缺校验表读页报错", True)
+else:
+    check("缺校验表读页报错", False, "未抛 WalCorruptError")
+pager.ensure_crcs(1)
+pager.ensure_crcs(0)
+check("校验表截断", pager.crc_path.stat().st_size == 0)
+pager.replay_patch(1, 3, bytes([0xAA]))
+check("恢复增量扩展页", pager.read(1)[3] == 0xAA)
 pager.close()
 log.close()
 

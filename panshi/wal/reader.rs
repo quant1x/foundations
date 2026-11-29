@@ -188,6 +188,13 @@ impl WalReader {
                     reason = format!("记录类型 {} 与载荷长度不符", header.kind);
                     break;
                 }
+                if header.kind == fmt::KIND_PAGE_DELTA {
+                    if let Err(error) = fmt::decode_delta(&payload, self.page_size) {
+                        torn_at = Some(seg_base + offset);
+                        reason = error.to_string();
+                        break;
+                    }
+                }
                 let lsn = seg_base + offset;
                 if header.batch_start_lsn > lsn {
                     torn_at = Some(lsn);
@@ -299,6 +306,10 @@ impl WalReader {
     fn kind_ok(&self, header: &fmt::RecordHeader) -> bool {
         match header.kind {
             fmt::KIND_PAGE => header.payload_len as usize == 8 + self.page_size as usize,
+            fmt::KIND_PAGE_DELTA => {
+                header.payload_len >= 12
+                    && (header.payload_len as usize) < 8 + self.page_size as usize
+            }
             fmt::KIND_COMMIT => header.payload_len == 4,
             fmt::KIND_CHECKPOINT => header.payload_len == 4,
             _ => false,
@@ -318,7 +329,7 @@ fn aggregate(records: &[WalRecord]) -> Result<(Vec<WalBatch>, Vec<WalRecord>)> {
                 pending.clear();
                 checkpoints.push(record.clone());
             }
-            fmt::KIND_PAGE => {
+            fmt::KIND_PAGE | fmt::KIND_PAGE_DELTA => {
                 if pending_start != Some(record.batch_start_lsn) {
                     pending_start = Some(record.batch_start_lsn);
                     pending.clear();
@@ -672,7 +683,7 @@ mod tests {
 
         let version = empty_log("rust-reader-bad-version");
         patch_header(&version, |head| {
-            head[4..6].copy_from_slice(&2u16.to_le_bytes())
+            head[4..6].copy_from_slice(&3u16.to_le_bytes())
         });
         assert!(matches!(reader(&version).scan(0), Err(WalError::Format(_))));
 
@@ -701,5 +712,21 @@ mod tests {
                 .scan(0),
             Err(WalError::Format(_))
         ));
+    }
+    #[test]
+    fn malformed_delta_is_torn() {
+        let root = workspace("rust-reader-bad-delta");
+        let mut log = WalLog::open(&root, 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let start = log.next_lsn();
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&1u32.to_le_bytes());
+        payload.extend_from_slice(&0u32.to_le_bytes());
+        payload.extend_from_slice(&0u32.to_le_bytes());
+        log.append(fmt::KIND_PAGE_DELTA, 0, start, &payload)
+            .unwrap();
+        log.sync().unwrap();
+        let scan = reader(&root).scan(0).unwrap();
+        assert!(scan.torn_at.is_some());
+        assert!(scan.records.is_empty());
     }
 }

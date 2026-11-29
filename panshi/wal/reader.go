@@ -137,6 +137,12 @@ func (r *WalReader) Scan(fromLSN uint64) (WalScan, error) {
 				scan.Reason = "记录类型与载荷长度不符"
 				break
 			}
+			if header.Kind == KindPageDelta {
+				if _, _, _, err := decodeDelta(payload, r.pageSize); err != nil {
+					scan.Torn, scan.TornAt, scan.Reason = true, segBase+uint64(offset), err.Error()
+					break
+				}
+			}
 			lsn := segBase + uint64(offset)
 			if header.BatchStartLSN > lsn {
 				scan.Torn, scan.TornAt, scan.Reason = true, lsn, "批次起点晚于记录"
@@ -211,7 +217,7 @@ func aggregate(scan *WalScan) error {
 		case KindCheckpoint:
 			hasPending, pending = false, nil
 			scan.Checkpoints = append(scan.Checkpoints, record)
-		case KindPage:
+		case KindPage, KindPageDelta:
 			if !hasPending || pendingStart != record.BatchStartLSN {
 				pendingStart, hasPending, pending = record.BatchStartLSN, true, nil
 			}
@@ -264,6 +270,8 @@ func (r *WalReader) kindOK(header RecordHeader) bool {
 	switch header.Kind {
 	case KindPage:
 		return header.PayloadLen == 8+r.pageSize
+	case KindPageDelta:
+		return header.PayloadLen >= 12 && header.PayloadLen < 8+r.pageSize
 	case KindCommit:
 		return header.PayloadLen == 4
 	case KindCheckpoint:

@@ -49,6 +49,7 @@ __all__ = [
     "KIND_COMMIT",
     "KIND_PAGE",
     "KIND_CHECKPOINT",
+    "KIND_PAGE_DELTA",
     "DEFAULT_PAGE_SIZE",
     "MIN_PAGE_SIZE",
     "MAX_PAGE_SIZE",
@@ -80,7 +81,7 @@ __all__ = [
     "decode_page0",
 ]
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 SEGMENT_MAGIC = 0x57414C31  # "WAL1"
 PAGE0_MAGIC = 0x50534731  # "PSG1"
 
@@ -93,6 +94,7 @@ STORE_ID_SIZE = 16
 KIND_COMMIT = 1
 KIND_PAGE = 2
 KIND_CHECKPOINT = 3
+KIND_PAGE_DELTA = 4
 
 DEFAULT_PAGE_SIZE = 4096
 MIN_PAGE_SIZE = 512
@@ -145,22 +147,26 @@ class Page0Header:
     store_id: bytes
 
 
-def _make_crc32c_table() -> tuple[int, ...]:
+def _make_crc32c_tables() -> tuple[tuple[int, ...], ...]:
     """生成 CRC-32C 查找表(反射多项式 0x82F63B78)
 
     :return: 256 项查找表
     """
     polynomial = 0x82F63B78
-    table = []
+    base = []
     for index in range(256):
         crc = index
         for _ in range(8):
             crc = (crc >> 1) ^ polynomial if crc & 1 else crc >> 1
-        table.append(crc)
-    return tuple(table)
+        base.append(crc)
+    tables = [tuple(base)]
+    for _ in range(7):
+        previous = tables[-1]
+        tables.append(tuple((previous[index] >> 8) ^ base[previous[index] & 0xFF] for index in range(256)))
+    return tuple(tables)
 
 
-_CRC32C_TABLE = _make_crc32c_table()
+_CRC32C_TABLES = _make_crc32c_tables()
 
 
 def crc32c(data: bytes, seed: int = 0) -> int:
@@ -171,9 +177,37 @@ def crc32c(data: bytes, seed: int = 0) -> int:
     :return: 32 位校验值
     """
     crc = seed ^ 0xFFFFFFFF
-    table = _CRC32C_TABLE
-    for byte in data:
-        crc = table[(crc ^ byte) & 0xFF] ^ (crc >> 8)
+    t0, t1, t2, t3, t4, t5, t6, t7 = _CRC32C_TABLES
+    length = len(data)
+    index = 0
+    limit = length - 7
+    while index < limit:
+        crc ^= struct.unpack_from("<I", data, index)[0]
+        word = struct.unpack_from("<I", data, index + 4)[0]
+        crc = (
+            t7[crc & 0xFF]
+            ^ t6[(crc >> 8) & 0xFF]
+            ^ t5[(crc >> 16) & 0xFF]
+            ^ t4[(crc >> 24) & 0xFF]
+            ^ t3[word & 0xFF]
+            ^ t2[(word >> 8) & 0xFF]
+            ^ t1[(word >> 16) & 0xFF]
+            ^ t0[(word >> 24) & 0xFF]
+        )
+        index += 8
+    limit = length - 3
+    if index < limit:
+        crc ^= struct.unpack_from("<I", data, index)[0]
+        crc = (
+            t3[crc & 0xFF]
+            ^ t2[(crc >> 8) & 0xFF]
+            ^ t1[(crc >> 16) & 0xFF]
+            ^ t0[(crc >> 24) & 0xFF]
+        )
+        index += 4
+    while index < length:
+        crc = t0[(crc ^ data[index]) & 0xFF] ^ (crc >> 8)
+        index += 1
     return crc ^ 0xFFFFFFFF
 
 
@@ -410,6 +444,40 @@ def decode_record(data: bytes) -> tuple[RecordHeader, bytes]:
         ),
         bytes(data[RECORD_HEADER_SIZE:total_len]),
     )
+
+
+def encode_delta_payload(pgno: int, offset: int, chunk: bytes) -> bytes:
+    """编码增量页载荷: 页号 + 起始偏移 + 长度 + 字节区间。
+
+    :param pgno: 页号
+    :param offset: 区间在页内的起始偏移
+    :param chunk: 变化的字节, 长度必须小于页大小减 4
+    :return: 载荷
+    :raises WalSizeError: 区间为空或不在页内
+    """
+    if not chunk or offset < 0 or offset + len(chunk) > MAX_PAGE_SIZE:
+        raise WalSizeError(f"增量区间非法: offset={offset}, len={len(chunk)}")
+    return pgno.to_bytes(4, "little") + offset.to_bytes(4, "little") + len(chunk).to_bytes(4, "little") + chunk
+
+
+def decode_delta(payload: bytes, page_size: int) -> tuple[int, int, bytes]:
+    """解码并校验增量页载荷。
+
+    :param payload: 记录载荷
+    :param page_size: 页大小
+    :return: (页号, 起始偏移, 字节区间)
+    :raises WalFormatError: 长度、区间或尺寸不符
+    """
+    if len(payload) < 12:
+        raise WalFormatError(f"增量载荷长度不足: {len(payload)}")
+    pgno, offset, length = struct.unpack_from("<III", payload, 0)
+    if length == 0 or len(payload) != 12 + length:
+        raise WalFormatError(f"增量长度不符: length={length}, payload={len(payload)}")
+    if offset + length > page_size:
+        raise WalFormatError(f"增量区间越界: offset={offset}, length={length}")
+    if 12 + length >= 8 + page_size:
+        raise WalFormatError("增量载荷不小于整页载荷")
+    return pgno, offset, payload[12:]
 
 
 def encode_page0(header: Page0Header) -> bytes:

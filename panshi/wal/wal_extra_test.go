@@ -93,7 +93,7 @@ func TestFormatCoverage(t *testing.T) {
 	}
 	cases := []func([]byte){
 		func(buf []byte) { buf[0] ^= 0xFF },
-		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 2) },
+		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 3) },
 		func(buf []byte) { binary.LittleEndian.PutUint16(buf[6:], 32) },
 		func(buf []byte) { binary.LittleEndian.PutUint64(buf[24:], 1) },
 		func(buf []byte) { buf[20] ^= 0xFF },
@@ -119,7 +119,7 @@ func TestFormatCoverage(t *testing.T) {
 	}
 	for index, mutate := range []func([]byte){
 		func(buf []byte) { buf[0] ^= 0xFF },
-		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 2) },
+		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 3) },
 		func(buf []byte) { buf[20] ^= 0xFF },
 	} {
 		buf := append([]byte(nil), pageBlob...)
@@ -278,7 +278,7 @@ func TestReaderCoverage(t *testing.T) {
 		t.Fatal("magic")
 	}
 	data[0] ^= 0xFF
-	binary.LittleEndian.PutUint16(data[4:], 2)
+	binary.LittleEndian.PutUint16(data[4:], 3)
 	os.WriteFile(path, data, 0o644)
 	if _, err := readerScan(t, walDir, 0, [StoreIDSize]byte{}); !errors.Is(err, ErrFormat) {
 		t.Fatal("版本")

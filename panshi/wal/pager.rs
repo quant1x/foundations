@@ -46,12 +46,13 @@ impl Pager {
             return Err(WalError::Size("pool_bytes 必须为正".to_string()));
         }
         let file = OpenOptions::new().read(true).write(true).open(path)?;
-        let crc = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path.with_extension("crc"))?;
+        let crc_path = path.with_extension("crc");
+        let mut crc_options = OpenOptions::new();
+        crc_options.read(true);
+        crc_options.write(true);
+        crc_options.create(true);
+        crc_options.truncate(false);
+        let crc = crc_options.open(crc_path)?;
         Ok(Self {
             file,
             crc,
@@ -131,8 +132,8 @@ impl Pager {
         }
         self.pool.remove(&pgno);
         self.order.retain(|item| *item != pgno);
-        self.file
-            .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
+        let offset = u64::from(pgno) * self.page_size as u64;
+        self.file.seek(SeekFrom::Start(offset))?;
         self.file.write_all(data)?;
         self.write_crc(pgno, data)?;
         Ok(())
@@ -148,8 +149,8 @@ impl Pager {
         for pgno in 0..limit {
             if self.read_crc(pgno)?.is_none() {
                 let mut page = vec![0u8; self.page_size];
-                self.file
-                    .seek(SeekFrom::Start(u64::from(pgno) * self.page_size as u64))?;
+                let offset = u64::from(pgno) * self.page_size as u64;
+                self.file.seek(SeekFrom::Start(offset))?;
                 self.file.read_exact(&mut page)?;
                 self.write_crc(pgno, &page)?;
             }
@@ -177,17 +178,37 @@ impl Pager {
         Ok(())
     }
 
+    /// 恢复专用: 在现有页镜像上覆盖一段字节, 不进缓冲池。
+    pub fn replay_patch(&mut self, pgno: u32, offset: u32, chunk: &[u8]) -> Result<()> {
+        let mut data = vec![0u8; self.page_size];
+        let start = u64::from(pgno) * self.page_size as u64;
+        let size = self.file.metadata()?.len();
+        if start < size {
+            let take = ((size - start) as usize).min(self.page_size);
+            self.file.seek(SeekFrom::Start(start))?;
+            self.file.read_exact(&mut data[..take])?;
+        }
+        let begin = offset as usize;
+        data[begin..begin + chunk.len()].copy_from_slice(chunk);
+        self.pool.remove(&pgno);
+        self.order.retain(|item| *item != pgno);
+        self.file.seek(SeekFrom::Start(start))?;
+        self.file.write_all(&data)?;
+        self.write_crc(pgno, &data)?;
+        Ok(())
+    }
+
     /// 把脏页按页号顺序写回, 连续页合并成一次写。
     ///
     /// # 返回
     /// 写回的页数。
     pub fn flush(&mut self, log: &mut WalLog, sync: bool) -> Result<usize> {
-        let mut dirty: Vec<u32> = self
-            .pool
-            .iter()
-            .filter(|(_, frame)| frame.dirty)
-            .map(|(pgno, _)| *pgno)
-            .collect();
+        let mut dirty: Vec<u32> = Vec::new();
+        for (pgno, frame) in &self.pool {
+            if frame.dirty {
+                dirty.push(*pgno);
+            }
+        }
         dirty.sort_unstable();
         if dirty.is_empty() {
             if sync {
@@ -209,8 +230,8 @@ impl Pager {
 
     /// 把数据文件截到指定页数。
     pub fn truncate_pages(&mut self, page_count: u32) -> Result<()> {
-        self.file
-            .set_len(u64::from(page_count) * self.page_size as u64)?;
+        let length = u64::from(page_count) * self.page_size as u64;
+        self.file.set_len(length)?;
         self.crc.set_len(u64::from(page_count) * 4)?;
         Ok(())
     }
@@ -330,12 +351,8 @@ mod tests {
     const PAGE: usize = 512;
 
     fn workspace(name: &str) -> PathBuf {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("仓库根")
-            .join("temp")
-            .join("wal")
-            .join(name);
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = base.parent().expect("仓库根").join("temp/wal").join(name);
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("建目录");
         root
@@ -464,6 +481,27 @@ mod tests {
 
         let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
         assert!(matches!(pager.read(&mut log, 1), Err(WalError::Corrupt(_))));
+    }
+
+    #[test]
+    fn crc_read_and_patch_edges() {
+        let root = workspace("rust-pager-crc-edge");
+        let path = data_file(&root, 2);
+        let mut log = WalLog::open(&root.join("wal"), 512, 1024 * 1024, STORE_ID, 1).unwrap();
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        pager.ensure_crcs(2).unwrap();
+        pager.read(&mut log, 0).unwrap();
+        pager.replay_patch(0, 1, &[0xAA]).unwrap();
+        let mut write_only = OpenOptions::new()
+            .write(true)
+            .open(root.join("store.crc"))
+            .unwrap();
+        std::mem::swap(&mut pager.crc, &mut write_only);
+        assert!(pager.read(&mut log, 0).is_err());
+
+        let mut pager = Pager::open(&path, 512, 64 * 512).unwrap();
+        pager.replay_patch(5, 3, &[0xAA]).unwrap();
+        assert_eq!(pager.read(&mut log, 5).unwrap()[3], 0xAA);
     }
 
     #[test]

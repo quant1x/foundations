@@ -19,7 +19,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-pub const FORMAT_VERSION: u16 = 1;
+pub const FORMAT_VERSION: u16 = 2;
 pub const SEGMENT_MAGIC: u32 = 0x57414C31; // "WAL1"
 pub const PAGE0_MAGIC: u32 = 0x50534731; // "PSG1"
 
@@ -32,6 +32,7 @@ pub const STORE_ID_SIZE: usize = 16;
 pub const KIND_COMMIT: u8 = 1;
 pub const KIND_PAGE: u8 = 2;
 pub const KIND_CHECKPOINT: u8 = 3;
+pub const KIND_PAGE_DELTA: u8 = 4;
 
 pub const DEFAULT_PAGE_SIZE: u32 = 4096;
 pub const MIN_PAGE_SIZE: u32 = 512;
@@ -350,6 +351,47 @@ pub fn decodeRecord(data: []const u8) !DecodedRecord {
         return error.Format;
     }
     return .{ .header = header, .payload = data[RECORD_HEADER_SIZE..header.total_len] };
+}
+
+/// 编码增量页载荷: 页号 + 起始偏移 + 长度 + 字节区间。
+pub fn encodeDeltaPayload(allocator: std.mem.Allocator, pgno: u32, offset: u32, chunk: []const u8) ![]u8 {
+    if (chunk.len == 0 or @as(u64, offset) + chunk.len > MAX_PAGE_SIZE) {
+        return error.Size;
+    }
+    const payload = try allocator.alloc(u8, 12 + chunk.len);
+    errdefer allocator.free(payload);
+    writeU32(payload, 0, pgno);
+    writeU32(payload, 4, offset);
+    writeU32(payload, 8, @intCast(chunk.len));
+    @memcpy(payload[12..], chunk);
+    return payload;
+}
+
+/// 增量页载荷的解码结果; `chunk` 借用调用方的缓冲区。
+pub const DecodedDelta = struct {
+    pgno: u32,
+    offset: u32,
+    chunk: []const u8,
+};
+
+/// 解码并校验增量页载荷。
+pub fn decodeDelta(payload: []const u8, page_size: u32) !DecodedDelta {
+    if (payload.len < 12) {
+        return error.Format;
+    }
+    const pgno = readU32(payload, 0);
+    const offset = readU32(payload, 4);
+    const length = readU32(payload, 8);
+    if (length == 0 or payload.len != 12 + length) {
+        return error.Format;
+    }
+    if (@as(u64, offset) + length > page_size) {
+        return error.Format;
+    }
+    if (12 + @as(usize, length) >= 8 + @as(usize, page_size)) {
+        return error.Format;
+    }
+    return .{ .pgno = pgno, .offset = offset, .chunk = payload[12..] };
 }
 
 pub fn encodePage0(header: Page0Header) ![PAGE0_HEADER_SIZE]u8 {

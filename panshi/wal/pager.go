@@ -163,6 +163,36 @@ func (p *pager) ensureCrcs(pageCount uint32) error {
 	return nil
 }
 
+func (p *pager) replayPatch(pgno, offset uint32, chunk []byte) error {
+	info, err := fileStat(p.file)
+	if err != nil {
+		return err
+	}
+	start := int64(pgno) * int64(p.pageSize)
+	data := make([]byte, p.pageSize)
+	if start < info.Size() {
+		take := int(info.Size() - start)
+		if take > p.pageSize {
+			take = p.pageSize
+		}
+		if _, err := fileReadAt(p.file, data[:take], start); err != nil {
+			return err
+		}
+	}
+	copy(data[offset:], chunk)
+	delete(p.frames, pgno)
+	for element := p.order.Front(); element != nil; element = element.Next() {
+		if element.Value.(uint32) == pgno {
+			p.order.Remove(element)
+			break
+		}
+	}
+	if _, err := fileWriteAt(p.file, data, start); err != nil {
+		return err
+	}
+	return p.writeCrc(pgno, data)
+}
+
 func (p *pager) flush(log *walLog, sync bool) (int, error) {
 	dirty := make([]uint32, 0)
 	for pgno, item := range p.frames {

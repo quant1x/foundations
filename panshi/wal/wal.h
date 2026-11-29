@@ -17,7 +17,7 @@
 namespace panshi::wal {
 
     /// 磁盘格式版本: 段头与页 0 各存一份, 不匹配即拒绝打开。
-    inline constexpr std::uint32_t FORMAT_VERSION      = 1;
+    inline constexpr std::uint32_t FORMAT_VERSION      = 2;
     inline constexpr std::uint32_t SEGMENT_MAGIC       = 0x57414C31;  // "WAL1"
     inline constexpr std::uint32_t PAGE0_MAGIC         = 0x50534731;  // "PSG1"
     inline constexpr std::size_t   SEGMENT_HEADER_SIZE = 64;
@@ -30,6 +30,7 @@ namespace panshi::wal {
     inline constexpr std::uint8_t KIND_COMMIT     = 1;
     inline constexpr std::uint8_t KIND_PAGE       = 2;
     inline constexpr std::uint8_t KIND_CHECKPOINT = 3;
+    inline constexpr std::uint8_t KIND_PAGE_DELTA = 4;
 
     inline constexpr std::uint32_t DEFAULT_PAGE_SIZE             = 4096;
     inline constexpr std::uint32_t MIN_PAGE_SIZE                 = 512;
@@ -184,6 +185,22 @@ namespace panshi::wal {
     ///
     /// @throws WalFormatError 长度越界或 CRC 不符
     DecodedRecord decode_record(std::span<const std::uint8_t> data);
+
+    /// 编码增量页载荷: 页号 + 起始偏移 + 长度 + 字节区间。
+    std::vector<std::uint8_t>
+    encode_delta_payload(std::uint32_t pgno, std::uint32_t offset, std::span<const std::uint8_t> chunk);
+
+    /// 增量页载荷的解码结果; `chunk` 借用调用方的缓冲区。
+    struct DecodedDelta {
+        std::uint32_t                 pgno   = 0;
+        std::uint32_t                 offset = 0;
+        std::span<const std::uint8_t> chunk;
+    };
+
+    /// 解码并校验增量页载荷。
+    ///
+    /// @throws WalFormatError 长度、区间或尺寸不符
+    DecodedDelta decode_delta(std::span<const std::uint8_t> payload, std::uint32_t page_size);
 
     std::array<std::uint8_t, PAGE0_HEADER_SIZE> encode_page0(const Page0Header &header);
 

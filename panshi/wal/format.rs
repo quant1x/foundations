@@ -9,7 +9,7 @@
 use crate::wal::errors::{Result, WalError};
 
 /// 格式版本; 任何不兼容改动都要递增。
-pub const FORMAT_VERSION: u16 = 1;
+pub const FORMAT_VERSION: u16 = 2;
 /// 段头 magic(`"WAL1"`)。
 pub const SEGMENT_MAGIC: u32 = 0x5741_4C31;
 /// 页 0 头 magic(`"PSG1"`)。
@@ -24,6 +24,7 @@ pub const STORE_ID_SIZE: usize = 16;
 pub const KIND_COMMIT: u8 = 1;
 pub const KIND_PAGE: u8 = 2;
 pub const KIND_CHECKPOINT: u8 = 3;
+pub const KIND_PAGE_DELTA: u8 = 4;
 
 pub const DEFAULT_PAGE_SIZE: u32 = 4096;
 pub const MIN_PAGE_SIZE: u32 = 512;
@@ -348,6 +349,50 @@ pub struct Page0Header {
 }
 
 /// 编码页 0 头。
+/// 编码增量页载荷: 页号 + 起始偏移 + 长度 + 字节区间。
+pub fn encode_delta_payload(pgno: u32, offset: u32, chunk: &[u8]) -> Result<Vec<u8>> {
+    if chunk.is_empty() || offset as usize + chunk.len() > MAX_PAGE_SIZE as usize {
+        return Err(WalError::Size(format!(
+            "增量区间非法: offset={offset}, len={}",
+            chunk.len()
+        )));
+    }
+    let mut payload = Vec::with_capacity(12 + chunk.len());
+    payload.extend_from_slice(&pgno.to_le_bytes());
+    payload.extend_from_slice(&offset.to_le_bytes());
+    payload.extend_from_slice(&(chunk.len() as u32).to_le_bytes());
+    payload.extend_from_slice(chunk);
+    Ok(payload)
+}
+
+/// 解码并校验增量页载荷。
+pub fn decode_delta(payload: &[u8], page_size: u32) -> Result<(u32, u32, Vec<u8>)> {
+    if payload.len() < 12 {
+        return Err(WalError::Format(format!(
+            "增量载荷长度不足: {}",
+            payload.len()
+        )));
+    }
+    let pgno = read_u32(payload, 0);
+    let offset = read_u32(payload, 4);
+    let length = read_u32(payload, 8);
+    if length == 0 || payload.len() != 12 + length as usize {
+        return Err(WalError::Format(format!(
+            "增量长度不符: length={length}, payload={}",
+            payload.len()
+        )));
+    }
+    if offset + length > page_size {
+        return Err(WalError::Format(format!(
+            "增量区间越界: offset={offset}, length={length}"
+        )));
+    }
+    if 12 + length as usize >= 8 + page_size as usize {
+        return Err(WalError::Format("增量载荷不小于整页载荷".to_string()));
+    }
+    Ok((pgno, offset, payload[12..].to_vec()))
+}
+
 pub fn encode_page0(header: &Page0Header) -> Result<[u8; PAGE0_HEADER_SIZE]> {
     validate_page_size(header.page_size)?;
     validate_segment_size(header.segment_size, header.page_size)?;
@@ -486,14 +531,14 @@ mod tests {
         ));
 
         let mut bad = valid;
-        bad[4..6].copy_from_slice(&2u16.to_le_bytes());
+        bad[4..6].copy_from_slice(&3u16.to_le_bytes());
         assert!(matches!(
             decode_segment_header(&bad),
             Err(WalError::Format(_))
         ));
 
         let mut bad = valid;
-        bad[6..8].copy_from_slice(&32u16.to_le_bytes());
+        bad[6..8].copy_from_slice(&33u16.to_le_bytes());
         assert!(matches!(
             decode_segment_header(&bad),
             Err(WalError::Format(_))
@@ -538,7 +583,7 @@ mod tests {
         assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
 
         let mut bad = valid;
-        bad[4..6].copy_from_slice(&2u16.to_le_bytes());
+        bad[4..6].copy_from_slice(&3u16.to_le_bytes());
         reseal_segment(&mut bad);
         assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
     }
@@ -574,6 +619,35 @@ mod tests {
         let mut corrupt = record;
         corrupt[RECORD_HEADER_SIZE] ^= 0xFF;
         assert!(matches!(decode_record(&corrupt), Err(WalError::Format(_))));
+    }
+
+    #[test]
+    fn delta_payload_roundtrip_and_errors() {
+        let payload = encode_delta_payload(3, 10, b"abcd").unwrap();
+        let (pgno, offset, chunk) = decode_delta(&payload, 512).unwrap();
+        assert_eq!(pgno, 3);
+        assert_eq!(offset, 10);
+        assert_eq!(chunk, b"abcd");
+        assert!(matches!(
+            decode_delta(b"short", 512),
+            Err(WalError::Format(_))
+        ));
+        let mut bad = payload.clone();
+        bad[8..12].copy_from_slice(&3u32.to_le_bytes());
+        assert!(matches!(decode_delta(&bad, 512), Err(WalError::Format(_))));
+        let mut bad = payload.clone();
+        bad[4..8].copy_from_slice(&510u32.to_le_bytes());
+        assert!(matches!(decode_delta(&bad, 512), Err(WalError::Format(_))));
+        let big = encode_delta_payload(1, 0, &vec![0u8; 510]).unwrap();
+        assert!(matches!(decode_delta(&big, 512), Err(WalError::Format(_))));
+        assert!(matches!(
+            encode_delta_payload(1, 0, b""),
+            Err(WalError::Size(_))
+        ));
+        assert!(matches!(
+            encode_delta_payload(1, MAX_PAGE_SIZE, b"x"),
+            Err(WalError::Size(_))
+        ));
     }
 
     #[test]

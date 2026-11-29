@@ -179,6 +179,13 @@ pub const WalReader = struct {
                     reason = "记录类型与载荷长度不符";
                     break;
                 }
+                if (decoded.header.kind == wal.KIND_PAGE_DELTA) {
+                    _ = wal.decodeDelta(decoded.payload, self.page_size) catch {
+                        torn_at = seg_base + offset;
+                        reason = "增量载荷非法";
+                        break;
+                    };
+                }
                 const lsn = seg_base + offset;
                 if (decoded.header.batch_start_lsn > lsn) {
                     torn_at = lsn;
@@ -274,6 +281,7 @@ pub const WalReader = struct {
     fn kindOk(self: *const WalReader, header: wal.RecordHeader) bool {
         return switch (header.kind) {
             wal.KIND_PAGE => header.payload_len == 8 + self.page_size,
+            wal.KIND_PAGE_DELTA => header.payload_len >= 12 and header.payload_len < 8 + self.page_size,
             wal.KIND_COMMIT, wal.KIND_CHECKPOINT => header.payload_len == 4,
             else => false,
         };
@@ -297,7 +305,7 @@ fn aggregate(
                 pending.clearRetainingCapacity();
                 try checkpoints.append(allocator, record);
             },
-            wal.KIND_PAGE => {
+            wal.KIND_PAGE, wal.KIND_PAGE_DELTA => {
                 if (!has_pending or pending_start != record.batch_start_lsn) {
                     pending_start = record.batch_start_lsn;
                     has_pending = true;

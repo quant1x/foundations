@@ -8,6 +8,7 @@
 """
 
 import hashlib
+import time
 from dataclasses import replace
 from pathlib import Path
 import shutil
@@ -20,6 +21,7 @@ from panshi.wal.errors import (
     WalSizeError,
     WalStateError,
 )
+import panshi.wal.store as store_module
 from panshi.wal import format as fmt
 from panshi.wal.reader import WalReader
 from panshi.wal.store import PageStore, StoreConfig, _fsync_dir
@@ -197,6 +199,51 @@ expect("回滚后读不到新页", WalCorruptError, store.get, spare)
 expect("回滚后不能提交", WalStateError, tx.commit)
 store.close()
 
+# ---- 增量页记录 ---------------------------------------------------------
+
+root = workspace("store-delta")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+delta_page = tx.allocate()
+fill(tx.get(delta_page), 0x11)
+tx.commit()
+tx = store.begin()
+tx.get(delta_page).data[7] = 0x12
+tx.commit()
+store.close()
+
+scan = WalReader(
+    root / "wal",
+    page_size=PAGE_SIZE,
+    segment_size=SEGMENT_SIZE,
+    store_id=STORE_ID,
+).scan()
+check("提交写增量", any(item.kind == fmt.KIND_PAGE_DELTA for item in scan.records))
+
+store = open_store(root)
+check("重放增量", store.get(delta_page)[0] == 0x11 and store.get(delta_page)[7] == 0x12)
+store.close()
+
+check("相等页无差异", store_module._diff_span(b"aa", b"aa") is None)
+
+# 页内容与上次 WAL 镜像一致的边界: 不写记录也不写提交流
+root = workspace("store-delta-same")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+same_page = tx.allocate()
+fill(tx.get(same_page), 0x22)
+tx.commit()
+original = store_module._diff_span
+store_module._diff_span = lambda base, page: None
+try:
+    tx = store.begin()
+    tx.get(same_page).data[0] = 0x23
+    before = store.stats().next_lsn
+    check("无差异不写日志", tx.commit() == before)
+finally:
+    store_module._diff_span = original
+store.close()
+
 # ---- 空闲页链表 ---------------------------------------------------------
 
 root = workspace("store-free")
@@ -341,6 +388,7 @@ for index in range(8):
     tx.commit()
 check("自动 checkpoint 触发", store.stats().checkpoint_lsn > 0)
 check("自动 checkpoint 回收", store.stats().segment_count == 1)
+store.checkpoint()
 store.close()
 
 store = open_store(root)
@@ -363,6 +411,41 @@ store = open_store(root)
 check("跨段恢复页数", store.page_count == 2001)
 check("跨段恢复首页", store.get(1)[0] == 0)
 check("跨段恢复末页", store.get(2000)[0] == (1999 & 0xFF))
+store.close()
+
+try:
+    open_store(workspace("store-flush-config"), flush_interval_ms=0)
+except WalSizeError:
+    check("后台刷脏间隔非法", True)
+else:
+    check("后台刷脏间隔非法", False, "未抛 WalSizeError")
+
+# ---- 后台刷脏 -----------------------------------------------------------
+
+root = workspace("store-flush-thread")
+store = open_store(root, store_id=STORE_ID, flush_interval_ms=1)
+tx = store.begin()
+flush_page = tx.allocate()
+fill(tx.get(flush_page), 0x5A)
+tx.commit()
+deadline = time.time() + 3
+while store.stats().dirty_pages and time.time() < deadline:
+    time.sleep(0.01)
+check("后台刷脏清空脏页", store.stats().dirty_pages == 0)
+store.close()
+store = open_store(root)
+check("后台刷脏内容", store.get(flush_page)[0] == 0x5A)
+store.close()
+
+root = workspace("store-flush-error")
+store = open_store(root, store_id=STORE_ID, flush_interval_ms=1)
+original_flush = store._pager.flush
+store._pager.flush = lambda sync=False: (_ for _ in ()).throw(RuntimeError("boom"))
+deadline = time.time() + 3
+while store._flush_error is None and time.time() < deadline:
+    time.sleep(0.01)
+check("后台刷脏错误记录", isinstance(store._flush_error, RuntimeError))
+store._pager.flush = original_flush
 store.close()
 
 # ---- 崩溃矩阵: 提交阶段 ------------------------------------------------

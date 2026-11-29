@@ -12,7 +12,7 @@
 from dataclasses import dataclass, replace
 import os
 from pathlib import Path
-from threading import RLock
+from threading import Event, RLock, Thread
 
 from .errors import (
     CrashInjected,
@@ -45,6 +45,7 @@ class StoreConfig:
     :param segment_size: WAL 段大小, 1 MiB..1 GiB 的 2 的幂
     :param pool_bytes: 缓冲池字节数
     :param auto_checkpoint_bytes: WAL 增长到该字节数时自动 checkpoint; `None` 关闭
+    :param flush_interval_ms: 后台刷脏线程的间隔(毫秒); `None` 关闭
     :param sync: 提交是否 `fsync` WAL; `False` 只用于测试与非持久场景
     """
 
@@ -52,6 +53,7 @@ class StoreConfig:
     segment_size: int = fmt.DEFAULT_SEGMENT_SIZE
     pool_bytes: int = fmt.DEFAULT_POOL_BYTES
     auto_checkpoint_bytes: int | None = fmt.DEFAULT_AUTO_CHECKPOINT_BYTES
+    flush_interval_ms: int | None = None
     sync: bool = True
 
     def __post_init__(self) -> None:
@@ -63,6 +65,8 @@ class StoreConfig:
             raise WalSizeError(
                 f"auto_checkpoint_bytes 必须为正或 None, 收到 {self.auto_checkpoint_bytes}"
             )
+        if self.flush_interval_ms is not None and self.flush_interval_ms <= 0:
+            raise WalSizeError(f"flush_interval_ms 必须为正或 None, 收到 {self.flush_interval_ms}")
 
 
 @dataclass(frozen=True)
@@ -312,6 +316,10 @@ class PageStore:
         self._debug_crash_at = debug_crash_at
         self._last_record_lsn = 0
         self._last_checkpoint_lsn = 0
+        self._images: dict[int, bytes] = {}
+        self._flush_error: Exception | None = None
+        self._flush_stop = Event()
+        self._flush_thread: Thread | None = None
 
         header = self._open_data(store_id)
         self._store_id = header.store_id
@@ -361,6 +369,9 @@ class PageStore:
             checkpoint_lsn=checkpoint_lsn,
         )
         _fsync_dir(self.root)
+        if self.config.flush_interval_ms is not None:
+            self._flush_thread = Thread(target=self._flush_loop, name="panshi-wal-flush", daemon=True)
+            self._flush_thread.start()
 
     # ---- 只读 -----------------------------------------------------------
 
@@ -453,6 +464,7 @@ class PageStore:
                 self._page_count.to_bytes(4, "little"),
             )
             self._log.sync()
+            self._images.clear()
             self._last_record_lsn = checkpoint_lsn
             self._last_checkpoint_lsn = checkpoint_lsn
             self._maybe_crash("after_checkpoint_record")
@@ -464,7 +476,11 @@ class PageStore:
             )
 
     def close(self) -> None:
-        """结束未完成事务并关闭文件; 需要持久化的调用方先 `commit` 或 `checkpoint`。"""
+        """结束未完成事务与后台刷脏线程, 再关闭文件。"""
+        self._flush_stop.set()
+        if self._flush_thread is not None:
+            self._flush_thread.join(timeout=2.0)
+            self._flush_thread = None
         with self._lock:
             if self._active_tx is not None:
                 self._active_tx._done = True
@@ -480,6 +496,18 @@ class PageStore:
         self.close()
 
     # ---- 内部 -----------------------------------------------------------
+
+    def _flush_loop(self) -> None:
+        """后台按间隔把脏页写回数据文件; 遇到 I/O 错误记录后退出。"""
+        interval = self.config.flush_interval_ms
+        assert interval is not None
+        while not self._flush_stop.wait(interval / 1000):
+            with self._lock:
+                try:
+                    self._pager.flush(sync=False)
+                except Exception as exc:  # noqa: BLE001 - 线程内保留原始异常供诊断
+                    self._flush_error = exc
+                    return
 
     def _open_data(self, store_id: bytes | None) -> fmt.Page0Header:
         size = self.data_path.stat().st_size if self.data_path.exists() else 0
@@ -536,8 +564,12 @@ class PageStore:
                 continue
             batches += 1
             for record in batch.records:
-                pgno = int.from_bytes(record.payload[:4], "little")
-                self._pager.replay_write(pgno, record.payload[8:])
+                if record.kind == fmt.KIND_PAGE_DELTA:
+                    pgno, offset, chunk = fmt.decode_delta(record.payload, self.config.page_size)
+                    self._pager.replay_patch(pgno, offset, chunk)
+                else:
+                    pgno = int.from_bytes(record.payload[:4], "little")
+                    self._pager.replay_write(pgno, record.payload[8:])
                 pages += 1
         return batches, pages
 
@@ -557,9 +589,29 @@ class PageStore:
 
             batch_start = self._log.next_lsn
             prev = self._last_record_lsn
+            written = 0
             for pgno in changed:
-                payload = pgno.to_bytes(4, "little") + b"\x00" * 4 + bytes(tx._copies[pgno])
-                prev = self._log.append(fmt.KIND_PAGE, prev, batch_start, payload)
+                page = bytes(tx._copies[pgno])
+                base = self._images.get(pgno)
+                if base is not None:
+                    span = _diff_span(base, page)
+                    if span is None:
+                        continue
+                    offset, chunk = span
+                    if 12 + len(chunk) < 8 + self.config.page_size:
+                        payload = fmt.encode_delta_payload(pgno, offset, chunk)
+                        prev = self._log.append(fmt.KIND_PAGE_DELTA, prev, batch_start, payload)
+                    else:
+                        payload = pgno.to_bytes(4, "little") + b"\x00" * 4 + page
+                        prev = self._log.append(fmt.KIND_PAGE, prev, batch_start, payload)
+                else:
+                    payload = pgno.to_bytes(4, "little") + b"\x00" * 4 + page
+                    prev = self._log.append(fmt.KIND_PAGE, prev, batch_start, payload)
+                self._images[pgno] = page
+                written += 1
+            if written == 0:
+                tx._finish()
+                return self._log.next_lsn
             commit_lsn = self._log.append(
                 fmt.KIND_COMMIT, prev, batch_start, page_count.to_bytes(4, "little")
             )
@@ -590,6 +642,24 @@ class PageStore:
     def _maybe_crash(self, stage: str) -> None:
         if self._debug_crash_at == stage:
             raise CrashInjected(f"注入崩溃点: {stage}")
+
+
+def _diff_span(base: bytes, page: bytes) -> tuple[int, bytes] | None:
+    """取两页之间首个与末个差异字节包住的一段。
+
+    :param base: 上次写进 WAL 的页镜像
+    :param page: 本次的页内容
+    :return: (起始偏移, 字节区间); 完全相同时为 None
+    """
+    start = 0
+    while start < len(page) and base[start] == page[start]:
+        start += 1
+    if start == len(page):
+        return None
+    end = len(page) - 1
+    while base[end] == page[end]:
+        end -= 1
+    return start, page[start : end + 1]
 
 
 def _fsync_dir(path: Path) -> None:

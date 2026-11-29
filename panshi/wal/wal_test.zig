@@ -130,7 +130,7 @@ test "段头编解码" {
     broken[0] ^= 0xFF;
     try expectFailure(wal.decodeSegmentHeader(&broken), error.Format);
     broken = encoded;
-    broken[4] = 2;
+    broken[4] = 3;
     try expectFailure(wal.decodeSegmentHeader(&broken), error.Format);
     broken = encoded;
     broken[6] = 32;
@@ -195,7 +195,7 @@ test "页 0 编解码" {
     broken[0] ^= 0xFF;
     try expectFailure(wal.decodePage0(&broken), error.Format);
     broken = encoded;
-    broken[4] = 2;
+    broken[4] = 3;
     try expectFailure(wal.decodePage0(&broken), error.Format);
     broken = encoded;
     broken[56] ^= 0xFF;
@@ -248,6 +248,12 @@ test "金样本" {
         const tx = try store.begin();
         defer tx.deinit();
         fillPage(try tx.get(1), 0x44);
+        _ = try tx.commit();
+    }
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        (try tx.get(1))[0] = 0x45;
         _ = try tx.commit();
     }
     _ = try store.checkpoint();

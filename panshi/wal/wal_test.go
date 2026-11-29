@@ -138,6 +138,16 @@ func TestGolden(t *testing.T) {
 			_, err = tx.Commit()
 			return err
 		},
+		func() error {
+			tx := begin(t, store)
+			data, err := tx.Get(1)
+			if err != nil {
+				return err
+			}
+			data[0] = 0x45
+			_, err = tx.Commit()
+			return err
+		},
 	}
 	for index, step := range steps {
 		if err := step(); err != nil {

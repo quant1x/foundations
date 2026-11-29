@@ -41,6 +41,9 @@ namespace panshi::wal {
         /// 恢复专用: 直接整页覆盖数据文件, 不进缓冲池。
         void replay_write(std::uint32_t pgno, std::span<const std::uint8_t> data);
 
+        /// 恢复专用: 在现有页镜像上覆盖一段字节, 不进缓冲池。
+        void replay_patch(std::uint32_t pgno, std::uint32_t offset, std::span<const std::uint8_t> chunk);
+
         /// 把脏页按页号顺序写回数据文件, 连续页合并成一次写。
         ///
         /// @param sync 写完后是否 `fsync` 数据文件(checkpoint 用)

@@ -93,21 +93,21 @@ store.checkpoint();
 | [reader.py](reader.py) | 只读扫描、批次聚合、撕裂定位 |
 | [pager.py](pager.py) | 数据文件、缓冲池、脏页写回与写前规则 |
 | [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复 |
-| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 218 项） |
+| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 239 项） |
 | [golden_test.py](golden_test.py) | 跨语言金样本校验 |
 | [fixtures/golden.json](fixtures/golden.json) | 固定配置与操作序列的字节摘要 |
 | [mod.rs](mod.rs) | Rust 模块声明 |
 | [errors.rs](errors.rs) / [format.rs](format.rs) / [log.rs](log.rs) | Rust 对等实现 |
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec |
-| [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（121 项，语句覆盖 100%） |
+| [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（135 项，语句覆盖 100%） |
 | [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |
 | [file.h](file.h) / [file.cpp](file.cpp) | C++ 的按偏移读写、截断、`fsync` |
 | [log.h](log.h) / [log.cpp](log.cpp) | C++ 的段追加、轮转、整段回收、崩溃后复位 |
 | [reader.h](reader.h) / [reader.cpp](reader.cpp) | C++ 的只读扫描、批次聚合、撕裂定位 |
 | [pager.h](pager.h) / [pager.cpp](pager.cpp) | C++ 的缓冲池、脏页合并写回与写前规则 |
 | [store.h](store.h) / [store.cpp](store.cpp) | C++ 的 `PageStore` / `PageTx` |
-| [wal_test.cpp](wal_test.cpp) | C++ 用例（135 项，含金样本逐字节对拍） |
+| [wal_test.cpp](wal_test.cpp) | C++ 用例（137 项，含金样本逐字节对拍） |
 | [wal.zig](wal.zig) | Zig 的常量、错误集、编解码、LSN 换算与 CRC-32C |
 | [log.zig](log.zig) | Zig 的段追加、轮转、整段回收、崩溃后复位 |
 | [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |

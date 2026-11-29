@@ -93,6 +93,24 @@ namespace panshi::wal {
         write_crc(pgno, data);
     }
 
+    void Pager::replay_patch(std::uint32_t pgno, std::uint32_t offset, std::span<const std::uint8_t> chunk) {
+        const std::uint64_t       start = static_cast<std::uint64_t>(pgno) * page_size_;
+        std::vector<std::uint8_t> data(page_size_, 0);
+        const std::uint64_t       size = file_.size();
+        if (start < size) {
+            const auto take = static_cast<std::size_t>(std::min<std::uint64_t>(size - start, page_size_));
+            file_.read_exact(start, std::span<std::uint8_t>(data).first(take));
+        }
+        std::copy(chunk.begin(), chunk.end(), data.begin() + offset);
+        const auto found = frames_.find(pgno);
+        if (found != frames_.end()) {
+            order_.erase(found->second.order);
+            frames_.erase(found);
+        }
+        file_.write_at(start, data);
+        write_crc(pgno, data);
+    }
+
     std::size_t Pager::flush(bool sync) {
         std::vector<std::uint32_t> dirty;
         for (const auto &[pgno, frame] : frames_) {

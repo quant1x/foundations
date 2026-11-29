@@ -184,6 +184,12 @@ class WalReader:
                     if not self._kind_ok(header):
                         torn_at, reason = seg_base + offset, f"记录类型 {header.kind} 与载荷长度不符"
                         break
+                    if header.kind == fmt.KIND_PAGE_DELTA:
+                        try:
+                            fmt.decode_delta(payload, self.page_size)
+                        except WalFormatError as exc:
+                            torn_at, reason = seg_base + offset, str(exc)
+                            break
                     lsn = seg_base + offset
                     if header.batch_start_lsn > lsn:
                         torn_at, reason = seg_base + offset, "批次起点晚于记录"
@@ -273,6 +279,8 @@ class WalReader:
     def _kind_ok(self, header: fmt.RecordHeader) -> bool:
         if header.kind == fmt.KIND_PAGE:
             return header.payload_len == 8 + self.page_size
+        if header.kind == fmt.KIND_PAGE_DELTA:
+            return 12 <= header.payload_len < 8 + self.page_size
         if header.kind == fmt.KIND_COMMIT:
             return header.payload_len == 4
         if header.kind == fmt.KIND_CHECKPOINT:
@@ -290,7 +298,7 @@ class WalReader:
             if record.kind == fmt.KIND_CHECKPOINT:
                 pending_start, pending = None, []
                 checkpoints.append(record)
-            elif record.kind == fmt.KIND_PAGE:
+            elif record.kind in (fmt.KIND_PAGE, fmt.KIND_PAGE_DELTA):
                 if pending_start != record.batch_start_lsn:
                     pending_start, pending = record.batch_start_lsn, []
                 pending.append(record)

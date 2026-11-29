@@ -88,6 +88,15 @@ namespace panshi::wal {
                     scan.reason  = "记录类型 " + std::to_string(decoded.header.kind) + " 与载荷长度不符";
                     break;
                 }
+                if (decoded.header.kind == KIND_PAGE_DELTA) {
+                    try {
+                        decode_delta(decoded.payload, page_size_);
+                    } catch (const WalFormatError &error) {
+                        scan.torn_at = seg_base + offset;
+                        scan.reason  = error.what();
+                        break;
+                    }
+                }
                 const std::uint64_t lsn = seg_base + offset;
                 if (decoded.header.batch_start_lsn > lsn) {
                     scan.torn_at = lsn;
@@ -148,7 +157,7 @@ namespace panshi::wal {
                 has_pending = false;
                 pending.clear();
                 scan.checkpoints.push_back(record);
-            } else if (record.kind == KIND_PAGE) {
+            } else if (record.kind == KIND_PAGE || record.kind == KIND_PAGE_DELTA) {
                 if (!has_pending || pending_start != record.batch_start_lsn) {
                     pending_start = record.batch_start_lsn;
                     has_pending   = true;
@@ -214,6 +223,8 @@ namespace panshi::wal {
                 return header.payload_len == 4;
             case KIND_CHECKPOINT:
                 return header.payload_len == 4;
+            case KIND_PAGE_DELTA:
+                return header.payload_len >= 12 && header.payload_len < 8 + page_size_;
             default:
                 return false;
         }

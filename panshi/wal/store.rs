@@ -132,6 +132,7 @@ pub struct PageStore {
     pager: Pager,
     last_record_lsn: u64,
     last_checkpoint_lsn: u64,
+    images: std::collections::HashMap<u32, Vec<u8>>,
     commits: u64,
     recovery: RecoveryReport,
     debug_crash_at: Option<CrashStage>,
@@ -206,9 +207,16 @@ impl PageStore {
             }
             replayed_batches += 1;
             for record in &batch.records {
-                let pgno =
-                    u32::from_le_bytes(record.payload[0..4].try_into().expect("载荷长度已校验"));
-                pager.replay_write(pgno, &record.payload[8..])?;
+                if record.kind == fmt::KIND_PAGE_DELTA {
+                    let (pgno, offset, chunk) =
+                        fmt::decode_delta(&record.payload, config.page_size)?;
+                    pager.replay_patch(pgno, offset, &chunk)?;
+                } else {
+                    let pgno = u32::from_le_bytes(
+                        record.payload[0..4].try_into().expect("载荷长度已校验"),
+                    );
+                    pager.replay_write(pgno, &record.payload[8..])?;
+                }
                 replayed_pages += 1;
             }
         }
@@ -234,6 +242,7 @@ impl PageStore {
             pager,
             last_record_lsn,
             last_checkpoint_lsn,
+            images: std::collections::HashMap::new(),
             commits: 0,
             recovery: RecoveryReport {
                 torn_at,
@@ -333,6 +342,7 @@ impl PageStore {
             &self.page_count.to_le_bytes(),
         )?;
         self.log.sync()?;
+        self.images.clear();
         self.last_record_lsn = checkpoint_lsn;
         self.last_checkpoint_lsn = checkpoint_lsn;
         self.maybe_crash(CrashStage::AfterCheckpointRecord)?;
@@ -506,14 +516,32 @@ impl PageTx<'_> {
 
         let batch_start = store.log.next_lsn();
         let mut prev = store.last_record_lsn;
+        let mut written = 0usize;
         for pgno in &changed {
-            let mut payload = Vec::with_capacity(8 + store.config.page_size as usize);
-            payload.extend_from_slice(&pgno.to_le_bytes());
-            payload.extend_from_slice(&[0u8; 4]);
-            payload.extend_from_slice(&self.copies[pgno]);
-            prev = store
-                .log
-                .append(fmt::KIND_PAGE, prev, batch_start, &payload)?;
+            let page = self.copies[pgno].clone();
+            let base = store.images.get(pgno).cloned();
+            if let Some(base) = base {
+                let span = diff_span(&base, &page);
+                if span.is_none() {
+                    continue;
+                }
+                let (offset, chunk) = span.expect("已判有差异");
+                if 12 + chunk.len() < 8 + store.config.page_size as usize {
+                    let payload = fmt::encode_delta_payload(*pgno, offset, &chunk)?;
+                    prev = store
+                        .log
+                        .append(fmt::KIND_PAGE_DELTA, prev, batch_start, &payload)?;
+                } else {
+                    prev = append_full(store, *pgno, &page, prev, batch_start)?;
+                }
+            } else {
+                prev = append_full(store, *pgno, &page, prev, batch_start)?;
+            }
+            store.images.insert(*pgno, page);
+            written += 1;
+        }
+        if written == 0 {
+            return Ok(store.log.next_lsn());
         }
         let commit_lsn = store.log.append(
             fmt::KIND_COMMIT,
@@ -570,6 +598,37 @@ impl PageTx<'_> {
         page[..fmt::PAGE0_HEADER_SIZE].copy_from_slice(&raw);
         Ok(())
     }
+}
+
+fn diff_span(base: &[u8], page: &[u8]) -> Option<(u32, Vec<u8>)> {
+    let mut start = 0usize;
+    while start < page.len() && base[start] == page[start] {
+        start += 1;
+    }
+    if start == page.len() {
+        return None;
+    }
+    let mut end = page.len() - 1;
+    while base[end] == page[end] {
+        end -= 1;
+    }
+    Some((start as u32, page[start..=end].to_vec()))
+}
+
+fn append_full(
+    store: &mut PageStore,
+    pgno: u32,
+    page: &[u8],
+    prev: u64,
+    batch_start: u64,
+) -> Result<u64> {
+    let mut payload = Vec::with_capacity(8 + store.config.page_size as usize);
+    payload.extend_from_slice(&pgno.to_le_bytes());
+    payload.extend_from_slice(&[0u8; 4]);
+    payload.extend_from_slice(page);
+    store
+        .log
+        .append(fmt::KIND_PAGE, prev, batch_start, &payload)
 }
 
 fn open_data(
@@ -808,6 +867,7 @@ mod tests {
         }
         assert!(store.stats().checkpoint_lsn > 0);
         assert_eq!(store.stats().segment_count, 1);
+        store.checkpoint().unwrap();
         drop(store);
 
         let mut store = PageStore::open(&root, cfg, Some(STORE_ID)).unwrap();
@@ -1069,6 +1129,10 @@ mod tests {
         tx.get(1).unwrap().fill(0x44);
         tx.commit().unwrap();
 
+        let mut tx = store.begin();
+        tx.get(1).unwrap()[0] = 0x45;
+        tx.commit().unwrap();
+
         store.checkpoint().unwrap();
         drop(store);
 
@@ -1097,6 +1161,52 @@ mod tests {
             hex(&first[..120]),
             expected["wal_header_sample"].as_str().unwrap()
         );
+    }
+
+    #[test]
+    fn delta_records_replay_and_skip() {
+        let root = workspace("rust-store-delta");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x11);
+        tx.commit().unwrap();
+        let mut tx = store.begin();
+        tx.get(page).unwrap()[7] = 0x12;
+        tx.commit().unwrap();
+
+        let scan = WalReader::new(&root.join("wal"), 512, 1 << 20, STORE_ID)
+            .unwrap()
+            .scan(0)
+            .unwrap();
+        assert!(
+            scan.records
+                .iter()
+                .any(|item| item.kind == fmt::KIND_PAGE_DELTA)
+        );
+        drop(store);
+
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.get(page).unwrap()[0], 0x11);
+        assert_eq!(store.get(page).unwrap()[7], 0x12);
+
+        // 页内容与上次 WAL 镜像一致: 不写记录也不写提交流。
+        let mut tx = store.begin();
+        let copy = {
+            let data = tx.get(page).unwrap();
+            data[0] = 0x22;
+            data.to_vec()
+        };
+        tx.store.images.insert(page, copy);
+        let before = tx.store.log.next_lsn();
+        assert_eq!(tx.commit().unwrap(), before);
+    }
+
+    #[test]
+    fn diff_span_detects_edges() {
+        assert!(diff_span(b"aa", b"aa").is_none());
+        assert_eq!(diff_span(b"abcd", b"aXcY").unwrap().0, 1);
+        assert_eq!(diff_span(b"abcd", b"aXcY").unwrap().1, b"XcY".to_vec());
     }
 
     fn hex16(text: &str) -> [u8; 16] {

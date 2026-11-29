@@ -4,6 +4,7 @@
 #include <rapidjson/document.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "panshi/wal/file.h"
@@ -278,7 +280,7 @@ namespace {
         tampered[0] ^= 0xFFU;
         check_throws<WalFormatError>("段头/magic", [&] { decode_segment_header(tampered); });
         tampered    = std::vector<std::uint8_t>(encoded.begin(), encoded.end());
-        tampered[4] = 2;
+        tampered[4] = 3;
         check_throws<WalFormatError>("段头/版本", [&] { decode_segment_header(tampered); });
         tampered    = std::vector<std::uint8_t>(encoded.begin(), encoded.end());
         tampered[6] = 32;
@@ -332,7 +334,7 @@ namespace {
         broken_page0[0] ^= 0xFFU;
         check_throws<WalFormatError>("页 0/magic", [&] { decode_page0(broken_page0); });
         broken_page0    = std::vector<std::uint8_t>(encoded_page0.begin(), encoded_page0.end());
-        broken_page0[4] = 2;
+        broken_page0[4] = 3;
         check_throws<WalFormatError>("页 0/版本", [&] { decode_page0(broken_page0); });
         broken_page0 = std::vector<std::uint8_t>(encoded_page0.begin(), encoded_page0.end());
         broken_page0[56] ^= 0xFFU;
@@ -391,6 +393,11 @@ namespace {
             {
                 auto tx = store.begin();
                 fill_page(tx->get(1), 0x44);
+                tx->commit();
+            }
+            {
+                auto tx       = store.begin();
+                tx->get(1)[0] = 0x45;
                 tx->commit();
             }
             store.checkpoint();
@@ -625,6 +632,33 @@ namespace {
                                       [&] { PageStore store(truncated_root, test_config(), id); });
     }
 
+    // ---- 后台刷脏 ---------------------------------------------------------
+
+    void background_flush() {
+        const fs::path root      = workspace("flush-thread");
+        const StoreId  id        = test_store_id();
+        StoreConfig    config    = test_config();
+        config.flush_interval_ms = 1;
+        std::uint32_t page       = 0;
+        {
+            PageStore store(root, config, id);
+            auto      tx = store.begin();
+            page         = tx->allocate();
+            fill_page(tx->get(page), 0x5A);
+            tx->commit();
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (store.stats().dirty_pages > 0 && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            check("后台刷脏清空脏页", store.stats().dirty_pages == 0);
+        }
+        {
+            PageStore  store(root, test_config(), id);
+            const auto data = store.get(page);
+            check("后台刷脏内容", data[0] == 0x5A);
+        }
+    }
+
     // ---- 页校验 -----------------------------------------------------------
 
     void page_checksum() {
@@ -855,6 +889,7 @@ int main() {
         transaction();
         checkpoint_and_recovery();
         identity();
+        background_flush();
         page_checksum();
         log_and_reader();
     } catch (const std::exception &error) {

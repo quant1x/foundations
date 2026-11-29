@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include <algorithm>
+#include <chrono>
 #include <random>
 #include <string>
 #include <system_error>
@@ -26,6 +27,26 @@ namespace panshi::wal {
             if (config.auto_checkpoint_bytes && *config.auto_checkpoint_bytes == 0) {
                 throw WalSizeError("auto_checkpoint_bytes 必须为正或 std::nullopt");
             }
+            if (config.flush_interval_ms < 0) {
+                throw WalSizeError("flush_interval_ms 不能为负");
+            }
+        }
+
+        std::optional<std::pair<std::uint32_t, std::span<const std::uint8_t>>>
+        diff_span(const std::vector<std::uint8_t> &base, const std::vector<std::uint8_t> &page) {
+            std::size_t start = 0;
+            while (start < page.size() && base[start] == page[start]) {
+                ++start;
+            }
+            if (start == page.size()) {
+                return std::nullopt;
+            }
+            std::size_t end = page.size() - 1;
+            while (base[end] == page[end]) {
+                --end;
+            }
+            return std::pair<std::uint32_t, std::span<const std::uint8_t>>{
+                static_cast<std::uint32_t>(start), std::span<const std::uint8_t>(page).subspan(start, end - start + 1)};
         }
 
         std::vector<std::uint8_t> uint32_bytes(std::uint32_t value) {
@@ -74,6 +95,9 @@ namespace panshi::wal {
         last_record_lsn_     = scan.last_record_lsn();
         recovery_ = RecoveryReport{scan.torn_at, scan.reason, batches, pages, scan.end_lsn, last_checkpoint_lsn_};
         fsync_dir(root_);
+        if (config_.flush_interval_ms > 0) {
+            flush_thread_ = std::thread([this] { flush_loop(); });
+        }
     }
 
     PageStore::~PageStore() {
@@ -146,6 +170,14 @@ namespace panshi::wal {
     }
 
     void PageStore::close() {
+        if (flush_thread_.joinable()) {
+            {
+                std::lock_guard stop_lock(flush_cv_mutex_);
+                flush_stop_ = true;
+            }
+            flush_cv_.notify_all();
+            flush_thread_.join();
+        }
         std::lock_guard lock(mutex_);
         if (closed_) {
             return;
@@ -234,8 +266,13 @@ namespace panshi::wal {
             }
             ++batches;
             for (const WalRecord &record : batch.records) {
-                const std::uint32_t pgno = read_u32(record.payload, 0);
-                pager_->replay_write(pgno, std::span<const std::uint8_t>(record.payload).subspan(8));
+                if (record.kind == KIND_PAGE_DELTA) {
+                    const DecodedDelta delta = decode_delta(record.payload, config_.page_size);
+                    pager_->replay_patch(delta.pgno, delta.offset, delta.chunk);
+                } else {
+                    const std::uint32_t pgno = read_u32(record.payload, 0);
+                    pager_->replay_write(pgno, std::span<const std::uint8_t>(record.payload).subspan(8));
+                }
                 ++pages;
             }
         }
@@ -263,12 +300,31 @@ namespace panshi::wal {
 
         const std::uint64_t batch_start = log_->next_lsn();
         std::uint64_t       prev        = last_record_lsn_;
+        std::size_t         written     = 0;
         for (const std::uint32_t pgno : changed) {
-            std::vector<std::uint8_t> payload(8 + config_.page_size, 0);
-            write_u32(payload, 0, pgno);
-            const std::vector<std::uint8_t> &page = tx.copies_.at(pgno);
-            std::copy(page.begin(), page.end(), payload.begin() + 8);
-            prev = log_->append(KIND_PAGE, prev, batch_start, payload);
+            const std::vector<std::uint8_t> &page  = tx.copies_.at(pgno);
+            const auto                       found = images_.find(pgno);
+            if (found != images_.end()) {
+                const auto span = diff_span(found->second, page);
+                if (!span.has_value()) {
+                    continue;
+                }
+                const auto [offset, chunk] = *span;
+                if (12 + chunk.size() < 8 + config_.page_size) {
+                    const auto payload = encode_delta_payload(pgno, offset, chunk);
+                    prev               = log_->append(KIND_PAGE_DELTA, prev, batch_start, payload);
+                } else {
+                    prev = append_full_page(pgno, page, prev, batch_start);
+                }
+            } else {
+                prev = append_full_page(pgno, page, prev, batch_start);
+            }
+            images_.insert_or_assign(pgno, page);
+            ++written;
+        }
+        if (written == 0) {
+            tx.finish();
+            return log_->next_lsn();
         }
         const std::uint64_t commit_lsn = log_->append(KIND_COMMIT, prev, batch_start, uint32_bytes(page_count));
         if (config_.sync) {
@@ -288,6 +344,34 @@ namespace panshi::wal {
         tx.finish();
         auto_checkpoint();
         return commit_lsn;
+    }
+
+    std::uint64_t PageStore::append_full_page(std::uint32_t                 pgno,
+                                              std::span<const std::uint8_t> page,
+                                              std::uint64_t                 prev,
+                                              std::uint64_t                 batch_start) {
+        std::vector<std::uint8_t> payload(8 + config_.page_size, 0);
+        write_u32(payload, 0, pgno);
+        std::copy(page.begin(), page.end(), payload.begin() + 8);
+        return log_->append(KIND_PAGE, prev, batch_start, payload);
+    }
+
+    void PageStore::flush_loop() {
+        std::unique_lock lock(flush_cv_mutex_);
+        while (!flush_stop_) {
+            if (flush_cv_.wait_for(lock, std::chrono::milliseconds(config_.flush_interval_ms)) !=
+                std::cv_status::timeout) {
+                continue;
+            }
+            lock.unlock();
+            try {
+                std::lock_guard store_lock(mutex_);
+                pager_->flush(false);
+            } catch (...) {
+                return;
+            }
+            lock.lock();
+        }
     }
 
     void PageStore::auto_checkpoint() {

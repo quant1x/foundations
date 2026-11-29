@@ -129,6 +129,26 @@ pub const Pager = struct {
     }
 
     /// 把脏页按页号顺序写回数据文件, 连续页合并成一次写。
+    /// 恢复专用: 在现有页镜像上覆盖一段字节, 不进缓冲池。
+    pub fn replayPatch(self: *Pager, pgno: u32, offset: u32, chunk: []const u8) !void {
+        const start = @as(u64, pgno) * @as(u64, self.page_size);
+        const size = try self.file.size();
+        const data = try self.allocator.alloc(u8, self.page_size);
+        defer self.allocator.free(data);
+        @memset(data, 0);
+        if (start < size) {
+            const take: usize = @intCast(@min(size - start, self.page_size));
+            try self.file.readExact(start, data[0..take]);
+        }
+        @memcpy(data[offset..][0..chunk.len], chunk);
+        if (self.frames.fetchRemove(pgno)) |old| {
+            self.removeOrder(pgno);
+            self.allocator.free(old.value.data);
+        }
+        try self.file.writeAt(start, data);
+        try self.writeCrc(pgno, data);
+    }
+
     pub fn flush(self: *Pager, sync: bool) !usize {
         var dirty: std.ArrayList(u32) = .empty;
         defer dirty.deinit(self.allocator);

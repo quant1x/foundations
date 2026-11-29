@@ -164,6 +164,23 @@ class Pager:
         self._file.write(data)
         self._write_crc(pgno, data)
 
+    def replay_patch(self, pgno: int, offset: int, chunk: bytes) -> None:
+        """恢复专用: 在现有页镜像上覆盖一段字节, 不进缓冲池。
+
+        :param pgno: 页号
+        :param offset: 区间在页内的起始偏移
+        :param chunk: 变化的字节
+        """
+        self.pool.pop(pgno, None)
+        self._file.seek(pgno * self.page_size)
+        data = bytearray(self._file.read(self.page_size))
+        if len(data) != self.page_size:
+            data.extend(b"\x00" * (self.page_size - len(data)))
+        data[offset : offset + len(chunk)] = chunk
+        self._file.seek(pgno * self.page_size)
+        self._file.write(data)
+        self._write_crc(pgno, bytes(data))
+
     def flush(self, sync: bool = False) -> int:
         """把脏页按页号顺序写回数据文件, 连续页合并成一次写。
 

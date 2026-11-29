@@ -207,6 +207,12 @@ pub const PageTx = struct {
         self.store.finishTx(self);
     }
 
+    fn finish(self: *PageTx) void {
+        self.done = true;
+        self.store.tx_open = false;
+        self.store.active_tx = null;
+    }
+
     fn ensureAlive(self: *PageTx) !void {
         if (self.done) {
             return error.State;
@@ -246,6 +252,7 @@ pub const PageStore = struct {
     last_record_lsn: u64 = 0,
     last_checkpoint_lsn: u64 = 0,
     commits: u64 = 0,
+    images: std.AutoHashMap(u32, []u8),
     recovery: RecoveryReport,
     tx_open: bool = false,
     active_tx: ?*PageTx = null,
@@ -281,6 +288,7 @@ pub const PageStore = struct {
         self.last_record_lsn = 0;
         self.last_checkpoint_lsn = 0;
         self.commits = 0;
+        self.images = std.AutoHashMap(u32, []u8).init(allocator);
         self.recovery = .{};
         self.tx_open = false;
         self.active_tx = null;
@@ -360,6 +368,11 @@ pub const PageStore = struct {
         self.close();
         self.pager.deinit();
         self.log.deinit();
+        var images = self.images.valueIterator();
+        while (images.next()) |value| {
+            self.allocator.free(value.*);
+        }
+        self.images.deinit();
         self.allocator.free(self.recovery.reason);
         self.allocator.free(self.data_path);
         self.allocator.free(self.wal_path);
@@ -441,6 +454,11 @@ pub const PageStore = struct {
         wal.writeU32(&count_bytes, 0, self.page_count);
         const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &count_bytes);
         try self.log.sync();
+        var images = self.images.valueIterator();
+        while (images.next()) |value| {
+            self.allocator.free(value.*);
+        }
+        self.images.clearRetainingCapacity();
         self.last_record_lsn = checkpoint_lsn;
         self.last_checkpoint_lsn = checkpoint_lsn;
         const removed = try self.log.recycle(wal.segmentOf(checkpoint_lsn, self.config.segment_size));
@@ -491,13 +509,37 @@ pub const PageStore = struct {
 
         const batch_start = self.log.next_lsn;
         var prev = self.last_record_lsn;
+        var written: usize = 0;
         for (changed.items) |pgno| {
-            const payload = try self.allocator.alloc(u8, 8 + self.config.page_size);
-            defer self.allocator.free(payload);
-            @memset(payload, 0);
-            wal.writeU32(payload, 0, pgno);
-            @memcpy(payload[8..], tx.copies.get(pgno).?);
-            prev = try self.log.append(wal.KIND_PAGE, prev, batch_start, payload);
+            const page = tx.copies.get(pgno).?;
+            if (self.images.getPtr(pgno)) |base_ptr| {
+                const base = base_ptr.*;
+                var start_index: usize = 0;
+                while (start_index < page.len and base[start_index] == page[start_index]) : (start_index += 1) {}
+                if (start_index == page.len) {
+                    continue;
+                }
+                var end_index: usize = page.len - 1;
+                while (base[end_index] == page[end_index]) : (end_index -= 1) {}
+                const chunk = page[start_index .. end_index + 1];
+                if (12 + chunk.len < 8 + self.config.page_size) {
+                    const payload = try wal.encodeDeltaPayload(self.allocator, pgno, @intCast(start_index), chunk);
+                    defer self.allocator.free(payload);
+                    prev = try self.log.append(wal.KIND_PAGE_DELTA, prev, batch_start, payload);
+                } else {
+                    prev = try self.appendFull(pgno, page, prev, batch_start);
+                }
+                self.allocator.free(base_ptr.*);
+                base_ptr.* = try self.allocator.dupe(u8, page);
+            } else {
+                prev = try self.appendFull(pgno, page, prev, batch_start);
+                try self.images.put(pgno, try self.allocator.dupe(u8, page));
+            }
+            written += 1;
+        }
+        if (written == 0) {
+            tx.finish();
+            return self.log.next_lsn;
         }
         var count_bytes: [4]u8 = undefined;
         wal.writeU32(&count_bytes, 0, page_count);
@@ -527,6 +569,15 @@ pub const PageStore = struct {
         self.active_tx = null;
     }
 
+    fn appendFull(self: *PageStore, pgno: u32, page: []const u8, prev: u64, batch_start: u64) !u64 {
+        const payload = try self.allocator.alloc(u8, 8 + self.config.page_size);
+        defer self.allocator.free(payload);
+        @memset(payload, 0);
+        wal.writeU32(payload, 0, pgno);
+        @memcpy(payload[8..], page);
+        return self.log.append(wal.KIND_PAGE, prev, batch_start, payload);
+    }
+
     fn autoCheckpoint(self: *PageStore) !void {
         const limit = self.config.auto_checkpoint_bytes orelse return;
         if (self.log.next_lsn - self.last_checkpoint_lsn >= limit) {
@@ -544,8 +595,13 @@ pub const PageStore = struct {
             }
             batches += 1;
             for (batch.records) |record| {
-                const pgno = wal.readU32(record.payload, 0);
-                try self.pager.replayWrite(pgno, record.payload[8..]);
+                if (record.kind == wal.KIND_PAGE_DELTA) {
+                    const delta = try wal.decodeDelta(record.payload, self.config.page_size);
+                    try self.pager.replayPatch(delta.pgno, delta.offset, delta.chunk);
+                } else {
+                    const pgno = wal.readU32(record.payload, 0);
+                    try self.pager.replayWrite(pgno, record.payload[8..]);
+                }
                 pages += 1;
             }
         }

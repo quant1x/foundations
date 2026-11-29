@@ -389,7 +389,7 @@ else:
     check("段头 magic 不符", False, "未抛 WalFormatError")
 
 root = empty_log("reader-bad-version")
-patch_header(root, lambda data: data.__setitem__(slice(4, 6), (2).to_bytes(2, "little")))
+patch_header(root, lambda data: data.__setitem__(slice(4, 6), (3).to_bytes(2, "little")))
 try:
     reader(root).scan()
 except WalFormatError:
@@ -405,6 +405,27 @@ except WalCorruptError:
     check("段号与文件名不符", True)
 else:
     check("段号与文件名不符", False, "未抛 WalCorruptError")
+
+root = workspace("reader-delta")
+log = WalLog(root, page_size=PAGE_SIZE, segment_size=SEGMENT_SIZE, store_id=STORE_ID)
+start = log.next_lsn
+payload = fmt.encode_delta_payload(1, 8, b"abcd")
+delta_lsn = log.append(fmt.KIND_PAGE_DELTA, 0, start, payload)
+log.append(fmt.KIND_COMMIT, delta_lsn, start, (2).to_bytes(4, "little"))
+log.sync()
+scan = reader(root).scan()
+check("增量进入批次", len(scan.batches) == 1 and scan.batches[0].records[0].kind == fmt.KIND_PAGE_DELTA)
+log.close()
+
+root = workspace("reader-bad-delta")
+log = WalLog(root, page_size=PAGE_SIZE, segment_size=SEGMENT_SIZE, store_id=STORE_ID)
+start = log.next_lsn
+bad = (1).to_bytes(4, "little") + (0).to_bytes(4, "little") + (0).to_bytes(4, "little")
+log.append(fmt.KIND_PAGE_DELTA, 0, start, bad)
+log.sync()
+scan = reader(root).scan()
+check("坏增量记撕裂", scan.torn_at is not None and not scan.records)
+log.close()
 
 print()
 if _failures:
