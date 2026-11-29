@@ -2,17 +2,25 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""发布工具上传步的用例."""
+"""发布工具上传步与 sdist 内容校验的用例."""
 
 from __future__ import annotations
 
+import io
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from panshi.tool.publish.__main__ import upload
+from panshi.tool.publish.__main__ import (
+    PublishError,
+    check_sdist,
+    foreign_files,
+    project_languages,
+    upload,
+)
 
 
 class PublishUploadTest(unittest.TestCase):
@@ -39,6 +47,92 @@ class PublishUploadTest(unittest.TestCase):
             for name in argv[4:]:
                 self.assertTrue((cwd / name).is_file(), name)
             self.assertEqual(extra, {"TWINE_DISABLE_PROGRESS_BAR": "1"})
+
+
+class PublishSdistContentTest(unittest.TestCase):
+    """sdist 里只允许 Python 源码与包数据."""
+
+    @staticmethod
+    def _sdist(root: Path, files: list[str]) -> Path:
+        """造一个只含指定成员的 sdist
+
+        :param root: 落盘目录
+        :param files: 相对 sdist 根的文件路径
+        :return: sdist 路径
+        """
+        path = root / "demo-1.0.0.tar.gz"
+        with tarfile.open(path, "w:gz") as archive:
+            for name in files:
+                data = b"x"
+                info = tarfile.TarInfo(f"demo-1.0.0/{name}")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        return path
+
+    def test_reports_other_language_files(self):
+        """**用例**: 其它语言的源码与构建清单被列出, Python 源码、文档与包数据不误报"""
+        with tempfile.TemporaryDirectory() as tmp:
+            sdist = self._sdist(Path(tmp), [
+                "demo/__init__.py", "demo/README.md", "demo/data.json",
+                "demo/lib.rs", "Cargo.toml", "conanfile.py", "cmake/CMakeLists.txt",
+            ])
+            self.assertEqual(
+                foreign_files(sdist),
+                ["Cargo.toml", "cmake/CMakeLists.txt", "conanfile.py", "demo/lib.rs"],
+            )
+
+    def test_python_only_sdist_passes(self):
+        """**用例**: 纯 Python 的 sdist 不产生命中"""
+        with tempfile.TemporaryDirectory() as tmp:
+            sdist = self._sdist(Path(tmp), [
+                "demo/__init__.py", "demo/py.typed", "demo/data.json", "README.md",
+            ])
+            self.assertEqual(foreign_files(sdist), [])
+
+    def test_declared_language_is_let_through(self):
+        """**用例**: 声明 rust 后该语言整组放行, 其它语言照样命中"""
+        with tempfile.TemporaryDirectory() as tmp:
+            sdist = self._sdist(Path(tmp), [
+                "demo/__init__.py", "src/lib.rs", "Cargo.toml", "go.mod",
+            ])
+            self.assertEqual(foreign_files(sdist, ("rust",)), ["go.mod"])
+
+    def test_project_languages_normalizes_and_rejects_unknown(self):
+        """**用例**: 声明大小写归一; 未知语言名报错并列出可选值"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[tool.labs-publish]\nlanguages = ["Rust", "rust"]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            self.assertEqual(project_languages(root), ("rust",))
+
+            (root / "pyproject.toml").write_text(
+                '[tool.labs-publish]\nlanguages = ["cobol"]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            with self.assertRaises(PublishError) as raised:
+                project_languages(root)
+            self.assertIn("cobol", str(raised.exception))
+            self.assertIn("rust", str(raised.exception))
+
+    def test_undeclared_extension_project_gets_hint(self):
+        """**用例**: 未声明但 build-system 用 maturin 时, 失败信息提示去声明 rust"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[build-system]\nrequires = ["maturin>=1.7"]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            sdist = self._sdist(root, ["src/lib.rs", "Cargo.toml"])
+            with self.assertRaises(PublishError) as raised:
+                check_sdist(sdist, root, ())
+            message = str(raised.exception)
+            self.assertIn("[tool.labs-publish] languages", message)
+            self.assertIn("rust", message)
 
 
 if __name__ == "__main__":

@@ -4,10 +4,11 @@
 
 """命令行入口: `labs-tool-publish`, 把一个 Python 仓库的发行版发到 PyPI。
 
-顺序固定成八步, 每一步失败都停在这一步、不往下走:
-项目根 → 项目名 → 依赖(build/twine) → 清理旧残留 → 构建 sdist+wheel → 版本查重 → 上传 → 收尾清理。
-快步骤一行到底(`[n/8] 标题: 结果`), 构建与上传要接子进程输出, 先打 `[n/8] 标题`、
-输出跟在下面, 结束时补一行 `[ OK ] 结果`; 失败统一是 `[FAIL] 第 n/8 步 标题: 原因`.
+顺序固定成九步, 每一步失败都停在这一步、不往下走:
+项目根 → 项目名 → 依赖(build/twine) → 清理旧残留 → 构建 sdist+wheel → 校验 sdist 内容 →
+版本查重 → 上传 → 收尾清理。
+快步骤一行到底(`[n/9] 标题: 结果`), 构建与上传要接子进程输出, 先打 `[n/9] 标题`、
+输出跟在下面, 结束时补一行 `[ OK ] 结果`; 失败统一是 `[FAIL] 第 n/9 步 标题: 原因`.
 步骤序号固定, 因参数跳过的步骤照样占号, 便于和 README 的步骤表对照。
 
 用法见 README.md; 关键约定:
@@ -33,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import tomllib
 import unicodedata
@@ -46,8 +48,53 @@ from panshi import __version__
 PYPI_URL = "https://pypi.org/pypi/{name}/json"
 # build/ 也可能是别的工具的产物: 只删 setuptools 自己建的子目录, 目录本身不动
 BUILD_LEAVES = ("lib", "bdist.win-amd64", "bdist.linux-x86_64", "bdist.macosx-*")
-# 步骤总数固定: 日志里的 `[4/8]` 永远指清理旧残留, 与 README 的步骤表一一对应
-TOTAL_STEPS = 8
+# 步骤总数固定: 日志里的 `[4/9]` 永远指清理旧残留, 与 README 的步骤表一一对应
+TOTAL_STEPS = 9
+
+# 其它语言的源码后缀与构建清单: 每个语言一份, 后缀以点开头, 其余是构建清单文件名
+RUST_SOURCES = (".rs", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
+GO_SOURCES = (".go", "go.mod", "go.sum")
+CPP_SOURCES = (
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp",
+    "CMakeLists.txt", "CMakePresets.json", "conanfile.py", "conanfile.txt",
+)
+ZIG_SOURCES = (".zig", "build.zig", "build.zig.zon")
+JAVA_SOURCES = (".java", "pom.xml")
+KOTLIN_SOURCES = (".kt",)
+CSHARP_SOURCES = (".cs",)
+
+# 分语言清单收敛成判定用的两组集合: 以点开头的是后缀, 其余按构建清单文件名精确匹配
+_FOREIGN_ITEMS = (
+    RUST_SOURCES + GO_SOURCES + CPP_SOURCES + ZIG_SOURCES + JAVA_SOURCES + KOTLIN_SOURCES + CSHARP_SOURCES
+)
+FOREIGN_SUFFIXES = frozenset(item for item in _FOREIGN_ITEMS if item.startswith("."))
+FOREIGN_MANIFESTS = frozenset(item for item in _FOREIGN_ITEMS if not item.startswith("."))
+
+# 语言名 -> 该语言的清单: `[tool.labs-publish] languages` 的声明与逐条判定共用这一份
+_LANGUAGE_SOURCES = {
+    "rust": RUST_SOURCES,
+    "go": GO_SOURCES,
+    "c++": CPP_SOURCES,
+    "zig": ZIG_SOURCES,
+    "java": JAVA_SOURCES,
+    "kotlin": KOTLIN_SOURCES,
+    "c#": CSHARP_SOURCES,
+}
+# 条目 -> 语言: 判定时据此把已声明的语言整组放行
+_ITEM_LANGUAGE = {
+    item: language for language, items in _LANGUAGE_SOURCES.items() for item in items
+}
+
+# 扩展后端 -> 语言: 只在判定失败时用于给"要不要声明"的提示, 不自动放行
+EXTENSION_BACKENDS = (
+    ("maturin", "rust"),
+    ("setuptools-rust", "rust"),
+    ("setuptools-zig", "zig"),
+    ("scikit-build-core", "c++"),
+    ("scikit-build", "c++"),
+    ("cmake", "c++"),
+    ("pybind11", "c++"),
+)
 
 
 class PublishError(RuntimeError):
@@ -116,8 +163,8 @@ def _emit(text: str) -> None:
 class Steps:
     """按步骤汇报进度: 快步骤一行到底, 输出多的步骤先打表头再打结果。
 
-    快步骤只占一行, 形如 `[n/8] 标题: 结果`; 构建与上传要接子进程输出, 先打
-    `[n/8] 标题`, 输出紧随其后, 结束时补一行 `[ OK ] 结果`.
+    快步骤只占一行, 形如 `[n/9] 标题: 结果`; 构建与上传要接子进程输出, 先打
+    `[n/9] 标题`, 输出紧随其后, 结束时补一行 `[ OK ] 结果`.
     """
 
     def __init__(self, total: int = TOTAL_STEPS) -> None:
@@ -493,6 +540,125 @@ def artifacts(root: Path, project: str) -> tuple[Path, Path, str]:
     return sdist, wheel, version
 
 
+def pyproject_data(root: Path) -> dict:
+    """读项目根的 pyproject.toml
+
+    :param root: 项目根目录
+    :return: 解析结果
+    :raises PublishError: 读不了或 TOML 解析失败
+    """
+    try:
+        return tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise PublishError(f"读不了 {root / 'pyproject.toml'}: {exc}") from exc
+
+
+def project_languages(root: Path) -> tuple[str, ...]:
+    """读 `[tool.labs-publish] languages`: 声明随 Python 发行物一起分发的其它语言源码。
+
+    声明过的语言整组放行 (源码后缀与构建清单都不再算混入); 不声明就等于一个都不许 ——
+    纯 Python 仓保持默认, 带扩展的仓按需开启。
+
+    :param root: 项目根目录
+    :return: 语言名元组; 未声明时为空元组
+    :raises PublishError: 语言名不在已知清单里
+    """
+    section = (pyproject_data(root).get("tool") or {}).get("labs-publish") or {}
+    declared = section.get("languages") or []
+    if not isinstance(declared, list):
+        raise PublishError("[tool.labs-publish] languages 应为语言名数组")
+    languages: list[str] = []
+    for name in declared:
+        language = str(name).strip().lower()
+        if language and language not in _LANGUAGE_SOURCES:
+            raise PublishError(
+                f"[tool.labs-publish] languages 里有未知语言: {language}; "
+                f"可选: {', '.join(_LANGUAGE_SOURCES)}"
+            )
+        if language and language not in languages:
+            languages.append(language)
+    return tuple(languages)
+
+
+def backend_hints(root: Path) -> tuple[str, ...]:
+    """`[build-system] requires` 里能对上扩展后端的语言。
+
+    只用于判定失败时的提示, 不自动放行: 后端包名不等于"这个仓真的随 sdist 分发该语言源码",
+    放行与否由 `[tool.labs-publish] languages` 显式声明。
+
+    :param root: 项目根目录
+    :return: 语言名元组, 按 `EXTENSION_BACKENDS` 的顺序去重
+    """
+    requires = (pyproject_data(root).get("build-system") or {}).get("requires") or []
+    hints: list[str] = []
+    for requirement in requires:
+        text = str(requirement).strip().lower()
+        for backend, language in EXTENSION_BACKENDS:
+            if text.startswith(backend) and language not in hints:
+                hints.append(language)
+    return tuple(hints)
+
+
+def foreign_files(sdist: Path, allowed: tuple[str, ...] = ()) -> list[str]:
+    """sdist 里属于其它语言、且所属语言未声明的文件 (相对 sdist 根的路径, 按名排序)
+
+    Python 发行物只带 Python 源码与包数据。多语言单仓常见的成因是 sdist 由 SCM
+    文件查找器生成、`MANIFEST.in` 只做了逐条排除, 于是其它语言的源码与构建清单
+    一起被打进发行物。
+
+    :param sdist: sdist 路径
+    :param allowed: 已声明随包分发的语言, 这些语言的条目整组放行
+    :return: 命中文件列表; 没有命中时为空列表
+    :raises PublishError: 发行物读不开
+    """
+    try:
+        with tarfile.open(sdist) as archive:
+            members = [member for member in archive.getmembers() if member.isfile()]
+    except (OSError, tarfile.TarError) as exc:
+        raise PublishError(f"读不开发行物 {sdist.name}: {exc}") from exc
+    hits = []
+    for member in members:
+        head, sep, rel = member.name.partition("/")
+        path = Path(rel if sep else head)
+        suffix = path.suffix.lower()
+        if suffix in FOREIGN_SUFFIXES:
+            item = suffix
+        elif path.name in FOREIGN_MANIFESTS:
+            item = path.name
+        else:
+            continue
+        if _ITEM_LANGUAGE[item] in allowed:
+            continue
+        hits.append(path.as_posix())
+    return sorted(hits)
+
+
+def check_sdist(sdist: Path, root: Path, allowed: tuple[str, ...]) -> None:
+    """校验 sdist 只含 Python 源码、包数据与已声明的其它语言源码
+
+    :param sdist: sdist 路径
+    :param root: 项目根目录
+    :param allowed: 已声明随包分发的语言
+    :raises PublishError: 出现未声明的其它语言文件
+    """
+    hits = foreign_files(sdist, allowed)
+    if not hits:
+        return
+    shown = ", ".join(hits[:10]) + (f" 等 {len(hits)} 个" if len(hits) > 10 else "")
+    message = (
+        f"sdist 里混入了其它语言的文件: {shown}; Python 发行物只带 Python 源码与包数据, "
+        "请在该仓 MANIFEST.in 用包含式清单限定随包内容"
+    )
+    hinted = [language for language in backend_hints(root) if language not in allowed]
+    if hinted:
+        message += (
+            f"; 若本仓确实随包分发 {'/'.join(hinted)} 源码"
+            " (build-system 里出现了对应的扩展后端), "
+            "请在 pyproject.toml 的 [tool.labs-publish] languages 中声明"
+        )
+    raise PublishError(message)
+
+
 def existing_version(name: str, version: str) -> bool | None:
     """PyPI 上是否已有这个版本。
 
@@ -559,7 +725,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI 入口: 八步依次执行, 每步一行进度, 失败停在该步
+    """CLI 入口: 九步依次执行, 每步一行进度, 失败停在该步
 
     :param argv: 命令行参数(不含程序名); `None` 取 `sys.argv[1:]`
     :return: 退出码 —— 0 成功, 1 流程失败, 2 版本已存在
@@ -598,6 +764,14 @@ def main(argv: list[str] | None = None) -> int:
         build(report, root, python)
         sdist, wheel, version = artifacts(root, name)
         report.ok(f"{sdist.name}, {wheel.name}")
+
+        report.start("校验 sdist 内容")
+        declared = project_languages(root)
+        check_sdist(sdist, root, declared)
+        if declared:
+            report.ok(f"额外放行声明的 {'、'.join(declared)} 源码")
+        else:
+            report.ok("只有 Python 源码与包数据")
 
         report.start("版本查重")
         found = existing_version(pypi_name(name), version)
