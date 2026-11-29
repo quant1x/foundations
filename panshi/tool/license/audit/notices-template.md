@@ -1,8 +1,8 @@
 # 第三方组件声明（Third-Party Notices）
 
 本文件列出来自第三方的组件及其许可证，按各许可证要求随本项目归档声明。
-panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>，MIT）。panshi 本体以 MIT 许可授权：在软件副本或实质部分中须保留版权声明与许可声明，完整条款见仓库根 `LICENSE`。
-许可证全文归档位于 `third_party/licenses/` 目录（按语言拆分：`third_party/licenses/python/`、`third_party/licenses/rust/`）。
+{{PROJECT}} 本体版权与许可见根 `LICENSE`（版权持有人 {{HOLDER}}，许可 {{SPDX}}）。{{PROJECT}} 本体按该文件所载许可授权：在软件副本或实质部分中须保留其中的版权声明与许可声明，完整条款见仓库根 `LICENSE`。
+许可证全文归档位于 `third_party/licenses/` 目录，按语言拆分（`third_party/licenses/<lang>/`）。
 
 ## 文档结构与维护边界
 
@@ -50,7 +50,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | --- | --- | --- | --- |
 <!--CPP_COMPONENTS_END-->
 
-本仓 `conanfile.py` 只生成 CMake 工具链、当前未声明第三方依赖，故 C++ 组件表为空；新增依赖后 `labs-license-audit cpp` 自动补齐本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
+`conanfile.py` 未声明第三方依赖时本表为空；新增依赖后 `labs-license-audit cpp` 自动补齐本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
 
 ## Rust（直接依赖）
 
@@ -65,7 +65,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 - 若选项含 LGPL / GPL / AGPL 等 copyleft 许可，则选择非 copyleft 选项的前提是不触发该 copyleft 的适用条件（如动态链接、独立进程、不合并源码等），相应履行选择已按组标注，并在 `panshi.tool.license.audit` 中固化判定规则；
 - 本文件记录的选择均基于当前分发方式（二进制 / 源码 / 动态链接 / 独立进程）作出，如分发方式改变须复核。
 
-本表组件的多许可选项均含宽松许可，按上述原则选择非 copyleft 选项履行。**完整依赖闭包（含传递依赖）见下文「Rust 完整依赖闭包」（每行含 purl 与 sha256，可对接 SBOM/Dependency-Track），由脚本基于 `Cargo.lock` 机器生成，勿手抄。**
+多许可组件均含宽松选项时，按上述原则选择非 copyleft 选项履行。**完整依赖闭包（含传递依赖）见下文「Rust 完整依赖闭包」（每行含 purl 与 sha256，可对接 SBOM/Dependency-Track），由脚本基于 `Cargo.lock` 机器生成，勿手抄。**
 
 ## Go
 
@@ -74,11 +74,11 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | --- | --- | --- | --- |
 <!--GO_COMPONENTS_END-->
 
-本仓 `go.mod` 当前未声明第三方模块，Go 组件表为空；新增依赖后 `labs-license-audit go`（读包依赖与本机模块缓存，缺源码时从 pkg.go.dev 补取，不改写 `go.mod` / `go.sum`）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
+`go.mod` 未声明第三方模块时 Go 组件表为空；新增依赖后 `labs-license-audit go`（读包依赖与本机模块缓存，缺源码时从 pkg.go.dev 补取，不改写 `go.mod` / `go.sum`）自动补齐本表并归档到 `third_party/licenses/go/<模块路径>/`。
 
 ## Java（pom.xml 声明依赖）
 
-本仓当前没有 Java 源码（无 `pom.xml`），`java` 子命令只输出空组件清单，Java 组件表因此为空。
+无 `pom.xml` 时 `java` 子命令只输出空组件清单，Java 组件表因此为空。
 
 <!--JAVA_COMPONENTS_START-->
 | 组件 | 版本 | 许可证 | 版权 / 主页 |
@@ -105,9 +105,9 @@ labs-license-audit rust
 - `third_party/licenses/python/<name>-<version>/`：Python 组件许可证副本。生成/刷新：`labs-license-audit python`（pyproject 声明 + site-packages dist-info 导出；wheel 未随附许可证文件者已按上游官方 LICENSE 文本人工补录）；
 - `third_party/licenses/rust/<crate>-<version>/`：Rust 组件许可证副本。生成/刷新：`labs-license-audit rust`（取自 cargo registry 缓存；上游 `.crate` 未随包分发许可证文件者已按 upstream 官方文本人工补录）；
 - 同一组件库存在多个版本时只保留与声明一致的最高版本目录：`labs-license-audit <lang>` 刷新时删除被淘汰版本的 `<name>-<version>/`（人工补录的文本在升级前请自行确认）；目录缺失 / 同库多版本并存 / 版本与声明不符的三类情形会写入根 `THIRD-PARTY-TODO.md` 待办，人工清理后重跑即消失；依赖移除或改名后，其归档目录与表行一并消失（按声明面自动清理）；待办文案按成因给动作——归档版本高于声明说明本次扫描所用环境比归档时旧，先在发布所用环境重跑；库已不在声明里则确认后删除全部目录；
-- C++ / Go / Java 侧当前无第三方组件，`third_party/licenses/` 下相应目录不存在；新增依赖后由同一命令生成。
+- 某语言尚无第三方组件时，`third_party/licenses/` 下对应目录不存在；新增依赖后由同一命令生成。
 
-生成脚本输出的"缺失组件"清单表示本地无缓存、需人工补录的项目——**发布二进制产物前必须补齐**（当前归档：python 17 + rust 39 = 56 个组件目录，无缺失）。
+生成脚本输出的"缺失组件"清单表示本地无缓存、需人工补录的项目——**发布二进制产物前必须补齐**。
 
 ## 更新流程
 

@@ -31,7 +31,10 @@
 登记到 ``report.issues`` (由 cli 汇入根 THIRD-PARTY-TODO.md)。
 
 骨架正文不内联在代码里: 同目录 ``notices-template.md`` 是本模块唯一的模板来源
-(随包发行, 改骨架即改该文件), 其围栏须与 ``_SECTIONS`` 一一对应。
+(随包发行, 改骨架即改该文件), 其围栏须与 ``_SECTIONS`` 一一对应。模板里描述
+目标项目自身的字段写成占位符 (``{{PROJECT}}`` / ``{{HOLDER}}`` / ``{{SPDX}}``),
+生成时按目标仓库根的标准项目配置取值 (见 :mod:`panshi.tool.license.header.project_meta`),
+取不到的退化为中性表述 —— 骨架不带生成方的项目信息。
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+from ..header import project_meta
 from .report import Component, DEV, DIRECT, Report
 
 # 机器区段定义: (START 注释行, END 注释行, 区段类型, 渲染用语言/表类型)
@@ -431,8 +435,58 @@ def _read_template() -> str:
         return ""
 
 
+# 骨架占位符的兜底文本: 只有项目名有中性替代, 持有人与许可随整段括注一并省去
+_PLACEHOLDER_FALLBACKS = {"PROJECT": "本项目"}
+
+# 括注里同时含持有人与 SPDX 占位符的整段: 两项齐备才渲染, 缺一项则整段连括号去掉
+_ATTRIBUTION_RE = re.compile(r"（[^（）]*\{\{HOLDER\}\}[^（）]*\{\{SPDX\}\}[^（）]*）")
+
+
+def _project_info(root: Path) -> Dict[str, str]:
+    """按目标仓库的标准项目配置解析骨架占位符的取值.
+
+    多语言单仓按 ``STANDARD_CONFIGS`` 的顺序逐文件取, 每个键取第一处非空值。
+
+    :param root: 仓库根目录
+    :return: 占位符名到取值的映射; 取不到的键不出现
+    """
+    info: Dict[str, str] = {}
+    for fname, parser_name in project_meta.STANDARD_CONFIGS:
+        path = root / fname
+        if not path.is_file():
+            continue
+        src = getattr(project_meta, parser_name)(path)
+        for key, value in (("PROJECT", src.name), ("HOLDER", src.holder), ("SPDX", src.spdx)):
+            if key not in info and value:
+                info[key] = value
+    return info
+
+
+def _render_template(text: str, info: Dict[str, str]) -> str:
+    """用目标项目的取值替换骨架占位符; 缺项时退化为中性表述.
+
+    未定义的占位符原样保留: 骨架写错占位符名时它留在生成结果里可见, 由用例拦截。
+
+    :param text: 骨架原文
+    :param info: 已解析到的占位符取值
+    :return: 替换后的骨架正文
+    """
+    attribution = _ATTRIBUTION_RE.search(text)
+    if attribution is not None:
+        if "HOLDER" in info and "SPDX" in info:
+            replacement = f"（版权持有人 {info['HOLDER']}，许可 {info['SPDX']}）"
+        else:
+            replacement = ""
+        text = text.replace(attribution.group(0), replacement)
+    for key, fallback in _PLACEHOLDER_FALLBACKS.items():
+        text = text.replace("{{" + key + "}}", info.get(key, fallback))
+    return text
+
+
 def write_template(root: Path) -> Path | None:
     """声明文件缺失时按模板生成骨架; 返回写入路径, 已存在或写入失败返回 None.
+
+    骨架中的项目名 / 版权持有人 / 许可占位符按 ``root`` 下的标准项目配置填充。
 
     :param root: 仓库根目录
     :return: 写入的声明文件路径; 未生成时为 `None`
@@ -444,7 +498,7 @@ def write_template(root: Path) -> Path | None:
     if not template:
         return None
     try:
-        md.write_text(template, encoding="utf-8", newline="\n")
+        md.write_text(_render_template(template, _project_info(root)), encoding="utf-8", newline="\n")
     except OSError:
         return None
     return md

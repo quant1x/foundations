@@ -728,6 +728,51 @@ class NoticesTemplateTest(unittest.TestCase):
             self.assertIsNone(notices.write_template(root))
             self.assertEqual(md.read_text(encoding="utf-8"), "# 人工正文\n")
 
+    def test_template_fills_project_info(self):
+        """**用例**: 骨架的项目名 / 持有人 / 许可按目标仓库的 pyproject 填充
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo-pkg"\nlicense = "Apache-2.0"\n'
+                'authors = [{ name = "Demo Org", email = "dev@example.com" }]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            notices.write_template(root)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn("demo-pkg 本体版权与许可见根", text)
+            self.assertIn("（版权持有人 Demo Org <dev@example.com>，许可 Apache-2.0）", text)
+            self.assertNotIn("panshi 本体", text)
+            self.assertNotIn("{{", text)
+
+    def test_template_falls_back_without_config(self):
+        """**用例**: 无标准项目配置时占位符退化为中性表述, 不带生成方的项目信息
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            notices.write_template(root)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn("本项目 本体版权与许可见根 `LICENSE`。", text)
+            self.assertNotIn("panshi 本体", text)
+            self.assertNotIn("{{", text)
+
+    def test_template_drops_attribution_without_holder(self):
+        """**用例**: 解析到许可但缺持有人时整段括注去掉, 不留残句
+        """
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo-pkg"\nlicense = "MIT"\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            notices.write_template(root)
+            text = (root / notices.NOTICES_FILENAME).read_text(encoding="utf-8")
+            self.assertIn("demo-pkg 本体版权与许可见根 `LICENSE`。", text)
+            self.assertNotIn("版权持有人", text)
+            self.assertNotIn("{{", text)
+
     def test_refresh_generates_template_and_reports_todo(self):
         """**用例**: 缺声明文件时刷新自动生成骨架并登记待办
         """

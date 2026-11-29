@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""panshi.tool.license.header.project_meta — 从标准项目配置提取版权/许可证信息.
+"""panshi.tool.license.header.project_meta — 从标准项目配置提取项目名/版权/许可证信息.
 
 header 不内置默认许可证: 许可证必须能从项目配置里真实读到, 想当然按某个
 协议写头会把头写错, SPDX 必须真实可溯。对多语言单仓
@@ -11,10 +11,12 @@ header 不内置默认许可证: 许可证必须能从项目配置里真实读�
 
 1. ``pyproject.toml`` (python): ``[project].license`` 的 PEP 639 SPDX 表达式
    (字符串或 ``{ expression = ... }``); 持有人取 ``[project].authors[0]``;
+   项目名取 ``[project].name``;
 2. ``Cargo.toml`` (rust): ``[package].license`` / ``[workspace.package].license``
-   (SPDX 表达式字符串); 持有人取 ``[package].authors[0]``;
+   (SPDX 表达式字符串); 持有人取 ``[package].authors[0]``; 项目名取
+   ``[package].name``;
 3. ``pom.xml`` (java): ``<licenses><license>`` 名称映射为 SPDX id; 持有人取
-   ``<developers><developer>[0]``。
+   ``<developers><developer>[0]``; 项目名取 ``<artifactId>``。
 
 ``{ file = ... }`` / ``{ text = ... }`` 等 PEP 621 旧写法无法给出 SPDX 表达式,
 视为该配置未提供必要信息, 交由顺序中的下一文件继续; 全部标准配置均无 SPDX
@@ -144,12 +146,14 @@ class MetaSource:
     :param spdx: SPDX 表达式; 未提供时为 `None`
     :param holder: 版权持有人 `Name <email>`; 未提供时为 `None`
     :param note: 未提供 SPDX 的原因说明
+    :param name: 项目名; 未提供时为 `None`
     """
 
     path: Path
     spdx: str | None
     holder: str | None
     note: str = ""
+    name: str | None = None
 
     @property
     def filename(self) -> str:
@@ -195,6 +199,17 @@ def ignore_paths(path: Path) -> Tuple[str, ...]:
         if text:
             patterns.append(text)
     return tuple(patterns)
+
+
+def _field_text(value) -> str | None:
+    """取配置里的字符串字段值; 非字符串或全空白时为 None.
+
+    :param value: TOML / XML 里读到的字段值
+    :return: 去空白后的文本; 取不到时为 `None`
+    """
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
 
 
 def _holder_from(entries: list | None) -> str | None:
@@ -251,7 +266,7 @@ def pyproject_meta(path: Path) -> MetaSource:
             spdx = expr.strip()
         else:
             note = "license 为 {file=...}/{text=...} 形式, 不含 SPDX 表达式"
-    return MetaSource(path, spdx, _holder_from(proj.get("authors")), note)
+    return MetaSource(path, spdx, _holder_from(proj.get("authors")), note, _field_text(proj.get("name")))
 
 
 def cargo_meta(path: Path) -> MetaSource:
@@ -295,7 +310,7 @@ def cargo_meta(path: Path) -> MetaSource:
         ws_pkg = ws.get("package") if isinstance(ws, dict) else None
         if isinstance(ws_pkg, dict):
             holder = _holder_from(ws_pkg.get("authors"))
-    return MetaSource(path, spdx, holder, note)
+    return MetaSource(path, spdx, holder, note, _field_text(pkg.get("name")))
 
 
 def _pom_name_to_spdx(name: str) -> str | None:
@@ -349,7 +364,7 @@ def _pom_children(path: Path, root_el) -> MetaSource:
         if name:
             holder = f"{name} <{email}>" if email else name
             break
-    return MetaSource(path, spdx, holder, note)
+    return MetaSource(path, spdx, holder, note, _field_text(root_el.findtext(qname("artifactId"))))
 
 
 def pom_meta(path: Path) -> MetaSource:
