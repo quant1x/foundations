@@ -8,15 +8,15 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：Python spec 与 Rust 生产实现已同步落地，覆盖格式、段管理、缓冲池、事务、
-checkpoint 与打开恢复；下一个里程碑是增量页记录与后台刷脏线程，见 §5。
+**当前位置与下一步**：Python spec、Rust 生产实现与 Go 实现已同步落地，覆盖格式、段管理、缓冲池、
+事务、checkpoint 与打开恢复；下一步是 C++ 与 Zig，见 §5。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `panshi/wal/*.py` | 已落地 | 格式、API、默认值与失败口径的准绳 |
 | 生产实现 | Rust（生产） | `panshi/wal/*.rs` | 已落地 | 与 spec 同义，金样本逐字节一致 |
 | 扩展 | C++（存量依赖） | — | 未落地 | 见 §5 |
-| 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
+| 扩展 | Go（工具链 / 对等） | `panshi/wal/*.go` | 已落地 | 以 Python 为 spec，金样本逐字节一致；`go test -cover` 100% |
 | 扩展 | Zig（技术储备） | — | 未落地 | 见 §5 |
 
 ## 2. 功能清单
@@ -51,22 +51,22 @@ checkpoint 与打开恢复；下一个里程碑是增量页记录与后台刷脏
   `WalError` 枚举的同名变体。
 - **语言差异**：Python 的 `PageTx.get` 返回可变的 `Page`，Rust 返回 `&mut [u8]`；Python 在
   `begin()` 时检查未结束事务并抛 `WalStateError`，Rust 由 `&mut self` 在编译期保证；Python 显式
-  `rollback()`，Rust 的 `PageTx` 未 `commit` 即 `Drop` 回滚；崩溃注入点 Python 用字符串
-  `debug_crash_at`、Rust 用 `CrashStage` 枚举，都只用于用例。
+  `rollback()`，Rust 的 `PageTx` 未 `commit` 即 `Drop` 回滚；Go 的 `PageTx.Get` 返回 `[]byte`、
+  `Begin` 返回 `error`，没有崩溃注入点。Python 的 `debug_crash_at` 与 Rust 的 `CrashStage` 只用于用例。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 建库 / 打开恢复 | `PageStore(...)` | `PageStore::open` | — | — | — | 已落地 |
-| 写事务与页副本 | `store.begin()` / `PageTx.get` | `PageStore::begin` / `PageTx::get` | — | — | — | 已落地 |
-| 页分配与空闲链表 | `PageTx.allocate` / `free` | `PageTx::allocate` / `free` | — | — | — | 已落地 |
-| 提交与回滚 | `PageTx.commit` / `rollback` | `PageTx::commit` / `Drop` | — | — | — | 已落地 |
-| 缓冲池与写前规则 | `Pager` | `Pager` | — | — | — | 已落地 |
-| 脏页写回与合并 | `Pager.flush` | `Pager::flush` | — | — | — | 已落地 |
-| checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | — | — | — | 已落地 |
-| 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | — | — | — | 已落地 |
-| 只读扫描与撕裂定位 | `WalReader.scan` | `WalReader::scan` | — | — | — | 已落地 |
-| 配置与身份校验 | `StoreConfig` / `PageStore` | `StoreConfig` / `PageStore` | — | — | — | 已落地 |
-| 跨语言金样本 | `golden_test.py` | `store.rs` 内联用例 | — | — | — | 已落地 |
+| 建库 / 打开恢复 | `PageStore(...)` | `PageStore::open` | — | `Open` | — | 已落地 |
+| 写事务与页副本 | `store.begin()` / `PageTx.get` | `PageStore::begin` / `PageTx::get` | — | `PageStore.Begin` / `PageTx.Get` | — | 已落地 |
+| 页分配与空闲链表 | `PageTx.allocate` / `free` | `PageTx::allocate` / `free` | — | `PageTx.Allocate` / `Free` | — | 已落地 |
+| 提交与回滚 | `PageTx.commit` / `rollback` | `PageTx::commit` / `Drop` | — | `PageTx.Commit` / `Rollback` | — | 已落地 |
+| 缓冲池与写前规则 | `Pager` | `Pager` | — | `pager`（包内） | — | 已落地 |
+| 脏页写回与合并 | `Pager.flush` | `Pager::flush` | — | `pager.flush`（包内） | — | 已落地 |
+| checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | — | `PageStore.Checkpoint` | — | 已落地 |
+| 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | — | `StoreConfig.AutoCheckpointBytes` | — | 已落地 |
+| 只读扫描与撕裂定位 | `WalReader.scan` | `WalReader::scan` | — | `WalReader.Scan` | — | 已落地 |
+| 配置与身份校验 | `StoreConfig` / `PageStore` | `StoreConfig` / `PageStore` | — | `StoreConfig` / `Open` | — | 已落地 |
+| 跨语言金样本 | `golden_test.py` | `store.rs` 内联用例 | — | `wal_test.go` | — | 已落地 |
 
 ### 2.1 两层 API 对照
 
@@ -74,8 +74,8 @@ checkpoint 与打开恢复；下一个里程碑是增量页记录与后台刷脏
 
 | 层 | 定位 | python（spec） | rust | c++ | go | zig |
 | --- | --- | --- | --- | --- | --- | --- |
-| 业务层 | 事务、分配、checkpoint | `PageStore` / `PageTx` | `PageStore` / `PageTx` | — | — | — |
-| 诊断层 | 扫描 WAL、定位撕裂、统计 | `WalReader` / `WalScan` | `WalReader` / `WalScan` | — | — | — |
+| 业务层 | 事务、分配、checkpoint | `PageStore` / `PageTx` | `PageStore` / `PageTx` | — | `PageStore` / `PageTx` | — |
+| 诊断层 | 扫描 WAL、定位撕裂、统计 | `WalReader` / `WalScan` | `WalReader` / `WalScan` | — | `WalReader` / `WalScan` | — |
 
 ## 3. 依赖
 
@@ -93,14 +93,14 @@ checkpoint 与打开恢复；下一个里程碑是增量页记录与后台刷脏
 
 ### 4.1 单元测试
 
-Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令与样本形态不同；C++ / Go / Zig 未落地。
+Python 的六组用例、Rust 的内联用例与 Go 的用例断言同一语义，只是命令与样本形态不同；C++ / Zig 未落地。
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden}_test.py` | 215 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test` |
 | Rust | `panshi/wal/*.rs` 内联 `mod tests` | 41 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 105 | `go test ./panshi/wal/` |
 | C++ | — | 未落地 | — |
-| Go | — | 未落地 | — |
 | Zig | — | 未落地 | — |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
@@ -113,8 +113,8 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 | --- | --- | --- | --- |
 | Python | `coverage` | 100%（行） | `python -m coverage erase`；六个用例逐个 `python -m coverage run -a --source=panshi.wal --omit="*/panshi/wal/*_test.py" -m panshi.wal.<name>_test`；`python -m coverage report` |
 | Rust | `cargo-llvm-cov` | 100%（行） | `cargo llvm-cov -p panshi --lib --summary-only`（`wal/*.rs` 行的 Missed Lines 均为 0） |
+| Go | `go test -cover` | 100%（语句） | `go test ./panshi/wal/ -cover` |
 | C++ | — | 未落地 | — |
-| Go | — | 未落地 | — |
 | Zig | — | 未落地 | — |
 
 ### 4.3 重复度
@@ -128,7 +128,7 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 | Python | `ruff` ＋ `pyright` | `python -m ruff check panshi/wal` ＋ `python -m pyright panshi/wal` | 规则以根 `pyproject.toml` 为准 |
 | Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | `cargo fmt --check` ＋ `cargo clippy -p panshi -- -D warnings` | |
 | C++ | — | — | 未落地 |
-| Go | — | — | 未落地 |
+| Go | `gofmt` ＋ `go vet` | `gofmt -l panshi/wal/` ＋ `go vet ./panshi/wal/` | |
 | Zig | — | — | 未落地 |
 
 ### 4.5 基准测试
@@ -140,8 +140,8 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
-| 同一操作序列两侧产出一致 | `panshi/wal/fixtures/golden.json`，由 `golden_test.py` 与 `store.rs` 内联用例消费 | 数据文件与每个 WAL 段的 sha256、段头与首条记录的前 120 字节逐字节相同 | `python -m panshi.wal.golden_test` ＋ `cargo test -p panshi wal` |
-| 身份不匹配的拒绝 | `reader_test.py` / `reader.rs` | 页大小、段大小、库标识各报 `WalFormatError` | `python -m panshi.wal.reader_test` ＋ `cargo test -p panshi wal` |
+| 同一操作序列两侧产出一致 | `panshi/wal/fixtures/golden.json`，由 `golden_test.py`、`store.rs` 与 `wal_test.go` 消费 | 数据文件与每个 WAL 段的 sha256、段头与首条记录的前 120 字节逐字节相同 | `python -m panshi.wal.golden_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/ -run TestGolden` |
+| 身份不匹配的拒绝 | `reader_test.py` / `reader.rs` / `wal_branch_test.go` | 页大小、段大小、库标识各报格式错误 | `python -m panshi.wal.reader_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` |
 
 ## 5. TODO
 
@@ -151,5 +151,5 @@ Python 的六组用例与 Rust 的内联用例断言同一语义，只是命令�
 | 页级 CRC | 静默损坏检测；崩溃安全不依赖它 | 无技术阻塞，待排期 | §2 | #145 | 低 |
 | 后台刷脏线程 | 目前只在淘汰 / `flush` / `checkpoint` 时写回 | 无技术阻塞，待排期 | §2 | #145 | 中 |
 | 多进程读与文件锁 | `-shm` 共享索引、跨进程写者互斥 | 无技术阻塞，待排期 | §2.1 | #145 | 低 |
-| C++ / Go / Zig 对等实现 | 三门可选语言均未落地 | 按需，无技术阻塞 | §1 | #145 | 低 |
+| C++ / Zig 对等实现 | 两门可选语言均未落地 | 按需，无技术阻塞 | §1 | #147 | 低 |
 | Python CRC 性能 | 纯 Python 查表实现，吞吐低于 Rust | 仅影响 spec 侧用例与离线工具 | §4.5 | #145 | 低 |

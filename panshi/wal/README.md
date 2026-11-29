@@ -64,6 +64,8 @@ store.checkpoint()?;
 | [mod.rs](mod.rs) | Rust 模块声明 |
 | [errors.rs](errors.rs) / [format.rs](format.rs) / [log.rs](log.rs) | Rust 对等实现 |
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
+| [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec |
+| [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（105 项，语句覆盖 100%） |
 | [wal.md](wal.md) | 模块文档：路线图、功能清单、依赖、测试、TODO |
 
 **公开路径**：Python 门脸只导出 `panshi.wal` 的 `PageStore` / `StoreConfig` / 错误类型与只读扫描
