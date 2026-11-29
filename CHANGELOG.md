@@ -3,6 +3,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.79] - 2026-11-29
+### Changed
+- chore[mutil]: 更新rust工具链版本到1.100.1
+- release version 0.2.79
+
 ## [0.2.78] - 2026-11-28
 ### Changed
 - fix[python]:清理 audit_test 的 pyright 类型告警
@@ -5363,7 +5368,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.79...HEAD
+[0.2.79]: https://codeberg.org/quant1x/foundations/compare/v0.2.78...v0.2.79
 [0.2.78]: https://codeberg.org/quant1x/foundations/compare/v0.2.77...v0.2.78
 [0.2.77]: https://codeberg.org/quant1x/foundations/compare/v0.2.76...v0.2.77
 [0.2.76]: https://codeberg.org/quant1x/foundations/compare/v0.2.75...v0.2.76
