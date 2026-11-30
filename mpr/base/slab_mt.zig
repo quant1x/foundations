@@ -128,7 +128,7 @@ pub const Heap = struct {
         if (size == 0 or size > pool.capacity) {
             return error.InvalidSize;
         }
-        if (size > pool.page_size / 2) {
+        if (size > (@as(usize, 1) << (pool.page_shift - 1))) {
             return self.allocLarge(size);
         }
 
@@ -185,7 +185,7 @@ pub const Heap = struct {
         if (offset >= pool.capacity) {
             return error.InvalidPointer;
         }
-        const page_no: u32 = @intCast(offset / pool.page_size);
+        const page_no: u32 = @intCast(offset >> pool.page_shift);
         const page = &pool.pages[page_no];
         switch (page.kind) {
             .cont => return error.InvalidPointer,
@@ -203,8 +203,8 @@ pub const Heap = struct {
         }
         const slot: usize = page.slot;
         const slot_size = pool.slotSize(slot);
-        const in_page = offset - @as(u64, page_no) * pool.page_size;
-        if (in_page % slot_size != 0) {
+        const in_page = offset & (pool.page_size - 1);
+        if (in_page & (slot_size - 1) != 0) {
             return error.InvalidPointer;
         }
         const index: u32 = @intCast(offset >> pool.min_shift);
@@ -222,7 +222,7 @@ pub const Heap = struct {
     /// 分配大于半页的对象: 先取本堆的同阶缓存, 缓存空时才从全局 buddy 取一块
     fn allocLarge(self: *Heap, size: usize) Error!u64 {
         const pool = self.pool;
-        const pages_needed = (@as(u64, size) + pool.page_size - 1) / pool.page_size;
+        const pages_needed = (@as(u64, size) + pool.page_size - 1) >> pool.page_shift;
         const order: u8 = @intCast(std.math.log2_int_ceil(u64, pages_needed));
         if (self.large_head[order] != NIL) {
             const page_no = self.large_head[order];
@@ -256,13 +256,13 @@ pub const Heap = struct {
     /// 释放大对象: 属主进本地缓存, 非属主还回全局 buddy
     fn freeLarge(self: *Heap, offset: u64, page_no: u32) Error!void {
         const pool = self.pool;
-        if (offset % pool.page_size != 0) {
+        if ((offset & (pool.page_size - 1)) != 0) {
             return error.InvalidPointer;
         }
         const page = &pool.pages[page_no];
         const order = page.order;
         const block_pages = @as(u32, 1) << @intCast(order);
-        if (page_no % block_pages != 0) {
+        if ((page_no & (block_pages - 1)) != 0) {
             return error.InvalidPointer;
         }
         if (page.large_live.swap(0, .acq_rel) == 0) {
@@ -343,6 +343,7 @@ pub const Pool = struct {
     capacity: usize,
     page_size: usize,
     page_count: u32,
+    page_shift: u6,
     min_shift: u6,
     nclasses: usize,
     max_order: u8,
@@ -400,6 +401,7 @@ pub const Pool = struct {
             .capacity = capacity,
             .page_size = page_size,
             .page_count = page_count,
+            .page_shift = page_shift,
             .min_shift = min_shift,
             .nclasses = nclasses,
             .max_order = max_order,

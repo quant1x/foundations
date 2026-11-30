@@ -22,6 +22,7 @@
 | --- | --- | --- | --- | --- |
 | 实现源 | Zig（本模块实现） | `mpr/base/slab_mt.zig`（`mpr_slab_mt`） | 已落地 | 池、页协议与 C ABI 的实现源 |
 | 绑定 | Python（ctypes） | `mpr/base/slab_mt.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL |
+| 扩展 | C（C11 实现） | `mpr/base/slab_mt.c` / `.h` | 已落地 | 与 Zig 同构，供 labs 横向基准；同一二进制只能链接一份 |
 | — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
 | 扩展 | C++（存量依赖） | — | 未落地 | 见 §5 TODO |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 TODO |
@@ -69,6 +70,7 @@
 | C ABI | — | — | — | — | `slab_mt_heap_*` / `slab_mt_*` | 已落地 |
 
 > §2 的「已落地」按 §1 的例外判定：Zig 实现与 Python 绑定均有实现与用例；`rust` 列不参与本模块判定。
+> C11 实现不在模板的五语言列内，单独列在 §1，接口与 Zig 的 C ABI 同名，用作 labs 的横向对照。
 
 ## 3. 依赖
 
@@ -98,6 +100,7 @@
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
 | Zig | `mpr/base/slab_mt_test.zig` | 11 | `zig build test`，或 `zig test mpr/base/slab_mt_test.zig -lc` |
+| C（C11） | `mpr/base/slab_mt_test.c` | 6 组（45 条断言） | `ctest --test-dir build/labs-bench-slab-c -C Release` |
 
 Zig 侧覆盖参数校验、默认页、尺寸类与对齐、页内槽复用、空页回收、非法偏移、buddy 拆分与栈顶合并、
 跨线程释放收编、`reset`、4 线程偏移唯一性、8 线程 × 3000 次随机分配释放。Python 侧覆盖同名单线程
@@ -126,11 +129,13 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、页内槽复用、�
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
 | Zig | `zig fmt --check` | `zig fmt --check build.zig mpr/base/slab_mt.zig mpr/base/slab_mt_test.zig` | |
+| C（C11） | MSVC `/O2 /GL /LTCG` ＋ `/W4` | `cmake --build build/labs-bench-slab-c --config Release` | 无告警；C11 原子需 `/experimental:c11atomics` |
 
 ### 4.5 基准测试
 
-基准在 [`labs/bench/`](../../labs/bench/README.md)：`slab_mt` 与 mimalloc 1.9.5 各用原生工具链构建、
-跑同一组负载。churn（16 B–8 KiB）与 mimalloc 同档或更快；batch 6.4 vs 5.2 ns；多线程聚合吞吐随核数增长。
+基准在 [`labs/bench/`](../../labs/bench/README.md)：Zig 版、C11 版与 mimalloc 1.9.5 各用原生工具链
+构建、跑同一组负载。Zig 与 C11 两版同档（churn 5.2–6.3 ns），都快于 mimalloc 的 256 B / 1 KiB / 8 KiB churn；
+三者多线程都随核数伸缩。
 
 ### 4.6 契约 / 一致性测试
 

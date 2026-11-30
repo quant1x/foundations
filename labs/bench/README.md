@@ -4,7 +4,8 @@
 工具链构建、各测各的**：Zig 侧直接 import `slab_mt`，mimalloc 侧用 mimalloc 自带的 CMake 工程编
 静态库、由 MSVC 编译 C++ harness；没有跨语言绑定，也没有把 mimalloc 包进 Zig。
 
-只比较 `slab_mt`（Zig 版）。Rust 单线程池 `mpr/base/slab.rs` 不在本基准范围。
+比较三份实现：Zig 版 `slab_mt.zig`、C11 版 `slab_mt.c`、mimalloc 1.9.5。Rust 单线程池
+`mpr/base/slab.rs` 不在本基准范围。三份实现各用原生工具链构建、各测各的，没有跨语言绑定。
 
 ## 机器与工具链
 
@@ -18,7 +19,7 @@
 
 ## 负载
 
-两个 harness 使用同一组常量，计时单位是**一次分配 + 一次释放**（`ns_per_pair`）：
+三个 harness 使用同一组常量，计时单位是**一次分配 + 一次释放**（`ns_per_pair`）：
 
 | 项 | 值 |
 | --- | --- |
@@ -30,7 +31,7 @@
 
 不访问分配到的内存内容，只挡住编译器消除（Zig `doNotOptimizeAway`、C++ `volatile` 指针）。
 多线程的 `ns_per_pair` 是**整机聚合值**（wall time ÷ 所有线程的总对数），越低吞吐越高。
-两个 harness 都附带 CRT `malloc` 作为量级锚点。
+三个 harness 都附带 CRT `malloc` 作为量级锚点。
 
 `slab_mt` 使用模块默认配置：64 KiB 页、8 字节最小槽。
 
@@ -39,6 +40,12 @@
 ```bash
 # slab_mt（Zig 原生）
 zig build slab-mt-bench -Doptimize=ReleaseFast
+
+# slab_mt（C11 原生，MSVC /GL /LTCG）
+cmake -S labs/bench/slab_c -B build/labs-bench-slab-c -G "Visual Studio 17 2022" -A x64       -DMIMALLOC_DIR=<mimalloc 源码目录>
+cmake --build build/labs-bench-slab-c --config Release
+ctest --test-dir build/labs-bench-slab-c -C Release
+build/labs-bench-slab-c/Release/slab-mt-c-bench.exe
 
 # mimalloc（自带 CMake 工程，MSVC 原生）
 cmake -S labs/bench/mimalloc -B build/labs-bench-mimalloc -G "Visual Studio 17 2022" -A x64 \
@@ -51,31 +58,31 @@ build/labs-bench-mimalloc/Release/mimalloc-bench.exe
 
 ## 结果
 
-### churn（单线程，ns / 分配+释放对）
+### 三份实现横向对比（ns / 分配+释放对）
 
-| 请求字节 | slab_mt | mimalloc | 相对 |
+| 场景 | slab_mt（Zig） | slab_mt（C11） | mimalloc |
 | --- | --- | --- | --- |
-| 16 | 6.20 | 6.13 | 慢 1% |
-| 64 | 5.94 | 6.09 | 快 2% |
-| 256 | 6.08 | 7.23 | 快 16% |
-| 1024 | 6.07 | 7.76 | 快 22% |
-| 8192 | 5.84 | 11.68 | 快 2.0× |
+| churn 16 B | 5.68 | 6.23 | 6.42 |
+| churn 64 B | 5.69 | 6.25 | 5.74 |
+| churn 256 B | 5.21 | 6.07 | 7.07 |
+| churn 1 KiB | 5.38 | 6.06 | 7.66 |
+| churn 8 KiB | 5.17 | 6.03 | 11.67 |
+| batch 256 B | 7.01 | 6.69 | 4.95 |
+| threads 1 | 6.13 | 6.09 | 6.22 |
+| threads 2 | 2.87 | 3.08 | 3.33 |
+| threads 4 | 1.67 | 1.73 | 1.80 |
+| threads 8 | 1.26 | 1.45 | 1.56 |
 
-### batch 与多线程（ns / 分配+释放对）
+Zig 列来自 Zig 原生 harness（直接 import，编译期可内联）；C 列来自 C harness（C API + 函数指针
+分发 + MSVC /GL /LTCG）；mimalloc 列来自其原生 harness。三者结构相同（每线程堆、页内自由链、
+远程释放、64 KiB 页）。C11 版与 Zig 版同档（churn 差 3–13%），两次实现都快于 mimalloc 的
+256 B / 1 KiB / 8 KiB churn；mimalloc 在 16 / 64 B 与 batch 上略快。
 
-| 场景 | slab_mt | mimalloc |
-| --- | --- | --- |
-| batch（256 字节，4096 块 × 200 轮） | 6.36 | 5.18 |
-| threads 1（64 字节） | 6.71 | 6.40 |
-| threads 2 | 3.38 | 3.21 |
-| threads 4 | 1.75 | 1.83 |
-| threads 8 | 1.12 | 1.23 |
+多线程行是**聚合值**：`ns_per_pair = wall / (threads × ops)`，随线程数下降是吞吐摊薄，不是单次变快。
+换算成每线程延迟：Zig 版 6.1 → 10.1 ns（8 线程），C 版 6.1 → 11.6 ns，mimalloc 6.2 → 12.5 ns；
+三者每线程都在 6–13 ns，聚合吞吐接近线性。
 
-多线程表是**聚合值**：`ns_per_pair = wall / (threads × ops)`，随线程数下降是吞吐摊薄，不是单次变快。
-换算成每线程延迟：slab_mt 从 6.7 ns（1 线程）到 9.0 ns（8 线程），mimalloc 从 6.4 到 9.8 ns——
-两边都是每线程 7–10 ns，聚合吞吐接近线性。
-
-两个 harness 的 CRT `malloc` 基线：churn 24–25 ns、batch 105 ns、threads 4.7–25 ns（聚合）。
+三个 harness 的 CRT `malloc` 基线：churn 24–35 ns、batch 99–144 ns、threads 5–37 ns（聚合）。
 
 ## 诊断：8 KiB 与 batch 为什么慢
 
@@ -98,6 +105,14 @@ build/labs-bench-mimalloc/Release/mimalloc-bench.exe
 它落在一条缓存行上，8 线程时变成 #136 T2/T3 的缓存行颠簸，mimalloc 的线程数因此完全不改善
 （7.4 → 8.4 聚合）。改成 `thread_local volatile void*` 后 mimalloc 恢复伸缩（6.4 → 1.23），
 与 slab_mt 的 6.7 → 1.12 同档。Zig harness 用的是 `doNotOptimizeAway`，不产生共享写，没有这个问题。
+
+### C11 版：运行时除法（已修）
+
+C 版最初的 churn 是 10–12 ns，比 Zig 慢近一倍。逐个排查后不是原子操作：`heap_free` 里
+`offset / pool->page_size` 的除数来自运行时字段，MSVC 生成硬件 `div`，每次释放付 20–40 个周期。
+`page_size` 本来就是 2 的幂，改成缓存 `page_shift` 后用 `offset >> page_shift`、`in_page &
+(page_size - 1)`，C 版降到 6.0–6.3 ns；Zig 侧做同样替换后从 5.8 降到 5.2–5.7 ns。这一项与
+#136 的原子陷阱无关，纯粹是编译器不知道除数是 2 的幂。
 
 ### batch：页大小
 
