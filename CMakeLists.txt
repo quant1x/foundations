@@ -75,6 +75,9 @@ target_link_libraries(panshi_data PUBLIC
     minizip::minizip
 )
 
+# labs/atomic: C++ / Rust / Zig 的原子操作陷阱实验, 手动跑, 不进 ctest。
+add_executable(atomic_lab labs/atomic/atomic.cpp)
+
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
     add_executable(mpr_flag_test mpr/flag/flag_test.cpp)

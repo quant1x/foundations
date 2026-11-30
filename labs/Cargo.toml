@@ -12,3 +12,7 @@ publish = false
 [lib]
 name = "labs"
 path = "mod.rs"
+
+[[bin]]
+name = "atomic-lab"
+path = "atomic/atomic.rs"
