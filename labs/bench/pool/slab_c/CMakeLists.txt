@@ -1,9 +1,9 @@
 # C11 slab_mt 与 mimalloc 的独立构建: 原生 CMake 工程, 不改仓库根 CMakeLists。
 #
-#   cmake -S labs/bench/slab_c -B build/labs-bench-slab-c -G "Visual Studio 17 2022" -A x64 \
+#   cmake -S labs/bench/pool/slab_c -B build/labs-bench-pool-slab-c -G "Visual Studio 17 2022" -A x64 \
 #         -DMIMALLOC_DIR=d:/projects/c++/mimalloc
-#   cmake --build build/labs-bench-slab-c --config Release
-#   build/labs-bench-slab-c/Release/slab-mt-c-bench.exe
+#   cmake --build build/labs-bench-pool-slab-c --config Release
+#   build/labs-bench-pool-slab-c/Release/slab-mt-c-bench.exe
 cmake_minimum_required(VERSION 3.20)
 project(labs_slab_c_bench LANGUAGES C CXX)
 
@@ -24,7 +24,7 @@ set(MI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(MI_OVERRIDE OFF CACHE BOOL "" FORCE)
 add_subdirectory("${MIMALLOC_DIR}" "${CMAKE_BINARY_DIR}/mimalloc" EXCLUDE_FROM_ALL)
 
-set(SLAB_MT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../mpr/base")
+set(SLAB_MT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../mpr/base")
 add_library(slab_mt_c STATIC "${SLAB_MT_DIR}/slab_mt.c")
 target_include_directories(slab_mt_c PUBLIC "${SLAB_MT_DIR}")
 

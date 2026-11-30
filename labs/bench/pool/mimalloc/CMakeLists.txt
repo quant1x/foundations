@@ -1,9 +1,9 @@
-# labs/bench/mimalloc 的独立构建: 原生 CMake 工程, 不改仓库根 CMakeLists。
+# labs/bench/pool/mimalloc 的独立构建: 原生 CMake 工程, 不改仓库根 CMakeLists。
 #
-#   cmake -S labs/bench/mimalloc -B build/labs-bench-mimalloc -G "Visual Studio 17 2022" -A x64 \
+#   cmake -S labs/bench/pool/mimalloc -B build/labs-bench-pool-mimalloc -G "Visual Studio 17 2022" -A x64 \
 #         -DMIMALLOC_DIR=d:/projects/c++/mimalloc
-#   cmake --build build/labs-bench-mimalloc --config Release
-#   build/labs-bench-mimalloc/Release/mimalloc-bench.exe
+#   cmake --build build/labs-bench-pool-mimalloc --config Release
+#   build/labs-bench-pool-mimalloc/Release/mimalloc-bench.exe
 cmake_minimum_required(VERSION 3.20)
 project(labs_mimalloc_bench LANGUAGES CXX)
 

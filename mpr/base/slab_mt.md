@@ -16,7 +16,7 @@ Python 有两个绑定：`mpr/base/_slab_mt.c` 的 CPython 扩展（把 C11 版�
 判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
 
 **当前位置与下一步**：每线程堆、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、CPython 扩展与
-ctypes 两条绑定均已落地，基准见 [`labs/bench/`](../../labs/bench/README.md)（小对象单线程快于或同档于
+ctypes 两条绑定均已落地，基准见 [`labs/bench/pool/`](../../labs/bench/pool/README.md)（小对象单线程快于或同档于
 mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管与动态库随发行物（见 §5 TODO）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -98,7 +98,7 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 | --- | --- | --- |
 | `mpr.base` 的按需加载表 | 导出 `SharedSlabPool`（`_api.py`） | 只做再导出 |
 | `build.zig` | `mpr_slab_mt` 模块、`mpr_slab_mt` 离线用例、`slab-mt-lib`、`slab-mt-bench` | 动态库与基准产物在 `zig-out/` |
-| `labs/bench` | 与 mimalloc 的同负载对比 | 各用原生工具链，不做跨语言绑定 |
+| `labs/bench/pool` | 与 mimalloc 的同负载对比 | 各用原生工具链，不做跨语言绑定 |
 
 ## 4. 测试
 
@@ -111,7 +111,7 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
 | Zig | `mpr/base/slab_mt_test.zig` | 12 | `zig build test`，或 `zig test mpr/base/slab_mt_test.zig -lc` |
-| C（C11） | `mpr/base/slab_mt_test.c` | 7 组（54 条断言） | `ctest --test-dir build/labs-bench-slab-c -C Release` |
+| C（C11） | `mpr/base/slab_mt_test.c` | 7 组（54 条断言） | `ctest --test-dir build/labs-bench-pool-slab-c -C Release` |
 
 Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎片上限（64 字节以上每档不超过 1.25 倍、
 44 个类逐一落位）、页内槽复用、空页回收、非法偏移、buddy 拆分与栈顶合并、跨线程释放收编、`reset`、
@@ -144,11 +144,11 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
 | Zig | `zig fmt --check` | `zig fmt --check build.zig mpr/base/slab_mt.zig mpr/base/slab_mt_test.zig` | |
-| C（C11） | MSVC `/O2 /GL /LTCG` ＋ `/W4` | `cmake --build build/labs-bench-slab-c --config Release` | 无告警；C11 原子需 `/experimental:c11atomics` |
+| C（C11） | MSVC `/O2 /GL /LTCG` ＋ `/W4` | `cmake --build build/labs-bench-pool-slab-c --config Release` | 无告警；C11 原子需 `/experimental:c11atomics` |
 
 ### 4.5 基准测试
 
-基准在 [`labs/bench/`](../../labs/bench/README.md)：Zig 版、C11 版与 mimalloc 1.9.5 各用原生工具链
+基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：Zig 版、C11 版与 mimalloc 1.9.5 各用原生工具链
 构建、跑同一组负载。Zig 版 churn 5.4–5.7 ns，在 256 B / 1 KiB / 8 KiB 上快于 mimalloc（7.2 / 7.8 /
 12.2 ns），16 / 64 B 与 batch 与之同档；C11 版 churn 7.0–7.1 ns，与 mimalloc 同档。三者多线程都随核数伸缩。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。

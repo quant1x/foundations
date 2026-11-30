@@ -3,7 +3,7 @@
 
 //! slab_mt 与 libc malloc 的自计时基准: 同一台机器、同一批负载, 只做相对比较。
 //!
-//! 负载与 `labs/bench/mimalloc/bench.cpp`、`labs/bench/slab_bench.rs` 保持一致:
+//! 负载与 `labs/bench/pool/mimalloc/bench.cpp`、`labs/bench/pool/slab_c/bench.cpp` 保持一致:
 //! 固定尺寸分配/释放、批量分配后整批释放、多线程各自分配/释放。计时不含内容访问,
 //! 结果用 `std.mem.doNotOptimizeAway` 挡住优化消除。
 

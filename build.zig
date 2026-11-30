@@ -82,11 +82,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    // labs/bench: slab_mt 与 libc malloc 的自计时基准, `zig build slab-mt-bench -Doptimize=ReleaseFast`。
+    // labs/bench/pool: slab_mt 与 libc malloc 的自计时基准, `zig build slab-mt-bench -Doptimize=ReleaseFast`。
     const slab_bench = b.addExecutable(.{
         .name = "slab-mt-bench",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("labs/bench/slab_mt_bench.zig"),
+            .root_source_file = b.path("labs/bench/pool/slab_mt_bench.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
