@@ -28,8 +28,8 @@ constexpr std::size_t kThreadCounts[] = {1, 2, 4, 8};
 constexpr std::uint64_t kThreadOps = 500'000;
 constexpr std::size_t kRepeats = 5;
 
-// 挡住编译器把分配/释放对优化掉
-volatile void* g_sink = nullptr;
+// 挡住编译器把分配/释放对优化掉; 每个线程各写自己的 sink, 避免所有线程争同一缓存行
+thread_local volatile void* g_sink = nullptr;
 
 double nowNs() {
   using clock = std::chrono::steady_clock;

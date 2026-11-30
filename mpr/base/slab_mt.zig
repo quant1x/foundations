@@ -26,10 +26,12 @@ pub const min_shift_floor: u6 = 3;
 pub const max_classes: usize = 32;
 /// 默认线程堆上限
 pub const default_max_heaps: u32 = 64;
+/// buddy 阶上限 (64 位页号最多 32 阶)
+pub const max_orders: usize = 33;
 
 /// 建池参数
 pub const Options = struct {
-    page_size: usize = 4096,
+    page_size: usize = 65536,
     min_shift: u6 = min_shift_floor,
     max_heaps: u32 = default_max_heaps,
 };
@@ -61,6 +63,8 @@ const PageKind = enum(u8) {
     large = 2,
     /// 大对象块的续页
     cont = 3,
+    /// 线程堆内缓存的大对象块 (不在 buddy 里)
+    cached = 4,
 };
 
 const Page = extern struct {
@@ -115,6 +119,8 @@ pub const Heap = struct {
     id: u32,
     /// 各尺寸类当前可用的页链头 (仅属主读写)
     class_head: [max_classes]u32,
+    /// 各阶大对象块的本地缓存链头 (仅属主读写)
+    large_head: [max_orders]u32,
 
     /// 分配 `size` 字节, 返回池内字节偏移
     pub fn alloc(self: *Heap, size: usize) Error!u64 {
@@ -123,7 +129,7 @@ pub const Heap = struct {
             return error.InvalidSize;
         }
         if (size > pool.page_size / 2) {
-            return pool.allocLarge(size);
+            return self.allocLarge(size);
         }
 
         const slot = pool.classOf(size);
@@ -152,8 +158,9 @@ pub const Heap = struct {
             }
 
             const page_no = pool.allocPages(1) catch |err| {
-                if (err == error.OutOfMemory and self.reclaimEmpty()) {
-                    continue;
+                if (err == error.OutOfMemory) {
+                    if (self.flushLarge()) continue;
+                    if (self.reclaimEmpty()) continue;
                 }
                 return err;
             };
@@ -183,10 +190,10 @@ pub const Heap = struct {
         switch (page.kind) {
             .cont => return error.InvalidPointer,
             .large => {
-                pool.freeLarge(offset, page_no) catch |err| return err;
+                self.freeLarge(offset, page_no) catch |err| return err;
                 return;
             },
-            .free => return error.AlreadyFreed,
+            .free, .cached => return error.AlreadyFreed,
             .small => {},
         }
 
@@ -210,6 +217,97 @@ pub const Heap = struct {
         } else {
             pool.pushRemote(page, index);
         }
+    }
+
+    /// 分配大于半页的对象: 先取本堆的同阶缓存, 缓存空时才从全局 buddy 取一块
+    fn allocLarge(self: *Heap, size: usize) Error!u64 {
+        const pool = self.pool;
+        const pages_needed = (@as(u64, size) + pool.page_size - 1) / pool.page_size;
+        const order: u8 = @intCast(std.math.log2_int_ceil(u64, pages_needed));
+        if (self.large_head[order] != NIL) {
+            const page_no = self.large_head[order];
+            const page = &pool.pages[page_no];
+            self.large_head[order] = page.heap_next;
+            page.heap_next = NIL;
+            pool.markLarge(page_no, order);
+            page.large_live.store(1, .monotonic);
+            return @as(u64, page_no) * pool.page_size;
+        }
+        const page_no = pool.allocBlock(order) catch |err| {
+            if (err == error.OutOfMemory and self.flushLarge()) {
+                const retry = pool.allocBlock(order) catch return error.OutOfMemory;
+                return self.adoptLarge(retry, order);
+            }
+            return err;
+        };
+        return self.adoptLarge(page_no, order);
+    }
+
+    /// 把从全局取到的大对象块登记到本堆
+    fn adoptLarge(self: *Heap, page_no: u32, order: u8) u64 {
+        self.pool.markLarge(page_no, order);
+        const page = &self.pool.pages[page_no];
+        page.owner.store(self.id + 1, .release);
+        page.large_live.store(1, .monotonic);
+        page.heap_next = NIL;
+        return @as(u64, page_no) * self.pool.page_size;
+    }
+
+    /// 释放大对象: 属主进本地缓存, 非属主还回全局 buddy
+    fn freeLarge(self: *Heap, offset: u64, page_no: u32) Error!void {
+        const pool = self.pool;
+        if (offset % pool.page_size != 0) {
+            return error.InvalidPointer;
+        }
+        const page = &pool.pages[page_no];
+        const order = page.order;
+        const block_pages = @as(u32, 1) << @intCast(order);
+        if (page_no % block_pages != 0) {
+            return error.InvalidPointer;
+        }
+        if (page.large_live.swap(0, .acq_rel) == 0) {
+            return error.AlreadyFreed;
+        }
+        pool.markCached(page_no, order);
+        if (page.owner.load(.acquire) != self.id + 1) {
+            page.owner.store(0, .release);
+            pool.freePages(page_no, order);
+            return;
+        }
+
+        var current = page_no;
+        var level = order;
+        while (level < pool.max_order) {
+            const buddy = current ^ (@as(u32, 1) << @intCast(level));
+            if (self.large_head[level] != buddy) {
+                break;
+            }
+            self.large_head[level] = pool.pages[buddy].heap_next;
+            current = @min(current, buddy);
+            level += 1;
+            pool.pages[current].kind = .cached;
+            pool.pages[current].order = @intCast(level);
+        }
+        pool.pages[current].kind = .cached;
+        pool.pages[current].order = @intCast(level);
+        pool.pages[current].heap_next = self.large_head[level];
+        self.large_head[level] = current;
+    }
+
+    /// 把本堆缓存的大对象块全部还回全局 buddy; 返回是否有块被还回
+    fn flushLarge(self: *Heap) bool {
+        var flushed = false;
+        for (0..max_orders) |level| {
+            while (self.large_head[level] != NIL) {
+                const page_no = self.large_head[level];
+                self.large_head[level] = self.pool.pages[page_no].heap_next;
+                self.pool.pages[page_no].heap_next = NIL;
+                self.pool.pages[page_no].owner.store(0, .monotonic);
+                self.pool.freePages(page_no, @intCast(level));
+                flushed = true;
+            }
+        }
+        return flushed;
     }
 
     /// 从本堆任一尺寸类回收一页没有活块的页; 仅在没有空闲页时调用
@@ -335,6 +433,9 @@ pub const Pool = struct {
         for (&heap.class_head) |*head| {
             head.* = NIL;
         }
+        for (&heap.large_head) |*head| {
+            head.* = NIL;
+        }
         return heap;
     }
 
@@ -354,6 +455,9 @@ pub const Pool = struct {
         }
         for (self.heaps) |*heap| {
             for (&heap.class_head) |*head| {
+                head.* = NIL;
+            }
+            for (&heap.large_head) |*head| {
                 head.* = NIL;
             }
         }
@@ -533,37 +637,14 @@ pub const Pool = struct {
         }
     }
 
-    /// 大对象释放
-    fn freeLarge(self: *Pool, offset: u64, page_no: u32) Error!void {
-        if (offset % self.page_size != 0) {
-            return error.InvalidPointer;
-        }
-        const page = &self.pages[page_no];
-        const order = page.order;
-        const block_pages = @as(u32, 1) << @intCast(order);
-        if (page_no % block_pages != 0) {
-            return error.InvalidPointer;
-        }
-        if (page.large_live.swap(0, .acq_rel) == 0) {
-            return error.AlreadyFreed;
-        }
-        var index: u32 = 0;
-        while (index < block_pages) : (index += 1) {
-            self.pages[page_no + index].kind = .free;
-        }
-        self.freePages(page_no, order);
-    }
-
-    /// 分配大于半页的对象, 页数向上取整到 2 的幂
-    fn allocLarge(self: *Pool, size: usize) Error!u64 {
-        const pages_needed = (@as(u64, size) + self.page_size - 1) / self.page_size;
-        const page_no = try self.allocPages(pages_needed);
-        return @as(u64, page_no) * self.page_size;
-    }
-
     /// 从 buddy 取 `pages_needed` 个连续页, 返回块首页号
     fn allocPages(self: *Pool, pages_needed: u64) Error!u32 {
         const need_order: u8 = @intCast(std.math.log2_int_ceil(u64, pages_needed));
+        return self.allocBlock(need_order);
+    }
+
+    /// 从 buddy 取一个 `need_order` 阶的块, 必要时从高阶拆分
+    fn allocBlock(self: *Pool, need_order: u8) Error!u32 {
         var order: u8 = need_order;
         while (order <= self.max_order) : (order += 1) {
             const page_no = self.popPage(order) orelse continue;
@@ -591,6 +672,26 @@ pub const Pool = struct {
             return page_no;
         }
         return error.OutOfMemory;
+    }
+
+    /// 标记一个已分配的大对象块 (头页 large, 续页 cont)
+    fn markLarge(self: *Pool, page_no: u32, order: u8) void {
+        const count = @as(u32, 1) << @intCast(order);
+        self.pages[page_no].kind = .large;
+        self.pages[page_no].order = order;
+        var index: u32 = 1;
+        while (index < count) : (index += 1) {
+            self.pages[page_no + index].kind = .cont;
+        }
+    }
+
+    /// 标记一个空闲的大对象块 (整块 cached)
+    fn markCached(self: *Pool, page_no: u32, order: u8) void {
+        const count = @as(u32, 1) << @intCast(order);
+        var index: u32 = 0;
+        while (index < count) : (index += 1) {
+            self.pages[page_no + index].kind = .cached;
+        }
     }
 
     /// 把块还回 buddy, 与位于同阶栈顶的伙伴逐层合并

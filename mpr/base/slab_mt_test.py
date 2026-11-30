@@ -38,20 +38,29 @@ class SharedSlabPoolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             SharedSlabPool(4096, page_size=256)
         with self.assertRaises(ValueError):
-            SharedSlabPool(4096, min_shift=2)
+            SharedSlabPool(65536, min_shift=2)
         with self.assertRaises(ValueError):
-            SharedSlabPool(4096, min_shift=12)
+            SharedSlabPool(65536, min_shift=16)
         with self.assertRaises(ValueError):
             SharedSlabPool(4096, max_heaps=0)
-        pool = SharedSlabPool(4096)
+        pool = SharedSlabPool(65536)
         self.addCleanup(pool.close)
         with self.assertRaises(ValueError):
             pool.alloc(0)
 
+    def test_default_page_size(self):
+        """**用例**: 默认页是 64 KiB, 尺寸类按页绑定
+        """
+        pool = SharedSlabPool(1024 * 1024)
+        self.addCleanup(pool.close)
+        self.assertEqual(pool.page_size, 65536)
+        self.assertEqual(pool.alloc(8), 0)
+        self.assertEqual(pool.alloc(16), 65536)
+
     def test_small_classes_and_alignment(self):
         """**用例**: 槽宽取不小于请求的 2 的幂, 大对象按页取整
         """
-        pool = SharedSlabPool(65536)
+        pool = SharedSlabPool(65536, page_size=4096)
         self.addCleanup(pool.close)
         offsets = [
             pool.alloc(8),
@@ -102,7 +111,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_invalid_pointers(self):
         """**用例**: 越界、错对齐与续页都报错
         """
-        pool = SharedSlabPool(16384)
+        pool = SharedSlabPool(16384, page_size=4096)
         self.addCleanup(pool.close)
 
         small = pool.alloc(16)
@@ -121,7 +130,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_buddy_merge(self):
         """**用例**: 释放时与同阶栈顶的伙伴合并, 合并后能整段分配
         """
-        pool = SharedSlabPool(65536)
+        pool = SharedSlabPool(65536, page_size=4096)
         self.addCleanup(pool.close)
         first = pool.alloc(5000)
         second = pool.alloc(5000)
@@ -138,7 +147,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_cross_thread_free(self):
         """**用例**: 一个线程分配、另一个线程释放, 属主再分配时从远程链收编
         """
-        pool = SharedSlabPool(65536)
+        pool = SharedSlabPool(65536, page_size=4096)
         self.addCleanup(pool.close)
         offsets = [pool.alloc(8) for _ in range(512)]
         self.assertEqual(pool.stats().bytes_used, 4096)
@@ -187,7 +196,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_zeroed_read_write(self):
         """**用例**: alloc_zeroed 清零, write / read 往返, 越界读写报错
         """
-        pool = SharedSlabPool(4096)
+        pool = SharedSlabPool(4096, page_size=4096)
         self.addCleanup(pool.close)
         offset = pool.alloc(100)
         pool.write(offset, b"abc")
@@ -206,7 +215,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_threads_unique(self):
         """**用例**: 多线程各自领堆, 偏移互不重复且不重叠
         """
-        pool = SharedSlabPool(65536)
+        pool = SharedSlabPool(65536, page_size=4096)
         self.addCleanup(pool.close)
         results: list[int] = []
         errors: list[BaseException] = []
@@ -238,7 +247,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_threads_stress(self):
         """**用例**: 多线程随机分配释放, 内容不被相邻分配覆盖
         """
-        pool = SharedSlabPool(65536)
+        pool = SharedSlabPool(65536, page_size=4096)
         self.addCleanup(pool.close)
         errors: list[BaseException] = []
 
@@ -289,7 +298,7 @@ class SharedSlabPoolTest(unittest.TestCase):
     def test_heap_limit(self):
         """**用例**: 线程堆用完时报 RuntimeError, 不静默复用别人的堆
         """
-        pool = SharedSlabPool(65536, max_heaps=1)
+        pool = SharedSlabPool(65536, page_size=4096, max_heaps=1)
         self.addCleanup(pool.close)
         pool.alloc(8)  # 主线程领掉唯一一个堆
 

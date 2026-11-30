@@ -19,9 +19,19 @@ test "init rejects invalid arguments" {
     try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .page_size = 1000 }));
     try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .page_size = 256 }));
     try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .page_size = 131072 }));
-    try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .min_shift = 2 }));
-    try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .min_shift = 12 }));
+    try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 65536, .{ .min_shift = 2 }));
+    try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 65536, .{ .min_shift = 16 }));
     try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 4096, .{ .max_heaps = 0 }));
+}
+
+test "default page is 64 KiB" {
+    var pool = try Pool.init(std.testing.allocator, 1024 * 1024, .{});
+    defer pool.deinit();
+    const heap = try pool.acquireHeap();
+
+    try std.testing.expectEqual(@as(usize, 65536), pool.page_size);
+    try std.testing.expectEqual(@as(u64, 0), try heap.alloc(8));
+    try std.testing.expectEqual(@as(u64, 65536), try heap.alloc(16));
 }
 
 test "small classes and alignment" {

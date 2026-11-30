@@ -28,6 +28,7 @@ __all__ = ["PoolStats", "SharedSlabPool", "SlotStats"]
 
 MAX_CLASSES = 32
 DEFAULT_MAX_HEAPS = 64
+DEFAULT_PAGE_SIZE = 65536
 _LIB_ENV = "SLAB_MT_LIB"
 
 # 错误码与 Zig 侧 `codeOf` 一一对应
@@ -189,7 +190,7 @@ class SharedSlabPool:
     """每线程堆的 slab 内存池.
 
     :param capacity: 池容量 (字节), 必须是 ``page_size`` 的正整数倍
-    :param page_size: 页大小 (字节), 512..65536 的 2 的幂
+    :param page_size: 页大小 (字节), 512..65536 的 2 的幂, 默认 65536
     :param min_shift: 最小槽的位移, 3..``page_shift - 1``
     :param max_heaps: 线程堆上限, 默认 64
     :raises RuntimeError: 动态库不存在
@@ -200,7 +201,7 @@ class SharedSlabPool:
         self,
         capacity: int,
         *,
-        page_size: int = 4096,
+        page_size: int = 65536,
         min_shift: int = 3,
         max_heaps: int = DEFAULT_MAX_HEAPS,
     ) -> None:
