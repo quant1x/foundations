@@ -788,6 +788,42 @@ test "写者锁" {
     again.deinit();
 }
 
+test "后台刷脏" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "flush-thread");
+    const id = testStoreId();
+    var config = testConfig();
+    config.flush_interval_ms = 1;
+    var page: u32 = 0;
+    {
+        const store = try PageStore.open(io, allocator, root, config, id);
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            page = try tx.allocate();
+            fillPage(try tx.get(page), 0x5A);
+            _ = try tx.commit();
+        }
+        var attempts: usize = 0;
+        while (attempts < 200) : (attempts += 1) {
+            if ((try store.stats()).dirty_pages == 0) {
+                break;
+            }
+            std.Io.sleep(io, .fromMilliseconds(5), .real) catch {};
+        }
+        try testing.expectEqual(@as(usize, 0), (try store.stats()).dirty_pages);
+        store.deinit();
+    }
+    {
+        const store = try PageStore.open(io, allocator, root, testConfig(), id);
+        const data = try store.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x5A), data[0]);
+        store.deinit();
+    }
+}
+
 test "文件锁" {
     var path_buf: [128]u8 = undefined;
     const root = try resetWorkspace(&path_buf, "file-lock");

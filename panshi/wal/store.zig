@@ -25,6 +25,8 @@ pub const StoreConfig = struct {
     pool_bytes: i64 = wal.DEFAULT_POOL_BYTES,
     /// WAL 增长到该字节数时自动 checkpoint; `null` 关闭。
     auto_checkpoint_bytes: ?u64 = wal.DEFAULT_AUTO_CHECKPOINT_BYTES,
+    /// 后台刷脏间隔(毫秒); 0 关闭后台线程。
+    flush_interval_ms: u32 = 0,
     /// 提交是否 `sync` WAL; `false` 只用于测试与非持久场景。
     sync: bool = true,
 };
@@ -104,6 +106,8 @@ pub const PageTx = struct {
 
     /// 取一页的私有副本, 可原地修改; 生命周期到事务结束。
     pub fn get(self: *PageTx, pgno: u32) ![]u8 {
+        self.store.lockStore();
+        defer self.store.unlockStore();
         try self.ensureAlive();
         const limit = try self.pageCount();
         if (pgno < 1 or pgno >= limit) {
@@ -123,6 +127,8 @@ pub const PageTx = struct {
 
     /// 分配一页: 优先复用空闲页, 否则追加到文件末尾。
     pub fn allocate(self: *PageTx) !u32 {
+        self.store.lockStore();
+        defer self.store.unlockStore();
         try self.ensureAlive();
         try self.ensurePage0();
         var header = try wal.decodePage0(self.copies.get(0).?);
@@ -169,6 +175,8 @@ pub const PageTx = struct {
 
     /// 释放一页, 压入空闲页链表。
     pub fn free(self: *PageTx, pgno: u32) !void {
+        self.store.lockStore();
+        defer self.store.unlockStore();
         try self.ensureAlive();
         const limit = try self.pageCount();
         if (pgno < 1 or pgno >= limit) {
@@ -198,12 +206,16 @@ pub const PageTx = struct {
 
     /// 提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
     pub fn commit(self: *PageTx) !u64 {
+        self.store.lockStore();
+        defer self.store.unlockStore();
         try self.ensureAlive();
         return try self.store.commitTx(self);
     }
 
     /// 回滚事务: 丢弃全部私有副本。
     pub fn rollback(self: *PageTx) !void {
+        self.store.lockStore();
+        defer self.store.unlockStore();
         try self.ensureAlive();
         self.store.finishTx(self);
     }
@@ -260,6 +272,12 @@ pub const PageStore = struct {
     tx_open: bool = false,
     active_tx: ?*PageTx = null,
     closed: bool = false,
+    mutex: std.Io.Mutex = .init,
+    flush_cv: std.Io.Condition = .init,
+    flush_stop: bool = false,
+    flush_thread: ?std.Thread = null,
+    /// 后台线程遇到 I/O 错误时记录下原始错误后退出。
+    flush_error: ?anyerror = null,
 
     /// 打开或建库; `store_id` 只在建库时生效, `null` 表示随机生成。
     pub fn open(
@@ -302,6 +320,11 @@ pub const PageStore = struct {
         self.tx_open = false;
         self.active_tx = null;
         self.closed = false;
+        self.mutex = .init;
+        self.flush_cv = .init;
+        self.flush_stop = false;
+        self.flush_thread = null;
+        self.flush_error = null;
         self.log = undefined;
         self.pager = undefined;
 
@@ -369,6 +392,9 @@ pub const PageStore = struct {
             .checkpoint_lsn = self.last_checkpoint_lsn,
         };
         try wal.fsyncDir(io, path);
+        if (config.flush_interval_ms > 0) {
+            self.flush_thread = try std.Thread.spawn(.{}, flushLoop, .{self});
+        }
         self.lock = lock_opt;
         self.lock_path = lock_file_path;
         lock_opt = null;
@@ -410,6 +436,8 @@ pub const PageStore = struct {
 
     /// 读取一页的已提交内容; 返回的切片由调用方释放。
     pub fn get(self: *PageStore, pgno: u32) ![]u8 {
+        self.lockStore();
+        defer self.unlockStore();
         if (pgno < 1 or pgno >= self.page_count) {
             return error.Corrupt;
         }
@@ -417,6 +445,8 @@ pub const PageStore = struct {
     }
 
     pub fn stats(self: *PageStore) !StoreStats {
+        self.lockStore();
+        defer self.unlockStore();
         return .{
             .page_count = self.page_count,
             .free_pages = self.free_pages,
@@ -441,6 +471,8 @@ pub const PageStore = struct {
 
     /// 开始一个写事务; 同一时刻只允许一个。
     pub fn begin(self: *PageStore) !*PageTx {
+        self.lockStore();
+        defer self.unlockStore();
         if (self.tx_open) {
             return error.State;
         }
@@ -458,11 +490,19 @@ pub const PageStore = struct {
 
     /// 把缓冲池中的脏页写回数据文件(不 `sync`), 返回写回的页数。
     pub fn flush(self: *PageStore) !usize {
+        self.lockStore();
+        defer self.unlockStore();
         return self.pager.flush(false);
     }
 
     /// 刷盘并推进 redo 点, 回收 redo 之前的整段。
     pub fn checkpoint(self: *PageStore) !CheckpointStats {
+        self.lockStore();
+        defer self.unlockStore();
+        return self.checkpointLocked();
+    }
+
+    fn checkpointLocked(self: *PageStore) !CheckpointStats {
         if (self.tx_open) {
             return error.State;
         }
@@ -492,6 +532,9 @@ pub const PageStore = struct {
         if (self.closed) {
             return;
         }
+        self.stopFlushThread();
+        self.lockStore();
+        defer self.unlockStore();
         self.closed = true;
         if (self.active_tx) |tx| {
             tx.done = true;
@@ -599,8 +642,50 @@ pub const PageStore = struct {
     fn autoCheckpoint(self: *PageStore) !void {
         const limit = self.config.auto_checkpoint_bytes orelse return;
         if (self.log.next_lsn - self.last_checkpoint_lsn >= limit) {
-            _ = try self.checkpoint();
+            _ = try self.checkpointLocked();
         }
+    }
+
+    fn lockStore(self: *PageStore) void {
+        self.mutex.lockUncancelable(self.io);
+    }
+
+    fn unlockStore(self: *PageStore) void {
+        self.mutex.unlock(self.io);
+    }
+
+    /// 后台按间隔把脏页写回数据文件; 遇到 I/O 错误记录后退出。
+    fn flushLoop(self: *PageStore) void {
+        self.lockStore();
+        defer self.unlockStore();
+        const timeout: std.Io.Timeout = .{ .duration = .{
+            .raw = .fromMilliseconds(@intCast(self.config.flush_interval_ms)),
+            .clock = .real,
+        } };
+        while (!self.flush_stop) {
+            self.flush_cv.waitTimeout(self.io, &self.mutex, timeout) catch |err| switch (err) {
+                error.Timeout => {},
+                else => return,
+            };
+            if (self.flush_stop) {
+                return;
+            }
+            _ = self.pager.flush(false) catch |err| {
+                self.flush_error = err;
+                return;
+            };
+        }
+    }
+
+    /// 停掉后台线程并等待其退出; 没有线程时直接返回。
+    fn stopFlushThread(self: *PageStore) void {
+        const thread = self.flush_thread orelse return;
+        self.lockStore();
+        self.flush_stop = true;
+        self.flush_cv.signal(self.io);
+        self.unlockStore();
+        thread.join();
+        self.flush_thread = null;
     }
 
     fn replay(self: *PageStore, scan: *const reader_mod.WalScan) !Replayed {
