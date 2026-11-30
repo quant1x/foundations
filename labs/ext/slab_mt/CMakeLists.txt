@@ -27,12 +27,13 @@ if(NOT Python3_EXECUTABLE)
 endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 
-add_library(_slab_mt MODULE "${SLAB_MT_DIR}/_slab_mt.c")
+add_library(_slab_mt MODULE "${SLAB_MT_DIR}/_slab_mt.c" "${SLAB_MT_DIR}/slab_mt.c")
 target_include_directories(_slab_mt PRIVATE "${SLAB_MT_DIR}")
 target_link_libraries(_slab_mt PRIVATE Python3::Module)
 
 if(MSVC)
-  target_compile_options(_slab_mt PRIVATE /utf-8 /W4)
+  # MSVC 的 C11 原子需要显式打开; 源文件是无 BOM 的 UTF-8
+  target_compile_options(_slab_mt PRIVATE /experimental:c11atomics /utf-8 /W4)
 endif()
 
 # 扩展名按平台: Windows 用 .pyd, 其余按 Python 的 EXT_SUFFIX 保持 .so

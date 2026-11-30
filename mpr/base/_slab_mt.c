@@ -4,9 +4,9 @@
  *
  * `slab_mt` 的 CPython 扩展绑定。
  *
- * 引擎仍是 `slab_mt.zig` 编出的动态库: 扩展在 `configure()` 时按路径加载它并缓存函数指针,
- * 之后每次调用都是直接 C 调用, 不再经 ctypes 的参数编组。每个线程的堆用 `Py_tss_t` 保存,
- * 免掉 Python 侧 `threading.local()` 的每次属性查找。语义、错误码与 ctypes 绑定一致。
+ * 与 `slab_mt.c` 一起编进同一个扩展: 引擎直接链进来, 每次调用都是普通 C 调用, 不经 ctypes 的
+ * 参数编组, 也不依赖外部的动态库。每个线程的堆用 `Py_tss_t` 保存, 免掉 Python 侧
+ * `threading.local()` 的每次属性查找。语义、错误码与 ctypes 绑定一致。
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -16,36 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
-
 #include "slab_mt.h"
-
-/// 动态库导出的函数, `configure()` 时解析一次
-typedef struct {
-    slab_mt_pool *(*create)(uint64_t capacity, uint64_t page_size, uint32_t min_shift, uint32_t max_heaps,
-                            int *out_code);
-    void (*destroy)(slab_mt_pool *pool);
-    slab_mt_heap *(*heap_new)(slab_mt_pool *pool, int *out_code);
-    int (*heap_alloc)(slab_mt_heap *heap, uint64_t size, uint64_t *out_offset);
-    int (*heap_alloc_zeroed)(slab_mt_heap *heap, uint64_t size, uint64_t *out_offset);
-    int (*heap_free)(slab_mt_heap *heap, uint64_t offset);
-    int (*reset)(slab_mt_pool *pool);
-    int (*write)(slab_mt_pool *pool, uint64_t offset, const void *src, uint64_t len);
-    int (*read)(slab_mt_pool *pool, uint64_t offset, void *dst, uint64_t len);
-    int (*stats)(slab_mt_pool *pool, slab_mt_stats_t *out);
-} slab_api;
-
-static slab_api api;
-static int api_ready = 0;
-#ifdef _WIN32
-static HMODULE lib_handle = NULL;
-#else
-static void *lib_handle = NULL;
-#endif
 
 /// 池对象: 持有引擎句柄与当前线程的堆
 typedef struct {
@@ -110,7 +81,7 @@ static slab_mt_heap *require_heap(PoolObject *self) {
         return heap;
     }
     int code = 0;
-    heap = api.heap_new(pool, &code);
+    heap = slab_mt_heap_new(pool, &code);
     if (heap == NULL) {
         raise_code(code);
         return NULL;
@@ -144,10 +115,6 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
                                      &max_heaps)) {
         return -1;
     }
-    if (!api_ready) {
-        PyErr_SetString(PyExc_RuntimeError, "slab_mt: 动态库未配置, 先调用 _slab_mt.configure");
-        return -1;
-    }
     if (self->pool != NULL) {
         PyErr_SetString(PyExc_RuntimeError, "SharedSlabPool 已初始化");
         return -1;
@@ -160,7 +127,7 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
         self->key_ready = 1;
     }
     int code = 0;
-    slab_mt_pool *pool = api.create(capacity, page_size, min_shift, max_heaps, &code);
+    slab_mt_pool *pool = slab_mt_new(capacity, page_size, min_shift, max_heaps, &code);
     if (pool == NULL) {
         raise_code(code);
         return -1;
@@ -175,7 +142,7 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
 
 static void pool_dealloc(PoolObject *self) {
     if (self->pool != NULL) {
-        api.destroy(self->pool);
+        slab_mt_destroy(self->pool);
         self->pool = NULL;
     }
     if (self->key_ready) {
@@ -199,7 +166,7 @@ static PyObject *pool_alloc(PoolObject *self, PyObject *arg) {
         return NULL;
     }
     uint64_t offset = 0;
-    int code = api.heap_alloc(heap, (uint64_t)size, &offset);
+    int code = slab_mt_heap_alloc(heap, (uint64_t)size, &offset);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -221,7 +188,7 @@ static PyObject *pool_alloc_zeroed(PoolObject *self, PyObject *arg) {
         return NULL;
     }
     uint64_t offset = 0;
-    int code = api.heap_alloc_zeroed(heap, (uint64_t)size, &offset);
+    int code = slab_mt_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -238,7 +205,7 @@ static PyObject *pool_free(PoolObject *self, PyObject *arg) {
     if (heap == NULL) {
         return NULL;
     }
-    int code = api.heap_free(heap, offset);
+    int code = slab_mt_heap_free(heap, offset);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -252,7 +219,7 @@ static PyObject *pool_reset(PoolObject *self, PyObject *ignored) {
     if (pool == NULL) {
         return NULL;
     }
-    int code = api.reset(pool);
+    int code = slab_mt_reset(pool);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -271,7 +238,7 @@ static PyObject *pool_write(PoolObject *self, PyObject *args) {
         PyBuffer_Release(&view);
         return NULL;
     }
-    int code = api.write(pool, offset, view.buf, (uint64_t)view.len);
+    int code = slab_mt_write(pool, offset, view.buf, (uint64_t)view.len);
     PyBuffer_Release(&view);
     if (code != 0) {
         raise_code(code);
@@ -299,7 +266,7 @@ static PyObject *pool_read(PoolObject *self, PyObject *args) {
         return NULL;
     }
     if (size != 0) {
-        int code = api.read(pool, offset, PyBytes_AS_STRING(buffer), (uint64_t)size);
+        int code = slab_mt_read(pool, offset, PyBytes_AS_STRING(buffer), (uint64_t)size);
         if (code != 0) {
             Py_DECREF(buffer);
             raise_code(code);
@@ -342,7 +309,8 @@ static PyObject *build_stats(slab_mt_stats_t *raw) {
     PyObject *result = PyObject_CallFunction(
         pool_class, "KKIIKKKKO", (unsigned long long)raw->capacity, (unsigned long long)raw->page_size,
         raw->pages_total, raw->pages_free, (unsigned long long)raw->bytes_used,
-        (unsigned long long)raw->bytes_free, raw->heaps_used, raw->heaps_total, slots);
+        (unsigned long long)raw->bytes_free, (unsigned long long)raw->heaps_used,
+        (unsigned long long)raw->heaps_total, slots);
     Py_DECREF(slots);
     Py_DECREF(slot_class);
     Py_DECREF(pool_class);
@@ -363,7 +331,7 @@ static PyObject *pool_stats(PoolObject *self, PyObject *ignored) {
         return NULL;
     }
     slab_mt_stats_t raw;
-    int code = api.stats(pool, &raw);
+    int code = slab_mt_stats(pool, &raw);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -374,7 +342,7 @@ static PyObject *pool_stats(PoolObject *self, PyObject *ignored) {
 static PyObject *pool_close(PoolObject *self, PyObject *ignored) {
     (void)ignored;
     if (self->pool != NULL) {
-        api.destroy(self->pool);
+        slab_mt_destroy(self->pool);
         self->pool = NULL;
     }
     Py_RETURN_NONE;
@@ -433,74 +401,12 @@ static PyTypeObject PoolType = {
     .tp_new = pool_new,
 };
 
-/// 解析动态库里的函数; 缺哪个就报哪个
-static int resolve_symbols(void) {
-    struct {
-        const char *name;
-        void **slot;
-    } table[] = {
-        {"slab_mt_new", (void **)&api.create},
-        {"slab_mt_destroy", (void **)&api.destroy},
-        {"slab_mt_heap_new", (void **)&api.heap_new},
-        {"slab_mt_heap_alloc", (void **)&api.heap_alloc},
-        {"slab_mt_heap_alloc_zeroed", (void **)&api.heap_alloc_zeroed},
-        {"slab_mt_heap_free", (void **)&api.heap_free},
-        {"slab_mt_reset", (void **)&api.reset},
-        {"slab_mt_write", (void **)&api.write},
-        {"slab_mt_read", (void **)&api.read},
-        {"slab_mt_stats", (void **)&api.stats},
-    };
-    for (size_t index = 0; index < sizeof(table) / sizeof(table[0]); index += 1) {
-#ifdef _WIN32
-        void *symbol = (void *)GetProcAddress(lib_handle, table[index].name);
-#else
-        void *symbol = dlsym(lib_handle, table[index].name);
-#endif
-        if (symbol == NULL) {
-            PyErr_Format(PyExc_RuntimeError, "slab_mt: 动态库缺少符号 %s", table[index].name);
-            return -1;
-        }
-        *table[index].slot = symbol;
-    }
-    return 0;
-}
-
-static PyObject *module_configure(PyObject *module, PyObject *arg) {
-    (void)module;
-    if (api_ready) {
-        Py_RETURN_NONE;
-    }
-    const char *path = PyUnicode_AsUTF8(arg);
-    if (path == NULL) {
-        return NULL;
-    }
-#ifdef _WIN32
-    lib_handle = LoadLibraryA(path);
-#else
-    lib_handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-#endif
-    if (lib_handle == NULL) {
-        PyErr_Format(PyExc_RuntimeError, "slab_mt: 无法加载动态库 %s", path);
-        return NULL;
-    }
-    if (resolve_symbols() != 0) {
-        return NULL;
-    }
-    api_ready = 1;
-    Py_RETURN_NONE;
-}
-
-static PyMethodDef module_methods[] = {
-    {"configure", (PyCFunction)module_configure, METH_O, "加载并绑定 slab_mt 动态库, 只生效一次"},
-    {NULL, NULL, 0, NULL},
-};
-
 static struct PyModuleDef module_def = {
     PyModuleDef_HEAD_INIT,
     .m_name = "mpr.base._slab_mt",
-    .m_doc = "slab_mt 的 CPython 扩展绑定: 直接调用动态库, 不经 ctypes 编组",
+    .m_doc = "slab_mt 的 CPython 扩展绑定: 引擎静态链入, 不经 ctypes 编组",
     .m_size = -1,
-    .m_methods = module_methods,
+    .m_methods = NULL,
 };
 
 PyMODINIT_FUNC PyInit__slab_mt(void) {

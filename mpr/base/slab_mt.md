@@ -4,8 +4,9 @@
 自由链，快路径没有原子操作、没有全局结构；跨线程释放压到目标页的远程链，由属主线程收编；空页在
 没有空闲页时回收，可再绑定到任意尺寸类。大对象按阶缓存在线程堆里，缓存空/满时才碰全局 buddy。
 
-实现体是 Zig（`mpr/base/slab_mt.zig`）。Python 有两个绑定指向同一份 C ABI：`mpr/base/_slab_mt.c`
-的 CPython 扩展（可用时优先），以及 `mpr/base/slab_mt.py` 里的 `ctypes` 实现（扩展不可用时退回）。
+实现体是 Zig（`mpr/base/slab_mt.zig`），C11 版 `mpr/base/slab_mt.c` 是同一套设计的两语言实现。
+Python 有两个绑定：`mpr/base/_slab_mt.c` 的 CPython 扩展（把 C11 版引擎静态链入，可用时优先），
+以及 `mpr/base/slab_mt.py` 里的 `ctypes` 实现（扩展不可用时退回，需要 Zig 编出的动态库）。
 偏移以字节计，与单线程池 `mpr.base.slab` 的布局不同，两者并存、互不替代。
 
 ## 1. 路线图
@@ -21,7 +22,7 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | 实现源 | Zig（本模块实现） | `mpr/base/slab_mt.zig`（`mpr_slab_mt`） | 已落地 | 池、页协议与 C ABI 的实现源 |
-| 绑定 | Python（扩展优先） | `mpr/base/_slab_mt.c` | 已落地 | 直接调用动态库, 每线程堆走 `Py_tss_t`; 单次调用比 ctypes 快 8–18 倍 |
+| 绑定 | Python（扩展优先） | `mpr/base/_slab_mt.c` | 已落地 | 引擎静态链入, 不依赖外部动态库; 每线程堆走 `Py_tss_t`; 单次调用比 ctypes 快 10–23 倍 |
 | 绑定 | Python（ctypes 退回） | `mpr/base/slab_mt.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL；扩展未构建时使用 |
 | 扩展 | C（C11 实现） | `mpr/base/slab_mt.c` / `.h` | 已落地 | 与 Zig 同构，供 labs 横向基准；同一二进制只能链接一份 |
 | — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
@@ -60,8 +61,9 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 - **线程模型**：`alloc` / `alloc_zeroed` / `free` / `read` / `write` 可并发；`free` 可在任意线程调用；
   `reset` / `stats` 要求静默。
 - **容量上限**：块号是 `u32`，`capacity >> min_shift` 必须小于 `2**32 - 1`。
-- **Python 绑定选择**：导入 `mpr.base.slab_mt` 时若存在 `mpr/base/_slab_mt.pyd` 且动态库可加载，
-  `SharedSlabPool` 指向扩展类型；否则退回 `ctypes` 实现。两种绑定的公开接口、异常与统计类型一致。
+- **Python 绑定选择**：导入 `mpr.base.slab_mt` 时若存在 `mpr/base/_slab_mt.pyd`，`SharedSlabPool`
+  指向扩展类型；否则退回 `ctypes` 实现。两种绑定的公开接口、异常与统计类型一致，`binding()`
+  返回当前生效的那一个。
 - **不涉及**：跨进程共享内存、线程堆的遗弃/接管（线程退出后堆保留到 `reset`）、并发下的精确统计。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
@@ -87,7 +89,8 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 | --- | --- | --- | --- | --- |
 | libc | 系统 | Zig 侧用 `std.heap.c_allocator` 分配 arena 与元数据 | Zig | 动态库构建带 `link_libc`；Windows 为 msvcrt / ucrt |
 | `ctypes` | Python 标准库 | 加载动态库、编组参数 | Python | 扩展不可用时的绑定；调用期间自动释放 GIL |
-| CPython 头文件 | 3.13 的 `Python.h` ＋ `python313.lib` | 构建扩展 | C | `find_package(Python3 Development.Module)`；按解释器版本构建 |
+| CPython 头文件 | 3.13 的 `Python.h` ＋ `python313.lib` | 构建扩展 | C | 按解释器版本构建；从 sdist 安装时现场编译 |
+| C11 引擎 | `mpr/base/slab_mt.c` / `.h` | 扩展把引擎直接编进来 | C | MSVC 需要 `/std:c11` ＋ `/experimental:c11atomics` |
 
 **入向依赖（谁依赖本模块）**：
 
@@ -134,7 +137,8 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/base/slab_mt*.py` ＋ `python -m pyright mpr/base/slab_mt*.py` | 规则集见根 `pyproject.toml` |
-| C（扩展） | MSVC `/W4` ＋ `Development.Module` | `cmake -S labs/ext/slab_mt -B build/labs-ext-slab-mt -G "Visual Studio 17 2022" -A x64` 后 `cmake --build build/labs-ext-slab-mt --config Release` | 无告警；产物落在 `mpr/base/_slab_mt.pyd` |
+| C（扩展） | MSVC `/W4` ＋ `Development.Module` | 开发用 `cmake -S labs/ext/slab_mt -B build/labs-ext-slab-mt -G "Visual Studio 17 2022" -A x64` 后 `cmake --build build/labs-ext-slab-mt --config Release` | 无告警；产物落在 `mpr/base/_slab_mt.pyd` |
+| 打包 | setuptools ＋ `setup.py` 的 `ext_modules` | `python -m build --sdist --wheel` | wheel 带 `_slab_mt.cp313-win_amd64.pyd`；sdist 带 C 源码，安装时现场编译 |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
@@ -148,8 +152,8 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 12.2 ns），16 / 64 B 与 batch 与之同档；C11 版 churn 7.0–7.1 ns，与 mimalloc 同档。三者多线程都随核数伸缩。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。
 
-Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 70 ns；
-单次 `free` 从约 480 ns 降到约 58 ns。引擎只占其中几纳秒，差距全在绑定层。
+Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 57 ns；
+单次 `free` 从约 480 ns 降到约 50 ns。引擎只占其中几纳秒，差距全在绑定层。
 
 ### 4.6 契约 / 一致性测试
 
@@ -172,6 +176,7 @@ Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 动态库随发行物 | wheel / sdist 里没有 `slab_mt` 动态库，安装后 `SharedSlabPool` 不可用 | 需要按平台预编译或安装期构建，尚未接入打包流程 | §1 / §4.1 | #154 | 中 |
+| 发行物只覆盖构建机平台 | wheel 的标签是 `cp313-win_amd64` 这类，其他平台与解释器只能从 sdist 编译 | 要免编译安装就得按平台出 wheel（CI 矩阵），目前没做 | §1 / §4.1 | #155 | 中 |
+| 动态库随发行物 | `ctypes` 退回路径仍需要 `zig build slab-mt-lib` 的产物，发行物里没有 | 扩展覆盖了主路径，退回路径只在源码树里用 | §1 / §4.1 | #154 | 低 |
 | 线程堆遗弃/接管 | 线程退出后堆保留到 `reset`，数量受 `max_heaps` 限制 | 需要按堆遗弃/接管协议回收 | §2 | #154 | 低 |
 | C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |

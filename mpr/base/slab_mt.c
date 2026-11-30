@@ -619,7 +619,6 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
     }
     uint32_t sizes[SLAB_MT_MAX_CLASSES];
     class_info_t classes[SLAB_MT_MAX_CLASSES];
-    uint8_t *slot_of;
     uint32_t nclasses = build_classes(page_size, page_shift, min_shift, sizes);
     if (nclasses == 0) {
         if (out_code != NULL) {

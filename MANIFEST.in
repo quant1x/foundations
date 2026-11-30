@@ -8,6 +8,11 @@ global-exclude *
 
 # 构建入口与元数据
 include pyproject.toml
+# C 扩展的构建脚本与引擎源码: 从 sdist 安装时要现场编译
+include setup.py
+include mpr/base/_slab_mt.c
+include mpr/base/slab_mt.c
+include mpr/base/slab_mt.h
 include MANIFEST.in
 include README.md
 include LICENSE

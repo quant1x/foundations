@@ -161,11 +161,11 @@ C 版最初的 churn 是 10–12 ns，比 Zig 慢近一倍。逐个排查后不�
 
 | 绑定 | `free` | 分配+释放 | 相对 |
 | --- | --- | --- | --- |
-| `ctypes`（`slab_mt.py`） | 478.6 ns | 1316.7 ns | 1.0× |
-| CPython 扩展（`_slab_mt.c`） | 58.1 ns | 71.6 ns | 18.4× |
+| `ctypes`（`slab_mt.py`，引擎为 Zig 动态库） | 478.6 ns | 1316.7 ns | 1.0× |
+| CPython 扩展（`_slab_mt.c`，引擎为 `slab_mt.c`） | 49.9 ns | 57.4 ns | 22.9× |
 
 测量脚本 `temp/mpr/base/slab_mt_py_bench.py`（一次性，未入库），用 `time.perf_counter_ns` 包住循环。
-引擎本身只占几纳秒，`ctypes` 的差距来自 libffi 编组与每次的 `byref` 包装；扩展里是直接 C 调用，
+引擎本身只占几纳秒，`ctypes` 的差距来自 libffi 编组与每次的 `byref` 包装；扩展里是普通 C 调用，
 每线程堆存在 `Py_tss_t` 里，也不再走 `threading.local()` 的属性查找。
 
 ## 口径与边界

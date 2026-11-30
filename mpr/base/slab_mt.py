@@ -4,11 +4,12 @@
 
 """每线程堆 slab 内存池的 Python 绑定 (ctypes).
 
-实现体在 `mpr/base/slab_mt.zig`: 每个线程从池里领一个堆, 分配/释放只碰自己的页内自由链;
-跨线程释放压到目标页的远程链, 由属主线程收编。本模块只负责加载动态库、参数编组与错误映射。
+引擎在 `mpr/base/slab_mt.zig`: 每个线程从池里领一个堆, 分配/释放只碰自己的页内自由链;
+跨线程释放压到目标页的远程链, 由属主线程收编。
 
-先用 `zig build slab-mt-lib` 构建, 产物在 `zig-out/`; 也可用环境变量 `SLAB_MT_LIB`
-指定动态库路径。`ctypes` 在调用期间释放 GIL, 多线程会真正并行进入 Zig 侧。
+两条绑定指向同一套语义: 存在 `mpr/base/_slab_mt.pyd`(C 扩展, 引擎静态链入)时优先用它,
+否则退回本模块的 `ctypes` 实现——后者需要 `zig build slab-mt-lib` 产出的动态库,
+也可用环境变量 `SLAB_MT_LIB` 指定路径。
 
 线程堆按 `threading.local()` 每个线程领一个, 上限由构造参数 `max_heaps` 决定 (默认 64);
 `free` 可以在任意线程调用, 由页归属决定走本地链还是远程链。
@@ -386,22 +387,23 @@ class _CtypesPool:
 def _load_extension() -> Any:
     """加载 C 扩展绑定.
 
-    :return: 扩展里的池类型; 扩展未构建或动态库不可用时为 ``None``
+    :return: 扩展里的池类型; 扩展未构建时为 ``None``
     """
     try:
         from . import _slab_mt as native  # type: ignore[import-not-found]
     except ImportError:
         return None
-    path = _library_path()
-    if path is None:
-        return None
-    try:
-        native.configure(str(path))
-    except RuntimeError:
-        return None
     return native.SharedSlabPool
 
 
 _EXTENSION = _load_extension()
-# 扩展在就用扩展: 每次调用直接过 C, 不经 ctypes 编组; 否则退回 ctypes 绑定
+# 扩展在就用扩展: 引擎静态链入, 每次调用都是普通 C 调用; 否则退回 ctypes 绑定
 SharedSlabPool: Any = _CtypesPool if _EXTENSION is None else _EXTENSION
+
+
+def binding() -> str:
+    """当前生效的绑定.
+
+    :return: ``"extension"`` 或 ``"ctypes"``
+    """
+    return "ctypes" if _EXTENSION is None else "extension"

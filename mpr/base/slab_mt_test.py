@@ -13,7 +13,7 @@ import random
 import threading
 import unittest
 
-from .slab_mt import SharedSlabPool, _library
+from .slab_mt import SharedSlabPool, _library, binding
 
 
 class SharedSlabPoolTest(unittest.TestCase):
@@ -21,6 +21,8 @@ class SharedSlabPoolTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
+        if binding() == "extension":
+            return
         try:
             _library()
         except RuntimeError as exc:
