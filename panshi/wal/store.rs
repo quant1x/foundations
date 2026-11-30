@@ -462,16 +462,12 @@ fn start_flush_thread(inner: Arc<Mutex<Inner>>, interval_ms: u64) -> FlushRunner
     let stop = Arc::new((Mutex::new(false), Condvar::new()));
     let signal = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
-        flush_loop(&inner, &signal, Duration::from_millis(interval_ms));
+        let _ = flush_until_stopped(&inner, &signal, Duration::from_millis(interval_ms));
     });
     FlushRunner { stop, handle }
 }
 
 /// 后台按间隔把脏页写回数据文件; 遇到 I/O 错误即停止, 与 Go 侧 goroutine 同口径。
-fn flush_loop(inner: &Mutex<Inner>, stop: &(Mutex<bool>, Condvar), interval: Duration) {
-    let _ = flush_until_stopped(inner, stop, interval);
-}
-
 fn flush_until_stopped(
     inner: &Mutex<Inner>,
     stop: &(Mutex<bool>, Condvar),
