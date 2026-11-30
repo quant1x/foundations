@@ -53,7 +53,8 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 - **提交顺序**：变化页按页号升序写记录，只写字节有差异的页；访问顺序不影响 WAL 字节。
 - **组提交**：追加完成后页面进入缓冲池、事务位立即释放；`commit()` 只等自己的提交 LSN 落盘。
   等待期间另一线程可以开始并追加下一批，首个发现持久点不足的提交者在锁外 `fsync` 当前段，
-  同一次落盘覆盖其间追加的多批。`fsync` 失败后本库拒绝后续提交。
+  同一次落盘覆盖其间追加的多批。`fsync` 失败后本库拒绝后续提交；后台刷脏或后台 checkpoint
+  失败同样会记录错误，后续提交一并拒绝，避免在不可信的数据文件上继续写。
 - **崩溃语义**：`commit()` 在 WAL `fsync` 成功后返回；`checkpoint()` 先刷数据文件并 `fsync`，
   再写 checkpoint 记录与推进 redo 点；恢复从最后一个 checkpoint 整页覆盖重放。
 - **跨主机**：同一份配置与操作序列，在任一受支持主机上产出逐字节相同的 WAL 段与数据文件
@@ -150,14 +151,14 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 312 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 66 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 161 | `go test ./panshi/wal/` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 67 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 162 | `go test ./panshi/wal/` |
 | C++ | `panshi/wal/wal_test.cpp` | 271 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
-| Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 26 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 25 项 |
+| Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 27 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 26 项 |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点（五语言）、组提交并发、
-`fsync` 失败后拒绝提交、同步期间 checkpoint/close 等待、读者增量跟随与水位、WAL 回收后重建、
+`fsync` 失败后拒绝提交、后台刷脏或 checkpoint 失败后拒绝提交、同步期间 checkpoint/close 等待、读者增量跟随与水位、WAL 回收后重建、
 读者页 CRC、多线程提交 + 后台刷脏 + 读者并发压力（五语言读者均为独立进程）、后台 checkpoint
 与单次回收 4 段的限速、页面大小/段大小/库标识不匹配、缺数据文件但 WAL 段存在。
 

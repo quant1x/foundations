@@ -1416,6 +1416,20 @@ test "崩溃矩阵" {
     }
 }
 
+test "后台维护失败拒绝提交" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "maintenance-error");
+    const store = try PageStore.open(io, allocator, root, testConfig(), testStoreId());
+    defer store.deinit();
+    store.flush_error = error.Boom;
+
+    const tx = try store.begin();
+    defer tx.deinit();
+    _ = try tx.allocate();
+    try expectFailure(tx.commit(), error.Boom);
+}
+
 test "文件锁" {
     var path_buf: [128]u8 = undefined;
     const root = try resetWorkspace(&path_buf, "file-lock");

@@ -84,6 +84,24 @@ func TestBackgroundFlushError(t *testing.T) {
 	}
 }
 
+func TestFlushErrorRejectsCommit(t *testing.T) {
+	root := workspace(t, "flush-error-commit")
+	store, err := Open(root, testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	tx, _ := store.Begin()
+	page, _ := tx.Allocate()
+	fillTx(t, tx, page, 0x5C)
+	store.mu.Lock()
+	store.flushErr = errBoom
+	store.mu.Unlock()
+	if _, err := tx.Commit(); !errors.Is(err, errBoom) {
+		t.Fatalf("刷脏失败后提交: %v", err)
+	}
+}
+
 func TestTxPageCount(t *testing.T) {
 	root := workspace(t, "tx-page-count")
 	store, err := Open(root, testConfig(), nil)

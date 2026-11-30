@@ -617,6 +617,9 @@ pub const PageStore = struct {
         if (self.sync_error) |err| {
             return err;
         }
+        if (self.flush_error) |err| {
+            return err;
+        }
         var changed: std.ArrayList(u32) = .empty;
         defer changed.deinit(self.allocator);
         var iterator = tx.copies.iterator();

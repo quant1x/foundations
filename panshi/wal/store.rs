@@ -143,6 +143,7 @@ struct Inner {
     commits: u64,
     syncing: bool,
     sync_error: Option<String>,
+    maintenance_error: Option<String>,
     syncs: u64,
 }
 
@@ -291,6 +292,7 @@ impl PageStore {
             commits: 0,
             syncing: false,
             sync_error: None,
+            maintenance_error: None,
             syncs: 0,
         }));
         let writes = Arc::new(AtomicBool::new(false));
@@ -571,6 +573,17 @@ impl Drop for PageStore {
     }
 }
 
+/// 记录后台维护失败, 后续提交据此拒绝。
+fn store_maintenance_outcome(inner: &Mutex<Inner>, outcome: Result<()>) {
+    let Some(message) = outcome.err().map(|error| error.to_string()) else {
+        return;
+    };
+    let mut state = inner
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    state.maintenance_error = Some(message);
+}
+
 /// 起后台刷脏线程并返回停止信号与句柄。
 fn start_flush_thread(
     inner: Arc<Mutex<Inner>>,
@@ -583,7 +596,7 @@ fn start_flush_thread(
     let stop = Arc::new((Mutex::new(false), Condvar::new()));
     let signal = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
-        let _ = flush_until_stopped(
+        let outcome = flush_until_stopped(
             &inner,
             &writes,
             &signal,
@@ -592,6 +605,7 @@ fn start_flush_thread(
             auto_checkpoint_bytes,
             segment_size,
         );
+        store_maintenance_outcome(&inner, outcome);
     });
     FlushRunner { stop, handle }
 }
@@ -954,6 +968,9 @@ impl PageTx<'_> {
         if let Some(message) = &inner.sync_error {
             return Err(WalError::Io(std::io::Error::other(message.clone())));
         }
+        if let Some(message) = &inner.maintenance_error {
+            return Err(WalError::Io(std::io::Error::other(message.clone())));
+        }
         let mut changed: Vec<u32> = Vec::new();
         for (pgno, data) in &self.copies {
             if self.new_pages.contains(pgno) {
@@ -1313,6 +1330,25 @@ mod tests {
         for (index, pgno) in pages.iter().copied().enumerate() {
             assert_eq!(store.get(pgno).unwrap()[0], (index as u8 + 1) * 10 + 2);
         }
+    }
+
+    #[test]
+    fn maintenance_error_rejects_commits() {
+        let root = workspace("rust-maintenance-error");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        store_maintenance_outcome(&store.inner, Ok(()));
+        assert!(store.lock_inner().maintenance_error.is_none());
+        store_maintenance_outcome(
+            &store.inner,
+            Err(WalError::Io(std::io::Error::other("后台维护失败"))),
+        );
+
+        let mut tx = store.begin().unwrap();
+        tx.allocate().unwrap();
+        assert!(matches!(tx.commit(), Err(WalError::Io(_))));
+        let mut tx = store.begin().unwrap();
+        tx.allocate().unwrap();
+        assert!(tx.commit().is_err());
     }
 
     #[test]

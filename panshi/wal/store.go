@@ -604,6 +604,9 @@ func (t *PageTx) commitAppend() (uint64, bool, error) {
 	if store.checkpointErr != nil {
 		return 0, false, store.checkpointErr
 	}
+	if store.flushErr != nil {
+		return 0, false, store.flushErr
+	}
 	var changed []uint32
 	for pgno, data := range t.copies {
 		if t.newPages[pgno] {
