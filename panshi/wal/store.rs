@@ -10,7 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::wal::errors::{Result, WalError};
 use crate::wal::format as fmt;
@@ -26,6 +28,7 @@ pub struct StoreConfig {
     pub segment_size: u64,
     pub pool_bytes: usize,
     pub auto_checkpoint_bytes: Option<u64>,
+    pub flush_interval_ms: Option<u64>,
     pub sync: bool,
 }
 
@@ -36,6 +39,7 @@ impl Default for StoreConfig {
             segment_size: fmt::DEFAULT_SEGMENT_SIZE,
             pool_bytes: fmt::DEFAULT_POOL_BYTES,
             auto_checkpoint_bytes: Some(fmt::DEFAULT_AUTO_CHECKPOINT_BYTES),
+            flush_interval_ms: None,
             sync: true,
         }
     }
@@ -55,6 +59,11 @@ impl StoreConfig {
         if self.auto_checkpoint_bytes == Some(0) {
             return Err(WalError::Size(
                 "auto_checkpoint_bytes 必须为正或 None".to_string(),
+            ));
+        }
+        if self.flush_interval_ms == Some(0) {
+            return Err(WalError::Size(
+                "flush_interval_ms 必须为正或 None".to_string(),
             ));
         }
         Ok(())
@@ -121,22 +130,48 @@ impl CrashStage {
     }
 }
 
+/// 受同一把锁保护的运行期状态: WAL 与缓冲池必须成对使用, 后台刷脏线程也走这把锁。
+struct Inner {
+    log: WalLog,
+    pager: Pager,
+    page_count: u32,
+    free_pages: u32,
+    last_record_lsn: u64,
+    last_checkpoint_lsn: u64,
+    images: std::collections::HashMap<u32, Vec<u8>>,
+    commits: u64,
+}
+
+impl Inner {
+    fn read_page(&mut self, pgno: u32) -> Result<Vec<u8>> {
+        self.pager.read(&mut self.log, pgno)
+    }
+
+    fn write_page(&mut self, pgno: u32, data: &[u8], lsn: u64) -> Result<()> {
+        self.pager.write(&mut self.log, pgno, data, lsn)
+    }
+
+    fn flush_pages(&mut self, sync: bool) -> Result<usize> {
+        self.pager.flush(&mut self.log, sync)
+    }
+}
+
+/// 后台刷脏线程的停止信号与句柄。
+struct FlushRunner {
+    stop: Arc<(Mutex<bool>, Condvar)>,
+    handle: JoinHandle<()>,
+}
+
 /// 以 WAL 为核心的页存储。
 pub struct PageStore {
     root: PathBuf,
     data_path: PathBuf,
     config: StoreConfig,
     store_id: [u8; fmt::STORE_ID_SIZE],
-    page_count: u32,
-    free_pages: u32,
-    log: WalLog,
-    pager: Pager,
-    last_record_lsn: u64,
-    last_checkpoint_lsn: u64,
-    images: std::collections::HashMap<u32, Vec<u8>>,
-    commits: u64,
     recovery: RecoveryReport,
     debug_crash_at: Option<CrashStage>,
+    inner: Arc<Mutex<Inner>>,
+    flush_thread: Option<FlushRunner>,
     _lock: FileLock,
 }
 
@@ -234,19 +269,24 @@ impl PageStore {
         let reason = scan.reason;
         let end_lsn = scan.end_lsn;
 
+        let inner = Arc::new(Mutex::new(Inner {
+            log,
+            pager,
+            page_count: refreshed.page_count,
+            free_pages: refreshed.free_pages,
+            last_record_lsn,
+            last_checkpoint_lsn,
+            images: std::collections::HashMap::new(),
+            commits: 0,
+        }));
+        let flush_thread = config
+            .flush_interval_ms
+            .map(|interval| start_flush_thread(Arc::clone(&inner), interval));
         Ok(Self {
             root: path.to_path_buf(),
             data_path,
             config,
             store_id: sid,
-            page_count: refreshed.page_count,
-            free_pages: refreshed.free_pages,
-            log,
-            pager,
-            last_record_lsn,
-            last_checkpoint_lsn,
-            images: std::collections::HashMap::new(),
-            commits: 0,
             recovery: RecoveryReport {
                 torn_at,
                 reason,
@@ -256,8 +296,14 @@ impl PageStore {
                 checkpoint_lsn: last_checkpoint_lsn,
             },
             debug_crash_at: debug,
+            inner,
+            flush_thread,
             _lock: lock_file,
         })
+    }
+
+    fn lock_inner(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().expect("存储锁")
     }
 
     /// 建库时确定、随数据文件与段文件复制的 16 字节库标识。
@@ -269,7 +315,7 @@ impl PageStore {
     /// 已提交的页数(含页 0)。
     #[must_use]
     pub fn page_count(&self) -> u32 {
-        self.page_count
+        self.lock_inner().page_count
     }
 
     /// 读取一页的已提交内容。
@@ -277,33 +323,35 @@ impl PageStore {
     /// # 错误
     /// 页号越界时返回 [`WalError::Corrupt`]。
     pub fn get(&mut self, pgno: u32) -> Result<Vec<u8>> {
-        if pgno < 1 || pgno >= self.page_count {
+        let mut inner = self.lock_inner();
+        if pgno < 1 || pgno >= inner.page_count {
             return Err(WalError::Corrupt(format!(
                 "页号 {pgno} 越界: 当前页数 {}, 可用 1..{}",
-                self.page_count,
-                self.page_count - 1
+                inner.page_count,
+                inner.page_count - 1
             )));
         }
-        self.pager.read(&mut self.log, pgno)
+        inner.read_page(pgno)
     }
 
     /// 取运行时统计。
     #[must_use]
     pub fn stats(&self) -> StoreStats {
+        let inner = self.lock_inner();
         StoreStats {
-            page_count: self.page_count,
-            free_pages: self.free_pages,
-            cached_pages: self.pager.cached_pages(),
-            dirty_pages: self.pager.dirty_pages(),
-            pool_hits: self.pager.hits(),
-            pool_misses: self.pager.misses(),
-            oldest_lsn: self.log.oldest_lsn(),
-            next_lsn: self.log.next_lsn(),
-            durable_lsn: self.log.durable_lsn(),
-            segment_count: self.log.segment_count(),
-            wal_bytes: self.log.size_bytes(),
-            checkpoint_lsn: self.last_checkpoint_lsn,
-            commits: self.commits,
+            page_count: inner.page_count,
+            free_pages: inner.free_pages,
+            cached_pages: inner.pager.cached_pages(),
+            dirty_pages: inner.pager.dirty_pages(),
+            pool_hits: inner.pager.hits(),
+            pool_misses: inner.pager.misses(),
+            oldest_lsn: inner.log.oldest_lsn(),
+            next_lsn: inner.log.next_lsn(),
+            durable_lsn: inner.log.durable_lsn(),
+            segment_count: inner.log.segment_count(),
+            wal_bytes: inner.log.size_bytes(),
+            checkpoint_lsn: inner.last_checkpoint_lsn,
+            commits: inner.commits,
         }
     }
 
@@ -328,7 +376,8 @@ impl PageStore {
     /// # 返回
     /// 写回的页数。
     pub fn flush(&mut self) -> Result<usize> {
-        self.pager.flush(&mut self.log, false)
+        let mut inner = self.lock_inner();
+        inner.flush_pages(false)
     }
 
     /// 刷盘并推进 redo 点, 回收 redo 之前的整段。
@@ -336,21 +385,26 @@ impl PageStore {
     /// # 错误
     /// I/O 失败或注入崩溃。
     pub fn checkpoint(&mut self) -> Result<CheckpointStats> {
-        self.log.sync()?;
-        let pages = self.pager.flush(&mut self.log, true)?;
+        let mut inner = self.lock_inner();
+        self.checkpoint_locked(&mut inner)
+    }
+
+    fn checkpoint_locked(&self, inner: &mut Inner) -> Result<CheckpointStats> {
+        inner.log.sync()?;
+        let pages = inner.flush_pages(true)?;
         self.maybe_crash(CrashStage::AfterDataFlush)?;
-        let checkpoint_lsn = self.log.append(
+        let checkpoint_lsn = inner.log.append(
             fmt::KIND_CHECKPOINT,
-            self.last_record_lsn,
+            inner.last_record_lsn,
             0,
-            &self.page_count.to_le_bytes(),
+            &inner.page_count.to_le_bytes(),
         )?;
-        self.log.sync()?;
-        self.images.clear();
-        self.last_record_lsn = checkpoint_lsn;
-        self.last_checkpoint_lsn = checkpoint_lsn;
+        inner.log.sync()?;
+        inner.images.clear();
+        inner.last_record_lsn = checkpoint_lsn;
+        inner.last_checkpoint_lsn = checkpoint_lsn;
         self.maybe_crash(CrashStage::AfterCheckpointRecord)?;
-        let removed = self
+        let removed = inner
             .log
             .recycle(fmt::segment_of(checkpoint_lsn, self.config.segment_size))?;
         Ok(CheckpointStats {
@@ -361,13 +415,13 @@ impl PageStore {
         })
     }
 
-    fn auto_checkpoint(&mut self) -> Result<()> {
+    fn auto_checkpoint(&self, inner: &mut Inner) -> Result<()> {
         let reached = self
             .config
             .auto_checkpoint_bytes
-            .is_some_and(|limit| self.log.next_lsn() - self.last_checkpoint_lsn >= limit);
+            .is_some_and(|limit| inner.log.next_lsn() - inner.last_checkpoint_lsn >= limit);
         if reached {
-            self.checkpoint()?;
+            self.checkpoint_locked(inner)?;
         }
         Ok(())
     }
@@ -392,6 +446,51 @@ impl PageStore {
     }
 }
 
+impl Drop for PageStore {
+    fn drop(&mut self) {
+        if let Some(flush) = self.flush_thread.take() {
+            let (flag, wake) = &*flush.stop;
+            *flag.lock().expect("刷脏停止标志") = true;
+            wake.notify_all();
+            let _ = flush.handle.join();
+        }
+    }
+}
+
+/// 起后台刷脏线程并返回停止信号与句柄。
+fn start_flush_thread(inner: Arc<Mutex<Inner>>, interval_ms: u64) -> FlushRunner {
+    let stop = Arc::new((Mutex::new(false), Condvar::new()));
+    let signal = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || {
+        flush_loop(&inner, &signal, Duration::from_millis(interval_ms));
+    });
+    FlushRunner { stop, handle }
+}
+
+/// 后台按间隔把脏页写回数据文件; 遇到 I/O 错误即停止, 与 Go 侧 goroutine 同口径。
+fn flush_loop(inner: &Mutex<Inner>, stop: &(Mutex<bool>, Condvar), interval: Duration) {
+    let _ = flush_until_stopped(inner, stop, interval);
+}
+
+fn flush_until_stopped(
+    inner: &Mutex<Inner>,
+    stop: &(Mutex<bool>, Condvar),
+    interval: Duration,
+) -> Result<()> {
+    let (flag, wake) = stop;
+    loop {
+        let guard = flag.lock().expect("刷脏停止标志");
+        let (guard, _) = wake.wait_timeout(guard, interval).expect("等待刷脏间隔");
+        let stopped = *guard;
+        drop(guard);
+        if stopped {
+            return Ok(());
+        }
+        let mut state = inner.lock().expect("存储锁");
+        state.flush_pages(false)?;
+    }
+}
+
 /// 单写者事务: 页副本、分配、释放与提交。
 pub struct PageTx<'a> {
     store: &'a mut PageStore,
@@ -406,7 +505,7 @@ impl PageTx<'_> {
     pub fn page_count(&self) -> u32 {
         match self.copies.get(&0) {
             Some(page) => fmt::decode_page0(page).map_or(0, |header| header.page_count),
-            None => self.store.page_count,
+            None => self.store.lock_inner().page_count,
         }
     }
 
@@ -498,12 +597,13 @@ impl PageTx<'_> {
     /// 提交记录的 LSN; 无变化时返回当前 WAL 末尾, 不写任何记录。
     pub fn commit(self) -> Result<u64> {
         let store = self.store;
+        let mut inner = store.lock_inner();
         let mut changed: Vec<u32> = Vec::new();
         for (pgno, data) in &self.copies {
             if self.new_pages.contains(pgno) {
                 changed.push(*pgno);
             } else {
-                let base = store.pager.read(&mut store.log, *pgno)?;
+                let base = inner.read_page(*pgno)?;
                 if *data != base {
                     changed.push(*pgno);
                 }
@@ -512,18 +612,18 @@ impl PageTx<'_> {
         changed.sort_unstable();
         let page_count = match self.copies.get(&0) {
             Some(page0) => fmt::decode_page0(page0)?.page_count,
-            None => store.page_count,
+            None => inner.page_count,
         };
         if changed.is_empty() {
-            return Ok(store.log.next_lsn());
+            return Ok(inner.log.next_lsn());
         }
 
-        let batch_start = store.log.next_lsn();
-        let mut prev = store.last_record_lsn;
+        let batch_start = inner.log.next_lsn();
+        let mut prev = inner.last_record_lsn;
         let mut written = 0usize;
         for pgno in &changed {
             let page = self.copies[pgno].clone();
-            let base = store.images.get(pgno).cloned();
+            let base = inner.images.get(pgno).cloned();
             if let Some(base) = base {
                 let span = diff_span(&base, &page);
                 if span.is_none() {
@@ -532,22 +632,36 @@ impl PageTx<'_> {
                 let (offset, chunk) = span.expect("已判有差异");
                 if 12 + chunk.len() < 8 + store.config.page_size as usize {
                     let payload = fmt::encode_delta_payload(*pgno, offset, &chunk)?;
-                    prev = store
+                    prev = inner
                         .log
                         .append(fmt::KIND_PAGE_DELTA, prev, batch_start, &payload)?;
                 } else {
-                    prev = append_full(store, *pgno, &page, prev, batch_start)?;
+                    prev = append_full(
+                        &mut inner,
+                        store.config.page_size,
+                        *pgno,
+                        &page,
+                        prev,
+                        batch_start,
+                    )?;
                 }
             } else {
-                prev = append_full(store, *pgno, &page, prev, batch_start)?;
+                prev = append_full(
+                    &mut inner,
+                    store.config.page_size,
+                    *pgno,
+                    &page,
+                    prev,
+                    batch_start,
+                )?;
             }
-            store.images.insert(*pgno, page);
+            inner.images.insert(*pgno, page);
             written += 1;
         }
         if written == 0 {
-            return Ok(store.log.next_lsn());
+            return Ok(inner.log.next_lsn());
         }
-        let commit_lsn = store.log.append(
+        let commit_lsn = inner.log.append(
             fmt::KIND_COMMIT,
             prev,
             batch_start,
@@ -555,30 +669,29 @@ impl PageTx<'_> {
         )?;
         store.maybe_crash(CrashStage::AfterWalAppend)?;
         if store.config.sync {
-            store.log.sync()?;
+            inner.log.sync()?;
         }
         store.maybe_crash(CrashStage::AfterWalSync)?;
 
         for pgno in &changed {
-            store
-                .pager
-                .write(&mut store.log, *pgno, &self.copies[pgno], commit_lsn)?;
+            inner.write_page(*pgno, &self.copies[pgno], commit_lsn)?;
         }
         if let Some(page0) = self.copies.get(&0) {
             let header = fmt::decode_page0(page0)?;
-            store.page_count = header.page_count;
-            store.free_pages = header.free_pages;
+            inner.page_count = header.page_count;
+            inner.free_pages = header.free_pages;
         }
-        store.last_record_lsn = commit_lsn;
-        store.commits += 1;
+        inner.last_record_lsn = commit_lsn;
+        inner.commits += 1;
         store.maybe_crash(CrashStage::AfterPoolApply)?;
-        store.auto_checkpoint()?;
+        store.auto_checkpoint(&mut inner)?;
         Ok(commit_lsn)
     }
 
     fn ensure_page0(&mut self) -> Result<()> {
         if !self.copies.contains_key(&0) {
-            let data = self.store.pager.read(&mut self.store.log, 0)?;
+            let mut inner = self.store.lock_inner();
+            let data = inner.read_page(0)?;
             self.copies.insert(0, data);
         }
         Ok(())
@@ -586,7 +699,8 @@ impl PageTx<'_> {
 
     fn ensure_page(&mut self, pgno: u32) -> Result<()> {
         if !self.copies.contains_key(&pgno) {
-            let data = self.store.pager.read(&mut self.store.log, pgno)?;
+            let mut inner = self.store.lock_inner();
+            let data = inner.read_page(pgno)?;
             self.copies.insert(pgno, data);
         }
         Ok(())
@@ -620,17 +734,18 @@ fn diff_span(base: &[u8], page: &[u8]) -> Option<(u32, Vec<u8>)> {
 }
 
 fn append_full(
-    store: &mut PageStore,
+    inner: &mut Inner,
+    page_size: u32,
     pgno: u32,
     page: &[u8],
     prev: u64,
     batch_start: u64,
 ) -> Result<u64> {
-    let mut payload = Vec::with_capacity(8 + store.config.page_size as usize);
+    let mut payload = Vec::with_capacity(8 + page_size as usize);
     payload.extend_from_slice(&pgno.to_le_bytes());
     payload.extend_from_slice(&[0u8; 4]);
     payload.extend_from_slice(page);
-    store
+    inner
         .log
         .append(fmt::KIND_PAGE, prev, batch_start, &payload)
 }
@@ -759,6 +874,7 @@ mod tests {
             segment_size: 1024 * 1024,
             pool_bytes: 64 * 512,
             auto_checkpoint_bytes: None,
+            flush_interval_ms: None,
             sync: true,
         }
     }
@@ -947,6 +1063,14 @@ mod tests {
             .validate(),
             Err(WalError::Size(_))
         ));
+        assert!(matches!(
+            StoreConfig {
+                flush_interval_ms: Some(0),
+                ..StoreConfig::default()
+            }
+            .validate(),
+            Err(WalError::Size(_))
+        ));
         for stage in [
             CrashStage::AfterWalAppend,
             CrashStage::AfterDataFlush,
@@ -1106,6 +1230,7 @@ mod tests {
             segment_size,
             pool_bytes,
             auto_checkpoint_bytes: None,
+            flush_interval_ms: None,
             sync: true,
         };
         let mut store = PageStore::open(&root, config, Some(store_id)).unwrap();
@@ -1213,9 +1338,35 @@ mod tests {
             data[0] = 0x22;
             data.to_vec()
         };
-        tx.store.images.insert(page, copy);
-        let before = tx.store.log.next_lsn();
+        {
+            let mut inner = tx.store.lock_inner();
+            inner.images.insert(page, copy);
+        }
+        let before = tx.store.lock_inner().log.next_lsn();
         assert_eq!(tx.commit().unwrap(), before);
+    }
+
+    #[test]
+    fn background_flush_writes_dirty_pages() {
+        let root = workspace("rust-flush-thread");
+        let mut flush_config = config();
+        flush_config.flush_interval_ms = Some(1);
+        let page;
+        {
+            let mut store = PageStore::open(&root, flush_config, Some(STORE_ID)).unwrap();
+            assert!(store.flush_thread.is_some());
+            let mut tx = store.begin();
+            page = tx.allocate().unwrap();
+            tx.get(page).unwrap().fill(0x5A);
+            tx.commit().unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            while store.stats().dirty_pages > 0 && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(store.stats().dirty_pages, 0);
+        }
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        assert_eq!(store.get(page).unwrap()[0], 0x5A);
     }
 
     #[test]

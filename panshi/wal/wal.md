@@ -9,8 +9,8 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 ## 1. 路线图
 
 **当前位置与下一步**：五门语言全部落地 —— Python spec、Rust 生产实现，以及 Go、C++、Zig 对等实现，
-覆盖格式、段管理、缓冲池、事务、增量页记录、页级 CRC、checkpoint 与打开恢复。后台刷脏在
-Python / Go / C++ / Zig 可用；下一步是 #149 的 Rust 后台刷脏与读者可见性。
+覆盖格式、段管理、缓冲池、事务、增量页记录、页级 CRC、checkpoint 与打开恢复。后台刷脏五语言
+齐全；下一步是 #149 的读者可见性。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -75,7 +75,7 @@ Python / Go / C++ / Zig 可用；下一步是 #149 的 Rust 后台刷脏与读�
 | 缓冲池与写前规则 | `Pager` | `Pager` | `Pager` | `pager`（包内） | `Pager` | 已落地 |
 | 页级 CRC（旁路表） | `Pager` 自动校验 | `Pager` | `Pager` | `pager`（包内） | `Pager` | 已落地 |
 | 增量页记录 | 批次内首改整页、后续写字节区间 | 同名 | 同名 | 同名 | 同名 | 已落地 |
-| 后台刷脏线程 | `StoreConfig.flush_interval_ms` | — | `StoreConfig::flush_interval_ms` | `StoreConfig.FlushIntervalMS` | `StoreConfig.flush_interval_ms` | 部分落地（缺 Rust） |
+| 后台刷脏线程 | `StoreConfig.flush_interval_ms` | `StoreConfig.flush_interval_ms` | `StoreConfig::flush_interval_ms` | `StoreConfig.FlushIntervalMS` | `StoreConfig.flush_interval_ms` | 已落地 |
 | 跨进程写者互斥 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | 已落地 |
 | 文件锁原语（共享 / 排它、阻塞 / 非阻塞） | `lock.acquire` | `lock::acquire` | `acquire_lock` | `AcquireLock` | `LockFile.acquire` | 已落地 |
 | 脏页写回与合并 | `Pager.flush` | `Pager::flush` | `Pager::flush` | `pager.flush`（包内） | `Pager.flush` | 已落地 |
@@ -115,7 +115,7 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 259 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 53 | `cargo test -p panshi wal` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 54 | `cargo test -p panshi wal` |
 | Go | `panshi/wal/*_test.go` | 139 | `go test ./panshi/wal/` |
 | C++ | `panshi/wal/wal_test.cpp` | 154 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig` | 19 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
@@ -164,5 +164,4 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 后台刷脏线程的对等实现 | Python、Go、C++、Zig 已有可选后台线程；Rust 未落地 | 需要把 `store.rs` 改成共享锁结构, 见 #149 | §2、§2.1 | #149 | 中 |
-| 多进程读与文件锁 | 写者排它锁与整文件共享 / 排它锁五语言齐全（`lock.py` / `lock.rs` / `lock.{h,cpp}` / `lock.go` / `lock.zig`），读者可见性未落地 | 见 #149 | §2.1 | #149 | 低 |
+| 多进程读与文件锁 | 整文件共享 / 排它锁原语五语言齐全；写者仍持排它锁直到关闭, `WalReader` 不取共享锁，只读进程无法与写者同时打开 | 需要写者只在写入期间持锁, 见 #149 | §2.1 | #149 | 低 |
