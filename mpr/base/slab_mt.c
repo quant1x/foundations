@@ -9,6 +9,10 @@
  *
  * 重复释放不做检测; 非法偏移按页状态与对齐报错。`slab_mt_reset` / `slab_mt_stats`
  * 要求静默。
+ *
+ * 并发前提是「每个块只释放一次」。由此可推出: 只要还有块没回到页里 (既不在本地链也不在远程链),
+ * `free_count` 就必然小于槽数; 所以「`free_count` 等于槽数」时页上没有在途的远程释放,
+ * 回收不会与别的线程的 `push_remote` 重叠。
  */
 
 #include "slab_mt.h"
@@ -24,6 +28,8 @@
 #endif
 
 #define SLAB_MT_NIL 0xFFFFFFFFu
+/// 槽号还原的除数基数: `magic = ceil(SLAB_MT_MAGIC_BASE / 槽宽)`, 见 `class_info_t`
+#define SLAB_MT_MAGIC_BASE (1ull << 32)
 
 enum page_kind {
     PAGE_FREE = 0,
@@ -122,6 +128,9 @@ static uint32_t head_tag(uint64_t value) {
 }
 
 static unsigned ilog2_floor(uint64_t value) {
+    if (value == 0) {
+        return 0;
+    }
 #if defined(_MSC_VER)
     unsigned long index = 0;
     _BitScanReverse64(&index, value);
@@ -146,6 +155,9 @@ static uint64_t slots_per_page(const struct slab_mt_pool *pool, uint32_t slot) {
     return pool->classes[slot].slots;
 }
 
+/// 请求大小所属的尺寸类
+///
+/// 调用方保证 `1 <= size <= page_size / 2`, 查表的桶号因此落在 `[0, page_size / 2 >> min_shift)`。
 static uint32_t class_of(const struct slab_mt_pool *pool, uint64_t size) {
     return pool->slot_of[(size - 1) >> pool->min_shift];
 }
@@ -331,6 +343,10 @@ static void build_buddy(struct slab_mt_pool *pool) {
     }
 }
 
+/// 把远程链整体收编到本地链 (仅属主调用)
+///
+/// 交换用的是 `acq_rel`: 它与每次 `push_remote` 的 release CAS 构成同步关系 (RMW 的释放序列
+/// 覆盖之前所有压栈), 所以下方遍历时用 `relaxed` 读链指针就够了。
 static void drain_remote(struct slab_mt_pool *pool, page_t *page) {
     uint64_t old = atomic_exchange_explicit(&page->remote_free, pack_head(SLAB_MT_NIL, 0),
                                             memory_order_acq_rel);
@@ -521,6 +537,8 @@ static bool reclaim_empty(struct slab_mt_heap *heap) {
         while (current != SLAB_MT_NIL) {
             page_t *page = &pool->pages[current];
             drain_remote(pool, page);
+            // 槽数等于空闲数 => 该页没有在分配方手里的块, 也就没有在途的远程释放:
+            // 块还在别人手上时, free_count 必然小于槽数 (见文件头的并发前提)。
             if ((uint64_t)page->free_count == per) {
                 uint32_t next = page->heap_next;
                 if (prev == SLAB_MT_NIL) {
@@ -631,7 +649,7 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
         classes[slot].size = (uint32_t)size;
         classes[slot].slots = (uint32_t)(page_size / size);
         classes[slot].mask = (size & (size - 1)) == 0 ? (uint32_t)(size - 1) : 0;
-        classes[slot].magic = (uint32_t)((0x100000000ull + size - 1) / size);
+        classes[slot].magic = (uint32_t)((SLAB_MT_MAGIC_BASE + size - 1) / size);
     }
 
     struct slab_mt_pool *pool = (struct slab_mt_pool *)calloc(1, sizeof(*pool));

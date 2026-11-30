@@ -174,6 +174,42 @@ class SharedSlabPoolTest(unittest.TestCase):
             pool.free(offset)
         self.assertEqual(pool.stats().bytes_used, 0)
 
+    def test_cross_thread_free_stress(self):
+        """**用例**: 多线程互相释放对方的块, 同时各自继续分配, 触发远程释放与空页回收
+        """
+        pool = SharedSlabPool(1024 * 1024, page_size=65536, max_heaps=8)
+        self.addCleanup(pool.close)
+        workers = 4
+        per_thread = 500
+        barrier = threading.Barrier(workers)
+        blocks: list[list[int]] = [[] for _ in range(workers)]
+        errors: list[BaseException] = []
+
+        def worker(index: int) -> None:
+            try:
+                blocks[index] = [pool.alloc(64) for _ in range(per_thread)]
+                barrier.wait()
+                # 释放下一个线程分配的那批: 这些释放全部走目标页的远程链
+                for offset in blocks[(index + 1) % workers]:
+                    pool.free(offset)
+                # 再各自分配与释放, 让被清空的页回收后重新绑定
+                for _ in range(per_thread):
+                    pool.free(pool.alloc(64))
+            except BaseException as exc:  # noqa: BLE001 - 线程内异常汇总后统一断言
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(index,)) for index in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertFalse(errors, errors)
+        stats = pool.stats()
+        self.assertEqual(stats.bytes_used, 0)
+        for item in stats.slots:
+            self.assertEqual(item.slots_used, 0)
+
     def test_reset(self):
         """**用例**: reset 一次释放全池、统计归零, 且可重复调用
         """

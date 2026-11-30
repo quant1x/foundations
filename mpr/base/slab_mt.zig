@@ -14,6 +14,10 @@
 //!
 //! 快路径没有全局自由链、没有位图、没有互斥锁。重复释放不做检测,
 //! 非法偏移会按页状态与对齐报错。`reset` / `stats` 要求静默。
+//!
+//! 并发前提是「每个块只释放一次」。由此可推出: 只要还有块没回到页里 (既不在本地链也不在远程链),
+//! `free_count` 就必然小于槽数; 所以「`free_count` 等于槽数」时页上没有在途的远程释放,
+//! 回收不会与别的线程的 `pushRemote` 重叠。
 
 const std = @import("std");
 
@@ -395,6 +399,7 @@ pub const Heap = struct {
                 const page = &self.pool.pages[current];
                 const per = self.pool.slotsPerPage(slot);
                 self.pool.drainRemote(page);
+                // 槽数等于空闲数 => 该页没有在分配方手里的块, 也就没有在途的远程释放
                 if (page.free_count == per) {
                     const next = page.heap_next;
                     if (prev == NIL) {
@@ -713,6 +718,9 @@ pub const Pool = struct {
     }
 
     /// 把远程链整体收编到本地链 (仅属主调用)
+    ///
+    /// 交换用 `acq_rel`: 它与每次 `pushRemote` 的 release CAS 构成同步关系 (RMW 的释放序列覆盖
+    /// 之前的压栈), 所以下面遍历时用 `monotonic` 读链指针就够了。
     fn drainRemote(self: *Pool, page: *Page) void {
         const old = page.remote_free.swap(
             packHead(NIL, unpackHead(page.remote_free.load(.monotonic)).tag +% 1),
