@@ -137,6 +137,40 @@ namespace panshi::wal {
         bool                                               done_ = false;
     };
 
+    /// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
+    ///
+    /// 写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在
+    /// 重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的
+    /// 始终是已提交状态, 不需要与写者抢锁。
+    class StoreReader {
+    public:
+        /// 打开库目录建立只读视图。
+        ///
+        /// @param path 库目录
+        /// @throws std::system_error 数据文件缺失或打不开
+        /// @throws WalFormatError 页 0 或段头格式不符
+        /// @throws WalCorruptError 数据文件缺页
+        explicit StoreReader(std::filesystem::path path);
+
+        /// 已提交的页数(含页 0), 跟随重放后的页 0。
+        [[nodiscard]] std::uint32_t page_count() const;
+
+        /// 读取一页的已提交内容。
+        ///
+        /// @param pgno 页号
+        /// @return 页内容
+        /// @throws WalCorruptError 页号越界或数据文件缺页
+        [[nodiscard]] std::vector<std::uint8_t> get(std::uint32_t pgno) const;
+
+    private:
+        [[nodiscard]] std::vector<std::uint8_t> read_file(std::uint32_t pgno) const;
+        void                                    replay(const WalScan &scan);
+
+        std::filesystem::path                              data_path_;
+        Page0Header                                        header_;
+        std::map<std::uint32_t, std::vector<std::uint8_t>> pages_;
+    };
+
     /// 以 WAL 为核心的页存储: 事务、页分配、提交、checkpoint 与打开即恢复。
     ///
     /// 一个库目录由 `store.data`(定长页) 与 `wal/`(段文件) 组成。写事务在私有页副本上修改,

@@ -766,6 +766,78 @@ namespace {
         }
     }
 
+    // ---- 只读视图 ---------------------------------------------------------
+
+    void store_reader() {
+        const fs::path root = workspace("store-reader");
+        const StoreId  id   = test_store_id();
+        std::uint32_t  page = 0;
+        PageStore      store(root, test_config(), id);
+        {
+            auto tx = store.begin();
+            page    = tx->allocate();
+            fill_page(tx->get(page), 0x31);
+            tx->commit();
+        }
+        {
+            StoreReader reader(root);
+            check("只读视图/页数", reader.page_count() == store.page_count());
+            check("只读视图/已提交页", reader.get(page)[0] == 0x31);
+        }
+        {
+            auto tx   = store.begin();
+            auto view = tx->get(page);
+            view[0]   = 0x11;
+            view[1]   = 0x22;
+            view[2]   = 0x33;
+            view[3]   = 0x44;
+            tx->commit();
+        }
+        {
+            StoreReader reader(root);
+            const auto  data = reader.get(page);
+            const bool  head = data[0] == 0x11 && data[1] == 0x22 && data[2] == 0x33 && data[3] == 0x44 &&
+                               data[4] == 0x31;
+            check("只读视图/增量重放", head);
+            check_throws<WalCorruptError>("只读视图/页号越界", [&] { (void)reader.get(0); });
+            check_throws<WalCorruptError>("只读视图/未分配页", [&] { (void)reader.get(99); });
+        }
+        store.checkpoint();
+        {
+            StoreReader reader(root);
+            check("只读视图/数据文件页", reader.get(page)[0] == 0x11);
+        }
+        store.close();
+
+        const fs::path missing = workspace("store-reader-missing");
+        check_throws<std::system_error>("只读视图/缺数据文件", [&] { StoreReader reader(missing); });
+
+        const fs::path short_root = workspace("store-reader-short");
+        {
+            std::ofstream out(short_root / "store.data", std::ios::binary);
+            out << "0123456789";
+        }
+        check_throws<WalFormatError>("只读视图/页 0 头不足", [&] { StoreReader reader(short_root); });
+
+        const fs::path cut    = workspace("store-reader-truncated");
+        std::uint32_t  second = 0;
+        {
+            PageStore  store2(cut, test_config(), id);
+            auto       tx    = store2.begin();
+            const auto first = tx->allocate();
+            second           = tx->allocate();
+            fill_page(tx->get(first), 0x61);
+            fill_page(tx->get(second), 0x62);
+            tx->commit();
+            store2.checkpoint();
+        }
+        fs::resize_file(cut / "store.data", 2 * 512);
+        {
+            StoreReader reader(cut);
+            check_throws<WalCorruptError>("只读视图/缺页", [&] { (void)reader.get(second); });
+        }
+    }
+
     // ---- 页校验 -----------------------------------------------------------
 
     void page_checksum() {
@@ -1013,6 +1085,7 @@ int main(int argc, char **argv) {
         writer_lock();
         file_lock(argv[0]);
         background_flush();
+        store_reader();
         page_checksum();
         log_and_reader();
     } catch (const std::exception &error) {

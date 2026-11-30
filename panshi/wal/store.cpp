@@ -59,6 +59,83 @@ namespace panshi::wal {
 
     }  // namespace
 
+    // ---- StoreReader ------------------------------------------------------
+
+    StoreReader::StoreReader(std::filesystem::path path) : data_path_(std::move(path) / "store.data") {
+        File                file      = File::open(data_path_);
+        const std::uint64_t size      = file.size();
+        const std::size_t   head_size = static_cast<std::size_t>(std::min<std::uint64_t>(size, PAGE0_HEADER_SIZE));
+        std::vector<std::uint8_t> head(head_size);
+        if (!head.empty()) {
+            file.read_exact(0, head);
+        }
+        header_ = decode_page0(head);
+        const WalReader reader(
+            data_path_.parent_path() / "wal", header_.page_size, header_.segment_size, header_.store_id);
+        replay(reader.scan(0));
+    }
+
+    std::uint32_t StoreReader::page_count() const {
+        const auto entry = pages_.find(0);
+        if (entry == pages_.end()) {
+            return header_.page_count;
+        }
+        return decode_page0(entry->second).page_count;
+    }
+
+    std::vector<std::uint8_t> StoreReader::get(std::uint32_t pgno) const {
+        const std::uint32_t count = page_count();
+        if (pgno < 1 || pgno >= count) {
+            throw WalCorruptError("页号 " + std::to_string(pgno) + " 越界: 当前页数 " + std::to_string(count));
+        }
+        const auto entry = pages_.find(pgno);
+        if (entry != pages_.end()) {
+            return entry->second;
+        }
+        return read_file(pgno);
+    }
+
+    std::vector<std::uint8_t> StoreReader::read_file(std::uint32_t pgno) const {
+        File                      file   = File::open(data_path_);
+        const std::uint64_t       offset = static_cast<std::uint64_t>(pgno) * header_.page_size;
+        std::vector<std::uint8_t> data(header_.page_size);
+        if (file.size() < offset + header_.page_size) {
+            throw WalCorruptError("数据文件缺页 " + std::to_string(pgno));
+        }
+        file.read_exact(offset, data);
+        return data;
+    }
+
+    void StoreReader::replay(const WalScan &scan) {
+        const WalRecord    *checkpoint = scan.last_checkpoint();
+        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
+        for (const WalBatch &batch : scan.batches) {
+            if (batch.start_lsn < redo) {
+                continue;
+            }
+            for (const WalRecord &record : batch.records) {
+                if (record.kind == KIND_PAGE_DELTA) {
+                    const DecodedDelta        delta = decode_delta(record.payload, header_.page_size);
+                    std::vector<std::uint8_t> page;
+                    const auto                entry = pages_.find(delta.pgno);
+                    if (entry != pages_.end()) {
+                        page = std::move(entry->second);
+                        pages_.erase(entry);
+                    } else {
+                        page = read_file(delta.pgno);
+                    }
+                    std::copy(delta.chunk.begin(),
+                              delta.chunk.end(),
+                              page.begin() + static_cast<std::ptrdiff_t>(delta.offset));
+                    pages_[delta.pgno] = std::move(page);
+                } else {
+                    const std::uint32_t pgno = read_u32(record.payload, 0);
+                    pages_[pgno] = std::vector<std::uint8_t>(record.payload.begin() + 8, record.payload.end());
+                }
+            }
+        }
+    }
+
     // ---- PageStore --------------------------------------------------------
 
     PageStore::PageStore(std::filesystem::path path, const StoreConfig &config, std::optional<StoreId> store_id)
