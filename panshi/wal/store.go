@@ -6,6 +6,8 @@ package wal
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -700,4 +702,122 @@ func uint32LE(value uint32) []byte {
 	buf := make([]byte, 4)
 	binary.LittleEndian.PutUint32(buf, value)
 	return buf
+}
+
+// StoreReader 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
+//
+// 写者独占 store.lock 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在重放里
+// 会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的始终是已提交
+// 状态, 不需要与写者抢锁。
+type StoreReader struct {
+	dataPath  string
+	header    Page0Header
+	pages     map[uint32][]byte
+	pageCount uint32
+}
+
+// OpenReader 打开库目录建立只读视图。
+func OpenReader(path string) (*StoreReader, error) {
+	dataPath := filepath.Join(path, "store.data")
+	file, err := osOpen(dataPath)
+	if err != nil {
+		return nil, err
+	}
+	head := make([]byte, Page0HeaderSize)
+	count, readErr := fileReadAt(file, head, 0)
+	_ = fileClose(file)
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, readErr
+	}
+	header, err := decodePage0(head[:count])
+	if err != nil {
+		return nil, err
+	}
+	// 页 0 已经校验过页大小与段大小, 构造扫描器不会再失败。
+	scanner, _ := NewWalReader(filepath.Join(path, "wal"), header.PageSize, header.SegmentSize, header.StoreID)
+	scan, err := scanner.Scan(0)
+	if err != nil {
+		return nil, err
+	}
+	reader := &StoreReader{dataPath: dataPath, header: header, pages: make(map[uint32][]byte), pageCount: header.PageCount}
+	if err := reader.replay(scan); err != nil {
+		return nil, err
+	}
+	if page0, ok := reader.pages[0]; ok {
+		replayed, _ := decodePage0(page0)
+		reader.pageCount = replayed.PageCount
+	}
+	return reader, nil
+}
+
+// PageCount 返回已提交的页数(含页 0), 跟随重放后的页 0。
+func (r *StoreReader) PageCount() uint32 { return r.pageCount }
+
+// Get 读取一页的已提交内容。
+func (r *StoreReader) Get(pgno uint32) ([]byte, error) {
+	if pgno < 1 || pgno >= r.pageCount {
+		return nil, errf(ErrCorrupt, "页号 %d 越界: 当前页数 %d", pgno, r.pageCount)
+	}
+	if page, ok := r.pages[pgno]; ok {
+		out := make([]byte, len(page))
+		copy(out, page)
+		return out, nil
+	}
+	return r.readFile(pgno)
+}
+
+// Close 释放重放页; 只读视图没有文件句柄要关。
+func (r *StoreReader) Close() { r.pages = nil }
+
+func (r *StoreReader) readFile(pgno uint32) ([]byte, error) {
+	file, err := osOpen(r.dataPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = fileClose(file) }()
+	data := make([]byte, r.header.PageSize)
+	count, readErr := fileReadAt(file, data, int64(pgno)*int64(r.header.PageSize))
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return nil, readErr
+	}
+	if count != len(data) {
+		return nil, errf(ErrCorrupt, "数据文件缺页 %d: 只读到 %d 字节", pgno, count)
+	}
+	return data, nil
+}
+
+func (r *StoreReader) replay(scan WalScan) error {
+	redo := uint64(0)
+	if checkpoint, ok := scan.LastCheckpoint(); ok {
+		redo = checkpoint.EndLSN
+	}
+	for _, batch := range scan.Batches {
+		if batch.StartLSN < redo {
+			continue
+		}
+		for _, record := range batch.Records {
+			if record.Kind == KindPageDelta {
+				// 扫描阶段已经校验过增量载荷, 这里不会再失败。
+				pgno, offset, chunk, _ := decodeDelta(record.Payload, r.header.PageSize)
+				page, ok := r.pages[pgno]
+				if !ok {
+					loaded, err := r.readFile(pgno)
+					if err != nil {
+						return err
+					}
+					page = loaded
+				}
+				patched := make([]byte, len(page))
+				copy(patched, page)
+				copy(patched[offset:], chunk)
+				r.pages[pgno] = patched
+				continue
+			}
+			pgno := binary.LittleEndian.Uint32(record.Payload[0:4])
+			page := make([]byte, len(record.Payload)-8)
+			copy(page, record.Payload[8:])
+			r.pages[pgno] = page
+		}
+	}
+	return nil
 }
