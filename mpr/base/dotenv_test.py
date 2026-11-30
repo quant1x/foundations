@@ -156,7 +156,8 @@ class DotenvTest(unittest.TestCase):
         self.assertEqual("first", dotenv.env("PANSHI_PROBE"))
         self._env_file("PANSHI_PROBE=second\n")
         # 显式把 mtime 往前推, 免得同一次测试内的两次写盘落在同一个时间刻度上
-        os.utime(path, ns=(os.stat(path).st_mtime_ns + 10 ** 9,) * 2)
+        stamp = os.stat(path).st_mtime_ns + 10 ** 9
+        os.utime(path, ns=(stamp, stamp))
         self.assertEqual("second", dotenv.env("PANSHI_PROBE"))
 
     def test_appearing_dotenv_is_noticed(self) -> None:

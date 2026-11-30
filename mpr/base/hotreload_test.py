@@ -38,7 +38,8 @@ class ReloaderTest(unittest.TestCase):
 
         :param path: 目标文件
         """
-        os.utime(path, ns=(os.stat(path).st_mtime_ns + 10 ** 9,) * 2)
+        stamp = os.stat(path).st_mtime_ns + 10 ** 9
+        os.utime(path, ns=(stamp, stamp))
 
     def test_loads_once_when_files_are_stable(self) -> None:
         """文件没动就只取一次数"""

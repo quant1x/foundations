@@ -257,13 +257,15 @@ def quote_from_mopr(day: date, currency: str, base: str = 'CNY',
                 'mechanism': 'official', 'fixing_time': '', 'stale': False}
 
     try:
-        from mopr.base.timestamp import Timestamp
-        from mopr.data.finance import exchange_rate
+        from mopr.base.timestamp import Timestamp  # pyright: ignore[reportMissingImports]
+        from mopr.data.finance import exchange_rate  # pyright: ignore[reportMissingImports]
     except Exception as e:                        # mopr 未安装时不猜价
         raise ContractError('mopr 不可用: %s' % e) from None
     try:
-        from mopr.data.contrib.forex.quote import (UnsupportedCurrencyError,
-                                                   UnsupportedSourceError)
+        from mopr.data.contrib.forex.quote import (  # pyright: ignore[reportMissingImports]
+            UnsupportedCurrencyError,
+            UnsupportedSourceError,
+        )
     except ImportError:                           # 老版本没有细分异常, 退回基类
         UnsupportedCurrencyError = UnsupportedSourceError = ValueError
 

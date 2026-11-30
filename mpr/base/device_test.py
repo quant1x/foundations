@@ -70,18 +70,20 @@ saved_platform = sys.platform
 saved_sysconf = getattr(os, "sysconf", None)
 try:
     sys.platform = "linux"
-    os.sysconf = lambda name: 8192
+    os.sysconf = lambda name: 8192  # pyright: ignore[reportAttributeAccessIssue]
     check("POSIX 分支", fresh() == 8192)
-    os.sysconf = lambda name: 3
+    os.sysconf = lambda name: 3  # pyright: ignore[reportAttributeAccessIssue]
     expect_error("POSIX 非法值", fresh)
-    os.sysconf = lambda name: (_ for _ in ()).throw(OSError("boom"))
+    os.sysconf = lambda name: (_ for _ in ()).throw(  # pyright: ignore[reportAttributeAccessIssue]
+        OSError("boom")
+    )
     expect_error("POSIX 取不到值", fresh)
 finally:
     sys.platform = saved_platform
     if saved_sysconf is None:
-        del os.sysconf
+        del os.sysconf  # pyright: ignore[reportAttributeAccessIssue]
     else:
-        os.sysconf = saved_sysconf
+        os.sysconf = saved_sysconf  # pyright: ignore[reportAttributeAccessIssue]
 
 # Windows 分支: 用假的 GetSystemInfo 在任何平台上都走一遍
 saved_windll = getattr(ctypes, "windll", None)

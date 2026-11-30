@@ -10,6 +10,8 @@
 import io
 import math
 
+from typing import cast
+
 from mpr.flag import (
     ErrorHandling,
     FlagError,
@@ -36,6 +38,15 @@ def check(name: str, condition: bool, detail: str = "") -> None:
         print(f"FAIL {name}" + (f" | {detail}" if detail else ""))
 
 
+def output_text(fs: FlagSet) -> str:
+    """读取测试写入的输出缓冲
+
+    :param fs: 待解析的命令行集合
+    :return: 缓冲中的文本
+    """
+    return cast(io.StringIO, fs.output).getvalue()
+
+
 def _parse_error(args: list[str], **kwargs) -> tuple[str, str]:
     """跑一次注定失败的解析, 取异常文本与当时的输出
 
@@ -50,8 +61,8 @@ def _parse_error(args: list[str], **kwargs) -> tuple[str, str]:
     try:
         fs.parse(args)
     except FlagError as exc:
-        return str(exc), fs.output.getvalue()
-    return "", fs.output.getvalue()
+        return str(exc), output_text(fs)
+    return "", output_text(fs)
 
 
 # ---- 取值形式 ----------------------------------------------------------
@@ -160,7 +171,7 @@ except HelpRequested as exc:
     check("`-h` 抛 HelpRequested", str(exc) == "flag: help requested", str(exc))
 else:
     check("`-h` 抛 HelpRequested", False, "未抛出")
-check("`-h` 打印 usage", fs.output.getvalue() == "Usage of demo:\n  -v\tverbose\n", fs.output.getvalue())
+check("`-h` 打印 usage", output_text(fs) == "Usage of demo:\n  -v\tverbose\n", output_text(fs))
 
 fs = FlagSet("demo")
 fs.output = io.StringIO()
@@ -411,22 +422,26 @@ expected = (
     "    \ttag (default \"x\")\n"
     "  -v\tverbose\n"
 )
-check("usage 版式", fs.output.getvalue() == expected, repr(fs.output.getvalue()))
+check("usage 版式", output_text(fs) == expected, repr(output_text(fs)))
 
 fs = FlagSet("demo")
 fs.bool("on", True, "enabled")
 fs.output = io.StringIO()
 fs.print_defaults()
-check("布尔默认值", fs.output.getvalue() == "  -on\n    \tenabled (default true)\n", repr(fs.output.getvalue()))
+check("布尔默认值", output_text(fs) == "  -on\n    \tenabled (default true)\n", repr(output_text(fs)))
 
 fs = FlagSet()
 fs.string("file", "", "read `path` now")
-_placeholder, _usage = unquote_usage(fs.lookup("file"))
+file_flag = fs.lookup("file")
+assert file_flag is not None
+_placeholder, _usage = unquote_usage(file_flag)
 check("反引号占位名", _placeholder == "path" and _usage == "read path now")
 
 fs = FlagSet()
 fs.string("file", "", "read `path now")
-_placeholder, _usage = unquote_usage(fs.lookup("file"))
+file_flag = fs.lookup("file")
+assert file_flag is not None
+_placeholder, _usage = unquote_usage(file_flag)
 check("单个反引号退回类型名", _placeholder == "string" and _usage == "read `path now")
 
 # ---- 状态快照 ----------------------------------------------------------
@@ -434,8 +449,10 @@ check("单个反引号退回类型名", _placeholder == "string" and _usage == "
 fs = FlagSet("demo")
 count = fs.int("n", 0, "count")
 fs.parse(["-n", "3"])
-check("default 保留注册时快照", fs.lookup("n").default == "0", fs.lookup("n").default)
-check("string 去引号写入", fs.lookup("n").value.string() == "3")
+number_flag = fs.lookup("n")
+assert number_flag is not None
+check("default 保留注册时快照", number_flag.default == "0", number_flag.default)
+check("string 去引号写入", number_flag.value.string() == "3")
 
 print()
 if _failures:
