@@ -38,6 +38,16 @@ var (
 	ErrUnknownZone = errors.New("unknown zone")
 )
 
+// OffsetInfo 是某时刻在该时区的偏移、缩写与 DST 标志。
+type OffsetInfo struct {
+	// Offset 是 UTC 偏移, 单位秒。
+	Offset int
+	// Abbreviation 是时区缩写, 如 CST / EDT。
+	Abbreviation string
+	// IsDST 表示该时刻是否处于夏令时。
+	IsDST bool
+}
+
 // TimezoneOf 返回某地区的 IANA 时区; 未登记的返回 UTC。
 // Zones 返回当前 tzdb 的全部时区名, 去重后排序。
 //
@@ -164,12 +174,22 @@ func Load(name string) (*time.Location, error) {
 
 // OffsetAt 返回某时刻在该时区的 UTC 偏移, 单位秒(东八区为 28800)。
 func OffsetAt(name string, timestamp int64) (int, error) {
+	info, err := OffsetInfoOf(name, timestamp)
+	return info.Offset, err
+}
+
+// OffsetInfoOf 返回某时刻在该时区的偏移、缩写与 DST 标志。
+//
+// 缩写来自 TZif 的类型记录或尾部的 POSIX TZ 字符串; 固定偏移(UTC / Etc/GMT±n)不触盘,
+// 缩写与 tzdata 一致(UTC 与 -08 / +08)。
+func OffsetInfoOf(name string, timestamp int64) (OffsetInfo, error) {
 	zone, err := Load(name)
 	if err != nil {
-		return 0, err
+		return OffsetInfo{}, err
 	}
-	_, offset := time.Unix(timestamp, 0).In(zone).Zone()
-	return offset, nil
+	moment := time.Unix(timestamp, 0).In(zone)
+	abbreviation, offset := moment.Zone()
+	return OffsetInfo{Offset: offset, Abbreviation: abbreviation, IsDST: moment.IsDST()}, nil
 }
 
 // ClassifyLocal 返回墙钟时刻在该时区的类型。
@@ -277,7 +297,15 @@ func fixedOffset(name string) (*time.Location, bool) {
 	if sign == '+' {
 		hours = -hours
 	}
-	return time.FixedZone(name, hours*3600), true
+	mark := "+"
+	if sign == '+' {
+		mark = "-"
+	}
+	value := hours
+	if value < 0 {
+		value = -value
+	}
+	return time.FixedZone(fmt.Sprintf("%s%02d", mark, value), hours*3600), true
 }
 
 func canonical(name string) (string, error) {

@@ -26,6 +26,8 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 - **歧义**：`classify_local` 只回答类型，取值由 `to_timestamp` 按 PEP 495 的 `fold=0` 办（缺口取跳前
   偏移，折叠取较早一次）；是否跳过缺口由调用方决定。
 - **单位与精度**：秒；TZif 不含闰秒，超出 transition 表的部分按文件尾部的 POSIX TZ 解释。
+- **缩写与 DST**：`offset_info` 一次给出偏移、缩写与 `isdst`；`isdst` 取 TZif 类型记录或尾部规则的
+  DST 标记，不由“偏移是否等于标准时间”推断。固定偏移的缩写与 tzdata 一致：`UTC` 与 `-08` / `+08`。
 - **大小写**：时区名大小写敏感，与 `ZoneInfo` 一致。
 - **进程内缓存**：`load` 按名字缓存解析结果；tzdb 更新后已在内存里的对象不会变，需要重新
   解析时调 `load.cache_clear()`。
@@ -39,6 +41,7 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 | 时区是否存在 | `contains` | `contains` | `contains` | `Contains` | `contains` | 已落地 |
 | 按时区名取 `tzinfo` | `load` | `load` | `load` | `Load` | `load` | 已落地 |
 | 某时刻的 UTC 偏移 | `offset_at` | `offset_at` | `offset_at` | `OffsetAt` | `offsetAt` | 已落地 |
+| 某时刻的缩写与 DST 标志 | `offset_info` | `offset_info` | `offset_info` | `OffsetInfoOf` | `offsetInfo` | 已落地 |
 | 墙钟类型（缺口 / 折叠） | `classify_local` | `classify_local` | `classify` | `ClassifyLocal` | `classify` | 已落地 |
 | 墙钟转时间戳 | `to_timestamp` | `to_timestamp` | `to_timestamp` | `ToTimestamp` | `toTimestamp` | 已落地 |
 | tzdb 引导（探测 / 下载 / 校验 / 换目录） | `tzdb.ensure` | `tzdb::ensure` | `detail::ensure` | `ensureTZDB` | `tzdb.ensure` | 已落地 |
@@ -80,10 +83,15 @@ managed}` 显式给出缓存根；Rust / Go / C++ 只读进程环境变量，不
 失败时静默沿用旧数据（无日志依赖）；Windows 上 Rust 与 C++ 的 `current` 替换不是原子的，读侧
 会重试 3 次（Go 的 `os.Rename` 在 Windows 上直接覆盖）。
 
-**TZif 解析**：五侧都有 `tzif` 模块。Python / Rust / Go 的 `tzif` 只做 parse，分别委托标准库
-`zoneinfo`、jiff、`time.LoadLocationFromTZData`；C++ 与 Zig 的 `tzif` 自己解析（RFC 8536，含 POSIX footer），
-因为它们的标准库没有该能力。`std::chrono::tzdb` 无法指向自建目录，MSVC 走注册表；
-`date` 的 manual 模式读的是 IANA **源码**，接不上 zic 产物，故都不采用。
+**TZif 解析**：Python 的 `tzif.py` 按 RFC 8536 自己解析 v1–v4 —— 两份头、32/64 位块、类型记录、
+缩写表与 POSIX 尾部，解析结果同时充当 `datetime` 的 `tzinfo`；Rust 与 Go 分别交给 jiff 与
+`time.LoadLocationFromTZData`，C++ 与 Zig 自解析，因为它们的标准库没有该能力。五侧用同一个
+`offset_info` 暴露偏移、缩写与 DST 标志，样本逐条对拍。`std::chrono::tzdb` 无法指向自建目录，
+MSVC 走注册表；`date` 的 manual 模式读的是 IANA **源码**，接不上 zic 产物，故都不采用。
+
+**已知差异**：`America/Nuuk`（`America/Godthab` 同数据）在 2023-10-29 01:00–02:00 UTC 的 `fold`
+有分歧。该区 2023 年没有夏令时，文件末条转移正好落在尾部规则的名义换季时刻；`zoneinfo` 按尾部
+规则判成重复小时，本模块以文件转移为准判为不重复。偏移、缩写与 DST 标志两侧一致。
 
 ## 3. 依赖
 
@@ -123,20 +131,21 @@ managed}` 显式给出缓存根；Rust / Go / C++ 只读进程环境变量，不
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/data/zone_test.py` | 51 | `python -m panshi.data.zone_test` |
+| Python（spec） | `panshi/data/zone_test.py` | 71 | `python -m panshi.data.zone_test` |
 | Rust | `panshi/data/zone.rs` 内联 `mod tests` | 7 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
-| C++ | `panshi/data/zone_test.cpp` | 27 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
-| Go | `panshi/data/zone_test.go` | 6 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
+| C++ | `panshi/data/zone_test.cpp` | 30 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
+| Go | `panshi/data/zone_test.go` | 7 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
 | Zig | `panshi/data/zone_test.zig` | 7 ＋ 1（真实下载，手动） | `zig test panshi/data/zone_test.zig`；网络用例跑 `zig test panshi/data/tzdb_live_test.zig` |
 
-**样本**：五侧都在用例里现拼两个时区（一个固定 +8，一个带春季前拨与秋季回拨），覆盖缺口与折叠；
-Rust 与 Go 另有托管目录用例，读一份临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实
-下载用例，验证探测 / 下载 / 解压 / 换目录整条路径。
+**样本**：五侧都在用例里现拼三个时区（一个固定 +8，一个带春季前拨与秋季回拨，一个只有
+`EST5EDT,M3.2.0,M11.1.0` 尾部规则、没有转移表），覆盖缺口、折叠与 POSIX 尾部；Rust 与 Go 另有
+托管目录用例，读一份临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实下载用例，
+验证探测 / 下载 / 解压 / 换目录整条路径。
 **仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
 
 **跨语言对拍**：`zone_samples.json` 由 Python 生成（`python -m panshi.data.zone_test --write-samples`），
-内含两个合成 TZif 的 SHA-256、清单、偏移与墙钟用例；Rust / Go / C++ / Zig 的用例都读同一份
-JSON，先比对字节摘要、再逐条断言。
+内含三个合成 TZif 的 SHA-256、清单、偏移、墙钟与缩写用例；Rust / Go / C++ / Zig 的用例都读
+同一份 JSON，先比对字节摘要、再逐条断言。
 
 **地区映射**的用例在 `panshi/data/region_test.py`（3 项）、`region.rs` 的 `mod tests`（3 项）与
 `region_test.go`（1 项），不属于本模块。
@@ -176,6 +185,7 @@ JSON，先比对字节摘要、再逐条断言。
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
 | 偏移 / 缺口 / 折叠 | `zone_samples.json`（Python 生成）；Rust / Go / C++ / Zig 均接入 | TZif 字节摘要一致；同一组时刻的偏移与分类一致 | 五个模块的用例命令见 §4.1 |
+| 缩写 / DST / 尾部规则 | 同上（`infos` 段，含只有 POSIX 尾部的合成时区） | 同一组时刻的偏移、缩写与 `isdst` 一致 | 五个模块的用例命令见 §4.1 |
 
 ## 5. TODO
 

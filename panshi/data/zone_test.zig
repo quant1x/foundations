@@ -21,6 +21,7 @@ const Samples = struct {
     sha256: std.json.Value,
     offsets: []const struct { zone: []const u8, timestamp: i64, offset: i32 },
     civils: []const struct { zone: []const u8, civil: [6]i32, kind: []const u8, timestamp: i64 },
+    infos: []const struct { zone: []const u8, timestamp: i64, offset: i32, abbreviation: []const u8, isdst: bool },
 };
 
 const spring = 1_710_054_000; // 2024-03-10T07:00Z 前拨
@@ -71,6 +72,44 @@ fn buildTzif(allocator: std.mem.Allocator, transitions: []const TzTransition, ty
     return out.toOwnedSlice(allocator);
 }
 
+/// 拼一个只带 POSIX 尾部的 TZif v2：两份头与数据块，尾部一行规则。
+fn buildTzifV2(allocator: std.mem.Allocator, types: []const TzType, footer: []const u8) ![]u8 {
+    var designations: std.ArrayList(u8) = .empty;
+    defer designations.deinit(allocator);
+    var indices: std.ArrayList(u8) = .empty;
+    defer indices.deinit(allocator);
+    for (types) |item| {
+        try indices.append(allocator, @intCast(designations.items.len));
+        try designations.appendSlice(allocator, item.name);
+        try designations.append(allocator, 0);
+    }
+
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(allocator);
+    for (0..2) |_| {
+        try out.appendSlice(allocator, "TZif2");
+        try out.appendNTimes(allocator, 0, 15);
+        try putU32(&out, allocator, 0);
+        try putU32(&out, allocator, 0);
+        try putU32(&out, allocator, 0);
+        try putU32(&out, allocator, 0);
+        try putU32(&out, allocator, @intCast(types.len));
+        try putU32(&out, allocator, @intCast(designations.items.len));
+        for (types, 0..) |item, index| {
+            var bytes: [4]u8 = undefined;
+            std.mem.writeInt(i32, &bytes, item.offset, .big);
+            try out.appendSlice(allocator, &bytes);
+            try out.append(allocator, @intFromBool(item.dst));
+            try out.append(allocator, indices.items[index]);
+        }
+        try out.appendSlice(allocator, designations.items);
+    }
+    try out.append(allocator, 10);
+    try out.appendSlice(allocator, footer);
+    try out.append(allocator, 10);
+    return out.toOwnedSlice(allocator);
+}
+
 const Fixture = struct {
     tmp: std.testing.TmpDir,
     base: []u8,
@@ -90,8 +129,15 @@ const Fixture = struct {
         );
         defer allocator.free(dst);
         try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/tzdata/zoneinfo/Test/Dst", .data = dst });
+        const posix = try buildTzifV2(
+            allocator,
+            &.{ .{ .offset = -5 * 3600, .dst = false, .name = "EST" }, .{ .offset = -4 * 3600, .dst = true, .name = "EDT" } },
+            "EST5EDT,M3.2.0,M11.1.0",
+        );
+        defer allocator.free(posix);
+        try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/tzdata/zoneinfo/Test/Posix", .data = posix });
         try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/version", .data = "2026.6\n" });
-        try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/zones", .data = "Test/Dst\nTest/Fixed\n" });
+        try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/zones", .data = "Test/Dst\nTest/Fixed\nTest/Posix\n" });
         try tmp.dir.writeFile(testing.io, .{ .sub_path = "2026.6/iana", .data = "2026f\n" });
         try tmp.dir.writeFile(testing.io, .{ .sub_path = "current", .data = "2026.6\n" });
         return .{ .tmp = tmp, .base = base, .allocator = allocator };
@@ -116,9 +162,12 @@ test "固定偏移不触盘" {
     var west = try zone.load(cache, "Etc/GMT+8");
     defer west.deinit();
     try testing.expectEqual(@as(i32, -8 * 3600), west.offsetAt(0));
+    try testing.expectEqualStrings("-08", west.offsetInfo(0).abbreviation);
     var east = try zone.load(cache, "Etc/GMT-8");
     defer east.deinit();
     try testing.expectEqual(@as(i32, 8 * 3600), east.offsetAt(0));
+    try testing.expectEqualStrings("+08", east.offsetInfo(0).abbreviation);
+    try testing.expectEqualStrings("UTC", utc.offsetInfo(0).abbreviation);
 }
 
 test "非法名被拒" {
@@ -157,9 +206,10 @@ test "托管目录与全量清单" {
 
     const names = try zone.zones(cache);
     defer zone.freeZoneNames(allocator, names);
-    try testing.expectEqual(@as(usize, 2), names.len);
+    try testing.expectEqual(@as(usize, 3), names.len);
     try testing.expectEqualStrings("Test/Dst", names[0]);
     try testing.expectEqualStrings("Test/Fixed", names[1]);
+    try testing.expectEqualStrings("Test/Posix", names[2]);
 
     try testing.expect(try zone.contains(cache, "Test/Fixed"));
     try testing.expect(!try zone.contains(cache, "Mars/Olympus"));
@@ -196,8 +246,15 @@ test "与 Python 样本一致" {
         &.{ .{ .offset = -5 * 3600, .dst = false, .name = "EST" }, .{ .offset = -4 * 3600, .dst = true, .name = "EDT" } },
     );
     defer allocator.free(dst);
+    const posix = try buildTzifV2(
+        allocator,
+        &.{ .{ .offset = -5 * 3600, .dst = false, .name = "EST" }, .{ .offset = -4 * 3600, .dst = true, .name = "EDT" } },
+        "EST5EDT,M3.2.0,M11.1.0",
+    );
+    defer allocator.free(posix);
     try expectHash(samples.sha256, "Test/Fixed", fixed);
     try expectHash(samples.sha256, "Test/Dst", dst);
+    try expectHash(samples.sha256, "Test/Posix", posix);
 
     const names = try zone.zones(fixture.cache());
     defer zone.freeZoneNames(allocator, names);
@@ -208,6 +265,14 @@ test "与 Python 样本一致" {
         var item = try zone.load(fixture.cache(), case.zone);
         defer item.deinit();
         try testing.expectEqual(case.offset, item.offsetAt(case.timestamp));
+    }
+    for (samples.infos) |case| {
+        var item = try zone.load(fixture.cache(), case.zone);
+        defer item.deinit();
+        const info = item.offsetInfo(case.timestamp);
+        try testing.expectEqual(case.offset, info.offset);
+        try testing.expectEqualStrings(case.abbreviation, info.abbreviation);
+        try testing.expectEqual(case.isdst, info.isdst);
     }
     for (samples.civils) |case| {
         var item = try zone.load(fixture.cache(), case.zone);

@@ -77,6 +77,21 @@ namespace panshi::data {
             return (negative ? -hours : hours) * 3600;
         }
 
+        std::string fixed_abbreviation(const std::string &name) {
+            constexpr std::string_view prefix = "Etc/GMT";
+            if (name.rfind(prefix, 0) != 0) {
+                return "UTC";
+            }
+            const std::string rest   = name.substr(prefix.size());
+            std::string       text   = rest.front() == '+' ? "-" : "+";
+            const std::string digits = rest.substr(1);
+            if (digits.size() == 1) {
+                text.push_back('0');
+            }
+            text += digits;
+            return text;
+        }
+
         std::string read_bytes(const std::filesystem::path &path) {
             std::ifstream stream(path, std::ios::binary);
             if (!stream) {
@@ -93,7 +108,8 @@ namespace panshi::data {
         const auto key = canonical(name);
         if (const auto offset = fixed_offset(key)) {
             Zone zone;
-            zone.fixed_ = *offset;
+            zone.fixed_              = *offset;
+            zone.fixed_abbreviation_ = fixed_abbreviation(key);
             return zone;
         }
         std::filesystem::path directory;
@@ -117,8 +133,16 @@ namespace panshi::data {
         }
     }
 
+    OffsetInfo Zone::offset_info(std::int64_t timestamp) const {
+        if (!tzif_) {
+            return OffsetInfo{fixed_, fixed_abbreviation_, false};
+        }
+        const auto info = tzif_->offset_info(timestamp);
+        return OffsetInfo{info.offset, info.abbreviation, info.isdst};
+    }
+
     int Zone::offset_at(std::int64_t timestamp) const {
-        return tzif_ ? tzif_->offset_at(timestamp) : fixed_;
+        return offset_info(timestamp).offset;
     }
 
     LocalKind Zone::classify(const Civil &civil) const {

@@ -16,10 +16,10 @@
 | [holiday_rules.py](holiday_rules.py) | 节假日与作息规则表：**只有数据**, 各地区“名字 → 休市掩码”映射、取名单的分类 / 语言 / subdivision、补假口径、每周休息日 |
 | [trading_calendar.py](trading_calendar.py) | 按规则推导的日历：**只有功能**, `holidays` 库出清单 → 查 `holiday_rules` 得掩码 → 剔休息日 → `TradingCalendar` |
 | [calendar_zone.py](calendar_zone.py) | 地区码表：rili.pro 的 `regionCode` ↔ ISO 3166-1 alpha-2 ↔ 中英文名，只是码表，不含判定逻辑 |
-| [zone.py](zone.py) | 时区契约：全量 tzdb 的访问（按名加载、偏移、墙钟类型与换算、`zones` / `contains`）；口径见 [zone.md](zone.md) |
+| [zone.py](zone.py) | 时区契约：全量 tzdb 的访问（按名加载、偏移与缩写、墙钟类型与换算、`zones` / `contains`）；口径见 [zone.md](zone.md) |
 | [region.py](region.py) | 地区码 → 时区：**业务默认映射**，表外返回 `UTC`；基础设施不参与这个对应 |
 | [tzdb.py](tzdb.py) | tzdb 引导（实现模块，不作为公开 API）：缓存目录、每日探测、下载 wheel、摘要校验与原子换目录；与 `tzdb.rs` 同名同职 |
-| [tzif.py](tzif.py) | TZif 读取（实现模块）：字节 → `ZoneInfo`，解析交给标准库；C++ / Zig 因标准库没有该能力而自解析 |
+| [tzif.py](tzif.py) | TZif 读取（实现模块）：字节 → `Tzif`（同时是 `datetime.tzinfo`），按 RFC 8536 解析 v1–v4 与 POSIX 尾部；与 `tzif.h` / `tzif.zig` 同名同职 |
 | `__init__.py` | 包标记（空文件） |
 
 ## 子目录

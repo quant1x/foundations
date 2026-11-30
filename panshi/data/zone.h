@@ -24,6 +24,13 @@ namespace panshi::data {
         FOLD,
     };
 
+    /// 某时刻的偏移、缩写与 DST 标志。
+    struct OffsetInfo {
+        std::int32_t offset = 0;
+        std::string  abbreviation;
+        bool         isdst = false;
+    };
+
     /// 时区解析或换算失败的原因。
     class ZoneError : public std::runtime_error {
     public:
@@ -33,6 +40,9 @@ namespace panshi::data {
     /// 一个可用的时区: 命名时区读 TZif, 固定偏移不触盘。
     class Zone {
     public:
+        /// 某时刻的偏移、缩写与 DST 标志。
+        [[nodiscard]] OffsetInfo offset_info(std::int64_t timestamp) const;
+
         /// 某时刻的 UTC 偏移, 单位秒。
         [[nodiscard]] int offset_at(std::int64_t timestamp) const;
 
@@ -49,6 +59,7 @@ namespace panshi::data {
 
         std::shared_ptr<const detail::Tzif> tzif_;
         int                                 fixed_ = 0;
+        std::string                         fixed_abbreviation_;
     };
 
     /// 按时区名取 [`Zone`]; 固定偏移直接构造, 不触发下载。

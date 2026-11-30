@@ -39,6 +39,17 @@ pub enum LocalKind {
     Fold,
 }
 
+/// 某时刻在该时区的偏移、缩写与 DST 标志。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OffsetInfo {
+    /// UTC 偏移, 单位秒。
+    pub offset: i32,
+    /// 时区缩写, 如 `CST` / `EDT`。
+    pub abbreviation: String,
+    /// 该时刻是否处于夏令时。
+    pub isdst: bool,
+}
+
 /// 时区解析或换算失败的原因。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ZoneError {
@@ -150,10 +161,31 @@ pub fn load(name: &str) -> Result<TimeZone, ZoneError> {
 
 /// 某时刻在该时区的 UTC 偏移, 单位秒(东八区为 `28800`)。
 pub fn offset_at(name: &str, timestamp: i64) -> Result<i32, ZoneError> {
-    let zone = load(name)?;
+    Ok(offset_info(name, timestamp)?.offset)
+}
+
+/// 某时刻在该时区的偏移、缩写与 DST 标志。
+///
+/// 缩写来自 TZif 的类型记录或尾部的 POSIX TZ 字符串; 固定偏移(`UTC` / `Etc/GMT±n`)
+/// 不读盘, 缩写与 tzdata 一致(`UTC` 与 `-08` / `+08`)。
+pub fn offset_info(name: &str, timestamp: i64) -> Result<OffsetInfo, ZoneError> {
+    let key = canonical(name)?;
+    if let Some(offset) = fixed_seconds(&key) {
+        return Ok(OffsetInfo {
+            offset,
+            abbreviation: fixed_abbreviation(&key),
+            isdst: false,
+        });
+    }
+    let zone = load(&key)?;
     let moment =
         Timestamp::from_second(timestamp).map_err(|error| ZoneError::Time(error.to_string()))?;
-    Ok(zone.to_offset(moment).seconds())
+    let info = zone.to_offset_info(moment);
+    Ok(OffsetInfo {
+        offset: info.offset().seconds(),
+        abbreviation: info.abbreviation().to_string(),
+        isdst: info.dst().is_dst(),
+    })
 }
 
 /// 墙钟时刻在该时区的类型。
@@ -198,8 +230,17 @@ fn to_timestamp_in(zone: &TimeZone, civil: DateTime) -> Result<i64, ZoneError> {
 }
 
 fn fixed_offset(name: &str) -> Option<TimeZone> {
+    let seconds = fixed_seconds(name)?;
     if name == "UTC" || name == "Etc/UTC" {
         return Some(TimeZone::UTC);
+    }
+    Offset::from_seconds(seconds).ok().map(TimeZone::fixed)
+}
+
+/// 固定偏移的秒数; `Etc/GMT+8` 按 POSIX 写法是 UTC-8。
+fn fixed_seconds(name: &str) -> Option<i32> {
+    if name == "UTC" || name == "Etc/UTC" {
+        return Some(0);
     }
     let rest = name.strip_prefix("Etc/GMT")?;
     let (sign, digits) = if let Some(digits) = rest.strip_prefix('+') {
@@ -210,13 +251,22 @@ fn fixed_offset(name: &str) -> Option<TimeZone> {
     if digits.is_empty() || digits.len() > 2 {
         return None;
     }
-    let hours: i8 = digits.parse().ok()?;
+    let hours: i32 = digits.parse().ok()?;
     if hours > 14 {
         return None;
     }
-    // POSIX 写法与直觉相反: `Etc/GMT+8` 是 UTC-8
-    let signed = if sign == '+' { -hours } else { hours };
-    Offset::from_hours(signed).ok().map(TimeZone::fixed)
+    Some(if sign == '+' { -hours } else { hours } * 3600)
+}
+
+/// 固定偏移的缩写: `UTC`, 或与 tzdata 一致的 `-08` / `+08`。
+fn fixed_abbreviation(name: &str) -> String {
+    let Some(rest) = name.strip_prefix("Etc/GMT") else {
+        return "UTC".to_string();
+    };
+    let (sign, digits) = rest.split_at(1);
+    let flipped = if sign == "+" { '-' } else { '+' };
+    let hours: u8 = digits.parse().unwrap_or(0);
+    format!("{flipped}{hours:02}")
 }
 
 fn canonical(name: &str) -> Result<String, ZoneError> {
@@ -288,6 +338,35 @@ mod tests {
         out
     }
 
+    /// 拼一个只带 POSIX 尾部的 TZif v2: 两份头与数据块, 尾部一行规则。
+    fn tzif_v2(types: &[(i32, bool, &str)], footer: &str) -> Vec<u8> {
+        let mut designations = Vec::new();
+        let mut indices = Vec::new();
+        for (_, _, name) in types {
+            indices.push(designations.len() as u8);
+            designations.extend_from_slice(name.as_bytes());
+            designations.push(0);
+        }
+        let mut out = Vec::new();
+        for _ in 0..2 {
+            out.extend_from_slice(b"TZif2");
+            out.extend_from_slice(&[0u8; 15]);
+            for count in [0u32, 0, 0, 0, types.len() as u32, designations.len() as u32] {
+                out.extend_from_slice(&count.to_be_bytes());
+            }
+            for (index, (offset, is_dst, _)) in types.iter().enumerate() {
+                out.extend_from_slice(&offset.to_be_bytes());
+                out.push(if *is_dst { 1 } else { 0 });
+                out.push(indices[index]);
+            }
+            out.extend_from_slice(&designations);
+        }
+        out.push(b'\n');
+        out.extend_from_slice(footer.as_bytes());
+        out.push(b'\n');
+        out
+    }
+
     fn dst_zone() -> TimeZone {
         TimeZone::tzif(
             "Test/Dst",
@@ -349,6 +428,9 @@ mod tests {
         assert_eq!(offset_at("Etc/GMT-8", 0).unwrap(), 8 * 3600);
         assert!(fixed_offset("Etc/GMT+8").is_some());
         assert!(fixed_offset("Etc/GMT-15").is_none());
+        assert_eq!(offset_info("Etc/GMT+8", 0).unwrap().abbreviation, "-08");
+        assert_eq!(offset_info("Etc/GMT-8", 0).unwrap().abbreviation, "+08");
+        assert_eq!(offset_info("UTC", 0).unwrap().abbreviation, "UTC");
     }
 
     #[test]
@@ -477,12 +559,20 @@ mod tests {
             &[(SPRING, 1), (AUTUMN, 0)],
             &[(-5 * 3600, false, "EST"), (-4 * 3600, true, "EDT")],
         );
+        let posix_bytes = tzif_v2(
+            &[(-5 * 3600, false, "EST"), (-4 * 3600, true, "EDT")],
+            "EST5EDT,M3.2.0,M11.1.0",
+        );
         std::fs::write(zoneinfo.join("Fixed"), &fixed_bytes).expect("写 TZif");
         std::fs::write(zoneinfo.join("Dst"), &dst_bytes).expect("写 TZif");
+        std::fs::write(zoneinfo.join("Posix"), &posix_bytes).expect("写 TZif");
         std::fs::write(base.join("2026.6").join("version"), "2026.6\n").expect("写版本");
         std::fs::write(base.join("current"), "2026.6\n").expect("写 current");
-        std::fs::write(base.join("2026.6").join("zones"), "Test/Dst\nTest/Fixed\n")
-            .expect("写清单");
+        std::fs::write(
+            base.join("2026.6").join("zones"),
+            "Test/Dst\nTest/Fixed\nTest/Posix\n",
+        )
+        .expect("写清单");
 
         // SAFETY: 由 ENV_LOCK 串行; 其余用例不读该变量
         unsafe { std::env::set_var("PANSHI_TZDB_DIR", &base) };
@@ -495,7 +585,11 @@ mod tests {
         let samples: serde_json::Value = serde_json::from_str(&raw).expect("解析对拍样本");
 
         let mut hashes_ok = true;
-        for (name, bytes) in [("Test/Fixed", &fixed_bytes), ("Test/Dst", &dst_bytes)] {
+        for (name, bytes) in [
+            ("Test/Fixed", &fixed_bytes),
+            ("Test/Dst", &dst_bytes),
+            ("Test/Posix", &posix_bytes),
+        ] {
             let digest: String = Sha256::digest(bytes)
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
@@ -551,6 +645,21 @@ mod tests {
             ));
         }
 
+        let mut infos = Vec::new();
+        for case in samples["infos"].as_array().expect("infos") {
+            let name = case["zone"].as_str().expect("zone");
+            let timestamp = case["timestamp"].as_i64().expect("timestamp");
+            infos.push((
+                offset_info(name, timestamp).expect("offset_info"),
+                case["offset"].as_i64().expect("offset") as i32,
+                case["abbreviation"]
+                    .as_str()
+                    .expect("abbreviation")
+                    .to_string(),
+                case["isdst"].as_bool().expect("isdst"),
+            ));
+        }
+
         unsafe { std::env::remove_var("PANSHI_TZDB_DIR") };
         let _ = std::fs::remove_dir_all(&base);
 
@@ -558,6 +667,11 @@ mod tests {
         assert!(names_ok, "时区清单应与样本一致");
         for (actual, expected) in offsets {
             assert_eq!(actual, expected);
+        }
+        for (actual, expected_offset, expected_abbreviation, expected_isdst) in infos {
+            assert_eq!(actual.offset, expected_offset);
+            assert_eq!(actual.abbreviation, expected_abbreviation);
+            assert_eq!(actual.isdst, expected_isdst);
         }
         for (actual_kind, expected_kind, actual_ts, expected_ts) in civils {
             assert_eq!(actual_kind, expected_kind);

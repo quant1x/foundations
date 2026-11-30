@@ -76,6 +76,41 @@ func buildTZif(transitions []tzTransition, types []tzType) []byte {
 	return buffer.Bytes()
 }
 
+// buildTZifV2 拼一个只带 POSIX 尾部的 TZif v2: 两份头与数据块, 尾部一行规则。
+func buildTZifV2(types []tzType, footer string) []byte {
+	designations := make([]byte, 0, 16)
+	index := make([]byte, len(types))
+	for i, item := range types {
+		index[i] = byte(len(designations))
+		designations = append(designations, item.name...)
+		designations = append(designations, 0)
+	}
+
+	var buffer bytes.Buffer
+	counts := []uint32{0, 0, 0, 0, uint32(len(types)), uint32(len(designations))}
+	for range 2 {
+		buffer.WriteString("TZif2")
+		buffer.Write(make([]byte, 15))
+		for _, count := range counts {
+			_ = binary.Write(&buffer, binary.BigEndian, count)
+		}
+		for i, item := range types {
+			_ = binary.Write(&buffer, binary.BigEndian, item.offset)
+			if item.dst {
+				buffer.WriteByte(1)
+			} else {
+				buffer.WriteByte(0)
+			}
+			buffer.WriteByte(index[i])
+		}
+		buffer.Write(designations)
+	}
+	buffer.WriteByte('\n')
+	buffer.WriteString(footer)
+	buffer.WriteByte('\n')
+	return buffer.Bytes()
+}
+
 func dstLocation(t *testing.T) *time.Location {
 	t.Helper()
 	data := buildTZif(
@@ -270,6 +305,13 @@ type pythonSamples struct {
 		Kind      string `json:"kind"`
 		Timestamp int64  `json:"timestamp"`
 	} `json:"civils"`
+	Infos []struct {
+		Zone         string `json:"zone"`
+		Timestamp    int64  `json:"timestamp"`
+		Offset       int    `json:"offset"`
+		Abbreviation string `json:"abbreviation"`
+		IsDST        bool   `json:"isdst"`
+	} `json:"infos"`
 }
 
 // TestPythonSamples 读 Python 生成的样本: 先比对 TZif 摘要, 再逐条断言。
@@ -293,7 +335,11 @@ func TestPythonSamples(t *testing.T) {
 		[]tzTransition{{at: spring, kind: 1}, {at: autumn, kind: 0}},
 		[]tzType{{offset: -5 * 3600, name: "EST"}, {offset: -4 * 3600, dst: true, name: "EDT"}},
 	)
-	for name, data := range map[string][]byte{"Fixed": fixed, "Dst": dst} {
+	posix := buildTZifV2(
+		[]tzType{{offset: -5 * 3600, name: "EST"}, {offset: -4 * 3600, dst: true, name: "EDT"}},
+		"EST5EDT,M3.2.0,M11.1.0",
+	)
+	for name, data := range map[string][]byte{"Fixed": fixed, "Dst": dst, "Posix": posix} {
 		if err := os.WriteFile(filepath.Join(zoneinfo, name), data, 0o644); err != nil {
 			t.Fatalf("写 TZif: %v", err)
 		}
@@ -301,7 +347,7 @@ func TestPythonSamples(t *testing.T) {
 	for path, content := range map[string]string{
 		filepath.Join(base, "2026.6", "version"): "2026.6\n",
 		filepath.Join(base, "current"):           "2026.6\n",
-		filepath.Join(base, "2026.6", "zones"):   "Test/Dst\nTest/Fixed\n",
+		filepath.Join(base, "2026.6", "zones"):   "Test/Dst\nTest/Fixed\nTest/Posix\n",
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatalf("写 %s: %v", path, err)
@@ -309,7 +355,7 @@ func TestPythonSamples(t *testing.T) {
 	}
 	t.Setenv("PANSHI_TZDB_DIR", base)
 
-	for name, data := range map[string][]byte{"Test/Fixed": fixed, "Test/Dst": dst} {
+	for name, data := range map[string][]byte{"Test/Fixed": fixed, "Test/Dst": dst, "Test/Posix": posix} {
 		digest := fmt.Sprintf("%x", sha256.Sum256(data))
 		if samples.Hashes[name] != digest {
 			t.Errorf("%s 的 TZif 摘要不一致: %s != %s", name, digest, samples.Hashes[name])
@@ -327,6 +373,12 @@ func TestPythonSamples(t *testing.T) {
 		offset, err := OffsetAt(item.Zone, item.Timestamp)
 		if err != nil || offset != item.Offset {
 			t.Errorf("%s@%d = %d (%v), 期望 %d", item.Zone, item.Timestamp, offset, err, item.Offset)
+		}
+	}
+	for _, item := range samples.Infos {
+		info, err := OffsetInfoOf(item.Zone, item.Timestamp)
+		if err != nil || info.Offset != item.Offset || info.Abbreviation != item.Abbreviation || info.IsDST != item.IsDST {
+			t.Errorf("%s@%d = %+v (%v), 期望 offset=%d abbr=%q isdst=%v", item.Zone, item.Timestamp, info, err, item.Offset, item.Abbreviation, item.IsDST)
 		}
 	}
 	for _, item := range samples.Civils {

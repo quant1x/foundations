@@ -91,7 +91,7 @@ def load(name: str) -> tzinfo:
     `<缓存>/<版本>/tzdata/zoneinfo/<name>`。进程内按名字缓存, 拿到的是只读对象。
 
     :param name: IANA 时区名, 大小写敏感
-    :return: `ZoneInfo` 或固定偏移的 `datetime.timezone`
+    :return: 本模块解析出的 `Tzif` 或固定偏移的 `datetime.timezone`
     :raises ZoneInfoNotFoundError: 名字不在 tzdb 里
     :raises ValueError: 名字是绝对路径、含反斜杠 / 冒号, 或带 `.` / `..` 段
     :raises tzdb.TzdbError: 冷启动且 tzdb 下载失败
@@ -112,12 +112,29 @@ def offset_at(name: str, timestamp: float) -> int:
     """某时刻在该时区的 UTC 偏移, 单位秒(东八区为 `28800`)。
 
     :param name: IANA 时区名
-    :param timestamp: Unix 时间戳(秒); 超出 `datetime` 可表示范围时抛 `OverflowError`
+    :param timestamp: Unix 时间戳(秒)
     :return: 偏移秒数
     """
-    moment = datetime.fromtimestamp(timestamp, load(name))
-    offset = moment.utcoffset()
-    return int(offset.total_seconds()) if offset is not None else 0
+    return offset_info(name, timestamp).offset
+
+
+def offset_info(name: str, timestamp: float) -> tzif.OffsetInfo:
+    """某时刻在该时区的偏移、缩写与 DST 标志。
+
+    缩写来自 TZif 的类型记录或尾部的 POSIX TZ 字符串; 固定偏移(`UTC` / `Etc/GMT±n`)不读盘。
+
+    :param name: IANA 时区名
+    :param timestamp: Unix 时间戳(秒)
+    :return: 偏移秒数、缩写与是否夏令时
+    """
+    key = _canonical(name)
+    fixed = _fixed_info(key)
+    if fixed is not None:
+        return fixed
+    zone = load(key)
+    if not isinstance(zone, tzif.Tzif):
+        raise TypeError(f"时区对象类型异常: {type(zone).__name__}")
+    return zone.offset_info(int(timestamp))
 
 
 def classify_local(name: str, civil: datetime) -> str:
@@ -139,7 +156,7 @@ def classify_local(name: str, civil: datetime) -> str:
     second = civil.replace(tzinfo=zone, fold=1)
     if first.utcoffset() == second.utcoffset():
         return "ok"
-    back = datetime.fromtimestamp(first.timestamp(), zone).replace(tzinfo=None)
+    back = _utc(int(first.timestamp())).astimezone(zone).replace(tzinfo=None)
     return "fold" if back == civil else "gap"
 
 
@@ -157,6 +174,18 @@ def to_timestamp(name: str, civil: datetime) -> int:
     if civil.tzinfo is not None:
         raise ValueError("to_timestamp 需要不带时区的墙钟时刻")
     return int(civil.replace(tzinfo=load(name)).timestamp())
+
+
+def _utc(timestamp: int) -> datetime:
+    """Unix 时间戳 → UTC 时刻。
+
+    不用 `datetime.fromtimestamp`: Windows 拒收 1970 年之前的负时间戳, 而 tzdb 保留了
+    各区的早期转换。
+
+    :param timestamp: Unix 时间戳(秒)
+    :return: 带 UTC 时区信息的时刻
+    """
+    return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=timestamp)
 
 
 def _canonical(name: str) -> str:
@@ -186,13 +215,27 @@ def _fixed_offset(name: str) -> tzinfo | None:
     :param name: 规范化后的时区名
     :return: 固定偏移的 `tzinfo`; 不是这两类时为 `None`
     """
+    info = _fixed_info(name)
+    return None if info is None else timezone(timedelta(seconds=info.offset))
+
+
+def _fixed_info(name: str) -> tzif.OffsetInfo | None:
+    """固定偏移时区的偏移与缩写, 不读盘。
+
+    缩写与 tzdata 一致: `UTC` 名为 `UTC`, `Etc/GMT±n` 为 `-08` / `+08` 这类两位数字。
+
+    :param name: 规范化后的时区名
+    :return: 偏移、缩写与 `isdst=False`; 不是固定偏移时为 `None`
+    """
     if name in ("UTC", "Etc/UTC"):
-        return timezone.utc
+        return tzif.OffsetInfo(0, "UTC", False)
     matched = _GMT_ZONE.match(name)
     if matched is None:
         return None
     hours = int(matched.group(2))
     if hours > 14:
         return None
-    sign = -1 if matched.group(1) == "+" else 1
-    return timezone(timedelta(hours=sign * hours))
+    # POSIX 写法与直觉相反: `Etc/GMT+8` 是 UTC-8
+    offset = -hours * 3600 if matched.group(1) == "+" else hours * 3600
+    abbreviation = ("-" if offset < 0 else "+") + f"{hours:02d}"
+    return tzif.OffsetInfo(offset, abbreviation, False)

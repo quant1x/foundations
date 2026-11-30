@@ -18,11 +18,11 @@ import struct
 import sys
 import tempfile
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from panshi.data import tzdb, zone
+from panshi.data import tzdb, tzif, zone
 from panshi.data.tzdb import TzdbError
 
 _VERSION = "2026.6"
@@ -54,13 +54,19 @@ def check(name: str, condition: bool, detail: str = "") -> None:
         print(f"FAIL {name}" + (f" | {detail}" if detail else ""))
 
 
-def _tzif(transitions: list[tuple[int, int]], types: list[tuple[int, bool, str]]) -> bytes:
-    """拼一个 TZif v1(RFC 8536): 头 + 转移时刻 + 类型索引 + 类型记录 + 缩写。
+def _tzif(
+    transitions: list[tuple[int, int]],
+    types: list[tuple[int, bool, str]],
+    footer: str | None = None,
+) -> bytes:
+    """拼一个 TZif: 头 + 转移时刻 + 类型索引 + 类型记录 + 缩写。
 
-    v1 只有 32 位时刻, 用例里的时刻都在 2024 年, 够用; 也省掉 64 位块与 footer。
+    不带 `footer` 时是 v1, 只有 32 位块; 带 `footer` 时是 v2, 先放一份 32 位块给旧读者,
+    再放 64 位块与尾部 POSIX TZ 字符串。
 
     :param transitions: `(Unix 时间戳, 类型下标)` 列表, 按时间升序
     :param types: `(UTC 偏移秒, 是否夏令时, 缩写)` 列表
+    :param footer: POSIX TZ 字符串; `None` 表示不带尾部
     :return: TZif 字节
     """
     designations = bytearray()
@@ -68,17 +74,25 @@ def _tzif(transitions: list[tuple[int, int]], types: list[tuple[int, bool, str]]
     for _, _, name in types:
         indices.append(len(designations))
         designations += name.encode("ascii") + b"\x00"
+    counts = struct.pack(">6I", 0, 0, 0, len(transitions), len(types), len(designations))
 
-    body = bytearray(b"TZif\x00" + b"\x00" * 15)
-    body += struct.pack(">6I", 0, 0, 0, len(transitions), len(types), len(designations))
-    for moment, _ in transitions:
-        body += struct.pack(">i", moment)
-    for _, kind in transitions:
-        body += bytes([kind])
-    for (offset, is_dst, _), index in zip(types, indices):
-        body += struct.pack(">iBB", offset, 1 if is_dst else 0, index)
-    body += designations
-    return bytes(body)
+    def block(width: int) -> bytes:
+        """按给定宽度拼一个数据块。"""
+        body = bytearray()
+        for moment, _ in transitions:
+            body += struct.pack(">i" if width == 4 else ">q", moment)
+        for _, kind in transitions:
+            body += bytes([kind])
+        for (offset, is_dst, _), index in zip(types, indices):
+            body += struct.pack(">iBB", offset, 1 if is_dst else 0, index)
+        body += designations
+        return bytes(body)
+
+    version = b"\x00" if footer is None else b"2"
+    out = bytearray(b"TZif" + version + b"\x00" * 15 + counts + block(4))
+    if footer is not None:
+        out += b"TZif2" + b"\x00" * 15 + counts + block(8) + b"\n" + footer.encode("ascii") + b"\n"
+    return bytes(out)
 
 
 def _wheel(files: dict[str, bytes]) -> bytes:
@@ -95,13 +109,16 @@ def _wheel(files: dict[str, bytes]) -> bytes:
 
 
 def _synthetic_zones() -> dict[str, bytes]:
-    """两个合成时区: 一个固定 +8, 一个带春季前拨与秋季回拨。
+    """三个合成时区: 一个固定 +8, 一个带春季前拨与秋季回拨, 一个只有 POSIX 尾部。
+
+    `Test/Posix` 没有转移表, 全靠尾部的 `EST5EDT,M3.2.0,M11.1.0` 决定偏移与缩写。
 
     :return: 时区名 -> TZif 字节
     """
     return {
         "Test/Fixed": _tzif([], [_EAST8]),
         "Test/Dst": _tzif([(_SPRING, 1), (_AUTUMN, 0)], [_EST, _EDT]),
+        "Test/Posix": _tzif([], [_EST, _EDT], footer="EST5EDT,M3.2.0,M11.1.0"),
     }
 
 
@@ -120,7 +137,7 @@ def _build_root(checked: bool = True) -> Path:
         target.write_bytes(data)
     (root / _VERSION / "version").write_text(_VERSION + "\n", encoding="utf-8")
     (root / "current").write_text(_VERSION + "\n", encoding="utf-8")
-    (root / _VERSION / "zones").write_text("Test/Dst\nTest/Fixed\n", encoding="utf-8")
+    (root / _VERSION / "zones").write_text("Test/Dst\nTest/Fixed\nTest/Posix\n", encoding="utf-8")
     if checked:
         (root / "checked").write_text(datetime.now(timezone.utc).date().isoformat() + "\n", encoding="utf-8")
     return root
@@ -424,6 +441,62 @@ def case_offset_seconds() -> None:
         _restore()
 
 
+def case_offset_info() -> None:
+    """偏移、缩写与 DST 标志: 类型记录、转移点两侧与 POSIX 尾部。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        fixed = zone.offset_info("Test/Fixed", 0)
+        check("固定偏移的缩写", fixed == tzif.OffsetInfo(28800, "CST", False), str(fixed))
+        winter = zone.offset_info("Test/Dst", 1704038400)
+        check("冬季缩写", winter == tzif.OffsetInfo(-5 * 3600, "EST", False), str(winter))
+        summer = zone.offset_info("Test/Dst", 1720000000)
+        check("夏季缩写与 DST", summer == tzif.OffsetInfo(-4 * 3600, "EDT", True), str(summer))
+        before = zone.offset_info("Test/Dst", _SPRING - 1)
+        check("前拨前一刻", before == tzif.OffsetInfo(-5 * 3600, "EST", False), str(before))
+        at = zone.offset_info("Test/Dst", _SPRING)
+        check("前拨当刻", at == tzif.OffsetInfo(-4 * 3600, "EDT", True), str(at))
+        early = zone.offset_info("Test/Dst", 0)
+        check("首条转移之前取标准记录", early == tzif.OffsetInfo(-5 * 3600, "EST", False), str(early))
+
+        footer_winter = zone.offset_info("Test/Posix", 1710000000)
+        check("尾部规则冬季", footer_winter == tzif.OffsetInfo(-5 * 3600, "EST", False), str(footer_winter))
+        footer_summer = zone.offset_info("Test/Posix", 1720000000)
+        check("尾部规则夏季", footer_summer == tzif.OffsetInfo(-4 * 3600, "EDT", True), str(footer_summer))
+        footer_end = zone.offset_info("Test/Posix", 1730613599)
+        check("尾部规则回拨前一刻", footer_end == tzif.OffsetInfo(-4 * 3600, "EDT", True), str(footer_end))
+        footer_after = zone.offset_info("Test/Posix", 1730613600)
+        check("尾部规则回拨当刻", footer_after == tzif.OffsetInfo(-5 * 3600, "EST", False), str(footer_after))
+
+        check("UTC 缩写", zone.offset_info("UTC", 0) == tzif.OffsetInfo(0, "UTC", False))
+        check("Etc/GMT+8 缩写", zone.offset_info("Etc/GMT+8", 0) == tzif.OffsetInfo(-8 * 3600, "-08", False))
+        check("Etc/GMT-8 缩写", zone.offset_info("Etc/GMT-8", 0) == tzif.OffsetInfo(8 * 3600, "+08", False))
+
+        moment = datetime(2024, 7, 1, 12, 0, tzinfo=zone.load("Test/Posix"))
+        check("tzinfo 缩写", moment.tzname() == "EDT" and moment.dst() == timedelta(hours=1))
+        check("tzinfo 偏移", zone.offset_at("Test/Posix", 1720000000) == -4 * 3600)
+    finally:
+        _restore()
+
+
+def case_tzif_errors() -> None:
+    """畸形字节必须报错, 不返回半截结果。"""
+    data = _tzif([(_SPRING, 1), (_AUTUMN, 0)], [_EST, _EDT])
+    cases = {
+        "太短": data[:20],
+        "魔数不符": b"TZIX" + data[4:],
+        "头部截断": data[:44],
+        "类型数越界": data[:40] + struct.pack(">I", 0) + data[44:],
+        "缩写下标越界": data[:-1] + b"\xff",
+    }
+    for label, blob in cases.items():
+        try:
+            zone.tzif.Tzif.parse("Bad", blob)
+            check(f"畸形 TZif 被拒 {label}", False)
+        except ValueError:
+            check(f"畸形 TZif 被拒 {label}", True)
+
+
 def case_samples(write: bool = False) -> None:
     """跨语言对拍样本: 期望值只由本模块生成, 其它语言读同一份 JSON。
 
@@ -446,7 +519,7 @@ def case_samples(write: bool = False) -> None:
 def _sample_data() -> dict:
     """按当前实现算出对拍样本。
 
-    :return: 时区名、TZif 摘要、偏移与墙钟用例
+    :return: 时区名、TZif 摘要、偏移、墙钟与缩写用例
     """
     zones = _synthetic_zones()
     root = _build_root()
@@ -474,11 +547,39 @@ def _sample_data() -> dict:
                 "kind": zone.classify_local(name, civil),
                 "timestamp": zone.to_timestamp(name, civil),
             })
+        infos = []
+        for name, moment in [
+            ("Test/Fixed", 0),
+            ("Test/Dst", 0),
+            ("Test/Dst", 1704038400),
+            ("Test/Dst", 1720000000),
+            ("Test/Dst", _SPRING - 1),
+            ("Test/Dst", _SPRING),
+            ("Test/Dst", _AUTUMN - 1),
+            ("Test/Dst", _AUTUMN),
+            ("Test/Posix", 1710000000),
+            ("Test/Posix", 1720000000),
+            ("Test/Posix", _AUTUMN - 1),
+            ("Test/Posix", _AUTUMN),
+            ("Test/Posix", 4102444800),
+            ("UTC", 0),
+            ("Etc/GMT+8", 0),
+            ("Etc/GMT-8", 0),
+        ]:
+            info = zone.offset_info(name, moment)
+            infos.append({
+                "zone": name,
+                "timestamp": moment,
+                "offset": info.offset,
+                "abbreviation": info.abbreviation,
+                "isdst": info.isdst,
+            })
         return {
             "zones": sorted(zones),
             "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in zones.items()},
             "offsets": offsets,
             "civils": civils,
+            "infos": infos,
         }
     finally:
         _restore()
@@ -507,6 +608,8 @@ def main() -> int:
     case_digest_mismatch()
     case_zip_slip()
     case_offset_seconds()
+    case_offset_info()
+    case_tzif_errors()
     case_samples()
     print()
     if _failures:

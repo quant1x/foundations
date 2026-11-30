@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -85,7 +86,7 @@ namespace panshi::data::detail {
             counts.timecnt  = be32(data.data() + offset + 32);
             counts.typecnt  = be32(data.data() + offset + 36);
             counts.charcnt  = be32(data.data() + offset + 40);
-            if (counts.typecnt == 0 || counts.typecnt > 256) {
+            if (counts.typecnt == 0 || counts.typecnt > 256 || counts.charcnt == 0) {
                 throw std::runtime_error("TZif type 数非法");
             }
             return counts;
@@ -162,18 +163,21 @@ namespace panshi::data::detail {
             return sign * (hours * 3600 + minutes * 60 + seconds);
         }
 
-        void skip_name(std::string_view text, std::size_t &position) {
+        std::string read_name(std::string_view text, std::size_t &position) {
             if (position < text.size() && text[position] == '<') {
                 const auto end = text.find('>', position);
                 if (end == std::string_view::npos) {
                     throw std::runtime_error("TZif footer 名字未闭合");
                 }
+                std::string name(text.substr(position + 1, end - position - 1));
                 position = end + 1;
-                return;
+                return name;
             }
+            const auto start = position;
             while (position < text.size() && std::isalpha(static_cast<unsigned char>(text[position]))) {
                 ++position;
             }
+            return std::string(text.substr(start, position - start));
         }
 
         void parse_rule(std::string_view text, std::size_t &position, int &kind, int &a, int &b, int &c) {
@@ -271,12 +275,31 @@ namespace panshi::data::detail {
             result.transitions_[index].type = static_cast<std::uint8_t>(data[offset + index]);
         }
         offset += counts.timecnt;
+        std::vector<std::uint8_t> abbrinds(counts.typecnt);
         for (std::uint32_t index = 0; index < counts.typecnt; ++index) {
             result.types_[index].offset = bei32(data.data() + offset);
             result.types_[index].dst    = data[offset + 4] != 0;
+            abbrinds[index]             = static_cast<std::uint8_t>(data[offset + 5]);
             offset += 6;
         }
+        for (std::uint32_t index = 0; index < counts.typecnt; ++index) {
+            if (abbrinds[index] >= counts.charcnt) {
+                throw std::runtime_error("TZif 缩写下标越界");
+            }
+            const char *begin  = data.data() + offset + abbrinds[index];
+            const auto *stop   = static_cast<const char *>(std::memchr(begin, 0, counts.charcnt - abbrinds[index]));
+            const auto  length = stop == nullptr ? counts.charcnt - abbrinds[index]
+                                                 : static_cast<std::size_t>(stop - begin);
+            result.types_[index].abbreviation.assign(begin, length);
+        }
         offset += counts.charcnt;
+        result.default_index_ = 0;
+        for (std::uint32_t index = 0; index < counts.typecnt; ++index) {
+            if (!result.types_[index].dst) {
+                result.default_index_ = index;
+                break;
+            }
+        }
         offset += static_cast<std::size_t>(counts.leapcnt) * (width + 4);
         offset += counts.isstdcnt;
         offset += counts.isutcnt;
@@ -286,15 +309,15 @@ namespace panshi::data::detail {
             if (end != std::string::npos) {
                 const std::string text     = data.substr(offset + 1, end - offset - 1);
                 std::size_t       position = 0;
-                skip_name(text, position);
+                Footer            footer;
+                footer.std_abbreviation     = read_name(text, position);
                 const std::int32_t standard = parse_offset(text, position);
-                Footer             footer;
-                footer.valid      = true;
-                footer.std_offset = -standard;
-                footer.dst_offset = footer.std_offset;
+                footer.valid                = true;
+                footer.std_offset           = -standard;
+                footer.dst_offset           = footer.std_offset;
                 if (position < text.size() && text[position] != ',') {
-                    skip_name(text, position);
-                    footer.has_dst = true;
+                    footer.dst_abbreviation = read_name(text, position);
+                    footer.has_dst          = true;
                     if (position < text.size() && text[position] != ',') {
                         footer.dst_offset = -parse_offset(text, position);
                     } else {
@@ -323,20 +346,15 @@ namespace panshi::data::detail {
         return result;
     }
 
-    std::int32_t Tzif::offset_at(std::int64_t timestamp) const {
+    OffsetInfo Tzif::offset_info(std::int64_t timestamp) const {
         if (transitions_.empty()) {
-            return footer_.valid ? footer_offset(timestamp) : (types_.empty() ? 0 : types_.front().offset);
+            return footer_.valid ? footer_info(timestamp) : type_info(static_cast<std::uint8_t>(default_index_));
         }
         if (timestamp < transitions_.front().at) {
-            for (const auto &type : types_) {
-                if (!type.dst) {
-                    return type.offset;
-                }
-            }
-            return types_.front().offset;
+            return type_info(static_cast<std::uint8_t>(default_index_));
         }
         if (timestamp > transitions_.back().at && footer_.valid) {
-            return footer_offset(timestamp);
+            return footer_info(timestamp);
         }
         std::size_t low  = 0;
         std::size_t high = transitions_.size();
@@ -348,13 +366,21 @@ namespace panshi::data::detail {
                 high = middle;
             }
         }
-        const auto index = low - 1;
-        return types_[transitions_[index].type].offset;
+        return type_info(transitions_[low - 1].type);
     }
 
-    std::int32_t Tzif::footer_offset(std::int64_t timestamp) const {
+    std::int32_t Tzif::offset_at(std::int64_t timestamp) const {
+        return offset_info(timestamp).offset;
+    }
+
+    OffsetInfo Tzif::type_info(std::uint8_t index) const {
+        const auto &type = types_[index];
+        return OffsetInfo{type.offset, type.abbreviation, type.dst};
+    }
+
+    OffsetInfo Tzif::footer_info(std::int64_t timestamp) const {
         if (!footer_.has_dst) {
-            return footer_.std_offset;
+            return OffsetInfo{footer_.std_offset, footer_.std_abbreviation, false};
         }
         const int          year = civil_from_epoch(timestamp).year;
         const std::int64_t start =
@@ -365,7 +391,10 @@ namespace panshi::data::detail {
                                  footer_.end.seconds - footer_.dst_offset;
         const bool         dst = start < end ? (timestamp >= start && timestamp < end)
                                              : (timestamp >= start || timestamp < end);
-        return dst ? footer_.dst_offset : footer_.std_offset;
+        if (dst) {
+            return OffsetInfo{footer_.dst_offset, footer_.dst_abbreviation, true};
+        }
+        return OffsetInfo{footer_.std_offset, footer_.std_abbreviation, false};
     }
 
     namespace {

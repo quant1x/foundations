@@ -15,6 +15,9 @@ pub const Civil = tzif.Civil;
 /// 墙钟时刻在该时区的类型。
 pub const LocalKind = enum { ok, gap, fold };
 
+/// 某时刻的偏移、缩写与 DST 标志。
+pub const OffsetInfo = tzif.OffsetInfo;
+
 /// 时区解析或换算失败的原因。
 pub const ZoneError = error{
     InvalidName,
@@ -36,16 +39,22 @@ pub const Cache = struct {
 pub const Zone = struct {
     tzif_data: ?tzif.Tzif = null,
     fixed: i32 = 0,
+    fixed_abbreviation: []const u8 = "",
 
     pub fn deinit(self: *Zone) void {
         if (self.tzif_data) |*data| data.deinit();
         self.* = undefined;
     }
 
+    /// 某时刻的偏移、缩写与 DST 标志。
+    pub fn offsetInfo(self: *const Zone, timestamp: i64) OffsetInfo {
+        if (self.tzif_data) |*data| return data.offsetInfo(timestamp);
+        return .{ .offset = self.fixed, .abbreviation = self.fixed_abbreviation, .isdst = false };
+    }
+
     /// 某时刻的 UTC 偏移，单位秒。
     pub fn offsetAt(self: *const Zone, timestamp: i64) i32 {
-        if (self.tzif_data) |*data| return data.offsetAt(timestamp);
-        return self.fixed;
+        return self.offsetInfo(timestamp).offset;
     }
 
     /// 墙钟时刻的类型。
@@ -70,7 +79,7 @@ pub fn load(cache: Cache, name: []const u8) !Zone {
     const key = try canonical(cache.allocator, name);
     defer cache.allocator.free(key);
     if (parseFixed(key)) |offset| {
-        return .{ .fixed = offset };
+        return .{ .fixed = offset, .fixed_abbreviation = fixedAbbreviation(key) };
     }
     const directory = try tzdb.ensure(options(cache));
     defer cache.allocator.free(directory);
@@ -175,4 +184,19 @@ fn parseFixed(name: []const u8) ?i32 {
 
 fn lessThan(_: void, left: []const u8, right: []const u8) bool {
     return std.mem.lessThan(u8, left, right);
+}
+
+/// 固定偏移的缩写表：前 15 个是 UTC-n，后 15 个是 UTC+n，与 tzdata 一致。
+const fixed_abbreviations = [30][]const u8{
+    "-00", "-01", "-02", "-03", "-04", "-05", "-06", "-07", "-08", "-09", "-10", "-11", "-12", "-13", "-14",
+    "+00", "+01", "+02", "+03", "+04", "+05", "+06", "+07", "+08", "+09", "+10", "+11", "+12", "+13", "+14",
+};
+
+/// 固定偏移的缩写：`UTC`，或 `-08` / `+08`。
+fn fixedAbbreviation(name: []const u8) []const u8 {
+    if (!std.mem.startsWith(u8, name, "Etc/GMT")) return "UTC";
+    const rest = name["Etc/GMT".len..];
+    const negative = rest[0] == '+';
+    const hours = std.fmt.parseInt(usize, rest[1..], 10) catch 0;
+    return fixed_abbreviations[(if (negative) @as(usize, 0) else 15) + hours];
 }

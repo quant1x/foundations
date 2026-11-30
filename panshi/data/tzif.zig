@@ -25,6 +25,7 @@ const Transition = struct {
 const TypeInfo = struct {
     offset: i32,
     dst: bool,
+    abbreviation: []const u8,
 };
 
 const Rule = struct {
@@ -40,8 +41,17 @@ const Footer = struct {
     has_dst: bool = false,
     std_offset: i32 = 0,
     dst_offset: i32 = 0,
+    std_abbreviation: []const u8 = "",
+    dst_abbreviation: []const u8 = "",
     start: Rule = .{},
     end: Rule = .{},
+};
+
+/// 某时刻的偏移、缩写与 DST 标志。
+pub const OffsetInfo = struct {
+    offset: i32,
+    abbreviation: []const u8,
+    isdst: bool,
 };
 
 const Counts = struct {
@@ -60,11 +70,16 @@ pub const Tzif = struct {
     allocator: std.mem.Allocator,
     transitions: []Transition,
     types: []TypeInfo,
+    designations: []u8,
     footer: Footer,
+    default_index: usize,
 
     pub fn deinit(self: *Tzif) void {
         self.allocator.free(self.transitions);
         self.allocator.free(self.types);
+        self.allocator.free(self.designations);
+        if (self.footer.std_abbreviation.len > 0) self.allocator.free(self.footer.std_abbreviation);
+        if (self.footer.dst_abbreviation.len > 0) self.allocator.free(self.footer.dst_abbreviation);
         self.* = undefined;
     }
 
@@ -82,6 +97,7 @@ pub const Tzif = struct {
             width = 8;
         }
 
+        if (counts.typecnt == 0 or counts.typecnt > 256 or counts.charcnt == 0) return error.Malformed;
         const transitions = try allocator.alloc(Transition, counts.timecnt);
         errdefer allocator.free(transitions);
         const types = try allocator.alloc(TypeInfo, counts.typecnt);
@@ -102,13 +118,32 @@ pub const Tzif = struct {
             transition.kind = data[cursor];
             cursor += 1;
         }
-        for (types) |*type_info| {
+        var abbrinds: [256]u8 = undefined;
+        for (types, 0..) |*type_info, index| {
             if (cursor + 6 > data.len) return error.Malformed;
             type_info.offset = std.mem.readInt(i32, data[cursor..][0..4], .big);
             type_info.dst = data[cursor + 4] != 0;
+            abbrinds[index] = data[cursor + 5];
             cursor += 6;
         }
+        if (cursor + counts.charcnt > data.len) return error.Malformed;
+        const designations = try allocator.dupe(u8, data[cursor .. cursor + counts.charcnt]);
+        errdefer allocator.free(designations);
+        for (types, 0..) |*type_info, index| {
+            const start = abbrinds[index];
+            if (start >= designations.len) return error.Malformed;
+            const rest = designations[start..];
+            const end = std.mem.indexOfScalar(u8, rest, 0) orelse rest.len;
+            type_info.abbreviation = rest[0..end];
+        }
         cursor += counts.charcnt;
+        var default_index: usize = 0;
+        for (types, 0..) |type_info, index| {
+            if (!type_info.dst) {
+                default_index = index;
+                break;
+            }
+        }
         cursor += @as(usize, counts.leapcnt) * (width + 4);
         cursor += counts.isstdcnt;
         cursor += counts.isutcnt;
@@ -116,28 +151,28 @@ pub const Tzif = struct {
         var footer: Footer = .{};
         if (modern and cursor < data.len and data[cursor] == '\n') {
             const end = std.mem.indexOfScalarPos(u8, data, cursor + 1, '\n') orelse data.len;
-            footer = parseFooter(data[cursor + 1 .. end]);
+            footer = try parseFooter(allocator, data[cursor + 1 .. end]);
         }
         return .{
             .allocator = allocator,
             .transitions = transitions,
             .types = types,
+            .designations = designations,
             .footer = footer,
+            .default_index = default_index,
         };
     }
 
-    pub fn offsetAt(self: *const Tzif, timestamp: i64) i32 {
+    /// 某时刻的偏移、缩写与 DST 标志。
+    pub fn offsetInfo(self: *const Tzif, timestamp: i64) OffsetInfo {
         if (self.transitions.len == 0) {
-            return if (self.footer.valid) self.footerOffset(timestamp) else self.types[0].offset;
+            return if (self.footer.valid) self.footerInfo(timestamp) else self.typeInfo(self.default_index);
         }
         if (timestamp < self.transitions[0].at) {
-            for (self.types) |type_info| {
-                if (!type_info.dst) return type_info.offset;
-            }
-            return self.types[0].offset;
+            return self.typeInfo(self.default_index);
         }
         if (timestamp > self.transitions[self.transitions.len - 1].at and self.footer.valid) {
-            return self.footerOffset(timestamp);
+            return self.footerInfo(timestamp);
         }
         var low: usize = 0;
         var high: usize = self.transitions.len;
@@ -149,7 +184,17 @@ pub const Tzif = struct {
                 high = middle;
             }
         }
-        return self.types[self.transitions[low - 1].kind].offset;
+        return self.typeInfo(self.transitions[low - 1].kind);
+    }
+
+    /// 某时刻的 UTC 偏移，单位秒。
+    pub fn offsetAt(self: *const Tzif, timestamp: i64) i32 {
+        return self.offsetInfo(timestamp).offset;
+    }
+
+    fn typeInfo(self: *const Tzif, index: usize) OffsetInfo {
+        const type_info = self.types[index];
+        return .{ .offset = type_info.offset, .abbreviation = type_info.abbreviation, .isdst = type_info.dst };
     }
 
     pub fn candidateCount(self: *const Tzif, civil: Civil) usize {
@@ -193,8 +238,12 @@ pub const Tzif = struct {
         return wall - self.offsetAt(wall - kSecondsPerDay);
     }
 
-    fn footerOffset(self: *const Tzif, timestamp: i64) i32 {
-        if (!self.footer.has_dst) return self.footer.std_offset;
+    fn footerInfo(self: *const Tzif, timestamp: i64) OffsetInfo {
+        if (!self.footer.has_dst) return .{
+            .offset = self.footer.std_offset,
+            .abbreviation = self.footer.std_abbreviation,
+            .isdst = false,
+        };
         const year = civilFromEpoch(timestamp).year;
         const start = ruleDay(self.footer.start, year) * kSecondsPerDay +
             self.footer.start.seconds - self.footer.std_offset;
@@ -204,7 +253,16 @@ pub const Tzif = struct {
             (timestamp >= start and timestamp < end)
         else
             (timestamp >= start or timestamp < end);
-        return if (dst) self.footer.dst_offset else self.footer.std_offset;
+        if (dst) return .{
+            .offset = self.footer.dst_offset,
+            .abbreviation = self.footer.dst_abbreviation,
+            .isdst = true,
+        };
+        return .{
+            .offset = self.footer.std_offset,
+            .abbreviation = self.footer.std_abbreviation,
+            .isdst = false,
+        };
     }
 };
 
@@ -303,16 +361,18 @@ fn blockSize(counts: Counts, width: usize) usize {
         @as(usize, counts.leapcnt) * (width + 4) + counts.isstdcnt + counts.isutcnt;
 }
 
-fn parseFooter(text: []const u8) Footer {
+fn parseFooter(allocator: std.mem.Allocator, text: []const u8) ParseError!Footer {
     var position: usize = 0;
     var footer = Footer{};
-    skipName(text, &position);
+    const std_name = readName(text, &position);
     if (position >= text.len) return footer;
     footer.std_offset = -(parseOffset(text, &position) catch return footer);
     footer.dst_offset = footer.std_offset;
+    footer.std_abbreviation = try allocator.dupe(u8, std_name);
     footer.valid = true;
     if (position >= text.len or text[position] == ',') return footer;
-    skipName(text, &position);
+    const dst_name = readName(text, &position);
+    footer.dst_abbreviation = try allocator.dupe(u8, dst_name);
     footer.has_dst = true;
     if (position < text.len and text[position] != ',') {
         footer.dst_offset = -(parseOffset(text, &position) catch footer.std_offset + 3600);
@@ -338,16 +398,19 @@ fn parseFooter(text: []const u8) Footer {
     return footer;
 }
 
-fn skipName(text: []const u8, position: *usize) void {
+fn readName(text: []const u8, position: *usize) []const u8 {
     if (position.* < text.len and text[position.*] == '<') {
         if (std.mem.indexOfScalarPos(u8, text, position.*, '>')) |end| {
+            const name = text[position.* + 1 .. end];
             position.* = end + 1;
-        } else {
-            position.* = text.len;
+            return name;
         }
-        return;
+        position.* = text.len;
+        return "";
     }
+    const start = position.*;
     while (position.* < text.len and std.ascii.isAlphabetic(text[position.*])) position.* += 1;
+    return text[start..position.*];
 }
 
 fn parseOffset(text: []const u8, position: *usize) !i32 {

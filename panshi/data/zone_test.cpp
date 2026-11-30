@@ -111,6 +111,43 @@ namespace {
         return out;
     }
 
+    /// 拼一个只带 POSIX 尾部的 TZif v2: 两份头与数据块, 尾部一行规则。
+    std::string build_tzif_v2(const std::vector<std::tuple<std::int32_t, bool, std::string>> &types,
+                              const std::string                                              &footer) {
+        std::string               designations;
+        std::vector<std::uint8_t> indexes;
+        for (const auto &[offset, is_dst, name] : types) {
+            (void)offset;
+            (void)is_dst;
+            indexes.push_back(static_cast<std::uint8_t>(designations.size()));
+            designations += name;
+            designations.push_back('\0');
+        }
+        std::string out;
+        for (int pass = 0; pass < 2; ++pass) {
+            out += "TZif2";
+            out.append(15, '\0');
+            put_u32(out, 0);
+            put_u32(out, 0);
+            put_u32(out, 0);
+            put_u32(out, 0);
+            put_u32(out, static_cast<std::uint32_t>(types.size()));
+            put_u32(out, static_cast<std::uint32_t>(designations.size()));
+            for (std::size_t index = 0; index < types.size(); ++index) {
+                const auto &[offset, is_dst, name] = types[index];
+                (void)name;
+                put_i32(out, offset);
+                out.push_back(static_cast<char>(is_dst ? 1 : 0));
+                out.push_back(static_cast<char>(indexes[index]));
+            }
+            out += designations;
+        }
+        out.push_back('\n');
+        out += footer;
+        out.push_back('\n');
+        return out;
+    }
+
     void write_file(const fs::path &path, const std::string &content) {
         fs::create_directories(path.parent_path());
         std::ofstream stream(path, std::ios::binary | std::ios::trunc);
@@ -149,10 +186,13 @@ int main() {
     const std::string fixed_bytes = build_tzif({}, {{8 * 3600, false, "CST"}});
     const std::string dst_bytes   = build_tzif({{spring, 1}, {autumn, 0}},
                                                {{-5 * 3600, false, "EST"}, {-4 * 3600, true, "EDT"}});
+    const std::string posix_bytes = build_tzif_v2({{-5 * 3600, false, "EST"}, {-4 * 3600, true, "EDT"}},
+                                                  "EST5EDT,M3.2.0,M11.1.0");
     write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Fixed", fixed_bytes);
     write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Dst", dst_bytes);
+    write_file(base / "2026.6" / "tzdata" / "zoneinfo" / "Test" / "Posix", posix_bytes);
     write_file(base / "2026.6" / "version", "2026.6\n");
-    write_file(base / "2026.6" / "zones", "Test/Dst\nTest/Fixed\n");
+    write_file(base / "2026.6" / "zones", "Test/Dst\nTest/Fixed\nTest/Posix\n");
     write_file(base / "current", "2026.6\n");
     set_env("PANSHI_TZDB_DIR", base.string());
 
@@ -166,7 +206,8 @@ int main() {
         const auto &hashes = samples["sha256"];
         check("TZif 摘要一致",
               std::string(hashes["Test/Fixed"].GetString()) == sha256_hex(fixed_bytes) &&
-                  std::string(hashes["Test/Dst"].GetString()) == sha256_hex(dst_bytes));
+                  std::string(hashes["Test/Dst"].GetString()) == sha256_hex(dst_bytes) &&
+                  std::string(hashes["Test/Posix"].GetString()) == sha256_hex(posix_bytes));
 
         const auto names    = panshi::data::zones();
         bool       names_ok = names.size() == samples["zones"].Size();
@@ -181,6 +222,14 @@ int main() {
                           item["offset"].GetInt();
         }
         check("偏移与样本一致", offsets_ok);
+
+        bool infos_ok = true;
+        for (const auto &item : samples["infos"].GetArray()) {
+            const auto info = panshi::data::load(item["zone"].GetString()).offset_info(item["timestamp"].GetInt64());
+            infos_ok &= info.offset == item["offset"].GetInt() &&
+                        info.abbreviation == item["abbreviation"].GetString() && info.isdst == item["isdst"].GetBool();
+        }
+        check("缩写与 DST 标志与样本一致", infos_ok);
 
         bool civils_ok = true;
         for (const auto &item : samples["civils"].GetArray()) {
@@ -213,6 +262,8 @@ int main() {
     check("UTC 偏移为 0", panshi::data::load("UTC").offset_at(0) == 0);
     check("Etc/GMT+8 是 UTC-8", panshi::data::load("Etc/GMT+8").offset_at(0) == -8 * 3600);
     check("Etc/GMT-8 是 UTC+8", panshi::data::load("Etc/GMT-8").offset_at(0) == 8 * 3600);
+    check("Etc/GMT+8 缩写", panshi::data::load("Etc/GMT+8").offset_info(0).abbreviation == "-08");
+    check("UTC 缩写", panshi::data::load("UTC").offset_info(0).abbreviation == "UTC");
 
     check("固定 +8", panshi::data::load("Test/Fixed").offset_at(0) == 8 * 3600);
     check(
@@ -245,7 +296,8 @@ int main() {
     {
         const auto names = panshi::data::zones();
         check("zones 有序", std::is_sorted(names.begin(), names.end()));
-        check("zones 含全部区", names.size() == 2 && names[0] == "Test/Dst" && names[1] == "Test/Fixed");
+        check("zones 含全部区",
+              names.size() == 3 && names[0] == "Test/Dst" && names[1] == "Test/Fixed" && names[2] == "Test/Posix");
         check("contains 已知", panshi::data::contains("Test/Fixed"));
         check("contains 未知", !panshi::data::contains("Mars/Olympus"));
         check("contains 固定偏移", panshi::data::contains("UTC") && panshi::data::contains("Etc/GMT+8"));

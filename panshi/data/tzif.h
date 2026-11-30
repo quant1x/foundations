@@ -25,11 +25,21 @@ namespace panshi::data::detail {
     /// Unix 时间戳 → 墙钟(按 UTC 解释)。
     Civil civil_from_epoch(std::int64_t timestamp);
 
+    /// 某时刻的偏移、缩写与 DST 标志。
+    struct OffsetInfo {
+        std::int32_t offset = 0;
+        std::string  abbreviation;
+        bool         isdst = false;
+    };
+
     /// 一个 TZif 文件(v1/v2/v3)的解析结果与查询。
     class Tzif {
     public:
         /// 解析 TZif 字节; 结构异常时抛 std::runtime_error。
         static Tzif parse(const std::string &data);
+
+        /// 某时刻的偏移、缩写与 DST 标志。
+        [[nodiscard]] OffsetInfo offset_info(std::int64_t timestamp) const;
 
         /// 某时刻的 UTC 偏移, 单位秒。
         [[nodiscard]] std::int32_t offset_at(std::int64_t timestamp) const;
@@ -48,6 +58,7 @@ namespace panshi::data::detail {
         struct Type {
             std::int32_t offset;
             bool         dst;
+            std::string  abbreviation;
         };
         struct Rule {
             int kind    = 0;  // 0=Jn, 1=n, 2=Mm.w.d
@@ -61,6 +72,8 @@ namespace panshi::data::detail {
             bool         has_dst    = false;
             std::int32_t std_offset = 0;
             std::int32_t dst_offset = 0;
+            std::string  std_abbreviation;
+            std::string  dst_abbreviation;
             Rule         start;
             Rule         end;
         };
@@ -68,8 +81,10 @@ namespace panshi::data::detail {
         std::vector<Transition> transitions_;
         std::vector<Type>       types_;
         Footer                  footer_;
+        std::size_t             default_index_ = 0;
 
-        [[nodiscard]] std::int32_t footer_offset(std::int64_t timestamp) const;
+        [[nodiscard]] OffsetInfo footer_info(std::int64_t timestamp) const;
+        [[nodiscard]] OffsetInfo type_info(std::uint8_t index) const;
     };
 
 }  // namespace panshi::data::detail
