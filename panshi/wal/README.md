@@ -1,11 +1,12 @@
 # wal：以 WAL 为核心的崩溃安全页存储
 
 固定页的数据文件 + 追加式 WAL：写事务在私有页副本上修改，提交时把变化页的整页镜像写进 WAL，
-`fsync` 成功后才发布到缓冲池；脏页按写前规则刷回数据文件，每页 CRC 存在旁路表 `store.crc`，
-checkpoint 推进 redo 点并回收整段。
+追加完成后发布到缓冲池并释放事务位，`commit` 等本批落盘后返回；并发提交共享同一次 `fsync`。
+脏页按写前规则刷回数据文件，每页 CRC 存在旁路表，后台线程按阈值 checkpoint 并分批回收整段。只读视图
+可从自己的水位增量跟随，读到数据文件页时校验 CRC。
 Python 是 spec，Rust 是生产实现，Go、C++ 与 Zig 是对等实现；语义对照、配置与测试见 [wal.md](wal.md)。
 
-**收什么**：页缓冲、页分配、脏页刷盘、checkpoint 写回、崩溃恢复、WAL 段管理。
+**收什么**：页缓冲、页分配、脏页刷盘、checkpoint 写回、崩溃恢复、WAL 段管理、并发提交、读者增量跟随。
 **不收什么**：页内结构（槽位页、B 树）、SQL 与 MVCC、多进程共享索引、复制协议。
 消息同步若走"逻辑同步"（同步消息本身），各 broker 的页大小可以不同；若走"物理同步"
 （搬运数据文件或 WAL 段），页大小、段大小、格式版本与 `store_id` 必须一致。
@@ -34,9 +35,9 @@ let config = StoreConfig {
     pool_bytes: 64 << 20,
     ..StoreConfig::default()
 };
-let mut store = PageStore::open("data/ledger", config, None)?;
+let store = PageStore::open("data/ledger", config, None)?;
 
-let mut tx = store.begin();
+let mut tx = store.begin()?;
 let page = tx.allocate()?;
 tx.get(page)?[..8].copy_from_slice(b"record-1");
 tx.commit()?;
@@ -92,19 +93,22 @@ store.checkpoint();
 | [log.py](log.py) | 段追加、轮转、`fsync`、整段回收、崩溃后复位 |
 | [reader.py](reader.py) | 只读扫描、批次聚合、撕裂定位 |
 | [pager.py](pager.py) | 数据文件、缓冲池、脏页写回与写前规则 |
-| [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复；`StoreReader`：只读视图 |
+| [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复；`StoreReader`：只读视图与增量跟随 |
 | [lock.py](lock.py) | 整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 268 项） |
+| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 312 项） |
 | [lock_test.py](lock_test.py) | 文件锁用例：同进程冲突、跨进程互斥、异常清理 |
 | [golden_test.py](golden_test.py) | 跨语言金样本校验 |
 | [fixtures/golden.json](fixtures/golden.json) | 固定配置与操作序列的字节摘要 |
+| [fixtures/golden_matrix.json](fixtures/golden_matrix.json) | 增量 + checkpoint + 段轮转 + 撕裂尾部的组合摘要 |
 | [mod.rs](mod.rs) | Rust 模块声明 |
 | [errors.rs](errors.rs) / [format.rs](format.rs) / [log.rs](log.rs) | Rust 对等实现 |
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
 | [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec；`StoreReader` 在 `store.go` |
 | [lock.go](lock.go) / [lock_unix.go](lock_unix.go) / [lock_windows.go](lock_windows.go) | Go 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（148 项，语句覆盖 100%） |
+| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（160 项，语句覆盖 100%） |
+| [wal_group_test.go](wal_group_test.go) | Go 组提交用例：并发提交、`fsync` 失败、checkpoint/close 等待 |
+| [wal_crash_test.go](wal_crash_test.go) | Go 崩溃矩阵：提交三阶段与 checkpoint 两阶段 |
 | [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |
 | [file.h](file.h) / [file.cpp](file.cpp) | C++ 的按偏移读写、截断、`fsync` |
 | [log.h](log.h) / [log.cpp](log.cpp) | C++ 的段追加、轮转、整段回收、崩溃后复位 |
@@ -112,14 +116,16 @@ store.checkpoint();
 | [pager.h](pager.h) / [pager.cpp](pager.cpp) | C++ 的缓冲池、脏页合并写回与写前规则 |
 | [store.h](store.h) / [store.cpp](store.cpp) | C++ 的 `PageStore` / `PageTx`；`StoreReader`：只读视图 |
 | [lock.h](lock.h) / [lock.cpp](lock.cpp) | C++ 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.cpp](wal_test.cpp) | C++ 用例（163 项，含金样本逐字节对拍与跨进程锁） |
+| [wal_test.cpp](wal_test.cpp) | C++ 用例（235 项，含金样本逐字节对拍与跨进程锁） |
 | [wal.zig](wal.zig) | Zig 的常量、错误集、编解码、LSN 换算与 CRC-32C |
 | [log.zig](log.zig) | Zig 的段追加、轮转、整段回收、崩溃后复位 |
 | [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |
 | [pager.zig](pager.zig) | Zig 的缓冲池、脏页合并写回与写前规则 |
 | [store.zig](store.zig) | Zig 的 `PageStore` / `PageTx`；`StoreReader`：只读视图 |
 | [lock.zig](lock.zig) | Zig 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.zig](wal_test.zig) | Zig 用例（20 项，含金样本逐字节对拍） |
+| [wal_test.zig](wal_test.zig) | Zig 用例（25 项，含金样本逐字节对拍） |
+| [../benchmark/wal_bench.rs](../benchmark/wal_bench.rs) / [../benchmark/wal_bench.cpp](../benchmark/wal_bench.cpp) | Rust / C++ 提交基准 |
+| [../benchmark/wal_bench_test.go](../benchmark/wal_bench_test.go) / [../benchmark/wal_bench.zig](../benchmark/wal_bench.zig) | Go / Zig 提交基准 |
 | [wal.md](wal.md) | 模块文档：路线图、功能清单、依赖、测试、TODO |
 
 **公开路径**：Python 门脸只导出 `panshi.wal` 的 `PageStore` / `StoreReader` / `StoreConfig` / 错误类型与只读扫描

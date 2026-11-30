@@ -61,18 +61,40 @@ namespace panshi::wal {
 
     // ---- StoreReader ------------------------------------------------------
 
-    StoreReader::StoreReader(std::filesystem::path path) : data_path_(std::move(path) / "store.data") {
-        File                file      = File::open(data_path_);
-        const std::uint64_t size      = file.size();
-        const std::size_t   head_size = static_cast<std::size_t>(std::min<std::uint64_t>(size, PAGE0_HEADER_SIZE));
-        std::vector<std::uint8_t> head(head_size);
-        if (!head.empty()) {
-            file.read_exact(0, head);
+    StoreReader::StoreReader(std::filesystem::path path)
+        : data_path_(std::move(path) / "store.data")
+        , wal_dir_(data_path_.parent_path() / "wal")
+        , crc_path_(data_path_.parent_path() / "store.crc") {
+        reload();
+    }
+
+    std::size_t StoreReader::refresh() {
+        try {
+            const WalScan scan = scan_wal(end_lsn_);
+            return apply(scan, end_lsn_);
+        } catch (const WalPurgedError &) {
+            return reload();
         }
-        header_ = decode_page0(head);
-        const WalReader reader(
-            data_path_.parent_path() / "wal", header_.page_size, header_.segment_size, header_.store_id);
-        replay(reader.scan(0));
+    }
+
+    bool StoreReader::wait_for_lsn(std::uint64_t lsn, std::optional<std::chrono::milliseconds> timeout) {
+        if (end_lsn_ >= lsn) {
+            return true;
+        }
+        std::optional<std::chrono::steady_clock::time_point> deadline;
+        if (timeout.has_value()) {
+            deadline = std::chrono::steady_clock::now() + *timeout;
+        }
+        while (true) {
+            refresh();
+            if (end_lsn_ >= lsn) {
+                return true;
+            }
+            if (deadline.has_value() && std::chrono::steady_clock::now() >= *deadline) {
+                return false;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
     }
 
     std::uint32_t StoreReader::page_count() const {
@@ -95,6 +117,31 @@ namespace panshi::wal {
         return read_file(pgno);
     }
 
+    std::size_t StoreReader::reload() {
+        File                file      = File::open(data_path_);
+        const std::uint64_t size      = file.size();
+        const std::size_t   head_size = static_cast<std::size_t>(std::min<std::uint64_t>(size, PAGE0_HEADER_SIZE));
+        std::vector<std::uint8_t> head(head_size);
+        if (!head.empty()) {
+            file.read_exact(0, head);
+        }
+        header_ = decode_page0(head);
+        if (file.size() < header_.page_size) {
+            throw WalCorruptError("数据文件只有 " + std::to_string(file.size()) + " 字节, 不足一页");
+        }
+        pages_.clear();
+        const WalScan       scan       = scan_wal(0);
+        const WalRecord    *checkpoint = scan.last_checkpoint();
+        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
+        end_lsn_                       = redo;
+        return apply(scan, redo);
+    }
+
+    WalScan StoreReader::scan_wal(std::uint64_t from_lsn) const {
+        const WalReader reader(wal_dir_, header_.page_size, header_.segment_size, header_.store_id);
+        return reader.scan(from_lsn);
+    }
+
     std::vector<std::uint8_t> StoreReader::read_file(std::uint32_t pgno) const {
         File                      file   = File::open(data_path_);
         const std::uint64_t       offset = static_cast<std::uint64_t>(pgno) * header_.page_size;
@@ -103,14 +150,26 @@ namespace panshi::wal {
             throw WalCorruptError("数据文件缺页 " + std::to_string(pgno));
         }
         file.read_exact(offset, data);
+        std::vector<std::uint8_t> raw(4);
+        try {
+            File crc = File::open(crc_path_);
+            if (crc.size() < static_cast<std::uint64_t>(pgno) * 4 + 4) {
+                throw WalCorruptError("页 " + std::to_string(pgno) + " 缺少校验值");
+            }
+            crc.read_exact(static_cast<std::uint64_t>(pgno) * 4, raw);
+        } catch (const std::system_error &error) {
+            throw WalCorruptError("页 " + std::to_string(pgno) + " 缺少校验表: " + error.what());
+        }
+        if (crc32c(data) != read_u32(raw, 0)) {
+            throw WalCorruptError("页 " + std::to_string(pgno) + " CRC 不符");
+        }
         return data;
     }
 
-    void StoreReader::replay(const WalScan &scan) {
-        const WalRecord    *checkpoint = scan.last_checkpoint();
-        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
+    std::size_t StoreReader::apply(const WalScan &scan, std::uint64_t from_lsn) {
+        std::size_t applied = 0;
         for (const WalBatch &batch : scan.batches) {
-            if (batch.start_lsn < redo) {
+            if (batch.end_lsn <= from_lsn) {
                 continue;
             }
             for (const WalRecord &record : batch.records) {
@@ -132,14 +191,20 @@ namespace panshi::wal {
                     const std::uint32_t pgno = read_u32(record.payload, 0);
                     pages_[pgno] = std::vector<std::uint8_t>(record.payload.begin() + 8, record.payload.end());
                 }
+                ++applied;
             }
+            end_lsn_ = batch.end_lsn;
         }
+        return applied;
     }
 
     // ---- PageStore --------------------------------------------------------
 
-    PageStore::PageStore(std::filesystem::path path, const StoreConfig &config, std::optional<StoreId> store_id)
-        : root_(std::move(path)), config_(config) {
+    PageStore::PageStore(std::filesystem::path      path,
+                         const StoreConfig         &config,
+                         std::optional<StoreId>     store_id,
+                         std::optional<std::string> debug_crash_at)
+        : root_(std::move(path)), config_(config), debug_crash_at_(std::move(debug_crash_at)) {
         validate_config(config_);
         std::error_code error;
         std::filesystem::create_directories(root_, error);
@@ -175,7 +240,7 @@ namespace panshi::wal {
             last_record_lsn_     = scan.last_record_lsn();
             recovery_ = RecoveryReport{scan.torn_at, scan.reason, batches, pages, scan.end_lsn, last_checkpoint_lsn_};
             fsync_dir(root_);
-            if (config_.flush_interval_ms > 0) {
+            if (config_.flush_interval_ms > 0 || config_.auto_checkpoint_bytes.has_value()) {
                 flush_thread_ = std::thread([this] { flush_loop(); });
             }
         } catch (...) {
@@ -193,6 +258,7 @@ namespace panshi::wal {
     }
 
     std::uint32_t PageStore::page_count() const {
+        std::lock_guard lock(mutex_);
         return page_count_;
     }
 
@@ -240,16 +306,25 @@ namespace panshi::wal {
     }
 
     CheckpointStats PageStore::checkpoint() {
-        std::lock_guard lock(mutex_);
+        std::unique_lock lock(mutex_);
+        sync_cv_.wait(lock, [this] { return !syncing_; });
+        return checkpoint_locked(0);
+    }
+
+    CheckpointStats PageStore::checkpoint_locked(std::size_t recycle_limit) {
         require_no_tx();
         log_->sync();
-        const std::size_t   pages          = pager_->flush(true);
+        const std::size_t pages = pager_->flush(true);
+        maybe_crash("after_data_flush");
         const std::uint64_t checkpoint_lsn = log_->append(
             KIND_CHECKPOINT, last_record_lsn_, 0, uint32_bytes(page_count_));
         log_->sync();
+        maybe_crash("after_checkpoint_record");
+        images_.clear();
         last_record_lsn_          = checkpoint_lsn;
         last_checkpoint_lsn_      = checkpoint_lsn;
-        const std::size_t removed = log_->recycle(segment_of(checkpoint_lsn, config_.segment_size));
+        const std::size_t removed = log_->recycle_limited(segment_of(checkpoint_lsn, config_.segment_size),
+                                                          recycle_limit);
         return CheckpointStats{pages, checkpoint_lsn + align_up(RECORD_HEADER_SIZE + 4), removed};
     }
 
@@ -262,7 +337,8 @@ namespace panshi::wal {
             flush_cv_.notify_all();
             flush_thread_.join();
         }
-        std::lock_guard lock(mutex_);
+        std::unique_lock lock(mutex_);
+        sync_cv_.wait(lock, [this] { return !syncing_; });
         if (closed_) {
             return;
         }
@@ -365,7 +441,13 @@ namespace panshi::wal {
     }
 
     std::uint64_t PageStore::commit(PageTx &tx) {
-        std::lock_guard            lock(mutex_);
+        std::unique_lock lock(mutex_);
+        if (sync_error_) {
+            std::rethrow_exception(sync_error_);
+        }
+        if (checkpoint_error_) {
+            std::rethrow_exception(checkpoint_error_);
+        }
         std::vector<std::uint32_t> changed;
         for (const auto &[pgno, data] : tx.copies_) {
             if (tx.new_pages_.contains(pgno)) {
@@ -412,9 +494,7 @@ namespace panshi::wal {
             return log_->next_lsn();
         }
         const std::uint64_t commit_lsn = log_->append(KIND_COMMIT, prev, batch_start, uint32_bytes(page_count));
-        if (config_.sync) {
-            log_->sync();
-        }
+        maybe_crash("after_wal_append");
         for (const std::uint32_t pgno : changed) {
             pager_->write(pgno, tx.copies_.at(pgno), commit_lsn);
         }
@@ -427,7 +507,11 @@ namespace panshi::wal {
         last_record_lsn_ = commit_lsn;
         ++commits_;
         tx.finish();
-        auto_checkpoint();
+        lock.unlock();
+
+        await_durable(commit_lsn);
+        maybe_crash("after_wal_sync");
+        maybe_crash("after_pool_apply");
         return commit_lsn;
     }
 
@@ -442,35 +526,86 @@ namespace panshi::wal {
     }
 
     void PageStore::flush_loop() {
+        const auto       interval = std::chrono::milliseconds(config_.flush_interval_ms > 0 ? config_.flush_interval_ms
+                                                                                            : 100);
         std::unique_lock lock(flush_cv_mutex_);
         while (!flush_stop_) {
-            if (flush_cv_.wait_for(lock, std::chrono::milliseconds(config_.flush_interval_ms)) !=
-                std::cv_status::timeout) {
+            if (flush_cv_.wait_for(lock, interval) != std::cv_status::timeout) {
                 continue;
             }
             lock.unlock();
+            std::size_t removed = 0;
             try {
-                std::lock_guard store_lock(mutex_);
-                pager_->flush(false);
+                std::unique_lock store_lock(mutex_);
+                if (config_.flush_interval_ms > 0) {
+                    pager_->flush(false);
+                }
+                const std::uint64_t keep    = segment_of(last_checkpoint_lsn_, config_.segment_size);
+                const bool          backlog = log_->oldest_lsn() < keep * config_.segment_size;
+                if (!tx_open_ && !syncing_ && config_.auto_checkpoint_bytes &&
+                    (log_->next_lsn() - last_checkpoint_lsn_ >= *config_.auto_checkpoint_bytes || backlog)) {
+                    removed = checkpoint_locked(4).segments_removed;
+                } else {
+                    store_lock.unlock();
+                    lock.lock();
+                    continue;
+                }
+                (void)removed;
             } catch (...) {
+                std::lock_guard store_lock(mutex_);
+                checkpoint_error_ = std::current_exception();
                 return;
             }
             lock.lock();
         }
     }
 
-    void PageStore::auto_checkpoint() {
-        if (!config_.auto_checkpoint_bytes) {
+    void PageStore::await_durable(std::uint64_t commit_lsn) {
+        if (!config_.sync) {
             return;
         }
-        if (log_->next_lsn() - last_checkpoint_lsn_ >= *config_.auto_checkpoint_bytes) {
-            checkpoint();
+        std::unique_lock lock(mutex_);
+        while (true) {
+            if (log_->durable_lsn() >= commit_lsn) {
+                return;
+            }
+            if (sync_error_) {
+                std::rethrow_exception(sync_error_);
+            }
+            if (syncing_) {
+                sync_cv_.wait(lock);
+                continue;
+            }
+            log_->flush();
+            const std::uint64_t target = log_->next_lsn();
+            File                handle = log_->sync_handle();
+            syncing_                   = true;
+            lock.unlock();
+            try {
+                handle.sync();
+            } catch (...) {
+                lock.lock();
+                sync_error_ = std::current_exception();
+                syncing_    = false;
+                sync_cv_.notify_all();
+                throw;
+            }
+            lock.lock();
+            log_->mark_durable(target);
+            syncing_ = false;
+            sync_cv_.notify_all();
         }
     }
 
     void PageStore::require_no_tx() const {
         if (tx_open_) {
             throw WalStateError("有未结束的写事务, 不能 checkpoint");
+        }
+    }
+
+    void PageStore::maybe_crash(const char *stage) const {
+        if (debug_crash_at_.has_value() && *debug_crash_at_ == stage) {
+            throw WalCrashInjected(std::string("注入崩溃: ") + stage);
         }
     }
 

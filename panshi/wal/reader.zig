@@ -100,7 +100,8 @@ pub const WalReader = struct {
         };
     }
 
-    /// 从最旧段开始扫描; `from_lsn` 为 0 表示全部。
+    /// 从最旧段开始扫描; `from_lsn` 只保留提交末尾晚于该值的批次, checkpoint 与记录按
+    /// 自身起始 LSN 过滤; 0 表示全部。
     pub fn scan(self: *const WalReader, from_lsn: u64) !WalScan {
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         errdefer arena.deinit();
@@ -238,7 +239,7 @@ pub const WalReader = struct {
         var checkpoint_slice = try checkpoints.toOwnedSlice(allocator);
 
         if (from_lsn != 0) {
-            batch_slice = batch_slice[firstBatchAtLeast(batch_slice, from_lsn)..];
+            batch_slice = batch_slice[firstBatchAfter(batch_slice, from_lsn)..];
             record_slice = record_slice[firstRecordAtLeast(record_slice, from_lsn)..];
             checkpoint_slice = checkpoint_slice[firstRecordAtLeast(checkpoint_slice, from_lsn)..];
         }
@@ -337,8 +338,8 @@ fn firstRecordAtLeast(records: []const WalRecord, from_lsn: u64) usize {
     return index;
 }
 
-fn firstBatchAtLeast(batches: []const WalBatch, from_lsn: u64) usize {
+fn firstBatchAfter(batches: []const WalBatch, from_lsn: u64) usize {
     var index: usize = 0;
-    while (index < batches.len and batches[index].start_lsn < from_lsn) : (index += 1) {}
+    while (index < batches.len and batches[index].end_lsn <= from_lsn) : (index += 1) {}
     return index;
 }

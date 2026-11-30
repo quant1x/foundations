@@ -77,7 +77,8 @@ func NewWalReader(root string, pageSize uint32, segmentSize uint64, storeID [Sto
 	return &WalReader{root: root, pageSize: pageSize, segmentSize: segmentSize, storeID: storeID}, nil
 }
 
-// Scan 从最旧段开始扫描；fromLSN 为 0 表示全部。
+// Scan 从最旧段开始扫描；fromLSN 只保留提交末尾晚于该值的批次，checkpoint 与记录按
+// 自身起始 LSN 过滤；fromLSN 为 0 表示全部。
 func (r *WalReader) Scan(fromLSN uint64) (WalScan, error) {
 	var scan WalScan
 	segments, err := listSegments(r.root)
@@ -185,7 +186,7 @@ func (r *WalReader) Scan(fromLSN uint64) (WalScan, error) {
 	if fromLSN != 0 {
 		batches := scan.Batches[:0]
 		for _, batch := range scan.Batches {
-			if batch.StartLSN >= fromLSN {
+			if batch.EndLSN > fromLSN {
 				batches = append(batches, batch)
 			}
 		}

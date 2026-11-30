@@ -20,6 +20,40 @@ const PageStore = store_mod.PageStore;
 
 const io = testing.io;
 
+fn beginRetry(store: *PageStore) !*store_mod.PageTx {
+    while (true) {
+        const tx = store.begin() catch |err| {
+            if (err != error.State) {
+                return err;
+            }
+            std.Thread.yield() catch {};
+            continue;
+        };
+        return tx;
+    }
+}
+
+fn truncateWal(io_arg: std.Io, allocator: std.mem.Allocator, root: []const u8, durable: u64, segment_size: u64) !void {
+    var wal_buf: [160]u8 = undefined;
+    const wal_path = try std.fmt.bufPrint(&wal_buf, "{s}/wal", .{root});
+    const dir = try std.Io.Dir.cwd().openDir(io_arg, wal_path, .{ .iterate = true });
+    defer dir.close(io_arg);
+    const segments = try wal.listSegments(io_arg, allocator, dir);
+    defer allocator.free(segments);
+    for (segments) |segno| {
+        var path_buf: [200]u8 = undefined;
+        const path = try std.fmt.bufPrint(&path_buf, "{s}/{s}", .{ wal_path, wal.segmentFilename(segno) });
+        const base = segno * segment_size;
+        if (base >= durable) {
+            try std.Io.Dir.cwd().deleteFile(io_arg, path);
+        } else {
+            var file = try wal.File.open(io_arg, path);
+            try file.truncate(durable - base);
+            file.close();
+        }
+    }
+}
+
 fn testConfig() store_mod.StoreConfig {
     return .{
         .page_size = 512,
@@ -283,6 +317,96 @@ test "金样本" {
     try testing.expectEqualStrings(doc.get("wal_header_sample").?.string, &sample);
 }
 
+test "组合金样本" {
+    const allocator = testing.allocator;
+    const raw = try std.Io.Dir.cwd().readFileAlloc(io, "panshi/wal/fixtures/golden_matrix.json", allocator, .limited(1 << 20));
+    defer allocator.free(raw);
+    const parsed = try std.json.parseFromSlice(std.json.Value, allocator, raw, .{});
+    defer parsed.deinit();
+    const doc = parsed.value.object;
+
+    var config = store_mod.StoreConfig{
+        .page_size = @intCast(doc.get("page_size").?.integer),
+        .segment_size = @intCast(doc.get("segment_size").?.integer),
+        .pool_bytes = doc.get("pool_bytes").?.integer,
+        .sync = true,
+    };
+    config.auto_checkpoint_bytes = null;
+    var store_id: wal.StoreId = undefined;
+    _ = try std.fmt.hexToBytes(&store_id, doc.get("store_id").?.string);
+
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "golden-matrix");
+    {
+        const store = try PageStore.open(io, allocator, root, config, store_id);
+        for ([_]u8{ 0x11, 0x22, 0x33 }) |value| {
+            const tx = try store.begin();
+            defer tx.deinit();
+            for (0..700) |_| {
+                const pgno = try tx.allocate();
+                fillPage(try tx.get(pgno), value);
+            }
+            _ = try tx.commit();
+        }
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            for ([_]u32{ 1, 10, 700 }) |pgno| {
+                (try tx.get(pgno))[0] = 0x44;
+            }
+            _ = try tx.commit();
+        }
+        _ = try store.checkpoint();
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            (try tx.get(1))[1] = 0x55;
+            const extra = try tx.allocate();
+            fillPage(try tx.get(extra), 0x66);
+            _ = try tx.commit();
+        }
+        store.deinit();
+    }
+
+    var file_buf: [160]u8 = undefined;
+    const data_path = try std.fmt.bufPrint(&file_buf, "{s}/store.data", .{root});
+    const data = try std.Io.Dir.cwd().readFileAlloc(io, data_path, allocator, .limited(4 << 20));
+    defer allocator.free(data);
+    try testing.expectEqualStrings(doc.get("data_sha256").?.string, &sha256Hex(data));
+
+    const segments = doc.get("segments").?.array.items;
+    for (segments) |segment| {
+        const name = segment.object.get("name").?.string;
+        var segment_buf: [200]u8 = undefined;
+        const segment_path = try std.fmt.bufPrint(&segment_buf, "{s}/wal/{s}", .{ root, name });
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, segment_path, allocator, .limited(4 << 20));
+        defer allocator.free(bytes);
+        try testing.expectEqualStrings(segment.object.get("sha256").?.string, &sha256Hex(bytes));
+    }
+
+    const last_name = segments[segments.len - 1].object.get("name").?.string;
+    var last_buf: [200]u8 = undefined;
+    const last_path = try std.fmt.bufPrint(&last_buf, "{s}/wal/{s}", .{ root, last_name });
+    var last_file = try wal.File.open(io, last_path);
+    try last_file.truncate(@intCast(doc.get("crash_keep_bytes").?.integer));
+    last_file.close();
+
+    {
+        const store = try PageStore.open(io, allocator, root, config, store_id);
+        defer store.deinit();
+        try testing.expectEqual(@as(u32, @intCast(doc.get("recovered_page_count").?.integer)), store.pageCount());
+        const prefix = try store.get(1);
+        defer allocator.free(prefix);
+        const expected = doc.get("recovered_page_1_prefix").?.array.items;
+        for (expected, 0..) |value, index| {
+            try testing.expectEqual(@as(u8, @intCast(value.integer)), prefix[index]);
+        }
+    }
+    const recovered = try std.Io.Dir.cwd().readFileAlloc(io, data_path, allocator, .limited(4 << 20));
+    defer allocator.free(recovered);
+    try testing.expectEqualStrings(doc.get("recovered_data_sha256").?.string, &sha256Hex(recovered));
+}
+
 test "事务与重开" {
     const allocator = testing.allocator;
     var path_buf: [128]u8 = undefined;
@@ -375,6 +499,69 @@ test "事务与重开" {
     try testing.expectEqual(@as(u8, 0x22), reread[0]);
 }
 
+test "组提交" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "group");
+    const store = try PageStore.open(io, allocator, root, testConfig(), testStoreId());
+    defer store.deinit();
+
+    var pages: [4]u32 = undefined;
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        for (&pages) |*pgno| {
+            pgno.* = try tx.allocate();
+        }
+        _ = try tx.commit();
+    }
+
+    const Worker = struct {
+        fn run(target: *PageStore, pgno: u32, index: usize, failed: *std.atomic.Value(bool)) void {
+            var round: u8 = 0;
+            while (round < 3) : (round += 1) {
+                const tx = blk: {
+                    while (true) {
+                        break :blk target.begin() catch |err| {
+                            if (err != error.State) {
+                                failed.store(true, .seq_cst);
+                                return;
+                            }
+                            std.Thread.yield() catch {};
+                            continue;
+                        };
+                    }
+                };
+                defer tx.deinit();
+                const page = tx.get(pgno) catch {
+                    failed.store(true, .seq_cst);
+                    return;
+                };
+                page[0] = @intCast((index + 1) * 10 + round);
+                _ = tx.commit() catch {
+                    failed.store(true, .seq_cst);
+                    return;
+                };
+            }
+        }
+    };
+
+    var failed = std.atomic.Value(bool).init(false);
+    var threads: [pages.len]std.Thread = undefined;
+    for (&threads, 0..) |*thread, index| {
+        thread.* = try std.Thread.spawn(.{}, Worker.run, .{ store, pages[index], index, &failed });
+    }
+    for (&threads) |*thread| {
+        thread.join();
+    }
+    try testing.expect(!failed.load(.seq_cst));
+    for (pages, 0..) |pgno, index| {
+        const data = try store.get(pgno);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, @intCast((index + 1) * 10 + 2)), data[0]);
+    }
+}
+
 test "checkpoint 与自动 checkpoint" {
     const allocator = testing.allocator;
     var path_buf: [128]u8 = undefined;
@@ -420,6 +607,11 @@ test "checkpoint 与自动 checkpoint" {
         const auto_page = try tx.allocate();
         fillPage(try tx.get(auto_page), 0x77);
         _ = try tx.commit();
+        var attempts: usize = 0;
+        while (attempts < 200) : (attempts += 1) {
+            if ((try auto_store.stats()).checkpoint_lsn > 0) break;
+            std.Io.sleep(io, .fromMilliseconds(10), .real) catch {};
+        }
         const auto_stats = try auto_store.stats();
         try testing.expect(auto_stats.checkpoint_lsn > 0);
         try testing.expectEqual(@as(usize, 1), auto_stats.segment_count);
@@ -586,6 +778,15 @@ test "日志与扫描" {
     var filtered = try reader.scan(last);
     defer filtered.deinit();
     try testing.expectEqual(@as(usize, 1), filtered.records.len);
+    try testing.expectEqual(@as(usize, 1), filtered.batches.len);
+
+    var middle = try reader.scan(last + 1);
+    defer middle.deinit();
+    try testing.expectEqual(@as(usize, 1), middle.batches.len);
+
+    var after = try reader.scan(scan.end_lsn);
+    defer after.deinit();
+    try testing.expectEqual(@as(usize, 0), after.batches.len);
 
     const orphan_start = log.next_lsn;
     const second_payload = try pagePayload(allocator, 2, 0x22, 512);
@@ -889,6 +1090,24 @@ test "只读视图" {
     short_file.close();
     try expectFailure(store_mod.StoreReader.open(io, allocator, short_root), error.Format);
 
+    var header_only_buf: [128]u8 = undefined;
+    const header_only = try resetWorkspace(&header_only_buf, "store-reader-header-only");
+    var header_only_data_buf: [160]u8 = undefined;
+    const header_only_data = try std.fmt.bufPrint(&header_only_data_buf, "{s}/store.data", .{header_only});
+    const encoded_header = try wal.encodePage0(.{
+        .page_size = 512,
+        .page_count = 2,
+        .free_head = 0,
+        .free_pages = 0,
+        .generation = 1,
+        .segment_size = 1 << 20,
+        .store_id = id,
+    });
+    var header_only_file = try wal.File.createTruncate(io, header_only_data);
+    try header_only_file.writeAt(0, &encoded_header);
+    header_only_file.close();
+    try expectFailure(store_mod.StoreReader.open(io, allocator, header_only), error.Corrupt);
+
     var cut_buf: [128]u8 = undefined;
     const cut_root = try resetWorkspace(&cut_buf, "store-reader-truncated");
     var cut_data_buf: [160]u8 = undefined;
@@ -914,6 +1133,287 @@ test "只读视图" {
     var cut_reader = try store_mod.StoreReader.open(io, allocator, cut_root);
     defer cut_reader.deinit();
     try expectFailure(cut_reader.get(second), error.Corrupt);
+}
+
+test "只读视图跟随与页校验" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "store-reader-follow");
+    const id = testStoreId();
+    const store = try PageStore.open(io, allocator, root, testConfig(), id);
+    var page: u32 = 0;
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        page = try tx.allocate();
+        fillPage(try tx.get(page), 0x41);
+        _ = try tx.commit();
+    }
+    var reader = try store_mod.StoreReader.open(io, allocator, root);
+    defer reader.deinit();
+    const first_end = reader.endLsn();
+    try testing.expect(first_end > 0);
+    {
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x41), data[0]);
+    }
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        (try tx.get(page))[0] = 0x42;
+        _ = try tx.commit();
+    }
+    {
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x41), data[0]);
+    }
+    try testing.expect((try reader.refresh()) >= 1);
+    try testing.expect(reader.endLsn() > first_end);
+    {
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x42), data[0]);
+    }
+    try testing.expect(try reader.waitForLsn(reader.endLsn(), 100));
+    try testing.expect(!try reader.waitForLsn(std.math.maxInt(u64), 20));
+    _ = try store.checkpoint();
+    store.deinit();
+
+    var data_buf: [160]u8 = undefined;
+    const data_path = try std.fmt.bufPrint(&data_buf, "{s}/store.data", .{root});
+    var bytes = try std.Io.Dir.cwd().readFileAlloc(io, data_path, allocator, .limited(1 << 20));
+    defer allocator.free(bytes);
+    bytes[512] ^= 0xFF;
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = data_path, .data = bytes });
+    {
+        var broken = try store_mod.StoreReader.open(io, allocator, root);
+        defer broken.deinit();
+        try expectFailure(broken.get(page), error.Corrupt);
+    }
+
+    var missing_buf: [128]u8 = undefined;
+    const missing = try resetWorkspace(&missing_buf, "store-reader-crc-missing");
+    var missing_page: u32 = 0;
+    {
+        const store2 = try PageStore.open(io, allocator, missing, testConfig(), id);
+        defer store2.deinit();
+        const tx = try store2.begin();
+        defer tx.deinit();
+        missing_page = try tx.allocate();
+        fillPage(try tx.get(missing_page), 0x43);
+        _ = try tx.commit();
+        _ = try store2.checkpoint();
+    }
+    var crc_buf: [160]u8 = undefined;
+    const crc_path = try std.fmt.bufPrint(&crc_buf, "{s}/store.crc", .{missing});
+    try std.Io.Dir.cwd().deleteFile(io, crc_path);
+    {
+        var absent = try store_mod.StoreReader.open(io, allocator, missing);
+        defer absent.deinit();
+        try expectFailure(absent.get(missing_page), error.Corrupt);
+    }
+}
+
+test "并发压力: 提交 + 刷脏 + 读者" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "stress");
+    const store = try PageStore.open(io, allocator, root, .{
+        .page_size = 512,
+        .segment_size = 1 << 20,
+        .pool_bytes = 4096 * 512,
+        .sync = true,
+        .flush_interval_ms = 1,
+    }, testStoreId());
+    defer store.deinit();
+
+    var pages: [32]u32 = undefined;
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        for (&pages) |*page| {
+            page.* = try tx.allocate();
+        }
+        _ = try tx.commit();
+    }
+
+    var stop = std.atomic.Value(bool).init(false);
+    var failed = std.atomic.Value(bool).init(false);
+    const Reader = struct {
+        fn run(
+            io_arg: std.Io,
+            alloc: std.mem.Allocator,
+            root_arg: []const u8,
+            stop_flag: *std.atomic.Value(bool),
+            fail: *std.atomic.Value(bool),
+        ) void {
+            var reader = store_mod.StoreReader.open(io_arg, alloc, root_arg) catch {
+                fail.store(true, .seq_cst);
+                return;
+            };
+            defer reader.deinit();
+            while (!stop_flag.load(.seq_cst)) {
+                _ = reader.refresh() catch {
+                    fail.store(true, .seq_cst);
+                    return;
+                };
+                var page: u32 = 1;
+                while (page <= 32) : (page += 1) {
+                    if (page >= reader.pageCount()) continue;
+                    const data = reader.get(page) catch {
+                        fail.store(true, .seq_cst);
+                        return;
+                    };
+                    defer alloc.free(data);
+                    if (data[0] > 4) {
+                        fail.store(true, .seq_cst);
+                        return;
+                    }
+                }
+                std.Io.sleep(io_arg, .fromMilliseconds(2), .real) catch {};
+            }
+            _ = reader.refresh() catch {
+                fail.store(true, .seq_cst);
+                return;
+            };
+        }
+    };
+    const Writer = struct {
+        fn run(
+            io_arg: std.Io,
+            target: *PageStore,
+            slice: []const u32,
+            thread: usize,
+            fail: *std.atomic.Value(bool),
+        ) void {
+            for (0..40) |round| {
+                const tx = beginRetry(target) catch {
+                    fail.store(true, .seq_cst);
+                    return;
+                };
+                defer tx.deinit();
+                for (slice) |page| {
+                    (tx.get(page) catch {
+                        fail.store(true, .seq_cst);
+                        return;
+                    })[0] = @intCast(thread + 1);
+                    (tx.get(page) catch {
+                        fail.store(true, .seq_cst);
+                        return;
+                    })[1] = @intCast(round);
+                }
+                _ = tx.commit() catch {
+                    fail.store(true, .seq_cst);
+                    return;
+                };
+                std.Io.sleep(io_arg, .fromMilliseconds(1), .real) catch {};
+            }
+        }
+    };
+
+    var reader_thread = try std.Thread.spawn(.{}, Reader.run, .{ io, allocator, root, &stop, &failed });
+    var writers: [4]std.Thread = undefined;
+    for (0..4) |thread| {
+        writers[thread] = try std.Thread.spawn(.{}, Writer.run, .{
+            io,
+            store,
+            pages[thread * 8 .. (thread + 1) * 8],
+            thread,
+            &failed,
+        });
+    }
+    for (&writers) |*thread| thread.join();
+    stop.store(true, .seq_cst);
+    reader_thread.join();
+    try testing.expect(!failed.load(.seq_cst));
+    for (pages, 0..) |page, index| {
+        const data = try store.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, @intCast(index / 8 + 1)), data[0]);
+        try testing.expectEqual(@as(u8, 39), data[1]);
+    }
+}
+
+test "崩溃矩阵" {
+    const allocator = testing.allocator;
+    const id = testStoreId();
+    var page: u32 = 0;
+    const CommitCase = struct { stage: []const u8, expected: u8 };
+    for ([_]CommitCase{
+        .{ .stage = "after_wal_append", .expected = 0x11 },
+        .{ .stage = "after_wal_sync", .expected = 0x22 },
+        .{ .stage = "after_pool_apply", .expected = 0x22 },
+    }) |case| {
+        var name_buf: [64]u8 = undefined;
+        const name = try std.fmt.bufPrint(&name_buf, "crash-{s}", .{case.stage});
+        var path_buf: [128]u8 = undefined;
+        const root = try resetWorkspace(&path_buf, name);
+        {
+            const store = try PageStore.open(io, allocator, root, testConfig(), id);
+            defer store.deinit();
+            const tx = try store.begin();
+            defer tx.deinit();
+            page = try tx.allocate();
+            fillPage(try tx.get(page), 0x11);
+            _ = try tx.commit();
+            _ = try store.checkpoint();
+        }
+        var durable: u64 = 0;
+        {
+            const crashing = try PageStore.openWithCrash(io, allocator, root, testConfig(), id, case.stage);
+            defer crashing.deinit();
+            const tx = try crashing.begin();
+            defer tx.deinit();
+            fillPage(try tx.get(page), 0x22);
+            try expectFailure(tx.commit(), error.Injected);
+            durable = (try crashing.stats()).durable_lsn;
+        }
+        try truncateWal(io, allocator, root, durable, testConfig().segment_size);
+        {
+            const store = try PageStore.open(io, allocator, root, testConfig(), id);
+            defer store.deinit();
+            const data = try store.get(page);
+            defer allocator.free(data);
+            try testing.expectEqual(@as(u8, case.expected), data[0]);
+            try testing.expectEqual(@as(u32, 2), store.pageCount());
+        }
+    }
+
+    for ([_][]const u8{ "after_data_flush", "after_checkpoint_record" }) |stage| {
+        var name_buf: [64]u8 = undefined;
+        const name = try std.fmt.bufPrint(&name_buf, "crash-{s}", .{stage});
+        var path_buf: [128]u8 = undefined;
+        const root = try resetWorkspace(&path_buf, name);
+        {
+            const store = try PageStore.open(io, allocator, root, testConfig(), id);
+            defer store.deinit();
+            const tx = try store.begin();
+            defer tx.deinit();
+            page = try tx.allocate();
+            fillPage(try tx.get(page), 0x11);
+            _ = try tx.commit();
+            _ = try store.checkpoint();
+            const tx2 = try store.begin();
+            defer tx2.deinit();
+            fillPage(try tx2.get(page), 0x22);
+            _ = try tx2.commit();
+        }
+        {
+            const crashing = try PageStore.openWithCrash(io, allocator, root, testConfig(), id, stage);
+            defer crashing.deinit();
+            try expectFailure(crashing.checkpoint(), error.Injected);
+        }
+        {
+            const store = try PageStore.open(io, allocator, root, testConfig(), id);
+            defer store.deinit();
+            const data = try store.get(page);
+            defer allocator.free(data);
+            try testing.expectEqual(@as(u8, 0x22), data[0]);
+            _ = try store.checkpoint();
+        }
+    }
 }
 
 test "文件锁" {

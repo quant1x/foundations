@@ -82,6 +82,12 @@ namespace panshi::wal {
         using WalError::WalError;
     };
 
+    /// 测试注入的崩溃点被触发。
+    class WalCrashInjected : public WalError {
+    public:
+        using WalError::WalError;
+    };
+
     /// WAL 段头的解码结果。
     struct SegmentHeader {
         std::uint64_t segno        = 0;

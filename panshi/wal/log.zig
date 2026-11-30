@@ -103,14 +103,34 @@ pub const WalLog = struct {
         return lsn;
     }
 
-    /// `sync` 当前段, 并把 `durable_lsn` 推进到 `next_lsn`。
+    /// `sync` 当前段, 并把 `durable_lsn` 推进到调用时的 `next_lsn`。
+    ///
+    /// `sync` 期间可能有并发追加, 因此先记下目标 LSN, 成功后再推进。
     pub fn sync(self: *WalLog) !void {
+        const target = self.next_lsn;
         try self.file.?.sync();
-        self.durable_lsn = self.next_lsn;
+        self.markDurable(target);
+    }
+
+    /// 打开当前段的独立句柄, 供并发提交在存储锁外 `sync`。
+    pub fn syncHandle(self: *WalLog) !wal.File {
+        const name = wal.segmentFilename(self.segno);
+        return wal.File.openAt(self.io, self.dir, &name);
+    }
+
+    /// 把持久点推进到 `lsn`, 不倒退。
+    pub fn markDurable(self: *WalLog, lsn: u64) void {
+        if (lsn > self.durable_lsn) {
+            self.durable_lsn = lsn;
+        }
     }
 
     /// 删除段号小于 `keep_segno` 的整段, 返回删除的段数。
     pub fn recycle(self: *WalLog, keep_segno: u64) !usize {
+        return self.recycleLimited(keep_segno, 0);
+    }
+
+    pub fn recycleLimited(self: *WalLog, keep_segno: u64, limit: usize) !usize {
         if (keep_segno > self.segno) {
             return error.State;
         }
@@ -118,7 +138,7 @@ pub const WalLog = struct {
         const segments = try wal.listSegments(self.io, self.allocator, self.dir);
         defer self.allocator.free(segments);
         for (segments) |segno| {
-            if (segno >= keep_segno) {
+            if (segno >= keep_segno or (limit != 0 and removed >= limit)) {
                 break;
             }
             const name = wal.segmentFilename(segno);

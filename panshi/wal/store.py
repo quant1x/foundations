@@ -5,19 +5,22 @@
 """页存储门脸: 事务、页分配、提交、checkpoint 与打开即恢复。
 
 一个库目录由 `store.data`(定长页) 与 `wal/`(段文件) 组成。写事务在私有页副本上修改,
-提交时按页号升序把变化页的整页镜像写进 WAL, `fsync` 成功后放进缓冲池 —— 读者只看到
-已提交状态。打开时从最后一个 checkpoint 起重放整页镜像, 并截掉撕裂尾部。
+提交时按页号升序把变化页的整页镜像写进 WAL, 追加完成后放进缓冲池并释放事务位; `commit`
+等本批 LSN 落盘后返回。并发提交共享同一次 `fsync`, 后一批可以在前一批等待落盘时继续追加。
+打开时从最后一个 checkpoint 起重放整页镜像, 并截掉撕裂尾部。
 """
 
 from dataclasses import dataclass, replace
 import os
 from pathlib import Path
-from threading import Event, RLock, Thread
+import time
+from threading import Condition, Event, RLock, Thread
 
 from .errors import (
     CrashInjected,
     WalCorruptError,
     WalFormatError,
+    WalPurgedError,
     WalSizeError,
     WalStateError,
 )
@@ -46,8 +49,8 @@ class StoreConfig:
     :param page_size: 页大小, 512..65536 的 2 的幂; 不随 OS 页大小漂移
     :param segment_size: WAL 段大小, 1 MiB..1 GiB 的 2 的幂
     :param pool_bytes: 缓冲池字节数
-    :param auto_checkpoint_bytes: WAL 增长到该字节数时自动 checkpoint; `None` 关闭
-    :param flush_interval_ms: 后台刷脏线程的间隔(毫秒); `None` 关闭
+    :param auto_checkpoint_bytes: WAL 增长到该字节数时由后台线程 checkpoint; `None` 关闭
+    :param flush_interval_ms: 后台维护线程的间隔(毫秒); `None` 时自动 checkpoint 仍以 100ms 运行
     :param sync: 提交是否 `fsync` WAL; `False` 只用于测试与非持久场景
     """
 
@@ -243,10 +246,14 @@ class PageTx:
         self._freed.add(pgno)
 
     def commit(self) -> int:
-        """提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
+        """提交事务: 变化页按页号升序写 WAL, 发布到缓冲池, 等本批落盘后返回。
+
+        页面在 WAL 追加完成时就进入缓冲池, 事务位同时释放; 后来者可以在本次 `fsync`
+        期间继续准备并提交, 多批提交共享同一次落盘。
 
         :return: 提交记录的 LSN; 无变化时返回当前 WAL 末尾, 不写任何记录
         :raises WalStateError: 事务已结束
+        :raises OSError: WAL `fsync` 失败
         """
         self._ensure_alive()
         return self._store._commit(self)
@@ -318,6 +325,10 @@ class PageStore:
                 fmt.validate_store_id(store_id)
 
             self._lock = RLock()
+            self._sync_cond = Condition(self._lock)
+            self._syncing = False
+            self._sync_error: BaseException | None = None
+            self._syncs = 0
             self._tx_open = False
             self._active_tx: PageTx | None = None
             self._commits = 0
@@ -377,7 +388,10 @@ class PageStore:
                 checkpoint_lsn=checkpoint_lsn,
             )
             _fsync_dir(self.root)
-            if self.config.flush_interval_ms is not None:
+            if (
+                self.config.flush_interval_ms is not None
+                or self.config.auto_checkpoint_bytes is not None
+            ):
                 self._flush_thread = Thread(target=self._flush_loop, name="panshi-wal-flush", daemon=True)
                 self._flush_thread.start()
         except BaseException:
@@ -438,7 +452,10 @@ class PageStore:
     # ---- 写 -------------------------------------------------------------
 
     def begin(self) -> PageTx:
-        """开始一个写事务; 同一时刻只允许一个。
+        """开始一个写事务; 同一时刻只允许一个未提交事务。
+
+        提交者在等待 WAL 落盘期间已经释放事务位, 所以另一个线程可以在此时开始下一个
+        事务; 两者的提交仍按 WAL 追加顺序串行。
 
         :return: 事务对象
         :raises WalStateError: 已有未结束的事务
@@ -465,28 +482,36 @@ class PageStore:
         :raises WalStateError: 有未结束的写事务
         """
         with self._lock:
-            if self._tx_open:
-                raise WalStateError("有未结束的写事务, 不能 checkpoint")
-            self._log.sync()
-            pages = self._pager.flush(sync=True)
-            self._maybe_crash("after_data_flush")
-            checkpoint_lsn = self._log.append(
-                fmt.KIND_CHECKPOINT,
-                self._last_record_lsn,
-                0,
-                self._page_count.to_bytes(4, "little"),
-            )
-            self._log.sync()
-            self._images.clear()
-            self._last_record_lsn = checkpoint_lsn
-            self._last_checkpoint_lsn = checkpoint_lsn
-            self._maybe_crash("after_checkpoint_record")
-            removed = self._log.recycle(fmt.segment_of(checkpoint_lsn, self.config.segment_size))
-            return CheckpointStats(
-                pages_written=pages,
-                redo_lsn=checkpoint_lsn + fmt.align(fmt.RECORD_HEADER_SIZE + 4),
-                segments_removed=removed,
-            )
+            return self._checkpoint_locked(None)
+
+    def _checkpoint_locked(self, recycle_limit: int | None) -> CheckpointStats:
+        if self._tx_open:
+            raise WalStateError("有未结束的写事务, 不能 checkpoint")
+        self._wait_for_sync_locked()
+        if self._tx_open:
+            raise WalStateError("有未结束的写事务, 不能 checkpoint")
+        self._log.sync()
+        pages = self._pager.flush(sync=True)
+        self._maybe_crash("after_data_flush")
+        checkpoint_lsn = self._log.append(
+            fmt.KIND_CHECKPOINT,
+            self._last_record_lsn,
+            0,
+            self._page_count.to_bytes(4, "little"),
+        )
+        self._log.sync()
+        self._images.clear()
+        self._last_record_lsn = checkpoint_lsn
+        self._last_checkpoint_lsn = checkpoint_lsn
+        self._maybe_crash("after_checkpoint_record")
+        removed = self._log.recycle(
+            fmt.segment_of(checkpoint_lsn, self.config.segment_size), recycle_limit
+        )
+        return CheckpointStats(
+            pages_written=pages,
+            redo_lsn=checkpoint_lsn + fmt.align(fmt.RECORD_HEADER_SIZE + 4),
+            segments_removed=removed,
+        )
 
     def close(self) -> None:
         """结束未完成事务与后台刷脏线程, 再关闭文件。"""
@@ -499,6 +524,7 @@ class PageStore:
                 self._active_tx._done = True
                 self._active_tx = None
             self._tx_open = False
+            self._wait_for_sync_locked()
             self._pager.close()
             self._log.close()
             if self._writer_lock is not None:
@@ -514,13 +540,15 @@ class PageStore:
     # ---- 内部 -----------------------------------------------------------
 
     def _flush_loop(self) -> None:
-        """后台按间隔把脏页写回数据文件; 遇到 I/O 错误记录后退出。"""
-        interval = self.config.flush_interval_ms
-        assert interval is not None
+        """后台按间隔刷脏, 并在 WAL 超过阈值时分批 checkpoint/回收。"""
+        interval = self.config.flush_interval_ms or 100
         while not self._flush_stop.wait(interval / 1000):
             with self._lock:
                 try:
-                    self._pager.flush(sync=False)
+                    if self.config.flush_interval_ms is not None:
+                        self._pager.flush(sync=False)
+                    if not self._tx_open and self._checkpoint_due():
+                        self._checkpoint_locked(4)
                 except Exception as exc:  # noqa: BLE001 - 线程内保留原始异常供诊断
                     self._flush_error = exc
                     return
@@ -591,6 +619,10 @@ class PageStore:
 
     def _commit(self, tx: PageTx) -> int:
         with self._lock:
+            if self._sync_error is not None:
+                raise self._sync_error
+            if self._flush_error is not None:
+                raise self._flush_error
             changed = []
             for pgno, data in tx._copies.items():
                 if pgno in tx._new:
@@ -632,10 +664,9 @@ class PageStore:
                 fmt.KIND_COMMIT, prev, batch_start, page_count.to_bytes(4, "little")
             )
             self._maybe_crash("after_wal_append")
-            if self.config.sync:
-                self._log.sync()
-            self._maybe_crash("after_wal_sync")
 
+            # 提交点定在 WAL 追加完成: 页面先发布到缓冲池, 事务位随之释放, 后来者可在
+            # 本次 fsync 落盘期间继续准备并追加。`commit()` 仍要等自己的 LSN 持久后才返回。
             for pgno in changed:
                 self._pager.write(pgno, bytes(tx._copies[pgno]), commit_lsn)
             if 0 in tx._copies:
@@ -646,14 +677,70 @@ class PageStore:
             self._last_record_lsn = commit_lsn
             self._commits += 1
             tx._finish()
-            self._maybe_crash("after_pool_apply")
-            self._auto_checkpoint()
-            return commit_lsn
 
-    def _auto_checkpoint(self) -> None:
+        self._await_durable(commit_lsn)
+        self._maybe_crash("after_wal_sync")
+        self._maybe_crash("after_pool_apply")
+        return commit_lsn
+
+    def _await_durable(self, commit_lsn: int) -> None:
+        """等待 `commit_lsn` 落盘; 并发提交共享同一次 `fsync`。
+
+        第一个发现持久点不足的提交者成为组首领: 在锁外 `fsync` 一个独立的文件描述符,
+        其余提交者继续追加并等待。首领完成后推进 `durable_lsn`, 唤醒下一组。
+
+        :param commit_lsn: 本次提交记录的 LSN
+        :raises OSError: `fsync` 失败; 之后本库拒绝新的提交
+        """
+        if not self.config.sync:
+            return
+        while True:
+            with self._sync_cond:
+                if self._log.durable_lsn >= commit_lsn:
+                    return
+                if self._sync_error is not None:
+                    raise self._sync_error
+                if self._syncing:
+                    self._sync_cond.wait()
+                    continue
+                self._syncing = True
+
+            fd: int | None = None
+            target = 0
+            try:
+                with self._sync_cond:
+                    self._log.flush()
+                    target = self._log.next_lsn
+                    fd = os.dup(self._log.fileno())
+                os.fsync(fd)
+            except BaseException as exc:
+                with self._sync_cond:
+                    self._sync_error = exc
+                    self._syncing = False
+                    self._sync_cond.notify_all()
+                raise
+            else:
+                with self._sync_cond:
+                    self._log.mark_durable(target)
+                    self._syncs += 1
+                    self._syncing = False
+                    self._sync_cond.notify_all()
+            finally:
+                if fd is not None:
+                    os.close(fd)
+
+    def _wait_for_sync_locked(self) -> None:
+        """在持有存储锁时等待进行中的组提交结束; 条件变量会临时释放锁。"""
+        while self._syncing:
+            self._sync_cond.wait()
+
+    def _checkpoint_due(self) -> bool:
         limit = self.config.auto_checkpoint_bytes
-        if limit is not None and self._log.next_lsn - self._last_checkpoint_lsn >= limit:
-            self.checkpoint()
+        if limit is None:
+            return False
+        keep_segno = fmt.segment_of(self._last_checkpoint_lsn, self.config.segment_size)
+        backlog = self._log.oldest_lsn < fmt.segment_base(keep_segno, self.config.segment_size)
+        return self._log.next_lsn - self._last_checkpoint_lsn >= limit or backlog
 
     def _maybe_crash(self, stage: str) -> None:
         if self._debug_crash_at == stage:
@@ -663,31 +750,70 @@ class PageStore:
 class StoreReader:
     """只读视图: 读页 0 与 WAL, 重放最后一个 checkpoint 之后的已提交批次。
 
+    打开时建立一次快照; `refresh()` 从自己的 `end_lsn()` 继续扫描, 把新提交的批次叠到
+    内存页上。`wait_for_lsn()` 轮询到指定提交 LSN, 用于多进程持续跟随。
     写者独占 `store.lock` 不影响本类 —— 数据文件只被刷脏写到脏页, 而有 WAL 记录的页在
-    重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的
-    始终是已提交状态, 不需要与写者抢锁。
+    重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写。
 
     :param path: 库目录
     :raises OSError: 数据文件缺失或打不开
     :raises WalFormatError: 页 0 或段头格式不符
-    :raises WalCorruptError: 数据文件缺页
+    :raises WalCorruptError: 数据文件缺页或页校验不符
     """
 
     def __init__(self, path: Path | str) -> None:
         self.root = Path(path)
         self.data_path = self.root / "store.data"
-        with open(self.data_path, "rb") as handle:
-            head = handle.read(fmt.PAGE0_HEADER_SIZE)
-        self._header = fmt.decode_page0(head)
-        self._page_size = self._header.page_size
+        self.crc_path = self.root / "store.crc"
         self._pages: dict[int, bytes] = {}
-        scan = WalReader(
-            self.root / "wal",
-            page_size=self._header.page_size,
-            segment_size=self._header.segment_size,
-            store_id=self._header.store_id,
-        ).scan()
-        self._replay(scan)
+        self._end_lsn = 0
+        self._load()
+
+    def end_lsn(self) -> int:
+        """已重放到的提交末尾 LSN; 没有已提交批次时等于重放起点。
+
+        重放起点是最后一个 checkpoint 的末尾, 没有 checkpoint 时为 0。
+        """
+        return self._end_lsn
+
+    def refresh(self) -> int:
+        """追到当前 WAL 可见的末尾, 返回本次重放的页记录数。
+
+        WAL 段已被 checkpoint 回收时从数据文件与最新 checkpoint 重新建立快照。
+
+        :return: 本次叠到内存页上的记录数
+        :raises WalFormatError: 段身份与库不符
+        :raises WalCorruptError: WAL 撕裂之外的结构损坏
+        """
+        try:
+            scan = self._scan(self._end_lsn)
+        except WalPurgedError:
+            return self._load()
+        return self._apply(scan, self._end_lsn)
+
+    def wait_for_lsn(
+        self, lsn: int, timeout: float | None = None, poll_interval: float = 0.01
+    ) -> bool:
+        """轮询到 `end_lsn() >= lsn`。
+
+        :param lsn: 目标提交 LSN
+        :param timeout: 最长等待秒数; `None` 表示一直等
+        :param poll_interval: 两次扫描之间的间隔秒数
+        :return: 是否在超时前到达目标; 已到达时立即返回 `True`
+        :raises WalSizeError: `poll_interval` 非正
+        """
+        if poll_interval <= 0:
+            raise WalSizeError(f"poll_interval 必须为正, 收到 {poll_interval}")
+        if self._end_lsn >= lsn:
+            return True
+        deadline = None if timeout is None else time.monotonic() + timeout
+        while True:
+            self.refresh()
+            if self._end_lsn >= lsn:
+                return True
+            if deadline is not None and time.monotonic() >= deadline:
+                return False
+            time.sleep(poll_interval)
 
     def page_count(self) -> int:
         """已提交的页数(含页 0), 跟随重放后的页 0。"""
@@ -701,7 +827,7 @@ class StoreReader:
 
         :param pgno: 页号
         :return: 页内容
-        :raises WalCorruptError: 页号越界或数据文件缺页
+        :raises WalCorruptError: 页号越界、数据文件缺页或页校验不符
         """
         if pgno < 1 or pgno >= self.page_count():
             raise WalCorruptError(
@@ -721,29 +847,73 @@ class StoreReader:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
 
+    def _load(self) -> int:
+        """从数据文件与最新 checkpoint 重建快照。
+
+        :return: 本次重放的页记录数
+        """
+        with open(self.data_path, "rb") as handle:
+            head = handle.read(fmt.PAGE0_HEADER_SIZE)
+        self._header = fmt.decode_page0(head)
+        self._page_size = self._header.page_size
+        if self.data_path.stat().st_size < self._page_size:
+            raise WalCorruptError(
+                f"数据文件只有 {self.data_path.stat().st_size} 字节, 不足一页"
+            )
+        self._pages.clear()
+        scan = self._scan(0)
+        checkpoint = scan.last_checkpoint
+        redo_lsn = checkpoint.end_lsn if checkpoint is not None else 0
+        self._end_lsn = redo_lsn
+        return self._apply(scan, redo_lsn)
+
+    def _scan(self, from_lsn: int):
+        """从 `from_lsn` 扫描当前 WAL。
+
+        :param from_lsn: 只保留提交末尾晚于该值的批次
+        :return: 扫描结果
+        """
+        return WalReader(
+            self.root / "wal",
+            page_size=self._header.page_size,
+            segment_size=self._header.segment_size,
+            store_id=self._header.store_id,
+        ).scan(from_lsn)
+
     def _read_file_page(self, pgno: int) -> bytes:
-        """从数据文件读一页, 页长不足即报损坏。
+        """从数据文件读一页, 页长不足或校验不符即报损坏。
 
         :param pgno: 页号
         :return: 页内容
-        :raises WalCorruptError: 数据文件缺页
+        :raises WalCorruptError: 数据文件缺页或页校验不符
         """
         with open(self.data_path, "rb") as handle:
             handle.seek(pgno * self._page_size)
             data = handle.read(self._page_size)
         if len(data) != self._page_size:
             raise WalCorruptError(f"数据文件缺页 {pgno}: 只读到 {len(data)} 字节")
+        try:
+            with open(self.crc_path, "rb") as handle:
+                handle.seek(pgno * 4)
+                raw = handle.read(4)
+        except OSError as exc:
+            raise WalCorruptError(f"页 {pgno} 缺少校验表: {exc}") from exc
+        if len(raw) != 4:
+            raise WalCorruptError(f"页 {pgno} 缺少校验值")
+        if fmt.crc32c(data) != int.from_bytes(raw, "little"):
+            raise WalCorruptError(f"页 {pgno} CRC 不符")
         return data
 
-    def _replay(self, scan) -> None:
-        """把 checkpoint 之后的已提交批次叠到内存页上, 不写盘。
+    def _apply(self, scan, from_lsn: int) -> int:
+        """把 `from_lsn` 之后的已提交批次叠到内存页上, 不写盘。
 
         :param scan: WAL 扫描结果
+        :param from_lsn: 已经重放到的提交末尾 LSN
+        :return: 本次重放的记录数
         """
-        checkpoint = scan.last_checkpoint
-        redo_lsn = checkpoint.end_lsn if checkpoint is not None else 0
+        applied = 0
         for batch in scan.batches:
-            if batch.start_lsn < redo_lsn:
+            if batch.end_lsn <= from_lsn:
                 continue
             for record in batch.records:
                 if record.kind == fmt.KIND_PAGE_DELTA:
@@ -755,6 +925,9 @@ class StoreReader:
                 else:
                     pgno = int.from_bytes(record.payload[:4], "little")
                     self._pages[pgno] = bytes(record.payload[8:])
+                applied += 1
+            self._end_lsn = batch.end_lsn
+        return applied
 
 
 def _diff_span(base: bytes, page: bytes) -> tuple[int, bytes] | None:

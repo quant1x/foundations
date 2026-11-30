@@ -92,6 +92,7 @@ func (p *pager) write(log *walLog, pgno uint32, data []byte, pageLSN uint64) err
 		item.dirty = true
 	} else {
 		p.frames[pgno] = &frame{data: append([]byte(nil), data...), pageLSN: pageLSN, dirty: true}
+		p.order.PushBack(pgno)
 	}
 	p.touch(pgno)
 	return p.evict(log)

@@ -10,9 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::wal::errors::{Result, WalError};
 use crate::wal::format as fmt;
@@ -140,6 +141,9 @@ struct Inner {
     last_checkpoint_lsn: u64,
     images: std::collections::HashMap<u32, Vec<u8>>,
     commits: u64,
+    syncing: bool,
+    sync_error: Option<String>,
+    syncs: u64,
 }
 
 impl Inner {
@@ -163,6 +167,9 @@ struct FlushRunner {
 }
 
 /// 以 WAL 为核心的页存储。
+///
+/// 提交先按页号升序把变化页写进 WAL, 追加完成后放进缓冲池并释放事务位; `commit` 等本批
+/// LSN 落盘后返回。并发提交共享同一次 `fsync`, 后一批可以在前一批等待落盘时继续追加。
 pub struct PageStore {
     root: PathBuf,
     data_path: PathBuf,
@@ -171,6 +178,10 @@ pub struct PageStore {
     recovery: RecoveryReport,
     debug_crash_at: Option<CrashStage>,
     inner: Arc<Mutex<Inner>>,
+    writes: Arc<AtomicBool>,
+    sync_cv: Condvar,
+    #[cfg(test)]
+    sync_fail: AtomicBool,
     flush_thread: Option<FlushRunner>,
     _lock: FileLock,
 }
@@ -278,10 +289,24 @@ impl PageStore {
             last_checkpoint_lsn,
             images: std::collections::HashMap::new(),
             commits: 0,
+            syncing: false,
+            sync_error: None,
+            syncs: 0,
         }));
-        let flush_thread = config
+        let writes = Arc::new(AtomicBool::new(false));
+        let maintenance_interval = config
             .flush_interval_ms
-            .map(|interval| start_flush_thread(Arc::clone(&inner), interval));
+            .or_else(|| config.auto_checkpoint_bytes.map(|_| 100));
+        let flush_thread = maintenance_interval.map(|interval| {
+            start_flush_thread(
+                Arc::clone(&inner),
+                Arc::clone(&writes),
+                interval,
+                config.flush_interval_ms.is_some(),
+                config.auto_checkpoint_bytes,
+                config.segment_size,
+            )
+        });
         Ok(Self {
             root: path.to_path_buf(),
             data_path,
@@ -297,6 +322,10 @@ impl PageStore {
             },
             debug_crash_at: debug,
             inner,
+            writes,
+            sync_cv: Condvar::new(),
+            #[cfg(test)]
+            sync_fail: AtomicBool::new(false),
             flush_thread,
             _lock: lock_file,
         })
@@ -322,7 +351,7 @@ impl PageStore {
     ///
     /// # 错误
     /// 页号越界时返回 [`WalError::Corrupt`]。
-    pub fn get(&mut self, pgno: u32) -> Result<Vec<u8>> {
+    pub fn get(&self, pgno: u32) -> Result<Vec<u8>> {
         let mut inner = self.lock_inner();
         if pgno < 1 || pgno >= inner.page_count {
             return Err(WalError::Corrupt(format!(
@@ -361,21 +390,31 @@ impl PageStore {
         &self.recovery
     }
 
-    /// 开始一个写事务; Rust 的 `&mut self` 已保证同一时刻只有一个。
-    pub fn begin(&mut self) -> PageTx<'_> {
-        PageTx {
+    /// 开始一个写事务; 同一时刻只允许一个未提交事务。
+    ///
+    /// 提交者在等待 WAL 落盘期间已经释放事务位, 所以另一个线程可以开始下一个事务;
+    /// 两者的提交仍按 WAL 追加顺序串行。
+    ///
+    /// # 错误
+    /// 已有未结束的写事务时返回 [`WalError::State`]。
+    pub fn begin(&self) -> Result<PageTx<'_>> {
+        if self.writes.swap(true, Ordering::AcqRel) {
+            return Err(WalError::State("已有未结束的写事务".to_string()));
+        }
+        Ok(PageTx {
             store: self,
             copies: BTreeMap::new(),
             new_pages: BTreeSet::new(),
             freed: BTreeSet::new(),
-        }
+            finished: false,
+        })
     }
 
     /// 把缓冲池中的脏页写回数据文件(不 `fsync`)。
     ///
     /// # 返回
     /// 写回的页数。
-    pub fn flush(&mut self) -> Result<usize> {
+    pub fn flush(&self) -> Result<usize> {
         let mut inner = self.lock_inner();
         inner.flush_pages(false)
     }
@@ -384,12 +423,22 @@ impl PageStore {
     ///
     /// # 错误
     /// I/O 失败或注入崩溃。
-    pub fn checkpoint(&mut self) -> Result<CheckpointStats> {
+    pub fn checkpoint(&self) -> Result<CheckpointStats> {
         let mut inner = self.lock_inner();
-        self.checkpoint_locked(&mut inner)
+        while inner.syncing {
+            inner = self
+                .sync_cv
+                .wait(inner)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        self.checkpoint_locked(&mut inner, None)
     }
 
-    fn checkpoint_locked(&self, inner: &mut Inner) -> Result<CheckpointStats> {
+    fn checkpoint_locked(
+        &self,
+        inner: &mut Inner,
+        recycle_limit: Option<usize>,
+    ) -> Result<CheckpointStats> {
         inner.log.sync()?;
         let pages = inner.flush_pages(true)?;
         self.maybe_crash(CrashStage::AfterDataFlush)?;
@@ -404,9 +453,10 @@ impl PageStore {
         inner.last_record_lsn = checkpoint_lsn;
         inner.last_checkpoint_lsn = checkpoint_lsn;
         self.maybe_crash(CrashStage::AfterCheckpointRecord)?;
-        let removed = inner
-            .log
-            .recycle(fmt::segment_of(checkpoint_lsn, self.config.segment_size))?;
+        let removed = inner.log.recycle_limited(
+            fmt::segment_of(checkpoint_lsn, self.config.segment_size),
+            recycle_limit,
+        )?;
         Ok(CheckpointStats {
             pages_written: pages,
             redo_lsn: checkpoint_lsn
@@ -415,15 +465,79 @@ impl PageStore {
         })
     }
 
-    fn auto_checkpoint(&self, inner: &mut Inner) -> Result<()> {
-        let reached = self
-            .config
-            .auto_checkpoint_bytes
-            .is_some_and(|limit| inner.log.next_lsn() - inner.last_checkpoint_lsn >= limit);
-        if reached {
-            self.checkpoint_locked(inner)?;
+    fn background_checkpoint(
+        inner: &mut Inner,
+        segment_size: u64,
+        recycle_limit: Option<usize>,
+    ) -> Result<CheckpointStats> {
+        inner.log.sync()?;
+        let pages = inner.flush_pages(true)?;
+        let checkpoint_lsn = inner.log.append(
+            fmt::KIND_CHECKPOINT,
+            inner.last_record_lsn,
+            0,
+            &inner.page_count.to_le_bytes(),
+        )?;
+        inner.log.sync()?;
+        inner.images.clear();
+        inner.last_record_lsn = checkpoint_lsn;
+        inner.last_checkpoint_lsn = checkpoint_lsn;
+        let removed = inner
+            .log
+            .recycle_limited(fmt::segment_of(checkpoint_lsn, segment_size), recycle_limit)?;
+        Ok(CheckpointStats {
+            pages_written: pages,
+            redo_lsn: checkpoint_lsn
+                + fmt::align(fmt::RECORD_HEADER_SIZE + 4, fmt::ALIGNMENT) as u64,
+            segments_removed: removed,
+        })
+    }
+
+    fn await_durable(&self, commit_lsn: u64) -> Result<()> {
+        if !self.config.sync {
+            return Ok(());
         }
-        Ok(())
+        loop {
+            let mut inner = self.lock_inner();
+            if inner.log.durable_lsn() >= commit_lsn {
+                return Ok(());
+            }
+            if let Some(message) = &inner.sync_error {
+                return Err(WalError::Io(std::io::Error::other(message.clone())));
+            }
+            if inner.syncing {
+                let guard = self
+                    .sync_cv
+                    .wait(inner)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                drop(guard);
+                continue;
+            }
+            let target = inner.log.next_lsn();
+            let handle = inner.log.try_clone()?;
+            inner.syncing = true;
+            drop(inner);
+            #[cfg(test)]
+            let synced = if self.sync_fail.load(Ordering::Acquire) {
+                Err(std::io::Error::other("注入的 fsync 失败"))
+            } else {
+                handle.sync_all()
+            };
+            #[cfg(not(test))]
+            let synced = handle.sync_all();
+            if let Err(error) = synced {
+                let mut inner = self.lock_inner();
+                inner.sync_error = Some(error.to_string());
+                inner.syncing = false;
+                self.sync_cv.notify_all();
+                return Err(WalError::Io(error));
+            }
+            let mut inner = self.lock_inner();
+            inner.log.mark_durable(target);
+            inner.syncs += 1;
+            inner.syncing = false;
+            self.sync_cv.notify_all();
+        }
     }
 
     fn maybe_crash(&self, stage: CrashStage) -> Result<()> {
@@ -458,20 +572,39 @@ impl Drop for PageStore {
 }
 
 /// 起后台刷脏线程并返回停止信号与句柄。
-fn start_flush_thread(inner: Arc<Mutex<Inner>>, interval_ms: u64) -> FlushRunner {
+fn start_flush_thread(
+    inner: Arc<Mutex<Inner>>,
+    writes: Arc<AtomicBool>,
+    interval_ms: u64,
+    flush_enabled: bool,
+    auto_checkpoint_bytes: Option<u64>,
+    segment_size: u64,
+) -> FlushRunner {
     let stop = Arc::new((Mutex::new(false), Condvar::new()));
     let signal = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
-        let _ = flush_until_stopped(&inner, &signal, Duration::from_millis(interval_ms));
+        let _ = flush_until_stopped(
+            &inner,
+            &writes,
+            &signal,
+            Duration::from_millis(interval_ms),
+            flush_enabled,
+            auto_checkpoint_bytes,
+            segment_size,
+        );
     });
     FlushRunner { stop, handle }
 }
 
-/// 后台按间隔把脏页写回数据文件; 遇到 I/O 错误即停止, 与 Go 侧 goroutine 同口径。
+/// 后台按间隔刷脏, 并在 WAL 超过阈值时分批 checkpoint/回收。
 fn flush_until_stopped(
     inner: &Mutex<Inner>,
+    writes: &AtomicBool,
     stop: &(Mutex<bool>, Condvar),
     interval: Duration,
+    flush_enabled: bool,
+    auto_checkpoint_bytes: Option<u64>,
+    segment_size: u64,
 ) -> Result<()> {
     let (flag, wake) = stop;
     loop {
@@ -483,19 +616,31 @@ fn flush_until_stopped(
             return Ok(());
         }
         let mut state = inner.lock().expect("存储锁");
-        state.flush_pages(false)?;
+        if flush_enabled {
+            state.flush_pages(false)?;
+        }
+        let keep = fmt::segment_of(state.last_checkpoint_lsn, segment_size);
+        let backlog = state.log.oldest_lsn() < keep * segment_size;
+        let due = auto_checkpoint_bytes
+            .is_some_and(|limit| state.log.next_lsn() - state.last_checkpoint_lsn >= limit);
+        if (due || backlog) && !writes.load(Ordering::Acquire) && !state.syncing {
+            PageStore::background_checkpoint(&mut state, segment_size, Some(4))?;
+        }
     }
 }
 
 /// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
 ///
-/// 写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在
-/// 重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的
-/// 始终是已提交状态, 不需要与写者抢锁。
+/// 打开时建立一次快照; [`refresh`](StoreReader::refresh) 从自己的 `end_lsn` 继续扫描,
+/// 把新提交的批次叠到内存页上。写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏
+/// 写到脏页, 而有 WAL 记录的页在重放里会被整页镜像或增量覆盖。
 pub struct StoreReader {
     data_path: PathBuf,
+    wal_dir: PathBuf,
+    crc_path: PathBuf,
     header: fmt::Page0Header,
     pages: std::collections::BTreeMap<u32, Vec<u8>>,
+    end_lsn: u64,
 }
 
 impl StoreReader {
@@ -505,25 +650,69 @@ impl StoreReader {
     /// 数据文件缺失或打不开、页 0 或段头格式不符、WAL 段被回收。
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let root = path.as_ref();
-        let data_path = root.join("store.data");
-        let mut file = File::open(&data_path)?;
-        let mut head = [0u8; fmt::PAGE0_HEADER_SIZE];
-        let count = file.read(&mut head)?;
-        let header = fmt::decode_page0(&head[..count])?;
-        let scan = WalReader::new(
-            &root.join("wal"),
-            header.page_size,
-            header.segment_size,
-            header.store_id,
-        )?
-        .scan(0)?;
         let mut reader = Self {
-            data_path,
-            header,
+            data_path: root.join("store.data"),
+            wal_dir: root.join("wal"),
+            crc_path: root.join("store.crc"),
+            header: fmt::Page0Header {
+                page_size: 0,
+                page_count: 0,
+                free_head: 0,
+                free_pages: 0,
+                generation: 0,
+                segment_size: 0,
+                store_id: [0; fmt::STORE_ID_SIZE],
+            },
             pages: std::collections::BTreeMap::new(),
+            end_lsn: 0,
         };
-        reader.replay(&scan)?;
+        reader.reload()?;
         Ok(reader)
+    }
+
+    /// 已重放到的提交末尾 LSN; 没有已提交批次时等于重放起点。
+    #[must_use]
+    pub fn end_lsn(&self) -> u64 {
+        self.end_lsn
+    }
+
+    /// 追到当前 WAL 可见的末尾, 返回本次重放的记录数。
+    ///
+    /// WAL 段已被 checkpoint 回收时从数据文件与最新 checkpoint 重新建立快照。
+    ///
+    /// # 错误
+    /// 段身份不符、WAL 结构损坏或数据文件缺页。
+    pub fn refresh(&mut self) -> Result<usize> {
+        match self.scan(self.end_lsn) {
+            Ok(scan) => self.apply(&scan, self.end_lsn),
+            Err(WalError::Purged(_)) => self.reload(),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// 轮询到 `end_lsn() >= lsn`。
+    ///
+    /// # 参数
+    /// - `lsn`: 目标提交 LSN
+    /// - `timeout`: 最长等待时间; `None` 表示一直等
+    ///
+    /// # 返回
+    /// 是否在超时前到达目标。
+    pub fn wait_for_lsn(&mut self, lsn: u64, timeout: Option<Duration>) -> Result<bool> {
+        if self.end_lsn >= lsn {
+            return Ok(true);
+        }
+        let deadline = timeout.map(|value| Instant::now() + value);
+        loop {
+            self.refresh()?;
+            if self.end_lsn >= lsn {
+                return Ok(true);
+            }
+            if deadline.is_some_and(|value| Instant::now() >= value) {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// 已提交的页数(含页 0), 跟随重放后的页 0。
@@ -538,7 +727,7 @@ impl StoreReader {
     /// 读取一页的已提交内容。
     ///
     /// # 错误
-    /// 页号越界或数据文件缺页时返回 [`WalError::Corrupt`]。
+    /// 页号越界、数据文件缺页或页校验不符时返回 [`WalError::Corrupt`]。
     pub fn get(&self, pgno: u32) -> Result<Vec<u8>> {
         let page_count = self.page_count();
         if pgno < 1 || pgno >= page_count {
@@ -555,31 +744,45 @@ impl StoreReader {
 
     fn take_page(&mut self, pgno: u32) -> Result<Vec<u8>> {
         match self.pages.remove(&pgno) {
-            Some(p) => Ok(p),
+            Some(page) => Ok(page),
             None => self.read_file(pgno),
         }
     }
 
-    fn read_file(&self, pgno: u32) -> Result<Vec<u8>> {
+    fn reload(&mut self) -> Result<usize> {
         let mut file = File::open(&self.data_path)?;
-        let offset = u64::from(pgno) * u64::from(self.header.page_size);
-        file.seek(SeekFrom::Start(offset))?;
-        let mut data = vec![0u8; self.header.page_size as usize];
-        let count = file.read(&mut data)?;
-        if count != self.header.page_size as usize {
+        let mut head = [0u8; fmt::PAGE0_HEADER_SIZE];
+        let count = file.read(&mut head)?;
+        self.header = fmt::decode_page0(&head[..count])?;
+        let size = fs::metadata(&self.data_path)?.len();
+        if size < u64::from(self.header.page_size) {
             return Err(WalError::Corrupt(format!(
-                "数据文件缺页 {pgno}: 只读到 {count} 字节"
+                "数据文件只有 {size} 字节, 不足一页"
             )));
         }
-        Ok(data)
-    }
-
-    fn replay(&mut self, scan: &WalScan) -> Result<()> {
+        self.pages.clear();
+        let scan = self.scan(0)?;
         let redo_lsn = scan
             .last_checkpoint()
             .map_or(0, |checkpoint| checkpoint.end_lsn);
+        self.end_lsn = redo_lsn;
+        self.apply(&scan, redo_lsn)
+    }
+
+    fn scan(&self, from_lsn: u64) -> Result<WalScan> {
+        WalReader::new(
+            &self.wal_dir,
+            self.header.page_size,
+            self.header.segment_size,
+            self.header.store_id,
+        )?
+        .scan(from_lsn)
+    }
+
+    fn apply(&mut self, scan: &WalScan, from_lsn: u64) -> Result<usize> {
+        let mut applied = 0usize;
         for batch in &scan.batches {
-            if batch.start_lsn < redo_lsn {
+            if batch.end_lsn <= from_lsn {
                 continue;
             }
             for record in &batch.records {
@@ -595,18 +798,55 @@ impl StoreReader {
                     );
                     self.pages.insert(pgno, record.payload[8..].to_vec());
                 }
+                applied += 1;
             }
+            self.end_lsn = batch.end_lsn;
         }
-        Ok(())
+        Ok(applied)
+    }
+
+    fn read_file(&self, pgno: u32) -> Result<Vec<u8>> {
+        let mut file = File::open(&self.data_path)?;
+        let offset = u64::from(pgno) * u64::from(self.header.page_size);
+        file.seek(SeekFrom::Start(offset))?;
+        let mut data = vec![0u8; self.header.page_size as usize];
+        let count = file.read(&mut data)?;
+        if count != self.header.page_size as usize {
+            return Err(WalError::Corrupt(format!(
+                "数据文件缺页 {pgno}: 只读到 {count} 字节"
+            )));
+        }
+        let mut crc = File::open(&self.crc_path)
+            .map_err(|error| WalError::Corrupt(format!("页 {pgno} 缺少校验表: {error}")))?;
+        crc.seek(SeekFrom::Start(u64::from(pgno) * 4))?;
+        let mut raw = [0u8; 4];
+        if crc.read(&mut raw)? != 4 {
+            return Err(WalError::Corrupt(format!("页 {pgno} 缺少校验值")));
+        }
+        if fmt::crc32c(&data, 0) != u32::from_le_bytes(raw) {
+            return Err(WalError::Corrupt(format!("页 {pgno} CRC 不符")));
+        }
+        Ok(data)
     }
 }
 
 /// 单写者事务: 页副本、分配、释放与提交。
+///
+/// 同一时刻只允许一个未提交事务; 提交者在等待落盘时释放事务位, 后来者可以接着开始。
 pub struct PageTx<'a> {
-    store: &'a mut PageStore,
+    store: &'a PageStore,
     copies: BTreeMap<u32, Vec<u8>>,
     new_pages: BTreeSet<u32>,
     freed: BTreeSet<u32>,
+    finished: bool,
+}
+
+impl Drop for PageTx<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.store.writes.store(false, Ordering::Release);
+        }
+    }
 }
 
 impl PageTx<'_> {
@@ -701,13 +941,19 @@ impl PageTx<'_> {
         Ok(())
     }
 
-    /// 提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
+    /// 提交事务: 变化页按页号升序写 WAL, 发布到缓冲池, 等本批落盘后返回。
+    ///
+    /// 页面在 WAL 追加完成时就进入缓冲池, 事务位同时释放; 后来者可以在本次 `fsync`
+    /// 期间继续准备并提交, 多批提交共享同一次落盘。
     ///
     /// # 返回
     /// 提交记录的 LSN; 无变化时返回当前 WAL 末尾, 不写任何记录。
-    pub fn commit(self) -> Result<u64> {
+    pub fn commit(mut self) -> Result<u64> {
         let store = self.store;
         let mut inner = store.lock_inner();
+        if let Some(message) = &inner.sync_error {
+            return Err(WalError::Io(std::io::Error::other(message.clone())));
+        }
         let mut changed: Vec<u32> = Vec::new();
         for (pgno, data) in &self.copies {
             if self.new_pages.contains(pgno) {
@@ -778,10 +1024,6 @@ impl PageTx<'_> {
             &page_count.to_le_bytes(),
         )?;
         store.maybe_crash(CrashStage::AfterWalAppend)?;
-        if store.config.sync {
-            inner.log.sync()?;
-        }
-        store.maybe_crash(CrashStage::AfterWalSync)?;
 
         for pgno in &changed {
             inner.write_page(*pgno, &self.copies[pgno], commit_lsn)?;
@@ -793,8 +1035,13 @@ impl PageTx<'_> {
         }
         inner.last_record_lsn = commit_lsn;
         inner.commits += 1;
+        self.finished = true;
+        store.writes.store(false, Ordering::Release);
+        drop(inner);
+
+        store.await_durable(commit_lsn)?;
+        store.maybe_crash(CrashStage::AfterWalSync)?;
         store.maybe_crash(CrashStage::AfterPoolApply)?;
-        store.auto_checkpoint(&mut inner)?;
         Ok(commit_lsn)
     }
 
@@ -1016,11 +1263,11 @@ mod tests {
     #[test]
     fn commit_and_reopen() {
         let root = workspace("rust-store-basic");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.page_count(), 1);
         assert_eq!(store.store_id(), STORE_ID);
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let first = tx.allocate().unwrap();
         let second = tx.allocate().unwrap();
         tx.get(first).unwrap().fill(0x11);
@@ -1032,28 +1279,165 @@ mod tests {
         assert_eq!(store.get(first).unwrap(), vec![0x11; 512]);
         drop(store);
 
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.page_count(), 3);
         assert_eq!(store.get(second).unwrap(), vec![0x22; 512]);
         assert!(store.recovery().replayed_batches >= 1);
     }
 
     #[test]
+    fn concurrent_commits_group() {
+        let root = workspace("rust-store-group");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let pages: Vec<u32> = (0..4).map(|_| tx.allocate().unwrap()).collect();
+        tx.commit().unwrap();
+
+        let shared = &store;
+        std::thread::scope(|scope| {
+            for (index, pgno) in pages.iter().copied().enumerate() {
+                scope.spawn(move || {
+                    for round in 0..3u8 {
+                        let mut attempt = shared.begin();
+                        while matches!(attempt, Err(WalError::State(_))) {
+                            std::thread::yield_now();
+                            attempt = shared.begin();
+                        }
+                        let mut tx = attempt.expect("开始事务");
+                        tx.get(pgno).unwrap()[0] = (index as u8 + 1) * 10 + round;
+                        tx.commit().unwrap();
+                    }
+                });
+            }
+        });
+        for (index, pgno) in pages.iter().copied().enumerate() {
+            assert_eq!(store.get(pgno).unwrap()[0], (index as u8 + 1) * 10 + 2);
+        }
+    }
+
+    #[test]
+    fn group_sync_error_and_wait() {
+        let root = workspace("rust-store-sync-error");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap()[0] = 0x31;
+        tx.commit().unwrap();
+
+        let target = store.lock_inner().log.next_lsn() + 1;
+        store.lock_inner().syncing = true;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                let mut inner = store.lock_inner();
+                inner.log.mark_durable(target);
+                inner.syncing = false;
+                store.sync_cv.notify_all();
+            });
+            store.await_durable(target).unwrap();
+        });
+
+        store.lock_inner().syncing = true;
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                let mut inner = store.lock_inner();
+                inner.syncing = false;
+                store.sync_cv.notify_all();
+            });
+            store.checkpoint().unwrap();
+        });
+
+        store.sync_fail.store(true, Ordering::Release);
+        let mut tx = store.begin().unwrap();
+        tx.get(page).unwrap()[0] = 0x32;
+        assert!(tx.commit().is_err());
+        assert!(store.await_durable(u64::MAX).is_err());
+        let mut tx = store.begin().unwrap();
+        tx.get(page).unwrap()[0] = 0x33;
+        assert!(tx.commit().is_err());
+    }
+
+    #[test]
+    fn concurrent_commit_and_reader_stress() {
+        let root = workspace("rust-store-stress");
+        let mut stress_config = config();
+        stress_config.pool_bytes = 4096 * 512;
+        stress_config.flush_interval_ms = Some(1);
+        let store = PageStore::open(&root, stress_config, Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let pages: Vec<u32> = (0..32).map(|_| tx.allocate().unwrap()).collect();
+        tx.commit().unwrap();
+
+        let stop = AtomicBool::new(false);
+        let shared = &store;
+        std::thread::scope(|scope| {
+            let reader_root = root.clone();
+            let reader_stop = &stop;
+            let reader = scope.spawn(move || {
+                let mut reader = StoreReader::open(&reader_root).unwrap();
+                let mut max_end = 0;
+                while !reader_stop.load(Ordering::Acquire) {
+                    reader.refresh().unwrap();
+                    max_end = max_end.max(reader.end_lsn());
+                    for page in 1..reader.page_count().min(33) {
+                        assert!(reader.get(page).unwrap()[0] <= 4);
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                reader.refresh().unwrap();
+                assert!(reader.end_lsn() >= max_end);
+            });
+
+            let mut writers = Vec::new();
+            for thread in 0..4usize {
+                let slice = &pages[thread * 8..(thread + 1) * 8];
+                writers.push(scope.spawn(move || {
+                    for round in 0..40usize {
+                        let mut attempt = shared.begin();
+                        while matches!(attempt, Err(WalError::State(_))) {
+                            std::thread::yield_now();
+                            attempt = shared.begin();
+                        }
+                        let mut tx = attempt.unwrap();
+                        for page in slice {
+                            tx.get(*page).unwrap()[0] = (thread + 1) as u8;
+                            tx.get(*page).unwrap()[1] = round as u8;
+                        }
+                        tx.commit().unwrap();
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }));
+            }
+            for writer in writers {
+                writer.join().unwrap();
+            }
+            stop.store(true, Ordering::Release);
+            reader.join().unwrap();
+        });
+        for page in &pages {
+            let data = store.get(*page).unwrap();
+            assert_eq!(data[0], ((*page - 1) / 8 + 1) as u8);
+            assert_eq!(data[1], 39);
+        }
+    }
+
+    #[test]
     fn free_list_reuse() {
         let root = workspace("rust-store-free");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let a = tx.allocate().unwrap();
         let b = tx.allocate().unwrap();
         tx.commit().unwrap();
         assert_eq!((a, b), (1, 2));
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.free(a).unwrap();
         tx.commit().unwrap();
         assert_eq!(store.stats().free_pages, 1);
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let reused = tx.allocate().unwrap();
         tx.get(reused).unwrap()[0] = 0x33;
         tx.commit().unwrap();
@@ -1066,8 +1450,8 @@ mod tests {
     #[test]
     fn checkpoint_and_reopen() {
         let root = workspace("rust-store-checkpoint");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x77);
         tx.commit().unwrap();
@@ -1077,7 +1461,7 @@ mod tests {
         assert_eq!(store.stats().dirty_pages, 0);
         drop(store);
 
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.recovery().replayed_batches, 0);
         assert_eq!(store.get(page).unwrap()[0], 0x77);
         assert_eq!(store.page_count(), 2);
@@ -1088,19 +1472,23 @@ mod tests {
         let root = workspace("rust-store-auto");
         let mut cfg = config();
         cfg.auto_checkpoint_bytes = Some(2048);
-        let mut store = PageStore::open(&root, cfg.clone(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, cfg.clone(), Some(STORE_ID)).unwrap();
         for index in 0..8u8 {
-            let mut tx = store.begin();
+            let mut tx = store.begin().unwrap();
             let page = tx.allocate().unwrap();
             tx.get(page).unwrap().fill(index + 1);
             tx.commit().unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while store.stats().checkpoint_lsn == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
         }
         assert!(store.stats().checkpoint_lsn > 0);
         assert_eq!(store.stats().segment_count, 1);
         store.checkpoint().unwrap();
         drop(store);
 
-        let mut store = PageStore::open(&root, cfg, Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, cfg, Some(STORE_ID)).unwrap();
         assert_eq!(store.page_count(), 9);
         assert_eq!(store.get(8).unwrap()[0], 8);
         assert_eq!(store.recovery().replayed_batches, 0);
@@ -1109,18 +1497,18 @@ mod tests {
     #[test]
     fn crash_after_wal_sync_keeps_commit() {
         let root = workspace("rust-store-crash");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x11);
         tx.commit().unwrap();
         store.checkpoint().unwrap();
         drop(store);
 
-        let mut store =
+        let store =
             PageStore::open_with_crash(&root, config(), Some(STORE_ID), CrashStage::AfterWalSync)
                 .unwrap();
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.get(page).unwrap().fill(0x22);
         let error = tx.commit().unwrap_err();
         assert!(matches!(error, WalError::Injected(_)));
@@ -1128,7 +1516,7 @@ mod tests {
         drop(store);
 
         truncate_wal(&root, durable);
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.get(page).unwrap()[0], 0x22);
     }
 
@@ -1194,13 +1582,13 @@ mod tests {
     #[test]
     fn api_error_paths() {
         let root = workspace("rust-store-api-errors");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert!(matches!(store.get(0), Err(WalError::Corrupt(_))));
         assert!(matches!(store.get(9), Err(WalError::Corrupt(_))));
         assert_eq!(store.root(), root.as_path());
         assert_eq!(store.data_path(), root.join("store.data"));
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         assert!(matches!(tx.get(0), Err(WalError::Corrupt(_))));
         assert!(matches!(tx.get(9), Err(WalError::Corrupt(_))));
         assert!(matches!(tx.free(0), Err(WalError::Corrupt(_))));
@@ -1213,7 +1601,7 @@ mod tests {
         assert!(store.flush().is_ok());
 
         let before = store.stats().next_lsn;
-        let tx = store.begin();
+        let tx = store.begin().unwrap();
         assert_eq!(tx.commit().unwrap(), before);
     }
 
@@ -1224,8 +1612,8 @@ mod tests {
         assert_ne!(store.store_id(), [0u8; 16]);
         drop(store);
 
-        let mut store = PageStore::open(&root, config(), None).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), None).unwrap();
+        let mut tx = store.begin().unwrap();
         tx.allocate().unwrap();
         tx.commit().unwrap();
         store.checkpoint().unwrap();
@@ -1238,8 +1626,8 @@ mod tests {
         bytes[..64].copy_from_slice(&fmt::encode_page0(&header).unwrap());
         fs::write(&path, bytes).unwrap();
 
-        let mut store = PageStore::open(&root, config(), None).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), None).unwrap();
+        let mut tx = store.begin().unwrap();
         assert!(matches!(tx.allocate(), Err(WalError::Corrupt(_))));
     }
 
@@ -1312,7 +1700,7 @@ mod tests {
         ));
 
         let root = workspace("rust-store-nosync");
-        let mut store = PageStore::open(
+        let store = PageStore::open(
             &root,
             StoreConfig {
                 sync: false,
@@ -1321,7 +1709,7 @@ mod tests {
             Some(STORE_ID),
         )
         .unwrap();
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.allocate().unwrap();
         tx.commit().unwrap();
     }
@@ -1343,32 +1731,32 @@ mod tests {
             flush_interval_ms: None,
             sync: true,
         };
-        let mut store = PageStore::open(&root, config, Some(store_id)).unwrap();
+        let store = PageStore::open(&root, config, Some(store_id)).unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x11);
         tx.commit().unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x22);
         tx.commit().unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x33);
         tx.commit().unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.free(2).unwrap();
         tx.commit().unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.get(1).unwrap().fill(0x44);
         tx.commit().unwrap();
 
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.get(1).unwrap()[0] = 0x45;
         tx.commit().unwrap();
 
@@ -1403,6 +1791,89 @@ mod tests {
     }
 
     #[test]
+    fn golden_matrix_matches_python() {
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("fixtures/golden_matrix.json"))
+                .expect("组合金样本 JSON");
+        let root = workspace("rust-store-golden-matrix");
+        let page_size = expected["page_size"].as_u64().unwrap() as u32;
+        let segment_size = expected["segment_size"].as_u64().unwrap();
+        let pool_bytes = expected["pool_bytes"].as_u64().unwrap() as usize;
+        let store_id: [u8; 16] = hex16(expected["store_id"].as_str().unwrap());
+        let config = StoreConfig {
+            page_size,
+            segment_size,
+            pool_bytes,
+            auto_checkpoint_bytes: None,
+            flush_interval_ms: None,
+            sync: true,
+        };
+        let store = PageStore::open(&root, config.clone(), Some(store_id)).unwrap();
+
+        for value in [0x11u8, 0x22, 0x33] {
+            let mut tx = store.begin().unwrap();
+            for _ in 0..700 {
+                let page = tx.allocate().unwrap();
+                tx.get(page).unwrap().fill(value);
+            }
+            tx.commit().unwrap();
+        }
+        let mut tx = store.begin().unwrap();
+        for page in [1, 10, 700] {
+            tx.get(page).unwrap()[0] = 0x44;
+        }
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        let mut tx = store.begin().unwrap();
+        tx.get(1).unwrap()[1] = 0x55;
+        let extra = tx.allocate().unwrap();
+        tx.get(extra).unwrap().fill(0x66);
+        tx.commit().unwrap();
+        drop(store);
+
+        let data_path = root.join("store.data");
+        assert_eq!(sha(&data_path), expected["data_sha256"].as_str().unwrap());
+        let mut segments = fs::read_dir(root.join("wal"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| fmt::parse_segment_filename(name).is_some())
+            .collect::<Vec<_>>();
+        segments.sort();
+        let expected_segments = expected["segments"].as_array().unwrap();
+        assert_eq!(segments.len(), expected_segments.len());
+        for (name, segment) in segments.iter().zip(expected_segments) {
+            assert_eq!(name, segment["name"].as_str().unwrap());
+            assert_eq!(
+                sha(&root.join("wal").join(name)),
+                segment["sha256"].as_str().unwrap()
+            );
+        }
+        let last = root.join("wal").join(segments.last().unwrap());
+        let keep = expected["crash_keep_bytes"].as_u64().unwrap() as usize;
+        let bytes = fs::read(&last).unwrap();
+        fs::write(&last, &bytes[..keep]).unwrap();
+
+        let store = PageStore::open(&root, config.clone(), Some(store_id)).unwrap();
+        assert_eq!(
+            store.page_count(),
+            expected["recovered_page_count"].as_u64().unwrap() as u32
+        );
+        let prefix = store.get(1).unwrap();
+        let expected_prefix = expected["recovered_page_1_prefix"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_u64().unwrap() as u8)
+            .collect::<Vec<_>>();
+        assert_eq!(&prefix[..expected_prefix.len()], expected_prefix.as_slice());
+        drop(store);
+        assert_eq!(
+            sha(&data_path),
+            expected["recovered_data_sha256"].as_str().unwrap()
+        );
+    }
+
+    #[test]
     fn writer_lock_blocks_second_open() {
         let root = workspace("rust-store-lock");
         let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
@@ -1417,12 +1888,12 @@ mod tests {
     #[test]
     fn delta_records_replay_and_skip() {
         let root = workspace("rust-store-delta");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x11);
         tx.commit().unwrap();
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.get(page).unwrap()[7] = 0x12;
         tx.commit().unwrap();
 
@@ -1437,12 +1908,12 @@ mod tests {
         );
         drop(store);
 
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.get(page).unwrap()[0], 0x11);
         assert_eq!(store.get(page).unwrap()[7], 0x12);
 
         // 页内容与上次 WAL 镜像一致: 不写记录也不写提交流。
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         let copy = {
             let data = tx.get(page).unwrap();
             data[0] = 0x22;
@@ -1463,9 +1934,9 @@ mod tests {
         flush_config.flush_interval_ms = Some(1);
         let page;
         {
-            let mut store = PageStore::open(&root, flush_config, Some(STORE_ID)).unwrap();
+            let store = PageStore::open(&root, flush_config, Some(STORE_ID)).unwrap();
             assert!(store.flush_thread.is_some());
-            let mut tx = store.begin();
+            let mut tx = store.begin().unwrap();
             page = tx.allocate().unwrap();
             tx.get(page).unwrap().fill(0x5A);
             tx.commit().unwrap();
@@ -1473,15 +1944,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             assert_eq!(store.stats().dirty_pages, 0);
         }
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.get(page).unwrap()[0], 0x5A);
     }
 
     #[test]
     fn reader_sees_committed_pages() {
         let root = workspace("rust-store-reader");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x31);
         tx.commit().unwrap();
@@ -1492,7 +1963,7 @@ mod tests {
         assert_eq!(reader.get(page).unwrap()[0], 0x31);
 
         // 第二次提交走增量记录
-        let mut tx = store.begin();
+        let mut tx = store.begin().unwrap();
         tx.get(page).unwrap()[..4].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
         tx.commit().unwrap();
         let reader = StoreReader::open(&root).unwrap();
@@ -1521,8 +1992,8 @@ mod tests {
     #[test]
     fn reader_delta_without_base_reads_file() {
         let root = workspace("rust-store-reader-delta");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let page = tx.allocate().unwrap();
         tx.get(page).unwrap().fill(0x71);
         tx.commit().unwrap();
@@ -1557,10 +2028,138 @@ mod tests {
     }
 
     #[test]
+    fn reader_follows_and_checks_crc() {
+        let root = workspace("rust-store-reader-follow");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x41);
+        tx.commit().unwrap();
+        let mut reader = StoreReader::open(&root).unwrap();
+        let mut late = StoreReader::open(&root).unwrap();
+        let first_end = reader.end_lsn();
+        assert!(first_end > 0);
+        assert_eq!(reader.get(page).unwrap()[0], 0x41);
+
+        let mut tx = store.begin().unwrap();
+        tx.get(page).unwrap()[0] = 0x42;
+        let second = tx.commit().unwrap();
+        assert_eq!(reader.get(page).unwrap()[0], 0x41);
+        assert!(reader.refresh().unwrap() >= 1);
+        assert!(reader.end_lsn() > first_end);
+        assert_eq!(reader.get(page).unwrap()[0], 0x42);
+        assert!(
+            reader
+                .wait_for_lsn(reader.end_lsn(), Some(Duration::from_millis(100)))
+                .unwrap()
+        );
+        assert!(
+            late.wait_for_lsn(second, Some(Duration::from_secs(1)))
+                .unwrap()
+        );
+        assert!(
+            !reader
+                .wait_for_lsn(u64::MAX, Some(Duration::from_millis(20)))
+                .unwrap()
+        );
+
+        store.checkpoint().unwrap();
+        drop(store);
+        drop(reader);
+
+        let data_path = root.join("store.data");
+        let mut bytes = fs::read(&data_path).unwrap();
+        bytes[512] ^= 0xFF;
+        fs::write(&data_path, &bytes).unwrap();
+        let reader = StoreReader::open(&root).unwrap();
+        assert!(matches!(reader.get(page), Err(WalError::Corrupt(_))));
+
+        let missing = workspace("rust-store-reader-crc-missing");
+        let store = PageStore::open(&missing, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap()[0] = 0x43;
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+        fs::remove_file(missing.join("store.crc")).unwrap();
+        let reader = StoreReader::open(&missing).unwrap();
+        assert!(matches!(reader.get(page), Err(WalError::Corrupt(_))));
+    }
+
+    #[test]
+    fn reader_refresh_errors_and_purge() {
+        let root = workspace("rust-store-reader-purge");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap()[0] = 0x44;
+        tx.commit().unwrap();
+        let mut reader = StoreReader::open(&root).unwrap();
+        let old_end = reader.end_lsn();
+        store.lock_inner().log.rotate_for_test().unwrap();
+        store.checkpoint().unwrap();
+        reader.refresh().unwrap();
+        assert!(reader.end_lsn() > old_end);
+        assert_eq!(reader.get(page).unwrap()[0], 0x44);
+        drop(store);
+        drop(reader);
+
+        let corrupt = workspace("rust-store-reader-wal-corrupt");
+        let store = PageStore::open(&corrupt, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap()[0] = 0x45;
+        tx.commit().unwrap();
+        let mut reader = StoreReader::open(&corrupt).unwrap();
+        drop(store);
+        let segment = corrupt.join("wal").join(fmt::segment_filename(0));
+        let mut bytes = fs::read(&segment).unwrap();
+        bytes[0] ^= 0xFF;
+        fs::write(&segment, &bytes).unwrap();
+        assert!(matches!(reader.refresh(), Err(WalError::Format(_))));
+        assert!(matches!(
+            reader.wait_for_lsn(reader.end_lsn() + 1, Some(Duration::from_millis(20))),
+            Err(WalError::Format(_))
+        ));
+
+        let short = workspace("rust-store-reader-crc-short");
+        let store = PageStore::open(&short, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap()[0] = 0x46;
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+        fs::write(short.join("store.crc"), []).unwrap();
+        let reader = StoreReader::open(&short).unwrap();
+        assert!(matches!(reader.get(page), Err(WalError::Corrupt(_))));
+    }
+
+    #[test]
+    fn reader_rejects_header_only_data() {
+        let root = workspace("rust-store-reader-header-only");
+        let header = fmt::Page0Header {
+            page_size: 512,
+            page_count: 2,
+            free_head: 0,
+            free_pages: 0,
+            generation: 1,
+            segment_size: 1 << 20,
+            store_id: STORE_ID,
+        };
+        fs::write(root.join("store.data"), fmt::encode_page0(&header).unwrap()).unwrap();
+        assert!(matches!(
+            StoreReader::open(&root),
+            Err(WalError::Corrupt(_))
+        ));
+    }
+
+    #[test]
     fn reader_reports_short_page() {
         let root = workspace("rust-store-reader-truncated");
-        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
-        let mut tx = store.begin();
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
         let first = tx.allocate().unwrap();
         let second = tx.allocate().unwrap();
         tx.get(first).unwrap().fill(0x61);

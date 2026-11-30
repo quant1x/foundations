@@ -57,6 +57,8 @@ pub const Error = error{
     Size,
     /// 调用顺序错误: 事务已结束、已有未结束事务、checkpoint 与写事务并发。
     State,
+    /// 测试注入的崩溃点被触发。
+    Injected,
 };
 
 /// 库标识: 建库时确定, 随数据文件与段文件复制。

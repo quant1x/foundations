@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func failNthWriteAt(t *testing.T, nth int) {
@@ -455,12 +456,25 @@ func TestAutoCheckpointError(t *testing.T) {
 	config := testConfig()
 	config.AutoCheckpointBytes = &auto
 	store, _ := Open(root, config, nil)
+	defer store.Close()
 	tx, _ := store.Begin()
 	tx.Allocate()
 	tx.Allocate()
 	failNthWriteAt(t, 5)
+	_, _ = tx.Commit()
+	deadline := time.Now().Add(2 * time.Second)
+	for store.checkpointErr == nil && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !errors.Is(store.checkpointErr, errBoom) {
+		t.Fatalf("auto checkpoint: %v", store.checkpointErr)
+	}
+	tx = begin(t, store)
+	if _, err := tx.Allocate(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := tx.Commit(); !errors.Is(err, errBoom) {
-		t.Fatal("auto checkpoint")
+		t.Fatalf("checkpoint 失败后提交: %v", err)
 	}
 }
 

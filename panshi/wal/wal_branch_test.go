@@ -357,6 +357,10 @@ func TestReaderFromLSN(t *testing.T) {
 	if err != nil || len(filtered.Batches) != 1 {
 		t.Fatalf("from 过滤: %+v %v", filtered, err)
 	}
+	middle, err := readerScan(t, walDir, second+1, id)
+	if err != nil || len(middle.Batches) != 1 || middle.Batches[0].StartLSN != second {
+		t.Fatalf("from 批次中点: %+v %v", middle, err)
+	}
 	none, err := readerScan(t, walDir, scan.EndLSN, id)
 	if err != nil || len(none.Batches) != 0 || len(none.Checkpoints) != 0 {
 		t.Fatalf("from 末尾: %+v %v", none, err)

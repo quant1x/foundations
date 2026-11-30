@@ -99,7 +99,8 @@ impl WalReader {
     /// 从最旧段开始扫描。
     ///
     /// # 参数
-    /// - `from_lsn`: 只保留起始 LSN 不小于该值的批次与记录; 0 表示全部
+    /// - `from_lsn`: 只保留提交末尾晚于该值的批次; checkpoint 与记录按自身起始 LSN
+    ///   过滤; 0 表示全部
     ///
     /// # 错误
     /// `from_lsn` 早于最旧段、段身份与配置不符、段号不连续或提交记录缺数据记录。
@@ -240,7 +241,7 @@ impl WalReader {
 
         let (mut batches, mut checkpoints) = aggregate(&records)?;
         if from_lsn != 0 {
-            batches.retain(|batch| batch.start_lsn >= from_lsn);
+            batches.retain(|batch| batch.end_lsn > from_lsn);
             checkpoints.retain(|item| item.lsn >= from_lsn);
             records.retain(|item| item.lsn >= from_lsn);
         }
@@ -669,6 +670,11 @@ mod tests {
         assert_eq!(scan.checkpoints.len(), 1);
         assert!(scan.checkpoints[0].lsn >= checkpoint);
         assert!(scan.records.iter().all(|item| item.lsn >= second));
+        let middle = reader(&root).scan(second + 1).unwrap();
+        assert_eq!(middle.batches.len(), 1);
+        assert_eq!(middle.batches[0].start_lsn, second);
+        let after = reader(&root).scan(scan.batches[0].end_lsn).unwrap();
+        assert!(after.batches.is_empty());
 
         let root = empty_log("rust-reader-orphan-commit");
         let record = fmt::encode_record(fmt::KIND_COMMIT, 0, 64, &0u32.to_le_bytes());

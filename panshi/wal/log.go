@@ -92,14 +92,31 @@ func (l *walLog) append(kind uint8, prevLSN, batchStartLSN uint64, payload []byt
 }
 
 func (l *walLog) sync() error {
+	target := l.nextLSN
 	if err := fileSync(l.file); err != nil {
 		return err
 	}
-	l.durableLSN = l.nextLSN
+	l.markDurable(target)
 	return nil
 }
 
+// syncHandle 打开当前段的一个独立句柄, 供并发提交在存储锁外 fsync。
+func (l *walLog) syncHandle() (*os.File, error) {
+	return osOpenFile(filepath.Join(l.root, segmentName(l.segno)), os.O_RDWR, 0)
+}
+
+// markDurable 把持久点推进到 lsn, 不倒退。
+func (l *walLog) markDurable(lsn uint64) {
+	if lsn > l.durableLSN {
+		l.durableLSN = lsn
+	}
+}
+
 func (l *walLog) recycle(keepSegno uint64) (int, error) {
+	return l.recycleLimited(keepSegno, 0)
+}
+
+func (l *walLog) recycleLimited(keepSegno uint64, limit int) (int, error) {
 	if keepSegno > l.segno {
 		return 0, errf(ErrState, "keep_segno %d 超过当前段 %d", keepSegno, l.segno)
 	}
@@ -109,7 +126,7 @@ func (l *walLog) recycle(keepSegno uint64) (int, error) {
 	}
 	removed := 0
 	for _, segno := range segments {
-		if segno >= keepSegno {
+		if segno >= keepSegno || (limit > 0 && removed >= limit) {
 			break
 		}
 		if err := osRemove(filepath.Join(l.root, segmentName(segno))); err != nil {

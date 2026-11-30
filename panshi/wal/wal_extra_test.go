@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func mustOpenLog(t *testing.T, root string) *walLog {
@@ -508,9 +509,19 @@ func TestAutoCheckpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	deadline := time.Now().Add(2 * time.Second)
+	for store.Stats().CheckpointLSN == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if store.Stats().CheckpointLSN == 0 {
 		t.Fatal("自动 checkpoint 未触发")
 	}
+	store.mu.Lock()
+	if _, err := store.backgroundCheckpointLocked(0); err != nil {
+		store.mu.Unlock()
+		t.Fatal(err)
+	}
+	store.mu.Unlock()
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -60,7 +60,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    _ = b.addModule("panshi_wal", .{
+    const panshi_wal_module = b.addModule("panshi_wal", .{
         .root_source_file = b.path("panshi/wal/store.zig"),
         .target = target,
         .optimize = optimize,
@@ -70,6 +70,22 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+
+    // WAL 提交基准: `zig build wal-bench -Doptimize=ReleaseFast`，手动跑，不进 test。
+    const wal_bench = b.addExecutable(.{
+        .name = "panshi-wal-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("panshi/benchmark/wal_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "panshi_wal", .module = panshi_wal_module },
+            },
+        }),
+    });
+    b.installArtifact(wal_bench);
+    const wal_bench_run = b.addRunArtifact(wal_bench);
+    b.step("wal-bench", "跑 WAL 提交基准").dependOn(&wal_bench_run.step);
 
     const test_step = b.step("test", "运行全部离线用例");
     for (offline_tests) |item| {

@@ -9,10 +9,13 @@
 
 import hashlib
 import os
+import subprocess
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
 import shutil
+from threading import Barrier, Event, Thread
 from unittest.mock import patch
 
 from panshi.wal.errors import (
@@ -25,7 +28,7 @@ from panshi.wal.errors import (
 import panshi.wal.store as store_module
 from panshi.wal import format as fmt
 from panshi.wal.reader import WalReader
-from panshi.wal.store import PageStore, StoreConfig, StoreReader, _fsync_dir
+from panshi.wal.store import PageStore, StoreConfig, StoreReader, PageTx, _fsync_dir
 
 _failures = []
 STORE_ID = bytes(range(fmt.STORE_ID_SIZE))
@@ -198,6 +201,229 @@ tx.rollback()
 check("回滚不改页数", store.page_count == pages)
 expect("回滚后读不到新页", WalCorruptError, store.get, spare)
 expect("回滚后不能提交", WalStateError, tx.commit)
+store.close()
+
+# ---- 组提交 -------------------------------------------------------------
+
+root = workspace("store-group")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+group_pages = [tx.allocate() for _ in range(4)]
+tx.commit()
+workers = 4
+rounds = 3
+barrier = Barrier(workers)
+errors: list[BaseException] = []
+
+
+def begin_free():
+    """等到没有未提交事务时开始新事务
+
+    :return: 写事务
+    """
+    while True:
+        try:
+            return store.begin()
+        except WalStateError:
+            time.sleep(0.001)
+
+
+def group_worker(pgno: int, worker: int) -> None:
+    """反复提交同一页, 记录提交者看到的持久点
+
+    :param pgno: 页号
+    :param worker: 工作线程序号
+    """
+    try:
+        barrier.wait()
+        for item in range(rounds):
+            tx = begin_free()
+            tx.get(pgno).data[0] = (worker + 1) * 10 + item
+            lsn = tx.commit()
+            if store.stats().durable_lsn < lsn:
+                errors.append(AssertionError("提交返回时尚未落盘"))
+    except BaseException as exc:  # noqa: BLE001 - 线程内收集后回主线程断言
+        errors.append(exc)
+
+
+original_fsync = os.fsync
+
+
+def slow_fsync(fd: int) -> None:
+    """放慢 fsync, 让并发提交有时间并入同一组
+
+    :param fd: 文件描述符
+    """
+    time.sleep(0.05)
+    original_fsync(fd)
+
+
+os.fsync = slow_fsync
+syncs_before = store._syncs
+threads = [Thread(target=group_worker, args=(pgno, index)) for index, pgno in enumerate(group_pages)]
+try:
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+finally:
+    os.fsync = original_fsync
+total = workers * rounds
+check("并发提交无异常", not errors, f"{errors[:1]}")
+check("并发提交合并 fsync", store._syncs - syncs_before < total, f"{store._syncs - syncs_before}/{total}")
+check(
+    "并发提交结果可见",
+    all(store.get(pgno)[0] == (index + 1) * 10 + rounds - 1 for index, pgno in enumerate(group_pages)),
+)
+store.close()
+
+# ---- 提交失败与不同步提交 -----------------------------------------------
+
+root = workspace("store-no-sync")
+store = open_store(root, store_id=STORE_ID, sync=False)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x71)
+durable = store.stats().durable_lsn
+lsn = tx.commit()
+check("不同步提交返回 LSN", lsn > durable)
+check("不同步提交不推进持久点", store.stats().durable_lsn == durable)
+store.close()
+
+root = workspace("store-sync-error")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x72)
+durable = store.stats().durable_lsn
+
+
+def failing_fsync(fd: int) -> None:
+    """模拟 WAL 落盘失败
+
+    :param fd: 文件描述符
+    """
+    raise OSError("注入的 fsync 失败")
+
+
+original_fsync = os.fsync
+os.fsync = failing_fsync
+try:
+    expect("提交上报 fsync 失败", OSError, tx.commit)
+finally:
+    os.fsync = original_fsync
+check("失败提交不推进持久点", store.stats().durable_lsn == durable)
+expect("失败后等待持久化报错", OSError, store._await_durable, store.stats().next_lsn + 1)
+tx = store.begin()
+tx.get(page).data[0] = 0x73
+expect("失败后拒绝新提交", OSError, tx.commit)
+store.close()
+
+# ---- checkpoint 等待组提交 ----------------------------------------------
+
+root = workspace("store-checkpoint-wait")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+tx.commit()
+store._syncing = True
+held: dict[str, PageTx] = {}
+release = Event()
+
+
+def hold_tx_during_sync() -> None:
+    """在 checkpoint 等待同步时抢到写事务, 再放开同步标志。"""
+    time.sleep(0.02)
+    held["tx"] = store.begin()
+    with store._sync_cond:
+        store._syncing = False
+        store._sync_cond.notify_all()
+    release.wait()
+    held["tx"].rollback()
+
+
+waiter = Thread(target=hold_tx_during_sync)
+waiter.start()
+expect("同步期间 checkpoint 报写事务", WalStateError, store.checkpoint)
+release.set()
+waiter.join()
+store.close()
+
+# ---- 并发压力: 多线程提交 + 后台刷脏 + 跨进程读者 -----------------------
+
+root = workspace("store-stress")
+store = open_store(root, store_id=STORE_ID, flush_interval_ms=1)
+tx = store.begin()
+stress_pages = [tx.allocate() for _ in range(32)]
+tx.commit()
+stop_path = root / "reader.stop"
+reader_code = """
+import os
+import sys
+import time
+
+from panshi.wal.store import StoreReader
+
+reader = StoreReader(sys.argv[1])
+stop = sys.argv[2]
+last = 0
+while not os.path.exists(stop):
+    reader.refresh()
+    current = reader.end_lsn()
+    if current < last:
+        raise SystemExit(3)
+    last = current
+    if reader.page_count() > 1:
+        for pgno in (1, 9, 17, 25):
+            value = reader.get(pgno)[0]
+            if value > 4:
+                raise SystemExit(4)
+    time.sleep(0.002)
+reader.refresh()
+print(reader.end_lsn())
+"""
+reader_process = subprocess.Popen(
+    [sys.executable, "-c", reader_code, str(root), str(stop_path)],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+)
+time.sleep(0.05)
+stress_errors: list[BaseException] = []
+
+
+def stress_worker(thread: int) -> None:
+    """反复提交自己那组页
+
+    :param thread: 线程号, 0 起
+    """
+    try:
+        own = stress_pages[thread * 8 : (thread + 1) * 8]
+        for round_no in range(40):
+            tx = begin_free()
+            for page in own:
+                tx.get(page).data[0] = thread + 1
+                tx.get(page).data[1] = round_no
+            tx.commit()
+            time.sleep(0.001)
+    except BaseException as exc:  # noqa: BLE001 - 线程内收集后回主线程断言
+        stress_errors.append(exc)
+
+
+stress_threads = [Thread(target=stress_worker, args=(index,)) for index in range(4)]
+for thread in stress_threads:
+    thread.start()
+for thread in stress_threads:
+    thread.join()
+stop_path.write_text("stop", encoding="utf-8")
+stdout, stderr = reader_process.communicate(timeout=5)
+check("压力读者退出", reader_process.returncode == 0, stderr)
+check("压力读者看到水位", stdout.strip().isdigit(), stdout)
+check("压力提交无异常", not stress_errors, f"{stress_errors[:1]}")
+check(
+    "压力最终内容",
+    all(store.get(page)[0] == (page - 1) // 8 + 1 and store.get(page)[1] == 39 for page in stress_pages),
+)
 store.close()
 
 # ---- 增量页记录 ---------------------------------------------------------
@@ -427,6 +653,9 @@ for index in range(8):
     pgno = tx.allocate()
     fill(tx.get(pgno), index + 1)
     tx.commit()
+deadline = time.time() + 2
+while store.stats().checkpoint_lsn == 0 and time.time() < deadline:
+    time.sleep(0.01)
 check("自动 checkpoint 触发", store.stats().checkpoint_lsn > 0)
 check("自动 checkpoint 回收", store.stats().segment_count == 1)
 store.checkpoint()
@@ -487,6 +716,10 @@ while store._flush_error is None and time.time() < deadline:
     time.sleep(0.01)
 check("后台刷脏错误记录", isinstance(store._flush_error, RuntimeError))
 store._pager.flush = original_flush
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x5B)
+expect("刷脏错误后拒绝提交", RuntimeError, tx.commit)
 store.close()
 
 # ---- 崩溃矩阵: 提交阶段 ------------------------------------------------
@@ -658,6 +891,19 @@ root = workspace("store-reader-short")
 (root / "store.data").write_bytes(bytes(10))
 expect("读者页 0 头不足", WalFormatError, StoreReader, root)
 
+root = workspace("store-reader-header-only")
+header = fmt.Page0Header(
+    page_size=PAGE_SIZE,
+    page_count=2,
+    free_head=0,
+    free_pages=0,
+    generation=1,
+    segment_size=SEGMENT_SIZE,
+    store_id=STORE_ID,
+)
+(root / "store.data").write_bytes(fmt.encode_page0(header))
+expect("读者页 0 不足一页", WalCorruptError, StoreReader, root)
+
 root = workspace("store-reader-truncated")
 store = open_store(root, store_id=STORE_ID)
 tx = store.begin()
@@ -671,6 +917,100 @@ store.close()
 data_path = root / "store.data"
 data_path.write_bytes(data_path.read_bytes()[: 2 * PAGE_SIZE])
 expect("读者读缺页", WalCorruptError, lambda: StoreReader(root).get(second))
+
+# ---- 只读视图跟随、水位与页校验 -----------------------------------------
+
+root = workspace("store-reader-follow")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x41)
+first = tx.commit()
+reader = StoreReader(root)
+late = StoreReader(root)
+check("读者水位覆盖提交", reader.end_lsn() >= first)
+check("读者初始内容", reader.get(page)[0] == 0x41)
+tx = store.begin()
+tx.get(page).data[0] = 0x42
+second = tx.commit()
+check("刷新前仍是旧视图", reader.get(page)[0] == 0x41)
+check("等待会刷新到目标", late.wait_for_lsn(second, timeout=1))
+check("刷新叠新批次", reader.refresh() >= 1)
+check("刷新后水位前进", reader.end_lsn() >= second)
+check("刷新后内容", reader.get(page)[0] == 0x42)
+check("等待已到达", reader.wait_for_lsn(second, timeout=0.1))
+check("等待超时", not reader.wait_for_lsn(second + 1_000_000, timeout=0.05))
+expect("非法轮询间隔", WalSizeError, reader.wait_for_lsn, second, 0.1, 0)
+reader.close()
+late.close()
+
+# checkpoint 回收读者尚未追到的段时, 从数据文件与最新 checkpoint 重建
+root = workspace("store-reader-purge")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x51)
+tx.commit()
+reader = StoreReader(root)
+old_end = reader.end_lsn()
+store._log._rotate()
+store.checkpoint()
+check("回收后只剩一段", store.stats().segment_count == 1)
+check("回收后刷新不报错", reader.refresh() == 0)
+check("回收后水位前进", reader.end_lsn() > old_end)
+check("回收后内容", reader.get(page)[0] == 0x51)
+reader.close()
+store.close()
+
+root = workspace("store-reader-crc")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x61)
+tx.commit()
+store.checkpoint()
+store.close()
+data_path = root / "store.data"
+raw = bytearray(data_path.read_bytes())
+raw[PAGE_SIZE] ^= 0xFF
+data_path.write_bytes(raw)
+expect("读者页 CRC 不符", WalCorruptError, StoreReader(root).get, page)
+
+root = workspace("store-reader-crc-entry")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x62)
+tx.commit()
+store.checkpoint()
+store.close()
+crc_path = root / "store.crc"
+raw = bytearray(crc_path.read_bytes())
+raw[page * 4] ^= 0xFF
+crc_path.write_bytes(raw)
+expect("读者校验表不符", WalCorruptError, StoreReader(root).get, page)
+
+root = workspace("store-reader-crc-missing")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x63)
+tx.commit()
+store.checkpoint()
+store.close()
+(root / "store.crc").unlink()
+expect("读者缺校验表", WalCorruptError, StoreReader(root).get, page)
+
+root = workspace("store-reader-crc-short")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+page = tx.allocate()
+fill(tx.get(page), 0x64)
+tx.commit()
+store.checkpoint()
+store.close()
+(root / "store.crc").write_bytes(b"")
+expect("读者校验值不足", WalCorruptError, StoreReader(root).get, page)
 
 print()
 if _failures:

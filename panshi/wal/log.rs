@@ -171,11 +171,36 @@ impl WalLog {
     /// 兼容 Python 侧的 `flush`: 无缓冲写, 本身不做事。
     pub fn flush(&self) {}
 
-    /// `fsync` 当前段, 并把 `durable_lsn` 推进到 `next_lsn`。
+    /// 克隆当前段句柄, 供并发提交在锁外 `fsync`。
+    ///
+    /// # 错误
+    /// 操作系统不支持复制句柄或句柄已关闭。
+    pub fn try_clone(&self) -> Result<File> {
+        self.file.try_clone().map_err(WalError::from)
+    }
+
+    /// `fsync` 当前段, 并把 `durable_lsn` 推进到调用时的 `next_lsn`。
+    ///
+    /// `fsync` 期间可能有并发追加, 因此先记下目标 LSN, 成功后再推进; 不能直接按
+    /// 调用返回时的 `next_lsn` 记账, 否则会把尚未落盘的尾部算成已持久。
     pub fn sync(&mut self) -> Result<()> {
+        let target = self.next_lsn;
         self.file.sync_all()?;
-        self.durable_lsn = self.next_lsn;
+        self.mark_durable(target);
         Ok(())
+    }
+
+    /// 把持久点推进到 `lsn`, 不倒退。
+    pub fn mark_durable(&mut self, lsn: u64) {
+        if lsn > self.durable_lsn {
+            self.durable_lsn = lsn;
+        }
+    }
+
+    /// 用例专用: 强制轮转到下一段。
+    #[cfg(test)]
+    pub(crate) fn rotate_for_test(&mut self) -> Result<()> {
+        self.rotate()
     }
 
     /// 删除段号小于 `keep_segno` 的整段。
@@ -186,6 +211,11 @@ impl WalLog {
     /// # 错误
     /// `keep_segno` 越过当前写入段时返回 [`WalError::State`]。
     pub fn recycle(&mut self, keep_segno: u64) -> Result<u64> {
+        self.recycle_limited(keep_segno, None)
+    }
+
+    /// 删除段号小于 `keep_segno` 的整段, 单次最多删除 `limit` 段。
+    pub fn recycle_limited(&mut self, keep_segno: u64, limit: Option<usize>) -> Result<u64> {
         if keep_segno > self.segno {
             return Err(WalError::State(format!(
                 "keep_segno {keep_segno} 超过当前段 {}",
@@ -194,7 +224,7 @@ impl WalLog {
         }
         let mut removed = 0u64;
         for segno in list_segments(&self.root)? {
-            if segno >= keep_segno {
+            if segno >= keep_segno || limit.is_some_and(|max| removed as usize >= max) {
                 break;
             }
             fs::remove_file(self.root.join(fmt::segment_filename(segno)))?;

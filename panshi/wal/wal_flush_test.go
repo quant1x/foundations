@@ -67,6 +67,11 @@ func TestBackgroundFlushError(t *testing.T) {
 		t.Fatal(err)
 	}
 	breakFileWriteAt(t)
+	store.mu.Lock()
+	dirty := make([]byte, int(store.config.PageSize))
+	dirty[0] = 0x5B
+	_ = store.pager.write(store.log, page, dirty, 0)
+	store.mu.Unlock()
 	deadline := time.Now().Add(2 * time.Second)
 	for store.flushErr == nil && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)

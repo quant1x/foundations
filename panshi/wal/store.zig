@@ -15,6 +15,12 @@ const pager_mod = @import("pager.zig");
 const reader_mod = @import("reader.zig");
 const lock_mod = @import("lock.zig");
 
+/// 一次提交在锁内得到的结果; `wrote=false` 表示没有记录需要落盘。
+const CommitResult = struct {
+    lsn: u64,
+    wrote: bool,
+};
+
 /// 业务侧传入的库配置, 一经建库即成为格式身份的一部分。
 pub const StoreConfig = struct {
     /// 页大小, 512..65536 的 2 的幂; 不随 OS 页大小漂移。
@@ -23,9 +29,9 @@ pub const StoreConfig = struct {
     segment_size: u64 = wal.DEFAULT_SEGMENT_SIZE,
     /// 缓冲池字节数。
     pool_bytes: i64 = wal.DEFAULT_POOL_BYTES,
-    /// WAL 增长到该字节数时自动 checkpoint; `null` 关闭。
+    /// WAL 增长到该字节数时由后台维护线程 checkpoint; `null` 关闭。
     auto_checkpoint_bytes: ?u64 = wal.DEFAULT_AUTO_CHECKPOINT_BYTES,
-    /// 后台刷脏间隔(毫秒); 0 关闭后台线程。
+    /// 后台维护间隔(毫秒); 0 时自动 checkpoint 仍以 100ms 运行。
     flush_interval_ms: u32 = 0,
     /// 提交是否 `sync` WAL; `false` 只用于测试与非持久场景。
     sync: bool = true,
@@ -204,12 +210,26 @@ pub const PageTx = struct {
         try self.freed.put(pgno, {});
     }
 
-    /// 提交事务: 变化页按页号升序写 WAL, 成功后发布到缓冲池。
+    /// 提交事务: 追加 WAL 后释放事务位, 等本批落盘后返回。
     pub fn commit(self: *PageTx) !u64 {
         self.store.lockStore();
-        defer self.store.unlockStore();
-        try self.ensureAlive();
-        return try self.store.commitTx(self);
+        self.ensureAlive() catch |err| {
+            self.store.unlockStore();
+            return err;
+        };
+        const result = self.store.commitTx(self) catch |err| {
+            self.store.unlockStore();
+            return err;
+        };
+        self.store.unlockStore();
+        if (result.wrote) {
+            try self.store.awaitDurable(result.lsn);
+            try self.store.maybeCrash("after_wal_sync");
+            try self.store.maybeCrash("after_pool_apply");
+            self.store.lockStore();
+            defer self.store.unlockStore();
+        }
+        return result.lsn;
     }
 
     /// 回滚事务: 丢弃全部私有副本。
@@ -249,6 +269,9 @@ pub const PageTx = struct {
 };
 
 /// 以 WAL 为核心的页存储: 事务、页分配、提交、checkpoint 与打开即恢复。
+///
+/// 提交先按页号升序把变化页写进 WAL, 追加完成后放进缓冲池并释放事务位; `commit` 等本批
+/// LSN 落盘后返回。并发提交共享同一次 `sync`, 后一批可以在前一批等待落盘时继续追加。
 pub const PageStore = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -274,6 +297,10 @@ pub const PageStore = struct {
     closed: bool = false,
     mutex: std.Io.Mutex = .init,
     flush_cv: std.Io.Condition = .init,
+    sync_cv: std.Io.Condition = .init,
+    syncing: bool = false,
+    sync_error: ?anyerror = null,
+    debug_crash_at: ?[]const u8 = null,
     flush_stop: bool = false,
     flush_thread: ?std.Thread = null,
     /// 后台线程遇到 I/O 错误时记录下原始错误后退出。
@@ -286,6 +313,29 @@ pub const PageStore = struct {
         path: []const u8,
         config: StoreConfig,
         store_id: ?wal.StoreId,
+    ) !*PageStore {
+        return openImpl(io, allocator, path, config, store_id, null);
+    }
+
+    /// 打开或建库, 并启用测试崩溃注入点。
+    pub fn openWithCrash(
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+        config: StoreConfig,
+        store_id: ?wal.StoreId,
+        stage: ?[]const u8,
+    ) !*PageStore {
+        return openImpl(io, allocator, path, config, store_id, stage);
+    }
+
+    fn openImpl(
+        io: std.Io,
+        allocator: std.mem.Allocator,
+        path: []const u8,
+        config: StoreConfig,
+        store_id: ?wal.StoreId,
+        stage: ?[]const u8,
     ) !*PageStore {
         try validateConfig(config);
         var lock_opt: ?lock_mod.LockFile = null;
@@ -322,6 +372,10 @@ pub const PageStore = struct {
         self.closed = false;
         self.mutex = .init;
         self.flush_cv = .init;
+        self.sync_cv = .init;
+        self.syncing = false;
+        self.sync_error = null;
+        self.debug_crash_at = stage;
         self.flush_stop = false;
         self.flush_thread = null;
         self.flush_error = null;
@@ -392,7 +446,7 @@ pub const PageStore = struct {
             .checkpoint_lsn = self.last_checkpoint_lsn,
         };
         try wal.fsyncDir(io, path);
-        if (config.flush_interval_ms > 0) {
+        if (config.flush_interval_ms > 0 or config.auto_checkpoint_bytes != null) {
             self.flush_thread = try std.Thread.spawn(.{}, flushLoop, .{self});
         }
         self.lock = lock_opt;
@@ -469,7 +523,10 @@ pub const PageStore = struct {
         return &self.recovery;
     }
 
-    /// 开始一个写事务; 同一时刻只允许一个。
+    /// 开始一个写事务; 同一时刻只允许一个未提交事务。
+    ///
+    /// 提交者在等待 WAL 落盘期间已经释放事务位, 所以另一个线程可以开始下一个事务;
+    /// 两者的提交仍按 WAL 追加顺序串行。
     pub fn begin(self: *PageStore) !*PageTx {
         self.lockStore();
         defer self.unlockStore();
@@ -499,19 +556,24 @@ pub const PageStore = struct {
     pub fn checkpoint(self: *PageStore) !CheckpointStats {
         self.lockStore();
         defer self.unlockStore();
-        return self.checkpointLocked();
+        while (self.syncing) {
+            self.sync_cv.waitUncancelable(self.io, &self.mutex);
+        }
+        return self.checkpointLocked(0);
     }
 
-    fn checkpointLocked(self: *PageStore) !CheckpointStats {
+    fn checkpointLocked(self: *PageStore, recycle_limit: usize) !CheckpointStats {
         if (self.tx_open) {
             return error.State;
         }
         try self.log.sync();
         const pages = try self.pager.flush(true);
+        try self.maybeCrash("after_data_flush");
         var count_bytes: [4]u8 = undefined;
         wal.writeU32(&count_bytes, 0, self.page_count);
         const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &count_bytes);
         try self.log.sync();
+        try self.maybeCrash("after_checkpoint_record");
         var images = self.images.valueIterator();
         while (images.next()) |value| {
             self.allocator.free(value.*);
@@ -519,7 +581,10 @@ pub const PageStore = struct {
         self.images.clearRetainingCapacity();
         self.last_record_lsn = checkpoint_lsn;
         self.last_checkpoint_lsn = checkpoint_lsn;
-        const removed = try self.log.recycle(wal.segmentOf(checkpoint_lsn, self.config.segment_size));
+        const removed = try self.log.recycleLimited(
+            wal.segmentOf(checkpoint_lsn, self.config.segment_size),
+            recycle_limit,
+        );
         return .{
             .pages_written = pages,
             .redo_lsn = checkpoint_lsn + wal.alignUp(@as(u64, wal.RECORD_HEADER_SIZE) + 4, @as(u64, wal.ALIGNMENT)),
@@ -535,6 +600,9 @@ pub const PageStore = struct {
         self.stopFlushThread();
         self.lockStore();
         defer self.unlockStore();
+        while (self.syncing) {
+            self.sync_cv.waitUncancelable(self.io, &self.mutex);
+        }
         self.closed = true;
         if (self.active_tx) |tx| {
             tx.done = true;
@@ -545,7 +613,10 @@ pub const PageStore = struct {
         self.log.close();
     }
 
-    fn commitTx(self: *PageStore, tx: *PageTx) !u64 {
+    fn commitTx(self: *PageStore, tx: *PageTx) !CommitResult {
+        if (self.sync_error) |err| {
+            return err;
+        }
         var changed: std.ArrayList(u32) = .empty;
         defer changed.deinit(self.allocator);
         var iterator = tx.copies.iterator();
@@ -565,7 +636,7 @@ pub const PageStore = struct {
         const page_count = try tx.pageCount();
         if (changed.items.len == 0) {
             self.finishTx(tx);
-            return self.log.next_lsn;
+            return .{ .lsn = self.log.next_lsn, .wrote = false };
         }
 
         const batch_start = self.log.next_lsn;
@@ -600,14 +671,12 @@ pub const PageStore = struct {
         }
         if (written == 0) {
             tx.finish();
-            return self.log.next_lsn;
+            return .{ .lsn = self.log.next_lsn, .wrote = false };
         }
         var count_bytes: [4]u8 = undefined;
         wal.writeU32(&count_bytes, 0, page_count);
         const commit_lsn = try self.log.append(wal.KIND_COMMIT, prev, batch_start, &count_bytes);
-        if (self.config.sync) {
-            try self.log.sync();
-        }
+        try self.maybeCrash("after_wal_append");
         for (changed.items) |pgno| {
             try self.pager.write(pgno, tx.copies.get(pgno).?, commit_lsn);
         }
@@ -620,8 +689,7 @@ pub const PageStore = struct {
         self.last_record_lsn = commit_lsn;
         self.commits += 1;
         self.finishTx(tx);
-        try self.autoCheckpoint();
-        return commit_lsn;
+        return .{ .lsn = commit_lsn, .wrote = true };
     }
 
     fn finishTx(self: *PageStore, tx: *PageTx) void {
@@ -639,10 +707,61 @@ pub const PageStore = struct {
         return self.log.append(wal.KIND_PAGE, prev, batch_start, payload);
     }
 
-    fn autoCheckpoint(self: *PageStore) !void {
-        const limit = self.config.auto_checkpoint_bytes orelse return;
-        if (self.log.next_lsn - self.last_checkpoint_lsn >= limit) {
-            _ = try self.checkpointLocked();
+    fn maybeCrash(self: *const PageStore, stage: []const u8) !void {
+        if (self.debug_crash_at) |value| {
+            if (std.mem.eql(u8, value, stage)) {
+                return error.Injected;
+            }
+        }
+    }
+
+    fn autoCheckpointDue(self: *const PageStore) bool {
+        const limit = self.config.auto_checkpoint_bytes orelse return false;
+        const keep = wal.segmentOf(self.last_checkpoint_lsn, self.config.segment_size);
+        const backlog = self.log.oldestLsn() < keep * self.config.segment_size;
+        return self.log.next_lsn - self.last_checkpoint_lsn >= limit or backlog;
+    }
+
+    /// 等待 `commit_lsn` 落盘; 并发提交共享同一次 `sync`。
+    fn awaitDurable(self: *PageStore, commit_lsn: u64) !void {
+        if (!self.config.sync) {
+            return;
+        }
+        self.lockStore();
+        defer self.unlockStore();
+        while (true) {
+            if (self.log.durable_lsn >= commit_lsn) {
+                return;
+            }
+            if (self.sync_error) |err| {
+                return err;
+            }
+            if (self.syncing) {
+                self.sync_cv.waitUncancelable(self.io, &self.mutex);
+                continue;
+            }
+            const target = self.log.next_lsn;
+            var handle = self.log.syncHandle() catch |err| {
+                self.sync_error = err;
+                self.syncing = false;
+                self.sync_cv.broadcast(self.io);
+                return err;
+            };
+            self.syncing = true;
+            self.unlockStore();
+            handle.sync() catch |err| {
+                handle.close();
+                self.lockStore();
+                self.sync_error = err;
+                self.syncing = false;
+                self.sync_cv.broadcast(self.io);
+                return err;
+            };
+            handle.close();
+            self.lockStore();
+            self.log.markDurable(target);
+            self.syncing = false;
+            self.sync_cv.broadcast(self.io);
         }
     }
 
@@ -658,8 +777,12 @@ pub const PageStore = struct {
     fn flushLoop(self: *PageStore) void {
         self.lockStore();
         defer self.unlockStore();
+        const interval: u32 = if (self.config.flush_interval_ms > 0)
+            self.config.flush_interval_ms
+        else
+            100;
         const timeout: std.Io.Timeout = .{ .duration = .{
-            .raw = .fromMilliseconds(@intCast(self.config.flush_interval_ms)),
+            .raw = .fromMilliseconds(@intCast(interval)),
             .clock = .real,
         } };
         while (!self.flush_stop) {
@@ -670,10 +793,18 @@ pub const PageStore = struct {
             if (self.flush_stop) {
                 return;
             }
-            _ = self.pager.flush(false) catch |err| {
-                self.flush_error = err;
-                return;
-            };
+            if (self.config.flush_interval_ms > 0) {
+                _ = self.pager.flush(false) catch |err| {
+                    self.flush_error = err;
+                    return;
+                };
+            }
+            if (!self.tx_open and !self.syncing and self.autoCheckpointDue()) {
+                _ = self.checkpointLocked(4) catch |err| {
+                    self.flush_error = err;
+                    return;
+                };
+            }
         }
     }
 
@@ -804,58 +935,83 @@ fn validateConfig(config: StoreConfig) !void {
 
 /// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
 ///
+/// 打开时建立一次快照; `refresh()` 从自己的 `endLsn()` 继续扫描, 把新提交的批次叠到内存页上。
 /// 写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在重放里
-/// 会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的始终是已提交状态,
-/// 不需要与写者抢锁。
+/// 会被整页镜像或增量覆盖。
 pub const StoreReader = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     data_path: []u8,
+    wal_path: []u8,
+    crc_path: []u8,
     header: wal.Page0Header,
     pages: std.AutoHashMap(u32, []u8),
     page_count: u32,
+    end_lsn: u64 = 0,
 
     /// 打开库目录建立只读视图。
     pub fn open(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !StoreReader {
         const data_path = try std.fs.path.join(allocator, &.{ path, "store.data" });
-        errdefer allocator.free(data_path);
-        var file = try wal.File.open(io, data_path);
-        defer file.close();
-        const size = try file.size();
-        const head_len: usize = @intCast(@min(size, wal.PAGE0_HEADER_SIZE));
-        const head = try allocator.alloc(u8, head_len);
-        defer allocator.free(head);
-        if (head_len > 0) {
-            _ = try file.readAt(0, head);
-        }
-        const header = try wal.decodePage0(head);
-        const wal_root = try std.fs.path.join(allocator, &.{ path, "wal" });
-        defer allocator.free(wal_root);
-        var scanner = try reader_mod.WalReader.init(
-            io,
-            allocator,
-            wal_root,
-            header.page_size,
-            header.segment_size,
-            header.store_id,
-        );
-        var scan = try scanner.scan(0);
-        defer scan.deinit();
-
+        const wal_path = std.fs.path.join(allocator, &.{ path, "wal" }) catch |err| {
+            allocator.free(data_path);
+            return err;
+        };
+        const crc_path = std.fs.path.join(allocator, &.{ path, "store.crc" }) catch |err| {
+            allocator.free(data_path);
+            allocator.free(wal_path);
+            return err;
+        };
         var self = StoreReader{
             .io = io,
             .allocator = allocator,
             .data_path = data_path,
-            .header = header,
+            .wal_path = wal_path,
+            .crc_path = crc_path,
+            .header = undefined,
             .pages = std.AutoHashMap(u32, []u8).init(allocator),
-            .page_count = header.page_count,
+            .page_count = 0,
         };
         errdefer self.deinit();
-        try self.replay(&scan);
-        if (self.pages.get(0)) |page0| {
-            self.page_count = (try wal.decodePage0(page0)).page_count;
-        }
+        _ = try self.reload();
         return self;
+    }
+
+    /// 已重放到的提交末尾 LSN; 没有已提交批次时等于重放起点。
+    pub fn endLsn(self: *const StoreReader) u64 {
+        return self.end_lsn;
+    }
+
+    /// 追到当前 WAL 可见的末尾, 返回本次重放的记录数。
+    ///
+    /// WAL 段已被 checkpoint 回收时从数据文件与最新 checkpoint 重新建立快照。
+    pub fn refresh(self: *StoreReader) !usize {
+        var scan = self.scanWal(self.end_lsn) catch |err| switch (err) {
+            error.Purged => return self.reload(),
+            else => return err,
+        };
+        defer scan.deinit();
+        return self.apply(&scan, self.end_lsn);
+    }
+
+    /// 轮询到 `endLsn() >= lsn`; `timeout_ms` 为 null 表示一直等。
+    pub fn waitForLsn(self: *StoreReader, lsn: u64, timeout_ms: ?u64) !bool {
+        if (self.end_lsn >= lsn) {
+            return true;
+        }
+        var elapsed: u64 = 0;
+        while (true) {
+            _ = try self.refresh();
+            if (self.end_lsn >= lsn) {
+                return true;
+            }
+            if (timeout_ms) |limit| {
+                if (elapsed >= limit) {
+                    return false;
+                }
+            }
+            std.Io.sleep(self.io, .fromMilliseconds(10), .real) catch {};
+            elapsed += 10;
+        }
     }
 
     /// 已提交的页数(含页 0), 跟随重放后的页 0。
@@ -876,12 +1032,54 @@ pub const StoreReader = struct {
 
     /// 释放重放页与路径。
     pub fn deinit(self: *StoreReader) void {
+        self.clearPages();
+        self.pages.deinit();
+        self.allocator.free(self.data_path);
+        self.allocator.free(self.wal_path);
+        self.allocator.free(self.crc_path);
+    }
+
+    fn clearPages(self: *StoreReader) void {
         var pages = self.pages.valueIterator();
         while (pages.next()) |page| {
             self.allocator.free(page.*);
         }
-        self.pages.deinit();
-        self.allocator.free(self.data_path);
+        self.pages.clearRetainingCapacity();
+    }
+
+    fn reload(self: *StoreReader) !usize {
+        var file = try wal.File.open(self.io, self.data_path);
+        defer file.close();
+        const size = try file.size();
+        const head_len: usize = @intCast(@min(size, wal.PAGE0_HEADER_SIZE));
+        const head = try self.allocator.alloc(u8, head_len);
+        defer self.allocator.free(head);
+        if (head_len > 0) {
+            _ = try file.readAt(0, head);
+        }
+        self.header = try wal.decodePage0(head);
+        if (size < self.header.page_size) {
+            return error.Corrupt;
+        }
+        self.clearPages();
+        self.page_count = self.header.page_count;
+        var scan = try self.scanWal(0);
+        defer scan.deinit();
+        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+        self.end_lsn = redo;
+        return self.apply(&scan, redo);
+    }
+
+    fn scanWal(self: *StoreReader, from_lsn: u64) !reader_mod.WalScan {
+        var scanner = try reader_mod.WalReader.init(
+            self.io,
+            self.allocator,
+            self.wal_path,
+            self.header.page_size,
+            self.header.segment_size,
+            self.header.store_id,
+        );
+        return scanner.scan(from_lsn);
     }
 
     fn readFile(self: *StoreReader, pgno: u32) ![]u8 {
@@ -894,13 +1092,23 @@ pub const StoreReader = struct {
         if (count != data.len) {
             return error.Corrupt;
         }
+        var crc_file = wal.File.open(self.io, self.crc_path) catch return error.Corrupt;
+        defer crc_file.close();
+        var raw: [4]u8 = undefined;
+        const crc_count = try crc_file.readAt(@as(u64, pgno) * 4, &raw);
+        if (crc_count != 4) {
+            return error.Corrupt;
+        }
+        if (wal.crc32c(data, 0) != wal.readU32(&raw, 0)) {
+            return error.Corrupt;
+        }
         return data;
     }
 
-    fn replay(self: *StoreReader, scan: *const reader_mod.WalScan) !void {
-        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+    fn apply(self: *StoreReader, scan: *const reader_mod.WalScan, from_lsn: u64) !usize {
+        var applied: usize = 0;
         for (scan.batches) |batch| {
-            if (batch.start_lsn < redo) {
+            if (batch.end_lsn <= from_lsn) {
                 continue;
             }
             for (batch.records) |record| {
@@ -912,15 +1120,21 @@ pub const StoreReader = struct {
                         try self.readFile(delta.pgno);
                     @memcpy(base[delta.offset .. delta.offset + delta.chunk.len], delta.chunk);
                     try self.pages.put(delta.pgno, base);
-                    continue;
+                } else {
+                    const pgno = wal.readU32(record.payload, 0);
+                    const page = try self.allocator.dupe(u8, record.payload[8..]);
+                    errdefer self.allocator.free(page);
+                    if (try self.pages.fetchPut(pgno, page)) |old| {
+                        self.allocator.free(old.value);
+                    }
                 }
-                const pgno = wal.readU32(record.payload, 0);
-                const page = try self.allocator.dupe(u8, record.payload[8..]);
-                errdefer self.allocator.free(page);
-                if (try self.pages.fetchPut(pgno, page)) |old| {
-                    self.allocator.free(old.value);
-                }
+                applied += 1;
             }
+            self.end_lsn = batch.end_lsn;
         }
+        if (self.pages.get(0)) |page0| {
+            self.page_count = (try wal.decodePage0(page0)).page_count;
+        }
+        return applied;
     }
 };

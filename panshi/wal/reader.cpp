@@ -141,7 +141,7 @@ namespace panshi::wal {
         scan.end_lsn = last_end;
         aggregate(scan);
         if (from_lsn != 0) {
-            std::erase_if(scan.batches, [from_lsn](const WalBatch &batch) { return batch.start_lsn < from_lsn; });
+            std::erase_if(scan.batches, [from_lsn](const WalBatch &batch) { return batch.end_lsn <= from_lsn; });
             std::erase_if(scan.checkpoints, [from_lsn](const WalRecord &item) { return item.lsn < from_lsn; });
             std::erase_if(scan.records, [from_lsn](const WalRecord &item) { return item.lsn < from_lsn; });
         }

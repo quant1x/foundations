@@ -69,21 +69,37 @@ type PageStore struct {
 	activeTx          *PageTx
 	closed            bool
 	mu                sync.Mutex
+	syncCond          *sync.Cond
+	syncing           bool
+	syncErr           error
+	syncs             uint64
+	debugCrashAt      string
 	fileLock          *FileLock
 	flushStop         chan struct{}
 	flushDone         chan struct{}
 	flushErr          error
+	checkpointErr     error
 }
 
 // Open 打开或建库；storeID 为 nil 时自动生成。
 func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageStore, error) {
+	return open(path, config, storeID, "")
+}
+
+// OpenWithCrash 打开或建库，并启用测试崩溃注入点。
+func OpenWithCrash(path string, config StoreConfig, storeID *[StoreIDSize]byte, stage string) (*PageStore, error) {
+	return open(path, config, storeID, stage)
+}
+
+func open(path string, config StoreConfig, storeID *[StoreIDSize]byte, stage string) (*PageStore, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
 	if err := osMkdirAll(path, 0o755); err != nil {
 		return nil, err
 	}
-	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), walDir: filepath.Join(path, "wal"), config: config, images: make(map[uint32][]byte)}
+	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), walDir: filepath.Join(path, "wal"), config: config, images: make(map[uint32][]byte), debugCrashAt: stage}
+	store.syncCond = sync.NewCond(&store.mu)
 	header, err := openData(store.dataPath, store.walDir, config, storeID)
 	if err != nil {
 		return nil, err
@@ -177,10 +193,14 @@ func Open(path string, config StoreConfig, storeID *[StoreIDSize]byte) (*PageSto
 		return nil, err
 	}
 	store.fileLock = lock
-	if config.FlushIntervalMS > 0 {
+	if config.FlushIntervalMS > 0 || config.AutoCheckpointBytes != nil {
 		store.flushStop = make(chan struct{})
 		store.flushDone = make(chan struct{})
-		go store.flushLoop(time.Duration(config.FlushIntervalMS) * time.Millisecond)
+		interval := config.FlushIntervalMS
+		if interval <= 0 {
+			interval = 100
+		}
+		go store.flushLoop(time.Duration(interval) * time.Millisecond)
 	}
 	return store, nil
 }
@@ -229,7 +249,10 @@ func (s *PageStore) Stats() StoreStats {
 // Recovery 返回打开时的恢复结论。
 func (s *PageStore) Recovery() RecoveryReport { return s.recovery }
 
-// Begin 开始一个写事务。
+// Begin 开始一个写事务；同一时刻只允许一个未提交事务。
+//
+// 提交者在等待 WAL 落盘期间已经释放事务位，所以另一个 goroutine 可以开始下一个事务；
+// 两者的提交仍按 WAL 追加顺序串行。
 func (s *PageStore) Begin() (*PageTx, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -252,10 +275,13 @@ func (s *PageStore) Flush() (int, error) {
 func (s *PageStore) Checkpoint() (CheckpointStats, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.checkpointLocked()
+	for s.syncing {
+		s.syncCond.Wait()
+	}
+	return s.checkpointLocked(0)
 }
 
-func (s *PageStore) checkpointLocked() (CheckpointStats, error) {
+func (s *PageStore) checkpointLocked(recycleLimit int) (CheckpointStats, error) {
 	var stats CheckpointStats
 	if s.txOpen {
 		return stats, errf(ErrState, "有未结束的写事务, 不能 checkpoint")
@@ -267,6 +293,9 @@ func (s *PageStore) checkpointLocked() (CheckpointStats, error) {
 	if err != nil {
 		return stats, err
 	}
+	if err := s.maybeCrash("after_data_flush"); err != nil {
+		return stats, err
+	}
 	checkpointLSN, err := s.log.append(KindCheckpoint, s.lastRecordLSN, 0, uint32LE(s.pageCount))
 	if err != nil {
 		return stats, err
@@ -274,10 +303,13 @@ func (s *PageStore) checkpointLocked() (CheckpointStats, error) {
 	if err := s.log.sync(); err != nil {
 		return stats, err
 	}
+	if err := s.maybeCrash("after_checkpoint_record"); err != nil {
+		return stats, err
+	}
 	s.images = make(map[uint32][]byte)
 	s.lastRecordLSN = checkpointLSN
 	s.lastCheckpointLSN = checkpointLSN
-	removed, err := s.log.recycle(segmentOf(checkpointLSN, s.config.SegmentSize))
+	removed, err := s.log.recycleLimited(segmentOf(checkpointLSN, s.config.SegmentSize), recycleLimit)
 	if err != nil {
 		return stats, err
 	}
@@ -292,6 +324,9 @@ func (s *PageStore) Close() error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for s.syncing {
+		s.syncCond.Wait()
+	}
 	if s.closed {
 		return nil
 	}
@@ -312,15 +347,62 @@ func (s *PageStore) Close() error {
 	return err
 }
 
-func (s *PageStore) autoCheckpoint() error {
-	if s.config.AutoCheckpointBytes == nil {
-		return nil
-	}
-	if s.log.nextLSN-s.lastCheckpointLSN >= *s.config.AutoCheckpointBytes {
-		_, err := s.checkpointLocked()
-		return err
+func (s *PageStore) maybeCrash(stage string) error {
+	if s.debugCrashAt == stage {
+		return errf(ErrInjected, "注入崩溃: %s", stage)
 	}
 	return nil
+}
+
+// awaitDurable 等待 commitLSN 落盘; 并发提交共享同一次 fsync。
+func (s *PageStore) awaitDurable(commitLSN uint64) error {
+	if !s.config.Sync {
+		return nil
+	}
+	for {
+		s.mu.Lock()
+		if s.log.durableLSN >= commitLSN {
+			s.mu.Unlock()
+			return nil
+		}
+		if s.syncErr != nil {
+			err := s.syncErr
+			s.mu.Unlock()
+			return err
+		}
+		if s.syncing {
+			s.syncCond.Wait()
+			s.mu.Unlock()
+			continue
+		}
+		s.syncing = true
+		target := s.log.nextLSN
+		handle, err := s.log.syncHandle()
+		s.mu.Unlock()
+		if err != nil {
+			s.mu.Lock()
+			s.syncErr = err
+			s.syncing = false
+			s.syncCond.Broadcast()
+			s.mu.Unlock()
+			return err
+		}
+		err = fileSync(handle)
+		_ = fileClose(handle)
+		s.mu.Lock()
+		if err != nil {
+			s.syncErr = err
+			s.syncing = false
+			s.syncCond.Broadcast()
+			s.mu.Unlock()
+			return err
+		}
+		s.log.markDurable(target)
+		s.syncs++
+		s.syncing = false
+		s.syncCond.Broadcast()
+		s.mu.Unlock()
+	}
 }
 
 func (s *PageStore) flushLoop(interval time.Duration) {
@@ -333,14 +415,35 @@ func (s *PageStore) flushLoop(interval time.Duration) {
 			return
 		case <-ticker.C:
 			s.mu.Lock()
-			if _, err := s.pager.flush(s.log, false); err != nil {
-				s.flushErr = err
-				s.mu.Unlock()
-				return
+			if s.config.FlushIntervalMS > 0 {
+				if _, err := s.pager.flush(s.log, false); err != nil {
+					s.flushErr = err
+					s.mu.Unlock()
+					return
+				}
+			}
+			_, err := s.backgroundCheckpointLocked(4)
+			if err != nil {
+				s.checkpointErr = err
 			}
 			s.mu.Unlock()
+			if err != nil {
+				return
+			}
 		}
 	}
+}
+
+func (s *PageStore) backgroundCheckpointLocked(recycleLimit int) (CheckpointStats, error) {
+	if s.txOpen || s.syncing || s.config.AutoCheckpointBytes == nil {
+		return CheckpointStats{}, nil
+	}
+	keep := segmentOf(s.lastCheckpointLSN, s.config.SegmentSize)
+	backlog := s.log.oldestLSN() < keep*s.config.SegmentSize
+	if s.log.nextLSN-s.lastCheckpointLSN < *s.config.AutoCheckpointBytes && !backlog {
+		return CheckpointStats{}, nil
+	}
+	return s.checkpointLocked(recycleLimit)
 }
 
 // PageTx 是单写者事务。
@@ -470,14 +573,37 @@ func (t *PageTx) Free(pgno uint32) error {
 	return nil
 }
 
-// Commit 提交事务。
+// Commit 提交事务: 追加 WAL 后释放事务位, 等本批落盘后返回。
 func (t *PageTx) Commit() (uint64, error) {
-	t.store.mu.Lock()
-	defer t.store.mu.Unlock()
-	if t.done {
-		return 0, errf(ErrState, "事务已结束")
+	commitLSN, wrote, err := t.commitAppend()
+	if err != nil || !wrote {
+		return commitLSN, err
 	}
+	if err := t.store.awaitDurable(commitLSN); err != nil {
+		return 0, err
+	}
+	if err := t.store.maybeCrash("after_wal_sync"); err != nil {
+		return 0, err
+	}
+	if err := t.store.maybeCrash("after_pool_apply"); err != nil {
+		return 0, err
+	}
+	return commitLSN, nil
+}
+
+func (t *PageTx) commitAppend() (uint64, bool, error) {
 	store := t.store
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if t.done {
+		return 0, false, errf(ErrState, "事务已结束")
+	}
+	if store.syncErr != nil {
+		return 0, false, store.syncErr
+	}
+	if store.checkpointErr != nil {
+		return 0, false, store.checkpointErr
+	}
 	var changed []uint32
 	for pgno, data := range t.copies {
 		if t.newPages[pgno] {
@@ -486,7 +612,7 @@ func (t *PageTx) Commit() (uint64, error) {
 		}
 		base, err := store.pager.read(store.log, pgno)
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		if !bytes.Equal(data, base) {
 			changed = append(changed, pgno)
@@ -495,10 +621,8 @@ func (t *PageTx) Commit() (uint64, error) {
 	sortUint32(changed)
 	pageCount := t.pageCountLocked()
 	if len(changed) == 0 {
-		t.done = true
-		store.txOpen = false
-		store.activeTx = nil
-		return store.log.nextLSN, nil
+		t.finishLocked()
+		return store.log.nextLSN, false, nil
 	}
 	batchStart := store.log.nextLSN
 	prev := store.lastRecordLSN
@@ -521,29 +645,25 @@ func (t *PageTx) Commit() (uint64, error) {
 			prev, err = appendFullPage(store.log, pgno, page, prev, batchStart, store.config.PageSize)
 		}
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		store.images[pgno] = page
 		written++
 	}
 	if written == 0 {
-		t.done = true
-		store.txOpen = false
-		store.activeTx = nil
-		return store.log.nextLSN, nil
+		t.finishLocked()
+		return store.log.nextLSN, false, nil
 	}
 	commitLSN, err := store.log.append(KindCommit, prev, batchStart, uint32LE(pageCount))
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	if store.config.Sync {
-		if err := store.log.sync(); err != nil {
-			return 0, err
-		}
+	if err := store.maybeCrash("after_wal_append"); err != nil {
+		return 0, false, err
 	}
 	for _, pgno := range changed {
 		if err := store.pager.write(store.log, pgno, t.copies[pgno], commitLSN); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 	}
 	if page0, ok := t.copies[0]; ok {
@@ -553,13 +673,14 @@ func (t *PageTx) Commit() (uint64, error) {
 	}
 	store.lastRecordLSN = commitLSN
 	store.commits++
+	t.finishLocked()
+	return commitLSN, true, nil
+}
+
+func (t *PageTx) finishLocked() {
 	t.done = true
-	store.txOpen = false
-	store.activeTx = nil
-	if err := store.autoCheckpoint(); err != nil {
-		return 0, err
-	}
-	return commitLSN, nil
+	t.store.txOpen = false
+	t.store.activeTx = nil
 }
 
 // Rollback 回滚事务。
@@ -706,48 +827,71 @@ func uint32LE(value uint32) []byte {
 
 // StoreReader 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
 //
+// 打开时建立一次快照；Refresh 从自己的 EndLSN 继续扫描，把新提交的批次叠到内存页上。
 // 写者独占 store.lock 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在重放里
-// 会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的始终是已提交
-// 状态, 不需要与写者抢锁。
+// 会被整页镜像或增量覆盖。
 type StoreReader struct {
 	dataPath  string
+	walDir    string
+	crcPath   string
 	header    Page0Header
 	pages     map[uint32][]byte
 	pageCount uint32
+	endLSN    uint64
 }
 
 // OpenReader 打开库目录建立只读视图。
 func OpenReader(path string) (*StoreReader, error) {
-	dataPath := filepath.Join(path, "store.data")
-	file, err := osOpen(dataPath)
-	if err != nil {
+	reader := &StoreReader{
+		dataPath: filepath.Join(path, "store.data"),
+		walDir:   filepath.Join(path, "wal"),
+		crcPath:  filepath.Join(path, "store.crc"),
+		pages:    make(map[uint32][]byte),
+	}
+	if _, err := reader.reload(); err != nil {
 		return nil, err
-	}
-	head := make([]byte, Page0HeaderSize)
-	count, readErr := fileReadAt(file, head, 0)
-	_ = fileClose(file)
-	if readErr != nil && !errors.Is(readErr, io.EOF) {
-		return nil, readErr
-	}
-	header, err := decodePage0(head[:count])
-	if err != nil {
-		return nil, err
-	}
-	// 页 0 已经校验过页大小与段大小, 构造扫描器不会再失败。
-	scanner, _ := NewWalReader(filepath.Join(path, "wal"), header.PageSize, header.SegmentSize, header.StoreID)
-	scan, err := scanner.Scan(0)
-	if err != nil {
-		return nil, err
-	}
-	reader := &StoreReader{dataPath: dataPath, header: header, pages: make(map[uint32][]byte), pageCount: header.PageCount}
-	if err := reader.replay(scan); err != nil {
-		return nil, err
-	}
-	if page0, ok := reader.pages[0]; ok {
-		replayed, _ := decodePage0(page0)
-		reader.pageCount = replayed.PageCount
 	}
 	return reader, nil
+}
+
+// EndLSN 返回已重放到的提交末尾 LSN；没有已提交批次时等于重放起点。
+func (r *StoreReader) EndLSN() uint64 { return r.endLSN }
+
+// Refresh 追到当前 WAL 可见的末尾，返回本次重放的记录数。
+//
+// WAL 段已被 checkpoint 回收时从数据文件与最新 checkpoint 重新建立快照。
+func (r *StoreReader) Refresh() (int, error) {
+	scan, err := r.scan(r.endLSN)
+	if errors.Is(err, ErrPurged) {
+		return r.reload()
+	}
+	if err != nil {
+		return 0, err
+	}
+	return r.apply(scan, r.endLSN)
+}
+
+// WaitForLSN 轮询到 EndLSN() >= lsn；timeout 为 0 表示一直等。
+func (r *StoreReader) WaitForLSN(lsn uint64, timeout time.Duration) (bool, error) {
+	if r.endLSN >= lsn {
+		return true, nil
+	}
+	var deadline time.Time
+	if timeout > 0 {
+		deadline = time.Now().Add(timeout)
+	}
+	for {
+		if _, err := r.Refresh(); err != nil {
+			return false, err
+		}
+		if r.endLSN >= lsn {
+			return true, nil
+		}
+		if !deadline.IsZero() && !time.Now().Before(deadline) {
+			return false, nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // PageCount 返回已提交的页数(含页 0), 跟随重放后的页 0。
@@ -769,6 +913,48 @@ func (r *StoreReader) Get(pgno uint32) ([]byte, error) {
 // Close 释放重放页; 只读视图没有文件句柄要关。
 func (r *StoreReader) Close() { r.pages = nil }
 
+func (r *StoreReader) reload() (int, error) {
+	file, err := osOpen(r.dataPath)
+	if err != nil {
+		return 0, err
+	}
+	head := make([]byte, Page0HeaderSize)
+	count, readErr := fileReadAt(file, head, 0)
+	_ = fileClose(file)
+	if readErr != nil && !errors.Is(readErr, io.EOF) {
+		return 0, readErr
+	}
+	header, err := decodePage0(head[:count])
+	if err != nil {
+		return 0, err
+	}
+	info, err := osStat(r.dataPath)
+	if err != nil {
+		return 0, err
+	}
+	if info.Size() < int64(header.PageSize) {
+		return 0, errf(ErrCorrupt, "数据文件只有 %d 字节, 不足一页", info.Size())
+	}
+	r.header = header
+	r.pages = make(map[uint32][]byte)
+	r.pageCount = header.PageCount
+	scan, err := r.scan(0)
+	if err != nil {
+		return 0, err
+	}
+	redo := uint64(0)
+	if checkpoint, ok := scan.LastCheckpoint(); ok {
+		redo = checkpoint.EndLSN
+	}
+	r.endLSN = redo
+	return r.apply(scan, redo)
+}
+
+func (r *StoreReader) scan(fromLSN uint64) (WalScan, error) {
+	scanner, _ := NewWalReader(r.walDir, r.header.PageSize, r.header.SegmentSize, r.header.StoreID)
+	return scanner.Scan(fromLSN)
+}
+
 func (r *StoreReader) readFile(pgno uint32) ([]byte, error) {
 	file, err := osOpen(r.dataPath)
 	if err != nil {
@@ -783,16 +969,29 @@ func (r *StoreReader) readFile(pgno uint32) ([]byte, error) {
 	if count != len(data) {
 		return nil, errf(ErrCorrupt, "数据文件缺页 %d: 只读到 %d 字节", pgno, count)
 	}
+	crcFile, crcErr := osOpen(r.crcPath)
+	if crcErr != nil {
+		return nil, errf(ErrCorrupt, "页 %d 缺少校验表: %v", pgno, crcErr)
+	}
+	raw := make([]byte, 4)
+	crcCount, crcReadErr := fileReadAt(crcFile, raw, int64(pgno)*4)
+	_ = fileClose(crcFile)
+	if crcReadErr != nil && !errors.Is(crcReadErr, io.EOF) {
+		return nil, crcReadErr
+	}
+	if crcCount != 4 {
+		return nil, errf(ErrCorrupt, "页 %d 缺少校验值", pgno)
+	}
+	if crc32c(data) != binary.LittleEndian.Uint32(raw) {
+		return nil, errf(ErrCorrupt, "页 %d CRC 不符", pgno)
+	}
 	return data, nil
 }
 
-func (r *StoreReader) replay(scan WalScan) error {
-	redo := uint64(0)
-	if checkpoint, ok := scan.LastCheckpoint(); ok {
-		redo = checkpoint.EndLSN
-	}
+func (r *StoreReader) apply(scan WalScan, fromLSN uint64) (int, error) {
+	applied := 0
 	for _, batch := range scan.Batches {
-		if batch.StartLSN < redo {
+		if batch.EndLSN <= fromLSN {
 			continue
 		}
 		for _, record := range batch.Records {
@@ -803,7 +1002,7 @@ func (r *StoreReader) replay(scan WalScan) error {
 				if !ok {
 					loaded, err := r.readFile(pgno)
 					if err != nil {
-						return err
+						return 0, err
 					}
 					page = loaded
 				}
@@ -811,13 +1010,19 @@ func (r *StoreReader) replay(scan WalScan) error {
 				copy(patched, page)
 				copy(patched[offset:], chunk)
 				r.pages[pgno] = patched
-				continue
+			} else {
+				pgno := binary.LittleEndian.Uint32(record.Payload[0:4])
+				page := make([]byte, len(record.Payload)-8)
+				copy(page, record.Payload[8:])
+				r.pages[pgno] = page
 			}
-			pgno := binary.LittleEndian.Uint32(record.Payload[0:4])
-			page := make([]byte, len(record.Payload)-8)
-			copy(page, record.Payload[8:])
-			r.pages[pgno] = page
+			applied++
 		}
+		r.endLSN = batch.EndLSN
 	}
-	return nil
+	if page0, ok := r.pages[0]; ok {
+		header, _ := decodePage0(page0)
+		r.pageCount = header.PageCount
+	}
+	return applied, nil
 }

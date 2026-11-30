@@ -121,6 +121,15 @@ else:
     check("回收越过当前段报错", False, "未抛 WalStateError")
 log.close()
 
+# 回收限速: 单次只删一段
+root = workspace("log-recycle-limit")
+log = open_log(root)
+log._rotate()
+log._rotate()
+removed = log.recycle(2, limit=1)
+check("限速回收只删一段", removed == 1 and log.segment_count == 2)
+log.close()
+
 # 单条记录放不进段
 root = workspace("log-too-large")
 log = open_log(root)

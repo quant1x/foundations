@@ -69,6 +69,21 @@ namespace {
         return root;
     }
 
+    void truncate_wal(const fs::path &root, std::uint64_t durable, std::uint64_t segment_size) {
+        for (const auto &entry : fs::directory_iterator(root / "wal")) {
+            const auto segno = parse_segment_filename(entry.path().filename().string());
+            if (!segno.has_value()) {
+                continue;
+            }
+            const std::uint64_t base = *segno * segment_size;
+            if (base >= durable) {
+                fs::remove(entry.path());
+            } else {
+                fs::resize_file(entry.path(), durable - base);
+            }
+        }
+    }
+
     StoreConfig test_config() {
         StoreConfig config;
         config.page_size    = 512;
@@ -430,6 +445,92 @@ namespace {
         }
     }
 
+    // ---- 组合金样本: 增量 + checkpoint + 段轮转 + 撕裂尾部 ----------------
+
+    void golden_matrix() {
+        const fs::path fixture = fs::path(PANSHI_SOURCE_DIR) / "panshi" / "wal" / "fixtures" / "golden_matrix.json";
+        std::ifstream  input(fixture, std::ios::binary);
+        check("组合金样本/可读", input.good());
+        if (!input.good()) {
+            return;
+        }
+        const std::string   text{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+        rapidjson::Document document;
+        document.Parse(text.c_str());
+        check("组合金样本/JSON 解析", !document.HasParseError());
+        if (document.HasParseError()) {
+            return;
+        }
+
+        StoreConfig config;
+        config.page_size    = document["page_size"].GetUint();
+        config.segment_size = document["segment_size"].GetUint64();
+        config.pool_bytes   = document["pool_bytes"].GetInt64();
+        config.sync         = true;
+        auto store_id_bytes = from_hex(document["store_id"].GetString());
+        check("组合金样本/store_id", store_id_bytes && store_id_bytes->size() == STORE_ID_SIZE);
+        if (!store_id_bytes || store_id_bytes->size() != STORE_ID_SIZE) {
+            return;
+        }
+        StoreId store_id{};
+        std::copy(store_id_bytes->begin(), store_id_bytes->end(), store_id.begin());
+
+        const fs::path root = workspace("golden-matrix");
+        {
+            PageStore store(root, config, store_id);
+            for (const std::uint8_t fill : {std::uint8_t{0x11}, std::uint8_t{0x22}, std::uint8_t{0x33}}) {
+                auto tx = store.begin();
+                for (int index = 0; index < 700; ++index) {
+                    const auto page = tx->allocate();
+                    fill_page(tx->get(page), fill);
+                }
+                tx->commit();
+            }
+            {
+                auto tx = store.begin();
+                for (const std::uint32_t page : {1U, 10U, 700U}) {
+                    tx->get(page)[0] = 0x44;
+                }
+                tx->commit();
+            }
+            store.checkpoint();
+            {
+                auto tx          = store.begin();
+                tx->get(1)[1]    = 0x55;
+                const auto extra = tx->allocate();
+                fill_page(tx->get(extra), 0x66);
+                tx->commit();
+            }
+            store.close();
+        }
+
+        const auto data_path = root / "store.data";
+        check("组合金样本/数据摘要", sha256_hex(read_bytes(data_path)) == document["data_sha256"].GetString());
+        const auto &segments = document["segments"];
+        for (rapidjson::SizeType index = 0; index < segments.Size(); ++index) {
+            const std::string name = segments[index]["name"].GetString();
+            check("组合金样本/段 " + name,
+                  sha256_hex(read_bytes(root / "wal" / name)) == segments[index]["sha256"].GetString());
+        }
+        const std::string last_name = segments[segments.Size() - 1]["name"].GetString();
+        fs::resize_file(root / "wal" / last_name, document["crash_keep_bytes"].GetUint64());
+
+        {
+            PageStore store(root, config, store_id);
+            check("组合金样本/恢复页数", store.page_count() == document["recovered_page_count"].GetUint());
+            const auto  prefix          = store.get(1);
+            const auto &expected_prefix = document["recovered_page_1_prefix"];
+            bool        prefix_ok       = true;
+            for (rapidjson::SizeType index = 0; index < expected_prefix.Size(); ++index) {
+                prefix_ok = prefix_ok && prefix[index] == expected_prefix[index].GetUint();
+            }
+            check("组合金样本/恢复首页", prefix_ok);
+            store.close();
+        }
+        check("组合金样本/恢复数据摘要",
+              sha256_hex(read_bytes(data_path)) == document["recovered_data_sha256"].GetString());
+    }
+
     // ---- 事务 -------------------------------------------------------------
 
     void transaction() {
@@ -573,6 +674,9 @@ namespace {
             auto      page = tx->allocate();
             fill_page(tx->get(page), 0x77);
             tx->commit();
+            for (int attempt = 0; attempt < 200 && store.stats().checkpoint_lsn == 0; ++attempt) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
             check("自动 checkpoint/已触发", store.stats().checkpoint_lsn > 0);
             check("自动 checkpoint/段数", store.stats().segment_count == 1);
         }
@@ -819,6 +923,20 @@ namespace {
         }
         check_throws<WalFormatError>("只读视图/页 0 头不足", [&] { StoreReader reader(short_root); });
 
+        const fs::path header_only = workspace("store-reader-header-only");
+        {
+            Page0Header header;
+            header.page_size    = 512;
+            header.page_count   = 2;
+            header.generation   = 1;
+            header.segment_size = 1U << 20U;
+            header.store_id     = id;
+            const auto    bytes = encode_page0(header);
+            std::ofstream out(header_only / "store.data", std::ios::binary);
+            out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
+        check_throws<WalCorruptError>("只读视图/页 0 不足一页", [&] { StoreReader reader(header_only); });
+
         const fs::path cut    = workspace("store-reader-truncated");
         std::uint32_t  second = 0;
         {
@@ -835,6 +953,249 @@ namespace {
         {
             StoreReader reader(cut);
             check_throws<WalCorruptError>("只读视图/缺页", [&] { (void)reader.get(second); });
+        }
+    }
+
+    // ---- 组提交 -----------------------------------------------------------
+
+    void group_commit() {
+        const fs::path             root = workspace("store-group");
+        PageStore                  store(root, test_config(), test_store_id());
+        std::vector<std::uint32_t> pages;
+        {
+            auto tx = store.begin();
+            for (int index = 0; index < 4; ++index) {
+                pages.push_back(tx->allocate());
+            }
+            tx->commit();
+        }
+        std::vector<std::thread> workers;
+        for (std::size_t index = 0; index < pages.size(); ++index) {
+            workers.emplace_back([&store, &pages, index] {
+                for (std::uint8_t round = 0; round < 3; ++round) {
+                    std::unique_ptr<PageTx> tx;
+                    while (!tx) {
+                        try {
+                            tx = store.begin();
+                        } catch (const WalStateError &) {
+                            std::this_thread::yield();
+                        }
+                    }
+                    tx->get(pages[index])[0] = static_cast<std::uint8_t>((index + 1) * 10 + round);
+                    tx->commit();
+                }
+            });
+        }
+        for (auto &worker : workers) {
+            worker.join();
+        }
+        for (std::size_t index = 0; index < pages.size(); ++index) {
+            const auto data = store.get(pages[index]);
+            check("组提交/并发提交结果", data[0] == static_cast<std::uint8_t>((index + 1) * 10 + 2));
+        }
+        store.close();
+    }
+
+    // ---- 只读视图跟随与页校验 ---------------------------------------------
+
+    void reader_follow_crc() {
+        const fs::path root = workspace("store-reader-follow");
+        const StoreId  id   = test_store_id();
+        std::uint32_t  page = 0;
+        PageStore      store(root, test_config(), id);
+        {
+            auto tx = store.begin();
+            page    = tx->allocate();
+            fill_page(tx->get(page), 0x41);
+            tx->commit();
+        }
+        StoreReader reader(root);
+        const auto  first_end = reader.end_lsn();
+        check("跟随/初始水位", first_end > 0);
+        check("跟随/初始内容", reader.get(page)[0] == 0x41);
+        {
+            auto tx          = store.begin();
+            tx->get(page)[0] = 0x42;
+            tx->commit();
+        }
+        check("跟随/刷新前旧视图", reader.get(page)[0] == 0x41);
+        check("跟随/刷新返回记录", reader.refresh() >= 1);
+        check("跟随/水位前进", reader.end_lsn() > first_end);
+        check("跟随/刷新后内容", reader.get(page)[0] == 0x42);
+        check("跟随/等待到达", reader.wait_for_lsn(reader.end_lsn(), std::chrono::milliseconds(100)));
+        check("跟随/等待超时", !reader.wait_for_lsn(UINT64_MAX, std::chrono::milliseconds(20)));
+        store.checkpoint();
+        store.close();
+
+        const fs::path data_path = root / "store.data";
+        auto           bytes     = read_bytes(data_path);
+        bytes[512] ^= 0xFF;
+        std::ofstream output(data_path, std::ios::binary);
+        output.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        output.close();
+        StoreReader broken(root);
+        check_throws<WalCorruptError>("跟随/页 CRC 不符", [&] { (void)broken.get(page); });
+
+        const fs::path missing = workspace("store-reader-crc-missing");
+        {
+            PageStore  store2(missing, test_config(), id);
+            auto       tx   = store2.begin();
+            const auto pgno = tx->allocate();
+            fill_page(tx->get(pgno), 0x43);
+            tx->commit();
+            store2.checkpoint();
+        }
+        fs::remove(missing / "store.crc");
+        StoreReader absent(missing);
+        check_throws<WalCorruptError>("跟随/缺校验表", [&] { (void)absent.get(1); });
+    }
+
+    // ---- 并发压力: 多线程提交 + 后台刷脏 + 读者 ---------------------------
+
+    void reader_commit_stress() {
+        const fs::path root      = workspace("store-stress");
+        StoreConfig    config    = test_config();
+        config.pool_bytes        = 4096 * 512;
+        config.flush_interval_ms = 1;
+        PageStore                  store(root, config, test_store_id());
+        std::vector<std::uint32_t> pages;
+        {
+            auto tx = store.begin();
+            for (int index = 0; index < 32; ++index) {
+                pages.push_back(tx->allocate());
+            }
+            tx->commit();
+        }
+
+        std::atomic<bool> stop{false};
+        std::atomic<bool> failed{false};
+        std::thread       reader([&] {
+            try {
+                StoreReader reader(root);
+                while (!stop.load()) {
+                    reader.refresh();
+                    for (std::uint32_t page = 1; page <= 32; ++page) {
+                        if (page >= reader.page_count()) {
+                            continue;
+                        }
+                        if (reader.get(page)[0] > 4) {
+                            failed.store(true);
+                            return;
+                        }
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                }
+                reader.refresh();
+            } catch (...) {
+                failed.store(true);
+            }
+        });
+
+        std::vector<std::thread> writers;
+        for (std::size_t thread = 0; thread < 4; ++thread) {
+            writers.emplace_back([&store, &pages, &failed, thread] {
+                try {
+                    for (std::size_t round = 0; round < 40; ++round) {
+                        std::unique_ptr<PageTx> tx;
+                        while (!tx) {
+                            try {
+                                tx = store.begin();
+                            } catch (const WalStateError &) {
+                                std::this_thread::yield();
+                            }
+                        }
+                        for (std::size_t index = thread * 8; index < (thread + 1) * 8; ++index) {
+                            tx->get(pages[index])[0] = static_cast<std::uint8_t>(thread + 1);
+                            tx->get(pages[index])[1] = static_cast<std::uint8_t>(round);
+                        }
+                        tx->commit();
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    }
+                } catch (...) {
+                    failed.store(true);
+                }
+            });
+        }
+        for (auto &writer : writers) {
+            writer.join();
+        }
+        stop.store(true);
+        reader.join();
+        check("压力/无异常", !failed.load());
+        for (std::uint32_t page : pages) {
+            const auto data = store.get(page);
+            check("压力/终值", data[0] == static_cast<std::uint8_t>((page - 1) / 8 + 1) && data[1] == 39);
+        }
+        store.close();
+    }
+
+    // ---- 崩溃矩阵 ---------------------------------------------------------
+
+    void crash_matrix() {
+        const StoreId id   = test_store_id();
+        std::uint32_t page = 0;
+        for (const auto &[stage, expected] : std::initializer_list<std::pair<std::string, std::uint8_t>>{
+                 {"after_wal_append", 0x11}, {"after_wal_sync", 0x22}, {"after_pool_apply", 0x22}}) {
+            const fs::path root = workspace("crash-" + stage);
+            {
+                PageStore store(root, test_config(), id);
+                auto      tx = store.begin();
+                page         = tx->allocate();
+                fill_page(tx->get(page), 0x11);
+                tx->commit();
+                store.checkpoint();
+            }
+            std::uint64_t durable = 0;
+            {
+                PageStore store(root, test_config(), id, stage);
+                auto      tx = store.begin();
+                fill_page(tx->get(page), 0x22);
+                bool injected = false;
+                try {
+                    tx->commit();
+                } catch (const WalCrashInjected &) {
+                    injected = true;
+                }
+                check("崩溃/" + stage, injected);
+                durable = store.stats().durable_lsn;
+                store.close();
+            }
+            truncate_wal(root, durable, test_config().segment_size);
+            {
+                PageStore store(root, test_config(), id);
+                check("崩溃后内容/" + stage, store.get(page)[0] == expected);
+                check("崩溃后页数/" + stage, store.page_count() == 2);
+            }
+        }
+
+        for (const std::string stage : {"after_data_flush", "after_checkpoint_record"}) {
+            const fs::path root = workspace("crash-" + stage);
+            {
+                PageStore store(root, test_config(), id);
+                auto      tx = store.begin();
+                page         = tx->allocate();
+                fill_page(tx->get(page), 0x11);
+                tx->commit();
+                store.checkpoint();
+                auto tx2 = store.begin();
+                fill_page(tx2->get(page), 0x22);
+                tx2->commit();
+            }
+            {
+                PageStore store(root, test_config(), id, stage);
+                bool      injected = false;
+                try {
+                    store.checkpoint();
+                } catch (const WalCrashInjected &) {
+                    injected = true;
+                }
+                check("崩溃/" + stage, injected);
+            }
+            {
+                PageStore store(root, test_config(), id);
+                check("崩溃后内容/" + stage, store.get(page)[0] == 0x22);
+                check("崩溃后可再 checkpoint", store.checkpoint().redo_lsn > 0);
+            }
         }
     }
 
@@ -937,8 +1298,10 @@ namespace {
             check("扫描/无撕裂", !scan.torn_at.has_value());
             check("扫描/末尾 LSN", scan.end_lsn == last + 40);
 
-            const auto filtered = reader.scan(last);
-            check("扫描/按 LSN 过滤", filtered.batches.empty() && filtered.records.size() == 1);
+            const auto middle = reader.scan(last + 1);
+            check("扫描/批次中点保留整批", middle.batches.size() == 1);
+            const auto filtered = reader.scan(scan.end_lsn);
+            check("扫描/按 LSN 过滤", filtered.batches.empty() && filtered.records.empty());
 
             const auto uncommitted_start = log.next_lsn();
             const auto orphan            = log.append(KIND_PAGE, last, uncommitted_start, page_payload(2, 0x22, 512));
@@ -1079,6 +1442,7 @@ int main(int argc, char **argv) {
     try {
         format_and_codec();
         golden();
+        golden_matrix();
         transaction();
         checkpoint_and_recovery();
         identity();
@@ -1086,6 +1450,10 @@ int main(int argc, char **argv) {
         file_lock(argv[0]);
         background_flush();
         store_reader();
+        group_commit();
+        reader_follow_crc();
+        reader_commit_stress();
+        crash_matrix();
         page_checksum();
         log_and_reader();
     } catch (const std::exception &error) {

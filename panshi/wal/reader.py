@@ -124,7 +124,8 @@ class WalReader:
     def scan(self, from_lsn: int = 0) -> WalScan:
         """从最旧段开始扫描。
 
-        :param from_lsn: 只保留起始 LSN 不小于该值的批次与记录; 0 表示全部
+        :param from_lsn: 只保留提交末尾晚于该值的批次; checkpoint 与记录按自身起始 LSN
+            过滤; 0 表示全部
         :return: 扫描结果
         :raises WalPurgedError: `from_lsn` 早于最旧段
         :raises WalFormatError: 段身份与当前配置不符
@@ -225,7 +226,7 @@ class WalReader:
 
         batches, checkpoints = self._aggregate(records)
         if from_lsn:
-            batches = [batch for batch in batches if batch.start_lsn >= from_lsn]
+            batches = [batch for batch in batches if batch.end_lsn > from_lsn]
             checkpoints = [item for item in checkpoints if item.lsn >= from_lsn]
             records = [item for item in records if item.lsn >= from_lsn]
         return WalScan(

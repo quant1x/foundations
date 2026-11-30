@@ -187,6 +187,156 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+func TestGoldenMatrix(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("fixtures", "golden_matrix.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var expected struct {
+		PageSize    uint32 `json:"page_size"`
+		SegmentSize uint64 `json:"segment_size"`
+		PoolBytes   int    `json:"pool_bytes"`
+		StoreID     string `json:"store_id"`
+		DataSHA     string `json:"data_sha256"`
+		Segments    []struct {
+			Name string `json:"name"`
+			SHA  string `json:"sha256"`
+		} `json:"segments"`
+		CrashKeep       int64  `json:"crash_keep_bytes"`
+		RecoveredSHA    string `json:"recovered_data_sha256"`
+		RecoveredCount  uint32 `json:"recovered_page_count"`
+		RecoveredPrefix []int  `json:"recovered_page_1_prefix"`
+	}
+	if err := json.Unmarshal(raw, &expected); err != nil {
+		t.Fatal(err)
+	}
+	var storeID [StoreIDSize]byte
+	decoded, err := hex.DecodeString(expected.StoreID)
+	if err != nil || len(decoded) != StoreIDSize {
+		t.Fatalf("store_id 非法: %v", err)
+	}
+	copy(storeID[:], decoded)
+	root := workspace(t, "golden-matrix")
+	config := StoreConfig{PageSize: expected.PageSize, SegmentSize: expected.SegmentSize, PoolBytes: expected.PoolBytes, Sync: true}
+	store, err := Open(root, config, &storeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []byte{0x11, 0x22, 0x33} {
+		tx := begin(t, store)
+		for index := 0; index < 700; index++ {
+			page, err := tx.Allocate()
+			if err != nil {
+				t.Fatal(err)
+			}
+			fill(mustGet(t, tx, page), value)
+		}
+		if _, err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx := begin(t, store)
+	for _, page := range []uint32{1, 10, 700} {
+		mustGet(t, tx, page)[0] = 0x44
+	}
+	if _, err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Checkpoint(); err != nil {
+		t.Fatal(err)
+	}
+	tx = begin(t, store)
+	mustGet(t, tx, 1)[1] = 0x55
+	extra, err := tx.Allocate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(mustGet(t, tx, extra), 0x66)
+	if _, err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	dataPath := filepath.Join(root, "store.data")
+	if got := sha(dataPath); got != expected.DataSHA {
+		t.Fatalf("组合数据 sha = %s, want %s", got, expected.DataSHA)
+	}
+	segments, err := listSegments(filepath.Join(root, "wal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(segments) != len(expected.Segments) {
+		t.Fatalf("段数 = %d, want %d", len(segments), len(expected.Segments))
+	}
+	for index, segno := range segments {
+		name := segmentName(segno)
+		if name != expected.Segments[index].Name || sha(filepath.Join(root, "wal", name)) != expected.Segments[index].SHA {
+			t.Fatalf("段 %s 不符", name)
+		}
+	}
+	last := filepath.Join(root, "wal", expected.Segments[len(expected.Segments)-1].Name)
+	lastBytes, err := os.ReadFile(last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(last, lastBytes[:expected.CrashKeep], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(root, config, &storeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.PageCount() != expected.RecoveredCount {
+		t.Fatalf("恢复页数 = %d, want %d", store.PageCount(), expected.RecoveredCount)
+	}
+	prefix, err := store.Get(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range expected.RecoveredPrefix {
+		if prefix[index] != byte(want) {
+			t.Fatalf("恢复首页前缀 = %v, want %v", prefix[:len(expected.RecoveredPrefix)], expected.RecoveredPrefix)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := sha(dataPath); got != expected.RecoveredSHA {
+		t.Fatalf("恢复数据 sha = %s, want %s", got, expected.RecoveredSHA)
+	}
+}
+
+func TestLargeTransactionEvicts(t *testing.T) {
+	root := workspace(t, "large-evict")
+	store, err := Open(root, testConfig(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx := begin(t, store)
+	pages := make([]uint32, 100)
+	for index := range pages {
+		pages[index], err = tx.Allocate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fill(mustGet(t, tx, pages[index]), byte(index))
+	}
+	if _, err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for index, page := range pages {
+		data, err := store.Get(page)
+		if err != nil || data[0] != byte(index) {
+			t.Fatalf("页 %d: %v %d", page, err, data[0])
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCommitAndReopen(t *testing.T) {
 	root := workspace(t, "basic")
 	storeID := [StoreIDSize]byte{1, 2, 3}

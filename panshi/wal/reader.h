@@ -64,7 +64,8 @@ namespace panshi::wal {
                   std::uint64_t         segment_size,
                   const StoreId        &store_id);
 
-        /// 从最旧段开始扫描; `from_lsn` 为 0 表示全部。
+        /// 从最旧段开始扫描; `from_lsn` 只保留提交末尾晚于该值的批次, checkpoint 与记录
+        /// 按自身起始 LSN 过滤; 0 表示全部。
         ///
         /// @throws WalPurgedError `from_lsn` 早于最旧段
         /// @throws WalFormatError 段身份与当前配置不符

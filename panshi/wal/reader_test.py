@@ -230,6 +230,13 @@ log.sync()
 scan = reader(root).scan(from_lsn=second_start)
 check("from_lsn 只留后批", len(scan.batches) == 1 and scan.batches[0].start_lsn == second_start)
 check("from_lsn 过滤物理记录", all(r.lsn >= second_start for r in scan.records))
+scan_mid = reader(root).scan(from_lsn=second_start + 1)
+check(
+    "from_lsn 落在批次中间仍保留整批",
+    len(scan_mid.batches) == 1 and scan_mid.batches[0].start_lsn == second_start,
+)
+scan_after = reader(root).scan(from_lsn=scan.batches[0].end_lsn)
+check("from_lsn 到批次末尾不再保留", not scan_after.batches)
 
 prev = _last_lsn(log)
 while log.segment_count < 2:

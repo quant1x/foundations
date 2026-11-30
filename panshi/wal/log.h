@@ -43,14 +43,28 @@ namespace panshi::wal {
                              std::uint64_t                 batch_start_lsn,
                              std::span<const std::uint8_t> payload);
 
-        /// `fsync` 当前段, 并把 `durable_lsn` 推进到 `next_lsn`。
+        /// 把用户态缓冲交给操作系统(不做 `fsync`)。
+        void flush();
+
+        /// `fsync` 当前段, 并把 `durable_lsn` 推进到调用时的 `next_lsn`。
+        ///
+        /// `fsync` 期间可能有并发追加, 因此先记下目标 LSN, 成功后再推进。
         void sync();
+
+        /// 克隆当前段句柄, 供并发提交在存储锁外 `fsync`。
+        [[nodiscard]] File sync_handle() const;
+
+        /// 把持久点推进到 `lsn`, 不倒退。
+        void mark_durable(std::uint64_t lsn);
 
         /// 删除段号小于 `keep_segno` 的整段。
         ///
         /// @return 删除的段数
         /// @throws WalStateError `keep_segno` 超过当前写入段
         std::size_t recycle(std::uint64_t keep_segno);
+
+        /// 删除段号小于 `keep_segno` 的整段, 单次最多删除 `limit` 段。
+        std::size_t recycle_limited(std::uint64_t keep_segno, std::size_t limit);
 
         /// 把写指针复位到 `end_lsn`, 截掉撕裂尾部并删除其后的多余段。
         void resume(std::uint64_t end_lsn);

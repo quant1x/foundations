@@ -132,17 +132,39 @@ class WalLog:
         """把用户态缓冲交给操作系统(不做 fsync)。"""
         self._handle().flush()
 
+    def fileno(self) -> int:
+        """当前段的文件描述符, 供并发提交在锁外 `fsync`。
+
+        :return: 文件描述符
+        :raises WalStateError: 段文件尚未打开
+        """
+        return self._handle().fileno()
+
     def sync(self) -> None:
-        """`fsync` 当前段, 并把 `durable_lsn` 推进到 `next_lsn`。"""
+        """`fsync` 当前段, 并把 `durable_lsn` 推进到调用时的 `next_lsn`。
+
+        `fsync` 期间可能有并发追加, 因此先记下目标 LSN, 成功后再推进; 不能直接按
+        调用返回时的 `next_lsn` 记账, 否则会把尚未落盘的尾部算成已持久。
+        """
         handle = self._handle()
         handle.flush()
+        target = self._next_lsn
         os.fsync(handle.fileno())
-        self._durable_lsn = self._next_lsn
+        self.mark_durable(target)
 
-    def recycle(self, keep_segno: int) -> int:
+    def mark_durable(self, lsn: int) -> None:
+        """把持久点推进到 `lsn`, 不倒退。
+
+        :param lsn: 已 `fsync` 覆盖到的末尾 LSN
+        """
+        if lsn > self._durable_lsn:
+            self._durable_lsn = lsn
+
+    def recycle(self, keep_segno: int, limit: int | None = None) -> int:
         """删除段号小于 `keep_segno` 的整段。
 
         :param keep_segno: 保留的起始段号
+        :param limit: 单次最多删除的段数; `None` 表示不限制
         :return: 删除的段数
         :raises WalStateError: 试图删除当前写入段
         """
@@ -151,6 +173,8 @@ class WalLog:
         removed = 0
         for segno in self._segment_numbers():
             if segno >= keep_segno:
+                break
+            if limit is not None and removed >= limit:
                 break
             os.unlink(self._segment_path(segno))
             removed += 1

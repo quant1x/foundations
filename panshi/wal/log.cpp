@@ -75,18 +75,37 @@ namespace panshi::wal {
         return lsn;
     }
 
+    void WalLog::flush() {
+        file_.flush();
+    }
+
     void WalLog::sync() {
+        const std::uint64_t target = next_lsn_;
         file_.sync();
-        durable_lsn_ = next_lsn_;
+        mark_durable(target);
+    }
+
+    File WalLog::sync_handle() const {
+        return File::open(segment_path(segno_));
+    }
+
+    void WalLog::mark_durable(std::uint64_t lsn) {
+        if (lsn > durable_lsn_) {
+            durable_lsn_ = lsn;
+        }
     }
 
     std::size_t WalLog::recycle(std::uint64_t keep_segno) {
+        return recycle_limited(keep_segno, 0);
+    }
+
+    std::size_t WalLog::recycle_limited(std::uint64_t keep_segno, std::size_t limit) {
         if (keep_segno > segno_) {
             throw WalStateError("keep_segno " + std::to_string(keep_segno) + " 超过当前段 " + std::to_string(segno_));
         }
         std::size_t removed = 0;
         for (const std::uint64_t segno : list_segments(root_)) {
-            if (segno >= keep_segno) {
+            if (segno >= keep_segno || (limit != 0 && removed >= limit)) {
                 break;
             }
             std::filesystem::remove(segment_path(segno));

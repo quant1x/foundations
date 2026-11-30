@@ -44,11 +44,12 @@ const (
 
 // 失败分类，可用 errors.Is 判断。
 var (
-	ErrFormat  = errors.New("wal: format")
-	ErrCorrupt = errors.New("wal: corrupt")
-	ErrPurged  = errors.New("wal: purged")
-	ErrSize    = errors.New("wal: size")
-	ErrState   = errors.New("wal: state")
+	ErrFormat   = errors.New("wal: format")
+	ErrCorrupt  = errors.New("wal: corrupt")
+	ErrPurged   = errors.New("wal: purged")
+	ErrSize     = errors.New("wal: size")
+	ErrState    = errors.New("wal: state")
+	ErrInjected = errors.New("wal: injected")
 )
 
 // Error 带分类的 WAL 错误。
