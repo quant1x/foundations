@@ -8,3 +8,4 @@
 
 pub mod device;
 pub mod globmatch;
+pub mod slab;

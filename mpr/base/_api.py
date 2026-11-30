@@ -30,6 +30,7 @@ EXPORTS: dict[str, tuple[str, str]] = {
     'float_round': ('numerics', 'float_round'),
     'fix_float': ('numerics', 'fix_float'),
     'Singleton': ('pattern', 'Singleton'),
+    'SlabPool': ('slab', 'SlabPool'),
     'TimeRange': ('timestamp', 'TimeRange'),
     'FORMAT_DATETIME': ('timestamp', 'FORMAT_DATETIME'),
     'TradingSession': ('timestamp', 'TradingSession'),

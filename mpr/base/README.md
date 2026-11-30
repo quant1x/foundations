@@ -28,6 +28,7 @@
 | `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
 | `numerics.py` | 数值判定与取整 |
 | `globmatch.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` 同义）；五语言对等实现 |
+| `slab.py` / `.rs` / `slab.md` | 固定容量的分级内存池：小对象按 2 的幂切槽、大对象取连续整页、整池可一次性释放；Python 与 Rust 对等实现 |
 | `device.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `device.md` | 操作系统页大小；五语言对等实现 |
 | `pattern.py` / `version.py` | 单例、版本读取 |
 | `vercmp.py` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
