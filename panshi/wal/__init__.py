@@ -24,6 +24,7 @@ from .store import (
     PageStore,
     PageTx,
     RecoveryReport,
+    StoreReader,
     StoreConfig,
     StoreStats,
 )
@@ -31,6 +32,7 @@ from .store import (
 __all__ = [
     "PageStore",
     "PageTx",
+    "StoreReader",
     "Page",
     "StoreConfig",
     "StoreStats",

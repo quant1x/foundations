@@ -25,7 +25,7 @@ from panshi.wal.errors import (
 import panshi.wal.store as store_module
 from panshi.wal import format as fmt
 from panshi.wal.reader import WalReader
-from panshi.wal.store import PageStore, StoreConfig, _fsync_dir
+from panshi.wal.store import PageStore, StoreConfig, StoreReader, _fsync_dir
 
 _failures = []
 STORE_ID = bytes(range(fmt.STORE_ID_SIZE))
@@ -625,6 +625,52 @@ with (
 ):
     _fsync_dir(root)
 check("目录 fsync", synced.called)
+
+# ---- 只读视图 -----------------------------------------------------------
+
+root = workspace("store-reader")
+store = open_store(root, store_id=STORE_ID)
+with store:
+    tx = store.begin()
+    page = tx.allocate()
+    fill(tx.get(page), 0x31)
+    tx.commit()
+    with StoreReader(root) as reader:
+        check("读者可获取", reader.page_count() == store.page_count)
+        check("读者看到已提交页", reader.get(page)[0] == 0x31)
+    tx = store.begin()
+    tx.get(page).data[:4] = bytes([0x11, 0x22, 0x33, 0x44])
+    tx.commit()
+    with StoreReader(root) as reader:
+        data = reader.get(page)
+        expected = bytes([0x11, 0x22, 0x33, 0x44])
+        check("读者重放增量", data[:4] == expected and data[4] == 0x31)
+    expect("读者页号越界", WalCorruptError, lambda: StoreReader(root).get(0))
+    expect("读者读未分配页", WalCorruptError, lambda: StoreReader(root).get(99))
+    store.checkpoint()
+    with StoreReader(root) as reader:
+        check("读者读数据文件页", reader.get(page)[0] == 0x11)
+
+root = workspace("store-reader-missing")
+expect("读者缺数据文件", OSError, StoreReader, root)
+
+root = workspace("store-reader-short")
+(root / "store.data").write_bytes(bytes(10))
+expect("读者页 0 头不足", WalFormatError, StoreReader, root)
+
+root = workspace("store-reader-truncated")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+first = tx.allocate()
+second = tx.allocate()
+fill(tx.get(first), 0x61)
+fill(tx.get(second), 0x62)
+tx.commit()
+store.checkpoint()
+store.close()
+data_path = root / "store.data"
+data_path.write_bytes(data_path.read_bytes()[: 2 * PAGE_SIZE])
+expect("读者读缺页", WalCorruptError, lambda: StoreReader(root).get(second))
 
 print()
 if _failures:

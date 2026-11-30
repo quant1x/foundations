@@ -13,7 +13,6 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 from threading import Event, RLock, Thread
-from typing import BinaryIO
 
 from .errors import (
     CrashInjected,
@@ -33,6 +32,7 @@ __all__ = [
     "Page",
     "PageTx",
     "PageStore",
+    "StoreReader",
     "StoreStats",
     "CheckpointStats",
     "RecoveryReport",
@@ -658,6 +658,103 @@ class PageStore:
     def _maybe_crash(self, stage: str) -> None:
         if self._debug_crash_at == stage:
             raise CrashInjected(f"注入崩溃点: {stage}")
+
+
+class StoreReader:
+    """只读视图: 读页 0 与 WAL, 重放最后一个 checkpoint 之后的已提交批次。
+
+    写者独占 `store.lock` 不影响本类 —— 数据文件只被刷脏写到脏页, 而有 WAL 记录的页在
+    重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的
+    始终是已提交状态, 不需要与写者抢锁。
+
+    :param path: 库目录
+    :raises OSError: 数据文件缺失或打不开
+    :raises WalFormatError: 页 0 或段头格式不符
+    :raises WalCorruptError: 数据文件缺页
+    """
+
+    def __init__(self, path: Path | str) -> None:
+        self.root = Path(path)
+        self.data_path = self.root / "store.data"
+        with open(self.data_path, "rb") as handle:
+            head = handle.read(fmt.PAGE0_HEADER_SIZE)
+        self._header = fmt.decode_page0(head)
+        self._page_size = self._header.page_size
+        self._pages: dict[int, bytes] = {}
+        scan = WalReader(
+            self.root / "wal",
+            page_size=self._header.page_size,
+            segment_size=self._header.segment_size,
+            store_id=self._header.store_id,
+        ).scan()
+        self._replay(scan)
+
+    def page_count(self) -> int:
+        """已提交的页数(含页 0), 跟随重放后的页 0。"""
+        page0 = self._pages.get(0)
+        if page0 is not None:
+            return fmt.decode_page0(page0).page_count
+        return self._header.page_count
+
+    def get(self, pgno: int) -> bytes:
+        """读取一页的已提交内容。
+
+        :param pgno: 页号
+        :return: 页内容
+        :raises WalCorruptError: 页号越界或数据文件缺页
+        """
+        if pgno < 1 or pgno >= self.page_count():
+            raise WalCorruptError(
+                f"页号 {pgno} 越界: 当前页数 {self.page_count()}, 可用 1..{self.page_count() - 1}"
+            )
+        if pgno in self._pages:
+            return self._pages[pgno]
+        return self._read_file_page(pgno)
+
+    def close(self) -> None:
+        """释放内存中的重放页; 只读视图没有文件句柄要关。"""
+        self._pages.clear()
+
+    def __enter__(self) -> "StoreReader":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+    def _read_file_page(self, pgno: int) -> bytes:
+        """从数据文件读一页, 页长不足即报损坏。
+
+        :param pgno: 页号
+        :return: 页内容
+        :raises WalCorruptError: 数据文件缺页
+        """
+        with open(self.data_path, "rb") as handle:
+            handle.seek(pgno * self._page_size)
+            data = handle.read(self._page_size)
+        if len(data) != self._page_size:
+            raise WalCorruptError(f"数据文件缺页 {pgno}: 只读到 {len(data)} 字节")
+        return data
+
+    def _replay(self, scan) -> None:
+        """把 checkpoint 之后的已提交批次叠到内存页上, 不写盘。
+
+        :param scan: WAL 扫描结果
+        """
+        checkpoint = scan.last_checkpoint
+        redo_lsn = checkpoint.end_lsn if checkpoint is not None else 0
+        for batch in scan.batches:
+            if batch.start_lsn < redo_lsn:
+                continue
+            for record in batch.records:
+                if record.kind == fmt.KIND_PAGE_DELTA:
+                    pgno, offset, chunk = fmt.decode_delta(record.payload, self._page_size)
+                    base = self._pages.get(pgno) or self._read_file_page(pgno)
+                    patched = bytearray(base)
+                    patched[offset : offset + len(chunk)] = chunk
+                    self._pages[pgno] = bytes(patched)
+                else:
+                    pgno = int.from_bytes(record.payload[:4], "little")
+                    self._pages[pgno] = bytes(record.payload[8:])
 
 
 def _diff_span(base: bytes, page: bytes) -> tuple[int, bytes] | None:
