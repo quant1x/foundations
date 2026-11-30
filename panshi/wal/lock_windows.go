@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.com>
 // SPDX-License-Identifier: MIT
 
 //go:build windows
@@ -6,6 +6,7 @@
 package wal
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"unsafe"
@@ -14,6 +15,9 @@ import (
 const (
 	lockfileFailImmediately = 0x00000001
 	lockfileExclusiveLock   = 0x00000002
+	lockBytesLow            = 0xFFFFFFFF
+	lockBytesHigh           = 0xFFFFFFFF
+	errorLockViolation      = syscall.Errno(33)
 )
 
 var (
@@ -22,14 +26,21 @@ var (
 	procUnlockFileEx = kernel32.NewProc("UnlockFileEx")
 )
 
-func lockFile(file *os.File) error {
+func lockFile(file *os.File, shared, blocking bool) error {
 	var overlapped syscall.Overlapped
+	flags := uintptr(0)
+	if !shared {
+		flags |= lockfileExclusiveLock
+	}
+	if !blocking {
+		flags |= lockfileFailImmediately
+	}
 	status, _, err := procLockFileEx.Call(
 		file.Fd(),
-		lockfileExclusiveLock|lockfileFailImmediately,
+		flags,
 		0,
-		1,
-		0,
+		lockBytesLow,
+		lockBytesHigh,
 		uintptr(unsafe.Pointer(&overlapped)),
 	)
 	if status == 0 {
@@ -43,12 +54,16 @@ func unlockFile(file *os.File) error {
 	status, _, err := procUnlockFileEx.Call(
 		file.Fd(),
 		0,
-		1,
-		0,
+		lockBytesLow,
+		lockBytesHigh,
 		uintptr(unsafe.Pointer(&overlapped)),
 	)
 	if status == 0 {
 		return err
 	}
 	return nil
+}
+
+func lockedByPeer(err error) bool {
+	return errors.Is(err, errorLockViolation)
 }

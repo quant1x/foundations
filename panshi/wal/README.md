@@ -103,7 +103,8 @@ store.checkpoint();
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
 | [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec |
-| [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（138 项，语句覆盖 100%） |
+| [lock.go](lock.go) / [lock_unix.go](lock_unix.go) / [lock_windows.go](lock_windows.go) | Go 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
+| [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（139 项，语句覆盖 100%） |
 | [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |
 | [file.h](file.h) / [file.cpp](file.cpp) | C++ 的按偏移读写、截断、`fsync` |
 | [log.h](log.h) / [log.cpp](log.cpp) | C++ 的段追加、轮转、整段回收、崩溃后复位 |
