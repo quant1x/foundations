@@ -26,6 +26,19 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    // labs/atomic: 原子操作陷阱实验, `zig build atomic-lab -Doptimize=ReleaseFast`。
+    const atomic_lab = b.addExecutable(.{
+        .name = "atomic-lab",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("labs/atomic/atomic.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    b.installArtifact(atomic_lab);
+    const atomic_run = b.addRunArtifact(atomic_lab);
+    b.step("atomic-lab", "跑 labs/atomic 的 T1 场景").dependOn(&atomic_run.step);
+
     // 对外模块：消费者用 `@import("panshi_data")` 等拿到公开声明。
     _ = b.addModule("panshi_data", .{
         .root_source_file = b.path("panshi/data/zone.zig"),
