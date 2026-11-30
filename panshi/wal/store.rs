@@ -1423,6 +1423,115 @@ mod tests {
     }
 
     #[test]
+    fn reader_process_helper() {
+        use std::io::Write as _;
+
+        if std::env::var("PANSHI_WAL_READER_HELPER").as_deref() != Ok("1") {
+            return;
+        }
+        let root = std::env::var("PANSHI_WAL_READER_ROOT").expect("根目录");
+        let stop = std::env::var("PANSHI_WAL_READER_STOP").expect("停止标记");
+        let mut reader = StoreReader::open(&root).unwrap();
+        let mut stdout = std::io::stdout();
+        writeln!(stdout, "ready").unwrap();
+        stdout.flush().unwrap();
+        let mut last = 0u64;
+        while !Path::new(&stop).exists() {
+            reader.refresh().unwrap();
+            let current = reader.end_lsn();
+            assert!(current >= last, "水位倒退: {last} -> {current}");
+            last = current;
+            for pgno in [1u32, 9, 17, 25] {
+                assert!(reader.get(pgno).unwrap()[0] <= 4, "读者看到未提交值");
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        reader.refresh().unwrap();
+        writeln!(stdout, "done {}", reader.end_lsn()).unwrap();
+        stdout.flush().unwrap();
+    }
+
+    #[test]
+    fn reader_cross_process_stress() {
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
+
+        let root = workspace("rust-reader-process-stress");
+        let mut stress_config = config();
+        stress_config.pool_bytes = 4096 * 512;
+        stress_config.flush_interval_ms = Some(1);
+        let store = PageStore::open(&root, stress_config, Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let pages: Vec<u32> = (0..32).map(|_| tx.allocate().unwrap()).collect();
+        tx.commit().unwrap();
+
+        let initial_end = StoreReader::open(&root).unwrap().end_lsn();
+        let stop_path = root.join("reader.stop");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["reader_process_helper", "--nocapture"])
+            .env("PANSHI_WAL_READER_HELPER", "1")
+            .env("PANSHI_WAL_READER_ROOT", &root)
+            .env("PANSHI_WAL_READER_STOP", &stop_path)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        loop {
+            let line = lines.next().expect("子进程输出结束").unwrap();
+            if line.trim() == "ready" {
+                break;
+            }
+        }
+
+        let shared = &store;
+        std::thread::scope(|scope| {
+            let mut writers = Vec::new();
+            for thread in 0..4usize {
+                let slice = &pages[thread * 8..(thread + 1) * 8];
+                writers.push(scope.spawn(move || {
+                    for round in 0..40usize {
+                        let mut attempt = shared.begin();
+                        while matches!(attempt, Err(WalError::State(_))) {
+                            std::thread::yield_now();
+                            attempt = shared.begin();
+                        }
+                        let mut tx = attempt.unwrap();
+                        for page in slice {
+                            tx.get(*page).unwrap()[0] = (thread + 1) as u8;
+                            tx.get(*page).unwrap()[1] = round as u8;
+                        }
+                        tx.commit().unwrap();
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                }));
+            }
+            for writer in writers {
+                writer.join().unwrap();
+            }
+        });
+
+        fs::write(&stop_path, b"stop").unwrap();
+        let done = lines.next().expect("子进程未输出结果").unwrap();
+        let status = child.wait().unwrap();
+        assert!(status.success(), "子进程失败: {status}");
+        let end: u64 = done
+            .trim()
+            .strip_prefix("done ")
+            .expect("结果格式")
+            .parse()
+            .unwrap();
+        assert!(
+            end > initial_end,
+            "子进程水位未推进: {end} <= {initial_end}"
+        );
+        for page in &pages {
+            let data = store.get(*page).unwrap();
+            assert_eq!(data[0], ((*page - 1) / 8 + 1) as u8);
+            assert_eq!(data[1], 39);
+        }
+    }
+
+    #[test]
     fn free_list_reuse() {
         let root = workspace("rust-store-free");
         let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();

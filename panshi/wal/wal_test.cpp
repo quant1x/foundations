@@ -1129,6 +1129,130 @@ namespace {
         store.close();
     }
 
+    /// 在子进程里运行只读视图循环, 直到停止标记出现; 返回子进程退出码。
+    int spawn_reader_child(const fs::path &self,
+                           const fs::path &root,
+                           const fs::path &ready,
+                           const fs::path &stop,
+                           const fs::path &end_file) {
+#ifdef _WIN32
+        const std::string exe       = self.string();
+        const std::string root_str  = root.string();
+        const std::string ready_str = ready.string();
+        const std::string stop_str  = stop.string();
+        const std::string end_str   = end_file.string();
+        const char *const args[]    = {exe.c_str(),
+                                       "--reader-helper",
+                                       root_str.c_str(),
+                                       ready_str.c_str(),
+                                       stop_str.c_str(),
+                                       end_str.c_str(),
+                                       nullptr};
+        const intptr_t    pid       = ::_spawnv(_P_NOWAIT, exe.c_str(), args);
+        if (pid == -1) {
+            return -1;
+        }
+        int status = 0;
+        ::_cwait(&status, pid, 0);
+        return status;
+#else
+        const pid_t pid = ::fork();
+        if (pid == 0) {
+            ::execl(self.c_str(),
+                    self.c_str(),
+                    "--reader-helper",
+                    root.c_str(),
+                    ready.c_str(),
+                    stop.c_str(),
+                    end_file.c_str(),
+                    static_cast<char *>(nullptr));
+            ::_exit(127);
+        }
+        if (pid < 0) {
+            return -1;
+        }
+        int status = 0;
+        ::waitpid(pid, &status, 0);
+        return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+    }
+
+    void reader_process_stress(const fs::path &self) {
+        const fs::path root      = workspace("store-reader-process");
+        StoreConfig    config    = test_config();
+        config.pool_bytes        = 4096 * 512;
+        config.flush_interval_ms = 1;
+        PageStore                  store(root, config, test_store_id());
+        std::vector<std::uint32_t> pages;
+        {
+            auto tx = store.begin();
+            for (int index = 0; index < 32; ++index) {
+                pages.push_back(tx->allocate());
+            }
+            tx->commit();
+        }
+        std::uint64_t initial_end = 0;
+        {
+            StoreReader probe(root);
+            initial_end = probe.end_lsn();
+        }
+
+        const fs::path ready    = root / "reader.ready";
+        const fs::path stop     = root / "reader.stop";
+        const fs::path end_file = root / "reader.end";
+        int            status   = -1;
+        std::thread    watcher([&] { status = spawn_reader_child(self, root, ready, stop, end_file); });
+        for (int attempt = 0; attempt < 500 && !fs::exists(ready); ++attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        check("跨进程读者/就绪", fs::exists(ready));
+
+        std::atomic<bool>        failed{false};
+        std::vector<std::thread> writers;
+        for (std::size_t thread = 0; thread < 4; ++thread) {
+            writers.emplace_back([&store, &pages, &failed, thread] {
+                try {
+                    for (std::size_t round = 0; round < 40; ++round) {
+                        std::unique_ptr<PageTx> tx;
+                        while (!tx) {
+                            try {
+                                tx = store.begin();
+                            } catch (const WalStateError &) {
+                                std::this_thread::yield();
+                            }
+                        }
+                        for (std::size_t index = thread * 8; index < (thread + 1) * 8; ++index) {
+                            tx->get(pages[index])[0] = static_cast<std::uint8_t>(thread + 1);
+                            tx->get(pages[index])[1] = static_cast<std::uint8_t>(round);
+                        }
+                        tx->commit();
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    }
+                } catch (...) {
+                    failed.store(true);
+                }
+            });
+        }
+        for (auto &writer : writers) {
+            writer.join();
+        }
+        std::ofstream(stop).put('1');
+        watcher.join();
+        check("跨进程读者/无异常", !failed.load());
+        check("跨进程读者/退出", status == 0);
+        std::uint64_t reported = 0;
+        {
+            std::ifstream in(end_file);
+            in >> reported;
+        }
+        check("跨进程读者/水位推进", reported > initial_end);
+        for (const std::uint32_t page : pages) {
+            const auto data = store.get(page);
+            check("跨进程读者/终值", data[0] == static_cast<std::uint8_t>((page - 1) / 8 + 1) && data[1] == 39);
+        }
+        store.close();
+    }
+
     // ---- 崩溃矩阵 ---------------------------------------------------------
 
     void crash_matrix() {
@@ -1439,6 +1563,34 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    if (argc == 6 && std::string(argv[1]) == "--reader-helper") {
+        try {
+            StoreReader reader(argv[2]);
+            std::ofstream(argv[3]).put('1');
+            std::uint64_t last = 0;
+            while (!std::filesystem::exists(argv[4])) {
+                reader.refresh();
+                const auto current = reader.end_lsn();
+                if (current < last) {
+                    return 3;
+                }
+                last = current;
+                for (const std::uint32_t pgno : {1U, 9U, 17U, 25U}) {
+                    if (reader.get(pgno)[0] > 4) {
+                        return 4;
+                    }
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            reader.refresh();
+            std::ofstream(argv[5]) << last;
+        } catch (const std::exception &error) {
+            std::cerr << error.what() << std::endl;
+            return 5;
+        }
+        return 0;
+    }
+
     try {
         format_and_codec();
         golden();
@@ -1453,6 +1605,7 @@ int main(int argc, char **argv) {
         group_commit();
         reader_follow_crc();
         reader_commit_stress();
+        reader_process_stress(argv[0]);
         crash_matrix();
         page_checksum();
         log_and_reader();

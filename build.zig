@@ -9,6 +9,8 @@ const std = @import("std");
 const TestCase = struct {
     name: []const u8,
     path: []const u8,
+    /// 需要 `panshi-wal-reader` 子进程与 `build_options.reader_exe` 的用例。
+    wal_reader: bool = false,
 };
 
 const offline_tests = [_]TestCase{
@@ -20,6 +22,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
     .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
     .{ .name = "panshi_wal", .path = "panshi/wal/wal_test.zig" },
+    .{ .name = "panshi_wal_process", .path = "panshi/wal/wal_process_test.zig", .wal_reader = true },
 };
 
 pub fn build(b: *std.Build) void {
@@ -87,15 +90,35 @@ pub fn build(b: *std.Build) void {
     const wal_bench_run = b.addRunArtifact(wal_bench);
     b.step("wal-bench", "跑 WAL 提交基准").dependOn(&wal_bench_run.step);
 
+    // 跨进程读者压力的子进程: 路径经 build_options 传给对应用例。
+    const wal_reader = b.addExecutable(.{
+        .name = "panshi-wal-reader",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("panshi/wal/reader_child.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "panshi_wal", .module = panshi_wal_module },
+            },
+        }),
+    });
+    const wal_reader_options = b.addOptions();
+    wal_reader_options.addOptionPath("reader_exe", wal_reader.getEmittedBin());
+
     const test_step = b.step("test", "运行全部离线用例");
     for (offline_tests) |item| {
+        const module = b.createModule(.{
+            .root_source_file = b.path(item.path),
+            .target = target,
+            .optimize = optimize,
+        });
+        if (item.wal_reader) {
+            module.addImport("panshi_wal", panshi_wal_module);
+            module.addImport("build_options", wal_reader_options.createModule());
+        }
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{
             .name = item.name,
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(item.path),
-                .target = target,
-                .optimize = optimize,
-            }),
+            .root_module = module,
         })).step);
     }
 
