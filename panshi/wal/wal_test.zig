@@ -824,6 +824,98 @@ test "后台刷脏" {
     }
 }
 
+test "只读视图" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "store-reader");
+    const id = testStoreId();
+    const store = try PageStore.open(io, allocator, root, testConfig(), id);
+    var page: u32 = 0;
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        page = try tx.allocate();
+        fillPage(try tx.get(page), 0x31);
+        _ = try tx.commit();
+    }
+    {
+        var reader = try store_mod.StoreReader.open(io, allocator, root);
+        defer reader.deinit();
+        try testing.expectEqual(store.pageCount(), reader.pageCount());
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x31), data[0]);
+    }
+    {
+        const tx = try store.begin();
+        defer tx.deinit();
+        const view = try tx.get(page);
+        view[0] = 0x11;
+        view[1] = 0x22;
+        view[2] = 0x33;
+        view[3] = 0x44;
+        _ = try tx.commit();
+    }
+    {
+        var reader = try store_mod.StoreReader.open(io, allocator, root);
+        defer reader.deinit();
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x11), data[0]);
+        try testing.expectEqual(@as(u8, 0x31), data[4]);
+        try expectFailure(reader.get(0), error.Corrupt);
+        try expectFailure(reader.get(99), error.Corrupt);
+    }
+    _ = try store.checkpoint();
+    {
+        var reader = try store_mod.StoreReader.open(io, allocator, root);
+        defer reader.deinit();
+        const data = try reader.get(page);
+        defer allocator.free(data);
+        try testing.expectEqual(@as(u8, 0x11), data[0]);
+    }
+    store.deinit();
+
+    var missing_buf: [128]u8 = undefined;
+    const missing = try resetWorkspace(&missing_buf, "store-reader-missing");
+    try expectFailure(store_mod.StoreReader.open(io, allocator, missing), error.FileNotFound);
+
+    var short_buf: [128]u8 = undefined;
+    const short_root = try resetWorkspace(&short_buf, "store-reader-short");
+    var short_data_buf: [160]u8 = undefined;
+    const short_data = try std.fmt.bufPrint(&short_data_buf, "{s}/store.data", .{short_root});
+    var short_file = try wal.File.createTruncate(io, short_data);
+    try short_file.writeAt(0, "0123456789");
+    short_file.close();
+    try expectFailure(store_mod.StoreReader.open(io, allocator, short_root), error.Format);
+
+    var cut_buf: [128]u8 = undefined;
+    const cut_root = try resetWorkspace(&cut_buf, "store-reader-truncated");
+    var cut_data_buf: [160]u8 = undefined;
+    const cut_data = try std.fmt.bufPrint(&cut_data_buf, "{s}/store.data", .{cut_root});
+    var second: u32 = 0;
+    {
+        const store2 = try PageStore.open(io, allocator, cut_root, testConfig(), id);
+        defer store2.deinit();
+        {
+            const tx = try store2.begin();
+            defer tx.deinit();
+            const first = try tx.allocate();
+            second = try tx.allocate();
+            fillPage(try tx.get(first), 0x61);
+            fillPage(try tx.get(second), 0x62);
+            _ = try tx.commit();
+        }
+        _ = try store2.checkpoint();
+    }
+    var cut_file = try wal.File.open(io, cut_data);
+    try cut_file.truncate(2 * testConfig().page_size);
+    cut_file.close();
+    var cut_reader = try store_mod.StoreReader.open(io, allocator, cut_root);
+    defer cut_reader.deinit();
+    try expectFailure(cut_reader.get(second), error.Corrupt);
+}
+
 test "文件锁" {
     var path_buf: [128]u8 = undefined;
     const root = try resetWorkspace(&path_buf, "file-lock");

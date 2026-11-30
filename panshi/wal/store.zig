@@ -801,3 +801,126 @@ fn validateConfig(config: StoreConfig) !void {
         }
     }
 }
+
+/// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
+///
+/// 写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在重放里
+/// 会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的始终是已提交状态,
+/// 不需要与写者抢锁。
+pub const StoreReader = struct {
+    io: std.Io,
+    allocator: std.mem.Allocator,
+    data_path: []u8,
+    header: wal.Page0Header,
+    pages: std.AutoHashMap(u32, []u8),
+    page_count: u32,
+
+    /// 打开库目录建立只读视图。
+    pub fn open(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !StoreReader {
+        const data_path = try std.fs.path.join(allocator, &.{ path, "store.data" });
+        errdefer allocator.free(data_path);
+        var file = try wal.File.open(io, data_path);
+        defer file.close();
+        const size = try file.size();
+        const head_len: usize = @intCast(@min(size, wal.PAGE0_HEADER_SIZE));
+        const head = try allocator.alloc(u8, head_len);
+        defer allocator.free(head);
+        if (head_len > 0) {
+            _ = try file.readAt(0, head);
+        }
+        const header = try wal.decodePage0(head);
+        const wal_root = try std.fs.path.join(allocator, &.{ path, "wal" });
+        defer allocator.free(wal_root);
+        var scanner = try reader_mod.WalReader.init(
+            io,
+            allocator,
+            wal_root,
+            header.page_size,
+            header.segment_size,
+            header.store_id,
+        );
+        var scan = try scanner.scan(0);
+        defer scan.deinit();
+
+        var self = StoreReader{
+            .io = io,
+            .allocator = allocator,
+            .data_path = data_path,
+            .header = header,
+            .pages = std.AutoHashMap(u32, []u8).init(allocator),
+            .page_count = header.page_count,
+        };
+        errdefer self.deinit();
+        try self.replay(&scan);
+        if (self.pages.get(0)) |page0| {
+            self.page_count = (try wal.decodePage0(page0)).page_count;
+        }
+        return self;
+    }
+
+    /// 已提交的页数(含页 0), 跟随重放后的页 0。
+    pub fn pageCount(self: *const StoreReader) u32 {
+        return self.page_count;
+    }
+
+    /// 读取一页的已提交内容; 返回的切片由调用方释放。
+    pub fn get(self: *StoreReader, pgno: u32) ![]u8 {
+        if (pgno < 1 or pgno >= self.page_count) {
+            return error.Corrupt;
+        }
+        if (self.pages.get(pgno)) |page| {
+            return try self.allocator.dupe(u8, page);
+        }
+        return try self.readFile(pgno);
+    }
+
+    /// 释放重放页与路径。
+    pub fn deinit(self: *StoreReader) void {
+        var pages = self.pages.valueIterator();
+        while (pages.next()) |page| {
+            self.allocator.free(page.*);
+        }
+        self.pages.deinit();
+        self.allocator.free(self.data_path);
+    }
+
+    fn readFile(self: *StoreReader, pgno: u32) ![]u8 {
+        var file = try wal.File.open(self.io, self.data_path);
+        defer file.close();
+        const data = try self.allocator.alloc(u8, self.header.page_size);
+        errdefer self.allocator.free(data);
+        const offset: u64 = @as(u64, pgno) * self.header.page_size;
+        const count = try file.readAt(offset, data);
+        if (count != data.len) {
+            return error.Corrupt;
+        }
+        return data;
+    }
+
+    fn replay(self: *StoreReader, scan: *const reader_mod.WalScan) !void {
+        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+        for (scan.batches) |batch| {
+            if (batch.start_lsn < redo) {
+                continue;
+            }
+            for (batch.records) |record| {
+                if (record.kind == wal.KIND_PAGE_DELTA) {
+                    const delta = try wal.decodeDelta(record.payload, self.header.page_size);
+                    const base: []u8 = if (self.pages.fetchRemove(delta.pgno)) |entry|
+                        entry.value
+                    else
+                        try self.readFile(delta.pgno);
+                    @memcpy(base[delta.offset .. delta.offset + delta.chunk.len], delta.chunk);
+                    try self.pages.put(delta.pgno, base);
+                    continue;
+                }
+                const pgno = wal.readU32(record.payload, 0);
+                const page = try self.allocator.dupe(u8, record.payload[8..]);
+                errdefer self.allocator.free(page);
+                if (try self.pages.fetchPut(pgno, page)) |old| {
+                    self.allocator.free(old.value);
+                }
+            }
+        }
+    }
+};
