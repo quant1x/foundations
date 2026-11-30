@@ -10,7 +10,7 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 
 **当前位置与下一步**：五门语言全部落地 —— Python spec、Rust 生产实现，以及 Go、C++、Zig 对等实现，
 覆盖格式、段管理、缓冲池、事务、增量页记录、页级 CRC、checkpoint 与打开恢复。后台刷脏五语言
-齐全；下一步是 #149 的读者可见性。
+齐全，只读视图五语言也已落地；#149 的并发改造到此收口。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -52,6 +52,9 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 - **文件锁**：`store.lock` 是整文件劝告锁，POSIX 统一 `flock`、Windows 统一 `LockFileEx`
   （范围 `0xFFFFFFFF` 字节）；四种模式（共享 / 排它 × 阻塞 / 非阻塞）由各语言的 `lock` 模块提供，
   同进程内重复加锁一并拒绝。
+- **读者可见性**：只读视图直接读页 0 与 WAL，把最后一个 checkpoint 之后的已提交批次重放到内存，
+  不写盘、不抢写者锁——数据文件只有脏页会被刷脏覆盖，而有 WAL 记录的页又会被重放盖住，所以读者
+  看到的始终是已提交状态。
 - **平台差异**：段文件创建后 POSIX 上额外 `fsync` 目录；Windows 没有等价的目录 `fsync`，依赖 NTFS
   元数据日志。C++ 在 Windows 上以 `_SH_DENYNO` 共享方式打开段文件，扫描器可与写者同时持有句柄。
   字节序、页大小与文件布局不随平台变化。
@@ -82,6 +85,7 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 | checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | `PageStore::checkpoint` | `PageStore.Checkpoint` | `PageStore.checkpoint` | 已落地 |
 | 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig::auto_checkpoint_bytes` | `StoreConfig.AutoCheckpointBytes` | `StoreConfig.auto_checkpoint_bytes` | 已落地 |
 | 只读扫描与撕裂定位 | `WalReader.scan` | `WalReader::scan` | `WalReader::scan` | `WalReader.Scan` | `WalReader.scan` | 已落地 |
+| 多进程只读视图 | `StoreReader` | `StoreReader` | `StoreReader` | `OpenReader` | `StoreReader.open` | 已落地 |
 | 配置与身份校验 | `StoreConfig` / `PageStore` | `StoreConfig` / `PageStore` | `StoreConfig` / `PageStore` | `StoreConfig` / `Open` | `StoreConfig` / `PageStore.open` | 已落地 |
 | 跨语言金样本 | `golden_test.py` | `store.rs` 内联用例 | `wal_test.cpp` | `wal_test.go` | `wal_test.zig` | 已落地 |
 
@@ -93,6 +97,7 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 | --- | --- | --- | --- | --- | --- | --- |
 | 业务层 | 事务、分配、checkpoint | `PageStore` / `PageTx` | `PageStore` / `PageTx` | `PageStore` / `PageTx` | `PageStore` / `PageTx` | `PageStore` / `PageTx` |
 | 诊断层 | 扫描 WAL、定位撕裂、统计 | `WalReader` / `WalScan` | `WalReader` / `WalScan` | `WalReader` / `WalScan` | `WalReader` / `WalScan` | `WalReader` / `WalScan` |
+| 只读层 | 另进程按页看已提交状态 | `StoreReader` | `StoreReader` | `StoreReader` | `OpenReader` | `StoreReader` |
 
 ## 3. 依赖
 
@@ -114,11 +119,11 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 259 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 54 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 139 | `go test ./panshi/wal/` |
-| C++ | `panshi/wal/wal_test.cpp` | 154 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
-| Zig | `panshi/wal/wal_test.zig` | 19 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
+| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 268 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 57 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 148 | `go test ./panshi/wal/` |
+| C++ | `panshi/wal/wal_test.cpp` | 163 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
+| Zig | `panshi/wal/wal_test.zig` | 20 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点、
@@ -164,4 +169,4 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 多进程读与文件锁 | 整文件共享 / 排它锁原语五语言齐全；写者仍持排它锁直到关闭, `WalReader` 不取共享锁，只读进程无法与写者同时打开 | 需要写者只在写入期间持锁, 见 #149 | §2.1 | #149 | 低 |
+| 无 | 文件锁、后台刷脏与只读视图五语言均已落地 | — | — | #149 | — |
