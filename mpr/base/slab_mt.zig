@@ -192,6 +192,10 @@ const Class = extern struct {
 pub const Heap = struct {
     pool: *Pool,
     id: u32,
+    /// 领到时的池代际; 池 `reset` 后旧句柄据此判为过期
+    generation: u32,
+    /// 归还后在释放链上的下一项
+    free_next: u32,
     /// 各尺寸类当前可用的页链头 (仅属主读写)
     class_head: [max_classes]u32,
     /// 各阶大对象块的本地缓存链头 (仅属主读写)
@@ -436,7 +440,14 @@ pub const Pool = struct {
     pages: []align(64) Page,
     orders: []std.atomic.Value(u64),
     heaps: []Heap,
+    /// 从未发过号的堆数; 堆号只增不减
     next_heap: std.atomic.Value(u32),
+    /// 已归还的堆号组成的无锁链 (打包 `(堆号, 版本)`)
+    free_heaps: std.atomic.Value(u64),
+    /// 池代际, `reset` 时 +1; 旧堆句柄据此判为过期
+    generation: std.atomic.Value(u32),
+    /// 当前发出去、尚未归还的堆数 (统计用)
+    heaps_live: std.atomic.Value(u32),
 
     /// 建池
     ///
@@ -510,6 +521,9 @@ pub const Pool = struct {
             .orders = orders,
             .heaps = heaps,
             .next_heap = std.atomic.Value(u32).init(0),
+            .free_heaps = std.atomic.Value(u64).init(packHead(NIL, 0)),
+            .generation = std.atomic.Value(u32).init(1),
+            .heaps_live = std.atomic.Value(u32).init(0),
         };
         for (slot_of, 0..) |*slot, bucket| {
             const size = (bucket + 1) << min_shift;
@@ -528,8 +542,26 @@ pub const Pool = struct {
         self.allocator.free(self.slot_of);
     }
 
-    /// 领一个线程堆; 领完返回 `error.NoHeap`
+    /// 领一个线程堆; 优先复用已归还的, 全部在用且发号到顶时返回 `error.NoHeap`
     pub fn acquireHeap(self: *Pool) Error!*Heap {
+        const generation = self.generation.load(.acquire);
+        while (true) {
+            const value = self.free_heaps.load(.acquire);
+            const head = unpackHead(value);
+            if (head.index == NIL) {
+                break;
+            }
+            const heap = &self.heaps[head.index];
+            if (self.free_heaps.cmpxchgWeak(value, packHead(heap.free_next, head.tag +% 1), .acq_rel, .acquire) == null) {
+                // 复用: 页链与大对象缓存都留着, 新属主直接接着用
+                heap.pool = self;
+                heap.id = head.index;
+                heap.generation = generation;
+                _ = self.heaps_live.fetchAdd(1, .monotonic);
+                return heap;
+            }
+        }
+
         const id = self.next_heap.fetchAdd(1, .monotonic);
         if (id >= self.heaps.len) {
             return error.NoHeap;
@@ -537,13 +569,30 @@ pub const Pool = struct {
         const heap = &self.heaps[id];
         heap.pool = self;
         heap.id = id;
+        heap.generation = generation;
+        heap.free_next = NIL;
         for (&heap.class_head) |*head| {
             head.* = NIL;
         }
         for (&heap.large_head) |*head| {
             head.* = NIL;
         }
+        _ = self.heaps_live.fetchAdd(1, .monotonic);
         return heap;
+    }
+
+    /// 归还线程堆; 下次 `acquireHeap` 会优先复用它, 页链一并复用
+    pub fn releaseHeap(self: *Pool, heap: *Heap) void {
+        const index = heap.id;
+        while (true) {
+            const value = self.free_heaps.load(.acquire);
+            const head = unpackHead(value);
+            heap.free_next = head.index;
+            if (self.free_heaps.cmpxchgWeak(value, packHead(index, head.tag +% 1), .release, .acquire) == null) {
+                _ = self.heaps_live.fetchSub(1, .monotonic);
+                return;
+            }
+        }
     }
 
     /// 释放全池并重建 buddy; 调用期间不能有并发的分配或释放, 可重复调用
@@ -565,6 +614,8 @@ pub const Pool = struct {
             page.next.store(NIL, .monotonic);
         }
         for (self.heaps) |*heap| {
+            // 代际清零: 旧句柄据此判为过期, 领用时再写回当前代际
+            heap.generation = 0;
             for (&heap.class_head) |*head| {
                 head.* = NIL;
             }
@@ -575,6 +626,18 @@ pub const Pool = struct {
         for (self.orders) |*head| {
             head.store(packHead(NIL, 0), .monotonic);
         }
+        // 所有堆回到释放链; 代际 +1 让旧的堆句柄失效, 由调用方重新领
+        _ = self.generation.fetchAdd(1, .acq_rel);
+        var head_index: u32 = NIL;
+        var index = self.heaps.len;
+        while (index > 0) {
+            index -= 1;
+            self.heaps[index].free_next = head_index;
+            head_index = @intCast(index);
+        }
+        self.free_heaps.store(packHead(head_index, 0), .release);
+        self.next_heap.store(@intCast(self.heaps.len), .monotonic);
+        self.heaps_live.store(0, .monotonic);
         self.buildBuddy();
     }
 
@@ -628,7 +691,7 @@ pub const Pool = struct {
         out.pages_free = @intCast(@as(u64, self.page_count) - assigned_pages);
         out.bytes_used = bytes_used;
         out.bytes_free = self.capacity - bytes_used;
-        out.heaps_used = @min(self.next_heap.load(.monotonic), @as(u32, @intCast(self.heaps.len)));
+        out.heaps_used = self.heaps_live.load(.monotonic);
         out.heaps_total = @intCast(self.heaps.len);
         return out;
     }
@@ -916,7 +979,11 @@ fn unpackHead(value: u64) Head {
 /// 句柄, 不透明
 pub const Handle = struct { pool: Pool };
 
-/// 错误码: 0 成功, 1 参数非法, 2 偏移非法, 3 已释放, 4 池耗尽, 5 句柄或指针为空, 6 线程堆用完
+/// 堆句柄: 领到时记下池代际, 池 `reset` 之后旧句柄据此判为过期
+pub const HeapHandle = struct { heap: *Heap, generation: u32 };
+
+/// 错误码: 0 成功, 1 参数非法, 2 偏移非法, 3 已释放, 4 池耗尽, 5 句柄或指针为空,
+/// 6 线程堆用完, 7 堆句柄已过期 (池已 reset, 需要重新领)
 fn codeOf(err: Error) c_int {
     return switch (err) {
         error.InvalidSize => 1,
@@ -963,7 +1030,7 @@ export fn slab_mt_destroy(handle: ?*Handle) void {
     allocator.destroy(self);
 }
 
-export fn slab_mt_heap_new(handle: ?*Handle, out_code: *c_int) ?*Heap {
+export fn slab_mt_heap_new(handle: ?*Handle, out_code: *c_int) ?*HeapHandle {
     const self = handle orelse {
         out_code.* = 5;
         return null;
@@ -972,12 +1039,29 @@ export fn slab_mt_heap_new(handle: ?*Handle, out_code: *c_int) ?*Heap {
         out_code.* = codeOf(err);
         return null;
     };
+    const token = std.heap.c_allocator.create(HeapHandle) catch {
+        self.pool.releaseHeap(heap);
+        out_code.* = 4;
+        return null;
+    };
+    token.* = .{ .heap = heap, .generation = heap.generation };
     out_code.* = 0;
-    return heap;
+    return token;
 }
 
-export fn slab_mt_heap_alloc(heap: ?*Heap, size: u64, out_offset: *u64) c_int {
-    const self = heap orelse return 5;
+export fn slab_mt_heap_destroy(token: ?*HeapHandle) void {
+    const self = token orelse return;
+    // 代际一致的才归还; 过期句柄对应的堆已经由 `reset` 收回
+    if (self.generation == self.heap.generation) {
+        self.heap.pool.releaseHeap(self.heap);
+    }
+    std.heap.c_allocator.destroy(self);
+}
+
+export fn slab_mt_heap_alloc(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
+    const token = handle orelse return 5;
+    if (token.generation != token.heap.generation) return 7;
+    const self = token.heap;
     if (size > std.math.maxInt(usize)) {
         return 1;
     }
@@ -986,8 +1070,10 @@ export fn slab_mt_heap_alloc(heap: ?*Heap, size: u64, out_offset: *u64) c_int {
     return 0;
 }
 
-export fn slab_mt_heap_alloc_zeroed(heap: ?*Heap, size: u64, out_offset: *u64) c_int {
-    const self = heap orelse return 5;
+export fn slab_mt_heap_alloc_zeroed(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
+    const token = handle orelse return 5;
+    if (token.generation != token.heap.generation) return 7;
+    const self = token.heap;
     if (size > std.math.maxInt(usize)) {
         return 1;
     }
@@ -996,8 +1082,10 @@ export fn slab_mt_heap_alloc_zeroed(heap: ?*Heap, size: u64, out_offset: *u64) c
     return 0;
 }
 
-export fn slab_mt_heap_free(heap: ?*Heap, offset: u64) c_int {
-    const self = heap orelse return 5;
+export fn slab_mt_heap_free(handle: ?*HeapHandle, offset: u64) c_int {
+    const token = handle orelse return 5;
+    if (token.generation != token.heap.generation) return 7;
+    const self = token.heap;
     self.free(offset) catch |err| return codeOf(err);
     return 0;
 }

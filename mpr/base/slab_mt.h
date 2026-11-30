@@ -32,7 +32,8 @@ enum {
     SLAB_MT_ALREADY_FREED = 3,
     SLAB_MT_OUT_OF_MEMORY = 4,
     SLAB_MT_INVALID_HANDLE = 5,
-    SLAB_MT_NO_HEAP = 6
+    SLAB_MT_NO_HEAP = 6,
+    SLAB_MT_STALE_HEAP = 7
 };
 
 /// 池与线程堆都是不透明句柄
@@ -65,6 +66,9 @@ void slab_mt_destroy(slab_mt_pool *pool);
 
 /// 领一个线程堆; 用完返回 NULL 并把 `SLAB_MT_NO_HEAP` 写入 `out_code`
 slab_mt_heap *slab_mt_heap_new(slab_mt_pool *pool, int *out_code);
+
+/// 归还线程堆并释放句柄; 必须在 `slab_mt_destroy` 之前调用
+void slab_mt_heap_destroy(slab_mt_heap *heap);
 
 /// 从线程堆分配, 返回池内字节偏移
 int slab_mt_heap_alloc(slab_mt_heap *heap, uint64_t size, uint64_t *out_offset);

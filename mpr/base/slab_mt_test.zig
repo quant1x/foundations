@@ -69,6 +69,30 @@ test "small classes and alignment" {
     try std.testing.expectEqual(@as(u64, 1), stats.class_used[slotOf(&stats, 2048)]);
 }
 
+test "heap slots are reused and reset reclaims them" {
+    var pool = try Pool.init(std.testing.allocator, 1024 * 1024, .{ .max_heaps = 2 });
+    defer pool.deinit();
+
+    const first = try pool.acquireHeap();
+    const second = try pool.acquireHeap();
+    try std.testing.expectError(error.NoHeap, pool.acquireHeap());
+    try std.testing.expectEqual(@as(u32, 2), pool.stats().heaps_used);
+
+    // 归还后可以再领, 拿到的是同一个堆槽 (页链继续复用)
+    pool.releaseHeap(first);
+    try std.testing.expectEqual(@as(u32, 1), pool.stats().heaps_used);
+    const reused = try pool.acquireHeap();
+    try std.testing.expectEqual(first.id, reused.id);
+    try std.testing.expectEqual(@as(u32, 2), pool.stats().heaps_used);
+    _ = second;
+
+    // reset 把堆全部收回, 并发号重新从 0 开始
+    pool.reset();
+    try std.testing.expectEqual(@as(u32, 0), pool.stats().heaps_used);
+    const fresh = try pool.acquireHeap();
+    try std.testing.expectEqual(@as(u64, 0), try fresh.alloc(8));
+}
+
 test "dense classes keep slack under 1.25x" {
     var pool = try Pool.init(std.testing.allocator, 4 * 1024 * 1024, .{});
     defer pool.deinit();

@@ -21,6 +21,7 @@ import ctypes
 import os
 import sys
 import threading
+import weakref
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -40,6 +41,7 @@ _CODE_ALREADY_FREED = 3
 _CODE_OUT_OF_MEMORY = 4
 _CODE_INVALID_HANDLE = 5
 _CODE_NO_HEAP = 6
+_CODE_STALE_HEAP = 7
 
 
 class _CStats(ctypes.Structure):
@@ -102,6 +104,15 @@ class PoolStats:
     slots: tuple[SlotStats, ...]
 
 
+class _Lease:
+    """线程私有的哨兵: 被回收时把堆还给池.
+
+    普通 ``object()`` 不支持弱引用, 这里留一个 ``__weakref__`` 槽。
+    """
+
+    __slots__ = ("__weakref__",)
+
+
 def _candidates() -> tuple[Path, ...]:
     """源码树内的动态库候选路径."""
     root = Path(__file__).resolve().parents[2]
@@ -126,6 +137,8 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.slab_mt_destroy.restype = None
     lib.slab_mt_heap_new.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
     lib.slab_mt_heap_new.restype = ctypes.c_void_p
+    lib.slab_mt_heap_destroy.argtypes = [ctypes.c_void_p]
+    lib.slab_mt_heap_destroy.restype = None
     lib.slab_mt_heap_alloc.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
     lib.slab_mt_heap_alloc.restype = ctypes.c_int
     lib.slab_mt_heap_alloc_zeroed.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
@@ -192,6 +205,8 @@ def _raise(code: int) -> None:
         raise RuntimeError("slab_mt: 句柄或指针为空")
     if code == _CODE_NO_HEAP:
         raise RuntimeError("slab_mt: 线程堆已用完, 调大 max_heaps")
+    if code == _CODE_STALE_HEAP:
+        raise RuntimeError("slab_mt: 堆句柄已过期, 池被 reset 过")
     raise RuntimeError(f"slab_mt: 未知错误码 {code}")
 
 
@@ -255,16 +270,39 @@ class _CtypesPool:
         return self._handle
 
     def _heap(self) -> int:
-        """取当前线程的堆, 首次使用时领一个."""
+        """取当前线程的堆, 首次使用时领一个; 线程结束时自动归还."""
         handle = self._require()
         heap = getattr(self._local, "heap", None)
-        if heap is None:
-            code = ctypes.c_int(0)
-            heap = self._lib.slab_mt_heap_new(handle, ctypes.byref(code))
-            if not heap:
-                _raise(code.value)
-            self._local.heap = heap
+        if heap is not None:
+            return heap
+        code = ctypes.c_int(0)
+        heap = self._lib.slab_mt_heap_new(handle, ctypes.byref(code))
+        if not heap:
+            _raise(code.value)
+        self._local.heap = heap
+        # 线程局部里放一个哨兵: 线程结束时它被回收, 顺带把堆还给池
+        sentinel = _Lease()
+        self._local.lease = weakref.finalize(sentinel, self._release_heap, heap)
+        self._local.sentinel = sentinel
         return heap
+
+    def _drop_heap(self) -> None:
+        """丢弃当前线程缓存的堆句柄 (池被 reset 后句柄会过期)."""
+        heap = getattr(self._local, "heap", None)
+        if heap is None:
+            return
+        self._local.heap = None
+        lease = getattr(self._local, "lease", None)
+        if lease is not None:
+            lease.detach()
+            self._local.lease = None
+            self._local.sentinel = None
+        self._release_heap(heap)
+
+    def _release_heap(self, heap: int) -> None:
+        """把堆还给池; 池已关闭时只丢弃句柄."""
+        if heap and self._handle is not None:
+            self._lib.slab_mt_heap_destroy(heap)
 
     def alloc(self, size: int) -> int:
         """从当前线程的堆分配 ``size`` 字节.
@@ -277,6 +315,9 @@ class _CtypesPool:
         """
         out = ctypes.c_uint64(0)
         code = self._lib.slab_mt_heap_alloc(self._heap(), size, ctypes.byref(out))
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_mt_heap_alloc(self._heap(), size, ctypes.byref(out))
         if code:
             _raise(code)
         return out.value
@@ -292,6 +333,9 @@ class _CtypesPool:
         """
         out = ctypes.c_uint64(0)
         code = self._lib.slab_mt_heap_alloc_zeroed(self._heap(), size, ctypes.byref(out))
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_mt_heap_alloc_zeroed(self._heap(), size, ctypes.byref(out))
         if code:
             _raise(code)
         return out.value
@@ -304,6 +348,9 @@ class _CtypesPool:
         :raises RuntimeError: 线程堆已用完
         """
         code = self._lib.slab_mt_heap_free(self._heap(), offset)
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_mt_heap_free(self._heap(), offset)
         if code:
             _raise(code)
 

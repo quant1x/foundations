@@ -15,9 +15,10 @@ Python 有两个绑定：`mpr/base/_slab_mt.c` 的 CPython 扩展（把 C11 版�
 「Python spec → Rust 生产」路线（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。因此 §2 的「已落地」
 判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
 
-**当前位置与下一步**：每线程堆、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、CPython 扩展与
-ctypes 两条绑定均已落地，基准见 [`labs/bench/pool/`](../../labs/bench/pool/README.md)（小对象单线程快于或同档于
-mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管与动态库随发行物（见 §5 TODO）。
+**当前位置与下一步**：每线程堆（含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
+CPython 扩展与 ctypes 两条绑定均已落地，基准见
+[`labs/bench/pool/`](../../labs/bench/pool/README.md)（小对象单线程快于或同档于 mimalloc，多线程随核数扩展）；
+下一步是按平台出 wheel（见 §5 TODO）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -39,8 +40,11 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
   默认配置（8 字节最小槽、64 KiB 页）共 44 类，覆盖 8 字节到 32 KiB。`size > page_size / 2`
   走 buddy，页数 `ceil(size / page_size)` **向上取整到 2 的幂**。
 - **尺寸类选择**：分配路径按 `(size - 1) >> min_shift` 查表（64 KiB 页时 4 KiB），不做区间算术。
-- **线程堆**：每个线程首次分配时从池里领一个 `Heap`，上限 `max_heaps`（默认 64）；用完返回
-  `error.NoHeap` / `RuntimeError`，不静默复用别人的堆。堆在 `reset` 前一直有效。
+- **线程堆**：每个线程首次分配时从池里领一个 `Heap`，上限 `max_heaps`（默认 64）；全部在用且发号到顶
+  时返回 `error.NoHeap` / `RuntimeError`。堆句柄用 `slab_mt_heap_destroy` 归还，归还后下次领取会复用
+  同一个堆槽，页链与大对象缓存一并复用——线程反复创建不会耗尽堆，也不会每线程绑一页。
+- **堆代际**：池对象记一个代际，`reset` 时 +1 并收回所有堆；旧句柄上的 `alloc` / `free` 返回
+  `SLAB_MT_STALE_HEAP`（7），由绑定重新领堆后重试。
 - **页归属**：页从 buddy 取整页后绑定到「堆 + 尺寸类」，页内空闲块用块首 4 字节串成链；
   同一尺寸类的页在堆内串成链，分配从链头取，热页移到链头。槽宽、槽数、对齐校验参数随页保存，
   释放路径只读当前页，不再二次索引尺寸类表。
@@ -64,7 +68,9 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 - **Python 绑定选择**：导入 `mpr.base.slab_mt` 时若存在 `mpr/base/_slab_mt.pyd`，`SharedSlabPool`
   指向扩展类型；否则退回 `ctypes` 实现。两种绑定的公开接口、异常与统计类型一致，`binding()`
   返回当前生效的那一个。
-- **不涉及**：跨进程共享内存、线程堆的遗弃/接管（线程退出后堆保留到 `reset`）、并发下的精确统计。
+- **线程退出**：Python 两条绑定在堆句柄上挂了线程局部哨兵，线程结束时自动归还；线程被强杀或进程直接
+  退出时不会归还，此时按「重置整个池」处理。
+- **不涉及**：跨进程共享内存、并发下的精确统计。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -106,16 +112,16 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（绑定） | `mpr/base/slab_mt_test.py` | 15 | `python -m mpr.base.slab_mt_test`（有扩展时走扩展；退回 `ctypes` 时先 `zig build slab-mt-lib`） |
+| Python（绑定） | `mpr/base/slab_mt_test.py` | 17 | `python -m mpr.base.slab_mt_test`（有扩展时走扩展；退回 `ctypes` 时先 `zig build slab-mt-lib`） |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
-| Zig | `mpr/base/slab_mt_test.zig` | 12 | `zig build test`，或 `zig test mpr/base/slab_mt_test.zig -lc` |
-| C（C11） | `mpr/base/slab_mt_test.c` | 7 组（54 条断言） | `ctest --test-dir build/labs-bench-pool-slab-c -C Release` |
+| Zig | `mpr/base/slab_mt_test.zig` | 13 | `zig build test`，或 `zig test mpr/base/slab_mt_test.zig -lc` |
+| C（C11） | `mpr/base/slab_mt_test.c` | 8 组（63 条断言） | `ctest --test-dir build/labs-bench-pool-slab-c -C Release` |
 
 Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎片上限（64 字节以上每档不超过 1.25 倍、
-44 个类逐一落位）、页内槽复用、空页回收、非法偏移、buddy 拆分与栈顶合并、跨线程释放收编、`reset`、
-4 线程偏移唯一性、8 线程 × 3000 次随机分配释放。Python 侧覆盖同名单线程
+44 个类逐一落位）、堆槽归还与复用、`reset` 收回堆、页内槽复用、空页回收、非法偏移、buddy 拆分与
+栈顶合并、跨线程释放收编、`reset`、4 线程偏移唯一性、8 线程 × 3000 次随机分配释放。Python 侧覆盖同名单线程
 语义、跨线程释放、跨线程释放压力（互相释放对方的块并触发空页回收）、线程堆上限、4 线程唯一性与压力；
 另有一组对拍用例：扩展（`slab_mt.c`）与 ctypes（`slab_mt.zig`）跑同一序列，偏移与统计必须逐值相同。动态库未构建时 Python 用例整体跳过，并输出构建命令。
 
@@ -217,5 +223,4 @@ cd <临时目录> && python -c "import mpr.base.slab_mt as s; print(s.binding())
 | --- | --- | --- | --- | --- | --- |
 | 发行物只覆盖构建机平台 | wheel 的标签是 `cp313-win_amd64` 这类，其他平台与解释器只能从 sdist 编译 | 要免编译安装就得按平台出 wheel（CI 矩阵），目前没做 | §1 / §4.1 | #155 | 中 |
 | 动态库随发行物 | `ctypes` 退回路径仍需要 `zig build slab-mt-lib` 的产物，发行物里没有 | 扩展覆盖了主路径，退回路径只在源码树里用 | §1 / §4.1 | #154 | 低 |
-| 线程堆遗弃/接管 | 线程退出后堆保留到 `reset`，数量受 `max_heaps` 限制 | 需要按堆遗弃/接管协议回收 | §2 | #154 | 低 |
 | C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |

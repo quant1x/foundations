@@ -53,6 +53,38 @@ static void test_default_page_and_alignment(void) {
     slab_mt_destroy(pool);
 }
 
+static void test_heap_reuse_and_stale(void) {
+    int code = 0;
+    slab_mt_pool *pool = slab_mt_new(1024 * 1024, 65536, 3, 2, &code);
+    CHECK(pool != NULL);
+    if (pool == NULL) {
+        return;
+    }
+    slab_mt_heap *first = slab_mt_heap_new(pool, &code);
+    slab_mt_heap *second = slab_mt_heap_new(pool, &code);
+    CHECK(first != NULL && second != NULL);
+    CHECK(slab_mt_heap_new(pool, &code) == NULL && code == SLAB_MT_NO_HEAP);
+
+    // 归还后可以再领, 复用同一个堆槽
+    slab_mt_heap_destroy(first);
+    slab_mt_heap *reused = slab_mt_heap_new(pool, &code);
+    CHECK(reused != NULL);
+
+    // reset 之后旧句柄过期, 需要重新领
+    CHECK(slab_mt_reset(pool) == SLAB_MT_OK);
+    uint64_t offset = 0;
+    CHECK(slab_mt_heap_alloc(second, 64, &offset) == SLAB_MT_STALE_HEAP);
+    CHECK(slab_mt_heap_alloc(reused, 64, &offset) == SLAB_MT_STALE_HEAP);
+    slab_mt_heap_destroy(second);
+    slab_mt_heap_destroy(reused);
+
+    slab_mt_heap *fresh = slab_mt_heap_new(pool, &code);
+    CHECK(fresh != NULL);
+    CHECK(slab_mt_heap_alloc(fresh, 64, &offset) == SLAB_MT_OK);
+    slab_mt_heap_destroy(fresh);
+    slab_mt_destroy(pool);
+}
+
 static void test_dense_classes(void) {
     int code = 0;
     slab_mt_pool *pool = slab_mt_new(4u * 1024 * 1024, 65536, 3, 4, &code);
@@ -191,6 +223,7 @@ static void test_write_read_and_reset(void) {
 int main(void) {
     test_reject_invalid_arguments();
     test_default_page_and_alignment();
+    test_heap_reuse_and_stale();
     test_dense_classes();
     test_class_exhaustion_and_reuse();
     test_empty_page_is_reclaimed();

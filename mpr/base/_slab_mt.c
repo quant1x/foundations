@@ -24,6 +24,10 @@ typedef struct {
     slab_mt_pool *pool;
     Py_tss_t heap_key;
     int key_ready;
+    /// threading.local: 每个线程挂一个「线程结束归还堆」的哨兵
+    PyObject *local;
+    /// 弱引用支持, 让归还回调不必强引用池
+    PyObject *weakreflist;
     unsigned long long capacity;
     unsigned long long page_size;
     unsigned int min_shift;
@@ -31,6 +35,40 @@ typedef struct {
 } PoolObject;
 
 static PyTypeObject PoolType;
+
+/// 延迟导入的 `threading.local` 与 `weakref.finalize`
+static PyObject *threading_local = NULL;
+static PyObject *weakref_finalize = NULL;
+/// 模块级回调对象, 持有强引用以便 finalize 调用
+static PyObject *release_callable = NULL;
+/// `mpr.base.slab_mt._Lease`: 支持弱引用的线程哨兵类型
+static PyObject *lease_type = NULL;
+
+static int ensure_helpers(void) {
+    if (threading_local == NULL) {
+        PyObject *module = PyImport_ImportModule("threading");
+        if (module == NULL) {
+            return -1;
+        }
+        threading_local = PyObject_GetAttrString(module, "local");
+        Py_DECREF(module);
+        if (threading_local == NULL) {
+            return -1;
+        }
+    }
+    if (weakref_finalize == NULL) {
+        PyObject *module = PyImport_ImportModule("weakref");
+        if (module == NULL) {
+            return -1;
+        }
+        weakref_finalize = PyObject_GetAttrString(module, "finalize");
+        Py_DECREF(module);
+        if (weakref_finalize == NULL) {
+            return -1;
+        }
+    }
+    return 0;
+}
 
 /// 错误码到 Python 异常的映射, 与 `mpr/base/slab_mt.py` 的 `_raise` 一致
 static void raise_code(int code) {
@@ -70,6 +108,79 @@ static slab_mt_pool *require_pool(PoolObject *self) {
     return self->pool;
 }
 
+/// 线程结束时把堆还给池的回调: `(weakref(pool), 堆句柄)`
+static PyObject *module_release(PyObject *module, PyObject *args) {
+    (void)module;
+    PyObject *reference = NULL;
+    PyObject *token = NULL;
+    if (!PyArg_ParseTuple(args, "OO", &reference, &token)) {
+        return NULL;
+    }
+    PyObject *owner = NULL;
+#if PY_VERSION_HEX >= 0x030D0000
+    if (PyWeakref_GetRef(reference, &owner) < 0) {
+        return NULL;
+    }
+#else
+    owner = PyWeakref_GetObject(reference);
+    Py_XINCREF(owner);
+#endif
+    if (owner != NULL && owner != Py_None) {
+        PoolObject *self = (PoolObject *)owner;
+        void *handle = PyLong_AsVoidPtr(token);
+        if (handle == NULL && PyErr_Occurred()) {
+            Py_DECREF(owner);
+            return NULL;
+        }
+        if (self->pool != NULL && handle != NULL) {
+            slab_mt_heap_destroy((slab_mt_heap *)handle);
+        }
+    }
+    Py_XDECREF(owner);
+    Py_RETURN_NONE;
+}
+
+/// 给当前线程登记「线程结束时归还堆」; 失败只退化为不回收, 不影响分配
+static void lease_heap(PoolObject *self, slab_mt_heap *heap) {
+    if (self->local == NULL || ensure_helpers() != 0) {
+        PyErr_Clear();
+        return;
+    }
+    if (lease_type == NULL) {
+        PyObject *module = PyImport_ImportModule("mpr.base.slab_mt");
+        if (module == NULL) {
+            PyErr_Clear();
+            return;
+        }
+        lease_type = PyObject_GetAttrString(module, "_Lease");
+        Py_DECREF(module);
+        if (lease_type == NULL) {
+            PyErr_Clear();
+            return;
+        }
+    }
+    PyObject *sentinel = PyObject_CallNoArgs(lease_type);
+    PyObject *reference = sentinel != NULL ? PyWeakref_NewRef((PyObject *)self, NULL) : NULL;
+    PyObject *token = reference != NULL ? PyLong_FromVoidPtr(heap) : NULL;
+    if (sentinel != NULL && reference != NULL && token != NULL && release_callable != NULL) {
+        PyObject *finalizer = PyObject_CallFunctionObjArgs(weakref_finalize, sentinel, release_callable,
+                                                           reference, token, NULL);
+        if (finalizer != NULL) {
+            if (PyObject_SetAttrString(self->local, "lease", finalizer) == 0) {
+                PyObject_SetAttrString(self->local, "sentinel", sentinel);
+            } else {
+                PyErr_Clear();
+            }
+            Py_DECREF(finalizer);
+        } else {
+            PyErr_Clear();
+        }
+    }
+    Py_XDECREF(sentinel);
+    Py_XDECREF(reference);
+    Py_XDECREF(token);
+}
+
 /// 取当前线程的堆, 首次使用时领一个
 static slab_mt_heap *require_heap(PoolObject *self) {
     slab_mt_pool *pool = require_pool(self);
@@ -87,9 +198,11 @@ static slab_mt_heap *require_heap(PoolObject *self) {
         return NULL;
     }
     if (PyThread_tss_set(&self->heap_key, heap) != 0) {
+        slab_mt_heap_destroy(heap);
         PyErr_SetString(PyExc_RuntimeError, "slab_mt: 无法保存线程堆");
         return NULL;
     }
+    lease_heap(self, heap);
     return heap;
 }
 
@@ -126,6 +239,15 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
         }
         self->key_ready = 1;
     }
+    if (self->local == NULL) {
+        if (ensure_helpers() != 0) {
+            return -1;
+        }
+        self->local = PyObject_CallNoArgs(threading_local);
+        if (self->local == NULL) {
+            return -1;
+        }
+    }
     int code = 0;
     slab_mt_pool *pool = slab_mt_new(capacity, page_size, min_shift, max_heaps, &code);
     if (pool == NULL) {
@@ -141,6 +263,8 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
 }
 
 static void pool_dealloc(PoolObject *self) {
+    PyObject_ClearWeakRefs((PyObject *)self);
+    Py_CLEAR(self->local);
     if (self->pool != NULL) {
         slab_mt_destroy(self->pool);
         self->pool = NULL;
@@ -150,6 +274,12 @@ static void pool_dealloc(PoolObject *self) {
         self->key_ready = 0;
     }
     Py_TYPE(self)->tp_free((PyObject *)self);
+}
+
+/// 句柄过期 (池被 reset) 时换一个; 返回 NULL 表示失败
+static slab_mt_heap *renew_heap(PoolObject *self) {
+    PyThread_tss_set(&self->heap_key, NULL);
+    return require_heap(self);
 }
 
 static PyObject *pool_alloc(PoolObject *self, PyObject *arg) {
@@ -167,6 +297,13 @@ static PyObject *pool_alloc(PoolObject *self, PyObject *arg) {
     }
     uint64_t offset = 0;
     int code = slab_mt_heap_alloc(heap, (uint64_t)size, &offset);
+    if (code == 7) {
+        heap = renew_heap(self);
+        if (heap == NULL) {
+            return NULL;
+        }
+        code = slab_mt_heap_alloc(heap, (uint64_t)size, &offset);
+    }
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -189,6 +326,13 @@ static PyObject *pool_alloc_zeroed(PoolObject *self, PyObject *arg) {
     }
     uint64_t offset = 0;
     int code = slab_mt_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
+    if (code == 7) {
+        heap = renew_heap(self);
+        if (heap == NULL) {
+            return NULL;
+        }
+        code = slab_mt_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
+    }
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -206,6 +350,13 @@ static PyObject *pool_free(PoolObject *self, PyObject *arg) {
         return NULL;
     }
     int code = slab_mt_heap_free(heap, offset);
+    if (code == 7) {
+        heap = renew_heap(self);
+        if (heap == NULL) {
+            return NULL;
+        }
+        code = slab_mt_heap_free(heap, offset);
+    }
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -395,10 +546,16 @@ static PyTypeObject PoolType = {
     .tp_dealloc = (destructor)pool_dealloc,
     .tp_flags = Py_TPFLAGS_DEFAULT,
     .tp_doc = "每线程堆的 slab 内存池 (C 扩展绑定)",
+    .tp_weaklistoffset = offsetof(PoolObject, weakreflist),
     .tp_methods = pool_methods,
     .tp_getset = pool_getset,
     .tp_init = (initproc)pool_init,
     .tp_new = pool_new,
+};
+
+static PyMethodDef module_methods[] = {
+    {"_release", (PyCFunction)module_release, METH_VARARGS, "线程结束时把堆还给池 (内部用)"},
+    {NULL, NULL, 0, NULL},
 };
 
 static struct PyModuleDef module_def = {
@@ -406,7 +563,7 @@ static struct PyModuleDef module_def = {
     .m_name = "mpr.base._slab_mt",
     .m_doc = "slab_mt 的 CPython 扩展绑定: 引擎静态链入, 不经 ctypes 编组",
     .m_size = -1,
-    .m_methods = NULL,
+    .m_methods = module_methods,
 };
 
 PyMODINIT_FUNC PyInit__slab_mt(void) {
@@ -420,6 +577,12 @@ PyMODINIT_FUNC PyInit__slab_mt(void) {
     Py_INCREF(&PoolType);
     if (PyModule_AddObject(module, "SharedSlabPool", (PyObject *)&PoolType) < 0) {
         Py_DECREF(&PoolType);
+        Py_DECREF(module);
+        return NULL;
+    }
+    // 归还回调: finalize 里只持有弱引用与函数对象, 不形成对池的强引用
+    release_callable = PyObject_GetAttrString(module, "_release");
+    if (release_callable == NULL) {
         Py_DECREF(module);
         return NULL;
     }

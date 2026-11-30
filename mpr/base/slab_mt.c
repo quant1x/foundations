@@ -68,11 +68,20 @@ typedef struct class_info {
     uint32_t magic;
 } class_info_t;
 
-struct slab_mt_heap {
+/// 堆槽: 池内的实际堆, 页链与缓存都在这里
+struct heap_slot {
     struct slab_mt_pool *pool;
     uint32_t id;
+    uint32_t generation;
+    uint32_t free_next;
     uint32_t class_head[SLAB_MT_MAX_CLASSES];
     uint32_t large_head[SLAB_MT_MAX_ORDERS];
+};
+
+/// 对外的堆句柄: 领到时记下池代际, 池 `reset` 之后旧句柄据此判为过期
+struct slab_mt_heap {
+    struct heap_slot *slot;
+    uint32_t generation;
 };
 
 struct slab_mt_pool {
@@ -88,12 +97,19 @@ struct slab_mt_pool {
     uint8_t *slot_of;
     page_t *pages;
     atomic_uint_least64_t *orders;
-    struct slab_mt_heap *heaps;
+    struct heap_slot *heaps;
     uint32_t max_heaps;
+    /// 从未发过号的堆数; 堆号只增不减
     atomic_uint next_heap;
+    /// 已归还的堆号组成的无锁链 (打包 `(堆号, 版本)`)
+    atomic_uint_least64_t free_heaps;
+    /// 池代际, `reset` 时 +1; 旧堆句柄据此判为过期
+    atomic_uint generation;
+    /// 当前发出去、尚未归还的堆数 (统计用)
+    atomic_uint heaps_live;
 };
 
-static bool flush_large(struct slab_mt_heap *heap);
+static bool flush_large(struct heap_slot *heap);
 
 static void *aligned_alloc_or_null(size_t alignment, size_t size) {
 #if defined(_MSC_VER)
@@ -432,7 +448,7 @@ static void release_page(struct slab_mt_pool *pool, uint32_t page_no) {
     push_page(pool, page_no, 0);
 }
 
-static uint64_t adopt_large(struct slab_mt_heap *heap, uint32_t page_no, uint8_t order) {
+static uint64_t adopt_large(struct heap_slot *heap, uint32_t page_no, uint8_t order) {
     struct slab_mt_pool *pool = heap->pool;
     mark_large(pool, page_no, order);
     page_t *page = &pool->pages[page_no];
@@ -442,7 +458,7 @@ static uint64_t adopt_large(struct slab_mt_heap *heap, uint32_t page_no, uint8_t
     return (uint64_t)page_no * pool->page_size;
 }
 
-static int heap_alloc_large(struct slab_mt_heap *heap, uint64_t size, uint64_t *out_offset) {
+static int heap_alloc_large(struct heap_slot *heap, uint64_t size, uint64_t *out_offset) {
     struct slab_mt_pool *pool = heap->pool;
     uint64_t pages_needed = (size + pool->page_size - 1) >> pool->page_shift;
     uint8_t order = (uint8_t)ilog2_ceil(pages_needed);
@@ -471,7 +487,7 @@ static int heap_alloc_large(struct slab_mt_heap *heap, uint64_t size, uint64_t *
     return SLAB_MT_OK;
 }
 
-static bool flush_large(struct slab_mt_heap *heap) {
+static bool flush_large(struct heap_slot *heap) {
     struct slab_mt_pool *pool = heap->pool;
     bool flushed = false;
     for (uint32_t level = 0; level < SLAB_MT_MAX_ORDERS; level += 1) {
@@ -487,7 +503,7 @@ static bool flush_large(struct slab_mt_heap *heap) {
     return flushed;
 }
 
-static int heap_free_large(struct slab_mt_heap *heap, uint64_t offset, uint32_t page_no) {
+static int heap_free_large(struct heap_slot *heap, uint64_t offset, uint32_t page_no) {
     struct slab_mt_pool *pool = heap->pool;
     if ((offset & (pool->page_size - 1)) != 0) {
         return SLAB_MT_INVALID_POINTER;
@@ -528,7 +544,7 @@ static int heap_free_large(struct slab_mt_heap *heap, uint64_t offset, uint32_t 
     return SLAB_MT_OK;
 }
 
-static bool reclaim_empty(struct slab_mt_heap *heap) {
+static bool reclaim_empty(struct heap_slot *heap) {
     struct slab_mt_pool *pool = heap->pool;
     for (uint32_t slot = 0; slot < pool->nclasses; slot += 1) {
         uint32_t prev = SLAB_MT_NIL;
@@ -556,7 +572,7 @@ static bool reclaim_empty(struct slab_mt_heap *heap) {
     return false;
 }
 
-static int heap_alloc(struct slab_mt_heap *heap, uint64_t size, uint64_t *out_offset) {
+static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offset) {
     struct slab_mt_pool *pool = heap->pool;
     if (size == 0 || size > pool->capacity) {
         return SLAB_MT_INVALID_SIZE;
@@ -671,12 +687,15 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
     }
     pool->max_heaps = max_heaps;
     atomic_init(&pool->next_heap, 0);
+    atomic_init(&pool->free_heaps, pack_head(SLAB_MT_NIL, 0));
+    atomic_init(&pool->generation, 1);
+    atomic_init(&pool->heaps_live, 0);
 
     pool->arena = (uint8_t *)aligned_alloc_or_null(65536, (size_t)capacity);
     pool->pages = (page_t *)aligned_alloc_or_null(64, (size_t)page_count * sizeof(page_t));
     pool->orders =
         (atomic_uint_least64_t *)calloc((size_t)pool->max_order + 1, sizeof(atomic_uint_least64_t));
-    pool->heaps = (struct slab_mt_heap *)calloc(max_heaps, sizeof(struct slab_mt_heap));
+    pool->heaps = (struct heap_slot *)calloc(max_heaps, sizeof(struct heap_slot));
     size_t buckets = (size_t)(page_size / 2) >> min_shift;
     pool->slot_of = (uint8_t *)calloc(buckets, sizeof(uint8_t));
     if (pool->arena == NULL || pool->pages == NULL || pool->orders == NULL || pool->heaps == NULL ||
@@ -715,6 +734,61 @@ void slab_mt_destroy(slab_mt_pool *pool) {
     free(pool);
 }
 
+/// 归还堆槽: 下次领用时优先复用, 页链一并复用
+static void release_heap(struct slab_mt_pool *pool, struct heap_slot *slot) {
+    const uint32_t index = slot->id;
+    for (;;) {
+        uint64_t value = atomic_load_explicit(&pool->free_heaps, memory_order_acquire);
+        slot->free_next = head_index(value);
+        uint64_t desired = pack_head(index, head_tag(value) + 1u);
+        if (atomic_compare_exchange_weak_explicit(&pool->free_heaps, &value, desired, memory_order_release,
+                                                  memory_order_acquire)) {
+            atomic_fetch_sub_explicit(&pool->heaps_live, 1, memory_order_relaxed);
+            return;
+        }
+    }
+}
+
+/// 领一个堆槽: 先弹释放链, 空了再发新号
+static struct heap_slot *acquire_heap(struct slab_mt_pool *pool) {
+    const uint32_t generation = atomic_load_explicit(&pool->generation, memory_order_acquire);
+    for (;;) {
+        uint64_t value = atomic_load_explicit(&pool->free_heaps, memory_order_acquire);
+        uint32_t index = head_index(value);
+        if (index == SLAB_MT_NIL) {
+            break;
+        }
+        struct heap_slot *slot = &pool->heaps[index];
+        uint64_t desired = pack_head(slot->free_next, head_tag(value) + 1u);
+        if (atomic_compare_exchange_weak_explicit(&pool->free_heaps, &value, desired, memory_order_acq_rel,
+                                                  memory_order_acquire)) {
+            slot->pool = pool;
+            slot->id = index;
+            slot->generation = generation;
+            atomic_fetch_add_explicit(&pool->heaps_live, 1, memory_order_relaxed);
+            return slot;
+        }
+    }
+
+    uint32_t id = atomic_fetch_add_explicit(&pool->next_heap, 1, memory_order_relaxed);
+    if (id >= pool->max_heaps) {
+        return NULL;
+    }
+    struct heap_slot *slot = &pool->heaps[id];
+    slot->pool = pool;
+    slot->id = id;
+    slot->generation = generation;
+    slot->free_next = SLAB_MT_NIL;
+    for (uint32_t class = 0; class < SLAB_MT_MAX_CLASSES; class += 1) {
+        slot->class_head[class] = SLAB_MT_NIL;
+    }
+    for (uint32_t level = 0; level < SLAB_MT_MAX_ORDERS; level += 1) {
+        slot->large_head[level] = SLAB_MT_NIL;
+    }
+    atomic_fetch_add_explicit(&pool->heaps_live, 1, memory_order_relaxed);
+    return slot;
+}
+
 slab_mt_heap *slab_mt_heap_new(slab_mt_pool *pool, int *out_code) {
     if (out_code != NULL) {
         *out_code = SLAB_MT_OK;
@@ -725,48 +799,70 @@ slab_mt_heap *slab_mt_heap_new(slab_mt_pool *pool, int *out_code) {
         }
         return NULL;
     }
-    uint32_t id = atomic_fetch_add_explicit(&pool->next_heap, 1, memory_order_relaxed);
-    if (id >= pool->max_heaps) {
+    struct heap_slot *slot = acquire_heap(pool);
+    if (slot == NULL) {
         if (out_code != NULL) {
             *out_code = SLAB_MT_NO_HEAP;
         }
         return NULL;
     }
-    struct slab_mt_heap *heap = &pool->heaps[id];
-    heap->pool = pool;
-    heap->id = id;
-    for (uint32_t slot = 0; slot < SLAB_MT_MAX_CLASSES; slot += 1) {
-        heap->class_head[slot] = SLAB_MT_NIL;
+    slab_mt_heap *handle = (slab_mt_heap *)calloc(1, sizeof(slab_mt_heap));
+    if (handle == NULL) {
+        release_heap(pool, slot);
+        if (out_code != NULL) {
+            *out_code = SLAB_MT_OUT_OF_MEMORY;
+        }
+        return NULL;
     }
-    for (uint32_t level = 0; level < SLAB_MT_MAX_ORDERS; level += 1) {
-        heap->large_head[level] = SLAB_MT_NIL;
-    }
-    return heap;
+    handle->slot = slot;
+    handle->generation = slot->generation;
+    return handle;
 }
 
-int slab_mt_heap_alloc(slab_mt_heap *heap, uint64_t size, uint64_t *out_offset) {
-    if (heap == NULL || out_offset == NULL) {
-        return SLAB_MT_INVALID_HANDLE;
+void slab_mt_heap_destroy(slab_mt_heap *handle) {
+    if (handle == NULL) {
+        return;
     }
-    return heap_alloc(heap, size, out_offset);
+    struct heap_slot *slot = handle->slot;
+    if (slot != NULL && handle->generation == slot->generation) {
+        release_heap(slot->pool, slot);
+    }
+    free(handle);
 }
 
-int slab_mt_heap_alloc_zeroed(slab_mt_heap *heap, uint64_t size, uint64_t *out_offset) {
-    if (heap == NULL || out_offset == NULL) {
+int slab_mt_heap_alloc(slab_mt_heap *handle, uint64_t size, uint64_t *out_offset) {
+    if (handle == NULL || out_offset == NULL) {
         return SLAB_MT_INVALID_HANDLE;
     }
-    int status = heap_alloc(heap, size, out_offset);
+    if (handle->generation != handle->slot->generation) {
+        return SLAB_MT_STALE_HEAP;
+    }
+    return heap_alloc(handle->slot, size, out_offset);
+}
+
+int slab_mt_heap_alloc_zeroed(slab_mt_heap *handle, uint64_t size, uint64_t *out_offset) {
+    if (handle == NULL || out_offset == NULL) {
+        return SLAB_MT_INVALID_HANDLE;
+    }
+    if (handle->generation != handle->slot->generation) {
+        return SLAB_MT_STALE_HEAP;
+    }
+    int status = heap_alloc(handle->slot, size, out_offset);
     if (status != SLAB_MT_OK) {
         return status;
     }
-    memset(heap->pool->arena + (size_t)*out_offset, 0, (size_t)size);
+    memset(handle->slot->pool->arena + (size_t)*out_offset, 0, (size_t)size);
     return SLAB_MT_OK;
 }
 
-int slab_mt_heap_free(slab_mt_heap *heap, uint64_t offset) {
-    if (heap == NULL) {
+int slab_mt_heap_free(slab_mt_heap *handle, uint64_t offset) {
+    if (handle == NULL) {
         return SLAB_MT_INVALID_HANDLE;
     }
+    if (handle->generation != handle->slot->generation) {
+        return SLAB_MT_STALE_HEAP;
+    }
+    struct heap_slot *heap = handle->slot;
     struct slab_mt_pool *pool = heap->pool;
     if (offset >= pool->capacity) {
         return SLAB_MT_INVALID_POINTER;
@@ -831,6 +927,8 @@ int slab_mt_reset(slab_mt_pool *pool) {
         atomic_store_explicit(&page->large_live, 0, memory_order_relaxed);
     }
     for (uint32_t id = 0; id < pool->max_heaps; id += 1) {
+        // 代际清零: 旧句柄据此判为过期, 领用时再写回当前代际
+        pool->heaps[id].generation = 0;
         for (uint32_t slot = 0; slot < SLAB_MT_MAX_CLASSES; slot += 1) {
             pool->heaps[id].class_head[slot] = SLAB_MT_NIL;
         }
@@ -841,6 +939,16 @@ int slab_mt_reset(slab_mt_pool *pool) {
     for (uint32_t index = 0; index <= pool->max_order; index += 1) {
         atomic_store_explicit(&pool->orders[index], pack_head(SLAB_MT_NIL, 0), memory_order_relaxed);
     }
+    // 所有堆回到释放链; 代际 +1 让旧的堆句柄失效, 由调用方重新领
+    atomic_fetch_add_explicit(&pool->generation, 1, memory_order_acq_rel);
+    uint32_t head = SLAB_MT_NIL;
+    for (uint32_t index = pool->max_heaps; index > 0; index -= 1) {
+        pool->heaps[index - 1].free_next = head;
+        head = index - 1;
+    }
+    atomic_store_explicit(&pool->free_heaps, pack_head(head, 0), memory_order_release);
+    atomic_store_explicit(&pool->next_heap, pool->max_heaps, memory_order_relaxed);
+    atomic_store_explicit(&pool->heaps_live, 0, memory_order_relaxed);
     build_buddy(pool);
     return SLAB_MT_OK;
 }
@@ -915,8 +1023,7 @@ int slab_mt_stats(slab_mt_pool *pool, slab_mt_stats_t *out) {
     out->pages_free = (uint32_t)((uint64_t)pool->page_count - assigned_pages);
     out->bytes_used = bytes_used;
     out->bytes_free = pool->capacity - bytes_used;
-    uint32_t used_heaps = atomic_load_explicit(&pool->next_heap, memory_order_relaxed);
-    out->heaps_used = used_heaps < pool->max_heaps ? used_heaps : pool->max_heaps;
+    out->heaps_used = atomic_load_explicit(&pool->heaps_live, memory_order_relaxed);
     out->heaps_total = pool->max_heaps;
     return SLAB_MT_OK;
 }

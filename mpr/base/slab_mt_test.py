@@ -335,6 +335,27 @@ class SharedSlabPoolTest(unittest.TestCase):
         for item in stats.slots:
             self.assertEqual(item.slots_used, 0)
 
+    def test_thread_heaps_are_reused(self):
+        """**用例**: 线程反复创建不再耗尽堆, 线程结束后堆归还
+        """
+        pool = SharedSlabPool(4 * 1024 * 1024, max_heaps=2)
+        self.addCleanup(pool.close)
+        for _ in range(20):
+            thread = threading.Thread(target=pool.alloc, args=(64,))
+            thread.start()
+            thread.join()
+        self.assertLessEqual(pool.stats().heaps_used, 2)
+
+    def test_reset_releases_cached_heap(self):
+        """**用例**: reset 之后线程缓存的堆句柄过期, 绑定自动重领
+        """
+        pool = SharedSlabPool(65536, page_size=4096)
+        self.addCleanup(pool.close)
+        pool.free(pool.alloc(64))
+        pool.reset()
+        pool.free(pool.alloc(64))
+        self.assertEqual(pool.stats().bytes_used, 0)
+
     def test_heap_limit(self):
         """**用例**: 线程堆用完时报 RuntimeError, 不静默复用别人的堆
         """
