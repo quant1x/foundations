@@ -53,6 +53,39 @@ static void test_default_page_and_alignment(void) {
     slab_mt_destroy(pool);
 }
 
+static void test_dense_classes(void) {
+    int code = 0;
+    slab_mt_pool *pool = slab_mt_new(4u * 1024 * 1024, 65536, 3, 4, &code);
+    CHECK(pool != NULL);
+    if (pool == NULL) {
+        return;
+    }
+    slab_mt_heap *heap = slab_mt_heap_new(pool, &code);
+    slab_mt_stats_t stats;
+    CHECK(slab_mt_stats(pool, &stats) == SLAB_MT_OK);
+    CHECK(stats.nclasses >= 40);
+    CHECK(stats.class_size[stats.nclasses - 1] == 32768);
+
+    uint64_t previous = 0;
+    for (uint32_t slot = 0; slot < stats.nclasses; slot += 1) {
+        const uint64_t size = stats.class_size[slot];
+        CHECK(size > previous);
+        // 64 字节以上相邻档位不超过 1.25 倍
+        if (size > 64) {
+            CHECK(size * 4 <= (previous + 1) * 5);
+        }
+        previous = size;
+
+        // 请求恰好等于槽宽时落到该尺寸类
+        uint64_t offset = 0;
+        CHECK(slab_mt_heap_alloc(heap, size, &offset) == SLAB_MT_OK);
+        slab_mt_stats_t now;
+        CHECK(slab_mt_stats(pool, &now) == SLAB_MT_OK);
+        CHECK(now.class_used[slot] == 1);
+    }
+    slab_mt_destroy(pool);
+}
+
 static void test_class_exhaustion_and_reuse(void) {
     int code = 0;
     slab_mt_pool *pool = slab_mt_new(512, 512, 3, 4, &code);
@@ -158,6 +191,7 @@ static void test_write_read_and_reset(void) {
 int main(void) {
     test_reject_invalid_arguments();
     test_default_page_and_alignment();
+    test_dense_classes();
     test_class_exhaustion_and_reuse();
     test_empty_page_is_reclaimed();
     test_large_and_remote_free();

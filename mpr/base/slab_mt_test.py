@@ -75,7 +75,7 @@ class SharedSlabPoolTest(unittest.TestCase):
 
         stats = pool.stats()
         self.assertEqual(stats.pages_free, 9)
-        self.assertEqual(stats.bytes_used, 14400)
+        self.assertEqual(stats.bytes_used, 14392)
         self.assertEqual((stats.heaps_used, stats.heaps_total), (1, 64))
         classes = {item.slot_size: item for item in stats.slots}
         self.assertEqual((classes[8].slots_total, classes[8].slots_used), (512, 2))

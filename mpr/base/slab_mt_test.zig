@@ -12,6 +12,16 @@ fn makePool(capacity: usize, page_size: usize) !Pool {
     return Pool.init(std.testing.allocator, capacity, .{ .page_size = page_size });
 }
 
+/// 槽宽为 `size` 的尺寸类下标
+fn slotOf(stats: *const slab.Stats, size: u64) usize {
+    for (0..stats.nclasses) |slot| {
+        if (stats.class_size[slot] == size) {
+            return slot;
+        }
+    }
+    return std.math.maxInt(usize);
+}
+
 test "init rejects invalid arguments" {
     const allocator = std.testing.allocator;
     try std.testing.expectError(error.InvalidSize, Pool.init(allocator, 0, .{}));
@@ -52,11 +62,36 @@ test "small classes and alignment" {
 
     const stats = pool.stats();
     try std.testing.expectEqual(@as(u64, 9), stats.pages_free);
-    try std.testing.expectEqual(@as(u64, 14400), stats.bytes_used);
+    try std.testing.expectEqual(@as(u64, 14392), stats.bytes_used);
     try std.testing.expectEqual(@as(u32, 1), stats.heaps_used);
     try std.testing.expectEqual(@as(u64, 512), stats.class_total[0]);
     try std.testing.expectEqual(@as(u64, 2), stats.class_used[0]);
-    try std.testing.expectEqual(@as(u64, 1), stats.class_used[8]);
+    try std.testing.expectEqual(@as(u64, 1), stats.class_used[slotOf(&stats, 2048)]);
+}
+
+test "dense classes keep slack under 1.25x" {
+    var pool = try Pool.init(std.testing.allocator, 4 * 1024 * 1024, .{});
+    defer pool.deinit();
+    const heap = try pool.acquireHeap();
+
+    const stats = pool.stats();
+    try std.testing.expect(stats.nclasses >= 40);
+    try std.testing.expectEqual(@as(u64, 32768), stats.class_size[stats.nclasses - 1]);
+
+    var previous: u64 = 0;
+    for (0..stats.nclasses) |slot| {
+        const size = stats.class_size[slot];
+        try std.testing.expect(size > previous);
+        // 64 字节以上相邻档位不超过 1.25 倍
+        if (size > 64) {
+            try std.testing.expect(size * 4 <= (previous + 1) * 5);
+        }
+        previous = size;
+
+        // 请求恰好等于槽宽时落到该尺寸类
+        _ = try heap.alloc(size);
+        try std.testing.expectEqual(@as(u64, 1), pool.stats().class_used[slot]);
+    }
 }
 
 test "class exhaustion and slot reuse" {

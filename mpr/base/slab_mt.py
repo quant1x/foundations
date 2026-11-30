@@ -26,7 +26,7 @@ from pathlib import Path
 
 __all__ = ["PoolStats", "SharedSlabPool", "SlotStats"]
 
-MAX_CLASSES = 32
+MAX_CLASSES = 48
 DEFAULT_MAX_HEAPS = 64
 DEFAULT_PAGE_SIZE = 65536
 _LIB_ENV = "SLAB_MT_LIB"

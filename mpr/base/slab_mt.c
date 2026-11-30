@@ -45,11 +45,22 @@ typedef struct page {
     atomic_uint next;
     atomic_uint_least64_t remote_free;
     atomic_uchar large_live;
-    uint8_t pad1[31];
+    uint32_t block_size;
+    uint32_t block_slots;
+    uint32_t block_mask;
+    uint32_t block_magic;
+    uint8_t pad1[12];
 } page_t;
 
 _Static_assert(sizeof(page_t) == 64, "page must be 64 bytes");
-_Static_assert(sizeof(slab_mt_stats_t) == 824, "stats layout must match the Zig Stats");
+_Static_assert(sizeof(slab_mt_stats_t) == 1208, "stats layout must match the Zig Stats");
+
+typedef struct class_info {
+    uint32_t size;
+    uint32_t slots;
+    uint32_t mask;
+    uint32_t magic;
+} class_info_t;
 
 struct slab_mt_heap {
     struct slab_mt_pool *pool;
@@ -67,6 +78,8 @@ struct slab_mt_pool {
     uint8_t min_shift;
     uint32_t nclasses;
     uint8_t max_order;
+    class_info_t classes[SLAB_MT_MAX_CLASSES];
+    uint8_t *slot_of;
     page_t *pages;
     atomic_uint_least64_t *orders;
     struct slab_mt_heap *heaps;
@@ -126,19 +139,58 @@ static unsigned ilog2_ceil(uint64_t value) {
 }
 
 static uint64_t slot_size(const struct slab_mt_pool *pool, uint32_t slot) {
-    return (uint64_t)1 << (pool->min_shift + slot);
+    return pool->classes[slot].size;
 }
 
 static uint64_t slots_per_page(const struct slab_mt_pool *pool, uint32_t slot) {
-    return (uint64_t)pool->page_size >> (pool->min_shift + slot);
+    return pool->classes[slot].slots;
 }
 
 static uint32_t class_of(const struct slab_mt_pool *pool, uint64_t size) {
-    uint64_t shift = ilog2_ceil(size);
-    if (shift < pool->min_shift) {
-        shift = pool->min_shift;
+    return pool->slot_of[(size - 1) >> pool->min_shift];
+}
+
+/// 建表用: 不小于 `size` 的最小的类
+static uint32_t class_of_size(const class_info_t *classes, uint32_t nclasses, uint64_t size) {
+    uint32_t slot = 0;
+    while (slot < nclasses && classes[slot].size < size) {
+        slot += 1;
     }
-    return (uint32_t)(shift - pool->min_shift);
+    return slot < nclasses ? slot : nclasses - 1;
+}
+
+static uint32_t build_classes(uint64_t page_size, unsigned page_shift, unsigned min_shift,
+                              uint32_t *out) {
+    uint64_t half = page_size / 2;
+    uint32_t count = 0;
+    if (min_shift >= 6) {
+        for (unsigned shift = min_shift; shift < page_shift; shift += 1) {
+            out[count] = (uint32_t)1 << shift;
+            count += 1;
+        }
+        return count;
+    }
+    uint32_t step = (uint32_t)1 << min_shift;
+    uint32_t size = step;
+    while (size < 64) {
+        out[count] = size;
+        count += 1;
+        size += step;
+    }
+    uint64_t base = 64;
+    while (base <= half) {
+        uint64_t inc = base / 4;
+        for (unsigned index = 0; index < 4; index += 1) {
+            uint64_t candidate = base + index * inc;
+            if (candidate > half) {
+                break;
+            }
+            out[count] = (uint32_t)candidate;
+            count += 1;
+        }
+        base *= 2;
+    }
+    return count;
 }
 
 static atomic_uint *block_link(struct slab_mt_pool *pool, uint32_t index) {
@@ -320,15 +372,20 @@ static uint64_t remote_len(struct slab_mt_pool *pool, const page_t *page) {
 
 static void bind_page(struct slab_mt_pool *pool, uint32_t page_no, uint32_t slot, uint32_t heap_id) {
     page_t *page = &pool->pages[page_no];
+    class_info_t info = pool->classes[slot];
     page->kind = PAGE_SMALL;
     page->order = 0;
     page->slot = (uint8_t)slot;
-    page->free_count = (uint32_t)slots_per_page(pool, slot);
+    page->free_count = info.slots;
     page->heap_next = SLAB_MT_NIL;
     atomic_store_explicit(&page->remote_free, pack_head(SLAB_MT_NIL, 0), memory_order_relaxed);
     atomic_store_explicit(&page->large_live, 0, memory_order_relaxed);
+    page->block_size = info.size;
+    page->block_slots = info.slots;
+    page->block_mask = info.mask;
+    page->block_magic = info.magic;
 
-    uint64_t per = slots_per_page(pool, slot);
+    uint64_t per = info.slots;
     uint32_t head = SLAB_MT_NIL;
     uint64_t index = per;
     while (index > 0) {
@@ -350,6 +407,10 @@ static void release_page(struct slab_mt_pool *pool, uint32_t page_no) {
     page->free_count = 0;
     page->local_free = SLAB_MT_NIL;
     page->heap_next = SLAB_MT_NIL;
+    page->block_size = 0;
+    page->block_slots = 0;
+    page->block_mask = 0;
+    page->block_magic = 0;
     atomic_store_explicit(&page->remote_free, pack_head(SLAB_MT_NIL, 0), memory_order_relaxed);
     atomic_store_explicit(&page->large_live, 0, memory_order_relaxed);
     push_page(pool, page_no, 0);
@@ -556,12 +617,22 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
         }
         return NULL;
     }
-    uint32_t nclasses = page_shift - min_shift;
-    if (nclasses == 0 || nclasses > SLAB_MT_MAX_CLASSES) {
+    uint32_t sizes[SLAB_MT_MAX_CLASSES];
+    class_info_t classes[SLAB_MT_MAX_CLASSES];
+    uint8_t *slot_of;
+    uint32_t nclasses = build_classes(page_size, page_shift, min_shift, sizes);
+    if (nclasses == 0) {
         if (out_code != NULL) {
             *out_code = SLAB_MT_INVALID_SIZE;
         }
         return NULL;
+    }
+    for (uint32_t slot = 0; slot < nclasses; slot += 1) {
+        uint64_t size = sizes[slot];
+        classes[slot].size = (uint32_t)size;
+        classes[slot].slots = (uint32_t)(page_size / size);
+        classes[slot].mask = (size & (size - 1)) == 0 ? (uint32_t)(size - 1) : 0;
+        classes[slot].magic = (uint32_t)((0x100000000ull + size - 1) / size);
     }
 
     struct slab_mt_pool *pool = (struct slab_mt_pool *)calloc(1, sizeof(*pool));
@@ -578,6 +649,9 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
     pool->min_shift = (uint8_t)min_shift;
     pool->nclasses = nclasses;
     pool->max_order = (uint8_t)ilog2_floor(page_count);
+    for (uint32_t slot = 0; slot < nclasses; slot += 1) {
+        pool->classes[slot] = classes[slot];
+    }
     pool->max_heaps = max_heaps;
     atomic_init(&pool->next_heap, 0);
 
@@ -586,7 +660,10 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
     pool->orders =
         (atomic_uint_least64_t *)calloc((size_t)pool->max_order + 1, sizeof(atomic_uint_least64_t));
     pool->heaps = (struct slab_mt_heap *)calloc(max_heaps, sizeof(struct slab_mt_heap));
-    if (pool->arena == NULL || pool->pages == NULL || pool->orders == NULL || pool->heaps == NULL) {
+    size_t buckets = (size_t)(page_size / 2) >> min_shift;
+    pool->slot_of = (uint8_t *)calloc(buckets, sizeof(uint8_t));
+    if (pool->arena == NULL || pool->pages == NULL || pool->orders == NULL || pool->heaps == NULL ||
+        pool->slot_of == NULL) {
         slab_mt_destroy(pool);
         if (out_code != NULL) {
             *out_code = SLAB_MT_OUT_OF_MEMORY;
@@ -595,6 +672,9 @@ slab_mt_pool *slab_mt_new(uint64_t capacity, uint64_t page_size, uint32_t min_sh
     }
     for (uint32_t index = 0; index <= pool->max_order; index += 1) {
         atomic_init(&pool->orders[index], pack_head(SLAB_MT_NIL, 0));
+    }
+    for (size_t bucket = 0; bucket < buckets; bucket += 1) {
+        pool->slot_of[bucket] = (uint8_t)class_of_size(pool->classes, nclasses, (bucket + 1) << min_shift);
     }
     for (uint32_t index = 0; index < pool->page_count; index += 1) {
         atomic_init(&pool->pages[index].owner, 0);
@@ -614,6 +694,7 @@ void slab_mt_destroy(slab_mt_pool *pool) {
     aligned_free_or_null(pool->pages);
     free((void *)pool->orders);
     free(pool->heaps);
+    free(pool->slot_of);
     free(pool);
 }
 
@@ -688,11 +769,16 @@ int slab_mt_heap_free(slab_mt_heap *heap, uint64_t offset) {
     if (owner == 0) {
         return SLAB_MT_ALREADY_FREED;
     }
-    uint32_t slot = page->slot;
-    uint64_t size = slot_size(pool, slot);
     uint64_t in_page = offset & (pool->page_size - 1);
-    if ((in_page & (size - 1)) != 0) {
-        return SLAB_MT_INVALID_POINTER;
+    if (page->block_mask != 0) {
+        if ((in_page & page->block_mask) != 0) {
+            return SLAB_MT_INVALID_POINTER;
+        }
+    } else {
+        uint64_t cell = (in_page * page->block_magic) >> 32;
+        if (cell * page->block_size != in_page || cell >= page->block_slots) {
+            return SLAB_MT_INVALID_POINTER;
+        }
     }
     uint32_t index = (uint32_t)(offset >> pool->min_shift);
     if (owner == heap->id + 1u) {
@@ -718,6 +804,10 @@ int slab_mt_reset(slab_mt_pool *pool) {
         page->free_count = 0;
         page->local_free = SLAB_MT_NIL;
         page->heap_next = SLAB_MT_NIL;
+        page->block_size = 0;
+        page->block_slots = 0;
+        page->block_mask = 0;
+        page->block_magic = 0;
         atomic_store_explicit(&page->owner, 0, memory_order_relaxed);
         atomic_store_explicit(&page->next, SLAB_MT_NIL, memory_order_relaxed);
         atomic_store_explicit(&page->remote_free, pack_head(SLAB_MT_NIL, 0), memory_order_relaxed);

@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-#define SLAB_MT_MAX_CLASSES 32u
+#define SLAB_MT_MAX_CLASSES 48u
 #define SLAB_MT_MAX_ORDERS 33u
 
 /// 建池与分配的错误码

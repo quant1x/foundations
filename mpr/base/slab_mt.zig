@@ -22,12 +22,17 @@ pub const min_page_size: usize = 512;
 pub const max_page_size: usize = 65536;
 /// 最小槽的位移下限
 pub const min_shift_floor: u6 = 3;
-/// 尺寸类上限 (页大小 65536、最小槽 8 时共 13 类)
-pub const max_classes: usize = 32;
+/// 尺寸类上限 (页大小 65536、最小槽 8 时共 44 类)
+pub const max_classes: usize = 48;
 /// 默认线程堆上限
 pub const default_max_heaps: u32 = 64;
 /// buddy 阶上限 (64 位页号最多 32 阶)
 pub const max_orders: usize = 33;
+
+comptime {
+    // 64 KiB 页 + 8 字节最小槽时阶梯共 44 档, 表必须容得下
+    if (max_classes < 44) @compileError("max_classes 不足以容纳最大页的密集分档");
+}
 
 /// 建池参数
 pub const Options = struct {
@@ -35,6 +40,52 @@ pub const Options = struct {
     min_shift: u6 = min_shift_floor,
     max_heaps: u32 = default_max_heaps,
 };
+
+/// 请求大小在尺寸类表里的下标 (建表用)
+fn classOfSize(sizes: []const Class, size: usize) usize {
+    var slot: usize = 0;
+    while (slot < sizes.len and sizes[slot].size < size) : (slot += 1) {}
+    return @min(slot, sizes.len - 1);
+}
+
+/// 建尺寸类表, 返回类数
+///
+/// `1 << min_shift` 到 64 字节按最小槽等距分档, 64 字节以上每个 2 的幂区间再分 4 档
+/// (步长为区间的 1/4), 相邻档位最大约 1.25 倍, 最末一档是 `page_size / 2`。
+fn buildClasses(page_size: usize, page_shift: u6, min_shift: u6, out: *[max_classes]u32) usize {
+    const half = page_size / 2;
+    var count: usize = 0;
+    if (min_shift >= 6) {
+        var shift = min_shift;
+        while (shift < page_shift) : (shift += 1) {
+            out[count] = @as(u32, 1) << @intCast(shift);
+            count += 1;
+        }
+        return count;
+    }
+
+    const step: u32 = @as(u32, 1) << @intCast(min_shift);
+    var size: u32 = step;
+    while (size < 64) : (size += step) {
+        out[count] = size;
+        count += 1;
+    }
+    var base: u32 = 64;
+    while (base <= half) {
+        const inc = base / 4;
+        var index: u32 = 0;
+        while (index < 4) : (index += 1) {
+            const candidate = base + index * inc;
+            if (candidate > half) {
+                break;
+            }
+            out[count] = candidate;
+            count += 1;
+        }
+        base *= 2;
+    }
+    return count;
+}
 
 /// 池的错误
 pub const Error = error{
@@ -88,8 +139,16 @@ const Page = extern struct {
     next: std.atomic.Value(u32) = std.atomic.Value(u32).init(NIL),
     /// 大对象块是否在账 (large 有效)
     large_live: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
+    /// 本页槽宽 (small 有效)
+    block_size: u32 = 0,
+    /// 本页的槽数 (small 有效)
+    block_slots: u32 = 0,
+    /// 槽宽是 2 的幂时为 `block_size - 1`, 否则为 0
+    block_mask: u32 = 0,
+    /// 槽宽不是 2 的幂时用于还原槽号
+    block_magic: u32 = 0,
     /// 页元数据按 64 字节对齐, 相邻线程的页不共享缓存行
-    _pad1: [31]u8 = undefined,
+    _pad1: [12]u8 = undefined,
 };
 
 comptime {
@@ -111,6 +170,18 @@ pub const Stats = extern struct {
     class_size: [max_classes]u64,
     class_total: [max_classes]u64,
     class_used: [max_classes]u64,
+};
+
+/// 尺寸类的元数据, 16 字节, 同一页的分配/释放只读这一条
+const Class = extern struct {
+    /// 槽宽 (字节)
+    size: u32,
+    /// 一页的槽数
+    slots: u32,
+    /// 槽宽是 2 的幂时为 `size - 1`, 否则为 0
+    mask: u32,
+    /// 槽宽不是 2 的幂时用于还原槽号: `ceil(2^32 / size)`
+    magic: u32,
 };
 
 /// 线程堆: 每个线程领一个, 快路径只碰这里与自己的页
@@ -201,11 +272,16 @@ pub const Heap = struct {
         if (owner == 0) {
             return error.AlreadyFreed;
         }
-        const slot: usize = page.slot;
-        const slot_size = pool.slotSize(slot);
         const in_page = offset & (pool.page_size - 1);
-        if (in_page & (slot_size - 1) != 0) {
-            return error.InvalidPointer;
+        if (page.block_mask != 0) {
+            if (in_page & page.block_mask != 0) {
+                return error.InvalidPointer;
+            }
+        } else {
+            const cell = (in_page * page.block_magic) >> 32;
+            if (cell * page.block_size != in_page or cell >= page.block_slots) {
+                return error.InvalidPointer;
+            }
         }
         const index: u32 = @intCast(offset >> pool.min_shift);
 
@@ -347,6 +423,10 @@ pub const Pool = struct {
     min_shift: u6,
     nclasses: usize,
     max_order: u8,
+    /// 各尺寸类的元数据
+    classes: [max_classes]Class,
+    /// 按 `(size - 1) >> min_shift` 查尺寸类, 省掉分配路径上的算术分支
+    slot_of: []u8,
     arena: []align(max_page_size) u8,
     pages: []align(64) Page,
     orders: []std.atomic.Value(u64),
@@ -380,9 +460,20 @@ pub const Pool = struct {
         if ((capacity >> min_shift) >= std.math.maxInt(u32)) {
             return error.InvalidSize;
         }
-        const nclasses: usize = @as(usize, page_shift) - @as(usize, min_shift);
-        if (nclasses == 0 or nclasses > max_classes) {
+        var sizes: [max_classes]u32 = undefined;
+        const nclasses = buildClasses(page_size, page_shift, min_shift, &sizes);
+        if (nclasses == 0) {
             return error.InvalidSize;
+        }
+        var classes: [max_classes]Class = undefined;
+        for (0..nclasses) |index| {
+            const size: u32 = sizes[index];
+            classes[index] = .{
+                .size = size,
+                .slots = @intCast(page_size / size),
+                .mask = if (std.math.isPowerOfTwo(size)) size - 1 else 0,
+                .magic = @intCast(((@as(u64, 1) << 32) + size - 1) / size),
+            };
         }
         const page_count: u32 = @intCast(page_count_usize);
         const max_order: u8 = @intCast(std.math.log2_int(u32, page_count));
@@ -395,6 +486,8 @@ pub const Pool = struct {
         errdefer allocator.free(orders);
         const heaps = try allocator.alloc(Heap, options.max_heaps);
         errdefer allocator.free(heaps);
+        const slot_of = try allocator.alloc(u8, (page_size / 2) >> min_shift);
+        errdefer allocator.free(slot_of);
 
         var pool: Pool = .{
             .allocator = allocator,
@@ -405,12 +498,18 @@ pub const Pool = struct {
             .min_shift = min_shift,
             .nclasses = nclasses,
             .max_order = max_order,
+            .classes = classes,
+            .slot_of = slot_of,
             .arena = arena,
             .pages = pages,
             .orders = orders,
             .heaps = heaps,
             .next_heap = std.atomic.Value(u32).init(0),
         };
+        for (slot_of, 0..) |*slot, bucket| {
+            const size = (bucket + 1) << min_shift;
+            slot.* = @intCast(classOfSize(classes[0..nclasses], size));
+        }
         pool.reset();
         return pool;
     }
@@ -421,6 +520,7 @@ pub const Pool = struct {
         self.allocator.free(self.pages);
         self.allocator.free(self.orders);
         self.allocator.free(self.heaps);
+        self.allocator.free(self.slot_of);
     }
 
     /// 领一个线程堆; 领完返回 `error.NoHeap`
@@ -450,6 +550,10 @@ pub const Pool = struct {
             page.owner.store(0, .monotonic);
             page.free_count = 0;
             page.large_live.store(0, .monotonic);
+            page.block_size = 0;
+            page.block_slots = 0;
+            page.block_mask = 0;
+            page.block_magic = 0;
             page.local_free = NIL;
             page.remote_free.store(packHead(NIL, 0), .monotonic);
             page.heap_next = NIL;
@@ -526,23 +630,17 @@ pub const Pool = struct {
 
     /// 第 `slot` 类的槽宽
     fn slotSize(self: *const Pool, slot: usize) u64 {
-        const shift: u6 = self.min_shift + @as(u6, @intCast(slot));
-        return @as(u64, 1) << shift;
+        return self.classes[slot].size;
     }
 
     /// 第 `slot` 类一页的槽数
     fn slotsPerPage(self: *const Pool, slot: usize) u64 {
-        const shift: u6 = self.min_shift + @as(u6, @intCast(slot));
-        return @as(u64, self.page_size) >> shift;
+        return self.classes[slot].slots;
     }
 
     /// 请求大小所属的尺寸类
     fn classOf(self: *const Pool, size: usize) usize {
-        const shift = @max(
-            @as(usize, std.math.log2_int_ceil(usize, size)),
-            @as(usize, self.min_shift),
-        );
-        return shift - self.min_shift;
+        return self.slot_of[(size - 1) >> self.min_shift];
     }
 
     /// 页内第 `index` 个槽的全局块号
@@ -560,14 +658,19 @@ pub const Pool = struct {
     /// 把一页绑定到线程堆的尺寸类: 建满页的本地自由链, 最后发布属主
     fn bindPage(self: *Pool, page_no: u32, slot: usize, heap_id: u32) void {
         const page = &self.pages[page_no];
+        const class = self.classes[slot];
         page.kind = .small;
         page.order = 0;
         page.slot = @intCast(slot);
         page.remote_free.store(packHead(NIL, 0), .monotonic);
         page.heap_next = NIL;
         page.large_live.store(0, .monotonic);
+        page.block_size = class.size;
+        page.block_slots = class.slots;
+        page.block_mask = class.mask;
+        page.block_magic = class.magic;
 
-        const per = self.slotsPerPage(slot);
+        const per = class.slots;
         page.free_count = @intCast(per);
         var head: u32 = NIL;
         var index = per;
