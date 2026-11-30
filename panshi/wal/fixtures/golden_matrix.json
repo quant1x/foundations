@@ -3,15 +3,15 @@
   "segment_size": 1048576,
   "pool_bytes": 2097152,
   "store_id": "000102030405060708090a0b0c0d0e0f",
-  "data_sha256": "91f02cf291cf2af3bd2be57ff75c188a6cf896c89270f0d39afd0a58f997ea83",
+  "data_sha256": "a7a9af70157b7b1d86f1c34029c78cbd122218ce5ec0cdc3d017618371a6ed4c",
   "segments": [
     {
       "name": "0000000000000001.wal",
-      "sha256": "b344dbf889685870bd2d71c357420531814d10b027d218ca591fa465a9849838"
+      "sha256": "005513ec6eaf50e0809cebea81785eb7ba17430fe2a4cb503609f78a7f782a37"
     }
   ],
-  "crash_keep_bytes": 114075,
-  "recovered_data_sha256": "91f02cf291cf2af3bd2be57ff75c188a6cf896c89270f0d39afd0a58f997ea83",
+  "crash_keep_bytes": 114083,
+  "recovered_data_sha256": "a7a9af70157b7b1d86f1c34029c78cbd122218ce5ec0cdc3d017618371a6ed4c",
   "recovered_page_count": 2101,
   "recovered_page_1_prefix": [
     68,

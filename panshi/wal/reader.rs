@@ -313,7 +313,7 @@ impl WalReader {
                     && (header.payload_len as usize) < 8 + self.page_size as usize
             }
             fmt::KIND_COMMIT => header.payload_len == 4,
-            fmt::KIND_CHECKPOINT => header.payload_len == 4,
+            fmt::KIND_CHECKPOINT => header.payload_len as usize == fmt::CHECKPOINT_PAYLOAD_SIZE,
             _ => false,
         }
     }
@@ -609,7 +609,12 @@ mod tests {
         assert_eq!(reader(&root).scan(0).unwrap().torn_at, Some(64));
 
         let root = empty_log("rust-reader-checkpoint");
-        let record = fmt::encode_record(fmt::KIND_CHECKPOINT, 0, 64, &0u32.to_le_bytes());
+        let record = fmt::encode_record(
+            fmt::KIND_CHECKPOINT,
+            0,
+            64,
+            &fmt::encode_checkpoint_payload(0, 0),
+        );
         write_raw(&root, &record);
         assert_eq!(reader(&root).scan(0).unwrap().torn_at, Some(64));
 
@@ -661,8 +666,13 @@ mod tests {
         let (first_start, first_commit) = write_batch(&mut log, 0, &[(1, 0x11)], 2);
         let (second, second_commit) = write_batch(&mut log, first_commit, &[(1, 0x22)], 2);
         let checkpoint = log.next_lsn();
-        log.append(fmt::KIND_CHECKPOINT, second_commit, 0, &0u32.to_le_bytes())
-            .unwrap();
+        log.append(
+            fmt::KIND_CHECKPOINT,
+            second_commit,
+            0,
+            &fmt::encode_checkpoint_payload(0, 0),
+        )
+        .unwrap();
         log.sync().unwrap();
         assert!(first_start < second);
         let scan = reader(&root).scan(second).unwrap();
@@ -690,7 +700,7 @@ mod tests {
 
         let version = empty_log("rust-reader-bad-version");
         patch_header(&version, |head| {
-            head[4..6].copy_from_slice(&3u16.to_le_bytes())
+            head[4..6].copy_from_slice(&(fmt::FORMAT_VERSION + 1).to_le_bytes())
         });
         assert!(matches!(reader(&version).scan(0), Err(WalError::Format(_))));
 

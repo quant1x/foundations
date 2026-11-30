@@ -165,7 +165,7 @@ test "段头编解码" {
     broken[0] ^= 0xFF;
     try expectFailure(wal.decodeSegmentHeader(&broken), error.Format);
     broken = encoded;
-    broken[4] = 3;
+    broken[4] = wal.FORMAT_VERSION + 1;
     try expectFailure(wal.decodeSegmentHeader(&broken), error.Format);
     broken = encoded;
     broken[6] = 32;
@@ -230,7 +230,7 @@ test "页 0 编解码" {
     broken[0] ^= 0xFF;
     try expectFailure(wal.decodePage0(&broken), error.Format);
     broken = encoded;
-    broken[4] = 3;
+    broken[4] = wal.FORMAT_VERSION + 1;
     try expectFailure(wal.decodePage0(&broken), error.Format);
     broken = encoded;
     broken[56] ^= 0xFF;
@@ -799,7 +799,7 @@ test "日志与扫描" {
     try testing.expectEqual(@as(usize, 3), pending.records.len);
 
     const checkpoint_lsn = log.next_lsn;
-    _ = try log.append(wal.KIND_CHECKPOINT, orphan, 0, &count_bytes);
+    _ = try log.append(wal.KIND_CHECKPOINT, orphan, 0, &wal.encodeCheckpointPayload(0, 2));
     try log.sync();
     var with_checkpoint = try reader.scan(0);
     defer with_checkpoint.deinit();

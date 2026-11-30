@@ -246,9 +246,10 @@ impl PageStore {
         let mut pager = Pager::open(&data_path, config.page_size, config.pool_bytes)?;
         pager.ensure_crcs(header.page_count)?;
 
-        let redo_lsn = scan
-            .last_checkpoint()
-            .map_or(0, |checkpoint| checkpoint.end_lsn);
+        let redo_lsn = match scan.last_checkpoint() {
+            Some(checkpoint) => fmt::decode_checkpoint_payload(&checkpoint.payload)?.0,
+            None => 0,
+        };
         let mut replayed_batches = 0u64;
         let mut replayed_pages = 0u64;
         for batch in &scan.batches {
@@ -444,11 +445,16 @@ impl PageStore {
         inner.log.sync()?;
         let pages = inner.flush_pages(true)?;
         self.maybe_crash(CrashStage::AfterDataFlush)?;
+        let redo_lsn = inner.log.next_lsn()
+            + fmt::align(
+                fmt::RECORD_HEADER_SIZE + fmt::CHECKPOINT_PAYLOAD_SIZE,
+                fmt::ALIGNMENT,
+            ) as u64;
         let checkpoint_lsn = inner.log.append(
             fmt::KIND_CHECKPOINT,
             inner.last_record_lsn,
             0,
-            &inner.page_count.to_le_bytes(),
+            &fmt::encode_checkpoint_payload(redo_lsn, inner.page_count),
         )?;
         inner.log.sync()?;
         inner.images.clear();
@@ -456,13 +462,12 @@ impl PageStore {
         inner.last_checkpoint_lsn = checkpoint_lsn;
         self.maybe_crash(CrashStage::AfterCheckpointRecord)?;
         let removed = inner.log.recycle_limited(
-            fmt::segment_of(checkpoint_lsn, self.config.segment_size),
+            fmt::segment_of(redo_lsn, self.config.segment_size),
             recycle_limit,
         )?;
         Ok(CheckpointStats {
             pages_written: pages,
-            redo_lsn: checkpoint_lsn
-                + fmt::align(fmt::RECORD_HEADER_SIZE + 4, fmt::ALIGNMENT) as u64,
+            redo_lsn,
             segments_removed: removed,
         })
     }
@@ -474,11 +479,16 @@ impl PageStore {
     ) -> Result<CheckpointStats> {
         inner.log.sync()?;
         let pages = inner.flush_pages(true)?;
+        let redo_lsn = inner.log.next_lsn()
+            + fmt::align(
+                fmt::RECORD_HEADER_SIZE + fmt::CHECKPOINT_PAYLOAD_SIZE,
+                fmt::ALIGNMENT,
+            ) as u64;
         let checkpoint_lsn = inner.log.append(
             fmt::KIND_CHECKPOINT,
             inner.last_record_lsn,
             0,
-            &inner.page_count.to_le_bytes(),
+            &fmt::encode_checkpoint_payload(redo_lsn, inner.page_count),
         )?;
         inner.log.sync()?;
         inner.images.clear();
@@ -486,11 +496,10 @@ impl PageStore {
         inner.last_checkpoint_lsn = checkpoint_lsn;
         let removed = inner
             .log
-            .recycle_limited(fmt::segment_of(checkpoint_lsn, segment_size), recycle_limit)?;
+            .recycle_limited(fmt::segment_of(redo_lsn, segment_size), recycle_limit)?;
         Ok(CheckpointStats {
             pages_written: pages,
-            redo_lsn: checkpoint_lsn
-                + fmt::align(fmt::RECORD_HEADER_SIZE + 4, fmt::ALIGNMENT) as u64,
+            redo_lsn,
             segments_removed: removed,
         })
     }
@@ -776,9 +785,10 @@ impl StoreReader {
         }
         self.pages.clear();
         let scan = self.scan(0)?;
-        let redo_lsn = scan
-            .last_checkpoint()
-            .map_or(0, |checkpoint| checkpoint.end_lsn);
+        let redo_lsn = match scan.last_checkpoint() {
+            Some(checkpoint) => fmt::decode_checkpoint_payload(&checkpoint.payload)?.0,
+            None => 0,
+        };
         self.end_lsn = redo_lsn;
         self.apply(&scan, redo_lsn)
     }
@@ -1602,11 +1612,15 @@ mod tests {
             fs::write(work.join("store.data"), &data).unwrap();
             fs::write(work.join("store.crc"), &crc).unwrap();
             fs::write(work.join("wal").join(&segment), &blob[..cut]).unwrap();
-            let store = match PageStore::open(&work, config(), Some(STORE_ID)) {
-                Ok(store) => store,
-                Err(WalError::Format(_) | WalError::Corrupt(_)) => continue,
-                Err(error) => panic!("截断 {cut}: 未预期错误 {error}"),
-            };
+            let opened = PageStore::open(&work, config(), Some(STORE_ID));
+            if let Err(error) = &opened {
+                assert!(
+                    matches!(error, WalError::Format(_) | WalError::Corrupt(_)),
+                    "截断 {cut}: 未预期错误 {error}"
+                );
+                continue;
+            }
+            let store = opened.unwrap();
             let count = store.page_count();
             assert!(
                 count >= last_count,
@@ -1614,9 +1628,7 @@ mod tests {
             );
             last_count = count;
             for page in 1..count {
-                let bytes = store
-                    .get(page)
-                    .unwrap_or_else(|error| panic!("截断 {cut}: 读页 {page}: {error}"));
+                let bytes = store.get(page).unwrap();
                 assert_eq!(bytes.len(), 512);
             }
             if count > 1 {

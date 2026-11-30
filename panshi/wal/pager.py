@@ -13,6 +13,7 @@
 
 from collections import OrderedDict
 from pathlib import Path
+from threading import RLock
 import os
 
 from .errors import WalCorruptError
@@ -66,6 +67,7 @@ class Pager:
         self.pool: OrderedDict[int, _Frame] = OrderedDict()
         self.hits = 0
         self.misses = 0
+        self._io = RLock()
         self._file = open(self.path, "r+b")
         self._crc = open(self.crc_path, "r+b") if self.crc_path.exists() else open(self.crc_path, "w+b")
 
@@ -78,16 +80,17 @@ class Pager:
         :return: 页内容
         :raises WalCorruptError: 页超出数据文件长度
         """
-        frame = self.pool.get(pgno)
-        if frame is not None:
-            self.pool.move_to_end(pgno)
-            self.hits += 1
-            return bytes(frame.data)
-        self.misses += 1
-        data = self._read_disk(pgno)
-        self.pool[pgno] = _Frame(data, 0, False)
-        self._evict()
-        return data
+        with self._io:
+            frame = self.pool.get(pgno)
+            if frame is not None:
+                self.pool.move_to_end(pgno)
+                self.hits += 1
+                return bytes(frame.data)
+            self.misses += 1
+            data = self._read_disk(pgno)
+            self.pool[pgno] = _Frame(data, 0, False)
+            self._evict()
+            return data
 
     def _read_disk(self, pgno: int) -> bytes:
         self._file.seek(pgno * self.page_size)
@@ -119,15 +122,16 @@ class Pager:
 
         :param page_count: 已提交的页数(含页 0)
         """
-        data_pages = self.path.stat().st_size // self.page_size
-        limit = min(page_count, data_pages)
-        for pgno in range(limit):
-            if self._read_crc(pgno) is None:
-                self._file.seek(pgno * self.page_size)
-                self._write_crc(pgno, self._file.read(self.page_size))
-        if self._crc.seek(0, os.SEEK_END) > page_count * 4:
-            self._crc.truncate(page_count * 4)
-        self._crc.flush()
+        with self._io:
+            data_pages = self.path.stat().st_size // self.page_size
+            limit = min(page_count, data_pages)
+            for pgno in range(limit):
+                if self._read_crc(pgno) is None:
+                    self._file.seek(pgno * self.page_size)
+                    self._write_crc(pgno, self._file.read(self.page_size))
+            if self._crc.seek(0, os.SEEK_END) > page_count * 4:
+                self._crc.truncate(page_count * 4)
+            self._crc.flush()
 
     # ---- 写 -------------------------------------------------------------
 
@@ -141,15 +145,16 @@ class Pager:
         """
         if len(data) != self.page_size:
             raise ValueError(f"页 {pgno} 长度 {len(data)} 不等于 {self.page_size}")
-        frame = self.pool.get(pgno)
-        if frame is None:
-            self.pool[pgno] = _Frame(data, page_lsn, True)
-        else:
-            frame.data[:] = data
-            frame.page_lsn = page_lsn
-            frame.dirty = True
-            self.pool.move_to_end(pgno)
-        self._evict()
+        with self._io:
+            frame = self.pool.get(pgno)
+            if frame is None:
+                self.pool[pgno] = _Frame(data, page_lsn, True)
+            else:
+                frame.data[:] = data
+                frame.page_lsn = page_lsn
+                frame.dirty = True
+                self.pool.move_to_end(pgno)
+            self._evict()
 
     def replay_write(self, pgno: int, data: bytes) -> None:
         """恢复专用: 直接整页覆盖数据文件, 不进缓冲池。
@@ -159,10 +164,11 @@ class Pager:
         """
         if len(data) != self.page_size:
             raise ValueError(f"页 {pgno} 长度 {len(data)} 不等于 {self.page_size}")
-        self.pool.pop(pgno, None)
-        self._file.seek(pgno * self.page_size)
-        self._file.write(data)
-        self._write_crc(pgno, data)
+        with self._io:
+            self.pool.pop(pgno, None)
+            self._file.seek(pgno * self.page_size)
+            self._file.write(data)
+            self._write_crc(pgno, data)
 
     def replay_patch(self, pgno: int, offset: int, chunk: bytes) -> None:
         """恢复专用: 在现有页镜像上覆盖一段字节, 不进缓冲池。
@@ -171,15 +177,16 @@ class Pager:
         :param offset: 区间在页内的起始偏移
         :param chunk: 变化的字节
         """
-        self.pool.pop(pgno, None)
-        self._file.seek(pgno * self.page_size)
-        data = bytearray(self._file.read(self.page_size))
-        if len(data) != self.page_size:
-            data.extend(b"\x00" * (self.page_size - len(data)))
-        data[offset : offset + len(chunk)] = chunk
-        self._file.seek(pgno * self.page_size)
-        self._file.write(data)
-        self._write_crc(pgno, bytes(data))
+        with self._io:
+            self.pool.pop(pgno, None)
+            self._file.seek(pgno * self.page_size)
+            data = bytearray(self._file.read(self.page_size))
+            if len(data) != self.page_size:
+                data.extend(b"\x00" * (self.page_size - len(data)))
+            data[offset : offset + len(chunk)] = chunk
+            self._file.seek(pgno * self.page_size)
+            self._file.write(data)
+            self._write_crc(pgno, bytes(data))
 
     def flush(self, sync: bool = False) -> int:
         """把脏页按页号顺序写回数据文件, 连续页合并成一次写。
@@ -187,23 +194,61 @@ class Pager:
         :param sync: 写完后是否 `fsync` 数据文件(checkpoint 用)
         :return: 写回的页数
         """
-        dirty = sorted(pgno for pgno, frame in self.pool.items() if frame.dirty)
-        if not dirty:
+        with self._io:
+            dirty = sorted(pgno for pgno, frame in self.pool.items() if frame.dirty)
+            if not dirty:
+                if sync:
+                    self._file.flush()
+                    self._crc.flush()
+                    os.fsync(self._file.fileno())
+                    os.fsync(self._crc.fileno())
+                return 0
+            runs = self._runs(dirty)
+            for run in runs:
+                self._persist_run(run)
+            self._file.flush()
+            self._crc.flush()
             if sync:
-                self._file.flush()
-                self._crc.flush()
                 os.fsync(self._file.fileno())
                 os.fsync(self._crc.fileno())
-            return 0
-        runs = self._runs(dirty)
-        for run in runs:
-            self._persist_run(run)
-        self._file.flush()
-        self._crc.flush()
-        if sync:
-            os.fsync(self._file.fileno())
-            os.fsync(self._crc.fileno())
-        return len(dirty)
+            return len(dirty)
+
+    def snapshot_dirty(self) -> list[tuple[int, bytes]]:
+        """取脏页快照并清脏标记; 之后对同一页的修改会重新标脏。
+
+        :return: 按页号升序的 `(页号, 页内容)` 列表
+        """
+        with self._io:
+            pages = [
+                (pgno, bytes(frame.data)) for pgno, frame in self.pool.items() if frame.dirty
+            ]
+            for pgno, _ in pages:
+                self.pool[pgno].dirty = False
+        pages.sort()
+        return pages
+
+    def write_pages(self, pages: list[tuple[int, bytes]], *, sync: bool) -> int:
+        """把给定页写回数据文件并更新校验表, 不读取缓冲池。
+
+        :param pages: `(页号, 页内容)` 列表
+        :param sync: 写完后是否 `fsync` 数据文件与校验表
+        :return: 写回的页数
+        """
+        ordered = dict(sorted(pages))
+        with self._io:
+            if ordered:
+                for run in self._runs(sorted(ordered)):
+                    blob = b"".join(ordered[pgno] for pgno in run)
+                    self._file.seek(run[0] * self.page_size)
+                    self._file.write(blob)
+                    for pgno in run:
+                        self._write_crc(pgno, ordered[pgno])
+            self._file.flush()
+            self._crc.flush()
+            if sync:
+                os.fsync(self._file.fileno())
+                os.fsync(self._crc.fileno())
+        return len(ordered)
 
     def _runs(self, dirty: list[int]) -> list[list[int]]:
         runs: list[list[int]] = []
@@ -243,15 +288,17 @@ class Pager:
 
         :param page_count: 保留的页数
         """
-        self._file.truncate(page_count * self.page_size)
-        self._crc.truncate(page_count * 4)
+        with self._io:
+            self._file.truncate(page_count * self.page_size)
+            self._crc.truncate(page_count * 4)
 
     def close(self) -> None:
         """把缓冲的写刷给操作系统并关闭数据文件与校验表。"""
-        self._file.flush()
-        self._crc.flush()
-        self._file.close()
-        self._crc.close()
+        with self._io:
+            self._file.flush()
+            self._crc.flush()
+            self._file.close()
+            self._crc.close()
 
     @property
     def cached_pages(self) -> int:

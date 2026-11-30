@@ -569,9 +569,10 @@ pub const PageStore = struct {
         try self.log.sync();
         const pages = try self.pager.flush(true);
         try self.maybeCrash("after_data_flush");
-        var count_bytes: [4]u8 = undefined;
-        wal.writeU32(&count_bytes, 0, self.page_count);
-        const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &count_bytes);
+        const redo_lsn = self.log.next_lsn +
+            wal.alignUp(@as(u64, wal.RECORD_HEADER_SIZE) + wal.CHECKPOINT_PAYLOAD_SIZE, wal.ALIGNMENT);
+        const payload = wal.encodeCheckpointPayload(redo_lsn, self.page_count);
+        const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &payload);
         try self.log.sync();
         try self.maybeCrash("after_checkpoint_record");
         var images = self.images.valueIterator();
@@ -582,12 +583,12 @@ pub const PageStore = struct {
         self.last_record_lsn = checkpoint_lsn;
         self.last_checkpoint_lsn = checkpoint_lsn;
         const removed = try self.log.recycleLimited(
-            wal.segmentOf(checkpoint_lsn, self.config.segment_size),
+            wal.segmentOf(redo_lsn, self.config.segment_size),
             recycle_limit,
         );
         return .{
             .pages_written = pages,
-            .redo_lsn = checkpoint_lsn + wal.alignUp(@as(u64, wal.RECORD_HEADER_SIZE) + 4, @as(u64, wal.ALIGNMENT)),
+            .redo_lsn = redo_lsn,
             .segments_removed = removed,
         };
     }
@@ -823,7 +824,7 @@ pub const PageStore = struct {
     }
 
     fn replay(self: *PageStore, scan: *const reader_mod.WalScan) !Replayed {
-        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+        const redo: u64 = if (scan.lastCheckpoint()) |last| (try wal.decodeCheckpointPayload(last.payload)).redo_lsn else 0;
         var batches: u64 = 0;
         var pages: u64 = 0;
         for (scan.batches) |batch| {
@@ -1068,7 +1069,7 @@ pub const StoreReader = struct {
         self.page_count = self.header.page_count;
         var scan = try self.scanWal(0);
         defer scan.deinit();
-        const redo: u64 = if (scan.lastCheckpoint()) |last| last.end_lsn else 0;
+        const redo: u64 = if (scan.lastCheckpoint()) |last| (try wal.decodeCheckpointPayload(last.payload)).redo_lsn else 0;
         self.end_lsn = redo;
         return self.apply(&scan, redo);
     }

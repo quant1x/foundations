@@ -132,7 +132,7 @@ func open(path string, config StoreConfig, storeID *[StoreIDSize]byte, stage str
 
 	redo := uint64(0)
 	if checkpoint, ok := scan.LastCheckpoint(); ok {
-		redo = checkpoint.EndLSN
+		redo = checkpointRedo(checkpoint.Payload)
 	}
 	for _, batch := range scan.Batches {
 		if batch.StartLSN < redo {
@@ -296,7 +296,8 @@ func (s *PageStore) checkpointLocked(recycleLimit int) (CheckpointStats, error) 
 	if err := s.maybeCrash("after_data_flush"); err != nil {
 		return stats, err
 	}
-	checkpointLSN, err := s.log.append(KindCheckpoint, s.lastRecordLSN, 0, uint32LE(s.pageCount))
+	redoLSN := s.log.nextLSN + uint64(align(RecordHeaderSize+CheckpointPayloadSize))
+	checkpointLSN, err := s.log.append(KindCheckpoint, s.lastRecordLSN, 0, encodeCheckpointPayload(redoLSN, s.pageCount))
 	if err != nil {
 		return stats, err
 	}
@@ -309,11 +310,11 @@ func (s *PageStore) checkpointLocked(recycleLimit int) (CheckpointStats, error) 
 	s.images = make(map[uint32][]byte)
 	s.lastRecordLSN = checkpointLSN
 	s.lastCheckpointLSN = checkpointLSN
-	removed, err := s.log.recycleLimited(segmentOf(checkpointLSN, s.config.SegmentSize), recycleLimit)
+	removed, err := s.log.recycleLimited(segmentOf(redoLSN, s.config.SegmentSize), recycleLimit)
 	if err != nil {
 		return stats, err
 	}
-	return CheckpointStats{PagesWritten: pages, RedoLSN: checkpointLSN + uint64(align(RecordHeaderSize+4)), SegmentsRemoved: removed}, nil
+	return CheckpointStats{PagesWritten: pages, RedoLSN: redoLSN, SegmentsRemoved: removed}, nil
 }
 
 // Close 关闭文件。
@@ -947,7 +948,7 @@ func (r *StoreReader) reload() (int, error) {
 	}
 	redo := uint64(0)
 	if checkpoint, ok := scan.LastCheckpoint(); ok {
-		redo = checkpoint.EndLSN
+		redo = checkpointRedo(checkpoint.Payload)
 	}
 	r.endLSN = redo
 	return r.apply(scan, redo)

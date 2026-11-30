@@ -95,7 +95,7 @@ store.checkpoint();
 | [pager.py](pager.py) | 数据文件、缓冲池、脏页写回与写前规则 |
 | [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复；`StoreReader`：只读视图与增量跟随 |
 | [lock.py](lock.py) | 整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 315 项） |
+| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 323 项） |
 | [lock_test.py](lock_test.py) | 文件锁用例：同进程冲突、跨进程互斥、异常清理 |
 | [golden_test.py](golden_test.py) | 跨语言金样本校验 |
 | [fixtures/golden.json](fixtures/golden.json) | 固定配置与操作序列的字节摘要 |
@@ -106,7 +106,7 @@ store.checkpoint();
 | [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec；`StoreReader` 在 `store.go` |
 | [lock.go](lock.go) / [lock_unix.go](lock_unix.go) / [lock_windows.go](lock_windows.go) | Go 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（163 项，语句覆盖 100%） |
+| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（164 项，语句覆盖 100%） |
 | [wal_group_test.go](wal_group_test.go) | Go 组提交用例：并发提交、`fsync` 失败、checkpoint/close 等待 |
 | [wal_crash_test.go](wal_crash_test.go) | Go 崩溃矩阵：提交三阶段与 checkpoint 两阶段 |
 | [wal_reader_process_test.go](wal_reader_process_test.go) | Go 跨进程读者压力：子进程读者跟随写者 |

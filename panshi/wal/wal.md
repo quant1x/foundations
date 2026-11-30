@@ -49,14 +49,16 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 - **页校验**：每页的 CRC-32C 存在旁路表 `store.crc`（每页 4 字节，第 `pgno` 项），读页时校验；
   数据文件 `fsync` 之后才 `fsync` 校验表，checkpoint 只在两者都持久后推进 redo。校验表缺失时按
   数据文件重建；读页不符报 `WalCorruptError`。校验表是旁路文件，不改变段与页 0 的字节布局，
-  `format_version` 已升到 2。
+  `format_version` 为 3。
+- **checkpoint 载荷**：12 字节, `redo_lsn`(u64) 后跟 `page_count`(u32)。重放从 `redo_lsn` 起，
+  而不是从 checkpoint 记录之后起——记录可以写在并发提交之后，被它跨过的批次仍会重放。
 - **提交顺序**：变化页按页号升序写记录，只写字节有差异的页；访问顺序不影响 WAL 字节。
 - **组提交**：追加完成后页面进入缓冲池、事务位立即释放；`commit()` 只等自己的提交 LSN 落盘。
   等待期间另一线程可以开始并追加下一批，首个发现持久点不足的提交者在锁外 `fsync` 当前段，
   同一次落盘覆盖其间追加的多批。`fsync` 失败后本库拒绝后续提交；后台刷脏或后台 checkpoint
   失败同样会记录错误，后续提交一并拒绝，避免在不可信的数据文件上继续写。
 - **崩溃语义**：`commit()` 在 WAL `fsync` 成功后返回；`checkpoint()` 先刷数据文件并 `fsync`，
-  再写 checkpoint 记录与推进 redo 点；恢复从最后一个 checkpoint 整页覆盖重放。
+  再写 checkpoint 记录与推进 redo 点；恢复从最后一个 checkpoint 的 `redo_lsn` 整页覆盖重放。
 - **跨主机**：同一份配置与操作序列，在任一受支持主机上产出逐字节相同的 WAL 段与数据文件
   （见 §4.6）。
 - **文件锁**：`store.lock` 是整文件劝告锁，POSIX 统一 `flock`、Windows 统一 `LockFileEx`
@@ -150,9 +152,9 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 315 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 68 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 163 | `go test ./panshi/wal/` |
+| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 323 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 69 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 164 | `go test ./panshi/wal/` |
 | C++ | `panshi/wal/wal_test.cpp` | 272 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 28 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 27 项 |
 
@@ -219,6 +221,7 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | 增量 + checkpoint + 段轮转 + 撕裂尾部 | `panshi/wal/fixtures/golden_matrix.json`，由同一组用例消费 | 数据文件与每段 sha256 一致；截断末段 5 字节后恢复页数、首页前缀与数据文件 sha 一致 | 同上（Go 追加 `-run 'TestGolden|TestGoldenMatrix'`） |
 | 跨进程读者仅见已提交状态 | `store_test.py` 的子进程、`wal_reader_process_test.go`、`wal_test.cpp` 的 `--reader-helper`、`store.rs` 的 `reader_process_helper`、`wal_process_test.zig` 与 `reader_child.zig` | 独立进程持续刷新并读页，不出现未提交值，水位单调且推进到写入后的提交末尾 | `python -m panshi.wal.store_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig build test` |
 | 撕裂尾部逐字节穷举 | `store_test.py`、`store.rs`、`wal_tear_test.go`、`wal_test.cpp`、`wal_test.zig` | 最后一段的每个截断点要么恢复出前缀且页可读，要么报格式 / 损坏错误；页数不回退，完整段恢复 3 页 | `python -m panshi.wal.store_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig build test` |
+| checkpoint 跨并发提交 | `store_test.py` 的异步 checkpoint 用例 | checkpoint 记录写在并发提交之后，`redo_lsn` 仍指向取快照时的 WAL 末尾；重开后两个提交都可见，且 checkpoint 期间提交不被阻塞 | `python -m panshi.wal.store_test` |
 | 身份不匹配的拒绝 | `reader_test.py` / `reader.rs` / `wal_branch_test.go` / `wal_test.cpp` / `wal_test.zig` | 页大小、段大小、库标识各报格式错误 | `python -m panshi.wal.reader_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig test panshi/wal/wal_test.zig` |
 
 ## 5. TODO
@@ -226,3 +229,4 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 无 | 当前审计项均已落地 | — | — | #150 | — |
+| 非 Python 侧后台 checkpoint 仍持存储锁 | Rust / Go / C++ / Zig 的后台 checkpoint 在存储锁内刷盘 | 需要按 Python 的两阶段实现移植 | §2 后台维护 | #150 | 中 |

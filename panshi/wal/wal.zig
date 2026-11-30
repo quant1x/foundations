@@ -19,13 +19,14 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-pub const FORMAT_VERSION: u16 = 2;
+pub const FORMAT_VERSION: u16 = 3;
 pub const SEGMENT_MAGIC: u32 = 0x57414C31; // "WAL1"
 pub const PAGE0_MAGIC: u32 = 0x50534731; // "PSG1"
 
 pub const SEGMENT_HEADER_SIZE: usize = 64;
 pub const RECORD_HEADER_SIZE: usize = 32;
 pub const PAGE0_HEADER_SIZE: usize = 64;
+pub const CHECKPOINT_PAYLOAD_SIZE: usize = 12;
 pub const ALIGNMENT: usize = 8;
 pub const STORE_ID_SIZE: usize = 16;
 
@@ -394,6 +395,24 @@ pub fn decodeDelta(payload: []const u8, page_size: u32) !DecodedDelta {
         return error.Format;
     }
     return .{ .pgno = pgno, .offset = offset, .chunk = payload[12..] };
+}
+
+pub const CheckpointPayload = struct { redo_lsn: u64, page_count: u32 };
+
+/// 编码 checkpoint 载荷: `redo_lsn` 后跟页数。
+pub fn encodeCheckpointPayload(redo_lsn: u64, page_count: u32) [CHECKPOINT_PAYLOAD_SIZE]u8 {
+    var buf: [CHECKPOINT_PAYLOAD_SIZE]u8 = undefined;
+    writeU64(&buf, 0, redo_lsn);
+    writeU32(&buf, 8, page_count);
+    return buf;
+}
+
+/// 解码 checkpoint 载荷。
+pub fn decodeCheckpointPayload(payload: []const u8) !CheckpointPayload {
+    if (payload.len != CHECKPOINT_PAYLOAD_SIZE) {
+        return error.Format;
+    }
+    return .{ .redo_lsn = readU64(payload, 0), .page_count = readU32(payload, 8) };
 }
 
 pub fn encodePage0(header: Page0Header) ![PAGE0_HEADER_SIZE]u8 {

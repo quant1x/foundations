@@ -28,6 +28,14 @@
     20 u32 free_pages    24  u64 generation   32  u64 segment_size
     40 u8  store_id[16]  56  u32 crc32c       60  u32 reserved
 
+checkpoint 记录载荷 12 字节, 是唯一带独立字段的记录类型::
+
+    0  u64 redo_lsn      8  u32 page_count
+
+`redo_lsn` 是重放起点: 数据文件已覆盖该点之前的全部提交。手动 checkpoint 取记录之后,
+后台 checkpoint 取开始刷盘时的 WAL 末尾, 因此并发提交的记录虽然位于 checkpoint 记录之前,
+仍会从 `redo_lsn` 起重放。
+
 CRC 一律是 CRC-32C(Castagnoli): 初值 `0xFFFFFFFF`、反射、末尾异或 `0xFFFFFFFF`,
 标准校验值 `crc32c(b"123456789") == 0xE3069283`。
 """
@@ -44,6 +52,7 @@ __all__ = [
     "SEGMENT_HEADER_SIZE",
     "RECORD_HEADER_SIZE",
     "PAGE0_HEADER_SIZE",
+    "CHECKPOINT_PAYLOAD_SIZE",
     "ALIGNMENT",
     "STORE_ID_SIZE",
     "KIND_COMMIT",
@@ -79,15 +88,18 @@ __all__ = [
     "decode_record",
     "encode_page0",
     "decode_page0",
+    "encode_checkpoint_payload",
+    "decode_checkpoint_payload",
 ]
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 SEGMENT_MAGIC = 0x57414C31  # "WAL1"
 PAGE0_MAGIC = 0x50534731  # "PSG1"
 
 SEGMENT_HEADER_SIZE = 64
 RECORD_HEADER_SIZE = 32
 PAGE0_HEADER_SIZE = 64
+CHECKPOINT_PAYLOAD_SIZE = 12
 ALIGNMENT = 8
 STORE_ID_SIZE = 16
 
@@ -478,6 +490,28 @@ def decode_delta(payload: bytes, page_size: int) -> tuple[int, int, bytes]:
     if 12 + length >= 8 + page_size:
         raise WalFormatError("增量载荷不小于整页载荷")
     return pgno, offset, payload[12:]
+
+
+def encode_checkpoint_payload(redo_lsn: int, page_count: int) -> bytes:
+    """编码 checkpoint 载荷。
+
+    :param redo_lsn: 重放起点 LSN
+    :param page_count: 该 checkpoint 覆盖到的页数(含页 0)
+    :return: 12 字节载荷
+    """
+    return struct.pack("<QI", redo_lsn, page_count)
+
+
+def decode_checkpoint_payload(payload: bytes) -> tuple[int, int]:
+    """解码 checkpoint 载荷。
+
+    :param payload: 12 字节载荷
+    :return: `(redo_lsn, page_count)`
+    :raises WalFormatError: 载荷长度不符
+    """
+    if len(payload) != CHECKPOINT_PAYLOAD_SIZE:
+        raise WalFormatError(f"checkpoint 载荷长度 {len(payload)} 不等于 {CHECKPOINT_PAYLOAD_SIZE}")
+    return struct.unpack("<QI", payload)
 
 
 def encode_page0(header: Page0Header) -> bytes:

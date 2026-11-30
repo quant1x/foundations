@@ -276,7 +276,7 @@ func (r *WalReader) kindOK(header RecordHeader) bool {
 	case KindCommit:
 		return header.PayloadLen == 4
 	case KindCheckpoint:
-		return header.PayloadLen == 4
+		return header.PayloadLen == CheckpointPayloadSize
 	default:
 		return false
 	}

@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import time
-from threading import Condition, Event, RLock, Thread
+from threading import Condition, Event, Lock, RLock, Thread
 
 from .errors import (
     CrashInjected,
@@ -325,6 +325,7 @@ class PageStore:
                 fmt.validate_store_id(store_id)
 
             self._lock = RLock()
+            self._checkpoint_lock = Lock()
             self._sync_cond = Condition(self._lock)
             self._syncing = False
             self._sync_error: BaseException | None = None
@@ -480,11 +481,15 @@ class PageStore:
 
         :return: 写回页数、redo LSN 与回收段数
         :raises WalStateError: 有未结束的写事务
+        :raises Exception: 后台维护已失败时拒绝再推进 redo
         """
-        with self._lock:
-            return self._checkpoint_locked(None)
+        with self._checkpoint_lock:
+            with self._lock:
+                return self._checkpoint_locked(None)
 
     def _checkpoint_locked(self, recycle_limit: int | None) -> CheckpointStats:
+        if self._flush_error is not None:
+            raise self._flush_error
         if self._tx_open:
             raise WalStateError("有未结束的写事务, 不能 checkpoint")
         self._wait_for_sync_locked()
@@ -493,11 +498,15 @@ class PageStore:
         self._log.sync()
         pages = self._pager.flush(sync=True)
         self._maybe_crash("after_data_flush")
+        checkpoint_lsn = self._log.next_lsn
+        redo_lsn = checkpoint_lsn + fmt.align(
+            fmt.RECORD_HEADER_SIZE + fmt.CHECKPOINT_PAYLOAD_SIZE
+        )
         checkpoint_lsn = self._log.append(
             fmt.KIND_CHECKPOINT,
             self._last_record_lsn,
             0,
-            self._page_count.to_bytes(4, "little"),
+            fmt.encode_checkpoint_payload(redo_lsn, self._page_count),
         )
         self._log.sync()
         self._images.clear()
@@ -505,11 +514,53 @@ class PageStore:
         self._last_checkpoint_lsn = checkpoint_lsn
         self._maybe_crash("after_checkpoint_record")
         removed = self._log.recycle(
-            fmt.segment_of(checkpoint_lsn, self.config.segment_size), recycle_limit
+            fmt.segment_of(redo_lsn, self.config.segment_size), recycle_limit
         )
         return CheckpointStats(
             pages_written=pages,
-            redo_lsn=checkpoint_lsn + fmt.align(fmt.RECORD_HEADER_SIZE + 4),
+            redo_lsn=redo_lsn,
+            segments_removed=removed,
+        )
+
+    def _checkpoint_two_phase(self, recycle_limit: int | None) -> CheckpointStats | None:
+        """后台 checkpoint: 锁内取快照, 锁外刷盘, 再锁内写记录与回收。
+
+        与手动 checkpoint 的差别只在重放起点: 这里取快照时的 WAL 末尾, 期间并发提交
+        追加的记录位于 checkpoint 记录之前, 但仍在 redo 之后, 恢复时会照常重放。
+
+        :param recycle_limit: 单次最多回收的段数
+        :return: checkpoint 结果; 有写事务或正在同步时返回 `None`
+        """
+        with self._lock:
+            if self._tx_open or self._syncing:
+                return None
+            target_lsn = self._log.next_lsn
+            page_count = self._page_count
+            snapshot = self._pager.snapshot_dirty()
+
+        self._await_durable(target_lsn, force=True)
+        written = self._pager.write_pages(snapshot, sync=True)
+
+        with self._lock:
+            checkpoint_lsn = self._log.append(
+                fmt.KIND_CHECKPOINT,
+                self._last_record_lsn,
+                0,
+                fmt.encode_checkpoint_payload(target_lsn, page_count),
+            )
+            self._last_record_lsn = checkpoint_lsn
+            self._last_checkpoint_lsn = checkpoint_lsn
+
+        self._await_durable(checkpoint_lsn, force=True)
+
+        with self._lock:
+            self._images.clear()
+            removed = self._log.recycle(
+                fmt.segment_of(target_lsn, self.config.segment_size), recycle_limit
+            )
+        return CheckpointStats(
+            pages_written=written,
+            redo_lsn=target_lsn,
             segments_removed=removed,
         )
 
@@ -543,15 +594,17 @@ class PageStore:
         """后台按间隔刷脏, 并在 WAL 超过阈值时分批 checkpoint/回收。"""
         interval = self.config.flush_interval_ms or 100
         while not self._flush_stop.wait(interval / 1000):
-            with self._lock:
-                try:
+            try:
+                with self._lock:
                     if self.config.flush_interval_ms is not None:
                         self._pager.flush(sync=False)
-                    if not self._tx_open and self._checkpoint_due():
-                        self._checkpoint_locked(4)
-                except Exception as exc:  # noqa: BLE001 - 线程内保留原始异常供诊断
-                    self._flush_error = exc
-                    return
+                    due = not self._tx_open and self._checkpoint_due()
+                if due:
+                    with self._checkpoint_lock:
+                        self._checkpoint_two_phase(4)
+            except Exception as exc:  # noqa: BLE001 - 线程内保留原始异常供诊断
+                self._flush_error = exc
+                return
 
     def _open_data(self, store_id: bytes | None) -> fmt.Page0Header:
         size = self.data_path.stat().st_size if self.data_path.exists() else 0
@@ -600,7 +653,10 @@ class PageStore:
 
     def _replay(self, scan) -> tuple[int, int]:
         checkpoint = scan.last_checkpoint
-        redo_lsn = checkpoint.end_lsn if checkpoint is not None else 0
+        if checkpoint is not None:
+            redo_lsn, _ = fmt.decode_checkpoint_payload(checkpoint.payload)
+        else:
+            redo_lsn = 0
         batches = 0
         pages = 0
         for batch in scan.batches:
@@ -683,16 +739,17 @@ class PageStore:
         self._maybe_crash("after_pool_apply")
         return commit_lsn
 
-    def _await_durable(self, commit_lsn: int) -> None:
+    def _await_durable(self, commit_lsn: int, *, force: bool = False) -> None:
         """等待 `commit_lsn` 落盘; 并发提交共享同一次 `fsync`。
 
         第一个发现持久点不足的提交者成为组首领: 在锁外 `fsync` 一个独立的文件描述符,
         其余提交者继续追加并等待。首领完成后推进 `durable_lsn`, 唤醒下一组。
 
         :param commit_lsn: 本次提交记录的 LSN
+        :param force: 即使 `sync=False` 也执行 `fsync`(checkpoint 用)
         :raises OSError: `fsync` 失败; 之后本库拒绝新的提交
         """
-        if not self.config.sync:
+        if not self.config.sync and not force:
             return
         while True:
             with self._sync_cond:
@@ -863,7 +920,9 @@ class StoreReader:
         self._pages.clear()
         scan = self._scan(0)
         checkpoint = scan.last_checkpoint
-        redo_lsn = checkpoint.end_lsn if checkpoint is not None else 0
+        redo_lsn = 0
+        if checkpoint is not None:
+            redo_lsn, _ = fmt.decode_checkpoint_payload(checkpoint.payload)
         self._end_lsn = redo_lsn
         return self._apply(scan, redo_lsn)
 

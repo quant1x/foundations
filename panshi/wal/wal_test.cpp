@@ -311,7 +311,7 @@ namespace {
         tampered[0] ^= 0xFFU;
         check_throws<WalFormatError>("段头/magic", [&] { decode_segment_header(tampered); });
         tampered    = std::vector<std::uint8_t>(encoded.begin(), encoded.end());
-        tampered[4] = 3;
+        tampered[4] = static_cast<std::uint8_t>(FORMAT_VERSION + 1);
         check_throws<WalFormatError>("段头/版本", [&] { decode_segment_header(tampered); });
         tampered    = std::vector<std::uint8_t>(encoded.begin(), encoded.end());
         tampered[6] = 32;
@@ -365,7 +365,7 @@ namespace {
         broken_page0[0] ^= 0xFFU;
         check_throws<WalFormatError>("页 0/magic", [&] { decode_page0(broken_page0); });
         broken_page0    = std::vector<std::uint8_t>(encoded_page0.begin(), encoded_page0.end());
-        broken_page0[4] = 3;
+        broken_page0[4] = static_cast<std::uint8_t>(FORMAT_VERSION + 1);
         check_throws<WalFormatError>("页 0/版本", [&] { decode_page0(broken_page0); });
         broken_page0 = std::vector<std::uint8_t>(encoded_page0.begin(), encoded_page0.end());
         broken_page0[56] ^= 0xFFU;
@@ -1519,7 +1519,7 @@ namespace {
             check("扫描/未提交尾部不可见", pending.batches.size() == 1 && pending.records.size() == 3);
 
             const auto checkpoint_lsn = log.next_lsn();
-            log.append(KIND_CHECKPOINT, orphan, 0, std::vector<std::uint8_t>{2, 0, 0, 0});
+            log.append(KIND_CHECKPOINT, orphan, 0, encode_checkpoint_payload(0, 2));
             log.sync();
             const auto with_checkpoint = reader.scan();
             check("扫描/独立 checkpoint", with_checkpoint.checkpoints.size() == 1);
@@ -1531,7 +1531,7 @@ namespace {
         const fs::path checkpoint_root = workspace("reader-checkpoint");
         {
             WalLog log(checkpoint_root, 512, 1U << 20U, id);
-            log.append(KIND_CHECKPOINT, 0, 64, std::vector<std::uint8_t>{1, 0, 0, 0});
+            log.append(KIND_CHECKPOINT, 0, 64, encode_checkpoint_payload(0, 1));
             log.sync();
         }
         WalReader checkpoint_reader(checkpoint_root, 512, 1U << 20U, id);

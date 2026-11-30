@@ -132,8 +132,8 @@ namespace panshi::wal {
         pages_.clear();
         const WalScan       scan       = scan_wal(0);
         const WalRecord    *checkpoint = scan.last_checkpoint();
-        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
-        end_lsn_                       = redo;
+        const std::uint64_t redo = checkpoint != nullptr ? decode_checkpoint_payload(checkpoint->payload).redo_lsn : 0;
+        end_lsn_                 = redo;
         return apply(scan, redo);
     }
 
@@ -316,16 +316,16 @@ namespace panshi::wal {
         log_->sync();
         const std::size_t pages = pager_->flush(true);
         maybe_crash("after_data_flush");
+        const std::uint64_t redo_lsn       = log_->next_lsn() + align_up(RECORD_HEADER_SIZE + CHECKPOINT_PAYLOAD_SIZE);
         const std::uint64_t checkpoint_lsn = log_->append(
-            KIND_CHECKPOINT, last_record_lsn_, 0, uint32_bytes(page_count_));
+            KIND_CHECKPOINT, last_record_lsn_, 0, encode_checkpoint_payload(redo_lsn, page_count_));
         log_->sync();
         maybe_crash("after_checkpoint_record");
         images_.clear();
         last_record_lsn_          = checkpoint_lsn;
         last_checkpoint_lsn_      = checkpoint_lsn;
-        const std::size_t removed = log_->recycle_limited(segment_of(checkpoint_lsn, config_.segment_size),
-                                                          recycle_limit);
-        return CheckpointStats{pages, checkpoint_lsn + align_up(RECORD_HEADER_SIZE + 4), removed};
+        const std::size_t removed = log_->recycle_limited(segment_of(redo_lsn, config_.segment_size), recycle_limit);
+        return CheckpointStats{pages, redo_lsn, removed};
     }
 
     void PageStore::close() {
@@ -418,9 +418,9 @@ namespace panshi::wal {
 
     std::pair<std::uint64_t, std::uint64_t> PageStore::replay(const WalScan &scan) {
         const WalRecord    *checkpoint = scan.last_checkpoint();
-        const std::uint64_t redo       = checkpoint != nullptr ? checkpoint->end_lsn : 0;
-        std::uint64_t       batches    = 0;
-        std::uint64_t       pages      = 0;
+        const std::uint64_t redo = checkpoint != nullptr ? decode_checkpoint_payload(checkpoint->payload).redo_lsn : 0;
+        std::uint64_t       batches = 0;
+        std::uint64_t       pages   = 0;
         for (const WalBatch &batch : scan.batches) {
             if (batch.start_lsn < redo) {
                 continue;

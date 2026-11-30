@@ -271,10 +271,17 @@ func TestReaderBranches(t *testing.T) {
 	}
 
 	checkpoint := emptyWAL(t, "rd-checkpoint")
-	writeRaw(t, checkpoint, encodeRecord(KindCheckpoint, 0, 64, uint32LE(1)))
+	writeRaw(t, checkpoint, encodeRecord(KindCheckpoint, 0, 64, encodeCheckpointPayload(0, 1)))
 	scan, _ = readerScan(t, checkpoint, 0, [StoreIDSize]byte{})
 	if !scan.Torn {
 		t.Fatal("checkpoint")
+	}
+
+	checkpoint_batch := emptyWAL(t, "rd-checkpoint-batch")
+	writeRaw(t, checkpoint_batch, encodeRecord(KindCheckpoint, 0, 64, encodeCheckpointPayload(0, 1)))
+	scan, _ = readerScan(t, checkpoint_batch, 0, [StoreIDSize]byte{})
+	if !scan.Torn || scan.Reason != "checkpoint 不是独立记录" {
+		t.Fatalf("checkpoint 批次: %+v", scan)
 	}
 
 	chain := emptyWAL(t, "rd-chain")

@@ -222,7 +222,7 @@ namespace panshi::wal {
             case KIND_COMMIT:
                 return header.payload_len == 4;
             case KIND_CHECKPOINT:
-                return header.payload_len == 4;
+                return header.payload_len == CHECKPOINT_PAYLOAD_SIZE;
             case KIND_PAGE_DELTA:
                 return header.payload_len >= 12 && header.payload_len < 8 + page_size_;
             default:

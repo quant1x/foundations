@@ -349,6 +349,79 @@ release.set()
 waiter.join()
 store.close()
 
+# ---- 后台 checkpoint 不阻塞提交 -----------------------------------------
+
+root = workspace("store-async-checkpoint")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+async_page = tx.allocate()
+fill(tx.get(async_page), 0x31)
+tx.commit()
+
+original_write = store._pager.write_pages
+flushing = Event()
+resume = Event()
+
+
+def slow_write(pages, *, sync):
+    """刷盘开始后挂住, 让主线程在 checkpoint 进行中提交。
+
+    :param pages: 快照页
+    :param sync: 是否 fsync
+    :return: 写回页数
+    """
+    flushing.set()
+    assert resume.wait(5)
+    return original_write(pages, sync=sync)
+
+
+store._pager.write_pages = slow_write
+async_errors: list[BaseException] = []
+
+
+def run_async_checkpoint() -> None:
+    """在后台跑两阶段 checkpoint。"""
+    try:
+        store._checkpoint_two_phase(None)
+    except BaseException as exc:  # noqa: BLE001 - 线程内收集后回主线程断言
+        async_errors.append(exc)
+
+
+checkpoint_thread = Thread(target=run_async_checkpoint)
+checkpoint_thread.start()
+check("异步 checkpoint 已进入刷盘", flushing.wait(2))
+tx = store.begin()
+tx.get(async_page).data[6] = 0x32
+async_commit = tx.commit()
+check("checkpoint 期间提交返回", async_commit > 0)
+resume.set()
+checkpoint_thread.join(5)
+check(
+    "异步 checkpoint 完成",
+    not checkpoint_thread.is_alive() and not async_errors,
+    f"{async_errors[:1]}",
+)
+check("异步 checkpoint 推进 redo", store.stats().checkpoint_lsn > 0)
+store._pager.write_pages = original_write
+store.close()
+
+# 后台维护失败后不再推进 redo
+root = workspace("store-checkpoint-failed")
+store = open_store(root, store_id=STORE_ID)
+store._flush_error = RuntimeError("后台维护失败")
+expect("维护失败后拒绝 checkpoint", RuntimeError, store.checkpoint)
+store._flush_error = None
+store.close()
+
+# 有写事务时后台 checkpoint 直接跳过
+root = workspace("store-checkpoint-busy")
+store = open_store(root, store_id=STORE_ID)
+tx = store.begin()
+tx.allocate()
+check("有事务时后台 checkpoint 跳过", store._checkpoint_two_phase(None) is None)
+tx.rollback()
+store.close()
+
 # ---- 并发压力: 多线程提交 + 后台刷脏 + 跨进程读者 -----------------------
 
 root = workspace("store-stress")

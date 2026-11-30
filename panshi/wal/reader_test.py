@@ -158,7 +158,12 @@ root = workspace("reader-checkpoint")
 log = open_log(root)
 write_batch(log, {1: 0x11}, 2)
 checkpoint_lsn = log.next_lsn
-log.append(fmt.KIND_CHECKPOINT, _last_lsn(log), 0, (2).to_bytes(4, "little"))
+log.append(
+    fmt.KIND_CHECKPOINT,
+    _last_lsn(log),
+    0,
+    fmt.encode_checkpoint_payload(0, 2),
+)
 write_batch(log, {1: 0x44}, 2)
 log.sync()
 scan = reader(root).scan()
@@ -359,7 +364,9 @@ write_raw(root, fmt.encode_record(fmt.KIND_PAGE, 0, 72, page_payload(1, 0x11)))
 check("批次起点晚于记录", reader(root).scan().torn_at == fmt.SEGMENT_HEADER_SIZE)
 
 root = empty_log("reader-checkpoint")
-write_raw(root, fmt.encode_record(fmt.KIND_CHECKPOINT, 0, 64, (0).to_bytes(4, "little")))
+write_raw(
+    root, fmt.encode_record(fmt.KIND_CHECKPOINT, 0, 64, fmt.encode_checkpoint_payload(0, 0))
+)
 check("checkpoint 非独立记录", reader(root).scan().torn_at == fmt.SEGMENT_HEADER_SIZE)
 
 root = empty_log("reader-chain")
@@ -396,7 +403,12 @@ else:
     check("段头 magic 不符", False, "未抛 WalFormatError")
 
 root = empty_log("reader-bad-version")
-patch_header(root, lambda data: data.__setitem__(slice(4, 6), (3).to_bytes(2, "little")))
+patch_header(
+    root,
+    lambda data: data.__setitem__(
+        slice(4, 6), (fmt.FORMAT_VERSION + 1).to_bytes(2, "little")
+    ),
+)
 try:
     reader(root).scan()
 except WalFormatError:

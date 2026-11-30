@@ -17,14 +17,15 @@ import (
 
 // 格式常量。
 const (
-	FormatVersion     = 2
-	SegmentMagic      = 0x57414C31
-	Page0Magic        = 0x50534731
-	SegmentHeaderSize = 64
-	RecordHeaderSize  = 32
-	Page0HeaderSize   = 64
-	Alignment         = 8
-	StoreIDSize       = 16
+	FormatVersion         = 3
+	SegmentMagic          = 0x57414C31
+	Page0Magic            = 0x50534731
+	SegmentHeaderSize     = 64
+	RecordHeaderSize      = 32
+	Page0HeaderSize       = 64
+	CheckpointPayloadSize = 12
+	Alignment             = 8
+	StoreIDSize           = 16
 
 	KindCommit     = 1
 	KindPage       = 2
@@ -159,6 +160,20 @@ func validateSegmentSize(size uint64, pageSize uint32) error {
 }
 
 func align(n int) int { return (n + Alignment - 1) / Alignment * Alignment }
+
+func encodeCheckpointPayload(redoLSN uint64, pageCount uint32) []byte {
+	buf := make([]byte, CheckpointPayloadSize)
+	binary.LittleEndian.PutUint64(buf[0:8], redoLSN)
+	binary.LittleEndian.PutUint32(buf[8:12], pageCount)
+	return buf
+}
+
+func checkpointRedo(payload []byte) uint64 {
+	if len(payload) != CheckpointPayloadSize {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(payload[0:8])
+}
 
 func segmentOf(lsn, segmentSize uint64) uint64 { return lsn / segmentSize }
 

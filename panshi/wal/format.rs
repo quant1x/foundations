@@ -9,7 +9,7 @@
 use crate::wal::errors::{Result, WalError};
 
 /// 格式版本; 任何不兼容改动都要递增。
-pub const FORMAT_VERSION: u16 = 2;
+pub const FORMAT_VERSION: u16 = 3;
 /// 段头 magic(`"WAL1"`)。
 pub const SEGMENT_MAGIC: u32 = 0x5741_4C31;
 /// 页 0 头 magic(`"PSG1"`)。
@@ -18,6 +18,7 @@ pub const PAGE0_MAGIC: u32 = 0x5053_4731;
 pub const SEGMENT_HEADER_SIZE: usize = 64;
 pub const RECORD_HEADER_SIZE: usize = 32;
 pub const PAGE0_HEADER_SIZE: usize = 64;
+pub const CHECKPOINT_PAYLOAD_SIZE: usize = 12;
 pub const ALIGNMENT: usize = 8;
 pub const STORE_ID_SIZE: usize = 16;
 
@@ -393,6 +394,30 @@ pub fn decode_delta(payload: &[u8], page_size: u32) -> Result<(u32, u32, Vec<u8>
     Ok((pgno, offset, payload[12..].to_vec()))
 }
 
+/// 编码 checkpoint 载荷: `redo_lsn` 后跟 `page_count`。
+pub fn encode_checkpoint_payload(redo_lsn: u64, page_count: u32) -> [u8; CHECKPOINT_PAYLOAD_SIZE] {
+    let mut buf = [0u8; CHECKPOINT_PAYLOAD_SIZE];
+    buf[0..8].copy_from_slice(&redo_lsn.to_le_bytes());
+    buf[8..12].copy_from_slice(&page_count.to_le_bytes());
+    buf
+}
+
+/// 解码 checkpoint 载荷。
+///
+/// # 错误
+/// 载荷长度不等于 12 字节。
+pub fn decode_checkpoint_payload(payload: &[u8]) -> Result<(u64, u32)> {
+    if payload.len() != CHECKPOINT_PAYLOAD_SIZE {
+        return Err(WalError::Format(format!(
+            "checkpoint 载荷长度 {} 不等于 {CHECKPOINT_PAYLOAD_SIZE}",
+            payload.len()
+        )));
+    }
+    let redo_lsn = u64::from_le_bytes(payload[0..8].try_into().expect("长度已校验"));
+    let page_count = u32::from_le_bytes(payload[8..12].try_into().expect("长度已校验"));
+    Ok((redo_lsn, page_count))
+}
+
 pub fn encode_page0(header: &Page0Header) -> Result<[u8; PAGE0_HEADER_SIZE]> {
     validate_page_size(header.page_size)?;
     validate_segment_size(header.segment_size, header.page_size)?;
@@ -467,6 +492,16 @@ mod tests {
     }
 
     #[test]
+    fn checkpoint_payload_roundtrip() {
+        let payload = encode_checkpoint_payload(1234, 7);
+        assert_eq!(decode_checkpoint_payload(&payload).unwrap(), (1234, 7));
+        assert!(matches!(
+            decode_checkpoint_payload(&payload[..4]),
+            Err(WalError::Format(_))
+        ));
+    }
+
+    #[test]
     fn alignment_and_names() {
         assert_eq!(align(1, 8), 8);
         assert_eq!(align(9, 8), 16);
@@ -531,7 +566,7 @@ mod tests {
         ));
 
         let mut bad = valid;
-        bad[4..6].copy_from_slice(&3u16.to_le_bytes());
+        bad[4..6].copy_from_slice(&(FORMAT_VERSION + 1).to_le_bytes());
         assert!(matches!(
             decode_segment_header(&bad),
             Err(WalError::Format(_))
@@ -583,7 +618,7 @@ mod tests {
         assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
 
         let mut bad = valid;
-        bad[4..6].copy_from_slice(&3u16.to_le_bytes());
+        bad[4..6].copy_from_slice(&(FORMAT_VERSION + 1).to_le_bytes());
         reseal_segment(&mut bad);
         assert!(matches!(decode_page0(&bad), Err(WalError::Format(_))));
     }

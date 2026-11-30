@@ -17,14 +17,15 @@
 namespace panshi::wal {
 
     /// 磁盘格式版本: 段头与页 0 各存一份, 不匹配即拒绝打开。
-    inline constexpr std::uint32_t FORMAT_VERSION      = 2;
-    inline constexpr std::uint32_t SEGMENT_MAGIC       = 0x57414C31;  // "WAL1"
-    inline constexpr std::uint32_t PAGE0_MAGIC         = 0x50534731;  // "PSG1"
-    inline constexpr std::size_t   SEGMENT_HEADER_SIZE = 64;
-    inline constexpr std::size_t   RECORD_HEADER_SIZE  = 32;
-    inline constexpr std::size_t   PAGE0_HEADER_SIZE   = 64;
-    inline constexpr std::size_t   ALIGNMENT           = 8;
-    inline constexpr std::size_t   STORE_ID_SIZE       = 16;
+    inline constexpr std::uint32_t FORMAT_VERSION          = 3;
+    inline constexpr std::uint32_t SEGMENT_MAGIC           = 0x57414C31;  // "WAL1"
+    inline constexpr std::uint32_t PAGE0_MAGIC             = 0x50534731;  // "PSG1"
+    inline constexpr std::size_t   SEGMENT_HEADER_SIZE     = 64;
+    inline constexpr std::size_t   RECORD_HEADER_SIZE      = 32;
+    inline constexpr std::size_t   PAGE0_HEADER_SIZE       = 64;
+    inline constexpr std::size_t   CHECKPOINT_PAYLOAD_SIZE = 12;
+    inline constexpr std::size_t   ALIGNMENT               = 8;
+    inline constexpr std::size_t   STORE_ID_SIZE           = 16;
 
     /// 记录类型: 提交、整页镜像、checkpoint。
     inline constexpr std::uint8_t KIND_COMMIT     = 1;
@@ -207,6 +208,21 @@ namespace panshi::wal {
     ///
     /// @throws WalFormatError 长度、区间或尺寸不符
     DecodedDelta decode_delta(std::span<const std::uint8_t> payload, std::uint32_t page_size);
+
+    /// 编码 checkpoint 载荷: `redo_lsn` 后跟页数。
+    std::array<std::uint8_t, CHECKPOINT_PAYLOAD_SIZE> encode_checkpoint_payload(std::uint64_t redo_lsn,
+                                                                                std::uint32_t page_count);
+
+    /// checkpoint 载荷的解码结果。
+    struct DecodedCheckpoint {
+        std::uint64_t redo_lsn   = 0;
+        std::uint32_t page_count = 0;
+    };
+
+    /// 解码并校验 checkpoint 载荷。
+    ///
+    /// @throws WalFormatError 长度不等于 12 字节
+    DecodedCheckpoint decode_checkpoint_payload(std::span<const std::uint8_t> payload);
 
     std::array<std::uint8_t, PAGE0_HEADER_SIZE> encode_page0(const Page0Header &header);
 

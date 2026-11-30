@@ -297,6 +297,25 @@ namespace panshi::wal {
         return delta;
     }
 
+    std::array<std::uint8_t, CHECKPOINT_PAYLOAD_SIZE> encode_checkpoint_payload(std::uint64_t redo_lsn,
+                                                                                std::uint32_t page_count) {
+        std::array<std::uint8_t, CHECKPOINT_PAYLOAD_SIZE> buf{};
+        write_u64(buf, 0, redo_lsn);
+        write_u32(buf, 8, page_count);
+        return buf;
+    }
+
+    DecodedCheckpoint decode_checkpoint_payload(std::span<const std::uint8_t> payload) {
+        if (payload.size() != CHECKPOINT_PAYLOAD_SIZE) {
+            throw WalFormatError("checkpoint 载荷长度 " + std::to_string(payload.size()) + " 不等于 " +
+                                 std::to_string(CHECKPOINT_PAYLOAD_SIZE));
+        }
+        DecodedCheckpoint decoded;
+        decoded.redo_lsn   = read_u64(payload, 0);
+        decoded.page_count = read_u32(payload, 8);
+        return decoded;
+    }
+
     std::array<std::uint8_t, PAGE0_HEADER_SIZE> encode_page0(const Page0Header &header) {
         validate_page_size(header.page_size);
         validate_segment_size(header.segment_size, header.page_size);

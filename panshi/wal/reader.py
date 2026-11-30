@@ -285,7 +285,7 @@ class WalReader:
         if header.kind == fmt.KIND_COMMIT:
             return header.payload_len == 4
         if header.kind == fmt.KIND_CHECKPOINT:
-            return header.payload_len == 4
+            return header.payload_len == fmt.CHECKPOINT_PAYLOAD_SIZE
         return False
 
     def _aggregate(

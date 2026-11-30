@@ -167,7 +167,7 @@ def reseal_record(buf: bytearray, total: int) -> bytes:
 
 
 blob = bytearray(fmt.encode_segment_header(header))
-struct.pack_into("<H", blob, 4, 3)
+struct.pack_into("<H", blob, 4, fmt.FORMAT_VERSION + 1)
 expect_error("段头版本不符", WalFormatError, fmt.decode_segment_header, reseal_segment(blob))
 
 blob = bytearray(fmt.encode_segment_header(header))
@@ -183,9 +183,13 @@ struct.pack_into("<I", page, 0, 0xDEADBEEF)
 expect_error("页 0 magic 不符", WalFormatError, fmt.decode_page0, reseal_segment(page))
 
 page = bytearray(fmt.encode_page0(page0))
-struct.pack_into("<H", page, 4, 3)
+struct.pack_into("<H", page, 4, fmt.FORMAT_VERSION + 1)
 struct.pack_into("<I", page, 56, fmt.crc32c(bytes(page[:56])))
 expect_error("页 0 版本不符", WalFormatError, fmt.decode_page0, bytes(page))
+
+redo, count = fmt.decode_checkpoint_payload(fmt.encode_checkpoint_payload(1234, 7))
+check("checkpoint 载荷往返", redo == 1234 and count == 7)
+expect_error("checkpoint 载荷长度不足", WalFormatError, fmt.decode_checkpoint_payload, b"short")
 
 delta = fmt.encode_delta_payload(3, 10, b"abcd")
 pgno, offset, chunk = fmt.decode_delta(delta, 512)

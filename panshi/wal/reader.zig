@@ -283,7 +283,8 @@ pub const WalReader = struct {
         return switch (header.kind) {
             wal.KIND_PAGE => header.payload_len == 8 + self.page_size,
             wal.KIND_PAGE_DELTA => header.payload_len >= 12 and header.payload_len < 8 + self.page_size,
-            wal.KIND_COMMIT, wal.KIND_CHECKPOINT => header.payload_len == 4,
+            wal.KIND_COMMIT => header.payload_len == 4,
+            wal.KIND_CHECKPOINT => header.payload_len == wal.CHECKPOINT_PAYLOAD_SIZE,
             else => false,
         };
     }

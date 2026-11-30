@@ -94,7 +94,7 @@ func TestFormatCoverage(t *testing.T) {
 	}
 	cases := []func([]byte){
 		func(buf []byte) { buf[0] ^= 0xFF },
-		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 3) },
+		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], FormatVersion+1) },
 		func(buf []byte) { binary.LittleEndian.PutUint16(buf[6:], 32) },
 		func(buf []byte) { binary.LittleEndian.PutUint64(buf[24:], 1) },
 		func(buf []byte) { buf[20] ^= 0xFF },
@@ -120,7 +120,7 @@ func TestFormatCoverage(t *testing.T) {
 	}
 	for index, mutate := range []func([]byte){
 		func(buf []byte) { buf[0] ^= 0xFF },
-		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], 3) },
+		func(buf []byte) { binary.LittleEndian.PutUint16(buf[4:], FormatVersion+1) },
 		func(buf []byte) { buf[20] ^= 0xFF },
 	} {
 		buf := append([]byte(nil), pageBlob...)
@@ -279,7 +279,7 @@ func TestReaderCoverage(t *testing.T) {
 		t.Fatal("magic")
 	}
 	data[0] ^= 0xFF
-	binary.LittleEndian.PutUint16(data[4:], 3)
+	binary.LittleEndian.PutUint16(data[4:], FormatVersion+1)
 	os.WriteFile(path, data, 0o644)
 	if _, err := readerScan(t, walDir, 0, [StoreIDSize]byte{}); !errors.Is(err, ErrFormat) {
 		t.Fatal("版本")
@@ -594,4 +594,14 @@ func TestRollbackDiscard(t *testing.T) {
 		t.Fatal("回滚后读到页")
 	}
 	store.Close()
+}
+
+func TestCheckpointRedo(t *testing.T) {
+	payload := encodeCheckpointPayload(1234, 7)
+	if got := checkpointRedo(payload); got != 1234 {
+		t.Fatalf("redo = %d", got)
+	}
+	if got := checkpointRedo(payload[:4]); got != 0 {
+		t.Fatalf("短载荷 redo = %d", got)
+	}
 }
