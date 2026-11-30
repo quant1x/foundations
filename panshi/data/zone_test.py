@@ -497,6 +497,40 @@ def case_tzif_errors() -> None:
             check(f"畸形 TZif 被拒 {label}", True)
 
 
+def case_load_posix() -> None:
+    """POSIX TZ 字符串: 固定偏移、换季规则、方括号名与非法输入。"""
+    check("POSIX 固定偏移", zone.load_posix("CST-8").offset_info(0) == tzif.OffsetInfo(28800, "CST", False))
+    rule = zone.load_posix("EST5EDT,M3.2.0,M11.1.0")
+    check("POSIX 夏季", rule.offset_info(1720000000) == tzif.OffsetInfo(-4 * 3600, "EDT", True))
+    check("POSIX 冬季", rule.offset_info(1710000000) == tzif.OffsetInfo(-5 * 3600, "EST", False))
+    angled = zone.load_posix("<+0330>-3:30")
+    check("POSIX 方括号名", angled.offset_info(0) == tzif.OffsetInfo(12600, "+0330", False))
+    moment = datetime(2024, 7, 1, 12, 0, tzinfo=rule)
+    check("POSIX 可交给 datetime", moment.utcoffset() == timedelta(hours=-4) and moment.tzname() == "EDT")
+    for bad in ["", "EST", "EST5EDT", "CST-8x", "EST5EDT,M3.2.0"]:
+        try:
+            zone.load_posix(bad)
+            check(f"非法 POSIX 被拒 {bad!r}", False)
+        except ValueError:
+            check(f"非法 POSIX 被拒 {bad!r}", True)
+
+
+def case_transitions() -> None:
+    """规则变化的时刻: 转移表、尾部规则、固定偏移与区间边界。"""
+    root = _build_root()
+    try:
+        _use_root(root)
+        year = (1704067200, 1735689600)
+        check("转移表区间", zone.transitions("Test/Dst", *year) == (_SPRING, _AUTUMN))
+        check("尾部规则区间", zone.transitions("Test/Posix", *year) == (_SPRING, _AUTUMN))
+        check("固定偏移无转移", zone.transitions("Test/Fixed", 0, 4102444800) == ())
+        check("空区间", zone.transitions("Test/Dst", _SPRING, _SPRING) == ())
+        check("起点含", zone.transitions("Test/Dst", _SPRING, _AUTUMN) == (_SPRING,))
+        check("起点后不含", zone.transitions("Test/Dst", _SPRING + 1, _AUTUMN + 1) == (_AUTUMN,))
+    finally:
+        _restore()
+
+
 def case_samples(write: bool = False) -> None:
     """跨语言对拍样本: 期望值只由本模块生成, 其它语言读同一份 JSON。
 
@@ -574,12 +608,41 @@ def _sample_data() -> dict:
                 "abbreviation": info.abbreviation,
                 "isdst": info.isdst,
             })
+        posix = []
+        for spec, moment in [
+            ("CST-8", 0),
+            ("EST5EDT,M3.2.0,M11.1.0", 1710000000),
+            ("EST5EDT,M3.2.0,M11.1.0", 1720000000),
+            ("<+0330>-3:30", 0),
+        ]:
+            info = zone.load_posix(spec).offset_info(moment)
+            posix.append({
+                "spec": spec,
+                "timestamp": moment,
+                "offset": info.offset,
+                "abbreviation": info.abbreviation,
+                "isdst": info.isdst,
+            })
+        transitions = []
+        for name, start, end in [
+            ("Test/Dst", 1704067200, 1735689600),
+            ("Test/Posix", 1704067200, 1735689600),
+            ("Test/Fixed", 0, 4102444800),
+        ]:
+            transitions.append({
+                "zone": name,
+                "start": start,
+                "end": end,
+                "times": list(zone.transitions(name, start, end)),
+            })
         return {
             "zones": sorted(zones),
             "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in zones.items()},
             "offsets": offsets,
             "civils": civils,
             "infos": infos,
+            "posix": posix,
+            "transitions": transitions,
         }
     finally:
         _restore()
@@ -610,6 +673,8 @@ def main() -> int:
     case_offset_seconds()
     case_offset_info()
     case_tzif_errors()
+    case_load_posix()
+    case_transitions()
     case_samples()
     print()
     if _failures:

@@ -19,7 +19,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 
-__all__ = ["OffsetInfo", "Tzif", "ZoneType", "parse"]
+__all__ = ["OffsetInfo", "Tzif", "ZoneType", "parse", "parse_posix"]
 
 _SECONDS_PER_DAY = 86400
 _EPOCH_ORDINAL = 719163  # date(1970, 1, 1).toordinal()
@@ -142,6 +142,33 @@ class Tzif(tzinfo):
         :return: 偏移、缩写与 DST 标志
         """
         return self._info_at(timestamp)
+
+    def transitions_between(self, start: int, end: int) -> tuple[int, ...]:
+        """区间 `[start, end)` 内规则发生变化的时刻, 升序。
+
+        规则变化指偏移、缩写或 DST 标志有任一项不同; 只改类型记录不改可见结果的转移不计。
+        末条转移之后的时刻由 POSIX 尾部推算, 没有尾部时不再有转移。
+
+        :param start: 区间起点, 含
+        :param end: 区间终点, 不含
+        :return: 变化时刻
+        """
+        if end <= start:
+            return ()
+        candidates = [at for at in self.transitions if start <= at < end]
+        footer = self._footer
+        if footer is not None and footer.has_dst:
+            first = _civil_year(max(start, self.transitions[-1] + 1) if self.transitions else start)
+            for year in range(first, _civil_year(end) + 1):
+                for rule, offset in ((footer.start, footer.std_offset), (footer.end, footer.dst_offset)):
+                    at = _rule_day(rule, year) * _SECONDS_PER_DAY + rule.seconds - offset
+                    if start <= at < end:
+                        candidates.append(at)
+        changes = []
+        for at in sorted(set(candidates)):
+            if self._info_at(at - 1) != self._info_at(at):
+                changes.append(at)
+        return tuple(changes)
 
     def utcoffset(self, dt: datetime | None) -> timedelta | None:
         """墙钟时刻的 UTC 偏移。
@@ -275,6 +302,25 @@ def parse(name: str, data: bytes) -> Tzif:
     return Tzif.parse(name, data)
 
 
+def parse_posix(spec: str) -> Tzif:
+    """把 POSIX TZ 字符串解析成 [`Tzif`]。
+
+    结果没有转移表, 全部时刻按尾部规则推算; 只有标准时间时不带夏令时。
+
+    :param spec: POSIX TZ 字符串, 如 `CST-8` 或 `EST5EDT,M3.2.0,M11.1.0`
+    :return: 解析出的时区对象
+    :raises ValueError: 字符串不完整、带多余内容, 或有夏令时名却没有换季规则
+    """
+    if not isinstance(spec, str):
+        raise TypeError(f"POSIX TZ 需要 str, 收到 {type(spec).__name__}")
+    text = spec.strip()
+    footer = _parse_posix(text)
+    if footer is None:
+        raise ValueError("POSIX TZ 不能为空")
+    types = (ZoneType(footer.std_offset, False, footer.std_abbreviation),)
+    return Tzif(text, "posix", (), (), types, text)
+
+
 def _read_counts(data: bytes, offset: int) -> tuple[int, int, int, int, int, int]:
     if offset + _HEADER_SIZE > len(data):
         raise ValueError("TZif 头部不完整")
@@ -328,35 +374,49 @@ def _read_block(
 
 
 def _parse_posix(text: str) -> _Footer | None:
-    """解析尾部的 POSIX TZ 字符串; 空串或半截时返回 `None`。"""
+    """解析 POSIX TZ 字符串。
+
+    空串返回 `None`; 缺字段、夏令时名没有换季规则、或尾部有多余内容时抛 `ValueError`。
+
+    :param text: POSIX TZ 字符串
+    :return: 解析结果; 空串为 `None`
+    """
     if not text:
         return None
     position = 0
     std_abbreviation, position = _read_name(text, position)
+    if not std_abbreviation:
+        raise ValueError("POSIX TZ 缺少标准时区名")
     value, position = _read_offset(text, position)
     if value is None:
-        return None
+        raise ValueError("POSIX TZ 缺少标准偏移")
     std_offset = -value
     footer = _Footer(std_abbreviation, std_offset, False, "", std_offset + 3600, _Rule(0), _Rule(0))
-    if position >= len(text) or text[position] == ",":
+    if position == len(text):
         return footer
     dst_abbreviation, position = _read_name(text, position)
+    if not dst_abbreviation:
+        raise ValueError("POSIX TZ 缺少夏令时名")
     dst_offset = std_offset + 3600
     if position < len(text) and text[position] != ",":
         value, position = _read_offset(text, position)
         if value is None:
-            return footer
+            raise ValueError("POSIX TZ 夏令时偏移非法")
         dst_offset = -value
-    if position >= len(text) or text[position] != ",":
-        return footer
+    if position == len(text) or text[position] != ",":
+        raise ValueError("POSIX TZ 有夏令时名但没有换季规则")
     position += 1
     start, position = _read_rule(text, position)
     if position < len(text) and text[position] == "/":
         start, position = _with_time(start, text, position)
+    if position >= len(text) or text[position] != ",":
+        raise ValueError("POSIX TZ 缺少结束规则")
     position += 1
     end, position = _read_rule(text, position)
     if position < len(text) and text[position] == "/":
         end, position = _with_time(end, text, position)
+    if position != len(text):
+        raise ValueError(f"POSIX TZ 尾部有多余内容: {text[position:]!r}")
     return _Footer(std_abbreviation, std_offset, True, dst_abbreviation, dst_offset, start, end)
 
 

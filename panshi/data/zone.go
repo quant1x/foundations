@@ -8,6 +8,8 @@
 package data
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -36,6 +38,8 @@ var (
 	ErrInvalidName = errors.New("invalid zone name")
 	// ErrUnknownZone 名字合法但 tzdb 里没有。
 	ErrUnknownZone = errors.New("unknown zone")
+	// ErrInvalidPosix POSIX TZ 字符串不完整或带多余内容。
+	ErrInvalidPosix = errors.New("invalid POSIX TZ")
 )
 
 // OffsetInfo 是某时刻在该时区的偏移、缩写与 DST 标志。
@@ -144,6 +148,213 @@ func collectZoneNames(root string) ([]string, error) {
 		return nil, err
 	}
 	return names, nil
+}
+
+// LoadPosix 把 POSIX TZ 字符串解析成 *time.Location, 不读盘、不碰 tzdb。
+//
+// 结果没有转移表, 全部时刻按规则推算; 只有标准时间时不带夏令时。
+func LoadPosix(spec string) (*time.Location, error) {
+	if err := checkPosix(spec); err != nil {
+		return nil, err
+	}
+	zone, err := time.LoadLocationFromTZData(spec, posixTZIF(spec))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q", ErrInvalidPosix, spec)
+	}
+	return zone, nil
+}
+
+// posixTZIF 拼一个没有转移表、只有 POSIX 尾部的 TZif v2, 交给标准库解释规则。
+func posixTZIF(spec string) []byte {
+	var designations bytes.Buffer
+	designations.WriteString("UTC\x00")
+	var out bytes.Buffer
+	counts := []uint32{0, 0, 0, 0, 1, uint32(designations.Len())}
+	for range 2 {
+		out.WriteString("TZif2")
+		out.Write(make([]byte, 15))
+		for _, count := range counts {
+			_ = binary.Write(&out, binary.BigEndian, count)
+		}
+		_ = binary.Write(&out, binary.BigEndian, int32(0))
+		out.WriteByte(0)
+		out.WriteByte(0)
+		out.Write(designations.Bytes())
+	}
+	out.WriteByte('\n')
+	out.WriteString(spec)
+	out.WriteByte('\n')
+	return out.Bytes()
+}
+
+// Transitions 返回区间 [start, end) 内规则发生变化的时刻, 升序。
+//
+// 规则变化指偏移或缩写不同。转移表覆盖不到的时刻由 TZif 尾部的 POSIX 规则推算;
+// 固定偏移与没有转移的时区返回空切片。
+func Transitions(name string, start, end int64) ([]int64, error) {
+	if end <= start {
+		return nil, nil
+	}
+	zone, err := Load(name)
+	if err != nil {
+		return nil, err
+	}
+	times := make([]int64, 0, 2)
+	moment := time.Unix(start-1, 0).In(zone)
+	for {
+		_, boundary := moment.ZoneBounds()
+		if boundary.IsZero() {
+			break
+		}
+		at := boundary.Unix()
+		if at >= end || at <= moment.Unix() {
+			break
+		}
+		if at >= start && changedAt(zone, at) {
+			times = append(times, at)
+		}
+		moment = boundary.In(zone)
+	}
+	return times, nil
+}
+
+// changedAt 判断某一秒的两侧偏移或缩写是否不同。
+func changedAt(zone *time.Location, at int64) bool {
+	beforeName, beforeOffset := time.Unix(at-1, 0).In(zone).Zone()
+	afterName, afterOffset := time.Unix(at, 0).In(zone).Zone()
+	return beforeName != afterName || beforeOffset != afterOffset
+}
+
+// checkPosix 严格校验 POSIX TZ 字符串; 标准库对残缺尾部会静默退化, 这里先挡住。
+func checkPosix(spec string) error {
+	text := strings.TrimSpace(spec)
+	if text == "" {
+		return fmt.Errorf("%w: 空串", ErrInvalidPosix)
+	}
+	position := 0
+	if name, next := readPosixName(text, position); name != "" {
+		position = next
+	} else {
+		return fmt.Errorf("%w: 缺少标准时区名", ErrInvalidPosix)
+	}
+	next, ok := readPosixOffset(text, position)
+	if !ok {
+		return fmt.Errorf("%w: 缺少标准偏移", ErrInvalidPosix)
+	}
+	position = next
+	if position == len(text) {
+		return nil
+	}
+	if name, next := readPosixName(text, position); name != "" {
+		position = next
+	} else {
+		return fmt.Errorf("%w: 缺少夏令时名", ErrInvalidPosix)
+	}
+	if position < len(text) && text[position] != ',' {
+		if next, ok = readPosixOffset(text, position); !ok {
+			return fmt.Errorf("%w: 夏令时偏移非法", ErrInvalidPosix)
+		}
+		position = next
+	}
+	if position >= len(text) || text[position] != ',' {
+		return fmt.Errorf("%w: 有夏令时名但没有换季规则", ErrInvalidPosix)
+	}
+	position++
+	if position, ok = readPosixRule(text, position+0); !ok {
+		return fmt.Errorf("%w: 起始规则非法", ErrInvalidPosix)
+	}
+	position = skipPosixTime(text, position)
+	if position >= len(text) || text[position] != ',' {
+		return fmt.Errorf("%w: 缺少结束规则", ErrInvalidPosix)
+	}
+	position++
+	if position, ok = readPosixRule(text, position); !ok {
+		return fmt.Errorf("%w: 结束规则非法", ErrInvalidPosix)
+	}
+	position = skipPosixTime(text, position)
+	if position != len(text) {
+		return fmt.Errorf("%w: 尾部有多余内容 %q", ErrInvalidPosix, text[position:])
+	}
+	return nil
+}
+
+// readPosixName 读 `<...>` 或连续字母。
+func readPosixName(text string, position int) (string, int) {
+	if position < len(text) && text[position] == '<' {
+		if end := strings.IndexByte(text[position:], '>'); end >= 0 {
+			return text[position+1 : position+end], position + end + 1
+		}
+		return "", len(text)
+	}
+	start := position
+	for position < len(text) && ((text[position] >= 'a' && text[position] <= 'z') || (text[position] >= 'A' && text[position] <= 'Z')) {
+		position++
+	}
+	return text[start:position], position
+}
+
+// readPosixOffset 读 `[+-]hh[:mm[:ss]]`, 返回新的位置。
+func readPosixOffset(text string, position int) (int, bool) {
+	if position < len(text) && (text[position] == '+' || text[position] == '-') {
+		position++
+	}
+	next, ok := readPosixNumber(text, position)
+	if !ok {
+		return position, false
+	}
+	position = next
+	if position < len(text) && text[position] == ':' {
+		if position, ok = readPosixNumber(text, position+1); !ok {
+			return position, false
+		}
+		if position < len(text) && text[position] == ':' {
+			if position, ok = readPosixNumber(text, position+1); !ok {
+				return position, false
+			}
+		}
+	}
+	return position, true
+}
+
+// readPosixRule 读 `Jn` / `n` / `Mm.w.d`。
+func readPosixRule(text string, position int) (int, bool) {
+	if position >= len(text) {
+		return position, false
+	}
+	switch text[position] {
+	case 'J':
+		return readPosixNumber(text, position+1)
+	case 'M':
+		next, ok := readPosixNumber(text, position+1)
+		if !ok {
+			return position, false
+		}
+		if next, ok = readPosixNumber(text, next+1); !ok {
+			return position, false
+		}
+		return readPosixNumber(text, next+1)
+	default:
+		return readPosixNumber(text, position)
+	}
+}
+
+// skipPosixTime 跳过可选的 `/<时间>` 段。
+func skipPosixTime(text string, position int) int {
+	if position < len(text) && text[position] == '/' {
+		if next, ok := readPosixOffset(text, position+1); ok {
+			return next
+		}
+	}
+	return position
+}
+
+// readPosixNumber 读一段十进制数字。
+func readPosixNumber(text string, position int) (int, bool) {
+	start := position
+	for position < len(text) && text[position] >= '0' && text[position] <= '9' {
+		position++
+	}
+	return position, position > start
 }
 
 // Load 按时区名取 *time.Location, 数据来自 tzdb 缓存。

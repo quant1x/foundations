@@ -30,6 +30,8 @@ namespace panshi::data::detail {
         std::int32_t offset = 0;
         std::string  abbreviation;
         bool         isdst = false;
+
+        bool operator==(const OffsetInfo &) const = default;
     };
 
     /// 一个 TZif 文件(v1/v2/v3)的解析结果与查询。
@@ -37,6 +39,12 @@ namespace panshi::data::detail {
     public:
         /// 解析 TZif 字节; 结构异常时抛 std::runtime_error。
         static Tzif parse(const std::string &data);
+
+        /// 只用一条 POSIX TZ 字符串构造; 没有转移表, 残缺时抛 std::runtime_error。
+        static Tzif from_posix(const std::string &spec);
+
+        /// 区间 [start, end) 内规则发生变化的时刻, 升序。
+        [[nodiscard]] std::vector<std::int64_t> transitions_between(std::int64_t start, std::int64_t end) const;
 
         /// 某时刻的偏移、缩写与 DST 标志。
         [[nodiscard]] OffsetInfo offset_info(std::int64_t timestamp) const;
@@ -82,6 +90,8 @@ namespace panshi::data::detail {
         std::vector<Type>       types_;
         Footer                  footer_;
         std::size_t             default_index_ = 0;
+
+        static Footer parse_footer(const std::string &text);
 
         [[nodiscard]] OffsetInfo footer_info(std::int64_t timestamp) const;
         [[nodiscard]] OffsetInfo type_info(std::uint8_t index) const;

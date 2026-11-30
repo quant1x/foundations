@@ -28,6 +28,53 @@ use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
 
 use super::tzdb;
 
+/// 把 POSIX TZ 字符串解析成 [`TimeZone`], 不读盘、不碰 tzdb。
+///
+/// 结果没有转移表, 全部时刻按规则推算; 只有标准时间时不带夏令时。
+pub fn load_posix(spec: &str) -> Result<TimeZone, ZoneError> {
+    TimeZone::posix(spec).map_err(|_| ZoneError::InvalidPosix(spec.to_string()))
+}
+
+/// 区间 `[start, end)` 内该时区规则发生变化的时刻, 升序。
+///
+/// 规则变化指偏移、缩写或 DST 标志有任一项不同。转移表覆盖不到的时刻由 TZif 尾部的
+/// POSIX 规则推算; 固定偏移与没有转移的时区返回空列表。
+pub fn transitions(name: &str, start: i64, end: i64) -> Result<Vec<i64>, ZoneError> {
+    if end <= start {
+        return Ok(Vec::new());
+    }
+    let zone = load(name)?;
+    let begin =
+        Timestamp::from_second(start - 1).map_err(|error| ZoneError::Time(error.to_string()))?;
+    let mut times = Vec::new();
+    let mut previous = None;
+    for transition in zone.following(begin) {
+        let at = transition.timestamp().as_second();
+        // 没有尾部规则的 TZif 上, jiff 会一直重复最后一条转移; 出现回退或重复即结束
+        if previous.is_some_and(|value| at <= value) {
+            break;
+        }
+        previous = Some(at);
+        if at >= end {
+            break;
+        }
+        if at < start {
+            continue;
+        }
+        let moment =
+            Timestamp::from_second(at - 1).map_err(|error| ZoneError::Time(error.to_string()))?;
+        let before = zone.to_offset_info(moment);
+        let after = zone.to_offset_info(transition.timestamp());
+        if before.offset() != after.offset()
+            || before.abbreviation() != after.abbreviation()
+            || before.dst() != after.dst()
+        {
+            times.push(at);
+        }
+    }
+    Ok(times)
+}
+
 /// 墙钟时刻在该时区的类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalKind {
@@ -57,6 +104,8 @@ pub enum ZoneError {
     InvalidName(String),
     /// 名字合法但 tzdb 里没有
     UnknownZone(String),
+    /// POSIX TZ 字符串不完整或带多余内容
+    InvalidPosix(String),
     /// tzdb 无法就绪
     Tzdb(String),
     /// 时刻越界或 TZif 解析失败
@@ -68,6 +117,7 @@ impl fmt::Display for ZoneError {
         match self {
             Self::InvalidName(name) => write!(f, "非法时区名: {name:?}"),
             Self::UnknownZone(name) => write!(f, "tzdb 里没有这个时区: {name:?}"),
+            Self::InvalidPosix(spec) => write!(f, "POSIX TZ 非法: {spec:?}"),
             Self::Tzdb(message) => write!(f, "tzdb 不可用: {message}"),
             Self::Time(message) => write!(f, "时刻换算失败: {message}"),
         }
@@ -434,6 +484,21 @@ mod tests {
     }
 
     #[test]
+    fn posix_specs_are_validated() {
+        let moment = Timestamp::from_second(0).expect("timestamp");
+        assert_eq!(
+            load_posix("CST-8").expect("POSIX").to_offset_info(moment).offset().seconds(),
+            8 * 3600
+        );
+        for bad in ["", "EST", "EST5EDT", "CST-8x"] {
+            assert!(
+                matches!(load_posix(bad), Err(ZoneError::InvalidPosix(_))),
+                "{bad:?} 应被拒绝"
+            );
+        }
+    }
+
+    #[test]
     fn invalid_names_are_rejected() {
         for name in [
             "../etc/passwd",
@@ -645,6 +710,40 @@ mod tests {
             ));
         }
 
+        let mut posix = Vec::new();
+        for case in samples["posix"].as_array().expect("posix") {
+            let spec = case["spec"].as_str().expect("spec");
+            let timestamp = case["timestamp"].as_i64().expect("timestamp");
+            let moment = Timestamp::from_second(timestamp).expect("timestamp");
+            let zone = load_posix(spec).expect("load_posix");
+            let info = zone.to_offset_info(moment);
+            posix.push((
+                info.offset().seconds(),
+                case["offset"].as_i64().expect("offset") as i32,
+                info.abbreviation().to_string(),
+                case["abbreviation"].as_str().expect("abbreviation").to_string(),
+                info.dst().is_dst(),
+                case["isdst"].as_bool().expect("isdst"),
+            ));
+        }
+
+        let mut shifts = Vec::new();
+        for case in samples["transitions"].as_array().expect("transitions") {
+            let expected: Vec<i64> = case["times"]
+                .as_array()
+                .expect("times")
+                .iter()
+                .map(|value| value.as_i64().expect("time"))
+                .collect();
+            let actual = transitions(
+                case["zone"].as_str().expect("zone"),
+                case["start"].as_i64().expect("start"),
+                case["end"].as_i64().expect("end"),
+            )
+            .expect("transitions");
+            shifts.push((actual, expected));
+        }
+
         let mut infos = Vec::new();
         for case in samples["infos"].as_array().expect("infos") {
             let name = case["zone"].as_str().expect("zone");
@@ -666,6 +765,14 @@ mod tests {
         assert!(hashes_ok, "TZif 字节应与 Python 样本一致");
         assert!(names_ok, "时区清单应与样本一致");
         for (actual, expected) in offsets {
+            assert_eq!(actual, expected);
+        }
+        for (actual_offset, expected_offset, actual_abbreviation, expected_abbreviation, actual_isdst, expected_isdst) in posix {
+            assert_eq!(actual_offset, expected_offset);
+            assert_eq!(actual_abbreviation, expected_abbreviation);
+            assert_eq!(actual_isdst, expected_isdst);
+        }
+        for (actual, expected) in shifts {
             assert_eq!(actual, expected);
         }
         for (actual, expected_offset, expected_abbreviation, expected_isdst) in infos {

@@ -137,6 +137,37 @@ def offset_info(name: str, timestamp: float) -> tzif.OffsetInfo:
     return zone.offset_info(int(timestamp))
 
 
+@lru_cache(maxsize=None)
+def load_posix(spec: str) -> tzif.Tzif:
+    """把 POSIX TZ 字符串解析成 `tzinfo`, 不读盘、不碰 tzdb。
+
+    结果没有转移表, 全部时刻按规则推算; 只有标准时间时不带夏令时。进程内按字符串缓存。
+    与 tzdb 里的同名时区互不影响 —— 这里只按调用方给的规则解释。
+
+    :param spec: POSIX TZ 字符串, 如 `CST-8` 或 `EST5EDT,M3.2.0,M11.1.0`
+    :return: 解析出的时区对象
+    :raises ValueError: 字符串不完整、带多余内容, 或有夏令时名却没有换季规则
+    """
+    return tzif.parse_posix(spec)
+
+
+def transitions(name: str, start: int, end: int) -> tuple[int, ...]:
+    """区间 `[start, end)` 内该时区规则发生变化的时刻, 升序。
+
+    规则变化指偏移、缩写或 DST 标志有任一项不同。转移表覆盖不到的时刻由 TZif 尾部的
+    POSIX 规则推算; 固定偏移与没有转移的时区返回空元组。
+
+    :param name: IANA 时区名
+    :param start: 区间起点, 含
+    :param end: 区间终点, 不含
+    :return: 变化时刻
+    """
+    zone = load(name)
+    if not isinstance(zone, tzif.Tzif):
+        return ()
+    return zone.transitions_between(int(start), int(end))
+
+
 def classify_local(name: str, civil: datetime) -> str:
     """墙钟时刻在该时区的类型: `"ok"` / `"gap"` / `"fold"`。
 

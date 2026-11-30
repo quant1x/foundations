@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "tzif.h"
@@ -306,44 +307,104 @@ namespace panshi::data::detail {
 
         if (modern && offset < data.size() && data[offset] == '\n') {
             const auto end = data.find('\n', offset + 1);
-            if (end != std::string::npos) {
-                const std::string text     = data.substr(offset + 1, end - offset - 1);
-                std::size_t       position = 0;
-                Footer            footer;
-                footer.std_abbreviation     = read_name(text, position);
-                const std::int32_t standard = parse_offset(text, position);
-                footer.valid                = true;
-                footer.std_offset           = -standard;
-                footer.dst_offset           = footer.std_offset;
-                if (position < text.size() && text[position] != ',') {
-                    footer.dst_abbreviation = read_name(text, position);
-                    footer.has_dst          = true;
-                    if (position < text.size() && text[position] != ',') {
-                        footer.dst_offset = -parse_offset(text, position);
-                    } else {
-                        footer.dst_offset = footer.std_offset + 3600;
-                    }
-                    if (position < text.size() && text[position] == ',') {
-                        ++position;
-                        parse_rule(text, position, footer.start.kind, footer.start.a, footer.start.b, footer.start.c);
-                        if (position < text.size() && text[position] == '/') {
-                            ++position;
-                            footer.start.seconds = parse_offset(text, position);
-                        }
-                        ++position;  // ','
-                        parse_rule(text, position, footer.end.kind, footer.end.a, footer.end.b, footer.end.c);
-                        if (position < text.size() && text[position] == '/') {
-                            ++position;
-                            footer.end.seconds = parse_offset(text, position);
-                        }
-                    } else {
-                        footer.has_dst = false;
-                    }
-                }
-                result.footer_ = footer;
+            if (end == std::string::npos) {
+                throw std::runtime_error("TZif footer 未闭合");
             }
+            result.footer_ = parse_footer(data.substr(offset + 1, end - offset - 1));
         }
         return result;
+    }
+
+    Tzif::Footer Tzif::parse_footer(const std::string &text) {
+        std::size_t position = 0;
+        Footer      footer;
+        footer.std_abbreviation = read_name(text, position);
+        if (footer.std_abbreviation.empty()) {
+            throw std::runtime_error("TZif footer 缺少标准时区名");
+        }
+        footer.std_offset = -parse_offset(text, position);
+        footer.dst_offset = footer.std_offset;
+        footer.valid      = true;
+        if (position == text.size()) {
+            return footer;
+        }
+        footer.dst_abbreviation = read_name(text, position);
+        if (footer.dst_abbreviation.empty()) {
+            throw std::runtime_error("TZif footer 缺少夏令时名");
+        }
+        footer.has_dst    = true;
+        footer.dst_offset = footer.std_offset + 3600;
+        if (position < text.size() && text[position] != ',') {
+            footer.dst_offset = -parse_offset(text, position);
+        }
+        if (position >= text.size() || text[position] != ',') {
+            throw std::runtime_error("TZif footer 有夏令时名但没有换季规则");
+        }
+        ++position;
+        parse_rule(text, position, footer.start.kind, footer.start.a, footer.start.b, footer.start.c);
+        if (position < text.size() && text[position] == '/') {
+            ++position;
+            footer.start.seconds = parse_offset(text, position);
+        }
+        if (position >= text.size() || text[position] != ',') {
+            throw std::runtime_error("TZif footer 缺少结束规则");
+        }
+        ++position;
+        parse_rule(text, position, footer.end.kind, footer.end.a, footer.end.b, footer.end.c);
+        if (position < text.size() && text[position] == '/') {
+            ++position;
+            footer.end.seconds = parse_offset(text, position);
+        }
+        if (position != text.size()) {
+            throw std::runtime_error("TZif footer 尾部有多余内容");
+        }
+        return footer;
+    }
+
+    Tzif Tzif::from_posix(const std::string &spec) {
+        Tzif   zone;
+        Footer footer = parse_footer(spec);
+        zone.types_.push_back(Type{footer.std_offset, false, footer.std_abbreviation});
+        zone.default_index_ = 0;
+        zone.footer_        = std::move(footer);
+        return zone;
+    }
+
+    std::vector<std::int64_t> Tzif::transitions_between(std::int64_t start, std::int64_t end) const {
+        if (end <= start) {
+            return {};
+        }
+        std::vector<std::int64_t> candidates;
+        for (const auto &item : transitions_) {
+            if (start <= item.at && item.at < end) {
+                candidates.push_back(item.at);
+            }
+        }
+        if (footer_.valid && footer_.has_dst) {
+            const std::int64_t first =
+                civil_from_epoch(std::max(start, transitions_.empty() ? start : transitions_.back().at + 1)).year;
+            const auto add = [&](const Rule &rule, std::int32_t offset) {
+                for (std::int64_t year = first; year <= civil_from_epoch(end).year; ++year) {
+                    const std::int64_t at = rule_day(rule.kind, rule.a, rule.b, rule.c, static_cast<int>(year)) *
+                                                kSecondsPerDay +
+                                            rule.seconds - offset;
+                    if (start <= at && at < end) {
+                        candidates.push_back(at);
+                    }
+                }
+            };
+            add(footer_.start, footer_.std_offset);
+            add(footer_.end, footer_.dst_offset);
+        }
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+        std::vector<std::int64_t> changes;
+        for (const auto at : candidates) {
+            if (!(offset_info(at - 1) == offset_info(at))) {
+                changes.push_back(at);
+            }
+        }
+        return changes;
     }
 
     OffsetInfo Tzif::offset_info(std::int64_t timestamp) const {

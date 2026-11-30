@@ -22,6 +22,8 @@ const Samples = struct {
     offsets: []const struct { zone: []const u8, timestamp: i64, offset: i32 },
     civils: []const struct { zone: []const u8, civil: [6]i32, kind: []const u8, timestamp: i64 },
     infos: []const struct { zone: []const u8, timestamp: i64, offset: i32, abbreviation: []const u8, isdst: bool },
+    posix: []const struct { spec: []const u8, timestamp: i64, offset: i32, abbreviation: []const u8, isdst: bool },
+    transitions: []const struct { zone: []const u8, start: i64, end: i64, times: []const i64 },
 };
 
 const spring = 1_710_054_000; // 2024-03-10T07:00Z 前拨
@@ -274,6 +276,19 @@ test "与 Python 样本一致" {
         try testing.expectEqualStrings(case.abbreviation, info.abbreviation);
         try testing.expectEqual(case.isdst, info.isdst);
     }
+    for (samples.posix) |case| {
+        var item = try zone.loadPosix(allocator, case.spec);
+        defer item.deinit();
+        const info = item.offsetInfo(case.timestamp);
+        try testing.expectEqual(case.offset, info.offset);
+        try testing.expectEqualStrings(case.abbreviation, info.abbreviation);
+        try testing.expectEqual(case.isdst, info.isdst);
+    }
+    for (samples.transitions) |case| {
+        const times = try zone.transitions(fixture.cache(), case.zone, case.start, case.end);
+        defer allocator.free(times);
+        try testing.expectEqualSlices(i64, case.times, times);
+    }
     for (samples.civils) |case| {
         var item = try zone.load(fixture.cache(), case.zone);
         defer item.deinit();
@@ -292,6 +307,23 @@ test "与 Python 样本一致" {
         };
         try testing.expectEqualStrings(case.kind, kind);
         try testing.expectEqual(case.timestamp, item.toTimestamp(civil));
+    }
+}
+
+test "POSIX 规格" {
+    const allocator = testing.allocator;
+    var plain = try zone.loadPosix(allocator, "CST-8");
+    defer plain.deinit();
+    try testing.expectEqual(@as(i32, 8 * 3600), plain.offsetInfo(0).offset);
+    try testing.expectEqualStrings("CST", plain.offsetInfo(0).abbreviation);
+
+    var rule = try zone.loadPosix(allocator, "EST5EDT,M3.2.0,M11.1.0");
+    defer rule.deinit();
+    try testing.expectEqual(@as(i32, -4 * 3600), rule.offsetInfo(1_720_000_000).offset);
+    try testing.expectEqual(@as(i32, -5 * 3600), rule.offsetInfo(1_710_000_000).offset);
+
+    for ([_][]const u8{ "", "EST", "EST5EDT", "CST-8x" }) |bad| {
+        try testing.expectError(error.Malformed, zone.loadPosix(allocator, bad));
     }
 }
 

@@ -94,6 +94,22 @@ pub fn load(cache: Cache, name: []const u8) !Zone {
     return .{ .tzif_data = parsed };
 }
 
+/// 把 POSIX TZ 字符串解析成 [`Zone`]，不读盘、不碰 tzdb。
+///
+/// 结果没有转移表，全部时刻按规则推算；只有标准时间时不带夏令时。
+pub fn loadPosix(allocator: std.mem.Allocator, spec: []const u8) !Zone {
+    const parsed = try tzif.Tzif.fromPosix(allocator, spec);
+    return .{ .tzif_data = parsed };
+}
+
+/// 区间 [start, end) 内该时区规则发生变化的时刻，升序；调用方负责释放。
+pub fn transitions(cache: Cache, name: []const u8, start: i64, end: i64) ![]i64 {
+    var zone = try load(cache, name);
+    defer zone.deinit();
+    const data = zone.tzif_data orelse return cache.allocator.alloc(i64, 0);
+    return data.transitionsBetween(cache.allocator, start, end);
+}
+
 /// 当前 tzdb 的全部时区名，去重后排序；调用方用 [`freeZoneNames`] 释放。
 pub fn zones(cache: Cache) ![][]const u8 {
     const directory = try tzdb.ensure(options(cache));

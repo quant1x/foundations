@@ -231,6 +231,27 @@ int main() {
         }
         check("缩写与 DST 标志与样本一致", infos_ok);
 
+        bool posix_ok = true;
+        for (const auto &item : samples["posix"].GetArray()) {
+            const auto info =
+                panshi::data::load_posix(item["spec"].GetString()).offset_info(item["timestamp"].GetInt64());
+            posix_ok &= info.offset == item["offset"].GetInt() &&
+                        info.abbreviation == item["abbreviation"].GetString() && info.isdst == item["isdst"].GetBool();
+        }
+        check("POSIX 与样本一致", posix_ok);
+
+        bool transitions_ok = true;
+        for (const auto &item : samples["transitions"].GetArray()) {
+            const auto times = panshi::data::transitions(
+                item["zone"].GetString(), item["start"].GetInt64(), item["end"].GetInt64());
+            const auto &expected = item["times"].GetArray();
+            transitions_ok &= times.size() == expected.Size();
+            for (rapidjson::SizeType index = 0; transitions_ok && index < times.size(); ++index) {
+                transitions_ok &= times[index] == expected[index].GetInt64();
+            }
+        }
+        check("转移时刻与样本一致", transitions_ok);
+
         bool civils_ok = true;
         for (const auto &item : samples["civils"].GetArray()) {
             const auto               &parts = item["civil"].GetArray();
@@ -264,6 +285,19 @@ int main() {
     check("Etc/GMT-8 是 UTC+8", panshi::data::load("Etc/GMT-8").offset_at(0) == 8 * 3600);
     check("Etc/GMT+8 缩写", panshi::data::load("Etc/GMT+8").offset_info(0).abbreviation == "-08");
     check("UTC 缩写", panshi::data::load("UTC").offset_info(0).abbreviation == "UTC");
+    check("POSIX 固定偏移", panshi::data::load_posix("CST-8").offset_info(0).offset == 8 * 3600);
+    {
+        bool rejected = false;
+        for (const std::string &bad : {"", "EST", "EST5EDT", "CST-8x"}) {
+            try {
+                (void)panshi::data::load_posix(bad);
+            } catch (const panshi::data::ZoneError &) {
+                rejected = true;
+            }
+            check("POSIX 残缺被拒 " + bad, rejected);
+            rejected = false;
+        }
+    }
 
     check("固定 +8", panshi::data::load("Test/Fixed").offset_at(0) == 8 * 3600);
     check(

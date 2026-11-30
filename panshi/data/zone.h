@@ -52,8 +52,12 @@ namespace panshi::data {
         /// 墙钟转 Unix 时间戳, 单位秒; 缺口取跳前偏移, 折叠取较早一次。
         [[nodiscard]] std::int64_t to_timestamp(const Civil &civil) const;
 
+        /// 区间 [start, end) 内规则发生变化的时刻, 升序。
+        [[nodiscard]] std::vector<std::int64_t> transitions_between(std::int64_t start, std::int64_t end) const;
+
     private:
         friend Zone load(std::string_view name);
+        friend Zone load_posix(std::string_view spec);
 
         Zone() = default;
 
@@ -64,6 +68,12 @@ namespace panshi::data {
 
     /// 按时区名取 [`Zone`]; 固定偏移直接构造, 不触发下载。
     Zone load(std::string_view name);
+
+    /// 把 POSIX TZ 字符串解析成 [`Zone`], 不读盘、不碰 tzdb。
+    Zone load_posix(std::string_view spec);
+
+    /// 区间 [start, end) 内该时区规则发生变化的时刻, 升序。
+    std::vector<std::int64_t> transitions(std::string_view name, std::int64_t start, std::int64_t end);
 
     /// 当前 tzdb 的全部时区名, 去重后排序。
     std::vector<std::string> zones();

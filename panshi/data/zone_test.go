@@ -229,6 +229,22 @@ func TestClassifyAndResolve(t *testing.T) {
 	}
 }
 
+func TestLoadPosix(t *testing.T) {
+	plain, err := LoadPosix("CST-8")
+	if err != nil {
+		t.Fatalf("LoadPosix: %v", err)
+	}
+	moment := time.Unix(0, 0).In(plain)
+	if name, offset := moment.Zone(); name != "CST" || offset != 8*3600 {
+		t.Errorf("CST-8 = %s/%d", name, offset)
+	}
+	for _, bad := range []string{"", "EST", "EST5EDT", "CST-8x", "EST5EDT,M3.2.0"} {
+		if _, err := LoadPosix(bad); !errors.Is(err, ErrInvalidPosix) {
+			t.Errorf("LoadPosix(%q) = %v, 期望 ErrInvalidPosix", bad, err)
+		}
+	}
+}
+
 func TestManagedDirectory(t *testing.T) {
 	base := t.TempDir()
 	zoneinfo := filepath.Join(base, "2026.6", "tzdata", "zoneinfo", "Test")
@@ -305,6 +321,19 @@ type pythonSamples struct {
 		Kind      string `json:"kind"`
 		Timestamp int64  `json:"timestamp"`
 	} `json:"civils"`
+	Posix []struct {
+		Spec         string `json:"spec"`
+		Timestamp    int64  `json:"timestamp"`
+		Offset       int    `json:"offset"`
+		Abbreviation string `json:"abbreviation"`
+		IsDST        bool   `json:"isdst"`
+	} `json:"posix"`
+	Transitions []struct {
+		Zone  string  `json:"zone"`
+		Start int64   `json:"start"`
+		End   int64   `json:"end"`
+		Times []int64 `json:"times"`
+	} `json:"transitions"`
 	Infos []struct {
 		Zone         string `json:"zone"`
 		Timestamp    int64  `json:"timestamp"`
@@ -373,6 +402,24 @@ func TestPythonSamples(t *testing.T) {
 		offset, err := OffsetAt(item.Zone, item.Timestamp)
 		if err != nil || offset != item.Offset {
 			t.Errorf("%s@%d = %d (%v), 期望 %d", item.Zone, item.Timestamp, offset, err, item.Offset)
+		}
+	}
+	for _, item := range samples.Posix {
+		zone, err := LoadPosix(item.Spec)
+		if err != nil {
+			t.Errorf("LoadPosix(%q): %v", item.Spec, err)
+			continue
+		}
+		moment := time.Unix(item.Timestamp, 0).In(zone)
+		name, offset := moment.Zone()
+		if offset != item.Offset || name != item.Abbreviation || moment.IsDST() != item.IsDST {
+			t.Errorf("%q@%d = %s/%d/%v, 期望 %s/%d/%v", item.Spec, item.Timestamp, name, offset, moment.IsDST(), item.Abbreviation, item.Offset, item.IsDST)
+		}
+	}
+	for _, item := range samples.Transitions {
+		times, err := Transitions(item.Zone, item.Start, item.End)
+		if err != nil || !slices.Equal(times, item.Times) {
+			t.Errorf("%s [%d,%d) = %v (%v), 期望 %v", item.Zone, item.Start, item.End, times, err, item.Times)
 		}
 	}
 	for _, item := range samples.Infos {

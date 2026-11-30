@@ -163,6 +163,66 @@ pub const Tzif = struct {
         };
     }
 
+    /// 只用一条 POSIX TZ 字符串构造；没有转移表，残缺时返回 error.Malformed。
+    pub fn fromPosix(allocator: std.mem.Allocator, spec: []const u8) ParseError!Tzif {
+        const text = std.mem.trim(u8, spec, " \t\r\n");
+        const footer = try parseFooter(allocator, text);
+        const transitions = try allocator.alloc(Transition, 0);
+        errdefer allocator.free(transitions);
+        const types = try allocator.alloc(TypeInfo, 1);
+        errdefer allocator.free(types);
+        types[0] = .{ .offset = footer.std_offset, .dst = false, .abbreviation = footer.std_abbreviation };
+        const designations = try allocator.alloc(u8, 0);
+        return .{
+            .allocator = allocator,
+            .transitions = transitions,
+            .types = types,
+            .designations = designations,
+            .footer = footer,
+            .default_index = 0,
+        };
+    }
+
+    /// 区间 `[start, end)` 内规则发生变化的时刻，升序；调用方负责释放。
+    pub fn transitionsBetween(self: *const Tzif, allocator: std.mem.Allocator, start: i64, end: i64) ![]i64 {
+        if (end <= start) return allocator.alloc(i64, 0);
+        var candidates: std.ArrayList(i64) = .empty;
+        defer candidates.deinit(allocator);
+        for (self.transitions) |item| {
+            if (start <= item.at and item.at < end) try candidates.append(allocator, item.at);
+        }
+        if (self.footer.valid and self.footer.has_dst) {
+            const anchor = if (self.transitions.len == 0) start else @max(start, self.transitions[self.transitions.len - 1].at + 1);
+            const first = civilFromEpoch(anchor).year;
+            const last = civilFromEpoch(end).year;
+            var year = first;
+            while (year <= last) : (year += 1) {
+                const starts = ruleDay(self.footer.start, year) * kSecondsPerDay +
+                    self.footer.start.seconds - self.footer.std_offset;
+                if (start <= starts and starts < end) try candidates.append(allocator, starts);
+                const ends = ruleDay(self.footer.end, year) * kSecondsPerDay +
+                    self.footer.end.seconds - self.footer.dst_offset;
+                if (start <= ends and ends < end) try candidates.append(allocator, ends);
+            }
+        }
+        std.mem.sort(i64, candidates.items, {}, std.sort.asc(i64));
+        var changes: std.ArrayList(i64) = .empty;
+        errdefer changes.deinit(allocator);
+        var previous: ?i64 = null;
+        for (candidates.items) |at| {
+            if (previous != null and previous.? == at) continue;
+            previous = at;
+            const before = self.offsetInfo(at - 1);
+            const after = self.offsetInfo(at);
+            if (before.offset != after.offset or before.isdst != after.isdst or
+                !std.mem.eql(u8, before.abbreviation, after.abbreviation))
+            {
+                try changes.append(allocator, at);
+            }
+        }
+        return changes.toOwnedSlice(allocator);
+    }
+
     /// 某时刻的偏移、缩写与 DST 标志。
     pub fn offsetInfo(self: *const Tzif, timestamp: i64) OffsetInfo {
         if (self.transitions.len == 0) {
@@ -362,39 +422,41 @@ fn blockSize(counts: Counts, width: usize) usize {
 }
 
 fn parseFooter(allocator: std.mem.Allocator, text: []const u8) ParseError!Footer {
+    if (text.len == 0) return error.Malformed;
     var position: usize = 0;
     var footer = Footer{};
     const std_name = readName(text, &position);
-    if (position >= text.len) return footer;
-    footer.std_offset = -(parseOffset(text, &position) catch return footer);
+    if (std_name.len == 0) return error.Malformed;
+    footer.std_offset = -(parseOffset(text, &position) catch return error.Malformed);
     footer.dst_offset = footer.std_offset;
     footer.std_abbreviation = try allocator.dupe(u8, std_name);
+    errdefer allocator.free(footer.std_abbreviation);
     footer.valid = true;
-    if (position >= text.len or text[position] == ',') return footer;
+    if (position == text.len) return footer;
     const dst_name = readName(text, &position);
+    if (dst_name.len == 0) return error.Malformed;
     footer.dst_abbreviation = try allocator.dupe(u8, dst_name);
+    errdefer allocator.free(footer.dst_abbreviation);
     footer.has_dst = true;
+    footer.dst_offset = footer.std_offset + 3600;
     if (position < text.len and text[position] != ',') {
-        footer.dst_offset = -(parseOffset(text, &position) catch footer.std_offset + 3600);
-    } else {
-        footer.dst_offset = footer.std_offset + 3600;
+        footer.dst_offset = -(parseOffset(text, &position) catch return error.Malformed);
     }
-    if (position >= text.len or text[position] != ',') {
-        footer.has_dst = false;
-        return footer;
-    }
+    if (position >= text.len or text[position] != ',') return error.Malformed;
     position += 1;
-    parseRule(text, &position, &footer.start);
+    if (!parseRule(text, &position, &footer.start)) return error.Malformed;
     if (position < text.len and text[position] == '/') {
         position += 1;
-        footer.start.seconds = parseOffset(text, &position) catch 7200;
+        footer.start.seconds = parseOffset(text, &position) catch return error.Malformed;
     }
+    if (position >= text.len or text[position] != ',') return error.Malformed;
     position += 1;
-    parseRule(text, &position, &footer.end);
+    if (!parseRule(text, &position, &footer.end)) return error.Malformed;
     if (position < text.len and text[position] == '/') {
         position += 1;
-        footer.end.seconds = parseOffset(text, &position) catch 7200;
+        footer.end.seconds = parseOffset(text, &position) catch return error.Malformed;
     }
+    if (position != text.len) return error.Malformed;
     return footer;
 }
 
@@ -444,24 +506,22 @@ fn readNumber(text: []const u8, position: *usize, out: *i32) bool {
     return true;
 }
 
-fn parseRule(text: []const u8, position: *usize, rule: *Rule) void {
-    if (position.* >= text.len) return;
+fn parseRule(text: []const u8, position: *usize, rule: *Rule) bool {
+    if (position.* >= text.len) return false;
     if (text[position.*] == 'J') {
         position.* += 1;
         rule.kind = 0;
-        _ = readNumber(text, position, &rule.a);
-        return;
+        return readNumber(text, position, &rule.a);
     }
     if (text[position.*] == 'M') {
         position.* += 1;
         rule.kind = 2;
-        _ = readNumber(text, position, &rule.a);
+        if (!readNumber(text, position, &rule.a)) return false;
         position.* += 1;
-        _ = readNumber(text, position, &rule.b);
+        if (!readNumber(text, position, &rule.b)) return false;
         position.* += 1;
-        _ = readNumber(text, position, &rule.c);
-        return;
+        return readNumber(text, position, &rule.c);
     }
     rule.kind = 1;
-    _ = readNumber(text, position, &rule.a);
+    return readNumber(text, position, &rule.a);
 }

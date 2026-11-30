@@ -28,6 +28,10 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 - **单位与精度**：秒；TZif 不含闰秒，超出 transition 表的部分按文件尾部的 POSIX TZ 解释。
 - **缩写与 DST**：`offset_info` 一次给出偏移、缩写与 `isdst`；`isdst` 取 TZif 类型记录或尾部规则的
   DST 标记，不由“偏移是否等于标准时间”推断。固定偏移的缩写与 tzdata 一致：`UTC` 与 `-08` / `+08`。
+- **规则变化**：`transitions` 返回区间 `[start, end)` 内偏移、缩写或 DST 标志有变化的时刻；
+  转移表覆盖不到的部分按 TZif 尾部的 POSIX 规则推算，没有尾部时不再有转移。
+- **POSIX 规则**：`load_posix` 只按调用方给的 TZ 字符串解释，不读盘；字符串必须完整 ——
+  有夏令时名就必须带换季规则，不猜默认规则。
 - **大小写**：时区名大小写敏感，与 `ZoneInfo` 一致。
 - **进程内缓存**：`load` 按名字缓存解析结果；tzdb 更新后已在内存里的对象不会变，需要重新
   解析时调 `load.cache_clear()`。
@@ -42,6 +46,8 @@ Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 | 按时区名取 `tzinfo` | `load` | `load` | `load` | `Load` | `load` | 已落地 |
 | 某时刻的 UTC 偏移 | `offset_at` | `offset_at` | `offset_at` | `OffsetAt` | `offsetAt` | 已落地 |
 | 某时刻的缩写与 DST 标志 | `offset_info` | `offset_info` | `offset_info` | `OffsetInfoOf` | `offsetInfo` | 已落地 |
+| 区间内的规则变化时刻 | `transitions` | `transitions` | `transitions` | `Transitions` | `transitions` | 已落地 |
+| 按 POSIX TZ 字符串取时区 | `load_posix` | `load_posix` | `load_posix` | `LoadPosix` | `loadPosix` | 已落地 |
 | 墙钟类型（缺口 / 折叠） | `classify_local` | `classify_local` | `classify` | `ClassifyLocal` | `classify` | 已落地 |
 | 墙钟转时间戳 | `to_timestamp` | `to_timestamp` | `to_timestamp` | `ToTimestamp` | `toTimestamp` | 已落地 |
 | tzdb 引导（探测 / 下载 / 校验 / 换目录） | `tzdb.ensure` | `tzdb::ensure` | `detail::ensure` | `ensureTZDB` | `tzdb.ensure` | 已落地 |
@@ -131,21 +137,22 @@ MSVC 走注册表；`date` 的 manual 模式读的是 IANA **源码**，接不�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/data/zone_test.py` | 71 | `python -m panshi.data.zone_test` |
-| Rust | `panshi/data/zone.rs` 内联 `mod tests` | 7 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
-| C++ | `panshi/data/zone_test.cpp` | 30 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
-| Go | `panshi/data/zone_test.go` | 7 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
-| Zig | `panshi/data/zone_test.zig` | 7 ＋ 1（真实下载，手动） | `zig test panshi/data/zone_test.zig`；网络用例跑 `zig test panshi/data/tzdb_live_test.zig` |
+| Python（spec） | `panshi/data/zone_test.py` | 87 | `python -m panshi.data.zone_test` |
+| Rust | `panshi/data/zone.rs` 内联 `mod tests` | 8 ＋ 1（真实下载，默认忽略） | `cargo test -p panshi data::zone`；网络用例加 `-- --ignored` |
+| C++ | `panshi/data/zone_test.cpp` | 37 | `ctest --test-dir build/release-dynamic -C Release -R panshi_data` |
+| Go | `panshi/data/zone_test.go` | 8 ＋ 1（真实下载，默认跳过） | `go test ./panshi/data/`；网络用例加 `PANSHI_LIVE_TZDB=1 -run TestLiveDownload` |
+| Zig | `panshi/data/zone_test.zig` | 8 ＋ 1（真实下载，手动） | `zig test panshi/data/zone_test.zig`；网络用例跑 `zig test panshi/data/tzdb_live_test.zig` |
 
 **样本**：五侧都在用例里现拼三个时区（一个固定 +8，一个带春季前拨与秋季回拨，一个只有
-`EST5EDT,M3.2.0,M11.1.0` 尾部规则、没有转移表），覆盖缺口、折叠与 POSIX 尾部；Rust 与 Go 另有
-托管目录用例，读一份临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实下载用例，
-验证探测 / 下载 / 解压 / 换目录整条路径。
+`EST5EDT,M3.2.0,M11.1.0` 尾部规则、没有转移表），覆盖缺口、折叠与 POSIX 尾部；另有
+`load_posix` 的四条规格与三个区间的 `transitions` 用例。Rust 与 Go 另有托管目录用例，读一份
+临时写出的 TZif 与 `iana`；两门语言各有一条默认不跑的真实下载用例，验证探测 / 下载 / 解压 /
+换目录整条路径。
 **仓库不保存任何 TZif 字节**：二进制一旦入库，就会与下载到的版本互为第二事实。常规用例不出网。
 
 **跨语言对拍**：`zone_samples.json` 由 Python 生成（`python -m panshi.data.zone_test --write-samples`），
-内含三个合成 TZif 的 SHA-256、清单、偏移、墙钟与缩写用例；Rust / Go / C++ / Zig 的用例都读
-同一份 JSON，先比对字节摘要、再逐条断言。
+内含三个合成 TZif 的 SHA-256、清单、偏移、墙钟、缩写、POSIX 规格与转移区间；Rust / Go /
+C++ / Zig 的用例都读同一份 JSON，先比对字节摘要、再逐条断言。
 
 **地区映射**的用例在 `panshi/data/region_test.py`（3 项）、`region.rs` 的 `mod tests`（3 项）与
 `region_test.go`（1 项），不属于本模块。
@@ -186,10 +193,12 @@ MSVC 走注册表；`date` 的 manual 模式读的是 IANA **源码**，接不�
 | --- | --- | --- | --- |
 | 偏移 / 缺口 / 折叠 | `zone_samples.json`（Python 生成）；Rust / Go / C++ / Zig 均接入 | TZif 字节摘要一致；同一组时刻的偏移与分类一致 | 五个模块的用例命令见 §4.1 |
 | 缩写 / DST / 尾部规则 | 同上（`infos` 段，含只有 POSIX 尾部的合成时区） | 同一组时刻的偏移、缩写与 `isdst` 一致 | 五个模块的用例命令见 §4.1 |
+| POSIX 规格 / 区间转移 | 同上（`posix` 与 `transitions` 段） | 同一规格的偏移与缩写一致；同一区间的变化时刻一致 | 五个模块的用例命令见 §4.1 |
 
 ## 5. TODO
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| `next_transition` | 下一个 transition 时刻的查询 | 尚无调用方；需要扫描 + 二分，Python 侧无现成接口 | §2 | — | 低 |
+| 单点 `next_transition` | 只问"下一次换季在何时" | `transitions` 已能按区间查询，单点快捷方式尚无调用方 | §2 | — | 低 |
+| 闰秒 | `leapcnt` 记录的补偿 | wheel 里 598 个文件的 `leapcnt` 全为 0；TZif 的偏移本身不含闰秒，解析时按长度跳过 | §2.2 | — | 低 |
 | wheel 版本 → IANA 版本映射 | `2026.6` ↔ `2026f` 的对照 | 上游不提供稳定映射；已把 IANA 版本落盘，不做推断 | §2.2 | — | 低 |

@@ -190,5 +190,61 @@
       "abbreviation": "+08",
       "isdst": false
     }
+  ],
+  "posix": [
+    {
+      "spec": "CST-8",
+      "timestamp": 0,
+      "offset": 28800,
+      "abbreviation": "CST",
+      "isdst": false
+    },
+    {
+      "spec": "EST5EDT,M3.2.0,M11.1.0",
+      "timestamp": 1710000000,
+      "offset": -18000,
+      "abbreviation": "EST",
+      "isdst": false
+    },
+    {
+      "spec": "EST5EDT,M3.2.0,M11.1.0",
+      "timestamp": 1720000000,
+      "offset": -14400,
+      "abbreviation": "EDT",
+      "isdst": true
+    },
+    {
+      "spec": "<+0330>-3:30",
+      "timestamp": 0,
+      "offset": 12600,
+      "abbreviation": "+0330",
+      "isdst": false
+    }
+  ],
+  "transitions": [
+    {
+      "zone": "Test/Dst",
+      "start": 1704067200,
+      "end": 1735689600,
+      "times": [
+        1710054000,
+        1730613600
+      ]
+    },
+    {
+      "zone": "Test/Posix",
+      "start": 1704067200,
+      "end": 1735689600,
+      "times": [
+        1710054000,
+        1730613600
+      ]
+    },
+    {
+      "zone": "Test/Fixed",
+      "start": 0,
+      "end": 4102444800,
+      "times": []
+    }
   ]
 }

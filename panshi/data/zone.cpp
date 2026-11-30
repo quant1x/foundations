@@ -141,6 +141,24 @@ namespace panshi::data {
         return OffsetInfo{info.offset, info.abbreviation, info.isdst};
     }
 
+    Zone load_posix(std::string_view spec) {
+        try {
+            Zone zone;
+            zone.tzif_ = std::make_shared<const detail::Tzif>(detail::Tzif::from_posix(std::string(spec)));
+            return zone;
+        } catch (const std::exception &error) {
+            throw ZoneError("POSIX TZ 非法: " + std::string(spec) + ": " + error.what());
+        }
+    }
+
+    std::vector<std::int64_t> transitions(std::string_view name, std::int64_t start, std::int64_t end) {
+        return load(name).transitions_between(start, end);
+    }
+
+    std::vector<std::int64_t> Zone::transitions_between(std::int64_t start, std::int64_t end) const {
+        return tzif_ ? tzif_->transitions_between(start, end) : std::vector<std::int64_t>{};
+    }
+
     int Zone::offset_at(std::int64_t timestamp) const {
         return offset_info(timestamp).offset;
     }
