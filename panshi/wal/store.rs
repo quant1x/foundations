@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -19,7 +19,7 @@ use crate::wal::format as fmt;
 use crate::wal::lock::FileLock;
 use crate::wal::log::WalLog;
 use crate::wal::pager::Pager;
-use crate::wal::reader::WalReader;
+use crate::wal::reader::{WalReader, WalScan};
 
 /// 业务侧传入的库配置, 一经建库即成为格式身份的一部分。
 #[derive(Debug, Clone)]
@@ -484,6 +484,120 @@ fn flush_until_stopped(
         }
         let mut state = inner.lock().expect("存储锁");
         state.flush_pages(false)?;
+    }
+}
+
+/// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
+///
+/// 写者独占 `store.lock` 不影响本类型: 数据文件只会被刷脏写到脏页, 而有 WAL 记录的页在
+/// 重放里会被整页镜像或增量覆盖, 没有 WAL 记录的页又不会被刷脏改写, 所以读者看到的
+/// 始终是已提交状态, 不需要与写者抢锁。
+pub struct StoreReader {
+    data_path: PathBuf,
+    header: fmt::Page0Header,
+    pages: std::collections::BTreeMap<u32, Vec<u8>>,
+}
+
+impl StoreReader {
+    /// 打开库目录建立只读视图。
+    ///
+    /// # 错误
+    /// 数据文件缺失或打不开、页 0 或段头格式不符、WAL 段被回收。
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let root = path.as_ref();
+        let data_path = root.join("store.data");
+        let mut file = File::open(&data_path)?;
+        let mut head = [0u8; fmt::PAGE0_HEADER_SIZE];
+        let count = file.read(&mut head)?;
+        let header = fmt::decode_page0(&head[..count])?;
+        let scan = WalReader::new(
+            &root.join("wal"),
+            header.page_size,
+            header.segment_size,
+            header.store_id,
+        )?
+        .scan(0)?;
+        let mut reader = Self {
+            data_path,
+            header,
+            pages: std::collections::BTreeMap::new(),
+        };
+        reader.replay(&scan)?;
+        Ok(reader)
+    }
+
+    /// 已提交的页数(含页 0), 跟随重放后的页 0。
+    #[must_use]
+    pub fn page_count(&self) -> u32 {
+        match self.pages.get(&0) {
+            Some(page0) => fmt::decode_page0(page0).map_or(0, |header| header.page_count),
+            None => self.header.page_count,
+        }
+    }
+
+    /// 读取一页的已提交内容。
+    ///
+    /// # 错误
+    /// 页号越界或数据文件缺页时返回 [`WalError::Corrupt`]。
+    pub fn get(&self, pgno: u32) -> Result<Vec<u8>> {
+        let page_count = self.page_count();
+        if pgno < 1 || pgno >= page_count {
+            return Err(WalError::Corrupt(format!(
+                "页号 {pgno} 越界: 当前页数 {page_count}, 可用 1..{}",
+                page_count - 1
+            )));
+        }
+        if let Some(page) = self.pages.get(&pgno) {
+            return Ok(page.clone());
+        }
+        self.read_file(pgno)
+    }
+
+    fn take_page(&mut self, pgno: u32) -> Result<Vec<u8>> {
+        match self.pages.remove(&pgno) {
+            Some(p) => Ok(p),
+            None => self.read_file(pgno),
+        }
+    }
+
+    fn read_file(&self, pgno: u32) -> Result<Vec<u8>> {
+        let mut file = File::open(&self.data_path)?;
+        let offset = u64::from(pgno) * u64::from(self.header.page_size);
+        file.seek(SeekFrom::Start(offset))?;
+        let mut data = vec![0u8; self.header.page_size as usize];
+        let count = file.read(&mut data)?;
+        if count != self.header.page_size as usize {
+            return Err(WalError::Corrupt(format!(
+                "数据文件缺页 {pgno}: 只读到 {count} 字节"
+            )));
+        }
+        Ok(data)
+    }
+
+    fn replay(&mut self, scan: &WalScan) -> Result<()> {
+        let redo_lsn = scan
+            .last_checkpoint()
+            .map_or(0, |checkpoint| checkpoint.end_lsn);
+        for batch in &scan.batches {
+            if batch.start_lsn < redo_lsn {
+                continue;
+            }
+            for record in &batch.records {
+                if record.kind == fmt::KIND_PAGE_DELTA {
+                    let (pgno, offset, chunk) =
+                        fmt::decode_delta(&record.payload, self.header.page_size)?;
+                    let mut page = self.take_page(pgno)?;
+                    page[offset as usize..offset as usize + chunk.len()].copy_from_slice(&chunk);
+                    self.pages.insert(pgno, page);
+                } else {
+                    let pgno = u32::from_le_bytes(
+                        record.payload[0..4].try_into().expect("载荷长度已校验"),
+                    );
+                    self.pages.insert(pgno, record.payload[8..].to_vec());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -1355,14 +1469,111 @@ mod tests {
             page = tx.allocate().unwrap();
             tx.get(page).unwrap().fill(0x5A);
             tx.commit().unwrap();
-            let deadline = std::time::Instant::now() + Duration::from_secs(2);
-            while store.stats().dirty_pages > 0 && std::time::Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            // 间隔 1ms, 等 500ms 足以让后台线程至少醒一次。
+            std::thread::sleep(Duration::from_millis(500));
             assert_eq!(store.stats().dirty_pages, 0);
         }
         let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
         assert_eq!(store.get(page).unwrap()[0], 0x5A);
+    }
+
+    #[test]
+    fn reader_sees_committed_pages() {
+        let root = workspace("rust-store-reader");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x31);
+        tx.commit().unwrap();
+
+        // 写者仍持有排它锁, 读者不需要抢锁
+        let reader = StoreReader::open(&root).unwrap();
+        assert_eq!(reader.page_count(), store.page_count());
+        assert_eq!(reader.get(page).unwrap()[0], 0x31);
+
+        // 第二次提交走增量记录
+        let mut tx = store.begin();
+        tx.get(page).unwrap()[..4].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        tx.commit().unwrap();
+        let reader = StoreReader::open(&root).unwrap();
+        let data = reader.get(page).unwrap();
+        assert_eq!(&data[..4], &[0x11, 0x22, 0x33, 0x44]);
+        assert_eq!(data[4], 0x31);
+        assert!(matches!(reader.get(0), Err(WalError::Corrupt(_))));
+        assert!(matches!(reader.get(99), Err(WalError::Corrupt(_))));
+
+        // checkpoint 之后页只存在于数据文件
+        store.checkpoint().unwrap();
+        let reader = StoreReader::open(&root).unwrap();
+        assert_eq!(reader.get(page).unwrap()[0], 0x11);
+        drop(store);
+
+        let missing = workspace("rust-store-reader-missing");
+        assert!(matches!(StoreReader::open(&missing), Err(WalError::Io(_))));
+        let short = workspace("rust-store-reader-short");
+        fs::write(short.join("store.data"), [0u8; 10]).unwrap();
+        assert!(matches!(
+            StoreReader::open(&short),
+            Err(WalError::Format(_))
+        ));
+    }
+
+    #[test]
+    fn reader_delta_without_base_reads_file() {
+        let root = workspace("rust-store-reader-delta");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let page = tx.allocate().unwrap();
+        tx.get(page).unwrap().fill(0x71);
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+
+        // 手工写一条没有整页基线的增量记录: 重放窗口里没有该页时, 读者改读数据文件。
+        let wal_dir = root.join("wal");
+        let scan = WalReader::new(&wal_dir, 512, 1 << 20, STORE_ID)
+            .unwrap()
+            .scan(0)
+            .unwrap();
+        let mut log = WalLog::open(&wal_dir, 512, 1 << 20, STORE_ID, 1).unwrap();
+        log.resume(scan.end_lsn).unwrap();
+        let batch_start = log.next_lsn();
+        let payload = fmt::encode_delta_payload(page, 0, &[0x72]).unwrap();
+        let prev = log
+            .append(
+                fmt::KIND_PAGE_DELTA,
+                scan.last_record_lsn(),
+                batch_start,
+                &payload,
+            )
+            .unwrap();
+        log.append(fmt::KIND_COMMIT, prev, batch_start, &2u32.to_le_bytes())
+            .unwrap();
+        log.sync().unwrap();
+        drop(log);
+
+        let reader = StoreReader::open(&root).unwrap();
+        assert_eq!(&reader.get(page).unwrap()[..2], &[0x72, 0x71]);
+    }
+
+    #[test]
+    fn reader_reports_short_page() {
+        let root = workspace("rust-store-reader-truncated");
+        let mut store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin();
+        let first = tx.allocate().unwrap();
+        let second = tx.allocate().unwrap();
+        tx.get(first).unwrap().fill(0x61);
+        tx.get(second).unwrap().fill(0x62);
+        tx.commit().unwrap();
+        store.checkpoint().unwrap();
+        drop(store);
+        let data_path = root.join("store.data");
+        let keep = u64::from(config().page_size) * 2;
+        let bytes = fs::read(&data_path).unwrap();
+        fs::write(&data_path, &bytes[..keep as usize]).unwrap();
+        let reader = StoreReader::open(&root).unwrap();
+        assert!(matches!(reader.get(second), Err(WalError::Corrupt(_))));
     }
 
     #[test]
