@@ -53,6 +53,7 @@ type RecoveryReport struct {
 type PageStore struct {
 	root              string
 	dataPath          string
+	crcPath           string
 	walDir            string
 	config            StoreConfig
 	storeID           [StoreIDSize]byte
@@ -69,6 +70,7 @@ type PageStore struct {
 	activeTx          *PageTx
 	closed            bool
 	mu                sync.Mutex
+	checkpointMu      sync.Mutex
 	syncCond          *sync.Cond
 	syncing           bool
 	syncErr           error
@@ -98,7 +100,7 @@ func open(path string, config StoreConfig, storeID *[StoreIDSize]byte, stage str
 	if err := osMkdirAll(path, 0o755); err != nil {
 		return nil, err
 	}
-	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), walDir: filepath.Join(path, "wal"), config: config, images: make(map[uint32][]byte), debugCrashAt: stage}
+	store := &PageStore{root: path, dataPath: filepath.Join(path, "store.data"), crcPath: filepath.Join(path, "store.crc"), walDir: filepath.Join(path, "wal"), config: config, images: make(map[uint32][]byte), debugCrashAt: stage}
 	store.syncCond = sync.NewCond(&store.mu)
 	header, err := openData(store.dataPath, store.walDir, config, storeID)
 	if err != nil {
@@ -273,8 +275,13 @@ func (s *PageStore) Flush() (int, error) {
 
 // Checkpoint 刷盘、推进 redo 点并回收整段。
 func (s *PageStore) Checkpoint() (CheckpointStats, error) {
+	s.checkpointMu.Lock()
+	defer s.checkpointMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.flushErr != nil {
+		return CheckpointStats{}, s.flushErr
+	}
 	for s.syncing {
 		s.syncCond.Wait()
 	}
@@ -423,28 +430,96 @@ func (s *PageStore) flushLoop(interval time.Duration) {
 					return
 				}
 			}
-			_, err := s.backgroundCheckpointLocked(4)
-			if err != nil {
-				s.checkpointErr = err
-			}
+			due := s.checkpointDueLocked()
 			s.mu.Unlock()
+			if !due {
+				continue
+			}
+			s.checkpointMu.Lock()
+			err := s.backgroundCheckpointTwoPhase(4)
+			s.checkpointMu.Unlock()
 			if err != nil {
+				s.mu.Lock()
+				s.checkpointErr = err
+				s.mu.Unlock()
 				return
 			}
 		}
 	}
 }
 
-func (s *PageStore) backgroundCheckpointLocked(recycleLimit int) (CheckpointStats, error) {
+func (s *PageStore) checkpointDueLocked() bool {
 	if s.txOpen || s.syncing || s.config.AutoCheckpointBytes == nil {
-		return CheckpointStats{}, nil
+		return false
 	}
 	keep := segmentOf(s.lastCheckpointLSN, s.config.SegmentSize)
 	backlog := s.log.oldestLSN() < keep*s.config.SegmentSize
-	if s.log.nextLSN-s.lastCheckpointLSN < *s.config.AutoCheckpointBytes && !backlog {
-		return CheckpointStats{}, nil
+	return s.log.nextLSN-s.lastCheckpointLSN >= *s.config.AutoCheckpointBytes || backlog
+}
+
+// backgroundCheckpointTwoPhase 锁内取快照, 锁外刷盘, 再锁内写记录与回收。
+func (s *PageStore) backgroundCheckpointTwoPhase(recycleLimit int) error {
+	s.mu.Lock()
+	if s.txOpen || s.syncing {
+		s.mu.Unlock()
+		return nil
 	}
-	return s.checkpointLocked(recycleLimit)
+	if s.flushErr != nil {
+		err := s.flushErr
+		s.mu.Unlock()
+		return err
+	}
+	if err := s.log.sync(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	targetLSN := s.log.nextLSN
+	pageCount := s.pageCount
+	snapshot := s.pager.snapshotDirty()
+	s.mu.Unlock()
+
+	if err := writeSnapshotPages(s.dataPath, s.crcPath, snapshot, s.config.PageSize); err != nil {
+		return err
+	}
+
+	s.mu.Lock()
+	lastRecord := s.lastRecordLSN
+	checkpointLSN, err := s.log.append(KindCheckpoint, lastRecord, 0, encodeCheckpointPayload(targetLSN, pageCount))
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	if err := s.log.sync(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.images = make(map[uint32][]byte)
+	s.lastRecordLSN = checkpointLSN
+	s.lastCheckpointLSN = checkpointLSN
+	_, err = s.log.recycleLimited(segmentOf(targetLSN, s.config.SegmentSize), recycleLimit)
+	s.mu.Unlock()
+	return err
+}
+
+func writeSnapshotPages(dataPath, crcPath string, pages []pageSnapshot, pageSize uint32) error {
+	data, err := osOpenFile(dataPath, os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = fileClose(data) }()
+	crcFile, err := osOpenFile(crcPath, os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = fileClose(crcFile) }()
+	for _, page := range pages {
+		_, dataErr := fileWriteAt(data, page.data, int64(page.pgno)*int64(pageSize))
+		_, crcErr := fileWriteAt(crcFile, uint32LE(crc32c(page.data)), int64(page.pgno)*4)
+		if err := errors.Join(dataErr, crcErr); err != nil {
+			return err
+		}
+	}
+	return errors.Join(fileSync(data), fileSync(crcFile))
 }
 
 // PageTx 是单写者事务。

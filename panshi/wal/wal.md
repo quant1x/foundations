@@ -35,7 +35,11 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
   （可用 `None` 关闭）、`sync=true`；`store_id` 只在建库时生效。
 - **后台维护**：`auto_checkpoint_bytes` 或 `flush_interval_ms` 任一开启即启动后台线程（间隔取
   `flush_interval_ms`，缺省 100ms）。提交路径只追加 WAL；达到阈值后由后台 checkpoint，单次最多
-  回收 4 段，积压由后续周期继续回收，避免在提交线程里跑完整刷盘与批量删除。
+  回收 4 段，积压由后续周期继续回收。
+- **两阶段 checkpoint**：锁内取脏页快照并记下当时的 WAL 末尾，锁外把快照写进数据文件与校验表并
+  `fsync`，再锁内追加 checkpoint 记录；记录持久后才清 images 与回收。刷盘期间存储锁是释放的，
+  提交只受缓冲池与数据文件的 I/O 互斥影响。手动 `checkpoint()` 与后台 checkpoint 共用一把
+  checkpoint 互斥，避免同时推进 redo。
 - **性能观测**：Rust / C++ / Go / Zig 的提交基准在 `panshi/benchmark/`，固定每批 8 页、段
   16 MiB，覆盖页大小与 `sync` 开关；数值见 §4.5，只用于同机同日比较，不设 CI 门槛。
 - **页大小与 OS 页无关**：模块自身不查询 OS 页大小，`page_size` 是文件格式属性；业务侧需要按
@@ -153,15 +157,15 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 323 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 69 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 164 | `go test ./panshi/wal/` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 70 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 172 | `go test ./panshi/wal/` |
 | C++ | `panshi/wal/wal_test.cpp` | 272 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 28 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 27 项 |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点（五语言）、组提交并发、
 `fsync` 失败后拒绝提交、后台刷脏或 checkpoint 失败后拒绝提交、同步期间 checkpoint/close 等待、读者增量跟随与水位、WAL 回收后重建、
-读者页 CRC、撕裂尾部逐字节穷举、多线程提交 + 后台刷脏 + 读者并发压力（五语言读者均为独立进程）、后台 checkpoint
+读者页 CRC、撕裂尾部逐字节穷举、多线程提交 + 后台刷脏 + 读者并发压力（五语言读者均为独立进程）、两阶段后台 checkpoint
 与单次回收 4 段的限速、页面大小/段大小/库标识不匹配、缺数据文件但 WAL 段存在。
 
 ### 4.2 覆盖率
@@ -229,4 +233,3 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 无 | 当前审计项均已落地 | — | — | #150 | — |
-| 非 Python 侧后台 checkpoint 仍持存储锁 | Rust / Go / C++ / Zig 的后台 checkpoint 在存储锁内刷盘 | 需要按 Python 的两阶段实现移植 | §2 后台维护 | #150 | 中 |

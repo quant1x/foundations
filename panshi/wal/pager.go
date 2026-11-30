@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -243,6 +244,26 @@ func (p *pager) close() error {
 }
 
 func (p *pager) cachedPages() int { return len(p.frames) }
+
+type pageSnapshot struct {
+	pgno uint32
+	data []byte
+}
+
+// snapshotDirty 取脏页快照并清脏标记; 之后的修改会重新标脏。
+func (p *pager) snapshotDirty() []pageSnapshot {
+	pages := make([]pageSnapshot, 0)
+	for pgno, frame := range p.frames {
+		if !frame.dirty {
+			continue
+		}
+		pages = append(pages, pageSnapshot{pgno: pgno, data: append([]byte(nil), frame.data...)})
+		frame.dirty = false
+	}
+	sort.Slice(pages, func(i, j int) bool { return pages[i].pgno < pages[j].pgno })
+	return pages
+}
+
 func (p *pager) dirtyPages() int {
 	count := 0
 	for _, item := range p.frames {

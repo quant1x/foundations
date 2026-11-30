@@ -228,6 +228,23 @@ impl Pager {
         Ok(dirty.len())
     }
 
+    /// 取脏页快照并清脏标记; 之后对同一页的修改会重新标脏。
+    pub fn snapshot_dirty(&mut self) -> Vec<(u32, Vec<u8>)> {
+        let mut pages: Vec<(u32, Vec<u8>)> = self
+            .pool
+            .iter()
+            .filter(|(_, frame)| frame.dirty)
+            .map(|(pgno, frame)| (*pgno, frame.data.clone()))
+            .collect();
+        for (pgno, _) in &pages {
+            if let Some(frame) = self.pool.get_mut(pgno) {
+                frame.dirty = false;
+            }
+        }
+        pages.sort_unstable_by_key(|(pgno, _)| *pgno);
+        pages
+    }
+
     /// 把数据文件截到指定页数。
     pub fn truncate_pages(&mut self, page_count: u32) -> Result<()> {
         let length = u64::from(page_count) * self.page_size as u64;

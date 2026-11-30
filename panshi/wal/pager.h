@@ -9,6 +9,7 @@
 #include <list>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "panshi/wal/file.h"
@@ -49,6 +50,9 @@ namespace panshi::wal {
         /// @param sync 写完后是否 `fsync` 数据文件(checkpoint 用)
         /// @return 写回的页数
         std::size_t flush(bool sync);
+
+        /// 取脏页快照并清脏标记; 之后的修改会重新标脏。
+        std::vector<std::pair<std::uint32_t, std::vector<std::uint8_t>>> snapshot_dirty();
 
         void truncate_pages(std::uint32_t page_count);
 

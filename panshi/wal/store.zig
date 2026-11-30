@@ -296,6 +296,7 @@ pub const PageStore = struct {
     active_tx: ?*PageTx = null,
     closed: bool = false,
     mutex: std.Io.Mutex = .init,
+    checkpoint_mutex: std.Io.Mutex = .init,
     flush_cv: std.Io.Condition = .init,
     sync_cv: std.Io.Condition = .init,
     syncing: bool = false,
@@ -371,6 +372,7 @@ pub const PageStore = struct {
         self.active_tx = null;
         self.closed = false;
         self.mutex = .init;
+        self.checkpoint_mutex = .init;
         self.flush_cv = .init;
         self.sync_cv = .init;
         self.syncing = false;
@@ -554,8 +556,13 @@ pub const PageStore = struct {
 
     /// 刷盘并推进 redo 点, 回收 redo 之前的整段。
     pub fn checkpoint(self: *PageStore) !CheckpointStats {
+        self.checkpoint_mutex.lockUncancelable(self.io);
+        defer self.checkpoint_mutex.unlock(self.io);
         self.lockStore();
         defer self.unlockStore();
+        if (self.flush_error) |err| {
+            return err;
+        }
         while (self.syncing) {
             self.sync_cv.waitUncancelable(self.io, &self.mutex);
         }
@@ -779,8 +786,6 @@ pub const PageStore = struct {
 
     /// 后台按间隔把脏页写回数据文件; 遇到 I/O 错误记录后退出。
     fn flushLoop(self: *PageStore) void {
-        self.lockStore();
-        defer self.unlockStore();
         const interval: u32 = if (self.config.flush_interval_ms > 0)
             self.config.flush_interval_ms
         else
@@ -789,27 +794,97 @@ pub const PageStore = struct {
             .raw = .fromMilliseconds(@intCast(interval)),
             .clock = .real,
         } };
-        while (!self.flush_stop) {
-            self.flush_cv.waitTimeout(self.io, &self.mutex, timeout) catch |err| switch (err) {
-                error.Timeout => {},
-                else => return,
-            };
+        while (true) {
+            self.lockStore();
+            const waited = self.flush_cv.waitTimeout(self.io, &self.mutex, timeout);
             if (self.flush_stop) {
+                self.unlockStore();
                 return;
+            }
+            if (waited) |_| {} else |err| switch (err) {
+                error.Timeout => {},
+                else => {
+                    self.unlockStore();
+                    return;
+                },
             }
             if (self.config.flush_interval_ms > 0) {
                 _ = self.pager.flush(false) catch |err| {
                     self.flush_error = err;
+                    self.unlockStore();
                     return;
                 };
             }
-            if (!self.tx_open and !self.syncing and self.autoCheckpointDue()) {
-                _ = self.checkpointLocked(4) catch |err| {
+            const due = !self.tx_open and !self.syncing and self.autoCheckpointDue();
+            self.unlockStore();
+            if (due) {
+                self.backgroundCheckpoint(4) catch |err| {
                     self.flush_error = err;
                     return;
                 };
             }
         }
+    }
+
+    /// 两阶段 checkpoint: 锁内取快照, 锁外刷盘, 再锁内写记录与回收。
+    fn backgroundCheckpoint(self: *PageStore, recycle_limit: usize) !void {
+        self.checkpoint_mutex.lockUncancelable(self.io);
+        defer self.checkpoint_mutex.unlock(self.io);
+
+        self.lockStore();
+        if (self.tx_open or self.syncing or self.flush_error != null) {
+            self.unlockStore();
+            return;
+        }
+        try self.log.sync();
+        const target_lsn = self.log.next_lsn;
+        const page_count = self.page_count;
+        const snapshot = self.pager.snapshotDirty(self.allocator) catch |err| {
+            self.unlockStore();
+            return err;
+        };
+        self.unlockStore();
+        defer {
+            for (snapshot) |page| self.allocator.free(page.data);
+            self.allocator.free(snapshot);
+        }
+
+        try self.writeSnapshot(snapshot);
+
+        self.lockStore();
+        defer self.unlockStore();
+        const payload = wal.encodeCheckpointPayload(target_lsn, page_count);
+        const checkpoint_lsn = try self.log.append(wal.KIND_CHECKPOINT, self.last_record_lsn, 0, &payload);
+        try self.log.sync();
+        var images = self.images.valueIterator();
+        while (images.next()) |value| {
+            self.allocator.free(value.*);
+        }
+        self.images.clearRetainingCapacity();
+        self.last_record_lsn = checkpoint_lsn;
+        self.last_checkpoint_lsn = checkpoint_lsn;
+        _ = try self.log.recycleLimited(
+            wal.segmentOf(target_lsn, self.config.segment_size),
+            recycle_limit,
+        );
+    }
+
+    /// 把快照页与校验值写到数据文件与校验表, 然后 fsync 两者。
+    fn writeSnapshot(self: *PageStore, pages: []const pager_mod.PageSnapshot) !void {
+        var data = try wal.File.open(self.io, self.data_path);
+        defer data.close();
+        var crc_buf: [192]u8 = undefined;
+        const crc_path = try std.fmt.bufPrint(&crc_buf, "{s}/store.crc", .{self.root});
+        var crc = try wal.File.open(self.io, crc_path);
+        defer crc.close();
+        for (pages) |page| {
+            try data.writeAt(@as(u64, page.pgno) * self.config.page_size, page.data);
+            var bytes: [4]u8 = undefined;
+            wal.writeU32(&bytes, 0, wal.crc32c(page.data, 0));
+            try crc.writeAt(@as(u64, page.pgno) * 4, &bytes);
+        }
+        try data.sync();
+        try crc.sync();
     }
 
     /// 停掉后台线程并等待其退出; 没有线程时直接返回。

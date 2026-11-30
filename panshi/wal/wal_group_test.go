@@ -188,13 +188,13 @@ func TestAutoCheckpointSkipsBusy(t *testing.T) {
 	defer store.Close()
 	store.mu.Lock()
 	store.txOpen = true
-	if _, err := store.backgroundCheckpointLocked(0); err != nil {
-		t.Fatal(err)
+	if store.checkpointDueLocked() {
+		t.Fatal("有事务时不应 checkpoint")
 	}
 	store.txOpen = false
 	store.syncing = true
-	if _, err := store.backgroundCheckpointLocked(0); err != nil {
-		t.Fatal(err)
+	if store.checkpointDueLocked() {
+		t.Fatal("同步中不应 checkpoint")
 	}
 	store.syncing = false
 	store.mu.Unlock()

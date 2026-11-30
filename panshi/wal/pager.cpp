@@ -111,6 +111,24 @@ namespace panshi::wal {
         write_crc(pgno, data);
     }
 
+    std::vector<std::pair<std::uint32_t, std::vector<std::uint8_t>>> Pager::snapshot_dirty() {
+        std::vector<std::pair<std::uint32_t, std::vector<std::uint8_t>>> pages;
+        for (auto &entry : frames_) {
+            Frame &frame = entry.second;
+            if (!frame.dirty) {
+                continue;
+            }
+            std::pair<std::uint32_t, std::vector<std::uint8_t>> page;
+            page.first  = entry.first;
+            page.second = frame.data;
+            pages.push_back(std::move(page));
+            frame.dirty = false;
+        }
+        std::sort(
+            pages.begin(), pages.end(), [](const auto &left, const auto &right) { return left.first < right.first; });
+        return pages;
+    }
+
     std::size_t Pager::flush(bool sync) {
         std::vector<std::uint32_t> dirty;
         for (const auto &[pgno, frame] : frames_) {

@@ -183,6 +183,7 @@ pub struct PageStore {
     sync_cv: Condvar,
     #[cfg(test)]
     sync_fail: AtomicBool,
+    checkpoint_lock: Arc<Mutex<()>>,
     flush_thread: Option<FlushRunner>,
     _lock: FileLock,
 }
@@ -297,18 +298,23 @@ impl PageStore {
             syncs: 0,
         }));
         let writes = Arc::new(AtomicBool::new(false));
+        let checkpoint_lock = Arc::new(Mutex::new(()));
+        let crc_path = data_path.with_extension("crc");
         let maintenance_interval = config
             .flush_interval_ms
             .or_else(|| config.auto_checkpoint_bytes.map(|_| 100));
         let flush_thread = maintenance_interval.map(|interval| {
-            start_flush_thread(
-                Arc::clone(&inner),
-                Arc::clone(&writes),
-                interval,
-                config.flush_interval_ms.is_some(),
-                config.auto_checkpoint_bytes,
-                config.segment_size,
-            )
+            start_flush_thread(Maintenance {
+                inner: Arc::clone(&inner),
+                writes: Arc::clone(&writes),
+                checkpoint_lock: Arc::clone(&checkpoint_lock),
+                config: config.clone(),
+                data_path: data_path.clone(),
+                crc_path,
+                interval: Duration::from_millis(interval),
+                flush_enabled: config.flush_interval_ms.is_some(),
+                auto_checkpoint_bytes: config.auto_checkpoint_bytes,
+            })
         });
         Ok(Self {
             root: path.to_path_buf(),
@@ -329,6 +335,7 @@ impl PageStore {
             sync_cv: Condvar::new(),
             #[cfg(test)]
             sync_fail: AtomicBool::new(false),
+            checkpoint_lock,
             flush_thread,
             _lock: lock_file,
         })
@@ -427,7 +434,14 @@ impl PageStore {
     /// # 错误
     /// I/O 失败或注入崩溃。
     pub fn checkpoint(&self) -> Result<CheckpointStats> {
+        let _guard = self
+            .checkpoint_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut inner = self.lock_inner();
+        if let Some(message) = &inner.maintenance_error {
+            return Err(WalError::Io(std::io::Error::other(message.clone())));
+        }
         while inner.syncing {
             inner = self
                 .sync_cv
@@ -465,38 +479,6 @@ impl PageStore {
             fmt::segment_of(redo_lsn, self.config.segment_size),
             recycle_limit,
         )?;
-        Ok(CheckpointStats {
-            pages_written: pages,
-            redo_lsn,
-            segments_removed: removed,
-        })
-    }
-
-    fn background_checkpoint(
-        inner: &mut Inner,
-        segment_size: u64,
-        recycle_limit: Option<usize>,
-    ) -> Result<CheckpointStats> {
-        inner.log.sync()?;
-        let pages = inner.flush_pages(true)?;
-        let redo_lsn = inner.log.next_lsn()
-            + fmt::align(
-                fmt::RECORD_HEADER_SIZE + fmt::CHECKPOINT_PAYLOAD_SIZE,
-                fmt::ALIGNMENT,
-            ) as u64;
-        let checkpoint_lsn = inner.log.append(
-            fmt::KIND_CHECKPOINT,
-            inner.last_record_lsn,
-            0,
-            &fmt::encode_checkpoint_payload(redo_lsn, inner.page_count),
-        )?;
-        inner.log.sync()?;
-        inner.images.clear();
-        inner.last_record_lsn = checkpoint_lsn;
-        inner.last_checkpoint_lsn = checkpoint_lsn;
-        let removed = inner
-            .log
-            .recycle_limited(fmt::segment_of(redo_lsn, segment_size), recycle_limit)?;
         Ok(CheckpointStats {
             pages_written: pages,
             redo_lsn,
@@ -593,63 +575,149 @@ fn store_maintenance_outcome(inner: &Mutex<Inner>, outcome: Result<()>) {
     state.maintenance_error = Some(message);
 }
 
-/// 起后台刷脏线程并返回停止信号与句柄。
-fn start_flush_thread(
-    inner: Arc<Mutex<Inner>>,
-    writes: Arc<AtomicBool>,
-    interval_ms: u64,
-    flush_enabled: bool,
-    auto_checkpoint_bytes: Option<u64>,
-    segment_size: u64,
-) -> FlushRunner {
-    let stop = Arc::new((Mutex::new(false), Condvar::new()));
-    let signal = Arc::clone(&stop);
-    let handle = std::thread::spawn(move || {
-        let outcome = flush_until_stopped(
-            &inner,
-            &writes,
-            &signal,
-            Duration::from_millis(interval_ms),
-            flush_enabled,
-            auto_checkpoint_bytes,
-            segment_size,
-        );
-        store_maintenance_outcome(&inner, outcome);
-    });
-    FlushRunner { stop, handle }
+/// 后台两阶段 checkpoint: 锁内取快照与持久点, 锁外写页, 再锁内写记录与回收。
+fn background_checkpoint(
+    inner: &Mutex<Inner>,
+    checkpoint_lock: &Mutex<()>,
+    config: &StoreConfig,
+    data_path: &Path,
+    crc_path: &Path,
+    recycle_limit: Option<usize>,
+) -> Result<CheckpointStats> {
+    let _guard = checkpoint_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (target_lsn, page_count, snapshot) = {
+        let mut state = inner.lock().expect("存储锁");
+        if let Some(message) = &state.maintenance_error {
+            return Err(WalError::Io(std::io::Error::other(message.clone())));
+        }
+        state.log.sync()?;
+        let target = state.log.next_lsn();
+        (target, state.page_count, state.pager.snapshot_dirty())
+    };
+
+    let pages_written = write_snapshot_pages(data_path, crc_path, &snapshot, config.page_size)?;
+
+    let removed = {
+        let mut state = inner.lock().expect("存储锁");
+        let last_record_lsn = state.last_record_lsn;
+        let checkpoint_lsn = state.log.append(
+            fmt::KIND_CHECKPOINT,
+            last_record_lsn,
+            0,
+            &fmt::encode_checkpoint_payload(target_lsn, page_count),
+        )?;
+        state.log.sync()?;
+        state.images.clear();
+        state.last_record_lsn = checkpoint_lsn;
+        state.last_checkpoint_lsn = checkpoint_lsn;
+        state.log.recycle_limited(
+            fmt::segment_of(target_lsn, config.segment_size),
+            recycle_limit,
+        )?
+    };
+    Ok(CheckpointStats {
+        pages_written,
+        redo_lsn: target_lsn,
+        segments_removed: removed,
+    })
 }
 
-/// 后台按间隔刷脏, 并在 WAL 超过阈值时分批 checkpoint/回收。
-fn flush_until_stopped(
-    inner: &Mutex<Inner>,
-    writes: &AtomicBool,
-    stop: &(Mutex<bool>, Condvar),
+/// 把快照页与校验值写到数据文件与校验表, 然后 `fsync` 两者。
+fn write_snapshot_pages(
+    data_path: &Path,
+    crc_path: &Path,
+    pages: &[(u32, Vec<u8>)],
+    page_size: u32,
+) -> Result<usize> {
+    let data = std::fs::OpenOptions::new().write(true).open(data_path)?;
+    let crc = std::fs::OpenOptions::new().write(true).open(crc_path)?;
+    for (pgno, page) in pages {
+        write_at(&data, page, u64::from(*pgno) * u64::from(page_size))?;
+        write_at(
+            &crc,
+            &fmt::crc32c(page, 0).to_le_bytes(),
+            u64::from(*pgno) * 4,
+        )?;
+    }
+    data.sync_all()?;
+    crc.sync_all()?;
+    Ok(pages.len())
+}
+
+#[cfg(unix)]
+fn write_at(file: &File, data: &[u8], offset: u64) -> std::io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    file.write_at(data, offset).map(|_| ())
+}
+
+#[cfg(windows)]
+fn write_at(file: &File, data: &[u8], offset: u64) -> std::io::Result<()> {
+    use std::os::windows::fs::FileExt;
+    file.seek_write(data, offset).map(|_| ())
+}
+
+/// 后台维护所需的参数。
+struct Maintenance {
+    inner: Arc<Mutex<Inner>>,
+    writes: Arc<AtomicBool>,
+    checkpoint_lock: Arc<Mutex<()>>,
+    config: StoreConfig,
+    data_path: PathBuf,
+    crc_path: PathBuf,
     interval: Duration,
     flush_enabled: bool,
     auto_checkpoint_bytes: Option<u64>,
-    segment_size: u64,
-) -> Result<()> {
-    let (flag, wake) = stop;
-    loop {
-        let guard = flag.lock().expect("刷脏停止标志");
-        let (guard, _) = wake.wait_timeout(guard, interval).expect("等待刷脏间隔");
-        let stopped = *guard;
-        drop(guard);
-        if stopped {
-            return Ok(());
-        }
-        let mut state = inner.lock().expect("存储锁");
-        if flush_enabled {
-            state.flush_pages(false)?;
-        }
-        let keep = fmt::segment_of(state.last_checkpoint_lsn, segment_size);
-        let backlog = state.log.oldest_lsn() < keep * segment_size;
-        let due = auto_checkpoint_bytes
-            .is_some_and(|limit| state.log.next_lsn() - state.last_checkpoint_lsn >= limit);
-        if (due || backlog) && !writes.load(Ordering::Acquire) && !state.syncing {
-            PageStore::background_checkpoint(&mut state, segment_size, Some(4))?;
+}
+
+impl Maintenance {
+    /// 按间隔刷脏, 并在 WAL 超过阈值时分批 checkpoint/回收。
+    fn run(&self, stop: &(Mutex<bool>, Condvar)) -> Result<()> {
+        let (flag, wake) = stop;
+        loop {
+            let guard = flag.lock().expect("刷脏停止标志");
+            let (guard, _) = wake
+                .wait_timeout(guard, self.interval)
+                .expect("等待刷脏间隔");
+            let stopped = *guard;
+            drop(guard);
+            if stopped {
+                return Ok(());
+            }
+            let mut state = self.inner.lock().expect("存储锁");
+            if self.flush_enabled {
+                state.flush_pages(false)?;
+            }
+            let keep = fmt::segment_of(state.last_checkpoint_lsn, self.config.segment_size);
+            let backlog = state.log.oldest_lsn() < keep * self.config.segment_size;
+            let due = self
+                .auto_checkpoint_bytes
+                .is_some_and(|limit| state.log.next_lsn() - state.last_checkpoint_lsn >= limit);
+            if (due || backlog) && !self.writes.load(Ordering::Acquire) && !state.syncing {
+                drop(state);
+                background_checkpoint(
+                    &self.inner,
+                    &self.checkpoint_lock,
+                    &self.config,
+                    &self.data_path,
+                    &self.crc_path,
+                    Some(4),
+                )?;
+            }
         }
     }
+}
+
+/// 起后台刷脏线程并返回停止信号与句柄。
+fn start_flush_thread(maintenance: Maintenance) -> FlushRunner {
+    let stop = Arc::new((Mutex::new(false), Condvar::new()));
+    let signal = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || {
+        let outcome = maintenance.run(&signal);
+        store_maintenance_outcome(&maintenance.inner, outcome);
+    });
+    FlushRunner { stop, handle }
 }
 
 /// 只读视图: 读页 0 与 WAL, 把最后一个 checkpoint 之后的已提交批次重放到内存。
@@ -1359,6 +1427,29 @@ mod tests {
         let mut tx = store.begin().unwrap();
         tx.allocate().unwrap();
         assert!(tx.commit().is_err());
+    }
+
+    #[test]
+    fn maintenance_error_rejects_checkpoint() {
+        let root = workspace("rust-maintenance-checkpoint");
+        let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();
+        store_maintenance_outcome(
+            &store.inner,
+            Err(WalError::Io(std::io::Error::other("后台维护失败"))),
+        );
+        assert!(store.checkpoint().is_err());
+        let crc_path = store.data_path.with_extension("crc");
+        assert!(
+            background_checkpoint(
+                &store.inner,
+                &store.checkpoint_lock,
+                &store.config,
+                &store.data_path,
+                &crc_path,
+                None
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -106,7 +106,7 @@ store.checkpoint();
 | [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec；`StoreReader` 在 `store.go` |
 | [lock.go](lock.go) / [lock_unix.go](lock_unix.go) / [lock_windows.go](lock_windows.go) | Go 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（164 项，语句覆盖 100%） |
+| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（172 项，语句覆盖 100%） |
 | [wal_group_test.go](wal_group_test.go) | Go 组提交用例：并发提交、`fsync` 失败、checkpoint/close 等待 |
 | [wal_crash_test.go](wal_crash_test.go) | Go 崩溃矩阵：提交三阶段与 checkpoint 两阶段 |
 | [wal_reader_process_test.go](wal_reader_process_test.go) | Go 跨进程读者压力：子进程读者跟随写者 |

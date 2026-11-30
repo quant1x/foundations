@@ -17,6 +17,12 @@ const Frame = struct {
     dirty: bool,
 };
 
+/// 脏页快照: 页号与页内容副本, 由调用方释放。
+pub const PageSnapshot = struct {
+    pgno: u32,
+    data: []u8,
+};
+
 pub const Pager = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
@@ -147,6 +153,29 @@ pub const Pager = struct {
         }
         try self.file.writeAt(start, data);
         try self.writeCrc(pgno, data);
+    }
+
+    /// 取脏页快照并清脏标记; 之后的修改会重新标脏。
+    pub fn snapshotDirty(self: *Pager, allocator: std.mem.Allocator) ![]PageSnapshot {
+        var pages: std.ArrayList(PageSnapshot) = .empty;
+        errdefer {
+            for (pages.items) |page| allocator.free(page.data);
+            pages.deinit(allocator);
+        }
+        var iterator = self.frames.iterator();
+        while (iterator.next()) |entry| {
+            const frame = entry.value_ptr;
+            if (!frame.dirty) continue;
+            const data = try allocator.dupe(u8, frame.data);
+            try pages.append(allocator, .{ .pgno = entry.key_ptr.*, .data = data });
+            frame.dirty = false;
+        }
+        std.mem.sort(PageSnapshot, pages.items, {}, struct {
+            fn lessThan(_: void, left: PageSnapshot, right: PageSnapshot) bool {
+                return left.pgno < right.pgno;
+            }
+        }.lessThan);
+        return pages.toOwnedSlice(allocator);
     }
 
     pub fn flush(self: *Pager, sync: bool) !usize {

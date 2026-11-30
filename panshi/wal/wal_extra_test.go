@@ -517,9 +517,9 @@ func TestAutoCheckpoint(t *testing.T) {
 		t.Fatal("自动 checkpoint 未触发")
 	}
 	store.mu.Lock()
-	if _, err := store.backgroundCheckpointLocked(0); err != nil {
+	if store.checkpointDueLocked() {
 		store.mu.Unlock()
-		t.Fatal(err)
+		t.Fatal("刚 checkpoint 过, 不应再次到期")
 	}
 	store.mu.Unlock()
 	if err := store.Close(); err != nil {

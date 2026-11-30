@@ -267,6 +267,7 @@ namespace panshi::wal {
                                                                  std::uint64_t                 prev,
                                                                  std::uint64_t                 batch_start);
         CheckpointStats                         checkpoint_locked(std::size_t recycle_limit);
+        void                                    background_checkpoint();
         void                                    flush_loop();
         void                                    require_no_tx() const;
         void                                    maybe_crash(const char *stage) const;
@@ -291,6 +292,7 @@ namespace panshi::wal {
         PageTx                                                      *active_tx_ = nullptr;
         bool                                                         closed_    = false;
         mutable std::recursive_mutex                                 mutex_;
+        std::mutex                                                   checkpoint_mutex_;
         std::condition_variable_any                                  sync_cv_;
         bool                                                         syncing_ = false;
         std::exception_ptr                                           sync_error_;
