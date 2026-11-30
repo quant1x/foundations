@@ -4,7 +4,7 @@
 
 """跨进程文件锁: 整文件、共享 / 排它、阻塞 / 非阻塞。
 
-POSIX 走 `fcntl` 整文件锁并在 `EINTR` 时重试; Windows 走 `LockFileEx`,
+POSIX 走 `flock` 整文件锁并在 `EINTR` 时重试; Windows 走 `LockFileEx`,
 锁范围与 APR 一致(LengthLow / LengthHigh 各 `0xFFFFFFFF`)。同进程内按路径
 登记持有者, 冲突直接失败——POSIX 的 `fcntl` 锁归进程所有, 不登记就会自己
 把自己当成"已加锁"放行。锁冲突一律表现为 `BlockingIOError`。
@@ -153,7 +153,7 @@ def _lock_posix(handle: BinaryIO, shared: bool, blocking: bool) -> None:  # prag
         operation |= fcntl.LOCK_NB  # type: ignore[attr-defined]
     while True:
         try:
-            fcntl.lockf(handle.fileno(), operation, 0, 0, os.SEEK_SET)  # type: ignore[attr-defined]
+            fcntl.flock(handle.fileno(), operation)  # type: ignore[attr-defined]
             return
         except InterruptedError:
             continue
@@ -162,7 +162,7 @@ def _lock_posix(handle: BinaryIO, shared: bool, blocking: bool) -> None:  # prag
 def _unlock_posix(handle: BinaryIO) -> None:  # pragma: no cover - 平台分支
     import fcntl
 
-    fcntl.lockf(handle.fileno(), fcntl.LOCK_UN, 0, 0, os.SEEK_SET)  # type: ignore[attr-defined]
+    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
 
 
 def acquire(path: Path | str, *, shared: bool = False, blocking: bool = True) -> FileLock:

@@ -11,9 +11,10 @@ namespace panshi::wal {
 
     /// 跨进程文件锁: 整文件、共享 / 排它、阻塞 / 非阻塞。
     ///
-    /// POSIX 走 `fcntl` 记录锁(偏移 0、长度 0 即整文件); Windows 走 `LockFileEx`,
-    /// 范围与 APR 一致(`0xFFFFFFFF` 字节)。同进程内按路径登记持有者, 冲突直接失败——
-    /// POSIX 的 `fcntl` 锁归进程所有, 不登记就会让第二个写者自己放行自己。
+    /// POSIX 走 `flock`(整文件劝告锁); Windows 走 `LockFileEx`, 范围与 APR 一致
+    /// (`0xFFFFFFFF` 字节)。同进程内按路径登记持有者, 冲突直接失败——Windows 的字节
+    /// 范围锁按进程记账, 同一进程换个句柄再锁不会失败, 不登记就会让第二个写者自己
+    /// 放行自己。
     class FileLock {
     public:
         FileLock() = default;

@@ -101,6 +101,7 @@ store.checkpoint();
 | [mod.rs](mod.rs) | Rust 模块声明 |
 | [errors.rs](errors.rs) / [format.rs](format.rs) / [log.rs](log.rs) | Rust 对等实现 |
 | [reader.rs](reader.rs) / [pager.rs](pager.rs) / [store.rs](store.rs) | Rust 对等实现与内联用例 |
+| [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec |
 | [wal_test.go](wal_test.go) … [wal_matrix_test.go](wal_matrix_test.go) | Go 用例（138 项，语句覆盖 100%） |
 | [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |

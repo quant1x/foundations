@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::wal::errors::{Result, WalError};
 use crate::wal::format as fmt;
+use crate::wal::lock::FileLock;
 use crate::wal::log::WalLog;
 use crate::wal::pager::Pager;
 use crate::wal::reader::WalReader;
@@ -136,7 +137,7 @@ pub struct PageStore {
     commits: u64,
     recovery: RecoveryReport,
     debug_crash_at: Option<CrashStage>,
-    _lock: File,
+    _lock: FileLock,
 }
 
 impl PageStore {
@@ -181,14 +182,7 @@ impl PageStore {
     ) -> Result<Self> {
         config.validate()?;
         fs::create_dir_all(path)?;
-        let lock_file = OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .open(path.join("store.lock"))?;
-        if lock_file.try_lock().is_err() {
-            return Err(WalError::State("库已被其他写者占用".to_string()));
-        }
+        let lock_file = crate::wal::lock::acquire(&path.join("store.lock"), false, false)?;
         let data_path = path.join("store.data");
         let wal_dir = path.join("wal");
         let header = open_data(&data_path, &wal_dir, &config, store_id)?;

@@ -16,8 +16,7 @@
 #include <io.h>
 #include <windows.h>
 #else
-#include <fcntl.h>
-#include <unistd.h>
+#include <sys/file.h>
 #endif
 
 namespace panshi::wal {
@@ -92,13 +91,9 @@ namespace panshi::wal {
         }
 #else
         void apply(File &file, bool shared, bool blocking, const std::filesystem::path &path) {
-            struct flock request{};
-            request.l_type    = shared ? F_RDLCK : F_WRLCK;
-            request.l_whence  = SEEK_SET;
-            request.l_start   = 0;
-            request.l_len     = 0;
-            const int command = blocking ? F_SETLKW : F_SETLK;
-            while (::fcntl(file.descriptor(), command, &request) != 0) {
+            const int base      = shared ? LOCK_SH : LOCK_EX;
+            const int operation = blocking ? base : base | LOCK_NB;
+            while (::flock(file.descriptor(), operation) != 0) {
                 if (errno == EINTR) {
                     continue;
                 }
@@ -110,12 +105,7 @@ namespace panshi::wal {
         }
 
         void revoke(File &file) noexcept {
-            struct flock request{};
-            request.l_type   = F_UNLCK;
-            request.l_whence = SEEK_SET;
-            request.l_start  = 0;
-            request.l_len    = 0;
-            ::fcntl(file.descriptor(), F_SETLK, &request);
+            ::flock(file.descriptor(), LOCK_UN);
         }
 #endif
 

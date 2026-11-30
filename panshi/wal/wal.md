@@ -10,8 +10,8 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
 
 **当前位置与下一步**：五门语言全部落地 —— Python spec、Rust 生产实现，以及 Go、C++、Zig 对等实现，
 覆盖格式、段管理、缓冲池、事务、增量页记录、页级 CRC、checkpoint 与打开恢复。后台刷脏在
-Python / Go / C++ 可用；下一步是 #149 的 Rust / Zig 对等实现，以及把整文件共享 / 排它锁补到
-Rust、Go、Zig。
+Python / Go / C++ 可用；下一步是 #149 的 Rust / Zig 后台刷脏，以及把整文件共享 / 排它锁补到
+Go 与 Zig。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -50,6 +50,9 @@ Rust、Go、Zig。
   再写 checkpoint 记录与推进 redo 点；恢复从最后一个 checkpoint 整页覆盖重放。
 - **跨主机**：同一份配置与操作序列，在任一受支持主机上产出逐字节相同的 WAL 段与数据文件
   （见 §4.6）。
+- **文件锁**：`store.lock` 是整文件劝告锁，POSIX 统一 `flock`、Windows 统一 `LockFileEx`
+  （范围 `0xFFFFFFFF` 字节）；四种模式（共享 / 排它 × 阻塞 / 非阻塞）由各语言的 `lock` 模块提供，
+  同进程内重复加锁一并拒绝。
 - **平台差异**：段文件创建后 POSIX 上额外 `fsync` 目录；Windows 没有等价的目录 `fsync`，依赖 NTFS
   元数据日志。C++ 在 Windows 上以 `_SH_DENYNO` 共享方式打开段文件，扫描器可与写者同时持有句柄。
   字节序、页大小与文件布局不随平台变化。
@@ -75,7 +78,7 @@ Rust、Go、Zig。
 | 增量页记录 | 批次内首改整页、后续写字节区间 | 同名 | 同名 | 同名 | 同名 | 已落地 |
 | 后台刷脏线程 | `StoreConfig.flush_interval_ms` | — | `StoreConfig::flush_interval_ms` | `StoreConfig.FlushIntervalMS` | — | 部分落地（Python / Go / C++） |
 | 跨进程写者互斥 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | `store.lock` 排它锁 | 已落地 |
-| 文件锁原语（共享 / 排它、阻塞 / 非阻塞） | `lock.acquire` | — | `acquire_lock` | — | — | 部分落地（Python / C++） |
+| 文件锁原语（共享 / 排它、阻塞 / 非阻塞） | `lock.acquire` | `lock::acquire` | `acquire_lock` | — | — | 部分落地（Python / Rust / C++） |
 | 脏页写回与合并 | `Pager.flush` | `Pager::flush` | `Pager::flush` | `pager.flush`（包内） | `Pager.flush` | 已落地 |
 | checkpoint 与段回收 | `PageStore.checkpoint` | `PageStore::checkpoint` | `PageStore::checkpoint` | `PageStore.Checkpoint` | `PageStore.checkpoint` | 已落地 |
 | 自动 checkpoint | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig.auto_checkpoint_bytes` | `StoreConfig::auto_checkpoint_bytes` | `StoreConfig.AutoCheckpointBytes` | `StoreConfig.auto_checkpoint_bytes` | 已落地 |
@@ -113,7 +116,7 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 259 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 48 | `cargo test -p panshi wal` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 53 | `cargo test -p panshi wal` |
 | Go | `panshi/wal/*_test.go` | 138 | `go test ./panshi/wal/` |
 | C++ | `panshi/wal/wal_test.cpp` | 154 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig` | 17 | `zig build test` 或 `zig test panshi/wal/wal_test.zig` |
@@ -163,4 +166,4 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 后台刷脏线程的对等实现 | Python、Go、C++ 已有可选后台线程；Rust / Zig 未落地 | 需要改并发模型，见 #149 | §2、§2.1 | #149 | 中 |
-| 多进程读与文件锁 | 写者排它锁五语言齐全；Python 与 C++ 另有整文件共享 / 排它锁原语（`lock.py` / `lock.{h,cpp}`），读者可见性未落地 | 见 #149 | §2.1 | #149 | 低 |
+| 多进程读与文件锁 | 写者排它锁五语言齐全；Python、Rust 与 C++ 另有整文件共享 / 排它锁原语（`lock.py` / `lock.rs` / `lock.{h,cpp}`），读者可见性未落地 | 见 #149 | §2.1 | #149 | 低 |
