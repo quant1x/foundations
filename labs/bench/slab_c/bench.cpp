@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <iostream>
 #include <thread>
 #include <vector>
 
@@ -164,6 +165,35 @@ void runAllocator(const Allocator& allocator) {
   }
 }
 
+void memoryReport() {
+  int code = 0;
+  slab_mt_pool* pool = slab_mt_new(kCapacity, kPageSize, 3, 1, &code);
+  if (pool == nullptr) {
+    return;
+  }
+  slab_mt_stats_t stats;
+  if (slab_mt_stats(pool, &stats) != SLAB_MT_OK) {
+    slab_mt_destroy(pool);
+    return;
+  }
+  const std::size_t sizes[] = {9, 17, 33, 65, 129, 257, 513, 1025, 2049, 4097, 8193};
+  for (std::size_t size : sizes) {
+    std::uint64_t slab_class = 0;
+    for (std::uint32_t index = 0; index < stats.nclasses; ++index) {
+      if (stats.class_size[index] >= size) {
+        slab_class = stats.class_size[index];
+        break;
+      }
+    }
+    void* pointer = mi_malloc(size);
+    const std::size_t usable = mi_usable_size(pointer);
+    mi_free(pointer);
+    std::cout << "memory size=" << size << " slab_class=" << slab_class
+              << " mimalloc_usable=" << usable << std::endl;
+  }
+  slab_mt_destroy(pool);
+}
+
 }  // namespace
 
 int main() {
@@ -183,6 +213,7 @@ int main() {
   const Allocator mimalloc{"mimalloc", ALLOC_MIMALLOC, nullptr, mi_alloc, mi_dealloc};
   const Allocator crt{"malloc", ALLOC_MALLOC, nullptr, crt_alloc, crt_dealloc};
 
+  memoryReport();
   runAllocator(slab_c);
   runAllocator(mimalloc);
   runAllocator(crt);
