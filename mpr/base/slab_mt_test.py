@@ -4,7 +4,9 @@
 
 """每线程堆 slab 内存池的 Python 绑定用例: 语义、页回收、跨线程释放与压力.
 
-需要先构建动态库: ``zig build slab-mt-lib``。库不存在时整套用例跳过并给出命令。
+同一套用例对当前生效的绑定跑一遍; 另有一组对拍用例, 要求扩展绑定与 ctypes 绑定
+(引擎分别是 `slab_mt.c` 与 `slab_mt.zig`) 在同一操作序列下给出相同结果。
+缺少扩展或动态库时, 相应的用例跳过并给出构建命令。
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import random
 import threading
 import unittest
 
-from .slab_mt import SharedSlabPool, _library, binding
+from .slab_mt import _CtypesPool, _EXTENSION, SharedSlabPool, _library, binding
 
 
 class SharedSlabPoolTest(unittest.TestCase):
@@ -353,6 +355,66 @@ class SharedSlabPoolTest(unittest.TestCase):
         thread.join()
         self.assertEqual(len(errors), 1)
         self.assertIsInstance(errors[0], RuntimeError)
+
+
+def _run_sequence(pool) -> tuple:
+    """在给定池上跑固定序列, 返回可比较的结果.
+
+    :param pool: `SharedSlabPool` 或 `_CtypesPool` 实例
+    :return: ``(偏移序列, 释放后再分配的偏移, 统计快照, 读写往返)``
+    """
+    offsets = [
+        pool.alloc(8),
+        pool.alloc(8),
+        pool.alloc(16),
+        pool.alloc(24),
+        pool.alloc(2048),
+        pool.alloc(2049),
+        pool.alloc(6000),
+    ]
+    pool.free(offsets[0])
+    pool.free(offsets[1])
+    reused = pool.alloc(8)
+    pool.write(offsets[2], b"parity")
+    payload = pool.read(offsets[2], 6)
+    stats = pool.stats()
+    snapshot = (
+        stats.capacity,
+        stats.page_size,
+        stats.pages_total,
+        stats.pages_free,
+        stats.bytes_used,
+        stats.bytes_free,
+        stats.heaps_used,
+        stats.heaps_total,
+        tuple((item.slot_size, item.slots_total, item.slots_used) for item in stats.slots),
+    )
+    pool.reset()
+    after_reset = pool.stats()
+    return offsets, reused, snapshot, payload, (after_reset.bytes_used, after_reset.pages_free)
+
+
+class BindingParityTest(unittest.TestCase):
+    """扩展绑定与 ctypes 绑定对拍: 同一序列必须给出同样的偏移与统计."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if _EXTENSION is None:
+            raise unittest.SkipTest("未构建 C 扩展: 先按 labs/ext/slab_mt 的说明构建")
+        try:
+            _library()
+        except RuntimeError as exc:
+            raise unittest.SkipTest(str(exc)) from exc
+
+    def test_same_sequence_same_result(self) -> None:
+        """**用例**: 两个引擎跑同一组分配/释放/读写/reset, 结果逐值相同
+        """
+        native = _EXTENSION(65536, page_size=4096)
+        self.addCleanup(native.close)
+        ctypes_pool = _CtypesPool(65536, page_size=4096)
+        self.addCleanup(ctypes_pool.close)
+
+        self.assertEqual(_run_sequence(native), _run_sequence(ctypes_pool))
 
 
 if __name__ == "__main__":
