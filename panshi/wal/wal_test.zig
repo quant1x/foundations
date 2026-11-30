@@ -774,3 +774,15 @@ test "页校验" {
         try expectFailure(store.get(page_no), error.Corrupt);
     }
 }
+
+test "写者锁" {
+    const allocator = testing.allocator;
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "writer-lock");
+    const id = testStoreId();
+    const store = try PageStore.open(io, allocator, root, testConfig(), id);
+    try expectFailure(PageStore.open(io, allocator, root, testConfig(), id), error.State);
+    store.deinit();
+    const again = try PageStore.open(io, allocator, root, testConfig(), id);
+    again.deinit();
+}

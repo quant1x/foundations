@@ -13,6 +13,7 @@ const wal = @import("wal.zig");
 const log_mod = @import("log.zig");
 const pager_mod = @import("pager.zig");
 const reader_mod = @import("reader.zig");
+const lock_mod = @import("lock.zig");
 
 /// 业务侧传入的库配置, 一经建库即成为格式身份的一部分。
 pub const StoreConfig = struct {
@@ -61,6 +62,50 @@ pub const RecoveryReport = struct {
     end_lsn: u64 = 0,
     checkpoint_lsn: u64 = 0,
 };
+
+var lock_registry_mutex = std.atomic.Mutex.unlocked;
+var lock_registry: std.StringHashMapUnmanaged(void) = .empty;
+const lock_registry_allocator = std.heap.page_allocator;
+
+fn lockRegistry() void {
+    while (!lock_registry_mutex.tryLock()) {
+        std.Thread.yield() catch {};
+    }
+}
+
+fn unlockRegistry() void {
+    lock_registry_mutex.unlock();
+}
+
+fn acquireWriterLock(io: std.Io, path: []const u8) !lock_mod.LockFile {
+    const key = try lock_registry_allocator.dupe(u8, path);
+    lockRegistry();
+    if (lock_registry.contains(key)) {
+        unlockRegistry();
+        lock_registry_allocator.free(key);
+        return error.State;
+    }
+    try lock_registry.put(lock_registry_allocator, key, {});
+    unlockRegistry();
+    return lock_mod.LockFile.acquire(io, path) catch {
+        lockRegistry();
+        if (lock_registry.fetchRemove(key)) |kv| lock_registry_allocator.free(kv.key);
+        unlockRegistry();
+        return error.State;
+    };
+}
+
+fn releaseWriterLock(held: *?lock_mod.LockFile, path: []const u8) void {
+    if (held.*) |*file| {
+        file.release();
+        held.* = null;
+    }
+    lockRegistry();
+    if (lock_registry.fetchRemove(path)) |kv| {
+        lock_registry_allocator.free(kv.key);
+    }
+    unlockRegistry();
+}
 
 const Replayed = struct {
     batches: u64,
@@ -253,6 +298,8 @@ pub const PageStore = struct {
     last_checkpoint_lsn: u64 = 0,
     commits: u64 = 0,
     images: std.AutoHashMap(u32, []u8),
+    lock: ?lock_mod.LockFile = null,
+    lock_path: ?[]u8 = null,
     recovery: RecoveryReport,
     tx_open: bool = false,
     active_tx: ?*PageTx = null,
@@ -267,6 +314,12 @@ pub const PageStore = struct {
         store_id: ?wal.StoreId,
     ) !*PageStore {
         try validateConfig(config);
+        var lock_opt: ?lock_mod.LockFile = null;
+        const lock_file_path = try std.fs.path.join(allocator, &.{ path, "store.lock" });
+        errdefer allocator.free(lock_file_path);
+        errdefer if (lock_opt != null) releaseWriterLock(&lock_opt, lock_file_path);
+        lock_opt = try acquireWriterLock(io, lock_file_path);
+
         const root = try allocator.dupe(u8, path);
         errdefer allocator.free(root);
         const data_path = try std.fs.path.join(allocator, &.{ path, "store.data" });
@@ -360,6 +413,9 @@ pub const PageStore = struct {
             .checkpoint_lsn = self.last_checkpoint_lsn,
         };
         try wal.fsyncDir(io, path);
+        self.lock = lock_opt;
+        self.lock_path = lock_file_path;
+        lock_opt = null;
         return self;
     }
 
@@ -373,6 +429,11 @@ pub const PageStore = struct {
             self.allocator.free(value.*);
         }
         self.images.deinit();
+        if (self.lock_path) |path| {
+            releaseWriterLock(&self.lock, path);
+            self.allocator.free(path);
+            self.lock_path = null;
+        }
         self.allocator.free(self.recovery.reason);
         self.allocator.free(self.data_path);
         self.allocator.free(self.wal_path);
