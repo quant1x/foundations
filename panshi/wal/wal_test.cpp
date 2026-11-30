@@ -17,7 +17,15 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include "panshi/wal/file.h"
+#include "panshi/wal/lock.h"
 #include "panshi/wal/log.h"
 #include "panshi/wal/reader.h"
 #include "panshi/wal/store.h"
@@ -644,6 +652,93 @@ namespace {
         check("写者锁/释放后可重开", again.page_count() == 1);
     }
 
+    // ---- 文件锁 -----------------------------------------------------------
+
+    /// 在子进程里持锁, 直到停止标记文件出现; 用于验证跨进程互斥。
+    void hold_lock_in_child(const fs::path &self, const fs::path &path, const fs::path &ready, const fs::path &stop) {
+#ifdef _WIN32
+        const std::string exe        = self.string();
+        const std::string lock_path  = path.string();
+        const std::string ready_path = ready.string();
+        const std::string stop_path  = stop.string();
+        const char *const args[]     = {
+            exe.c_str(), "--hold-lock", lock_path.c_str(), ready_path.c_str(), stop_path.c_str(), nullptr};
+        const intptr_t pid = ::_spawnv(_P_NOWAIT, exe.c_str(), args);
+        if (pid == -1) {
+            return;
+        }
+        int status = 0;
+        ::_cwait(&status, pid, 0);
+#else
+        const pid_t pid = ::fork();
+        if (pid == 0) {
+            ::execl(self.c_str(),
+                    self.c_str(),
+                    "--hold-lock",
+                    path.c_str(),
+                    ready.c_str(),
+                    stop.c_str(),
+                    static_cast<char *>(nullptr));
+            ::_exit(127);
+        }
+        if (pid < 0) {
+            return;
+        }
+        int status = 0;
+        ::waitpid(pid, &status, 0);
+#endif
+    }
+
+    void file_lock(const fs::path &self) {
+        const fs::path root = workspace("file-lock");
+        const fs::path path = root / "store.lock";
+
+        {
+            FileLock writer = acquire_lock(path);
+            check("文件锁/排它锁可获取", writer.is_open());
+            check_throws<WalStateError>("文件锁/第二个写者被拒", [&] { (void)acquire_lock(path); });
+            check_throws<WalStateError>("文件锁/写者期间读者被拒", [&] { (void)acquire_lock(path, true); });
+        }
+        {
+            FileLock reader = acquire_lock(path, true);
+            check("文件锁/读者可获取", reader.is_open());
+            FileLock second = acquire_lock(path, true);
+            check("文件锁/读者可并存", second.is_open());
+            check_throws<WalStateError>("文件锁/读者期间写者被拒", [&] { (void)acquire_lock(path); });
+            second.release();
+            check("文件锁/内层读者释放", !second.is_open());
+        }
+        {
+            FileLock writer = acquire_lock(path);
+            check("文件锁/读者退出后写者可用", writer.is_open());
+        }
+
+        const fs::path ready = root / "child-ready";
+        const fs::path stop  = root / "child-stop";
+        std::thread    child([&] { hold_lock_in_child(self, path, ready, stop); });
+        for (int attempt = 0; attempt < 200 && !fs::exists(ready); ++attempt) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        check("文件锁/子进程持锁", fs::exists(ready));
+        check_throws<WalStateError>("文件锁/跨进程写者被拒", [&] { (void)acquire_lock(path, false, false); });
+        check_throws<WalStateError>("文件锁/跨进程读者被拒", [&] { (void)acquire_lock(path, true, false); });
+        std::ofstream(stop).put('1');
+        child.join();
+        {
+            FileLock lock = acquire_lock(path);
+            check("文件锁/子进程释放后可获取", lock.is_open());
+        }
+
+        check_throws<std::system_error>("文件锁/目录不存在报错",
+                                        [&] { (void)acquire_lock(root / "missing" / "store.lock"); });
+        fs::create_directories(root / "missing");
+        {
+            FileLock lock = acquire_lock(root / "missing" / "store.lock");
+            check("文件锁/失败未占登记", lock.is_open());
+        }
+        check_throws<std::system_error>("文件锁/锁到目录报错", [&] { (void)acquire_lock(root); });
+    }
+
     // ---- 后台刷脏 ---------------------------------------------------------
 
     void background_flush() {
@@ -894,7 +989,21 @@ namespace {
 
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc == 5 && std::string(argv[1]) == "--hold-lock") {
+        try {
+            FileLock lock = acquire_lock(argv[2]);
+            std::ofstream(argv[3]).put('1');
+            while (!std::filesystem::exists(argv[4])) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+        } catch (const std::exception &error) {
+            std::cerr << error.what() << std::endl;
+            return 1;
+        }
+        return 0;
+    }
+
     try {
         format_and_codec();
         golden();
@@ -902,6 +1011,7 @@ int main() {
         checkpoint_and_recovery();
         identity();
         writer_lock();
+        file_lock(argv[0]);
         background_flush();
         page_checksum();
         log_and_reader();

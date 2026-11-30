@@ -5,19 +5,12 @@
 #include <chrono>
 #include <mutex>
 #include <random>
-#include <set>
 #include <string>
 #include <system_error>
-
-#ifdef _WIN32
-#include <io.h>
-#include <windows.h>
-#else
-#include <sys/file.h>
-#endif
 #include <utility>
 
 #include "panshi/wal/file.h"
+#include "panshi/wal/lock.h"
 #include "panshi/wal/log.h"
 #include "panshi/wal/pager.h"
 #include "panshi/wal/reader.h"
@@ -58,58 +51,6 @@ namespace panshi::wal {
                 static_cast<std::uint32_t>(start), std::span<const std::uint8_t>(page).subspan(start, end - start + 1)};
         }
 
-        std::mutex            lock_registry_mutex;
-        std::set<std::string> lock_registry;
-
-        std::string lock_key(const std::filesystem::path &path) {
-            return std::filesystem::absolute(path).lexically_normal().string();
-        }
-
-        File acquire_lock(const std::filesystem::path &root) {
-            const std::filesystem::path path = root / "store.lock";
-            {
-                std::lock_guard guard(lock_registry_mutex);
-                if (lock_registry.contains(lock_key(path))) {
-                    throw WalStateError("库已被其他写者占用");
-                }
-            }
-            File file = std::filesystem::exists(path) ? File::open(path) : File::truncate_create(path);
-#ifdef _WIN32
-            OVERLAPPED overlapped{};
-            if (::LockFileEx(reinterpret_cast<HANDLE>(::_get_osfhandle(file.descriptor())),
-                             LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
-                             0,
-                             1,
-                             0,
-                             &overlapped) == 0) {
-                throw WalStateError("库已被其他写者占用");
-            }
-#else
-            if (::flock(file.descriptor(), LOCK_EX | LOCK_NB) != 0) {
-                throw WalStateError("库已被其他写者占用");
-            }
-#endif
-            {
-                std::lock_guard guard(lock_registry_mutex);
-                lock_registry.insert(lock_key(path));
-            }
-            return file;
-        }
-
-        void release_lock(File &file, const std::filesystem::path &path) {
-            if (file.is_open()) {
-#ifdef _WIN32
-                OVERLAPPED overlapped{};
-                ::UnlockFileEx(reinterpret_cast<HANDLE>(::_get_osfhandle(file.descriptor())), 0, 1, 0, &overlapped);
-#else
-                ::flock(file.descriptor(), LOCK_UN);
-#endif
-                file.close();
-            }
-            std::lock_guard guard(lock_registry_mutex);
-            lock_registry.erase(lock_key(path));
-        }
-
         std::vector<std::uint8_t> uint32_bytes(std::uint32_t value) {
             std::vector<std::uint8_t> buf(4);
             write_u32(buf, 0, value);
@@ -130,7 +71,7 @@ namespace panshi::wal {
         }
         data_path_ = root_ / "store.data";
         wal_dir_   = root_ / "wal";
-        lock_      = acquire_lock(root_);
+        lock_      = acquire_lock(root_ / "store.lock");
         try {
             const Page0Header header = open_data(store_id);
             store_id_                = header.store_id;
@@ -161,7 +102,7 @@ namespace panshi::wal {
                 flush_thread_ = std::thread([this] { flush_loop(); });
             }
         } catch (...) {
-            release_lock(lock_, root_ / "store.lock");
+            lock_.release();
             throw;
         }
     }
@@ -260,7 +201,7 @@ namespace panshi::wal {
         if (log_) {
             log_->close();
         }
-        release_lock(lock_, root_ / "store.lock");
+        lock_.release();
     }
 
     Page0Header PageStore::open_data(const std::optional<StoreId> &store_id) {

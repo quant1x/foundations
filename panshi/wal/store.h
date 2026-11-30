@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "panshi/wal/lock.h"
 #include "panshi/wal/reader.h"
 #include "panshi/wal/wal.h"
 
@@ -226,7 +227,7 @@ namespace panshi::wal {
         PageTx                                                      *active_tx_ = nullptr;
         bool                                                         closed_    = false;
         std::recursive_mutex                                         mutex_;
-        File                                                         lock_;
+        FileLock                                                     lock_;
         std::thread                                                  flush_thread_;
         std::mutex                                                   flush_cv_mutex_;
         std::condition_variable                                      flush_cv_;

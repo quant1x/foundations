@@ -109,7 +109,8 @@ store.checkpoint();
 | [reader.h](reader.h) / [reader.cpp](reader.cpp) | C++ 的只读扫描、批次聚合、撕裂定位 |
 | [pager.h](pager.h) / [pager.cpp](pager.cpp) | C++ 的缓冲池、脏页合并写回与写前规则 |
 | [store.h](store.h) / [store.cpp](store.cpp) | C++ 的 `PageStore` / `PageTx` |
-| [wal_test.cpp](wal_test.cpp) | C++ 用例（139 项，含金样本逐字节对拍） |
+| [lock.h](lock.h) / [lock.cpp](lock.cpp) | C++ 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
+| [wal_test.cpp](wal_test.cpp) | C++ 用例（154 项，含金样本逐字节对拍与跨进程锁） |
 | [wal.zig](wal.zig) | Zig 的常量、错误集、编解码、LSN 换算与 CRC-32C |
 | [log.zig](log.zig) | Zig 的段追加、轮转、整段回收、崩溃后复位 |
 | [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |

@@ -50,6 +50,7 @@ add_library(panshi_wal STATIC
     panshi/wal/reader.cpp
     panshi/wal/pager.cpp
     panshi/wal/store.cpp
+    panshi/wal/lock.cpp
 )
 target_include_directories(panshi_wal PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
