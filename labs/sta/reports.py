@@ -3395,12 +3395,15 @@ def _mixed_cashflow(ledger: Ledger, start: date, end: date, opening: date,
     values = {label: Decimal('0.00') for label in labels}
     known = Decimal('0.00')
     delta_accounts = set()
-    for label, (code, direction) in balance_map.items():
-        delta = -ledger.balance_of(code, end) + ledger.balance_of(code, opening)
+    for label, (codes, direction) in balance_map.items():
+        # 一行可以跨多个科目(如银行版「存放中央银行和同业款项」), 统一按元组处理
+        group = (codes,) if isinstance(codes, str) else tuple(codes)
+        delta = sum((-ledger.balance_of(code, end) + ledger.balance_of(code, opening)
+                     for code in group), Decimal('0.00'))
         signed = delta if direction == 'in' else -delta
         values[label] += signed
         known += signed if direction == 'in' else -signed
-        delta_accounts.add(code)
+        delta_accounts.update(group)
 
     cash_change = Decimal('0.00')
     for voucher in ledger.vouchers:
@@ -3437,6 +3440,89 @@ def _mixed_cashflow(ledger: Ledger, start: date, end: date, opening: date,
                                Decimal('0.00'))
     values[closing_line] = values[opening_line] + values[net_line]
     return values
+
+
+# 会金融 03(银行版): 通用项目 + 角标 3 项目, 行序与会金融 03 表一致
+JINRONG_CASHFLOW_LABELS_YINHANG = (
+    '销售商品、提供劳务收到的现金',
+    '客户存款和同业存放款项净增加额',
+    '向中央银行借款净增加额',
+    '向其他金融机构拆入资金净增加额',
+    '收取利息、手续费及佣金的现金',
+    '拆入资金净增加额',
+    '回购业务资金净增加额',
+    '收到其他与经营活动有关的现金',
+    '经营活动现金流入小计',
+    '客户贷款及垫款净增加额',
+    '存放中央银行和同业款项净增加额',
+    '为交易目的而持有的金融资产净增加额',
+    '拆出资金净增加额',
+    '返售业务资金净增加额',
+    '支付利息、手续费及佣金的现金',
+    '支付给职工及为职工支付的现金',
+    '支付的各项税费',
+    '支付其他与经营活动有关的现金',
+    '经营活动现金流出小计',
+    '经营活动产生的现金流量净额',
+    '收回投资收到的现金',
+    '取得投资收益收到的现金',
+    '处置固定资产、无形资产和其他长期资产收回的现金净额',
+    '收到其他与投资活动有关的现金',
+    '投资活动现金流入小计',
+    '投资支付的现金',
+    '购建固定资产、无形资产和其他长期资产支付的现金',
+    '支付其他与投资活动有关的现金',
+    '投资活动现金流出小计',
+    '投资活动产生的现金流量净额',
+    '吸收投资收到的现金',
+    '取得借款收到的现金',
+    '发行债券收到的现金',
+    '收到其他与筹资活动有关的现金',
+    '筹资活动现金流入小计',
+    '偿还债务支付的现金',
+    '分配股利、利润或偿付利息支付的现金',
+    '支付其他与筹资活动有关的现金',
+    '筹资活动现金流出小计',
+    '筹资活动产生的现金流量净额',
+    '汇率变动对现金及现金等价物的影响',
+    '现金及现金等价物净增加额',
+    '加：期初现金及现金等价物余额',
+    '六、期末现金及现金等价物余额',
+)
+
+JINRONG_CASHFLOW_BALANCE_YINHANG = {
+    '客户存款和同业存放款项净增加额': (('2011', '2012'), 'in'),
+    '向中央银行借款净增加额': ('2004', 'in'),
+    '拆入资金净增加额': ('2003', 'in'),
+    '回购业务资金净增加额': ('2111', 'in'),
+    '客户贷款及垫款净增加额': ('1303', 'out'),
+    '存放中央银行和同业款项净增加额': (('1003', '1011'), 'out'),
+    '为交易目的而持有的金融资产净增加额': ('1101', 'out'),
+    '拆出资金净增加额': ('1302', 'out'),
+    '返售业务资金净增加额': ('1111', 'out'),
+}
+
+JINRONG_CASHFLOW_SECTIONS_YINHANG = (
+    ('经营活动现金流入小计', '经营活动现金流出小计', '经营活动产生的现金流量净额',
+     ('销售商品、提供劳务收到的现金', '客户存款和同业存放款项净增加额',
+      '向中央银行借款净增加额', '向其他金融机构拆入资金净增加额',
+      '收取利息、手续费及佣金的现金', '拆入资金净增加额', '回购业务资金净增加额',
+      '收到其他与经营活动有关的现金'),
+     ('客户贷款及垫款净增加额', '存放中央银行和同业款项净增加额',
+      '为交易目的而持有的金融资产净增加额', '拆出资金净增加额', '返售业务资金净增加额',
+      '支付利息、手续费及佣金的现金', '支付给职工及为职工支付的现金', '支付的各项税费',
+      '支付其他与经营活动有关的现金')),
+    ('投资活动现金流入小计', '投资活动现金流出小计', '投资活动产生的现金流量净额',
+     ('收回投资收到的现金', '取得投资收益收到的现金',
+      '处置固定资产、无形资产和其他长期资产收回的现金净额', '收到其他与投资活动有关的现金'),
+     ('投资支付的现金', '购建固定资产、无形资产和其他长期资产支付的现金',
+      '支付其他与投资活动有关的现金')),
+    ('筹资活动现金流入小计', '筹资活动现金流出小计', '筹资活动产生的现金流量净额',
+     ('吸收投资收到的现金', '取得借款收到的现金', '发行债券收到的现金',
+      '收到其他与筹资活动有关的现金'),
+     ('偿还债务支付的现金', '分配股利、利润或偿付利息支付的现金',
+      '支付其他与筹资活动有关的现金')),
+)
 
 
 def jinrong_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
@@ -3479,6 +3565,166 @@ def jinrong_cashflow(book: Book, ledger: Ledger, year: int, month: int = 12) -> 
         closing_line='六、期末现金及现金等价物余额')
     out = [((label, ''), (label, '', money(values[label]))) for label in JINRONG_CASHFLOW_LABELS]
     return Matrix(title='现金流量表(会金融03表, 证券公司版) %d-%02d' % (year, month),
+                  columns=('项目', '本期金额'), rows=tuple(out))
+
+
+# 会金融 03(保险版): 通用项目 + 角标 2 项目
+JINRONG_CASHFLOW_LABELS_BAOXIAN = (
+    '销售商品、提供劳务收到的现金',
+    '向其他金融机构拆入资金净增加额',
+    '收到原保险合同保费取得的现金',
+    '收到再保业务现金净额',
+    '保户储金及投资款净增加额',
+    '收取利息、手续费及佣金的现金',
+    '拆入资金净增加额',
+    '回购业务资金净增加额',
+    '收到其他与经营活动有关的现金',
+    '经营活动现金流入小计',
+    '支付原保险合同赔付款项的现金',
+    '为交易目的而持有的金融资产净增加额',
+    '拆出资金净增加额',
+    '返售业务资金净增加额',
+    '支付利息、手续费及佣金的现金',
+    '支付保单红利的现金',
+    '支付给职工及为职工支付的现金',
+    '支付的各项税费',
+    '支付其他与经营活动有关的现金',
+    '经营活动现金流出小计',
+    '经营活动产生的现金流量净额',
+    '收回投资收到的现金',
+    '取得投资收益收到的现金',
+    '处置固定资产、无形资产和其他长期资产收回的现金净额',
+    '收到其他与投资活动有关的现金',
+    '投资活动现金流入小计',
+    '投资支付的现金',
+    '购建固定资产、无形资产和其他长期资产支付的现金',
+    '支付其他与投资活动有关的现金',
+    '投资活动现金流出小计',
+    '投资活动产生的现金流量净额',
+    '吸收投资收到的现金',
+    '取得借款收到的现金',
+    '发行债券收到的现金',
+    '收到其他与筹资活动有关的现金',
+    '筹资活动现金流入小计',
+    '偿还债务支付的现金',
+    '分配股利、利润或偿付利息支付的现金',
+    '支付其他与筹资活动有关的现金',
+    '筹资活动现金流出小计',
+    '筹资活动产生的现金流量净额',
+    '汇率变动对现金及现金等价物的影响',
+    '现金及现金等价物净增加额',
+    '加：期初现金及现金等价物余额',
+    '六、期末现金及现金等价物余额',
+)
+
+# 再保现金净额的现金对方科目取 1928 应收分保账款: 分出/分入业务收付都先过这一科目。
+JINRONG_CASHFLOW_BALANCE_BAOXIAN = {
+    '保户储金及投资款净增加额': ('2611', 'in'),
+    '拆入资金净增加额': ('2003', 'in'),
+    '回购业务资金净增加额': ('2111', 'in'),
+    '为交易目的而持有的金融资产净增加额': ('1101', 'out'),
+    '拆出资金净增加额': ('1302', 'out'),
+    '返售业务资金净增加额': ('1111', 'out'),
+}
+
+JINRONG_CASHFLOW_FLOW_BAOXIAN = (
+    ('销售商品、提供劳务收到的现金', ('6001', '6051'), 'in'),
+    ('收到原保险合同保费取得的现金', ('6031',), 'in'),
+    ('收到再保业务现金净额', ('1928',), 'in'),
+    ('收取利息、手续费及佣金的现金', ('6011', '6021'), 'in'),
+    ('收回投资收到的现金', ('1501', '1503', '1504', '1511'), 'in'),
+    ('取得投资收益收到的现金', ('6111',), 'in'),
+    ('处置固定资产、无形资产和其他长期资产收回的现金净额', ('1601', '1701'), 'in'),
+    ('投资支付的现金', ('1501', '1511'), 'out'),
+    ('购建固定资产、无形资产和其他长期资产支付的现金', ('1604', '1701'), 'out'),
+    ('支付原保险合同赔付款项的现金', ('6511',), 'out'),
+    ('支付利息、手续费及佣金的现金', ('6411', '6421'), 'out'),
+    ('支付保单红利的现金', ('2251',), 'out'),
+    ('支付给职工及为职工支付的现金', ('2211',), 'out'),
+    ('支付的各项税费', ('2221',), 'out'),
+    ('吸收投资收到的现金', ('4001',), 'in'),
+    ('取得借款收到的现金', ('2001', '2501'), 'in'),
+    ('发行债券收到的现金', ('2502',), 'in'),
+    ('偿还债务支付的现金', ('2001', '2501', '2502'), 'out'),
+    ('分配股利、利润或偿付利息支付的现金', ('2231', '2232'), 'out'),
+)
+
+JINRONG_CASHFLOW_SECTIONS_BAOXIAN = (
+    ('经营活动现金流入小计', '经营活动现金流出小计', '经营活动产生的现金流量净额',
+     ('销售商品、提供劳务收到的现金', '向其他金融机构拆入资金净增加额',
+      '收到原保险合同保费取得的现金', '收到再保业务现金净额', '保户储金及投资款净增加额',
+      '收取利息、手续费及佣金的现金', '拆入资金净增加额', '回购业务资金净增加额',
+      '收到其他与经营活动有关的现金'),
+     ('支付原保险合同赔付款项的现金', '为交易目的而持有的金融资产净增加额',
+      '拆出资金净增加额', '返售业务资金净增加额', '支付利息、手续费及佣金的现金',
+      '支付保单红利的现金', '支付给职工及为职工支付的现金', '支付的各项税费',
+      '支付其他与经营活动有关的现金')),
+    ('投资活动现金流入小计', '投资活动现金流出小计', '投资活动产生的现金流量净额',
+     ('收回投资收到的现金', '取得投资收益收到的现金',
+      '处置固定资产、无形资产和其他长期资产收回的现金净额', '收到其他与投资活动有关的现金'),
+     ('投资支付的现金', '购建固定资产、无形资产和其他长期资产支付的现金',
+      '支付其他与投资活动有关的现金')),
+    ('筹资活动现金流入小计', '筹资活动现金流出小计', '筹资活动产生的现金流量净额',
+     ('吸收投资收到的现金', '取得借款收到的现金', '发行债券收到的现金',
+      '收到其他与筹资活动有关的现金'),
+     ('偿还债务支付的现金', '分配股利、利润或偿付利息支付的现金',
+      '支付其他与筹资活动有关的现金')),
+)
+
+
+def jinrong_cashflow_yinhang(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会金融 03 现金流量表(银行版): 通用项目 + 角标 3 项目, 本期/上期两栏。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/本期金额
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    values = _mixed_cashflow(
+        ledger, date(year, 1, 1), end, date(year - 1, 12, 31),
+        JINRONG_CASHFLOW_LABELS_YINHANG, JINRONG_CASHFLOW_BALANCE_YINHANG,
+        JINRONG_CASHFLOW_FLOW, JINRONG_CASHFLOW_SECTIONS_YINHANG,
+        other_in='收到其他与经营活动有关的现金',
+        other_out='支付其他与经营活动有关的现金',
+        fx_line='汇率变动对现金及现金等价物的影响',
+        net_line='现金及现金等价物净增加额',
+        opening_line='加：期初现金及现金等价物余额',
+        closing_line='六、期末现金及现金等价物余额')
+    out = [((label, ''), (label, '', money(values[label])))
+           for label in JINRONG_CASHFLOW_LABELS_YINHANG]
+    return Matrix(title='现金流量表(会金融03表, 银行版) %d-%02d' % (year, month),
+                  columns=('项目', '本期金额'), rows=tuple(out))
+
+
+def jinrong_cashflow_baoxian(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会金融 03 现金流量表(保险版): 通用项目 + 角标 2 项目, 本期/上期两栏。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定本期截止日; 取数区间从年初起
+    :return: 矩阵表, 列为项目/本期金额
+    """
+    import calendar as _cal
+
+    end = date(year, month, _cal.monthrange(year, month)[1])
+    values = _mixed_cashflow(
+        ledger, date(year, 1, 1), end, date(year - 1, 12, 31),
+        JINRONG_CASHFLOW_LABELS_BAOXIAN, JINRONG_CASHFLOW_BALANCE_BAOXIAN,
+        JINRONG_CASHFLOW_FLOW_BAOXIAN, JINRONG_CASHFLOW_SECTIONS_BAOXIAN,
+        other_in='收到其他与经营活动有关的现金',
+        other_out='支付其他与经营活动有关的现金',
+        fx_line='汇率变动对现金及现金等价物的影响',
+        net_line='现金及现金等价物净增加额',
+        opening_line='加：期初现金及现金等价物余额',
+        closing_line='六、期末现金及现金等价物余额')
+    out = [((label, ''), (label, '', money(values[label])))
+           for label in JINRONG_CASHFLOW_LABELS_BAOXIAN]
+    return Matrix(title='现金流量表(会金融03表, 保险版) %d-%02d' % (year, month),
                   columns=('项目', '本期金额'), rows=tuple(out))
 
 
@@ -4494,6 +4740,21 @@ def zhengquan_consolidated_profit_dist(parts: dict) -> Matrix:
 # 会保险 04 的行与金险版同构, 只少一行"其他"(会计政策变更那一组); 保险特有的
 # "保险合同金融变动"等 OCI 细分不在本仓科目表里, 所以没有单列行。
 INSURANCE_EQUITY_ROWS = tuple(r for r in EQUITY_CHANGE_ROWS if r[1] != 'other')
+
+
+def jinrong_equity_change_yinhang(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
+    """会金融 04 所有者权益变动表(银行版): 与证券版同一张表、同一套行次, 只换标题。
+
+    银行版与证券版在 04 表上的差别只在行业称谓, 行项目与列项目一致, 因此直接复用计算。
+
+    :param book: 账套
+    :param ledger: 账簿
+    :param year: 年度
+    :param month: 月份, 决定年末日; 变动区间从年初起
+    :return: 矩阵表, 列是各权益项目加所有者权益合计
+    """
+    return jinrong_equity_change(book, ledger, year, month,
+                                 title='所有者权益变动表(会金融04表, 银行版) %d' % year)
 
 
 def insurance_equity_change(book: Book, ledger: Ledger, year: int, month: int = 12) -> Matrix:
