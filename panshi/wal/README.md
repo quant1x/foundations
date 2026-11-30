@@ -95,7 +95,7 @@ store.checkpoint();
 | [pager.py](pager.py) | 数据文件、缓冲池、脏页写回与写前规则 |
 | [store.py](store.py) | `PageStore` / `PageTx`：事务、分配、提交、checkpoint、恢复；`StoreReader`：只读视图与增量跟随 |
 | [lock.py](lock.py) | 整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 312 项） |
+| [format_test.py](format_test.py) … [store_test.py](store_test.py) | Python 用例（共 315 项） |
 | [lock_test.py](lock_test.py) | 文件锁用例：同进程冲突、跨进程互斥、异常清理 |
 | [golden_test.py](golden_test.py) | 跨语言金样本校验 |
 | [fixtures/golden.json](fixtures/golden.json) | 固定配置与操作序列的字节摘要 |
@@ -106,10 +106,11 @@ store.checkpoint();
 | [lock.rs](lock.rs) | Rust 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
 | [wal.go](wal.go) / [log.go](log.go) / [reader.go](reader.go) / [pager.go](pager.go) / [store.go](store.go) / [io.go](io.go) | Go 实现（`package wal`），语义以 Python 为 spec；`StoreReader` 在 `store.go` |
 | [lock.go](lock.go) / [lock_unix.go](lock_unix.go) / [lock_windows.go](lock_windows.go) | Go 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（162 项，语句覆盖 100%） |
+| [wal_test.go](wal_test.go) … [wal_store_reader_edge_test.go](wal_store_reader_edge_test.go) | Go 用例（163 项，语句覆盖 100%） |
 | [wal_group_test.go](wal_group_test.go) | Go 组提交用例：并发提交、`fsync` 失败、checkpoint/close 等待 |
 | [wal_crash_test.go](wal_crash_test.go) | Go 崩溃矩阵：提交三阶段与 checkpoint 两阶段 |
 | [wal_reader_process_test.go](wal_reader_process_test.go) | Go 跨进程读者压力：子进程读者跟随写者 |
+| [wal_tear_test.go](wal_tear_test.go) | Go 撕裂尾部穷举：最后一段逐字节截断后重开 |
 | [wal.h](wal.h) / [wal.cpp](wal.cpp) | C++ 的常量、异常、编解码、LSN 换算与 CRC-32C |
 | [file.h](file.h) / [file.cpp](file.cpp) | C++ 的按偏移读写、截断、`fsync` |
 | [log.h](log.h) / [log.cpp](log.cpp) | C++ 的段追加、轮转、整段回收、崩溃后复位 |
@@ -117,14 +118,14 @@ store.checkpoint();
 | [pager.h](pager.h) / [pager.cpp](pager.cpp) | C++ 的缓冲池、脏页合并写回与写前规则 |
 | [store.h](store.h) / [store.cpp](store.cpp) | C++ 的 `PageStore` / `PageTx`；`StoreReader`：只读视图 |
 | [lock.h](lock.h) / [lock.cpp](lock.cpp) | C++ 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.cpp](wal_test.cpp) | C++ 用例（271 项，含金样本逐字节对拍、跨进程锁与跨进程读者） |
+| [wal_test.cpp](wal_test.cpp) | C++ 用例（272 项，含金样本逐字节对拍、跨进程锁与跨进程读者） |
 | [wal.zig](wal.zig) | Zig 的常量、错误集、编解码、LSN 换算与 CRC-32C |
 | [log.zig](log.zig) | Zig 的段追加、轮转、整段回收、崩溃后复位 |
 | [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |
 | [pager.zig](pager.zig) | Zig 的缓冲池、脏页合并写回与写前规则 |
 | [store.zig](store.zig) | Zig 的 `PageStore` / `PageTx`；`StoreReader`：只读视图 |
 | [lock.zig](lock.zig) | Zig 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
-| [wal_test.zig](wal_test.zig) | Zig 用例（26 项，含金样本逐字节对拍） |
+| [wal_test.zig](wal_test.zig) | Zig 用例（27 项，含金样本逐字节对拍） |
 | [reader_child.zig](reader_child.zig) | Zig 跨进程读者的子进程入口 |
 | [wal_process_test.zig](wal_process_test.zig) | Zig 跨进程读者压力（随 `zig build test` 运行） |
 | [../benchmark/wal_bench.rs](../benchmark/wal_bench.rs) / [../benchmark/wal_bench.cpp](../benchmark/wal_bench.cpp) | Rust / C++ 提交基准 |

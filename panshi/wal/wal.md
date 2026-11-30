@@ -150,16 +150,16 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 312 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
-| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 67 | `cargo test -p panshi wal` |
-| Go | `panshi/wal/*_test.go` | 162 | `go test ./panshi/wal/` |
-| C++ | `panshi/wal/wal_test.cpp` | 271 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
-| Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 27 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 26 项 |
+| Python（spec） | `panshi/wal/{format,log,reader,pager,store,golden,lock}_test.py` | 315 | `python -m panshi.wal.format_test`、`python -m panshi.wal.log_test`、`python -m panshi.wal.reader_test`、`python -m panshi.wal.pager_test`、`python -m panshi.wal.store_test`、`python -m panshi.wal.golden_test`、`python -m panshi.wal.lock_test` |
+| Rust | `panshi/wal/*.rs` 内联 `mod tests` | 68 | `cargo test -p panshi wal` |
+| Go | `panshi/wal/*_test.go` | 163 | `go test ./panshi/wal/` |
+| C++ | `panshi/wal/wal_test.cpp` | 272 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
+| Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 28 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 27 项 |
 
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点（五语言）、组提交并发、
 `fsync` 失败后拒绝提交、后台刷脏或 checkpoint 失败后拒绝提交、同步期间 checkpoint/close 等待、读者增量跟随与水位、WAL 回收后重建、
-读者页 CRC、多线程提交 + 后台刷脏 + 读者并发压力（五语言读者均为独立进程）、后台 checkpoint
+读者页 CRC、撕裂尾部逐字节穷举、多线程提交 + 后台刷脏 + 读者并发压力（五语言读者均为独立进程）、后台 checkpoint
 与单次回收 4 段的限速、页面大小/段大小/库标识不匹配、缺数据文件但 WAL 段存在。
 
 ### 4.2 覆盖率
@@ -218,6 +218,7 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | 同一操作序列产出一致 | `panshi/wal/fixtures/golden.json`，由 `golden_test.py`、`store.rs`、`wal_test.go`、`wal_test.cpp` 与 `wal_test.zig` 消费 | 数据文件与每个 WAL 段的 sha256、段头与首条记录的前 120 字节逐字节相同 | `python -m panshi.wal.golden_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/ -run TestGolden` ＋ `ctest -R panshi_wal` ＋ `zig test panshi/wal/wal_test.zig` |
 | 增量 + checkpoint + 段轮转 + 撕裂尾部 | `panshi/wal/fixtures/golden_matrix.json`，由同一组用例消费 | 数据文件与每段 sha256 一致；截断末段 5 字节后恢复页数、首页前缀与数据文件 sha 一致 | 同上（Go 追加 `-run 'TestGolden|TestGoldenMatrix'`） |
 | 跨进程读者仅见已提交状态 | `store_test.py` 的子进程、`wal_reader_process_test.go`、`wal_test.cpp` 的 `--reader-helper`、`store.rs` 的 `reader_process_helper`、`wal_process_test.zig` 与 `reader_child.zig` | 独立进程持续刷新并读页，不出现未提交值，水位单调且推进到写入后的提交末尾 | `python -m panshi.wal.store_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig build test` |
+| 撕裂尾部逐字节穷举 | `store_test.py`、`store.rs`、`wal_tear_test.go`、`wal_test.cpp`、`wal_test.zig` | 最后一段的每个截断点要么恢复出前缀且页可读，要么报格式 / 损坏错误；页数不回退，完整段恢复 3 页 | `python -m panshi.wal.store_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig build test` |
 | 身份不匹配的拒绝 | `reader_test.py` / `reader.rs` / `wal_branch_test.go` / `wal_test.cpp` / `wal_test.zig` | 页大小、段大小、库标识各报格式错误 | `python -m panshi.wal.reader_test` ＋ `cargo test -p panshi wal` ＋ `go test ./panshi/wal/` ＋ `ctest -R panshi_wal` ＋ `zig test panshi/wal/wal_test.zig` |
 
 ## 5. TODO

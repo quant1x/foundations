@@ -1568,6 +1568,68 @@ mod tests {
     }
 
     #[test]
+    fn torn_tail_every_offset_recovers() {
+        let base = workspace("rust-torn-base");
+        let store = PageStore::open(&base, config(), Some(STORE_ID)).unwrap();
+        let mut tx = store.begin().unwrap();
+        let first = tx.allocate().unwrap();
+        tx.get(first).unwrap()[5] = 0x11;
+        tx.commit().unwrap();
+        let mut tx = store.begin().unwrap();
+        tx.get(first).unwrap()[5] = 0x12;
+        tx.commit().unwrap();
+        let mut tx = store.begin().unwrap();
+        let second = tx.allocate().unwrap();
+        tx.get(second).unwrap()[0] = 0x22;
+        tx.commit().unwrap();
+        drop(store);
+
+        let segment = fs::read_dir(base.join("wal"))
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name())
+            .max()
+            .expect("至少一个段");
+        let blob = fs::read(base.join("wal").join(&segment)).unwrap();
+        let data = fs::read(base.join("store.data")).unwrap();
+        let crc = fs::read(base.join("store.crc")).unwrap();
+
+        let work = workspace("rust-torn-work");
+        fs::create_dir_all(work.join("wal")).unwrap();
+        let mut last_count = 1;
+        let mut visible = std::collections::BTreeSet::new();
+        for cut in 0..=blob.len() {
+            fs::write(work.join("store.data"), &data).unwrap();
+            fs::write(work.join("store.crc"), &crc).unwrap();
+            fs::write(work.join("wal").join(&segment), &blob[..cut]).unwrap();
+            let store = match PageStore::open(&work, config(), Some(STORE_ID)) {
+                Ok(store) => store,
+                Err(WalError::Format(_) | WalError::Corrupt(_)) => continue,
+                Err(error) => panic!("截断 {cut}: 未预期错误 {error}"),
+            };
+            let count = store.page_count();
+            assert!(
+                count >= last_count,
+                "截断 {cut}: 页数回退 {count} < {last_count}"
+            );
+            last_count = count;
+            for page in 1..count {
+                let bytes = store
+                    .get(page)
+                    .unwrap_or_else(|error| panic!("截断 {cut}: 读页 {page}: {error}"));
+                assert_eq!(bytes.len(), 512);
+            }
+            if count > 1 {
+                visible.insert(store.get(1).unwrap()[5]);
+            }
+            if cut == blob.len() {
+                assert_eq!(count, 3);
+            }
+        }
+        assert_eq!(visible, [0x11, 0x12].into_iter().collect());
+    }
+
+    #[test]
     fn free_list_reuse() {
         let root = workspace("rust-store-free");
         let store = PageStore::open(&root, config(), Some(STORE_ID)).unwrap();

@@ -780,6 +780,68 @@ for stage in ("after_data_flush", "after_checkpoint_record"):
     check("checkpoint 崩溃后可再 checkpoint", store.checkpoint().redo_lsn > 0)
     store.close()
 
+# ---- 撕裂尾部穷举: 最后一段的每个截断点 -----------------------------------
+
+base = workspace("store-tear-base")
+store = open_store(base, store_id=STORE_ID)
+tx = store.begin()
+tear_page = tx.allocate()
+fill(tx.get(tear_page), 0x11)
+tx.commit()
+tx = store.begin()
+tx.get(tear_page).data[5] = 0x12
+tx.commit()
+tx = store.begin()
+tear_second = tx.allocate()
+fill(tx.get(tear_second), 0x22)
+tx.commit()
+store.close()
+
+tear_segment = sorted((base / "wal").glob("*.wal"))[-1].name
+tear_blob = (base / "wal" / tear_segment).read_bytes()
+tear_data = (base / "store.data").read_bytes()
+tear_crc = (base / "store.crc").read_bytes()
+work = workspace("store-tear-work")
+(work / "wal").mkdir()
+
+unexpected: list[tuple[int, str]] = []
+unreadable: list[tuple[int, str]] = []
+page_counts: list[tuple[int, int]] = []
+visible: set[int] = set()
+for cut in range(len(tear_blob) + 1):
+    (work / "store.data").write_bytes(tear_data)
+    (work / "store.crc").write_bytes(tear_crc)
+    (work / "wal" / tear_segment).write_bytes(tear_blob[:cut])
+    try:
+        store = open_store(work, store_id=STORE_ID)
+    except (WalCorruptError, WalFormatError):
+        continue
+    except Exception as exc:  # noqa: BLE001 - 记录意外类型供断言
+        unexpected.append((cut, type(exc).__name__))
+        continue
+    try:
+        count = store.page_count
+        page_counts.append((cut, count))
+        for pgno in range(1, count):
+            if len(store.get(pgno)) != PAGE_SIZE:
+                unreadable.append((cut, "短页"))
+        if count > 1:
+            visible.add(store.get(tear_page)[5])
+    except Exception as exc:  # noqa: BLE001 - 记录读页失败
+        unreadable.append((cut, type(exc).__name__))
+    finally:
+        store.close()
+
+check("撕裂穷举/无意外异常", not unexpected, f"{unexpected[:3]}")
+check("撕裂穷举/可读页完整", not unreadable, f"{unreadable[:3]}")
+check(
+    "撕裂穷举/页数不回退",
+    all(later[1] >= earlier[1] for earlier, later in zip(page_counts, page_counts[1:])),
+)
+check("撕裂穷举/只看到已提交值", visible <= {0x11, 0x12}, f"{sorted(visible)}")
+closed = dict(page_counts).get(len(tear_blob))
+check("撕裂穷举/完整段可恢复", closed == 3 and visible == {0x11, 0x12}, f"{closed}")
+
 # ---- 其余分支: 配置、页视图、空闲页损坏、打开失败与目录 fsync -------------
 
 expect("自动 checkpoint 为零", WalSizeError, config, auto_checkpoint_bytes=0)

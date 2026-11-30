@@ -1416,6 +1416,110 @@ test "崩溃矩阵" {
     }
 }
 
+test "撕裂尾部穷举" {
+    const allocator = testing.allocator;
+    var base_buf: [128]u8 = undefined;
+    const base = try resetWorkspace(&base_buf, "tear-base");
+    {
+        const store = try PageStore.open(io, allocator, base, testConfig(), testStoreId());
+        defer store.deinit();
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            fillPage(try tx.get(try tx.allocate()), 0x11);
+            _ = try tx.commit();
+        }
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            (try tx.get(1))[5] = 0x12;
+            _ = try tx.commit();
+        }
+        {
+            const tx = try store.begin();
+            defer tx.deinit();
+            fillPage(try tx.get(try tx.allocate()), 0x22);
+            _ = try tx.commit();
+        }
+    }
+
+    var wal_buf: [160]u8 = undefined;
+    const wal_path = try std.fmt.bufPrint(&wal_buf, "{s}/wal", .{base});
+    const dir = try std.Io.Dir.cwd().openDir(io, wal_path, .{ .iterate = true });
+    defer dir.close(io);
+    const segments = try wal.listSegments(io, allocator, dir);
+    defer allocator.free(segments);
+    const segno = segments[segments.len - 1];
+    var seg_buf: [200]u8 = undefined;
+    const seg_path = try std.fmt.bufPrint(&seg_buf, "{s}/{s}", .{ wal_path, wal.segmentFilename(segno) });
+    const blob = try std.Io.Dir.cwd().readFileAlloc(io, seg_path, allocator, .limited(1 << 20));
+    defer allocator.free(blob);
+    var data_buf: [200]u8 = undefined;
+    const data_path = try std.fmt.bufPrint(&data_buf, "{s}/store.data", .{base});
+    const data_bytes = try std.Io.Dir.cwd().readFileAlloc(io, data_path, allocator, .limited(1 << 20));
+    defer allocator.free(data_bytes);
+    var crc_buf: [200]u8 = undefined;
+    const crc_path = try std.fmt.bufPrint(&crc_buf, "{s}/store.crc", .{base});
+    const crc_bytes = try std.Io.Dir.cwd().readFileAlloc(io, crc_path, allocator, .limited(1 << 20));
+    defer allocator.free(crc_bytes);
+
+    var work_buf: [128]u8 = undefined;
+    const work = try resetWorkspace(&work_buf, "tear-work");
+    var work_wal_buf: [160]u8 = undefined;
+    const work_wal = try std.fmt.bufPrint(&work_wal_buf, "{s}/wal", .{work});
+    try std.Io.Dir.cwd().createDirPath(io, work_wal);
+    var work_data_buf: [200]u8 = undefined;
+    const work_data = try std.fmt.bufPrint(&work_data_buf, "{s}/store.data", .{work});
+    var work_crc_buf: [200]u8 = undefined;
+    const work_crc = try std.fmt.bufPrint(&work_crc_buf, "{s}/store.crc", .{work});
+    var work_seg_buf: [200]u8 = undefined;
+    const work_seg = try std.fmt.bufPrint(&work_seg_buf, "{s}/{s}", .{ work_wal, wal.segmentFilename(segno) });
+
+    var last_count: u32 = 1;
+    var visible: [256]bool = undefined;
+    for (&visible) |*flag| {
+        flag.* = false;
+    }
+    var cut: usize = 0;
+    while (cut <= blob.len) : (cut += 1) {
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = work_data, .data = data_bytes });
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = work_crc, .data = crc_bytes });
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = work_seg, .data = blob[0..cut] });
+        const store = PageStore.open(io, allocator, work, testConfig(), testStoreId()) catch |err| switch (err) {
+            error.Format, error.Corrupt => continue,
+            else => return err,
+        };
+        defer store.deinit();
+        const count = store.pageCount();
+        if (count < last_count) {
+            return error.PageCountRegressed;
+        }
+        last_count = count;
+        var page: u32 = 1;
+        while (page < count) : (page += 1) {
+            const page_bytes = try store.get(page);
+            defer allocator.free(page_bytes);
+            if (page_bytes.len != testConfig().page_size) {
+                return error.ShortPage;
+            }
+        }
+        if (count > 1) {
+            const page_bytes = try store.get(1);
+            defer allocator.free(page_bytes);
+            visible[page_bytes[5]] = true;
+        }
+        if (cut == blob.len and count != 3) {
+            return error.FullSegmentPages;
+        }
+    }
+    for (visible, 0..) |seen, value| {
+        if (seen and value != 0x11 and value != 0x12) {
+            return error.UnexpectedVisibleValue;
+        }
+    }
+    try testing.expect(visible[0x11] and visible[0x12]);
+}
+
 test "后台维护失败拒绝提交" {
     const allocator = testing.allocator;
     var path_buf: [128]u8 = undefined;

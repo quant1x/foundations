@@ -12,6 +12,7 @@
 #include <iostream>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <thread>
@@ -119,6 +120,13 @@ namespace {
     std::vector<std::uint8_t> read_bytes(const fs::path &path) {
         std::ifstream input(path, std::ios::binary);
         return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    }
+
+    void write_bytes(const fs::path &path, std::span<const std::uint8_t> data) {
+        std::ofstream output(path, std::ios::binary | std::ios::trunc);
+        if (!data.empty()) {
+            output.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+        }
     }
 
     std::string to_hex(std::span<const std::uint8_t> data) {
@@ -1323,6 +1331,83 @@ namespace {
         }
     }
 
+    // ---- 撕裂尾部穷举 -----------------------------------------------------
+
+    void torn_tail_every_offset() {
+        const StoreId  id   = test_store_id();
+        const fs::path base = workspace("tear-base");
+        {
+            PageStore store(base, test_config(), id);
+            {
+                auto tx = store.begin();
+                fill_page(tx->get(tx->allocate()), 0x11);
+                tx->commit();
+            }
+            {
+                auto tx       = store.begin();
+                tx->get(1)[5] = 0x12;
+                tx->commit();
+            }
+            {
+                auto tx = store.begin();
+                fill_page(tx->get(tx->allocate()), 0x22);
+                tx->commit();
+            }
+            store.close();
+        }
+
+        fs::path segment;
+        for (const auto &entry : fs::directory_iterator(base / "wal")) {
+            if (segment.empty() || entry.path().filename() > segment.filename()) {
+                segment = entry.path();
+            }
+        }
+        const auto blob = read_bytes(segment);
+        const auto data = read_bytes(base / "store.data");
+        const auto crc  = read_bytes(base / "store.crc");
+
+        const fs::path work = workspace("tear-work");
+        fs::create_directories(work / "wal");
+        std::uint32_t          last_count = 1;
+        std::set<std::uint8_t> visible;
+        for (std::size_t cut = 0; cut <= blob.size(); ++cut) {
+            write_bytes(work / "store.data", data);
+            write_bytes(work / "store.crc", crc);
+            write_bytes(work / "wal" / segment.filename(), std::span<const std::uint8_t>(blob.data(), cut));
+            try {
+                PageStore  store(work, test_config(), id);
+                const auto count = store.page_count();
+                if (count < last_count) {
+                    check("撕裂穷举/页数回退", false);
+                    return;
+                }
+                last_count = count;
+                for (std::uint32_t page = 1; page < count; ++page) {
+                    if (store.get(page).size() != test_config().page_size) {
+                        check("撕裂穷举/页长", false);
+                        return;
+                    }
+                }
+                if (count > 1) {
+                    visible.insert(store.get(1)[5]);
+                }
+                if (cut == blob.size() && count != 3) {
+                    check("撕裂穷举/完整段页数", false);
+                    return;
+                }
+                store.close();
+            } catch (const WalFormatError &) {
+                continue;
+            } catch (const WalCorruptError &) {
+                continue;
+            } catch (const std::exception &error) {
+                check(std::string("撕裂穷举/未预期异常: ") + error.what(), false);
+                return;
+            }
+        }
+        check("撕裂穷举/可见值", visible.size() == 2 && visible.count(0x11) == 1 && visible.count(0x12) == 1);
+    }
+
     // ---- 页校验 -----------------------------------------------------------
 
     void page_checksum() {
@@ -1607,6 +1692,7 @@ int main(int argc, char **argv) {
         reader_commit_stress();
         reader_process_stress(argv[0]);
         crash_matrix();
+        torn_tail_every_offset();
         page_checksum();
         log_and_reader();
     } catch (const std::exception &error) {
