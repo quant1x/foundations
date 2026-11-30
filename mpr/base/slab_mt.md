@@ -1,0 +1,157 @@
+# `slab_mt`：每线程堆的并发 slab 内存池
+
+固定容量的池，可被多线程同时 `alloc` / `free`：每个线程从池里领一个堆，分配/释放只碰自己的页内
+自由链，快路径没有原子操作、没有全局结构；跨线程释放压到目标页的远程链，由属主线程收编；空页在
+没有空闲页时回收，可再绑定到任意尺寸类。大对象走 buddy，按 2 的幂取整页。
+
+实现体是 Zig（`mpr/base/slab_mt.zig`），Python 通过 `ctypes` 调用同一份 C ABI
+（`mpr/base/slab_mt.py` 的 `SharedSlabPool`）。偏移以字节计，与单线程池 `mpr.base.slab` 的布局不同，
+两者并存、互不替代。
+
+## 1. 路线图
+
+**语言角色例外**：本模块以 **Zig 为实现源**、Python 为绑定层，按用户决定不走仓库默认的
+「Python spec → Rust 生产」路线（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。因此 §2 的「已落地」
+判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
+
+**当前位置与下一步**：每线程堆、页内自由链、远程释放、空页回收、C ABI、Python 绑定与两侧用例均已落地，
+基准见 [`labs/bench/`](../../labs/bench/README.md)（小对象单线程与 mimalloc 同档，多线程随核数扩展）；
+下一步是大对象与批量页的线程本地化（见 §5 TODO）。
+
+| 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| 实现源 | Zig（本模块实现） | `mpr/base/slab_mt.zig`（`mpr_slab_mt`） | 已落地 | 池、页协议与 C ABI 的实现源 |
+| 绑定 | Python（ctypes） | `mpr/base/slab_mt.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL |
+| — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
+| 扩展 | C++（存量依赖） | — | 未落地 | 见 §5 TODO |
+| 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 TODO |
+
+## 2. 功能清单
+
+**统一口径**：
+
+- **单位**：容量、页大小、偏移、统计一律以字节计；偏移按 `u64` 语义穿过 C ABI。
+- **尺寸类**：`size <= page_size / 2` 走槽位，槽宽为不小于请求的 2 的幂；`size > page_size / 2`
+  走 buddy，页数 `ceil(size / page_size)` **向上取整到 2 的幂**。
+- **线程堆**：每个线程首次分配时从池里领一个 `Heap`，上限 `max_heaps`（默认 64）；用完返回
+  `error.NoHeap` / `RuntimeError`，不静默复用别人的堆。堆在 `reset` 前一直有效。
+- **页归属**：页从 buddy 取整页后绑定到「堆 + 尺寸类」，页内空闲块用块首 4 字节串成链；
+  同一尺寸类的页在堆内串成链，分配从链头取，热页移到链头。
+- **远程释放**：非属主线程释放时把块压到目标页的 `remote_free`（`u64` 打包块号 + 版本），
+  属主在该页本地链为空时一次性收编；跨线程释放不阻塞、不等待。
+- **空页回收**：页内空闲块数等于槽数（整页全空）时，只有在本堆没有空闲页可拿的情况下才还回 buddy，
+  换取「不因单次分配/释放抖动反复搬运页」；回收后可绑定到任意尺寸类。
+- **快路径**：本地分配/释放只读写本线程页上的自由链与空闲计数，**没有原子操作、没有位图、没有锁**；
+  只有跨线程释放与页获取/回收走到原子链与 buddy。
+- **重复释放**：不做检测；非法偏移按页状态与对齐报错。调用方仍须保证每个偏移只释放一次。
+- **失败口径**：Zig 返回 `error{InvalidSize, InvalidPointer, AlreadyFreed, OutOfMemory, NoHeap}`；
+  Python 映射为 `ValueError`（前两类）、`MemoryError`（池耗尽）、`RuntimeError`（句柄为空 / 线程堆用完）。
+- **统计**：`bytes_used` 槽位按槽宽计、大对象按整块页数计；`pages_free` 是 buddy 里的空闲页；
+  另给 `heaps_used` / `heaps_total`。统计要求静默，且会遍历远程链，非静默下不保证精确。
+- **线程模型**：`alloc` / `alloc_zeroed` / `free` / `read` / `write` 可并发；`free` 可在任意线程调用；
+  `reset` / `stats` 要求静默。
+- **容量上限**：块号是 `u32`，`capacity >> min_shift` 必须小于 `2**32 - 1`。
+- **不涉及**：跨进程共享内存、线程堆的遗弃/接管（线程退出后堆保留到 `reset`）、并发下的精确统计。
+
+| 功能 | python（spec） | rust | c++ | go | zig | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 建池与参数校验 | `SharedSlabPool` | — | — | — | `Pool.init` | 已落地 |
+| 领线程堆 | 首次分配自动领 | — | — | — | `acquireHeap` | 已落地 |
+| 槽位 / 大对象分配 | `alloc` | — | — | — | `Heap.alloc` | 已落地 |
+| 清零分配 | `alloc_zeroed` | — | — | — | `Heap.allocZeroed` | 已落地 |
+| 释放（含跨线程） | `free` | — | — | — | `Heap.free` | 已落地 |
+| 整池释放 | `reset` | — | — | — | `Pool.reset` | 已落地 |
+| 池内字节读写 | `write` / `read` | — | — | — | `Pool.write` / `Pool.read` | 已落地 |
+| 统计快照 | `stats` | — | — | — | `Pool.stats` | 已落地 |
+| C ABI | — | — | — | — | `slab_mt_heap_*` / `slab_mt_*` | 已落地 |
+
+> §2 的「已落地」按 §1 的例外判定：Zig 实现与 Python 绑定均有实现与用例；`rust` 列不参与本模块判定。
+
+## 3. 依赖
+
+**出向依赖（本模块依赖的东西）**：
+
+| 依赖项 | 版本 / 来源 | 用途 | 适用语言 | 约束与备注 |
+| --- | --- | --- | --- | --- |
+| libc | 系统 | Zig 侧用 `std.heap.c_allocator` 分配 arena 与元数据 | Zig | 动态库构建带 `link_libc`；Windows 为 msvcrt / ucrt |
+| `ctypes` | Python 标准库 | 加载动态库、编组参数 | Python | 不引入 CPython 头文件与 ABI 绑定，调用期间自动释放 GIL |
+
+**入向依赖（谁依赖本模块）**：
+
+| 调用方 | 用途 | 备注 |
+| --- | --- | --- |
+| `mpr.base` 的按需加载表 | 导出 `SharedSlabPool`（`_api.py`） | 只做再导出 |
+| `build.zig` | `mpr_slab_mt` 模块、`mpr_slab_mt` 离线用例、`slab-mt-lib`、`slab-mt-bench` | 动态库与基准产物在 `zig-out/` |
+| `labs/bench` | 与 mimalloc 的同负载对比 | 各用原生工具链，不做跨语言绑定 |
+
+## 4. 测试
+
+### 4.1 单元测试
+
+| 语言 | 测试文件 | 用例数 | 运行命令 |
+| --- | --- | --- | --- |
+| Python（绑定） | `mpr/base/slab_mt_test.py` | 12 | `python -m mpr.base.slab_mt_test`（先 `zig build slab-mt-lib`） |
+| Rust | — | — | 未参与 |
+| C++ | — | — | 未落地 |
+| Go | — | — | 未落地 |
+| Zig | `mpr/base/slab_mt_test.zig` | 10 | `zig build test`，或 `zig test mpr/base/slab_mt_test.zig -lc` |
+
+Zig 侧覆盖参数校验、尺寸类与对齐、页内槽复用、空页回收、非法偏移、buddy 拆分与栈顶合并、
+跨线程释放收编、`reset`、4 线程偏移唯一性、8 线程 × 3000 次随机分配释放。Python 侧覆盖同名单线程
+语义、跨线程释放、线程堆上限、4 线程唯一性与压力。动态库未构建时 Python 用例整体跳过，并输出构建命令。
+
+### 4.2 覆盖率
+
+| 语言 | 工具 | 门槛 | 运行命令 |
+| --- | --- | --- | --- |
+| Python | `coverage` | 未设门槛 | `python -m coverage run --source=mpr.base.slab_mt -m mpr.base.slab_mt_test && python -m coverage report` |
+| Rust | — | — | 未参与 |
+| C++ | — | — | 未落地 |
+| Go | — | — | 未落地 |
+| Zig | — | — | 本仓未接入 |
+
+### 4.3 重复度
+
+本模块不涉及：本仓尚未引入 jscpd 门禁；Zig 实现与 Python 绑定职责不同，不属于重复实现。
+
+### 4.4 静态检查
+
+| 语言 | 工具 | 运行命令 | 备注 |
+| --- | --- | --- | --- |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/base/slab_mt*.py` ＋ `python -m pyright mpr/base/slab_mt*.py` | 规则集见根 `pyproject.toml` |
+| Rust | — | — | 未参与 |
+| C++ | — | — | 未落地 |
+| Go | — | — | 未落地 |
+| Zig | `zig fmt --check` | `zig fmt --check build.zig mpr/base/slab_mt.zig mpr/base/slab_mt_test.zig` | |
+
+### 4.5 基准测试
+
+基准在 [`labs/bench/`](../../labs/bench/README.md)：`slab_mt` 与 mimalloc 1.9.5 各用原生工具链构建、
+跑同一组负载。小对象单线程与 mimalloc 同档或更快，多线程聚合吞吐随核数增长；8 KiB 与批量场景仍落后。
+
+### 4.6 契约 / 一致性测试
+
+单线程固定样本：`capacity = 65536`、`page_size = 4096`、`min_shift = 3`。两侧断言同一组值：
+
+| 操作 | 期望偏移 |
+| --- | --- |
+| `alloc(8)` | 0 |
+| `alloc(8)` | 8 |
+| `alloc(16)` | 4096 |
+| `alloc(24)` | 8192 |
+| `alloc(2048)` | 12288 |
+| `alloc(2049)` | 16384 |
+| `alloc(6000)` | 24576 |
+
+末态统计：`pages_free = 9`、`bytes_used = 14400`。多线程下分配顺序由线程堆与调度决定，**偏移序列不属于
+契约**；契约只有：偏移唯一、按尺寸类对齐、不越界、内容互不覆盖、释放后统计归零。
+
+## 5. TODO
+
+| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| 大对象与批量页本地化 | 8 KiB 与 batch 明显慢于 mimalloc（全局 buddy + 页绑定） | 需要把大对象与空闲页也做进线程堆，设计待定 | §2 / §4.5 | #154 | 中 |
+| 动态库随发行物 | wheel / sdist 里没有 `slab_mt` 动态库，安装后 `SharedSlabPool` 不可用 | 需要按平台预编译或安装期构建，尚未接入打包流程 | §1 / §4.1 | #154 | 中 |
+| 线程堆遗弃/接管 | 线程退出后堆保留到 `reset`，数量受 `max_heaps` 限制 | 需要按 mimalloc 的 abandon/adopt 协议回收 | §2 | #154 | 低 |
+| CPython C 扩展 | 目前走 `ctypes`，每次调用有编组开销 | 需要 `Python.h`、按解释器版本构建；收益未评估 | §3 | #154 | 低 |
+| C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |

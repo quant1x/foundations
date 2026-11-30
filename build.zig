@@ -11,6 +11,8 @@ const TestCase = struct {
     path: []const u8,
     /// 需要 `panshi-wal-reader` 子进程与 `build_options.reader_exe` 的用例。
     wal_reader: bool = false,
+    /// 用例直接链接 libc (C ABI / `c_allocator`)。
+    libc: bool = false,
 };
 
 const offline_tests = [_]TestCase{
@@ -20,6 +22,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_argparser_help", .path = "mpr/argparser/help_test.zig" },
     .{ .name = "mpr_globmatch", .path = "mpr/base/globmatch_test.zig" },
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
+    .{ .name = "mpr_slab_mt", .path = "mpr/base/slab_mt_test.zig", .libc = true },
     .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
     .{ .name = "panshi_wal", .path = "panshi/wal/wal_test.zig" },
     .{ .name = "panshi_wal_process", .path = "panshi/wal/wal_process_test.zig", .wal_reader = true },
@@ -73,6 +76,42 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const slab_mt_module = b.addModule("mpr_slab_mt", .{
+        .root_source_file = b.path("mpr/base/slab_mt.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    // labs/bench: slab_mt 与 libc malloc 的自计时基准, `zig build slab-mt-bench -Doptimize=ReleaseFast`。
+    const slab_bench = b.addExecutable(.{
+        .name = "slab-mt-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("labs/bench/slab_mt_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "slab_mt", .module = slab_mt_module },
+            },
+        }),
+    });
+    b.installArtifact(slab_bench);
+    const slab_bench_run = b.addRunArtifact(slab_bench);
+    b.step("slab-mt-bench", "跑 slab_mt / malloc 基准").dependOn(&slab_bench_run.step);
+
+    // 无锁 slab 的 C ABI 动态库: `zig build slab-mt-lib`，供 Python ctypes 加载。
+    const slab_mt_lib = b.addLibrary(.{
+        .name = "slab_mt",
+        .linkage = .dynamic,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("mpr/base/slab_mt.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    const install_slab_mt = b.addInstallArtifact(slab_mt_lib, .{});
+    b.step("slab-mt-lib", "构建无锁 slab 的 C ABI 动态库").dependOn(&install_slab_mt.step);
 
     // WAL 提交基准: `zig build wal-bench -Doptimize=ReleaseFast`，手动跑，不进 test。
     const wal_bench = b.addExecutable(.{
@@ -111,15 +150,17 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path(item.path),
             .target = target,
             .optimize = optimize,
+            .link_libc = item.libc,
         });
         if (item.wal_reader) {
             module.addImport("panshi_wal", panshi_wal_module);
             module.addImport("build_options", wal_reader_options.createModule());
         }
-        test_step.dependOn(&b.addRunArtifact(b.addTest(.{
+        const artifact = b.addTest(.{
             .name = item.name,
             .root_module = module,
-        })).step);
+        });
+        test_step.dependOn(&b.addRunArtifact(artifact).step);
     }
 
     const live_step = b.step("test-live", "运行真实下载用例（需要网络）");

@@ -31,6 +31,7 @@ EXPORTS: dict[str, tuple[str, str]] = {
     'fix_float': ('numerics', 'fix_float'),
     'Singleton': ('pattern', 'Singleton'),
     'SlabPool': ('slab', 'SlabPool'),
+    'SharedSlabPool': ('slab_mt', 'SharedSlabPool'),
     'TimeRange': ('timestamp', 'TimeRange'),
     'FORMAT_DATETIME': ('timestamp', 'FORMAT_DATETIME'),
     'TradingSession': ('timestamp', 'TradingSession'),
