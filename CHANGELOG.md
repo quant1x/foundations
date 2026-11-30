@@ -3,6 +3,261 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.84] - 2026-11-30
+### Changed
+- feat[multi]:新增以 WAL 为核心的崩溃安全页存储与五语言系统页大小
+  - 工单：#145、#146
+  - 变更概述：新增 panshi/wal，提供段文件管理、缓冲池、页分配、事务提交、checkpoint 与打开即恢复；mpr/base/device 补齐五语言的操作系统页大小查询
+  - 文件范围：panshi/wal/*.py 与 *.rs、panshi/wal/{README,wal}.md、panshi/wal/fixtures/golden.json；mpr/base/device.{py,rs,h,cpp,go,zig,md} 及各语言用例；panshi/{mod.rs,README.md,Cargo.toml}、mpr/base/{mod.rs,README.md,globmatch.go}、CMakeLists.txt、build.zig
+  - 语义一致：Python 是 spec、Rust 是对等实现，同一操作序列产出的 WAL 段与数据文件逐字节相同（fixtures/golden.json）；device 的五语言实现同口径返回操作系统页大小，且不进入任何持久化格式
+  - 验证：python -m panshi.wal.{format,log,reader,pager,store,golden}_test 共 167 项、python -m mpr.base.device_test、cargo test -p panshi、cargo test -p quant1x-mpr、go test ./mpr/base/、zig test mpr/base/device_test.zig、ctest -R mpr_device 全部通过；ruff、pyright、cargo fmt、clippy、gofmt、go vet、zig fmt 干净
+- test[multi]:补齐 WAL 与 device 用例并达到 100% 行覆盖
+  - 工单：#145、#146
+  - 变更概述：Python 215 项 WAL 用例与 Rust 41 项 WAL 用例、device 的五语言用例补齐；Python、Rust、Go 的覆盖率均达到 100%
+  - 文件范围：panshi/wal/*_test.py、panshi/wal/*.rs 内联用例、mpr/base/device_test.{py,rs,go}、mpr/base/globmatch_test.go；随之收敛 panshi/wal/{format,log,reader,pager,store}.{py,rs} 与 mpr/base/device.go
+  - 语义一致：新增用例两侧同名同义；修复 resume 在段边界多跳一段的问题（Python 与 Rust 同错），删除被更早校验覆盖的不可达分支，行为与 Python spec 一致
+  - 验证：python -m panshi.wal.{format,log,reader,pager,store,golden}_test、python -m mpr.base.device_test、cargo test -p panshi wal、cargo test -p quant1x-mpr --lib、go test ./mpr/base/、zig test mpr/base/device_test.zig 全部通过；coverage 100%、cargo llvm-cov 中 wal 与 device 的行 Missed 为 0、go test -cover 100%；ruff、pyright、gofmt、go vet、zig fmt、cargo fmt、clippy 干净
+- feat[go]:新增 WAL 页存储实现并达到 100% 语句覆盖
+  - 工单：#147
+  - 变更概述：新增 panshi/wal 的 Go 实现，提供段文件管理、缓冲池、页分配、事务提交、checkpoint 与打开即恢复，语义与 Python spec 一致
+  - 文件范围：panshi/wal/{wal,log,reader,pager,store,io}.go、panshi/wal/sync_{unix,windows}.go、panshi/wal/wal{,_extra,_branch,_fail,_final,_matrix}_test.go；panshi/wal/{README,wal}.md 的 Go 行与用例数
+  - 语义一致：Go 的格式、LSN 与段号换算、记录头、页 0 头、批次可见性、写前规则、checkpoint 与恢复逐项对齐 Python；同一操作序列产出的数据文件与 WAL 段 sha256 与 fixtures/golden.json 相同
+  - 覆盖边界：I/O 走 io.go 的可注入接缝，失败分支由故障注入用例覆盖；不可达的内部判断已删除，不保留死分支
+  - 验证：go test ./panshi/wal/ 105 项通过、go test -cover 100.0% of statements、gofmt -l 无输出、go vet 干净
+- feat[multi]:补齐 WAL 的 C++ 与 Zig 实现
+  - 工单：#147
+  - 变更概述：新增 panshi/wal 的 C++ 与 Zig 实现，覆盖格式、段管理、缓冲池、事务、checkpoint 与打开即恢复，语义与 Python spec 一致
+  - 文件范围：panshi/wal/*.{h,cpp} 与 wal_test.cpp、panshi/wal/*.zig 与 wal_test.zig；CMakeLists.txt 的 panshi_wal 库与 panshi_wal_test 目标、build.zig 的 panshi_wal 模块与离线用例；panshi/wal/{README,wal}.md
+  - 语义一致：两侧的格式、LSN 与段号换算、记录头、页 0 头、批次可见性、写前规则、checkpoint 与恢复逐项对齐 Python；同一操作序列产出的数据文件与 WAL 段 sha256 与 fixtures/golden.json 相同，Zig 产物另与 Python 逐字节对比一致
+  - 语言差异：C++ 用 std::span / std::unique_ptr / 异常类；Zig 用 []u8 / *PageTx / 错误集，日志复位方法因 resume 是关键字命名为 rewind，WalScan 自带 arena
+  - 验证：cmake --build 无警告且 ctest -R panshi_wal 通过（132 项断言）；zig test panshi/wal/wal_test.zig（15 项）与 zig build test 通过且无内存泄漏；go test ./panshi/wal/、python -m panshi.wal.golden_test、ctest 回归通过；clang-format --dry-run 与 zig fmt --check 干净
+- docs[multi]:同步 WAL 落地后的模块索引与 TODO
+  - 工单：#147
+  - 变更概述：根 README 的多语言产物路径由只列 mpr 改为同时列 panshi，目录树补 panshi/wal；panshi/README 的范围与 mod.rs 说明补齐；wal.md 的 TODO 去掉已关闭工单的引用
+  - 文件范围：README.md、panshi/README.md、panshi/wal/wal.md
+  - 验证：wal.md 逐节对照 MODULE-TEMPLATE 通过；三个文件 UTF-8 无 BOM、LF、末尾单换行
+- feat[multi]:WAL 增加页级 CRC 旁路表
+  - 工单：#148
+  - 变更概述：新增 store.crc（每页 4 字节 CRC-32C），从磁盘读页时校验，刷盘时同步更新；数据文件 fsync 之后才 fsync 校验表，checkpoint 只在两者都持久后推进 redo
+  - 文件范围：五语言的 pager 与 store（panshi/wal/pager.{py,rs,go,h,cpp,zig}、store 的同名文件）、file.{h,cpp} 的 flush 与可读新建、wal.zig 的 readAt；store_test.py、pager_test.py、wal_test.cpp、wal_test.zig、wal_extra_test.go、wal_final_test.go
+  - 语义一致：校验表缺失或偏短时按已有数据页重建，偏长时截到 page_count×4；读页不符报 WalCorruptError；数据与 WAL 字节不变，金样本不受影响，format_version 暂保持 1
+  - 验证：Python 218 项、Rust 42 项、Go 121 项（语句覆盖 100%）、C++ 135 项断言、Zig 16 项全部通过；ruff、pyright、cargo fmt、clippy、gofmt、go vet、zig fmt 干净
+- feat[multi]:WAL 增量页记录、页级 CRC 与后台刷脏
+  - 工单：#148、#149
+  - 变更概述：格式升到 v2，新增增量页记录（单段字节区间）与页级 CRC 旁路表；后台刷脏线程在 Python / Go / C++ 落地；Python CRC-32C 改为 8 字节批量查表
+  - 文件范围：panshi/wal 的 py/rs/go/h/cpp/zig 实现、wal_delta_test.go、wal_flush_test.go、fixtures/golden.json、README.md、wal.md
+  - 语义一致：五语言共用同一份金样本（含整页、增量、提交、checkpoint 四类记录），数据文件与 WAL 段逐字节相同；增量以首个到末个差异字节为界，首次改动仍写整页
+  - 验证：Python 239 项、Rust 47 项、Go 135 项均 100% 覆盖；C++ 137 项、Zig 16 项通过；ruff、pyright、cargo fmt、clippy、gofmt、go vet、zig fmt 干净
+- feat[multi]:WAL 增加跨进程写者锁
+  - 工单：#149
+  - 变更概述：Python 与 Rust 打开库时对 store.lock 取排它锁，第二个写者直接报 WalStateError；锁随实例释放
+  - 文件范围：panshi/wal/store.py 与 store_test.py、store.rs、reader.rs（clippy 嵌套 if 放行）、README.md、wal.md
+  - 语义一致：两侧锁文件同名、同目录、非阻塞排它；Python 用 msvcrt / fcntl，Rust 用 File::try_lock；同进程第二次打开同样被拒
+  - 验证：Python 242 项、100% 覆盖；Rust 48 项、行/函数 100%；ruff、pyright、cargo fmt、clippy -D warnings 干净
+- feat[multi]:WAL 增加 C++ 与 Go 写者锁
+  - 工单：#149
+  - 变更概述：C++ 与 Go 打开库时对 store.lock 取排它锁，第二个写者报 WalStateError；锁随实例释放
+  - 文件范围：panshi/wal/file.{h,cpp}、store.{h,cpp}、store.go、lock.go、lock_{unix,windows}.go、wal_test.cpp、wal_lock_test.go、wal_matrix_test.go、README.md、wal.md
+  - 语义一致：四个已落地语言共用同名 store.lock 与非阻塞排它语义；C++ 用 LockFileEx / flock 加进程内路径登记，Go 做法相同
+  - 验证：Go 138 项、语句覆盖 100%（含子进程持锁用例）；C++ 139 项通过；Python 242 项/100%、Rust 48 项/100% 回归通过
+- feat[zig]:WAL 增加跨进程写者锁
+  - 工单：#149
+  - 变更概述：Zig 打开库时对 store.lock 取排它锁，第二个写者报 error.State；锁随 PageStore 释放
+  - 文件范围：panshi/wal/lock.zig（LockFile + Windows LockFileEx / POSIX flock）、store.zig（进程内登记表与生命周期）、wal_test.zig、README.md、wal.md
+  - 语义一致：与 Python / Rust / C++ / Go 同名 store.lock、非阻塞排它；登记表自己持有键，锁句柄独立于 wal.File，避免重复关闭与悬垂键
+  - 验证：Zig 17 项通过、zig build test 全绿、zig fmt --check 干净、testing.allocator 无泄漏
+- feat[python]:WAL 增加整文件共享 / 排它锁原语
+  - 工单：#149
+  - 变更概述：新增 panshi/wal/lock.py，按路径取整文件锁，支持共享 / 排它与阻塞 / 非阻塞；PageStore 改用它取写者排它锁
+  - 文件范围：panshi/wal/lock.py、lock_test.py、store.py、README.md、wal.md
+  - 语义一致：POSIX fcntl 整文件锁遇 EINTR 重试，Windows LockFileEx 覆盖 0xFFFFFFFF 字节（与 APR 同范围）；同进程按路径登记读写者，冲突统一报 BlockingIOError
+  - 验证：Python 七组 259 项全过、行覆盖 100%；ruff / pyright 干净；跨进程子进程持锁用例验证互斥
+- feat[c++]:WAL 增加整文件共享 / 排它锁原语
+  - 工单：#149
+  - 变更概述：新增 panshi/wal/lock.{h,cpp}，acquire_lock 支持共享 / 排它与阻塞 / 非阻塞；PageStore 的写者锁改用它
+  - 文件范围：panshi/wal/lock.{h,cpp}、store.{h,cpp}、wal_test.cpp、CMakeLists.txt、README.md、wal.md
+  - 语义一致：POSIX fcntl 记录锁偏移 0、长度 0 即整文件，EINTR 重试；Windows LockFileEx 范围对齐 Python 与 APR 的 0xFFFFFFFF 字节；同进程按路径登记写者集合与读者计数
+  - 验证：C++ 154 项全过（新增 15 项，含自身子进程持锁的跨进程互斥）；MSVC /W4 零告警、clang-format 干净
+- feat[rust]:WAL 增加整文件共享 / 排它锁原语
+  - 工单：#149
+  - 变更概述：新增 panshi/wal/lock.rs，acquire 支持共享 / 排它与阻塞 / 非阻塞；PageStore 的写者锁改用它；POSIX 锁对象统一为 flock
+  - 文件范围：panshi/wal/lock.rs、store.rs、mod.rs、lock.py、lock.{h,cpp}、README.md、wal.md
+  - 语义一致：Windows 一律 LockFileEx 覆盖 0xFFFFFFFF 字节；POSIX 一律 flock —— fcntl 与 flock 在 Linux 上是彼此独立的锁空间，混用会让不同语言的写者互不排斥，而 Rust 标准库只提供 flock，故五门语言统一到 flock
+  - 验证：Rust 53 项全过，lock.rs 行 157/157、函数 17/17，wal/*.rs 无未覆盖行；clippy -D warnings、cargo fmt 干净；Python 259 项 / 100%、C++ 154 项回归通过
+- feat[go]:WAL 增加整文件共享 / 排它锁原语
+  - 工单：#149
+  - 变更概述：lock.go 重写为 FileLock + AcquireLock(path, shared, blocking)，支持共享 / 排它与阻塞 / 非阻塞；PageStore 的写者锁改用它
+  - 文件范围：panshi/wal/lock.go、lock_unix.go、lock_windows.go、store.go、wal_lock_test.go、README.md、wal.md
+  - 语义一致：POSIX 走 syscall.Flock（SH / EX 加 NB），Windows 走 LockFileEx 且范围从 1 字节改成 0xFFFFFFFF，与 Python / Rust / C++ 对齐；同进程按路径登记写者集合与读者计数
+  - 验证：Go 139 项全过、语句覆盖 100%；gofmt 与 go vet 干净；跨进程用例覆盖子进程排它持锁与共享持锁两种情形
+- feat[zig]:WAL 增加整文件共享 / 排它锁原语
+  - 工单：#149
+  - 变更概述：lock.zig 扩成 LockFile.acquire(io, path, shared, blocking)，支持共享 / 排它与阻塞 / 非阻塞；同进程登记表从 store.zig 迁入，条目改为写者与读者计数
+  - 文件范围：panshi/wal/lock.zig、store.zig、wal_test.zig、README.md、wal.md
+  - 语义一致：POSIX 走 flock（LOCK.SH / LOCK.EX 加 LOCK.NB），Windows 走 LockFileEx 且范围从 1 字节改成 0xFFFFFFFF，与其余四侧对齐；登记表持有键的副本，最后一个持有者离开时随记录一起释放
+  - 验证：Zig 18 项全过、zig build test 全绿、testing.allocator 无泄漏、zig fmt --check 干净
+- feat[zig]:WAL 增加后台刷脏线程
+  - 工单：#149
+  - 变更概述：StoreConfig 增加 flush_interval_ms，PageStore 增加 Io.Mutex 与 Io.Condition，open 时按间隔起线程周期刷脏，close 先停线程再关文件
+  - 文件范围：panshi/wal/store.zig、wal_test.zig、README.md、wal.md
+  - 语义一致：与 Python / Go / C++ 同口径——间隔 0 关闭、线程只做 pager.flush(false)、I/O 错误记录后退出；写事务与 checkpoint 走同一把存储锁，checkpoint 拆出 checkpointLocked 供自动 checkpoint 复用
+  - 验证：Zig 19 项全过（新增后台刷脏用例）、zig build test 全绿、testing.allocator 无泄漏、zig fmt --check 干净
+- feat[rust]:WAL 增加后台刷脏线程
+  - 工单：#149
+  - 变更概述：StoreConfig 增加 flush_interval_ms，PageStore 把 WAL 与缓冲池收进 Arc<Mutex<Inner>>，open 时起线程按间隔刷脏，Drop 先停线程再释放写者锁
+  - 文件范围：panshi/wal/store.rs、wal.md
+  - 语义一致：与 Python / Go / C++ / Zig 同口径——None 关闭、线程只做 pager.flush(&mut log, false)、I/O 错误即停；log 与 pager 同处一个 Inner，避免两把锁顺序不一致导致的死锁
+  - 验证：Rust 54 项全过，wal/*.rs 行 Missed Lines 全 0、store.rs 1002 行与 72 函数均 100%；clippy -D warnings、cargo fmt 干净
+- refactor[rust]:合并后台刷脏的线程入口
+  - 工单：#149
+  - 变更概述：把 flush_loop 合并进 flush_until_stopped，线程闭包直接调用并忽略返回的错误
+  - 文件范围：panshi/wal/store.rs
+  - 语义一致：行为不变，仍按间隔刷脏、遇 I/O 错误停止、Drop 时 join
+  - 验证：Rust 54 项全过、wal/*.rs 行覆盖 100%、clippy 与 fmt 干净
+- feat[python]:WAL 增加多进程只读视图
+  - 工单：#149
+  - 变更概述：新增 StoreReader，读页 0 与 WAL 并重放最后一个 checkpoint 之后的已提交批次；写者持排它锁时读者仍可按页读已提交状态
+  - 文件范围：panshi/wal/store.py、store_test.py、__init__.py
+  - 语义一致：不写盘、不抢写者锁——数据文件只被刷脏写到脏页，有 WAL 记录的页由重放覆盖，没有 WAL 记录的页不会被改写
+  - 验证：Python 七组 268 项全过、行覆盖 100%；ruff / pyright 干净
+- feat[rust]:WAL 增加多进程只读视图
+  - 工单：#149
+  - 变更概述：新增 StoreReader::open / get / page_count，重放最后一个 checkpoint 之后的已提交批次；顺带把后台刷脏用例改成固定等待，消除偶发的时间竞态
+  - 文件范围：panshi/wal/store.rs
+  - 语义一致：与 Python 同口径——不写盘、不抢写者锁，增量基线不在重放窗口时回退读数据文件
+  - 验证：Rust 57 项全过、连续运行 5 次稳定；wal/*.rs 行 Missed Lines 全 0；clippy -D warnings、fmt 干净
+- feat[cpp]:WAL 增加多进程只读视图
+  - 工单：#149
+  - 变更概述：新增 panshi::wal::StoreReader（读页 0 与 WAL 并重放到内存），提供 page_count / get
+  - 文件范围：panshi/wal/store.{h,cpp}、wal_test.cpp
+  - 语义一致：与 Python / Rust 同口径——不写盘、不抢写者锁，增量基线不在重放窗口时回退读数据文件
+  - 验证：C++ 163 项全过；MSVC /W4 零告警、clang-format 干净
+- feat[go]:WAL 增加多进程只读视图
+  - 工单：#149
+  - 变更概述：新增 OpenReader 与 StoreReader（PageCount / Get / Close），重放最后一个 checkpoint 之后的已提交批次
+  - 文件范围：panshi/wal/store.go、wal_store_reader_test.go、wal_store_reader_edge_test.go
+  - 语义一致：与 Python / Rust / C++ 同口径——不写盘、不抢写者锁；扫描阶段已校验增量载荷，重放不再重复报错
+  - 验证：Go 148 项全过、语句覆盖 100%；gofmt 与 go vet 干净；含手工构造 WAL 的无基线增量与段身份不符用例
+- feat[zig]:WAL 增加多进程只读视图
+  - 工单：#149
+  - 变更概述：新增 store_mod.StoreReader（open / get / pageCount / deinit），重放最后一个 checkpoint 之后的已提交批次
+  - 文件范围：panshi/wal/store.zig、wal_test.zig
+  - 语义一致：与其余四侧同口径——不写盘、不抢写者锁，增量基线不在重放窗口时回退读数据文件
+  - 验证：Zig 20 项全过、zig build test 绿、testing.allocator 无泄漏、zig fmt --check 干净
+- docs[multi]:WAL 同步只读视图的功能表与用例数
+  - 工单：#149
+  - 变更概述：wal.md 补「读者可见性」统一口径、功能表与 §2.1 只读层、各语言用例数与路线图；README.md 同步文件表、公开路径与用例数
+  - 文件范围：panshi/wal/wal.md、README.md
+  - 其他说明：TODO 表清空，#149 的四项均已落地
+  - 验证：功能表五列齐全，用例数 Python 268 / Rust 57 / C++ 163 / Go 148 / Zig 20 与实测一致
+- feat[labs]:原子实验 T1 锁自由退化
+  - 工单：#136
+  - 变更概述：新增 labs/atomic，T1 场景在 C++（MSVC）与 Rust 两侧实现，K 次重复取中位数与最小值；README 记录机器与工具链、T1 数字、标准库回退落点与复现命令
+  - 文件范围：labs/atomic/{README.md,atomic.cpp,atomic.rs}、labs/Cargo.toml（[[bin]] atomic-lab）、CMakeLists.txt（atomic_lab）
+  - 口径说明：Windows 侧 C++ 一律 MSVC，MinGW / libstdc++ / libatomic 不在本目录范围内；数字只做同机同日相对比较
+  - 验证：MSVC /W4 零告警、clang-format 干净；cargo clippy -p labs --all-targets -D warnings 与 cargo fmt 干净
+- feat[labs]:原子实验补齐 Zig 侧 T1 与三语言 T2–T5
+  - 工单：#136
+  - 变更概述：Zig 侧 T1 与三语言的 T2 缓存行颠簸、T3 伪共享、T4 ABA 与 CAS 重试、T5 顺序陷阱一并落地；README 增加结论总表、T2–T5 数字与检查规则
+  - 文件范围：labs/atomic/{atomic.cpp,atomic.rs,atomic.zig,README.md}、build.zig（atomic-lab step）
+  - 口径说明：结论按 已复现 / 不可表达 / 未复现 标注；x86 掩盖的项（弱 CAS 收益、relaxed 乱序）明确记未复现，不宣称已证明
+  - 验证：三侧一条命令跑通（MSVC /W4、cargo、zig build 均零告警）；clang-format / cargo fmt / clippy -D warnings / zig fmt 干净
+- feat[sta]:会金融 03/04 补齐银行与保险版
+  - 工单：#60
+  - 变更概述：新增会金融 03 银行版 / 保险版现金流量表与会金融 04 银行版权益变动表；A216 / A217 / A218 分别钉住三张表的归行与勾稽
+  - 文件范围：labs/sta/reports.py、labs/sta/validate.py、docs/finance/cas/jinrong_2018/README.md
+  - 口径说明：再保现金净额挂 1928 应收分保账款、保单红利挂 2251、保户储金 2611；「返售业务资金净增加额」原文两处重复，只保留经营流出段，偏差已记进模块 README；`_mixed_cashflow` 的余额行现在允许一行写多个科目（存放中央银行和同业款项 = 1003 + 1011）
+  - 验证：A216 / A217 / A218 单独运行均返回空错误列表；ruff 干净
+- docs[finance]:登记 1998 保险公司会计制度的来源并转录总则
+  - 工单：#60
+  - 变更概述：新增 docs/finance/cas/baoxian_1998/，README 记三份来源与双源对校要求、原文结构与转录状态；fulltext 落第一章总则
+  - 文件范围：docs/finance/cas/baoxian_1998/{README.md,baoxian_1998_fulltext.md}、docs/finance/cas/source_gaps.md
+  - 其他说明：source_gaps 把保险制度一条改为「已定位来源、正文待转录」，证券公司制度仍记未归档
+  - 验证：python scripts/finance_md_check.py 全仓 297 个文件零报错
+- docs[finance]:按层级重排 1998 保险制度的来源，总则降为占位稿
+  - 工单：#60
+  - 变更概述：来源表加「层级」列，明确中央发文 / 中央级数据库 / 中央级转载 / 地方转载四档；定稿规则改为「分歧只在中央级来源之间裁决」，地方转载只补缺不裁决；第一章总则改标为占位稿
+  - 文件范围：docs/finance/cas/baoxian_1998/{README.md,baoxian_1998_fulltext.md,raw/}
+  - 其他说明：归档税屋 / 河北 / 安徽 / 会计视野四份底稿；法宝页抓取只得 986 B 反爬空壳，未归档；分歧表列出五处待中央级来源核对
+  - 验证：python scripts/finance_md_check.py 全仓 297 个文件零报错
+- docs[finance]:新增剩余工作计划并链入缺口登记
+  - 工单：#60
+  - 变更概述：新增 docs/finance/cas/plan-remaining.md，按 P0–P5 列出未完成工作、卡点与验收口径；source_gaps.md 头部链入该计划
+  - 文件范围：docs/finance/cas/plan-remaining.md、docs/finance/cas/source_gaps.md
+  - 其他说明：P0（1998 保险制度转录）拆成六步，第一步是用中央级来源对校第一章五处分歧；取源总则写明中央发文为主源、地方转载只作补充
+  - 验证：python scripts/finance_md_check.py 全仓 298 个文件零报错
+- feat[multi]:WAL 补齐组提交、读者跟随、基准与崩溃注入
+  - 工单：#150
+  - 变更概述：提交点前移到 WAL 追加完成，并发提交共享一次 fsync；StoreReader 增加已提交水位、增量刷新与等待 LSN，读到数据文件页校验 store.crc；自动 checkpoint 移入后台线程并单次最多回收 4 段；新增组合金样本、并发压力、五语言崩溃注入与读者边界报错对表
+  - 文件范围：panshi/wal/{store,log,reader}.{py,rs,go,cpp,h,zig} 及各侧用例、fixtures/golden_matrix.json、panshi/benchmark/wal_bench.{rs,cpp,zig} 与 wal_bench_test.go、CMakeLists.txt、build.zig、panshi/Cargo.toml
+  - 基准：新增提交路径与 checkpoint 专项基准，五侧固定负载同机对比，数值记入 wal.md §4.5
+  - 顺带修复：C++ checkpoint 未清空 images_ 导致 checkpoint 后仍写 delta、WAL 与其余四侧不一致；Go pager 新建帧未入 LRU 队列，大事务驱逐时 front 为 nil 会 panic；Zig commitTx 残留同步 log.sync() 使组提交失效
+  - 验证：Python 312 项 / 行覆盖 100%；Rust 64 项 / wal/store.rs 行覆盖 100%；Go 160 项 / 语句覆盖 100%；C++ 235 项；Zig 25 项；ruff、pyright、clippy、cargo fmt、gofmt、go vet、clang-format、zig fmt 全干净
+- feat[multi]:WAL 补齐非 Python 侧的跨进程读者压力
+  - 工单：#150
+  - 变更概述：Rust / C++ / Go 的子进程复用各自用例入口跑读者循环，Zig 新增 panshi-wal-reader 子进程与 wal_process_test.zig；四侧都在写者提交期间持续刷新并读页，校验只看到已提交值、水位单调且推进到写入后的提交末尾
+  - 文件范围：panshi/wal/{store.rs,wal_test.cpp,wal_reader_process_test.go,wal_process_test.zig,reader_child.zig}、build.zig、panshi/wal/README.md、panshi/wal/wal.md
+  - 其他说明：Zig 的子进程路径经 build_options 传入，随 zig build test 运行；单文件 zig test panshi/wal/wal_test.zig 只覆盖 25 项
+  - 验证：Python 312 项 / 行覆盖 100%；Rust 66 项 / wal/store.rs 行覆盖 100%；Go 161 项 / 语句覆盖 100%；C++ 271 项；Zig 26 项（单文件 25 + 进程 1）；五侧格式与静态检查干净
+- fix[multi]:WAL 后台维护失败后统一拒绝提交
+  - 工单：#150
+  - 变更概述：Rust 新增 maintenance_error 并在 commit 入口拒绝，Go 的 commitAppend 补 flushErr 检查，Zig 的 commitTx 补 flush_error 检查；此前只有 Python 与 C++ 覆盖这条路径，Rust / Go / Zig 在后台刷脏失败后仍会继续写
+  - 文件范围：panshi/wal/{store.rs,store.go,store.zig,wal_flush_test.go,wal_test.zig}、panshi/wal/README.md、panshi/wal/wal.md
+  - 语义一致：五侧统一为「后台刷脏或后台 checkpoint 失败后，后续提交报错」，已提交的数据不受影响
+  - 验证：Python 312 项 / 行覆盖 100%；Rust 67 项 / wal/store.rs 行覆盖 100%；Go 162 项 / 语句覆盖 100%；C++ 271 项；Zig 27 项；五侧格式与静态检查干净
+- test[multi]:WAL 增加撕裂尾部逐字节穷举
+  - 工单：#150
+  - 变更概述：对最后一段的每个截断点重开，断言只出现已提交值、可读页长度正确、页数不回退、完整段恢复 3 页；Python、Rust、Go、C++、Zig 各一份
+  - 文件范围：panshi/wal/{store_test.py,store.rs,wal_tear_test.go,wal_test.cpp,wal_test.zig}、panshi/wal/README.md、panshi/wal/wal.md
+  - 其他说明：每个截断点开一次库，单语言约 2k 次重开（8–18s）；穷举未发现恢复缺陷，五侧都只报格式 / 损坏或恢复出有效前缀
+  - 验证：Python 315 项 / 行覆盖 100%；Rust 68 项 / wal/store.rs 行覆盖 100%；Go 163 项 / 语句覆盖 100%；C++ 272 项；Zig 28 项；五侧格式与静态检查干净
+- feat[multi]:checkpoint 记录显式 redo LSN，格式升到 v3
+  - 工单：#150
+  - 变更概述：checkpoint 载荷从 4 字节页数改为 12 字节（redo_lsn u64 + page_count u32），恢复从 redo_lsn 起重放；五语言同步实现并重新生成金样本；Python 后台 checkpoint 改为两阶段（锁内取脏页快照、锁外刷盘、锁内写记录与分批回收），提交不再被刷盘阻塞
+  - 文件范围：panshi/wal/{format,reader,store,pager}.{py,rs,go,cpp,h,zig}、fixtures/golden.json、fixtures/golden_matrix.json、各侧用例、README.md、wal.md
+  - 语义一致：手动 checkpoint 的 redo 取记录之后；后台 checkpoint 的 redo 取快照时的 WAL 末尾，记录可跨过并发提交，被跨过的批次仍会重放
+  - 其他说明：Rust / Go / C++ / Zig 的后台 checkpoint 仍是存储锁内同步实现，已登记 TODO；格式版本不兼容旧库
+  - 验证：Python 323 项 / 行覆盖 100%；Rust 69 项 / wal/store.rs 行覆盖 100%；Go 164 项 / 语句覆盖 100%；C++ 272 项；Zig 28 项；五侧格式与静态检查干净
+- perf[multi]:后台 checkpoint 改为两阶段，刷盘不再持有存储锁
+  - 工单：#150
+  - 变更概述：Rust / Go / C++ / Zig 按 Python 的结构移植两阶段 checkpoint：锁内取脏页快照并记录 WAL 末尾，锁外把快照写进数据文件与校验表并 fsync，再锁内追加记录、持久后清 images 与回收
+  - 文件范围：panshi/wal/{store,pager}.{py,rs,go,cpp,h,zig}、各侧用例、panshi/wal/README.md、panshi/wal/wal.md
+  - 语义一致：手动与后台 checkpoint 共用 checkpoint 互斥；后台维护失败后手动 checkpoint 也拒绝推进 redo；记录可写在并发提交之后，redo 仍指向快照点
+  - 其他说明：Go 新增两阶段跳过与错误分支用例；Rust 用 Maintenance 结构收拢后台参数，避免参数过多
+  - 验证：Python 323 项 / 行覆盖 100%；Rust 70 项 / wal/store.rs 行覆盖 100%；Go 172 项 / 语句覆盖 100%；C++ 272 项；Zig 28 项；五侧格式与静态检查干净
+- fix[python]:清理全仓 pyright 报错
+  - 工单：#151
+  - 变更概述：测试输出改经 output_text 读取 StringIO；lookup 返回值先断言非 None 再使用；POSIX 专用 os.sysconf 与可选 mopr 导入加 pyright 忽略；os.utime 的 ns 改为显式二元组
+  - 文件范围：mpr/flag/flag_test.py、mpr/base/{device_test,dotenv_test,hotreload_test}.py、labs/sta/fx.py
+  - 其他说明：只改测试与可选导入的注解，不动 FlagSet.output 的生产类型与运行期行为
+  - 验证：python -m pyright 全仓 0 error / 0 warning；四个测试模块全部通过；ruff 干净
+- fix[multi]:收敛 cmake 行宽与 Windows fileno 弃用警告
+  - 工单：#151
+  - 变更概述：CMakeLists 的两条 PANSHI_SOURCE_DIR 定义改成多行，消除 cmake-lint C0301；File::descriptor 在 Windows 上用 _fileno，消除 clang 的 deprecated-declarations
+  - 文件范围：CMakeLists.txt、panshi/wal/file.cpp
+  - 其他说明：行为不变，只调整排版与 Windows 分支的函数名
+  - 验证：CMakeLists 无超过 80 列的行；clang++ -fsyntax-only 对 file.cpp 零告警；C++ 272 项通过
+- feat[multi]:时区模块自带 TZif 解析并统一 offset_info
+  - 工单：#152
+  - 变更概述：Python 的 tzif.py 按 RFC 8536 解析 v1–v4（两份头、32/64 位块、缩写表与 POSIX 尾部），Tzif 同时实现 tzinfo；新增 offset_info 一次给出偏移、缩写与 isdst，Rust 用 jiff、Go 用 Zone 与 IsDST，C++ / Zig 扩展自解析器保留缩写与尾部名字；固定偏移的缩写为 UTC 与 -08 / +08
+  - 文件范围：panshi/data/{tzif,zone}.{py,rs,go,h,cpp,zig}、各侧用例、zone_samples.json、zone.md、README.md
+  - 语义一致：598 个时区、1,597,679 个探测点上 offset / 缩写 / isdst / to_timestamp 差异为 0；fold 与 classify_local 各 2 条豁免（America/Nuuk 2023 年无夏令时，文件末条转移与尾部名义换季重合）
+  - 其他说明：样本新增 Test/Posix（只有 POSIX 尾部、没有转移表）与 infos 段；Python 解析不再经过 zoneinfo，1970 年之前的负时间戳照常可查
+  - 验证：Python 71 项；Rust 96 项；Go 7 项；C++ 30 项；Zig 7 项；ruff / pyright / cargo fmt / clippy / gofmt / go vet / clang-format / zig fmt 全部干净
+- feat[multi]:时区模块补 load_posix 与区间转移查询
+  - 工单：#152
+  - 变更概述：新增 load_posix 按 POSIX TZ 字符串取时区（不读盘，残缺规格直接报错）；新增 transitions 返回区间内偏移、缩写或 DST 标志发生变化的时刻，转移表之外按尾部规则推算；五侧同名同义，Go 因标准库尾部解析过宽，先做严格校验再交给 LoadLocationFromTZData
+  - 文件范围：panshi/data/{tzif,zone}.{py,rs,go,h,cpp,zig}、各侧用例、zone_samples.json、zone.md、README.md
+  - 语义一致：样本新增 posix 四条规格与 transitions 三个区间，五侧逐条一致；阶段 A 的 1,597,679 点对拍重跑，offset / 缩写 / isdst / to_timestamp 仍为 0 差异，fold 与 classify_local 各 2 条既有豁免
+  - 其他说明：闰秒按 wheel 现状（598 个文件 leapcnt 全为 0）不做补偿，解析时按长度跳过并登记 TODO；Python 的 POSIX 解析改为严格模式，残缺尾部不再静默退化
+  - 验证：Python 87 项；Rust 97 项；Go 8 项；C++ 37 项；Zig 8 项；ruff / pyright / cargo fmt / clippy / gofmt / go vet / clang-format / zig fmt 全部干净
+- docs[data]:时区路线图补 offset_info、transitions 与 load_posix
+  - 工单：#152
+  - 变更概述：zone.md 的当前位置段落列出阶段 B / C 新增的三个入口，与实际能力一致
+  - 文件范围：panshi/data/zone.md
+  - 验证：文档改动，无代码影响
+- release version 0.2.84
+
 ## [0.2.83] - 2026-11-29
 ### Changed
 - fix[python]:sdist 改为包含式清单，只打包 Python 源码与包数据
@@ -5437,7 +5692,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...HEAD
+[0.2.84]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...v0.2.84
 [0.2.83]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...v0.2.83
 [0.2.82]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...v0.2.82
 [0.2.81]: https://codeberg.org/quant1x/foundations/compare/v0.2.80...v0.2.81
