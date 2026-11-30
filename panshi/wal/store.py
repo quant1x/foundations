@@ -23,52 +23,10 @@ from .errors import (
     WalStateError,
 )
 from . import format as fmt
+from .lock import FileLock, acquire as acquire_file_lock
 from .log import WalLog
 from .pager import Pager
 from .reader import WalReader
-
-def _acquire_lock(path: Path) -> BinaryIO:
-    """取库目录的写者排它锁。
-
-    :param path: 锁文件路径
-    :return: 持有锁的文件句柄
-    :raises WalStateError: 其它写者已持有锁
-    """
-    handle = open(path, "a+b")
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:  # pragma: no cover - 平台分支
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as exc:
-        handle.close()
-        raise WalStateError("库已被其他写者占用") from exc
-    return handle
-
-
-def _release_lock(handle: BinaryIO) -> None:
-    """释放写者锁并关闭句柄。
-
-    :param handle: `_acquire_lock` 返回的句柄
-    """
-    try:
-        if os.name == "nt":
-            import msvcrt
-
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:  # pragma: no cover - 平台分支
-            import fcntl
-
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    finally:
-        handle.close()
-
 
 __all__ = [
     "StoreConfig",
@@ -350,73 +308,83 @@ class PageStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self.data_path = self.root / "store.data"
         self.wal_dir = self.root / "wal"
-        self._lock_handle: BinaryIO | None = _acquire_lock(self.root / "store.lock")
-        if store_id is not None:
-            fmt.validate_store_id(store_id)
+        try:
+            self._writer_lock: FileLock | None = acquire_file_lock(self.root / "store.lock")
+        except BlockingIOError as exc:
+            raise WalStateError("库已被其他写者占用") from exc
 
-        self._lock = RLock()
-        self._tx_open = False
-        self._active_tx: PageTx | None = None
-        self._commits = 0
-        self._debug_crash_at = debug_crash_at
-        self._last_record_lsn = 0
-        self._last_checkpoint_lsn = 0
-        self._images: dict[int, bytes] = {}
-        self._flush_error: Exception | None = None
-        self._flush_stop = Event()
-        self._flush_thread: Thread | None = None
+        try:
+            if store_id is not None:
+                fmt.validate_store_id(store_id)
 
-        header = self._open_data(store_id)
-        self._store_id = header.store_id
-        self._generation = header.generation
+            self._lock = RLock()
+            self._tx_open = False
+            self._active_tx: PageTx | None = None
+            self._commits = 0
+            self._debug_crash_at = debug_crash_at
+            self._last_record_lsn = 0
+            self._last_checkpoint_lsn = 0
+            self._images: dict[int, bytes] = {}
+            self._flush_error: Exception | None = None
+            self._flush_stop = Event()
+            self._flush_thread: Thread | None = None
 
-        scan = WalReader(
-            self.wal_dir,
-            page_size=self.config.page_size,
-            segment_size=self.config.segment_size,
-            store_id=self._store_id,
-        ).scan()
+            header = self._open_data(store_id)
+            self._store_id = header.store_id
+            self._generation = header.generation
 
-        self._log = WalLog(
-            self.wal_dir,
-            page_size=self.config.page_size,
-            segment_size=self.config.segment_size,
-            store_id=self._store_id,
-            generation=self._generation,
-        )
-        self._pager = Pager(
-            self.data_path,
-            page_size=self.config.page_size,
-            pool_bytes=self.config.pool_bytes,
-            log=self._log,
-            crc_path=self.root / "store.crc",
-        )
-        self._pager.ensure_crcs(header.page_count)
+            scan = WalReader(
+                self.wal_dir,
+                page_size=self.config.page_size,
+                segment_size=self.config.segment_size,
+                store_id=self._store_id,
+            ).scan()
 
-        replayed_batches, replayed_pages = self._replay(scan)
-        self._pager.flush(sync=True)
-        header = fmt.decode_page0(self._pager.read(0))
-        self._page_count = header.page_count
-        self._free_head = header.free_head
-        self._free_pages = header.free_pages
-        self._pager.truncate_pages(self._page_count)
-        self._log.resume(scan.end_lsn)
+            self._log = WalLog(
+                self.wal_dir,
+                page_size=self.config.page_size,
+                segment_size=self.config.segment_size,
+                store_id=self._store_id,
+                generation=self._generation,
+            )
+            self._pager = Pager(
+                self.data_path,
+                page_size=self.config.page_size,
+                pool_bytes=self.config.pool_bytes,
+                log=self._log,
+                crc_path=self.root / "store.crc",
+            )
+            self._pager.ensure_crcs(header.page_count)
 
-        checkpoint_lsn = scan.last_checkpoint.lsn if scan.last_checkpoint else 0
-        self._last_checkpoint_lsn = checkpoint_lsn
-        self._last_record_lsn = scan.last_record_lsn
-        self._recovery = RecoveryReport(
-            torn_at=scan.torn_at,
-            reason=scan.reason,
-            replayed_batches=replayed_batches,
-            replayed_pages=replayed_pages,
-            end_lsn=scan.end_lsn,
-            checkpoint_lsn=checkpoint_lsn,
-        )
-        _fsync_dir(self.root)
-        if self.config.flush_interval_ms is not None:
-            self._flush_thread = Thread(target=self._flush_loop, name="panshi-wal-flush", daemon=True)
-            self._flush_thread.start()
+            replayed_batches, replayed_pages = self._replay(scan)
+            self._pager.flush(sync=True)
+            header = fmt.decode_page0(self._pager.read(0))
+            self._page_count = header.page_count
+            self._free_head = header.free_head
+            self._free_pages = header.free_pages
+            self._pager.truncate_pages(self._page_count)
+            self._log.resume(scan.end_lsn)
+
+            checkpoint_lsn = scan.last_checkpoint.lsn if scan.last_checkpoint else 0
+            self._last_checkpoint_lsn = checkpoint_lsn
+            self._last_record_lsn = scan.last_record_lsn
+            self._recovery = RecoveryReport(
+                torn_at=scan.torn_at,
+                reason=scan.reason,
+                replayed_batches=replayed_batches,
+                replayed_pages=replayed_pages,
+                end_lsn=scan.end_lsn,
+                checkpoint_lsn=checkpoint_lsn,
+            )
+            _fsync_dir(self.root)
+            if self.config.flush_interval_ms is not None:
+                self._flush_thread = Thread(target=self._flush_loop, name="panshi-wal-flush", daemon=True)
+                self._flush_thread.start()
+        except BaseException:
+            if self._writer_lock is not None:
+                self._writer_lock.release()
+                self._writer_lock = None
+            raise
 
     # ---- 只读 -----------------------------------------------------------
 
@@ -533,9 +501,9 @@ class PageStore:
             self._tx_open = False
             self._pager.close()
             self._log.close()
-            if self._lock_handle is not None:
-                _release_lock(self._lock_handle)
-                self._lock_handle = None
+            if self._writer_lock is not None:
+                self._writer_lock.release()
+                self._writer_lock = None
 
     def __enter__(self) -> "PageStore":
         return self
