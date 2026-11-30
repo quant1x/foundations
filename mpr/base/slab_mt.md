@@ -106,7 +106,7 @@ mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（绑定） | `mpr/base/slab_mt_test.py` | 13 | `python -m mpr.base.slab_mt_test`（先 `zig build slab-mt-lib`；有扩展时自动走扩展） |
+| Python（绑定） | `mpr/base/slab_mt_test.py` | 13 | `python -m mpr.base.slab_mt_test`（有扩展时走扩展；退回 `ctypes` 时先 `zig build slab-mt-lib`） |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
@@ -171,6 +171,40 @@ Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）
 
 （样本显式使用 `page_size = 4096`。）末态统计：`pages_free = 9`、`bytes_used = 14392`（24 字节的请求落在 24 字节的类）。多线程下分配顺序由线程堆与调度决定，**偏移序列不属于
 契约**；契约只有：偏移唯一、按尺寸类对齐、不越界、内容互不覆盖、释放后统计归零。
+
+### 4.7 打包与发布
+
+引擎和绑定都在 wheel 里，发布不需要额外步骤：`python -m build` 会调用根目录 `setup.py` 的
+`ext_modules` 把 C 扩展编进去。
+
+| 步骤 | 命令 | 产物 |
+| --- | --- | --- |
+| 构建 | `python -m build --sdist --wheel` | `dist/panshi-<版本>.tar.gz`、`dist/panshi-<版本>-cp313-cp313-win_amd64.whl` |
+| 上传 | `twine upload dist/*`（或 `labs-tool-publish --root .`，它调的就是上一条） | PyPI 上的这两个文件 |
+
+前置：Python ≥ 3.12、已装 `build` 与 `twine`；构建机要有 C 编译器——Windows 用 MSVC，mac / Linux 用
+gcc / clang。MSVC 需要的 `/std:c11` 与 `/experimental:c11atomics`、POSIX 的 `-std=c11` 都写在
+`setup.py` 里，不用手工传参。
+
+**两个产物里各有什么**
+
+- wheel：`mpr/base/_slab_mt.cp313-win_amd64.pyd`，引擎已静态链入。装完即用，不需要 zig，
+  也不需要额外放 `slab_mt.dll`。
+- sdist：`setup.py` ＋ `mpr/base/_slab_mt.c`、`slab_mt.c`、`slab_mt.h`；从 sdist 安装时现场编译。
+
+wheel 的标签带平台与解释器（`cp313-win_amd64`），一个 wheel 只覆盖构建机那一档；其他平台 /
+解释器由 pip 退回 sdist 编译。要让 mac / Linux / 3.12 也免编译，需要按平台出 wheel，见 §5。
+
+**发完怎么验**
+
+```bash
+python -m pip install --no-deps --target <临时目录> dist/panshi-*cp313*.whl
+cd <临时目录> && python -c "import mpr.base.slab_mt as s; print(s.binding())"
+```
+
+输出应为 `extension`。若输出 `ctypes`，说明 wheel 里没有扩展，检查 `python -m build` 是否报过编译错误。
+
+版本号来自 git tag（setuptools_scm 生成 `panshi/_version.py`），不要在提交里手改版本号或手工打 tag。
 
 ## 5. TODO
 
