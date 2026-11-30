@@ -23,6 +23,7 @@ import threading
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 __all__ = ["PoolStats", "SharedSlabPool", "SlotStats"]
 
@@ -140,6 +141,21 @@ def _bind(lib: ctypes.CDLL) -> None:
     lib.slab_mt_stats.restype = ctypes.c_int
 
 
+def _library_path() -> Path | None:
+    """动态库路径: `SLAB_MT_LIB` 优先, 否则取源码树内的候选.
+
+    :return: 存在的库文件路径; 都找不到时为 ``None``
+    """
+    explicit = os.environ.get(_LIB_ENV)
+    if explicit:
+        path = Path(explicit)
+        return path if path.is_file() else None
+    for path in _candidates():
+        if path.is_file():
+            return path
+    return None
+
+
 @cache
 def _library() -> ctypes.CDLL:
     """加载并缓存动态库.
@@ -147,20 +163,12 @@ def _library() -> ctypes.CDLL:
     :return: 已声明类型的 CDLL
     :raises RuntimeError: 库不存在或无法加载
     """
-    explicit = os.environ.get(_LIB_ENV)
-    if explicit:
-        path = Path(explicit)
-        if not path.is_file():
-            raise RuntimeError(f"{_LIB_ENV} 指向的文件不存在: {path}")
-        lib = ctypes.CDLL(str(path))
-        _bind(lib)
-        return lib
-    for path in _candidates():
-        if path.is_file():
-            lib = ctypes.CDLL(str(path))
-            _bind(lib)
-            return lib
-    raise RuntimeError("找不到 slab_mt 动态库: 先运行 `zig build slab-mt-lib`, 或设置 SLAB_MT_LIB")
+    path = _library_path()
+    if path is None:
+        raise RuntimeError("找不到 slab_mt 动态库: 先运行 `zig build slab-mt-lib`, 或设置 SLAB_MT_LIB")
+    lib = ctypes.CDLL(str(path))
+    _bind(lib)
+    return lib
 
 
 def _raise(code: int) -> None:
@@ -186,8 +194,8 @@ def _raise(code: int) -> None:
     raise RuntimeError(f"slab_mt: 未知错误码 {code}")
 
 
-class SharedSlabPool:
-    """每线程堆的 slab 内存池.
+class _CtypesPool:
+    """每线程堆的 slab 内存池 (ctypes 绑定).
 
     :param capacity: 池容量 (字节), 必须是 ``page_size`` 的正整数倍
     :param page_size: 页大小 (字节), 512..65536 的 2 的幂, 默认 65536
@@ -373,3 +381,27 @@ class SharedSlabPool:
             self.close()
         except Exception:  # noqa: BLE001 - 析构阶段不再抛错
             pass
+
+
+def _load_extension() -> Any:
+    """加载 C 扩展绑定.
+
+    :return: 扩展里的池类型; 扩展未构建或动态库不可用时为 ``None``
+    """
+    try:
+        from . import _slab_mt as native  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    path = _library_path()
+    if path is None:
+        return None
+    try:
+        native.configure(str(path))
+    except RuntimeError:
+        return None
+    return native.SharedSlabPool
+
+
+_EXTENSION = _load_extension()
+# 扩展在就用扩展: 每次调用直接过 C, 不经 ctypes 编组; 否则退回 ctypes 绑定
+SharedSlabPool: Any = _CtypesPool if _EXTENSION is None else _EXTENSION

@@ -4,9 +4,9 @@
 自由链，快路径没有原子操作、没有全局结构；跨线程释放压到目标页的远程链，由属主线程收编；空页在
 没有空闲页时回收，可再绑定到任意尺寸类。大对象按阶缓存在线程堆里，缓存空/满时才碰全局 buddy。
 
-实现体是 Zig（`mpr/base/slab_mt.zig`），Python 通过 `ctypes` 调用同一份 C ABI
-（`mpr/base/slab_mt.py` 的 `SharedSlabPool`）。偏移以字节计，与单线程池 `mpr.base.slab` 的布局不同，
-两者并存、互不替代。
+实现体是 Zig（`mpr/base/slab_mt.zig`）。Python 有两个绑定指向同一份 C ABI：`mpr/base/_slab_mt.c`
+的 CPython 扩展（可用时优先），以及 `mpr/base/slab_mt.py` 里的 `ctypes` 实现（扩展不可用时退回）。
+偏移以字节计，与单线程池 `mpr.base.slab` 的布局不同，两者并存、互不替代。
 
 ## 1. 路线图
 
@@ -14,14 +14,15 @@
 「Python spec → Rust 生产」路线（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。因此 §2 的「已落地」
 判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
 
-**当前位置与下一步**：每线程堆、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、Python 绑定与
-两侧用例均已落地，基准见 [`labs/bench/`](../../labs/bench/README.md)（小对象单线程快于或同档于 mimalloc，
-多线程随核数扩展）；下一步是线程堆的遗弃/接管与动态库随发行物（见 §5 TODO）。
+**当前位置与下一步**：每线程堆、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、CPython 扩展与
+ctypes 两条绑定均已落地，基准见 [`labs/bench/`](../../labs/bench/README.md)（小对象单线程快于或同档于
+mimalloc，多线程随核数扩展）；下一步是线程堆的遗弃/接管与动态库随发行物（见 §5 TODO）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | 实现源 | Zig（本模块实现） | `mpr/base/slab_mt.zig`（`mpr_slab_mt`） | 已落地 | 池、页协议与 C ABI 的实现源 |
-| 绑定 | Python（ctypes） | `mpr/base/slab_mt.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL |
+| 绑定 | Python（扩展优先） | `mpr/base/_slab_mt.c` | 已落地 | 直接调用动态库, 每线程堆走 `Py_tss_t`; 单次调用比 ctypes 快 8–18 倍 |
+| 绑定 | Python（ctypes 退回） | `mpr/base/slab_mt.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL；扩展未构建时使用 |
 | 扩展 | C（C11 实现） | `mpr/base/slab_mt.c` / `.h` | 已落地 | 与 Zig 同构，供 labs 横向基准；同一二进制只能链接一份 |
 | — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
 | 扩展 | C++（存量依赖） | — | 未落地 | 见 §5 TODO |
@@ -59,6 +60,8 @@
 - **线程模型**：`alloc` / `alloc_zeroed` / `free` / `read` / `write` 可并发；`free` 可在任意线程调用；
   `reset` / `stats` 要求静默。
 - **容量上限**：块号是 `u32`，`capacity >> min_shift` 必须小于 `2**32 - 1`。
+- **Python 绑定选择**：导入 `mpr.base.slab_mt` 时若存在 `mpr/base/_slab_mt.pyd` 且动态库可加载，
+  `SharedSlabPool` 指向扩展类型；否则退回 `ctypes` 实现。两种绑定的公开接口、异常与统计类型一致。
 - **不涉及**：跨进程共享内存、线程堆的遗弃/接管（线程退出后堆保留到 `reset`）、并发下的精确统计。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
@@ -83,7 +86,8 @@
 | 依赖项 | 版本 / 来源 | 用途 | 适用语言 | 约束与备注 |
 | --- | --- | --- | --- | --- |
 | libc | 系统 | Zig 侧用 `std.heap.c_allocator` 分配 arena 与元数据 | Zig | 动态库构建带 `link_libc`；Windows 为 msvcrt / ucrt |
-| `ctypes` | Python 标准库 | 加载动态库、编组参数 | Python | 不引入 CPython 头文件与 ABI 绑定，调用期间自动释放 GIL |
+| `ctypes` | Python 标准库 | 加载动态库、编组参数 | Python | 扩展不可用时的绑定；调用期间自动释放 GIL |
+| CPython 头文件 | 3.13 的 `Python.h` ＋ `python313.lib` | 构建扩展 | C | `find_package(Python3 Development.Module)`；按解释器版本构建 |
 
 **入向依赖（谁依赖本模块）**：
 
@@ -99,7 +103,7 @@
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（绑定） | `mpr/base/slab_mt_test.py` | 13 | `python -m mpr.base.slab_mt_test`（先 `zig build slab-mt-lib`） |
+| Python（绑定） | `mpr/base/slab_mt_test.py` | 13 | `python -m mpr.base.slab_mt_test`（先 `zig build slab-mt-lib`；有扩展时自动走扩展） |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
@@ -130,6 +134,7 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/base/slab_mt*.py` ＋ `python -m pyright mpr/base/slab_mt*.py` | 规则集见根 `pyproject.toml` |
+| C（扩展） | MSVC `/W4` ＋ `Development.Module` | `cmake -S labs/ext/slab_mt -B build/labs-ext-slab-mt -G "Visual Studio 17 2022" -A x64` 后 `cmake --build build/labs-ext-slab-mt --config Release` | 无告警；产物落在 `mpr/base/_slab_mt.pyd` |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
@@ -142,6 +147,9 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 构建、跑同一组负载。Zig 版 churn 5.4–5.7 ns，在 256 B / 1 KiB / 8 KiB 上快于 mimalloc（7.2 / 7.8 /
 12.2 ns），16 / 64 B 与 batch 与之同档；C11 版 churn 7.0–7.1 ns，与 mimalloc 同档。三者多线程都随核数伸缩。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。
+
+Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 70 ns；
+单次 `free` 从约 480 ns 降到约 58 ns。引擎只占其中几纳秒，差距全在绑定层。
 
 ### 4.6 契约 / 一致性测试
 
@@ -166,5 +174,4 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 | --- | --- | --- | --- | --- | --- |
 | 动态库随发行物 | wheel / sdist 里没有 `slab_mt` 动态库，安装后 `SharedSlabPool` 不可用 | 需要按平台预编译或安装期构建，尚未接入打包流程 | §1 / §4.1 | #154 | 中 |
 | 线程堆遗弃/接管 | 线程退出后堆保留到 `reset`，数量受 `max_heaps` 限制 | 需要按堆遗弃/接管协议回收 | §2 | #154 | 低 |
-| CPython C 扩展 | 目前走 `ctypes`，每次调用有编组开销 | 需要 `Python.h`、按解释器版本构建；收益未评估 | §3 | #154 | 低 |
 | C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |

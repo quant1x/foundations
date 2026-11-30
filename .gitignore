@@ -41,6 +41,8 @@ output/
 __pycache__/
 *.py[cod]
 *$py.class
+# C 扩展产物 (labs/ext/slab_mt 构建到包目录)
+*.pyd
 
 # Distribution / packaging
 .Python
