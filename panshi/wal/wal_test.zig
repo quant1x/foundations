@@ -12,6 +12,7 @@ const wal = @import("wal.zig");
 const log_mod = @import("log.zig");
 const reader_mod = @import("reader.zig");
 const store_mod = @import("store.zig");
+const lock_mod = @import("lock.zig");
 
 const WalLog = log_mod.WalLog;
 const WalReader = reader_mod.WalReader;
@@ -785,4 +786,37 @@ test "写者锁" {
     store.deinit();
     const again = try PageStore.open(io, allocator, root, testConfig(), id);
     again.deinit();
+}
+
+test "文件锁" {
+    var path_buf: [128]u8 = undefined;
+    const root = try resetWorkspace(&path_buf, "file-lock");
+    var lock_buf: [160]u8 = undefined;
+    const path = try std.fmt.bufPrint(&lock_buf, "{s}/store.lock", .{root});
+
+    var writer = try lock_mod.LockFile.acquire(io, path, false, true);
+    try testing.expect(writer.locked);
+    try expectFailure(lock_mod.LockFile.acquire(io, path, false, false), error.State);
+    try expectFailure(lock_mod.LockFile.acquire(io, path, true, false), error.State);
+    writer.release();
+    try testing.expect(!writer.locked);
+    writer.release();
+
+    var first = try lock_mod.LockFile.acquire(io, path, true, true);
+    var second = try lock_mod.LockFile.acquire(io, path, true, false);
+    try testing.expect(second.locked);
+    try expectFailure(lock_mod.LockFile.acquire(io, path, false, false), error.State);
+    second.release();
+    first.release();
+
+    var reopened = try lock_mod.LockFile.acquire(io, path, false, false);
+    reopened.release();
+
+    try expectFailure(lock_mod.LockFile.acquire(io, "temp/wal/zig-missing/store.lock", false, false), error.FileNotFound);
+    if (lock_mod.LockFile.acquire(io, root, false, false)) |_| {
+        return error.TestUnexpectedResult;
+    } else |_| {}
+
+    var after = try lock_mod.LockFile.acquire(io, path, false, false);
+    after.release();
 }

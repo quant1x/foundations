@@ -118,7 +118,8 @@ store.checkpoint();
 | [reader.zig](reader.zig) | Zig 的只读扫描、批次聚合、撕裂定位 |
 | [pager.zig](pager.zig) | Zig 的缓冲池、脏页合并写回与写前规则 |
 | [store.zig](store.zig) | Zig 的 `PageStore` / `PageTx` |
-| [wal_test.zig](wal_test.zig) | Zig 用例（17 项，含金样本逐字节对拍） |
+| [lock.zig](lock.zig) | Zig 的整文件锁：共享 / 排它、阻塞 / 非阻塞 |
+| [wal_test.zig](wal_test.zig) | Zig 用例（18 项，含金样本逐字节对拍） |
 | [wal.md](wal.md) | 模块文档：路线图、功能清单、依赖、测试、TODO |
 
 **公开路径**：Python 门脸只导出 `panshi.wal` 的 `PageStore` / `StoreConfig` / 错误类型与只读扫描

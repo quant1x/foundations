@@ -63,50 +63,6 @@ pub const RecoveryReport = struct {
     checkpoint_lsn: u64 = 0,
 };
 
-var lock_registry_mutex = std.atomic.Mutex.unlocked;
-var lock_registry: std.StringHashMapUnmanaged(void) = .empty;
-const lock_registry_allocator = std.heap.page_allocator;
-
-fn lockRegistry() void {
-    while (!lock_registry_mutex.tryLock()) {
-        std.Thread.yield() catch {};
-    }
-}
-
-fn unlockRegistry() void {
-    lock_registry_mutex.unlock();
-}
-
-fn acquireWriterLock(io: std.Io, path: []const u8) !lock_mod.LockFile {
-    const key = try lock_registry_allocator.dupe(u8, path);
-    lockRegistry();
-    if (lock_registry.contains(key)) {
-        unlockRegistry();
-        lock_registry_allocator.free(key);
-        return error.State;
-    }
-    try lock_registry.put(lock_registry_allocator, key, {});
-    unlockRegistry();
-    return lock_mod.LockFile.acquire(io, path) catch {
-        lockRegistry();
-        if (lock_registry.fetchRemove(key)) |kv| lock_registry_allocator.free(kv.key);
-        unlockRegistry();
-        return error.State;
-    };
-}
-
-fn releaseWriterLock(held: *?lock_mod.LockFile, path: []const u8) void {
-    if (held.*) |*file| {
-        file.release();
-        held.* = null;
-    }
-    lockRegistry();
-    if (lock_registry.fetchRemove(path)) |kv| {
-        lock_registry_allocator.free(kv.key);
-    }
-    unlockRegistry();
-}
-
 const Replayed = struct {
     batches: u64,
     pages: u64,
@@ -317,8 +273,8 @@ pub const PageStore = struct {
         var lock_opt: ?lock_mod.LockFile = null;
         const lock_file_path = try std.fs.path.join(allocator, &.{ path, "store.lock" });
         errdefer allocator.free(lock_file_path);
-        errdefer if (lock_opt != null) releaseWriterLock(&lock_opt, lock_file_path);
-        lock_opt = try acquireWriterLock(io, lock_file_path);
+        errdefer if (lock_opt) |*held| held.release();
+        lock_opt = try lock_mod.LockFile.acquire(io, lock_file_path, false, false);
 
         const root = try allocator.dupe(u8, path);
         errdefer allocator.free(root);
@@ -430,7 +386,8 @@ pub const PageStore = struct {
         }
         self.images.deinit();
         if (self.lock_path) |path| {
-            releaseWriterLock(&self.lock, path);
+            if (self.lock) |*held| held.release();
+            self.lock = null;
             self.allocator.free(path);
             self.lock_path = null;
         }
