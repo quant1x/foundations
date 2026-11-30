@@ -3,9 +3,9 @@
 ## 1. 路线图
 
 **当前位置与下一步**：Python spec、Rust、Go、C++ 与 Zig 五侧均已落地 —— `load` / `offset_at` /
-`classify_local` / `to_timestamp`、全量入口 `zones` / `contains` 与 tzdb 引导一致，共用同一份
-缓存目录；地区码映射移交业务（`region.py` / `region.rs` / `region.go` / `region.h`）。
-Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
+`offset_info` / `transitions` / `classify_local` / `to_timestamp`、不读盘的 `load_posix`、全量入口
+`zones` / `contains` 与 tzdb 引导一致，共用同一份缓存目录；地区码映射移交业务（`region.py` /
+`region.rs` / `region.go` / `region.h`）。Zig 侧已落地全部能力：计算层、只读缓存与下载引导。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
