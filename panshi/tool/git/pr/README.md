@@ -57,8 +57,9 @@ labs-git-pr create --title "..." --dry-run
 
 令牌键按站点域名第一段推出：`codeberg.org` → `CODEBERG_TOKEN`、`gitee.com` → `GITEE_TOKEN`、
 `github.com` → `GITHUB_TOKEN`。取值顺序由 `mpr.base.dotenv` 定义：`.env` 优先、
-同名环境变量只作临时覆盖。`.env` 从工作目录向上按路径最短优先查找，值取字面量，
-`${NAME}` / `$NAME` 不展开。生成与吊销步骤见 [issue/README.md](../issue/README.md) §七。
+同名环境变量只作临时覆盖。`.env` 读项目根与 `~/.env` 两份，项目根覆盖同名键；值里的
+`${NAME}` / `$NAME` 按合并结果与系统环境变量展开。生成与吊销步骤见
+[issue/README.md](../issue/README.md) §七。
 
 ## 边界
 

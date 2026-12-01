@@ -7,8 +7,8 @@
 托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg), 差异收在各自的
 provider 模块; 这里只做参数解析、分发与打印。仓库标识缺省也按 origin 地址里的 `owner/name`
 推导, 与 `--host` 同一口径。
-令牌默认取 `.env`(从工作目录向上找最近一份), 键名按仓库地址域名第一段大写 + `_TOKEN` 推出,
-不落在命令行里。
+令牌默认取项目根与用户主目录的 `.env`(项目根覆盖同名键), 都没有时才读同名环境变量;
+键名按仓库地址域名第一段大写 + `_TOKEN` 推出, 不落在命令行里。完整的默认值链见 `--help`。
 """
 
 from __future__ import annotations
@@ -276,14 +276,48 @@ def build_parser() -> argparse.ArgumentParser:
 
     :return: 解析器
     """
-    parser = argparse.ArgumentParser(prog="labs-git-issue",
-                                     description="把需求写进工单平台并维护属性")
+    parser = argparse.ArgumentParser(
+        prog="labs-git-issue",
+        description="把需求写进工单平台并维护属性",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "默认值（通常不用传 --host / --repo）:\n"
+            "  host   origin 远端域名第一段: codeberg.org→codeberg, gitee.com→gitee, github.com→github;\n"
+            "         没有 origin 或域名不认识时用 codeberg\n"
+            "  repo   <HOST>_REPO (CODEBERG_REPO / GITEE_REPO / GITHUB_REPO) → origin 的 owner/name\n"
+            "         → Codeberg/Gitee 的 quant1x/foundations; GitHub 没有内置默认, 必须给 --repo 或 GITHUB_REPO\n"
+            "  token  项目根 .env 或 ~/.env 里的 <HOST>_TOKEN (CODEBERG_TOKEN / GITEE_TOKEN / GITHUB_TOKEN),\n"
+            "         项目根覆盖 ~/.env 的同名键; 两处都没有时用同名环境变量; 不接受命令行参数\n"
+            "\n"
+            "全局参数 --host / --repo 必须写在子命令之前:\n"
+            "  labs-git-issue list\n"
+            "  labs-git-issue --host github --repo owner/name list\n"
+        ),
+    )
     parser.add_argument("-V", "--version", action="version",
                         version=f"%(prog)s {__version__}")
-    parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
-    parser.add_argument("--host", default="", choices=("", *HOSTS),
-                        help="托管方, 缺省取 origin 远端域名的第一段, 再退回 codeberg")
+    parser.add_argument("--repo", default="", metavar="OWNER/NAME",
+                        help="仓库标识; 缺省取 <HOST>_REPO → origin → Codeberg/Gitee 默认库; "
+                             "全局参数, 写在子命令前")
+    parser.add_argument("--host", default="", choices=tuple(HOSTS),
+                        help="托管方; 缺省从 origin 域名推导, 无 origin 时 codeberg; "
+                             "全局参数, 写在子命令前")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub_epilog = "全局 --host / --repo 必须写在子命令之前; 三者的默认值见 `labs-git-issue --help`。"
+
+    def add_sub(name: str, help_text: str) -> argparse.ArgumentParser:
+        """创建子命令, 并让子命令帮助也提示全局参数的位置
+
+        :param name: 子命令名
+        :param help_text: 一行说明
+        :return: 子解析器
+        """
+        return sub.add_parser(
+            name,
+            help=help_text,
+            epilog=sub_epilog,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
 
     def add_body_args(p: argparse.ArgumentParser) -> None:
         """给子命令挂 `--body` 与 `--body-file`
@@ -293,7 +327,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--body", default="", help="正文")
         p.add_argument("--body-file", default="", help="从文件读正文(UTF-8), 优先于 --body")
 
-    create = sub.add_parser("create", help="新建工单")
+    create = add_sub("create", "新建工单")
     create.add_argument("--title", required=True, help="标题(一句话说清要做什么)")
     add_body_args(create)
     create.add_argument("--label", action="append", default=[],
@@ -306,7 +340,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--dry-run", action="store_true", help="只打印报文, 不发请求")
     create.set_defaults(func=_cmd_create)
 
-    edit = sub.add_parser("edit", help="改工单(只改传入的字段)")
+    edit = add_sub("edit", "改工单(只改传入的字段)")
     edit.add_argument("--index", required=True, help="工单号(不带 #)")
     edit.add_argument("--title", default=None, help="新标题")
     add_body_args(edit)
@@ -319,23 +353,23 @@ def build_parser() -> argparse.ArgumentParser:
                       help="原生状态; 可省, 缺省由 --label status/... 推出(单给 status/done 即关单)")
     edit.set_defaults(func=_cmd_edit)
 
-    show = sub.add_parser("show", help="看单张工单的全部字段")
+    show = add_sub("show", "看单张工单的全部字段")
     show.add_argument("--index", required=True)
     show.set_defaults(func=_cmd_show)
 
-    listing = sub.add_parser("list", help="列工单")
+    listing = add_sub("list", "列工单")
     listing.add_argument("--state", default="open",
                          help="状态; codeberg/github 用 open/closed/all, gitee 另有 progressing/rejected")
     listing.add_argument("--limit", type=int, default=30, help="最多几条(上限 50)")
     listing.add_argument("--query", default="", help="按关键词搜索")
     listing.set_defaults(func=_cmd_list)
 
-    comment = sub.add_parser("comment", help="给工单追加评论")
+    comment = add_sub("comment", "给工单追加评论")
     comment.add_argument("--index", required=True)
     add_body_args(comment)
     comment.set_defaults(func=_cmd_comment)
 
-    label = sub.add_parser("label", help="仓库标签")
+    label = add_sub("label", "仓库标签")
     label_sub = label.add_subparsers(dest="action", required=True)
     label_sub.add_parser("map", help="打印本体名与当前托管方标签的映射表")
     label_sub.add_parser("list", help="列标签")
@@ -354,7 +388,7 @@ def build_parser() -> argparse.ArgumentParser:
     label_edit.add_argument("--no-exclusive", dest="exclusive", action="store_false")
     label.set_defaults(func=_cmd_label)
 
-    milestone = sub.add_parser("milestone", help="里程碑")
+    milestone = add_sub("milestone", "里程碑")
     ms_sub = milestone.add_subparsers(dest="action", required=True)
     ms_list = ms_sub.add_parser("list", help="列里程碑")
     ms_list.add_argument("--state", default="all", choices=("open", "closed", "all"))
@@ -364,7 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     ms_create.add_argument("--description", default="")
     milestone.set_defaults(func=_cmd_milestone)
 
-    sync = sub.add_parser("sync", help="把来源 Issues 幂等对齐到目标托管方")
+    sync = add_sub("sync", "把来源 Issues 幂等对齐到目标托管方")
     sync.add_argument("--source-repo", default="",
                       help="来源 owner/name, 缺省取该托管方的仓库配置")
     sync.add_argument("--target-host", default="github", choices=_sync.TARGET_HOSTS,

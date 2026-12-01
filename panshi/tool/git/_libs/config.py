@@ -42,5 +42,9 @@ def require_token(*names: str) -> str:
     """
     value = first_setting(*names)
     if not value:
-        raise GitHostError(f"缺少访问令牌: 写进当前项目根 .env, 或用环境变量 {' 或 '.join(names)} 临时覆盖")
+        keys = " 或 ".join(names)
+        raise GitHostError(
+            f"缺少访问令牌: 在项目根 .env 或 ~/.env 写 {keys}=<token>; "
+            f"也可用同名环境变量临时覆盖 (项目根 .env 优先)"
+        )
     return value

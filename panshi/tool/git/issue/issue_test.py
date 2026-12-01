@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -296,7 +296,7 @@ class GiteeAdapterTest(unittest.TestCase):
 
 
 class TokenConfigTest(unittest.TestCase):
-    """令牌键由仓库地址域名第一段推出, 值默认取当前项目根 .env。"""
+    """令牌键由仓库地址域名第一段推出, 值默认取项目根或 ~/.env。"""
 
     def test_host_of_repo_urls(self):
         """**用例**: 各种仓库地址写法都归到域名第一段
@@ -432,6 +432,36 @@ class CliShowTest(unittest.TestCase):
             with redirect_stdout(buffer):
                 cli.main(["--repo", "acme/project", "show", "--index", "7"])
         self.assertTrue(buffer.getvalue().rstrip().endswith("issues/7"))
+
+
+class CliHelpTest(unittest.TestCase):
+    """`--help` 必须能直接回答 host/repo/token 的默认值。"""
+
+    def test_help_lists_defaults(self):
+        """**用例**: 帮助里列出三种令牌键、仓库配置键与 .env 位置"""
+        text = cli.build_parser().format_help()
+        for needle in (
+            "CODEBERG_TOKEN",
+            "GITEE_TOKEN",
+            "GITHUB_TOKEN",
+            "CODEBERG_REPO",
+            "GITEE_REPO",
+            "GITHUB_REPO",
+            "origin",
+            "~/.env",
+            "全局参数",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
+    def test_global_options_before_subcommand(self):
+        """**用例**: --host / --repo 只认子命令之前的位置"""
+        parser = cli.build_parser()
+        args = parser.parse_args(["--host", "github", "list"])
+        self.assertEqual(args.host, "github")
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as ctx:
+            parser.parse_args(["list", "--host", "github"])
+        self.assertEqual(ctx.exception.code, 2)
 
 
 if __name__ == "__main__":

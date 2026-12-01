@@ -89,15 +89,39 @@ def build_parser() -> argparse.ArgumentParser:
 
     :return: 载有 `create` 子命令的解析器
     """
-    parser = argparse.ArgumentParser(prog="labs-git-pr",
-                                     description="在 git 托管平台新建 Pull Request")
+    parser = argparse.ArgumentParser(
+        prog="labs-git-pr",
+        description="在 git 托管平台新建 Pull Request",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "默认值（通常不用传 --host / --repo）:\n"
+            "  host   origin 远端域名第一段: codeberg.org→codeberg, gitee.com→gitee, github.com→github;\n"
+            "         没有 origin 时用 codeberg, 域名不认识时报错\n"
+            "  repo   <HOST>_REPO (CODEBERG_REPO / GITEE_REPO / GITHUB_REPO) → origin 的 owner/name\n"
+            "         → 内置的 quant1x/foundations\n"
+            "  token  项目根 .env 或 ~/.env 里的 <HOST>_TOKEN (CODEBERG_TOKEN / GITEE_TOKEN / GITHUB_TOKEN),\n"
+            "         项目根覆盖 ~/.env 的同名键; 两处都没有时用同名环境变量; 不接受命令行参数\n"
+            "\n"
+            "全局参数 --host / --repo 必须写在子命令之前:\n"
+            "  labs-git-pr create --title \"...\"\n"
+            "  labs-git-pr --host github --repo owner/name create --title \"...\"\n"
+        ),
+    )
     parser.add_argument("-V", "--version", action="version",
                         version=f"%(prog)s {__version__}")
-    parser.add_argument("--repo", default="", help="owner/name, 缺省取 .env/环境变量或当前仓库 origin")
-    parser.add_argument("--host", default="", choices=("", *HOSTS),
-                        help="托管方, 缺省取 origin 远端域名的第一段")
+    parser.add_argument("--repo", default="", metavar="OWNER/NAME",
+                        help="仓库标识; 缺省取 <HOST>_REPO → origin → 内置 quant1x/foundations; "
+                             "全局参数, 写在子命令前")
+    parser.add_argument("--host", default="", choices=HOSTS,
+                        help="托管方; 缺省从 origin 域名推导, 无 origin 时 codeberg; "
+                             "全局参数, 写在子命令前")
     sub = parser.add_subparsers(dest="command", required=True)
-    create = sub.add_parser("create", help="新建 PR")
+    create = sub.add_parser(
+        "create",
+        help="新建 PR",
+        epilog="全局 --host / --repo 必须写在子命令之前; 三者的默认值见 `labs-git-pr --help`。",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     create.add_argument("--title", required=True, help="PR 标题")
     create.add_argument("--head", default="", help="源分支, 缺省取当前分支")
     create.add_argument("--base", default="", help="目标分支, 缺省取远端默认分支")

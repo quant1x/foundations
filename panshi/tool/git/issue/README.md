@@ -45,6 +45,25 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 
 不开新环境时也可用模块形态，参数完全一致：`python -m panshi.tool.git.issue --help`。
 
+## 〇、默认值一览
+
+`--host`、`--repo`、令牌**都有默认解析链**，在仓库根执行 `labs-git-issue list` 即可，通常三个都不用传
+（GitHub 的仓库必须能从 `GITHUB_REPO` 或 origin 取到，没有内置库名）。
+`--host` / `--repo` 是**全局参数，必须写在子命令之前**；令牌不经过命令行。
+
+| 配置 | 缺省值 | 覆盖方式 |
+| --- | --- | --- |
+| `--host` | `origin` 远端域名第一段：`codeberg.org` → `codeberg`，`gitee.com` → `gitee`，`github.com` → `github`；无 origin 或域名不认识时用 `codeberg` | `--host codeberg|gitee|github`（写在子命令前） |
+| `--repo` | `<HOST>_REPO` → `origin` 的 `owner/name` → Codeberg/Gitee 的 `quant1x/foundations`；GitHub 无内置默认，必须给 `--repo` 或 `GITHUB_REPO` | `--repo owner/name`，或设 `CODEBERG_REPO` / `GITEE_REPO` / `GITHUB_REPO` |
+| 令牌 | 项目根 `.env` 或 `~/.env` 的 `<HOST>_TOKEN`（`CODEBERG_TOKEN` / `GITEE_TOKEN` / `GITHUB_TOKEN`）；两处都读，项目根覆盖同名键；都没有时读同名环境变量 | 写进 `.env`；或临时用同名环境变量；没有 `--token` 参数 |
+
+`labs-git-issue --help` 末尾会重复这几条默认值链。跨仓库、跨平台才需要显式给 `--host` / `--repo`：
+
+```bash
+labs-git-issue list                                      # 当前 origin + 默认令牌
+labs-git-issue --host github --repo owner/name list       # 跨平台/跨仓库
+```
+
 **托管方支持矩阵**（`--host`）：
 
 | host | 状态 | 令牌键 | 差异 |
@@ -53,8 +72,8 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 | `gitee` | 已实现 | `GITEE_TOKEN` | v5 API；状态原生含 `progressing` / `rejected`；建单路径把 repo 放在表单里；标签传逗号分隔名字；**无截止日期字段** |
 | `github` | 已实现 | `GITHUB_TOKEN` | REST API；状态为 `open` / `closed`；无截止日期，milestone 使用 number |
 
-**令牌命名约定**：令牌默认取**从工作目录向上找到的最近 `.env`**（通常即当前项目根；`.env` 优先，
-同名环境变量随后），键名由仓库地址域名的第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
+**令牌命名约定**：令牌默认取**项目根 `.env` 与 `~/.env` 的合并结果**（两处都读，项目根覆盖同名键；
+之后才读同名环境变量），键名由仓库地址域名的第一段推出 —— `x.y`、`x.y.z` 只取 `x`，`x` 大写后拼 `_TOKEN`：
 
 | 仓库地址域名 | host | 令牌键 |
 | --- | --- | --- |
@@ -311,11 +330,12 @@ labs-git-issue milestone create --title 0.2.0 --due 2026-12-31
 
 ## 七、鉴权
 
-工单增删改查的令牌默认从**从工作目录向上找到的最近 `.env`** 读取（`.env` 优先，同名环境变量随后），
-键名按 §一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。GitHub 公开仓库的
-只读请求可匿名执行，写操作与私有仓库必须给令牌；GitHub 令牌至少需要目标仓库的 Issues
-读写权限。仓库标识由 `--repo owner/name` 指定，不指定时先读 `<HOST>_REPO`，再从当前 git 仓库的
-`origin` 地址推出。
+工单增删改查的令牌默认取**项目根 `.env` 与 `~/.env` 的合并结果**（项目根覆盖同名键，之后才读
+同名环境变量），键名按 §一的域名约定推出：`CODEBERG_TOKEN` / `GITHUB_TOKEN` / `GITEE_TOKEN`。
+GitHub 公开仓库的只读请求可匿名执行，写操作与私有仓库必须给令牌；GitHub 令牌至少需要目标仓库
+的 Issues 读写权限。仓库标识由 `--repo owner/name` 指定，不指定时先读 `<HOST>_REPO`，再从当前
+git 仓库的 `origin` 地址推出；Codeberg/Gitee 最后回退内置的 `quant1x/foundations`，GitHub 没有
+内置默认，必须给 `--repo` 或 `GITHUB_REPO`。
 
 **为什么 `.env` 优先**：环境变量会被子进程继承，并出现在崩溃报告、`ps e` 与 CI 日志里，令牌
 放进去等于扩散；`.env` 只在当前项目内可读、已入 `.gitignore`，环境变量只作临时覆盖的兜底。
