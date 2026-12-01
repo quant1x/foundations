@@ -608,6 +608,13 @@ static bool reclaim_empty(struct heap_slot *heap) {
     return false;
 }
 
+/// 把刚用过的页挪到尺寸类链头 (双向链, O(1)); 只有链头之外的页才需要
+static SLAB_NOINLINE void move_page_to_head(struct heap_slot *heap, uint32_t slot, page_t *page) {
+    const uint32_t page_no = (uint32_t)(page - heap->pool->pages);
+    unlink_class_page(heap, slot, page_no);
+    link_class_head(heap, slot, page_no);
+}
+
 /// 分配慢路径: 页内没有现成块、要收编远程链、要发新鲜槽, 或者要新页
 static SLAB_NOINLINE int heap_alloc_slow(struct heap_slot *heap, uint32_t slot,
                                          uint64_t *out_offset) {
@@ -632,9 +639,7 @@ static SLAB_NOINLINE int heap_alloc_slow(struct heap_slot *heap, uint32_t slot,
                 page->free_count -= 1;
                 // 用过的页移到链头: 双向链, O(1)
                 if (page->class_prev != SLAB_NIL) {
-                    const uint32_t current = (uint32_t)(page - pool->pages);
-                    unlink_class_page(heap, slot, current);
-                    link_class_head(heap, slot, current);
+                    move_page_to_head(heap, slot, page);
                 }
                 *out_offset = (uint64_t)index << pool->min_shift;
                 return SLAB_OK;
@@ -665,13 +670,6 @@ static SLAB_NOINLINE int heap_alloc_wide(struct heap_slot *heap, uint64_t size,
     return heap_alloc_large(heap, size, out_offset);
 }
 
-/// 把刚用过的页挪到尺寸类链头 (双向链, O(1)); 只有链头之外的页才需要
-static SLAB_NOINLINE void move_page_to_head(struct heap_slot *heap, uint32_t slot, page_t *page) {
-    const uint32_t page_no = (uint32_t)(page - heap->pool->pages);
-    unlink_class_page(heap, slot, page_no);
-    link_class_head(heap, slot, page_no);
-}
-
 static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offset) {
     struct slab_pool *pool = heap->pool;
     // `size - 1` 让 size == 0 自动落进慢路径, 热路径只剩一次比较
@@ -686,9 +684,7 @@ static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offse
             const uint64_t offset = (uint64_t)index << pool->min_shift;
             page->local_free = atomic_load_explicit(block_link(pool, index), memory_order_relaxed);
             page->free_count -= 1;
-            if (page->class_prev != SLAB_NIL) {
-                move_page_to_head(heap, slot, page);
-            }
+            // 这里取的就是链头, 链头的 class_prev 恒为 SLAB_NIL, 不需要挪
             *out_offset = offset;
             return SLAB_OK;
         }
