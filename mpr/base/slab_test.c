@@ -46,6 +46,11 @@ static void test_default_page_and_alignment(void) {
     CHECK(slab_heap_alloc(heap, 8, &offset) == SLAB_OK && offset == 0);
     CHECK(slab_heap_alloc(heap, 16, &offset) == SLAB_OK && offset == 65536);
 
+    // 尺寸边界: 0 与超过容量的请求都必须被拦住, 半页仍走槽位
+    CHECK(slab_heap_alloc(heap, 0, &offset) == SLAB_INVALID_SIZE);
+    CHECK(slab_heap_alloc(heap, 2 * 1024 * 1024, &offset) == SLAB_INVALID_SIZE);
+    CHECK(slab_heap_alloc(heap, 32768, &offset) == SLAB_OK);
+
     slab_stats_t stats;
     CHECK(slab_stats(pool, &stats) == SLAB_OK);
     CHECK(stats.capacity == 1024 * 1024 && stats.page_size == 65536);

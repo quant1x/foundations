@@ -77,7 +77,7 @@ struct heap_slot {
     uint32_t id;
     uint32_t generation;
     uint32_t free_next;
-    uint32_t class_head[SLAB_MAX_CLASSES];
+    page_t *class_head[SLAB_MAX_CLASSES];
     uint32_t large_head[SLAB_MAX_ORDERS];
 };
 
@@ -91,6 +91,8 @@ struct slab_pool {
     uint8_t *arena;
     size_t capacity;
     size_t page_size;
+    /// `page_size / 2`: 不超过它就是小对象, 超过落大对象路径
+    uint64_t small_limit;
     uint32_t page_count;
     uint8_t page_shift;
     uint8_t min_shift;
@@ -111,6 +113,14 @@ struct slab_pool {
     /// 当前发出去、尚未归还的堆数 (统计用)
     atomic_uint heaps_live;
 };
+
+#if defined(_MSC_VER)
+#define SLAB_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__)
+#define SLAB_NOINLINE __attribute__((noinline))
+#else
+#define SLAB_NOINLINE
+#endif
 
 static bool flush_large(struct heap_slot *heap);
 
@@ -413,19 +423,21 @@ static uint64_t remote_len(struct slab_pool *pool, const page_t *page) {
 /// 把页挂到尺寸类链头 (仅属主调用)
 static void link_class_head(struct heap_slot *heap, uint32_t slot, uint32_t page_no) {
     page_t *page = &heap->pool->pages[page_no];
+    page_t *head = heap->class_head[slot];
     page->class_prev = SLAB_NIL;
-    page->heap_next = heap->class_head[slot];
-    if (heap->class_head[slot] != SLAB_NIL) {
-        heap->pool->pages[heap->class_head[slot]].class_prev = page_no;
+    page->heap_next = head == NULL ? SLAB_NIL : (uint32_t)(head - heap->pool->pages);
+    if (head != NULL) {
+        head->class_prev = page_no;
     }
-    heap->class_head[slot] = page_no;
+    heap->class_head[slot] = page;
 }
 
 /// 把页从尺寸类链上摘下来 (仅属主调用; 双向链, O(1))
 static void unlink_class_page(struct heap_slot *heap, uint32_t slot, uint32_t page_no) {
     page_t *page = &heap->pool->pages[page_no];
     if (page->class_prev == SLAB_NIL) {
-        heap->class_head[slot] = page->heap_next;
+        heap->class_head[slot] =
+            page->heap_next == SLAB_NIL ? NULL : &heap->pool->pages[page->heap_next];
     } else {
         heap->pool->pages[page->class_prev].heap_next = page->heap_next;
     }
@@ -578,40 +590,32 @@ static bool reclaim_empty(struct heap_slot *heap) {
     struct slab_pool *pool = heap->pool;
     // 兜底: 有些页是收编远程链时才变空的, 没有进过空闲栈
     for (uint32_t slot = 0; slot < pool->nclasses; slot += 1) {
-        uint32_t prev = SLAB_NIL;
-        uint32_t current = heap->class_head[slot];
+        page_t *page = heap->class_head[slot];
         uint64_t per = slots_per_page(pool, slot);
-        while (current != SLAB_NIL) {
-            page_t *page = &pool->pages[current];
+        while (page != NULL) {
             drain_remote(pool, page);
             // 槽数等于空闲数 => 该页没有在分配方手里的块, 也就没有在途的远程释放:
             // 块还在别人手上时, free_count 必然小于槽数 (见文件头的并发前提)。
             if ((uint64_t)page->free_count == per) {
+                const uint32_t current = (uint32_t)(page - pool->pages);
                 unlink_class_page(heap, slot, current);
                 release_page(pool, current);
                 return true;
             }
-            prev = current;
-            current = page->heap_next;
+            page = page->heap_next == SLAB_NIL ? NULL : &pool->pages[page->heap_next];
         }
     }
     return false;
 }
 
-static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offset) {
+/// 分配慢路径: 页内没有现成块、要收编远程链、要发新鲜槽, 或者要新页
+static SLAB_NOINLINE int heap_alloc_slow(struct heap_slot *heap, uint32_t slot,
+                                         uint64_t *out_offset) {
     struct slab_pool *pool = heap->pool;
-    if (size == 0 || size > pool->capacity) {
-        return SLAB_INVALID_SIZE;
-    }
-    if (size > ((uint64_t)1 << (pool->page_shift - 1))) {
-        return heap_alloc_large(heap, size, out_offset);
-    }
-    uint32_t slot = class_of(pool, size);
     uint64_t per = slots_per_page(pool, slot);
     for (;;) {
-        uint32_t current = heap->class_head[slot];
-        while (current != SLAB_NIL) {
-            page_t *page = &pool->pages[current];
+        page_t *page = heap->class_head[slot];
+        while (page != NULL) {
             if (page->local_free == SLAB_NIL && (uint64_t)page->free_count < per) {
                 drain_remote(pool, page);
             }
@@ -621,20 +625,21 @@ static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offse
                 page->local_free = atomic_load_explicit(block_link(pool, index), memory_order_relaxed);
             } else if (page->bump < page->block_slots) {
                 // 新鲜槽: 顺序发, 不需要预先建链
-                index = block_index_of(pool, current, page->bump, slot);
+                index = block_index_of(pool, (uint32_t)(page - pool->pages), page->bump, slot);
                 page->bump += 1;
             }
             if (index != SLAB_NIL) {
                 page->free_count -= 1;
                 // 用过的页移到链头: 双向链, O(1)
                 if (page->class_prev != SLAB_NIL) {
+                    const uint32_t current = (uint32_t)(page - pool->pages);
                     unlink_class_page(heap, slot, current);
                     link_class_head(heap, slot, current);
                 }
                 *out_offset = (uint64_t)index << pool->min_shift;
                 return SLAB_OK;
             }
-            current = page->heap_next;
+            page = page->heap_next == SLAB_NIL ? NULL : &pool->pages[page->heap_next];
         }
 
         uint32_t page_no;
@@ -648,6 +653,47 @@ static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offse
         bind_page(pool, page_no, slot, heap->id);
         link_class_head(heap, slot, page_no);
     }
+}
+
+/// 尺寸越界与大对象: 都落在慢路径, 不进热路径的栈帧
+static SLAB_NOINLINE int heap_alloc_wide(struct heap_slot *heap, uint64_t size,
+                                         uint64_t *out_offset) {
+    struct slab_pool *pool = heap->pool;
+    if (size == 0 || size > pool->capacity) {
+        return SLAB_INVALID_SIZE;
+    }
+    return heap_alloc_large(heap, size, out_offset);
+}
+
+/// 把刚用过的页挪到尺寸类链头 (双向链, O(1)); 只有链头之外的页才需要
+static SLAB_NOINLINE void move_page_to_head(struct heap_slot *heap, uint32_t slot, page_t *page) {
+    const uint32_t page_no = (uint32_t)(page - heap->pool->pages);
+    unlink_class_page(heap, slot, page_no);
+    link_class_head(heap, slot, page_no);
+}
+
+static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offset) {
+    struct slab_pool *pool = heap->pool;
+    // `size - 1` 让 size == 0 自动落进慢路径, 热路径只剩一次比较
+    if (size - 1 >= pool->small_limit) {
+        return heap_alloc_wide(heap, size, out_offset);
+    }
+    uint32_t slot = class_of(pool, size);
+    page_t *page = heap->class_head[slot];
+    if (page != NULL) {
+        uint32_t index = page->local_free;
+        if (index != SLAB_NIL) {
+            const uint64_t offset = (uint64_t)index << pool->min_shift;
+            page->local_free = atomic_load_explicit(block_link(pool, index), memory_order_relaxed);
+            page->free_count -= 1;
+            if (page->class_prev != SLAB_NIL) {
+                move_page_to_head(heap, slot, page);
+            }
+            *out_offset = offset;
+            return SLAB_OK;
+        }
+    }
+    return heap_alloc_slow(heap, slot, out_offset);
 }
 
 slab_pool *slab_new(uint64_t capacity, uint64_t page_size, uint32_t min_shift, uint32_t max_heaps,
@@ -709,6 +755,7 @@ slab_pool *slab_new(uint64_t capacity, uint64_t page_size, uint32_t min_shift, u
     pool->page_size = (size_t)page_size;
     pool->page_count = (uint32_t)page_count;
     pool->page_shift = (uint8_t)page_shift;
+    pool->small_limit = (uint64_t)1 << (page_shift - 1);
     pool->min_shift = (uint8_t)min_shift;
     pool->nclasses = nclasses;
     pool->max_order = (uint8_t)ilog2_floor(page_count);
@@ -810,7 +857,7 @@ static struct heap_slot *acquire_heap(struct slab_pool *pool) {
     slot->generation = generation;
     slot->free_next = SLAB_NIL;
     for (uint32_t class = 0; class < SLAB_MAX_CLASSES; class += 1) {
-        slot->class_head[class] = SLAB_NIL;
+        slot->class_head[class] = NULL;
     }
     for (uint32_t level = 0; level < SLAB_MAX_ORDERS; level += 1) {
         slot->large_head[level] = SLAB_NIL;
@@ -924,14 +971,14 @@ int slab_heap_free(slab_heap *handle, uint64_t offset) {
         }
     }
     uint32_t index = (uint32_t)(offset >> pool->min_shift);
-    if (owner == heap->id + 1u) {
-        atomic_uint *link = block_link(pool, index);
-        atomic_store_explicit(link, page->local_free, memory_order_relaxed);
-        page->local_free = index;
-        page->free_count += 1;
-    } else {
+    if (owner != heap->id + 1u) {
         push_remote(pool, page, index);
+        return SLAB_OK;
     }
+    atomic_uint *link = block_link(pool, index);
+    atomic_store_explicit(link, page->local_free, memory_order_relaxed);
+    page->local_free = index;
+    page->free_count += 1;
     return SLAB_OK;
 }
 
@@ -960,7 +1007,7 @@ int slab_reset(slab_pool *pool) {
         // 代际清零: 旧句柄据此判为过期, 领用时再写回当前代际
         pool->heaps[id].generation = 0;
         for (uint32_t slot = 0; slot < SLAB_MAX_CLASSES; slot += 1) {
-            pool->heaps[id].class_head[slot] = SLAB_NIL;
+            pool->heaps[id].class_head[slot] = NULL;
         }
         for (uint32_t level = 0; level < SLAB_MAX_ORDERS; level += 1) {
             pool->heaps[id].large_head[level] = SLAB_NIL;
