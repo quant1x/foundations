@@ -3,7 +3,7 @@
 
 //! WAL 提交基准: 固定页数/批次的提交吞吐、`fsync` 成本与页大小影响。
 //!
-//! 运行: `cargo bench -p panshi --bench wal_bench`
+//! 运行: `cargo bench -p labs --bench wal_bench`
 //! 每个场景新建临时库; 结果只在本机同一天内可比。
 
 use std::fs;

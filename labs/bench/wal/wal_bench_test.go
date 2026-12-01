@@ -3,10 +3,10 @@
 
 //! WAL 提交基准: 固定页数/批次的提交吞吐、`fsync` 成本与页大小影响。
 //!
-//! 运行: `go test -run=NONE -bench=. ./panshi/benchmark/`
+//! 运行: `go test -run=NONE -bench=. ./labs/bench/wal/`
 //! 每个场景新建临时库; 结果只在本机同一天内可比。
 
-package benchmark
+package wal
 
 import (
 	"errors"

@@ -5,6 +5,7 @@
 | 目录 | 被测对象 | 说明 |
 | --- | --- | --- |
 | [pool](pool/) | 内存池 | `slab`（Zig / C11 两份实现）与 mimalloc 1.9.5 的同负载对比，另含 Python 绑定的调用开销 |
+| [wal](wal/) | WAL 提交与 checkpoint | Rust / C++ / Go / Zig 的提交吞吐、`fsync` 成本、页大小影响与 checkpoint 专项 |
 
 约定：
 

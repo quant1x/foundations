@@ -40,7 +40,7 @@ Python 定语义，Rust 是生产实现，Go、C++ 与 Zig 是对等实现，五
   `fsync`，再锁内追加 checkpoint 记录；记录持久后才清 images 与回收。刷盘期间存储锁是释放的，
   提交只受缓冲池与数据文件的 I/O 互斥影响。手动 `checkpoint()` 与后台 checkpoint 共用一把
   checkpoint 互斥，避免同时推进 redo。
-- **性能观测**：Rust / C++ / Go / Zig 的提交基准在 `panshi/benchmark/`，固定每批 8 页、段
+- **性能观测**：Rust / C++ / Go / Zig 的提交与 checkpoint 基准在 `labs/bench/wal/`，固定每批 8 页、段
   16 MiB，覆盖页大小与 `sync` 开关；数值见 §4.5，只用于同机同日比较，不设 CI 门槛。
 - **页大小与 OS 页无关**：模块自身不查询 OS 页大小，`page_size` 是文件格式属性；业务侧需要按
   本机粒度调优时，可把 `mpr.base.device.os_page_size()` 的值显式传给 `page_size`。
@@ -201,10 +201,10 @@ Python 不设性能基线（spec 只保证语义）。固定负载：每批 8 �
 
 | 语言 | 基准路径 | 指标 | 基线（含环境与 commit） | 运行命令 |
 | --- | --- | --- | --- | --- |
-| Rust | `panshi/benchmark/wal_bench.rs` | 提交吞吐（commits/s）、平均提交延迟（ms） | 页 512/4096/16384：sync=1 776/882/817，sync=0 19695/12202/5708；4 线程组 1555 @ i7-12700T / Windows 11（NTFS），03038cc + 工作区 | `cargo bench -p panshi --bench wal_bench` |
-| C++ | `panshi/benchmark/wal_bench.cpp` | 同上 | sync=1 806/646/600，sync=0 19454/18277/4258；4 线程组 1480 @ 同上 | `cmake --build build/release-dynamic --config Release --target panshi_wal_bench`，再运行 `build/release-dynamic/Release/panshi_wal_bench.exe` |
-| Go | `panshi/benchmark/wal_bench_test.go` | 提交吞吐（commits/s）、`ms/commit` | sync=1 790/742/653，sync=0 16466/9449/3050；4 线程组 1624 @ 同上 | `go test -run=NONE -bench=. ./panshi/benchmark/` |
-| Zig | `panshi/benchmark/wal_bench.zig` | 同上 | sync=1 711/639/564，sync=0 12315/7245/4500；4 线程组 1122 @ 同上 | `zig build wal-bench -Doptimize=ReleaseFast` |
+| Rust | `labs/bench/wal/wal_bench.rs` | 提交吞吐（commits/s）、平均提交延迟（ms） | 页 512/4096/16384：sync=1 776/882/817，sync=0 19695/12202/5708；4 线程组 1555 @ i7-12700T / Windows 11（NTFS），03038cc + 工作区 | `cargo bench -p labs --bench wal_bench` |
+| C++ | `labs/bench/wal/wal_bench.cpp` | 同上 | sync=1 806/646/600，sync=0 19454/18277/4258；4 线程组 1480 @ 同上 | `cmake --build build/release-dynamic --config Release --target panshi_wal_bench`，再运行 `build/release-dynamic/Release/panshi_wal_bench.exe` |
+| Go | `labs/bench/wal/wal_bench_test.go` | 提交吞吐（commits/s）、`ms/commit` | sync=1 790/742/653，sync=0 16466/9449/3050；4 线程组 1624 @ 同上 | `go test -run=NONE -bench=. ./labs/bench/wal/` |
+| Zig | `labs/bench/wal/wal_bench.zig` | 同上 | sync=1 711/639/564，sync=0 12315/7245/4500；4 线程组 1122 @ 同上 | `zig build wal-bench -Doptimize=ReleaseFast` |
 
 checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkpoint 记录 + 回收：
 
@@ -215,7 +215,8 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | Go | 9.4 ms / 106.6 MiB/s | 14.8 ms / 272.0 MiB/s |
 | Zig | 16.8 ms / 59.7 MiB/s | 38.0 ms / 105.6 MiB/s |
 
-数值同上表环境；`PageStore.stats()` 可现场看页数、脏页、命中率与 WAL 字节。
+数值同上表环境；`PageStore.stats()` 可现场看页数、脏页、命中率与 WAL 字节。负载、构建命令与
+结果表的完整口径见 [labs/bench/wal/README.md](../../labs/bench/wal/README.md)。
 
 ### 4.6 契约 / 一致性测试
 

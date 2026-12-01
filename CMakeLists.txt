@@ -78,8 +78,8 @@ target_link_libraries(panshi_data PUBLIC
 # labs/atomic: C++ / Rust / Zig 的原子操作陷阱实验, 手动跑, 不进 ctest。
 add_executable(atomic_lab labs/atomic/atomic.cpp)
 
-# WAL 提交基准: 手动跑, 不进 ctest。
-add_executable(panshi_wal_bench panshi/benchmark/wal_bench.cpp)
+# labs/bench/wal: WAL 提交与 checkpoint 基准, 手动跑, 不进 ctest。
+add_executable(panshi_wal_bench labs/bench/wal/wal_bench.cpp)
 target_link_libraries(panshi_wal_bench PRIVATE panshi_wal)
 
 if(FOUNDATIONS_BUILD_TESTS)

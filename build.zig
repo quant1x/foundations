@@ -119,11 +119,11 @@ pub fn build(b: *std.Build) void {
     const installslab_python = b.addInstallArtifact(slab_lib, .{});
     b.step("slab-lib", "构建无锁 slab 的 C ABI 动态库").dependOn(&installslab_python.step);
 
-    // WAL 提交基准: `zig build wal-bench -Doptimize=ReleaseFast`，手动跑，不进 test。
+    // labs/bench/wal: 提交与 checkpoint 基准, `zig build wal-bench -Doptimize=ReleaseFast`，手动跑，不进 test。
     const wal_bench = b.addExecutable(.{
         .name = "panshi-wal-bench",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("panshi/benchmark/wal_bench.zig"),
+            .root_source_file = b.path("labs/bench/wal/wal_bench.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{

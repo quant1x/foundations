@@ -16,3 +16,11 @@ path = "mod.rs"
 [[bin]]
 name = "atomic-lab"
 path = "atomic/atomic.rs"
+
+[dev-dependencies]
+panshi = { path = "../panshi" }
+
+[[bench]]
+name = "wal_bench"
+path = "bench/wal/wal_bench.rs"
+harness = false

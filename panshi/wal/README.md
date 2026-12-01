@@ -128,8 +128,8 @@ store.checkpoint();
 | [wal_test.zig](wal_test.zig) | Zig 用例（27 项，含金样本逐字节对拍） |
 | [reader_child.zig](reader_child.zig) | Zig 跨进程读者的子进程入口 |
 | [wal_process_test.zig](wal_process_test.zig) | Zig 跨进程读者压力（随 `zig build test` 运行） |
-| [../benchmark/wal_bench.rs](../benchmark/wal_bench.rs) / [../benchmark/wal_bench.cpp](../benchmark/wal_bench.cpp) | Rust / C++ 提交基准 |
-| [../benchmark/wal_bench_test.go](../benchmark/wal_bench_test.go) / [../benchmark/wal_bench.zig](../benchmark/wal_bench.zig) | Go / Zig 提交基准 |
+| [../../labs/bench/wal/wal_bench.rs](../../labs/bench/wal/wal_bench.rs) / [../../labs/bench/wal/wal_bench.cpp](../../labs/bench/wal/wal_bench.cpp) | Rust / C++ 提交与 checkpoint 基准 |
+| [../../labs/bench/wal/wal_bench_test.go](../../labs/bench/wal/wal_bench_test.go) / [../../labs/bench/wal/wal_bench.zig](../../labs/bench/wal/wal_bench.zig) | Go / Zig 提交与 checkpoint 基准 |
 | [wal.md](wal.md) | 模块文档：路线图、功能清单、依赖、测试、TODO |
 
 **公开路径**：Python 门脸只导出 `panshi.wal` 的 `PageStore` / `StoreReader` / `StoreConfig` / 错误类型与只读扫描
