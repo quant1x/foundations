@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 //! 线程安全的无锁 slab 内存池: 每线程一个堆 + 页内自由链 + 页级远程释放链。
+//! 语义以 C11 的 `slab.c` 为准, 本文件与之逐函数对齐; 两边的行为由 `slab_test.py` 的差分用例约束。
 //!
 //! 结构:
 //!
@@ -994,7 +995,7 @@ fn codeOf(err: Error) c_int {
     };
 }
 
-export fn slab_new(
+pub export fn slab_new(
     capacity: u64,
     page_size: u64,
     min_shift: u32,
@@ -1023,14 +1024,14 @@ export fn slab_new(
     return handle;
 }
 
-export fn slab_destroy(handle: ?*Handle) void {
+pub export fn slab_destroy(handle: ?*Handle) void {
     const self = handle orelse return;
     const allocator = self.pool.allocator;
     self.pool.deinit();
     allocator.destroy(self);
 }
 
-export fn slab_heap_new(handle: ?*Handle, out_code: *c_int) ?*HeapHandle {
+pub export fn slab_heap_new(handle: ?*Handle, out_code: *c_int) ?*HeapHandle {
     const self = handle orelse {
         out_code.* = 5;
         return null;
@@ -1049,7 +1050,7 @@ export fn slab_heap_new(handle: ?*Handle, out_code: *c_int) ?*HeapHandle {
     return token;
 }
 
-export fn slab_heap_destroy(token: ?*HeapHandle) void {
+pub export fn slab_heap_destroy(token: ?*HeapHandle) void {
     const self = token orelse return;
     // 代际一致的才归还; 过期句柄对应的堆已经由 `reset` 收回
     if (self.generation == self.heap.generation) {
@@ -1058,7 +1059,7 @@ export fn slab_heap_destroy(token: ?*HeapHandle) void {
     std.heap.c_allocator.destroy(self);
 }
 
-export fn slab_heap_alloc(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
+pub export fn slab_heap_alloc(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
     const token = handle orelse return 5;
     if (token.generation != token.heap.generation) return 7;
     const self = token.heap;
@@ -1070,7 +1071,7 @@ export fn slab_heap_alloc(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_i
     return 0;
 }
 
-export fn slab_heap_alloc_zeroed(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
+pub export fn slab_heap_alloc_zeroed(handle: ?*HeapHandle, size: u64, out_offset: *u64) c_int {
     const token = handle orelse return 5;
     if (token.generation != token.heap.generation) return 7;
     const self = token.heap;
@@ -1082,7 +1083,7 @@ export fn slab_heap_alloc_zeroed(handle: ?*HeapHandle, size: u64, out_offset: *u
     return 0;
 }
 
-export fn slab_heap_free(handle: ?*HeapHandle, offset: u64) c_int {
+pub export fn slab_heap_free(handle: ?*HeapHandle, offset: u64) c_int {
     const token = handle orelse return 5;
     if (token.generation != token.heap.generation) return 7;
     const self = token.heap;
@@ -1090,13 +1091,13 @@ export fn slab_heap_free(handle: ?*HeapHandle, offset: u64) c_int {
     return 0;
 }
 
-export fn slab_reset(handle: ?*Handle) c_int {
+pub export fn slab_reset(handle: ?*Handle) c_int {
     const self = handle orelse return 5;
     self.pool.reset();
     return 0;
 }
 
-export fn slab_write(handle: ?*Handle, offset: u64, src: ?[*]const u8, len: u64) c_int {
+pub export fn slab_write(handle: ?*Handle, offset: u64, src: ?[*]const u8, len: u64) c_int {
     const self = handle orelse return 5;
     if (len > std.math.maxInt(usize)) {
         return 2;
@@ -1107,7 +1108,7 @@ export fn slab_write(handle: ?*Handle, offset: u64, src: ?[*]const u8, len: u64)
     return 0;
 }
 
-export fn slab_read(handle: ?*Handle, offset: u64, dst: ?[*]u8, len: u64) c_int {
+pub export fn slab_read(handle: ?*Handle, offset: u64, dst: ?[*]u8, len: u64) c_int {
     const self = handle orelse return 5;
     if (len > std.math.maxInt(usize)) {
         return 2;
@@ -1118,7 +1119,7 @@ export fn slab_read(handle: ?*Handle, offset: u64, dst: ?[*]u8, len: u64) c_int 
     return 0;
 }
 
-export fn slab_stats(handle: ?*Handle, out: *Stats) c_int {
+pub export fn slab_stats(handle: ?*Handle, out: *Stats) c_int {
     const self = handle orelse return 5;
     out.* = self.pool.stats();
     return 0;

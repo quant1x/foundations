@@ -3,9 +3,9 @@
 //
 // mimalloc 与 CRT malloc 的自计时基准。
 //
-// 负载与 `labs/bench/pool/slab_bench.zig` 保持一致: 固定尺寸分配/释放、批量分配后整批释放、
-// 多线程各自分配/释放。mimalloc 以它自己的 CMake 工程原生构建并静态链接, 不经过任何
-// 跨语言绑定; 结果只做同机相对比较。
+// 负载与 `labs/bench/pool/slab_bench.zig`、`labs/bench/pool/slab_c/bench.cpp` 一致: 固定尺寸分配/释放、
+// 批量分配后整批释放、多线程各自分配/释放。三种分配器都用同一种调用边界——模板下发、直接调用,
+// 不经函数指针, 否则测出来的差值里会混进 harness 自己的间接调用开销。
 
 #include <mimalloc.h>
 
@@ -31,52 +31,67 @@ constexpr std::size_t kRepeats = 5;
 // 挡住编译器把分配/释放对优化掉; 每个线程各写自己的 sink, 避免所有线程争同一缓存行
 thread_local volatile void* g_sink = nullptr;
 
+struct MimallocAllocator {
+  const char* name = "mimalloc";
+
+  void* take(std::size_t size) { return mi_malloc(size); }
+  void give(void* pointer) { mi_free(pointer); }
+};
+
+struct CrtAllocator {
+  const char* name = "malloc";
+
+  void* take(std::size_t size) { return std::malloc(size); }
+  void give(void* pointer) { std::free(pointer); }
+};
+
 double nowNs() {
   using clock = std::chrono::steady_clock;
   return std::chrono::duration<double, std::nano>(clock::now().time_since_epoch()).count();
 }
 
-using AllocFn = void* (*)(std::size_t);
-using FreeFn = void (*)(void*);
-
-double churn(AllocFn alloc_fn, FreeFn free_fn, std::size_t size, std::uint64_t pairs) {
+template <typename Allocator>
+double churn(Allocator& allocator, std::size_t size, std::uint64_t pairs) {
   const double begin = nowNs();
   for (std::uint64_t index = 0; index < pairs; ++index) {
-    void* pointer = alloc_fn(size);
+    void* pointer = allocator.take(size);
     g_sink = pointer;
-    free_fn(pointer);
+    allocator.give(pointer);
   }
   return nowNs() - begin;
 }
 
-double batch(AllocFn alloc_fn, FreeFn free_fn) {
+template <typename Allocator>
+double batch(Allocator& allocator) {
   std::vector<void*> handles(kBatchBlocks);
   const double begin = nowNs();
   for (std::size_t round = 0; round < kBatchRounds; ++round) {
     for (void*& handle : handles) {
-      handle = alloc_fn(kBatchSize);
+      handle = allocator.take(kBatchSize);
     }
     for (void* handle : handles) {
-      free_fn(handle);
+      allocator.give(handle);
     }
   }
   return nowNs() - begin;
 }
 
-void threadWorker(AllocFn alloc_fn, FreeFn free_fn) {
+template <typename Allocator>
+void threadWorker(Allocator allocator) {
   for (std::uint64_t index = 0; index < kThreadOps; ++index) {
-    void* pointer = alloc_fn(64);
+    void* pointer = allocator.take(64);
     g_sink = pointer;
-    free_fn(pointer);
+    allocator.give(pointer);
   }
 }
 
-double threadsRun(AllocFn alloc_fn, FreeFn free_fn, std::size_t threads) {
+template <typename Allocator>
+double threadsRun(const Allocator& prototype, std::size_t threads) {
   std::vector<std::thread> workers;
   workers.reserve(threads);
   const double begin = nowNs();
   for (std::size_t index = 0; index < threads; ++index) {
-    workers.emplace_back(threadWorker, alloc_fn, free_fn);
+    workers.emplace_back(threadWorker<Allocator>, prototype);
   }
   for (std::thread& worker : workers) {
     worker.join();
@@ -96,37 +111,41 @@ void report(const char* allocator, const char* scenario, std::size_t size, std::
       size, threads, static_cast<unsigned long long>(pairs), nanos / static_cast<double>(pairs));
 }
 
-void runAllocator(const char* name, AllocFn alloc_fn, FreeFn free_fn) {
+template <typename Allocator>
+void runAllocator(Allocator& allocator) {
   for (std::size_t index = 0; index < std::size(kSizes); ++index) {
     std::vector<double> samples;
     samples.reserve(kRepeats);
     for (std::size_t repeat = 0; repeat < kRepeats; ++repeat) {
-      samples.push_back(churn(alloc_fn, free_fn, kSizes[index], kPairs[index]));
+      samples.push_back(churn(allocator, kSizes[index], kPairs[index]));
     }
-    report(name, "churn", kSizes[index], 1, kPairs[index], median(samples));
+    report(allocator.name, "churn", kSizes[index], 1, kPairs[index], median(samples));
   }
 
   std::vector<double> samples;
   samples.reserve(kRepeats);
   for (std::size_t repeat = 0; repeat < kRepeats; ++repeat) {
-    samples.push_back(batch(alloc_fn, free_fn));
+    samples.push_back(batch(allocator));
   }
-  report(name, "batch", kBatchSize, 1, static_cast<std::uint64_t>(kBatchBlocks) * kBatchRounds, median(samples));
+  report(allocator.name, "batch", kBatchSize, 1, static_cast<std::uint64_t>(kBatchBlocks) * kBatchRounds,
+         median(samples));
 
   for (std::size_t threads : kThreadCounts) {
     std::vector<double> thread_samples;
     thread_samples.reserve(kRepeats);
     for (std::size_t repeat = 0; repeat < kRepeats; ++repeat) {
-      thread_samples.push_back(threadsRun(alloc_fn, free_fn, threads));
+      thread_samples.push_back(threadsRun(allocator, threads));
     }
-    report(name, "threads", 64, threads, kThreadOps * threads, median(thread_samples));
+    report(allocator.name, "threads", 64, threads, kThreadOps * threads, median(thread_samples));
   }
 }
 
 }  // namespace
 
 int main() {
-  runAllocator("mimalloc", mi_malloc, mi_free);
-  runAllocator("malloc", std::malloc, std::free);
+  MimallocAllocator mimalloc;
+  CrtAllocator crt;
+  runAllocator(mimalloc);
+  runAllocator(crt);
   return 0;
 }

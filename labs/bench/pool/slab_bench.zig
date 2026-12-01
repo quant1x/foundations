@@ -6,6 +6,9 @@
 //! 负载与 `labs/bench/pool/mimalloc/bench.cpp`、`labs/bench/pool/slab_c/bench.cpp` 保持一致:
 //! 固定尺寸分配/释放、批量分配后整批释放、多线程各自分配/释放。计时不含内容访问,
 //! 结果用 `std.mem.doNotOptimizeAway` 挡住优化消除。
+//!
+//! 这里走导出的 C ABI (`slab_heap_alloc` / `slab_heap_free`), 与 C11 版基准同一条调用边界;
+//! 直接调模块内部 API 会被编译期内联, 与 C 列不是一个口径。
 
 const std = @import("std");
 const slab = @import("slab");
@@ -19,6 +22,28 @@ const batch_rounds: usize = 200;
 const thread_counts = [_]usize{ 1, 2, 4, 8 };
 const thread_ops: u64 = 500_000;
 const repeats: usize = 5;
+const capacity: u64 = 64 * 1024 * 1024;
+const page_size: u64 = 65536;
+const max_heaps: u32 = 512;
+
+/// 一次分配/释放的两个端点, 都经导出函数
+const Alloc = struct {
+    heap: *slab.HeapHandle,
+
+    fn take(self: Alloc, size: usize) u64 {
+        var offset: u64 = 0;
+        if (slab.slab_heap_alloc(self.heap, size, &offset) != 0) {
+            @panic("slab 分配失败");
+        }
+        return offset;
+    }
+
+    fn give(self: Alloc, offset: u64) void {
+        if (slab.slab_heap_free(self.heap, offset) != 0) {
+            @panic("slab 释放失败");
+        }
+    }
+};
 
 fn nowNs(io: std.Io) i96 {
     return std.Io.Clock.now(.awake, io).nanoseconds;
@@ -29,13 +54,13 @@ fn median(samples: *[repeats]f64) f64 {
     return samples[repeats / 2];
 }
 
-fn churnSlab(heap: *slab.Heap, size: usize, pairs: u64, io: std.Io) f64 {
+fn churnSlab(alloc: Alloc, size: usize, pairs: u64, io: std.Io) f64 {
     const begin = nowNs(io);
     var index: u64 = 0;
     while (index < pairs) : (index += 1) {
-        const offset = heap.alloc(size) catch @panic("slab 分配失败");
+        const offset = alloc.take(size);
         std.mem.doNotOptimizeAway(offset);
-        heap.free(offset) catch @panic("slab 释放失败");
+        alloc.give(offset);
     }
     return @floatFromInt(nowNs(io) - begin);
 }
@@ -51,16 +76,16 @@ fn churnMalloc(size: usize, pairs: u64, io: std.Io) f64 {
     return @floatFromInt(nowNs(io) - begin);
 }
 
-fn batchSlab(heap: *slab.Heap, io: std.Io) f64 {
+fn batchSlab(alloc: Alloc, io: std.Io) f64 {
     var handles: [batch_blocks]u64 = undefined;
     const begin = nowNs(io);
     var round: usize = 0;
     while (round < batch_rounds) : (round += 1) {
         for (&handles) |*handle| {
-            handle.* = heap.alloc(batch_size) catch @panic("slab 分配失败");
+            handle.* = alloc.take(batch_size);
         }
         for (handles) |handle| {
-            heap.free(handle) catch @panic("slab 释放失败");
+            alloc.give(handle);
         }
     }
     return @floatFromInt(nowNs(io) - begin);
@@ -81,17 +106,20 @@ fn batchMalloc(io: std.Io) f64 {
     return @floatFromInt(nowNs(io) - begin);
 }
 
-fn threadWorker(pool: *slab.Pool, pairs: u64) void {
-    const heap = pool.acquireHeap() catch @panic("领线程堆失败");
+fn threadWorker(pool: *slab.Handle, pairs: u64) void {
+    var code: c_int = 0;
+    const handle = slab.slab_heap_new(pool, &code) orelse @panic("领线程堆失败");
+    defer slab.slab_heap_destroy(handle);
+    const alloc: Alloc = .{ .heap = handle };
     var index: u64 = 0;
     while (index < pairs) : (index += 1) {
-        const offset = heap.alloc(64) catch @panic("slab 分配失败");
+        const offset = alloc.take(64);
         std.mem.doNotOptimizeAway(offset);
-        heap.free(offset) catch @panic("slab 释放失败");
+        alloc.give(offset);
     }
 }
 
-fn threadsSlab(pool: *slab.Pool, threads: usize, io: std.Io) f64 {
+fn threadsSlab(pool: *slab.Handle, threads: usize, io: std.Io) f64 {
     const begin = nowNs(io);
     var workers: [8]std.Thread = undefined;
     for (workers[0..threads]) |*worker| {
@@ -132,12 +160,12 @@ fn report(allocator: []const u8, scenario: []const u8, size: usize, threads: usi
     );
 }
 
-fn reportChurn(comptime which: enum { slab, malloc }, heap: *slab.Heap, io: std.Io) void {
+fn reportChurn(comptime which: enum { slab, malloc }, alloc: Alloc, io: std.Io) void {
     for (sizes, churn_pairs) |size, pairs| {
         var samples: [repeats]f64 = undefined;
         for (&samples) |*sample| {
             sample.* = switch (which) {
-                .slab => churnSlab(heap, size, pairs, io),
+                .slab => churnSlab(alloc, size, pairs, io),
                 .malloc => churnMalloc(size, pairs, io),
             };
         }
@@ -145,18 +173,18 @@ fn reportChurn(comptime which: enum { slab, malloc }, heap: *slab.Heap, io: std.
     }
 }
 
-fn reportBatch(comptime which: enum { slab, malloc }, heap: *slab.Heap, io: std.Io) void {
+fn reportBatch(comptime which: enum { slab, malloc }, alloc: Alloc, io: std.Io) void {
     var samples: [repeats]f64 = undefined;
     for (&samples) |*sample| {
         sample.* = switch (which) {
-            .slab => batchSlab(heap, io),
+            .slab => batchSlab(alloc, io),
             .malloc => batchMalloc(io),
         };
     }
     report(@tagName(which), "batch", batch_size, 1, median(&samples), @as(u64, batch_blocks) * batch_rounds);
 }
 
-fn reportThreads(comptime which: enum { slab, malloc }, pool: *slab.Pool, io: std.Io) void {
+fn reportThreads(comptime which: enum { slab, malloc }, pool: *slab.Handle, io: std.Io) void {
     for (thread_counts) |threads| {
         var samples: [repeats]f64 = undefined;
         for (&samples) |*sample| {
@@ -171,14 +199,17 @@ fn reportThreads(comptime which: enum { slab, malloc }, pool: *slab.Pool, io: st
 
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
-    var pool = try slab.Pool.init(init.gpa, 64 * 1024 * 1024, .{ .max_heaps = 512 });
-    defer pool.deinit();
+    var code: c_int = 0;
+    const pool = slab.slab_new(capacity, page_size, 3, max_heaps, &code) orelse return error.SlabInit;
+    defer slab.slab_destroy(pool);
+    const handle = slab.slab_heap_new(pool, &code) orelse return error.SlabHeap;
+    defer slab.slab_heap_destroy(handle);
+    const alloc: Alloc = .{ .heap = handle };
 
-    const heap = try pool.acquireHeap();
-    reportChurn(.slab, heap, io);
-    reportChurn(.malloc, heap, io);
-    reportBatch(.slab, heap, io);
-    reportBatch(.malloc, heap, io);
-    reportThreads(.slab, &pool, io);
-    reportThreads(.malloc, &pool, io);
+    reportChurn(.slab, alloc, io);
+    reportChurn(.malloc, alloc, io);
+    reportBatch(.slab, alloc, io);
+    reportBatch(.malloc, alloc, io);
+    reportThreads(.slab, pool, io);
+    reportThreads(.malloc, pool, io);
 }

@@ -11,9 +11,12 @@ Python 有两个绑定：`mpr/base/slab_python.c` 的 CPython 扩展（把 C11 �
 
 ## 1. 路线图
 
-**语言角色例外**：本模块以 **Zig 为实现源**、Python 为绑定层，按用户决定不走仓库默认的
-「Python spec → Rust 生产」路线（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。因此 §2 的「已落地」
-判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
+**语言角色**：本模块以 **C11（`slab.c`）为规范实现**，Zig（`slab.zig`）是与之逐函数对齐的对等实现，
+Python 是绑定层。按用户决定不走仓库默认的「Python spec → Rust 生产」路线
+（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2），Rust 列不参与判定。
+
+**对齐方式**：两套引擎的公开行为由 `slab_test.py` 的差分用例约束——同一串随机操作（分配 / 释放 /
+`reset`）必须给出相同的偏移序列与统计快照。改语义先改 C11，再把 Zig 对齐过来；对不齐时以 C11 为准。
 
 **当前位置与下一步**：无锁线程安全（每线程一个堆，含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
 CPython 扩展与 ctypes 两条绑定均已落地，基准见
@@ -22,10 +25,10 @@ CPython 扩展与 ctypes 两条绑定均已落地，基准见
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
-| 实现源 | Zig（本模块实现） | `mpr/base/slab.zig`（`mpr_slab`） | 已落地 | 池、页协议与 C ABI 的实现源 |
+| 规范实现 | C11（本模块规范） | `mpr/base/slab.c` / `.h` | 已落地 | 池、页协议与 C ABI 的规范；语义变更先改这里 |
+| 对等实现 | Zig（对齐 C11） | `mpr/base/slab.zig`（`mpr_slab`） | 已落地 | 逐函数对齐 C11，行为由差分用例约束 |
 | 绑定 | Python（扩展优先） | `mpr/base/slab_python.c` | 已落地 | 引擎静态链入, 不依赖外部动态库; 每线程堆走 `Py_tss_t`; 单次调用比 ctypes 快 10–23 倍 |
 | 绑定 | Python（ctypes 退回） | `mpr/base/slab.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL；扩展未构建时使用 |
-| 扩展 | C（C11 实现） | `mpr/base/slab.c` / `.h` | 已落地 | 与 Zig 同构，供 labs 横向基准；同一二进制只能链接一份 |
 | — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
 | 扩展 | C++（存量依赖） | — | 未落地 | 见 §5 TODO |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 TODO |

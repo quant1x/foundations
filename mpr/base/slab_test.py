@@ -415,6 +415,50 @@ def _run_sequence(pool) -> tuple:
     return offsets, reused, snapshot, payload, (after_reset.bytes_used, after_reset.pages_free)
 
 
+def _run_random(seed: int, pool) -> list[tuple]:
+    """在给定池上跑随机序列, 返回可比较的记录.
+
+    :param seed: 随机种子, 两个引擎用同一个种子跑同一串操作
+    :param pool: 池实例
+    :return: 每步的记录: 分配的 ``("alloc", size, offset)``、``("free", offset)``、``("reset",)``,
+        以及定期插入的统计快照
+    """
+    rng = random.Random(seed)
+    sizes = (8, 16, 24, 64, 100, 256, 1000, 3000, 5000)
+    live: list[int] = []
+    records: list[tuple] = []
+    for step in range(300):
+        if live and (len(live) > 40 or rng.random() < 0.45):
+            offset = live.pop(rng.randrange(len(live)))
+            pool.free(offset)
+            records.append(("free", offset))
+        else:
+            size = rng.choice(sizes)
+            try:
+                offset = pool.alloc(size)
+            except MemoryError:
+                records.append(("oom", size))
+            else:
+                live.append(offset)
+                records.append(("alloc", size, offset))
+        if step % 50 == 49:
+            stats = pool.stats()
+            records.append(
+                (
+                    "stats",
+                    stats.pages_free,
+                    stats.bytes_used,
+                    tuple((item.slot_size, item.slots_total, item.slots_used) for item in stats.slots),
+                )
+            )
+    for offset in live:
+        pool.free(offset)
+        records.append(("free", offset))
+    stats = pool.stats()
+    records.append(("stats", stats.pages_free, stats.bytes_used, ()))
+    return records
+
+
 class BindingParityTest(unittest.TestCase):
     """扩展绑定与 ctypes 绑定对拍: 同一序列必须给出同样的偏移与统计."""
 
@@ -426,6 +470,17 @@ class BindingParityTest(unittest.TestCase):
             _library()
         except RuntimeError as exc:
             raise unittest.SkipTest(str(exc)) from exc
+
+    def test_random_sequences_match(self) -> None:
+        """**用例**: 两套引擎跑同一串随机分配/释放/reset, 每一步的偏移与统计都相同
+        """
+        for seed in range(5):
+            native = _EXTENSION(65536, page_size=4096)
+            self.addCleanup(native.close)
+            ctypes_pool = _CtypesPool(65536, page_size=4096)
+            self.addCleanup(ctypes_pool.close)
+
+            self.assertEqual(_run_random(seed, native), _run_random(seed, ctypes_pool), f"seed={seed}")
 
     def test_same_sequence_same_result(self) -> None:
         """**用例**: 两个引擎跑同一组分配/释放/读写/reset, 结果逐值相同

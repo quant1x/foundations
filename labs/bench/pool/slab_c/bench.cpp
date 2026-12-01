@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 #include "slab.h"
@@ -37,87 +38,97 @@ constexpr std::uint32_t kMaxHeaps = 512;
 // 挡住编译器把分配/释放对优化掉; 每个线程各写自己的 sink
 thread_local volatile void* g_sink = nullptr;
 
-enum allocator_kind { ALLOC_SLAB_C, ALLOC_MIMALLOC, ALLOC_MALLOC };
+// 三种分配器各写一个薄封装, 用模板下发, 避免函数指针带来的额外一层间接调用:
+// 三列必须是同一种调用边界, 否则测出来的差值里混着 harness 自己的开销。
+struct SlabAllocator {
+  slab_heap* heap = nullptr;
+  const char* name = "slab_c";
 
-struct Allocator {
-  const char* name;
-  allocator_kind kind;
-  void* ctx;
-  void* (*alloc)(void*, std::size_t);
-  void (*free)(void*, void*);
+  void* take(std::size_t size) {
+    std::uint64_t offset = 0;
+    if (slab_heap_alloc(heap, size, &offset) != SLAB_OK) {
+      return nullptr;
+    }
+    return reinterpret_cast<void*>(static_cast<std::uintptr_t>(offset) + 1);
+  }
+  void give(void* pointer) {
+    const std::uint64_t offset = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(pointer)) - 1;
+    (void)slab_heap_free(heap, offset);
+  }
+};
+
+struct MimallocAllocator {
+  const char* name = "mimalloc";
+
+  void* take(std::size_t size) { return mi_malloc(size); }
+  void give(void* pointer) { mi_free(pointer); }
+};
+
+struct CrtAllocator {
+  const char* name = "malloc";
+
+  void* take(std::size_t size) { return std::malloc(size); }
+  void give(void* pointer) { std::free(pointer); }
 };
 
 slab_pool* g_pool = nullptr;
-
-void* slab_alloc(void* ctx, std::size_t size) {
-  std::uint64_t offset = 0;
-  if (slab_heap_alloc(static_cast<slab_heap*>(ctx), size, &offset) != SLAB_OK) {
-    return nullptr;
-  }
-  return reinterpret_cast<void*>(static_cast<std::uintptr_t>(offset) + 1);
-}
-
-void slab_free(void* ctx, void* pointer) {
-  const std::uint64_t offset = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(pointer)) - 1;
-  (void)slab_heap_free(static_cast<slab_heap*>(ctx), offset);
-}
-
-void* mi_alloc(void*, std::size_t size) { return mi_malloc(size); }
-void mi_dealloc(void*, void* pointer) { mi_free(pointer); }
-void* crt_alloc(void*, std::size_t size) { return std::malloc(size); }
-void crt_dealloc(void*, void* pointer) { std::free(pointer); }
 
 double nowNs() {
   using clock = std::chrono::steady_clock;
   return std::chrono::duration<double, std::nano>(clock::now().time_since_epoch()).count();
 }
 
-double churn(const Allocator& allocator, std::size_t size, std::uint64_t pairs) {
+template <typename Allocator>
+double churn(Allocator& allocator, std::size_t size, std::uint64_t pairs) {
   const double begin = nowNs();
   for (std::uint64_t index = 0; index < pairs; ++index) {
-    void* pointer = allocator.alloc(allocator.ctx, size);
+    void* pointer = allocator.take(size);
     g_sink = pointer;
-    allocator.free(allocator.ctx, pointer);
+    allocator.give(pointer);
   }
   return nowNs() - begin;
 }
 
-double batch(const Allocator& allocator) {
+template <typename Allocator>
+double batch(Allocator& allocator) {
   std::vector<void*> handles(kBatchBlocks);
   const double begin = nowNs();
   for (std::size_t round = 0; round < kBatchRounds; ++round) {
     for (void*& handle : handles) {
-      handle = allocator.alloc(allocator.ctx, kBatchSize);
+      handle = allocator.take(kBatchSize);
     }
     for (void* handle : handles) {
-      allocator.free(allocator.ctx, handle);
+      allocator.give(handle);
     }
   }
   return nowNs() - begin;
 }
 
+template <typename Allocator>
 void threadWorker(Allocator allocator) {
-  if (allocator.kind == ALLOC_SLAB_C) {
-    int code = 0;
-    allocator.ctx = slab_heap_new(g_pool, &code);
-    if (allocator.ctx == nullptr) {
-      std::fprintf(stderr, "slab_heap_new failed: %d\n", code);
-      return;
-    }
-  }
   for (std::uint64_t index = 0; index < kThreadOps; ++index) {
-    void* pointer = allocator.alloc(allocator.ctx, 64);
+    void* pointer = allocator.take(64);
     g_sink = pointer;
-    allocator.free(allocator.ctx, pointer);
+    allocator.give(pointer);
   }
 }
 
-double threadsRun(const Allocator& allocator, std::size_t threads) {
+template <typename Allocator>
+double threadsRun(const Allocator& prototype, std::size_t threads) {
   std::vector<std::thread> workers;
   workers.reserve(threads);
   const double begin = nowNs();
   for (std::size_t index = 0; index < threads; ++index) {
-    workers.emplace_back(threadWorker, allocator);
+    Allocator per_thread = prototype;
+    if constexpr (std::is_same_v<Allocator, SlabAllocator>) {
+      int code = 0;
+      per_thread.heap = slab_heap_new(g_pool, &code);
+      if (per_thread.heap == nullptr) {
+        std::fprintf(stderr, "slab_heap_new failed: %d\n", code);
+        continue;
+      }
+    }
+    workers.emplace_back(threadWorker<Allocator>, per_thread);
   }
   for (std::thread& worker : workers) {
     worker.join();
@@ -137,7 +148,8 @@ void report(const char* allocator, const char* scenario, std::size_t size, std::
       size, threads, static_cast<unsigned long long>(pairs), nanos / static_cast<double>(pairs));
 }
 
-void runAllocator(const Allocator& allocator) {
+template <typename Allocator>
+void runAllocator(Allocator& allocator) {
   for (std::size_t index = 0; index < std::size(kSizes); ++index) {
     std::vector<double> samples;
     samples.reserve(kRepeats);
@@ -209,9 +221,10 @@ int main() {
     return 1;
   }
 
-  const Allocator slab_c{"slab_c", ALLOC_SLAB_C, heap, slab_alloc, slab_free};
-  const Allocator mimalloc{"mimalloc", ALLOC_MIMALLOC, nullptr, mi_alloc, mi_dealloc};
-  const Allocator crt{"malloc", ALLOC_MALLOC, nullptr, crt_alloc, crt_dealloc};
+  SlabAllocator slab_c;
+  slab_c.heap = heap;
+  MimallocAllocator mimalloc;
+  CrtAllocator crt;
 
   memoryReport();
   runAllocator(slab_c);

@@ -61,34 +61,35 @@ build/labs-bench-pool-mimalloc/Release/mimalloc-bench.exe
 下表来自一次会话，数值随机器状态浮动（见「测量方法上的坑」）；看相对关系，不看绝对值。
 mimalloc 由 1.9.5 升到 1.15.5 后重测过一次，**不要拿这张表和上一版跨会话比**。
 
-**三列的调用边界不一样**：Zig 列直接 import 模块、编译期内联；C11 列走导出的 C ABI，还要过一层
-harness 的函数指针分发。实测这两层约 0.5–0.7 ns/对（见「测量方法上的坑 · 三列不在同一条调用边界」），
-所以 C11 列偏高不代表引擎慢——同一份 C 引擎直接调用时 batch 落在 5.9–6.3 ns。
+三列现在走**同一条调用边界**：三个 harness 都是模板下发、直接调用被测实现，Zig 侧也改成经导出的
+C ABI（`slab_heap_alloc` / `slab_heap_free`），不再靠模块内联占便宜。
 
 | 场景 | slab（Zig） | slab（C11） | mimalloc 1.15.5 |
 | --- | --- | --- | --- |
-| churn 16 B | 6.22 | 8.78 | 9.22 |
-| churn 64 B | 6.05 | 8.40 | 8.59 |
-| churn 256 B | 5.80 | 7.92 | 9.18 |
-| churn 1 KiB | 6.29 | 7.72 | 10.15 |
-| churn 8 KiB | 5.46 | 7.53 | 17.29 |
-| batch 256 B | 6.64 | 8.53 | 6.61 |
-| threads 1 | 6.77 | 6.88 | 7.95 |
-| threads 2 | 3.64 | 3.56 | 4.19 |
-| threads 4 | 2.00 | 2.06 | 2.13 |
-| threads 8 | 1.10 | 1.25 | 1.61 |
+| churn 16 B | 6.49 | 6.43 | 5.58 |
+| churn 64 B | 6.04 | 6.37 | 5.49 |
+| churn 256 B | 5.87 | 6.33 | 6.54 |
+| churn 1 KiB | 5.84 | 6.22 | 6.88 |
+| churn 8 KiB | 5.77 | 6.22 | 11.18 |
+| batch 256 B | 6.72 | 6.63 | 5.88 |
+| threads 1 | 5.86 | 6.29 | 5.54 |
+| threads 2 | 3.05 | 3.33 | 2.95 |
+| threads 4 | 1.80 | 1.80 | 1.72 |
+| threads 8 | 1.10 | 1.12 | 1.31 |
 
-Zig 列来自 Zig 原生 harness（直接 import，编译期可内联）；C 列来自 C harness（C API + 函数指针
-分发 + MSVC /GL /LTCG）；mimalloc 列来自其原生 harness。三者结构相近（每线程堆、页内自由链、
-远程释放、64 KiB 页、约 1.25 倍密集分档）。Zig 版 churn 5.5–6.3 ns，全面快于 mimalloc 的
-8.6–17.3 ns；batch 与 mimalloc 持平（6.6 vs 6.6）；C11 版 7.5–8.8 ns，比 Zig 慢 25–40%，
-与 mimalloc 同档或更快。
+Zig 列来自 Zig harness（经导出的 C ABI 调用）；C 列来自 C harness（同一 ABI，MSVC /GL /LTCG）；
+mimalloc 列来自其原生 harness。三者结构相近（每线程堆、页内自由链、远程释放、64 KiB 页、
+约 1.25 倍密集分档），调用边界一致，差值只剩实现本身。
+
+同一边界下 Zig 与 C11 基本同速（churn 5.8–6.5 对 6.2–6.4），差的是编译器的代码生成，不是算法。
+两者在 256 B / 1 KiB / 8 KiB churn 上都快于 mimalloc（6.5 / 6.9 / 11.2），16 / 64 B 与 batch
+上 mimalloc 略快 0.5–1 ns。
 
 多线程行是**聚合值**：`ns_per_pair = wall / (threads × ops)`，随线程数下降是吞吐摊薄，不是单次变快。
-换算成每线程延迟：Zig 版 6.8 → 8.8 ns（8 线程），C 版 6.9 → 10.0 ns，mimalloc 8.0 → 12.9 ns；
-三者每线程都在 7–13 ns，聚合吞吐接近线性。
+换算成每线程延迟：Zig 版 5.9 → 8.8 ns（8 线程），C 版 6.3 → 9.0 ns，mimalloc 5.5 → 10.5 ns；
+三者每线程都在 6–11 ns，聚合吞吐接近线性。
 
-三个 harness 的 CRT `malloc` 基线：churn 25–29 ns、batch 99–111 ns、threads 5.0–31 ns（聚合）。
+三个 harness 的 CRT `malloc` 基线：churn 24–25 ns、batch 88–99 ns、threads 4.2–25 ns（聚合）。
 
 batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 ns），拆分计时显示两边的分配段与
 释放段各自持平，不再作为结构差距。
@@ -203,19 +204,28 @@ batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 n
 
 ## 测量方法上的坑
 
-### 三列不在同一条调用边界
+### 调用边界曾经不一致（已统一）
 
-Zig harness 直接 `import` 模块并调用 `Heap.alloc`，编译期就能内联；C11 harness 通过 `slab.h` 的 C ABI
-调用，还要经过 `Allocator` 结构里的函数指针。这两个边界实测差 0.5–0.7 ns/对：
+早先三列并不在同一条边界上：Zig harness 直接 `import` 模块、调 `Heap.alloc`，能被编译期内联；
+C harness 走导出符号，还要过一层 `Allocator` 结构里的函数指针；mimalloc 的 harness 也是函数指针。
+实测这两层加起来约 0.5–0.7 ns/对（同一份 C 引擎，256 B 批量）：
 
-| 调用方式（同一份 C 引擎，256 B 批量） | ns/对 |
+| 调用方式 | ns/对 |
 | --- | --- |
 | 直接调 `slab_heap_alloc` | 5.87–6.28 |
 | 经函数指针分发 | 6.34–6.81 |
 | 直接调，去掉逐次代际检查（9 轮交替取最小） | 6.16（含检查 6.35，差 0.2） |
 
-所以表里 C11 那一列的绝对值不能当成「引擎比 Zig 慢 30%」来读。要让三列真正可比，得让每个实现都
-走同一层边界——这是下一步的事，见文末「TODO」。
+现在的做法：两个 C harness 都改成模板下发、直接调用（`SlabAllocator` / `MimallocAllocator` /
+`CrtAllocator` 三个薄封装各自的 `take` / `give`）；Zig harness 也改成调导出的 C ABI，不再走模块内部 API。
+为此把 `slab.zig` 里的 C ABI 从 `export fn` 改成 `pub export fn`——只影响可见性，不改符号与语义。
+
+统一之后 C11 列从 7.5–8.8 ns 回落到 6.2–6.4，与 Zig 列持平；之前那张表里「C11 慢 30%」有相当部分是
+这两个边界造成的，不是引擎差异。
+
+还剩一处不一致：mimalloc 在自己的 harness 里测出 batch 5.9 ns，在 slab_c harness 里测得 4.6 ns，
+差约 20%——同一个进程里先跑过 slab 再跑 mimalloc，分配器状态与代码布局不同。所以表里用 mimalloc
+自己的 harness 那一列，跨 harness 的数字不要混用。
 
 ### 基准自己写共享变量
 
@@ -260,12 +270,11 @@ libffi 编组与每次的 `byref` 包装；扩展里是普通 C 调用，每线�
 
 ## TODO
 
-- **统一三列的调用边界**：C harness 目前用函数指针分发，Zig harness 直接内联。要么给三个实现都加
-  一层同样的间接调用，要么都改成直接调用（`std::is_constant_evaluated` 式的模板分发），否则横向表
-  里 C11 的绝对值天然偏高 0.5–0.7 ns。
-- **batch 的引擎差异**：扣掉调用边界后，C 引擎的 256 B 批量仍比 mimalloc 慢约 0.5–0.8 ns/对
-  （直接调用对比：C 5.9–6.3，mimalloc 5.1–5.9）。差异在每块写一次自由链指针与页内链切换，
-  以及我们每页要维护 `free_count` 与页链头。
+- **每个分配器一个进程**：现在三个实现是在各自进程里依次跑多个场景，前一个场景会改变池/分配器状态；
+  mimalloc 在两个 harness 里的 batch 差 20% 就是证据。把「一个分配器一个进程」做进采集脚本，能再
+  去掉这一层干扰。
+- **batch 的引擎差异**：同边界下 C11 的 256 B 批量 6.63 ns，mimalloc 5.88 ns，差约 0.7 ns/对。
+  差异在每块写一次自由链指针与页内链切换，以及我们每页要维护 `free_count` 与页链头。
 
 ## 口径与边界
 
