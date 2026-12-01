@@ -1,6 +1,6 @@
 # pool：内存池的分配开销基准
 
-比较三份实现：Zig 版 `slab.zig`、C11 版 `slab.c`、mimalloc 1.9.5。三者**各用自己的原生
+比较三份实现：Zig 版 `slab.zig`、C11 版 `slab.c`、mimalloc 1.15.5。三者**各用自己的原生
 工具链构建、各测各的**——Zig 侧直接 import 模块，C11 侧用 MSVC 编静态库，mimalloc 用它自带的
 CMake 工程，没有跨语言绑定，也没有把 mimalloc 包进 Zig。
 
@@ -12,7 +12,7 @@ CMake 工程，没有跨语言绑定，也没有把 mimalloc 包进 Zig。
 | 系统 | Windows 11 x86_64 |
 | Zig | 0.17.1，`-O ReleaseFast` |
 | C++ | MSVC 14.44.35207，CMake Release（`/O2`） |
-| mimalloc | 1.9.5，静态库，`MI_OVERRIDE=OFF`（不覆盖 CRT 的 `malloc`） |
+| mimalloc | 1.15.5（`MI_MALLOC_VERSION 11505`），静态库，`MI_OVERRIDE=OFF`（不覆盖 CRT 的 `malloc`） |
 
 ## 负载
 
@@ -59,30 +59,32 @@ build/labs-bench-pool-mimalloc/Release/mimalloc-bench.exe
 ### 三份实现横向对比（ns / 分配+释放对）
 
 下表来自一次会话，数值随机器状态浮动（见「测量方法上的坑」）；看相对关系，不看绝对值。
+mimalloc 由 1.9.5 升到 1.15.5 后重测过一次，**不要拿这张表和上一版跨会话比**。
 
-| 场景 | slab（Zig） | slab（C11） | mimalloc |
+| 场景 | slab（Zig） | slab（C11） | mimalloc 1.15.5 |
 | --- | --- | --- | --- |
-| churn 16 B | 5.69 | 7.00 | 5.98 |
-| churn 64 B | 5.51 | 7.12 | 5.86 |
-| churn 256 B | 5.71 | 7.09 | 7.24 |
-| churn 1 KiB | 5.74 | 7.10 | 7.75 |
-| churn 8 KiB | 5.42 | 7.01 | 12.18 |
-| batch 256 B | 6.52 | 7.68 | 5.57 |
-| threads 1 | 5.88 | 6.81 | 6.48 |
-| threads 2 | 3.17 | 3.43 | 3.42 |
-| threads 4 | 1.84 | 1.90 | 1.92 |
-| threads 8 | 1.16 | 1.29 | 1.49 |
+| churn 16 B | 6.22 | 8.78 | 9.22 |
+| churn 64 B | 6.05 | 8.40 | 8.59 |
+| churn 256 B | 5.80 | 7.92 | 9.18 |
+| churn 1 KiB | 6.29 | 7.72 | 10.15 |
+| churn 8 KiB | 5.46 | 7.53 | 17.29 |
+| batch 256 B | 6.64 | 8.53 | 6.61 |
+| threads 1 | 6.77 | 6.88 | 7.95 |
+| threads 2 | 3.64 | 3.56 | 4.19 |
+| threads 4 | 2.00 | 2.06 | 2.13 |
+| threads 8 | 1.10 | 1.25 | 1.61 |
 
 Zig 列来自 Zig 原生 harness（直接 import，编译期可内联）；C 列来自 C harness（C API + 函数指针
-分发 + MSVC /GL /LTCG）；mimalloc 列来自其原生 harness。三者结构相同（每线程堆、页内自由链、
-远程释放、64 KiB 页、约 1.25 倍密集分档）。Zig 版在 256 B / 1 KiB / 8 KiB churn 上快于 mimalloc，
-16 / 64 B 与 batch 与之同档或略慢；C11 版慢于 Zig 版约 1.2–1.3 倍，与 mimalloc 同档。
+分发 + MSVC /GL /LTCG）；mimalloc 列来自其原生 harness。三者结构相近（每线程堆、页内自由链、
+远程释放、64 KiB 页、约 1.25 倍密集分档）。Zig 版 churn 5.5–6.3 ns，全面快于 mimalloc 的
+8.6–17.3 ns；batch 与 mimalloc 持平（6.6 vs 6.6）；C11 版 7.5–8.8 ns，比 Zig 慢 25–40%，
+与 mimalloc 同档或更快。
 
 多线程行是**聚合值**：`ns_per_pair = wall / (threads × ops)`，随线程数下降是吞吐摊薄，不是单次变快。
-换算成每线程延迟：Zig 版 5.9 → 9.3 ns（8 线程），C 版 6.8 → 10.3 ns，mimalloc 6.5 → 11.9 ns；
-三者每线程都在 6–12 ns，聚合吞吐接近线性。
+换算成每线程延迟：Zig 版 6.8 → 8.8 ns（8 线程），C 版 6.9 → 10.0 ns，mimalloc 8.0 → 12.9 ns；
+三者每线程都在 7–13 ns，聚合吞吐接近线性。
 
-三个 harness 的 CRT `malloc` 基线：churn 24–35 ns、batch 99–144 ns、threads 5–37 ns（聚合）。
+三个 harness 的 CRT `malloc` 基线：churn 25–29 ns、batch 99–111 ns、threads 5.0–31 ns（聚合）。
 
 batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 ns），拆分计时显示两边的分配段与
 释放段各自持平，不再作为结构差距。

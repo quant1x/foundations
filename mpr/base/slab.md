@@ -1,4 +1,4 @@
-# `slab`：每线程堆的并发 slab 内存池
+# `slab`：线程安全的无锁 slab 内存池
 
 固定容量的池，可被多线程同时 `alloc` / `free`：每个线程从池里领一个堆，分配/释放只碰自己的页内
 自由链，快路径没有原子操作、没有全局结构；跨线程释放压到目标页的远程链，由属主线程收编；空页在
@@ -9,15 +9,18 @@ Python 有两个绑定：`mpr/base/slab_python.c` 的 CPython 扩展（把 C11 �
 以及 `mpr/base/slab.py` 里的 `ctypes` 实现（扩展不可用时退回，需要 Zig 编出的动态库）。
 偏移以字节计。
 
+本模块只有一个版本：**线程安全的无锁池**，没有单线程变体——单线程场景直接用它就会有全部能力，
+多线程也不需要换实现或额外加锁。
+
 ## 1. 路线图
 
 **语言角色例外**：本模块以 **Zig 为实现源**、Python 为绑定层，按用户决定不走仓库默认的
 「Python spec → Rust 生产」路线（[CONTRIBUTING.md](../CONTRIBUTING.md) §2.2）。因此 §2 的「已落地」
 判据相应放宽为「Zig 实现 + Python 绑定均已落地」，Rust 列不参与判定；`mpr/base/slab` 仍按原路线维护。
 
-**当前位置与下一步**：每线程堆（含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
+**当前位置与下一步**：无锁线程安全（每线程一个堆，含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
 CPython 扩展与 ctypes 两条绑定均已落地，基准见
-[`labs/bench/pool/`](../../labs/bench/pool/README.md)（小对象单线程快于或同档于 mimalloc，多线程随核数扩展）；
+[`labs/bench/pool/`](../../labs/bench/pool/README.md)（单线程下快于 mimalloc，多线程随核数扩展）；
 下一步是按平台出 wheel（见 §5 TODO）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -202,9 +205,9 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 
 ### 4.5 基准测试
 
-基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：Zig 版、C11 版与 mimalloc 1.9.5 各用原生工具链
-构建、跑同一组负载。Zig 版 churn 5.4–5.7 ns，在 256 B / 1 KiB / 8 KiB 上快于 mimalloc（7.2 / 7.8 /
-12.2 ns），16 / 64 B 与 batch 与之同档；C11 版 churn 7.0–7.1 ns，与 mimalloc 同档。三者多线程都随核数伸缩。
+基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：Zig 版、C11 版与 mimalloc 1.15.5 各用原生工具链
+构建、跑同一组负载。Zig 版 churn 5.5–6.3 ns，全面快于 mimalloc 的 8.6–17.3 ns；batch 与 mimalloc 持平
+（6.6 vs 6.6）；C11 版 7.5–8.8 ns，与 mimalloc 同档或更快。三者多线程都随核数伸缩。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。
 
 Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 57 ns；

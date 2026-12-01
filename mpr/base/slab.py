@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""每线程堆 slab 内存池的 Python 绑定 (ctypes).
+"""线程安全的无锁 slab 内存池的 Python 绑定 (ctypes).
 
 引擎在 `mpr/base/slab.zig`: 每个线程从池里领一个堆, 分配/释放只碰自己的页内自由链;
 跨线程释放压到目标页的远程链, 由属主线程收编。

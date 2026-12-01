@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
  * SPDX-License-Identifier: MIT
  *
- * 每线程堆 slab 内存池的 C11 接口。
+ * 线程安全的无锁 slab 内存池的 C11 接口: 每线程一个堆。
  *
  * 语义与 `slab.zig` 相同: 每个线程从池里领一个堆, 分配/释放只碰自己的页内自由链;
  * 跨线程释放压到目标页的远程链, 由属主收编; 大对象按阶缓存在线程堆里; 空页在无空闲页时

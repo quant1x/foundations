@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
  * SPDX-License-Identifier: MIT
  *
- * 每线程堆 slab 内存池的 C11 实现。
+ * 线程安全的无锁 slab 内存池的 C11 实现: 每线程一个堆。
  *
  * 与 `slab.zig` 同构: 每线程堆、页内自由链、页级远程释放链、按阶大对象缓存、
  * 空页回收。快路径只读写本线程的页, 跨线程释放走目标页的原子链。

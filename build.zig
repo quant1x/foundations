@@ -95,9 +95,12 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.installArtifact(slab_bench);
+    // 跑之前先装一份到 zig-out/bin, 便于重复采集 (基准本身不参与 test)
+    const slab_bench_install = b.addInstallArtifact(slab_bench, .{});
     const slab_bench_run = b.addRunArtifact(slab_bench);
-    b.step("slab-bench", "跑 slab / malloc 基准").dependOn(&slab_bench_run.step);
+    const slab_bench_step = b.step("slab-bench", "构建并跑 slab / malloc 基准");
+    slab_bench_step.dependOn(&slab_bench_install.step);
+    slab_bench_step.dependOn(&slab_bench_run.step);
 
     // 无锁 slab 的 C ABI 动态库: `zig build slab-lib`，供 Python ctypes 加载。
     const slab_lib = b.addLibrary(.{

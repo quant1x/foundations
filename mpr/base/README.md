@@ -28,7 +28,7 @@
 | `network.py` / `exchange.py` | 网络地址判定、交易所适配 |
 | `numerics.py` | 数值判定与取整 |
 | `globmatch.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `globmatch.md` | 锚定 glob 匹配（`**` 为 globstar，零到多段；与 `PurePath.full_match()` 同义）；五语言对等实现 |
-| `slab.zig` / `.c` / `.h` / `slab_python.c` / `slab.py` / `slab.md` | 每线程堆的并发 slab 内存池：页内自由链 + 页级远程释放链 + 密集尺寸类 + buddy；Zig 是实现源、C11 是对等实现，Python 经 `slab_python`（引擎静态链入，优先）或 `ctypes` 绑定为 `SharedSlabPool` |
+| `slab.zig` / `.c` / `.h` / `slab_python.c` / `slab.py` / `slab.md` | 线程安全的无锁 slab 内存池（每线程一个堆）：页内自由链 + 页级远程释放链 + 密集尺寸类 + buddy；Zig 是实现源、C11 是对等实现，Python 经 `slab_python`（引擎静态链入，优先）或 `ctypes` 绑定为 `SharedSlabPool` |
 | `device.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `device.md` | 操作系统页大小；五语言对等实现 |
 | `pattern.py` / `version.py` | 单例、版本读取 |
 | `vercmp.py` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-//! 无锁并发 slab 内存池: 每线程堆 + 页内自由链 + 页级远程释放链。
+//! 线程安全的无锁 slab 内存池: 每线程一个堆 + 页内自由链 + 页级远程释放链。
 //!
 //! 结构:
 //!
