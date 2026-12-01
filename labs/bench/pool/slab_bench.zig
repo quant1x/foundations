@@ -197,8 +197,16 @@ fn reportThreads(comptime which: enum { slab, malloc }, pool: *slab.Handle, io: 
     }
 }
 
+/// 一次进程只测一个分配器: 同一进程里连着跑几个, 后跑的会被先跑的预热/频率状态影响
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len < 2) {
+        std.debug.print("用法: {s} <slab|malloc>\n", .{args[0]});
+        return error.MissingAllocator;
+    }
+    const name = args[1];
+
     var code: c_int = 0;
     const pool = slab.slab_new(capacity, page_size, 3, max_heaps, &code) orelse return error.SlabInit;
     defer slab.slab_destroy(pool);
@@ -206,10 +214,16 @@ pub fn main(init: std.process.Init) !void {
     defer slab.slab_heap_destroy(handle);
     const alloc: Alloc = .{ .heap = handle };
 
-    reportChurn(.slab, alloc, io);
-    reportChurn(.malloc, alloc, io);
-    reportBatch(.slab, alloc, io);
-    reportBatch(.malloc, alloc, io);
-    reportThreads(.slab, pool, io);
-    reportThreads(.malloc, pool, io);
+    if (std.mem.eql(u8, name, "slab")) {
+        reportChurn(.slab, alloc, io);
+        reportBatch(.slab, alloc, io);
+        reportThreads(.slab, pool, io);
+    } else if (std.mem.eql(u8, name, "malloc")) {
+        reportChurn(.malloc, alloc, io);
+        reportBatch(.malloc, alloc, io);
+        reportThreads(.malloc, pool, io);
+    } else {
+        std.debug.print("未知分配器: {s} (可选 slab / malloc)\n", .{name});
+        return error.UnknownAllocator;
+    }
 }

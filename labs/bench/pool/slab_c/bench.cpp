@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <cstdlib>
 #include <iostream>
 #include <thread>
@@ -208,7 +209,17 @@ void memoryReport() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  // 一次进程只测一个分配器: 同一进程里连着跑, 后跑的会被先跑的预热与频率状态影响
+  const char* which = argc > 1 ? argv[1] : "";
+  const bool want_slab = std::string(which) == "slab_c";
+  const bool want_mimalloc = std::string(which) == "mimalloc";
+  const bool want_crt = std::string(which) == "malloc";
+  if (!want_slab && !want_mimalloc && !want_crt) {
+    std::fprintf(stderr, "用法: %s <slab_c|mimalloc|malloc>\n", argv[0]);
+    return 1;
+  }
+
   int code = 0;
   g_pool = slab_new(kCapacity, kPageSize, 3, kMaxHeaps, &code);
   if (g_pool == nullptr) {
@@ -226,10 +237,16 @@ int main() {
   MimallocAllocator mimalloc;
   CrtAllocator crt;
 
-  memoryReport();
-  runAllocator(slab_c);
-  runAllocator(mimalloc);
-  runAllocator(crt);
+  if (want_slab) {
+    memoryReport();
+    runAllocator(slab_c);
+  }
+  if (want_mimalloc) {
+    runAllocator(mimalloc);
+  }
+  if (want_crt) {
+    runAllocator(crt);
+  }
 
   slab_destroy(g_pool);
   return 0;

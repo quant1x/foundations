@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -142,10 +143,19 @@ void runAllocator(Allocator& allocator) {
 
 }  // namespace
 
-int main() {
-  MimallocAllocator mimalloc;
-  CrtAllocator crt;
-  runAllocator(mimalloc);
-  runAllocator(crt);
-  return 0;
+int main(int argc, char** argv) {
+  // 一次进程只测一个分配器, 避免前后场景互相影响
+  const std::string which = argc > 1 ? argv[1] : "";
+  if (which == "mimalloc") {
+    MimallocAllocator mimalloc;
+    runAllocator(mimalloc);
+    return 0;
+  }
+  if (which == "malloc") {
+    CrtAllocator crt;
+    runAllocator(crt);
+    return 0;
+  }
+  std::fprintf(stderr, "用法: %s <mimalloc|malloc>\n", argv[0]);
+  return 1;
 }
