@@ -3,6 +3,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.86] - 2026-12-01
+### Changed
+- refactor[multi]:labs/bench 按被测对象分目录, WAL 基准移入 wal
+  - 工单：#159
+  - `labs/bench/wal/`：四份提交 / checkpoint harness 与负载、命令、结果说明整体移入
+  - `labs/bench/README.md` 索引补 wal 一行；`labs/README.md` 的 bench 说明同步
+  - 跟随改路径：`build.zig` 的 Zig 源码、根 `CMakeLists.txt` 的 C++ 源、Cargo bench 目标
+    （从 `panshi` 移到 `labs`，`panshi` 作 dev-dependency）、`panshi/wal/wal.md` §4.5 与
+    `panshi/wal/README.md` 的链接与命令
+  - 验证：`zig build wal-bench -Doptimize=ReleaseFast`、`cargo bench -p labs --bench wal_bench`、
+    `go test -run=NONE -bench=NONE ./labs/bench/wal/` 与 `go vet` 通过；C++ 仅改源路径，本机未编译
+- feat[python]:新增多语言性能采集与 PGO 工具
+  - 工单：160
+  - 新增 panshi/tool/profile：火焰图支持 folded/perf/pprof/ETW/JFR，采集支持 perf/ETW/JFR，PGO 支持 Rust/C++(clang/GCC/MSVC)/Go/Java(GraalVM)
+  - 新增 labs-profile 入口，含 pgo detect 与 --toolchain auto 工具链判断
+  - 验证：python -m panshi.tool.profile.*_test、python -m panshi.tool.version_test 通过
+- docs[python]:完善 labs-git-issue 的 host/repo/token 默认值说明
+  - 工单：161
+  - 顶层 --help 列出 host/repo/token 默认链，子命令提示全局参数位置
+  - README 增加默认值一览，修正 .env 查找顺序与 labs-git-pr 同类说明
+  - 验证：python -m panshi.tool.git.issue.issue_test、python -m panshi.tool.git.pr.pr_test、python -m panshi.tool.version_test 通过
+- release version 0.2.86
+
 ## [0.2.85] - 2026-12-01
 ### Changed
 - feat[python,rust]:新增 slab 内存池
@@ -5950,7 +5973,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...HEAD
+[0.2.86]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...v0.2.86
 [0.2.85]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...v0.2.85
 [0.2.84]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...v0.2.84
 [0.2.83]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...v0.2.83
