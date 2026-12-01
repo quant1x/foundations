@@ -4,7 +4,7 @@
 
 | 目录 | 被测对象 | 说明 |
 | --- | --- | --- |
-| [pool](pool/) | 内存池 | `slab_mt`（Zig / C11 两份实现）与 mimalloc 1.9.5 的同负载对比，另含 Python 绑定的调用开销 |
+| [pool](pool/) | 内存池 | `slab`（Zig / C11 两份实现）与 mimalloc 1.9.5 的同负载对比，另含 Python 绑定的调用开销 |
 
 约定：
 

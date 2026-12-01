@@ -4,7 +4,7 @@
 //! 每线程堆 slab 内存池的用例: 分级、页内链、远程释放、空页回收、多线程压力。
 
 const std = @import("std");
-const slab = @import("slab_mt.zig");
+const slab = @import("slab.zig");
 
 const Pool = slab.Pool;
 

@@ -748,7 +748,7 @@ labs-git-issue edit --index <工单号> --state closed --label status/done
   wheel / sdist 一并分发。
 - **带 C 扩展的模块**随 `panshi` 一起编进 wheel：根目录 `setup.py` 声明 `ext_modules`，
   `python -m build` 会产出带平台 / 解释器标签的 wheel；从 sdist 安装时现场编译。发布步骤与
-  验收方式见 [mpr/base/slab_mt.md](mpr/base/slab_mt.md) §4.7。
+  验收方式见 [mpr/base/slab.md](mpr/base/slab.md) §4.7。
 - **普通提交不得触碰版本号**，不得手动打 tag，不得在提交信息里写版本号或发布信息（细则见 §10.1）。
 - **CHANGELOG.md 由 autochangelog 生成，禁止手工编辑**；需手动维护版本号的技术栈配置文件（如
   `Cargo.toml`）同样交给发布工具，不手动干预。

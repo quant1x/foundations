@@ -1,9 +1,8 @@
 # pool：内存池的分配开销基准
 
-比较三份实现：Zig 版 `slab_mt.zig`、C11 版 `slab_mt.c`、mimalloc 1.9.5。三者**各用自己的原生
+比较三份实现：Zig 版 `slab.zig`、C11 版 `slab.c`、mimalloc 1.9.5。三者**各用自己的原生
 工具链构建、各测各的**——Zig 侧直接 import 模块，C11 侧用 MSVC 编静态库，mimalloc 用它自带的
-CMake 工程，没有跨语言绑定，也没有把 mimalloc 包进 Zig。Rust 单线程池 `mpr/base/slab.rs`
-不在本基准范围。
+CMake 工程，没有跨语言绑定，也没有把 mimalloc 包进 Zig。
 
 ## 机器与工具链
 
@@ -31,20 +30,20 @@ CMake 工程，没有跨语言绑定，也没有把 mimalloc 包进 Zig。Rust �
 多线程的 `ns_per_pair` 是**整机聚合值**（wall time ÷ 所有线程的总对数），越低吞吐越高。
 三个 harness 都附带 CRT `malloc` 作为量级锚点。
 
-`slab_mt` 使用模块默认配置：64 KiB 页、8 字节最小槽。
+`slab` 使用模块默认配置：64 KiB 页、8 字节最小槽。
 
 ## 运行
 
 ```bash
-# slab_mt（Zig 原生）
-zig build slab-mt-bench -Doptimize=ReleaseFast
+# slab（Zig 原生）
+zig build slab-bench -Doptimize=ReleaseFast
 
-# slab_mt（C11 原生，MSVC /GL /LTCG）
+# slab（C11 原生，MSVC /GL /LTCG）
 cmake -S labs/bench/pool/slab_c -B build/labs-bench-pool-slab-c -G "Visual Studio 17 2022" -A x64 \
       -DMIMALLOC_DIR=<mimalloc 源码目录>
 cmake --build build/labs-bench-pool-slab-c --config Release
 ctest --test-dir build/labs-bench-pool-slab-c -C Release
-build/labs-bench-pool-slab-c/Release/slab-mt-c-bench.exe
+build/labs-bench-pool-slab-c/Release/slab-c-bench.exe
 
 # mimalloc（自带 CMake 工程，MSVC 原生）
 cmake -S labs/bench/pool/mimalloc -B build/labs-bench-pool-mimalloc -G "Visual Studio 17 2022" -A x64 \
@@ -61,7 +60,7 @@ build/labs-bench-pool-mimalloc/Release/mimalloc-bench.exe
 
 下表来自一次会话，数值随机器状态浮动（见「测量方法上的坑」）；看相对关系，不看绝对值。
 
-| 场景 | slab_mt（Zig） | slab_mt（C11） | mimalloc |
+| 场景 | slab（Zig） | slab（C11） | mimalloc |
 | --- | --- | --- | --- |
 | churn 16 B | 5.69 | 7.00 | 5.98 |
 | churn 64 B | 5.51 | 7.12 | 5.86 |
@@ -94,7 +93,7 @@ batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 n
 的分档同形。64 字节以上相邻档位最大 1.25 倍，因此单个块的内部碎片上限从 2 的幂分档的 100%
 降到 25%：
 
-| 请求字节 | slab_mt 槽宽 | mimalloc usable | 多占 |
+| 请求字节 | slab 槽宽 | mimalloc usable | 多占 |
 | --- | --- | --- | --- |
 | 9 | 16 | 16 | 0% |
 | 17 | 24 | 32 | 省 25% |
@@ -189,8 +188,8 @@ batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 n
 
 - **现象**：64 个短命线程后报 `线程堆已用完`；每个线程绑一页 64 KiB，64 线程占 4 MiB，而存活数据只有 4 KiB。
 - **定位**：堆只发不收，`reset` 也不清发号器。
-- **改动**：池里加无锁释放链，`slab_mt_heap_destroy` 归还、领用时优先复用（页链与大对象缓存一并复用）；
-  `reset` 收回全部堆并把代际 +1；堆句柄带代际，过期返回 `SLAB_MT_STALE_HEAP`，绑定自动重领。
+- **改动**：池里加无锁释放链，`slab_heap_destroy` 归还、领用时优先复用（页链与大对象缓存一并复用）；
+  `reset` 收回全部堆并把代际 +1；堆句柄带代际，过期返回 `SLAB_STALE_HEAP`，绑定自动重领。
   线程结束的归还在两条绑定上都用 `threading.local` 哨兵 + `weakref.finalize` 触发。
 - **数字**：64 堆的池连续创建 4096 个短命线程不再耗尽，常驻页 64 → 4，结束后 `heaps_used` 归零。
 - **代价**：令牌多一跳指针 + 每次调用一次代际比较。7 轮轮转 A/B：`free` +3.8%，分配+释放 +1.8%；
@@ -202,7 +201,7 @@ batch 的差异在多次运行间波动（slab 7.4–10.5、mimalloc 7.1–8.1 n
 
 初版 C++ harness 用 `volatile void* g_sink` 挡优化，所有线程每次分配都写这同一个全局指针，它落在
 一条缓存行上，8 线程时变成 #136 的 T2/T3——mimalloc 的线程数因此完全不改善（7.4 → 8.4 聚合）。
-改成 `thread_local volatile void*` 后恢复伸缩（6.4 → 1.23），与 slab_mt 的 6.7 → 1.12 同档。
+改成 `thread_local volatile void*` 后恢复伸缩（6.4 → 1.23），与 slab 的 6.7 → 1.12 同档。
 Zig harness 用 `doNotOptimizeAway`，不产生共享写，没有这个问题。
 
 ### 热漂移：绝对值不能跨会话比较
@@ -231,8 +230,8 @@ Zig harness 用 `doNotOptimizeAway`，不产生共享写，没有这个问题。
 
 | 绑定 | `free` | 分配+释放 | 相对 |
 | --- | --- | --- | --- |
-| `ctypes`（`slab_mt.py`，引擎为 Zig 动态库） | 478.6 ns | 1316.7 ns | 1.0× |
-| CPython 扩展（`_slab_mt.c`，引擎为 `slab_mt.c`） | 49.9 ns | 57.4 ns | 22.9× |
+| `ctypes`（`slab.py`，引擎为 Zig 动态库） | 478.6 ns | 1316.7 ns | 1.0× |
+| CPython 扩展（`slab_python.c`，引擎为 `slab.c`） | 49.9 ns | 57.4 ns | 22.9× |
 
 测量方式是 `time.perf_counter_ns` 包住「同一段循环」，5 轮取最小；两种绑定各建一个
 64 MiB 的池、跑同样的 `alloc(64)` + `free(offset)`。引擎本身只占几纳秒，`ctypes` 的差距来自
@@ -242,7 +241,7 @@ libffi 编组与每次的 `byref` 包装；扩展里是普通 C 调用，每线�
 ## 口径与边界
 
 - 只做同机、同次运行的相对比较；绝对值受 CPU 频率、后台负载影响，单点波动约 ±20%。
-- slab_mt 返回池内偏移，mimalloc 返回指针；两边都只计一次分配调用 + 一次释放调用，不含内容访问。
+- slab 返回池内偏移，mimalloc 返回指针；两边都只计一次分配调用 + 一次释放调用，不含内容访问。
 - mimalloc 静态库以 `MI_OVERRIDE=OFF` 构建，基准里的 `malloc` 是真正的 CRT 基线，不是 mimalloc 的转发。
-- `slab_mt` 的线程堆上限默认 64（基准里调到 512，避免多轮重复建线程耗尽）；页回收、线程堆语义见
-  [../../../mpr/base/slab_mt.md](../../../mpr/base/slab_mt.md) §2。本基准只度量时间，不度量常驻内存。
+- `slab` 的线程堆上限默认 64（基准里调到 512，避免多轮重复建线程耗尽）；页回收、线程堆语义见
+  [../../../mpr/base/slab.md](../../../mpr/base/slab.md) §2。本基准只度量时间，不度量常驻内存。

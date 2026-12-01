@@ -2,42 +2,67 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""固定容量的 slab 内存池.
+"""每线程堆 slab 内存池的 Python 绑定 (ctypes).
 
-池按 ``page_size`` 切成整页, 页只有两种用途:
+引擎在 `mpr/base/slab.zig`: 每个线程从池里领一个堆, 分配/释放只碰自己的页内自由链;
+跨线程释放压到目标页的远程链, 由属主线程收编。
 
-- **槽位页**: 一页切成等长的 2 的幂槽, 从 ``2**min_shift`` 起直到 ``page_size / 2``.
-  页内位图记录占用, 分配取最小空闲槽号, 释放清位; 一页只服务一个尺寸类, 空页立即还回页段;
-- **大对象页段**: 超过 ``page_size / 2`` 的请求取连续整页, 头页记录页数, 后续页为续页.
+两条绑定指向同一套语义: 存在 `mpr/base/slab_python.pyd`(C 扩展, 引擎静态链入)时优先用它,
+否则退回本模块的 `ctypes` 实现——后者需要 `zig build slab-lib` 产出的动态库,
+也可用环境变量 `SLAB_LIB` 指定路径。
 
-空闲页段按起始页号升序串成链: 分配取首个容量足够的段并从段首切出, 释放与左右相邻空段合并.
-
-偏移以字节计 (``0 <= offset < capacity``), 不是语言指针: 同一串操作在任意实现里得到同一组偏移,
-跨语言可以逐值对拍. 池不持有锁, 单线程语义; 需要并发时由调用方在外层加锁.
-
-``free`` 只接受分配时返回的偏移: 槽位必须按该类槽宽对齐, 大对象必须落在页首, 续页与已释放的
-槽位一律报错. ``reset`` 一次性释放全池, 可重复调用.
+线程堆按 `threading.local()` 每个线程领一个, 上限由构造参数 `max_heaps` 决定 (默认 64);
+线程结束时随哨兵回收、归还给池, 下次领用优先复用。`free` 可以在任意线程调用,
+由页归属决定走本地链还是远程链。
 """
 
 from __future__ import annotations
 
+import ctypes
+import os
+import sys
+import threading
+import weakref
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+from typing import Any
 
-__all__ = ["PoolStats", "SlabPool", "SlotStats"]
+__all__ = ["PoolStats", "SharedSlabPool", "SlotStats"]
 
-# 空闲页段链的哨兵
-_NIL = -1
-# 页的四种状态
-_FREE = 0
-_SMALL = 1
-_LARGE = 2
-_CONT = 3
-# 64 位全 1: 位图里未启用的高位按已占用处理
-_MASK = (1 << 64) - 1
+MAX_CLASSES = 48
+DEFAULT_MAX_HEAPS = 64
+DEFAULT_PAGE_SIZE = 65536
+_LIB_ENV = "SLAB_LIB"
 
-_MIN_PAGE_SIZE = 512
-_MAX_PAGE_SIZE = 65536
-_MIN_SHIFT = 3
+# 错误码与 Zig 侧 `codeOf` 一一对应
+_CODE_INVALID_SIZE = 1
+_CODE_INVALID_POINTER = 2
+_CODE_ALREADY_FREED = 3
+_CODE_OUT_OF_MEMORY = 4
+_CODE_INVALID_HANDLE = 5
+_CODE_NO_HEAP = 6
+_CODE_STALE_HEAP = 7
+
+
+class _CStats(ctypes.Structure):
+    """与 Zig `Stats` 的 extern struct 逐字段对齐."""
+
+    _fields_ = [
+        ("capacity", ctypes.c_uint64),
+        ("page_size", ctypes.c_uint64),
+        ("pages_total", ctypes.c_uint32),
+        ("pages_free", ctypes.c_uint32),
+        ("bytes_used", ctypes.c_uint64),
+        ("bytes_free", ctypes.c_uint64),
+        ("nclasses", ctypes.c_uint32),
+        ("heaps_used", ctypes.c_uint32),
+        ("heaps_total", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+        ("class_size", ctypes.c_uint64 * MAX_CLASSES),
+        ("class_total", ctypes.c_uint64 * MAX_CLASSES),
+        ("class_used", ctypes.c_uint64 * MAX_CLASSES),
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,15 +72,11 @@ class SlotStats:
     :ivar slot_size: 该类的槽宽 (字节)
     :ivar slots_total: 当前服务该类的页一共提供多少槽
     :ivar slots_used: 已占用的槽数
-    :ivar reqs: 累计请求次数 (含失败)
-    :ivar fails: 因池耗尽失败的次数
     """
 
     slot_size: int
     slots_total: int
     slots_used: int
-    reqs: int
-    fails: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,9 +86,11 @@ class PoolStats:
     :ivar capacity: 池容量 (字节)
     :ivar page_size: 页大小 (字节)
     :ivar pages_total: 页总数
-    :ivar pages_free: 当前空闲页数 (在页段里)
-    :ivar bytes_used: 已分配字节数, 槽位按槽宽计、大对象按整页计
+    :ivar pages_free: 当前空闲页数 (buddy 里)
+    :ivar bytes_used: 已分配字节数, 槽位按槽宽计、大对象按整块页数计
     :ivar bytes_free: ``capacity - bytes_used``; 含碎片, 不保证都能满足一次分配
+    :ivar heaps_used: 已领出的线程堆数
+    :ivar heaps_total: 线程堆上限
     :ivar slots: 各尺寸类的统计, 按槽宽升序
     """
 
@@ -77,55 +100,149 @@ class PoolStats:
     pages_free: int
     bytes_used: int
     bytes_free: int
+    heaps_used: int
+    heaps_total: int
     slots: tuple[SlotStats, ...]
 
 
-class _Page:
-    """一页的元数据."""
+class _Lease:
+    """线程私有的哨兵: 被回收时把堆还给池.
 
-    __slots__ = ("kind", "slot", "used", "run", "prev", "next", "words")
-
-    def __init__(self) -> None:
-        self.kind = _FREE
-        self.slot = 0
-        self.used = 0
-        self.run = 0
-        self.prev = _NIL
-        self.next = _NIL
-        self.words: list[int] = []
-
-
-class SlabPool:
-    """固定容量的 slab 内存池.
-
-    :param capacity: 池容量 (字节), 必须是 ``page_size`` 的正整数倍
-    :param page_size: 页大小 (字节), 512..65536 的 2 的幂
-    :param min_shift: 最小槽的位移, 3..``page_shift - 1``; 默认 3, 即最小槽 8 字节
-    :raises ValueError: 任一参数不满足上述约束
+    普通 ``object()`` 不支持弱引用, 这里留一个 ``__weakref__`` 槽。
     """
 
-    def __init__(self, capacity: int, *, page_size: int = 4096, min_shift: int = _MIN_SHIFT) -> None:
-        if page_size < _MIN_PAGE_SIZE or page_size > _MAX_PAGE_SIZE or page_size & (page_size - 1):
-            raise ValueError(f"页大小必须是 {_MIN_PAGE_SIZE}..{_MAX_PAGE_SIZE} 的 2 的幂: {page_size}")
-        page_shift = page_size.bit_length() - 1
-        if min_shift < _MIN_SHIFT or min_shift > page_shift - 1:
-            raise ValueError(f"最小槽的位移必须在 {_MIN_SHIFT}..{page_shift - 1}: {min_shift}")
-        if capacity <= 0 or capacity % page_size:
-            raise ValueError(f"容量必须是页大小的正整数倍: {capacity}")
+    __slots__ = ("__weakref__",)
 
+
+def _candidates() -> tuple[Path, ...]:
+    """源码树内的动态库候选路径."""
+    root = Path(__file__).resolve().parents[2]
+    if sys.platform == "win32":
+        return (root / "zig-out" / "bin" / "slab.dll",)
+    if sys.platform == "darwin":
+        return (root / "zig-out" / "lib" / "libslab.dylib",)
+    return (root / "zig-out" / "lib" / "libslab.so",)
+
+
+def _bind(lib: ctypes.CDLL) -> None:
+    """声明 C ABI 的入参与返回类型."""
+    lib.slab_new.argtypes = [
+        ctypes.c_uint64,
+        ctypes.c_uint64,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_int),
+    ]
+    lib.slab_new.restype = ctypes.c_void_p
+    lib.slab_destroy.argtypes = [ctypes.c_void_p]
+    lib.slab_destroy.restype = None
+    lib.slab_heap_new.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+    lib.slab_heap_new.restype = ctypes.c_void_p
+    lib.slab_heap_destroy.argtypes = [ctypes.c_void_p]
+    lib.slab_heap_destroy.restype = None
+    lib.slab_heap_alloc.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
+    lib.slab_heap_alloc.restype = ctypes.c_int
+    lib.slab_heap_alloc_zeroed.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64)]
+    lib.slab_heap_alloc_zeroed.restype = ctypes.c_int
+    lib.slab_heap_free.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+    lib.slab_heap_free.restype = ctypes.c_int
+    lib.slab_reset.argtypes = [ctypes.c_void_p]
+    lib.slab_reset.restype = ctypes.c_int
+    lib.slab_write.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_char_p, ctypes.c_uint64]
+    lib.slab_write.restype = ctypes.c_int
+    lib.slab_read.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_void_p, ctypes.c_uint64]
+    lib.slab_read.restype = ctypes.c_int
+    lib.slab_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(_CStats)]
+    lib.slab_stats.restype = ctypes.c_int
+
+
+def _library_path() -> Path | None:
+    """动态库路径: `SLAB_LIB` 优先, 否则取源码树内的候选.
+
+    :return: 存在的库文件路径; 都找不到时为 ``None``
+    """
+    explicit = os.environ.get(_LIB_ENV)
+    if explicit:
+        path = Path(explicit)
+        return path if path.is_file() else None
+    for path in _candidates():
+        if path.is_file():
+            return path
+    return None
+
+
+@cache
+def _library() -> ctypes.CDLL:
+    """加载并缓存动态库.
+
+    :return: 已声明类型的 CDLL
+    :raises RuntimeError: 库不存在或无法加载
+    """
+    path = _library_path()
+    if path is None:
+        raise RuntimeError("找不到 slab 动态库: 先运行 `zig build slab-lib`, 或设置 SLAB_LIB")
+    lib = ctypes.CDLL(str(path))
+    _bind(lib)
+    return lib
+
+
+def _raise(code: int) -> None:
+    """把 C 错误码映射为 Python 异常.
+
+    :param code: Zig 侧返回的错误码
+    :raises ValueError: 参数非法、偏移非法或该块所在页已回收
+    :raises MemoryError: 池耗尽
+    :raises RuntimeError: 句柄为空、线程堆用完, 或未知错误码
+    """
+    if code == _CODE_INVALID_SIZE:
+        raise ValueError("slab: 参数非法")
+    if code == _CODE_INVALID_POINTER:
+        raise ValueError("slab: 偏移非法")
+    if code == _CODE_ALREADY_FREED:
+        raise ValueError("slab: 该块所在页已回收")
+    if code == _CODE_OUT_OF_MEMORY:
+        raise MemoryError("slab: 内存池已耗尽")
+    if code == _CODE_INVALID_HANDLE:
+        raise RuntimeError("slab: 句柄或指针为空")
+    if code == _CODE_NO_HEAP:
+        raise RuntimeError("slab: 线程堆已用完, 调大 max_heaps")
+    if code == _CODE_STALE_HEAP:
+        raise RuntimeError("slab: 堆句柄已过期, 池被 reset 过")
+    raise RuntimeError(f"slab: 未知错误码 {code}")
+
+
+class _CtypesPool:
+    """每线程堆的 slab 内存池 (ctypes 绑定).
+
+    :param capacity: 池容量 (字节), 必须是 ``page_size`` 的正整数倍
+    :param page_size: 页大小 (字节), 512..65536 的 2 的幂, 默认 65536
+    :param min_shift: 最小槽的位移, 3..``page_shift - 1``
+    :param max_heaps: 线程堆上限, 默认 64
+    :raises RuntimeError: 动态库不存在
+    :raises ValueError: 参数非法
+    """
+
+    def __init__(
+        self,
+        capacity: int,
+        *,
+        page_size: int = 65536,
+        min_shift: int = 3,
+        max_heaps: int = DEFAULT_MAX_HEAPS,
+    ) -> None:
+        lib = _library()
+        self._lib = lib
+        self._handle: int | None = None
+        self._local = threading.local()
+        code = ctypes.c_int(0)
+        handle = lib.slab_new(capacity, page_size, min_shift, max_heaps, ctypes.byref(code))
+        if not handle:
+            _raise(code.value)
+        self._handle = handle
         self._capacity = capacity
         self._page_size = page_size
-        self._page_shift = page_shift
         self._min_shift = min_shift
-        self._page_count = capacity // page_size
-        self._arena = bytearray(capacity)
-        self._pages = [_Page() for _ in range(self._page_count)]
-        nslots = page_shift - min_shift
-        self._heads = [_NIL] * nslots
-        self._reqs = [0] * nslots
-        self._fails = [0] * nslots
-        self._free_head = 0
-        self.reset()
+        self._max_heaps = max_heaps
 
     @property
     def capacity(self) -> int:
@@ -142,49 +259,69 @@ class SlabPool:
         """最小槽的位移."""
         return self._min_shift
 
+    @property
+    def max_heaps(self) -> int:
+        """线程堆上限."""
+        return self._max_heaps
+
+    def _require(self) -> int:
+        """取池句柄, 已关闭时报错."""
+        if self._handle is None:
+            raise RuntimeError("SharedSlabPool 已关闭")
+        return self._handle
+
+    def _heap(self) -> int:
+        """取当前线程的堆, 首次使用时领一个; 线程结束时自动归还."""
+        handle = self._require()
+        heap = getattr(self._local, "heap", None)
+        if heap is not None:
+            return heap
+        code = ctypes.c_int(0)
+        heap = self._lib.slab_heap_new(handle, ctypes.byref(code))
+        if not heap:
+            _raise(code.value)
+        self._local.heap = heap
+        # 线程局部里放一个哨兵: 线程结束时它被回收, 顺带把堆还给池
+        sentinel = _Lease()
+        self._local.lease = weakref.finalize(sentinel, self._release_heap, heap)
+        self._local.sentinel = sentinel
+        return heap
+
+    def _drop_heap(self) -> None:
+        """丢弃当前线程缓存的堆句柄 (池被 reset 后句柄会过期)."""
+        heap = getattr(self._local, "heap", None)
+        if heap is None:
+            return
+        self._local.heap = None
+        lease = getattr(self._local, "lease", None)
+        if lease is not None:
+            lease.detach()
+            self._local.lease = None
+            self._local.sentinel = None
+        self._release_heap(heap)
+
+    def _release_heap(self, heap: int) -> None:
+        """把堆还给池; 池已关闭时只丢弃句柄."""
+        if heap and self._handle is not None:
+            self._lib.slab_heap_destroy(heap)
+
     def alloc(self, size: int) -> int:
-        """分配 ``size`` 字节.
+        """从当前线程的堆分配 ``size`` 字节.
 
         :param size: 请求字节数, 必须为正
-        :return: 池内字节偏移, 满足分配时的对齐
+        :return: 池内字节偏移
         :raises ValueError: ``size`` 不是正数
         :raises MemoryError: 池内没有足够的连续空间
+        :raises RuntimeError: 线程堆已用完
         """
-        if size <= 0:
-            raise ValueError(f"分配大小必须为正: {size}")
-
-        if size > self._page_size >> 1:
-            count = (size + self._page_size - 1) // self._page_size
-            start = self._take_pages(count)
-            if start == _NIL:
-                raise MemoryError(f"slab 内存池已耗尽: 请求 {size} 字节")
-            return start * self._page_size
-
-        slot = max(self._min_shift, (size - 1).bit_length()) - self._min_shift
-        self._reqs[slot] += 1
-        head = self._heads[slot]
-        if head == _NIL:
-            head = self._take_pages(1)
-            if head == _NIL:
-                self._fails[slot] += 1
-                raise MemoryError(f"slab 内存池已耗尽: 请求 {size} 字节")
-            page = self._pages[head]
-            page.kind = _SMALL
-            page.slot = slot
-            page.used = 0
-            page.run = 0
-            page.words = self._new_bitmap(slot)
-            page.prev = _NIL
-            page.next = _NIL
-            self._heads[slot] = head
-
-        page = self._pages[head]
-        index = self._first_free(page)
-        page.words[index >> 6] |= 1 << (index & 63)
-        page.used += 1
-        if page.used == self._slots_per_page(slot):
-            self._unlink_slot(slot, head)
-        return head * self._page_size + index * self._slot_size(slot)
+        out = ctypes.c_uint64(0)
+        code = self._lib.slab_heap_alloc(self._heap(), size, ctypes.byref(out))
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_heap_alloc(self._heap(), size, ctypes.byref(out))
+        if code:
+            _raise(code)
+        return out.value
 
     def alloc_zeroed(self, size: int) -> int:
         """分配 ``size`` 字节并把该区段清零.
@@ -193,80 +330,48 @@ class SlabPool:
         :return: 池内字节偏移
         :raises ValueError: ``size`` 不是正数
         :raises MemoryError: 池内没有足够的连续空间
+        :raises RuntimeError: 线程堆已用完
         """
-        offset = self.alloc(size)
-        self._arena[offset:offset + size] = bytes(size)
-        return offset
+        out = ctypes.c_uint64(0)
+        code = self._lib.slab_heap_alloc_zeroed(self._heap(), size, ctypes.byref(out))
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_heap_alloc_zeroed(self._heap(), size, ctypes.byref(out))
+        if code:
+            _raise(code)
+        return out.value
 
     def free(self, offset: int) -> None:
-        """释放 ``alloc`` / ``alloc_zeroed`` 返回的偏移.
+        """释放分配返回的偏移; 可在任意线程调用.
 
         :param offset: 分配时返回的池内偏移
-        :raises ValueError: 偏移越界、未按槽宽对齐、落在续页、指向空闲页或槽位已释放
+        :raises ValueError: 偏移越界、错对齐, 或该块所在页已回收
+        :raises RuntimeError: 线程堆已用完
         """
-        if offset < 0 or offset >= self._capacity:
-            raise ValueError(f"偏移越界: {offset}")
-
-        page_no = offset // self._page_size
-        page = self._pages[page_no]
-        if page.kind == _FREE:
-            raise ValueError(f"页已空闲: {offset}")
-        if page.kind == _CONT:
-            raise ValueError(f"偏移指向大对象的续页: {offset}")
-        if page.kind == _LARGE:
-            if offset != page_no * self._page_size:
-                raise ValueError(f"大对象必须按页首释放: {offset}")
-            count = page.run
-            for no in range(page_no, page_no + count):
-                self._pages[no].kind = _FREE
-            self._free_pages(page_no, count)
-            return
-
-        size = self._slot_size(page.slot)
-        in_page = offset - page_no * self._page_size
-        if in_page % size:
-            raise ValueError(f"偏移未按槽对齐: {offset}")
-        index = in_page // size
-        word = index >> 6
-        bit = 1 << (index & 63)
-        if not page.words[word] & bit:
-            raise ValueError(f"槽位已空闲: {offset}")
-        page.words[word] &= ~bit
-        page.used -= 1
-        if page.used == self._slots_per_page(page.slot) - 1:
-            self._link_slot(page.slot, page_no)
-        if page.used == 0:
-            self._unlink_slot(page.slot, page_no)
-            page.kind = _FREE
-            page.words = []
-            self._free_pages(page_no, 1)
+        code = self._lib.slab_heap_free(self._heap(), offset)
+        if code == _CODE_STALE_HEAP:
+            self._drop_heap()
+            code = self._lib.slab_heap_free(self._heap(), offset)
+        if code:
+            _raise(code)
 
     def reset(self) -> None:
-        """释放全池, 统计归零; 幂等, 不擦除池内已有的字节."""
-        for page in self._pages:
-            page.kind = _FREE
-            page.slot = 0
-            page.used = 0
-            page.run = 0
-            page.prev = _NIL
-            page.next = _NIL
-            page.words = []
-        self._pages[0].run = self._page_count
-        self._free_head = 0
-        for slot in range(len(self._heads)):
-            self._heads[slot] = _NIL
-            self._reqs[slot] = 0
-            self._fails[slot] = 0
+        """释放全池并重建页池; 调用期间不能有并发的分配或释放."""
+        code = self._lib.slab_reset(self._require())
+        if code:
+            _raise(code)
 
     def write(self, offset: int, data: bytes) -> None:
         """把 ``data`` 写到池内 ``offset`` 处.
 
         :param offset: 池内偏移
         :param data: 写入的字节
-        :raises ValueError: ``offset`` 或区段末端越界
+        :raises ValueError: 区段越界
         """
-        self._check_range(offset, len(data))
-        self._arena[offset:offset + len(data)] = data
+        payload = bytes(data)
+        code = self._lib.slab_write(self._require(), offset, payload, len(payload))
+        if code:
+            _raise(code)
 
     def read(self, offset: int, size: int) -> bytes:
         """从池内 ``offset`` 处读 ``size`` 字节.
@@ -274,194 +379,79 @@ class SlabPool:
         :param offset: 池内偏移
         :param size: 读取字节数
         :return: 读到的字节
-        :raises ValueError: ``size`` 为负, 或 ``offset`` 或区段末端越界
+        :raises ValueError: ``size`` 为负, 或区段越界
         """
-        self._check_range(offset, size)
-        return bytes(self._arena[offset:offset + size])
+        if size < 0:
+            raise ValueError(f"读取长度必须非负: {size}")
+        buffer = ctypes.create_string_buffer(size) if size else None
+        code = self._lib.slab_read(self._require(), offset, buffer, size)
+        if code:
+            _raise(code)
+        return b"" if buffer is None else buffer.raw[:size]
 
     def stats(self) -> PoolStats:
-        """取当前统计快照.
+        """取统计快照; 调用期间必须没有并发的分配或释放.
 
         :return: 整池与各尺寸类的统计
         """
-        nslots = len(self._heads)
-        total = [0] * nslots
-        used = [0] * nslots
-        bytes_used = 0
-        pages_free = 0
-        for page in self._pages:
-            if page.kind == _SMALL:
-                total[page.slot] += self._slots_per_page(page.slot)
-                used[page.slot] += page.used
-                bytes_used += page.used * self._slot_size(page.slot)
-            elif page.kind == _LARGE:
-                bytes_used += page.run * self._page_size
-            elif page.kind == _FREE:
-                pages_free += 1
+        raw = _CStats()
+        code = self._lib.slab_stats(self._require(), ctypes.byref(raw))
+        if code:
+            _raise(code)
         slots = tuple(
-            SlotStats(self._slot_size(slot), total[slot], used[slot], self._reqs[slot], self._fails[slot])
-            for slot in range(nslots)
+            SlotStats(
+                slot_size=raw.class_size[index],
+                slots_total=raw.class_total[index],
+                slots_used=raw.class_used[index],
+            )
+            for index in range(raw.nclasses)
         )
         return PoolStats(
-            capacity=self._capacity,
-            page_size=self._page_size,
-            pages_total=self._page_count,
-            pages_free=pages_free,
-            bytes_used=bytes_used,
-            bytes_free=self._capacity - bytes_used,
+            capacity=raw.capacity,
+            page_size=raw.page_size,
+            pages_total=raw.pages_total,
+            pages_free=raw.pages_free,
+            bytes_used=raw.bytes_used,
+            bytes_free=raw.bytes_free,
+            heaps_used=raw.heaps_used,
+            heaps_total=raw.heaps_total,
             slots=slots,
         )
 
-    def _slot_size(self, slot: int) -> int:
-        """第 ``slot`` 类的槽宽."""
-        return 1 << (self._min_shift + slot)
+    def close(self) -> None:
+        """释放池; 幂等, 关闭后再调用分配方法报 ``RuntimeError``."""
+        handle = self._handle
+        self._handle = None
+        if handle:
+            self._lib.slab_destroy(handle)
 
-    def _slots_per_page(self, slot: int) -> int:
-        """第 ``slot`` 类一页能切出多少槽."""
-        return self._page_size >> (self._min_shift + slot)
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001 - 析构阶段不再抛错
+            pass
 
-    def _new_bitmap(self, slot: int) -> list[int]:
-        """第 ``slot`` 类新页的位图: 全部空闲, 末尾不足一字的位按占用处理."""
-        per_page = self._slots_per_page(slot)
-        words = [0] * ((per_page + 63) >> 6)
-        tail = per_page & 63
-        if tail:
-            words[-1] = _MASK ^ ((1 << tail) - 1)
-        return words
 
-    @staticmethod
-    def _first_free(page: _Page) -> int:
-        """页内最小空闲槽号."""
-        for word, bits in enumerate(page.words):
-            idle = ~bits & _MASK
-            if idle:
-                return (word << 6) + (idle & -idle).bit_length() - 1
-        raise RuntimeError("槽位页已满, 不应出现在候选链里")
+def _load_extension() -> Any:
+    """加载 C 扩展绑定.
 
-    def _link_slot(self, slot: int, page_no: int) -> None:
-        """把该页挂回尺寸类的候选链 (头插)."""
-        page = self._pages[page_no]
-        page.prev = _NIL
-        page.next = self._heads[slot]
-        if page.next != _NIL:
-            self._pages[page.next].prev = page_no
-        self._heads[slot] = page_no
+    :return: 扩展里的池类型; 扩展未构建时为 ``None``
+    """
+    try:
+        from . import slab_python as native  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return native.SharedSlabPool
 
-    def _unlink_slot(self, slot: int, page_no: int) -> None:
-        """把该页从尺寸类的候选链摘除."""
-        page = self._pages[page_no]
-        if page.prev == _NIL:
-            self._heads[slot] = page.next
-        else:
-            self._pages[page.prev].next = page.next
-        if page.next != _NIL:
-            self._pages[page.next].prev = page.prev
-        page.prev = _NIL
-        page.next = _NIL
 
-    def _take_pages(self, count: int) -> int:
-        """从空闲页段里取 ``count`` 个连续页并标为大对象段.
+_EXTENSION = _load_extension()
+# 扩展在就用扩展: 引擎静态链入, 每次调用都是普通 C 调用; 否则退回 ctypes 绑定
+SharedSlabPool: Any = _CtypesPool if _EXTENSION is None else _EXTENSION
 
-        :param count: 需要的连续页数
-        :return: 段首页号; 没有足够大的段时为 ``_NIL``
-        """
-        prev = _NIL
-        current = self._free_head
-        while current != _NIL and self._pages[current].run < count:
-            prev = current
-            current = self._pages[current].next
-        if current == _NIL:
-            return _NIL
 
-        pages = self._pages
-        page = pages[current]
-        if page.run == count:
-            self._unlink_free(prev, current)
-        else:
-            rest = current + count
-            tail = pages[rest]
-            tail.kind = _FREE
-            tail.run = page.run - count
-            tail.prev = prev
-            tail.next = page.next
-            if prev == _NIL:
-                self._free_head = rest
-            else:
-                pages[prev].next = rest
-            if page.next != _NIL:
-                pages[page.next].prev = rest
+def binding() -> str:
+    """当前生效的绑定.
 
-        page.kind = _LARGE
-        page.slot = 0
-        page.used = 0
-        page.run = count
-        page.prev = _NIL
-        page.next = _NIL
-        page.words = []
-        for no in range(current + 1, current + count):
-            pages[no].kind = _CONT
-            pages[no].run = 0
-            pages[no].prev = _NIL
-            pages[no].next = _NIL
-            pages[no].words = []
-        return current
-
-    def _free_pages(self, page_no: int, count: int) -> None:
-        """把 ``count`` 个连续页还回页段, 与左右相邻空段合并.
-
-        :param page_no: 段首页号
-        :param count: 页数
-        """
-        pages = self._pages
-        prev = _NIL
-        current = self._free_head
-        while current != _NIL and current < page_no:
-            prev = current
-            current = pages[current].next
-
-        if prev != _NIL and prev + pages[prev].run == page_no:
-            pages[prev].run += count
-            for no in range(page_no, page_no + count):
-                pages[no].kind = _FREE
-                pages[no].run = 0
-            if current != _NIL and prev + pages[prev].run == current:
-                pages[prev].run += pages[current].run
-                pages[current].run = 0
-                self._unlink_free(prev, current)
-            return
-
-        page = pages[page_no]
-        page.kind = _FREE
-        page.run = count
-        page.prev = prev
-        page.next = current
-        for no in range(page_no + 1, page_no + count):
-            pages[no].kind = _FREE
-            pages[no].run = 0
-        if prev == _NIL:
-            self._free_head = page_no
-        else:
-            pages[prev].next = page_no
-        if current != _NIL:
-            pages[current].prev = page_no
-        if current != _NIL and page_no + count == current:
-            page.run += pages[current].run
-            pages[current].run = 0
-            self._unlink_free(page_no, current)
-
-    def _unlink_free(self, prev: int, current: int) -> None:
-        """把空闲段 ``current`` 从升序链上摘除."""
-        page = self._pages[current]
-        if prev == _NIL:
-            self._free_head = page.next
-        else:
-            self._pages[prev].next = page.next
-        if page.next != _NIL:
-            self._pages[page.next].prev = prev
-        page.prev = _NIL
-        page.next = _NIL
-
-    def _check_range(self, offset: int, size: int) -> None:
-        """校验 ``[offset, offset + size)`` 落在池内."""
-        if size < 0 or offset < 0 or offset + size > self._capacity:
-            raise ValueError(f"区段越界: offset={offset}, size={size}")
+    :return: ``"extension"`` 或 ``"ctypes"``
+    """
+    return "ctypes" if _EXTENSION is None else "extension"

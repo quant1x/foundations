@@ -3,7 +3,7 @@
 //
 // mimalloc 与 CRT malloc 的自计时基准。
 //
-// 负载与 `labs/bench/slab_mt_bench.zig` 保持一致: 固定尺寸分配/释放、批量分配后整批释放、
+// 负载与 `labs/bench/pool/slab_bench.zig` 保持一致: 固定尺寸分配/释放、批量分配后整批释放、
 // 多线程各自分配/释放。mimalloc 以它自己的 CMake 工程原生构建并静态链接, 不经过任何
 // 跨语言绑定; 结果只做同机相对比较。
 

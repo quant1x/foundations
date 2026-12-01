@@ -27,7 +27,7 @@ from mpr.flag import FlagSet
 
 | 路径 | 内容 |
 | --- | --- |
-| `base/` | 通用基础设施：配置、文件、日志、时间戳、网络、交易所适配、数值、项目布局；`globmatch` 为五语言对等实现，`slab` 为 Python / Rust 对等实现，`slab_mt` 为 Zig 实现 + Python 绑定 |
+| `base/` | 通用基础设施：配置、文件、日志、时间戳、网络、交易所适配、数值、项目布局；`globmatch` 为五语言对等实现，`slab` 为 Zig 实现 + C11 对等实现 + Python 绑定 |
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
@@ -42,7 +42,7 @@ from mpr.flag import FlagSet
 
 - **Python**：`mpr`、`mpr.base`、`mpr.argparser` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
-  git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser`、`base/globmatch` 与 `base/slab`；`base/` 其余模块按需补齐。
+  git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser` 与 `base/globmatch`；`base/` 其余模块按需补齐。
 - **Go**：`flag.go`、`argparser/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
   `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
@@ -56,8 +56,8 @@ cargo test -p quant1x-mpr               # Rust
 go test ./mpr/flag/... ./mpr/argparser ./mpr/base  # Go
 zig test mpr/flag/flag_test.zig         # Zig
 zig test mpr/base/globmatch_test.zig    # Zig (globmatch)
-zig build test                          # Zig 全量离线用例 (含 slab_mt)
-zig build slab-mt-lib                   # 无锁 slab 的 C ABI 动态库 (Python 绑定的前置)
+zig build test                          # Zig 全量离线用例 (含 slab)
+zig build slab-lib                      # slab 的 C ABI 动态库 (ctypes 绑定的前置)
 ```
 
 C++ 的 `flag`、`argparser` 与 `globmatch` 与 `panshi` 共用仓库根 `CMakeLists.txt` / `conanfile.py`，目标分别为

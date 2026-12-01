@@ -2,9 +2,9 @@
  * Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
  * SPDX-License-Identifier: MIT
  *
- * `slab_mt` 的 CPython 扩展绑定。
+ * `slab` 的 CPython 扩展绑定。
  *
- * 与 `slab_mt.c` 一起编进同一个扩展: 引擎直接链进来, 每次调用都是普通 C 调用, 不经 ctypes 的
+ * 与 `slab.c` 一起编进同一个扩展: 引擎直接链进来, 每次调用都是普通 C 调用, 不经 ctypes 的
  * 参数编组, 也不依赖外部的动态库。每个线程的堆用 `Py_tss_t` 保存, 免掉 Python 侧
  * `threading.local()` 的每次属性查找。语义、错误码与 ctypes 绑定一致。
  */
@@ -16,12 +16,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "slab_mt.h"
+#include "slab.h"
 
 /// 池对象: 持有引擎句柄与当前线程的堆
 typedef struct {
     PyObject_HEAD
-    slab_mt_pool *pool;
+    slab_pool *pool;
     Py_tss_t heap_key;
     int key_ready;
     /// threading.local: 每个线程挂一个「线程结束归还堆」的哨兵
@@ -41,7 +41,7 @@ static PyObject *threading_local = NULL;
 static PyObject *weakref_finalize = NULL;
 /// 模块级回调对象, 持有强引用以便 finalize 调用
 static PyObject *release_callable = NULL;
-/// `mpr.base.slab_mt._Lease`: 支持弱引用的线程哨兵类型
+/// `mpr.base.slab._Lease`: 支持弱引用的线程哨兵类型
 static PyObject *lease_type = NULL;
 
 static int ensure_helpers(void) {
@@ -70,37 +70,37 @@ static int ensure_helpers(void) {
     return 0;
 }
 
-/// 错误码到 Python 异常的映射, 与 `mpr/base/slab_mt.py` 的 `_raise` 一致
+/// 错误码到 Python 异常的映射, 与 `mpr/base/slab.py` 的 `_raise` 一致
 static void raise_code(int code) {
     switch (code) {
         case 1:
-            PyErr_SetString(PyExc_ValueError, "slab_mt: 参数非法");
+            PyErr_SetString(PyExc_ValueError, "slab: 参数非法");
             break;
         case 2:
-            PyErr_SetString(PyExc_ValueError, "slab_mt: 偏移非法");
+            PyErr_SetString(PyExc_ValueError, "slab: 偏移非法");
             break;
         case 3:
-            PyErr_SetString(PyExc_ValueError, "slab_mt: 该块所在页已回收");
+            PyErr_SetString(PyExc_ValueError, "slab: 该块所在页已回收");
             break;
         case 4:
-            PyErr_SetString(PyExc_MemoryError, "slab_mt: 内存池已耗尽");
+            PyErr_SetString(PyExc_MemoryError, "slab: 内存池已耗尽");
             break;
         case 5:
-            PyErr_SetString(PyExc_RuntimeError, "slab_mt: 句柄或指针为空");
+            PyErr_SetString(PyExc_RuntimeError, "slab: 句柄或指针为空");
             break;
         case 6:
-            PyErr_SetString(PyExc_RuntimeError, "slab_mt: 线程堆已用完, 调大 max_heaps");
+            PyErr_SetString(PyExc_RuntimeError, "slab: 线程堆已用完, 调大 max_heaps");
             break;
         default: {
             char message[64];
-            snprintf(message, sizeof(message), "slab_mt: 未知错误码 %d", code);
+            snprintf(message, sizeof(message), "slab: 未知错误码 %d", code);
             PyErr_SetString(PyExc_RuntimeError, message);
             break;
         }
     }
 }
 
-static slab_mt_pool *require_pool(PoolObject *self) {
+static slab_pool *require_pool(PoolObject *self) {
     if (self->pool == NULL) {
         PyErr_SetString(PyExc_RuntimeError, "SharedSlabPool 已关闭");
         return NULL;
@@ -133,7 +133,7 @@ static PyObject *module_release(PyObject *module, PyObject *args) {
             return NULL;
         }
         if (self->pool != NULL && handle != NULL) {
-            slab_mt_heap_destroy((slab_mt_heap *)handle);
+            slab_heap_destroy((slab_heap *)handle);
         }
     }
     Py_XDECREF(owner);
@@ -141,13 +141,13 @@ static PyObject *module_release(PyObject *module, PyObject *args) {
 }
 
 /// 给当前线程登记「线程结束时归还堆」; 失败只退化为不回收, 不影响分配
-static void lease_heap(PoolObject *self, slab_mt_heap *heap) {
+static void lease_heap(PoolObject *self, slab_heap *heap) {
     if (self->local == NULL || ensure_helpers() != 0) {
         PyErr_Clear();
         return;
     }
     if (lease_type == NULL) {
-        PyObject *module = PyImport_ImportModule("mpr.base.slab_mt");
+        PyObject *module = PyImport_ImportModule("mpr.base.slab");
         if (module == NULL) {
             PyErr_Clear();
             return;
@@ -182,24 +182,24 @@ static void lease_heap(PoolObject *self, slab_mt_heap *heap) {
 }
 
 /// 取当前线程的堆, 首次使用时领一个
-static slab_mt_heap *require_heap(PoolObject *self) {
-    slab_mt_pool *pool = require_pool(self);
+static slab_heap *require_heap(PoolObject *self) {
+    slab_pool *pool = require_pool(self);
     if (pool == NULL) {
         return NULL;
     }
-    slab_mt_heap *heap = (slab_mt_heap *)PyThread_tss_get(&self->heap_key);
+    slab_heap *heap = (slab_heap *)PyThread_tss_get(&self->heap_key);
     if (heap != NULL) {
         return heap;
     }
     int code = 0;
-    heap = slab_mt_heap_new(pool, &code);
+    heap = slab_heap_new(pool, &code);
     if (heap == NULL) {
         raise_code(code);
         return NULL;
     }
     if (PyThread_tss_set(&self->heap_key, heap) != 0) {
-        slab_mt_heap_destroy(heap);
-        PyErr_SetString(PyExc_RuntimeError, "slab_mt: 无法保存线程堆");
+        slab_heap_destroy(heap);
+        PyErr_SetString(PyExc_RuntimeError, "slab: 无法保存线程堆");
         return NULL;
     }
     lease_heap(self, heap);
@@ -234,7 +234,7 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
     }
     if (!self->key_ready) {
         if (PyThread_tss_create(&self->heap_key) != 0) {
-            PyErr_SetString(PyExc_RuntimeError, "slab_mt: 无法创建线程局部存储");
+            PyErr_SetString(PyExc_RuntimeError, "slab: 无法创建线程局部存储");
             return -1;
         }
         self->key_ready = 1;
@@ -249,7 +249,7 @@ static int pool_init(PoolObject *self, PyObject *args, PyObject *kwargs) {
         }
     }
     int code = 0;
-    slab_mt_pool *pool = slab_mt_new(capacity, page_size, min_shift, max_heaps, &code);
+    slab_pool *pool = slab_new(capacity, page_size, min_shift, max_heaps, &code);
     if (pool == NULL) {
         raise_code(code);
         return -1;
@@ -266,7 +266,7 @@ static void pool_dealloc(PoolObject *self) {
     PyObject_ClearWeakRefs((PyObject *)self);
     Py_CLEAR(self->local);
     if (self->pool != NULL) {
-        slab_mt_destroy(self->pool);
+        slab_destroy(self->pool);
         self->pool = NULL;
     }
     if (self->key_ready) {
@@ -277,7 +277,7 @@ static void pool_dealloc(PoolObject *self) {
 }
 
 /// 句柄过期 (池被 reset) 时换一个; 返回 NULL 表示失败
-static slab_mt_heap *renew_heap(PoolObject *self) {
+static slab_heap *renew_heap(PoolObject *self) {
     PyThread_tss_set(&self->heap_key, NULL);
     return require_heap(self);
 }
@@ -287,7 +287,7 @@ static PyObject *pool_alloc(PoolObject *self, PyObject *arg) {
     if (size == -1 && PyErr_Occurred()) {
         return NULL;
     }
-    slab_mt_heap *heap = require_heap(self);
+    slab_heap *heap = require_heap(self);
     if (heap == NULL) {
         return NULL;
     }
@@ -296,13 +296,13 @@ static PyObject *pool_alloc(PoolObject *self, PyObject *arg) {
         return NULL;
     }
     uint64_t offset = 0;
-    int code = slab_mt_heap_alloc(heap, (uint64_t)size, &offset);
+    int code = slab_heap_alloc(heap, (uint64_t)size, &offset);
     if (code == 7) {
         heap = renew_heap(self);
         if (heap == NULL) {
             return NULL;
         }
-        code = slab_mt_heap_alloc(heap, (uint64_t)size, &offset);
+        code = slab_heap_alloc(heap, (uint64_t)size, &offset);
     }
     if (code != 0) {
         raise_code(code);
@@ -316,7 +316,7 @@ static PyObject *pool_alloc_zeroed(PoolObject *self, PyObject *arg) {
     if (size == -1 && PyErr_Occurred()) {
         return NULL;
     }
-    slab_mt_heap *heap = require_heap(self);
+    slab_heap *heap = require_heap(self);
     if (heap == NULL) {
         return NULL;
     }
@@ -325,13 +325,13 @@ static PyObject *pool_alloc_zeroed(PoolObject *self, PyObject *arg) {
         return NULL;
     }
     uint64_t offset = 0;
-    int code = slab_mt_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
+    int code = slab_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
     if (code == 7) {
         heap = renew_heap(self);
         if (heap == NULL) {
             return NULL;
         }
-        code = slab_mt_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
+        code = slab_heap_alloc_zeroed(heap, (uint64_t)size, &offset);
     }
     if (code != 0) {
         raise_code(code);
@@ -345,17 +345,17 @@ static PyObject *pool_free(PoolObject *self, PyObject *arg) {
     if (offset == (unsigned long long)-1 && PyErr_Occurred()) {
         return NULL;
     }
-    slab_mt_heap *heap = require_heap(self);
+    slab_heap *heap = require_heap(self);
     if (heap == NULL) {
         return NULL;
     }
-    int code = slab_mt_heap_free(heap, offset);
+    int code = slab_heap_free(heap, offset);
     if (code == 7) {
         heap = renew_heap(self);
         if (heap == NULL) {
             return NULL;
         }
-        code = slab_mt_heap_free(heap, offset);
+        code = slab_heap_free(heap, offset);
     }
     if (code != 0) {
         raise_code(code);
@@ -366,11 +366,11 @@ static PyObject *pool_free(PoolObject *self, PyObject *arg) {
 
 static PyObject *pool_reset(PoolObject *self, PyObject *ignored) {
     (void)ignored;
-    slab_mt_pool *pool = require_pool(self);
+    slab_pool *pool = require_pool(self);
     if (pool == NULL) {
         return NULL;
     }
-    int code = slab_mt_reset(pool);
+    int code = slab_reset(pool);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -384,12 +384,12 @@ static PyObject *pool_write(PoolObject *self, PyObject *args) {
     if (!PyArg_ParseTuple(args, "Ky*", &offset, &view)) {
         return NULL;
     }
-    slab_mt_pool *pool = require_pool(self);
+    slab_pool *pool = require_pool(self);
     if (pool == NULL) {
         PyBuffer_Release(&view);
         return NULL;
     }
-    int code = slab_mt_write(pool, offset, view.buf, (uint64_t)view.len);
+    int code = slab_write(pool, offset, view.buf, (uint64_t)view.len);
     PyBuffer_Release(&view);
     if (code != 0) {
         raise_code(code);
@@ -404,7 +404,7 @@ static PyObject *pool_read(PoolObject *self, PyObject *args) {
     if (!PyArg_ParseTuple(args, "Kn", &offset, &size)) {
         return NULL;
     }
-    slab_mt_pool *pool = require_pool(self);
+    slab_pool *pool = require_pool(self);
     if (pool == NULL) {
         return NULL;
     }
@@ -417,7 +417,7 @@ static PyObject *pool_read(PoolObject *self, PyObject *args) {
         return NULL;
     }
     if (size != 0) {
-        int code = slab_mt_read(pool, offset, PyBytes_AS_STRING(buffer), (uint64_t)size);
+        int code = slab_read(pool, offset, PyBytes_AS_STRING(buffer), (uint64_t)size);
         if (code != 0) {
             Py_DECREF(buffer);
             raise_code(code);
@@ -427,9 +427,9 @@ static PyObject *pool_read(PoolObject *self, PyObject *args) {
     return buffer;
 }
 
-/// 用 `mpr.base.slab_mt` 里的 dataclass 组装统计快照
-static PyObject *build_stats(slab_mt_stats_t *raw) {
-    PyObject *module = PyImport_ImportModule("mpr.base.slab_mt");
+/// 用 `mpr.base.slab` 里的 dataclass 组装统计快照
+static PyObject *build_stats(slab_stats_t *raw) {
+    PyObject *module = PyImport_ImportModule("mpr.base.slab");
     if (module == NULL) {
         return NULL;
     }
@@ -477,12 +477,12 @@ fail:
 
 static PyObject *pool_stats(PoolObject *self, PyObject *ignored) {
     (void)ignored;
-    slab_mt_pool *pool = require_pool(self);
+    slab_pool *pool = require_pool(self);
     if (pool == NULL) {
         return NULL;
     }
-    slab_mt_stats_t raw;
-    int code = slab_mt_stats(pool, &raw);
+    slab_stats_t raw;
+    int code = slab_stats(pool, &raw);
     if (code != 0) {
         raise_code(code);
         return NULL;
@@ -493,7 +493,7 @@ static PyObject *pool_stats(PoolObject *self, PyObject *ignored) {
 static PyObject *pool_close(PoolObject *self, PyObject *ignored) {
     (void)ignored;
     if (self->pool != NULL) {
-        slab_mt_destroy(self->pool);
+        slab_destroy(self->pool);
         self->pool = NULL;
     }
     Py_RETURN_NONE;
@@ -541,7 +541,7 @@ static PyGetSetDef pool_getset[] = {
 
 static PyTypeObject PoolType = {
     PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "mpr.base._slab_mt.SharedSlabPool",
+    .tp_name = "mpr.base.slab_python.SharedSlabPool",
     .tp_basicsize = sizeof(PoolObject),
     .tp_dealloc = (destructor)pool_dealloc,
     .tp_flags = Py_TPFLAGS_DEFAULT,
@@ -560,13 +560,13 @@ static PyMethodDef module_methods[] = {
 
 static struct PyModuleDef module_def = {
     PyModuleDef_HEAD_INIT,
-    .m_name = "mpr.base._slab_mt",
-    .m_doc = "slab_mt 的 CPython 扩展绑定: 引擎静态链入, 不经 ctypes 编组",
+    .m_name = "mpr.base.slab_python",
+    .m_doc = "slab 的 CPython 扩展绑定: 引擎静态链入, 不经 ctypes 编组",
     .m_size = -1,
     .m_methods = module_methods,
 };
 
-PyMODINIT_FUNC PyInit__slab_mt(void) {
+PyMODINIT_FUNC PyInit_slab_python(void) {
     if (PyType_Ready(&PoolType) < 0) {
         return NULL;
     }

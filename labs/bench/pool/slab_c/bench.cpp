@@ -1,10 +1,10 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 //
-// C11 版 slab_mt、mimalloc 与 CRT malloc 的自计时基准。
+// C11 版 slab、mimalloc 与 CRT malloc 的自计时基准。
 //
-// 负载与 `labs/bench/slab_mt_bench.zig`、`labs/bench/mimalloc/bench.cpp` 一致。
-// slab_mt 用 C11 实现（`mpr/base/slab_mt.c`）直接链接，mimalloc 用其自带 CMake 工程静态链接，
+// 负载与 `labs/bench/pool/slab_bench.zig`、`labs/bench/pool/mimalloc/bench.cpp` 一致。
+// slab 用 C11 实现（`mpr/base/slab.c`）直接链接，mimalloc 用其自带 CMake 工程静态链接，
 // 两者都是 C/C++ 原生调用，没有跨语言绑定。
 
 #include <mimalloc.h>
@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-#include "slab_mt.h"
+#include "slab.h"
 
 namespace {
 
@@ -47,11 +47,11 @@ struct Allocator {
   void (*free)(void*, void*);
 };
 
-slab_mt_pool* g_pool = nullptr;
+slab_pool* g_pool = nullptr;
 
 void* slab_alloc(void* ctx, std::size_t size) {
   std::uint64_t offset = 0;
-  if (slab_mt_heap_alloc(static_cast<slab_mt_heap*>(ctx), size, &offset) != SLAB_MT_OK) {
+  if (slab_heap_alloc(static_cast<slab_heap*>(ctx), size, &offset) != SLAB_OK) {
     return nullptr;
   }
   return reinterpret_cast<void*>(static_cast<std::uintptr_t>(offset) + 1);
@@ -59,7 +59,7 @@ void* slab_alloc(void* ctx, std::size_t size) {
 
 void slab_free(void* ctx, void* pointer) {
   const std::uint64_t offset = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(pointer)) - 1;
-  (void)slab_mt_heap_free(static_cast<slab_mt_heap*>(ctx), offset);
+  (void)slab_heap_free(static_cast<slab_heap*>(ctx), offset);
 }
 
 void* mi_alloc(void*, std::size_t size) { return mi_malloc(size); }
@@ -99,9 +99,9 @@ double batch(const Allocator& allocator) {
 void threadWorker(Allocator allocator) {
   if (allocator.kind == ALLOC_SLAB_C) {
     int code = 0;
-    allocator.ctx = slab_mt_heap_new(g_pool, &code);
+    allocator.ctx = slab_heap_new(g_pool, &code);
     if (allocator.ctx == nullptr) {
-      std::fprintf(stderr, "slab_mt_heap_new failed: %d\n", code);
+      std::fprintf(stderr, "slab_heap_new failed: %d\n", code);
       return;
     }
   }
@@ -167,13 +167,13 @@ void runAllocator(const Allocator& allocator) {
 
 void memoryReport() {
   int code = 0;
-  slab_mt_pool* pool = slab_mt_new(kCapacity, kPageSize, 3, 1, &code);
+  slab_pool* pool = slab_new(kCapacity, kPageSize, 3, 1, &code);
   if (pool == nullptr) {
     return;
   }
-  slab_mt_stats_t stats;
-  if (slab_mt_stats(pool, &stats) != SLAB_MT_OK) {
-    slab_mt_destroy(pool);
+  slab_stats_t stats;
+  if (slab_stats(pool, &stats) != SLAB_OK) {
+    slab_destroy(pool);
     return;
   }
   const std::size_t sizes[] = {9, 17, 33, 65, 129, 257, 513, 1025, 2049, 4097, 8193};
@@ -191,21 +191,21 @@ void memoryReport() {
     std::cout << "memory size=" << size << " slab_class=" << slab_class
               << " mimalloc_usable=" << usable << std::endl;
   }
-  slab_mt_destroy(pool);
+  slab_destroy(pool);
 }
 
 }  // namespace
 
 int main() {
   int code = 0;
-  g_pool = slab_mt_new(kCapacity, kPageSize, 3, kMaxHeaps, &code);
+  g_pool = slab_new(kCapacity, kPageSize, 3, kMaxHeaps, &code);
   if (g_pool == nullptr) {
-    std::fprintf(stderr, "slab_mt_new failed: %d\n", code);
+    std::fprintf(stderr, "slab_new failed: %d\n", code);
     return 1;
   }
-  slab_mt_heap* heap = slab_mt_heap_new(g_pool, &code);
+  slab_heap* heap = slab_heap_new(g_pool, &code);
   if (heap == nullptr) {
-    std::fprintf(stderr, "slab_mt_heap_new failed: %d\n", code);
+    std::fprintf(stderr, "slab_heap_new failed: %d\n", code);
     return 1;
   }
 
@@ -218,6 +218,6 @@ int main() {
   runAllocator(mimalloc);
   runAllocator(crt);
 
-  slab_mt_destroy(g_pool);
+  slab_destroy(g_pool);
   return 0;
 }

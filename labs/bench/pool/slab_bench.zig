@@ -1,14 +1,14 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
-//! slab_mt 与 libc malloc 的自计时基准: 同一台机器、同一批负载, 只做相对比较。
+//! slab 与 libc malloc 的自计时基准: 同一台机器、同一批负载, 只做相对比较。
 //!
 //! 负载与 `labs/bench/pool/mimalloc/bench.cpp`、`labs/bench/pool/slab_c/bench.cpp` 保持一致:
 //! 固定尺寸分配/释放、批量分配后整批释放、多线程各自分配/释放。计时不含内容访问,
 //! 结果用 `std.mem.doNotOptimizeAway` 挡住优化消除。
 
 const std = @import("std");
-const slab = @import("slab_mt");
+const slab = @import("slab");
 
 /// 与另两个 harness 相同的尺寸与迭代数
 const sizes = [_]usize{ 16, 64, 256, 1024, 8192 };
@@ -33,9 +33,9 @@ fn churnSlab(heap: *slab.Heap, size: usize, pairs: u64, io: std.Io) f64 {
     const begin = nowNs(io);
     var index: u64 = 0;
     while (index < pairs) : (index += 1) {
-        const offset = heap.alloc(size) catch @panic("slab_mt 分配失败");
+        const offset = heap.alloc(size) catch @panic("slab 分配失败");
         std.mem.doNotOptimizeAway(offset);
-        heap.free(offset) catch @panic("slab_mt 释放失败");
+        heap.free(offset) catch @panic("slab 释放失败");
     }
     return @floatFromInt(nowNs(io) - begin);
 }
@@ -57,10 +57,10 @@ fn batchSlab(heap: *slab.Heap, io: std.Io) f64 {
     var round: usize = 0;
     while (round < batch_rounds) : (round += 1) {
         for (&handles) |*handle| {
-            handle.* = heap.alloc(batch_size) catch @panic("slab_mt 分配失败");
+            handle.* = heap.alloc(batch_size) catch @panic("slab 分配失败");
         }
         for (handles) |handle| {
-            heap.free(handle) catch @panic("slab_mt 释放失败");
+            heap.free(handle) catch @panic("slab 释放失败");
         }
     }
     return @floatFromInt(nowNs(io) - begin);
@@ -85,9 +85,9 @@ fn threadWorker(pool: *slab.Pool, pairs: u64) void {
     const heap = pool.acquireHeap() catch @panic("领线程堆失败");
     var index: u64 = 0;
     while (index < pairs) : (index += 1) {
-        const offset = heap.alloc(64) catch @panic("slab_mt 分配失败");
+        const offset = heap.alloc(64) catch @panic("slab 分配失败");
         std.mem.doNotOptimizeAway(offset);
-        heap.free(offset) catch @panic("slab_mt 释放失败");
+        heap.free(offset) catch @panic("slab 释放失败");
     }
 }
 
@@ -132,12 +132,12 @@ fn report(allocator: []const u8, scenario: []const u8, size: usize, threads: usi
     );
 }
 
-fn reportChurn(comptime which: enum { slab_mt, malloc }, heap: *slab.Heap, io: std.Io) void {
+fn reportChurn(comptime which: enum { slab, malloc }, heap: *slab.Heap, io: std.Io) void {
     for (sizes, churn_pairs) |size, pairs| {
         var samples: [repeats]f64 = undefined;
         for (&samples) |*sample| {
             sample.* = switch (which) {
-                .slab_mt => churnSlab(heap, size, pairs, io),
+                .slab => churnSlab(heap, size, pairs, io),
                 .malloc => churnMalloc(size, pairs, io),
             };
         }
@@ -145,23 +145,23 @@ fn reportChurn(comptime which: enum { slab_mt, malloc }, heap: *slab.Heap, io: s
     }
 }
 
-fn reportBatch(comptime which: enum { slab_mt, malloc }, heap: *slab.Heap, io: std.Io) void {
+fn reportBatch(comptime which: enum { slab, malloc }, heap: *slab.Heap, io: std.Io) void {
     var samples: [repeats]f64 = undefined;
     for (&samples) |*sample| {
         sample.* = switch (which) {
-            .slab_mt => batchSlab(heap, io),
+            .slab => batchSlab(heap, io),
             .malloc => batchMalloc(io),
         };
     }
     report(@tagName(which), "batch", batch_size, 1, median(&samples), @as(u64, batch_blocks) * batch_rounds);
 }
 
-fn reportThreads(comptime which: enum { slab_mt, malloc }, pool: *slab.Pool, io: std.Io) void {
+fn reportThreads(comptime which: enum { slab, malloc }, pool: *slab.Pool, io: std.Io) void {
     for (thread_counts) |threads| {
         var samples: [repeats]f64 = undefined;
         for (&samples) |*sample| {
             sample.* = switch (which) {
-                .slab_mt => threadsSlab(pool, threads, io),
+                .slab => threadsSlab(pool, threads, io),
                 .malloc => threadsMalloc(threads, io),
             };
         }
@@ -175,10 +175,10 @@ pub fn main(init: std.process.Init) !void {
     defer pool.deinit();
 
     const heap = try pool.acquireHeap();
-    reportChurn(.slab_mt, heap, io);
+    reportChurn(.slab, heap, io);
     reportChurn(.malloc, heap, io);
-    reportBatch(.slab_mt, heap, io);
+    reportBatch(.slab, heap, io);
     reportBatch(.malloc, heap, io);
-    reportThreads(.slab_mt, &pool, io);
+    reportThreads(.slab, &pool, io);
     reportThreads(.malloc, &pool, io);
 }

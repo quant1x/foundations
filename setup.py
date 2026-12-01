@@ -20,9 +20,9 @@ _POSIX_ARGS = ["-std=c11"]
 setup(
     ext_modules=[
         Extension(
-            "mpr.base._slab_mt",
-            sources=["mpr/base/_slab_mt.c", "mpr/base/slab_mt.c"],
-            depends=["mpr/base/slab_mt.h"],
+            "mpr.base.slab_python",
+            sources=["mpr/base/slab_python.c", "mpr/base/slab.c"],
+            depends=["mpr/base/slab.h"],
             include_dirs=["mpr/base"],
             extra_compile_args=_WINDOWS_ARGS if sys.platform == "win32" else _POSIX_ARGS,
         )
