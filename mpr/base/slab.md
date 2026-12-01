@@ -21,12 +21,12 @@ Python 是绑定层。按用户决定不走仓库默认的「Python spec → Rus
 **当前位置与下一步**：无锁线程安全（每线程一个堆，含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
 CPython 扩展与 ctypes 两条绑定均已落地，基准见
 [`labs/bench/pool/`](../../labs/bench/pool/README.md)（1 KiB 以上、批量与多线程吞吐快于 mimalloc v3.7.1，
-小对象单次分配仍慢约 1.7 倍）；下一步是按平台出 wheel（见 §5 TODO）。
+小对象单次分配仍慢 1.2–1.8 倍）；下一步是按平台出 wheel（见 §5 TODO）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | 规范实现 | C11（本模块规范） | `mpr/base/slab.c` / `.h` | 已落地 | 池、页协议与 C ABI 的规范；语义变更先改这里 |
-| 对等实现 | Zig（对齐 C11） | `mpr/base/slab.zig`（`mpr_slab`） | 已落地 | 行为由差分用例约束；热路径拆分尚未同步（见 §5 TODO） |
+| 对等实现 | Zig（对齐 C11） | `mpr/base/slab.zig`（`mpr_slab`） | 已落地 | 逐函数对齐 C11（含热/慢路径拆分、页指针链头、`small_limit`），行为由差分用例约束 |
 | 绑定 | Python（扩展优先） | `mpr/base/slab_python.c` | 已落地 | 引擎静态链入, 不依赖外部动态库; 每线程堆走 `Py_tss_t`; 单次调用比 ctypes 快 10–23 倍 |
 | 绑定 | Python（ctypes 退回） | `mpr/base/slab.py` | 已落地 | 参数编组与错误映射；调用期间释放 GIL；扩展未构建时使用 |
 | — | Rust（仓库默认生产） | — | 未参与 | 本模块按上述例外不以 Rust 实现 |
@@ -139,6 +139,9 @@ CPython 扩展与 ctypes 两条绑定均已落地，基准见
 | 14 | 小对象 churn 6.6 ns，是 mimalloc v3.7.1 的 2.3 倍 | 先怀疑逐次校验（代际 / 对齐 / 属主），逐层关掉只找得到 15–18%；反汇编 `heap_alloc` 才看到真开销 | 大对象路径与 `drain_remote` 被内联进 `heap_alloc`：每次调用 8 个 push + 8 个 pop，还无条件加载 `slots_per_page`。热路径只留「链头页弹一块」，其余落 `noinline` 慢路径，`small_limit` 一次比较筛掉非法尺寸与大对象 | 16 B 6.6 → 4.5；batch 7.1 → 5.3；8 线程 1.30 → 0.87 |
 | 15 | `class_head` 存页号，取页还要再算一次 `pages + page_no` | 反汇编：`class_head[slot]` → `pages[]` 是连着的两条依赖加载 | 直接存 `page_t *`；`heap_next` / `class_prev` 仍是页号，只有冷路径做换算 | 各档再降 3–5% |
 | 16 | 选类改区间算术，没变快 | 16 B 略快，256 B 慢 0.5 ns、1 KiB 慢 0.8 ns：分支链在非整档尺寸上判罚 | 保留查表，不做算术化 | 撤回 |
+| 17 | 对着 mimalloc v3.7.1 仍慢 1.2–1.8 倍，怀疑有没学到的技巧 | 逐行读它的 `alloc.c` / `free.c` / `page.c`：分配同样是 4 次依赖加载的同构链，释放还多一层 `call`；它比我们多的反而是 `local_free` + `thread_free` 两条链、retire 到期、QSBR、空闲链指针编码 | 照抄它唯一的结构差异「进出双链」（`local_free` 只收、`free` 只发，收集时整体换头） | 3.66 对 3.53，**更慢**——churn 每两次分配就要收集一次。撤回 |
+| 18 | 同一份源码换成 clang 前端（`zig cc`，MSVC ABI） | 怀疑是 MSVC 代码生成差 | 用同一份 `slab.c` 分别用 MSVC 与 zig cc 编，同一 harness 交替跑 | 4.39 对 3.59，**zig cc 更慢**；MSVC 不是短板 |
+| 19 | 把 `free` 的冷分支（大对象路由、跨线程 CAS、非 2 幂对齐校验）挪出热函数 | 它的 `mi_free` 只判归属，压链在另一层 | 冷分支落 `noinline`，对齐校验改为 `offset & block_mask` 一步 | 3.41 对 3.61，快 0.2 ns；但代价是把 48/80/96/112 这些非 2 的幂档推去慢路径，每次释放多一次 `call`。真实负载会亏回去，不采用 |
 
 三条边界：
 
@@ -149,7 +152,7 @@ CPython 扩展与 ctypes 两条绑定均已落地，基准见
 
 试过又撤回的一条：按尺寸类维护「整页空闲」页栈，想把回收做成 O(1)。8 线程随机压力下它会把仍有
 活块的页还回 buddy（表现为 `InvalidPointer` 与 `free_count` 下溢），根因没定位到；而绑页改惰性之后
-回收本身只有 0.4–0.5 µs，收益也不成立。
+回收本身只有 0.4–0.5 µs，收益也不成立。两套实现都已不含这套机制，回收统一扫尺寸类的页链。
 
 ## 3. 依赖
 
@@ -218,9 +221,10 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 
 ### 4.5 基准测试
 
-基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：C11 版与 mimalloc v3.7.1 各用原生工具链
-构建、跑同一组负载。小对象 churn 上 mimalloc v3 仍快 1.4–1.8 倍（2.6–3.3 对 4.4–4.5 ns），1 KiB 以上、
-8 KiB、batch 与多线程聚合我们全面反超（1 KiB 0.70、8 KiB 0.30、batch 0.81、8 线程 1.36）。
+基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：C11、Zig 与 mimalloc v3.7.1 各用原生工具链
+构建、跑同一组负载。小对象单线程 churn 上 mimalloc v3 仍快 1.2–1.8 倍（2.7–3.4 对 4.2–4.7 ns），1 KiB 以上、
+8 KiB、batch 与多线程聚合全面反超（1 KiB 0.63、8 KiB 0.28、batch 0.70、8 线程 1.38）；Zig 侧单线程 churn
+比 C11 快 0.3–0.5 ns，batch 与多线程反过来慢一档。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。
 
 Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 57 ns；
@@ -289,4 +293,3 @@ cd <临时目录> && python -c "import mpr.base.slab as s; print(s.binding())"
 | 发行物只覆盖构建机平台 | wheel 的标签是 `cp313-win_amd64` 这类，其他平台与解释器只能从 sdist 编译 | 要免编译安装就得按平台出 wheel（CI 矩阵），目前没做 | §1 / §4.1 | #155 | 中 |
 | 动态库随发行物 | `ctypes` 退回路径仍需要 `zig build slab-lib` 的产物，发行物里没有 | 扩展覆盖了主路径，退回路径只在源码树里用 | §1 / §4.1 | #154 | 低 |
 | C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |
-| Zig 侧同步热路径拆分 | `slab.zig` 的 `heapAlloc` 仍把大对象路径与远程收编内联在一处，每次调用背大栈帧 | 先看 C11 侧能否再把差距压下来，避免同步两遍 | §2.2 #14 | #158 | 中 |
