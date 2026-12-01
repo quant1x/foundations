@@ -54,6 +54,8 @@ labs-license-audit = "panshi.tool.license.audit.cli:main"
 labs-run-module = "panshi.tool.run_module:main"
 # VS Code 配置: .vscode-default/ 与 .vscode-<platform>/ 深合并成 .vscode/
 labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
+# 性能剖析: CPU 火焰图与 PGO（C++ / Rust / Go / Java / Zig）
+labs-profile = "panshi.tool.profile.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]

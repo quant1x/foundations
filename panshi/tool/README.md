@@ -1,7 +1,7 @@
 # tool：工程任务工具
 
 与仓库基础设施打交道的工具都收在这一层：工单、发布，以及版权头、许可证审计、VS Code 配置同步、
-模块运行器。
+性能剖析（火焰图与 PGO）、模块运行器。
 
 ## 目录
 
@@ -11,6 +11,7 @@
 | `git/pr/` | Pull Request：新建（Codeberg / Gitee / GitHub） | `labs-git-pr` |
 | `git/_libs/` | git 工具共用层：HTTP / 配置 / git 状态推导，不反向引用功能包 | — |
 | `publish/` | 发布流水线：构建、检查、上传 | `labs-tool-publish` |
+| `profile/` | 多语言 CPU 火焰图与 PGO：perf/ETW/JFR 采集、pprof/folded/JFR 输入、Rust/C++/Go/Java PGO | `labs-profile` |
 | `license/` | 许可证合规工具域：`header/`（写头）与 `audit/`（审计）同处一层 | — |
 | `license/header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
 | `license/audit/` | 第三方依赖许可证审计与归档，按语言扫描，每个库只留最新版本并校验归档与声明一致 | `labs-license-audit` |
@@ -26,6 +27,7 @@
 python -m panshi.tool                        # 本层索引: 列出子包与用法
 python -m panshi.tool.license.audit          # 子包工具
 python -m panshi.tool.license.header -n      # 子包工具
+python -m panshi.tool.profile --help         # 性能剖析
 python -m panshi.tool.run_module x.py        # 单文件工具
 ```
 

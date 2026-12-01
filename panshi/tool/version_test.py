@@ -20,6 +20,7 @@ from panshi.tool.git.pr.__main__ import main as pr_main
 from panshi.tool.license.audit.cli import main as audit_main
 from panshi.tool.license.audit.fetch import main as fetch_main
 from panshi.tool.license.header.cli import main as header_main
+from panshi.tool.profile.cli import main as profile_main
 from panshi.tool.publish.__main__ import main as publish_main
 from panshi.tool.vscode_sync.cli import main as vscode_sync_main
 
@@ -32,6 +33,7 @@ _ENTRIES: tuple[tuple[str, Callable[[list[str] | None], object]], ...] = (
     ("labs-license-audit", audit_main),
     ("python -m panshi.tool.license.audit.fetch", fetch_main),
     ("labs-vscode-sync", vscode_sync_main),
+    ("labs-profile", profile_main),
 )
 
 

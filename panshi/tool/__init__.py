@@ -5,8 +5,9 @@
 """工具领域: 与仓库基础设施打交道的工程任务.
 
 目录名单数 `tool`, 因为它是一个**领域层**而不是"一堆工具"的集合名: 领域下按模块/功能分层
-(`git/issue`、`publish`), 以及 `license`(其下 `header` 写头与 `audit` 审计)、`vscode_sync` 两个
-工具子包与单文件工具 `run_module.py`。复数既不合 Python 的包命名习惯, 也会让 CLI 的段位对不上 ——
+(`git/issue`、`publish`), 以及 `license`(其下 `header` 写头与 `audit` 审计)、`vscode_sync`、
+`profile`(火焰图与 PGO) 三个工具子包与单文件工具 `run_module.py`。复数既不合 Python 的包命名
+习惯, 也会让 CLI 的段位对不上 ——
 命令 `labs-tool-publish` 里的 `tool` 段, 在路径里应当能找到对应的这一层。
 
 放 `panshi` 下而非顶层: 顶层包名过于通用, 随 wheel 装到 site-packages 会与其它发行版撞名;
