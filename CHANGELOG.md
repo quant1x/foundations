@@ -3,6 +3,264 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.85] - 2026-12-01
+### Changed
+- feat[python,rust]:新增 slab 内存池
+  - 工单：#153
+  - 变更概述：新增 SlabPool，覆盖页切分、2 的幂槽位分级、大对象连续整页、空闲页段合并、整池释放与统计快照；分配以字节偏移返回，Python 用 bytearray 模拟、Rust 用 Vec<u8>，同一串操作两侧得到同一组偏移
+  - 文件范围：mpr/base/slab.py、slab_test.py、slab.rs、slab.md，以及 mpr/base/{mod.rs,README.md,_api.py} 与 mpr/README.md 的索引更新
+  - 语义一致：10 条同名用例两侧逐条对齐；固定样本的偏移序列 0 / 8 / 4096 / 8192 / 12288 / 16384 / 20480，释放后复用 0 与 28672，末态 pages_free=7、bytes_used=22584 完全一致
+  - 其他说明：池内不加锁，单线程语义，并发由调用方加锁；C++ / Go / Zig 未落地，文档留列留行并在 §5 登记；mpr.base.SlabPool 已可按需导入
+  - 验证：Python 10 项；Rust 10 项（mpr 全量 108 项）；ruff / pyright / cargo clippy -D warnings / rustfmt --check 干净；3 万步随机分配释放压测无重叠、结束后页全回收
+- feat[zig,python]:slab_mt 改为每线程堆并新增 mimalloc 对比基准
+  - 工单：#154
+  - 变更概述：slab_mt 重写为每线程堆 + 页内自由链 + 页级远程释放链 + 空页回收；快路径不再有全局自由链、位图与原子操作；大对象仍走 buddy；C ABI 改为 heap 句柄，Python 绑定用 threading.local 隐藏线程堆；新增 labs/bench 与 mimalloc 原生对比
+  - 文件范围：mpr/base/slab_mt.{zig,py} 与两侧用例、slab_mt.md、mpr/base/{README.md,_api.py}、mpr/README.md、build.zig、labs/bench/**、labs/README.md
+  - 语义一致：Zig 与 Python 跑同一组用例（10 / 12 项），固定样本偏移 0 / 8 / 4096 / 8192 / 12288 / 16384 / 24576、末态 pages_free=9、bytes_used=14400 一致；跨线程释放、空页回收与线程堆上限单独覆盖
+  - 其他说明：重复释放不再检测（快路径不写占用位图）；线程堆上限默认 64；大对象与批量页仍走全局 buddy，已登记后续 TODO
+  - 验证：zig build test 23/23 步（slab_mt 10/10）；Python 12 项；既有 slab_test 10 项不回退；zig fmt / ruff / pyright 干净；基准见 labs/bench/README.md
+- perf[zig,python]:slab_mt 大对象线程本地缓存与 64 KiB 默认页
+  - 工单：#154
+  - 变更概述：大对象按阶缓存在线程堆里，分配/释放只动本地链，缓存空/满才走全局 buddy；默认页从 4096 改为 65536，8 KiB 及以下改走槽位；基准 C++ harness 的挡优化指针改为 thread_local，消除所有线程写同一缓存行
+  - 文件范围：mpr/base/slab_mt.{zig,py} 与两侧用例、slab_mt.md、labs/bench/README.md、labs/bench/mimalloc/bench.cpp
+  - 语义一致：Zig 11 项、Python 13 项通过；固定样本（显式 page_size=4096）的偏移序列与末态统计不变，另加默认页 64 KiB 的用例
+  - 其他说明：8 KiB 从 39.1 ns 降到 14.6 ns（本地大对象缓存），64 KiB 页后 5.8 ns；batch 从 46.8 ns 降到 6.4 ns；mimalloc 的线程数原先被共享 volatile 指针压住（#136 T2/T3），修复后同样伸缩
+  - 验证：zig build test 23/23 步（slab_mt 11/11）；Python 13 项；既有 slab_test 10 项不回退；zig fmt / ruff / pyright 干净
+- feat[multi]:新增 C11 版 slab_mt 并优化热路径除法
+  - 工单：#154
+  - 变更概述：新增 C11 版 slab_mt（每线程堆、页内自由链、页级远程释放、按阶大对象缓存、buddy，接口与 Zig 的 C ABI 同名）与 C 用例；Zig 与 C 的分配/释放热路径把 offset / page_size 的运行时除法改为缓存的 page_shift 移位与掩码；新增 labs/bench/slab_c 原生 CMake 基准，跑 C11 / Zig / mimalloc 三方对比
+  - 文件范围：mpr/base/slab_mt.{c,h}、slab_mt_test.c、slab_mt.zig、slab_mt.md、mpr/base/README.md、labs/bench/slab_c/**、labs/bench/README.md、labs/README.md
+  - 语义一致：C11 版按 Zig 的同一组语义实现并通过 6 组 45 条断言；Zig 11 项用例全绿，固定样本偏移与末态统计不变
+  - 其他说明：C 版 churn 从 9.4–11.6 ns 降到 6.0–6.3 ns，Zig 从 5.8 ns 降到 5.2–5.7 ns；两版在 256 B / 1 KiB / 8 KiB churn 上快于 mimalloc，mimalloc 在 16/64 B 与 batch 上略优
+  - 验证：ctest 1/1；zig build test 23/23 步（slab_mt 11/11）；Python 13 项；ruff / pyright / zig fmt 干净
+- fix[multi]:基准补内存开销对照并记录 batch 噪声
+  - 工单：#154
+  - bench：新增 memoryReport，按请求字节打印 slab_mt 槽宽与 mimalloc usable_size
+  - labs/bench/README.md：补内存开销对照表与 batch 波动说明，结论改为时间持平、内存落后
+  - mpr/base/slab_mt.md：TODO 增加密集尺寸类一项，说明 2 的幂槽宽最多浪费 2 倍
+- feat[multi]:slab_mt 尺寸类改密集分档
+  - 工单：#154
+  - Zig 与 C11 两版：槽宽 8 字节一档到 64 字节，之后每个 2 的幂区间再分 4 档（约 1.25 倍），
+    类数 13 → 44，单块内部碎片上限从 100% 降到 25%，与 mimalloc 的 usable_size 对齐
+  - 释放的对齐校验：2 的幂槽宽走掩码，其余用 ceil(2^32/槽宽) 回乘，保留错对齐检测
+  - 槽宽、槽数、掩码、整除因子随页保存，释放路径只读当前页，不再二次索引类表
+  - 分配按 (size - 1) >> min_shift 查表选类，省掉区间算术分支
+  - Stats 的 class 数组 32 → 48，C 头文件与 Python ctypes 同步；页结构体填满 64 字节
+  - 用例：Zig 12 项（新增密集分档碎片上限与逐类落位）、C 7 组 54 条断言（同类检查）
+  - 基准：Zig churn 5.4–5.7 ns，256 B / 1 KiB / 8 KiB 快于 mimalloc；C11 与 mimalloc 同档
+- feat[python]:slab_mt 新增 CPython 扩展绑定
+  - 工单：#155
+  - `mpr/base/_slab_mt.c`：CPython 扩展，导出与 ctypes 同名的 `SharedSlabPool` 类型
+    （`alloc` / `alloc_zeroed` / `free` / `reset` / `write` / `read` / `stats` / `close` 与四个只读属性）
+  - 引擎不换：`configure(path)` 加载同一份 `slab_mt` 动态库并缓存函数指针，调用是直接 C 调用；
+    路径仍由 Python 侧按 `SLAB_MT_LIB` → `zig-out/` 的规则解析后传入
+  - 每线程堆存 `Py_tss_t`，不再经过 `threading.local()` 的属性查找
+  - `slab_mt.py`：扩展可用时 `SharedSlabPool` 指向扩展类型，否则退回 ctypes；路径发现抽成 `_library_path`
+  - `labs/ext/slab_mt/`：原生 CMake 工程，产物直接落进 `mpr/base/`；`.pyd` 加入 `.gitignore`
+  - 开销（64 字节，单线程 20 万次取最小）：`free` 478.6 → 58.1 ns，分配+释放 1316.7 → 71.6 ns
+  - 用例：扩展与 ctypes 两条绑定各 13 项全绿；`zig build test` 12/12；C11 用例通过；ruff/pyright 干净
+- feat[python]:slab_mt 扩展改为静态链入引擎并接入打包
+  - 工单：#155
+  - `_slab_mt.c` 不再 dlopen 动态库：与 `slab_mt.c` 编进同一个扩展，去掉 `configure`，
+    `slab_mt.py` 只按扩展是否可导入选择绑定
+  - 新增 `setup.py` 声明 `ext_modules`：MSVC 用 `/std:c11 /experimental:c11atomics`，
+    POSIX 用 `-std=c11`（pyproject 的 ext-modules 不支持按平台给编译参数）
+  - `MANIFEST.in` 登记 `setup.py` 与 C 源码，sdist 安装时现场编译
+  - 开销（引擎为 C11 版）：`free` 478.6 → 49.9 ns，分配+释放 1316.7 → 57.4 ns
+  - `python -m build` 产出 `cp313-win_amd64` wheel，内含 `_slab_mt.cp313-win_amd64.pyd`；
+    从该 sdist 再建 wheel、装到独立目录后 `binding()` 为 extension
+  - 文档同步：绑定选择、打包命令、wheel 只覆盖构建机平台一条写进 TODO
+- docs[python]:写清 slab_mt 的打包与发布步骤
+  - 工单：#155
+  - `mpr/base/slab_mt.md` 新增 §4.7 打包与发布：构建命令、两个产物里各有什么、平台标签的含义、
+    发完的验收命令，以及版本号由 tag 决定的约束
+  - `CONTRIBUTING.md` §9 补一条：带 C 扩展的模块随 `panshi` 编进 wheel，细则指向模块文档
+  - 按文档原样复跑：`python -m build --sdist --wheel` 产出 tar.gz 与 cp313-win_amd64 wheel，
+    装到独立目录后 `binding()` 为 extension
+- fix[multi]:slab_mt 补零值保护与并发不变式说明, 新增跨线程释放压力用例
+  - 工单：#154
+  - `ilog2_floor` 增加 `value == 0` 的返回, 避免 `__builtin_clzll(0)` 的未定义行为
+  - 把「2^32」提成 `SLAB_MT_MAGIC_BASE`, 并给 `class_of` 补上查表范围的前置条件
+  - 写清两条并发推理: 池头注释给出「每块只释放一次」推出的空闲数不变式, `reclaim_empty` 据此说明
+    回收不会与在途的 `push_remote` 重叠; `drain_remote` 的 `acq_rel` 交换已与各次 release CAS 同步,
+    链指针用 `relaxed` 读是正确的
+  - 同一套说明同步到 `slab_mt.zig` 的对应函数
+  - 新增 `test_cross_thread_free_stress`: 4 线程互相释放对方的块并各自继续分配, 覆盖远程释放 + 空页回收;
+    两个引擎各连跑 20 次无失败
+- test[python]:slab_mt 新增两绑定对拍用例
+  - 工单：#155
+  - `BindingParityTest`：扩展（C11 引擎）与 ctypes（Zig 引擎）跑同一段分配 / 释放 / 读写 / `reset`，
+    逐值比较偏移序列与整份统计快照，两个引擎跑偏时这条先红
+  - 缺扩展时对拍用例跳过，其余用例照常在 ctypes 路径上跑
+  - 文档 §4.1 用例数改为 15，§4.6 记下对拍口径
+- refactor[multi]:labs/bench 按被测对象分目录, 内存池基准移入 pool
+  - 工单：#156
+  - `labs/bench/pool/`：Zig 基准、mimalloc 工程、C11 工程与说明文档整体移入
+  - `labs/bench/README.md` 改为索引：只列被测对象与入口，写出「各用原生工具链、各测各的」约定
+  - 跟随改路径：`build.zig` 的基准源码、两个 CMake 工程的相对引用与命令注释、`labs/README.md`、
+    `mpr/base/slab_mt.md` 的链接与 ctest 命令
+  - 构建产物目录同步改名：`build/labs-bench-pool-slab-c`、`build/labs-bench-pool-mimalloc`
+  - 顺带删掉基准 README 里对已不存在的 `slab_bench.rs` 与 `temp/` 下一次性脚本的引用
+- feat[multi]:slab_mt 线程堆可归还复用, reset 收回堆
+  - 工单：#154
+  - 引擎（Zig / C11）：池里加无锁释放链与代际；`acquireHeap` 先弹释放链、复用同一个堆槽（页链与
+    大对象缓存一并复用），空了才发新号；`reset` 收回全部堆并把代际 +1；`heaps_used` 改用「在用堆数」
+  - C ABI：堆句柄改为令牌（堆槽 + 代际），新增 `slab_mt_heap_destroy` 归还；过期句柄返回 7
+    `SLAB_MT_STALE_HEAP`
+  - ctypes 绑定：线程局部放一个哨兵 + `weakref.finalize`，线程结束时把堆还给池；句柄过期时丢弃缓存、
+    重新领堆并重试一次
+  - CPython 扩展：池对象持有自己的 `threading.local`，finalize 只带弱引用与函数对象，不形成对池的强引用；
+    同样支持过期重领；池类型补 weakref 支持
+  - 用例：Zig 13 项（新增堆槽复用与 reset 收回）、C 8 组 63 条断言（新增复用与过期句柄）、
+    Python 17 项（新增线程反复创建、reset 后重领）
+  - 实测：64 堆的池连续创建 4096 个短命线程不再耗尽，常驻页从 64 降到 4，结束后 `heaps_used` 归零
+- docs[multi]:补 slab_mt 的优化过程与结构/取舍记录
+  - 工单：#154
+  - `labs/bench/pool/README.md`：把「诊断」一节扩成按发现顺序的八步优化过程（全局自由链 → 每线程堆 →
+    页对齐 → 大对象缓存 → 页大小 → 除法 → 密集分档 → Python 绑定 → 堆复用），每步写现象/定位/改动/数字；
+    新增「测量方法上的坑」：基准自身写共享变量、热漂移不能跨会话比较、要轮转 A/B、最小值的取法
+  - `mpr/base/slab_mt.md`：新增 §2.1 结构（池/堆/页/块四层与四条路径）与 §2.2 取舍与踩过的坑（12 条
+    现象→定位→处理，含三条明确边界）
+  - 标题与开篇改成 `pool` 基准的口径，结果表标注「同一会话、看相对关系」
+- refactor[mpr/base]:slab 命名收敛, 删单线程池、去 _mt、扩展用 slab_ 前缀
+  - 工单：#157
+  - 删除单线程池 `slab.py` / `slab.rs` / `slab.md` / `slab_test.py`，以及 `mpr/base/mod.rs` 的
+    `pub mod slab;` 与 `_api.py` 的 `SlabPool` 导出；`mpr.base.slab` 现在只有一套语义
+  - `slab_mt*` 去掉 `_mt`：`slab.zig` / `slab.c` / `slab.h` / `slab.py` / `slab.md` /
+    `slab_test.zig` / `slab_test.c` / `slab_test.py`
+  - Python 扩展按「前缀 + 后置关键字」命名为 `slab_python.c`，模块 `mpr.base.slab_python`，
+    产物 `slab_python.pyd`；`slab.py` 优先导入它
+  - C ABI 与宏同步去 `_mt`：`slab_new` / `slab_heap_*` / `SLAB_*` / `slab_pool` / `slab_heap` /
+    `slab_stats_t`；环境变量 `SLAB_MT_LIB` → `SLAB_LIB`，动态库名 `slab.dll`
+  - 构建入口：`zig build slab-lib`、`slab-bench`、模块 `mpr_slab`；`labs/ext/slab/`、
+    `labs/bench/pool/slab_bench.zig`、CMake 目标与产物名同步
+  - 文档、索引、CONTRIBUTING 的指向全部改名；基准标签统一为 `allocator=slab`
+- perf[multi]:用 mimalloc 1.15.5 重跑基准, 并统一 slab 的定位措辞
+  - 工单：#154
+  - mimalloc 已从 1.9.5 升到 1.15.5（`MI_MALLOC_VERSION 11505`），重建其静态库与基准，5 轮轮转重测：
+    Zig 版 churn 5.5–6.3 ns，全面快于 mimalloc 的 8.6–17.3 ns；batch 6.6 vs 6.6 持平；
+    C11 版 7.5–8.8 ns，与 mimalloc 同档或更快；内存分档（`mi_usable_size`）与 1.9.5 一致，无需改表
+  - `zig build slab-bench` 现在同时安装 `zig-out/bin/slab-bench.exe`，便于重复采集
+  - 定位措辞统一为「线程安全的无锁内存池」：`slab.md` 标题与开篇、`mpr/base/README.md`、`slab.py`
+    docstring、`slab.c` / `slab.h` / `slab.zig` 文件头；并明确写出「只有这一个版本，没有单线程变体」
+- docs[mpr/base]:slab 文档开篇只写是什么、有什么
+  - 工单：#154
+  - 删掉「只有一个版本 / 没有单线程变体」这类与不存在方案对照的说明，开篇仍按「固定容量的线程安全无锁池 + 结构要点」描述
+- docs[pool]:记录三列调用边界差异与 batch 的引擎差异
+  - 工单：#154
+  - 基准文档新增「三列不在同一条调用边界」：同会话实测 C 引擎 256 B 批量, 直接调 5.87–6.28 ns/对,
+    经函数指针 6.34–6.81, 逐次代际检查约 0.2 ns; C11 列偏高 0.5–0.7 ns 来自这两层, 不是引擎慢
+  - 结果表下加提示, 文末补 TODO（统一调用边界、batch 的引擎差异）
+- perf[multi]:基准统一调用边界, 并以 C11 为 slab 的规范实现
+  - 工单：#154
+  - 三个 harness 改成同一条边界: 两个 C harness 用模板直接调用（`SlabAllocator` / `MimallocAllocator` /
+    `CrtAllocator` 各写 `take` / `give`，去掉 `Allocator` 的函数指针）；Zig harness 改为经导出的
+    C ABI 调用，不再走模块内部 API 享受内联
+  - `slab.zig` 的 C ABI 从 `export fn` 改为 `pub export fn`：只改可见性，符号与语义不变，供基准调用
+  - 同边界重测（5 轮轮转取最小）：Zig churn 5.8–6.5 / C11 6.2–6.4 / mimalloc 5.5–11.2；
+    batch 6.72 / 6.63 / 5.88；8 线程聚合 1.10 / 1.12 / 1.31。C11 列从 7.5–8.8 回落到 6.2–6.4，
+    之前的差距主要是边界造成的
+  - `slab_test.py` 新增随机差分用例：两套引擎跑同一串随机操作（含 `reset`），逐步比较偏移与统计快照
+  - 文档：`slab.md` 把 C11 定为规范实现、Zig 逐函数对齐（对齐由差分用例约束）；基准 README 记录
+    边界历史、剩余的两处干扰（跨 harness 的 mimalloc、每个分配器一个进程）
+- docs[pool]:记录空页回收的尾延迟测量
+  - 工单：#154
+  - 基准文档新增「尾延迟：空页回收是唯一的慢路径」：64 MiB 池、1023 页各留 1 个活块时，
+    触发回收的那次 alloc 实测 10–11 µs，稳态是 6 ns 量级
+  - 试过「远程链为空时跳过原子交换」，实测无差别，未保留
+  - 模块与基准的 TODO 各记一条：按尺寸类维护整页空闲页栈，把回收做到 O(1)
+- perf[multi]:slab 绑页改惰性自由链, 首次分配从十几微秒降到百纳秒
+  - 工单：#154
+  - 起因：对照一篇分配器长跑对比（碎片 / 峰值回收 / 尾延迟），量了我们自己的尾延迟
+  - 定位：`bind_page` 会把整页空闲块预先串成自由链——64 KiB 页、8 字节槽要写 8192 个指针。
+    实测全新池第一次 `alloc` 要 16–50 µs，触发回收的那次 10–11 µs
+  - 改法（C11 为准，Zig 逐函数对齐）：页内加 `bump` 槽号，新鲜页顺序发、块被释放时才进自由链；
+    尺寸类页链改成双向（`class_prev`），摘链 O(1)
+  - 结果：全新池第一次 `alloc` 200–300 ns，触发回收的 `alloc` 0.4–0.5 µs
+  - 试过又撤回的两条：「远程链为空时跳过原子交换」实测无差别；「整页空闲页栈做 O(1) 回收」在
+    8 线程随机压力下会把仍有活块的页还回 buddy，撤掉并在文档记下
+  - 用例：Zig 13 项、C 8 组 63 条、Python 18 项（两条绑定），随机差分用例覆盖 C 与 Zig 的一致性
+- docs[multi]:补惰性绑页一节与 slab 的结构/坑记录
+  - 工单：#154
+  - 基准文档的优化过程补第 9 步（绑页预建自由链 -> 惰性 bump），并把尾延迟一节的两次未采用尝试写清
+  - slab.md 的 §2.1 页字段补 bump / class_prev，§2.2 表格补第 13 条（首次分配十几微秒），
+    并记下「整页空闲页栈」试过又撤回的原因
+- docs[pool]:拆解与 mimalloc 的剩余差距
+  - 工单：#154
+  - 同进程实测: 模块内部调用 6.09–6.18 ns, 经 C ABI 6.28–6.39 ns, 边界差约 0.2 ns
+  - 结论写进基准文档: 引擎本身与 mimalloc 持平; 表里更大的差距来自 ABI 边界与 harness 上下文
+    (mimalloc 在两个 harness 之间就能差 20%), 并给出两条收窄路径的取舍
+- fix[multi]:slab 块对齐补到 max_align_t, 16 字节以上按 16 的倍数分档
+  - 工单：#154
+  - 问题：尺寸类原来按 8 字节步长排到 64（8/16/24/32/40/48/56），24、40、56 三档的块只有
+    8 字节对齐；把 `long double`、SSE 类型放进这种块属于未定义行为
+  - mimalloc 的口径：`MI_MAX_ALIGN_SIZE = 16`，64 位下走 `MI_ALIGN2W`，尺寸类从 16 起就是 16 的倍数
+  - 改法（C11 为准，Zig 对齐）：8 / 16 / 32 / 48 / 64，之后仍是每个 2 的幂区间 4 档
+  - 结果：`mi_usable_size` 对照逐点一致（17→32、33→48、65→80、129→160 …），单块碎片上限仍是 25%
+  - 用例：三侧各加一条对齐用例（1..2048 字节逐一分配，`size <= 8` 验 8 对齐、其余验 16 对齐）
+  - 文档：§2 补「对齐」口径；基准的内存对照表同步为与 mimalloc 逐点相同
+- perf[bench]:基准改成一个分配器一个进程, 重录三方结果
+  - 工单：#154
+  - 三个 harness 都要一个分配器参数（`slab|malloc`、`slab_c|mimalloc|malloc`、`mimalloc|malloc`），
+    一次进程只测一个：同进程里连着跑，后跑的会吃到先跑的预热与频率状态
+  - 实测证据：把 slab_c 与 mimalloc 的运行顺序对调，先跑的普遍慢 1.5–2 ns，mimalloc 自己在两种顺序
+    之间差 30%（8.59/5.61 对 6.59/4.95）
+  - 采集按 5 轮轮转、每轮每个分配器各起一个进程，取最小值
+  - 重录结果：Zig 版只在 16 B churn 落后 0.4 ns（6.80 对 6.40），64 B 持平，
+    256 B / 1 KiB / 8 KiB / batch / threads 全部持平或反超（8 KiB 6.46 对 15.55）；C11 列仍慢 0.5–1.4 ns
+  - 文档同步：运行命令带分配器参数、采样口径、顺序效应的实测表、剩余 TODO 重写
+- fix[bench]:改用 mimalloc v3.7.1 重测并更正版本口径
+  - 工单：#154
+  - 之前的对比用的是 mimalloc v1 线（dev 分支, MI_MALLOC_VERSION 11505 / 标签 v1.15.4）;
+    mimalloc 维护 v3 / v2 / v1 三条并行发布线, 最新发布是 v3.7.1（dev3, 30701）
+  - 用 v3.7.1 重编 mimalloc 基准, 一个分配器一个进程、5 轮轮转重测:
+    16 B 6.28 对 2.73, 64 B 5.87 对 2.71, 256 B 6.05 对 3.23, 1 KiB 6.20 对 6.63,
+    8 KiB 5.86 对 14.93, batch 6.59 对 7.07, 8 线程 1.10 对 0.81
+  - 差距的主因写进文档: v3 的页头就在对齐 chunk 里, free 用指针掩码直接得到页头、不做校验;
+    我们的页元数据在独立页表, free 多一次依赖访存加三四个分支
+  - TODO 改为「页头搬进页首」, 并标明代价（每页少 64 字节、reset 与统计要重写）
+- perf[cpp]:slab 分配热路径拆出慢路径, 小对象 churn 降三成
+  - 工单：#158
+  - 反汇编 heap_alloc 定位到真开销：大对象路径与 drain_remote 被内联，每次调用 8 个 push + 8 个 pop，
+    热路径还无条件加载 slots_per_page；取页是 class_head[slot] → pages[page_no] 两条依赖加载
+  - heap_alloc 只留「链头页本地链弹一块」；尺寸越界与大对象落 heap_alloc_wide，页内无块/收编远程链/
+    要新页落 heap_alloc_slow，类链提升落 move_page_to_head，三者一律 noinline
+  - 池增加 small_limit：热路径用 size - 1 >= small_limit 一次比较筛掉 size == 0、越界与大对象
+  - class_head 由存页号改为存 page_t *，pages[] 那次换算从热路径去掉；heap_next / class_prev 仍是页号
+  - 与此前判断相反：拆分后逐次校验（堆代际、块对齐、页属主）合计只占 0.38 ns，故全部保留
+  - 基准（同一会话轮转 5 轮取最小）：churn 16 B 6.59 → 4.50、64 B 6.38 → 4.49、256 B 6.41 → 4.44、
+    1 KiB 6.23 → 4.59、8 KiB 6.27 → 4.44、batch 7.07 → 5.26、8 线程聚合 1.30 → 0.87
+  - 文档：labs/bench/pool/README.md 增补优化过程第 10 节与「小于 0.5 ns 的差异先怀疑自己」，
+    mpr/base/slab.md 坑表补 #14–#16 并记下 Zig 侧同步待办
+  - 验证：slab-c-test 通过（新增尺寸边界断言）；python -m mpr.base.slab_test 19 项通过
+- refactor[cpp]:slab 去掉分配快路径里恒假的类链判断
+  - 工单：#158
+  - 快路径取的 page 就是 heap->class_head[slot]，而链头的 class_prev 恒为 SLAB_NIL，
+    「page->class_prev != SLAB_NIL 就挪到链头」这条分支不可能成立，是纯开销
+  - 慢路径仍可能出现非链头页，改用抽出来的 move_page_to_head，两处共用一份实现
+  - 实测中性（同一会话轮转：churn 16 B 3.57 → 3.62，属噪声），纯粹是去死代码与去重
+  - 验证：slab-c-test 通过；python -m mpr.base.slab_test 19 项通过
+- perf[zig]:slab 热路径与 C11 对齐, 归档 mimalloc 源码对照结论
+  - 工单：#158
+  - 变更概述：Zig 侧按 C11 的形状重排分配热路径，并清掉已空转的「整页空闲栈」
+  - 涉及语言与文件范围：Zig（`mpr/base/slab.zig`）；文档（`mpr/base/slab.md`、
+    `labs/bench/pool/README.md`）
+  - Zig 侧四处对齐：`class_head` 由存页号改为存 `?*Page`；`Pool.small_limit` 让热路径用
+    `size -% 1 >= small_limit` 一次比较筛掉 `size == 0` / 越界 / 大对象；`alloc` 只留「链头页弹一块」，
+    `allocWide` 与 `allocSlow` 都是 `noinline`；快路径删掉恒假的类链挪动判断
+  - 同时清掉 `empty_head` / `in_empty` / `empty_next` / `pushEmptyPage` / `popEmptyPage`
+    （push 只挂在 `and false` 后面，回收一直走扫页链），`Page` 补 `pad0` 保持 64 字节
+  - 语义一致性：分配/释放/回收的偏移序列与统计与 C11 逐值一致，由 `slab_test.py` 的差分用例约束；
+    清掉的是从未生效的分支，不改变任何可观察行为
+  - 文档：`labs/bench/pool/README.md` 新增「mimalloc v3.7.1 的源码对照」一节（源码逐项对比，
+    以及进出双链、换编译器、冷分支挪出三条路径的实测数字与不采用的理由），结果表换成
+    C11 / Zig / mimalloc 同窗口三方；`mpr/base/slab.md` 坑表补 #17–#19，路线图与 §4.5 更新，
+    删掉已完成的「Zig 侧同步」TODO
+  - 验证：`zig build test -Doptimize=ReleaseSafe` 112/112 通过（`mpr_slab` 14 项）；
+    `zig build slab-lib` 重建动态库后 `python -m mpr.base.slab_test` 19 项通过；
+    `slab-c-test` 通过
+- release version 0.2.85
+
 ## [0.2.84] - 2026-11-30
 ### Changed
 - feat[multi]:新增以 WAL 为核心的崩溃安全页存储与五语言系统页大小
@@ -5692,7 +5950,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...HEAD
+[0.2.85]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...v0.2.85
 [0.2.84]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...v0.2.84
 [0.2.83]: https://codeberg.org/quant1x/foundations/compare/v0.2.82...v0.2.83
 [0.2.82]: https://codeberg.org/quant1x/foundations/compare/v0.2.81...v0.2.82
