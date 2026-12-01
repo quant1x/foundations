@@ -85,6 +85,25 @@ static void test_heap_reuse_and_stale(void) {
     slab_destroy(pool);
 }
 
+static void test_block_alignment(void) {
+    int code = 0;
+    slab_pool *pool = slab_new(65536, 4096, 3, 8, &code);
+    CHECK(pool != NULL);
+    if (pool == NULL) {
+        return;
+    }
+    slab_heap *heap = slab_heap_new(pool, &code);
+    for (uint64_t size = 1; size <= 2048; size += 1) {
+        uint64_t offset = 0;
+        CHECK(slab_heap_alloc(heap, size, &offset) == SLAB_OK);
+        const uint64_t want = size <= 8 ? 8 : 16;
+        CHECK(offset % want == 0);
+        CHECK(slab_heap_free(heap, offset) == SLAB_OK);
+    }
+    slab_heap_destroy(heap);
+    slab_destroy(pool);
+}
+
 static void test_dense_classes(void) {
     int code = 0;
     slab_pool *pool = slab_new(4u * 1024 * 1024, 65536, 3, 4, &code);
@@ -223,6 +242,7 @@ static void test_write_read_and_reset(void) {
 int main(void) {
     test_reject_invalid_arguments();
     test_default_page_and_alignment();
+    test_block_alignment();
     test_heap_reuse_and_stale();
     test_dense_classes();
     test_class_exhaustion_and_reuse();

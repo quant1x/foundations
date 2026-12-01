@@ -79,11 +79,22 @@ class SharedSlabPoolTest(unittest.TestCase):
 
         stats = pool.stats()
         self.assertEqual(stats.pages_free, 9)
-        self.assertEqual(stats.bytes_used, 14392)
+        self.assertEqual(stats.bytes_used, 14400)
         self.assertEqual((stats.heaps_used, stats.heaps_total), (1, 64))
         classes = {item.slot_size: item for item in stats.slots}
         self.assertEqual((classes[8].slots_total, classes[8].slots_used), (512, 2))
         self.assertEqual((classes[2048].slots_total, classes[2048].slots_used), (2, 1))
+
+    def test_block_alignment(self):
+        """**用例**: 8 字节以上按 16 字节对齐, 满足 max_align_t
+        """
+        pool = SharedSlabPool(65536, page_size=4096)
+        self.addCleanup(pool.close)
+        for size in range(1, 2049):
+            offset = pool.alloc(size)
+            want = 8 if size <= 8 else 16
+            self.assertEqual(offset % want, 0, f"size={size} offset={offset}")
+            pool.free(offset)
 
     def test_class_exhaustion_and_slot_reuse(self):
         """**用例**: 一页槽位用尽后分配失败, 释放后按自由链复用

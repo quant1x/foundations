@@ -201,12 +201,17 @@ static uint32_t build_classes(uint64_t page_size, unsigned page_shift, unsigned 
         }
         return count;
     }
+    // 8 字节只能满足指针宽度; 16 字节以上必须按 16 的倍数分档, 否则块指针不满足
+    // max_align_t(16), 放不下 long double / SSE 类型。64 以上每档本就是 16 的倍数。
     uint32_t step = (uint32_t)1 << min_shift;
-    uint32_t size = step;
-    while (size < 64) {
+    const uint32_t aligned = step < 16 ? 16 : step;
+    if (aligned > step) {
+        out[count] = step;
+        count += 1;
+    }
+    for (uint32_t size = aligned; size < 64; size += 16) {
         out[count] = size;
         count += 1;
-        size += step;
     }
     uint64_t base = 64;
     while (base <= half) {

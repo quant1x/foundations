@@ -69,9 +69,16 @@ fn buildClasses(page_size: usize, page_shift: u6, min_shift: u6, out: *[max_clas
         return count;
     }
 
+    // 8 字节只能满足指针宽度; 16 字节以上必须按 16 的倍数分档, 否则块指针不满足
+    // max_align_t(16), 放不下 long double / SSE 类型。64 以上每档本就是 16 的倍数。
     const step: u32 = @as(u32, 1) << @intCast(min_shift);
-    var size: u32 = step;
-    while (size < 64) : (size += step) {
+    const aligned: u32 = if (step < 16) 16 else step;
+    if (aligned > step) {
+        out[count] = step;
+        count += 1;
+    }
+    var size: u32 = aligned;
+    while (size < 64) : (size += 16) {
         out[count] = size;
         count += 1;
     }
@@ -350,9 +357,6 @@ pub const Heap = struct {
             return error.AlreadyFreed;
         }
         const in_page = offset & (pool.page_size - 1);
-        if (page.block_mask != 0 and (in_page & page.block_mask) != 0) {
-            std.debug.print("BADFREE page={d} kind={any} slot={d} size={d} free={d} bump={d} key={d} off={d}\n", .{ page_no, page.kind, page.slot, page.block_size, page.free_count, page.bump, owner, offset });
-        }
         if (page.block_mask != 0) {
             if (in_page & page.block_mask != 0) {
                 return error.InvalidPointer;

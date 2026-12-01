@@ -62,7 +62,7 @@ test "small classes and alignment" {
 
     const stats = pool.stats();
     try std.testing.expectEqual(@as(u64, 9), stats.pages_free);
-    try std.testing.expectEqual(@as(u64, 14392), stats.bytes_used);
+    try std.testing.expectEqual(@as(u64, 14400), stats.bytes_used);
     try std.testing.expectEqual(@as(u32, 1), stats.heaps_used);
     try std.testing.expectEqual(@as(u64, 512), stats.class_total[0]);
     try std.testing.expectEqual(@as(u64, 2), stats.class_used[0]);
@@ -91,6 +91,21 @@ test "heap slots are reused and reset reclaims them" {
     try std.testing.expectEqual(@as(u32, 0), pool.stats().heaps_used);
     const fresh = try pool.acquireHeap();
     try std.testing.expectEqual(@as(u64, 0), try fresh.alloc(8));
+}
+
+test "blocks are aligned for max_align_t" {
+    var pool = try makePool(65536, 4096);
+    defer pool.deinit();
+    const heap = try pool.acquireHeap();
+
+    // 8 字节以上必须 16 对齐, 否则放不下 long double / SSE 类型
+    var size: usize = 1;
+    while (size <= 2048) : (size += 1) {
+        const offset = try heap.alloc(size);
+        const want: u64 = if (size <= 8) 8 else 16;
+        try std.testing.expectEqual(@as(u64, 0), offset % want);
+        try heap.free(offset);
+    }
 }
 
 test "dense classes keep slack under 1.25x" {
