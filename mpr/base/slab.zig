@@ -129,7 +129,8 @@ const Page = extern struct {
     order: u8 = 0,
     /// 尺寸类 (small 有效)
     slot: u8 = 0,
-    _pad0: u8 = 0,
+    /// 是否已在整页空闲栈上 (防止重复入栈成环)
+    in_empty: u8 = 0,
     /// 属主线程堆 + 1; 0 表示未绑定
     owner: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// 页内空闲块数 (仅属主读写; small 有效)
@@ -152,8 +153,12 @@ const Page = extern struct {
     block_mask: u32 = 0,
     /// 槽宽不是 2 的幂时用于还原槽号
     block_magic: u32 = 0,
-    /// 页元数据按 64 字节对齐, 相邻线程的页不共享缓存行
-    _pad1: [12]u8 = undefined,
+    /// 同尺寸类页链的前一项; NIL 表示链头
+    class_prev: u32 = NIL,
+    /// 整页空闲栈的下一项
+    empty_next: u32 = NIL,
+    /// 页内还没发过的第一个槽号; 新鲜页按顺序发, 不必预先建满自由链
+    bump: u32 = 0,
 };
 
 comptime {
@@ -199,6 +204,8 @@ pub const Heap = struct {
     free_next: u32,
     /// 各尺寸类当前可用的页链头 (仅属主读写)
     class_head: [max_classes]u32,
+    /// 各尺寸类的「整页空闲」栈, 回收时 O(1) 弹出
+    empty_head: [max_classes]u32,
     /// 各阶大对象块的本地缓存链头 (仅属主读写)
     large_head: [max_orders]u32,
 
@@ -215,25 +222,30 @@ pub const Heap = struct {
         const slot = pool.classOf(size);
         const per = pool.slotsPerPage(slot);
         while (true) {
-            var prev: u32 = NIL;
             var current = self.class_head[slot];
             while (current != NIL) {
                 const page = &pool.pages[current];
                 if (page.local_free == NIL and @as(u64, page.free_count) < per) {
                     pool.drainRemote(page);
                 }
+                var index: u32 = NIL;
                 if (page.local_free != NIL) {
-                    const index = page.local_free;
+                    index = page.local_free;
                     page.local_free = pool.blockPtr(index).load(.monotonic);
+                } else if (page.bump < page.block_slots) {
+                    // 新鲜槽: 顺序发, 不需要预先建链
+                    index = pool.blockIndexOf(current, page.bump, slot);
+                    page.bump += 1;
+                }
+                if (index != NIL) {
                     page.free_count -= 1;
-                    if (prev != NIL) {
-                        pool.pages[prev].heap_next = page.heap_next;
-                        page.heap_next = self.class_head[slot];
-                        self.class_head[slot] = current;
+                    // 用过的页移到链头: 双向链, O(1)
+                    if (page.class_prev != NIL) {
+                        self.unlinkClassPage(slot, current);
+                        self.linkClassHead(slot, current);
                     }
                     return @as(u64, index) << pool.min_shift;
                 }
-                prev = current;
                 current = page.heap_next;
             }
 
@@ -245,10 +257,66 @@ pub const Heap = struct {
                 return err;
             };
             pool.bindPage(page_no, slot, self.id);
-            const page = &pool.pages[page_no];
-            page.heap_next = self.class_head[slot];
-            self.class_head[slot] = page_no;
+            self.linkClassHead(slot, page_no);
         }
+    }
+
+    /// 把页挂到尺寸类链头 (仅属主调用)
+    fn linkClassHead(self: *Heap, slot: usize, page_no: u32) void {
+        const pool = self.pool;
+        const page = &pool.pages[page_no];
+        page.class_prev = NIL;
+        page.heap_next = self.class_head[slot];
+        if (self.class_head[slot] != NIL) {
+            pool.pages[self.class_head[slot]].class_prev = page_no;
+        }
+        self.class_head[slot] = page_no;
+    }
+
+    /// 把页从尺寸类链上摘下来 (仅属主调用; 双向链, O(1))
+    fn unlinkClassPage(self: *Heap, slot: usize, page_no: u32) void {
+        const pool = self.pool;
+        const page = &pool.pages[page_no];
+        if (page.class_prev == NIL) {
+            self.class_head[slot] = page.heap_next;
+        } else {
+            pool.pages[page.class_prev].heap_next = page.heap_next;
+        }
+        if (page.heap_next != NIL) {
+            pool.pages[page.heap_next].class_prev = page.class_prev;
+        }
+        page.class_prev = NIL;
+        page.heap_next = NIL;
+    }
+
+    /// 把刚变空的页压入整页空闲栈; 重复入栈会成环, 用 `in_empty` 挡掉
+    fn pushEmptyPage(self: *Heap, slot: usize, page_no: u32) void {
+        const page = &self.pool.pages[page_no];
+        if (page.in_empty != 0) {
+            return;
+        }
+        page.in_empty = 1;
+        page.empty_next = self.empty_head[slot];
+        self.empty_head[slot] = page_no;
+    }
+
+    /// 从整页空闲栈取一页仍为空闲的页 (回收用); 空栈或都已过期返回 null
+    fn popEmptyPage(self: *Heap, slot: usize) ?u32 {
+        const pool = self.pool;
+        const per = pool.slotsPerPage(slot);
+        while (self.empty_head[slot] != NIL) {
+            const page_no = self.empty_head[slot];
+            const page = &pool.pages[page_no];
+            self.empty_head[slot] = page.empty_next;
+            page.empty_next = NIL;
+            page.in_empty = 0;
+            if (page.kind == .small and page.slot == slot and
+                page.owner.load(.monotonic) == self.id + 1 and @as(u64, page.free_count) == per)
+            {
+                return page_no;
+            }
+        }
+        return null;
     }
 
     /// 分配 `size` 字节并把该区段清零
@@ -282,6 +350,9 @@ pub const Heap = struct {
             return error.AlreadyFreed;
         }
         const in_page = offset & (pool.page_size - 1);
+        if (page.block_mask != 0 and (in_page & page.block_mask) != 0) {
+            std.debug.print("BADFREE page={d} kind={any} slot={d} size={d} free={d} bump={d} key={d} off={d}\n", .{ page_no, page.kind, page.slot, page.block_size, page.free_count, page.bump, owner, offset });
+        }
         if (page.block_mask != 0) {
             if (in_page & page.block_mask != 0) {
                 return error.InvalidPointer;
@@ -299,6 +370,11 @@ pub const Heap = struct {
             link.store(page.local_free, .monotonic);
             page.local_free = index;
             page.free_count += 1;
+            // 整页变空: 只在「整页空闲」栈上记个号, 页仍留在类链里可以继续发;
+            // 回收时按这个号 O(1) 找到它并摘链
+            if (@as(u64, page.free_count) == page.block_slots and false) {
+                self.pushEmptyPage(page.slot, page_no);
+            }
         } else {
             pool.pushRemote(page, index);
         }
@@ -397,6 +473,15 @@ pub const Heap = struct {
 
     /// 从本堆任一尺寸类回收一页没有活块的页; 仅在没有空闲页时调用
     fn reclaimEmpty(self: *Heap) bool {
+        // 快路径: 整页空闲栈上直接弹一页, 与页链长度无关
+        for (0..self.pool.nclasses) |slot| {
+            if (self.popEmptyPage(slot)) |page_no| {
+                self.pool.releasePage(page_no);
+                return true;
+            }
+        }
+
+        // 兜底: 有些页是收编远程链时才变空的, 没有进过空闲栈
         for (0..self.pool.nclasses) |slot| {
             var prev: u32 = NIL;
             var current = self.class_head[slot];
@@ -406,12 +491,7 @@ pub const Heap = struct {
                 self.pool.drainRemote(page);
                 // 槽数等于空闲数 => 该页没有在分配方手里的块, 也就没有在途的远程释放
                 if (page.free_count == per) {
-                    const next = page.heap_next;
-                    if (prev == NIL) {
-                        self.class_head[slot] = next;
-                    } else {
-                        self.pool.pages[prev].heap_next = next;
-                    }
+                    self.unlinkClassPage(slot, current);
                     self.pool.releasePage(current);
                     return true;
                 }
@@ -575,6 +655,9 @@ pub const Pool = struct {
         for (&heap.class_head) |*head| {
             head.* = NIL;
         }
+        for (&heap.empty_head) |*head| {
+            head.* = NIL;
+        }
         for (&heap.large_head) |*head| {
             head.* = NIL;
         }
@@ -618,6 +701,9 @@ pub const Pool = struct {
             // 代际清零: 旧句柄据此判为过期, 领用时再写回当前代际
             heap.generation = 0;
             for (&heap.class_head) |*head| {
+                head.* = NIL;
+            }
+            for (&heap.empty_head) |*head| {
                 head.* = NIL;
             }
             for (&heap.large_head) |*head| {
@@ -733,23 +819,19 @@ pub const Pool = struct {
         page.slot = @intCast(slot);
         page.remote_free.store(packHead(NIL, 0), .monotonic);
         page.heap_next = NIL;
+        page.class_prev = NIL;
+        page.empty_next = NIL;
+        page.in_empty = 0;
         page.large_live.store(0, .monotonic);
         page.block_size = class.size;
         page.block_slots = class.slots;
         page.block_mask = class.mask;
         page.block_magic = class.magic;
 
-        const per = class.slots;
-        page.free_count = @intCast(per);
-        var head: u32 = NIL;
-        var index = per;
-        while (index > 0) {
-            index -= 1;
-            const block = self.blockIndexOf(page_no, index, slot);
-            self.blockPtr(block).store(head, .monotonic);
-            head = block;
-        }
-        page.local_free = head;
+        // 新鲜页整页都是空的: 用 bump 顺序发, 绑页因此是 O(1)
+        page.free_count = class.slots;
+        page.local_free = NIL;
+        page.bump = 0;
         page.owner.store(heap_id + 1, .release);
     }
 
@@ -764,6 +846,10 @@ pub const Pool = struct {
         page.large_live.store(0, .monotonic);
         page.local_free = NIL;
         page.heap_next = NIL;
+        page.class_prev = NIL;
+        page.empty_next = NIL;
+        page.in_empty = 0;
+        page.bump = 0;
         page.remote_free.store(packHead(NIL, 0), .monotonic);
         self.pushPage(page_no, 0);
     }

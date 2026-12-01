@@ -55,7 +55,10 @@ typedef struct page {
     uint32_t block_slots;
     uint32_t block_mask;
     uint32_t block_magic;
-    uint8_t pad1[12];
+    /// 同尺寸类页链的前一项; NIL 表示链头
+    uint32_t class_prev;
+    /// 页内还没发过的第一个槽号; 新鲜页按顺序发, 不必预先建满自由链
+    uint32_t bump;
 } page_t;
 
 _Static_assert(sizeof(page_t) == 64, "page must be 64 bytes");
@@ -402,6 +405,32 @@ static uint64_t remote_len(struct slab_pool *pool, const page_t *page) {
     return count;
 }
 
+/// 把页挂到尺寸类链头 (仅属主调用)
+static void link_class_head(struct heap_slot *heap, uint32_t slot, uint32_t page_no) {
+    page_t *page = &heap->pool->pages[page_no];
+    page->class_prev = SLAB_NIL;
+    page->heap_next = heap->class_head[slot];
+    if (heap->class_head[slot] != SLAB_NIL) {
+        heap->pool->pages[heap->class_head[slot]].class_prev = page_no;
+    }
+    heap->class_head[slot] = page_no;
+}
+
+/// 把页从尺寸类链上摘下来 (仅属主调用; 双向链, O(1))
+static void unlink_class_page(struct heap_slot *heap, uint32_t slot, uint32_t page_no) {
+    page_t *page = &heap->pool->pages[page_no];
+    if (page->class_prev == SLAB_NIL) {
+        heap->class_head[slot] = page->heap_next;
+    } else {
+        heap->pool->pages[page->class_prev].heap_next = page->heap_next;
+    }
+    if (page->heap_next != SLAB_NIL) {
+        heap->pool->pages[page->heap_next].class_prev = page->class_prev;
+    }
+    page->class_prev = SLAB_NIL;
+    page->heap_next = SLAB_NIL;
+}
+
 static void bind_page(struct slab_pool *pool, uint32_t page_no, uint32_t slot, uint32_t heap_id) {
     page_t *page = &pool->pages[page_no];
     class_info_t info = pool->classes[slot];
@@ -410,6 +439,7 @@ static void bind_page(struct slab_pool *pool, uint32_t page_no, uint32_t slot, u
     page->slot = (uint8_t)slot;
     page->free_count = info.slots;
     page->heap_next = SLAB_NIL;
+    page->class_prev = SLAB_NIL;
     atomic_store_explicit(&page->remote_free, pack_head(SLAB_NIL, 0), memory_order_relaxed);
     atomic_store_explicit(&page->large_live, 0, memory_order_relaxed);
     page->block_size = info.size;
@@ -417,16 +447,9 @@ static void bind_page(struct slab_pool *pool, uint32_t page_no, uint32_t slot, u
     page->block_mask = info.mask;
     page->block_magic = info.magic;
 
-    uint64_t per = info.slots;
-    uint32_t head = SLAB_NIL;
-    uint64_t index = per;
-    while (index > 0) {
-        index -= 1;
-        uint32_t block = block_index_of(pool, page_no, index, slot);
-        atomic_store_explicit(block_link(pool, block), head, memory_order_relaxed);
-        head = block;
-    }
-    page->local_free = head;
+    // 新鲜页整页都是空的: 用 bump 顺序发, 不发一个不写一块, 绑页因此是 O(1)
+    page->local_free = SLAB_NIL;
+    page->bump = 0;
     atomic_store_explicit(&page->owner, heap_id + 1u, memory_order_release);
 }
 
@@ -439,6 +462,8 @@ static void release_page(struct slab_pool *pool, uint32_t page_no) {
     page->free_count = 0;
     page->local_free = SLAB_NIL;
     page->heap_next = SLAB_NIL;
+    page->class_prev = SLAB_NIL;
+    page->bump = 0;
     page->block_size = 0;
     page->block_slots = 0;
     page->block_mask = 0;
@@ -546,6 +571,7 @@ static int heap_free_large(struct heap_slot *heap, uint64_t offset, uint32_t pag
 
 static bool reclaim_empty(struct heap_slot *heap) {
     struct slab_pool *pool = heap->pool;
+    // 兜底: 有些页是收编远程链时才变空的, 没有进过空闲栈
     for (uint32_t slot = 0; slot < pool->nclasses; slot += 1) {
         uint32_t prev = SLAB_NIL;
         uint32_t current = heap->class_head[slot];
@@ -556,12 +582,7 @@ static bool reclaim_empty(struct heap_slot *heap) {
             // 槽数等于空闲数 => 该页没有在分配方手里的块, 也就没有在途的远程释放:
             // 块还在别人手上时, free_count 必然小于槽数 (见文件头的并发前提)。
             if ((uint64_t)page->free_count == per) {
-                uint32_t next = page->heap_next;
-                if (prev == SLAB_NIL) {
-                    heap->class_head[slot] = next;
-                } else {
-                    pool->pages[prev].heap_next = next;
-                }
+                unlink_class_page(heap, slot, current);
                 release_page(pool, current);
                 return true;
             }
@@ -583,26 +604,31 @@ static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offse
     uint32_t slot = class_of(pool, size);
     uint64_t per = slots_per_page(pool, slot);
     for (;;) {
-        uint32_t prev = SLAB_NIL;
         uint32_t current = heap->class_head[slot];
         while (current != SLAB_NIL) {
             page_t *page = &pool->pages[current];
             if (page->local_free == SLAB_NIL && (uint64_t)page->free_count < per) {
                 drain_remote(pool, page);
             }
+            uint32_t index = SLAB_NIL;
             if (page->local_free != SLAB_NIL) {
-                uint32_t index = page->local_free;
+                index = page->local_free;
                 page->local_free = atomic_load_explicit(block_link(pool, index), memory_order_relaxed);
+            } else if (page->bump < page->block_slots) {
+                // 新鲜槽: 顺序发, 不需要预先建链
+                index = block_index_of(pool, current, page->bump, slot);
+                page->bump += 1;
+            }
+            if (index != SLAB_NIL) {
                 page->free_count -= 1;
-                if (prev != SLAB_NIL) {
-                    pool->pages[prev].heap_next = page->heap_next;
-                    page->heap_next = heap->class_head[slot];
-                    heap->class_head[slot] = current;
+                // 用过的页移到链头: 双向链, O(1)
+                if (page->class_prev != SLAB_NIL) {
+                    unlink_class_page(heap, slot, current);
+                    link_class_head(heap, slot, current);
                 }
                 *out_offset = (uint64_t)index << pool->min_shift;
                 return SLAB_OK;
             }
-            prev = current;
             current = page->heap_next;
         }
 
@@ -615,8 +641,7 @@ static int heap_alloc(struct heap_slot *heap, uint64_t size, uint64_t *out_offse
             return status;
         }
         bind_page(pool, page_no, slot, heap->id);
-        pool->pages[page_no].heap_next = heap->class_head[slot];
-        heap->class_head[slot] = page_no;
+        link_class_head(heap, slot, page_no);
     }
 }
 
