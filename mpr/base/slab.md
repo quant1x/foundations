@@ -213,9 +213,9 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 
 ### 4.5 基准测试
 
-基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：Zig 版、C11 版与 mimalloc 1.15.5 各用原生工具链
-构建、跑同一组负载。Zig 版 churn 5.5–6.3 ns，全面快于 mimalloc 的 8.6–17.3 ns；batch 与 mimalloc 持平
-（6.6 vs 6.6）；C11 版 7.5–8.8 ns，与 mimalloc 同档或更快。三者多线程都随核数伸缩。
+基准在 [`labs/bench/pool/`](../../labs/bench/pool/README.md)：Zig 版、C11 版与 mimalloc v3.7.1 各用原生工具链
+构建、跑同一组负载。小对象 churn 上 mimalloc v3 明显更快（2.7–3.2 对 5.9–6.3 ns），1 KiB 打平，
+8 KiB 与批量我们反超；多线程 8 线程聚合 1.10 对 0.81。C11 版比 Zig 慢 0.4–0.9 ns，是代码生成差异。
 单块内部碎片上限 25%，与 mimalloc 的分档同形。
 
 Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）：`ctypes` 约 1300 ns，扩展约 57 ns；
