@@ -14,6 +14,9 @@
 # V2.92 2021-11-30 新增 BARSSINCEN函数,现在可以 pip install MyTT 完成安装   
 # V3.0  2021-12-04 改进 DMA函数支持序列,新增XS2 薛斯通道II指标
 # V3.1  2021-12-19 新增 TOPRANGE,LOWRANGE一级函数
+import functools
+import math
+import warnings
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Callable, Any
 
@@ -27,6 +30,27 @@ import pandas as pd
 # 解决 RuntimeWarning: invalid value encountered in true_divide
 # 报警的问题
 np.seterr(divide='ignore', invalid='ignore')
+
+
+def deprecated(version: str, reason: str):
+    """
+    标记已弃用的函数: 调用时发出DeprecationWarning, 行为不变
+    :param version: 弃用起始版本
+    :param reason: 弃用原因
+    :return: 装饰器
+    """
+
+    def decorator(func):
+        message = f"{func.__name__} 自 {version} 起弃用: {reason}"
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            warnings.warn(message, DeprecationWarning, stacklevel=2)
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 # ------------------ 0级: 核心工具函数 --------------------------------------------
@@ -220,6 +244,32 @@ def SUM(S, N):
         return res
 
 
+def SUMBARSFAST(X, A):
+    """
+    SUMBARS的数组化实现, 将X向前累加直到大于等于A, 返回该区间的周期数
+    :param X: 被累加的源数据, 每个元素都必须大于0
+    :param A: 累加截止的界限数, 标量或与X同长的序列
+    :return: 各K线分别对应的周期数
+    """
+    if any(X <= 0):
+        raise ValueError('数组X的每个元素都必须大于0！')
+
+    X = np.flipud(X)  # 倒转
+    length = len(X)
+
+    if isinstance(A * 1.0, float):
+        A = np.repeat(A, length)  # 是单值则转化为数组
+    A = np.flipud(A)  # 倒转
+    sumbars = np.zeros(length)  # 初始化sumbars为0
+    sigma = np.insert(np.cumsum(X), 0, 0.0)  # 在累加值前面插入一个0.0(元素变多1个, 便于引用)
+
+    for i in range(length):
+        k = np.searchsorted(sigma[i + 1:], A[i] + sigma[i])
+        if k < length - i:  # 找到
+            sumbars[length - i - 1] = k + 1
+    return sumbars.astype(int)
+
+
 def CONST(S):
     """
     返回序列S最后的值组成常量序列
@@ -351,6 +401,29 @@ def DMA(S, A):
     for i in range(1, len(S)):
         Y[i] = A[i] * S[i] + (1 - A[i]) * Y[i - 1]  # A支持序列 by jqz1226
     return Y
+
+
+def DSMA(X, N):
+    """
+    偏差自适应移动平均线 Deviation Scaled Moving Average
+    :param X: 源序列
+    :param N: 计算周期
+    :return: 自适应移动平均序列
+    """
+    a1 = math.exp(- 1.414 * math.pi * 2 / N)
+    b1 = 2 * a1 * math.cos(1.414 * math.pi * 2 / N)
+    c2 = b1
+    c3 = -a1 * a1
+    c1 = 1 - c2 - c3
+    zeros = np.pad(X[2:] - X[:-2], (2, 0), 'constant')
+    filt = np.zeros(len(X))
+    for i in range(len(X)):
+        filt[i] = c1 * (zeros[i] + zeros[i - 1]) / 2 + c2 * filt[i - 1] + c3 * filt[i - 2]
+
+    rms = np.sqrt(SUM(np.square(filt), N) / N)
+    scaled_filt = filt / rms
+    alpha1 = np.abs(scaled_filt) * 5 / N
+    return DMA(X, alpha1)
 
 
 def AVEDEV(S, N):
@@ -1009,6 +1082,103 @@ def XSII(CLOSE, HIGH, LOW, N=102, M=7):
     TD3 = (1 + M / 100) * DD
     TD4 = (1 - M / 100) * DD
     return TD1, TD2, TD3, TD4
+
+
+def SAR(HIGH, LOW, N=10, S=2, M=20):
+    """
+    求抛物转向, SAR(10,2,20)表示计算10日抛物转向, 步长为2%, 步长极限为20%
+    :param HIGH: 最高价序列
+    :param LOW: 最低价序列
+    :param N: 计算周期
+    :param S: 步长, 百分数
+    :param M: 步长极限, 百分数
+    :return: 抛物转向序列
+    """
+    f_step = S / 100
+    f_max = M / 100
+    af = 0.0
+    is_long = HIGH[N - 1] > HIGH[N - 2]
+    b_first = True
+    length = len(HIGH)
+
+    s_hhv = REF(HHV(HIGH, N), 1)
+    s_llv = REF(LLV(LOW, N), 1)
+    sar_x = np.repeat(np.nan, length)
+    for i in range(N, length):
+        if b_first:  # 第一步
+            af = f_step
+            sar_x[i] = s_llv[i] if is_long else s_hhv[i]
+            b_first = False
+        else:  # 继续多 或者 空
+            ep = s_hhv[i] if is_long else s_llv[i]  # 极值
+            if (is_long and HIGH[i] > ep) or ((not is_long) and LOW[i] < ep):  # 顺势: 多创新高 或者 空创新低
+                af = min(af + f_step, f_max)
+            #
+            sar_x[i] = sar_x[i - 1] + af * (ep - sar_x[i - 1])
+
+        if (is_long and LOW[i] < sar_x[i]) or ((not is_long) and HIGH[i] > sar_x[i]):  # 反空 或者 反多
+            is_long = not is_long
+            b_first = True
+    return sar_x
+
+
+def TDX_SAR(High, Low, iAFStep=2, iAFLimit=20):
+    """
+    通达信SAR算法, 结果与通达信SAR完全一致
+    :param High: 最高价序列
+    :param Low: 最低价序列
+    :param iAFStep: AF步长, 百分数
+    :param iAFLimit: AF极限值, 百分数
+    :return: SAR序列
+    """
+    af_step = iAFStep / 100
+    af_limit = iAFLimit / 100
+    sar_x = np.zeros(len(High))  # 初始化返回数组
+
+    # 第一个bar
+    bull = True
+    af = af_step
+    ep = High[0]
+    sar_x[0] = Low[0]
+    # 第2个bar及其以后
+    for i in range(1, len(High)):
+        # 1.更新: hv, lv, af, ep
+        if bull:  # 多
+            if High[i] > ep:  # 创新高
+                ep = High[i]
+                af = min(af + af_step, af_limit)
+        else:  # 空
+            if Low[i] < ep:  # 创新低
+                ep = Low[i]
+                af = min(af + af_step, af_limit)
+        # 2.计算SarX
+        sar_x[i] = sar_x[i - 1] + af * (ep - sar_x[i - 1])
+
+        # 3.修正SarX
+        if bull:
+            sar_x[i] = max(sar_x[i - 1], min(sar_x[i], Low[i], Low[i - 1]))
+        else:
+            sar_x[i] = min(sar_x[i - 1], max(sar_x[i], High[i], High[i - 1]))
+
+        # 4. 判断是否: 向下跌破, 向上突破
+        if bull:  # 多
+            if Low[i] < sar_x[i]:  # 向下跌破, 转空
+                bull = False
+                tmp_sar_x = ep  # 上阶段的最高点
+                ep = Low[i]
+                af = af_step
+                if High[i - 1] == tmp_sar_x:  # 紧邻即最高点
+                    sar_x[i] = tmp_sar_x
+                else:
+                    sar_x[i] = tmp_sar_x + af * (ep - tmp_sar_x)
+        else:  # 空
+            if High[i] > sar_x[i]:  # 向上突破, 转多
+                bull = True
+                ep = High[i]
+                af = af_step
+                sar_x[i] = min(Low[i], Low[i - 1])
+    # end for
+    return sar_x
 
 
 def ZTPRICE(price, ratio):
