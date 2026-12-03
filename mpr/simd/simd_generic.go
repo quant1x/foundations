@@ -74,20 +74,6 @@ func dotF64(a, b *float64, n int) float64 {
 	return (acc[0] + acc[2]) + (acc[1] + acc[3])
 }
 
-func log10F32(dst, a *float32, n int) {
-	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
-	for i := range d {
-		d[i] = log10ScalarF32(x[i])
-	}
-}
-
-func log10F64(dst, a *float64, n int) {
-	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
-	for i := range d {
-		d[i] = log10ScalarF64(x[i])
-	}
-}
-
 func hypotF32(dst, a, b *float32, n int) {
 	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
 	for i := range d {

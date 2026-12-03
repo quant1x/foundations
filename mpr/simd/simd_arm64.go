@@ -318,3 +318,9 @@ func log2F32(dst, a *float32, n int)
 
 //go:noescape
 func log2F64(dst, a *float64, n int)
+
+//go:noescape
+func log10F32(dst, a *float32, n int)
+
+//go:noescape
+func log10F64(dst, a *float64, n int)
