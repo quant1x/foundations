@@ -110,7 +110,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust / Go 列尚未落地。Zig 列写 `nativ
 | 平方根 | `vsqrtps` / `vsqrtpd` | `fsqrt` | `xsimd::sqrt` | — | `native.sqrt` | — |
 | 平方根倒数（近似） | `vrsqrtps`（f64 先 `vcvtpd2ps` → `vrsqrtps` → `vcvtps2pd`） | `frsqrte`（`.4s` / `.2d`） | `xsimd::rsqrt` | — | `native.rsqrt` | — |
 | 倒数（近似） | `vrcpps`（f64 用精确除法） | `frecpe`（`.4s` / `.2d`） | `xsimd::reciprocal` | — | `native.reciprocal` | — |
-| 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max` | — |
+| 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max`（转发 `select` 实现） | — |
 | 绝对值 | `vandps` / `vandpd`（清符号位） | `fabs` | `xsimd::abs` | — | `native.abs` | — |
 | 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `native.eq` 等 | — |
 | 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `native.select` | — |

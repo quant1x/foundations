@@ -95,15 +95,13 @@ pub fn reciprocal(a: anytype) @TypeOf(a) {
     return simd.reciprocal(a);
 }
 
+/// min / max 用通用 select 实现: 基准显示内联汇编的屏障反而更慢,
+/// 且能保持 xsimd「NaN 返回第一个参数」的语义.
 pub fn min(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
-    if (comptime backend == .avx2) return x86.min(a, b);
-    if (comptime backend == .neon) return arm.min(a, b);
     return simd.min(a, b);
 }
 
 pub fn max(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
-    if (comptime backend == .avx2) return x86.max(a, b);
-    if (comptime backend == .neon) return arm.max(a, b);
     return simd.max(a, b);
 }
 

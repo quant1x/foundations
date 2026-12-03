@@ -15,7 +15,7 @@ const len = 1 << 20;
 const passes = 32;
 const repeats = 5;
 
-const Op = enum { add, mul, fma, min, rsqrt, swizzle, reduce, exp };
+const Op = enum { add, mul, fma, min, rsqrt, swizzle, reduce, exp, zscore };
 
 fn nowNs(io: std.Io) i96 {
     return std.Io.Clock.now(.awake, io).nanoseconds;
@@ -68,6 +68,13 @@ fn run(comptime op: Op, comptime use_native: bool, data: []const f32, other: []c
                     const r = if (use_native) native.exp(a) else simd.exp(a);
                     sink += @reduce(.Add, r);
                 },
+                .zscore => {
+                    const mean = if (use_native) native.reduceAdd(a) else simd.reduceAdd(a);
+                    const centered = a - @as(@Vector(N, f32), @splat(mean / @as(f32, N)));
+                    const variance = (if (use_native) native.reduceAdd(centered * centered) else simd.reduceAdd(centered * centered)) / @as(f32, N);
+                    const inv = if (use_native) native.rsqrt(@as(@Vector(N, f32), @splat(variance))) else simd.rsqrt(@as(@Vector(N, f32), @splat(variance)));
+                    sink += @reduce(.Add, centered * inv);
+                },
             }
         }
     }
@@ -91,7 +98,7 @@ pub fn main(init: std.process.Init) !void {
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
 
-    inline for ([_]Op{ .add, .mul, .fma, .min, .rsqrt, .swizzle, .reduce, .exp }) |op| {
+    inline for ([_]Op{ .add, .mul, .fma, .min, .rsqrt, .swizzle, .reduce, .exp, .zscore }) |op| {
         var generic_samples: [repeats]f64 = undefined;
         var native_samples: [repeats]f64 = undefined;
         for (0..repeats) |r| {
