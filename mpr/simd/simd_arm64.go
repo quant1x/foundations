@@ -71,3 +71,155 @@ func negF64(dst, a *float64, n int)
 
 //go:noescape
 func reduceAddF64(a *float64, n int) float64
+
+// 整数与整数最值的 NEON 核声明。
+
+//go:noescape
+func addI8(dst, a, b *int8, n int)
+
+//go:noescape
+func subI8(dst, a, b *int8, n int)
+
+//go:noescape
+func minI8(dst, a, b *int8, n int)
+
+//go:noescape
+func maxI8(dst, a, b *int8, n int)
+
+//go:noescape
+func addU8(dst, a, b *uint8, n int)
+
+//go:noescape
+func subU8(dst, a, b *uint8, n int)
+
+//go:noescape
+func minU8(dst, a, b *uint8, n int)
+
+//go:noescape
+func maxU8(dst, a, b *uint8, n int)
+
+//go:noescape
+func negI8(dst, a *int8, n int)
+
+//go:noescape
+func negU8(dst, a *uint8, n int)
+
+//go:noescape
+func absIntI8(dst, a *int8, n int)
+
+//go:noescape
+func addI16(dst, a, b *int16, n int)
+
+//go:noescape
+func subI16(dst, a, b *int16, n int)
+
+//go:noescape
+func mulI16(dst, a, b *int16, n int)
+
+//go:noescape
+func minI16(dst, a, b *int16, n int)
+
+//go:noescape
+func maxI16(dst, a, b *int16, n int)
+
+//go:noescape
+func addU16(dst, a, b *uint16, n int)
+
+//go:noescape
+func subU16(dst, a, b *uint16, n int)
+
+//go:noescape
+func mulU16(dst, a, b *uint16, n int)
+
+//go:noescape
+func minU16(dst, a, b *uint16, n int)
+
+//go:noescape
+func maxU16(dst, a, b *uint16, n int)
+
+//go:noescape
+func negI16(dst, a *int16, n int)
+
+//go:noescape
+func negU16(dst, a *uint16, n int)
+
+//go:noescape
+func absIntI16(dst, a *int16, n int)
+
+//go:noescape
+func addI32(dst, a, b *int32, n int)
+
+//go:noescape
+func subI32(dst, a, b *int32, n int)
+
+//go:noescape
+func mulI32(dst, a, b *int32, n int)
+
+//go:noescape
+func minI32(dst, a, b *int32, n int)
+
+//go:noescape
+func maxI32(dst, a, b *int32, n int)
+
+//go:noescape
+func addU32(dst, a, b *uint32, n int)
+
+//go:noescape
+func subU32(dst, a, b *uint32, n int)
+
+//go:noescape
+func mulU32(dst, a, b *uint32, n int)
+
+//go:noescape
+func minU32(dst, a, b *uint32, n int)
+
+//go:noescape
+func maxU32(dst, a, b *uint32, n int)
+
+//go:noescape
+func negI32(dst, a *int32, n int)
+
+//go:noescape
+func negU32(dst, a *uint32, n int)
+
+//go:noescape
+func absIntI32(dst, a *int32, n int)
+
+//go:noescape
+func clipI32(dst, a, lo, hi *int32, n int)
+
+//go:noescape
+func clipU32(dst, a, lo, hi *uint32, n int)
+
+//go:noescape
+func addI64(dst, a, b *int64, n int)
+
+//go:noescape
+func subI64(dst, a, b *int64, n int)
+
+//go:noescape
+func minI64(dst, a, b *int64, n int)
+
+//go:noescape
+func maxI64(dst, a, b *int64, n int)
+
+//go:noescape
+func addU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func subU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func minU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func maxU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func negI64(dst, a *int64, n int)
+
+//go:noescape
+func negU64(dst, a *uint64, n int)
+
+//go:noescape
+func absIntI64(dst, a *int64, n int)

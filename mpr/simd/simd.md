@@ -29,7 +29,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add` 与洗牌，编译期 `-C target-feature=+avx2` 选中 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
-| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 的 `GOAMD64=v3` 走 AVX2 汇编，arm64 的 f32 / f64 算术、FMA、开方、绝对值、取负、最值与 `reduce_add` 走 NEON，其余构建标量兜底 |
+| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 的 `GOAMD64=v3` 走 AVX2 汇编，arm64 的 f32 / f64 算术、FMA、开方、绝对值、取负、最值、`reduce_add` 与整数算术/最值/取负/绝对值/截断走 NEON，其余构建标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
 | 加速 | Zig（AVX2 / NEON） | `mpr/simd/simd_amd64.zig` / `simd_arm64.zig`（入口与分派在 `simd.zig`） | 部分落地 | f32 / f64 原生宽度核；其余回落 `simd_generic.zig` |
 
@@ -79,9 +79,11 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
   （`vpmullw` / `vpmulld`），64 位只有加减（64 位 `min` / `max` 需要 AVX-512 的
   `vpminsq` / `vpmaxsq`）。Go 的 f64 `rsqrt` / `reciprocal` 走精确的 `vsqrtpd` + `vdivpd`，
   没有 xsimd 那种「收窄到 f32 再近似」的分支。
-- **Go 的 arm64 覆盖**：NEON 核只做 f32 / f64 的加减乘除、FMA、开方、绝对值、取负、最值与
-  `reduce_add`；整数、比较/选择、转换、洗牌与超越函数在 arm64 上走标量。`min` / `max` 用
-  `FCMGT` + `BSL` 拼出「NaN 或相等取第一个参数」，不用 `FMIN` / `FMAX`（后者返回非 NaN 的一侧）。
+- **Go 的 arm64 覆盖**：NEON 核做 f32 / f64 的加减乘除、FMA、开方、绝对值、取负、最值与
+  `reduce_add`，以及整数的加减（8 位到 64 位）、16 / 32 位乘法、最值、取负、绝对值与 32 位截断；
+  比较/选择、类型转换、洗牌与超越函数在 arm64 上走标量。`min` / `max` 用 `FCMGT` / `VCMGT` /
+  `VCMHI` + `VBIT` 拼出「NaN 或相等取第一个参数」，不用 `FMIN` / `FMAX`（后者返回非 NaN 的一侧），
+  也不用 `VMIN` / `VMAX`（Go 的 arm64 汇编器没有有符号向量 min/max）。
   arm64 的 Go 编译器会把 `a + b*c` 融合成 FMA，标量算式里凡是「乘积再加减」都写成显式
   `math.FMA(x, y, 0)`，否则与 xsimd 的两步舍入差 1 ulp。
 
@@ -279,6 +281,6 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | Zig 加速层其余热点 | 三角/反三角/双曲/误差/伽马、取整与转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选择（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发 Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
-| Go 的 arm64 NEON 其余热点 | 整数、比较/选择、转换、洗牌与超越函数迁到 `simd_arm64.s` | 语义可用 qemu 对拍, 但工作量按核计算 | §2.1 / §4 | — | 中 |
+| Go 的 arm64 NEON 其余热点 | 比较/选择、类型转换、洗牌与超越函数迁到 `simd_arm64.s` | 语义可用 qemu 对拍, 工作量按核计算 | §2.1 / §4 | — | 中 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §2.1 / §4 | — | 低 |
 | Go 三角汇编核 | `mediumpi` 与超大参数分支仍在 Go 侧 | 常规三支已进 `trigReduceBlock*`; 这两支只对 >20π 的输入生效, 收益有限 | §4.5 | — | 低 |

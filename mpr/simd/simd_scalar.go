@@ -10,7 +10,8 @@ import (
 )
 
 // 没有原生核的构建上的标量实现；arm64 的同名函数由 simd_arm64.s 的 NEON 核提供，
-// amd64 的由 simd_amd64.s 提供。
+// amd64 的由 simd_amd64.s 提供。覆盖 f32 / f64 的加减乘除、FMA、开方、最值、归约、
+// 绝对值与取负，以及整数的加减乘、最值、取负、绝对值与 32 位截断。
 
 func addF32(dst, a, b *float32, n int) {
 	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
@@ -189,5 +190,451 @@ func negF64(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = math.Float64frombits(math.Float64bits(x[i]) ^ (1 << 63))
+	}
+}
+
+func addI8(dst, a, b *int8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subI8(dst, a, b *int8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func minI8(dst, a, b *int8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxI8(dst, a, b *int8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addU8(dst, a, b *uint8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subU8(dst, a, b *uint8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func minU8(dst, a, b *uint8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxU8(dst, a, b *uint8, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addI16(dst, a, b *int16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subI16(dst, a, b *int16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func mulI16(dst, a, b *int16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] * y[i]
+	}
+}
+
+func minI16(dst, a, b *int16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxI16(dst, a, b *int16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addU16(dst, a, b *uint16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subU16(dst, a, b *uint16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func mulU16(dst, a, b *uint16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] * y[i]
+	}
+}
+
+func minU16(dst, a, b *uint16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxU16(dst, a, b *uint16, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addI32(dst, a, b *int32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subI32(dst, a, b *int32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func mulI32(dst, a, b *int32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] * y[i]
+	}
+}
+
+func minI32(dst, a, b *int32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxI32(dst, a, b *int32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addU32(dst, a, b *uint32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subU32(dst, a, b *uint32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func mulU32(dst, a, b *uint32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] * y[i]
+	}
+}
+
+func minU32(dst, a, b *uint32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxU32(dst, a, b *uint32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func addI64(dst, a, b *int64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subI64(dst, a, b *int64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func addU64(dst, a, b *uint64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] + y[i]
+	}
+}
+
+func subU64(dst, a, b *uint64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = x[i] - y[i]
+	}
+}
+
+func negI8(dst, a *int8, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negU8(dst, a *uint8, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negI16(dst, a *int16, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negU16(dst, a *uint16, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negI32(dst, a *int32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negU32(dst, a *uint32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negI64(dst, a *int64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func negU64(dst, a *uint64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = -x[i]
+	}
+}
+
+func absIntI8(dst, a *int8, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		if x[i] < 0 {
+			d[i] = -x[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func absIntI16(dst, a *int16, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		if x[i] < 0 {
+			d[i] = -x[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func absIntI32(dst, a *int32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		if x[i] < 0 {
+			d[i] = -x[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func minI64(dst, a, b *int64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxI64(dst, a, b *int64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func absIntI64(dst, a *int64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		if x[i] < 0 {
+			d[i] = -x[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func minU64(dst, a, b *uint64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] < x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func maxU64(dst, a, b *uint64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		if y[i] > x[i] {
+			d[i] = y[i]
+		} else {
+			d[i] = x[i]
+		}
+	}
+}
+
+func clipI32(dst, a, lo, hi *int32, n int) {
+	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
+	for i := range d {
+		t := x[i]
+		if l[i] > t {
+			t = l[i]
+		}
+		if t < h[i] {
+			d[i] = t
+		} else {
+			d[i] = h[i]
+		}
+	}
+}
+
+func clipU32(dst, a, lo, hi *uint32, n int) {
+	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
+	for i := range d {
+		t := x[i]
+		if l[i] > t {
+			t = l[i]
+		}
+		if t < h[i] {
+			d[i] = t
+		} else {
+			d[i] = h[i]
+		}
 	}
 }
