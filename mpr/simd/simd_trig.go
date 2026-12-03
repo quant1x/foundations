@@ -742,7 +742,7 @@ func sinBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
-	if len(a) == 4 && avx2Build {
+	if len(a) == 4 && nativeTrig {
 		sinEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}
@@ -772,7 +772,7 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
-	if len(a) == 4 && avx2Build {
+	if len(a) == 4 && nativeTrig {
 		cosEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}
@@ -799,7 +799,7 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 
 func tanBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && avx2Build {
+	if len(a) == 8 && nativeTrig {
 		tanEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}
