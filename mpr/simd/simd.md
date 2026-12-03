@@ -23,7 +23,7 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `simd_amd64.zig` / `simd_ar
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
-| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` | 部分落地 | f32 / f64 的算术、FMA、开方、取负/绝对值、最值与 `reduce_add`；原生核与其余运算待补 |
+| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` | 部分落地 | f32 / f64 的算术、FMA、开方、取负/绝对值、最值、比较/选择与 `reduce_add`；原生核与其余运算待补 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` | 部分落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、`exp` / `exp2` / `log` / `log2` / `log10` / `pow` / `hypot`、归约；`GOAMD64=v3` 走 AVX2，其余标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
@@ -96,7 +96,7 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `simd_amd64.zig` / `simd_ar
 | 伽马函数 | — | — | `tgamma` / `lgamma` | — | `tgamma` / `lgamma` | 已落地 |
 | 浮点分解与余数 | — | — | `frexp` / `ldexp` / `nextafter` / `remainder` | — | `frexp` / `ldexp` / `nextafter` / `remainder` | 已落地 |
 | 符号与符号位 | — | — | `sign` / `signnz` / `copysign` / `bitofsign` | — | `sign` / `signnz` / `copysign` / `bitofsign` | 已落地 |
-| 比较与选择 | — | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | `CmpEq/Ne/Lt/Le/Gt/Ge`（F32/F64）、`Select`（F32/F64） | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
+| 比较与选择 | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | `CmpEq/Ne/Lt/Le/Gt/Ge`（F32/F64）、`Select`（F32/F64） | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
 | 逻辑归约 | — | — | `all` / `any` / `none` / `count` | — | `all` / `any` / `none` / `count` | 已落地 |
 | 位运算 | — | — | `bitwise_*` | — | `bitwiseAnd` / `bitwiseOr` / `bitwiseXor` / `bitwiseNot` / `bitwiseAndNot` | 已落地 |
 | 移位与位旋转 | — | — | `bitwise_lshift` / `bitwise_rshift` / `rotl` / `rotr` | — | `bitwiseLshift` / `bitwiseRshift` / `rotl` / `rotr` | 已落地 |
@@ -175,7 +175,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | — | — | 未参与 |
-| Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 4 | `cargo test -p quant1x-mpr simd` |
+| Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 6 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | `mpr/simd/simd_test.go` | 25 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 16 | `zig test mpr/simd/simd_test.zig` |
@@ -235,7 +235,7 @@ reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
 | Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 5154 行原始位模式逐位一致（洗牌组为模块自定义语义，另有用例）；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
-| Rust 与 xsimd 对同一批输入求值 | `mpr/simd/simd.rs` 内联用例 | 与生成器同一算法重建 64 个标量语料, 比对 neg / abs / add / sub / mul / div / min / max / fma / sqrt / reduce_add 的位模式 | `cargo test -p quant1x-mpr simd` |
+| Rust 与 xsimd 对同一批输入求值 | `mpr/simd/simd.rs` 内联用例 | 与生成器同一算法重建 64 个标量语料, 比对 neg / abs / add / sub / mul / div / min / max / fma / sqrt / reduce_add 与六个比较谓词、select 的位模式 | `cargo test -p quant1x-mpr simd` |
 | Go 的超越函数与 `hypot` / `pow` 与 xsimd 对同一批输入求值 | `mpr/simd/simd_math_test.go` | `testdata/simd_go_math.txt` 的 2816 行（九种一元运算 × f32 / f64 各 64，另含 128 行 hypot 与 1536 行 pow）逐位一致 | `GOAMD64=v3 go test ./mpr/simd -run 'Test(Math|Hypot|Pow)Golden'` |
 
 对拍样本：每种类型 64 个标量，前 20–32 个是边界值（±0、次正规、最小正规、±1、半值、

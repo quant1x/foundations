@@ -5,7 +5,7 @@
 //!
 //! 对外入口是 `simd.rs`; 命中原生核的运算以后在那里分派, 其余绑定到本文件。
 
-use super::{Batch, Float};
+use super::{Batch, Float, Mask};
 
 pub(crate) fn neg<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| -a[i])
@@ -49,6 +49,38 @@ pub(crate) fn min<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> B
 
 pub(crate) fn max<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| if b[i] > a[i] { b[i] } else { a[i] })
+}
+
+pub(crate) fn eq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] == b[i])
+}
+
+pub(crate) fn neq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] != b[i])
+}
+
+pub(crate) fn lt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] < b[i])
+}
+
+pub(crate) fn le<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] <= b[i])
+}
+
+pub(crate) fn gt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] > b[i])
+}
+
+pub(crate) fn ge<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i] >= b[i])
+}
+
+pub(crate) fn select<T: Copy, const N: usize>(
+    cond: Mask<N>,
+    a: Batch<T, N>,
+    b: Batch<T, N>,
+) -> Batch<T, N> {
+    core::array::from_fn(|i| if cond[i] { a[i] } else { b[i] })
 }
 
 /// f32 的归约顺序与 xsimd AVX 一致: 先并半, 到 4 lane 时按 `(0+1)+(2+3)`。

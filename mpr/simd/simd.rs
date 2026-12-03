@@ -127,6 +127,48 @@ pub fn max<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T,
     generic::max(a, b)
 }
 
+/// 逐 lane 的比较结果。
+pub type Mask<const N: usize> = [bool; N];
+
+/// 逐元素相等; NaN 与任何值比较为假。
+pub fn eq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::eq(a, b)
+}
+
+/// 逐元素不等; NaN 与任何值比较为真。
+pub fn neq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::neq(a, b)
+}
+
+/// 逐元素小于。
+pub fn lt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::lt(a, b)
+}
+
+/// 逐元素小于等于。
+pub fn le<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::le(a, b)
+}
+
+/// 逐元素大于。
+pub fn gt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::gt(a, b)
+}
+
+/// 逐元素大于等于。
+pub fn ge<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    generic::ge(a, b)
+}
+
+/// 按掩码选择: `cond` 为真时取 `a`, 否则取 `b`。
+pub fn select<T: Copy, const N: usize>(
+    cond: Mask<N>,
+    a: Batch<T, N>,
+    b: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::select(cond, a, b)
+}
+
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
 pub fn reduce_add<T: Float, const N: usize>(a: Batch<T, N>) -> T {
     T::reduce_add(a)
@@ -462,6 +504,82 @@ mod tests {
                 got.to_bits(),
                 w
             );
+        }
+    }
+
+    fn want_mask(op: &str, typ: &str) -> Vec<Vec<bool>> {
+        let prefix = format!("{op} {typ} ");
+        GOLDEN
+            .lines()
+            .filter(|l| l.starts_with(&prefix))
+            .map(|l| l.split_whitespace().skip(3).map(|t| t == "1").collect())
+            .collect()
+    }
+
+    fn check_cmp32(op: &str, f: fn([f32; 8], [f32; 8]) -> [bool; 8]) {
+        let s = corpus32();
+        let want = want_mask(op, "f32");
+        assert_eq!(want.len(), 8, "{op}");
+        for (i, w) in want.iter().enumerate() {
+            let got = f(batch32(&s, i), batch32(&s, (i * 5 + 3) % 8));
+            for k in 0..8 {
+                assert_eq!(got[k], w[k], "{op} i={i} k={k}");
+            }
+        }
+    }
+
+    fn check_cmp64(op: &str, f: fn([f64; 4], [f64; 4]) -> [bool; 4]) {
+        let s = corpus64();
+        let want = want_mask(op, "f64");
+        assert_eq!(want.len(), 16, "{op}");
+        for (i, w) in want.iter().enumerate() {
+            let got = f(batch64(&s, i), batch64(&s, (i * 5 + 3) % 16));
+            for k in 0..4 {
+                assert_eq!(got[k], w[k], "{op} i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_compare() {
+        check_cmp32("eq", eq::<f32, 8>);
+        check_cmp32("neq", neq::<f32, 8>);
+        check_cmp32("lt", lt::<f32, 8>);
+        check_cmp32("le", le::<f32, 8>);
+        check_cmp32("gt", gt::<f32, 8>);
+        check_cmp32("ge", ge::<f32, 8>);
+        check_cmp64("eq", eq::<f64, 4>);
+        check_cmp64("neq", neq::<f64, 4>);
+        check_cmp64("lt", lt::<f64, 4>);
+        check_cmp64("le", le::<f64, 4>);
+        check_cmp64("gt", gt::<f64, 4>);
+        check_cmp64("ge", ge::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_select() {
+        let s = corpus32();
+        let want = want32("select");
+        assert_eq!(want.len(), 8);
+        for (i, w) in want.iter().enumerate() {
+            let a = batch32(&s, i);
+            let b = batch32(&s, (i * 5 + 3) % 8);
+            let got = select(lt(a, b), a, b);
+            for k in 0..8 {
+                assert!(same32(got[k], w[k]), "select i={i} k={k}");
+            }
+        }
+
+        let s = corpus64();
+        let want = want64("select");
+        assert_eq!(want.len(), 16);
+        for (i, w) in want.iter().enumerate() {
+            let a = batch64(&s, i);
+            let b = batch64(&s, (i * 5 + 3) % 16);
+            let got = select(lt(a, b), a, b);
+            for k in 0..4 {
+                assert!(same64(got[k], w[k]), "select i={i} k={k}");
+            }
         }
     }
 }
