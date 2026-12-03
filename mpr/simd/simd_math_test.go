@@ -381,3 +381,136 @@ func TestTrigF32AgainstLibm(t *testing.T) {
 		}
 	}
 }
+
+func corpusF64() []float64 {
+	edges := []uint64{
+		0x0000000000000000, 0x8000000000000000, 0x0000000000000001, 0x800fffffffffffff,
+		0x0010000000000000, 0x8010000000000000, 0x3ff0000000000000, 0xbff0000000000000,
+		0x3ff8000000000000, 0xbff8000000000000, 0x4004000000000000, 0xc004000000000000,
+		0x3fe0000000000000, 0xbfe0000000000000, 0x3fd5555555555555, 0xbfd5555555555555,
+		0x405ec00000000000, 0xc05ec00000000000, 0x40efffe000000000, 0xc0efffe000000000,
+		0x4330000000000000, 0x4340000000000000, 0x41e0000000000000, 0xc1e0000000000000,
+		0x7fefffffffffffff, 0xffefffffffffffff, 0x7ff0000000000000, 0xfff0000000000000,
+		0x7ff8000000000000, 0xfff8000000000001, 0x7ff4000000000001, 0x3cb0000000000000,
+	}
+	out := make([]uint64, 64)
+	copy(out, edges)
+	state := uint64(0x243f6a8885a308d3) ^ (8 * 0x9e37)
+	for i := 32; i < 64; i++ {
+		out[i] = (sm64(&state) & 0x800fffffffffffff) | 0x3fe0000000000000
+	}
+	vals := make([]float64, 64)
+	for i, b := range out {
+		vals[i] = math.Float64frombits(b)
+	}
+	return vals
+}
+
+func TestTrigBatchF64(t *testing.T) {
+	in := corpusF64()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float64)
+	}{{"sin", SinF64}, {"cos", CosF64}} {
+		want := wantBatchRows64(t, tc.op, "f64", 4)
+		if len(want) != 16 {
+			t.Fatalf("%s: 参考值有 %d 行", tc.op, len(want))
+		}
+		for b := 0; b < 16; b++ {
+			dst := make([]float64, 4)
+			tc.fn(dst, in[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				if !sameF64(dst[k], math.Float64frombits(want[b][k])) {
+					t.Fatalf("%s b=%d k=%d got=%016x want=%016x", tc.op, b, k,
+						math.Float64bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+}
+
+func wantBatchRows64(t *testing.T, op, typ string, lanes int) [][]uint64 {
+	t.Helper()
+	f, err := os.Open("testdata/simd_xsimd_avx2.txt")
+	if err != nil {
+		t.Fatalf("打开参考值失败: %v", err)
+	}
+	defer f.Close()
+
+	var rows [][]uint64
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 3 || fields[0] != op || fields[1] != typ {
+			continue
+		}
+		row := make([]uint64, lanes)
+		for i := 0; i < lanes; i++ {
+			var v uint64
+			fmt.Sscanf(fields[3+i], "%x", &v)
+			row[i] = v
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func TestTanSincosBatch(t *testing.T) {
+	in32 := corpusF32()
+	want := wantBatchRows(t, "tan", "f32", 8)
+	for b := 0; b < len(want); b++ {
+		dst := make([]float32, 8)
+		TanF32(dst, in32[b*8:b*8+8])
+		for k := 0; k < 8; k++ {
+			if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+				t.Fatalf("tan f32 b=%d k=%d got=%08x want=%08x", b, k, math.Float32bits(dst[k]), want[b][k])
+			}
+		}
+	}
+
+	in64 := corpusF64()
+	want64 := wantBatchRows64(t, "tan", "f64", 4)
+	for b := 0; b < len(want64); b++ {
+		dst := make([]float64, 4)
+		TanF64(dst, in64[b*4:b*4+4])
+		for k := 0; k < 4; k++ {
+			if !sameF64(dst[k], math.Float64frombits(want64[b][k])) {
+				t.Fatalf("tan f64 b=%d k=%d got=%016x want=%016x", b, k, math.Float64bits(dst[k]), want64[b][k])
+			}
+		}
+	}
+
+	for _, op := range []string{"sincos_sin", "sincos_cos"} {
+		w := wantBatchRows(t, op, "f32", 8)
+		for b := 0; b < len(w); b++ {
+			ds := make([]float32, 8)
+			dc := make([]float32, 8)
+			SincosF32(ds, dc, in32[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				got := ds[k]
+				if op == "sincos_cos" {
+					got = dc[k]
+				}
+				if !sameF32(got, math.Float32frombits(w[b][k])) {
+					t.Fatalf("%s f32 b=%d k=%d got=%08x want=%08x", op, b, k, math.Float32bits(got), w[b][k])
+				}
+			}
+		}
+
+		w64 := wantBatchRows64(t, op, "f64", 4)
+		for b := 0; b < len(w64); b++ {
+			ds := make([]float64, 4)
+			dc := make([]float64, 4)
+			SincosF64(ds, dc, in64[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				got := ds[k]
+				if op == "sincos_cos" {
+					got = dc[k]
+				}
+				if !sameF64(got, math.Float64frombits(w64[b][k])) {
+					t.Fatalf("%s f64 b=%d k=%d got=%016x want=%016x", op, b, k, math.Float64bits(got), w64[b][k])
+				}
+			}
+		}
+	}
+}

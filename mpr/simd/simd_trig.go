@@ -542,3 +542,311 @@ func CosF32(dst, a []float32) {
 		cosBlockF32(dst[i:i+1], a[i:i+1])
 	}
 }
+
+// f64 的三角常量与多项式。
+var (
+	trigPio4d     = math.Float64frombits(0x3fe921fb54442d18)
+	trigPio2d     = math.Float64frombits(0x3ff921fb54442d18)
+	trigPio2d1    = math.Float64frombits(0x3ff921fb54400000)
+	trigPio2d1t   = math.Float64frombits(0x3dd0b4611a626331)
+	trigPio2d2    = math.Float64frombits(0x3dd0b4611a600000)
+	trigPio2d2t   = math.Float64frombits(0x3ba3198a2e037073)
+	trigPio2d3    = math.Float64frombits(0x3ba3198a2e000000)
+	trigPio2d3t   = math.Float64frombits(0x397b839a252049c1)
+	trig20Pid     = math.Float64frombits(0x404f6a7a2955385e)
+	trig2OverPid  = math.Float64frombits(0x3fe45f306dc9c883)
+	trigMediumPid = math.Float64frombits(0x412921fb54442d18)
+)
+
+func bitFloat64(bit uint64) float64 { return math.Float64frombits(bit) }
+
+func sinEvalF64(z, x float64) float64 {
+	h := bitFloat64(0x3de5d8fd1fcf0ec1)
+	h = math.FMA(z, h, bitFloat64(0xbe5ae5e5a9291691))
+	h = math.FMA(z, h, bitFloat64(0x3ec71de3567d4896))
+	h = math.FMA(z, h, bitFloat64(0xbf2a01a019bfdf03))
+	h = math.FMA(z, h, bitFloat64(0x3f8111111110f7d0))
+	h = math.FMA(z, h, bitFloat64(0xbfc5555555555548))
+	return math.FMA(h*z, x, x)
+}
+
+func cosEvalF64(z float64) float64 {
+	h := bitFloat64(0x3da8ff831ad9b219)
+	h = math.FMA(z, h, bitFloat64(0xbe21eea7c1e514d4))
+	h = math.FMA(z, h, bitFloat64(0x3e927e4f8e06d9a5))
+	h = math.FMA(z, h, bitFloat64(0xbefa01a019ddbcd9))
+	h = math.FMA(z, h, bitFloat64(0x3f56c16c16c15d47))
+	h = math.FMA(z, h, bitFloat64(0xbfa5555555555551))
+	h = math.FMA(z, h, bitFloat64(0x3fe0000000000000))
+	return 1 - h*z
+}
+
+func quadrantF64(x float64) float64 {
+	a := x * 0.25
+	return (a - math.Floor(a)) * 4
+}
+
+func tancotEvalF32(z float32) float32 {
+	zz := z * z
+	h := bitFloat32(0x3c19c53b)
+	h = fma32(zz, h, bitFloat32(0x3b4c779c))
+	h = fma32(zz, h, bitFloat32(0x3cc821b5))
+	h = fma32(zz, h, bitFloat32(0x3d5ac5c9))
+	h = fma32(zz, h, bitFloat32(0x3e0896dd))
+	h = fma32(zz, h, bitFloat32(0x3eaaaa6f))
+	return fma32(h, zz*z, z)
+}
+
+func tancotEvalF64(z float64) float64 {
+	zz := z * z
+	num := bitFloat64(0xc0c992d8d24f3f38)
+	num = math.FMA(zz, num, bitFloat64(0x413199eca5fc9ddd))
+	num = math.FMA(zz, num, bitFloat64(0xc1711fead3299176))
+	den := zz + bitFloat64(0x40cab8a5eeb36572)
+	den = math.FMA(zz, den, bitFloat64(0xc13427bc582abc96))
+	den = math.FMA(zz, den, bitFloat64(0x4177d98fc2ead8ef))
+	den = math.FMA(zz, den, bitFloat64(0xc189afe03cbe5a31))
+	return math.FMA(z, zz*(num/den), z)
+}
+
+func trigReduceF64(ax []float64) (n, xr []float64) {
+	m := len(ax)
+	n = make([]float64, m)
+	xr = make([]float64, m)
+	allLE := func(lim float64) bool {
+		for _, v := range ax {
+			if v > lim {
+				return false
+			}
+		}
+		return true
+	}
+
+	if allLE(trigPio4d) {
+		copy(xr, ax)
+		return n, xr
+	}
+	if allLE(trigPio2d) {
+		for i, v := range ax {
+			if v > trigPio4d {
+				n[i] = 1
+				xr[i] = v - trigPio2d1 - trigPio2d2 - trigPio2d3
+			} else {
+				xr[i] = v
+			}
+		}
+		return n, xr
+	}
+	if allLE(trig20Pid) {
+		for i, v := range ax {
+			xi := math.RoundToEven(v * trig2OverPid)
+			n[i] = quadrantF64(xi)
+			xr[i] = math.FMA(-xi, trigPio2d1, v) - xi*trigPio2d2 - xi*trigPio2d3
+		}
+		return n, xr
+	}
+	if allLE(trigMediumPid) {
+		for i, v := range ax {
+			fnv := math.RoundToEven(v * trig2OverPid)
+			n[i] = quadrantF64(fnv)
+			r := v - fnv*trigPio2d1
+			t := r
+			w := fnv * trigPio2d2
+			r = t - w
+			w = fnv*trigPio2d2t - ((t - r) - w)
+			t = r
+			w = fnv * trigPio2d3
+			r = t - w
+			w = fnv*trigPio2d3t - ((t - r) - w)
+			xr[i] = r - w
+		}
+		return n, xr
+	}
+
+	for i, v := range ax {
+		if math.IsInf(v, 0) {
+			n[i] = 0
+			xr[i] = bitFloat64(0xffffffffffffffff)
+			continue
+		}
+		rn, y0, _ := remPio2F64(v)
+		n[i] = float64(rn & 3)
+		xr[i] = y0
+	}
+	return n, xr
+}
+
+func trigTmp(n []float64) []float64 {
+	tmp := make([]float64, len(n))
+	for i := range n {
+		if n[i] >= 2 {
+			tmp[i] = 1
+		}
+	}
+	return tmp
+}
+
+func sinBlockF64(dst, a []float64) {
+	ax := make([]float64, len(a))
+	for i := range a {
+		ax[i] = math.Abs(a[i])
+	}
+	n, xr := trigReduceF64(ax)
+	tmp := trigTmp(n)
+	for i := range a {
+		swap := math.FMA(-2, tmp[i], n[i])
+		sign := math.Float64bits(a[i]) & 0x8000000000000000
+		if tmp[i] != 0 {
+			sign ^= 0x8000000000000000
+		}
+		z := xr[i] * xr[i]
+		se := sinEvalF64(z, xr[i])
+		ce := cosEvalF64(z)
+		z1 := se
+		if swap != 0 {
+			z1 = ce
+		}
+		dst[i] = math.Float64frombits(math.Float64bits(z1) ^ sign)
+	}
+}
+
+func cosBlockF64(dst, a []float64) {
+	ax := make([]float64, len(a))
+	for i := range a {
+		ax[i] = math.Abs(a[i])
+	}
+	n, xr := trigReduceF64(ax)
+	tmp := trigTmp(n)
+	for i := range a {
+		swap := math.FMA(-2, tmp[i], n[i])
+		z := xr[i] * xr[i]
+		se := sinEvalF64(z, xr[i])
+		ce := cosEvalF64(z)
+		z1 := ce
+		if swap != 0 {
+			z1 = se
+		}
+		var sign uint64
+		if math.Float64bits(swap)^math.Float64bits(tmp[i]) != 0 {
+			sign = 0x8000000000000000
+		}
+		dst[i] = math.Float64frombits(math.Float64bits(z1) ^ sign)
+	}
+}
+
+func tanBlockF32(dst, a []float32) {
+	ax := make([]float32, len(a))
+	for i := range a {
+		ax[i] = float32(math.Abs(float64(a[i])))
+	}
+	n, xr := trigReduceF32(ax)
+	tmp := make([]float32, len(a))
+	for i := range n {
+		if n[i] >= 2 {
+			tmp[i] = 1
+		}
+	}
+	for i := range a {
+		swap := fma32(-2, tmp[i], n[i])
+		y := tancotEvalF32(xr[i])
+		res := y
+		if swap != 0 {
+			res = -1 / y
+		}
+		dst[i] = math.Float32frombits(math.Float32bits(res) ^ (math.Float32bits(a[i]) & 0x80000000))
+	}
+}
+
+func tanBlockF64(dst, a []float64) {
+	ax := make([]float64, len(a))
+	for i := range a {
+		ax[i] = math.Abs(a[i])
+	}
+	n, xr := trigReduceF64(ax)
+	tmp := trigTmp(n)
+	for i := range a {
+		swap := math.FMA(-2, tmp[i], n[i])
+		y := tancotEvalF64(xr[i])
+		res := y
+		if swap != 0 {
+			res = -1 / y
+		}
+		dst[i] = math.Float64frombits(math.Float64bits(res) ^ (math.Float64bits(a[i]) & 0x8000000000000000))
+	}
+}
+
+// SinF64 逐 lane 计算正弦。
+func SinF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	for i := 0; i < head; i += 4 {
+		sinBlockF64(dst[i:i+4], a[i:i+4])
+	}
+	for i := head; i < n; i++ {
+		sinBlockF64(dst[i:i+1], a[i:i+1])
+	}
+}
+
+// CosF64 逐 lane 计算余弦。
+func CosF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	for i := 0; i < head; i += 4 {
+		cosBlockF64(dst[i:i+4], a[i:i+4])
+	}
+	for i := head; i < n; i++ {
+		cosBlockF64(dst[i:i+1], a[i:i+1])
+	}
+}
+
+// TanF32 逐 lane 计算正切。
+func TanF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	for i := 0; i < head; i += 8 {
+		tanBlockF32(dst[i:i+8], a[i:i+8])
+	}
+	for i := head; i < n; i++ {
+		tanBlockF32(dst[i:i+1], a[i:i+1])
+	}
+}
+
+// TanF64 逐 lane 计算正切。
+func TanF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	for i := 0; i < head; i += 4 {
+		tanBlockF64(dst[i:i+4], a[i:i+4])
+	}
+	for i := head; i < n; i++ {
+		tanBlockF64(dst[i:i+1], a[i:i+1])
+	}
+}
+
+// SincosF32 同时计算正弦与余弦。
+func SincosF32(dstSin, dstCos, a []float32) {
+	n := minLen(dstSin, dstCos, a)
+	head := n &^ 7
+	for i := 0; i < head; i += 8 {
+		sinBlockF32(dstSin[i:i+8], a[i:i+8])
+		cosBlockF32(dstCos[i:i+8], a[i:i+8])
+	}
+	for i := head; i < n; i++ {
+		sinBlockF32(dstSin[i:i+1], a[i:i+1])
+		cosBlockF32(dstCos[i:i+1], a[i:i+1])
+	}
+}
+
+// SincosF64 同时计算正弦与余弦。
+func SincosF64(dstSin, dstCos, a []float64) {
+	n := minLen(dstSin, dstCos, a)
+	head := n &^ 3
+	for i := 0; i < head; i += 4 {
+		sinBlockF64(dstSin[i:i+4], a[i:i+4])
+		cosBlockF64(dstCos[i:i+4], a[i:i+4])
+	}
+	for i := head; i < n; i++ {
+		sinBlockF64(dstSin[i:i+1], a[i:i+1])
+		cosBlockF64(dstCos[i:i+1], a[i:i+1])
+	}
+}
