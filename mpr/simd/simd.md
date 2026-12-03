@@ -21,7 +21,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 生产实现 | Rust（生产） | — | 未参与 | 同上 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
-| 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
+| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` | 部分落地 | f32 核心；`GOAMD64=v3` 走 AVX2，其余标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
 | 加速 | Zig（AVX2 / NEON） | `mpr/simd/native.zig` + `native_x86.zig` / `native_arm.zig` | 部分落地 | f32 / f64 核心核；其余回落通用实现 |
 
@@ -60,16 +60,16 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | --- | --- | --- | --- | --- | --- | --- |
 | 类型构造与广播 | — | — | `batch` / `broadcast` | — | `Batch` / `BoolOf` / `splat` / `broadcast` | 已落地 |
 | 对齐 / 非对齐读写 | — | — | `load` / `store` | — | `load` / `loadAligned` / `store` / `storeAligned` | 已落地 |
-| 算术与自增自减 | — | — | `add` / `sub` / `mul` / `div` / `neg` | — | `add` / `sub` / `mul` / `div` / `neg` / `incr` / `decr` | 已落地 |
+| 算术与自增自减 | — | — | `add` / `sub` / `mul` / `div` / `neg` | `AddF32` / `SubF32` / `MulF32` / `DivF32` | `add` / `sub` / `mul` / `div` / `neg` / `incr` / `decr` | 已落地 |
 | 条件自增自减 | — | — | `incr_if` / `decr_if` | — | `incrIf` / `decrIf` | 已落地 |
 | 饱和、平均、高低半乘 | — | — | `sadd` / `ssub` / `avg` / `avgr` / `mul_hi` / `mul_lo` | — | `sadd` / `ssub` / `avg` / `avgr` / `mulHi` / `mulLo` | 已落地 |
-| FMA 家族 | — | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | 已落地 |
-| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
+| FMA 家族 | — | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | `FMAF32` | `fma` / `fms` / `fnma` / `fnms` / `fmas` | 已落地 |
+| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | `SqrtF32` | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
 | 最小 / 最大 / 截断 | — | — | `min` / `max` / `clip` | — | `min` / `max` / `clip` | 已落地 |
 | 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
 | 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | — | `pow` / `cbrt` | — | `pow` / `cbrt` | 已落地 |
-| 倒数与平方根倒数 | — | — | `reciprocal` / `rsqrt` | — | `reciprocal` / `rsqrt` | 已落地（精确实现，不参与近似指令对拍） |
+| 倒数与平方根倒数 | — | — | `reciprocal` / `rsqrt` | `ReciprocalF32` / `RsqrtF32` | `reciprocal` / `rsqrt` | 已落地（Zig 精确，Go AVX2 近似） |
 | 三角（正弦 / 余弦 / 正切） | — | — | `sin` / `cos` / `sincos` / `tan` | — | `sin` / `cos` / `sincos` / `tan` | 已落地 |
 | 反三角 | — | — | `asin` / `acos` / `atan` / `atan2` | — | `asin` / `acos` / `atan` / `atan2` | 已落地 |
 | 双曲函数 | — | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | 已落地 |
@@ -83,7 +83,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 移位与位旋转 | — | — | `bitwise_lshift` / `bitwise_rshift` / `rotl` / `rotr` | — | `bitwiseLshift` / `bitwiseRshift` / `rotl` / `rotr` | 已落地 |
 | 类型转换 | — | — | `batch_cast` / `to_int` / `to_float` / `bitwise_cast` | — | `batchCast` / `toInt` / `toFloat` / `bitwiseCast` | 已落地 |
 | 谓词 | — | — | `isnan` / `isinf` / `isfinite` / `is_flint` | — | `isnan` / `isinf` / `isfinite` / `isFlint` | 已落地 |
-| 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | — | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 已落地 |
+| 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | `ReduceAddF32` | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 部分落地（Go 只有 reduce_add） |
 | 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
 | 矩阵转置 | — | — | `transpose` | — | `transpose` | 已落地 |
 | 交错与滑动 | — | — | `zip_hi` / `zip_lo` / `slide_left` / `slide_right` | — | `zipHi` / `zipLo` / `slideLeft` / `slideRight` | 已落地（模块自定义语义，不参与对拍） |
@@ -152,7 +152,7 @@ Zig 运行时不依赖三方库，只用标准库。
 | Python（spec） | — | — | 未参与 |
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | — | — | 未落地 |
+| Go | `mpr/simd/simd_test.go` | 4 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 15 | `zig test mpr/simd/simd_test.zig` |
 | Zig（加速层） | `mpr/simd/native_test.zig` | 1 | `zig test mpr/simd/native_test.zig` |
 
@@ -165,7 +165,7 @@ Zig 运行时不依赖三方库，只用标准库。
 | Python | — | — | 未参与 |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未参与 |
-| Go | — | — | 未落地 |
+| Go | `go test -cover` | 未设门槛 | `GOAMD64=v3 go test ./mpr/simd -cover` |
 | Zig | 待定 | 未设门槛 | 本仓未接入 |
 
 ### 4.3 重复度
@@ -180,7 +180,7 @@ Zig 运行时不依赖三方库，只用标准库。
 | Python | — | — | 未参与 |
 | Rust | — | — | 未参与 |
 | C++ | clang-format | `clang-format --dry-run -Werror mpr/simd/simd_xsimd_ref.cpp` | 本仓未把该文件纳入 CMake |
-| Go | — | — | 未落地 |
+| Go | `gofmt -l` ＋ `go vet` | `gofmt -l mpr/simd/` ＋ `go vet ./mpr/simd` | |
 | Zig | `zig fmt --check` | `zig fmt --check mpr/simd/simd.zig mpr/simd/simd_test.zig` | |
 
 ### 4.5 基准测试
@@ -224,4 +224,5 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | 加速层其余热点 | 三角/对数/近似倒数、洗牌、转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
-| Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |
+| Go 其余函数 | f64 / 整数 / 超越函数 / 洗牌与转换 | 按同一套 AVX2 汇编 + 标量兜底逐步补 | §1 / §2 | — | 中 |
+| Rust 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |
