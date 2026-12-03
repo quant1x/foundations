@@ -173,8 +173,6 @@ NaN 只断言「两侧同为 NaN」。
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 伽马函数 | `tgamma` / `lgamma` | 无技术阻塞，按 xsimd 的 common math 逐函数移植 | §2 / §4.6 | — | 高 |
-| 误差函数与其余超越函数 | `erf` / `erfc` / `tgamma` / `lgamma` | 无技术阻塞，按 xsimd 的 common math 逐函数移植 | §2 / §4.6 | — | 高 |
 | 8 / 16 位标量 | `i8` / `i16` / `u8` / `u16` 与对应洗牌口 | xsimd 各 ISA 的 byte/word swizzle 语义不一致，需先定口径 | §2 | — | 中 |
-
 | 其余洗牌 | `zip_hi` / `zip_lo` / `slide_*` / `compress` / `expand` | 各 ISA 的分组语义不一致，需先定跨平台口径 | §2 | — | 低 |
 | Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |
