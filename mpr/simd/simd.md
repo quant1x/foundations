@@ -117,7 +117,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust / Go 列尚未落地。Zig 列写 `nativ
 | 整数加 / 乘 | `vpaddd/q` / `vpmulld` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |
 | 归约求和 | `vextractf128` + `vaddps` + `vhaddps` | `faddp` / `addv` | `xsimd::reduce_add` | — | `native.reduceAdd` | — |
 | 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `native.exp` 等（原生宽度, common 多项式） | — |
-| 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `simd.swizzle` 等（模块定义） | — |
+| 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `native.swizzle`；`zip/slide/compress/expand` 仍为通用 | — |
 | 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `native.batchCast` | — |
 | 读写 | `vmovups` / `vmovaps` | `ldr` / `str`（`q`） | `xsimd::load` / `store` | — | `native.load` / `store` | — |
 | 8 / 16 位算术 | `vpaddb/w`、`vpmullw` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |

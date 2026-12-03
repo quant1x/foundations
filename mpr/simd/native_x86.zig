@@ -136,3 +136,32 @@ pub fn load(comptime B: type, p: [*]const elem(B)) B {
 pub fn store(comptime B: type, p: [*]elem(B), v: B) void {
     @as(*align(1) B, @ptrCast(p)).* = v;
 }
+
+/// f32 swizzle: `vpermps`, 索引按 8 取模。
+pub fn swizzle32(a: @Vector(8, f32), idx: @Vector(8, u32)) @Vector(8, f32) {
+    var r: @Vector(8, f32) = undefined;
+    asm volatile ("vpermps %[s], %[i], %[d]"
+        : [d] "=x" (r),
+        : [s] "x" (a),
+          [i] "x" (idx),
+    );
+    return r;
+}
+
+/// f64 swizzle: 把 64 位索引展开成 32 位对, 再用 `vpermps`。
+pub fn swizzle64(a: @Vector(4, f64), idx: @Vector(4, u32)) @Vector(4, f64) {
+    var expanded: @Vector(8, u32) = undefined;
+    inline for (0..4) |i| {
+        const pair = (idx[i] % 4) * 2;
+        expanded[2 * i] = pair;
+        expanded[2 * i + 1] = pair + 1;
+    }
+    const src: @Vector(8, f32) = @bitCast(a);
+    var r: @Vector(8, f32) = undefined;
+    asm volatile ("vpermps %[s], %[i], %[d]"
+        : [d] "=x" (r),
+        : [s] "x" (src),
+          [i] "x" (expanded),
+    );
+    return @bitCast(r);
+}

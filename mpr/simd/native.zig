@@ -131,6 +131,18 @@ pub fn store(comptime B: type, p: [*]@typeInfo(B).vector.child, v: B) void {
     simd.store(B, p, v);
 }
 
+pub fn swizzle(a: anytype, idx: @Vector(lanes(simd.scalarOf(@TypeOf(a))), u32)) @TypeOf(a) {
+    if (comptime backend == .avx2) {
+        if (comptime simd.scalarOf(@TypeOf(a)) == f32) return x86.swizzle32(a, idx);
+        return x86.swizzle64(a, idx);
+    }
+    if (comptime backend == .neon) {
+        if (comptime simd.scalarOf(@TypeOf(a)) == f32) return arm.swizzle32(a, idx);
+        return arm.swizzle64(a, idx);
+    }
+    return simd.swizzle(a, idx);
+}
+
 // --- 超越函数: 原生宽度下的 common 多项式实现 ---
 pub fn exp(a: anytype) @TypeOf(a) {
     return simd.exp(a);

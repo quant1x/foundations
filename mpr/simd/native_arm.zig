@@ -127,3 +127,37 @@ pub fn load(comptime B: type, p: [*]const elem(B)) B {
 pub fn store(comptime B: type, p: [*]elem(B), v: B) void {
     @as(*align(1) B, @ptrCast(p)).* = v;
 }
+
+/// f32 swizzle: 先拼字节索引, 再用 `tbl`。
+pub fn swizzle32(a: @Vector(4, f32), idx: @Vector(4, u32)) @Vector(4, f32) {
+    var bytes: @Vector(16, u8) = undefined;
+    inline for (0..4) |i| {
+        const lane = idx[i] % 4;
+        inline for (0..4) |j| bytes[4 * i + j] = @intCast(4 * lane + j);
+    }
+    const src: @Vector(16, u8) = @bitCast(a);
+    var out: @Vector(16, u8) = undefined;
+    asm volatile ("tbl %[d].16b, {%[s].16b}, %[i].16b"
+        : [d] "=w" (out),
+        : [s] "w" (src),
+          [i] "w" (bytes),
+    );
+    return @bitCast(out);
+}
+
+/// f64 swizzle: 每个 lane 8 字节, 仍用 `tbl`。
+pub fn swizzle64(a: @Vector(2, f64), idx: @Vector(2, u32)) @Vector(2, f64) {
+    var bytes: @Vector(16, u8) = undefined;
+    inline for (0..2) |i| {
+        const lane = idx[i] % 2;
+        inline for (0..8) |j| bytes[8 * i + j] = @intCast(8 * lane + j);
+    }
+    const src: @Vector(16, u8) = @bitCast(a);
+    var out: @Vector(16, u8) = undefined;
+    asm volatile ("tbl %[d].16b, {%[s].16b}, %[i].16b"
+        : [d] "=w" (out),
+        : [s] "w" (src),
+          [i] "w" (bytes),
+    );
+    return @bitCast(out);
+}

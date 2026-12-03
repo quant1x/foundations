@@ -55,6 +55,11 @@ test "native f32 / f64 core" {
     try std.testing.expectEqual(simd.sin(a), native.sin(a));
     try std.testing.expectEqual(simd.select(simd.lt(a, b), a, b), native.select(native.lt(a, b), a, b));
 
+    var idx_array: [n]u32 = undefined;
+    for (0..n) |i| idx_array[i] = @intCast((i * 3 + 1) % n);
+    const idx: @Vector(n, u32) = idx_array;
+    try std.testing.expectEqual(simd.swizzle(a, idx), native.swizzle(a, idx));
+
     const D = native.Batch(f64);
     const dn = native.lanes(f64);
     var dl: [dn]f64 = undefined;
@@ -70,4 +75,8 @@ test "native f32 / f64 core" {
     try std.testing.expectEqual(simd.min(da, db), native.min(da, db));
     try std.testing.expectEqual(simd.max(da, db), native.max(da, db));
     try std.testing.expectEqual(simd.reduceAdd(da), native.reduceAdd(da));
+    var didx_array: [dn]u32 = undefined;
+    for (0..dn) |i| didx_array[i] = @intCast((i * 3 + 1) % dn);
+    const didx: @Vector(dn, u32) = didx_array;
+    try std.testing.expectEqual(simd.swizzle(da, didx), native.swizzle(da, didx));
 }
