@@ -1243,3 +1243,34 @@ func tanEvalBlockF64(dst, xr, n, a *float64, length int) {
 		d[i] = math.Float64frombits(math.Float64bits(res) ^ (math.Float64bits(aa[i]) & 0x8000000000000000))
 	}
 }
+
+func trigMediumF64(n, xr, ax *float64, length int) {
+	nn := unsafe.Slice(n, length)
+	x := unsafe.Slice(xr, length)
+	a := unsafe.Slice(ax, length)
+	for i := range nn {
+		fnv := math.RoundToEven(a[i] * trig2OverPid)
+		nn[i] = quadrantF64(fnv)
+		r := a[i] - fnv*trigPio2d1
+		t := r
+		w := fnv * trigPio2d2
+		r = t - w
+		w = fnv*trigPio2d2t - ((t - r) - w)
+		t = r
+		w = fnv * trigPio2d3
+		r = t - w
+		w = fnv*trigPio2d3t - ((t - r) - w)
+		x[i] = r - w
+	}
+}
+
+func trig20PiF64(n, xr, ax *float64, length int) {
+	nn := unsafe.Slice(n, length)
+	x := unsafe.Slice(xr, length)
+	a := unsafe.Slice(ax, length)
+	for i := range nn {
+		xi := math.RoundToEven(a[i] * trig2OverPid)
+		nn[i] = quadrantF64(xi)
+		x[i] = math.FMA(-xi, trigPio2d1, a[i]) - xi*trigPio2d2 - xi*trigPio2d3
+	}
+}

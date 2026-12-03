@@ -654,6 +654,10 @@ func trigReduceF64(ax, n, xr []float64) {
 		return
 	}
 	if allLE(trig20Pid) {
+		if len(ax) == 4 && avx2Build {
+			trig20PiF64(&n[0], &xr[0], &ax[0], 4)
+			return
+		}
 		for i, v := range ax {
 			xi := math.RoundToEven(v * trig2OverPid)
 			n[i] = quadrantF64(xi)
@@ -662,6 +666,10 @@ func trigReduceF64(ax, n, xr []float64) {
 		return
 	}
 	if allLE(trigMediumPid) {
+		if len(ax) == 4 && avx2Build {
+			trigMediumF64(&n[0], &xr[0], &ax[0], 4)
+			return
+		}
 		for i, v := range ax {
 			fnv := math.RoundToEven(v * trig2OverPid)
 			n[i] = quadrantF64(fnv)
@@ -824,7 +832,17 @@ func SinF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			sinBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			for k := 0; k < 4; k++ {
+				ax[i+k] = math.Abs(a[i+k])
+			}
+			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
+		if avx2Build {
+			sinEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
+		} else {
+			for i := 0; i < head; i++ {
+				dst[i] = sinScalarFromF64(a[i], xr[i], nn[i])
+			}
 		}
 	}
 	if head < n {
@@ -846,7 +864,17 @@ func CosF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			cosBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			for k := 0; k < 4; k++ {
+				ax[i+k] = math.Abs(a[i+k])
+			}
+			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
+		if avx2Build {
+			cosEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
+		} else {
+			for i := 0; i < head; i++ {
+				dst[i] = cosScalarFromF64(a[i], xr[i], nn[i])
+			}
 		}
 	}
 	if head < n {
@@ -890,7 +918,17 @@ func TanF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			tanBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			for k := 0; k < 4; k++ {
+				ax[i+k] = math.Abs(a[i+k])
+			}
+			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
+		if avx2Build {
+			tanEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
+		} else {
+			for i := 0; i < head; i++ {
+				dst[i] = tanScalarFromF64(a[i], xr[i], nn[i])
+			}
 		}
 	}
 	if head < n {
@@ -936,8 +974,19 @@ func SincosF64(dstSin, dstCos, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			sinBlockF64(dstSin[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
-			cosBlockF64(dstCos[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			for k := 0; k < 4; k++ {
+				ax[i+k] = math.Abs(a[i+k])
+			}
+			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
+		if avx2Build {
+			sinEvalBlockF64(&dstSin[0], &xr[0], &nn[0], &a[0], head)
+			cosEvalBlockF64(&dstCos[0], &xr[0], &nn[0], &a[0], head)
+		} else {
+			for i := 0; i < head; i++ {
+				dstSin[i] = sinScalarFromF64(a[i], xr[i], nn[i])
+				dstCos[i] = cosScalarFromF64(a[i], xr[i], nn[i])
+			}
 		}
 	}
 	if head < n {
@@ -1231,4 +1280,58 @@ func Atan2F64(dst, y, x []float64) {
 		}
 		dst[i] = base * signnz64(y[i])
 	}
+}
+
+func sinScalarFromF64(a, xr, n float64) float64 {
+	tmp := 0.0
+	if n >= 2 {
+		tmp = 1
+	}
+	swap := math.FMA(-2, tmp, n)
+	z := xr * xr
+	se := sinEvalF64Scalar(z, xr)
+	ce := cosEvalF64Scalar(z)
+	z1 := se
+	if swap != 0 {
+		z1 = ce
+	}
+	sign := math.Float64bits(a) & 0x8000000000000000
+	if tmp != 0 {
+		sign ^= 0x8000000000000000
+	}
+	return math.Float64frombits(math.Float64bits(z1) ^ sign)
+}
+
+func cosScalarFromF64(a, xr, n float64) float64 {
+	tmp := 0.0
+	if n >= 2 {
+		tmp = 1
+	}
+	swap := math.FMA(-2, tmp, n)
+	z := xr * xr
+	se := sinEvalF64Scalar(z, xr)
+	ce := cosEvalF64Scalar(z)
+	z1 := ce
+	if swap != 0 {
+		z1 = se
+	}
+	var sign uint64
+	if math.Float64bits(swap)^math.Float64bits(tmp) != 0 {
+		sign = 0x8000000000000000
+	}
+	return math.Float64frombits(math.Float64bits(z1) ^ sign)
+}
+
+func tanScalarFromF64(a, xr, n float64) float64 {
+	tmp := 0.0
+	if n >= 2 {
+		tmp = 1
+	}
+	swap := math.FMA(-2, tmp, n)
+	y := tancotEvalF64(xr)
+	res := y
+	if swap != 0 {
+		res = -1 / y
+	}
+	return math.Float64frombits(math.Float64bits(res) ^ (math.Float64bits(a) & 0x8000000000000000))
 }

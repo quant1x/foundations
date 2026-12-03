@@ -305,6 +305,12 @@ func tanEvalBlockF32(dst, xr, n, a *float32, length int)
 func tanEvalBlockF64(dst, xr, n, a *float64, length int)
 
 //go:noescape
+func trig20PiF64(n, xr, ax *float64, length int)
+
+//go:noescape
+func trigMediumF64(n, xr, ax *float64, length int)
+
+//go:noescape
 func powF32(dst, a, b *float32, n int)
 
 //go:noescape

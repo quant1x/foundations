@@ -191,7 +191,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | Python | — | — | 未参与 |
 | Rust | — | 未设门槛 | `cargo test -p quant1x-mpr` |
 | C++ | — | — | 未参与 |
-| Go | `go test -cover` | 未设门槛 | `GOAMD64=v3 go test ./mpr/simd -cover` |
+| Go | `go test -cover` | 未设门槛 | `GOAMD64=v1 go test ./mpr/simd -cover`（约 91.7%；v3 下部分标量分支被汇编核取代，按 v1 统计更能反映 Go 代码覆盖） |
 | Zig | 待定 | 未设门槛 | 本仓未接入 |
 
 ### 4.3 重复度
@@ -226,7 +226,7 @@ Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2
 `SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
 `SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
 `DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）、
-`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）：`SinF32` 约 8.0 µs 对 25 µs（约 3×）。归约仍由 Go 按整批分支决策，汇编只负责所选分支的批量多项式；f64 已补同结构的 `pd` 核，`SinF64` 约 14.2 µs 对 7.3 µs（仍比 `math.Sin` 慢约 2×，4 lane 与逐 lane 归约限制了收益）；`tan` 的求值核也已补齐（f32 / f64）。
+`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）：`SinF32` 约 8.0 µs 对 25 µs（约 3×）。归约仍由 Go 按整批分支决策，汇编只负责所选分支的批量多项式；f64 已补同结构的 `pd` 核与 `20π` / `mediumpi` 归约核，`SinF64` 稳定在约 14–15 µs，仍比 `math.Sin` 的 7.4 µs 慢：4 lane 批次下 Go 侧的逐块归约与分支扫描占了主要开销，继续提速需要把整批分支也搬进汇编；`tan` 的求值核也已补齐（f32 / f64）。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
