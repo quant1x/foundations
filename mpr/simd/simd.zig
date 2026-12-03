@@ -1922,6 +1922,249 @@ pub fn tan(a: anytype) @TypeOf(a) {
     const res = select(eq(swap, splat(B, 0)), y, neg(div(splat(B, 1), y)));
     return bitwiseXor(res, bitofsign(a));
 }
+fn avgFloat(x1: anytype, x2: @TypeOf(x1)) @TypeOf(x1) {
+    const B = @TypeOf(x1);
+    return fma(x1, splat(B, 0.5), mul(x2, splat(B, 0.5)));
+}
+
+fn kernelAtan(x: anytype, recx: @TypeOf(x)) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime T == f32) {
+        const flag1 = lt(x, splat(B, bitConst(f32, 0x401a827a)));
+        const flag2 = logicalAnd(ge(x, splat(B, bitConst(f32, 0x3ed413cd))), flag1);
+        var yy = select(flag1, splat(B, 0), splat(B, bitConst(f32, 0x3fc90fdb)));
+        yy = select(flag2, splat(B, bitConst(f32, 0x3f490fdb)), yy);
+        var xx = select(flag1, x, neg(recx));
+        xx = select(flag2, div(sub(x, splat(B, 1)), add(x, splat(B, 1))), xx);
+        const z = mul(xx, xx);
+        var z1 = horner(B, &.{ 0xbeaaaa2a, 0x3e4c925f, 0xbe0e1b85, 0x3da4f0d1 }, z);
+        z1 = fma(xx, mul(z1, z), xx);
+        z1 = select(flag2, add(z1, splat(B, bitConst(f32, 0xb2bbbd2e))), z1);
+        z1 = select(logicalNot(flag1), add(z1, splat(B, bitConst(f32, 0xb33bbd2e))), z1);
+        return add(yy, z1);
+    }
+    const flag1 = lt(x, splat(B, bitConst(f64, 0x4003504f333f9de6)));
+    const flag2 = logicalAnd(ge(x, splat(B, bitConst(f64, 0x3fda827999fcef31))), flag1);
+    var yy = select(flag1, splat(B, 0), splat(B, bitConst(f64, 0x3ff921fb54442d18)));
+    yy = select(flag2, splat(B, bitConst(f64, 0x3fe921fb54442d18)), yy);
+    var xx = select(flag1, x, neg(recx));
+    xx = select(flag2, div(sub(x, splat(B, 1)), add(x, splat(B, 1))), xx);
+    var z = mul(xx, xx);
+    z = mul(z, div(horner(B, &.{ 0xc0503669fd28ec8e, 0xc05eb8bf2d05ba25, 0xc052c08c36880273, 0xc03028545b6b807a, 0xbfec007fa1f72594 }, z), horner1(B, &.{ 0x4068519efbbd62ec, 0x407e563f13b049ea, 0x407b0e18d2e2be3b, 0x4064a0dd43b8fa25, 0x4038dbc45b14603c }, z)));
+    z = fma(xx, z, xx);
+    z = select(flag2, add(z, splat(B, bitConst(f64, 0x3c81a62633145c07))), z);
+    z = add(z, select(flag1, splat(B, 0), splat(B, bitConst(f64, 0x3c91a62633145c07))));
+    return add(yy, z);
+}
+
+/// 反正切; 与 xsimd 的 common `atan` 同式。
+pub fn atan(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("atan requires a floating point batch");
+    const absa = abs(a);
+    const x = kernelAtan(absa, div(splat(B, 1), absa));
+    return bitwiseXor(x, bitofsign(a));
+}
+
+/// 两参数反正切; 与 xsimd 的 common `atan2` 同式。
+pub fn atan2(y: anytype, x: @TypeOf(y)) @TypeOf(y) {
+    const B = @TypeOf(y);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("atan2 requires a floating point batch");
+    const q = select(eq(y, splat(B, 0)), splat(B, 0), abs(div(y, x)));
+    const q_p = div(splat(B, 1), q);
+    const z = kernelAtan(q, q_p);
+    const base = select(gt(signnz(x), splat(B, 0)), z, sub(splat(B, bitConst(T, if (T == f32) 0x40490fdb else 0x400921fb54442d18)), z));
+    return mul(base, signnz(y));
+}
+
+fn asinF32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    var x = abs(a);
+    const sgn = bitofsign(a);
+    const large = gt(x, splat(B, 0.5));
+    var z = select(large, mul(splat(B, 0.5), sub(splat(B, 1), x)), mul(x, x));
+    x = select(large, sqrt(z), x);
+    var z1 = horner(B, &.{ 0x3e2aaae4, 0x3d9980f6, 0x3d3a3ec7, 0x3cc617e3, 0x3d2cb352 }, z);
+    z1 = fma(z1, mul(z, x), x);
+    z = select(large, sub(splat(B, bitConst(f32, 0x3fc90fdb)), add(z1, z1)), z1);
+    return bitwiseXor(z, sgn);
+}
+
+fn asinF64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const x = abs(a);
+    const small = lt(x, splat(B, bitConst(f64, 0x3e50000000000000)));
+    const ct1 = splat(B, bitConst(f64, 0x3fe4000000000000));
+    var zz1 = sub(splat(B, 1), x);
+    const vp = div(mul(zz1, horner(B, &.{ 0x403c896240f3081d, 0xc03991aaac01ab68, 0x401bdff5baf33e6a, 0xbfe2079259f9290f, 0x3f684fc3988e9f08 }, zz1)), horner1(B, &.{ 0x40756709b0b644be, 0xc077fe08959063ee, 0x40626219af6a7f42, 0xc035f2a2b6bf5d8c }, zz1));
+    zz1 = sqrt(add(zz1, zz1));
+    var z = sub(splat(B, bitConst(f64, 0x3fe921fb54442d18)), zz1);
+    zz1 = fms(zz1, vp, splat(B, bitConst(f64, 0x3c91a62633145c07)));
+    z = sub(z, zz1);
+    zz1 = add(z, splat(B, bitConst(f64, 0x3fe921fb54442d18)));
+    const zz2 = mul(a, a);
+    z = div(mul(zz2, horner(B, &.{ 0xc020656c06ceafd5, 0x40339007da779259, 0xc0304331de27907b, 0x4015c74b178a2dd9, 0xbfe34341333e5c16, 0x3f716b9b0bd48ad3 }, zz2)), horner1(B, &.{ 0xc04898220a3607ac, 0x4061705684ffbf9d, 0xc06265bb6d3576d7, 0x40519fc025fe9054, 0xc02d7b590b5e0eab }, zz2));
+    const zz3 = fma(x, z, x);
+    const nan = splat(B, bitConst(f64, 0xffffffffffffffff));
+    const inner = select(small, x, select(gt(x, ct1), zz1, zz3));
+    return select(gt(x, splat(B, 1)), nan, bitwiseXor(inner, bitofsign(a)));
+}
+
+/// 反正弦; 与 xsimd 的 common `asin` 同式。
+pub fn asin(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return asinF32(a);
+    if (comptime T == f64) return asinF64(a);
+    @compileError("asin requires a floating point batch");
+}
+
+/// 反余弦; 与 xsimd 的 common `acos` 同式。
+pub fn acos(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("acos requires a floating point batch");
+    var x = abs(a);
+    const larger = gt(x, splat(B, 0.5));
+    x = select(larger, sqrt(fma(splat(B, -0.5), x, splat(B, 0.5))), a);
+    x = asin(x);
+    x = select(larger, add(x, x), x);
+    x = select(lt(a, splat(B, -0.5)), sub(splat(B, bitConst(T, if (T == f32) 0x40490fdb else 0x400921fb54442d18)), x), x);
+    return select(larger, x, sub(splat(B, bitConst(T, if (T == f32) 0x3fc90fdb else 0x3ff921fb54442d18)), x));
+}
+
+fn sinhKernel(x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    const sq = mul(x, x);
+    if (comptime T == f32) {
+        return mul(horner(B, &.{ 0x3f800000, 0x3e2aaacc, 0x3c087bbe, 0x39559e2f }, sq), x);
+    }
+    return fma(x, mul(div(horner(B, &.{ 0xc115782bdbf6ab05, 0xc0c694b8c71d6182, 0xc064773a398ff4fe, 0xbfe9435fe8bb3cd6 }, sq), horner1(B, &.{ 0xc1401a20e4f90044, 0x40e1a7ba7ed72245, 0xc0715b6096e96484 }, sq)), sq), x);
+}
+
+/// 双曲正弦; 与 xsimd 的 common `sinh` 同式。
+pub fn sinh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("sinh requires a floating point batch");
+    const x = abs(a);
+    const lt1 = lt(x, splat(B, 1));
+    const bts = bitofsign(a);
+    var z = splat(B, 0);
+    if (any(lt1)) {
+        z = sinhKernel(x);
+        if (all(lt1)) return bitwiseXor(z, bts);
+    }
+    const test1 = gt(x, sub(splat(B, maxLog(T)), splat(B, bitConst(T, if (T == f32) 0x3f317218 else 0x3fe62e42fefa39ef))));
+    const fac = select(test1, splat(B, 0.5), splat(B, 1));
+    const tmp = exp(mul(x, fac));
+    const tmp1 = mul(splat(B, 0.5), tmp);
+    const r = select(test1, mul(tmp1, tmp), sub(tmp1, div(splat(B, 0.5), tmp)));
+    return bitwiseXor(select(lt1, z, r), bts);
+}
+
+/// 双曲余弦; 与 xsimd 的 common `cosh` 同式。
+pub fn cosh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("cosh requires a floating point batch");
+    const x = abs(a);
+    const test1 = gt(x, sub(splat(B, maxLog(T)), splat(B, bitConst(T, if (T == f32) 0x3f317218 else 0x3fe62e42fefa39ef))));
+    const fac = select(test1, splat(B, 0.5), splat(B, 1));
+    const tmp = exp(mul(x, fac));
+    const tmp1 = mul(splat(B, 0.5), tmp);
+    return select(test1, mul(tmp1, tmp), avgFloat(tmp, div(splat(B, 1), tmp)));
+}
+
+fn tanhKernel(x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    const sq = mul(x, x);
+    if (comptime T == f32) {
+        return fma(mul(horner(B, &.{ 0xbeaaaa99, 0x3e088393, 0xbd5c1e2d, 0x3ca9134e, 0xbbbaf0ea }, sq), sq), x, x);
+    }
+    const p = horner(B, &.{ 0xc0993ac030580563, 0xc058d26a0e26682d, 0xbfeedc5baafd6f4b }, sq);
+    const q = horner1(B, &.{ 0x40b2ec102442040c, 0x40a176fa0e5535fa, 0x405c33f28a581b86 }, sq);
+    return fma(div(mul(sq, p), q), x, x);
+}
+
+/// 双曲正切; 与 xsimd 的 common `tanh` 同式。
+pub fn tanh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("tanh requires a floating point batch");
+    const x = abs(a);
+    const small = lt(x, splat(B, 5.0 / 8.0));
+    const bts = bitofsign(a);
+    var z = splat(B, 1);
+    if (any(small)) {
+        z = tanhKernel(x);
+        if (all(small)) return bitwiseXor(z, bts);
+    }
+    const r = fma(splat(B, -2), div(splat(B, 1), add(splat(B, 1), exp(add(x, x)))), splat(B, 1));
+    return bitwiseXor(select(small, z, r), bts);
+}
+
+/// 反双曲正弦; 与 xsimd 的 common `asinh` 同式。
+pub fn asinh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("asinh requires a floating point batch");
+    const oneosqrt: T = if (T == f32) bitConst(f32, 0x453504f3) else bitConst(f64, 0x4190000000000000);
+    const log2v: T = if (T == f32) bitConst(f32, 0x3f317218) else bitConst(f64, 0x3fe62e42fefa39ef);
+    const x = abs(a);
+    if (comptime T == f32) {
+        const lthalf = lt(x, splat(B, 0.5));
+        const x2 = mul(x, x);
+        const bts = bitofsign(a);
+        var z = splat(B, 0);
+        if (any(lthalf)) {
+            z = mul(horner(B, &.{ 0x3f800000, 0xbe2aa9ad, 0x3d9949b1, 0xbd2ee581, 0x3ca4d6e6 }, x2), x);
+            if (all(lthalf)) return bitwiseXor(z, bts);
+        }
+        const tmp = select(gt(x, splat(B, oneosqrt)), x, avgFloat(x, hypot(splat(B, 1), x)));
+        const r = select(lthalf, z, add(log(tmp), splat(B, log2v)));
+        const nan = splat(B, bitConst(f32, 0xffffffff));
+        return select(isnan(a), nan, bitwiseXor(r, bts));
+    }
+    const huge = gt(x, splat(B, oneosqrt));
+    var z = select(huge, sub(x, splat(B, 1)), add(x, div(mul(x, x), add(splat(B, 1), hypot(splat(B, 1), x)))));
+    z = select(eq(x, splat(B, std.math.inf(f64))), x, z);
+    const l1pz = log1p(z);
+    z = select(huge, add(l1pz, splat(B, log2v)), l1pz);
+    return bitwiseXor(bitofsign(a), z);
+}
+
+/// 反双曲余弦; 与 xsimd 的 common `acosh` 同式。
+pub fn acosh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("acosh requires a floating point batch");
+    const oneotwo: T = if (T == f32) bitConst(f32, 0x4a800000) else bitConst(f64, 0x4320000000000000);
+    const log2v: T = if (T == f32) bitConst(f32, 0x3f317218) else bitConst(f64, 0x3fe62e42fefa39ef);
+    const x = sub(a, splat(B, 1));
+    const big = gt(x, splat(B, oneotwo));
+    const z = select(big, a, add(x, sqrt(add(add(x, x), mul(x, x)))));
+    const l1pz = log1p(z);
+    return select(big, add(l1pz, splat(B, log2v)), l1pz);
+}
+
+/// 反双曲正切; 与 xsimd 的 common `atanh` 同式。
+pub fn atanh(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("atanh requires a floating point batch");
+    const x = abs(a);
+    const t = add(x, x);
+    const z = sub(splat(B, 1), x);
+    const small = lt(x, splat(B, 0.5));
+    const tmp = div(select(small, x, t), z);
+    const arg = select(small, fma(t, tmp, t), tmp);
+    return bitwiseXor(bitofsign(a), mul(splat(B, 0.5), log1p(arg)));
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------

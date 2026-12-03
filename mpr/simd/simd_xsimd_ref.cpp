@@ -412,6 +412,26 @@ namespace {
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "tan", xsimd::tan(vs[i]));
             for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "asin", xsimd::asin(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "acos", xsimd::acos(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "atan", xsimd::atan(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "atan2", xsimd::atan2(vs[i], vs[(i * 5 + 3) % M]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "sinh", xsimd::sinh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "cosh", xsimd::cosh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "tanh", xsimd::tanh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "asinh", xsimd::asinh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "acosh", xsimd::acosh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "atanh", xsimd::atanh(vs[i]));
+            for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "clip", xsimd::clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit_bool<T>(os, "isnan", xsimd::isnan(vs[i]));
