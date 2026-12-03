@@ -186,6 +186,50 @@ fn expLog(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
+fn seriesZScore(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    const n = @as(f32, @floatFromInt(data.len));
+    if (comptime impl == .scalar) {
+        var sum: f32 = 0;
+        var sq: f32 = 0;
+        for (data) |x| {
+            sum += x;
+            sq += x * x;
+        }
+        const mean = sum / n;
+        const variance = sq / n - mean * mean;
+        const inv = 1.0 / @sqrt(variance);
+        for (data, out) |x, *o| o.* = (x - mean) * inv;
+    } else {
+        var vs: @Vector(8, f32) = @splat(0);
+        var vq: @Vector(8, f32) = @splat(0);
+        var i: usize = 0;
+        while (i + 8 <= data.len) : (i += 8) {
+            const a: @Vector(8, f32) = data[i..][0..8].*;
+            vs += a;
+            vq += a * a;
+        }
+        const sum = if (impl == .native) native.reduceAdd(vs) else simd.reduceAdd(vs);
+        const sq = if (impl == .native) native.reduceAdd(vq) else simd.reduceAdd(vq);
+        const mean = sum / n;
+        const variance = sq / n - mean * mean;
+        const inv_scalar = if (comptime impl == .native)
+            native.rsqrt(@as(@Vector(8, f32), @splat(variance)))[0]
+        else
+            1.0 / @sqrt(variance);
+        const meanv: @Vector(8, f32) = @splat(mean);
+        const invv: @Vector(8, f32) = @splat(inv_scalar);
+        i = 0;
+        while (i + 8 <= data.len) : (i += 8) {
+            const a: @Vector(8, f32) = data[i..][0..8].*;
+            out[i..][0..8].* = (a - meanv) * invv;
+        }
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[0]);
+    return elapsed / @as(f64, @floatFromInt(data.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -200,6 +244,22 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = seriesZScore(.scalar, data, out, io);
+            generic_samples[r] = seriesZScore(.generic, data, out, io);
+            native_samples[r] = seriesZScore(.native, data, out, io);
+        }
+        std.debug.print("op=series_zscore scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     {
         const out = try allocator.alloc(f32, len);
