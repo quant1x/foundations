@@ -10,7 +10,7 @@ AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
 | --- | --- |
 | `simd.zig` | Zig 实现；对外模块名 `mpr_simd` |
 | `simd_test.zig` | 用例：与参考值逐行比对 + 边界语义 |
-| `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（4484 行） |
+| `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（4532 行） |
 | `simd_xsimd_ref.cpp` | 参考值生成器；需要外部 xsimd 头文件，不进 CMake / Conan |
 | `simd.md` | 路线图、功能清单、依赖、测试与 TODO |
 

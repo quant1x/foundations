@@ -300,6 +300,8 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "asinh", simd.asinh(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "acosh", simd.acosh(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "atanh", simd.atanh(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "erf", simd.erf(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "erfc", simd.erfc(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -537,6 +539,20 @@ test "反三角与双曲" {
     try std.testing.expectApproxEqAbs(@as(f64, 1.4436354751788103), simd.asinh(h)[2], 1e-12);
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), simd.acosh(@as(B, .{ 1.0, 2.0, 3.0, 4.0 }))[0], 1e-12);
     try std.testing.expectApproxEqAbs(@as(f64, 0.5493061443340549), simd.atanh(x)[1], 1e-12);
+}
+
+test "误差函数" {
+    const B = simd.Batch(f64, 4);
+    const x: B = .{ 0.0, 0.5, 1.0, 2.0 };
+    const e = simd.erf(x);
+    try std.testing.expectEqual(@as(f64, 0.0), e[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5204998778130465), e[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.8427007929497149), e[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.9953222650189527), e[3], 1e-12);
+    const c = simd.erfc(x);
+    try std.testing.expectEqual(@as(f64, 1.0), c[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.4795001221869535), c[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.004677734981047266), c[3], 1e-12);
 }
 
 test "整数除法向零截断" {

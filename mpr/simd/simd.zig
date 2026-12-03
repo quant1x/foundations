@@ -2165,6 +2165,88 @@ pub fn atanh(a: anytype) @TypeOf(a) {
     const arg = select(small, fma(t, tmp, t), tmp);
     return bitwiseXor(bitofsign(a), mul(splat(B, 0.5), log1p(arg)));
 }
+fn erf1(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) {
+        return horner(B, &.{ 0x3f906eba, 0xbec0937e, 0x3de70f22, 0xbcdb61f4, 0x3ba4468d, 0xba1fc83b }, x);
+    }
+    return div(horner(B, &.{ 0x3ff20dd750429b61, 0x3fc16500f106c0a5, 0x3fa4a59a4f02579c, 0x3f53b7664358865a, 0x3f110512d5b20332 }, x), horner(B, &.{ 0x3ff0000000000000, 0x3fdd0a84eb1ca867, 0x3fb64536ca92ea2f, 0x3f8166f75999dbd1, 0x3f37ea4332348252 }, x));
+}
+
+fn erfc2(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) {
+        return horner(B, &.{ 0x3f0a0e8b, 0xbf918a62, 0x3e243828, 0x3ec4ca6e, 0x3e1175c7, 0x3e2006f0, 0xbfaea865, 0x4050b063, 0xc0cd1a85, 0x40d67e3b, 0xc0283611 }, x);
+    }
+    return div(horner(B, &.{ 0x3feffffffbbb552b, 0x3ff54dfe9b258a60, 0x3fec1986509e687b, 0x3fd53dd7a67c7e9f, 0x3fb2488a6b5cb5e5, 0x3f7cf4cfe0aacbb4, 0x0 }, x), horner(B, &.{ 0x3ff0000000000000, 0x4003adeae79b9708, 0x40053b1052dca8bd, 0x3ff9e677c2777c3c, 0x3fe307622fcff772, 0x3fc033c113a7deee, 0x3f89a996639b0d00 }, x));
+}
+
+fn erfc3(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) {
+        return mul(sub(splat(B, 1), x), horner(B, &.{ 0x3f7ffffe, 0xbe036d7e, 0xbfa11698, 0xbffc9284, 0xc016c985, 0x3f2cff3b, 0xc010d956, 0x401b5680, 0x41aa8e55 }, x));
+    }
+    return div(horner(B, &.{ 0x3fefff5a9e697ae2, 0x3ff9fa202deb88e5, 0x3ff44744306832ae, 0x3fe29be1cff90d94, 0x3fc42210f88b9d43, 0x3f971d0907ea7a92, 0x0 }, x), horner(B, &.{ 0x3ff0000000000000, 0x400602f24bf3fdb6, 0x400afd487397568f, 0x400315ffdfd5ce91, 0x3ff0cfd4cb6cde9f, 0x3fd1d7ab774bb837, 0x3fa47bd61bbb3843 }, x));
+}
+
+/// 误差函数; 与 xsimd 的 common `erf` 同式。
+pub fn erf(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("erf requires a floating point batch");
+    const x = abs(a);
+    const xx = mul(x, x);
+    if (comptime T == f32) {
+        const t1 = lt(x, splat(B, @as(f32, 2.0 / 3.0)));
+        const r1 = mul(a, erf1(f32, xx));
+        const z = sub(div(x, add(splat(B, 1), x)), splat(B, @as(f32, 0.4)));
+        const r2 = sub(splat(B, 1), mul(exp(neg(xx)), erfc2(f32, z)));
+        const r2s = select(lt(a, splat(B, 0)), neg(r2), r2);
+        var r = select(t1, r1, r2s);
+        r = select(isinf(a), sign(a), r);
+        return r;
+    }
+    const t1 = lt(x, splat(B, @as(f64, 0.65)));
+    const t2 = lt(x, splat(B, @as(f64, 2.2)));
+    const r1 = mul(a, erf1(f64, xx));
+    const ex = exp(neg(xx));
+    const one = splat(B, 1);
+    const z2 = sub(one, mul(ex, erfc2(f64, x)));
+    const r2 = select(lt(a, splat(B, 0)), neg(z2), z2);
+    const z3 = sub(one, mul(ex, erfc3(f64, x)));
+    const r3 = select(lt(a, splat(B, 0)), neg(z3), z3);
+    var r = select(t1, r1, select(t2, r2, r3));
+    r = select(isinf(a), sign(a), r);
+    return r;
+}
+
+/// 互补误差函数; 与 xsimd 的 common `erfc` 同式。
+pub fn erfc(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("erfc requires a floating point batch");
+    const x = abs(a);
+    const xx = mul(x, x);
+    const neg_a = lt(a, splat(B, 0));
+    if (comptime T == f32) {
+        const t1 = lt(mul(splat(B, 3), x), splat(B, 2));
+        const z = div(x, add(splat(B, 1), x));
+        const r1 = erfc3(f32, z);
+        const r2 = mul(exp(neg(xx)), erfc2(f32, sub(z, splat(B, @as(f32, 0.4)))));
+        var r = select(t1, r1, r2);
+        r = select(eq(x, splat(B, std.math.inf(f32))), splat(B, 0), r);
+        return select(neg_a, sub(splat(B, 2), r), r);
+    }
+    const t1 = lt(x, splat(B, @as(f64, 0.65)));
+    const t2 = lt(x, splat(B, @as(f64, 2.2)));
+    const r1 = sub(splat(B, 1), mul(x, erf1(f64, xx)));
+    const ex = exp(neg(xx));
+    const z2 = mul(ex, erfc2(f64, x));
+    const z3 = mul(ex, erfc3(f64, x));
+    var r = select(t1, r1, select(t2, z2, z3));
+    r = select(eq(x, splat(B, std.math.inf(f64))), splat(B, 0), r);
+    return select(neg_a, sub(splat(B, 2), r), r);
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------
