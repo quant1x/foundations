@@ -1,7 +1,7 @@
 # simd：定长向量原语
 
 同一套 batch 语义，语义锚点是 C++ 的 xsimd 14.3.0。Zig 与 Rust 以入口文件分派、
-通用实现兜底；Go 的 `simd_amd64.s` 用 Plan 9 汇编提供同一类核，其它构建退回标量。
+通用实现兜底；Go 用 `simd_amd64.s` / `simd_arm64.s` 提供同一类核，其它构建退回标量。
 结果与 xsimd 在 x86-64 AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
 
 ## 文件
@@ -16,6 +16,8 @@
 | `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词，以及整数的算术/最值/归约/移位/旋转/popcount/饱和/高低半乘 |
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、取整、比较/选择、类型转换、洗牌、归约、点积，超越函数（指数、对数、幂与开方、三角、反三角、双曲、误差、伽马），整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
+| `simd_arm64.s` / `simd_arm64.go` | NEON 核：f32 / f64 的 `VADD` / `VFSUB` / `VFMUL` / `VFDIV`、`VFMLA`、`VFSQRT`、`VFABS` / `VFNEG`、`FCMGT` + `BSL` 的最值、`VFADDP` 归约 |
+| `simd_scalar.go` | 无原生核的构建（非 amd64.v3、非 arm64）上的标量实现 |
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
 | `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |
 | `simd_erf.go` | Go 的 `erf` / `erfc` |
@@ -39,6 +41,8 @@ cargo test -p quant1x-mpr simd         # Rust（AVX2 核：前面加 RUSTFLAGS="
 GOAMD64=v3 go test ./mpr/simd          # Go：AVX2 汇编路径
 GOAMD64=v1 go test ./mpr/simd          # Go：标量兜底
 GOAMD64=v3 go test ./mpr/simd -bench . # Go：基准（汇编 vs 标量）
+GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd   # Go：arm64 NEON
+qemu-aarch64-static /tmp/simd.test     # 在 mpr/simd 目录里执行，用例按相对路径读 testdata/
 ```
 
 参考值重生成（需要 xsimd 检出与 clang）：
