@@ -4013,3 +4013,192 @@ test:
 	VMOVSD X0, ret+16(FP)
 	VZEROUPPER
 	RET
+
+DATA ·sinC0F32+0(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+4(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+8(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+12(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+16(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+20(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+24(SB)/4, $0xbe2aaaa2
+DATA ·sinC0F32+28(SB)/4, $0xbe2aaaa2
+GLOBL ·sinC0F32(SB), RODATA, $32
+
+DATA ·sinC1F32+0(SB)/4, $0x3c08839d
+DATA ·sinC1F32+4(SB)/4, $0x3c08839d
+DATA ·sinC1F32+8(SB)/4, $0x3c08839d
+DATA ·sinC1F32+12(SB)/4, $0x3c08839d
+DATA ·sinC1F32+16(SB)/4, $0x3c08839d
+DATA ·sinC1F32+20(SB)/4, $0x3c08839d
+DATA ·sinC1F32+24(SB)/4, $0x3c08839d
+DATA ·sinC1F32+28(SB)/4, $0x3c08839d
+GLOBL ·sinC1F32(SB), RODATA, $32
+
+DATA ·sinC2F32+0(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+4(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+8(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+12(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+16(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+20(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+24(SB)/4, $0xb94ca1f9
+DATA ·sinC2F32+28(SB)/4, $0xb94ca1f9
+GLOBL ·sinC2F32(SB), RODATA, $32
+
+DATA ·cosC0F32+0(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+4(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+8(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+12(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+16(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+20(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+24(SB)/4, $0x3d2aaaa5
+DATA ·cosC0F32+28(SB)/4, $0x3d2aaaa5
+GLOBL ·cosC0F32(SB), RODATA, $32
+
+DATA ·cosC1F32+0(SB)/4, $0xbab60619
+DATA ·cosC1F32+4(SB)/4, $0xbab60619
+DATA ·cosC1F32+8(SB)/4, $0xbab60619
+DATA ·cosC1F32+12(SB)/4, $0xbab60619
+DATA ·cosC1F32+16(SB)/4, $0xbab60619
+DATA ·cosC1F32+20(SB)/4, $0xbab60619
+DATA ·cosC1F32+24(SB)/4, $0xbab60619
+DATA ·cosC1F32+28(SB)/4, $0xbab60619
+GLOBL ·cosC1F32(SB), RODATA, $32
+
+DATA ·cosC2F32+0(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+4(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+8(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+12(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+16(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+20(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+24(SB)/4, $0x37ccf5ce
+DATA ·cosC2F32+28(SB)/4, $0x37ccf5ce
+GLOBL ·cosC2F32(SB), RODATA, $32
+
+DATA ·negHalfF32+0(SB)/4, $0xbf000000
+DATA ·negHalfF32+4(SB)/4, $0xbf000000
+DATA ·negHalfF32+8(SB)/4, $0xbf000000
+DATA ·negHalfF32+12(SB)/4, $0xbf000000
+DATA ·negHalfF32+16(SB)/4, $0xbf000000
+DATA ·negHalfF32+20(SB)/4, $0xbf000000
+DATA ·negHalfF32+24(SB)/4, $0xbf000000
+DATA ·negHalfF32+28(SB)/4, $0xbf000000
+GLOBL ·negHalfF32(SB), RODATA, $32
+
+DATA ·twoF32+0(SB)/4, $0x40000000
+DATA ·twoF32+4(SB)/4, $0x40000000
+DATA ·twoF32+8(SB)/4, $0x40000000
+DATA ·twoF32+12(SB)/4, $0x40000000
+DATA ·twoF32+16(SB)/4, $0x40000000
+DATA ·twoF32+20(SB)/4, $0x40000000
+DATA ·twoF32+24(SB)/4, $0x40000000
+DATA ·twoF32+28(SB)/4, $0x40000000
+GLOBL ·twoF32(SB), RODATA, $32
+
+TEXT ·sinEvalBlockF32(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ xr+8(FP), BX
+	MOVQ n+16(FP), CX
+	MOVQ a+24(FP), DI
+	MOVQ length+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VMOVUPS     (DI), Y2
+	VMULPS      Y0, Y0, Y3
+	// se = fma(horner3(z)*z, x, x)
+	VMOVUPS     ·sinC2F32(SB), Y4
+	VFMADD213PS ·sinC1F32(SB), Y3, Y4
+	VFMADD213PS ·sinC0F32(SB), Y3, Y4
+	VMULPS      Y4, Y3, Y5
+	VMOVAPS     Y0, Y6
+	VFMADD231PS Y5, Y0, Y6
+	// ce = 1 + fma(z, -0.5, (horner3(z)*z)*z)
+	VMOVUPS     ·cosC2F32(SB), Y7
+	VFMADD213PS ·cosC1F32(SB), Y3, Y7
+	VFMADD213PS ·cosC0F32(SB), Y3, Y7
+	VMULPS      Y7, Y3, Y8
+	VMULPS      Y8, Y3, Y8
+	VMOVAPS     Y8, Y9
+	VFMADD231PS ·negHalfF32(SB), Y3, Y9
+	VADDPS      ·expOneF32(SB), Y9, Y7
+	// tmp = n >= 2 ? 1 : 0, swap = n - 2*tmp
+	VCMPPS      $5, ·twoF32(SB), Y1, Y10
+	VANDPS      ·expOneF32(SB), Y10, Y10
+	VMULPS      ·twoF32(SB), Y10, Y11
+	VSUBPS      Y11, Y1, Y9
+	// z1 = swap == 0 ? se : ce
+	VXORPS      Y11, Y11, Y11
+	VCMPPS      $0, Y11, Y9, Y11
+	VBLENDVPS   Y11, Y6, Y7, Y6
+	// sign = bitofsign(a) ^ (tmp != 0 ? signmask : 0)
+	VXORPS      Y12, Y12, Y12
+	VANDPS      ·signMaskF32(SB), Y2, Y12
+	VXORPS      Y14, Y14, Y14
+	VCMPPS      $4, Y14, Y10, Y14
+	VANDPS      ·signMaskF32(SB), Y14, Y13
+	VXORPS      Y13, Y12, Y12
+	VXORPS      Y12, Y6, Y6
+	VMOVUPS     Y6, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, DI
+	ADDQ        $32, AX
+	SUBQ        $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·cosEvalBlockF32(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ xr+8(FP), BX
+	MOVQ n+16(FP), CX
+	MOVQ a+24(FP), DI
+	MOVQ length+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VMULPS      Y0, Y0, Y3
+	VMOVUPS     ·sinC2F32(SB), Y4
+	VFMADD213PS ·sinC1F32(SB), Y3, Y4
+	VFMADD213PS ·sinC0F32(SB), Y3, Y4
+	VMULPS      Y4, Y3, Y5
+	VMOVAPS     Y0, Y6
+	VFMADD231PS Y5, Y0, Y6
+	VMOVUPS     ·cosC2F32(SB), Y7
+	VFMADD213PS ·cosC1F32(SB), Y3, Y7
+	VFMADD213PS ·cosC0F32(SB), Y3, Y7
+	VMULPS      Y7, Y3, Y8
+	VMULPS      Y8, Y3, Y8
+	VMOVAPS     Y8, Y9
+	VFMADD231PS ·negHalfF32(SB), Y3, Y9
+	VADDPS      ·expOneF32(SB), Y9, Y7
+	// tmp = n >= 2 ? 1 : 0, swap = n - 2*tmp
+	VCMPPS      $5, ·twoF32(SB), Y1, Y10
+	VANDPS      ·expOneF32(SB), Y10, Y10
+	VMULPS      ·twoF32(SB), Y10, Y11
+	VSUBPS      Y11, Y1, Y9
+	// z1 = swap != 0 ? se : ce
+	VXORPS      Y11, Y11, Y11
+	VCMPPS      $4, Y11, Y9, Y11
+	VBLENDVPS   Y11, Y6, Y7, Y7
+	// sign = (swap ^ tmp) != 0 ? signmask : 0
+	VXORPS      Y10, Y9, Y12
+	VXORPS      Y11, Y11, Y11
+	VCMPPS      $4, Y11, Y12, Y12
+	VANDPS      ·signMaskF32(SB), Y12, Y12
+	VXORPS      Y12, Y7, Y7
+	VMOVUPS     Y7, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, DI
+	ADDQ        $32, AX
+	SUBQ        $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET

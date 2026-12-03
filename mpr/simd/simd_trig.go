@@ -448,11 +448,25 @@ func trigReduceF32(ax, n, xr []float32) {
 	}
 }
 
+func sinEvalF32Scalar(z, x float32) float32 {
+	y := fma32(z, fma32(z, bitFloat32(0xb94ca1f9), bitFloat32(0x3c08839d)), bitFloat32(0xbe2aaaa2))
+	return fma32(y*z, x, x)
+}
+
+func cosEvalF32Scalar(z float32) float32 {
+	y := fma32(z, fma32(z, bitFloat32(0x37ccf5ce), bitFloat32(0xbab60619)), bitFloat32(0x3d2aaaa5))
+	return 1 + fma32(z, -0.5, (y*z)*z)
+}
+
 func sinBlockF32(dst, a, ax, n, xr []float32) {
 	for i := range a {
 		ax[i] = abs32(a[i])
 	}
 	trigReduceF32(ax, n, xr)
+	if len(a) == 8 && avx2Build {
+		sinEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
+		return
+	}
 	for i := range a {
 		tmp := float32(0)
 		if n[i] >= 2 {
@@ -479,6 +493,10 @@ func cosBlockF32(dst, a, ax, n, xr []float32) {
 		ax[i] = abs32(a[i])
 	}
 	trigReduceF32(ax, n, xr)
+	if len(a) == 8 && avx2Build {
+		cosEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
+		return
+	}
 	for i := range a {
 		tmp := float32(0)
 		if n[i] >= 2 {

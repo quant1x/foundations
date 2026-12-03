@@ -287,6 +287,12 @@ func hypotF32(dst, a, b *float32, n int)
 func hypotF64(dst, a, b *float64, n int)
 
 //go:noescape
+func sinEvalBlockF32(dst, xr, n, a *float32, length int)
+
+//go:noescape
+func cosEvalBlockF32(dst, xr, n, a *float32, length int)
+
+//go:noescape
 func powF32(dst, a, b *float32, n int)
 
 //go:noescape
