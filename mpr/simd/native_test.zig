@@ -7,7 +7,7 @@ const std = @import("std");
 const native = @import("native.zig");
 const simd = @import("simd.zig");
 
-test "native f32 core" {
+test "native f32 / f64 core" {
     const n = native.lanes(f32);
     const B = native.Batch(f32);
     var left: [n]f32 = undefined;
@@ -49,4 +49,20 @@ test "native f32 core" {
     try std.testing.expectEqualSlices(f32, left[0..], buffer[0..]);
     const loaded = native.load(B, &buffer);
     try std.testing.expectEqual(a, loaded);
+
+    const D = native.Batch(f64);
+    const dn = native.lanes(f64);
+    var dl: [dn]f64 = undefined;
+    var dr: [dn]f64 = undefined;
+    for (0..dn) |i| {
+        dl[i] = @as(f64, @floatFromInt(i + 1)) * 0.25;
+        dr[i] = @as(f64, @floatFromInt(i + 2)) * 0.5;
+    }
+    const da: D = dl;
+    const db: D = dr;
+    try std.testing.expectEqual(simd.add(da, db), native.add(da, db));
+    try std.testing.expectEqual(simd.mul(da, db), native.mul(da, db));
+    try std.testing.expectEqual(simd.min(da, db), native.min(da, db));
+    try std.testing.expectEqual(simd.max(da, db), native.max(da, db));
+    try std.testing.expectEqual(simd.reduceAdd(da), native.reduceAdd(da));
 }

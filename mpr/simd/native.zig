@@ -113,19 +113,19 @@ pub fn abs(a: anytype) @TypeOf(a) {
     return simd.abs(a);
 }
 
-pub fn reduceAdd(a: anytype) f32 {
+pub fn reduceAdd(a: anytype) @typeInfo(@TypeOf(a)).vector.child {
     if (comptime backend == .avx2) return x86.reduceAdd(a);
     if (comptime backend == .neon) return arm.reduceAdd(a);
     return simd.reduceAdd(a);
 }
 
-pub fn load(comptime B: type, p: [*]const f32) B {
+pub fn load(comptime B: type, p: [*]const @typeInfo(B).vector.child) B {
     if (comptime backend == .avx2) return x86.load(B, p);
     if (comptime backend == .neon) return arm.load(B, p);
     return simd.load(B, p);
 }
 
-pub fn store(comptime B: type, p: [*]f32, v: B) void {
+pub fn store(comptime B: type, p: [*]@typeInfo(B).vector.child, v: B) void {
     if (comptime backend == .avx2) return x86.store(B, p, v);
     if (comptime backend == .neon) return arm.store(B, p, v);
     simd.store(B, p, v);

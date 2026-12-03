@@ -12,9 +12,9 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 参考 ISA 必须同时重生成 §4.6 的参考值。
 
 **当前位置与下一步**：Zig 的通用语义层已收口（含 8/16 位与洗牌），并开始补**原生加速层**：
-`native.zig` 按目标架构选 AVX2 / NEON，目前覆盖 f32 的算术、FMA、开方、`rsqrt` /
-`reciprocal`、`min` / `max`、归约与读写；其余函数继续回落通用实现。下一步是把 f64 与
-剩余热点逐组迁到 `native_x86.zig` / `native_arm.zig`。
+`native.zig` 按目标架构选 AVX2 / NEON，目前覆盖 f32 / f64 的算术、FMA、开方、
+`rsqrt` / `reciprocal`、`min` / `max`、归约与读写；其余函数继续回落通用实现。
+下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_arm.zig`。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
-| 加速 | Zig（AVX2 / NEON） | `mpr/simd/native.zig` + `native_x86.zig` / `native_arm.zig` | 部分落地 | f32 核心核；其余回落通用实现 |
+| 加速 | Zig（AVX2 / NEON） | `mpr/simd/native.zig` + `native_x86.zig` / `native_arm.zig` | 部分落地 | f32 / f64 核心核；其余回落通用实现 |
 
 ## 2. 功能清单
 
@@ -95,6 +95,36 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 
 > 状态按 §1 的例外判定：C++（xsimd 锚点）与 Zig 对等实现均有用例；`python` / `rust` 列
 > 不参与本模块判定。
+
+### 2.1 指令集与语言实现对照
+
+**列口径**：`x86-64` 指 AMD64 / AVX2 + FMA（AMD 与 Intel 同一套指令）；`arm64` 指 AArch64 NEON。
+C++ 列就是锚点 xsimd 14.3.0；Rust / Go 列尚未落地。Zig 列写 `native.*` 表示走原生核，
+`simd.*` 表示走通用 `@Vector` 兜底；没有单条指令的标「多项式 / 多条」。
+
+| 功能 | x86-64（AMD64）指令 | ARM64（NEON）指令 | C++ | Rust | Zig | Go |
+| --- | --- | --- | --- | --- | --- | --- |
+| f32 加 / 减 / 乘 / 除 | `vaddps` / `vsubps` / `vmulps` / `vdivps` | `fadd` / `fsub` / `fmul` / `fdiv` | `xsimd::add` 等 | — | `native.add` 等 | — |
+| f64 加 / 减 / 乘 / 除 | `vaddpd` / `vsubpd` / `vmulpd` / `vdivpd` | `fadd` / `fsub` / `fmul` / `fdiv`（`.2d`） | `xsimd::add` 等 | — | `native.add` 等 | — |
+| FMA | `vfmadd132ps/pd`、`vfnmadd` | `fmla` / `fmls` | `xsimd::fma` 等 | — | `native.fma` | — |
+| 平方根 | `vsqrtps` / `vsqrtpd` | `fsqrt` | `xsimd::sqrt` | — | `native.sqrt` | — |
+| 平方根倒数（近似） | `vrsqrtps`（f64 先 `vcvtpd2ps` → `vrsqrtps` → `vcvtps2pd`） | `frsqrte`（`.4s` / `.2d`） | `xsimd::rsqrt` | — | `native.rsqrt` | — |
+| 倒数（近似） | `vrcpps`（f64 用精确除法） | `frecpe`（`.4s` / `.2d`） | `xsimd::reciprocal` | — | `native.reciprocal` | — |
+| 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max` | — |
+| 绝对值 | `vandps` / `vandpd`（清符号位） | `fabs` | `xsimd::abs` | — | `native.abs` | — |
+| 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `simd.eq` 等（通用） | — |
+| 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `simd.select`（通用） | — |
+| 整数加 / 乘 | `vpaddd/q` / `vpmulld` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |
+| 归约求和 | `vextractf128` + `vaddps` + `vhaddps` | `faddp` / `addv` | `xsimd::reduce_add` | — | `native.reduceAdd` | — |
+| 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `simd.exp` 等（通用） | — |
+| 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `simd.swizzle` 等（模块定义） | — |
+| 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `simd.batchCast`（通用） | — |
+| 读写 | `vmovups` / `vmovaps` | `ldr` / `str`（`q`） | `xsimd::load` / `store` | — | `native.load` / `store` | — |
+| 8 / 16 位算术 | `vpaddb/w`、`vpmullw` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |
+| popcount | AVX2 无单条；SWAR / 标量 | `cnt` | `xsimd::popcount` | — | `simd.popcount`（通用） | — |
+
+> 表里的 Zig `native.*` 是原生核；`simd.*` 是通用 `@Vector` 实现，LLVM 仍会按目标 CPU
+> 生成 AVX2 / NEON 指令，但没有本表的显式 ISA 分支。未迁移的函数继续走 `simd.*`。
 
 ## 3. 依赖
 
@@ -184,7 +214,6 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 加速层 f64 | `native_x86` / `native_arm` 的 f64 核 | 无技术阻塞，按 f32 同结构补 | §1 / §4 | — | 高 |
 | 加速层其余热点 | 三角/对数/近似倒数、洗牌、转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
 | Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

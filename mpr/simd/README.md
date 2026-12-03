@@ -10,7 +10,7 @@ AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
 | --- | --- |
 | `simd.zig` | 通用 `@Vector` 实现（兜底）；对外模块名 `mpr_simd` |
 | `native.zig` | 原生宽度加速层，按目标架构选 AVX2 / NEON |
-| `native_x86.zig` / `native_arm.zig` | AVX2 / NEON 的 f32 核心核 |
+| `native_x86.zig` / `native_arm.zig` | AVX2 / NEON 的 f32 / f64 核心核 |
 | `native_test.zig` | 加速层与通用实现的逐 lane 对齐 |
 | `simd_test.zig` | 用例：与参考值逐行比对 + 边界语义 |
 | `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（5154 行） |
