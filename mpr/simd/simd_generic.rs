@@ -1066,3 +1066,27 @@ pub(crate) fn rotr<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N
 pub(crate) fn popcount<T: Int, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| a[i].popcount())
 }
+
+pub(crate) fn sadd<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].saturating_add(b[i]))
+}
+
+pub(crate) fn ssub<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].saturating_sub(b[i]))
+}
+
+pub(crate) fn avg<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].avg(b[i]))
+}
+
+pub(crate) fn avgr<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].avgr(b[i]))
+}
+
+pub(crate) fn mul_hi<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].mul_hi(b[i]))
+}
+
+pub(crate) fn mul_lo<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].mul_lo(b[i]))
+}

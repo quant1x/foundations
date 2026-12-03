@@ -589,6 +589,14 @@ pub trait Scalar: Copy + PartialOrd {
     fn abs(self) -> Self;
     /// 归约求和: f32 按 xsimd AVX 的「先并半、4 lane 相邻两两」, 其余按对半树。
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self;
+    /// 饱和加法 (浮点退化为普通加法)。
+    fn saturating_add(self, other: Self) -> Self;
+    /// 饱和减法 (浮点退化为普通减法)。
+    fn saturating_sub(self, other: Self) -> Self;
+    /// 向下取整的平均值。
+    fn avg(self, other: Self) -> Self;
+    /// 四舍五入的平均值。
+    fn avgr(self, other: Self) -> Self;
 }
 
 /// 整数批次的位运算契约。
@@ -606,10 +614,14 @@ pub trait Int: Scalar {
     fn rotr(self, n: u32) -> Self;
     /// 置位数。
     fn popcount(self) -> Self;
+    /// 全宽的乘积取高半。
+    fn mul_hi(self, other: Self) -> Self;
+    /// 全宽的乘积取低半。
+    fn mul_lo(self, other: Self) -> Self;
 }
 
 macro_rules! impl_int {
-    ($($ty:ty),* $(,)?) => {
+    ($($ty:ty => $wide:ty),* $(,)?) => {
         $(
             impl Int for $ty {
                 const BITS: u32 = <$ty>::BITS;
@@ -633,12 +645,29 @@ macro_rules! impl_int {
                 fn popcount(self) -> Self {
                     self.count_ones() as $ty
                 }
+
+                fn mul_hi(self, other: Self) -> Self {
+                    ((self as $wide * other as $wide) >> <$ty>::BITS) as $ty
+                }
+
+                fn mul_lo(self, other: Self) -> Self {
+                    self.wrapping_mul(other)
+                }
             }
         )*
     };
 }
 
-impl_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+impl_int!(
+    i8 => i16,
+    i16 => i32,
+    i32 => i64,
+    i64 => i128,
+    u8 => u16,
+    u16 => u32,
+    u32 => u64,
+    u64 => u128,
+);
 
 pub trait Float:
     Scalar
@@ -903,269 +932,120 @@ pub trait Float:
     fn with_sign(self, sign: Self) -> Self;
 }
 
-impl Scalar for i8 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
+macro_rules! impl_scalar_signed {
+    ($($ty:ty => $uty:ty),* $(,)?) => {
+        $(
+            impl Scalar for $ty {
+                const ZERO: Self = 0;
+                const ONE: Self = 1;
 
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
+                fn add(self, other: Self) -> Self {
+                    self.wrapping_add(other)
+                }
 
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
+                fn sub(self, other: Self) -> Self {
+                    self.wrapping_sub(other)
+                }
 
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
+                fn mul(self, other: Self) -> Self {
+                    self.wrapping_mul(other)
+                }
 
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
+                fn div(self, other: Self) -> Self {
+                    self / other
+                }
 
-    fn negate(self) -> Self {
-        0_i8.wrapping_sub(self)
-    }
+                fn negate(self) -> Self {
+                    self.wrapping_neg()
+                }
 
-    fn abs(self) -> Self {
-        i8::wrapping_abs(self)
-    }
+                fn abs(self) -> Self {
+                    self.wrapping_abs()
+                }
 
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
+                fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+                    generic::reduce_tree_add(a)
+                }
+
+                fn saturating_add(self, other: Self) -> Self {
+                    <$ty>::saturating_add(self, other)
+                }
+
+                fn saturating_sub(self, other: Self) -> Self {
+                    <$ty>::saturating_sub(self, other)
+                }
+
+                fn avg(self, other: Self) -> Self {
+                    let t = (self & other).wrapping_add((self ^ other) >> 1);
+                    let sgn = ((t as $uty) >> (<$ty>::BITS - 1)) as $ty;
+                    t.wrapping_add(sgn & (self ^ other))
+                }
+
+                fn avgr(self, other: Self) -> Self {
+                    self.avg(other).wrapping_add((self ^ other) & 1)
+                }
+            }
+        )*
+    };
 }
 
-impl Scalar for i16 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
+macro_rules! impl_scalar_unsigned {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl Scalar for $ty {
+                const ZERO: Self = 0;
+                const ONE: Self = 1;
 
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
+                fn add(self, other: Self) -> Self {
+                    self.wrapping_add(other)
+                }
 
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
+                fn sub(self, other: Self) -> Self {
+                    self.wrapping_sub(other)
+                }
 
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
+                fn mul(self, other: Self) -> Self {
+                    self.wrapping_mul(other)
+                }
 
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
+                fn div(self, other: Self) -> Self {
+                    self / other
+                }
 
-    fn negate(self) -> Self {
-        0_i16.wrapping_sub(self)
-    }
+                fn negate(self) -> Self {
+                    self.wrapping_neg()
+                }
 
-    fn abs(self) -> Self {
-        i16::wrapping_abs(self)
-    }
+                fn abs(self) -> Self {
+                    self
+                }
 
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
+                fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+                    generic::reduce_tree_add(a)
+                }
+
+                fn saturating_add(self, other: Self) -> Self {
+                    <$ty>::saturating_add(self, other)
+                }
+
+                fn saturating_sub(self, other: Self) -> Self {
+                    <$ty>::saturating_sub(self, other)
+                }
+
+                fn avg(self, other: Self) -> Self {
+                    (self & other).wrapping_add((self ^ other) >> 1)
+                }
+
+                fn avgr(self, other: Self) -> Self {
+                    self.avg(other).wrapping_add((self ^ other) & 1)
+                }
+            }
+        )*
+    };
 }
 
-impl Scalar for i32 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_i32.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        i32::wrapping_abs(self)
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
-
-impl Scalar for i64 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_i64.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        i64::wrapping_abs(self)
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
-
-impl Scalar for u8 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_u8.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        self
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
-
-impl Scalar for u16 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_u16.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        self
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
-
-impl Scalar for u32 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_u32.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        self
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
-
-impl Scalar for u64 {
-    const ZERO: Self = 0;
-    const ONE: Self = 1;
-
-    fn add(self, other: Self) -> Self {
-        self.wrapping_add(other)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.wrapping_sub(other)
-    }
-
-    fn mul(self, other: Self) -> Self {
-        self.wrapping_mul(other)
-    }
-
-    fn div(self, other: Self) -> Self {
-        self / other
-    }
-
-    fn negate(self) -> Self {
-        0_u64.wrapping_sub(self)
-    }
-
-    fn abs(self) -> Self {
-        self
-    }
-
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_tree_add(a)
-    }
-}
+impl_scalar_signed!(i8 => u8, i16 => u16, i32 => u32, i64 => u64);
+impl_scalar_unsigned!(u8, u16, u32, u64);
 
 impl Scalar for f32 {
     const ZERO: Self = 0.0;
@@ -1197,6 +1077,22 @@ impl Scalar for f32 {
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
         generic::reduce_add_f32(a)
+    }
+
+    fn saturating_add(self, other: Self) -> Self {
+        self + other
+    }
+
+    fn saturating_sub(self, other: Self) -> Self {
+        self - other
+    }
+
+    fn avg(self, other: Self) -> Self {
+        (self + other) / (Self::ONE + Self::ONE)
+    }
+
+    fn avgr(self, other: Self) -> Self {
+        self.avg(other)
     }
 }
 
@@ -1913,6 +1809,22 @@ impl Scalar for f64 {
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
         generic::reduce_add_f64(a)
+    }
+
+    fn saturating_add(self, other: Self) -> Self {
+        self + other
+    }
+
+    fn saturating_sub(self, other: Self) -> Self {
+        self - other
+    }
+
+    fn avg(self, other: Self) -> Self {
+        (self + other) / (Self::ONE + Self::ONE)
+    }
+
+    fn avgr(self, other: Self) -> Self {
+        self.avg(other)
     }
 }
 
@@ -3269,6 +3181,36 @@ pub fn popcount<T: Int, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::popcount(a)
 }
 
+/// 饱和加法 (浮点退化为普通加法)。
+pub fn sadd<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::sadd(a, b)
+}
+
+/// 饱和减法 (浮点退化为普通减法)。
+pub fn ssub<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::ssub(a, b)
+}
+
+/// 向下取整的平均值。
+pub fn avg<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::avg(a, b)
+}
+
+/// 四舍五入的平均值。
+pub fn avgr<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::avgr(a, b)
+}
+
+/// 全宽乘积取高半。
+pub fn mul_hi<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::mul_hi(a, b)
+}
+
+/// 全宽乘积取低半。
+pub fn mul_lo<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::mul_lo(a, b)
+}
+
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
 pub fn reduce_add<T: Scalar, const N: usize>(a: Batch<T, N>) -> T {
     T::reduce_add(a)
@@ -4530,6 +4472,51 @@ mod tests {
             let got = popcount(batch_u32(&s, i));
             for k in 0..8 {
                 assert_eq!(got[k], w[k], "popcount u32 i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_int_saturating() {
+        let s = corpus_i32();
+        for op in ["sadd", "ssub", "avg", "avgr", "mul_hi", "mul_lo"] {
+            let want = want_bits32(op, "i32");
+            assert_eq!(want.len(), 8, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let b = batch_i32(&s, (i * 5 + 3) % 8);
+                let got = match op {
+                    "sadd" => sadd(a, b),
+                    "ssub" => ssub(a, b),
+                    "avg" => avg(a, b),
+                    "avgr" => avgr(a, b),
+                    "mul_hi" => mul_hi(a, b),
+                    _ => mul_lo(a, b),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+
+        let s = corpus_u32();
+        for op in ["sadd", "ssub", "avg", "avgr", "mul_hi", "mul_lo"] {
+            let want = want_bits32(op, "u32");
+            assert_eq!(want.len(), 8, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let b = batch_u32(&s, (i * 5 + 3) % 8);
+                let got = match op {
+                    "sadd" => sadd(a, b),
+                    "ssub" => ssub(a, b),
+                    "avg" => avg(a, b),
+                    "avgr" => avgr(a, b),
+                    "mul_hi" => mul_hi(a, b),
+                    _ => mul_lo(a, b),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
             }
         }
     }
