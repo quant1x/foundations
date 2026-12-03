@@ -189,8 +189,8 @@ Zig 运行时不依赖三方库，只用标准库。
 | --- | --- | --- | --- | --- |
 | Zig | `labs/bench/simd/simd_bench.zig` | `ns / 元素`：add / mul / fma / min / rsqrt / swizzle / reduce / exp | i7-12700T / Windows 11，Zig 0.17.1 `-O ReleaseFast`；结论见 [README](../../labs/bench/simd/README.md) | `zig build simd-bench -Doptimize=ReleaseFast` |
 
-结论：逐元素算术、FMA、min/max、归约与超越函数上，通用 `@Vector` 已经由 LLVM 生成 AVX2 指令，
-原生核没有吞吐收益；唯一明显收益是 `rsqrt` 的近似指令（约 1.48×）。
+结论：相对标量循环，SIMD 在算术上约 2×、归约约 4.5×、`exp` 约 7×；相对通用 `@Vector`，
+原生核只在 `rsqrt` 的近似指令上再快约 1.5×，其余持平。详见 `labs/bench/simd/README.md`。
 
 ### 4.6 契约 / 一致性测试
 

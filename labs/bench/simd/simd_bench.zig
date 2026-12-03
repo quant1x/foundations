@@ -16,6 +16,7 @@ const passes = 32;
 const repeats = 5;
 
 const Op = enum { add, mul, fma, min, rsqrt, swizzle, reduce, exp, zscore };
+const Impl = enum { scalar, generic, native };
 
 fn nowNs(io: std.Io) i96 {
     return std.Io.Clock.now(.awake, io).nanoseconds;
@@ -26,53 +27,86 @@ fn median(samples: *[repeats]f64) f64 {
     return samples[repeats / 2];
 }
 
-fn run(comptime op: Op, comptime use_native: bool, data: []const f32, other: []const f32, idx_data: []const u32, io: std.Io) f64 {
+fn run(comptime op: Op, comptime impl: Impl, data: []const f32, other: []const f32, idx_data: []const u32, io: std.Io) f64 {
     var sink: f32 = 0;
     const begin = nowNs(io);
     var pass: usize = 0;
     while (pass < passes) : (pass += 1) {
         var i: usize = 0;
         while (i + N <= data.len) : (i += N) {
+            if (comptime impl == .scalar and op == .zscore) {
+                var mean: f32 = 0;
+                inline for (0..N) |j| mean += data[i + j];
+                mean /= N;
+                var variance: f32 = 0;
+                inline for (0..N) |j| {
+                    const d = data[i + j] - mean;
+                    variance += d * d;
+                }
+                variance /= N;
+                const inv = 1.0 / @sqrt(variance);
+                inline for (0..N) |j| sink += (data[i + j] - mean) * inv;
+                continue;
+            }
+            if (comptime impl == .scalar) {
+                var j: usize = 0;
+                while (j < N) : (j += 1) {
+                    const x = data[i + j];
+                    const y = other[i + j];
+                    sink += switch (op) {
+                        .add => x + y,
+                        .mul => x * y,
+                        .fma => @mulAdd(f32, x, y, x),
+                        .min => @min(x, y),
+                        .rsqrt => 1.0 / @sqrt(x),
+                        .swizzle => data[i + idx_data[i + j]],
+                        .reduce => x,
+                        .exp => std.math.exp(x),
+                        .zscore => 0,
+                    };
+                }
+                continue;
+            }
             const a: @Vector(N, f32) = data[i..][0..N].*;
             const b: @Vector(N, f32) = other[i..][0..N].*;
             switch (op) {
                 .add => {
-                    const r = if (use_native) native.add(a, b) else simd.add(a, b);
+                    const r = if (impl == .native) native.add(a, b) else simd.add(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .mul => {
-                    const r = if (use_native) native.mul(a, b) else simd.mul(a, b);
+                    const r = if (impl == .native) native.mul(a, b) else simd.mul(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .fma => {
-                    const r = if (use_native) native.fma(a, b, a) else simd.fma(a, b, a);
+                    const r = if (impl == .native) native.fma(a, b, a) else simd.fma(a, b, a);
                     sink += @reduce(.Add, r);
                 },
                 .min => {
-                    const r = if (use_native) native.min(a, b) else simd.min(a, b);
+                    const r = if (impl == .native) native.min(a, b) else simd.min(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .rsqrt => {
-                    const r = if (use_native) native.rsqrt(a) else simd.rsqrt(a);
+                    const r = if (impl == .native) native.rsqrt(a) else simd.rsqrt(a);
                     sink += @reduce(.Add, r);
                 },
                 .swizzle => {
                     const idx: @Vector(N, u32) = idx_data[i..][0..N].*;
-                    const r = if (use_native) native.swizzle(a, idx) else simd.swizzle(a, idx);
+                    const r = if (impl == .native) native.swizzle(a, idx) else simd.swizzle(a, idx);
                     sink += @reduce(.Add, r);
                 },
                 .reduce => {
-                    sink += if (use_native) native.reduceAdd(a) else simd.reduceAdd(a);
+                    sink += if (impl == .native) native.reduceAdd(a) else simd.reduceAdd(a);
                 },
                 .exp => {
-                    const r = if (use_native) native.exp(a) else simd.exp(a);
+                    const r = if (impl == .native) native.exp(a) else simd.exp(a);
                     sink += @reduce(.Add, r);
                 },
                 .zscore => {
-                    const mean = if (use_native) native.reduceAdd(a) else simd.reduceAdd(a);
+                    const mean = if (impl == .native) native.reduceAdd(a) else simd.reduceAdd(a);
                     const centered = a - @as(@Vector(N, f32), @splat(mean / @as(f32, N)));
-                    const variance = (if (use_native) native.reduceAdd(centered * centered) else simd.reduceAdd(centered * centered)) / @as(f32, N);
-                    const inv = if (use_native) native.rsqrt(@as(@Vector(N, f32), @splat(variance))) else simd.rsqrt(@as(@Vector(N, f32), @splat(variance)));
+                    const variance = (if (impl == .native) native.reduceAdd(centered * centered) else simd.reduceAdd(centered * centered)) / @as(f32, N);
+                    const inv = if (impl == .native) native.rsqrt(@as(@Vector(N, f32), @splat(variance))) else simd.rsqrt(@as(@Vector(N, f32), @splat(variance)));
                     sink += @reduce(.Add, centered * inv);
                 },
             }
@@ -99,14 +133,16 @@ pub fn main(init: std.process.Init) !void {
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
 
     inline for ([_]Op{ .add, .mul, .fma, .min, .rsqrt, .swizzle, .reduce, .exp, .zscore }) |op| {
+        var scalar_samples: [repeats]f64 = undefined;
         var generic_samples: [repeats]f64 = undefined;
         var native_samples: [repeats]f64 = undefined;
         for (0..repeats) |r| {
-            generic_samples[r] = run(op, false, data, other, idx_values, io);
-            native_samples[r] = run(op, true, data, other, idx_values, io);
+            scalar_samples[r] = run(op, .scalar, data, other, idx_values, io);
+            generic_samples[r] = run(op, .generic, data, other, idx_values, io);
+            native_samples[r] = run(op, .native, data, other, idx_values, io);
         }
-        std.debug.print("op={s} generic={d:.4} ns/elem native={d:.4} ns/elem\n", .{
-            @tagName(op), median(&generic_samples), median(&native_samples),
+        std.debug.print("op={s} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            @tagName(op), median(&scalar_samples), median(&generic_samples), median(&native_samples),
         });
     }
 }
