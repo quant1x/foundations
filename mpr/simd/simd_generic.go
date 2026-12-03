@@ -209,18 +209,6 @@ func trig20PiF64(n, xr, ax *float64, length int) {
 
 // trigReduceBlockF32 / trigReduceBlockF64 的标量兜底: 取绝对值后走整段归约,
 // 恒返回 0(已处理)。
-func trigReduceBlockF32(ax, n, xr, a *float32) int {
-	xs := unsafe.Slice(ax, 8)
-	ns := unsafe.Slice(n, 8)
-	rs := unsafe.Slice(xr, 8)
-	as := unsafe.Slice(a, 8)
-	for i := range as {
-		xs[i] = abs32(as[i])
-	}
-	trigReduceF32(xs, ns, rs)
-	return 0
-}
-
 func trigReduceBlockF64(ax, n, xr, a *float64) int {
 	xs := unsafe.Slice(ax, 4)
 	ns := unsafe.Slice(n, 4)

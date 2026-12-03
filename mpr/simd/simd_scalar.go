@@ -1085,3 +1085,15 @@ func tanEvalBlockF64(dst, xr, n, a *float64, length int) {
 		d[i] = math.Float64frombits(math.Float64bits(res) ^ (math.Float64bits(aa[i]) & 0x8000000000000000))
 	}
 }
+
+func trigReduceBlockF32(ax, n, xr, a *float32) int {
+	xs := unsafe.Slice(ax, 8)
+	ns := unsafe.Slice(n, 8)
+	rs := unsafe.Slice(xr, 8)
+	as := unsafe.Slice(a, 8)
+	for i := range as {
+		xs[i] = abs32(as[i])
+	}
+	trigReduceF32(xs, ns, rs)
+	return 0
+}
