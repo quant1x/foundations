@@ -4,7 +4,8 @@
 //! SIMD batch 原语: 定长数组上的逐元素运算与归约。
 //!
 //! 语义锚定 xsimd 14.3.0 (BSD-3-Clause): 与 xsimd 在 x86-64 AVX2 + FMA 构建下
-//! 逐位一致。目前只有通用实现 (`simd_generic.rs`); amd64 / arm64 原生核待补。
+//! 逐位一致。通用实现见 `simd_generic.rs`; `simd_amd64.rs` 在
+//! `-C target-feature=+avx2` 下提供算术、FMA、开方、绝对值、min/max、归约与洗牌的原生核。
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
