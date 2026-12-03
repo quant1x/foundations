@@ -27,7 +27,8 @@ zig build simd-bench -Doptimize=ReleaseFast
 | --- | --- | --- | --- | --- |
 | series_zscore（整段归一化） | 0.7162 | 0.2341 | 0.2357 | SIMD 约 3.1×；native 持平 |
 | exp_log（`exp(log(x)*0.5+0.1)`） | 7.4935 | 2.1046 | 1.9200 | SIMD 约 3.6×；native 略快 |
-| rolling_vol（window=20） | 1.7244 | 1.4421 | 1.3457 | SIMD 约 1.3×；native 再快 1.07× |
+| rolling_vol（单链，window=20） | 1.7244 | 1.4421 | 1.3457 | SIMD 约 1.3×；native 再快 1.07× |
+| rolling_vol_chunks（8 条独立链，window=20） | 9.1721 | 1.2420 | 1.1662 | 比单链再快约 15%；跨链并行把递推依赖藏住 |
 | rolling_vol_prefix（前缀和） | 7.1586 | 6.3564 | 6.6305 | 比递推版慢 4–5×；前缀数组访存代价更高 |
 | add | 0.7635 | 0.4616 | 0.4498 | SIMD 约 1.7× |
 | mul | 0.8057 | 0.4018 | 0.4062 | SIMD 约 2.0× |
@@ -53,8 +54,8 @@ zig build simd-bench -Doptimize=ReleaseFast
 - 融合 kernel（`zscore`）只快约 8%：归约与读写占主导，近似 `rsqrt` 只占一小段。
 - 洗牌在动态索引下持平；`vpermps` 的收益需要更长的批次或与其他操作融合才明显。
 
-`rolling_vol` 的前缀和改写也被实测否决：前缀数组多两遍读写，比滑动递推慢 4–5×；
-在当前窗口长度下，递推版已经接近最优。
+`rolling_vol` 的前缀和改写被实测否决：前缀数组多两遍读写，比滑动递推慢 4–5×。
+但把序列切成 8 条独立链、用向量跨链并行后，比单链再快约 15%——递推依赖被多条链并行藏住。
 
 后续加速应集中在：
 

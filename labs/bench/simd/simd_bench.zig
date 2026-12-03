@@ -268,6 +268,69 @@ fn rollingVolPrefix(comptime impl: Impl, data: []const f32, out: []f32, prefix: 
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
+fn rollingVolChunks(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    const chunks = 8;
+    const chunk_len = data.len / chunks;
+    const steps = chunk_len - (window - 1);
+    var sums: [chunks]f32 = undefined;
+    var sqs: [chunks]f32 = undefined;
+    for (0..chunks) |c| {
+        sums[c] = 0;
+        sqs[c] = 0;
+        for (0..window - 1) |j| {
+            const x = data[c * chunk_len + j];
+            sums[c] += x;
+            sqs[c] += x * x;
+        }
+    }
+    if (comptime impl == .scalar) {
+        var k: usize = 0;
+        while (k < steps) : (k += 1) {
+            for (0..chunks) |c| {
+                const x = data[c * chunk_len + window - 1 + k];
+                sums[c] += x;
+                sqs[c] += x * x;
+                const mean = sums[c] / @as(f32, window);
+                const variance = sqs[c] / @as(f32, window) - mean * mean;
+                out[c * chunk_len + window - 1 + k] = @sqrt(variance);
+                const old = data[c * chunk_len + k];
+                sums[c] -= old;
+                sqs[c] -= old * old;
+            }
+        }
+        const elapsed_scalar = @as(f64, @floatFromInt(nowNs(io) - begin));
+        std.mem.doNotOptimizeAway(out[0]);
+        return elapsed_scalar / @as(f64, @floatFromInt(data.len));
+    }
+    const wv: @Vector(chunks, f32) = @splat(@as(f32, window));
+    var sumv: @Vector(chunks, f32) = sums;
+    var sqv: @Vector(chunks, f32) = sqs;
+    var k: usize = 0;
+    while (k < steps) : (k += 1) {
+        var new_values: [chunks]f32 = undefined;
+        var old_values: [chunks]f32 = undefined;
+        for (0..chunks) |c| {
+            new_values[c] = data[c * chunk_len + window - 1 + k];
+            old_values[c] = data[c * chunk_len + k];
+        }
+        const newv: @Vector(chunks, f32) = new_values;
+        const oldv: @Vector(chunks, f32) = old_values;
+        sumv += newv;
+        sqv += newv * newv;
+        const mean = sumv / wv;
+        const variance = sqv / wv - mean * mean;
+        const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+        const rv: [chunks]f32 = r;
+        for (0..chunks) |c| out[c * chunk_len + window - 1 + k] = rv[c];
+        sumv -= oldv;
+        sqv -= oldv * oldv;
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[0]);
+    return elapsed / @as(f64, @floatFromInt(data.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -282,6 +345,22 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = rollingVolChunks(.scalar, data, out, io);
+            generic_samples[r] = rollingVolChunks(.generic, data, out, io);
+            native_samples[r] = rollingVolChunks(.native, data, out, io);
+        }
+        std.debug.print("op=rolling_vol_chunks window={d} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            window, median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     {
         const out = try allocator.alloc(f32, len);
