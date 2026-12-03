@@ -380,7 +380,7 @@ pub fn fnms(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
     return @mulAdd(@TypeOf(x), neg(x), y, neg(z));
 }
 
-/// 偶数 lane 做 `x*y+z`、奇数 lane 做 `x*y-z` (xsimd 的 `fmas`)。
+/// 偶数 lane 做 `x*y-z`、奇数 lane 做 `x*y+z` (xsimd 的 `fmas`, 即 AVX 的 `vfmaddsub`)。
 pub fn fmas(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
     const B = @TypeOf(x);
     const mask: BoolOf(B) = comptime blk: {

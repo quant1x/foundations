@@ -24,6 +24,15 @@ pub trait Float:
     + Div<Output = Self>
     + Neg<Output = Self>
 {
+    /// 加法单位元。
+    const ZERO: Self;
+
+    /// 全部位的 NaN, `pow` 的非法组合用它。
+    const NAN_ALL_BITS: Self;
+
+    /// 乘法单位元。
+    const ONE: Self;
+
     /// `self * b + c`, 单次舍入。
     fn mul_add(self, b: Self, c: Self) -> Self;
 
@@ -33,11 +42,105 @@ pub trait Float:
     /// 逐元素绝对值 (清符号位, `-0.0` 得 `0.0`)。
     fn abs(self) -> Self;
 
+    /// 向负无穷取整 (保留 `-0.0` 的符号)。
+    fn floor(self) -> Self;
+
+    /// 向正无穷取整。
+    fn ceil(self) -> Self;
+
+    /// 向零取整。
+    fn trunc(self) -> Self;
+
+    /// 四舍五入, 半值远离零。
+    fn round(self) -> Self;
+
+    /// 按最近偶数取整 (与 `rint` 同义)。
+    fn nearbyint(self) -> Self;
+
+    /// 自然指数 `e^self`。
+    fn exp(self) -> Self;
+
+    /// 2 的幂 `2^self`。
+    fn exp2(self) -> Self;
+
+    /// 自然对数。
+    fn log(self) -> Self;
+
+    /// 以 2 为底的对数。
+    fn log2(self) -> Self;
+
+    /// 以 10 为底的对数。
+    fn log10(self) -> Self;
+
+    /// `10^self`。
+    fn exp10(self) -> Self;
+
+    /// `e^self - 1`, 小值不丢精度。
+    fn expm1(self) -> Self;
+
+    /// `ln(1 + self)`, 小量不丢精度。
+    fn log1p(self) -> Self;
+
+    /// 二进制指数的载体类型: f32 用 `i32`, f64 用 `i64`。
+    type Exp: Copy;
+
+    /// 拆成 `(尾数, 指数)`, 满足 `x = frac * 2^exp`, `|frac| ∈ [0.5, 1)`; 0 的指数与尾数都是 0。
+    fn frexp(self) -> (Self, Self::Exp);
+
+    /// 乘上 `2^e`。
+    fn ldexp(self, e: Self::Exp) -> Self;
+
+    /// 立方根。
+    fn cbrt(self) -> Self;
+
+    /// `self^exponent`, 规则同 xsimd 的 common `pow`。
+    fn pow(self, exponent: Self) -> Self;
+
+    /// 是否为 NaN。
+    fn is_nan(self) -> bool;
+
+    /// 是否为有限值 (非 NaN、非 ±inf)。
+    fn is_finite(self) -> bool;
+
+    /// 朝 `to` 方向的下一个可表示值; 相等或 `self` 为 ±inf 时返回 `self`。
+    fn next_toward(self, to: Self) -> Self;
+
+    /// 按位与。
+    fn bitwise_and(self, other: Self) -> Self;
+
+    /// 按位或。
+    fn bitwise_or(self, other: Self) -> Self;
+
+    /// 按位异或。
+    fn bitwise_xor(self, other: Self) -> Self;
+
+    /// 按位取反。
+    fn bitwise_not(self) -> Self;
+
+    /// `self & !other`。
+    fn bitwise_andnot(self, other: Self) -> Self;
+
+    /// 符号位本身: 正数得 `+0.0`, 负数得 `-0.0`。
+    fn bitofsign(self) -> Self;
+
+    /// 符号: 正数得 `1.0`, 负数得 `-1.0`, `±0.0` 得 `0.0`, NaN 得全 1 位的 NaN。
+    fn sign_of(self) -> Self;
+
+    /// 非零符号: 正数与 `+0.0` 得 `1.0`, 负数与 `-0.0` 得 `-1.0`, NaN 得全 1 位的 NaN。
+    fn sign_nonzero(self) -> Self;
+
+    /// 把 `self` 的绝对值配上 `sign` 的符号位。
+    fn with_sign(self, sign: Self) -> Self;
+
     /// 归约求和: f32 按 xsimd AVX 的「先并半、4 lane 相邻两两」, f64 按对半树。
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self;
 }
 
 impl Float for f32 {
+    const ZERO: Self = 0.0;
+    const NAN_ALL_BITS: Self = f32::from_bits(0xffff_ffff);
+    const ONE: Self = 1.0;
+
     fn mul_add(self, b: Self, c: Self) -> Self {
         f32::mul_add(self, b, c)
     }
@@ -50,12 +153,461 @@ impl Float for f32 {
         f32::abs(self)
     }
 
+    fn floor(self) -> Self {
+        f32::floor(self)
+    }
+
+    fn ceil(self) -> Self {
+        f32::ceil(self)
+    }
+
+    fn trunc(self) -> Self {
+        f32::trunc(self)
+    }
+
+    fn round(self) -> Self {
+        f32::round(self)
+    }
+
+    fn nearbyint(self) -> Self {
+        f32::round_ties_even(self)
+    }
+
+    fn exp(self) -> Self {
+        let k = (self * core::f32::consts::LOG2_E).round_ties_even();
+        let x0 = f32::mul_add(-k, f32::from_bits(0x3f31_8000), self);
+        let x = f32::mul_add(-k, f32::from_bits(0xb95e_8083), x0);
+        let mut h = f32::from_bits(0x3ab7_78cf);
+        h = f32::mul_add(x, h, f32::from_bits(0x3c09_8d8b));
+        h = f32::mul_add(x, h, f32::from_bits(0x3d2a_a957));
+        h = f32::mul_add(x, h, f32::from_bits(0x3e2a_a9a5));
+        h = f32::mul_add(x, h, f32::from_bits(0x3f00_0000));
+        let r = f32::mul_add(h, x * x, x) + 1.0;
+        let exp_min_log = -88.376_262_664_794_9_f64 as f32;
+        let exp_max_log = 88.376_262_664_794_9_f64 as f32;
+        if self <= exp_min_log {
+            return 0.0;
+        }
+        let scaled = r * f32::from_bits((k as i32 as u32).wrapping_add(127) << 23);
+        if self >= exp_max_log {
+            f32::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn exp2(self) -> Self {
+        let k = f32::round_ties_even(self);
+        let x = self - k;
+        let mut h = f32::from_bits(0x3922_c8c4);
+        h = f32::mul_add(x, h, f32::from_bits(0x3ab0_1218));
+        h = f32::mul_add(x, h, f32::from_bits(0x3c1d_9422));
+        h = f32::mul_add(x, h, f32::from_bits(0x3d63_56eb));
+        h = f32::mul_add(x, h, f32::from_bits(0x3e75_fdf1));
+        let r = f32::mul_add(h, x * x, x * f32::from_bits(0x3f31_7218)) + 1.0;
+        if self <= -127.0 {
+            return 0.0;
+        }
+        let scaled = r * f32::from_bits((k as i32 as u32).wrapping_add(127) << 23);
+        if self >= 127.0 { f32::INFINITY } else { scaled }
+    }
+
+    fn log(self) -> Self {
+        const SMALLEST: f32 = f32::from_bits(0x0080_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i32 = if denorm { -23 } else { 0 };
+        let mut x = if denorm { self * 8_388_608.0 } else { self };
+        let mut ix: u32 = x
+            .to_bits()
+            .wrapping_add(0x3f80_0000u32.wrapping_sub(0x3f35_04f3));
+        let esh = (ix >> 23) as i32;
+        k = k.wrapping_add(esh.wrapping_sub(0x7f));
+        ix = (ix & 0x007f_ffff).wrapping_add(0x3f35_04f3);
+        x = f32::from_bits(ix);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f32::mul_add(w, f32::from_bits(0x3e78_9e26), f32::from_bits(0x3ecc_ce13));
+        let t2 = z * f32::mul_add(w, f32::from_bits(0x3e91_e9ee), f32::from_bits(0x3f2a_aaaa));
+        let r = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let dk = k as f32;
+        let inner = f32::mul_add(s, hfsq + r, dk * f32::from_bits(0xb95e_8083));
+        let rr = f32::mul_add(dk, f32::from_bits(0x3f31_8000), (inner - hfsq) + f);
+        let zz = if self != 0.0 {
+            if self == f32::INFINITY {
+                f32::INFINITY
+            } else {
+                rr
+            }
+        } else {
+            f32::NEG_INFINITY
+        };
+        if self < 0.0 || f32::is_nan(self) {
+            f32::from_bits(0xffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn log2(self) -> Self {
+        const SMALLEST: f32 = f32::from_bits(0x0080_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i32 = if denorm { -25 } else { 0 };
+        let mut x = if denorm { self * 33_554_432.0 } else { self };
+        let mut ix: u32 = x
+            .to_bits()
+            .wrapping_add(0x3f80_0000u32.wrapping_sub(0x3f35_04f3));
+        let esh = (ix >> 23) as i32;
+        k = k.wrapping_add(esh.wrapping_sub(0x7f));
+        ix = (ix & 0x007f_ffff).wrapping_add(0x3f35_04f3);
+        x = f32::from_bits(ix);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f32::mul_add(w, f32::from_bits(0x3e78_9e26), f32::from_bits(0x3ecc_ce13));
+        let t2 = z * f32::mul_add(w, f32::from_bits(0x3e91_e9ee), f32::from_bits(0x3f2a_aaaa));
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let dk = k as f32;
+        let arg = f32::mul_add(s, hfsq + rr, -hfsq) + f;
+        let r = f32::mul_add(arg, core::f32::consts::LOG2_E, dk);
+        let zz = if self != 0.0 {
+            if self == f32::INFINITY {
+                f32::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f32::NEG_INFINITY
+        };
+        if self < 0.0 || f32::is_nan(self) {
+            f32::from_bits(0xffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn log10(self) -> Self {
+        const SMALLEST: f32 = f32::from_bits(0x0080_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i32 = if denorm { -25 } else { 0 };
+        let mut x = if denorm { self * 33_554_432.0 } else { self };
+        let mut ix: u32 = x
+            .to_bits()
+            .wrapping_add(0x3f80_0000u32.wrapping_sub(0x3f35_04f3));
+        let esh = (ix >> 23) as i32;
+        k = k.wrapping_add(esh.wrapping_sub(0x7f));
+        ix = (ix & 0x007f_ffff).wrapping_add(0x3f35_04f3);
+        x = f32::from_bits(ix);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f32::mul_add(w, f32::from_bits(0x3e78_9e26), f32::from_bits(0x3ecc_ce13));
+        let t2 = z * f32::mul_add(w, f32::from_bits(0x3e91_e9ee), f32::from_bits(0x3f2a_aaaa));
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let hibits = f32::from_bits((f - hfsq).to_bits() & 0xffff_f000);
+        let lobits = f32::mul_add(s, hfsq + rr, (f - hibits) - hfsq);
+        let dk = k as f32;
+        let ivln10hi = f32::from_bits(0x3ede_6000);
+        let ivln10lo = f32::from_bits(0xb804_ead9);
+        let log10_2hi = f32::from_bits(0x3e9a_2080);
+        let log10_2lo = f32::from_bits(0x3554_27db);
+        let r = f32::mul_add(
+            dk,
+            log10_2hi,
+            f32::mul_add(
+                hibits,
+                ivln10hi,
+                f32::mul_add(
+                    lobits,
+                    ivln10hi,
+                    f32::mul_add(lobits + hibits, ivln10lo, dk * log10_2lo),
+                ),
+            ),
+        );
+        let zz = if self != 0.0 {
+            if self == f32::INFINITY {
+                f32::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f32::NEG_INFINITY
+        };
+        if self < 0.0 || f32::is_nan(self) {
+            f32::from_bits(0xffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn exp10(self) -> Self {
+        let k = (self * core::f32::consts::LOG2_10).round_ties_even();
+        let x0 = f32::mul_add(-k, f32::from_bits(0x3e9a_0000), self);
+        let x = x0 - k * f32::from_bits(0x3982_6a14);
+        let mut h = f32::from_bits(0x3e54_dff1);
+        h = f32::mul_add(x, h, f32::from_bits(0x3f0a_acef));
+        h = f32::mul_add(x, h, f32::from_bits(0x3f95_eb4c));
+        h = f32::mul_add(x, h, f32::from_bits(0x4002_37da));
+        h = f32::mul_add(x, h, f32::from_bits(0x4029_a926));
+        h = f32::mul_add(x, h, f32::from_bits(0x4013_5d8e));
+        let r = 1.0 + h * x;
+        if self <= f32::from_bits(0xc217_9999) {
+            return 0.0;
+        }
+        let scaled = r * f32::from_bits((k as i32 as u32).wrapping_add(127) << 23);
+        if self >= f32::from_bits(0x4218_ec59) {
+            f32::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn expm1(self) -> Self {
+        let k = (self * core::f32::consts::LOG2_E).round_ties_even();
+        let x0 = f32::mul_add(-k, f32::from_bits(0x3f31_8000), self);
+        let x = f32::mul_add(-k, f32::from_bits(0xb95e_8083), x0);
+        let hx = x * 0.5;
+        let hxs = x * hx;
+        let mut r = f32::from_bits(0x3acf_6db4);
+        r = f32::mul_add(hxs, r, f32::from_bits(0xbd08_887f));
+        r = f32::mul_add(hxs, r, 1.0);
+        let t = f32::mul_add(-r, hx, 3.0);
+        let e = hxs * ((r - t) / (6.0 - x * t));
+        let e = f32::mul_add(x, e, -hxs);
+        let ik = k as i32 as u32;
+        let two2mk = f32::from_bits(127u32.wrapping_sub(ik) << 23);
+        let y = (1.0 - two2mk) - (e - x);
+        let scaled = y * f32::from_bits((k as i32 as u32).wrapping_add(127) << 23);
+        if self < f32::from_bits(0xc17f_1402) {
+            return -1.0;
+        }
+        if self > 88.376_262_664_794_9_f64 as f32 {
+            f32::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn log1p(self) -> Self {
+        let uf = self + 1.0;
+        let isnez = uf != 0.0;
+        let mut iu: u32 = uf
+            .to_bits()
+            .wrapping_add(0x3f80_0000u32.wrapping_sub(0x3f35_04f3));
+        let kk = ((iu >> 23) as i32).wrapping_sub(0x7f);
+        iu = (iu & 0x007f_ffff).wrapping_add(0x3f35_04f3);
+        let f = f32::from_bits(iu) - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f32::mul_add(w, f32::from_bits(0x3e78_9e26), f32::from_bits(0x3ecc_ce13));
+        let t2 = z * f32::mul_add(w, f32::from_bits(0x3e91_e9ee), f32::from_bits(0x3f2a_aaaa));
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let dk = kk as f32;
+        let corr = if kk >= 2 {
+            (1.0 - (uf - self)) / uf
+        } else {
+            (self - (uf - 1.0)) / uf
+        };
+        let inner = f32::mul_add(s, hfsq + rr, dk * f32::from_bits(0xb95e_8083) + corr);
+        let r = f32::mul_add(dk, f32::from_bits(0x3f31_8000), (inner - hfsq) + f);
+        let zz = if isnez {
+            if self == f32::INFINITY {
+                f32::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f32::NEG_INFINITY
+        };
+        if uf < 0.0 || f32::is_nan(uf) {
+            f32::from_bits(0xffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    type Exp = i32;
+
+    fn frexp(self) -> (Self, Self::Exp) {
+        let bits = self.to_bits();
+        let e = ((bits & 0x7f80_0000) >> 23).wrapping_sub(126) as i32;
+        let frac = f32::from_bits((bits & !0x7f80_0000) | 0x3f00_0000);
+        if self != 0.0 { (frac, e) } else { (0.0, 0) }
+    }
+
+    fn ldexp(self, e: Self::Exp) -> Self {
+        self * f32::from_bits((e as u32).wrapping_add(127) << 23)
+    }
+
+    fn cbrt(self) -> Self {
+        const SMALLEST: f32 = f32::from_bits(0x0080_0000);
+        let z0 = self.abs();
+        let denormal = z0 < SMALLEST;
+        let z = if denormal { z0 * 8_388_608.0 } else { z0 };
+        let f = if denormal {
+            f32::from_bits(0x3ba1_4518)
+        } else {
+            1.0
+        };
+        let (frac, exp) = z.frexp();
+        let mut h = f32::from_bits(0xbe09_e49a);
+        h = f32::mul_add(frac, h, f32::from_bits(0x3f0b_f0fe));
+        h = f32::mul_add(frac, h, f32::from_bits(0xbf74_5265));
+        h = f32::mul_add(frac, h, f32::from_bits(0x3f91_eb77));
+        let mut x = f32::mul_add(frac, h, f32::from_bits(0x3ece_0609));
+        let flag = exp >= 0;
+        let e1a = exp.unsigned_abs();
+        let e1 = e1a / 3;
+        let re = e1a - e1 * 3;
+        let e = (e1 as i32) * exp.signum();
+        let cbrt2 = if flag {
+            f32::from_bits(0x3fa1_4518)
+        } else {
+            f32::from_bits(0x3f4b_2ff5)
+        };
+        let cbrt4 = if flag {
+            f32::from_bits(0x3fcb_2ff5)
+        } else {
+            f32::from_bits(0x3f21_4518)
+        };
+        let mut fact = if re == 1 { cbrt2 } else { 1.0 };
+        if re == 2 {
+            fact = cbrt4;
+        }
+        x = (x * fact).ldexp(e);
+        let third = 1.0 / 3.0;
+        x -= (x - z / (x * x)) * third;
+        x = f32::from_bits(x.to_bits() | self.bitofsign().to_bits()) * f;
+        if self == 0.0 || self.is_infinite() {
+            self
+        } else {
+            x
+        }
+    }
+
+    fn pow(self, exponent: Self) -> Self {
+        let inf_exp = exponent.is_infinite();
+        let unit = exponent == Self::ZERO || self == Self::ONE || (self == -Self::ONE && inf_exp);
+        let zero_pos = self == Self::ZERO && exponent > Self::ZERO;
+        let log_arg = if zero_pos { Self::ONE } else { self.abs() };
+        let mut arg = exponent * Float::log(log_arg);
+        if unit {
+            arg = Self::ZERO;
+        }
+        // 这里必须走 Float::exp: 具体类型上的 arg.exp() 会命中 f32 / f64 的固有版 (libm),
+        // 与本模块逐位对齐 xsimd 的实现不是一条路径。
+        let mut z = Float::exp(arg);
+        if zero_pos {
+            z = Self::ZERO;
+        }
+        if self < Self::ZERO {
+            let half = (exponent.abs() * (Self::ONE / (Self::ONE + Self::ONE))).trunc();
+            let rem = exponent.abs() - (half + half);
+            let odd = rem == Self::ONE;
+            if odd {
+                z = -z;
+            }
+            if rem != Self::ZERO && !odd && !inf_exp {
+                z = Self::NAN_ALL_BITS;
+            }
+        }
+        z
+    }
+
+    fn is_nan(self) -> bool {
+        f32::is_nan(self)
+    }
+
+    fn is_finite(self) -> bool {
+        f32::is_finite(self)
+    }
+
+    fn next_toward(self, to: Self) -> Self {
+        if self == to {
+            return self;
+        }
+        let up = f32::from_bits(self.to_bits().wrapping_add(1));
+        let down = f32::from_bits(self.to_bits().wrapping_sub(1));
+        let up = if self == f32::INFINITY { self } else { up };
+        let down = if self == f32::NEG_INFINITY {
+            self
+        } else {
+            down
+        };
+        if to > self { up } else { down }
+    }
+
+    fn bitofsign(self) -> Self {
+        const MASK: u32 = 0x8000_0000;
+        f32::from_bits(self.to_bits() & MASK)
+    }
+
+    fn sign_of(self) -> Self {
+        if f32::is_nan(self) {
+            return f32::from_bits(0xffff_ffff);
+        }
+        if self > 0.0 {
+            1.0
+        } else if self < 0.0 {
+            -1.0
+        } else {
+            0.0
+        }
+    }
+
+    fn sign_nonzero(self) -> Self {
+        if f32::is_nan(self) {
+            return f32::from_bits(0xffff_ffff);
+        }
+        const SIGN: u32 = 0x8000_0000;
+        f32::from_bits((self.to_bits() & SIGN) | 1.0f32.to_bits())
+    }
+
+    fn with_sign(self, sign: Self) -> Self {
+        self.copysign(sign)
+    }
+
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
         generic::reduce_add_f32(a)
+    }
+
+    fn bitwise_and(self, other: Self) -> Self {
+        f32::from_bits(self.to_bits() & other.to_bits())
+    }
+
+    fn bitwise_or(self, other: Self) -> Self {
+        f32::from_bits(self.to_bits() | other.to_bits())
+    }
+
+    fn bitwise_xor(self, other: Self) -> Self {
+        f32::from_bits(self.to_bits() ^ other.to_bits())
+    }
+
+    fn bitwise_not(self) -> Self {
+        f32::from_bits(!self.to_bits())
+    }
+
+    fn bitwise_andnot(self, other: Self) -> Self {
+        f32::from_bits(self.to_bits() & !other.to_bits())
     }
 }
 
 impl Float for f64 {
+    const ZERO: Self = 0.0;
+    const NAN_ALL_BITS: Self = f64::from_bits(0xffff_ffff_ffff_ffff);
+    const ONE: Self = 1.0;
+
     fn mul_add(self, b: Self, c: Self) -> Self {
         f64::mul_add(self, b, c)
     }
@@ -68,8 +620,579 @@ impl Float for f64 {
         f64::abs(self)
     }
 
+    fn floor(self) -> Self {
+        f64::floor(self)
+    }
+
+    fn ceil(self) -> Self {
+        f64::ceil(self)
+    }
+
+    fn trunc(self) -> Self {
+        f64::trunc(self)
+    }
+
+    fn round(self) -> Self {
+        f64::round(self)
+    }
+
+    fn nearbyint(self) -> Self {
+        f64::round_ties_even(self)
+    }
+
+    fn exp(self) -> Self {
+        let k = (self * core::f64::consts::LOG2_E).round_ties_even();
+        let hi = f64::mul_add(-k, f64::from_bits(0x3fe6_2e42_fee0_0000), self);
+        let lo = k * f64::from_bits(0x3dea_39ef_3579_3c76);
+        let x = hi - lo;
+        let t = x * x;
+        let mut h = f64::from_bits(0x3e66_3769_72be_a4d0);
+        h = f64::mul_add(t, h, f64::from_bits(0xbebb_bd41_c5d2_6bf1));
+        h = f64::mul_add(t, h, f64::from_bits(0x3f11_566a_af25_de2c));
+        h = f64::mul_add(t, h, f64::from_bits(0xbf66_c16c_16be_bd93));
+        h = f64::mul_add(t, h, f64::from_bits(0x3fc5_5555_5555_553e));
+        let c = f64::mul_add(-t, h, x);
+        let fin = 1.0 - ((lo - (x * c) / (2.0 - c)) - hi);
+        if self <= -708.396_418_532_264_1_f64 {
+            return 0.0;
+        }
+        let scaled = fin * f64::from_bits((k as i64 as u64).wrapping_add(1023) << 52);
+        if self >= 709.782_712_893_384_f64 {
+            f64::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn exp2(self) -> Self {
+        let k = f64::round_ties_even(self);
+        let x = (self - k) * f64::from_bits(0x3fe6_2e42_fefa_39ef);
+        let t = x * x;
+        let mut h = f64::from_bits(0x3e66_3769_72be_a4d0);
+        h = f64::mul_add(t, h, f64::from_bits(0xbebb_bd41_c5d2_6bf1));
+        h = f64::mul_add(t, h, f64::from_bits(0x3f11_566a_af25_de2c));
+        h = f64::mul_add(t, h, f64::from_bits(0xbf66_c16c_16be_bd93));
+        h = f64::mul_add(t, h, f64::from_bits(0x3fc5_5555_5555_553e));
+        let c = f64::mul_add(-t, h, x);
+        let fin = (1.0 + x) + (x * c) / (2.0 - c);
+        if self <= -1023.0 {
+            return 0.0;
+        }
+        let scaled = fin * f64::from_bits((k as i64 as u64).wrapping_add(1023) << 52);
+        if self >= 1023.0 {
+            f64::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn log(self) -> Self {
+        const SMALLEST: f64 = f64::from_bits(0x0010_0000_0000_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i64 = if denorm { -54 } else { 0 };
+        let x0 = if denorm {
+            self * 18_014_398_509_481_984.0
+        } else {
+            self
+        };
+        let mut hx: i64 = (self.to_bits() >> 32) as i64;
+        hx = hx.wrapping_add(0x3ff0_0000 - 0x3fe6_a09e);
+        k = k.wrapping_add((hx >> 20).wrapping_sub(0x3ff));
+        let dk = k as f64;
+        hx = (hx & 0x000f_ffff).wrapping_add(0x3fe6_a09e);
+        let low = x0.to_bits() & 0xffff_ffff;
+        let x = f64::from_bits(((hx as u64) << 32) | low);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::from_bits(0x3fc3_9a09_d078_c69f),
+                f64::from_bits(0x3fcc_71c5_1d8e_78af),
+            ),
+            f64::from_bits(0x3fd9_9999_9997_fa04),
+        );
+        let t2 = z * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::mul_add(
+                    w,
+                    f64::from_bits(0x3fc2_f112_df3e_5244),
+                    f64::from_bits(0x3fc7_4664_96cb_03de),
+                ),
+                f64::from_bits(0x3fd2_4924_9422_9359),
+            ),
+            f64::from_bits(0x3fe5_5555_5555_5593),
+        );
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let inner = f64::mul_add(s, hfsq + rr, dk * f64::from_bits(0x3dea_39ef_3579_3c76));
+        let r = f64::mul_add(
+            dk,
+            f64::from_bits(0x3fe6_2e42_fee0_0000),
+            (inner - hfsq) + f,
+        );
+        let zz = if isnez {
+            if self == f64::INFINITY {
+                f64::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f64::NEG_INFINITY
+        };
+        if self < 0.0 || f64::is_nan(self) {
+            f64::from_bits(0xffff_ffff_ffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn log2(self) -> Self {
+        const SMALLEST: f64 = f64::from_bits(0x0010_0000_0000_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i64 = if denorm { -54 } else { 0 };
+        let x0 = if denorm {
+            self * 18_014_398_509_481_984.0
+        } else {
+            self
+        };
+        let mut hx: i64 = (self.to_bits() >> 32) as i64;
+        hx = hx.wrapping_add(0x3ff0_0000 - 0x3fe6_a09e);
+        k = k.wrapping_add((hx >> 20).wrapping_sub(0x3ff));
+        hx = (hx & 0x000f_ffff).wrapping_add(0x3fe6_a09e);
+        let low = x0.to_bits() & 0xffff_ffff;
+        let x = f64::from_bits(((hx as u64) << 32) | low);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::from_bits(0x3fc3_9a09_d078_c69f),
+                f64::from_bits(0x3fcc_71c5_1d8e_78af),
+            ),
+            f64::from_bits(0x3fd9_9999_9997_fa04),
+        );
+        let t2 = z * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::mul_add(
+                    w,
+                    f64::from_bits(0x3fc2_f112_df3e_5244),
+                    f64::from_bits(0x3fc7_4664_96cb_03de),
+                ),
+                f64::from_bits(0x3fd2_4924_9422_9359),
+            ),
+            f64::from_bits(0x3fe5_5555_5555_5593),
+        );
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let hi = f64::from_bits((f - hfsq).to_bits() & 0xffff_ffff_0000_0000);
+        let lo = f64::mul_add(s, hfsq + rr, (f - hi) - hfsq);
+        let mut val_hi = hi * f64::from_bits(0x3ff7_1547_6520_0000);
+        let mut val_lo = f64::mul_add(
+            lo + hi,
+            f64::from_bits(0x3de7_05fc_2eef_a200),
+            lo * f64::from_bits(0x3ff7_1547_6520_0000),
+        );
+        let dk = k as f64;
+        let w1 = dk + val_hi;
+        val_lo += (dk - w1) + val_hi;
+        val_hi = w1;
+        let r = val_lo + val_hi;
+        let zz = if isnez {
+            if self == f64::INFINITY {
+                f64::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f64::NEG_INFINITY
+        };
+        if self < 0.0 || f64::is_nan(self) {
+            f64::from_bits(0xffff_ffff_ffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn log10(self) -> Self {
+        const SMALLEST: f64 = f64::from_bits(0x0010_0000_0000_0000);
+        let isnez = self != 0.0;
+        let denorm = self < SMALLEST && isnez;
+        let mut k: i64 = if denorm { -54 } else { 0 };
+        let x0 = if denorm {
+            self * 18_014_398_509_481_984.0
+        } else {
+            self
+        };
+        let mut hx: i64 = (self.to_bits() >> 32) as i64;
+        hx = hx.wrapping_add(0x3ff0_0000 - 0x3fe6_a09e);
+        k = k.wrapping_add((hx >> 20).wrapping_sub(0x3ff));
+        let dk = k as f64;
+        hx = (hx & 0x000f_ffff).wrapping_add(0x3fe6_a09e);
+        let low = x0.to_bits() & 0xffff_ffff;
+        let x = f64::from_bits(((hx as u64) << 32) | low);
+        let f = x - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::from_bits(0x3fc3_9a09_d078_c69f),
+                f64::from_bits(0x3fcc_71c5_1d8e_78af),
+            ),
+            f64::from_bits(0x3fd9_9999_9997_fa04),
+        );
+        let t2 = z * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::mul_add(
+                    w,
+                    f64::from_bits(0x3fc2_f112_df3e_5244),
+                    f64::from_bits(0x3fc7_4664_96cb_03de),
+                ),
+                f64::from_bits(0x3fd2_4924_9422_9359),
+            ),
+            f64::from_bits(0x3fe5_5555_5555_5593),
+        );
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let hi = f64::from_bits((f - hfsq).to_bits() & 0xffff_ffff_0000_0000);
+        let lo = ((f - hi) - hfsq) + s * (hfsq + rr);
+        let ivln10hi = f64::from_bits(0x3fdb_cb7b_1520_0000);
+        let ivln10lo = f64::from_bits(0x3dbb_9438_ca9a_add5);
+        let log10_2hi = f64::from_bits(0x3fd3_4413_509f_6000);
+        let log10_2lo = f64::from_bits(0x3d59_fef3_11f1_2b36);
+        let val_hi = hi * ivln10hi;
+        let y = dk * log10_2hi;
+        let mut val_lo = dk * log10_2lo + (lo + hi) * ivln10lo + lo * ivln10hi;
+        let w1 = y + val_hi;
+        val_lo += (y - w1) + val_hi;
+        let r = val_lo + w1;
+        let zz = if isnez {
+            if self == f64::INFINITY {
+                f64::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f64::NEG_INFINITY
+        };
+        if self < 0.0 || f64::is_nan(self) {
+            f64::from_bits(0xffff_ffff_ffff_ffff)
+        } else {
+            zz
+        }
+    }
+
+    fn exp10(self) -> Self {
+        let k = (self * core::f64::consts::LOG2_10).round_ties_even();
+        let x0 = f64::mul_add(-k, f64::from_bits(0x3fd3_4400_0000_0000), self);
+        let x = f64::mul_add(-k, f64::from_bits(0x3ed3_509f_79fe_f312), x0);
+        let xx = x * x;
+        let mut p = f64::from_bits(0x3fa4_fd75_f306_2dd4);
+        p = f64::mul_add(xx, p, f64::from_bits(0x4027_7d94_74c5_5934));
+        p = f64::mul_add(xx, p, f64::from_bits(0x4079_6b7a_0503_49e4));
+        p = f64::mul_add(xx, p, f64::from_bits(0x40a2_b479_8e13_4a01));
+        let px = x * p;
+        let mut d = xx + f64::from_bits(0x4055_45fd_ce51_ca08);
+        d = f64::mul_add(xx, d, f64::from_bits(0x4093_e05e_efd6_7782));
+        d = f64::mul_add(xx, d, f64::from_bits(0x40a0_3f37_650d_f6e2));
+        let x2 = px / (d - px);
+        let r = 1.0 + (x2 + x2);
+        if self <= f64::from_bits(0xc073_4413_509f_79fe) {
+            return 0.0;
+        }
+        let scaled = r * f64::from_bits((k as i64 as u64).wrapping_add(1023) << 52);
+        if self >= f64::from_bits(0x4073_4413_509f_79fe) {
+            f64::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn expm1(self) -> Self {
+        let k = (self * core::f64::consts::LOG2_E).round_ties_even();
+        let hi = f64::mul_add(-k, f64::from_bits(0x3fe6_2e42_fee0_0000), self);
+        let lo = k * f64::from_bits(0x3dea_39ef_3579_3c76);
+        let x = hi - lo;
+        let hxs = (x * x) * 0.5;
+        let mut r = f64::from_bits(0xbe8a_fdb7_6e09_c32d);
+        r = f64::mul_add(hxs, r, f64::from_bits(0x3ed0_cfca_86e6_5239));
+        r = f64::mul_add(hxs, r, f64::from_bits(0xbf14_ce19_9eaa_dbb7));
+        r = f64::mul_add(hxs, r, f64::from_bits(0x3f5a_01a0_19fe_5585));
+        r = f64::mul_add(hxs, r, f64::from_bits(0xbfa1_1111_1111_10f4));
+        r = f64::mul_add(hxs, r, 1.0);
+        let t = 3.0 - (r * 0.5) * x;
+        let e = hxs * ((r - t) / (6.0 - x * t));
+        let c = (hi - x) - lo;
+        let e = (x * (e - c)) - c - hxs;
+        let ik = k as i64 as u64;
+        let two2mk = f64::from_bits(1023u64.wrapping_sub(ik) << 52);
+        let ct1 = (1.0 - two2mk) - (e - x);
+        let ct2 = 1.0 + (x - (e + two2mk));
+        let y = if k < 20.0 { ct1 } else { ct2 };
+        let scaled = y * f64::from_bits((k as i64 as u64).wrapping_add(1023) << 52);
+        if self < f64::from_bits(0xc042_0596_6f2b_4f12) {
+            return -1.0;
+        }
+        if self > 709.782_712_893_384_f64 {
+            f64::INFINITY
+        } else {
+            scaled
+        }
+    }
+
+    fn log1p(self) -> Self {
+        let uf = self + 1.0;
+        let isnez = uf != 0.0;
+        let mut hu: i64 = (uf.to_bits() >> 32) as i64;
+        hu = hu.wrapping_add(0x3ff0_0000 - 0x3fe6_a09e);
+        let k = (hu >> 20).wrapping_sub(0x3ff);
+        let corr = if k >= 2 {
+            (1.0 - (uf - self)) / uf
+        } else {
+            (self - (uf - 1.0)) / uf
+        };
+        hu = (hu & 0x000f_ffff).wrapping_add(0x3fe6_a09e);
+        let low = uf.to_bits() & 0xffff_ffff;
+        let f = f64::from_bits(((hu as u64) << 32) | low) - 1.0;
+        let s = f / (2.0 + f);
+        let z = s * s;
+        let w = z * z;
+        let t1 = w * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::from_bits(0x3fc3_9a09_d078_c69f),
+                f64::from_bits(0x3fcc_71c5_1d8e_78af),
+            ),
+            f64::from_bits(0x3fd9_9999_9997_fa04),
+        );
+        let t2 = z * f64::mul_add(
+            w,
+            f64::mul_add(
+                w,
+                f64::mul_add(
+                    w,
+                    f64::from_bits(0x3fc2_f112_df3e_5244),
+                    f64::from_bits(0x3fc7_4664_96cb_03de),
+                ),
+                f64::from_bits(0x3fd2_4924_9422_9359),
+            ),
+            f64::from_bits(0x3fe5_5555_5555_5593),
+        );
+        let rr = t2 + t1;
+        let hfsq = (0.5 * f) * f;
+        let dk = k as f64;
+        let inner = f64::mul_add(
+            s,
+            hfsq + rr,
+            dk * f64::from_bits(0x3dea_39ef_3579_3c76) + corr,
+        );
+        let r = f64::mul_add(
+            dk,
+            f64::from_bits(0x3fe6_2e42_fee0_0000),
+            (inner - hfsq) + f,
+        );
+        let zz = if isnez {
+            if self == f64::INFINITY {
+                f64::INFINITY
+            } else {
+                r
+            }
+        } else {
+            f64::NEG_INFINITY
+        };
+        if uf >= 0.0 {
+            zz
+        } else {
+            f64::from_bits(0xffff_ffff_ffff_ffff)
+        }
+    }
+
+    type Exp = i64;
+
+    fn frexp(self) -> (Self, Self::Exp) {
+        let bits = self.to_bits();
+        let e = ((bits & 0x7ff0_0000_0000_0000) >> 52).wrapping_sub(1022) as i64;
+        let frac = f64::from_bits((bits & !0x7ff0_0000_0000_0000) | 0x3fe0_0000_0000_0000);
+        if self != 0.0 { (frac, e) } else { (0.0, 0) }
+    }
+
+    fn ldexp(self, e: Self::Exp) -> Self {
+        self * f64::from_bits((e as u64).wrapping_add(1023) << 52)
+    }
+
+    fn cbrt(self) -> Self {
+        const SMALLEST: f64 = f64::from_bits(0x0010_0000_0000_0000);
+        let z0 = self.abs();
+        let denormal = z0 < SMALLEST;
+        let z = if denormal {
+            z0 * 4_503_599_627_370_496.0
+        } else {
+            z0
+        };
+        let f = if denormal {
+            f64::from_bits(0x3ed4_28a2_f98d_7286)
+        } else {
+            1.0
+        };
+        let (frac, exp) = z.frexp();
+        let mut h = f64::from_bits(0xbfc1_3c93_386f_dff6);
+        h = f64::mul_add(frac, h, f64::from_bits(0x3fe1_7e1f_c7e5_9d58));
+        h = f64::mul_add(frac, h, f64::from_bits(0xbfee_8a4c_a3ba_37b8));
+        h = f64::mul_add(frac, h, f64::from_bits(0x3ff2_3d6e_e505_873a));
+        let mut x = f64::mul_add(frac, h, f64::from_bits(0x3fd9_c0c1_2122_a4fe));
+        let flag = exp >= 0;
+        let e1a = exp.unsigned_abs();
+        let e1 = e1a / 3;
+        let re = e1a - e1 * 3;
+        let e = (e1 as i64) * exp.signum();
+        let cbrt2 = if flag {
+            f64::from_bits(0x3ff4_28a2_f98d_728b)
+        } else {
+            f64::from_bits(0x3fe9_65fe_a53d_6e3d)
+        };
+        let cbrt4 = if flag {
+            f64::from_bits(0x3ff9_65fe_a53d_6e3d)
+        } else {
+            f64::from_bits(0x3fe4_28a2_f98d_728b)
+        };
+        let mut fact = if re == 1 { cbrt2 } else { 1.0 };
+        if re == 2 {
+            fact = cbrt4;
+        }
+        x = (x * fact).ldexp(e);
+        let third = 1.0 / 3.0;
+        x -= (x - z / (x * x)) * third;
+        x -= (x - z / (x * x)) * third;
+        x = f64::from_bits(x.to_bits() | self.bitofsign().to_bits()) * f;
+        if self == 0.0 || self.is_infinite() {
+            self
+        } else {
+            x
+        }
+    }
+
+    fn pow(self, exponent: Self) -> Self {
+        let inf_exp = exponent.is_infinite();
+        let unit = exponent == Self::ZERO || self == Self::ONE || (self == -Self::ONE && inf_exp);
+        let zero_pos = self == Self::ZERO && exponent > Self::ZERO;
+        let log_arg = if zero_pos { Self::ONE } else { self.abs() };
+        let mut arg = exponent * Float::log(log_arg);
+        if unit {
+            arg = Self::ZERO;
+        }
+        // 这里必须走 Float::exp: 具体类型上的 arg.exp() 会命中 f32 / f64 的固有版 (libm),
+        // 与本模块逐位对齐 xsimd 的实现不是一条路径。
+        let mut z = Float::exp(arg);
+        if zero_pos {
+            z = Self::ZERO;
+        }
+        if self < Self::ZERO {
+            let half = (exponent.abs() * (Self::ONE / (Self::ONE + Self::ONE))).trunc();
+            let rem = exponent.abs() - (half + half);
+            let odd = rem == Self::ONE;
+            if odd {
+                z = -z;
+            }
+            if rem != Self::ZERO && !odd && !inf_exp {
+                z = Self::NAN_ALL_BITS;
+            }
+        }
+        z
+    }
+
+    fn is_nan(self) -> bool {
+        f64::is_nan(self)
+    }
+
+    fn is_finite(self) -> bool {
+        f64::is_finite(self)
+    }
+
+    fn next_toward(self, to: Self) -> Self {
+        if self == to {
+            return self;
+        }
+        let up = f64::from_bits(self.to_bits().wrapping_add(1));
+        let down = f64::from_bits(self.to_bits().wrapping_sub(1));
+        let up = if self == f64::INFINITY { self } else { up };
+        let down = if self == f64::NEG_INFINITY {
+            self
+        } else {
+            down
+        };
+        if to > self { up } else { down }
+    }
+
+    fn bitofsign(self) -> Self {
+        const MASK: u64 = 0x8000_0000_0000_0000;
+        f64::from_bits(self.to_bits() & MASK)
+    }
+
+    fn sign_of(self) -> Self {
+        if f64::is_nan(self) {
+            return f64::from_bits(0xffff_ffff_ffff_ffff);
+        }
+        if self > 0.0 {
+            1.0
+        } else if self < 0.0 {
+            -1.0
+        } else {
+            0.0
+        }
+    }
+
+    fn sign_nonzero(self) -> Self {
+        if f64::is_nan(self) {
+            return f64::from_bits(0xffff_ffff_ffff_ffff);
+        }
+        const SIGN: u64 = 0x8000_0000_0000_0000;
+        f64::from_bits((self.to_bits() & SIGN) | 1.0f64.to_bits())
+    }
+
+    fn with_sign(self, sign: Self) -> Self {
+        self.copysign(sign)
+    }
+
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
         generic::reduce_add_f64(a)
+    }
+
+    fn bitwise_and(self, other: Self) -> Self {
+        f64::from_bits(self.to_bits() & other.to_bits())
+    }
+
+    fn bitwise_or(self, other: Self) -> Self {
+        f64::from_bits(self.to_bits() | other.to_bits())
+    }
+
+    fn bitwise_xor(self, other: Self) -> Self {
+        f64::from_bits(self.to_bits() ^ other.to_bits())
+    }
+
+    fn bitwise_not(self) -> Self {
+        f64::from_bits(!self.to_bits())
+    }
+
+    fn bitwise_andnot(self, other: Self) -> Self {
+        f64::from_bits(self.to_bits() & !other.to_bits())
     }
 }
 
@@ -167,6 +1290,276 @@ pub fn select<T: Copy, const N: usize>(
     b: Batch<T, N>,
 ) -> Batch<T, N> {
     generic::select(cond, a, b)
+}
+
+/// 逐元素加一。
+pub fn incr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::incr(a)
+}
+
+/// 逐元素减一。
+pub fn decr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::decr(a)
+}
+
+/// 掩码为真的 lane 加一。
+pub fn incr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+    generic::incr_if(a, cond)
+}
+
+/// 掩码为真的 lane 减一。
+pub fn decr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+    generic::decr_if(a, cond)
+}
+
+/// `x * y - z`, 单次舍入。
+pub fn fms<T: Float, const N: usize>(
+    x: Batch<T, N>,
+    y: Batch<T, N>,
+    z: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::fms(x, y, z)
+}
+
+/// `-(x * y) + z`, 单次舍入。
+pub fn fnma<T: Float, const N: usize>(
+    x: Batch<T, N>,
+    y: Batch<T, N>,
+    z: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::fnma(x, y, z)
+}
+
+/// `-(x * y) - z`, 单次舍入。
+pub fn fnms<T: Float, const N: usize>(
+    x: Batch<T, N>,
+    y: Batch<T, N>,
+    z: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::fnms(x, y, z)
+}
+
+/// 偶数 lane 做 `x * y - z`、奇数 lane 做 `x * y + z`, 各自单次舍入 (`vfmaddsub`)。
+pub fn fmas<T: Float, const N: usize>(
+    x: Batch<T, N>,
+    y: Batch<T, N>,
+    z: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::fmas(x, y, z)
+}
+
+/// `min(hi, max(x, lo))`; 参数顺序与 xsimd 一致。
+pub fn clip<T: Float, const N: usize>(
+    x: Batch<T, N>,
+    lo: Batch<T, N>,
+    hi: Batch<T, N>,
+) -> Batch<T, N> {
+    generic::clip(x, lo, hi)
+}
+
+/// 逐元素倒数; 精确除法, 不是 `rcpps` 的近似值。
+pub fn reciprocal<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::reciprocal(a)
+}
+
+/// 逐元素平方根倒数; 精确实现, 不是 `rsqrtps` 的近似值。
+pub fn rsqrt<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::rsqrt(a)
+}
+
+/// 向负无穷取整 (保留 `-0.0` 的符号)。
+pub fn floor<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::floor(a)
+}
+
+/// 向正无穷取整。
+pub fn ceil<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::ceil(a)
+}
+
+/// 向零取整。
+pub fn trunc<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::trunc(a)
+}
+
+/// 四舍五入, 半值远离零。
+pub fn round<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::round(a)
+}
+
+/// 按最近偶数取整。
+pub fn nearbyint<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::nearbyint(a)
+}
+
+/// 按最近偶数取整, 与 [`nearbyint`] 同义。
+pub fn rint<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::nearbyint(a)
+}
+
+/// 逐元素符号: 正 `1`、负 `-1`、零 `0`; NaN 保持 NaN。
+pub fn sign<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::sign(a)
+}
+
+/// 逐元素非零符号: 正 `1`、负 `-1`(含 `-0.0`); NaN 保持 NaN。
+pub fn signnz<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::signnz(a)
+}
+
+/// 把 `a` 的绝对值配上 `other` 的符号位。
+pub fn copysign<T: Float, const N: usize>(a: Batch<T, N>, other: Batch<T, N>) -> Batch<T, N> {
+    generic::copysign(a, other)
+}
+
+/// 符号位本身: 正数得 `+0.0`, 负数得 `-0.0`。
+pub fn bitofsign<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::bitofsign(a)
+}
+
+/// 归约连乘, 按对半树。
+pub fn reduce_mul<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+    generic::reduce_mul(a)
+}
+
+/// 归约最小值; 每层取 `min(高半, 低半)`, NaN 的传播顺序与 xsimd 一致。
+pub fn reduce_min<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+    generic::reduce_min(a)
+}
+
+/// 归约最大值; 每层取 `max(高半, 低半)`。
+pub fn reduce_max<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+    generic::reduce_max(a)
+}
+
+/// `sqrt(x^2 + y^2)`, 平方和按 `fma(x, x, y*y)` 单次舍入。
+pub fn hypot<T: Float, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    generic::hypot(x, y)
+}
+
+/// `max(0, x - y)`; NaN 一侧返回 0。
+pub fn fdim<T: Float, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    generic::fdim(x, y)
+}
+
+/// `-trunc(x / y) * y + x`, 用融合乘加。
+pub fn fmod<T: Float, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    generic::fmod(x, y)
+}
+
+/// 浮点余数, 商取最近偶数。
+pub fn remainder<T: Float, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    generic::remainder(x, y)
+}
+
+/// 朝 `to` 方向取下一个可表示值。
+pub fn nextafter<T: Float, const N: usize>(from: Batch<T, N>, to: Batch<T, N>) -> Batch<T, N> {
+    generic::nextafter(from, to)
+}
+
+/// 逐元素判断是否为 NaN。
+pub fn isnan<T: Float, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    generic::isnan(a)
+}
+
+/// 逐元素判断是否为 ±inf。
+pub fn isinf<T: Float, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    generic::isinf(a)
+}
+
+/// 逐元素判断是否为有限值。
+pub fn isfinite<T: Float, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    generic::isfinite(a)
+}
+
+/// 逐元素判断是否为有限整数。
+pub fn is_flint<T: Float, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    generic::is_flint(a)
+}
+
+/// 逐元素按位与。
+pub fn bitwise_and<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::bitwise_and(a, b)
+}
+
+/// 逐元素按位或。
+pub fn bitwise_or<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::bitwise_or(a, b)
+}
+
+/// 逐元素按位异或。
+pub fn bitwise_xor<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::bitwise_xor(a, b)
+}
+
+/// 逐元素按位取反。
+pub fn bitwise_not<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::bitwise_not(a)
+}
+
+/// 逐元素 `a & !b`。
+pub fn bitwise_andnot<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::bitwise_andnot(a, b)
+}
+
+/// 自然指数 `e^a`, 与 xsimd 的 common `exp` 同式。
+pub fn exp<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::exp(a)
+}
+
+/// 2 的幂 `2^a`, 与 xsimd 的 common `exp2` 同式。
+pub fn exp2<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::exp2(a)
+}
+
+/// 自然对数, 与 xsimd 的 common `log` 同式。
+pub fn log<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::log(a)
+}
+
+/// 以 2 为底的对数, 与 xsimd 的 common `log2` 同式。
+pub fn log2<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::log2(a)
+}
+
+/// 以 10 为底的对数, 与 xsimd 的 common `log10` 同式。
+pub fn log10<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::log10(a)
+}
+
+/// `10^a`, 与 xsimd 的 common `exp10` 同式。
+pub fn exp10<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::exp10(a)
+}
+
+/// `e^a - 1`, 小值不丢精度; 与 xsimd 的 common `expm1` 同式。
+pub fn expm1<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::expm1(a)
+}
+
+/// `ln(1 + a)`, 小量不丢精度; 与 xsimd 的 common `log1p` 同式。
+pub fn log1p<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::log1p(a)
+}
+
+/// 拆成 `(尾数, 指数)`; 0 的指数与尾数都是 0。
+pub fn frexp<T: Float, const N: usize>(a: Batch<T, N>) -> (Batch<T, N>, [T::Exp; N]) {
+    generic::frexp(a)
+}
+
+/// 逐元素乘上 `2^e`。
+pub fn ldexp<T: Float, const N: usize>(a: Batch<T, N>, e: [T::Exp; N]) -> Batch<T, N> {
+    generic::ldexp(a, e)
+}
+
+/// 立方根, 与 xsimd 的 common `cbrt` 同式。
+pub fn cbrt<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::cbrt(a)
+}
+
+/// `a^b`, 与 xsimd 的 common `pow` 同式。
+pub fn pow<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::pow(a, b)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -351,7 +1744,8 @@ mod tests {
             for k in 0..8 {
                 assert!(
                     same32(got[k], w[k]),
-                    "{op} i={i} k={k} got={:08x} want={:08x}",
+                    "{op} i={i} k={k} a={:08x} got={:08x} want={:08x}",
+                    batch32(&s, i)[k].to_bits(),
                     got[k].to_bits(),
                     want[i][k]
                 );
@@ -364,11 +1758,15 @@ mod tests {
         let want = want32(op);
         assert_eq!(want.len(), 8, "{op}");
         for (i, w) in want.iter().enumerate() {
-            let got = f(batch32(&s, i), batch32(&s, (i * 5 + 3) % 8));
+            let b0 = batch32(&s, i);
+            let b1 = batch32(&s, (i * 5 + 3) % 8);
+            let got = f(b0, b1);
             for k in 0..8 {
                 assert!(
                     same32(got[k], w[k]),
-                    "{op} i={i} k={k} got={:08x} want={:08x}",
+                    "{op} i={i} k={k} a={:08x} b={:08x} got={:08x} want={:08x}",
+                    b0[k].to_bits(),
+                    b1[k].to_bits(),
                     got[k].to_bits(),
                     want[i][k]
                 );
@@ -386,7 +1784,8 @@ mod tests {
             for k in 0..8 {
                 assert!(
                     same32(got[k], w[k]),
-                    "{op} i={i} k={k} got={:08x} want={:08x}",
+                    "{op} i={i} k={k} a={:08x} got={:08x} want={:08x}",
+                    a[k].to_bits(),
                     got[k].to_bits(),
                     want[i][k]
                 );
@@ -521,7 +1920,9 @@ mod tests {
         let want = want_mask(op, "f32");
         assert_eq!(want.len(), 8, "{op}");
         for (i, w) in want.iter().enumerate() {
-            let got = f(batch32(&s, i), batch32(&s, (i * 5 + 3) % 8));
+            let b0 = batch32(&s, i);
+            let b1 = batch32(&s, (i * 5 + 3) % 8);
+            let got = f(b0, b1);
             for k in 0..8 {
                 assert_eq!(got[k], w[k], "{op} i={i} k={k}");
             }
@@ -581,5 +1982,402 @@ mod tests {
                 assert!(same64(got[k], w[k]), "select i={i} k={k}");
             }
         }
+    }
+
+    fn check_clip32() {
+        let s = corpus32();
+        let want = want32("clip");
+        assert_eq!(want.len(), 8);
+        for (i, w) in want.iter().enumerate() {
+            let got = clip(
+                batch32(&s, i),
+                batch32(&s, (i * 5 + 3) % 8),
+                batch32(&s, (i * 7 + 1) % 8),
+            );
+            for k in 0..8 {
+                assert!(same32(got[k], w[k]), "clip i={i} k={k}");
+            }
+        }
+    }
+
+    fn check_clip64() {
+        let s = corpus64();
+        let want = want64("clip");
+        assert_eq!(want.len(), 16);
+        for (i, w) in want.iter().enumerate() {
+            let got = clip(
+                batch64(&s, i),
+                batch64(&s, (i * 5 + 3) % 16),
+                batch64(&s, (i * 7 + 1) % 16),
+            );
+            for k in 0..4 {
+                assert!(same64(got[k], w[k]), "clip i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_incr_decr() {
+        check_un32("incr", incr::<f32, 8>);
+        check_un32("decr", decr::<f32, 8>);
+        check_un64("incr", incr::<f64, 4>);
+        check_un64("decr", decr::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_incr_decr_if() {
+        let s = corpus32();
+        for op in ["incr_if", "decr_if"] {
+            let want = want32(op);
+            assert_eq!(want.len(), 8, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch32(&s, i);
+                let b = batch32(&s, (i * 5 + 3) % 8);
+                let cond = lt(a, b);
+                let got = if op == "incr_if" {
+                    incr_if(a, cond)
+                } else {
+                    decr_if(a, cond)
+                };
+                for k in 0..8 {
+                    assert!(same32(got[k], w[k]), "{op} i={i} k={k}");
+                }
+            }
+        }
+
+        let s = corpus64();
+        for op in ["incr_if", "decr_if"] {
+            let want = want64(op);
+            assert_eq!(want.len(), 16, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch64(&s, i);
+                let b = batch64(&s, (i * 5 + 3) % 16);
+                let cond = lt(a, b);
+                let got = if op == "incr_if" {
+                    incr_if(a, cond)
+                } else {
+                    decr_if(a, cond)
+                };
+                for k in 0..4 {
+                    assert!(same64(got[k], w[k]), "{op} i={i} k={k}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn golden_fma_family() {
+        check_tri32("fms", fms::<f32, 8>);
+        check_tri32("fnma", fnma::<f32, 8>);
+        check_tri32("fnms", fnms::<f32, 8>);
+        check_tri32("fmas", fmas::<f32, 8>);
+        check_tri64("fms", fms::<f64, 4>);
+        check_tri64("fnma", fnma::<f64, 4>);
+        check_tri64("fnms", fnms::<f64, 4>);
+        check_tri64("fmas", fmas::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_clip() {
+        check_clip32();
+        check_clip64();
+    }
+
+    #[test]
+    fn exact_reciprocal_rsqrt() {
+        let a: [f32; 8] = [1.0, 4.0, 16.0, 64.0, 0.25, 2.0, 0.5, 8.0];
+        let r = rsqrt(a);
+        let q = reciprocal(a);
+        for k in 0..8 {
+            assert_eq!(r[k], 1.0 / a[k].sqrt(), "rsqrt k={k}");
+            assert_eq!(q[k], 1.0 / a[k], "reciprocal k={k}");
+        }
+
+        let a: [f64; 4] = [1.0, 4.0, 16.0, 64.0];
+        let r = rsqrt(a);
+        let q = reciprocal(a);
+        for k in 0..4 {
+            assert_eq!(r[k], 1.0 / a[k].sqrt(), "rsqrt k={k}");
+            assert_eq!(q[k], 1.0 / a[k], "reciprocal k={k}");
+        }
+    }
+
+    fn check_reduce32(op: &str, f: fn([f32; 8]) -> f32) {
+        let s = corpus32();
+        let want = want32_scalar(op);
+        assert_eq!(want.len(), 8, "{op}");
+        for (i, &w) in want.iter().enumerate() {
+            let got = f(batch32(&s, i));
+            assert!(
+                same32(got, w),
+                "{op} f32 i={i} got={:08x} want={:08x}",
+                got.to_bits(),
+                w
+            );
+        }
+    }
+
+    fn check_reduce64(op: &str, f: fn([f64; 4]) -> f64) {
+        let s = corpus64();
+        let want = want64_scalar(op);
+        assert_eq!(want.len(), 16, "{op}");
+        for (i, &w) in want.iter().enumerate() {
+            let got = f(batch64(&s, i));
+            assert!(
+                same64(got, w),
+                "{op} f64 i={i} got={:016x} want={:016x}",
+                got.to_bits(),
+                w
+            );
+        }
+    }
+
+    #[test]
+    fn golden_rounding() {
+        for op in ["floor", "ceil", "trunc", "round", "nearbyint", "rint"] {
+            check_un32(
+                op,
+                match op {
+                    "floor" => floor::<f32, 8>,
+                    "ceil" => ceil::<f32, 8>,
+                    "trunc" => trunc::<f32, 8>,
+                    "round" => round::<f32, 8>,
+                    "nearbyint" => nearbyint::<f32, 8>,
+                    _ => rint::<f32, 8>,
+                },
+            );
+        }
+        for op in ["floor", "ceil", "trunc", "round", "nearbyint", "rint"] {
+            check_un64(
+                op,
+                match op {
+                    "floor" => floor::<f64, 4>,
+                    "ceil" => ceil::<f64, 4>,
+                    "trunc" => trunc::<f64, 4>,
+                    "round" => round::<f64, 4>,
+                    "nearbyint" => nearbyint::<f64, 4>,
+                    _ => rint::<f64, 4>,
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn golden_sign() {
+        check_un32("sign", sign::<f32, 8>);
+        check_un32("signnz", signnz::<f32, 8>);
+        check_un32("bitofsign", bitofsign::<f32, 8>);
+        check_bin32("copysign", copysign::<f32, 8>);
+        check_un64("sign", sign::<f64, 4>);
+        check_un64("signnz", signnz::<f64, 4>);
+        check_un64("bitofsign", bitofsign::<f64, 4>);
+        check_bin64("copysign", copysign::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_reduce_other() {
+        check_reduce32("reduce_mul", reduce_mul::<f32, 8>);
+        check_reduce32("reduce_min", reduce_min::<f32, 8>);
+        check_reduce32("reduce_max", reduce_max::<f32, 8>);
+        check_reduce64("reduce_mul", reduce_mul::<f64, 4>);
+        check_reduce64("reduce_min", reduce_min::<f64, 4>);
+        check_reduce64("reduce_max", reduce_max::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_more_binary() {
+        for op in ["hypot", "fdim", "fmod", "remainder", "nextafter"] {
+            check_bin32(
+                op,
+                match op {
+                    "hypot" => hypot::<f32, 8>,
+                    "fdim" => fdim::<f32, 8>,
+                    "fmod" => fmod::<f32, 8>,
+                    "remainder" => remainder::<f32, 8>,
+                    _ => nextafter::<f32, 8>,
+                },
+            );
+            check_bin64(
+                op,
+                match op {
+                    "hypot" => hypot::<f64, 4>,
+                    "fdim" => fdim::<f64, 4>,
+                    "fmod" => fmod::<f64, 4>,
+                    "remainder" => remainder::<f64, 4>,
+                    _ => nextafter::<f64, 4>,
+                },
+            );
+        }
+    }
+
+    fn check_mask_un32(op: &str, f: fn([f32; 8]) -> [bool; 8]) {
+        let s = corpus32();
+        let want = want_mask(op, "f32");
+        assert_eq!(want.len(), 8, "{op}");
+        for (i, w) in want.iter().enumerate() {
+            let got = f(batch32(&s, i));
+            for k in 0..8 {
+                assert_eq!(got[k], w[k], "{op} i={i} k={k}");
+            }
+        }
+    }
+
+    fn check_mask_un64(op: &str, f: fn([f64; 4]) -> [bool; 4]) {
+        let s = corpus64();
+        let want = want_mask(op, "f64");
+        assert_eq!(want.len(), 16, "{op}");
+        for (i, w) in want.iter().enumerate() {
+            let got = f(batch64(&s, i));
+            for k in 0..4 {
+                assert_eq!(got[k], w[k], "{op} i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_predicates() {
+        for op in ["isnan", "isinf", "isfinite", "is_flint"] {
+            check_mask_un32(
+                op,
+                match op {
+                    "isnan" => isnan::<f32, 8>,
+                    "isinf" => isinf::<f32, 8>,
+                    "isfinite" => isfinite::<f32, 8>,
+                    _ => is_flint::<f32, 8>,
+                },
+            );
+            check_mask_un64(
+                op,
+                match op {
+                    "isnan" => isnan::<f64, 4>,
+                    "isinf" => isinf::<f64, 4>,
+                    "isfinite" => isfinite::<f64, 4>,
+                    _ => is_flint::<f64, 4>,
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn golden_bitwise() {
+        for op in ["bitand", "bitor", "bitxor", "bitandnot"] {
+            check_bin32(
+                op,
+                match op {
+                    "bitand" => bitwise_and::<f32, 8>,
+                    "bitor" => bitwise_or::<f32, 8>,
+                    "bitxor" => bitwise_xor::<f32, 8>,
+                    _ => bitwise_andnot::<f32, 8>,
+                },
+            );
+            check_bin64(
+                op,
+                match op {
+                    "bitand" => bitwise_and::<f64, 4>,
+                    "bitor" => bitwise_or::<f64, 4>,
+                    "bitxor" => bitwise_xor::<f64, 4>,
+                    _ => bitwise_andnot::<f64, 4>,
+                },
+            );
+        }
+        check_un32("bitnot", bitwise_not::<f32, 8>);
+        check_un64("bitnot", bitwise_not::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_exp() {
+        check_un32("exp", exp::<f32, 8>);
+        check_un32("exp2", exp2::<f32, 8>);
+        check_un64("exp", exp::<f64, 4>);
+        check_un64("exp2", exp2::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_log() {
+        check_un32("log", log::<f32, 8>);
+        check_un64("log", log::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_log2() {
+        check_un32("log2", log2::<f32, 8>);
+        check_un64("log2", log2::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_log10() {
+        check_un32("log10", log10::<f32, 8>);
+        check_un64("log10", log10::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_exp10() {
+        check_un32("exp10", exp10::<f32, 8>);
+        check_un64("exp10", exp10::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_expm1() {
+        check_un32("expm1", expm1::<f32, 8>);
+        check_un64("expm1", expm1::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_log1p() {
+        check_un32("log1p", log1p::<f32, 8>);
+        check_un64("log1p", log1p::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_frexp_ldexp() {
+        let s = corpus32();
+        let want_frac = want32("frexp_frac");
+        let want_exp = want32("frexp_exp");
+        let want_ld = want32("ldexp");
+        assert_eq!(want_frac.len(), 8);
+        for i in 0..8 {
+            let a = batch32(&s, i);
+            let (frac, exp) = frexp(a);
+            for k in 0..8 {
+                assert!(same32(frac[k], want_frac[i][k]), "frexp_frac i={i} k={k}");
+                assert_eq!(exp[k] as u32, want_exp[i][k], "frexp_exp i={i} k={k}");
+            }
+            let e: [i32; 8] = core::array::from_fn(|k| (((k * 5 + 1) % 21) as i32) - 10);
+            let back = ldexp(a, e);
+            for k in 0..8 {
+                assert!(same32(back[k], want_ld[i][k]), "ldexp i={i} k={k}");
+            }
+        }
+
+        let s = corpus64();
+        let want_frac = want64("frexp_frac");
+        let want_exp = want64("frexp_exp");
+        let want_ld = want64("ldexp");
+        assert_eq!(want_frac.len(), 16);
+        for i in 0..16 {
+            let a = batch64(&s, i);
+            let (frac, exp) = frexp(a);
+            for k in 0..4 {
+                assert!(same64(frac[k], want_frac[i][k]), "frexp_frac i={i} k={k}");
+                assert_eq!(exp[k] as u64, want_exp[i][k], "frexp_exp i={i} k={k}");
+            }
+            let e: [i64; 4] = core::array::from_fn(|k| (((k * 5 + 1) % 21) as i64) - 10);
+            let back = ldexp(a, e);
+            for k in 0..4 {
+                assert!(same64(back[k], want_ld[i][k]), "ldexp i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_cbrt() {
+        check_un32("cbrt", cbrt::<f32, 8>);
+        check_un64("cbrt", cbrt::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_pow() {
+        check_bin32("pow", pow::<f32, 8>);
+        check_bin64("pow", pow::<f64, 4>);
     }
 }
