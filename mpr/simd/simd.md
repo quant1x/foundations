@@ -62,6 +62,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
 | 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | — | `pow` / `cbrt` | — | `pow` / `cbrt` | 已落地 |
+| 倒数与平方根倒数 | — | — | `reciprocal` / `rsqrt` | — | `reciprocal` / `rsqrt` | 已落地（精确实现，不参与近似指令对拍） |
 | 三角（正弦 / 余弦 / 正切） | — | — | `sin` / `cos` / `sincos` / `tan` | — | `sin` / `cos` / `sincos` / `tan` | 已落地 |
 | 反三角 | — | — | `asin` / `acos` / `atan` / `atan2` | — | `asin` / `acos` / `atan` / `atan2` | 已落地 |
 | 双曲函数 | — | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | 已落地 |
@@ -76,6 +77,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 谓词 | — | — | `isnan` / `isinf` / `isfinite` / `is_flint` | — | `isnan` / `isinf` / `isfinite` / `isFlint` | 已落地 |
 | 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | — | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 已落地 |
 | 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
+| 矩阵转置 | — | — | `transpose` | — | `transpose` | 已落地 |
 | 伽马函数 | — | — | `tgamma` / `lgamma` | — | — | 未落地（见 §5） |
 | 8 / 16 位标量 | — | — | `int8_t` / `int16_t` 等 | — | — | 未落地（见 §5） |
 | 近似倒数与平方根倒数 | — | — | `rsqrt` / `reciprocal` | — | — | 未落地（口径待定，见 §5） |
@@ -109,9 +111,9 @@ Zig 运行时不依赖三方库，只用标准库。
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | — | — | 未落地 |
-| Zig | `mpr/simd/simd_test.zig` | 10 | `zig test mpr/simd/simd_test.zig` |
+| Zig | `mpr/simd/simd_test.zig` | 11 | `zig test mpr/simd/simd_test.zig` |
 
-十个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、整数除法截断、读写与洗牌。
+十一个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、倒数/平方根倒数/转置、整数除法截断、读写与洗牌。
 
 ### 4.2 覆盖率
 
@@ -173,6 +175,6 @@ NaN 只断言「两侧同为 NaN」。
 | 伽马函数 | `tgamma` / `lgamma` | 无技术阻塞，按 xsimd 的 common math 逐函数移植 | §2 / §4.6 | — | 高 |
 | 误差函数与其余超越函数 | `erf` / `erfc` / `tgamma` / `lgamma` | 无技术阻塞，按 xsimd 的 common math 逐函数移植 | §2 / §4.6 | — | 高 |
 | 8 / 16 位标量 | `i8` / `i16` / `u8` / `u16` 与对应洗牌口 | xsimd 各 ISA 的 byte/word swizzle 语义不一致，需先定口径 | §2 | — | 中 |
-| `rsqrt` / `reciprocal` | 近似指令的结果随 ISA / CPU 变化 | 需决定是提供精确版本还是按 ISA 对拍 | §2 | — | 中 |
-| 其余洗牌 | `zip_hi` / `zip_lo` / `transpose` / `slide_*` / `compress` / `expand` | 无技术阻塞，待排期 | §2 | — | 低 |
+
+| 其余洗牌 | `zip_hi` / `zip_lo` / `slide_*` / `compress` / `expand` | 各 ISA 的分组语义不一致，需先定跨平台口径 | §2 | — | 低 |
 | Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

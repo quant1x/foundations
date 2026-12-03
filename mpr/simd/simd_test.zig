@@ -555,6 +555,28 @@ test "误差函数" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.004677734981047266), c[3], 1e-12);
 }
 
+test "倒数、平方根倒数与转置" {
+    const B = simd.Batch(f64, 4);
+    const r = simd.reciprocal(@as(B, .{ 1.0, 2.0, 4.0, 0.5 }));
+    const ra: [4]f64 = r;
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.5, 0.25, 2.0 }, ra[0..]);
+    const rs = simd.rsqrt(@as(B, .{ 1.0, 4.0, 16.0, 64.0 }));
+    const rsa: [4]f64 = rs;
+    try std.testing.expectEqualSlices(f64, &.{ 1.0, 0.5, 0.25, 0.125 }, rsa[0..]);
+
+    var m = [4]B{
+        .{ 1, 2, 3, 4 },
+        .{ 5, 6, 7, 8 },
+        .{ 9, 10, 11, 12 },
+        .{ 13, 14, 15, 16 },
+    };
+    try simd.transpose(&m);
+    const r0: [4]f64 = m[0];
+    const r3: [4]f64 = m[3];
+    try std.testing.expectEqualSlices(f64, &.{ 1, 5, 9, 13 }, r0[0..]);
+    try std.testing.expectEqualSlices(f64, &.{ 4, 8, 12, 16 }, r3[0..]);
+}
+
 test "整数除法向零截断" {
     const B = simd.Batch(i32, 4);
     const a: B = .{ -7, 7, -8, 8 };

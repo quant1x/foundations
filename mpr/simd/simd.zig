@@ -402,6 +402,20 @@ pub fn sqrt(a: anytype) @TypeOf(a) {
     return @sqrt(a);
 }
 
+/// 逐元素倒数; 精确除法, 不是 xsimd 的 `rcpps` 近似值。
+pub fn reciprocal(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    if (comptime !isFloat(scalarOf(B))) @compileError("reciprocal requires a floating point batch");
+    return div(splat(B, 1), a);
+}
+
+/// 逐元素平方根倒数; 精确实现, 不是 xsimd 的 `rsqrtps` 近似值。
+pub fn rsqrt(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    if (comptime !isFloat(scalarOf(B))) @compileError("rsqrt requires a floating point batch");
+    return div(splat(B, 1), sqrt(a));
+}
+
 /// `sqrt(fma(x, x, y * y))`; 与 xsimd 的 `hypot` 同式。
 pub fn hypot(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
     return sqrt(fma(x, x, mul(y, y)));
@@ -2349,4 +2363,20 @@ pub fn rotateRight(comptime M: usize, a: anytype) @TypeOf(a) {
     const n = lanesOf(B);
     const m = M % n;
     return rotateLeft(n - m, a);
+}
+
+/// 原地转置 `N` 个批次组成的 `N x N` 矩阵; `matrix.len` 必须等于批次长度。
+pub fn transpose(matrix: anytype) !void {
+    const M = @TypeOf(matrix);
+    const B = std.meta.Elem(M);
+    const N = lanesOf(B);
+    if (matrix.len != N) return error.InvalidLength;
+    const T = scalarOf(B);
+    var tmp: [N][N]T = undefined;
+    for (0..N) |i| tmp[i] = matrix[i];
+    for (0..N) |i| {
+        var row: [N]T = undefined;
+        for (0..N) |j| row[j] = tmp[j][i];
+        matrix[i] = row;
+    }
 }
