@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	wal "codeberg.org/quant1x/foundations/panshi/wal"
+	wal "github.com/quant1x/foundations/panshi/wal"
 )
 
 const (

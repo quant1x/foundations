@@ -12,7 +12,7 @@ version = "0.2.86"
 edition = "2024"
 license = "MIT"
 authors = ["Quant1X <wangfengxy@sina.cn>"]
-repository = "https://codeberg.org/quant1x/foundations"
+repository = "https://github.com/quant1x/foundations"
 
 [workspace.dependencies]
 # 运行时依赖

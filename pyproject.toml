@@ -36,7 +36,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://codeberg.org/quant1x/foundations"
+Homepage = "https://github.com/quant1x/foundations"
 
 # 命令行入口: kebab 命名, labs 为前缀
 [project.scripts]

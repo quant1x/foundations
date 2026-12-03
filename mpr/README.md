@@ -15,7 +15,7 @@
 | 目录 / import | `mpr`（`import mpr`、`mpr::flag`、`mpr::argparser`） |
 | Python 分发 | 随 `panshi` 发行包分发，不是独立 distribution |
 | Rust crate | 工作区成员 `quant1x-mpr`，`[lib] name = "mpr"`，`publish = false` |
-| Go 包路径 | `codeberg.org/quant1x/foundations/mpr` |
+| Go 包路径 | `github.com/quant1x/foundations/mpr` |
 
 ```python
 from mpr.argparser import Parser

@@ -6,6 +6,12 @@ Quant1X 基础设施库 —— monorepo、多语言、偏数据标准化。
 
 > 当前仅收录 **panshi（磐石）**，其余目录为存量代码，尚未纳入新契约体系。
 
+## 仓库与镜像
+
+开发、工单与发布都在 Codeberg（`quant1x/foundations`）；GitHub（`github.com/quant1x/foundations`）是定时
+同步过去的只读镜像。Go 模块路径取 GitHub 侧，所以 `go get github.com/quant1x/foundations/...` 可以直接解析；
+提交与工单仍然走 Codeberg。
+
 ## 项目定位
 
 金融数据的难点不在算得快，而在算得**一样**：同一份数据在不同语言、不同服务、不同批次里，如果边界语义各说各话（`T+1` 到底踩哪一天、非交易日要不要出点、缺失值填 0 还是 NaN），下游所有结论都不可复现。
