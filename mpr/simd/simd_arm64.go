@@ -339,3 +339,6 @@ func cosEvalBlockF64(dst, xr, n, a *float64, length int)
 
 //go:noescape
 func tanEvalBlockF32(dst, xr, n, a *float32, length int)
+
+//go:noescape
+func tanEvalBlockF64(dst, xr, n, a *float64, length int)

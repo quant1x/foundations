@@ -820,7 +820,7 @@ func tanBlockF32(dst, a, ax, n, xr []float32) {
 
 func tanBlockF64(dst, a, ax, n, xr []float64) {
 	reduceBlockF64(a, ax, n, xr)
-	if len(a) == 4 && avx2Build {
+	if len(a) == 4 && nativeTrig {
 		tanEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}

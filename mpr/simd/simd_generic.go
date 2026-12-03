@@ -176,26 +176,6 @@ func reduceMulF64(a *float64, n int) float64 {
 	return (acc[0] * acc[2]) * (acc[1] * acc[3])
 }
 
-func tanEvalBlockF64(dst, xr, n, a *float64, length int) {
-	d := unsafe.Slice(dst, length)
-	x := unsafe.Slice(xr, length)
-	nn := unsafe.Slice(n, length)
-	aa := unsafe.Slice(a, length)
-	for i := range d {
-		tmp := 0.0
-		if nn[i] >= 2 {
-			tmp = 1
-		}
-		swap := math.FMA(-2, tmp, nn[i])
-		y := tancotEvalF64(x[i])
-		res := y
-		if swap != 0 {
-			res = -1 / y
-		}
-		d[i] = math.Float64frombits(math.Float64bits(res) ^ (math.Float64bits(aa[i]) & 0x8000000000000000))
-	}
-}
-
 func trigMediumF64(n, xr, ax *float64, length int) {
 	nn := unsafe.Slice(n, length)
 	x := unsafe.Slice(xr, length)
