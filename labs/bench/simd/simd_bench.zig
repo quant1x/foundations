@@ -268,9 +268,8 @@ fn rollingVolPrefix(comptime impl: Impl, data: []const f32, out: []f32, prefix: 
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
-fn rollingVolChunks(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
+fn rollingVolChunks(comptime chunks: usize, comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
     const begin = nowNs(io);
-    const chunks = 8;
     const chunk_len = data.len / chunks;
     const steps = chunk_len - (window - 1);
     var sums: [chunks]f32 = undefined;
@@ -346,19 +345,17 @@ pub fn main(init: std.process.Init) !void {
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
 
-    {
+    inline for ([_]usize{ 4, 8, 16, 32 }) |chunks| {
         const out = try allocator.alloc(f32, len);
         defer allocator.free(out);
         var scalar_samples: [repeats]f64 = undefined;
         var generic_samples: [repeats]f64 = undefined;
-        var native_samples: [repeats]f64 = undefined;
         for (0..repeats) |r| {
-            scalar_samples[r] = rollingVolChunks(.scalar, data, out, io);
-            generic_samples[r] = rollingVolChunks(.generic, data, out, io);
-            native_samples[r] = rollingVolChunks(.native, data, out, io);
+            scalar_samples[r] = rollingVolChunks(chunks, .scalar, data, out, io);
+            generic_samples[r] = rollingVolChunks(chunks, .generic, data, out, io);
         }
-        std.debug.print("op=rolling_vol_chunks window={d} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
-            window, median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        std.debug.print("op=rolling_vol_chunks chunks={d} window={d} scalar={d:.4} generic={d:.4} ns/elem\n", .{
+            chunks, window, median(&scalar_samples), median(&generic_samples),
         });
     }
 
