@@ -1,0 +1,105 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! simd 通用实现与原生加速层的吞吐对比。
+//!
+//! 一次进程跑完 generic / native 两组; 每个场景重复 `passes` 轮, 取中位数。
+//! 数据是 1M 个 f32, 按 8 lane 批次处理。
+
+const std = @import("std");
+const simd = @import("simd");
+const native = @import("native");
+
+const N = 8;
+const len = 1 << 20;
+const passes = 32;
+const repeats = 5;
+
+const Op = enum { add, mul, fma, min, rsqrt, swizzle, reduce, exp };
+
+fn nowNs(io: std.Io) i96 {
+    return std.Io.Clock.now(.awake, io).nanoseconds;
+}
+
+fn median(samples: *[repeats]f64) f64 {
+    std.mem.sort(f64, samples, {}, std.sort.asc(f64));
+    return samples[repeats / 2];
+}
+
+fn run(comptime op: Op, comptime use_native: bool, data: []const f32, other: []const f32, idx_data: []const u32, io: std.Io) f64 {
+    var sink: f32 = 0;
+    const begin = nowNs(io);
+    var pass: usize = 0;
+    while (pass < passes) : (pass += 1) {
+        var i: usize = 0;
+        while (i + N <= data.len) : (i += N) {
+            const a: @Vector(N, f32) = data[i..][0..N].*;
+            const b: @Vector(N, f32) = other[i..][0..N].*;
+            switch (op) {
+                .add => {
+                    const r = if (use_native) native.add(a, b) else simd.add(a, b);
+                    sink += @reduce(.Add, r);
+                },
+                .mul => {
+                    const r = if (use_native) native.mul(a, b) else simd.mul(a, b);
+                    sink += @reduce(.Add, r);
+                },
+                .fma => {
+                    const r = if (use_native) native.fma(a, b, a) else simd.fma(a, b, a);
+                    sink += @reduce(.Add, r);
+                },
+                .min => {
+                    const r = if (use_native) native.min(a, b) else simd.min(a, b);
+                    sink += @reduce(.Add, r);
+                },
+                .rsqrt => {
+                    const r = if (use_native) native.rsqrt(a) else simd.rsqrt(a);
+                    sink += @reduce(.Add, r);
+                },
+                .swizzle => {
+                    const idx: @Vector(N, u32) = idx_data[i..][0..N].*;
+                    const r = if (use_native) native.swizzle(a, idx) else simd.swizzle(a, idx);
+                    sink += @reduce(.Add, r);
+                },
+                .reduce => {
+                    sink += if (use_native) native.reduceAdd(a) else simd.reduceAdd(a);
+                },
+                .exp => {
+                    const r = if (use_native) native.exp(a) else simd.exp(a);
+                    sink += @reduce(.Add, r);
+                },
+            }
+        }
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(sink);
+    return elapsed / @as(f64, @floatFromInt(@as(usize, len) * passes));
+}
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const allocator = std.heap.page_allocator;
+    const data = try allocator.alloc(f32, len);
+    defer allocator.free(data);
+    const other = try allocator.alloc(f32, len);
+    defer allocator.free(other);
+    for (data, other, 0..) |*a, *b, i| {
+        a.* = 0.5 + @as(f32, @floatFromInt(i % 97)) * 0.01;
+        b.* = 0.25 + @as(f32, @floatFromInt(i % 89)) * 0.02;
+    }
+    const idx_values = try allocator.alloc(u32, len);
+    defer allocator.free(idx_values);
+    for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    inline for ([_]Op{ .add, .mul, .fma, .min, .rsqrt, .swizzle, .reduce, .exp }) |op| {
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            generic_samples[r] = run(op, false, data, other, idx_values, io);
+            native_samples[r] = run(op, true, data, other, idx_values, io);
+        }
+        std.debug.print("op={s} generic={d:.4} ns/elem native={d:.4} ns/elem\n", .{
+            @tagName(op), median(&generic_samples), median(&native_samples),
+        });
+    }
+}

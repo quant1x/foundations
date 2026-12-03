@@ -4,8 +4,8 @@
 //! 原生加速层的用例: 在支持的架构上与通用实现逐 lane 对齐.
 
 const std = @import("std");
-const native = @import("native.zig");
-const simd = @import("simd.zig");
+const native = @import("native");
+const simd = @import("simd");
 
 test "native f32 / f64 core" {
     const n = native.lanes(f32);

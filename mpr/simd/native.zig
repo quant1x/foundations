@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
-const simd = @import("simd.zig");
+const simd = @import("simd");
 const x86 = @import("native_x86.zig");
 const arm = @import("native_arm.zig");
 

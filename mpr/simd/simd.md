@@ -185,7 +185,12 @@ Zig 运行时不依赖三方库，只用标准库。
 
 ### 4.5 基准测试
 
-本模块不涉及：当前只定语义与逐位一致性，没有吞吐或延迟契约；基准待调用方出现后再补。
+| 语言 | 基准路径 | 指标 | 基线（含环境与 commit） | 运行命令 |
+| --- | --- | --- | --- | --- |
+| Zig | `labs/bench/simd/simd_bench.zig` | `ns / 元素`：add / mul / fma / min / rsqrt / swizzle / reduce / exp | i7-12700T / Windows 11，Zig 0.17.1 `-O ReleaseFast`；结论见 [README](../../labs/bench/simd/README.md) | `zig build simd-bench -Doptimize=ReleaseFast` |
+
+结论：逐元素算术、FMA、min/max、归约与超越函数上，通用 `@Vector` 已经由 LLVM 生成 AVX2 指令，
+原生核没有吞吐收益；唯一明显收益是 `rsqrt` 的近似指令（约 1.48×）。
 
 ### 4.6 契约 / 一致性测试
 
