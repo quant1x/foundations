@@ -53,6 +53,10 @@ pub trait Float:
     const SIGN_MASK: Self;
     /// π。
     const PI: Self;
+    /// ln 2。
+    const LN2: Self;
+    /// `exp` 的溢出上界。
+    const MAX_LOG: Self;
 
     /// 全部位的 NaN, `pow` 的非法组合用它。
     const NAN_ALL_BITS: Self;
@@ -140,6 +144,30 @@ pub trait Float:
 
     /// `atan` 的内核: `self = |x|`, `recx = 1 / |x|`。
     fn kernel_atan(self, recx: Self) -> Self;
+
+    /// `sinh` 的小参数多项式 (`|x| < 1`)。
+    fn sinh_kernel(self) -> Self;
+
+    /// `tanh` 的小参数多项式 (`|x| < 5/8`)。
+    fn tanh_kernel(self) -> Self;
+
+    /// 双曲余弦。
+    fn cosh(self) -> Self
+    where
+        Self: Sized,
+    {
+        let half = Self::ONE / (Self::ONE + Self::ONE);
+        let x = self.abs();
+        let test1 = x > Self::MAX_LOG - Self::LN2;
+        let fac = if test1 { half } else { Self::ONE };
+        let tmp = Float::exp(x * fac);
+        let tmp1 = tmp * half;
+        if test1 {
+            tmp1 * tmp
+        } else {
+            Self::mul_add(tmp, half, (Self::ONE / tmp) * half)
+        }
+    }
 
     /// 反余弦。
     fn acos(self) -> Self
@@ -254,6 +282,8 @@ impl Float for f32 {
     const MEDIUM_PI: Self = f32::from_bits(0x4349_0fdb);
     const SIGN_MASK: Self = f32::from_bits(0x8000_0000);
     const PI: Self = f32::from_bits(0x4049_0fdb);
+    const LN2: Self = f32::from_bits(0x3f31_7218);
+    const MAX_LOG: Self = f32::from_bits(0x42b0_c0a5);
 
     const ONE: Self = 1.0;
 
@@ -728,6 +758,25 @@ impl Float for f32 {
         yy + z1
     }
 
+    fn sinh_kernel(self) -> Self {
+        let sq = self * self;
+        let mut h = f32::from_bits(0x3955_9e2f);
+        h = f32::mul_add(sq, h, f32::from_bits(0x3c08_7bbe));
+        h = f32::mul_add(sq, h, f32::from_bits(0x3e2a_aacc));
+        h = f32::mul_add(sq, h, 1.0);
+        h * self
+    }
+
+    fn tanh_kernel(self) -> Self {
+        let sq = self * self;
+        let mut h = f32::from_bits(0xbbba_f0ea);
+        h = f32::mul_add(sq, h, f32::from_bits(0x3ca9_134e));
+        h = f32::mul_add(sq, h, f32::from_bits(0xbd5c_1e2d));
+        h = f32::mul_add(sq, h, f32::from_bits(0x3e08_8393));
+        h = f32::mul_add(sq, h, f32::from_bits(0xbeaa_aa99));
+        f32::mul_add(h * sq, self, self)
+    }
+
     fn is_nan(self) -> bool {
         f32::is_nan(self)
     }
@@ -822,6 +871,8 @@ impl Float for f64 {
     const MEDIUM_PI: Self = f64::from_bits(0x4129_21fb_5444_2d18);
     const SIGN_MASK: Self = f64::from_bits(0x8000_0000_0000_0000);
     const PI: Self = f64::from_bits(0x4009_21fb_5444_2d18);
+    const LN2: Self = f64::from_bits(0x3fe6_2e42_fefa_39ef);
+    const MAX_LOG: Self = f64::from_bits(0x4086_2e42_fefa_39ef);
 
     const ONE: Self = 1.0;
 
@@ -1478,6 +1529,29 @@ impl Float for f64 {
         yy + z1
     }
 
+    fn sinh_kernel(self) -> Self {
+        let sq = self * self;
+        let mut num = f64::from_bits(0xbfe9_435f_e8bb_3cd6);
+        num = f64::mul_add(sq, num, f64::from_bits(0xc064_773a_398f_f4fe));
+        num = f64::mul_add(sq, num, f64::from_bits(0xc0c6_94b8_c71d_6182));
+        num = f64::mul_add(sq, num, f64::from_bits(0xc115_782b_dbf6_ab05));
+        let mut den = sq + f64::from_bits(0xc071_5b60_96e9_6484);
+        den = f64::mul_add(sq, den, f64::from_bits(0x40e1_a7ba_7ed7_2245));
+        den = f64::mul_add(sq, den, f64::from_bits(0xc140_1a20_e4f9_0044));
+        f64::mul_add(self, (num / den) * sq, self)
+    }
+
+    fn tanh_kernel(self) -> Self {
+        let sq = self * self;
+        let mut p = f64::from_bits(0xbfee_dc5b_aafd_6f4b);
+        p = f64::mul_add(sq, p, f64::from_bits(0xc058_d26a_0e26_682d));
+        p = f64::mul_add(sq, p, f64::from_bits(0xc099_3ac0_3058_0563));
+        let mut q = sq + f64::from_bits(0x405c_33f2_8a58_1b86);
+        q = f64::mul_add(sq, q, f64::from_bits(0x40a1_76fa_0e55_35fa));
+        q = f64::mul_add(sq, q, f64::from_bits(0x40b2_ec10_2442_040c));
+        f64::mul_add((sq * p) / q, self, self)
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -1960,6 +2034,21 @@ pub fn atan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 两参数反正切, 与 xsimd 的 common `atan2` 同式。
 pub fn atan2<T: Float, const N: usize>(y: Batch<T, N>, x: Batch<T, N>) -> Batch<T, N> {
     generic::atan2(y, x)
+}
+
+/// 双曲正弦, 与 xsimd 的 common `sinh` 同式。
+pub fn sinh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::sinh(a)
+}
+
+/// 双曲余弦, 与 xsimd 的 common `cosh` 同式。
+pub fn cosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::cosh(a)
+}
+
+/// 双曲正切, 与 xsimd 的 common `tanh` 同式。
+pub fn tanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::tanh(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -2835,5 +2924,15 @@ mod tests {
         check_un64("acos", acos::<f64, 4>);
         check_un64("atan", atan::<f64, 4>);
         check_bin64("atan2", atan2::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_hyperbolic() {
+        check_un32("sinh", sinh::<f32, 8>);
+        check_un32("cosh", cosh::<f32, 8>);
+        check_un32("tanh", tanh::<f32, 8>);
+        check_un64("sinh", sinh::<f64, 4>);
+        check_un64("cosh", cosh::<f64, 4>);
+        check_un64("tanh", tanh::<f64, 4>);
     }
 }

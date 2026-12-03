@@ -12,7 +12,7 @@
 | `simd_generic.zig` | 通用 `@Vector` 实现（所有类型与宽度），作为 `simd.generic` 暴露 |
 | `simd_amd64.zig` / `simd_arm64.zig` | AVX2 / NEON 的 f32 / f64 原生宽度核 |
 | `simd.rs` | Rust 入口：`Batch<T, N>`、`Float` 与对外函数；对外模块名 `mpr::simd` |
-| `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角与谓词 |
+| `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、`sinh` / `cosh` / `tanh` 与谓词 |
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、比较/选择、类型转换、洗牌、归约、点积，超越函数 `exp` / `exp2` / `log` / `log2` / `log10` / `hypot` / `pow`，整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |

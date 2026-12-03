@@ -934,3 +934,63 @@ pub(crate) fn atan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 pub(crate) fn atan2<T: Float, const N: usize>(y: Batch<T, N>, x: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| y[i].atan2(x[i]))
 }
+
+pub(crate) fn sinh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    let half = T::ONE / (T::ONE + T::ONE);
+    let x = abs(a);
+    let small: [bool; N] = core::array::from_fn(|i| x[i] < T::ONE);
+    let bts: Batch<T, N> = core::array::from_fn(|i| a[i].bitofsign());
+    let mut z = [T::ZERO; N];
+    if small.iter().any(|b| *b) {
+        z = core::array::from_fn(|i| x[i].sinh_kernel());
+        if small.iter().all(|b| *b) {
+            return core::array::from_fn(|i| z[i].bitwise_xor(bts[i]));
+        }
+    }
+    let test1: [bool; N] = core::array::from_fn(|i| x[i] > T::MAX_LOG - T::LN2);
+    let fac: Batch<T, N> = core::array::from_fn(|i| if test1[i] { half } else { T::ONE });
+    let tmp: Batch<T, N> = core::array::from_fn(|i| Float::exp(x[i] * fac[i]));
+    let r: Batch<T, N> = core::array::from_fn(|i| {
+        let tmp1 = half * tmp[i];
+        if test1[i] {
+            tmp1 * tmp[i]
+        } else {
+            tmp1 - (half / tmp[i])
+        }
+    });
+    core::array::from_fn(|i| {
+        let v = if small[i] { z[i] } else { r[i] };
+        v.bitwise_xor(bts[i])
+    })
+}
+
+pub(crate) fn cosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].cosh())
+}
+
+pub(crate) fn tanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    let half = T::ONE / (T::ONE + T::ONE);
+    let x = abs(a);
+    let eighth = half * half * half;
+    let five_eighths = half + eighth;
+    let small: [bool; N] = core::array::from_fn(|i| x[i] < five_eighths);
+    let bts: Batch<T, N> = core::array::from_fn(|i| a[i].bitofsign());
+    let mut z = [T::ONE; N];
+    if small.iter().any(|b| *b) {
+        z = core::array::from_fn(|i| x[i].tanh_kernel());
+        if small.iter().all(|b| *b) {
+            return core::array::from_fn(|i| z[i].bitwise_xor(bts[i]));
+        }
+    }
+    let r: Batch<T, N> = core::array::from_fn(|i| {
+        T::mul_add(
+            -(T::ONE + T::ONE),
+            T::ONE / (T::ONE + Float::exp(x[i] + x[i])),
+            T::ONE,
+        )
+    });
+    core::array::from_fn(|i| {
+        let v = if small[i] { z[i] } else { r[i] };
+        v.bitwise_xor(bts[i])
+    })
+}
