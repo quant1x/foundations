@@ -623,6 +623,11 @@ pub trait Scalar: Copy + PartialOrd {
 
     /// 是否为偶数 (浮点按有限整数判断)。
     fn is_even(self) -> bool;
+
+    /// 批级洗牌, 索引按 lane 数取模。
+    fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
+        core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
+    }
 }
 
 /// 整数批次的位运算契约。
@@ -1219,7 +1224,21 @@ impl Scalar for f32 {
     }
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            return unsafe { simd_amd64::reduce_add_f32(a.as_ptr()) };
+        }
         generic::reduce_add_f32(a)
+    }
+
+    fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::swizzle_f32(a.as_ptr(), indices.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
     }
 
     fn saturating_add(self, other: Self) -> Self {
@@ -2075,7 +2094,21 @@ impl Scalar for f64 {
     }
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            return unsafe { simd_amd64::reduce_add_f64(a.as_ptr()) };
+        }
         generic::reduce_add_f64(a)
+    }
+
+    fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::swizzle_f64(a.as_ptr(), indices.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
     }
 
     fn saturating_add(self, other: Self) -> Self {
@@ -3933,8 +3966,8 @@ pub fn slide_right<T: Int, const N: usize>(x: Batch<T, N>, bytes: usize) -> Batc
 }
 
 /// 按索引取 lane, 索引按 lane 数取模。
-pub fn swizzle<T: Copy, const N: usize>(a: Batch<T, N>, indices: [u32; N]) -> Batch<T, N> {
-    core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
+pub fn swizzle<T: Scalar, const N: usize>(a: Batch<T, N>, indices: [u32; N]) -> Batch<T, N> {
+    T::swizzle_batch(a, indices)
 }
 
 /// 原地转置 `N x N` 矩阵。
