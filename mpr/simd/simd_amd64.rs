@@ -10,6 +10,7 @@ use core::arch::x86_64::*;
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn add_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -20,6 +21,7 @@ pub(crate) unsafe fn add_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn sub_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -30,6 +32,7 @@ pub(crate) unsafe fn sub_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn mul_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -40,6 +43,7 @@ pub(crate) unsafe fn mul_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn div_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -50,6 +54,7 @@ pub(crate) unsafe fn div_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn add_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -60,6 +65,7 @@ pub(crate) unsafe fn add_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn sub_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -70,6 +76,7 @@ pub(crate) unsafe fn sub_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn mul_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -80,6 +87,7 @@ pub(crate) unsafe fn mul_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn div_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -90,6 +98,7 @@ pub(crate) unsafe fn div_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` / `c` 可读 8 个 f32, `out` 可写 8 个 f32; 需要 `fma` 目标特性。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn fma_f32(a: *const f32, b: *const f32, c: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -101,6 +110,7 @@ pub(crate) unsafe fn fma_f32(a: *const f32, b: *const f32, c: *const f32, out: *
 
 /// # Safety
 /// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn sqrt_f32(a: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -110,6 +120,7 @@ pub(crate) unsafe fn sqrt_f32(a: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn abs_f32(a: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -120,6 +131,7 @@ pub(crate) unsafe fn abs_f32(a: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` / `c` 可读 4 个 f64, `out` 可写 4 个 f64; 需要 `fma` 目标特性。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn fma_f64(a: *const f64, b: *const f64, c: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -131,6 +143,7 @@ pub(crate) unsafe fn fma_f64(a: *const f64, b: *const f64, c: *const f64, out: *
 
 /// # Safety
 /// `a` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn sqrt_f64(a: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -140,6 +153,7 @@ pub(crate) unsafe fn sqrt_f64(a: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn abs_f64(a: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -150,6 +164,7 @@ pub(crate) unsafe fn abs_f64(a: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn min_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -161,6 +176,7 @@ pub(crate) unsafe fn min_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn max_f32(a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -172,6 +188,7 @@ pub(crate) unsafe fn max_f32(a: *const f32, b: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn min_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -183,6 +200,7 @@ pub(crate) unsafe fn min_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn max_f64(a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -194,6 +212,7 @@ pub(crate) unsafe fn max_f64(a: *const f64, b: *const f64, out: *mut f64) {
 
 /// # Safety
 /// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn rsqrt_approx_f32(a: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -203,6 +222,7 @@ pub(crate) unsafe fn rsqrt_approx_f32(a: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn rcp_approx_f32(a: *const f32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -212,6 +232,7 @@ pub(crate) unsafe fn rcp_approx_f32(a: *const f32, out: *mut f32) {
 
 /// # Safety
 /// `a` 可读 8 个 f32; 归约顺序与 xsimd 的 `reduce_add` 一致。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn reduce_add_f32(a: *const f32) -> f32 {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -226,6 +247,7 @@ pub(crate) unsafe fn reduce_add_f32(a: *const f32) -> f32 {
 
 /// # Safety
 /// `a` 可读 4 个 f64; 归约顺序与 xsimd 的对半树一致。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn reduce_add_f64(a: *const f64) -> f64 {
     unsafe {
         let x = _mm256_loadu_pd(a);
@@ -239,6 +261,7 @@ pub(crate) unsafe fn reduce_add_f64(a: *const f64) -> f64 {
 
 /// # Safety
 /// `a` 可读 8 个 f32, `idx` 可读 8 个 u32, `out` 可写 8 个 f32。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn swizzle_f32(a: *const f32, idx: *const u32, out: *mut f32) {
     unsafe {
         let x = _mm256_loadu_ps(a);
@@ -249,6 +272,7 @@ pub(crate) unsafe fn swizzle_f32(a: *const f32, idx: *const u32, out: *mut f32) 
 
 /// # Safety
 /// `a` 可读 4 个 f64, `idx` 可读 4 个 u32, `out` 可写 4 个 f64。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn swizzle_f64(a: *const f64, idx: *const u32, out: *mut f64) {
     unsafe {
         // f64 没有 qword 变址 permute: 把 64 位索引展开成 32 位对, 复用 vpermps.
@@ -267,6 +291,7 @@ pub(crate) unsafe fn swizzle_f64(a: *const f64, idx: *const u32, out: *mut f64) 
 
 /// 逐 lane 比较, 谓词取 x86 的 IMM8: 0=EQ_OQ, 1=LT_OS, 2=LE_OS, 4=NEQ_UQ, 13=GE_OS, 14=GT_OS。
 /// 结果按 lane 写 `bool`(1 字节), 由 `movemask` 的位展开。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn cmp_f32<const PRED: i32>(a: *const f32, b: *const f32, out: *mut bool) {
     unsafe {
         let m = _mm256_cmp_ps::<PRED>(_mm256_loadu_ps(a), _mm256_loadu_ps(b));
@@ -278,6 +303,7 @@ pub(crate) unsafe fn cmp_f32<const PRED: i32>(a: *const f32, b: *const f32, out:
 }
 
 /// f64 的逐 lane 比较, 谓词同上。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn cmp_f64<const PRED: i32>(a: *const f64, b: *const f64, out: *mut bool) {
     unsafe {
         let m = _mm256_cmp_pd::<PRED>(_mm256_loadu_pd(a), _mm256_loadu_pd(b));
@@ -289,6 +315,7 @@ pub(crate) unsafe fn cmp_f64<const PRED: i32>(a: *const f64, b: *const f64, out:
 }
 
 /// 按 `bool` 掩码选择: 真取 `a`, 假取 `b`。掩码字节经符号扩展成 32 位 lane 后走 `vblendvps`。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn select_f32(c: *const bool, a: *const f32, b: *const f32, out: *mut f32) {
     unsafe {
         let m8 = _mm_loadl_epi64(c as *const __m128i);
@@ -304,6 +331,7 @@ pub(crate) unsafe fn select_f32(c: *const bool, a: *const f32, b: *const f32, ou
 }
 
 /// f64 的选择: 4 个字节符号扩展成 64 位 lane 后走 `vblendvpd`。
+#[target_feature(enable = "avx2,fma")]
 pub(crate) unsafe fn select_f64(c: *const bool, a: *const f64, b: *const f64, out: *mut f64) {
     unsafe {
         let m4 = _mm_cvtsi32_si128(core::ptr::read_unaligned(c as *const i32));

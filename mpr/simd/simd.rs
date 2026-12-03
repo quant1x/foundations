@@ -567,8 +567,24 @@ fn erfc3_f64(x: f64) -> f64 {
 #[path = "simd_generic.rs"]
 mod generic;
 
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[cfg(target_arch = "x86_64")]
 mod simd_amd64;
+
+/// 本机是否支持 AVX2 + FMA。
+///
+/// `is_x86_feature_detected!` 首次调用做 CPUID 与 `XGETBV`, 之后读缓存;
+/// 非 x86_64 恒为 false。
+#[inline]
+fn use_avx2() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma")
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
 
 /// 定长批次: 元素类型 `T`, lane 数 `N`(2 的幂, 上限 64)。
 pub type Batch<T, const N: usize> = [T; N];
@@ -1196,8 +1212,7 @@ impl Scalar for f32 {
     const ONE: Self = 1.0;
 
     fn eq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<0>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1206,8 +1221,7 @@ impl Scalar for f32 {
     }
 
     fn neq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<4>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1216,8 +1230,7 @@ impl Scalar for f32 {
     }
 
     fn lt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<1>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1226,8 +1239,7 @@ impl Scalar for f32 {
     }
 
     fn le_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<2>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1236,8 +1248,7 @@ impl Scalar for f32 {
     }
 
     fn gt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<14>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1246,8 +1257,7 @@ impl Scalar for f32 {
     }
 
     fn ge_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f32::<13>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1256,8 +1266,7 @@ impl Scalar for f32 {
     }
 
     fn select_batch<const N: usize>(cond: [bool; N], a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe {
                 simd_amd64::select_f32(cond.as_ptr(), a.as_ptr(), b.as_ptr(), out.as_mut_ptr())
@@ -1268,8 +1277,7 @@ impl Scalar for f32 {
     }
 
     fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::add_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1278,8 +1286,7 @@ impl Scalar for f32 {
     }
 
     fn sub_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::sub_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1288,8 +1295,7 @@ impl Scalar for f32 {
     }
 
     fn mul_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::mul_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1298,8 +1304,7 @@ impl Scalar for f32 {
     }
 
     fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::div_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1332,16 +1337,14 @@ impl Scalar for f32 {
     }
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             return unsafe { simd_amd64::reduce_add_f32(a.as_ptr()) };
         }
         generic::reduce_add_f32(a)
     }
 
     fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::swizzle_f32(a.as_ptr(), indices.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1377,8 +1380,7 @@ impl Float for f32 {
     }
 
     fn rsqrt_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::rsqrt_approx_f32(a.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1387,8 +1389,7 @@ impl Float for f32 {
     }
 
     fn reciprocal_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::rcp_approx_f32(a.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1397,12 +1398,7 @@ impl Float for f32 {
     }
 
     fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
-        #[cfg(all(
-            target_arch = "x86_64",
-            target_feature = "avx2",
-            target_feature = "fma"
-        ))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::fma_f32(a.as_ptr(), b.as_ptr(), c.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1411,8 +1407,7 @@ impl Float for f32 {
     }
 
     fn sqrt_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::sqrt_f32(a.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1421,8 +1416,7 @@ impl Float for f32 {
     }
 
     fn min_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::min_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1431,8 +1425,7 @@ impl Float for f32 {
     }
 
     fn max_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::max_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -1441,8 +1434,7 @@ impl Float for f32 {
     }
 
     fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 8 {
+        if N == 8 && use_avx2() {
             let mut out = [0.0f32; N];
             unsafe { simd_amd64::abs_f32(a.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2138,8 +2130,7 @@ impl Scalar for f64 {
     const ONE: Self = 1.0;
 
     fn eq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<0>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2148,8 +2139,7 @@ impl Scalar for f64 {
     }
 
     fn neq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<4>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2158,8 +2148,7 @@ impl Scalar for f64 {
     }
 
     fn lt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<1>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2168,8 +2157,7 @@ impl Scalar for f64 {
     }
 
     fn le_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<2>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2178,8 +2166,7 @@ impl Scalar for f64 {
     }
 
     fn gt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<14>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2188,8 +2175,7 @@ impl Scalar for f64 {
     }
 
     fn ge_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [false; N];
             unsafe { simd_amd64::cmp_f64::<13>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2198,8 +2184,7 @@ impl Scalar for f64 {
     }
 
     fn select_batch<const N: usize>(cond: [bool; N], a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe {
                 simd_amd64::select_f64(cond.as_ptr(), a.as_ptr(), b.as_ptr(), out.as_mut_ptr())
@@ -2210,8 +2195,7 @@ impl Scalar for f64 {
     }
 
     fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::add_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2220,8 +2204,7 @@ impl Scalar for f64 {
     }
 
     fn sub_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::sub_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2230,8 +2213,7 @@ impl Scalar for f64 {
     }
 
     fn mul_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::mul_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2240,8 +2222,7 @@ impl Scalar for f64 {
     }
 
     fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::div_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2274,16 +2255,14 @@ impl Scalar for f64 {
     }
 
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             return unsafe { simd_amd64::reduce_add_f64(a.as_ptr()) };
         }
         generic::reduce_add_f64(a)
     }
 
     fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::swizzle_f64(a.as_ptr(), indices.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2319,12 +2298,7 @@ impl Float for f64 {
     }
 
     fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
-        #[cfg(all(
-            target_arch = "x86_64",
-            target_feature = "avx2",
-            target_feature = "fma"
-        ))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::fma_f64(a.as_ptr(), b.as_ptr(), c.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2333,8 +2307,7 @@ impl Float for f64 {
     }
 
     fn sqrt_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::sqrt_f64(a.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2343,8 +2316,7 @@ impl Float for f64 {
     }
 
     fn min_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::min_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2353,8 +2325,7 @@ impl Float for f64 {
     }
 
     fn max_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::max_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
             return out;
@@ -2363,8 +2334,7 @@ impl Float for f64 {
     }
 
     fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
-        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
-        if N == 4 {
+        if N == 4 && use_avx2() {
             let mut out = [0.0f64; N];
             unsafe { simd_amd64::abs_f64(a.as_ptr(), out.as_mut_ptr()) };
             return out;
