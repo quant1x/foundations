@@ -12,8 +12,9 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 参考 ISA 必须同时重生成 §4.6 的参考值。
 
 **当前位置与下一步**：核心层、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` /
-`log10` / `log1p`、`pow` / `cbrt` 与 `frexp` / `ldexp` / `nextafter` / `remainder`
-已落地并与 xsimd 逐位对拍；下一步是三角函数、双曲函数、误差函数，以及 8 / 16 位标量。
+`log10` / `log1p`、`pow` / `cbrt` / `sin` / `cos` / `sincos` / `tan` 与
+`frexp` / `ldexp` / `nextafter` / `remainder` 已落地并与 xsimd 逐位对拍；下一步是
+反三角、双曲函数、误差函数，以及 8 / 16 位标量。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -21,7 +22,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 生产实现 | Rust（生产） | — | 未参与 | 同上 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
-| 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 87 个对拍运算名，逐位对拍 |
+| 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 92 个对拍运算名，逐位对拍 |
 
 ## 2. 功能清单
 
@@ -62,6 +63,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
 | 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | — | `pow` / `cbrt` | — | `pow` / `cbrt` | 已落地 |
+| 三角（正弦 / 余弦 / 正切） | — | — | `sin` / `cos` / `sincos` / `tan` | — | `sin` / `cos` / `sincos` / `tan` | 已落地 |
 | 浮点分解与余数 | — | — | `frexp` / `ldexp` / `nextafter` / `remainder` | — | `frexp` / `ldexp` / `nextafter` / `remainder` | 已落地 |
 | 符号与符号位 | — | — | `sign` / `signnz` / `copysign` / `bitofsign` | — | `sign` / `signnz` / `copysign` / `bitofsign` | 已落地 |
 | 比较与选择 | — | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
@@ -72,7 +74,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 谓词 | — | — | `isnan` / `isinf` / `isfinite` / `is_flint` | — | `isnan` / `isinf` / `isfinite` / `isFlint` | 已落地 |
 | 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | — | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 已落地 |
 | 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
-| 三角函数与误差函数 | — | — | `sin` / `cos` / `tan` / `erf` 等 | — | — | 未落地（见 §5） |
+| 反三角、双曲与误差函数 | — | — | `asin` / `acos` / `atan` / `sinh` / `erf` 等 | — | — | 未落地（见 §5） |
 | 8 / 16 位标量 | — | — | `int8_t` / `int16_t` 等 | — | — | 未落地（见 §5） |
 | 近似倒数与平方根倒数 | — | — | `rsqrt` / `reciprocal` | — | — | 未落地（口径待定，见 §5） |
 
@@ -105,9 +107,9 @@ Zig 运行时不依赖三方库，只用标准库。
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | — | — | 未落地 |
-| Zig | `mpr/simd/simd_test.zig` | 7 | `zig test mpr/simd/simd_test.zig` |
+| Zig | `mpr/simd/simd_test.zig` | 8 | `zig test mpr/simd/simd_test.zig` |
 
-七个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、整数除法截断、读写与洗牌。
+八个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、整数除法截断、读写与洗牌。
 
 ### 4.2 覆盖率
 
@@ -142,7 +144,7 @@ Zig 运行时不依赖三方库，只用标准库。
 
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
-| Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 4124 行原始位模式逐位一致；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
+| Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 4244 行原始位模式逐位一致；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
 
 对拍样本：每种类型 64 个标量，前 20–32 个是边界值（±0、次正规、最小正规、±1、半值、
 2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
@@ -166,7 +168,7 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 三角函数与双曲函数 | `sin` / `cos` / `sincos` / `tan` / `asin` / `acos` / `atan` / `sinh` / `cosh` / `tanh` 等 | 无技术阻塞，按 xsimd 的 common trigo 逐函数移植 | §2 / §4.6 | — | 高 |
+| 反三角与双曲函数 | `asin` / `acos` / `atan` / `atan2` / `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | 无技术阻塞，按 xsimd 的 common trigo 逐函数移植 | §2 / §4.6 | — | 高 |
 | 误差函数与其余超越函数 | `erf` / `erfc` / `tgamma` / `lgamma` | 无技术阻塞，按 xsimd 的 common math 逐函数移植 | §2 / §4.6 | — | 高 |
 | 8 / 16 位标量 | `i8` / `i16` / `u8` / `u16` 与对应洗牌口 | xsimd 各 ISA 的 byte/word swizzle 语义不一致，需先定口径 | §2 | — | 中 |
 | `rsqrt` / `reciprocal` | 近似指令的结果随 ISA / CPU 变化 | 需决定是提供精确版本还是按 ISA 对拍 | §2 | — | 中 |

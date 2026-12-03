@@ -401,6 +401,17 @@ namespace {
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "exp10", xsimd::exp10(vs[i]));
             for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "sin", xsimd::sin(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "cos", xsimd::cos(vs[i]));
+            for (size_t i = 0; i < M; ++i) {
+                auto sc = xsimd::sincos(vs[i]);
+                emit<T>(os, "sincos_sin", sc.first);
+                emit<T>(os, "sincos_cos", sc.second);
+            }
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "tan", xsimd::tan(vs[i]));
+            for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "clip", xsimd::clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit_bool<T>(os, "isnan", xsimd::isnan(vs[i]));

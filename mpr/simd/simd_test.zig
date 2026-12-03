@@ -282,6 +282,14 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "expm1", simd.expm1(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "log1p", simd.log1p(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "exp10", simd.exp10(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "sin", simd.sin(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "cos", simd.cos(vs[i]));
+        for (0..M) |i| {
+            const sc = simd.sincos(vs[i]);
+            try putVec(w, T, T, N, "sincos_sin", sc.sin);
+            try putVec(w, T, T, N, "sincos_cos", sc.cos);
+        }
+        for (0..M) |i| try putVec(w, T, T, N, "tan", simd.tan(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -472,6 +480,33 @@ test "幂与开方" {
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), c[0], 1e-12);
     try std.testing.expectApproxEqAbs(@as(f64, -2.0), c[1], 1e-12);
     try std.testing.expectEqual(@as(f64, 1.0), c[2]);
+}
+
+test "三角" {
+    const B = simd.Batch(f64, 4);
+    const x: B = .{ 0.0, std.math.pi / 2.0, std.math.pi, std.math.pi / 4.0 };
+    const s = simd.sin(x);
+    try std.testing.expectEqual(@as(f64, 0.0), s[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), s[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), s[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.sqrt1_2), s[3], 1e-12);
+
+    const c = simd.cos(x);
+    try std.testing.expectEqual(@as(f64, 1.0), c[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 0.0), c[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), c[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.sqrt1_2), c[3], 1e-12);
+
+    const sc = simd.sincos(x);
+    inline for (0..4) |i| {
+        try std.testing.expectEqual(s[i], sc.sin[i]);
+        try std.testing.expectEqual(c[i], sc.cos[i]);
+    }
+    const t = simd.tan(@as(B, .{ 0.0, std.math.pi / 4.0, -std.math.pi / 4.0, 1.0 }));
+    try std.testing.expectEqual(@as(f64, 0.0), t[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), t[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.0), t[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.tan(1.0)), t[3], 1e-12);
 }
 
 test "整数除法向零截断" {

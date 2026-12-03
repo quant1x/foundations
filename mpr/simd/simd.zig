@@ -1379,6 +1379,549 @@ pub fn log1p(a: anytype) @TypeOf(a) {
     if (comptime T == f64) return log1pF64(a);
     @compileError("log1p requires a floating point batch");
 }
+// --- fdlibm rem_pio2 (scalar, 供三角归约的大参数分支使用) ---
+
+const two_over_pi = [_]i32{
+    0xA2F983, 0x6E4E44, 0x1529FC, 0x2757D1, 0xF534DD, 0xC0DB62,
+    0x95993C, 0x439041, 0xFE5163, 0xABDEBB, 0xC561B7, 0x246E3A,
+    0x424DD2, 0xE00649, 0x2EEA09, 0xD1921C, 0xFE1DEB, 0x1CB129,
+    0xA73EE8, 0x8235F5, 0x2EBB44, 0x84E99C, 0x7026B4, 0x5F7E41,
+    0x3991D6, 0x398353, 0x39F49C, 0x845F8B, 0xBDF928, 0x3B1FF8,
+    0x97FFDE, 0x05980F, 0xEF2F11, 0x8B5A0A, 0x6D1F6D, 0x367ECF,
+    0x27CB09, 0xB74F46, 0x3F669E, 0x5FEA2D, 0x7527BA, 0xC7EBE5,
+    0xF17B3D, 0x0739F7, 0x8A5292, 0xEA6BFB, 0x5FB11F, 0x8D5D08,
+    0x560330, 0x46FC7B, 0x6BABF0, 0xCFBC20, 0x9AF436, 0x1DA9E3,
+    0x91615E, 0xE61B08, 0x659985, 0x5F14A0, 0x68408D, 0xFFD880,
+    0x4D7327, 0x310606, 0x1556CA, 0x73A8C9, 0x60E27B, 0xC08C6B,
+};
+
+const npio2_hw = [_]i32{
+    0x3FF921FB, 0x400921FB, 0x4012D97C, 0x401921FB,
+    0x401F6A7A, 0x4022D97C, 0x4025FDBB, 0x402921FB,
+    0x402C463A, 0x402F6A7A, 0x4031475C, 0x4032D97C,
+    0x40346B9C, 0x4035FDBB, 0x40378FDB, 0x403921FB,
+    0x403AB41B, 0x403C463A, 0x403DD85A, 0x403F6A7A,
+    0x40407E4C, 0x4041475C, 0x4042106C, 0x4042D97C,
+    0x4043A28C, 0x40446B9C, 0x404534AC, 0x4045FDBB,
+    0x4046C6CB, 0x40478FDB, 0x404858EB, 0x404921FB,
+};
+
+const pio2_table = [_]f64{
+    1.57079625129699707031e+00,
+    7.54978941586159635335e-08,
+    5.39030252995776476554e-15,
+    3.28200341580791294123e-22,
+    1.27065575308067607349e-29,
+    1.22933308981111328932e-36,
+    2.73370053816464559624e-44,
+    2.16741683877804819444e-51,
+};
+
+fn highWord(x: f64) u32 {
+    return @truncate(@as(u64, @bitCast(x)) >> 32);
+}
+
+fn lowWord(x: f64) u32 {
+    return @truncate(@as(u64, @bitCast(x)));
+}
+
+fn setHighWord(x: f64, v: u32) f64 {
+    return @bitCast((@as(u64, @bitCast(x)) & 0xffffffff) | (@as(u64, v) << 32));
+}
+
+fn kernelRemPio2(tx: [3]f64, y: *[2]f64, e0: i32, nx: i32, prec: i32, ipio2: []const i32) i32 {
+    const init_jk = [_]i32{ 2, 3, 4, 6 };
+    const two24: f64 = 1.67772160000000000000e+07;
+    const twon24: f64 = 5.96046447753906250000e-08;
+
+    var iq: [20]i32 = std.mem.zeroes([20]i32);
+    var f: [20]f64 = std.mem.zeroes([20]f64);
+    var fq: [20]f64 = std.mem.zeroes([20]f64);
+    var q: [20]f64 = std.mem.zeroes([20]f64);
+
+    const jk = init_jk[@intCast(prec)];
+    const jp = jk;
+    const jx = nx - 1;
+    var jv = @divTrunc(e0 - 3, 24);
+    if (jv < 0) jv = 0;
+    var q0 = e0 - 24 * (jv + 1);
+
+    var j = jv - jx;
+    const m = jx + jk;
+    var i: i32 = 0;
+    while (i <= m) : (i += 1) {
+        f[@intCast(i)] = if (j < 0) 0 else @floatFromInt(ipio2[@intCast(j)]);
+        j += 1;
+    }
+    i = 0;
+    while (i <= jk) : (i += 1) {
+        var fw: f64 = 0;
+        j = 0;
+        while (j <= jx) : (j += 1) {
+            fw += tx[@intCast(j)] * f[@intCast(jx + i - j)];
+        }
+        q[@intCast(i)] = fw;
+    }
+
+    var jz = jk;
+    var n: i32 = 0;
+    outer: while (true) {
+        // distill q[] into iq[] reversingly
+        i = 0;
+        j = jz;
+        var z = q[@intCast(jz)];
+        while (j > 0) : ({
+            i += 1;
+            j -= 1;
+        }) {
+            const fw: f64 = @floatFromInt(@as(i32, @intFromFloat(twon24 * z)));
+            iq[@intCast(i)] = @intFromFloat(z - two24 * fw);
+            z = q[@intCast(j - 1)] + fw;
+        }
+
+        z = std.math.ldexp(z, q0);
+        z -= 8.0 * @floor(z * 0.125);
+        n = @intFromFloat(z);
+        z -= @floatFromInt(n);
+        var ih: i32 = 0;
+        if (q0 > 0) {
+            const sh1: u5 = @intCast(24 - q0);
+            const ii = iq[@intCast(jz - 1)] >> sh1;
+            n += ii;
+            iq[@intCast(jz - 1)] -= ii << sh1;
+            ih = iq[@intCast(jz - 1)] >> @intCast(23 - q0);
+        } else if (q0 == 0) {
+            ih = iq[@intCast(jz - 1)] >> 23;
+        } else if (z >= 0.5) {
+            ih = 2;
+        }
+
+        if (ih > 0) {
+            n += 1;
+            var carry: i32 = 0;
+            i = 0;
+            while (i < jz) : (i += 1) {
+                const jj = iq[@intCast(i)];
+                if (carry == 0) {
+                    if (jj != 0) {
+                        carry = 1;
+                        iq[@intCast(i)] = 0x1000000 - jj;
+                    }
+                } else {
+                    iq[@intCast(i)] = 0xffffff - jj;
+                }
+            }
+            if (q0 > 0) {
+                switch (q0) {
+                    1 => iq[@intCast(jz - 1)] &= 0x7fffff,
+                    2 => iq[@intCast(jz - 1)] &= 0x3fffff,
+                    else => {},
+                }
+            }
+            if (ih == 2) {
+                z = 1.0 - z;
+                if (carry != 0) z -= std.math.ldexp(@as(f64, 1.0), q0);
+            }
+        }
+
+        // check if recomputation is needed
+        if (z == 0) {
+            var jj: i32 = 0;
+            i = jz - 1;
+            while (i >= jk) : (i -= 1) jj |= iq[@intCast(i)];
+            if (jj == 0) {
+                var k: i32 = 1;
+                while (iq[@intCast(jk - k)] == 0) : (k += 1) {}
+                i = jz + 1;
+                while (i <= jz + k) : (i += 1) {
+                    f[@intCast(jx + i)] = @floatFromInt(ipio2[@intCast(jv + i)]);
+                    var fw: f64 = 0;
+                    j = 0;
+                    while (j <= jx) : (j += 1) fw += tx[@intCast(j)] * f[@intCast(jx + i - j)];
+                    q[@intCast(i)] = fw;
+                }
+                jz += k;
+                continue :outer;
+            }
+        }
+
+        // chop off zero terms
+        if (z == 0.0) {
+            jz -= 1;
+            q0 -= 24;
+            while (iq[@intCast(jz)] == 0) {
+                jz -= 1;
+                q0 -= 24;
+            }
+        } else {
+            z = std.math.ldexp(z, -q0);
+            if (z >= two24) {
+                const fw: f64 = @floatFromInt(@as(i32, @intFromFloat(twon24 * z)));
+                iq[@intCast(jz)] = @intFromFloat(z - two24 * fw);
+                jz += 1;
+                q0 += 24;
+                iq[@intCast(jz)] = @intFromFloat(fw);
+            } else {
+                iq[@intCast(jz)] = @intFromFloat(z);
+            }
+        }
+
+        var fw2 = std.math.ldexp(@as(f64, 1.0), q0);
+        i = jz;
+        while (i >= 0) : (i -= 1) {
+            q[@intCast(i)] = fw2 * @as(f64, @floatFromInt(iq[@intCast(i)]));
+            fw2 *= twon24;
+        }
+
+        i = jz;
+        while (i >= 0) : (i -= 1) {
+            var fw: f64 = 0;
+            var k: i32 = 0;
+            while (k <= jp and k <= jz - i) : (k += 1) {
+                fw += pio2_table[@intCast(k)] * q[@intCast(i + k)];
+            }
+            fq[@intCast(jz - i)] = fw;
+        }
+
+        switch (prec) {
+            0 => {
+                var fw: f64 = 0;
+                i = jz;
+                while (i >= 0) : (i -= 1) fw += fq[@intCast(i)];
+                y[0] = if (ih == 0) fw else -fw;
+            },
+            1, 2 => {
+                var fw: f64 = 0;
+                i = jz;
+                while (i >= 0) : (i -= 1) fw += fq[@intCast(i)];
+                y[0] = if (ih == 0) fw else -fw;
+                fw = fq[0] - fw;
+                i = 1;
+                while (i <= jz) : (i += 1) fw += fq[@intCast(i)];
+                y[1] = if (ih == 0) fw else -fw;
+            },
+            else => {
+                i = jz;
+                while (i > 0) : (i -= 1) {
+                    const fw = fq[@intCast(i - 1)] + fq[@intCast(i)];
+                    fq[@intCast(i)] += fq[@intCast(i - 1)] - fw;
+                    fq[@intCast(i - 1)] = fw;
+                }
+                i = jz;
+                while (i > 1) : (i -= 1) {
+                    const fw = fq[@intCast(i - 1)] + fq[@intCast(i)];
+                    fq[@intCast(i)] += fq[@intCast(i - 1)] - fw;
+                    fq[@intCast(i - 1)] = fw;
+                }
+                var fw: f64 = 0;
+                i = jz;
+                while (i >= 2) : (i -= 1) fw += fq[@intCast(i)];
+                if (ih == 0) {
+                    y[0] = fq[0];
+                    y[1] = fq[1];
+                } else {
+                    y[0] = -fq[0];
+                    y[1] = -fq[1];
+                }
+                _ = &fw;
+            },
+        }
+        break;
+    }
+    return n & 7;
+}
+
+const RemPio2 = struct { n: i32, y0: f64, y1: f64 };
+
+fn remPio2(x: f64) RemPio2 {
+    const zero = 0.0;
+    const half = 5.00000000000000000000e-01;
+    const two24 = 1.67772160000000000000e+07;
+    const invpio2 = 6.36619772367581382433e-01;
+    const pio2_1 = 1.57079632673412561417e+00;
+    const pio2_1t = 6.07710050650619224932e-11;
+    const pio2_2 = 6.07710050630396597660e-11;
+    const pio2_2t = 2.02226624879595063154e-21;
+    const pio2_3 = 2.02226624871116645580e-21;
+    const pio2_3t = 8.47842766036889956997e-32;
+
+    const hx: i32 = @bitCast(highWord(x));
+    const ix = hx & 0x7fffffff;
+    if (ix <= 0x3fe921fb) return .{ .n = 0, .y0 = x, .y1 = 0 };
+    if (ix < 0x4002d97c) {
+        if (hx > 0) {
+            var z = x - pio2_1;
+            if (ix != 0x3ff921fb) {
+                const y0 = z - pio2_1t;
+                return .{ .n = 1, .y0 = y0, .y1 = (z - y0) - pio2_1t };
+            }
+            z -= pio2_2;
+            const y0 = z - pio2_2t;
+            return .{ .n = 1, .y0 = y0, .y1 = (z - y0) - pio2_2t };
+        } else {
+            var z = x + pio2_1;
+            if (ix != 0x3ff921fb) {
+                const y0 = z + pio2_1t;
+                return .{ .n = -1, .y0 = y0, .y1 = (z - y0) + pio2_1t };
+            }
+            z += pio2_2;
+            const y0 = z + pio2_2t;
+            return .{ .n = -1, .y0 = y0, .y1 = (z - y0) + pio2_2t };
+        }
+    }
+    if (ix <= 0x413921fb) {
+        var t = @abs(x);
+        const n: i32 = @intFromFloat(t * invpio2 + half);
+        const fn_ = @as(f64, @floatFromInt(n));
+        var r = t - fn_ * pio2_1;
+        var w = fn_ * pio2_1t;
+        var y0: f64 = undefined;
+        if ((n < 32) and (n > 0) and (ix != npio2_hw[@intCast(n - 1)])) {
+            y0 = r - w;
+        } else {
+            const j = ix >> 20;
+            y0 = r - w;
+            var high = highWord(y0);
+            var i = j - @as(i32, @intCast((high >> 20) & 0x7ff));
+            if (i > 16) {
+                t = r;
+                w = fn_ * pio2_2;
+                r = t - w;
+                w = fn_ * pio2_2t - ((t - r) - w);
+                y0 = r - w;
+                high = highWord(y0);
+                i = j - @as(i32, @intCast((high >> 20) & 0x7ff));
+                if (i > 49) {
+                    t = r;
+                    w = fn_ * pio2_3;
+                    r = t - w;
+                    w = fn_ * pio2_3t - ((t - r) - w);
+                    y0 = r - w;
+                }
+            }
+        }
+        const y1 = (r - y0) - w;
+        if (hx < 0) return .{ .n = -n, .y0 = -y0, .y1 = -y1 };
+        return .{ .n = n, .y0 = y0, .y1 = y1 };
+    }
+    if (ix >= 0x7ff00000) {
+        const nn = x - x;
+        return .{ .n = 0, .y0 = nn, .y1 = nn };
+    }
+    const low = lowWord(x);
+    var z: f64 = @bitCast(@as(u64, low));
+    const e0 = (ix >> 20) - 1046;
+    z = setHighWord(z, @intCast(ix - (e0 << 20)));
+    var tx: [3]f64 = undefined;
+    var i: i32 = 0;
+    while (i < 2) : (i += 1) {
+        tx[@intCast(i)] = @floatFromInt(@as(i32, @intFromFloat(z)));
+        z = (z - tx[@intCast(i)]) * two24;
+    }
+    tx[2] = z;
+    var nx: i32 = 3;
+    while (tx[@intCast(nx - 1)] == zero) nx -= 1;
+    var y: [2]f64 = undefined;
+    var n = kernelRemPio2(tx, &y, e0, nx, 2, &two_over_pi);
+    if (hx < 0) {
+        y[0] = -y[0];
+        y[1] = -y[1];
+        n = -n;
+    }
+    return .{ .n = n, .y0 = y[0], .y1 = y[1] };
+}
+
+// --- trig ---
+
+fn trigConst(comptime T: type, comptime which: enum { pio4, pio2, pio2_1, pio2_1t, pio2_2, pio2_2t, pio2_3, pio2_3t, twentypi, twoopi, mediumpi }) T {
+    return switch (which) {
+        .pio4 => if (T == f32) bitConst(f32, 0x3f490fdb) else bitConst(f64, 0x3fe921fb54442d18),
+        .pio2 => if (T == f32) bitConst(f32, 0x3fc90fdb) else bitConst(f64, 0x3ff921fb54442d18),
+        .pio2_1 => if (T == f32) bitConst(f32, 0x3fc90f80) else bitConst(f64, 0x3ff921fb54400000),
+        .pio2_1t => if (T == f32) bitConst(f32, 0x37354443) else bitConst(f64, 0x3dd0b4611a626331),
+        .pio2_2 => if (T == f32) bitConst(f32, 0x37354400) else bitConst(f64, 0x3dd0b4611a600000),
+        .pio2_2t => if (T == f32) bitConst(f32, 0x2e85a308) else bitConst(f64, 0x3ba3198a2e037073),
+        .pio2_3 => if (T == f32) bitConst(f32, 0x2e85a300) else bitConst(f64, 0x3ba3198a2e000000),
+        .pio2_3t => if (T == f32) bitConst(f32, 0x248d3132) else bitConst(f64, 0x397b839a252049c1),
+        .twentypi => if (T == f32) bitConst(f32, 0x427b53d1) else bitConst(f64, 0x404f6a7a2955385e),
+        .twoopi => if (T == f32) bitConst(f32, 0x3f22f983) else bitConst(f64, 0x3fe45f306dc9c883),
+        .mediumpi => if (T == f32) bitConst(f32, 0x43490fdb) else bitConst(f64, 0x412921fb54442d18),
+    };
+}
+
+fn signmaskFloat(comptime T: type) T {
+    return if (T == f32) bitConst(f32, 0x80000000) else bitConst(f64, 0x8000000000000000);
+}
+
+fn quadrantOf(x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime T == f32) {
+        const iv = toInt(x) & splat(@Vector(lanesOf(B), i32), 3);
+        return toFloat(iv);
+    }
+    const a = mul(x, splat(B, 0.25));
+    return mul(sub(a, floor(a)), splat(B, 4));
+}
+
+fn trigoReduce(x: anytype) struct { n: @TypeOf(x), xr: @TypeOf(x) } {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    const nanval: T = if (T == f32) bitConst(f32, 0xffffffff) else bitConst(f64, 0xffffffffffffffff);
+    if (all(le(x, splat(B, trigConst(T, .pio4))))) {
+        return .{ .n = splat(B, 0), .xr = x };
+    }
+    if (all(le(x, splat(B, trigConst(T, .pio2))))) {
+        const over = gt(x, splat(B, trigConst(T, .pio4)));
+        var xrv = sub(x, splat(B, trigConst(T, .pio2_1)));
+        xrv = sub(xrv, splat(B, trigConst(T, .pio2_2)));
+        xrv = sub(xrv, splat(B, trigConst(T, .pio2_3)));
+        return .{ .n = select(over, splat(B, 1), splat(B, 0)), .xr = select(over, xrv, x) };
+    }
+    if (all(le(x, splat(B, trigConst(T, .twentypi))))) {
+        const xi = nearbyint(mul(x, splat(B, trigConst(T, .twoopi))));
+        var xrv = fnma(xi, splat(B, trigConst(T, .pio2_1)), x);
+        xrv = sub(xrv, mul(xi, splat(B, trigConst(T, .pio2_2))));
+        xrv = sub(xrv, mul(xi, splat(B, trigConst(T, .pio2_3))));
+        return .{ .n = quadrantOf(xi), .xr = xrv };
+    }
+    if (all(le(x, splat(B, trigConst(T, .mediumpi))))) {
+        const fnv = nearbyint(mul(x, splat(B, trigConst(T, .twoopi))));
+        var r = sub(x, mul(fnv, splat(B, trigConst(T, .pio2_1))));
+        var w = mul(fnv, splat(B, trigConst(T, .pio2_1t)));
+        var t = r;
+        w = mul(fnv, splat(B, trigConst(T, .pio2_2)));
+        r = sub(t, w);
+        w = sub(mul(fnv, splat(B, trigConst(T, .pio2_2t))), sub(sub(t, r), w));
+        t = r;
+        w = mul(fnv, splat(B, trigConst(T, .pio2_3)));
+        r = sub(t, w);
+        w = sub(mul(fnv, splat(B, trigConst(T, .pio2_3t))), sub(sub(t, r), w));
+        return .{ .n = quadrantOf(fnv), .xr = sub(r, w) };
+    }
+    const src: [lanesOf(B)]T = x;
+    var ns: [lanesOf(B)]T = undefined;
+    var xrs: [lanesOf(B)]T = undefined;
+    inline for (0..lanesOf(B)) |i| {
+        const arg: f64 = @floatCast(src[i]);
+        if (std.math.isInf(arg)) {
+            ns[i] = 0;
+            xrs[i] = nanval;
+        } else {
+            const rr = remPio2(arg);
+            ns[i] = @floatFromInt(rr.n & 3);
+            xrs[i] = @floatCast(rr.y0);
+        }
+    }
+    return .{ .n = ns, .xr = xrs };
+}
+
+fn sinEval(z: anytype, x: @TypeOf(z)) @TypeOf(z) {
+    const B = @TypeOf(z);
+    const T = scalarOf(B);
+    if (comptime T == f32) {
+        const y = horner(B, &.{ 0xbe2aaaa2, 0x3c08839d, 0xb94ca1f9 }, z);
+        return fma(mul(y, z), x, x);
+    }
+    const y = horner(B, &.{ 0xbfc5555555555548, 0x3f8111111110f7d0, 0xbf2a01a019bfdf03, 0x3ec71de3567d4896, 0xbe5ae5e5a9291691, 0x3de5d8fd1fcf0ec1 }, z);
+    return fma(mul(y, z), x, x);
+}
+
+fn cosEval(z: anytype) @TypeOf(z) {
+    const B = @TypeOf(z);
+    const T = scalarOf(B);
+    if (comptime T == f32) {
+        const y = horner(B, &.{ 0x3d2aaaa5, 0xbab60619, 0x37ccf5ce }, z);
+        return add(splat(B, 1), fma(z, splat(B, -0.5), mul(mul(y, z), z)));
+    }
+    const y = horner(B, &.{ 0x3fe0000000000000, 0xbfa5555555555551, 0x3f56c16c16c15d47, 0xbefa01a019ddbcd9, 0x3e927e4f8e06d9a5, 0xbe21eea7c1e514d4, 0x3da8ff831ad9b219 }, z);
+    return sub(splat(B, 1), mul(y, z));
+}
+
+fn baseTancotEval(z: anytype) @TypeOf(z) {
+    const B = @TypeOf(z);
+    const T = scalarOf(B);
+    if (comptime T == f32) {
+        const zz = mul(z, z);
+        const y = horner(B, &.{ 0x3eaaaa6f, 0x3e0896dd, 0x3d5ac5c9, 0x3cc821b5, 0x3b4c779c, 0x3c19c53b }, zz);
+        return fma(y, mul(zz, z), z);
+    }
+    const zz = mul(z, z);
+    const num = horner(B, &.{ 0xc1711fead3299176, 0x413199eca5fc9ddd, 0xc0c992d8d24f3f38 }, zz);
+    const den = horner1(B, &.{ 0xc189afe03cbe5a31, 0x4177d98fc2ead8ef, 0xc13427bc582abc96, 0x40cab8a5eeb36572 }, zz);
+    return fma(z, mul(zz, div(num, den)), z);
+}
+
+/// 正弦; 与 xsimd 的 common `sin` 同式 (含 fdlibm 大参数归约)。
+pub fn sin(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("sin requires a floating point batch");
+    const x = abs(a);
+    const red = trigoReduce(x);
+    const tmp = select(ge(red.n, splat(B, 2)), splat(B, 1), splat(B, 0));
+    const swap = fma(splat(B, -2), tmp, red.n);
+    const sign_bit = bitwiseXor(bitofsign(a), select(neq(tmp, splat(B, 0)), splat(B, signmaskFloat(T)), splat(B, 0)));
+    const z = mul(red.xr, red.xr);
+    const se = sinEval(z, red.xr);
+    const ce = cosEval(z);
+    const z1 = select(eq(swap, splat(B, 0)), se, ce);
+    return bitwiseXor(z1, sign_bit);
+}
+
+/// 余弦; 与 xsimd 的 common `cos` 同式。
+pub fn cos(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("cos requires a floating point batch");
+    const x = abs(a);
+    const red = trigoReduce(x);
+    const tmp = select(ge(red.n, splat(B, 2)), splat(B, 1), splat(B, 0));
+    const swap = fma(splat(B, -2), tmp, red.n);
+    const sign_bit = select(neq(bitwiseXor(swap, tmp), splat(B, 0)), splat(B, signmaskFloat(T)), splat(B, 0));
+    const z = mul(red.xr, red.xr);
+    const se = sinEval(z, red.xr);
+    const ce = cosEval(z);
+    const z1 = select(neq(swap, splat(B, 0)), se, ce);
+    return bitwiseXor(z1, sign_bit);
+}
+
+pub fn Sincos(comptime B: type) type {
+    return struct { sin: B, cos: B };
+}
+
+/// 同时算正弦与余弦; 与 xsimd 的 common `sincos` 同式。
+pub fn sincos(a: anytype) Sincos(@TypeOf(a)) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("sincos requires a floating point batch");
+    const x = abs(a);
+    const red = trigoReduce(x);
+    const tmp = select(ge(red.n, splat(B, 2)), splat(B, 1), splat(B, 0));
+    const swap = fma(splat(B, -2), tmp, red.n);
+    const z = mul(red.xr, red.xr);
+    const se = sinEval(z, red.xr);
+    const ce = cosEval(z);
+    const sin_sign = bitwiseXor(bitofsign(a), select(neq(tmp, splat(B, 0)), splat(B, signmaskFloat(T)), splat(B, 0)));
+    const sin_z1 = select(eq(swap, splat(B, 0)), se, ce);
+    const cos_sign = select(neq(bitwiseXor(swap, tmp), splat(B, 0)), splat(B, signmaskFloat(T)), splat(B, 0));
+    const cos_z1 = select(neq(swap, splat(B, 0)), se, ce);
+    return .{ .sin = bitwiseXor(sin_z1, sin_sign), .cos = bitwiseXor(cos_z1, cos_sign) };
+}
+
+/// 正切; 与 xsimd 的 common `tan` 同式。
+pub fn tan(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("tan requires a floating point batch");
+    const x = abs(a);
+    const red = trigoReduce(x);
+    const tmp = select(ge(red.n, splat(B, 2)), splat(B, 1), splat(B, 0));
+    const swap = fma(splat(B, -2), tmp, red.n);
+    const y = baseTancotEval(red.xr);
+    const res = select(eq(swap, splat(B, 0)), y, neg(div(splat(B, 1), y)));
+    return bitwiseXor(res, bitofsign(a));
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------
