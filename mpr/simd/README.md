@@ -17,6 +17,7 @@
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、取整、比较/选择、类型转换、洗牌、归约、点积，超越函数（指数、对数、幂与开方、三角、反三角、双曲、误差、伽马），整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_arm64.s` / `simd_arm64.go` | NEON 核：f32 / f64 的 `VADD` / `VFSUB` / `VFMUL` / `VFDIV`、`VFMLA`、`VFSQRT`、`VFABS` / `VFNEG`、`FCMGT` + `BSL` 的最值、`VFADDP` 归约；整数的 `VADD` / `VSUB` / `VMUL`、`VUMIN` / `VUMAX` 与 `VCMGT` / `VCMHI` + `VBIT` 的有符号最值、`VNEG` / `VABS`、32 位截断；`VFCMEQ` 等六个比较、`VSSHR` + `VBIT` 的选择、`FCVTZS` / `SCVTF` / `FCVTL` / `FCVTN` 的转换、`VFCMGT` + `VBIT` 的浮点 `Clip`、`VTBL` 的洗牌、`exp` / `exp2` / `log` / `log2` / `log10` 的 FMA 多项式 |
+| `simd_pow_arm64.go` | arm64 上把 `pow` 组合成 `|x| → log → 乘指数 → exp`，再逐 lane 修正特殊值 |
 | `simd_scalar.go` | 无原生核的构建（非 amd64.v3、非 arm64）上的标量实现 |
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
 | `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |

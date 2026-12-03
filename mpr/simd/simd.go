@@ -1785,6 +1785,31 @@ func Log10F64(dst, a []float64) {
 
 // powScalarF32 复现 xsimd 的 f32 pow：把零底数换成 1 再取 log，按单位元修正 exp 的
 // 输入，最后用指数的奇偶与底数符号收尾；负底数配非整数指数返回全部位的 NaN。
+// powFixF32 处理 pow 的特殊值: 单位元、正零底数、负底数的奇偶与非整数指数。
+// 输入 z 是 exp(exp*log|base|) 的结果。
+func powFixF32(base, exp, z float32) float32 {
+	infExp := math.IsInf(float64(exp), 0)
+	if exp == 0 || base == 1 || (base == -1 && infExp) {
+		z = 1
+	}
+	if base == 0 && exp > 0 {
+		z = 0
+	}
+	if base < 0 {
+		absExp := math.Float32frombits(math.Float32bits(exp) & 0x7fffffff)
+		halfTrunc := float32(math.Trunc(float64(absExp) * 0.5))
+		rem := absExp - (halfTrunc + halfTrunc)
+		odd := rem == 1
+		if odd {
+			z = math.Float32frombits(math.Float32bits(z) ^ 0x80000000)
+		}
+		if rem != 0 && !odd && !infExp {
+			z = math.Float32frombits(0xffffffff)
+		}
+	}
+	return z
+}
+
 func powScalarF32(base, exp float32) float32 {
 	infExp := math.IsInf(float64(exp), 0)
 	unit := exp == 0 || base == 1 || (base == -1 && infExp)
@@ -1817,6 +1842,30 @@ func powScalarF32(base, exp float32) float32 {
 }
 
 // powScalarF64 复现 xsimd 的 f64 pow，步骤与 powScalarF32 相同。
+// powFixF64 处理 pow 的特殊值, 规则与 powFixF32 相同。
+func powFixF64(base, exp, z float64) float64 {
+	infExp := math.IsInf(exp, 0)
+	if exp == 0 || base == 1 || (base == -1 && infExp) {
+		z = 1
+	}
+	if base == 0 && exp > 0 {
+		z = 0
+	}
+	if base < 0 {
+		absExp := math.Float64frombits(math.Float64bits(exp) & 0x7fffffffffffffff)
+		halfTrunc := math.Trunc(absExp * 0.5)
+		rem := absExp - (halfTrunc + halfTrunc)
+		odd := rem == 1
+		if odd {
+			z = math.Float64frombits(math.Float64bits(z) ^ 0x8000000000000000)
+		}
+		if rem != 0 && !odd && !infExp {
+			z = math.Float64frombits(0xffffffffffffffff)
+		}
+	}
+	return z
+}
+
 func powScalarF64(base, exp float64) float64 {
 	infExp := math.IsInf(exp, 0)
 	unit := exp == 0 || base == 1 || (base == -1 && infExp)

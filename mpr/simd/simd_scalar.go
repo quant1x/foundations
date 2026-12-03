@@ -929,3 +929,17 @@ func log10F64(dst, a *float64, n int) {
 		d[i] = log10ScalarF64(x[i])
 	}
 }
+
+func powF32(dst, a, b *float32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = powScalarF32(x[i], y[i])
+	}
+}
+
+func powF64(dst, a, b *float64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = powScalarF64(x[i], y[i])
+	}
+}
