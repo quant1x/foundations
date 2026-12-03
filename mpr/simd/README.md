@@ -17,6 +17,8 @@
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、比较/选择、类型转换、洗牌、归约、点积，超越函数 `exp` / `exp2` / `log` / `log2` / `log10` / `hypot` / `pow`，整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
+| `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |
+| `simd_erf.go` | Go 的 `erf` / `erfc` |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
 | `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / 取整四则 / `hypot` / `pow` 与 xsimd 参考值对拍 |

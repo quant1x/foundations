@@ -572,3 +572,111 @@ func TestInverseTrigBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestHyperbolicBatch(t *testing.T) {
+	in32 := corpusF32()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float32)
+	}{{"sinh", SinhF32}, {"cosh", CoshF32}, {"tanh", TanhF32}} {
+		want := wantBatchRows(t, tc.op, "f32", 8)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float32, 8)
+			tc.fn(dst, in32[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+					t.Fatalf("%s f32 b=%d k=%d got=%08x want=%08x", tc.op, b, k, math.Float32bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+
+	in64 := corpusF64()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float64)
+	}{{"sinh", SinhF64}, {"cosh", CoshF64}, {"tanh", TanhF64}} {
+		want := wantBatchRows64(t, tc.op, "f64", 4)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float64, 4)
+			tc.fn(dst, in64[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				if !sameF64(dst[k], math.Float64frombits(want[b][k])) {
+					t.Fatalf("%s f64 b=%d k=%d got=%016x want=%016x", tc.op, b, k, math.Float64bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+}
+
+func TestInverseHyperbolicBatch(t *testing.T) {
+	in32 := corpusF32()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float32)
+	}{{"asinh", AsinhF32}, {"acosh", AcoshF32}, {"atanh", AtanhF32}} {
+		want := wantBatchRows(t, tc.op, "f32", 8)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float32, 8)
+			tc.fn(dst, in32[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+					t.Fatalf("%s f32 b=%d k=%d got=%08x want=%08x", tc.op, b, k, math.Float32bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+
+	in64 := corpusF64()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float64)
+	}{{"asinh", AsinhF64}, {"acosh", AcoshF64}, {"atanh", AtanhF64}} {
+		want := wantBatchRows64(t, tc.op, "f64", 4)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float64, 4)
+			tc.fn(dst, in64[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				if !sameF64(dst[k], math.Float64frombits(want[b][k])) {
+					t.Fatalf("%s f64 b=%d k=%d got=%016x want=%016x", tc.op, b, k, math.Float64bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+}
+
+func TestErfBatch(t *testing.T) {
+	in32 := corpusF32()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float32)
+	}{{"erf", ErfF32}, {"erfc", ErfcF32}} {
+		want := wantBatchRows(t, tc.op, "f32", 8)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float32, 8)
+			tc.fn(dst, in32[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+					t.Fatalf("%s f32 b=%d k=%d got=%08x want=%08x", tc.op, b, k, math.Float32bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+
+	in64 := corpusF64()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float64)
+	}{{"erf", ErfF64}, {"erfc", ErfcF64}} {
+		want := wantBatchRows64(t, tc.op, "f64", 4)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float64, 4)
+			tc.fn(dst, in64[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				if !sameF64(dst[k], math.Float64frombits(want[b][k])) {
+					t.Fatalf("%s f64 b=%d k=%d got=%016x want=%016x", tc.op, b, k, math.Float64bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+}
