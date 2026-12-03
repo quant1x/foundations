@@ -41,6 +41,8 @@ fn isFloatType(comptime T: type) bool {
 
 fn BitsOf(comptime T: type) type {
     return switch (T) {
+        i8, u8 => u8,
+        i16, u16 => u16,
         f32, i32, u32 => u32,
         f64, i64, u64 => u64,
         else => @compileError("unsupported scalar type"),
@@ -55,7 +57,11 @@ fn typeName(comptime T: type) []const u8 {
     return switch (T) {
         f32 => "f32",
         f64 => "f64",
+        i8 => "i8",
+        i16 => "i16",
         i32 => "i32",
+        u8 => "u8",
+        u16 => "u16",
         u32 => "u32",
         i64 => "i64",
         u64 => "u64",
@@ -102,6 +108,24 @@ fn corpus(comptime T: type) [kScalars]T {
             0x7ff0000000000000, 0xfff0000000000000,
             0x7ff8000000000000, 0xfff8000000000001,
             0x7ff4000000000001, 0x3cb0000000000000,
+        },
+        i8 => &.{
+            0x00, 0x01, 0xff, 0x7f, 0x80, 0x7e, 0x81, 0x02, 0xfe, 0x40,
+            0xc0, 0x03, 0xfd, 0x55, 0xaa, 0x0f, 0xf0, 0x08, 0xf8, 0x12,
+        },
+        u8 => &.{
+            0x00, 0x01, 0x02, 0x03, 0xff, 0xfe, 0x7f, 0x80, 0x10, 0xf0,
+            0x55, 0xaa, 0x40, 0xc0, 0x12, 0x0f, 0x08, 0x04, 0xf8, 0x01,
+        },
+        i16 => &.{
+            0x0000, 0x0001, 0xffff, 0x7fff, 0x8000, 0x7ffe, 0x8001, 0x0002,
+            0xfffe, 0x4000, 0xc000, 0x0100, 0xff00, 0x5555, 0xaaaa, 0x0003,
+            0x00ff, 0xff01, 0x1234, 0xedcc,
+        },
+        u16 => &.{
+            0x0000, 0x0001, 0x0002, 0x0003, 0xffff, 0xfffe, 0x7fff, 0x8000,
+            0x0100, 0xff00, 0x5555, 0xaaaa, 0x4000, 0xc000, 0x1234, 0x00ff,
+            0x0800, 0x0004, 0xfff8, 0x0001,
         },
         i32 => &.{
             0x00000000, 0x00000001, 0xffffffff, 0x7fffffff, 0x80000000,
@@ -246,7 +270,7 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
     for (0..M) |i| try putVec(w, T, T, N, "rotate_left3", simd.rotateLeft(3, vs[i]));
     for (0..M) |i| try putVec(w, T, T, N, "rotate_right3", simd.rotateRight(3, vs[i]));
 
-    {
+    if (comptime @sizeOf(T) >= 4) {
         const I = if (@sizeOf(T) == 4) u32 else u64;
         var idx: [N]I = undefined;
         for (0..N) |k| idx[k] = @intCast((k * 3 + 1) % N);
@@ -366,7 +390,7 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
             const mask = simd.splat(B, @as(T, @intCast(8 * @sizeOf(T) - 1)));
             try putVec(w, T, T, N, "shrv", simd.bitwiseRshift(vs[i], simd.bitwiseAnd(vs[(i * 5 + 3) % M], mask)));
         }
-        if (comptime @typeInfo(T).int.signedness == .signed) {
+        if (comptime @typeInfo(T).int.signedness == .signed and @sizeOf(T) >= 4) {
             for (0..M) |i| try putVec(w, T, simd.FloatOf(T), N, "to_float", simd.toFloat(vs[i]));
         }
         for (0..M) |i| try putVec(w, T, T, N, "cast_same", simd.batchCast(T, vs[i]));
@@ -427,8 +451,8 @@ test "xsimd 14.3.0 avx2 + fma 逐位一致" {
     var buf: [512 * 1024]u8 = undefined;
     var out = Out{ .buf = &buf };
 
-    inline for ([_]type{ f32, f64, i32, u32, i64, u64 }) |T| {
-        const N = if (@sizeOf(T) == 4) 8 else 4;
+    inline for ([_]type{ f32, f64, i32, u32, i64, u64, i8, u8, i16, u16 }) |T| {
+        const N = if (@sizeOf(T) == 4) 8 else if (@sizeOf(T) == 8) 4 else if (@sizeOf(T) == 2) 16 else 32;
         try runType(&out, T, N, corpus(T));
     }
     try expectText(golden, out.items());
@@ -608,6 +632,18 @@ test "伽马函数" {
     try std.testing.expectEqual(@as(f64, 362880.0), simd.tgamma(x)[3]);
     try std.testing.expectApproxEqAbs(@as(f64, @log(24.0)), simd.lgamma(@as(B, .{ 1.0, 2.0, 5.0, 10.0 }))[2], 1e-12);
     try std.testing.expectApproxEqAbs(@as(f64, -2.0 * std.math.sqrt(std.math.pi)), simd.tgamma(@as(B, .{ -0.5, 1.0, 2.0, 3.0 }))[0], 1e-12);
+}
+
+test "8/16 位标量" {
+    const B8 = simd.Batch(i8, 4);
+    const U8 = simd.Batch(u8, 4);
+    const I16 = simd.Batch(i16, 4);
+    try std.testing.expectEqual(@as(i8, 127), simd.sadd(@as(B8, .{ 127, -128, 100, -100 }), @as(B8, .{ 1, -1, 100, -100 }))[0]);
+    try std.testing.expectEqual(@as(u8, 255), simd.sadd(@as(U8, .{ 255, 200, 1, 0 }), @as(U8, .{ 1, 100, 1, 0 }))[0]);
+    try std.testing.expectEqual(@as(u8, 8), simd.popcount(@as(U8, .{ 0xff, 0x01, 0x80, 0x0f }))[0]);
+    try std.testing.expectEqual(@as(i16, 1), simd.mulHi(@as(I16, .{ 256, 1000, -1000, 3 }), @as(I16, .{ 256, 1000, -1000, 3 }))[0]);
+    try std.testing.expectEqual(@as(i8, -1), simd.signnz(@as(B8, .{ -3, 0, 5, -1 }))[0]);
+    try std.testing.expectEqual(@as(i8, 1), simd.signnz(@as(B8, .{ -3, 0, 5, -1 }))[2]);
 }
 
 test "整数除法向零截断" {

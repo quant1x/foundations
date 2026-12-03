@@ -50,6 +50,26 @@ namespace {
         static const char *name() { return "f64"; }
     };
     template <>
+    struct Bits<int8_t> {
+        using type = uint8_t;
+        static const char *name() { return "i8"; }
+    };
+    template <>
+    struct Bits<uint8_t> {
+        using type = uint8_t;
+        static const char *name() { return "u8"; }
+    };
+    template <>
+    struct Bits<int16_t> {
+        using type = uint16_t;
+        static const char *name() { return "i16"; }
+    };
+    template <>
+    struct Bits<uint16_t> {
+        using type = uint16_t;
+        static const char *name() { return "u16"; }
+    };
+    template <>
     struct Bits<int32_t> {
         using type = uint32_t;
         static const char *name() { return "i32"; }
@@ -103,6 +123,18 @@ namespace {
                      0x4330000000000000ull, 0x4340000000000000ull, 0x41e0000000000000ull, 0xc1e0000000000000ull,
                      0x7fefffffffffffffull, 0xffefffffffffffff,    0x7ff0000000000000ull, 0xfff0000000000000ull,
                      0x7ff8000000000000ull, 0xfff8000000000001ull, 0x7ff4000000000001ull, 0x3cb0000000000000ull};
+        } else if constexpr (std::is_same_v<T, int8_t>) {
+            edges = {0u,    1u, 0xffu, 0x7fu, 0x80u, 0x7eu, 0x81u, 2u,    0xfeu, 0x40u,
+                     0xc0u, 3u, 0xfdu, 0x55u, 0xaau, 0x0fu, 0xf0u, 0x08u, 0xf8u, 0x12u};
+        } else if constexpr (std::is_same_v<T, uint8_t>) {
+            edges = {0u,    1u,    2u,    3u,    0xffu, 0xfeu, 0x7fu, 0x80u, 0x10u, 0xf0u,
+                     0x55u, 0xaau, 0x40u, 0xc0u, 0x12u, 0x0fu, 0x08u, 0x04u, 0xf8u, 0x01u};
+        } else if constexpr (std::is_same_v<T, int16_t>) {
+            edges = {0u,      1u,      0xffffu, 0x7fffu, 0x8000u, 0x7ffeu, 0x8001u, 2u,      0xfffeu, 0x4000u,
+                     0xc000u, 0x0100u, 0xff00u, 0x5555u, 0xaaaau, 3u,      0x00ffu, 0xff01u, 0x1234u, 0xedccu};
+        } else if constexpr (std::is_same_v<T, uint16_t>) {
+            edges = {0u,      1u,      2u,      3u,      0xffffu, 0xfffeu, 0x7fffu, 0x8000u, 0x0100u, 0xff00u,
+                     0x5555u, 0xaaaau, 0x4000u, 0xc000u, 0x1234u, 0x00ffu, 0x0800u, 0x0004u, 0xfff8u, 0x0001u};
         } else if constexpr (std::is_same_v<T, int32_t>) {
             edges = {0u,          1u,          0xffffffffu, 0x7fffffffu, 0x80000000u, 0x7ffffffeu, 0x80000001u,
                      2u,          0xfffffffeu, 0x40000000u, 0xc0000000u, 0x00010000u, 0xffff0000u, 0x55555555u,
@@ -312,7 +344,7 @@ namespace {
         for (size_t i = 0; i < M; ++i)
             emit<T>(os, "rotate_right3", xsimd::rotate_right<3>(vs[i]));
 
-        {
+        if constexpr (sizeof(T) >= 4) {
             using I = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
             std::vector<I> idx(N);
             for (size_t k = 0; k < N; ++k)
@@ -532,7 +564,7 @@ namespace {
             for (size_t i = 0; i < M; ++i)
                 emit<T>(
                     os, "shrv", xsimd::bitwise_rshift(vs[i], vs[(i * 5 + 3) % M] & static_cast<T>(sizeof(T) * 8 - 1)));
-            if constexpr (std::is_signed_v<T>) {
+            if constexpr (std::is_signed_v<T> && sizeof(T) >= 4) {
                 for (size_t i = 0; i < M; ++i)
                     emit<T>(os, "to_float", xsimd::to_float(vs[i]));
             }
@@ -587,6 +619,34 @@ int main(int argc, char **argv) {
         for (auto b : bits)
             v.push_back(from_bits<uint64_t>(b));
         run_type<uint64_t, 4>(ref, v);
+    }
+    {
+        auto                bits = corpus_bits<int8_t>();
+        std::vector<int8_t> v;
+        for (auto b : bits)
+            v.push_back(from_bits<int8_t>(b));
+        run_type<int8_t, 32>(ref, v);
+    }
+    {
+        auto                 bits = corpus_bits<uint8_t>();
+        std::vector<uint8_t> v;
+        for (auto b : bits)
+            v.push_back(from_bits<uint8_t>(b));
+        run_type<uint8_t, 32>(ref, v);
+    }
+    {
+        auto                 bits = corpus_bits<int16_t>();
+        std::vector<int16_t> v;
+        for (auto b : bits)
+            v.push_back(from_bits<int16_t>(b));
+        run_type<int16_t, 16>(ref, v);
+    }
+    {
+        auto                  bits = corpus_bits<uint16_t>();
+        std::vector<uint16_t> v;
+        for (auto b : bits)
+            v.push_back(from_bits<uint16_t>(b));
+        run_type<uint16_t, 16>(ref, v);
     }
     ref.flush();
     return ref ? 0 : 1;

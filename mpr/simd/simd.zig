@@ -25,7 +25,7 @@
 const std = @import("std");
 
 /// 本模块支持的元素类型。
-pub const scalar_types = [_]type{ f32, f64, i32, i64, u32, u64 };
+pub const scalar_types = [_]type{ f32, f64, i8, i16, i32, i64, u8, u16, u32, u64 };
 
 /// 批次的最大长度; 与 xsimd 的寄存器宽度无关, 只是向量类型本身的约束。
 pub const max_lanes = 64;
@@ -47,7 +47,7 @@ fn isInt(comptime T: type) bool {
 
 fn isSigned(comptime T: type) bool {
     return switch (T) {
-        i32, i64 => true,
+        i8, i16, i32, i64 => true,
         else => false,
     };
 }
@@ -67,6 +67,8 @@ fn bitsOf(comptime T: type) comptime_int {
 /// 同宽度的有符号整数类型 (f32 → i32, u64 → i64)。
 pub fn IntOf(comptime T: type) type {
     return switch (T) {
+        i8, u8 => i8,
+        i16, u16 => i16,
         f32, i32, u32 => i32,
         f64, i64, u64 => i64,
         else => @compileError("unsupported scalar type: " ++ @typeName(T)),
@@ -76,6 +78,8 @@ pub fn IntOf(comptime T: type) type {
 /// 同宽度的无符号整数类型。
 pub fn UintOf(comptime T: type) type {
     return switch (T) {
+        i8, u8 => u8,
+        i16, u16 => u16,
         f32, i32, u32 => u32,
         f64, i64, u64 => u64,
         else => @compileError("unsupported scalar type: " ++ @typeName(T)),
@@ -85,7 +89,7 @@ pub fn UintOf(comptime T: type) type {
 /// 同宽度的浮点类型 (i32 / u32 → f32, i64 / u64 → f64)。
 pub fn FloatOf(comptime T: type) type {
     return switch (T) {
-        f32, i32, u32 => f32,
+        f32, i8, i16, i32, u8, u16, u32 => f32,
         f64, i64, u64 => f64,
         else => @compileError("unsupported scalar type: " ++ @typeName(T)),
     };
@@ -330,6 +334,10 @@ pub fn mulHi(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
         const x = a[i];
         const y = b[i];
         out[i] = switch (T) {
+            i8 => @truncate((@as(i16, x) * @as(i16, y)) >> 8),
+            u8 => @truncate((@as(u16, x) * @as(u16, y)) >> 8),
+            i16 => @truncate((@as(i32, x) * @as(i32, y)) >> 16),
+            u16 => @truncate((@as(u32, x) * @as(u32, y)) >> 16),
             i32 => @truncate((@as(i64, x) * @as(i64, y)) >> 32),
             u32 => @truncate((@as(u64, x) * @as(u64, y)) >> 32),
             i64 => @truncate((@as(i128, x) * @as(i128, y)) >> 64),
