@@ -8,6 +8,259 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+fn gammaln_b_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0x3a1ebb94);
+    h = f32::mul_add(x, h, f32::from_bits(0xbaabeab1));
+    h = f32::mul_add(x, h, f32::from_bits(0x3b3ba883));
+    h = f32::mul_add(x, h, f32::from_bits(0xbbf164fd));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ca89ed8));
+    h = f32::mul_add(x, h, f32::from_bits(0xbd89f07e));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ea51a64));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ed87730));
+    h
+}
+
+fn gammaln_c_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0x3e0c3c4f);
+    h = f32::mul_add(x, h, f32::from_bits(0xbe22d329));
+    h = f32::mul_add(x, h, f32::from_bits(0x3e2d4dab));
+    h = f32::mul_add(x, h, f32::from_bits(0xbe53c04f));
+    h = f32::mul_add(x, h, f32::from_bits(0x3e8a898b));
+    h = f32::mul_add(x, h, f32::from_bits(0xbecd27a8));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f528d34));
+    h = f32::mul_add(x, h, f32::from_bits(0xbf13c468));
+    h
+}
+
+fn gammaln2_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0x3a31fd69);
+    h = f32::mul_add(x, h, f32::from_bits(0xbb358701));
+    h = f32::mul_add(x, h, f32::from_bits(0x3daaaa94));
+    h
+}
+
+fn gammaln1_f64(x: f64) -> f64 {
+    let mut n = f64::from_bits(0xc09589018ff36761);
+    n = f64::mul_add(x, n, f64::from_bits(0xc0e2f234355bb93e));
+    n = f64::mul_add(x, n, f64::from_bits(0xc1143d73f89089e5));
+    n = f64::mul_add(x, n, f64::from_bits(0xc131bc82f994db51));
+    n = f64::mul_add(x, n, f64::from_bits(0xc13a45890219f20b));
+    n = f64::mul_add(x, n, f64::from_bits(0xc12a0c675418055e));
+    let mut d = f64::from_bits(0x3ff0000000000000);
+    d = f64::mul_add(x, d, f64::from_bits(0xc075fd0d1cf312b2));
+    d = f64::mul_add(x, d, f64::from_bits(0xc0d0aa0d7b89d757));
+    d = f64::mul_add(x, d, f64::from_bits(0xc10aeb84b9744c9b));
+    d = f64::mul_add(x, d, f64::from_bits(0xc131628671950043));
+    d = f64::mul_add(x, d, f64::from_bits(0xc1435255892ff34c));
+    d = f64::mul_add(x, d, f64::from_bits(0xc13ece4b6a11e14a));
+    n / d
+}
+
+fn gammaln_a_f64(x: f64) -> f64 {
+    let mut h = f64::from_bits(0x3f4a985027336661);
+    h = f64::mul_add(x, h, f64::from_bits(0xbf437fbdb580e943));
+    h = f64::mul_add(x, h, f64::from_bits(0x3f4a019f20dc5ebb));
+    h = f64::mul_add(x, h, f64::from_bits(0xbf66c16c16b0a5a1));
+    h = f64::mul_add(x, h, f64::from_bits(0x3fb555555555554b));
+    h
+}
+
+fn sin_pi<T: Float>(a: T) -> T {
+    let two = T::ONE + T::ONE;
+    let xi = (a * two).nearbyint();
+    let xr = (a - xi * (T::ONE / two)) * T::PI;
+    let n = xi.quadrant();
+    let tmp = if n >= two { T::ONE } else { T::ZERO };
+    let swap = T::mul_add(-two, tmp, n);
+    let sign_bit = a.bitofsign().bitwise_xor(if tmp != T::ZERO {
+        T::SIGN_MASK
+    } else {
+        T::ZERO
+    });
+    let z = xr * xr;
+    let se = z.sin_eval(xr);
+    let ce = z.cos_eval();
+    let z1 = if swap == T::ZERO { se } else { ce };
+    z1.bitwise_xor(sign_bit)
+}
+
+fn is_flint_f32(x: f32) -> bool {
+    !x.is_nan() && !x.is_infinite() && x == x.trunc()
+}
+
+fn is_flint_f64(x: f64) -> bool {
+    !x.is_nan() && !x.is_infinite() && x == x.trunc()
+}
+
+fn lgamma_negative_f32(q: f32, w: f32) -> f32 {
+    let p = q.floor();
+    let mut z = q - p;
+    if z < 0.5 {
+        z -= 1.0;
+    }
+    z = q * sin_pi(z);
+    let invpi = f32::from_bits(0x3ea2_f983);
+    -(Float::log(invpi * z.abs())) - w
+}
+
+fn lgamma_other_f32(x: f32) -> f32 {
+    let xlt650 = x < 6.5;
+    let mut r0x = x;
+    let mut r0z = x;
+    let mut r0s = 1.0f32;
+    let mut p = f32::from_bits(0xffff_ffff);
+    let mut z = 1.0f32;
+    let mut tx = if xlt650 { x } else { 0.0 };
+    let mut nx = 0.0f32;
+    let xge150 = x >= 1.5;
+    let mut txgt250 = tx > 2.5;
+    while xge150 && txgt250 {
+        nx -= 1.0;
+        tx = x + nx;
+        z *= tx;
+        txgt250 = tx > 2.5;
+    }
+    if xge150 {
+        r0x = (x + nx) - 2.0;
+        r0z = z;
+        r0s = 1.0;
+    }
+
+    let xge125 = x >= 1.25;
+    if xge125 {
+        if !xge150 {
+            r0x = x - 1.0;
+            r0z = z * x;
+            r0s = -1.0;
+        }
+    }
+
+    let xge075 = x >= 0.75;
+    let kernel_c = xge075 && !xge125;
+    if kernel_c {
+        r0x = x - 1.0;
+        r0z = 1.0;
+        r0s = -1.0;
+        p = gammaln_c_f32(r0x);
+    }
+
+    let mut txlt150 = tx < 1.5 && !xge075;
+    let orig = txlt150;
+    while txlt150 {
+        z *= tx;
+        nx += 1.0;
+        tx = x + nx;
+        txlt150 = tx < 1.5 && !xge075;
+    }
+    if orig {
+        r0x = (r0x + nx) - 2.0;
+        r0z = z;
+        r0s = -1.0;
+    }
+    if !kernel_c {
+        p = gammaln_b_f32(r0x);
+    }
+
+    let zz = if xlt650 { r0z.abs() } else { x };
+    let m = Float::log(zz);
+    let rr1 = f32::mul_add(r0x, p, r0s * m);
+    let mut rr2 = f32::mul_add(x - 0.5, m, f32::from_bits(0x3f6b_3f8e) - x);
+    rr2 += gammaln2_f32(1.0 / (x * x)) / x;
+    if xlt650 { rr1 } else { rr2 }
+}
+
+fn lgamma_f32(a: f32) -> f32 {
+    let nanv = f32::from_bits(0xffff_ffff);
+    let infv = f32::INFINITY;
+    let mut inf_result = a <= 0.0 && is_flint_f32(a);
+    let x = if inf_result { nanv } else { a };
+    let q = x.abs();
+    inf_result = x == infv || inf_result;
+    let ltza = a < 0.0;
+    let r1 = lgamma_other_f32(q);
+    let r = if inf_result {
+        infv
+    } else {
+        lgamma_negative_f32(q, r1)
+    };
+    let r2 = if ltza { r } else { r1 };
+    if a == f32::NEG_INFINITY {
+        nanv
+    } else if inf_result {
+        infv
+    } else {
+        r2
+    }
+}
+
+fn lgamma_large_negative_f64(q: f64) -> f64 {
+    let w = Float::lgamma(q);
+    let p = q.floor();
+    let mut z = q - p;
+    if z < 0.5 {
+        z -= 1.0;
+    }
+    z = (q * sin_pi(z)).abs();
+    let logpi = f64::from_bits(0x3ff2_50d0_48e7_a1bd);
+    (logpi - Float::log(z)) - w
+}
+
+fn lgamma_other_f64(xx: f64) -> f64 {
+    let small = xx < 13.0;
+    let mut z = 1.0f64;
+    let mut p = 0.0f64;
+    let mut u = if small { xx } else { 0.0 };
+    let mut t1 = u >= 3.0;
+    while t1 {
+        p -= 1.0;
+        u = xx + p;
+        z *= u;
+        t1 = u >= 3.0;
+    }
+    let mut t2 = u < 2.0;
+    while t2 {
+        z /= u;
+        p += 1.0;
+        u = xx + p;
+        t2 = u < 2.0;
+    }
+    z = z.abs();
+    let x = xx + (p - 2.0);
+    let r1 = x * gammaln1_f64(x) + Float::log(z);
+    let mut r2 = f64::mul_add(
+        xx - 0.5,
+        Float::log(xx),
+        f64::from_bits(0x3fed_67f1_c864_beb5) - xx,
+    );
+    let pp = 1.0 / (xx * xx);
+    r2 += gammaln_a_f64(pp) / xx;
+    if small { r1 } else { r2 }
+}
+
+fn lgamma_f64(a: f64) -> f64 {
+    let nanv = f64::from_bits(0xffff_ffff_ffff_ffff);
+    let infv = f64::INFINITY;
+    let mut inf_result = a <= 0.0 && is_flint_f64(a);
+    let x0 = if inf_result { nanv } else { a };
+    let q = x0.abs();
+    inf_result = q == infv;
+    let big = a < -34.0;
+    let r = if big {
+        lgamma_large_negative_f64(q)
+    } else {
+        nanv
+    };
+    let r1 = lgamma_other_f64(if big { 1.0 } else { a });
+    let r2 = if big { r } else { r1 };
+    if a == f64::NEG_INFINITY {
+        nanv
+    } else if inf_result {
+        infv
+    } else {
+        r2
+    }
+}
+
 fn erf1_f32(x: f32) -> f32 {
     let mut h = f32::from_bits(0xba1fc83b);
     h = f32::mul_add(x, h, f32::from_bits(0x3ba4468d));
@@ -257,6 +510,9 @@ pub trait Float:
 
     /// 互补误差函数。
     fn erfc(self) -> Self;
+
+    /// 伽马函数的对数。
+    fn lgamma(self) -> Self;
 
     /// 双曲余弦。
     fn cosh(self) -> Self
@@ -979,6 +1235,10 @@ impl Float for f32 {
             r = 0.0;
         }
         if neg_a { 2.0 - r } else { r }
+    }
+
+    fn lgamma(self) -> Self {
+        lgamma_f32(self)
     }
 
     fn is_nan(self) -> bool {
@@ -1846,6 +2106,10 @@ impl Float for f64 {
         if neg_a { 2.0 - r } else { r }
     }
 
+    fn lgamma(self) -> Self {
+        lgamma_f64(self)
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -2368,6 +2632,11 @@ pub fn erf<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 互补误差函数, 与 xsimd 的 common `erfc` 同式。
 pub fn erfc<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::erfc(a)
+}
+
+/// 伽马函数的对数, 与 xsimd 的 common `lgamma` 同式。
+pub fn lgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::lgamma(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -3271,5 +3540,33 @@ mod tests {
         check_un32("erfc", erfc::<f32, 8>);
         check_un64("erf", erf::<f64, 4>);
         check_un64("erfc", erfc::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_lgamma() {
+        check_un32("lgamma", lgamma::<f32, 8>);
+
+        // 生成器对 f64 的 lgamma 会跳过含 x < -34 的整批 (参考实现那边不收敛).
+        let s = corpus64();
+        let want = want64("lgamma");
+        let mut w = 0;
+        for i in 0..16 {
+            let a = batch64(&s, i);
+            if a.iter().any(|v| *v < -34.0) {
+                continue;
+            }
+            let got = lgamma(a);
+            let expect = want[w];
+            w += 1;
+            for k in 0..4 {
+                assert!(
+                    same64(got[k], expect[k]),
+                    "lgamma f64 i={i} k={k} got={:016x} want={:016x}",
+                    got[k].to_bits(),
+                    expect[k]
+                );
+            }
+        }
+        assert_eq!(w, want.len());
     }
 }

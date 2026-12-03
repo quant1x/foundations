@@ -1014,3 +1014,7 @@ pub(crate) fn erf<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 pub(crate) fn erfc<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| a[i].erfc())
 }
+
+pub(crate) fn lgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].lgamma())
+}
