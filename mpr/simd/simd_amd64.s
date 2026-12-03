@@ -808,6 +808,12 @@ DATA ·log10_2LoF64+16(SB)/8, $0x3d59fef311f12b36
 DATA ·log10_2LoF64+24(SB)/8, $0x3d59fef311f12b36
 GLOBL ·log10_2LoF64(SB), RODATA, $32
 
+DATA ·i64SignBit+0(SB)/8, $0x8000000000000000
+DATA ·i64SignBit+8(SB)/8, $0x8000000000000000
+DATA ·i64SignBit+16(SB)/8, $0x8000000000000000
+DATA ·i64SignBit+24(SB)/8, $0x8000000000000000
+GLOBL ·i64SignBit(SB), RODATA, $32
+
 TEXT ·addF32(SB), NOSPLIT, $0-32
 	MOVQ dst+0(FP), AX
 	MOVQ a+8(FP), BX
@@ -3130,5 +3136,564 @@ loop:
 test:
 	CMPQ DX, $4
 	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·floorF32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPS $1, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·floorF64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPD $1, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·ceilF32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPS $2, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·ceilF64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPD $2, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·truncF32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPS $3, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·truncF64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPD $3, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·nearbyintF32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPS $0, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·nearbyintF64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VROUNDPD $0, Y0, Y0
+	VMOVUPS  Y0, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, AX
+	SUBQ     $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negI8(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBB  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $32, DX
+test:
+	CMPQ DX, $32
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negU8(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBB  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $32, DX
+test:
+	CMPQ DX, $32
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negI16(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBW  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $16, DX
+test:
+	CMPQ DX, $16
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negU16(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBW  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $16, DX
+test:
+	CMPQ DX, $16
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negI32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBD  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negU32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBD  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negI64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBQ  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·negU64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPS Y1, Y1, Y1
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPSUBQ  Y0, Y1, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·absIntI8(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPABSB   Y0, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $32, DX
+test:
+	CMPQ DX, $32
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·absIntI16(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPABSW   Y0, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $16, DX
+test:
+	CMPQ DX, $16
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·absIntI32(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	JMP  test
+loop:
+	VMOVUPS (BX), Y0
+	VPABSD   Y0, Y0
+	VMOVUPS Y0, (AX)
+	ADDQ    $32, BX
+	ADDQ    $32, AX
+	SUBQ    $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·minI64(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	JMP  test
+loop:
+	VMOVUPD    (BX), Y0
+	VMOVUPD    (CX), Y1
+	VPCMPGTQ   Y1, Y0, Y2
+	VBLENDVPD  Y2, Y1, Y0, Y0
+	VMOVUPD    Y0, (AX)
+	ADDQ       $32, BX
+	ADDQ       $32, CX
+	ADDQ       $32, AX
+	SUBQ       $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·maxI64(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	JMP  test
+loop:
+	VMOVUPD    (BX), Y0
+	VMOVUPD    (CX), Y1
+	VPCMPGTQ   Y1, Y0, Y2
+	VBLENDVPD  Y2, Y0, Y1, Y0
+	VMOVUPD    Y0, (AX)
+	ADDQ       $32, BX
+	ADDQ       $32, CX
+	ADDQ       $32, AX
+	SUBQ       $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·absIntI64(SB), NOSPLIT, $0-24
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ n+16(FP), DX
+	VXORPD Y2, Y2, Y2
+	JMP  test
+loop:
+	VMOVUPD   (BX), Y0
+	VPCMPGTQ  Y0, Y2, Y3
+	VPSUBQ    Y0, Y2, Y1
+	VBLENDVPD Y3, Y1, Y0, Y0
+	VMOVUPD   Y0, (AX)
+	ADDQ      $32, BX
+	ADDQ      $32, AX
+	SUBQ      $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·minU64(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	VMOVUPD ·i64SignBit(SB), Y3
+	JMP  test
+loop:
+	VMOVUPD   (BX), Y0
+	VMOVUPD   (CX), Y1
+	VPXOR     Y3, Y0, Y4
+	VPXOR     Y3, Y1, Y5
+	VPCMPGTQ  Y5, Y4, Y2
+	VBLENDVPD Y2, Y1, Y0, Y0
+	VMOVUPD   Y0, (AX)
+	ADDQ      $32, BX
+	ADDQ      $32, CX
+	ADDQ      $32, AX
+	SUBQ      $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·maxU64(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	VMOVUPD ·i64SignBit(SB), Y3
+	JMP  test
+loop:
+	VMOVUPD   (BX), Y0
+	VMOVUPD   (CX), Y1
+	VPXOR     Y3, Y0, Y4
+	VPXOR     Y3, Y1, Y5
+	VPCMPGTQ  Y5, Y4, Y2
+	VBLENDVPD Y2, Y0, Y1, Y0
+	VMOVUPD   Y0, (AX)
+	ADDQ      $32, BX
+	ADDQ      $32, CX
+	ADDQ      $32, AX
+	SUBQ      $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
+
+TEXT ·clipI32(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ lo+16(FP), CX
+	MOVQ hi+24(FP), DI
+	MOVQ n+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VMOVUPS  (CX), Y1
+	VPMAXSD Y0, Y1, Y1
+	VMOVUPS  (DI), Y2
+	VPMINSD Y1, Y2, Y1
+	VMOVUPS  Y1, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, CX
+	ADDQ     $32, DI
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+
+TEXT ·clipU32(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ lo+16(FP), CX
+	MOVQ hi+24(FP), DI
+	MOVQ n+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPS  (BX), Y0
+	VMOVUPS  (CX), Y1
+	VPMAXUD Y0, Y1, Y1
+	VMOVUPS  (DI), Y2
+	VPMINUD Y1, Y2, Y1
+	VMOVUPS  Y1, (AX)
+	ADDQ     $32, BX
+	ADDQ     $32, CX
+	ADDQ     $32, DI
+	ADDQ     $32, AX
+	SUBQ     $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·reduceMulF32(SB), NOSPLIT, $0-20
+	MOVQ a+0(FP), BX
+	MOVQ n+8(FP), DX
+	VMOVUPS ·expOneF32(SB), Y0
+	JMP  test
+loop:
+	VMULPS (BX), Y0, Y0
+	ADDQ   $32, BX
+	SUBQ   $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VEXTRACTF128 $1, Y0, X1
+	VMULPS X1, X0, X0
+	VSHUFPS $0x4E, X0, X0, X1
+	VMULPS X1, X0, X0
+	VSHUFPS $0x01, X0, X0, X1
+	VMULSS X1, X0, X0
+	VMOVSS X0, ret+16(FP)
+	VZEROUPPER
+	RET
+
+TEXT ·reduceMulF64(SB), NOSPLIT, $0-24
+	MOVQ a+0(FP), BX
+	MOVQ n+8(FP), DX
+	VMOVUPD ·expOneF64(SB), Y0
+	JMP  test
+loop:
+	VMULPD (BX), Y0, Y0
+	ADDQ   $32, BX
+	SUBQ   $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VEXTRACTF128 $1, Y0, X1
+	VMULPD X1, X0, X0
+	VUNPCKHPD X0, X0, X1
+	VMULSD X1, X0, X0
+	VMOVSD X0, ret+16(FP)
 	VZEROUPPER
 	RET

@@ -498,6 +498,34 @@ func TestEmpty(t *testing.T) {
 	if SumSquaresF32(nil) != 0 || NormF64(nil) != 0 {
 		t.Fatal("空切片平方和/范数应为 0")
 	}
+
+	// 超越函数、取整、整数一元/二元与整数截断的空切片。
+	ExpF32(nil, nil)
+	ExpF64(nil, nil)
+	Exp2F32(nil, nil)
+	Exp2F64(nil, nil)
+	LogF32(nil, nil)
+	LogF64(nil, nil)
+	Log2F32(nil, nil)
+	Log2F64(nil, nil)
+	Log10F32(nil, nil)
+	Log10F64(nil, nil)
+	FloorF32(nil, nil)
+	CeilF64(nil, nil)
+	TruncF32(nil, nil)
+	NearbyintF64(nil, nil)
+	HypotF32(nil, nil, nil)
+	HypotF64(nil, nil, nil)
+	SwizzleF32(nil, nil, make([]uint32, 8))
+	RotateRightF64(nil, nil, 1)
+	NegI8(nil, nil)
+	NegU64(nil, nil)
+	AbsI16(nil, nil)
+	AbsI64(nil, nil)
+	MinI64(nil, nil, nil)
+	MaxU64(nil, nil, nil)
+	ClipI32(nil, nil, nil, nil)
+	ClipU32(nil, nil, nil, nil)
 }
 
 func TestAbsNeg(t *testing.T) {
@@ -953,5 +981,253 @@ func TestDot(t *testing.T) {
 	}
 	if got := NormF32([]float32{3, 4}); got != 5 {
 		t.Fatalf("norm 3,4 got %v want 5", got)
+	}
+}
+
+func testIntUnary[T integer](t *testing.T, name string, lanes int, fn func(dst, a []T), want func(x T) T) {
+	r := rand.New(rand.NewSource(12))
+	for _, n := range []int{0, 1, lanes - 1, lanes, lanes + 1, 2*lanes + 3} {
+		a := make([]T, n)
+		for i := range a {
+			a[i] = T(r.Uint64())
+		}
+		dst := make([]T, n)
+		fn(dst, a)
+		for i := range dst {
+			if w := want(a[i]); dst[i] != w {
+				t.Fatalf("%s n=%d i=%d got %v want %v", name, n, i, dst[i], w)
+			}
+		}
+	}
+}
+
+func TestIntegerNegAbs(t *testing.T) {
+	testIntUnary(t, "negI8", 32, NegI8, func(x int8) int8 { return -x })
+	testIntUnary(t, "negU8", 32, NegU8, func(x uint8) uint8 { return -x })
+	testIntUnary(t, "negI16", 16, NegI16, func(x int16) int16 { return -x })
+	testIntUnary(t, "negU16", 16, NegU16, func(x uint16) uint16 { return -x })
+	testIntUnary(t, "negI32", 8, NegI32, func(x int32) int32 { return -x })
+	testIntUnary(t, "negU32", 8, NegU32, func(x uint32) uint32 { return -x })
+	testIntUnary(t, "negI64", 4, NegI64, func(x int64) int64 { return -x })
+	testIntUnary(t, "negU64", 4, NegU64, func(x uint64) uint64 { return -x })
+
+	abs8 := func(x int8) int8 {
+		if x < 0 {
+			return -x
+		}
+		return x
+	}
+	abs16 := func(x int16) int16 {
+		if x < 0 {
+			return -x
+		}
+		return x
+	}
+	abs32 := func(x int32) int32 {
+		if x < 0 {
+			return -x
+		}
+		return x
+	}
+	testIntUnary(t, "absI8", 32, AbsI8, abs8)
+	testIntUnary(t, "absI16", 16, AbsI16, abs16)
+	testIntUnary(t, "absI32", 8, AbsI32, abs32)
+	testIntUnary(t, "absI64", 4, AbsI64, func(x int64) int64 {
+		if x < 0 {
+			return -x
+		}
+		return x
+	})
+}
+
+func TestMinMaxI64(t *testing.T) {
+	r := rand.New(rand.NewSource(13))
+	for _, n := range []int{0, 1, 3, 4, 5, 7, 11} {
+		a := make([]int64, n)
+		b := make([]int64, n)
+		for i := 0; i < n; i++ {
+			a[i] = int64(r.Uint64())
+			b[i] = int64(r.Uint64())
+		}
+		if n > 2 {
+			b[1] = a[1] // 相等时取 a
+		}
+		dst := make([]int64, n)
+		MinI64(dst, a, b)
+		for i := range dst {
+			w := a[i]
+			if b[i] < a[i] {
+				w = b[i]
+			}
+			if dst[i] != w {
+				t.Fatalf("minI64 n=%d i=%d got %d want %d", n, i, dst[i], w)
+			}
+		}
+		MaxI64(dst, a, b)
+		for i := range dst {
+			w := a[i]
+			if b[i] > a[i] {
+				w = b[i]
+			}
+			if dst[i] != w {
+				t.Fatalf("maxI64 n=%d i=%d got %d want %d", n, i, dst[i], w)
+			}
+		}
+	}
+}
+
+func TestMinMaxU64(t *testing.T) {
+	r := rand.New(rand.NewSource(14))
+	for _, n := range []int{0, 1, 3, 4, 5, 9} {
+		a := make([]uint64, n)
+		b := make([]uint64, n)
+		for i := 0; i < n; i++ {
+			a[i] = r.Uint64()
+			b[i] = r.Uint64()
+		}
+		if n > 2 {
+			b[2] = a[2]
+		}
+		dst := make([]uint64, n)
+		MinU64(dst, a, b)
+		for i := range dst {
+			w := a[i]
+			if b[i] < a[i] {
+				w = b[i]
+			}
+			if dst[i] != w {
+				t.Fatalf("minU64 n=%d i=%d got %d want %d", n, i, dst[i], w)
+			}
+		}
+		MaxU64(dst, a, b)
+		for i := range dst {
+			w := a[i]
+			if b[i] > a[i] {
+				w = b[i]
+			}
+			if dst[i] != w {
+				t.Fatalf("maxU64 n=%d i=%d got %d want %d", n, i, dst[i], w)
+			}
+		}
+	}
+}
+
+func TestClipInt(t *testing.T) {
+	for _, n := range []int{0, 7, 8, 9, 17} {
+		a := make([]int32, n)
+		lo := make([]int32, n)
+		hi := make([]int32, n)
+		for i := 0; i < n; i++ {
+			a[i] = int32(i*7 - 30)
+			lo[i] = -5
+			hi[i] = 20
+		}
+		dst := make([]int32, n)
+		ClipI32(dst, a, lo, hi)
+		for i := range dst {
+			w := a[i]
+			if lo[i] > w {
+				w = lo[i]
+			}
+			if w > hi[i] {
+				w = hi[i]
+			}
+			if dst[i] != w {
+				t.Fatalf("clipI32 n=%d i=%d got %d want %d", n, i, dst[i], w)
+			}
+		}
+
+		au := make([]uint32, n)
+		lu := make([]uint32, n)
+		hu := make([]uint32, n)
+		for i := 0; i < n; i++ {
+			au[i] = uint32(i * 9)
+			lu[i] = 3
+			hu[i] = 40
+		}
+		du := make([]uint32, n)
+		ClipU32(du, au, lu, hu)
+		for i := range du {
+			w := au[i]
+			if lu[i] > w {
+				w = lu[i]
+			}
+			if w > hu[i] {
+				w = hu[i]
+			}
+			if du[i] != w {
+				t.Fatalf("clipU32 n=%d i=%d got %d want %d", n, i, du[i], w)
+			}
+		}
+	}
+}
+
+func refReduceMulF32(a []float32) float32 {
+	head := len(a) &^ 7
+	var acc [8]float32
+	for i := range acc {
+		acc[i] = 1
+	}
+	for i := 0; i < head; i += 8 {
+		for j := range acc {
+			acc[j] *= a[i+j]
+		}
+	}
+	var p float32 = 1
+	if head > 0 {
+		p = ((acc[0] * acc[4]) * (acc[2] * acc[6])) * ((acc[1] * acc[5]) * (acc[3] * acc[7]))
+	}
+	for i := head; i < len(a); i++ {
+		p *= a[i]
+	}
+	return p
+}
+
+func refReduceMulF64(a []float64) float64 {
+	head := len(a) &^ 3
+	var acc [4]float64
+	for i := range acc {
+		acc[i] = 1
+	}
+	for i := 0; i < head; i += 4 {
+		for j := range acc {
+			acc[j] *= a[i+j]
+		}
+	}
+	p := 1.0
+	if head > 0 {
+		p = (acc[0] * acc[2]) * (acc[1] * acc[3])
+	}
+	for i := head; i < len(a); i++ {
+		p *= a[i]
+	}
+	return p
+}
+
+func TestReduceMul(t *testing.T) {
+	r := rand.New(rand.NewSource(15))
+	for _, n := range []int{0, 1, 7, 8, 9, 16, 17, 31, 32} {
+		a := randF32(r, n)
+		for i := range a {
+			a[i] = a[i]/10 + 1.5
+		}
+		got := ReduceMulF32(a)
+		want := refReduceMulF32(a)
+		if math.Float32bits(got) != math.Float32bits(want) {
+			t.Fatalf("reduceMul f32 n=%d got %v want %v", n, got, want)
+		}
+
+		d := randF64(r, n)
+		for i := range d {
+			d[i] = d[i]/10 + 1.5
+		}
+		g64 := ReduceMulF64(d)
+		w64 := refReduceMulF64(d)
+		if math.Float64bits(g64) != math.Float64bits(w64) {
+			t.Fatalf("reduceMul f64 n=%d got %v want %v", n, g64, w64)
+		}
+	}
+	if ReduceMulF32(nil) != 1 || ReduceMulF64(nil) != 1 {
+		t.Fatal("空切片乘积应为 1")
 	}
 }

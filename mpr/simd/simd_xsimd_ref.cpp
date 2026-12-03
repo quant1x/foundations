@@ -260,7 +260,7 @@ namespace {
         os << b;
     }
 
-    // Go 侧的逐标量参考值: 每行 `<op> <type> 1 <in-hex> <out-hex>`，op 为 exp / log / exp2 / log2 / log10。
+    // Go 侧的逐标量参考值: 每行 `<op> <type> 1 <in-hex> <out-hex>`，op 为 exp / log / exp2 / log2 / log10 / floor / ceil / trunc / nearbyint。
     // 只给 float / double 用; 与批量路径只差「一次算一个 lane」, 逐元素结果相同。
     template <class T>
     void dump_go_math(std::ofstream &os, const std::vector<T> &scalars) {
@@ -271,6 +271,10 @@ namespace {
             emit_line(os, "exp2", Bits<T>::name(), bits_of(in), bits_of(xsimd::exp2(xsimd::batch<T>(in)).get(0)));
             emit_line(os, "log2", Bits<T>::name(), bits_of(in), bits_of(xsimd::log2(xsimd::batch<T>(in)).get(0)));
             emit_line(os, "log10", Bits<T>::name(), bits_of(in), bits_of(xsimd::log10(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "floor", Bits<T>::name(), bits_of(in), bits_of(xsimd::floor(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "ceil", Bits<T>::name(), bits_of(in), bits_of(xsimd::ceil(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "trunc", Bits<T>::name(), bits_of(in), bits_of(xsimd::trunc(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "nearbyint", Bits<T>::name(), bits_of(in), bits_of(xsimd::nearbyint(xsimd::batch<T>(in)).get(0)));
         }
     }
 

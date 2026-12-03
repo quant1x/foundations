@@ -1802,3 +1802,389 @@ func HypotF64(dst, a, b []float64) {
 		dst[i] = math.Sqrt(math.FMA(a[i], a[i], b[i]*b[i]))
 	}
 }
+
+// FloorF32 向负无穷取整（保留 -0.0 的符号）。
+func FloorF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		floorF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(math.Floor(float64(a[i])))
+	}
+}
+
+// FloorF64 向负无穷取整（保留 -0.0 的符号）。
+func FloorF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		floorF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Floor(a[i])
+	}
+}
+
+// CeilF32 向正无穷取整（保留 -0.0 的符号）。
+func CeilF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		ceilF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(math.Ceil(float64(a[i])))
+	}
+}
+
+// CeilF64 向正无穷取整（保留 -0.0 的符号）。
+func CeilF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		ceilF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Ceil(a[i])
+	}
+}
+
+// TruncF32 向零取整（保留符号）。
+func TruncF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		truncF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(math.Trunc(float64(a[i])))
+	}
+}
+
+// TruncF64 向零取整（保留符号）。
+func TruncF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		truncF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Trunc(a[i])
+	}
+}
+
+// NearbyintF32 按最近偶数取整；NaN 会被静默化。
+func NearbyintF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		nearbyintF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(math.RoundToEven(float64(a[i])))
+	}
+}
+
+// NearbyintF64 按最近偶数取整；NaN 会被静默化。
+func NearbyintF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		nearbyintF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.RoundToEven(a[i])
+	}
+}
+
+// NegI8 计算 dst[i] = -a[i]（按补码回绕）。
+func NegI8(dst, a []int8) {
+	n := minLen(dst, a)
+	head := n &^ 31
+	if head > 0 {
+		negI8(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegU8 计算 dst[i] = -a[i]（按补码回绕）。
+func NegU8(dst, a []uint8) {
+	n := minLen(dst, a)
+	head := n &^ 31
+	if head > 0 {
+		negU8(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegI16 计算 dst[i] = -a[i]（按补码回绕）。
+func NegI16(dst, a []int16) {
+	n := minLen(dst, a)
+	head := n &^ 15
+	if head > 0 {
+		negI16(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegU16 计算 dst[i] = -a[i]（按补码回绕）。
+func NegU16(dst, a []uint16) {
+	n := minLen(dst, a)
+	head := n &^ 15
+	if head > 0 {
+		negU16(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegI32 计算 dst[i] = -a[i]（按补码回绕）。
+func NegI32(dst, a []int32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		negI32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegU32 计算 dst[i] = -a[i]（按补码回绕）。
+func NegU32(dst, a []uint32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		negU32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegI64 计算 dst[i] = -a[i]（按补码回绕）。
+func NegI64(dst, a []int64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		negI64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// NegU64 计算 dst[i] = -a[i]（按补码回绕）。
+func NegU64(dst, a []uint64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		negU64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = -a[i]
+	}
+}
+
+// AbsI8 计算 dst[i] = |a[i]|；最小值的绝对值按补码回绕仍是自身。
+func AbsI8(dst, a []int8) {
+	n := minLen(dst, a)
+	head := n &^ 31
+	if head > 0 {
+		absIntI8(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < 0 {
+			dst[i] = -a[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// AbsI16 计算 dst[i] = |a[i]|；最小值的绝对值按补码回绕仍是自身。
+func AbsI16(dst, a []int16) {
+	n := minLen(dst, a)
+	head := n &^ 15
+	if head > 0 {
+		absIntI16(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < 0 {
+			dst[i] = -a[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// AbsI32 计算 dst[i] = |a[i]|；最小值的绝对值按补码回绕仍是自身。
+func AbsI32(dst, a []int32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		absIntI32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < 0 {
+			dst[i] = -a[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// MinI64 计算 dst[i] = min(a[i], b[i])；两侧相等时取 a[i]。
+func MinI64(dst, a, b []int64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		minI64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if b[i] < a[i] {
+			dst[i] = b[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// MaxI64 计算 dst[i] = max(a[i], b[i])；两侧相等时取 a[i]。
+func MaxI64(dst, a, b []int64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		maxI64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if b[i] > a[i] {
+			dst[i] = b[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// AbsI64 计算 dst[i] = |a[i]|；最小值的绝对值按补码回绕仍是自身。
+func AbsI64(dst, a []int64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		absIntI64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < 0 {
+			dst[i] = -a[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// MinU64 计算 dst[i] = min(a[i], b[i])；两侧相等时取 a[i]。
+func MinU64(dst, a, b []uint64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		minU64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if b[i] < a[i] {
+			dst[i] = b[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// MaxU64 计算 dst[i] = max(a[i], b[i])；两侧相等时取 a[i]。
+func MaxU64(dst, a, b []uint64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		maxU64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if b[i] > a[i] {
+			dst[i] = b[i]
+		} else {
+			dst[i] = a[i]
+		}
+	}
+}
+
+// ClipI32 计算 dst[i] = min(hi[i], max(a[i], lo[i]))。
+func ClipI32(dst, a, lo, hi []int32) {
+	n := minN(len(dst), len(a), len(lo), len(hi))
+	head := n &^ 7
+	if head > 0 {
+		clipI32(&dst[0], &a[0], &lo[0], &hi[0], head)
+	}
+	for i := head; i < n; i++ {
+		t := a[i]
+		if lo[i] > t {
+			t = lo[i]
+		}
+		if t < hi[i] {
+			dst[i] = t
+		} else {
+			dst[i] = hi[i]
+		}
+	}
+}
+
+// ClipU32 计算 dst[i] = min(hi[i], max(a[i], lo[i]))。
+func ClipU32(dst, a, lo, hi []uint32) {
+	n := minN(len(dst), len(a), len(lo), len(hi))
+	head := n &^ 7
+	if head > 0 {
+		clipU32(&dst[0], &a[0], &lo[0], &hi[0], head)
+	}
+	for i := head; i < n; i++ {
+		t := a[i]
+		if lo[i] > t {
+			t = lo[i]
+		}
+		if t < hi[i] {
+			dst[i] = t
+		} else {
+			dst[i] = hi[i]
+		}
+	}
+}
+
+// ReduceMulF32 返回 a 的乘积：整批按 lane 累乘后按 reduce_add 的树形相乘，尾部顺序相乘。
+func ReduceMulF32(a []float32) float32 {
+	head := len(a) &^ 7
+	prod := float32(1)
+	if head > 0 {
+		prod = reduceMulF32(&a[0], head)
+	}
+	for i := head; i < len(a); i++ {
+		prod *= a[i]
+	}
+	return prod
+}
+
+// ReduceMulF64 返回 a 的乘积，归约顺序同 ReduceMulF32。
+func ReduceMulF64(a []float64) float64 {
+	head := len(a) &^ 3
+	prod := 1.0
+	if head > 0 {
+		prod = reduceMulF64(&a[0], head)
+	}
+	for i := head; i < len(a); i++ {
+		prod *= a[i]
+	}
+	return prod
+}

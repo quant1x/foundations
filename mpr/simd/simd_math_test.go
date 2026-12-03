@@ -116,6 +116,14 @@ func TestMathGolden(t *testing.T) {
 	checkF64(t, "log2F64", Log2F64, g["log2"].f64in, g["log2"].f64out)
 	checkF32(t, "log10F32", Log10F32, g["log10"].f32in, g["log10"].f32out)
 	checkF64(t, "log10F64", Log10F64, g["log10"].f64in, g["log10"].f64out)
+	checkF32(t, "floorF32", FloorF32, g["floor"].f32in, g["floor"].f32out)
+	checkF32(t, "ceilF32", CeilF32, g["ceil"].f32in, g["ceil"].f32out)
+	checkF32(t, "truncF32", TruncF32, g["trunc"].f32in, g["trunc"].f32out)
+	checkF32(t, "nearbyintF32", NearbyintF32, g["nearbyint"].f32in, g["nearbyint"].f32out)
+	checkF64(t, "floorF64", FloorF64, g["floor"].f64in, g["floor"].f64out)
+	checkF64(t, "ceilF64", CeilF64, g["ceil"].f64in, g["ceil"].f64out)
+	checkF64(t, "truncF64", TruncF64, g["trunc"].f64in, g["trunc"].f64out)
+	checkF64(t, "nearbyintF64", NearbyintF64, g["nearbyint"].f64in, g["nearbyint"].f64out)
 }
 
 // loadHypot 读 `hypot <type> 1 <a> <b> <r>` 行。

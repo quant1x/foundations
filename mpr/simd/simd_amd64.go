@@ -285,3 +285,87 @@ func hypotF32(dst, a, b *float32, n int)
 
 //go:noescape
 func hypotF64(dst, a, b *float64, n int)
+
+//go:noescape
+func floorF32(dst, a *float32, n int)
+
+//go:noescape
+func floorF64(dst, a *float64, n int)
+
+//go:noescape
+func ceilF32(dst, a *float32, n int)
+
+//go:noescape
+func ceilF64(dst, a *float64, n int)
+
+//go:noescape
+func truncF32(dst, a *float32, n int)
+
+//go:noescape
+func truncF64(dst, a *float64, n int)
+
+//go:noescape
+func nearbyintF32(dst, a *float32, n int)
+
+//go:noescape
+func nearbyintF64(dst, a *float64, n int)
+
+//go:noescape
+func negI8(dst, a *int8, n int)
+
+//go:noescape
+func negU8(dst, a *uint8, n int)
+
+//go:noescape
+func negI16(dst, a *int16, n int)
+
+//go:noescape
+func negU16(dst, a *uint16, n int)
+
+//go:noescape
+func negI32(dst, a *int32, n int)
+
+//go:noescape
+func negU32(dst, a *uint32, n int)
+
+//go:noescape
+func negI64(dst, a *int64, n int)
+
+//go:noescape
+func negU64(dst, a *uint64, n int)
+
+//go:noescape
+func absIntI8(dst, a *int8, n int)
+
+//go:noescape
+func absIntI16(dst, a *int16, n int)
+
+//go:noescape
+func absIntI32(dst, a *int32, n int)
+
+//go:noescape
+func minI64(dst, a, b *int64, n int)
+
+//go:noescape
+func maxI64(dst, a, b *int64, n int)
+
+//go:noescape
+func absIntI64(dst, a *int64, n int)
+
+//go:noescape
+func minU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func maxU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func clipI32(dst, a, lo, hi *int32, n int)
+
+//go:noescape
+func clipU32(dst, a, lo, hi *uint32, n int)
+
+//go:noescape
+func reduceMulF32(a *float32, n int) float32
+
+//go:noescape
+func reduceMulF64(a *float64, n int) float64

@@ -16,7 +16,7 @@
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
-| `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / `hypot` 与 xsimd 参考值对拍 |
+| `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / 取整四则 / `hypot` 与 xsimd 参考值对拍 |
 | `testdata/simd_go_math.txt` | Go 用的超越函数与 hypot 参考值（逐标量位模式） |
 | `simd_bench_test.go` | Go 基准：汇编核与标量循环对照 |
 | `simd_test.zig` | 用例：与参考值逐行比对 + 边界语义 |
