@@ -112,19 +112,20 @@ C++ 列就是锚点 xsimd 14.3.0；Rust / Go 列尚未落地。Zig 列写 `nativ
 | 倒数（近似） | `vrcpps`（f64 用精确除法） | `frecpe`（`.4s` / `.2d`） | `xsimd::reciprocal` | — | `native.reciprocal` | — |
 | 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max` | — |
 | 绝对值 | `vandps` / `vandpd`（清符号位） | `fabs` | `xsimd::abs` | — | `native.abs` | — |
-| 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `simd.eq` 等（通用） | — |
-| 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `simd.select`（通用） | — |
+| 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `native.eq` 等 | — |
+| 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `native.select` | — |
 | 整数加 / 乘 | `vpaddd/q` / `vpmulld` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |
 | 归约求和 | `vextractf128` + `vaddps` + `vhaddps` | `faddp` / `addv` | `xsimd::reduce_add` | — | `native.reduceAdd` | — |
-| 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `simd.exp` 等（通用） | — |
+| 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `native.exp` 等（原生宽度, common 多项式） | — |
 | 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `simd.swizzle` 等（模块定义） | — |
-| 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `simd.batchCast`（通用） | — |
+| 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `native.batchCast` | — |
 | 读写 | `vmovups` / `vmovaps` | `ldr` / `str`（`q`） | `xsimd::load` / `store` | — | `native.load` / `store` | — |
 | 8 / 16 位算术 | `vpaddb/w`、`vpmullw` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | — |
 | popcount | AVX2 无单条；SWAR / 标量 | `cnt` | `xsimd::popcount` | — | `simd.popcount`（通用） | — |
 
 > 表里的 Zig `native.*` 是原生核；`simd.*` 是通用 `@Vector` 实现，LLVM 仍会按目标 CPU
-> 生成 AVX2 / NEON 指令，但没有本表的显式 ISA 分支。未迁移的函数继续走 `simd.*`。
+> 生成 AVX2 / NEON 指令，但没有本表的显式 ISA 分支。`native.exp` 这类超越函数是原生宽度下的
+> common 多项式实现（与 xsimd common 同算法），并没有额外的 ISA 分支。
 
 ## 3. 依赖
 

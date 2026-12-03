@@ -130,3 +130,116 @@ pub fn store(comptime B: type, p: [*]@typeInfo(B).vector.child, v: B) void {
     if (comptime backend == .neon) return arm.store(B, p, v);
     simd.store(B, p, v);
 }
+
+// --- 超越函数: 原生宽度下的 common 多项式实现 ---
+pub fn exp(a: anytype) @TypeOf(a) {
+    return simd.exp(a);
+}
+pub fn exp2(a: anytype) @TypeOf(a) {
+    return simd.exp2(a);
+}
+pub fn exp10(a: anytype) @TypeOf(a) {
+    return simd.exp10(a);
+}
+pub fn expm1(a: anytype) @TypeOf(a) {
+    return simd.expm1(a);
+}
+pub fn log(a: anytype) @TypeOf(a) {
+    return simd.log(a);
+}
+pub fn log2(a: anytype) @TypeOf(a) {
+    return simd.log2(a);
+}
+pub fn log10(a: anytype) @TypeOf(a) {
+    return simd.log10(a);
+}
+pub fn log1p(a: anytype) @TypeOf(a) {
+    return simd.log1p(a);
+}
+pub fn pow(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return simd.pow(a, b);
+}
+pub fn cbrt(a: anytype) @TypeOf(a) {
+    return simd.cbrt(a);
+}
+pub fn sin(a: anytype) @TypeOf(a) {
+    return simd.sin(a);
+}
+pub fn cos(a: anytype) @TypeOf(a) {
+    return simd.cos(a);
+}
+pub const Sincos = simd.Sincos;
+pub fn sincos(a: anytype) Sincos(@TypeOf(a)) {
+    return simd.sincos(a);
+}
+pub fn tan(a: anytype) @TypeOf(a) {
+    return simd.tan(a);
+}
+pub fn asin(a: anytype) @TypeOf(a) {
+    return simd.asin(a);
+}
+pub fn acos(a: anytype) @TypeOf(a) {
+    return simd.acos(a);
+}
+pub fn atan(a: anytype) @TypeOf(a) {
+    return simd.atan(a);
+}
+pub fn atan2(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return simd.atan2(a, b);
+}
+pub fn sinh(a: anytype) @TypeOf(a) {
+    return simd.sinh(a);
+}
+pub fn cosh(a: anytype) @TypeOf(a) {
+    return simd.cosh(a);
+}
+pub fn tanh(a: anytype) @TypeOf(a) {
+    return simd.tanh(a);
+}
+pub fn asinh(a: anytype) @TypeOf(a) {
+    return simd.asinh(a);
+}
+pub fn acosh(a: anytype) @TypeOf(a) {
+    return simd.acosh(a);
+}
+pub fn atanh(a: anytype) @TypeOf(a) {
+    return simd.atanh(a);
+}
+pub fn erf(a: anytype) @TypeOf(a) {
+    return simd.erf(a);
+}
+pub fn erfc(a: anytype) @TypeOf(a) {
+    return simd.erfc(a);
+}
+pub fn tgamma(a: anytype) @TypeOf(a) {
+    return simd.tgamma(a);
+}
+pub fn lgamma(a: anytype) @TypeOf(a) {
+    return simd.lgamma(a);
+}
+
+// --- 比较 / 选择 / 转换: 原生宽度, LLVM 选 vcmpps / vblendvps / vcvttps2dq 等 ---
+pub fn eq(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.eq(a, b);
+}
+pub fn neq(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.neq(a, b);
+}
+pub fn lt(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.lt(a, b);
+}
+pub fn le(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.le(a, b);
+}
+pub fn gt(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.gt(a, b);
+}
+pub fn ge(a: anytype, b: @TypeOf(a)) simd.BoolOf(@TypeOf(a)) {
+    return simd.ge(a, b);
+}
+pub fn select(cond: anytype, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return simd.select(cond, a, b);
+}
+pub fn batchCast(comptime U: type, a: anytype) @Vector(lanes(simd.scalarOf(@TypeOf(a))), U) {
+    return simd.batchCast(U, a);
+}

@@ -50,6 +50,11 @@ test "native f32 / f64 core" {
     const loaded = native.load(B, &buffer);
     try std.testing.expectEqual(a, loaded);
 
+    try std.testing.expectEqual(simd.exp(a), native.exp(a));
+    try std.testing.expectEqual(simd.log(a), native.log(a));
+    try std.testing.expectEqual(simd.sin(a), native.sin(a));
+    try std.testing.expectEqual(simd.select(simd.lt(a, b), a, b), native.select(native.lt(a, b), a, b));
+
     const D = native.Batch(f64);
     const dn = native.lanes(f64);
     var dl: [dn]f64 = undefined;
