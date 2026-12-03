@@ -327,6 +327,31 @@ namespace {
         }
     }
 
+    // Go 侧补充的逐标量参考值: 格式同 dump_go_math, 单独成段追加在参考文件尾部。
+    template <class T>
+    void dump_go_math_extra(std::ofstream &os, const std::vector<T> &scalars) {
+        for (size_t i = 0; i < scalars.size(); ++i) {
+            T in = scalars[i];
+            emit_line(os, "exp10", Bits<T>::name(), bits_of(in), bits_of(xsimd::exp10(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "expm1", Bits<T>::name(), bits_of(in), bits_of(xsimd::expm1(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "log1p", Bits<T>::name(), bits_of(in), bits_of(xsimd::log1p(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "cbrt", Bits<T>::name(), bits_of(in), bits_of(xsimd::cbrt(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "round", Bits<T>::name(), bits_of(in), bits_of(xsimd::round(xsimd::batch<T>(in)).get(0)));
+        }
+    }
+
+    // Go 侧的归约参考值: 每个整批一行 `<op> <type> 1 <out>`, 只有结果一个位模式。
+    template <class T>
+    void dump_go_reduce(std::ofstream &os, const std::vector<T> &scalars) {
+        using B            = xsimd::batch<T>;
+        constexpr size_t N = B::size;
+        for (size_t i = 0; i + N <= scalars.size(); i += N) {
+            B v = B::load_unaligned(scalars.data() + i);
+            emit_scalar(os, "reduce_min", xsimd::reduce_min(v));
+            emit_scalar(os, "reduce_max", xsimd::reduce_max(v));
+        }
+    }
+
     template <class T, size_t N>
     void run_type(std::ofstream &os, const std::vector<T> &scalars) {
         using B            = xsimd::batch<T>;
@@ -678,6 +703,8 @@ int main(int argc, char **argv) {
             dump_go_math<float>(go_ref, v);
             dump_hypot<float>(go_ref, v);
             dump_pow<float>(go_ref, v);
+            dump_go_math_extra<float>(go_ref, v);
+            dump_go_reduce<float>(go_ref, v);
         }
     }
     {
@@ -690,6 +717,8 @@ int main(int argc, char **argv) {
             dump_go_math<double>(go_ref, v);
             dump_hypot<double>(go_ref, v);
             dump_pow<double>(go_ref, v);
+            dump_go_math_extra<double>(go_ref, v);
+            dump_go_reduce<double>(go_ref, v);
         }
     }
     {

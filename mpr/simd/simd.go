@@ -2277,3 +2277,529 @@ func ReduceMulF64(a []float64) float64 {
 	}
 	return prod
 }
+
+// exp10 的常量取自 xsimd 的 common 实现：归约用 log2(10) 的 hi/lo 两段，
+// 多项式是 5 项 Horner（f32）与 p/d 有理式（f64）。
+var (
+	exp10InvLog2f = math.Float32frombits(0x40549a78)
+	exp10Log2Hif  = math.Float32frombits(0x3e9a0000)
+	exp10Log2Lof  = math.Float32frombits(0x39826a14)
+	exp10C5f      = math.Float32frombits(0x3e54dff1)
+	exp10C4f      = math.Float32frombits(0x3f0aacef)
+	exp10C3f      = math.Float32frombits(0x3f95eb4c)
+	exp10C2f      = math.Float32frombits(0x400237da)
+	exp10C1f      = math.Float32frombits(0x4029a926)
+	exp10C0f      = math.Float32frombits(0x40135d8e)
+	exp10MinLogf  = math.Float32frombits(0xc2179999)
+	exp10MaxLogf  = math.Float32frombits(0x4218ec59)
+
+	exp10InvLog2d = math.Float64frombits(0x400a934f0979a371)
+	exp10Log2Hid  = math.Float64frombits(0x3fd3440000000000)
+	exp10Log2Lod  = math.Float64frombits(0x3ed3509f79fef312)
+	exp10P3d      = math.Float64frombits(0x3fa4fd75f3062dd4)
+	exp10P2d      = math.Float64frombits(0x40277d9474c55934)
+	exp10P1d      = math.Float64frombits(0x40796b7a050349e4)
+	exp10P0d      = math.Float64frombits(0x40a2b4798e134a01)
+	exp10D2d      = math.Float64frombits(0x405545fdce51ca08)
+	exp10D1d      = math.Float64frombits(0x4093e05eefd67782)
+	exp10D0d      = math.Float64frombits(0x40a03f37650df6e2)
+	exp10MinLogd  = math.Float64frombits(0xc0734413509f79fe)
+	exp10MaxLogd  = math.Float64frombits(0x40734413509f79fe)
+)
+
+// exp10ScalarF32 复现 xsimd 的 f32 exp10：就近舍入取 k，两段补偿归约，
+// 5 项 Horner 后乘 x 加 1，再按 2^k 缩放并处理上下溢。
+func exp10ScalarF32(a float32) float32 {
+	k := float32(math.RoundToEven(float64(a * exp10InvLog2f)))
+	x0 := fma32(-k, exp10Log2Hif, a)
+	x := x0 - fma32(k, exp10Log2Lof, 0)
+	h := exp10C5f
+	h = fma32(x, h, exp10C4f)
+	h = fma32(x, h, exp10C3f)
+	h = fma32(x, h, exp10C2f)
+	h = fma32(x, h, exp10C1f)
+	h = fma32(x, h, exp10C0f)
+	r := 1 + fma32(h, x, 0)
+	if a <= exp10MinLogf {
+		return 0
+	}
+	r *= math.Float32frombits((uint32(int32(k)) + 127) << 23)
+	if a >= exp10MaxLogf {
+		return float32(math.Inf(1))
+	}
+	return r
+}
+
+// exp10ScalarF64 复现 xsimd 的 f64 exp10：归约两段都用单次舍入，
+// 多项式是 p(x²)·x / (d(x²) - p(x²)·x) 的形式。
+func exp10ScalarF64(a float64) float64 {
+	k := math.RoundToEven(a * exp10InvLog2d)
+	x0 := math.FMA(-k, exp10Log2Hid, a)
+	x := math.FMA(-k, exp10Log2Lod, x0)
+	xx := x * x
+	p := exp10P3d
+	p = math.FMA(xx, p, exp10P2d)
+	p = math.FMA(xx, p, exp10P1d)
+	p = math.FMA(xx, p, exp10P0d)
+	px := x * p
+	d := xx + exp10D2d
+	d = math.FMA(xx, d, exp10D1d)
+	d = math.FMA(xx, d, exp10D0d)
+	x2 := px / (d - px)
+	r := 1 + (x2 + x2)
+	if a <= exp10MinLogd {
+		return 0
+	}
+	r *= math.Float64frombits((uint64(int64(k)) + 1023) << 52)
+	if a >= exp10MaxLogd {
+		return math.Inf(1)
+	}
+	return r
+}
+
+// expm1ScalarF32 复现 xsimd 的 f32 expm1：与 exp 共用归约，多项式改为
+// 补偿形式，最后按 k 的大小决定用哪一种求 y 的算式。
+func expm1ScalarF32(a float32) float32 {
+	k := float32(math.RoundToEven(float64(a * expInvLog2f)))
+	x0 := fma32(-k, expLog2Hif, a)
+	x := fma32(-k, expLog2Lof, x0)
+	hx := x * 0.5
+	hxs := x * hx
+	r := bitFloat32(0x3acf6db4)
+	r = fma32(hxs, r, bitFloat32(0xbd08887f))
+	r = fma32(hxs, r, 1)
+	t := fma32(-r, hx, 3)
+	e := hxs * ((r - t) / (6 - fma32(x, t, 0)))
+	e = fma32(x, e, -hxs)
+	ik := int32(k)
+	two2mk := math.Float32frombits((127 - uint32(ik)) << 23)
+	y := (1 - two2mk) - (e - x)
+	y *= math.Float32frombits((uint32(ik) + 127) << 23)
+	if a < bitFloat32(0xc17f1402) {
+		return -1
+	}
+	if a > expMaxLogf {
+		return float32(math.Inf(1))
+	}
+	return y
+}
+
+// expm1ScalarF64 复现 xsimd 的 f64 expm1；k < 20 与否则走两条不同的补偿式。
+func expm1ScalarF64(a float64) float64 {
+	k := math.RoundToEven(a * expInvLog2d)
+	hi := math.FMA(-k, expLog2Hid, a)
+	lo := math.FMA(k, expLog2Lod, 0)
+	x := hi - lo
+	hxs := (x * x) * 0.5
+	r := bitFloat64(0xbe8afdb76e09c32d)
+	r = math.FMA(hxs, r, bitFloat64(0x3ed0cfca86e65239))
+	r = math.FMA(hxs, r, bitFloat64(0xbf14ce199eaadbb7))
+	r = math.FMA(hxs, r, bitFloat64(0x3f5a01a019fe5585))
+	r = math.FMA(hxs, r, bitFloat64(0xbfa11111111110f4))
+	r = math.FMA(hxs, r, 1)
+	t := 3 - math.FMA(r*0.5, x, 0)
+	e := hxs * ((r - t) / (6 - math.FMA(x, t, 0)))
+	c := (hi - x) - lo
+	e = math.FMA(x, e-c, 0) - c - hxs
+	ik := int64(k)
+	two2mk := math.Float64frombits((1023 - uint64(ik)) << 52)
+	var y float64
+	if k < 20 {
+		y = (1 - two2mk) - (e - x)
+	} else {
+		y = 1 + (x - (e + two2mk))
+	}
+	y *= math.Float64frombits((uint64(ik) + 1023) << 52)
+	if a < bitFloat64(0xc04205966f2b4f12) {
+		return -1
+	}
+	if a > 709.782712893384 {
+		return math.Inf(1)
+	}
+	return y
+}
+
+// cbrtScalarF32 复现 xsimd 的 f32 cbrt：按 frexp 的阶码拆成 3 的倍数，
+// 多项式初值后用一步牛顿迭代，最后补回符号与次正规缩放。
+func cbrtScalarF32(a float32) float32 {
+	z0 := math.Float32frombits(math.Float32bits(a) & 0x7fffffff)
+	denormal := z0 < bitFloat32(0x00800000)
+	z := z0
+	f := float32(1)
+	if denormal {
+		z = z0 * 8388608
+		f = bitFloat32(0x3ba14518)
+	}
+	bits := math.Float32bits(z)
+	exp := int32((bits&0x7f800000)>>23) - 126
+	frac := math.Float32frombits((bits &^ 0x7f800000) | 0x3f000000)
+	if z == 0 {
+		frac, exp = 0, 0
+	}
+	h := bitFloat32(0xbe09e49a)
+	h = fma32(frac, h, bitFloat32(0x3f0bf0fe))
+	h = fma32(frac, h, bitFloat32(0xbf745265))
+	h = fma32(frac, h, bitFloat32(0x3f91eb77))
+	x := fma32(frac, h, bitFloat32(0x3ece0609))
+	e1a := exp
+	if e1a < 0 {
+		e1a = -e1a
+	}
+	e1 := e1a / 3
+	re := e1a - e1*3
+	e := int32(0)
+	if exp > 0 {
+		e = e1
+	} else if exp < 0 {
+		e = -e1
+	}
+	cbrt2 := bitFloat32(0x3f4b2ff5)
+	cbrt4 := bitFloat32(0x3f214518)
+	if exp >= 0 {
+		cbrt2 = bitFloat32(0x3fa14518)
+		cbrt4 = bitFloat32(0x3fcb2ff5)
+	}
+	fact := float32(1)
+	if re == 1 {
+		fact = cbrt2
+	} else if re == 2 {
+		fact = cbrt4
+	}
+	x = (x * fact) * math.Float32frombits((uint32(e)+127)<<23)
+	d := x - z/(x*x)
+	x -= fma32(d, 1.0/3.0, 0)
+	x = math.Float32frombits(math.Float32bits(x)|(math.Float32bits(a)&0x80000000)) * f
+	if a == 0 || math.IsInf(float64(a), 0) {
+		return a
+	}
+	return x
+}
+
+// cbrtScalarF64 复现 xsimd 的 f64 cbrt；与 f32 同构，牛顿迭代做两步。
+func cbrtScalarF64(a float64) float64 {
+	z0 := math.Float64frombits(math.Float64bits(a) & 0x7fffffffffffffff)
+	denormal := z0 < bitFloat64(0x0010000000000000)
+	z := z0
+	f := 1.0
+	if denormal {
+		z = z0 * 4503599627370496
+		f = bitFloat64(0x3ed428a2f98d7286)
+	}
+	bits := math.Float64bits(z)
+	exp := int64((bits&0x7ff0000000000000)>>52) - 1022
+	frac := math.Float64frombits((bits &^ 0x7ff0000000000000) | 0x3fe0000000000000)
+	if z == 0 {
+		frac, exp = 0, 0
+	}
+	h := bitFloat64(0xbfc13c93386fdff6)
+	h = math.FMA(frac, h, bitFloat64(0x3fe17e1fc7e59d58))
+	h = math.FMA(frac, h, bitFloat64(0xbfee8a4ca3ba37b8))
+	h = math.FMA(frac, h, bitFloat64(0x3ff23d6ee505873a))
+	x := math.FMA(frac, h, bitFloat64(0x3fd9c0c12122a4fe))
+	e1a := exp
+	if e1a < 0 {
+		e1a = -e1a
+	}
+	e1 := e1a / 3
+	re := e1a - e1*3
+	e := int64(0)
+	if exp > 0 {
+		e = e1
+	} else if exp < 0 {
+		e = -e1
+	}
+	cbrt2 := bitFloat64(0x3fe965fea53d6e3d)
+	cbrt4 := bitFloat64(0x3fe428a2f98d728b)
+	if exp >= 0 {
+		cbrt2 = bitFloat64(0x3ff428a2f98d728b)
+		cbrt4 = bitFloat64(0x3ff965fea53d6e3d)
+	}
+	fact := 1.0
+	if re == 1 {
+		fact = cbrt2
+	} else if re == 2 {
+		fact = cbrt4
+	}
+	x = (x * fact) * math.Float64frombits((uint64(e)+1023)<<52)
+	third := 1.0 / 3.0
+	d := x - z/(x*x)
+	x -= math.FMA(d, third, 0)
+	d = x - z/(x*x)
+	x -= math.FMA(d, third, 0)
+	x = math.Float64frombits(math.Float64bits(x)|(math.Float64bits(a)&0x8000000000000000)) * f
+	if a == 0 || math.IsInf(a, 0) {
+		return a
+	}
+	return x
+}
+
+// roundScalarF32 复现 xsimd 的 f32 round：先取绝对值向上取整，再比较
+// 「ceil - 0.5」决定是否退一格，最后补回符号；超过 2^24 直接原样返回。
+func roundScalarF32(a float32) float32 {
+	v := math.Float32frombits(math.Float32bits(a) & 0x7fffffff)
+	c := float32(math.Ceil(float64(v)))
+	cp := c
+	if c-0.5 > v {
+		cp = c - 1
+	}
+	if v > 16777216 {
+		return a
+	}
+	return math.Float32frombits(math.Float32bits(cp) | (math.Float32bits(a) & 0x80000000))
+}
+
+// roundScalarF64 复现 xsimd 的 f64 round；阈值是 2^53。
+func roundScalarF64(a float64) float64 {
+	v := math.Float64frombits(math.Float64bits(a) & 0x7fffffffffffffff)
+	c := math.Ceil(v)
+	cp := c
+	if c-0.5 > v {
+		cp = c - 1
+	}
+	if v > 9007199254740992 {
+		return a
+	}
+	return math.Float64frombits(math.Float64bits(cp) | (math.Float64bits(a) & 0x8000000000000000))
+}
+
+// minScalarF32 / maxScalarF32 是 xsimd 的 min / max：任一侧为 NaN 或两侧相等时取第一个参数。
+func minScalarF32(a, b float32) float32 {
+	if b < a {
+		return b
+	}
+	return a
+}
+
+func maxScalarF32(a, b float32) float32 {
+	if a < b {
+		return b
+	}
+	return a
+}
+
+func minScalarF64(a, b float64) float64 {
+	if b < a {
+		return b
+	}
+	return a
+}
+
+func maxScalarF64(a, b float64) float64 {
+	if a < b {
+		return b
+	}
+	return a
+}
+
+// Exp10F32 逐 lane 计算 10^a，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Exp10F32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = exp10ScalarF32(a[i])
+	}
+}
+
+// Exp10F64 逐 lane 计算 10^a，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Exp10F64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = exp10ScalarF64(a[i])
+	}
+}
+
+// Expm1F32 逐 lane 计算 e^a - 1，小参数下不与 1 相消。
+func Expm1F32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = expm1ScalarF32(a[i])
+	}
+}
+
+// Expm1F64 逐 lane 计算 e^a - 1，语义同 Expm1F32。
+func Expm1F64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = expm1ScalarF64(a[i])
+	}
+}
+
+// Log1pF32 逐 lane 计算 ln(1+a)，标量实现与 asinh / atanh 共用。
+func Log1pF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = log1pScalarF32(a[i])
+	}
+}
+
+// Log1pF64 逐 lane 计算 ln(1+a)，语义同 Log1pF32。
+func Log1pF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = log1pScalarF64(a[i])
+	}
+}
+
+// CbrtF32 逐 lane 计算立方根，负数的结果取负。
+func CbrtF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = cbrtScalarF32(a[i])
+	}
+}
+
+// CbrtF64 逐 lane 计算立方根，语义同 CbrtF32。
+func CbrtF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = cbrtScalarF64(a[i])
+	}
+}
+
+// RoundF32 逐 lane 取整，半值远离零；|a| > 2^24 时原样返回。
+func RoundF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = roundScalarF32(a[i])
+	}
+}
+
+// RoundF64 逐 lane 取整，半值远离零；|a| > 2^53 时原样返回。
+func RoundF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = roundScalarF64(a[i])
+	}
+}
+
+// ReduceMinF32 返回 a 的最小值：整批按 lane 取 min，再按 min(高半, 低半) 的对半树归约，
+// 尾部顺序取 min。空切片返回 +Inf。
+func ReduceMinF32(a []float32) float32 {
+	n := len(a)
+	if n == 0 {
+		return float32(math.Inf(1))
+	}
+	var acc [8]float32
+	head := n &^ 7
+	if head == 0 {
+		res := a[0]
+		for i := 1; i < n; i++ {
+			res = minScalarF32(res, a[i])
+		}
+		return res
+	}
+	copy(acc[:], a[:8])
+	for i := 8; i < head; i += 8 {
+		for j := 0; j < 8; j++ {
+			acc[j] = minScalarF32(acc[j], a[i+j])
+		}
+	}
+	for h := 4; h > 0; h /= 2 {
+		for i := 0; i < h; i++ {
+			acc[i] = minScalarF32(acc[i+h], acc[i])
+		}
+	}
+	res := acc[0]
+	for i := head; i < n; i++ {
+		res = minScalarF32(res, a[i])
+	}
+	return res
+}
+
+// ReduceMinF64 返回 a 的最小值，归约顺序同 ReduceMinF32（4 lane 一批）。
+func ReduceMinF64(a []float64) float64 {
+	n := len(a)
+	if n == 0 {
+		return math.Inf(1)
+	}
+	var acc [4]float64
+	head := n &^ 3
+	if head == 0 {
+		res := a[0]
+		for i := 1; i < n; i++ {
+			res = minScalarF64(res, a[i])
+		}
+		return res
+	}
+	copy(acc[:], a[:4])
+	for i := 4; i < head; i += 4 {
+		for j := 0; j < 4; j++ {
+			acc[j] = minScalarF64(acc[j], a[i+j])
+		}
+	}
+	for h := 2; h > 0; h /= 2 {
+		for i := 0; i < h; i++ {
+			acc[i] = minScalarF64(acc[i+h], acc[i])
+		}
+	}
+	res := acc[0]
+	for i := head; i < n; i++ {
+		res = minScalarF64(res, a[i])
+	}
+	return res
+}
+
+// ReduceMaxF32 返回 a 的最大值，归约顺序同 ReduceMinF32。空切片返回 -Inf。
+func ReduceMaxF32(a []float32) float32 {
+	n := len(a)
+	if n == 0 {
+		return float32(math.Inf(-1))
+	}
+	var acc [8]float32
+	head := n &^ 7
+	if head == 0 {
+		res := a[0]
+		for i := 1; i < n; i++ {
+			res = maxScalarF32(res, a[i])
+		}
+		return res
+	}
+	copy(acc[:], a[:8])
+	for i := 8; i < head; i += 8 {
+		for j := 0; j < 8; j++ {
+			acc[j] = maxScalarF32(acc[j], a[i+j])
+		}
+	}
+	for h := 4; h > 0; h /= 2 {
+		for i := 0; i < h; i++ {
+			acc[i] = maxScalarF32(acc[i+h], acc[i])
+		}
+	}
+	res := acc[0]
+	for i := head; i < n; i++ {
+		res = maxScalarF32(res, a[i])
+	}
+	return res
+}
+
+// ReduceMaxF64 返回 a 的最大值，归约顺序同 ReduceMinF64。
+func ReduceMaxF64(a []float64) float64 {
+	n := len(a)
+	if n == 0 {
+		return math.Inf(-1)
+	}
+	var acc [4]float64
+	head := n &^ 3
+	if head == 0 {
+		res := a[0]
+		for i := 1; i < n; i++ {
+			res = maxScalarF64(res, a[i])
+		}
+		return res
+	}
+	copy(acc[:], a[:4])
+	for i := 4; i < head; i += 4 {
+		for j := 0; j < 4; j++ {
+			acc[j] = maxScalarF64(acc[j], a[i+j])
+		}
+	}
+	for h := 2; h > 0; h /= 2 {
+		for i := 0; i < h; i++ {
+			acc[i] = maxScalarF64(acc[i+h], acc[i])
+		}
+	}
+	res := acc[0]
+	for i := head; i < n; i++ {
+		res = maxScalarF64(res, a[i])
+	}
+	return res
+}

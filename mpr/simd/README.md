@@ -14,7 +14,7 @@
 | `simd.rs` | Rust 入口：`Batch<T, N>`、`Float` 与对外函数；对外模块名 `mpr::simd` |
 | `simd_amd64.rs` | Rust 的 AVX2 核（加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、f32 的 `rsqrt_approx` / `rcp_approx`）；只在 `-C target-feature=+avx2` 下编入 |
 | `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词，以及整数的算术/最值/归约/移位/旋转/popcount/饱和/高低半乘 |
-| `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、取整、比较/选择、类型转换、洗牌、归约、点积，超越函数（指数、对数、幂、三角、反三角、双曲、误差、伽马），整数加减乘与最值 |
+| `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、取整、比较/选择、类型转换、洗牌、归约、点积，超越函数（指数、对数、幂与开方、三角、反三角、双曲、误差、伽马），整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
 | `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |
@@ -22,8 +22,8 @@
 | `simd_gamma.go` | Go 的 `tgamma` / `lgamma`（含 `sin_pi` 与 `stirling`） |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
-| `simd_math_test.go` | Go 的超越函数与参考值对拍，以及同 libm 的抽样对照 |
-| `testdata/simd_go_math.txt` | Go 用的超越函数、`hypot` 与 `pow` 参考值（逐标量位模式） |
+| `simd_math_test.go` | Go 的超越函数、`hypot` / `pow` 与归约与参考值对拍，以及同 libm 的抽样对照 |
+| `testdata/simd_go_math.txt` | Go 用的超越函数、`hypot` / `pow` 与 `reduce_min` / `reduce_max` 参考值（逐标量位模式，3504 行） |
 | `simd_bench_test.go` | Go 基准：汇编核与标量循环对照 |
 | `simd_test.zig` | 用例：与参考值逐行比对、边界语义、分派入口与通用实现的逐 lane 对齐 |
 | `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（5154 行） |

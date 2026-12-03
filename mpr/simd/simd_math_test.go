@@ -119,6 +119,16 @@ func TestMathGolden(t *testing.T) {
 	checkF64(t, "log2F64", Log2F64, g["log2"].f64in, g["log2"].f64out)
 	checkF32(t, "log10F32", Log10F32, g["log10"].f32in, g["log10"].f32out)
 	checkF64(t, "log10F64", Log10F64, g["log10"].f64in, g["log10"].f64out)
+	checkF32(t, "exp10F32", Exp10F32, g["exp10"].f32in, g["exp10"].f32out)
+	checkF64(t, "exp10F64", Exp10F64, g["exp10"].f64in, g["exp10"].f64out)
+	checkF32(t, "expm1F32", Expm1F32, g["expm1"].f32in, g["expm1"].f32out)
+	checkF64(t, "expm1F64", Expm1F64, g["expm1"].f64in, g["expm1"].f64out)
+	checkF32(t, "log1pF32", Log1pF32, g["log1p"].f32in, g["log1p"].f32out)
+	checkF64(t, "log1pF64", Log1pF64, g["log1p"].f64in, g["log1p"].f64out)
+	checkF32(t, "cbrtF32", CbrtF32, g["cbrt"].f32in, g["cbrt"].f32out)
+	checkF64(t, "cbrtF64", CbrtF64, g["cbrt"].f64in, g["cbrt"].f64out)
+	checkF32(t, "roundF32", RoundF32, g["round"].f32in, g["round"].f32out)
+	checkF64(t, "roundF64", RoundF64, g["round"].f64in, g["round"].f64out)
 	checkF32(t, "floorF32", FloorF32, g["floor"].f32in, g["floor"].f32out)
 	checkF32(t, "ceilF32", CeilF32, g["ceil"].f32in, g["ceil"].f32out)
 	checkF32(t, "truncF32", TruncF32, g["trunc"].f32in, g["trunc"].f32out)
@@ -848,6 +858,165 @@ func TestTrigF64AgainstLibm(t *testing.T) {
 		}
 		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
 			t.Fatalf("cos i=%d v=%g got=%g want=%g", i, v, dst[i], want)
+		}
+	}
+}
+
+// loadReduce 读 `<op> <type> 1 <out-hex>` 行，用于 reduce_min / reduce_max 这类
+// 只给一个结果的归约参考值。
+func loadReduce(t *testing.T, op string) (w32 []float32, w64 []float64) {
+	t.Helper()
+	f, err := os.Open("testdata/simd_go_math.txt")
+	if err != nil {
+		t.Fatalf("打开参考值失败: %v", err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) != 4 || fields[0] != op {
+			continue
+		}
+		switch fields[1] {
+		case "f32":
+			var v uint32
+			fmt.Sscanf(fields[3], "%x", &v)
+			w32 = append(w32, math.Float32frombits(v))
+		case "f64":
+			var v uint64
+			fmt.Sscanf(fields[3], "%x", &v)
+			w64 = append(w64, math.Float64frombits(v))
+		}
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatalf("读参考值失败: %v", err)
+	}
+	if len(w32) == 0 || len(w64) == 0 {
+		t.Fatalf("参考值缺少 %s", op)
+	}
+	return
+}
+
+// TestReduceMinMaxGolden 逐个整批比对 reduce_min / reduce_max：参考值的第 i 行
+// 对应语料里第 i 个 8 lane（f32）/ 4 lane（f64）批次。
+func TestReduceMinMaxGolden(t *testing.T) {
+	g := loadMathGolden(t)
+	corpus32 := g["exp"].f32in
+	corpus64 := g["exp"].f64in
+	cases := []struct {
+		op  string
+		f32 func([]float32) float32
+		f64 func([]float64) float64
+	}{
+		{"reduce_min", ReduceMinF32, ReduceMinF64},
+		{"reduce_max", ReduceMaxF32, ReduceMaxF64},
+	}
+	for _, tc := range cases {
+		w32, w64 := loadReduce(t, tc.op)
+		if len(w32)*8 != len(corpus32) || len(w64)*4 != len(corpus64) {
+			t.Fatalf("%s 行数不匹配: f32 %d 行 / %d 个数, f64 %d 行 / %d 个数",
+				tc.op, len(w32), len(corpus32), len(w64), len(corpus64))
+		}
+		for i, want := range w32 {
+			got := tc.f32(corpus32[i*8 : i*8+8])
+			if !sameF32(got, want) {
+				t.Fatalf("%s f32 b=%d got=%08x want=%08x", tc.op, i, math.Float32bits(got), math.Float32bits(want))
+			}
+		}
+		for i, want := range w64 {
+			got := tc.f64(corpus64[i*4 : i*4+4])
+			if !sameF64(got, want) {
+				t.Fatalf("%s f64 b=%d got=%016x want=%016x", tc.op, i, math.Float64bits(got), math.Float64bits(want))
+			}
+		}
+	}
+}
+
+// TestReduceMinMaxEdges 覆盖空切片、跨批累加与尾部。
+func TestReduceMinMaxEdges(t *testing.T) {
+	if got := ReduceMinF32(nil); !math.IsInf(float64(got), 1) {
+		t.Fatalf("ReduceMinF32(nil)=%v, 期望 +Inf", got)
+	}
+	if got := ReduceMaxF32(nil); !math.IsInf(float64(got), -1) {
+		t.Fatalf("ReduceMaxF32(nil)=%v, 期望 -Inf", got)
+	}
+	if got := ReduceMinF64(nil); !math.IsInf(got, 1) {
+		t.Fatalf("ReduceMinF64(nil)=%v, 期望 +Inf", got)
+	}
+	if got := ReduceMaxF64(nil); !math.IsInf(got, -1) {
+		t.Fatalf("ReduceMaxF64(nil)=%v, 期望 -Inf", got)
+	}
+
+	a32 := []float32{5, 3, 9, 1, 7, 2, 8, 6, 4, 0, 11, 10, 12}
+	if got := ReduceMinF32(a32); got != 0 {
+		t.Fatalf("ReduceMinF32 跨批 + 尾部 = %v, 期望 0", got)
+	}
+	if got := ReduceMaxF32(a32); got != 12 {
+		t.Fatalf("ReduceMaxF32 跨批 + 尾部 = %v, 期望 12", got)
+	}
+	a64 := []float64{5, 3, 9, 1, 7, 2, 8, 6, 4, 0, 11, 10, 12}
+	if got := ReduceMinF64(a64); got != 0 {
+		t.Fatalf("ReduceMinF64 跨批 + 尾部 = %v, 期望 0", got)
+	}
+	if got := ReduceMaxF64(a64); got != 12 {
+		t.Fatalf("ReduceMaxF64 跨批 + 尾部 = %v, 期望 12", got)
+	}
+}
+
+// TestExpFamilyAgainstLibm 用 libm 抽样核对新增的五个一元运算，逐位精确性由
+// TestMathGolden 的参考值保证。
+func TestExpFamilyAgainstLibm(t *testing.T) {
+	xs := []float64{
+		0, math.Copysign(0, -1), 1e-9, 1e-8, 1e-3, 0.1, 0.5, 1, -0.5, -1, 2, -2,
+		10, -10, 37.9, -37.9, 100, -300, 300, 308, -308,
+		math.Inf(1), math.Inf(-1),
+	}
+	dst := make([]float64, len(xs))
+
+	Exp10F64(dst, xs)
+	for i, x := range xs {
+		want := math.Pow(10, x)
+		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			t.Fatalf("exp10 x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+
+	Expm1F64(dst, xs)
+	for i, x := range xs {
+		want := math.Expm1(x)
+		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			t.Fatalf("expm1 x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+
+	Log1pF64(dst, xs)
+	for i, x := range xs {
+		want := math.Log1p(x)
+		if math.IsNaN(want) {
+			if !math.IsNaN(dst[i]) {
+				t.Fatalf("log1p x=%g got=%g, 期望 NaN", x, dst[i])
+			}
+			continue
+		}
+		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			t.Fatalf("log1p x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+
+	CbrtF64(dst, xs)
+	for i, x := range xs {
+		want := math.Cbrt(x)
+		// xsimd 的 cbrt 是 fdlibm 式的两步牛顿迭代, 与 libm 可能差 1 ulp.
+		if math.Abs(dst[i]-want) > 1e-15*math.Max(1, math.Abs(want)) {
+			t.Fatalf("cbrt x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+
+	RoundF64(dst, xs)
+	for i, x := range xs {
+		want := math.Round(x)
+		if !sameF64(dst[i], want) {
+			t.Fatalf("round x=%g got=%g want=%g", x, dst[i], want)
 		}
 	}
 }
