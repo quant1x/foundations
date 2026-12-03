@@ -384,10 +384,7 @@ func kernelRemPio2(tx [3]float64, y *[2]float64, e0, nx, prec int32) int32 {
 }
 
 // trigReduceF32 按 xsimd 的整批分支选择归约出象限号与主值。
-func trigReduceF32(ax []float32) (n, xr []float32) {
-	m := len(ax)
-	n = make([]float32, m)
-	xr = make([]float32, m)
+func trigReduceF32(ax, n, xr []float32) {
 	allLE := func(lim float32) bool {
 		for _, v := range ax {
 			if v > lim {
@@ -399,7 +396,7 @@ func trigReduceF32(ax []float32) (n, xr []float32) {
 
 	if allLE(trigPio4f) {
 		copy(xr, ax)
-		return n, xr
+		return
 	}
 	if allLE(trigPio2f) {
 		for i, v := range ax {
@@ -410,7 +407,7 @@ func trigReduceF32(ax []float32) (n, xr []float32) {
 				xr[i] = v
 			}
 		}
-		return n, xr
+		return
 	}
 	if allLE(trig20Pif) {
 		for i, v := range ax {
@@ -418,7 +415,7 @@ func trigReduceF32(ax []float32) (n, xr []float32) {
 			n[i] = quadrantF32(xi)
 			xr[i] = fma32(-xi, trigPio2_1, v) - xi*trigPio2_2 - xi*trigPio2_3
 		}
-		return n, xr
+		return
 	}
 	if allLE(trigMediumPi) {
 		for i, v := range ax {
@@ -435,7 +432,7 @@ func trigReduceF32(ax []float32) (n, xr []float32) {
 			w = fma32(fnv, trigPio2_3t, 0) - ((t - r) - w)
 			xr[i] = r - w
 		}
-		return n, xr
+		return
 	}
 
 	for i, v := range ax {
@@ -449,36 +446,23 @@ func trigReduceF32(ax []float32) (n, xr []float32) {
 		n[i] = float32(rn & 3)
 		xr[i] = float32(y0)
 	}
-	return n, xr
 }
 
-func sinSignF32(a []float32, tmp []float32) []uint32 {
-	out := make([]uint32, len(a))
+func sinBlockF32(dst, a, ax, n, xr []float32) {
 	for i := range a {
-		s := math.Float32bits(a[i]) & 0x80000000
-		if tmp[i] != 0 {
-			s ^= 0x80000000
-		}
-		out[i] = s
+		ax[i] = abs32(a[i])
 	}
-	return out
-}
-
-func sinBlockF32(dst, a []float32) {
-	ax := make([]float32, len(a))
+	trigReduceF32(ax, n, xr)
 	for i := range a {
-		ax[i] = float32(math.Abs(float64(a[i])))
-	}
-	n, xr := trigReduceF32(ax)
-	tmp := make([]float32, len(a))
-	for i := range n {
+		tmp := float32(0)
 		if n[i] >= 2 {
-			tmp[i] = 1
+			tmp = 1
 		}
-	}
-	sign := sinSignF32(a, tmp)
-	for i := range a {
-		swap := fma32(-2, tmp[i], n[i])
+		sign := math.Float32bits(a[i]) & 0x80000000
+		if tmp != 0 {
+			sign ^= 0x80000000
+		}
+		swap := fma32(-2, tmp, n[i])
 		z := xr[i] * xr[i]
 		se := sinEvalF32(z, xr[i])
 		ce := cosEvalF32(z)
@@ -486,24 +470,21 @@ func sinBlockF32(dst, a []float32) {
 		if swap != 0 {
 			z1 = ce
 		}
-		dst[i] = math.Float32frombits(math.Float32bits(z1) ^ sign[i])
+		dst[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
 	}
 }
 
-func cosBlockF32(dst, a []float32) {
-	ax := make([]float32, len(a))
+func cosBlockF32(dst, a, ax, n, xr []float32) {
 	for i := range a {
-		ax[i] = float32(math.Abs(float64(a[i])))
+		ax[i] = abs32(a[i])
 	}
-	n, xr := trigReduceF32(ax)
-	tmp := make([]float32, len(a))
-	for i := range n {
+	trigReduceF32(ax, n, xr)
+	for i := range a {
+		tmp := float32(0)
 		if n[i] >= 2 {
-			tmp[i] = 1
+			tmp = 1
 		}
-	}
-	for i := range a {
-		swap := fma32(-2, tmp[i], n[i])
+		swap := fma32(-2, tmp, n[i])
 		z := xr[i] * xr[i]
 		se := sinEvalF32(z, xr[i])
 		ce := cosEvalF32(z)
@@ -512,7 +493,7 @@ func cosBlockF32(dst, a []float32) {
 			z1 = se
 		}
 		var s uint32
-		if math.Float32bits(swap)^math.Float32bits(tmp[i]) != 0 {
+		if math.Float32bits(swap)^math.Float32bits(tmp) != 0 {
 			s = 0x80000000
 		}
 		dst[i] = math.Float32frombits(math.Float32bits(z1) ^ s)
@@ -523,11 +504,21 @@ func cosBlockF32(dst, a []float32) {
 func SinF32(dst, a []float32) {
 	n := minLen(dst, a)
 	head := n &^ 7
-	for i := 0; i < head; i += 8 {
-		sinBlockF32(dst[i:i+8], a[i:i+8])
+	if head > 0 {
+		ax := make([]float32, head)
+		nn := make([]float32, head)
+		xr := make([]float32, head)
+		for i := 0; i < head; i += 8 {
+			sinBlockF32(dst[i:i+8], a[i:i+8], ax[i:i+8], nn[i:i+8], xr[i:i+8])
+		}
 	}
-	for i := head; i < n; i++ {
-		sinBlockF32(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float32, 1)
+		nn := make([]float32, 1)
+		xr := make([]float32, 1)
+		for i := head; i < n; i++ {
+			sinBlockF32(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -535,11 +526,21 @@ func SinF32(dst, a []float32) {
 func CosF32(dst, a []float32) {
 	n := minLen(dst, a)
 	head := n &^ 7
-	for i := 0; i < head; i += 8 {
-		cosBlockF32(dst[i:i+8], a[i:i+8])
+	if head > 0 {
+		ax := make([]float32, head)
+		nn := make([]float32, head)
+		xr := make([]float32, head)
+		for i := 0; i < head; i += 8 {
+			cosBlockF32(dst[i:i+8], a[i:i+8], ax[i:i+8], nn[i:i+8], xr[i:i+8])
+		}
 	}
-	for i := head; i < n; i++ {
-		cosBlockF32(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float32, 1)
+		nn := make([]float32, 1)
+		xr := make([]float32, 1)
+		for i := head; i < n; i++ {
+			cosBlockF32(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -609,10 +610,7 @@ func tancotEvalF64(z float64) float64 {
 	return math.FMA(z, zz*(num/den), z)
 }
 
-func trigReduceF64(ax []float64) (n, xr []float64) {
-	m := len(ax)
-	n = make([]float64, m)
-	xr = make([]float64, m)
+func trigReduceF64(ax, n, xr []float64) {
 	allLE := func(lim float64) bool {
 		for _, v := range ax {
 			if v > lim {
@@ -624,7 +622,7 @@ func trigReduceF64(ax []float64) (n, xr []float64) {
 
 	if allLE(trigPio4d) {
 		copy(xr, ax)
-		return n, xr
+		return
 	}
 	if allLE(trigPio2d) {
 		for i, v := range ax {
@@ -635,7 +633,7 @@ func trigReduceF64(ax []float64) (n, xr []float64) {
 				xr[i] = v
 			}
 		}
-		return n, xr
+		return
 	}
 	if allLE(trig20Pid) {
 		for i, v := range ax {
@@ -643,7 +641,7 @@ func trigReduceF64(ax []float64) (n, xr []float64) {
 			n[i] = quadrantF64(xi)
 			xr[i] = math.FMA(-xi, trigPio2d1, v) - xi*trigPio2d2 - xi*trigPio2d3
 		}
-		return n, xr
+		return
 	}
 	if allLE(trigMediumPid) {
 		for i, v := range ax {
@@ -660,7 +658,7 @@ func trigReduceF64(ax []float64) (n, xr []float64) {
 			w = fnv*trigPio2d3t - ((t - r) - w)
 			xr[i] = r - w
 		}
-		return n, xr
+		return
 	}
 
 	for i, v := range ax {
@@ -673,30 +671,21 @@ func trigReduceF64(ax []float64) (n, xr []float64) {
 		n[i] = float64(rn & 3)
 		xr[i] = y0
 	}
-	return n, xr
 }
 
-func trigTmp(n []float64) []float64 {
-	tmp := make([]float64, len(n))
-	for i := range n {
-		if n[i] >= 2 {
-			tmp[i] = 1
-		}
-	}
-	return tmp
-}
-
-func sinBlockF64(dst, a []float64) {
-	ax := make([]float64, len(a))
+func sinBlockF64(dst, a, ax, n, xr []float64) {
 	for i := range a {
 		ax[i] = math.Abs(a[i])
 	}
-	n, xr := trigReduceF64(ax)
-	tmp := trigTmp(n)
+	trigReduceF64(ax, n, xr)
 	for i := range a {
-		swap := math.FMA(-2, tmp[i], n[i])
+		tmp := 0.0
+		if n[i] >= 2 {
+			tmp = 1
+		}
+		swap := math.FMA(-2, tmp, n[i])
 		sign := math.Float64bits(a[i]) & 0x8000000000000000
-		if tmp[i] != 0 {
+		if tmp != 0 {
 			sign ^= 0x8000000000000000
 		}
 		z := xr[i] * xr[i]
@@ -710,15 +699,17 @@ func sinBlockF64(dst, a []float64) {
 	}
 }
 
-func cosBlockF64(dst, a []float64) {
-	ax := make([]float64, len(a))
+func cosBlockF64(dst, a, ax, n, xr []float64) {
 	for i := range a {
 		ax[i] = math.Abs(a[i])
 	}
-	n, xr := trigReduceF64(ax)
-	tmp := trigTmp(n)
+	trigReduceF64(ax, n, xr)
 	for i := range a {
-		swap := math.FMA(-2, tmp[i], n[i])
+		tmp := 0.0
+		if n[i] >= 2 {
+			tmp = 1
+		}
+		swap := math.FMA(-2, tmp, n[i])
 		z := xr[i] * xr[i]
 		se := sinEvalF64(z, xr[i])
 		ce := cosEvalF64(z)
@@ -727,27 +718,24 @@ func cosBlockF64(dst, a []float64) {
 			z1 = se
 		}
 		var sign uint64
-		if math.Float64bits(swap)^math.Float64bits(tmp[i]) != 0 {
+		if math.Float64bits(swap)^math.Float64bits(tmp) != 0 {
 			sign = 0x8000000000000000
 		}
 		dst[i] = math.Float64frombits(math.Float64bits(z1) ^ sign)
 	}
 }
 
-func tanBlockF32(dst, a []float32) {
-	ax := make([]float32, len(a))
+func tanBlockF32(dst, a, ax, n, xr []float32) {
 	for i := range a {
-		ax[i] = float32(math.Abs(float64(a[i])))
+		ax[i] = abs32(a[i])
 	}
-	n, xr := trigReduceF32(ax)
-	tmp := make([]float32, len(a))
-	for i := range n {
+	trigReduceF32(ax, n, xr)
+	for i := range a {
+		tmp := float32(0)
 		if n[i] >= 2 {
-			tmp[i] = 1
+			tmp = 1
 		}
-	}
-	for i := range a {
-		swap := fma32(-2, tmp[i], n[i])
+		swap := fma32(-2, tmp, n[i])
 		y := tancotEvalF32(xr[i])
 		res := y
 		if swap != 0 {
@@ -757,15 +745,17 @@ func tanBlockF32(dst, a []float32) {
 	}
 }
 
-func tanBlockF64(dst, a []float64) {
-	ax := make([]float64, len(a))
+func tanBlockF64(dst, a, ax, n, xr []float64) {
 	for i := range a {
 		ax[i] = math.Abs(a[i])
 	}
-	n, xr := trigReduceF64(ax)
-	tmp := trigTmp(n)
+	trigReduceF64(ax, n, xr)
 	for i := range a {
-		swap := math.FMA(-2, tmp[i], n[i])
+		tmp := 0.0
+		if n[i] >= 2 {
+			tmp = 1
+		}
+		swap := math.FMA(-2, tmp, n[i])
 		y := tancotEvalF64(xr[i])
 		res := y
 		if swap != 0 {
@@ -779,11 +769,21 @@ func tanBlockF64(dst, a []float64) {
 func SinF64(dst, a []float64) {
 	n := minLen(dst, a)
 	head := n &^ 3
-	for i := 0; i < head; i += 4 {
-		sinBlockF64(dst[i:i+4], a[i:i+4])
+	if head > 0 {
+		ax := make([]float64, head)
+		nn := make([]float64, head)
+		xr := make([]float64, head)
+		for i := 0; i < head; i += 4 {
+			sinBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
 	}
-	for i := head; i < n; i++ {
-		sinBlockF64(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float64, 1)
+		nn := make([]float64, 1)
+		xr := make([]float64, 1)
+		for i := head; i < n; i++ {
+			sinBlockF64(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -791,11 +791,21 @@ func SinF64(dst, a []float64) {
 func CosF64(dst, a []float64) {
 	n := minLen(dst, a)
 	head := n &^ 3
-	for i := 0; i < head; i += 4 {
-		cosBlockF64(dst[i:i+4], a[i:i+4])
+	if head > 0 {
+		ax := make([]float64, head)
+		nn := make([]float64, head)
+		xr := make([]float64, head)
+		for i := 0; i < head; i += 4 {
+			cosBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
 	}
-	for i := head; i < n; i++ {
-		cosBlockF64(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float64, 1)
+		nn := make([]float64, 1)
+		xr := make([]float64, 1)
+		for i := head; i < n; i++ {
+			cosBlockF64(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -803,11 +813,21 @@ func CosF64(dst, a []float64) {
 func TanF32(dst, a []float32) {
 	n := minLen(dst, a)
 	head := n &^ 7
-	for i := 0; i < head; i += 8 {
-		tanBlockF32(dst[i:i+8], a[i:i+8])
+	if head > 0 {
+		ax := make([]float32, head)
+		nn := make([]float32, head)
+		xr := make([]float32, head)
+		for i := 0; i < head; i += 8 {
+			tanBlockF32(dst[i:i+8], a[i:i+8], ax[i:i+8], nn[i:i+8], xr[i:i+8])
+		}
 	}
-	for i := head; i < n; i++ {
-		tanBlockF32(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float32, 1)
+		nn := make([]float32, 1)
+		xr := make([]float32, 1)
+		for i := head; i < n; i++ {
+			tanBlockF32(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -815,11 +835,21 @@ func TanF32(dst, a []float32) {
 func TanF64(dst, a []float64) {
 	n := minLen(dst, a)
 	head := n &^ 3
-	for i := 0; i < head; i += 4 {
-		tanBlockF64(dst[i:i+4], a[i:i+4])
+	if head > 0 {
+		ax := make([]float64, head)
+		nn := make([]float64, head)
+		xr := make([]float64, head)
+		for i := 0; i < head; i += 4 {
+			tanBlockF64(dst[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
 	}
-	for i := head; i < n; i++ {
-		tanBlockF64(dst[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float64, 1)
+		nn := make([]float64, 1)
+		xr := make([]float64, 1)
+		for i := head; i < n; i++ {
+			tanBlockF64(dst[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -827,13 +857,23 @@ func TanF64(dst, a []float64) {
 func SincosF32(dstSin, dstCos, a []float32) {
 	n := minLen(dstSin, dstCos, a)
 	head := n &^ 7
-	for i := 0; i < head; i += 8 {
-		sinBlockF32(dstSin[i:i+8], a[i:i+8])
-		cosBlockF32(dstCos[i:i+8], a[i:i+8])
+	if head > 0 {
+		ax := make([]float32, head)
+		nn := make([]float32, head)
+		xr := make([]float32, head)
+		for i := 0; i < head; i += 8 {
+			sinBlockF32(dstSin[i:i+8], a[i:i+8], ax[i:i+8], nn[i:i+8], xr[i:i+8])
+			cosBlockF32(dstCos[i:i+8], a[i:i+8], ax[i:i+8], nn[i:i+8], xr[i:i+8])
+		}
 	}
-	for i := head; i < n; i++ {
-		sinBlockF32(dstSin[i:i+1], a[i:i+1])
-		cosBlockF32(dstCos[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float32, 1)
+		nn := make([]float32, 1)
+		xr := make([]float32, 1)
+		for i := head; i < n; i++ {
+			sinBlockF32(dstSin[i:i+1], a[i:i+1], ax, nn, xr)
+			cosBlockF32(dstCos[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 
@@ -841,13 +881,23 @@ func SincosF32(dstSin, dstCos, a []float32) {
 func SincosF64(dstSin, dstCos, a []float64) {
 	n := minLen(dstSin, dstCos, a)
 	head := n &^ 3
-	for i := 0; i < head; i += 4 {
-		sinBlockF64(dstSin[i:i+4], a[i:i+4])
-		cosBlockF64(dstCos[i:i+4], a[i:i+4])
+	if head > 0 {
+		ax := make([]float64, head)
+		nn := make([]float64, head)
+		xr := make([]float64, head)
+		for i := 0; i < head; i += 4 {
+			sinBlockF64(dstSin[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			cosBlockF64(dstCos[i:i+4], a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
+		}
 	}
-	for i := head; i < n; i++ {
-		sinBlockF64(dstSin[i:i+1], a[i:i+1])
-		cosBlockF64(dstCos[i:i+1], a[i:i+1])
+	if head < n {
+		ax := make([]float64, 1)
+		nn := make([]float64, 1)
+		xr := make([]float64, 1)
+		for i := head; i < n; i++ {
+			sinBlockF64(dstSin[i:i+1], a[i:i+1], ax, nn, xr)
+			cosBlockF64(dstCos[i:i+1], a[i:i+1], ax, nn, xr)
+		}
 	}
 }
 

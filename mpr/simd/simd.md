@@ -214,7 +214,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | 语言 | 基准路径 | 指标 | 基线（含环境与 commit） | 运行命令 |
 | --- | --- | --- | --- | --- |
 | Zig | `labs/bench/simd/simd_bench.zig` | `ns / 元素`：add / mul / fma / min / rsqrtApprox / swizzle / reduce / exp | i7-12700T / Windows 11，Zig 0.17.1 `-O ReleaseFast`；结论见 [README](../../labs/bench/simd/README.md) | `zig build simd-bench -Doptimize=ReleaseFast` |
-| Go | `mpr/simd/simd_bench_test.go` | `ns/op` 与 `MB/s`：add / mul / fma / sqrt / reduce / cmp / select / clip / swizzle / 点积 / exp / log / exp2 / log2 / log10 / hypot / pow，均与同规模的标量循环对照 | i7-12700T / Windows 11，Go 1.27.3，1024 元素（L1 常驻） | `GOAMD64=v3 go test ./mpr/simd -bench . -benchtime 400ms -count 3` |
+| Go | `mpr/simd/simd_bench_test.go` | `ns/op` 与 `MB/s`：add / mul / fma / sqrt / reduce / cmp / select / clip / swizzle / 点积 / exp / log / exp2 / log2 / log10 / hypot / pow / sin，均与同规模的标量循环对照 | i7-12700T / Windows 11，Go 1.27.3，1024 元素（L1 常驻） | `GOAMD64=v3 go test ./mpr/simd -bench . -benchtime 400ms -count 3` |
 
 结论：相对标量循环，SIMD 在算术上约 2×、归约约 4.6×、`exp` 约 7×、整段归一化
 `series_zscore` 约 3.1×、`exp_log` 约 3.6×，`rolling_vol(window=20)` 约 1.4×；
@@ -226,7 +226,7 @@ Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2
 `SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
 `SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
 `DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）、
-`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。
+`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角目前只有纯 Go 实现（没有汇编核）：`SinF32` 约 23.7 µs 对 34.4 µs（1.5×），`SinF64` 约 25.9 µs 对 9.9 µs（比 `math.Sin` 慢 2.6×），差距来自逐 lane 的多项式与归约分支，汇编核待补。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
@@ -267,3 +267,4 @@ NaN 只断言「两侧同为 NaN」。
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
 | Go 其余函数 | arm64 NEON | f32/f64 的运算已全部移植；arm64 目前走标量兜底，需另写 NEON 核 | §1 / §2 | — | 中 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §1 / §4 | — | 低 |
+| Go 三角汇编核 | `Sin` / `Cos` / `Tan` 的 AVX2 核 | 归约分支按整批决策, 汇编核要与 Go 侧的分支选择拼接; 目前纯 Go 实现, f64 比 libm 慢 2.6× | §4.5 / §5 | — | 中 |

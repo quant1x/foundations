@@ -535,3 +535,59 @@ func BenchmarkPowF64Scalar(b *testing.B) {
 		}
 	}
 }
+
+func benchTrigData() []float32 {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%200-100) / 20
+	}
+	return a
+}
+
+func BenchmarkSinF32(b *testing.B) {
+	a := benchTrigData()
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		SinF32(dst, a)
+	}
+}
+
+func BenchmarkSinF32Scalar(b *testing.B) {
+	a := benchTrigData()
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Sin(float64(a[j])))
+		}
+	}
+}
+
+func benchTrigData64() []float64 {
+	a := make([]float64, benchN)
+	for i := range a {
+		a[i] = float64(i%200-100) / 20
+	}
+	return a
+}
+
+func BenchmarkSinF64(b *testing.B) {
+	a := benchTrigData64()
+	dst := make([]float64, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		SinF64(dst, a)
+	}
+}
+
+func BenchmarkSinF64Scalar(b *testing.B) {
+	a := benchTrigData64()
+	dst := make([]float64, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = math.Sin(a[j])
+		}
+	}
+}
