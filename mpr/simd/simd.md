@@ -11,10 +11,10 @@
 Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版本与构建口径写在 §3；换版本或换
 参考 ISA 必须同时重生成 §4.6 的参考值。
 
-**当前位置与下一步**：Zig 侧已收口 —— 核心层、指数/对数族、`pow` / `cbrt`、三角、
-反三角、双曲函数、`erf` / `erfc`、`tgamma` / `lgamma`、`frexp` / `ldexp` / `nextafter` /
-`remainder` 均已落地并与 xsimd 逐位对拍；8 / 16 位标量与剩余洗牌也已接入（洗牌为模块
-自定义语义）。下一步只剩 Rust / Go 列。
+**当前位置与下一步**：Zig 的通用语义层已收口（含 8/16 位与洗牌），并开始补**原生加速层**：
+`native.zig` 按目标架构选 AVX2 / NEON，目前覆盖 f32 的算术、FMA、开方、`rsqrt` /
+`reciprocal`、`min` / `max`、归约与读写；其余函数继续回落通用实现。下一步是把 f64 与
+剩余热点逐组迁到 `native_x86.zig` / `native_arm.zig`。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -23,6 +23,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
+| 加速 | Zig（AVX2 / NEON） | `mpr/simd/native.zig` + `native_x86.zig` / `native_arm.zig` | 部分落地 | f32 核心核；其余回落通用实现 |
 
 ## 2. 功能清单
 
@@ -122,6 +123,7 @@ Zig 运行时不依赖三方库，只用标准库。
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | — | — | 未落地 |
 | Zig | `mpr/simd/simd_test.zig` | 15 | `zig test mpr/simd/simd_test.zig` |
+| Zig（加速层） | `mpr/simd/native_test.zig` | 1 | `zig test mpr/simd/native_test.zig` |
 
 十五个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌。
 
@@ -182,4 +184,7 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
+| 加速层 f64 | `native_x86` / `native_arm` 的 f64 核 | 无技术阻塞，按 f32 同结构补 | §1 / §4 | — | 高 |
+| 加速层其余热点 | 三角/对数/近似倒数、洗牌、转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
+| 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
 | Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |
