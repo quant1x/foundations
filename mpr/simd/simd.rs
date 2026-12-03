@@ -55,6 +55,10 @@ pub trait Float:
     const PI: Self;
     /// ln 2。
     const LN2: Self;
+    /// 1/sqrt(eps) 一类的大参数分界。
+    const ONE_OSQRT: Self;
+    /// 2^23 (f32) / 2^52 (f64), 反双曲余弦的大参数分界。
+    const ONE_OTWO: Self;
     /// `exp` 的溢出上界。
     const MAX_LOG: Self;
 
@@ -150,6 +154,15 @@ pub trait Float:
 
     /// `tanh` 的小参数多项式 (`|x| < 5/8`)。
     fn tanh_kernel(self) -> Self;
+
+    /// 反双曲正弦 (整批, f32 带 any/all 分支)。
+    fn asinh_batch<const N: usize>(a: [Self; N]) -> [Self; N];
+
+    /// 反双曲余弦 (整批)。
+    fn acosh_batch<const N: usize>(a: [Self; N]) -> [Self; N];
+
+    /// 反双曲正切 (整批)。
+    fn atanh_batch<const N: usize>(a: [Self; N]) -> [Self; N];
 
     /// 双曲余弦。
     fn cosh(self) -> Self
@@ -283,6 +296,8 @@ impl Float for f32 {
     const SIGN_MASK: Self = f32::from_bits(0x8000_0000);
     const PI: Self = f32::from_bits(0x4049_0fdb);
     const LN2: Self = f32::from_bits(0x3f31_7218);
+    const ONE_OSQRT: Self = f32::from_bits(0x4535_04f3);
+    const ONE_OTWO: Self = f32::from_bits(0x4a80_0000);
     const MAX_LOG: Self = f32::from_bits(0x42b0_c0a5);
 
     const ONE: Self = 1.0;
@@ -777,6 +792,71 @@ impl Float for f32 {
         f32::mul_add(h * sq, self, self)
     }
 
+    fn asinh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        let x: [f32; N] = core::array::from_fn(|i| a[i].abs());
+        let lthalf: [bool; N] = core::array::from_fn(|i| x[i] < 0.5);
+        let bts: [f32; N] = core::array::from_fn(|i| a[i].bitofsign());
+        let mut z = [0.0f32; N];
+        if lthalf.iter().any(|b| *b) {
+            z = core::array::from_fn(|i| {
+                let x2 = x[i] * x[i];
+                let mut h = f32::from_bits(0x3ca4_d6e6);
+                h = f32::mul_add(x2, h, f32::from_bits(0xbd2e_e581));
+                h = f32::mul_add(x2, h, f32::from_bits(0x3d99_49b1));
+                h = f32::mul_add(x2, h, f32::from_bits(0xbe2a_a9ad));
+                h = f32::mul_add(x2, h, 1.0);
+                h * x[i]
+            });
+            if lthalf.iter().all(|b| *b) {
+                return core::array::from_fn(|i| z[i].bitwise_xor(bts[i]));
+            }
+        }
+        let tmp: [f32; N] = core::array::from_fn(|i| {
+            if x[i] > f32::ONE_OSQRT {
+                x[i]
+            } else {
+                f32::mul_add(x[i], 0.5, f32::mul_add(1.0, 1.0, x[i] * x[i]).sqrt() * 0.5)
+            }
+        });
+        let r: [f32; N] = core::array::from_fn(|i| {
+            if lthalf[i] {
+                z[i]
+            } else {
+                Float::log(tmp[i]) + f32::LN2
+            }
+        });
+        core::array::from_fn(|i| {
+            if a[i].is_nan() {
+                f32::NAN_ALL_BITS
+            } else {
+                r[i].bitwise_xor(bts[i])
+            }
+        })
+    }
+
+    fn acosh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        core::array::from_fn(|i| {
+            let x = a[i] - 1.0;
+            if x > f32::ONE_OTWO {
+                Float::log1p(a[i]) + f32::LN2
+            } else {
+                Float::log1p(x + ((x + x) + x * x).sqrt())
+            }
+        })
+    }
+
+    fn atanh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        core::array::from_fn(|i| {
+            let x = a[i].abs();
+            let t = x + x;
+            let z = 1.0 - x;
+            let small = x < 0.5;
+            let tmp = if small { x / z } else { t / z };
+            let arg = if small { f32::mul_add(t, tmp, t) } else { tmp };
+            a[i].bitofsign().bitwise_xor(0.5 * Float::log1p(arg))
+        })
+    }
+
     fn is_nan(self) -> bool {
         f32::is_nan(self)
     }
@@ -872,6 +952,8 @@ impl Float for f64 {
     const SIGN_MASK: Self = f64::from_bits(0x8000_0000_0000_0000);
     const PI: Self = f64::from_bits(0x4009_21fb_5444_2d18);
     const LN2: Self = f64::from_bits(0x3fe6_2e42_fefa_39ef);
+    const ONE_OSQRT: Self = f64::from_bits(0x4190_0000_0000_0000);
+    const ONE_OTWO: Self = f64::from_bits(0x4320_0000_0000_0000);
     const MAX_LOG: Self = f64::from_bits(0x4086_2e42_fefa_39ef);
 
     const ONE: Self = 1.0;
@@ -1552,6 +1634,47 @@ impl Float for f64 {
         f64::mul_add((sq * p) / q, self, self)
     }
 
+    fn asinh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        core::array::from_fn(|i| {
+            let x = a[i].abs();
+            let huge = x > f64::ONE_OSQRT;
+            let mut z = if huge {
+                x - 1.0
+            } else {
+                x + (x * x) / (1.0 + f64::mul_add(1.0, 1.0, x * x).sqrt())
+            };
+            if x == f64::INFINITY {
+                z = x;
+            }
+            let l1pz = Float::log1p(z);
+            let r = if huge { l1pz + f64::LN2 } else { l1pz };
+            a[i].bitofsign().bitwise_xor(r)
+        })
+    }
+
+    fn acosh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        core::array::from_fn(|i| {
+            let x = a[i] - 1.0;
+            if x > f64::ONE_OTWO {
+                Float::log1p(a[i]) + f64::LN2
+            } else {
+                Float::log1p(x + ((x + x) + x * x).sqrt())
+            }
+        })
+    }
+
+    fn atanh_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        core::array::from_fn(|i| {
+            let x = a[i].abs();
+            let t = x + x;
+            let z = 1.0 - x;
+            let small = x < 0.5;
+            let tmp = if small { x / z } else { t / z };
+            let arg = if small { f64::mul_add(t, tmp, t) } else { tmp };
+            a[i].bitofsign().bitwise_xor(0.5 * Float::log1p(arg))
+        })
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -2049,6 +2172,21 @@ pub fn cosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 双曲正切, 与 xsimd 的 common `tanh` 同式。
 pub fn tanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::tanh(a)
+}
+
+/// 反双曲正弦, 与 xsimd 的 common `asinh` 同式。
+pub fn asinh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::asinh(a)
+}
+
+/// 反双曲余弦, 与 xsimd 的 common `acosh` 同式。
+pub fn acosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::acosh(a)
+}
+
+/// 反双曲正切, 与 xsimd 的 common `atanh` 同式。
+pub fn atanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::atanh(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -2934,5 +3072,15 @@ mod tests {
         check_un64("sinh", sinh::<f64, 4>);
         check_un64("cosh", cosh::<f64, 4>);
         check_un64("tanh", tanh::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_inverse_hyperbolic() {
+        check_un32("asinh", asinh::<f32, 8>);
+        check_un32("acosh", acosh::<f32, 8>);
+        check_un32("atanh", atanh::<f32, 8>);
+        check_un64("asinh", asinh::<f64, 4>);
+        check_un64("acosh", acosh::<f64, 4>);
+        check_un64("atanh", atanh::<f64, 4>);
     }
 }

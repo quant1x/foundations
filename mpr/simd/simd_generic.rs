@@ -994,3 +994,15 @@ pub(crate) fn tanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
         v.bitwise_xor(bts[i])
     })
 }
+
+pub(crate) fn asinh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::asinh_batch(a)
+}
+
+pub(crate) fn acosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::acosh_batch(a)
+}
+
+pub(crate) fn atanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::atanh_batch(a)
+}
