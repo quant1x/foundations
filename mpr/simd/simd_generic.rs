@@ -918,3 +918,19 @@ pub(crate) fn sincos<T: Float, const N: usize>(a: Batch<T, N>) -> (Batch<T, N>, 
     });
     (sin, cos)
 }
+
+pub(crate) fn asin<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].asin())
+}
+
+pub(crate) fn acos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].acos())
+}
+
+pub(crate) fn atan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].atan())
+}
+
+pub(crate) fn atan2<T: Float, const N: usize>(y: Batch<T, N>, x: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| y[i].atan2(x[i]))
+}

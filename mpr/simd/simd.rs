@@ -51,6 +51,8 @@ pub trait Float:
     const MEDIUM_PI: Self;
     /// 符号位本身 (`-0.0`)。
     const SIGN_MASK: Self;
+    /// π。
+    const PI: Self;
 
     /// 全部位的 NaN, `pow` 的非法组合用它。
     const NAN_ALL_BITS: Self;
@@ -133,6 +135,63 @@ pub trait Float:
     /// 正切 / 余切共用多项式 (以 `self` 为自变量)。
     fn tancot_eval(self) -> Self;
 
+    /// 反正弦。
+    fn asin(self) -> Self;
+
+    /// `atan` 的内核: `self = |x|`, `recx = 1 / |x|`。
+    fn kernel_atan(self, recx: Self) -> Self;
+
+    /// 反余弦。
+    fn acos(self) -> Self
+    where
+        Self: Sized,
+    {
+        let half = Self::ONE / (Self::ONE + Self::ONE);
+        let x = self.abs();
+        let larger = x > half;
+        let x2 = if larger {
+            Self::mul_add(-half, x, half).sqrt()
+        } else {
+            self
+        };
+        let mut v = Self::asin(x2);
+        if larger {
+            v = v + v;
+        }
+        if self < -half {
+            v = Self::PI - v;
+        }
+        if larger { v } else { Self::PIO2 - v }
+    }
+
+    /// 反正切。
+    fn atan(self) -> Self
+    where
+        Self: Sized,
+    {
+        let x = self.abs();
+        x.kernel_atan(Self::ONE / x).bitwise_xor(self.bitofsign())
+    }
+
+    /// 两参数反正切 `atan2(self, x)`。
+    fn atan2(self, x: Self) -> Self
+    where
+        Self: Sized,
+    {
+        let q = if self == Self::ZERO {
+            Self::ZERO
+        } else {
+            (self / x).abs()
+        };
+        let z = q.kernel_atan(Self::ONE / q);
+        let base = if x.sign_nonzero() > Self::ZERO {
+            z
+        } else {
+            Self::PI - z
+        };
+        base * self.sign_nonzero()
+    }
+
     /// 升到 f64 (大参数归约用)。
     fn to_f64(self) -> f64;
 
@@ -194,6 +253,7 @@ impl Float for f32 {
     const TWO_OVER_PI: Self = f32::from_bits(0x3f22_f983);
     const MEDIUM_PI: Self = f32::from_bits(0x4349_0fdb);
     const SIGN_MASK: Self = f32::from_bits(0x8000_0000);
+    const PI: Self = f32::from_bits(0x4049_0fdb);
 
     const ONE: Self = 1.0;
 
@@ -618,6 +678,56 @@ impl Float for f32 {
         f32::mul_add(h, zz * self, self)
     }
 
+    fn asin(self) -> Self {
+        let x = self.abs();
+        let sgn = self.bitofsign();
+        let large = x > 0.5;
+        let z = if large { 0.5 * (1.0 - x) } else { x * x };
+        let x2 = if large { z.sqrt() } else { x };
+        let mut h = f32::from_bits(0x3d2c_b352);
+        h = f32::mul_add(z, h, f32::from_bits(0x3cc6_17e3));
+        h = f32::mul_add(z, h, f32::from_bits(0x3d3a_3ec7));
+        h = f32::mul_add(z, h, f32::from_bits(0x3d99_80f6));
+        h = f32::mul_add(z, h, f32::from_bits(0x3e2a_aae4));
+        let z1 = f32::mul_add(h, z * x2, x2);
+        let r = if large {
+            f32::from_bits(0x3fc9_0fdb) - (z1 + z1)
+        } else {
+            z1
+        };
+        r.bitwise_xor(sgn)
+    }
+
+    fn kernel_atan(self, recx: Self) -> Self {
+        let flag1 = self < f32::from_bits(0x401a_827a);
+        let flag2 = self >= f32::from_bits(0x3ed4_13cd) && flag1;
+        let mut yy = if flag1 {
+            0.0
+        } else {
+            f32::from_bits(0x3fc9_0fdb)
+        };
+        if flag2 {
+            yy = f32::from_bits(0x3f49_0fdb);
+        }
+        let mut xx = if flag1 { self } else { -recx };
+        if flag2 {
+            xx = (self - 1.0) / (self + 1.0);
+        }
+        let z = xx * xx;
+        let mut h = f32::from_bits(0x3da4_f0d1);
+        h = f32::mul_add(z, h, f32::from_bits(0xbe0e_1b85));
+        h = f32::mul_add(z, h, f32::from_bits(0x3e4c_925f));
+        h = f32::mul_add(z, h, f32::from_bits(0xbeaa_aa2a));
+        let mut z1 = f32::mul_add(xx, h * z, xx);
+        if flag2 {
+            z1 += f32::from_bits(0xb2bb_bd2e);
+        }
+        if !flag1 {
+            z1 += f32::from_bits(0xb33b_bd2e);
+        }
+        yy + z1
+    }
+
     fn is_nan(self) -> bool {
         f32::is_nan(self)
     }
@@ -711,6 +821,7 @@ impl Float for f64 {
     const TWO_OVER_PI: Self = f64::from_bits(0x3fe4_5f30_6dc9_c883);
     const MEDIUM_PI: Self = f64::from_bits(0x4129_21fb_5444_2d18);
     const SIGN_MASK: Self = f64::from_bits(0x8000_0000_0000_0000);
+    const PI: Self = f64::from_bits(0x4009_21fb_5444_2d18);
 
     const ONE: Self = 1.0;
 
@@ -1270,6 +1381,103 @@ impl Float for f64 {
         f64::mul_add(self, zz * (num / den), self)
     }
 
+    fn asin(self) -> Self {
+        let x = self.abs();
+        let small = x < f64::from_bits(0x3e50_0000_0000_0000);
+        let ct1 = f64::from_bits(0x3fe4_0000_0000_0000);
+        let mut zz1 = 1.0 - x;
+        let mut vp = zz1
+            * (f64::mul_add(
+                zz1,
+                f64::mul_add(
+                    zz1,
+                    f64::mul_add(
+                        zz1,
+                        f64::mul_add(
+                            zz1,
+                            f64::from_bits(0x3f68_4fc3_988e_9f08),
+                            f64::from_bits(0xbfe2_0792_59f9_290f),
+                        ),
+                        f64::from_bits(0x401b_dff5_baf3_3e6a),
+                    ),
+                    f64::from_bits(0xc039_91aa_ac01_ab68),
+                ),
+                f64::from_bits(0x403c_8962_40f3_081d),
+            ));
+        let mut den = zz1 + f64::from_bits(0xc035_f2a2_b6bf_5d8c);
+        den = f64::mul_add(zz1, den, f64::from_bits(0x4062_6219_af6a_7f42));
+        den = f64::mul_add(zz1, den, f64::from_bits(0xc077_fe08_9590_63ee));
+        den = f64::mul_add(zz1, den, f64::from_bits(0x4075_6709_b0b6_44be));
+        vp /= den;
+        zz1 = (zz1 + zz1).sqrt();
+        let mut zpi = f64::from_bits(0x3fe9_21fb_5444_2d18) - zz1;
+        zz1 = f64::mul_add(zz1, vp, -f64::from_bits(0x3c91_a626_3314_5c07));
+        zpi -= zz1;
+        let zz1 = zpi + f64::from_bits(0x3fe9_21fb_5444_2d18);
+        let zz2 = self * self;
+        let mut num = f64::from_bits(0x3f71_6b9b_0bd4_8ad3);
+        num = f64::mul_add(zz2, num, f64::from_bits(0xbfe3_4341_333e_5c16));
+        num = f64::mul_add(zz2, num, f64::from_bits(0x4015_c74b_178a_2dd9));
+        num = f64::mul_add(zz2, num, f64::from_bits(0xc030_4331_de27_907b));
+        num = f64::mul_add(zz2, num, f64::from_bits(0x4033_9007_da77_9259));
+        num = f64::mul_add(zz2, num, f64::from_bits(0xc020_656c_06ce_afd5));
+        let mut den = zz2 + f64::from_bits(0xc02d_7b59_0b5e_0eab);
+        den = f64::mul_add(zz2, den, f64::from_bits(0x4051_9fc0_25fe_9054));
+        den = f64::mul_add(zz2, den, f64::from_bits(0xc062_65bb_6d35_76d7));
+        den = f64::mul_add(zz2, den, f64::from_bits(0x4061_7056_84ff_bf9d));
+        den = f64::mul_add(zz2, den, f64::from_bits(0xc048_9822_0a36_07ac));
+        let z3 = zz2 * (num / den);
+        let zz3 = f64::mul_add(x, z3, x);
+        let inner = if small {
+            x
+        } else if x > ct1 {
+            zz1
+        } else {
+            zz3
+        };
+        if x > 1.0 {
+            f64::from_bits(0xffff_ffff_ffff_ffff)
+        } else {
+            inner.bitwise_xor(self.bitofsign())
+        }
+    }
+
+    fn kernel_atan(self, recx: Self) -> Self {
+        let flag1 = self < f64::from_bits(0x4003_504f_333f_9de6);
+        let flag2 = self >= f64::from_bits(0x3fda_8279_99fc_ef31) && flag1;
+        let mut yy = if flag1 {
+            0.0
+        } else {
+            f64::from_bits(0x3ff9_21fb_5444_2d18)
+        };
+        if flag2 {
+            yy = f64::from_bits(0x3fe9_21fb_5444_2d18);
+        }
+        let mut xx = if flag1 { self } else { -recx };
+        if flag2 {
+            xx = (self - 1.0) / (self + 1.0);
+        }
+        let z = xx * xx;
+        let mut num = f64::from_bits(0xbfec_007f_a1f7_2594);
+        num = f64::mul_add(z, num, f64::from_bits(0xc030_2854_5b6b_807a));
+        num = f64::mul_add(z, num, f64::from_bits(0xc052_c08c_3688_0273));
+        num = f64::mul_add(z, num, f64::from_bits(0xc05e_b8bf_2d05_ba25));
+        num = f64::mul_add(z, num, f64::from_bits(0xc050_3669_fd28_ec8e));
+        let mut den = z + f64::from_bits(0x4038_dbc4_5b14_603c);
+        den = f64::mul_add(z, den, f64::from_bits(0x4064_a0dd_43b8_fa25));
+        den = f64::mul_add(z, den, f64::from_bits(0x407b_0e18_d2e2_be3b));
+        den = f64::mul_add(z, den, f64::from_bits(0x407e_563f_13b0_49ea));
+        den = f64::mul_add(z, den, f64::from_bits(0x4068_519e_fbbd_62ec));
+        let mut z1 = f64::mul_add(xx, z * (num / den), xx);
+        if flag2 {
+            z1 += f64::from_bits(0x3c81_a626_3314_5c07);
+        }
+        if !flag1 {
+            z1 += f64::from_bits(0x3c91_a626_3314_5c07);
+        }
+        yy + z1
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -1732,6 +1940,26 @@ pub fn tan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 同时算正弦与余弦, 与 xsimd 的 common `sincos` 同式。
 pub fn sincos<T: Float, const N: usize>(a: Batch<T, N>) -> (Batch<T, N>, Batch<T, N>) {
     generic::sincos(a)
+}
+
+/// 反正弦, 与 xsimd 的 common `asin` 同式。
+pub fn asin<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::asin(a)
+}
+
+/// 反余弦, 与 xsimd 的 common `acos` 同式。
+pub fn acos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::acos(a)
+}
+
+/// 反正切, 与 xsimd 的 common `atan` 同式。
+pub fn atan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::atan(a)
+}
+
+/// 两参数反正切, 与 xsimd 的 common `atan2` 同式。
+pub fn atan2<T: Float, const N: usize>(y: Batch<T, N>, x: Batch<T, N>) -> Batch<T, N> {
+    generic::atan2(y, x)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -2595,5 +2823,17 @@ mod tests {
         check_un64("tan", tan::<f64, 4>);
         check_sincos32();
         check_sincos64();
+    }
+
+    #[test]
+    fn golden_inverse_trig() {
+        check_un32("asin", asin::<f32, 8>);
+        check_un32("acos", acos::<f32, 8>);
+        check_un32("atan", atan::<f32, 8>);
+        check_bin32("atan2", atan2::<f32, 8>);
+        check_un64("asin", asin::<f64, 4>);
+        check_un64("acos", acos::<f64, 4>);
+        check_un64("atan", atan::<f64, 4>);
+        check_bin64("atan2", atan2::<f64, 4>);
     }
 }
