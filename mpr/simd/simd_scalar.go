@@ -901,3 +901,17 @@ func logF64(dst, a *float64, n int) {
 		d[i] = logScalarF64(x[i])
 	}
 }
+
+func log2F32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log2ScalarF32(x[i])
+	}
+}
+
+func log2F64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log2ScalarF64(x[i])
+	}
+}
