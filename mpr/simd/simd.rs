@@ -8,6 +8,222 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+fn stirling_kernel_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0xb970b359);
+    h = f32::mul_add(x, h, f32::from_bits(0xbb2fb930));
+    h = f32::mul_add(x, h, f32::from_bits(0x3b638e39));
+    h = f32::mul_add(x, h, f32::from_bits(0x3daaaaab));
+    h
+}
+
+fn stirling_kernel_f64(x: f64) -> f64 {
+    let mut h = f64::from_bits(0x3f49cc72592d7293);
+    h = f64::mul_add(x, h, f64::from_bits(0xbf2e166b27e61d7c));
+    h = f64::mul_add(x, h, f64::from_bits(0xbf65f72607d44fd7));
+    h = f64::mul_add(x, h, f64::from_bits(0x3f6c71c71b98c5fd));
+    h = f64::mul_add(x, h, f64::from_bits(0x3fb5555555555986));
+    h
+}
+
+fn tgamma_kernel_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0x3ad28b22);
+    h = f32::mul_add(x, h, f32::from_bits(0x3ba90c99));
+    h = f32::mul_add(x, h, f32::from_bits(0x3b91db14));
+    h = f32::mul_add(x, h, f32::from_bits(0x3d93ae7c));
+    h = f32::mul_add(x, h, f32::from_bits(0x3da82a34));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ed2d411));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ed87799));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f800000));
+    h
+}
+
+fn tgamma_kernel_f64(x: f64) -> f64 {
+    let mut n = f64::from_bits(0x3f24fcb839982153);
+    n = f64::mul_add(x, n, f64::from_bits(0x3f5384e3e686bfab));
+    n = f64::mul_add(x, n, f64::from_bits(0x3f8557cde9db14b0));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fa863d918c423d3));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fca8da9dcae7d31));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fdfa1373993e312));
+    n = f64::mul_add(x, n, f64::from_bits(0x3ff0000000000000));
+    let mut d = f64::from_bits(0xbef8487a8400d3af);
+    d = f64::mul_add(x, d, f64::from_bits(0x3f41ae8a29152573));
+    d = f64::mul_add(x, d, f64::from_bits(0xbf7240e4e750b44a));
+    d = f64::mul_add(x, d, f64::from_bits(0x3f8831ed5b1bb117));
+    d = f64::mul_add(x, d, f64::from_bits(0x3fa25779e33fde67));
+    d = f64::mul_add(x, d, f64::from_bits(0xbfce071a9d4287c2));
+    d = f64::mul_add(x, d, f64::from_bits(0x3fb24944c9cd3c51));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff0000000000000));
+    n / d
+}
+
+fn stirling_f32(a: f32) -> f32 {
+    let split = f32::from_bits(0x41d6_28f6);
+    let large = f32::from_bits(0x420c_28f3);
+    let x = if a >= 0.0 {
+        a
+    } else {
+        f32::from_bits(0xffff_ffff)
+    };
+    let mut w = 1.0 / x;
+    w = f32::mul_add(w, stirling_kernel_f32(w), 1.0);
+    let mut y = Float::exp(-x);
+    let small = x < split;
+    let z = if small { x - 0.5 } else { 0.5 * (x - 0.5) };
+    let v = Float::exp(z * Float::log(x.abs()));
+    y *= v;
+    if !small {
+        y *= v;
+    }
+    y *= f32::from_bits(0x4020_6c99) * w;
+    if x.is_infinite() {
+        y = x;
+    }
+    if x > large { f32::INFINITY } else { y }
+}
+
+fn tgamma_large_negative_f32(a: f32) -> f32 {
+    let st = stirling_f32(a);
+    let p = a.floor();
+    let sgn = if is_flint_f32(p * 0.5) { -1.0 } else { 1.0 };
+    let mut z = a - p;
+    if z < 0.5 {
+        z -= 1.0;
+    }
+    z = (a * sin_pi(z)).abs();
+    (sgn * f32::from_bits(0x4049_0fdb)) / (z * st)
+}
+
+fn tgamma_other_f32(a: f32, mask: bool) -> f32 {
+    let huge = 36.0f32;
+    let mut x = if mask { 2.0 } else { a };
+    let inf_result = a == f32::INFINITY;
+    if inf_result {
+        x = 2.0;
+    }
+    if x > huge {
+        x = 2.0;
+    }
+    let mut z = 1.0f32;
+    while x >= 3.0 {
+        x -= 1.0;
+        z *= x;
+    }
+    while x < 0.0 {
+        z /= x;
+        x += 1.0;
+    }
+    while x < 2.0 {
+        z /= x;
+        x += 1.0;
+    }
+    let r = z * tgamma_kernel_f32(x - 2.0);
+    if inf_result { a } else { r }
+}
+
+fn tgamma_f32(a: f32) -> f32 {
+    let nanv = f32::from_bits(0xffff_ffff);
+    let nan_result = (a < 0.0 && is_flint_f32(a)) || a.is_nan();
+    let q = a.abs();
+    let big = a < -33.0;
+    let r = tgamma_large_negative_f32(q);
+    let r1 = tgamma_other_f32(a, big);
+    let mut r2 = if big { r } else { r1 };
+    if a > 36.0 {
+        r2 = f32::INFINITY;
+    }
+    if a == 0.0 {
+        f32::INFINITY.with_sign(a)
+    } else if nan_result {
+        nanv
+    } else {
+        r2
+    }
+}
+
+fn stirling_f64(a: f64) -> f64 {
+    let split = f64::from_bits(0x4061_e083_ba34_43d4);
+    let large = f64::from_bits(0x4065_8000_0000_0000);
+    let x = if a >= 0.0 {
+        a
+    } else {
+        f64::from_bits(0xffff_ffff_ffff_ffff)
+    };
+    let mut w = 1.0 / x;
+    w = f64::mul_add(w, stirling_kernel_f64(w), 1.0);
+    let mut y = Float::exp(-x);
+    let small = x < split;
+    let z = if small { x - 0.5 } else { 0.5 * (x - 0.5) };
+    let v = Float::exp(z * Float::log(x.abs()));
+    y *= v;
+    if !small {
+        y *= v;
+    }
+    y *= f64::from_bits(0x4004_0d93_1ff6_2704) * w;
+    if x.is_infinite() {
+        y = x;
+    }
+    if x > large { f64::INFINITY } else { y }
+}
+
+fn tgamma_large_negative_f64(a: f64) -> f64 {
+    let st = stirling_f64(a);
+    let p = a.floor();
+    let sgn = if is_flint_f64(p * 0.5) { -1.0 } else { 1.0 };
+    let mut z = a - p;
+    if z < 0.5 {
+        z -= 1.0;
+    }
+    z = (a * sin_pi(z)).abs();
+    (sgn * f64::from_bits(0x4009_21fb_5444_2d18)) / (z * st)
+}
+
+fn tgamma_other_f64(a: f64, mask: bool) -> f64 {
+    let huge = 173.0f64;
+    let mut x = if mask { 2.0 } else { a };
+    let inf_result = a == f64::INFINITY;
+    if inf_result {
+        x = 2.0;
+    }
+    if x > huge {
+        x = 2.0;
+    }
+    let mut z = 1.0f64;
+    while x >= 3.0 {
+        x -= 1.0;
+        z *= x;
+    }
+    while x < 0.0 {
+        z /= x;
+        x += 1.0;
+    }
+    while x < 2.0 {
+        z /= x;
+        x += 1.0;
+    }
+    let r = z * tgamma_kernel_f64(x - 2.0);
+    if inf_result { a } else { r }
+}
+
+fn tgamma_f64(a: f64) -> f64 {
+    let nanv = f64::from_bits(0xffff_ffff_ffff_ffff);
+    let nan_result = (a < 0.0 && is_flint_f64(a)) || a.is_nan();
+    let q = a.abs();
+    let big = a < -33.0;
+    let r = tgamma_large_negative_f64(q);
+    let r1 = tgamma_other_f64(a, big);
+    let mut r2 = if big { r } else { r1 };
+    if a > 173.0 {
+        r2 = f64::INFINITY;
+    }
+    if a == 0.0 {
+        f64::INFINITY.with_sign(a)
+    } else if nan_result {
+        nanv
+    } else {
+        r2
+    }
+}
+
 fn gammaln_b_f32(x: f32) -> f32 {
     let mut h = f32::from_bits(0x3a1ebb94);
     h = f32::mul_add(x, h, f32::from_bits(0xbaabeab1));
@@ -513,6 +729,9 @@ pub trait Float:
 
     /// 伽马函数的对数。
     fn lgamma(self) -> Self;
+
+    /// 伽马函数。
+    fn tgamma(self) -> Self;
 
     /// 双曲余弦。
     fn cosh(self) -> Self
@@ -1239,6 +1458,10 @@ impl Float for f32 {
 
     fn lgamma(self) -> Self {
         lgamma_f32(self)
+    }
+
+    fn tgamma(self) -> Self {
+        tgamma_f32(self)
     }
 
     fn is_nan(self) -> bool {
@@ -2110,6 +2333,10 @@ impl Float for f64 {
         lgamma_f64(self)
     }
 
+    fn tgamma(self) -> Self {
+        tgamma_f64(self)
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -2637,6 +2864,11 @@ pub fn erfc<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 伽马函数的对数, 与 xsimd 的 common `lgamma` 同式。
 pub fn lgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::lgamma(a)
+}
+
+/// 伽马函数, 与 xsimd 的 common `tgamma` 同式。
+pub fn tgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::tgamma(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -3562,6 +3794,54 @@ mod tests {
                 assert!(
                     same64(got[k], expect[k]),
                     "lgamma f64 i={i} k={k} got={:016x} want={:016x}",
+                    got[k].to_bits(),
+                    expect[k]
+                );
+            }
+        }
+        assert_eq!(w, want.len());
+    }
+
+    #[test]
+    fn golden_tgamma() {
+        // 生成器对 |x| > 10000 的整批跳过 (参考实现会挂起), 这里按同样判定取参考行.
+        let s = corpus32();
+        let want = want32("tgamma");
+        let mut w = 0;
+        for i in 0..8 {
+            let a = batch32(&s, i);
+            if a.iter().any(|v| *v > 10000.0) {
+                continue;
+            }
+            let got = tgamma(a);
+            let expect = want[w];
+            w += 1;
+            for k in 0..8 {
+                assert!(
+                    same32(got[k], expect[k]),
+                    "tgamma f32 i={i} k={k} got={:08x} want={:08x}",
+                    got[k].to_bits(),
+                    expect[k]
+                );
+            }
+        }
+        assert_eq!(w, want.len());
+
+        let s = corpus64();
+        let want = want64("tgamma");
+        let mut w = 0;
+        for i in 0..16 {
+            let a = batch64(&s, i);
+            if a.iter().any(|v| *v > 10000.0) {
+                continue;
+            }
+            let got = tgamma(a);
+            let expect = want[w];
+            w += 1;
+            for k in 0..4 {
+                assert!(
+                    same64(got[k], expect[k]),
+                    "tgamma f64 i={i} k={k} got={:016x} want={:016x}",
                     got[k].to_bits(),
                     expect[k]
                 );
