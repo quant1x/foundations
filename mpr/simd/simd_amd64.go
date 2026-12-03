@@ -311,6 +311,12 @@ func trig20PiF64(n, xr, ax *float64, length int)
 func trigMediumF64(n, xr, ax *float64, length int)
 
 //go:noescape
+func trigReduceBlockF32(ax, n, xr, a *float32) int
+
+//go:noescape
+func trigReduceBlockF64(ax, n, xr, a *float64) int
+
+//go:noescape
 func powF32(dst, a, b *float32, n int)
 
 //go:noescape

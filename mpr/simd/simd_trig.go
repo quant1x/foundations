@@ -458,11 +458,35 @@ func cosEvalF32Scalar(z float32) float32 {
 	return 1 + fma32(z, -0.5, (y*z)*z)
 }
 
-func sinBlockF32(dst, a, ax, n, xr []float32) {
-	for i := range a {
-		ax[i] = abs32(a[i])
+// reduceBlockF32 对一批 8 个 lane 取绝对值并归约; 超出 20π 的批次回落到
+// trigReduceF32 的 medium / fdlibm 分支。len(a) != 8 时按标量路径处理。
+func reduceBlockF32(a, ax, n, xr []float32) {
+	if len(a) == 8 && trigReduceBlockF32(&ax[0], &n[0], &xr[0], &a[0]) == 0 {
+		return
+	}
+	if len(a) != 8 {
+		for i := range a {
+			ax[i] = abs32(a[i])
+		}
 	}
 	trigReduceF32(ax, n, xr)
+}
+
+// reduceBlockF64 是 4 lane 的同一支实现。
+func reduceBlockF64(a, ax, n, xr []float64) {
+	if len(a) == 4 && trigReduceBlockF64(&ax[0], &n[0], &xr[0], &a[0]) == 0 {
+		return
+	}
+	if len(a) != 4 {
+		for i := range a {
+			ax[i] = math.Abs(a[i])
+		}
+	}
+	trigReduceF64(ax, n, xr)
+}
+
+func sinBlockF32(dst, a, ax, n, xr []float32) {
+	reduceBlockF32(a, ax, n, xr)
 	if len(a) == 8 && avx2Build {
 		sinEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
@@ -489,10 +513,7 @@ func sinBlockF32(dst, a, ax, n, xr []float32) {
 }
 
 func cosBlockF32(dst, a, ax, n, xr []float32) {
-	for i := range a {
-		ax[i] = abs32(a[i])
-	}
-	trigReduceF32(ax, n, xr)
+	reduceBlockF32(a, ax, n, xr)
 	if len(a) == 8 && avx2Build {
 		cosEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
@@ -776,10 +797,7 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 }
 
 func tanBlockF32(dst, a, ax, n, xr []float32) {
-	for i := range a {
-		ax[i] = abs32(a[i])
-	}
-	trigReduceF32(ax, n, xr)
+	reduceBlockF32(a, ax, n, xr)
 	if len(a) == 8 && avx2Build {
 		tanEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
@@ -800,10 +818,7 @@ func tanBlockF32(dst, a, ax, n, xr []float32) {
 }
 
 func tanBlockF64(dst, a, ax, n, xr []float64) {
-	for i := range a {
-		ax[i] = math.Abs(a[i])
-	}
-	trigReduceF64(ax, n, xr)
+	reduceBlockF64(a, ax, n, xr)
 	if len(a) == 4 && avx2Build {
 		tanEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
@@ -832,10 +847,7 @@ func SinF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			for k := 0; k < 4; k++ {
-				ax[i+k] = math.Abs(a[i+k])
-			}
-			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
 		if avx2Build {
 			sinEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
@@ -864,10 +876,7 @@ func CosF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			for k := 0; k < 4; k++ {
-				ax[i+k] = math.Abs(a[i+k])
-			}
-			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
 		if avx2Build {
 			cosEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
@@ -918,10 +927,7 @@ func TanF64(dst, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			for k := 0; k < 4; k++ {
-				ax[i+k] = math.Abs(a[i+k])
-			}
-			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
 		if avx2Build {
 			tanEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
@@ -974,10 +980,7 @@ func SincosF64(dstSin, dstCos, a []float64) {
 		nn := make([]float64, head)
 		xr := make([]float64, head)
 		for i := 0; i < head; i += 4 {
-			for k := 0; k < 4; k++ {
-				ax[i+k] = math.Abs(a[i+k])
-			}
-			trigReduceF64(ax[i:i+4], nn[i:i+4], xr[i:i+4])
+			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
 		if avx2Build {
 			sinEvalBlockF64(&dstSin[0], &xr[0], &nn[0], &a[0], head)

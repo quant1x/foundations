@@ -4720,3 +4720,258 @@ test:
 	JGE  loop
 	VZEROUPPER
 	RET
+// trigReduceBlockF64: 一批 4 个 f64 的常规归约分支(≤π/4、≤π/2、≤20π)。
+// 写出 ax=|a|、n=象限号(0..3 的浮点)、xr=主值后返回 0; 超出 20π 时只写 ax
+// 并返回 1, 由 Go 侧按 medium / fdlibm 处理。分支选择是整批的, 与 xsimd 一致。
+//
+//	func trigReduceBlockF64(ax, n, xr, a *float64) int
+TEXT ·trigReduceBlockF64(SB), NOSPLIT, $0-40
+	MOVQ     ax+0(FP), AX
+	MOVQ     n+8(FP), BX
+	MOVQ     xr+16(FP), CX
+	MOVQ     a+24(FP), DI
+	VMOVUPD  (DI), Y0
+	VANDPD   ·absMaskF64(SB), Y0, Y0
+	VMOVUPD  Y0, (AX)
+	VCMPPD   $2, ·trigPio4V64(SB), Y0, Y1
+	VMOVMSKPD Y1, R8
+	CMPL     R8, $0xF
+	JEQ      trigreduce64_pio4
+	VCMPPD   $2, ·trigPio2V64(SB), Y0, Y1
+	VMOVMSKPD Y1, R8
+	CMPL     R8, $0xF
+	JEQ      trigreduce64_pio2
+	VCMPPD   $2, ·trig20PiV64(SB), Y0, Y1
+	VMOVMSKPD Y1, R8
+	CMPL     R8, $0xF
+	JEQ      trigreduce64_20pi
+	MOVQ     $1, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce64_pio4:
+	VMOVUPD Y0, (CX)
+	VXORPD  Y1, Y1, Y1
+	VMOVUPD Y1, (BX)
+	MOVQ    $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce64_pio2:
+	VCMPPD    $6, ·trigPio4V64(SB), Y0, Y1
+	VMOVAPD   Y0, Y2
+	VSUBPD    ·medPio2_1F64(SB), Y2, Y2
+	VSUBPD    ·medPio2_2F64(SB), Y2, Y2
+	VSUBPD    ·medPio2_3F64(SB), Y2, Y2
+	VBLENDVPD Y1, Y2, Y0, Y2
+	VMOVUPD   Y2, (CX)
+	VANDPD    ·expOneF64(SB), Y1, Y1
+	VMOVUPD   Y1, (BX)
+	MOVQ      $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce64_20pi:
+	VMULPD      ·medTwoOverPiF64(SB), Y0, Y1
+	VROUNDPD    $0, Y1, Y1
+	VMULPD      ·quarterF64(SB), Y1, Y2
+	VROUNDPD    $1, Y2, Y3
+	VSUBPD      Y3, Y2, Y2
+	VMULPD      ·fourF64(SB), Y2, Y2
+	VMOVUPD     Y2, (BX)
+	VMOVAPD     Y0, Y5
+	VFNMADD231PD ·medPio2_1F64(SB), Y1, Y5
+	VMULPD      ·medPio2_2F64(SB), Y1, Y6
+	VSUBPD      Y6, Y5, Y5
+	VMULPD      ·medPio2_3F64(SB), Y1, Y7
+	VSUBPD      Y7, Y5, Y5
+	VMOVUPD     Y5, (CX)
+	MOVQ        $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+// trigReduceBlockF32 是 8 lane 的同一支实现。
+//
+//	func trigReduceBlockF32(ax, n, xr, a *float32) int
+TEXT ·trigReduceBlockF32(SB), NOSPLIT, $0-40
+	MOVQ    ax+0(FP), AX
+	MOVQ    n+8(FP), BX
+	MOVQ    xr+16(FP), CX
+	MOVQ    a+24(FP), DI
+	VMOVUPS (DI), Y0
+	VANDPS  ·absMaskF32(SB), Y0, Y0
+	VMOVUPS Y0, (AX)
+	VCMPPS  $2, ·trigPio4V32(SB), Y0, Y1
+	VMOVMSKPS Y1, R8
+	CMPL    R8, $0xFF
+	JEQ     trigreduce32_pio4
+	VCMPPS  $2, ·trigPio2V32(SB), Y0, Y1
+	VMOVMSKPS Y1, R8
+	CMPL    R8, $0xFF
+	JEQ     trigreduce32_pio2
+	VCMPPS  $2, ·trig20PiV32(SB), Y0, Y1
+	VMOVMSKPS Y1, R8
+	CMPL    R8, $0xFF
+	JEQ     trigreduce32_20pi
+	MOVQ    $1, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce32_pio4:
+	VMOVUPS Y0, (CX)
+	VXORPS  Y1, Y1, Y1
+	VMOVUPS Y1, (BX)
+	MOVQ    $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce32_pio2:
+	VCMPPS    $6, ·trigPio4V32(SB), Y0, Y1
+	VMOVAPS   Y0, Y2
+	VSUBPS    ·trigPio2_1V32(SB), Y2, Y2
+	VSUBPS    ·trigPio2_2V32(SB), Y2, Y2
+	VSUBPS    ·trigPio2_3V32(SB), Y2, Y2
+	VBLENDVPS Y1, Y2, Y0, Y2
+	VMOVUPS   Y2, (CX)
+	VANDPS    ·trigOneF32(SB), Y1, Y1
+	VMOVUPS   Y1, (BX)
+	MOVQ      $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+trigreduce32_20pi:
+	VMULPS      ·trig2OverPiV32(SB), Y0, Y1
+	VROUNDPS    $0, Y1, Y1
+	VMULPS      ·trigQuarterF32(SB), Y1, Y2
+	VROUNDPS    $1, Y2, Y3
+	VSUBPS      Y3, Y2, Y2
+	VMULPS      ·trigFourF32(SB), Y2, Y2
+	VMOVUPS     Y2, (BX)
+	VMOVAPS     Y0, Y5
+	VFNMADD231PS ·trigPio2_1V32(SB), Y1, Y5
+	VMULPS      ·trigPio2_2V32(SB), Y1, Y6
+	VSUBPS      Y6, Y5, Y5
+	VMULPS      ·trigPio2_3V32(SB), Y1, Y7
+	VSUBPS      Y7, Y5, Y5
+	VMOVUPS     Y5, (CX)
+	MOVQ        $0, ret+32(FP)
+	VZEROUPPER
+	RET
+
+DATA ·trigPio4V32+0(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+4(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+8(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+12(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+16(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+20(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+24(SB)/4, $0x3f490fdb
+DATA ·trigPio4V32+28(SB)/4, $0x3f490fdb
+GLOBL ·trigPio4V32(SB), RODATA, $32
+
+DATA ·trigPio2V32+0(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+4(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+8(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+12(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+16(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+20(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+24(SB)/4, $0x3fc90fdb
+DATA ·trigPio2V32+28(SB)/4, $0x3fc90fdb
+GLOBL ·trigPio2V32(SB), RODATA, $32
+
+DATA ·trig20PiV32+0(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+4(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+8(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+12(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+16(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+20(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+24(SB)/4, $0x427b53d1
+DATA ·trig20PiV32+28(SB)/4, $0x427b53d1
+GLOBL ·trig20PiV32(SB), RODATA, $32
+
+DATA ·trigOneF32+0(SB)/4, $0x3f800000
+DATA ·trigOneF32+4(SB)/4, $0x3f800000
+DATA ·trigOneF32+8(SB)/4, $0x3f800000
+DATA ·trigOneF32+12(SB)/4, $0x3f800000
+DATA ·trigOneF32+16(SB)/4, $0x3f800000
+DATA ·trigOneF32+20(SB)/4, $0x3f800000
+DATA ·trigOneF32+24(SB)/4, $0x3f800000
+DATA ·trigOneF32+28(SB)/4, $0x3f800000
+GLOBL ·trigOneF32(SB), RODATA, $32
+
+DATA ·trigQuarterF32+0(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+4(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+8(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+12(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+16(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+20(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+24(SB)/4, $0x3e800000
+DATA ·trigQuarterF32+28(SB)/4, $0x3e800000
+GLOBL ·trigQuarterF32(SB), RODATA, $32
+
+DATA ·trigFourF32+0(SB)/4, $0x40800000
+DATA ·trigFourF32+4(SB)/4, $0x40800000
+DATA ·trigFourF32+8(SB)/4, $0x40800000
+DATA ·trigFourF32+12(SB)/4, $0x40800000
+DATA ·trigFourF32+16(SB)/4, $0x40800000
+DATA ·trigFourF32+20(SB)/4, $0x40800000
+DATA ·trigFourF32+24(SB)/4, $0x40800000
+DATA ·trigFourF32+28(SB)/4, $0x40800000
+GLOBL ·trigFourF32(SB), RODATA, $32
+
+DATA ·trigPio2_1V32+0(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+4(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+8(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+12(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+16(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+20(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+24(SB)/4, $0x3fc90f80
+DATA ·trigPio2_1V32+28(SB)/4, $0x3fc90f80
+GLOBL ·trigPio2_1V32(SB), RODATA, $32
+
+DATA ·trigPio2_2V32+0(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+4(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+8(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+12(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+16(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+20(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+24(SB)/4, $0x37354400
+DATA ·trigPio2_2V32+28(SB)/4, $0x37354400
+GLOBL ·trigPio2_2V32(SB), RODATA, $32
+
+DATA ·trigPio2_3V32+0(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+4(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+8(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+12(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+16(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+20(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+24(SB)/4, $0x2e85a300
+DATA ·trigPio2_3V32+28(SB)/4, $0x2e85a300
+GLOBL ·trigPio2_3V32(SB), RODATA, $32
+
+DATA ·trig2OverPiV32+0(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+4(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+8(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+12(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+16(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+20(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+24(SB)/4, $0x3f22f983
+DATA ·trig2OverPiV32+28(SB)/4, $0x3f22f983
+GLOBL ·trig2OverPiV32(SB), RODATA, $32
+
+DATA ·trigPio4V64+0(SB)/8, $0x3fe921fb54442d18
+DATA ·trigPio4V64+8(SB)/8, $0x3fe921fb54442d18
+DATA ·trigPio4V64+16(SB)/8, $0x3fe921fb54442d18
+DATA ·trigPio4V64+24(SB)/8, $0x3fe921fb54442d18
+GLOBL ·trigPio4V64(SB), RODATA, $32
+
+DATA ·trigPio2V64+0(SB)/8, $0x3ff921fb54442d18
+DATA ·trigPio2V64+8(SB)/8, $0x3ff921fb54442d18
+DATA ·trigPio2V64+16(SB)/8, $0x3ff921fb54442d18
+DATA ·trigPio2V64+24(SB)/8, $0x3ff921fb54442d18
+GLOBL ·trigPio2V64(SB), RODATA, $32
+
+DATA ·trig20PiV64+0(SB)/8, $0x404f6a7a2955385e
+DATA ·trig20PiV64+8(SB)/8, $0x404f6a7a2955385e
+DATA ·trig20PiV64+16(SB)/8, $0x404f6a7a2955385e
+DATA ·trig20PiV64+24(SB)/8, $0x404f6a7a2955385e
+GLOBL ·trig20PiV64(SB), RODATA, $32

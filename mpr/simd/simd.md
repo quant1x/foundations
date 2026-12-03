@@ -18,7 +18,7 @@ Zig / Go / Rust 为对等实现。Python 列不参与本模块判定。锚点的
 绑定 `simd_generic.zig`。
 Go 侧已用 Plan 9 汇编覆盖 f32 / f64 核心、整数加减乘/最值、比较与选择、类型转换、截断与洗牌，
 并补了点积/范数这类融合核；超越函数全部落地，其中 `exp` / `log` / `pow` 走 AVX2 主核，
-`sin` / `cos` / `tan` 的求值走 AVX2 汇编核。剩余缺口只有 arm64 NEON。
+`sin` / `cos` / `tan` 的归约（常规三支）与求值都走 AVX2 汇编核。剩余缺口只有 arm64 NEON。
 Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` 给可移植实现，
 `simd_amd64.rs` 给 AVX2 核，与同一份参考值对拍。
 剩余缺口与阻塞项见 §5。
@@ -143,7 +143,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 | 点积 / 范数 | `vfmadd231ps/pd` + `vextractf128` + 归约 | — | — | `dot` / `norm`（通用归约） | `dot` / `norm`（通用归约） | `DotF32` / `DotF64`（`vfmadd231ps/pd` 累加后归约） |
 | 取整 | `vroundps` / `vroundpd`（imm 0/1/2/3） | `frintn` / `frintm` / `frintp` / `frintz` | `xsimd::floor` 等 | `ceil` / `floor` 等（通用） | `simd.floor` 等（通用） | `Floor` / `Ceil` / `Trunc` / `Nearbyint`（F32/F64）；`Round` 是 common 实现：abs + `ceil` + 「`ceil-0.5 > v` 时退一格」的 `vblendvps` + copysign |
 | 指数 / 对数 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | `exp` / `log` 等（通用, common 多项式） | `simd.exp` 等（通用, common 多项式） | `ExpF32` / `ExpF64`、`Exp2F32` / `Exp2F64`（`vroundps/pd` + `vfmadd` + `vpslld/q` 缩放）；`Exp10*`、`Expm1*`、`Log1p*` 走同一套归约的多项式；`LogF32` / `LogF64`、`Log2F32` / `Log2F64`、`Log10F32` / `Log10F64`（`vpsrld/q` 拆阶码 + 有理逼近，`1.5*2^52` 魔数把 int64 转 double） |
-| 三角 / 反三角 / 双曲 / 误差 / 伽马 | 多项式 + `vroundps` + `vblendvps`；大参数按 fdlibm 归约 | 多项式 + `frintz` + `bsl` | `xsimd` common | `sin` 等（通用, common 多项式） | `simd.sin` 等（通用, common 多项式） | `SinF32` / `CosF32` / `TanF32` / `SincosF32` 与 f64 同（求值走 `sinEvalBlock*` / `cosEvalBlock*` / `tanEvalBlock*` 汇编核，`f64` 另有 `trig20PiF64` / `trigMediumF64` 归约核）；`Asin*` / `Acos*` / `Atan*` / `Atan2*`、`Sinh*` / `Cosh*` / `Tanh*` / `Asinh*` / `Acosh*` / `Atanh*`、`Erf*` / `Erfc*`、`Tgamma*` / `Lgamma*` 走 Go 的多项式 |
+| 三角 / 反三角 / 双曲 / 误差 / 伽马 | 多项式 + `vroundps` + `vblendvps`；大参数按 fdlibm 归约 | 多项式 + `frintz` + `bsl` | `xsimd` common | `sin` 等（通用, common 多项式） | `simd.sin` 等（通用, common 多项式） | `SinF32` / `CosF32` / `TanF32` / `SincosF32` 与 f64 同：`trigReduceBlock*` 在汇编里完成 abs、整批分支与 ≤20π 的归约，`sinEvalBlock*` / `cosEvalBlock*` / `tanEvalBlock*` 完成多项式与象限选择；`mediumpi` 走 `trigMediumF64` 或 Go 循环。`Asin*` / `Acos*` / `Atan*` / `Atan2*`、`Sinh*` / `Cosh*` / `Tanh*` / `Asinh*` / `Acosh*` / `Atanh*`、`Erf*` / `Erfc*`、`Tgamma*` / `Lgamma*` 走 Go 的多项式 |
 | 幂 | `vmulps` + `vroundps`（奇偶）+ `vblendvps`，log / exp 各一组 `vfmadd` | `fmul` + `frintz` + `bsl`，各一组 `fmla` | `xsimd::pow` | `pow`（复用通用 log / exp） | `simd.pow`（复用通用 log / exp） | `PowF32` / `PowF64`（log / exp 主核内联，`vroundps` 取整判奇偶，`vblendvps` 收尾）；`Cbrt*` 是 frexp 拆阶码 + 多项式 + 牛顿迭代 |
 | 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | `swizzle`（原生核） | `simd.swizzle`（原生核）；`zip/slide/compress/expand` 仍为通用 | `SwizzleF32`（`vpermps`）；f64 没有 qword 变址 permute，`SwizzleF64` 用成对 32 位索引复用 `vpermps` |
 | 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | `batch_cast` 等（通用） | `simd.batchCast`（通用） | `ToInt32` / `ToFloat32`（`vcvttps2dq` / `vcvtdq2ps`）、`WidenF32` / `NarrowF64`（`vcvtps2pd` / `vcvtpd2ps`） |
@@ -232,7 +232,7 @@ Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2
 `SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
 `SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
 `DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）、
-`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）：`SinF32` 约 8.0 µs 对 25 µs（约 3×）。归约仍由 Go 按整批分支决策，汇编只负责所选分支的批量多项式；f64 已补同结构的 `pd` 核与 `20π` / `mediumpi` 归约核，`SinF64` 稳定在约 14–15 µs，仍比 `math.Sin` 的 7.4 µs 慢：4 lane 批次下 Go 侧的逐块归约与分支扫描占了主要开销，继续提速需要把整批分支也搬进汇编；`tan` 的求值核也已补齐（f32 / f64）。
+`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）；归约的常规三支（≤π/4、≤π/2、≤20π）也搬进了汇编（`trigReduceBlockF32` / `trigReduceBlockF64`），一批一次调用完成取绝对值、整批分支判定与象限/主值计算，超出 20π 才回落 Go 的 `mediumpi` / fdlibm 分支。实测 `SinF32` 约 4.5 µs 对 23.6 µs（约 5.2×），`SinF64` 约 8.5 µs（此前 14–15 µs）；f64 仍略慢于 `math.Sin` 的 6.0 µs，剩下的开销是 4 lane 批次一次调用的固定成本与主值/象限的访存往返。`tan` 的求值核也已补齐（f32 / f64）。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
@@ -273,4 +273,4 @@ NaN 只断言「两侧同为 NaN」。
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选择（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发 Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
 | Go arm64 | NEON 核 | 本机没有 arm64 运行环境，无法与参考值逐位对拍；目前走标量兜底 | §1 / §2 | — | 中（阻塞） |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §2.1 / §4 | — | 低 |
-| Go 三角汇编核 | 归约搬进汇编 | sin/cos/tan 的求值已是 AVX2; 归约含整批分支, 搬迁收益与风险需评估 | §4.5 | — | 中 |
+| Go 三角汇编核 | `mediumpi` 与超大参数分支仍在 Go 侧 | 常规三支已进 `trigReduceBlock*`; 这两支只对 >20π 的输入生效, 收益有限 | §4.5 | — | 低 |
