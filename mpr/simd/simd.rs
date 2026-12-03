@@ -4520,4 +4520,331 @@ mod tests {
             }
         }
     }
+
+    fn want_bits64(op: &str, typ: &str) -> Vec<[u64; 4]> {
+        let prefix = format!("{op} {typ} 4 ");
+        GOLDEN
+            .lines()
+            .filter(|l| l.starts_with(&prefix))
+            .map(|l| {
+                let mut it = l.split_whitespace().skip(3);
+                core::array::from_fn(|_| u64::from_str_radix(it.next().unwrap(), 16).unwrap())
+            })
+            .collect()
+    }
+
+    fn want_bits64_scalar(op: &str, typ: &str) -> Vec<u64> {
+        let prefix = format!("{op} {typ} 1 ");
+        GOLDEN
+            .lines()
+            .filter(|l| l.starts_with(&prefix))
+            .map(|l| u64::from_str_radix(l.split_whitespace().nth(3).unwrap(), 16).unwrap())
+            .collect()
+    }
+
+    fn corpus_i64() -> [u64; 64] {
+        const EDGES: [u64; 20] = [
+            0,
+            0x1,
+            0xffffffffffffffff,
+            0x7fffffffffffffff,
+            0x8000000000000000,
+            0x7ffffffffffffffe,
+            0x8000000000000001,
+            0x2,
+            0xfffffffffffffffe,
+            0x4000000000000000,
+            0xc000000000000000,
+            0x100000000,
+            0xffffffff00000000,
+            0x5555555555555555,
+            0xaaaaaaaaaaaaaaaa,
+            0x3,
+            0xffffffff,
+            0xffffffff00000001,
+            0x123456789abcdef,
+            0xfedcba9876543210,
+        ];
+        let mut out = [0u64; 64];
+        out[..20].copy_from_slice(&EDGES);
+        let mut state = 0x243f_6a88_85a3_08d3u64 ^ (8 * 0x9e37u64);
+        for slot in out.iter_mut().skip(20) {
+            *slot = sm64(&mut state);
+        }
+        out
+    }
+
+    fn batch_i64(s: &[u64; 64], i: usize) -> [i64; 4] {
+        core::array::from_fn(|k| s[i * 4 + k] as i64)
+    }
+
+    #[test]
+    fn golden_corpus_i64() {
+        let s = corpus_i64();
+        for op in ["add", "sub", "mul", "min", "max"] {
+            let want = want_bits64(op, "i64");
+            assert_eq!(want.len(), 16, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let b = batch_i64(&s, (i * 5 + 3) % 16);
+                let got = match op {
+                    "add" => add(a, b),
+                    "sub" => sub(a, b),
+                    "mul" => mul(a, b),
+                    "min" => min(a, b),
+                    _ => max(a, b),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k] as u64, w[k], "{op} i64 i={i} k={k}");
+                }
+            }
+        }
+
+        let want = want_bits64("div", "i64");
+        for (i, w) in want.iter().enumerate() {
+            let a = batch_i64(&s, i);
+            let b = batch_i64(&s, (i * 5 + 3) % 16);
+            let d: [i64; 4] = core::array::from_fn(|k| if b[k] == 0 { 1 } else { b[k] });
+            let got = div(a, d);
+            for k in 0..4 {
+                assert_eq!(got[k] as u64, w[k], "div i64 i={i} k={k}");
+            }
+        }
+
+        for op in ["incr", "decr"] {
+            let want = want_bits64(op, "i64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let got = if op == "incr" { incr(a) } else { decr(a) };
+                for k in 0..4 {
+                    assert_eq!(got[k] as u64, w[k], "{op} i64 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["reduce_add", "reduce_mul", "reduce_min", "reduce_max"] {
+            let want = want_bits64_scalar(op, "i64");
+            assert_eq!(want.len(), 16, "{op}");
+            for (i, &w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let got = match op {
+                    "reduce_add" => reduce_add(a),
+                    "reduce_mul" => reduce_mul(a),
+                    "reduce_min" => reduce_min(a),
+                    _ => reduce_max(a),
+                };
+                assert_eq!(got as u64, w, "{op} i64 i={i}");
+            }
+        }
+
+        for op in ["shl3", "shr3", "rotl3", "rotr3"] {
+            let want = want_bits64(op, "i64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let got = match op {
+                    "shl3" => shl(a, 3),
+                    "shr3" => shr(a, 3),
+                    "rotl3" => rotl(a, 3),
+                    _ => rotr(a, 3),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k] as u64, w[k], "{op} i64 i={i} k={k}");
+                }
+            }
+        }
+        for op in ["shlv", "shrv"] {
+            let want = want_bits64(op, "i64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let c = batch_i64(&s, (i * 5 + 3) % 16);
+                let counts: [u32; 4] = core::array::from_fn(|k| (c[k] & 63) as u32);
+                let got = if op == "shlv" {
+                    shl_var(a, counts)
+                } else {
+                    shr_var(a, counts)
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k] as u64, w[k], "{op} i64 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["mul_hi", "mul_lo", "sadd", "ssub", "avg", "avgr"] {
+            let want = want_bits64(op, "i64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i64(&s, i);
+                let b = batch_i64(&s, (i * 5 + 3) % 16);
+                let got = match op {
+                    "mul_hi" => mul_hi(a, b),
+                    "mul_lo" => mul_lo(a, b),
+                    "sadd" => sadd(a, b),
+                    "ssub" => ssub(a, b),
+                    "avg" => avg(a, b),
+                    _ => avgr(a, b),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k] as u64, w[k], "{op} i64 i={i} k={k}");
+                }
+            }
+        }
+    }
+
+    fn corpus_u64() -> [u64; 64] {
+        const EDGES: [u64; 20] = [
+            0,
+            0x1,
+            0x2,
+            0x3,
+            0xffffffffffffffff,
+            0xfffffffffffffffe,
+            0x7fffffffffffffff,
+            0x8000000000000000,
+            0x100000000,
+            0xffffffff00000000,
+            0x5555555555555555,
+            0xaaaaaaaaaaaaaaaa,
+            0x4000000000000000,
+            0xc000000000000000,
+            0x123456789abcdef,
+            0xfedcba9876543210,
+            0xffffffff,
+            0xffffffff00000001,
+            0x4,
+            0x100000000,
+        ];
+        let mut out = [0u64; 64];
+        out[..20].copy_from_slice(&EDGES);
+        let mut state = 0x243f_6a88_85a3_08d3u64 ^ (8 * 0x9e37u64);
+        for slot in out.iter_mut().skip(20) {
+            *slot = sm64(&mut state);
+        }
+        out
+    }
+
+    fn batch_u64(s: &[u64; 64], i: usize) -> [u64; 4] {
+        core::array::from_fn(|k| s[i * 4 + k])
+    }
+
+    #[test]
+    fn golden_corpus_u64() {
+        let s = corpus_u64();
+        for op in ["add", "sub", "mul", "min", "max"] {
+            let want = want_bits64(op, "u64");
+            assert_eq!(want.len(), 16, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let b = batch_u64(&s, (i * 5 + 3) % 16);
+                let got = match op {
+                    "add" => add(a, b),
+                    "sub" => sub(a, b),
+                    "mul" => mul(a, b),
+                    "min" => min(a, b),
+                    _ => max(a, b),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k], w[k], "{op} u64 i={i} k={k}");
+                }
+            }
+        }
+
+        let want = want_bits64("div", "u64");
+        for (i, w) in want.iter().enumerate() {
+            let a = batch_u64(&s, i);
+            let b = batch_u64(&s, (i * 5 + 3) % 16);
+            let d: [u64; 4] = core::array::from_fn(|k| if b[k] == 0 { 1 } else { b[k] });
+            let got = div(a, d);
+            for k in 0..4 {
+                assert_eq!(got[k], w[k], "div u64 i={i} k={k}");
+            }
+        }
+
+        for op in ["incr", "decr"] {
+            let want = want_bits64(op, "u64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let got = if op == "incr" { incr(a) } else { decr(a) };
+                for k in 0..4 {
+                    assert_eq!(got[k], w[k], "{op} u64 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["reduce_add", "reduce_mul", "reduce_min", "reduce_max"] {
+            let want = want_bits64_scalar(op, "u64");
+            assert_eq!(want.len(), 16, "{op}");
+            for (i, &w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let got = match op {
+                    "reduce_add" => reduce_add(a),
+                    "reduce_mul" => reduce_mul(a),
+                    "reduce_min" => reduce_min(a),
+                    _ => reduce_max(a),
+                };
+                assert_eq!(got, w, "{op} u64 i={i}");
+            }
+        }
+
+        for op in ["shl3", "shr3", "rotl3", "rotr3"] {
+            let want = want_bits64(op, "u64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let got = match op {
+                    "shl3" => shl(a, 3),
+                    "shr3" => shr(a, 3),
+                    "rotl3" => rotl(a, 3),
+                    _ => rotr(a, 3),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k], w[k], "{op} u64 i={i} k={k}");
+                }
+            }
+        }
+        for op in ["shlv", "shrv"] {
+            let want = want_bits64(op, "u64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let c = batch_u64(&s, (i * 5 + 3) % 16);
+                let counts: [u32; 4] = core::array::from_fn(|k| (c[k] & 63) as u32);
+                let got = if op == "shlv" {
+                    shl_var(a, counts)
+                } else {
+                    shr_var(a, counts)
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k], w[k], "{op} u64 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["mul_hi", "mul_lo", "sadd", "ssub", "avg", "avgr"] {
+            let want = want_bits64(op, "u64");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u64(&s, i);
+                let b = batch_u64(&s, (i * 5 + 3) % 16);
+                let got = match op {
+                    "mul_hi" => mul_hi(a, b),
+                    "mul_lo" => mul_lo(a, b),
+                    "sadd" => sadd(a, b),
+                    "ssub" => ssub(a, b),
+                    "avg" => avg(a, b),
+                    _ => avgr(a, b),
+                };
+                for k in 0..4 {
+                    assert_eq!(got[k], w[k], "{op} u64 i={i} k={k}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn golden_int64_popcount() {
+        let s = corpus_u64();
+        let want = want_bits64("popcount", "u64");
+        for (i, w) in want.iter().enumerate() {
+            let got = popcount(batch_u64(&s, i));
+            for k in 0..4 {
+                assert_eq!(got[k], w[k], "popcount u64 i={i} k={k}");
+            }
+        }
+    }
 }
