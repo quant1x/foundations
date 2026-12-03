@@ -1352,3 +1352,381 @@ loop:
 	CBNZ R2, loop
 done:
 	RET
+// 比较、选择与转换的 NEON 核。比较结果按 lane 写全 1 / 0；
+// select 只认掩码的最高位，先算术右移到全 1 再按位选。
+// 浮点转 int32 用 FCVTZS + 越界修正: ARM 对正向溢出饱和到 INT_MAX,
+// 而 xsimd / vcvttps2dq 一律给 INT_MIN。
+
+DATA ·bigF32+0(SB)/4, $0x4f000000
+DATA ·bigF32+4(SB)/4, $0x4f000000
+DATA ·bigF32+8(SB)/4, $0x4f000000
+DATA ·bigF32+12(SB)/4, $0x4f000000
+GLOBL ·bigF32(SB), RODATA, $16
+
+DATA ·negBigF32+0(SB)/4, $0xcf000000
+DATA ·negBigF32+4(SB)/4, $0xcf000000
+DATA ·negBigF32+8(SB)/4, $0xcf000000
+DATA ·negBigF32+12(SB)/4, $0xcf000000
+GLOBL ·negBigF32(SB), RODATA, $16
+
+DATA ·intMinV+0(SB)/4, $0x80000000
+DATA ·intMinV+4(SB)/4, $0x80000000
+DATA ·intMinV+8(SB)/4, $0x80000000
+DATA ·intMinV+12(SB)/4, $0x80000000
+GLOBL ·intMinV(SB), RODATA, $16
+
+TEXT ·cmpEqF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMEQ V1.S4, V0.S4, V2.S4
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpNeF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+	VCMEQ V3.B16, V3.B16, V3.B16
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMEQ V1.S4, V0.S4, V2.S4
+	VEOR   V3.B16, V2.B16, V2.B16
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpLtF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMGT V0.S4, V1.S4, V2.S4
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpLeF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMGE V0.S4, V1.S4, V2.S4
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpGtF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMGT V1.S4, V0.S4, V2.S4
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpGeF32(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VFCMGE V1.S4, V0.S4, V2.S4
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $4, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpEqF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMEQ V1.D2, V0.D2, V2.D2
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpNeF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+	VCMEQ V3.B16, V3.B16, V3.B16
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMEQ V1.D2, V0.D2, V2.D2
+	VEOR   V3.B16, V2.B16, V2.B16
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpLtF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMGT V0.D2, V1.D2, V2.D2
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpLeF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMGE V0.D2, V1.D2, V2.D2
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpGtF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMGT V1.D2, V0.D2, V2.D2
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·cmpGeF64(SB), NOSPLIT, $0-32
+	MOVD mask+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VFCMGE V1.D2, V0.D2, V2.D2
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R0
+	SUB    $2, R3
+	CBNZ   R3, loop
+done:
+	RET
+
+TEXT ·selectF32(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD mask+24(FP), R3
+	MOVD n+32(FP), R4
+	CBZ  R4, done
+loop:
+	VLD1  (R1), [V0.S4]
+	VLD1  (R2), [V1.S4]
+	VLD1  (R3), [V2.S4]
+	VSSHR $31, V2.S4, V2.S4
+	VBIT  V2.B16, V0.B16, V1.B16
+	VST1  [V1.S4], (R0)
+	ADD   $16, R1
+	ADD   $16, R2
+	ADD   $16, R3
+	ADD   $16, R0
+	SUB   $4, R4
+	CBNZ  R4, loop
+done:
+	RET
+
+TEXT ·selectF64(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD b+16(FP), R2
+	MOVD mask+24(FP), R3
+	MOVD n+32(FP), R4
+	CBZ  R4, done
+loop:
+	VLD1  (R1), [V0.D2]
+	VLD1  (R2), [V1.D2]
+	VLD1  (R3), [V2.D2]
+	VSSHR $63, V2.D2, V2.D2
+	VBIT  V2.B16, V0.B16, V1.B16
+	VST1  [V1.D2], (R0)
+	ADD   $16, R1
+	ADD   $16, R2
+	ADD   $16, R3
+	ADD   $16, R0
+	SUB   $2, R4
+	CBNZ  R4, loop
+done:
+	RET
+
+TEXT ·toInt32(SB), NOSPLIT, $0-24
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD n+16(FP), R2
+	CBZ  R2, done
+	MOVD $·bigF32(SB), R5
+	MOVD $·negBigF32(SB), R6
+	MOVD $·intMinV(SB), R7
+	VLD1  (R5), [V3.S4]
+	VLD1  (R6), [V4.S4]
+	VLD1  (R7), [V5.S4]
+	VCMEQ V7.B16, V7.B16, V7.B16
+loop:
+	VLD1    (R1), [V0.S4]
+	VFCVTZS V0.S4, V1.S4
+	VFCMGE  V3.S4, V0.S4, V2.S4
+	VFCMGE  V4.S4, V0.S4, V6.S4
+	VEOR    V7.B16, V6.B16, V6.B16
+	VORR    V6.B16, V2.B16, V2.B16
+	VBIT    V2.B16, V5.B16, V1.B16
+	VST1    [V1.S4], (R0)
+	ADD     $16, R1
+	ADD     $16, R0
+	SUB     $4, R2
+	CBNZ    R2, loop
+done:
+	RET
+
+TEXT ·toFloat32(SB), NOSPLIT, $0-24
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD n+16(FP), R2
+	CBZ  R2, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VSCVTF V0.S4, V0.S4
+	VST1   [V0.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R0
+	SUB    $4, R2
+	CBNZ   R2, loop
+done:
+	RET
+
+TEXT ·widenF32(SB), NOSPLIT, $0-24
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD n+16(FP), R2
+	CBZ  R2, done
+loop:
+	VLD1    (R1), [V0.S4]
+	VFCVTL  V0.S2, V1.D2
+	VFCVTL2 V0.S4, V2.D2
+	VST1    [V1.D2, V2.D2], (R0)
+	ADD     $16, R1
+	ADD     $32, R0
+	SUB     $4, R2
+	CBNZ    R2, loop
+done:
+	RET
+
+TEXT ·narrowF64(SB), NOSPLIT, $0-24
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD n+16(FP), R2
+	CBZ  R2, done
+loop:
+	VLD1    (R1), [V1.D2, V2.D2]
+	VFCVTN  V1.D2, V0.S2
+	VFCVTN2 V2.D2, V0.S4
+	VST1    [V0.S4], (R0)
+	ADD     $32, R1
+	ADD     $16, R0
+	SUB     $4, R2
+	CBNZ    R2, loop
+done:
+	RET

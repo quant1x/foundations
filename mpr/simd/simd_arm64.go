@@ -223,3 +223,59 @@ func negU64(dst, a *uint64, n int)
 
 //go:noescape
 func absIntI64(dst, a *int64, n int)
+
+// 比较、选择与转换的 NEON 核声明。
+
+//go:noescape
+func cmpEqF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpNeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpLtF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpLeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpGtF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpGeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpEqF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpNeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpLtF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpLeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpGtF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpGeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func selectF32(dst, a, b *float32, mask *uint32, n int)
+
+//go:noescape
+func selectF64(dst, a, b *float64, mask *uint64, n int)
+
+//go:noescape
+func toInt32(dst *int32, a *float32, n int)
+
+//go:noescape
+func toFloat32(dst *float32, a *int32, n int)
+
+//go:noescape
+func widenF32(dst *float64, a *float32, n int)
+
+//go:noescape
+func narrowF64(dst *float32, a *float64, n int)
