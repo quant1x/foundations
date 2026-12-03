@@ -2675,3 +2675,87 @@ pub fn transpose(matrix: anytype) !void {
         matrix[i] = row;
     }
 }
+
+/// 低半区交错: 结果 [x0, y0, x1, y1, ...]，只取各自前 N/2 个 lane。
+pub fn zipLo(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const n = lanesOf(B);
+    var out: B = undefined;
+    inline for (0..n / 2) |i| {
+        out[2 * i] = x[i];
+        out[2 * i + 1] = y[i];
+    }
+    return out;
+}
+
+/// 高半区交错: 结果 [x[N/2], y[N/2], x[N/2+1], y[N/2+1], ...]。
+pub fn zipHi(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const n = lanesOf(B);
+    var out: B = undefined;
+    inline for (0..n / 2) |i| {
+        out[2 * i] = x[n / 2 + i];
+        out[2 * i + 1] = y[n / 2 + i];
+    }
+    return out;
+}
+
+/// 整批按字节向左滑 `bytes` 个字节 (低字节补 0); 只支持整数批次。
+pub fn slideLeft(comptime bytes: usize, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("slideLeft requires an integer batch");
+    const n = lanesOf(B) * @sizeOf(T);
+    const src: [n]u8 = @bitCast(x);
+    var dst: [n]u8 = std.mem.zeroes([n]u8);
+    for (0..n) |i| {
+        if (i >= bytes) dst[i] = src[i - bytes];
+    }
+    return @bitCast(dst);
+}
+
+/// 整批按字节向右滑 `bytes` 个字节 (高字节补 0); 只支持整数批次。
+pub fn slideRight(comptime bytes: usize, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("slideRight requires an integer batch");
+    const n = lanesOf(B) * @sizeOf(T);
+    const src: [n]u8 = @bitCast(x);
+    var dst: [n]u8 = std.mem.zeroes([n]u8);
+    for (0..n) |i| {
+        if (i + bytes < n) dst[i] = src[i + bytes];
+    }
+    return @bitCast(dst);
+}
+
+/// 按 `mask` 取出 lane 并压到前面, 其余补 0。
+pub fn compress(x: anytype, mask: BoolOf(@TypeOf(x))) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    const src: [lanesOf(B)]T = x;
+    var out: [lanesOf(B)]T = std.mem.zeroes([lanesOf(B)]T);
+    var j: usize = 0;
+    inline for (0..lanesOf(B)) |i| {
+        if (mask[i]) {
+            out[j] = src[i];
+            j += 1;
+        }
+    }
+    return out;
+}
+
+/// 把 `x` 的前几个 lane 依次放进 `mask` 选中的槽位, 其余补 0。
+pub fn expand(x: anytype, mask: BoolOf(@TypeOf(x))) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    const src: [lanesOf(B)]T = x;
+    var out: [lanesOf(B)]T = std.mem.zeroes([lanesOf(B)]T);
+    var j: usize = 0;
+    inline for (0..lanesOf(B)) |i| {
+        if (mask[i]) {
+            out[i] = src[j];
+            j += 1;
+        }
+    }
+    return out;
+}

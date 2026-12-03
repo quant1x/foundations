@@ -29,8 +29,9 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 **统一口径**：
 
 - **元素类型**：`f32` / `f64` / `i8` / `i16` / `i32` / `i64` / `u8` / `u16` / `u32` / `u64`。
-  8 / 16 位标量覆盖算术、比较、位运算、归约与转换；`swizzle` 只对 32 / 64 位开放（各 ISA 的
-  byte / word 洗牌语义不一致），`to_float` 也只对 32 / 64 位开放（xsimd 的 `as_float` 没有窄类型）。
+  8 / 16 位标量覆盖算术、比较、位运算、归约与转换；`to_float` 只对 32 / 64 位开放（xsimd 的
+  `as_float` 没有窄类型）。`zip_hi/lo`、`slide_*`、`compress/expand` 与 8/16 位 `swizzle` 采用
+  **本模块自定义的可移植语义**（xsimd 各 ISA 的实现不一致），不参与逐位对拍，只由单元用例约束。
 - **批次长度**：2 的幂，上限 64。与 xsimd AVX2 对齐时，`f32` / `i32` / `u32` 取 8，
   `f64` / `i64` / `u64` 取 4；对拍只覆盖这组宽度。
 - **整数溢出**：加、减、乘按二进制补码回绕；除法向零截断，除数为 0 不在契约内。
@@ -84,6 +85,8 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | — | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 已落地 |
 | 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
 | 矩阵转置 | — | — | `transpose` | — | `transpose` | 已落地 |
+| 交错与滑动 | — | — | `zip_hi` / `zip_lo` / `slide_left` / `slide_right` | — | `zipHi` / `zipLo` / `slideLeft` / `slideRight` | 已落地（模块自定义语义，不参与对拍） |
+| 掩码压缩与展开 | — | — | `compress` / `expand` | — | `compress` / `expand` | 已落地（模块自定义语义，不参与对拍） |
 | 伽马函数 | — | — | `tgamma` / `lgamma` | — | — | 未落地（见 §5） |
 | 8 / 16 位标量 | — | — | `int8_t` / `int16_t` 等 | — | — | 未落地（见 §5） |
 | 近似倒数与平方根倒数 | — | — | `rsqrt` / `reciprocal` | — | — | 未落地（口径待定，见 §5） |
@@ -117,9 +120,9 @@ Zig 运行时不依赖三方库，只用标准库。
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | — | — | 未落地 |
-| Zig | `mpr/simd/simd_test.zig` | 13 | `zig test mpr/simd/simd_test.zig` |
+| Zig | `mpr/simd/simd_test.zig` | 14 | `zig test mpr/simd/simd_test.zig` |
 
-十三个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、整数除法截断、读写与洗牌。
+十四个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、整数除法截断、读写与洗牌。
 
 ### 4.2 覆盖率
 
@@ -154,7 +157,7 @@ Zig 运行时不依赖三方库，只用标准库。
 
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
-| Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 5154 行原始位模式逐位一致；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
+| Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 5154 行原始位模式逐位一致（洗牌组为模块自定义语义，另有用例）；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
 
 对拍样本：每种类型 64 个标量，前 20–32 个是边界值（±0、次正规、最小正规、±1、半值、
 2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
@@ -178,6 +181,4 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 8 / 16 位 swizzle | `i8` / `i16` / `u8` / `u16` 的 byte/word 洗牌口 | 各 ISA 语义不一致，需先定跨平台口径 | §2 | — | 低 |
-| 其余洗牌 | `zip_hi` / `zip_lo` / `slide_*` / `compress` / `expand` | 各 ISA 的分组语义不一致，需先定跨平台口径 | §2 | — | 低 |
 | Rust / Go 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

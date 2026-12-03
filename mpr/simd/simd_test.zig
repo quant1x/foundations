@@ -646,6 +646,23 @@ test "8/16 位标量" {
     try std.testing.expectEqual(@as(i8, 1), simd.signnz(@as(B8, .{ -3, 0, 5, -1 }))[2]);
 }
 
+test "其余洗牌" {
+    const B = simd.Batch(i32, 4);
+    const a: B = .{ 1, 2, 3, 4 };
+    const b: B = .{ 5, 6, 7, 8 };
+    try std.testing.expectEqual(@as(B, .{ 1, 5, 2, 6 }), simd.zipLo(a, b));
+    try std.testing.expectEqual(@as(B, .{ 3, 7, 4, 8 }), simd.zipHi(a, b));
+    try std.testing.expectEqual(@as(B, .{ 256, 512, 768, 1024 }), simd.slideLeft(1, a));
+    try std.testing.expectEqual(@as(B, .{ 0x02000000, 0x03000000, 0x04000000, 0 }), simd.slideRight(1, a));
+    const m: @Vector(4, bool) = .{ true, false, true, false };
+    try std.testing.expectEqual(@as(B, .{ 1, 3, 0, 0 }), simd.compress(a, m));
+    try std.testing.expectEqual(@as(B, .{ 1, 0, 3, 0 }), simd.expand(@as(B, .{ 1, 3, 0, 0 }), m));
+
+    const B8 = simd.Batch(i8, 4);
+    const idx: @Vector(4, u8) = .{ 1, 0, 3, 2 };
+    try std.testing.expectEqual(@as(B8, .{ 2, 1, 4, 3 }), simd.swizzle(@as(B8, .{ 1, 2, 3, 4 }), idx));
+}
+
 test "整数除法向零截断" {
     const B = simd.Batch(i32, 4);
     const a: B = .{ -7, 7, -8, 8 };
