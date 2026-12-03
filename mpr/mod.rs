@@ -17,3 +17,8 @@ pub mod argparser;
 // base 的 Rust 侧实现与 Python 同目录同形: `mpr::base::globmatch` ↔
 // `mpr.base.globmatch`; 模块入口为 `mpr/base/mod.rs`, 与目录同形。
 pub mod base;
+
+// simd 的源文件与 Go / Zig 实现同处 `mpr/simd/`; Rust 用 path 属性把它保持为
+// `mpr::simd`, 避免多一层 `mpr::simd::simd`。
+#[path = "simd/simd.rs"]
+pub mod simd;

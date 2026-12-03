@@ -1,8 +1,8 @@
 # simd：定长向量原语
 
-同一套 batch 语义，语义锚点是 C++ 的 xsimd 14.3.0：Zig 的 `simd.zig` 覆盖通用运算，
-`simd.zig` 是唯一入口，f32 / f64 的原生宽度运算分派到 `simd_amd64.zig` / `simd_arm64.zig`；Go 的 `simd_amd64.s` 用 Plan 9 汇编提供同一类核，
-其它构建退回标量。结果与 xsimd 在 x86-64 AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
+同一套 batch 语义，语义锚点是 C++ 的 xsimd 14.3.0。Zig 与 Rust 以入口文件分派、
+通用实现兜底；Go 的 `simd_amd64.s` 用 Plan 9 汇编提供同一类核，其它构建退回标量。
+结果与 xsimd 在 x86-64 AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
 
 ## 文件
 
@@ -11,6 +11,8 @@
 | `simd.zig` | 入口：对外 API 与架构分派；对外模块名 `mpr_simd` |
 | `simd_generic.zig` | 通用 `@Vector` 实现（所有类型与宽度），作为 `simd.generic` 暴露 |
 | `simd_amd64.zig` / `simd_arm64.zig` | AVX2 / NEON 的 f32 / f64 原生宽度核 |
+| `simd.rs` | Rust 入口：`Batch<T, N>`、`Float` 与对外函数；对外模块名 `mpr::simd` |
+| `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术、FMA、开方、取负/绝对值、最值与 `reduce_add` |
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、比较/选择、类型转换、洗牌、归约、点积，超越函数 `exp` / `exp2` / `log` / `log2` / `log10` / `hypot` / `pow`，整数加减乘与最值 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
