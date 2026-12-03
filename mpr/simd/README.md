@@ -25,7 +25,7 @@ zig build test                         # 全量离线用例（含 mpr_simd）
 
 ```bash
 mkdir -p zig-out/bin
-clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off \
+clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off -DSIMD_XSIMD_REF_BUILD \
     -I $XSIMD_ROOT/include mpr/simd/simd_xsimd_ref.cpp -o zig-out/bin/simd_xsimd_ref
 zig-out/bin/simd_xsimd_ref mpr/simd/testdata/simd_xsimd_avx2.txt
 ```

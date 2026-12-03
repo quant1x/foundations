@@ -5,12 +5,17 @@
 // `mpr/simd/testdata/simd_xsimd_avx2.txt`, 作为 Zig 用例的逐位基准。
 //
 // 构建 (需要 xsimd 头文件目录, 不纳入 CMake / Conan):
-//   clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off
+//   clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off -DSIMD_XSIMD_REF_BUILD
 //       -I $XSIMD_ROOT/include simd_xsimd_ref.cpp -o simd_xsimd_ref
 //   ./simd_xsimd_ref simd_xsimd_avx2.txt
 //
 // 参考值依赖编译选项: `-ffp-contract=off` 阻止编译器把 a*b+c 融合成 FMA,
 // 融合只应出现在 xsimd 显式调用 fma/fnma 的地方。
+//
+// 未定义 SIMD_XSIMD_REF_BUILD 时整个编译单元为空: clangd / clang-tidy 在没有
+// 外部 xsimd 头文件路径时也能正常解析本文件.
+
+#if defined(SIMD_XSIMD_REF_BUILD)
 
 #include <xsimd/xsimd.hpp>
 
@@ -651,3 +656,5 @@ int main(int argc, char **argv) {
     ref.flush();
     return ref ? 0 : 1;
 }
+
+#endif  // SIMD_XSIMD_REF_BUILD
