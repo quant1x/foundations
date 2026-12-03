@@ -663,6 +663,25 @@ test "其余洗牌" {
     try std.testing.expectEqual(@as(B8, .{ 2, 1, 4, 3 }), simd.swizzle(@as(B8, .{ 1, 2, 3, 4 }), idx));
 }
 
+test "补充 API" {
+    const B = simd.Batch(i32, 4);
+    const a: B = .{ 7, -7, 8, -8 };
+    const b: B = .{ 2, 2, 3, 3 };
+    try std.testing.expectEqual(@as(B, .{ 1, -1, 2, -2 }), simd.mod(a, b));
+    try std.testing.expectEqual(@as(i32, 8), simd.get(2, a));
+    try std.testing.expectEqual(@as(B, .{ 7, -7, 99, -8 }), simd.insert(2, a, 99));
+    try std.testing.expect(simd.isEven(@as(B, .{ 2, 3, -4, -5 }))[0]);
+    try std.testing.expect(!simd.isEven(@as(B, .{ 2, 3, -4, -5 }))[1]);
+    try std.testing.expect(simd.isOdd(@as(B, .{ 2, 3, -4, -5 }))[1]);
+    const m: @Vector(4, bool) = .{ false, false, true, true };
+    try std.testing.expectEqual(@as(usize, 2), simd.countlZero(m));
+    try std.testing.expectEqual(@as(usize, 2), simd.countrOne(m));
+    try std.testing.expectEqual(@as(usize, 0), simd.countlOne(m));
+    try std.testing.expectEqual(@as(usize, 0), simd.countrZero(m));
+    const F = simd.Batch(f32, 4);
+    try std.testing.expectEqual(simd.splat(F, std.math.inf(f32)), simd.infinity(F));
+}
+
 test "整数除法向零截断" {
     const B = simd.Batch(i32, 4);
     const a: B = .{ -7, 7, -8, 8 };

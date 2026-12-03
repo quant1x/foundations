@@ -87,6 +87,7 @@ Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版�
 | 矩阵转置 | — | — | `transpose` | — | `transpose` | 已落地 |
 | 交错与滑动 | — | — | `zip_hi` / `zip_lo` / `slide_left` / `slide_right` | — | `zipHi` / `zipLo` / `slideLeft` / `slideRight` | 已落地（模块自定义语义，不参与对拍） |
 | 掩码压缩与展开 | — | — | `compress` / `expand` | — | `compress` / `expand` | 已落地（模块自定义语义，不参与对拍） |
+| 杂项 API | — | — | `mod` / `get` / `insert` / `is_even` / `is_odd` / `countl_*` / `countr_*` / `infinity` | — | `mod` / `get` / `insert` / `isEven` / `isOdd` / `countlZero` / `countlOne` / `countrZero` / `countrOne` / `infinity` / `minusInfinity` | 已落地 |
 | 伽马函数 | — | — | `tgamma` / `lgamma` | — | — | 未落地（见 §5） |
 | 8 / 16 位标量 | — | — | `int8_t` / `int16_t` 等 | — | — | 未落地（见 §5） |
 | 近似倒数与平方根倒数 | — | — | `rsqrt` / `reciprocal` | — | — | 未落地（口径待定，见 §5） |
@@ -120,9 +121,9 @@ Zig 运行时不依赖三方库，只用标准库。
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | — | — | 未落地 |
-| Zig | `mpr/simd/simd_test.zig` | 14 | `zig test mpr/simd/simd_test.zig` |
+| Zig | `mpr/simd/simd_test.zig` | 15 | `zig test mpr/simd/simd_test.zig` |
 
-十四个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、整数除法截断、读写与洗牌。
+十五个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌。
 
 ### 4.2 覆盖率
 

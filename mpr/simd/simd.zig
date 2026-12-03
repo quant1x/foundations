@@ -2759,3 +2759,83 @@ pub fn expand(x: anytype, mask: BoolOf(@TypeOf(x))) @TypeOf(x) {
     }
     return out;
 }
+
+/// 正无穷批次。
+pub fn infinity(comptime B: type) B {
+    if (comptime !isFloat(scalarOf(B))) @compileError("infinity requires a floating point batch");
+    return splat(B, std.math.inf(scalarOf(B)));
+}
+
+/// 负无穷批次。
+pub fn minusInfinity(comptime B: type) B {
+    if (comptime !isFloat(scalarOf(B))) @compileError("minusInfinity requires a floating point batch");
+    return splat(B, -std.math.inf(scalarOf(B)));
+}
+
+/// 整数取余; 与 xsimd 的 `mod` 同义 (`%`)。
+pub fn mod(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    if (comptime !isInt(scalarOf(@TypeOf(a)))) @compileError("mod requires an integer batch");
+    return @rem(a, b);
+}
+
+/// 是否为偶数; 浮点按有限整数判断, 整数看最低位。
+pub fn isEven(a: anytype) BoolOf(@TypeOf(a)) {
+    const B = @TypeOf(a);
+    if (comptime isFloat(scalarOf(B))) return isFlint(mul(a, splat(B, 0.5)));
+    return eq(bitwiseAnd(a, splat(B, 1)), splat(B, 0));
+}
+
+/// 是否为奇数。
+pub fn isOdd(a: anytype) BoolOf(@TypeOf(a)) {
+    return logicalNot(isEven(a));
+}
+
+/// 布尔批次的类型转换; 本模块的布尔批次不带元素类型, 因此是恒等。
+pub fn batchBoolCast(comptime B: type, a: anytype) B {
+    return a;
+}
+
+/// 取编译期下标 `I` 的 lane。
+pub fn get(comptime I: usize, a: anytype) scalarOf(@TypeOf(a)) {
+    const arr: [lanesOf(@TypeOf(a))]scalarOf(@TypeOf(a)) = a;
+    return arr[I];
+}
+
+/// 返回把编译期下标 `I` 改为 `val` 的副本。
+pub fn insert(comptime I: usize, a: anytype, val: scalarOf(@TypeOf(a))) @TypeOf(a) {
+    var arr: [lanesOf(@TypeOf(a))]scalarOf(@TypeOf(a)) = a;
+    arr[I] = val;
+    return arr;
+}
+
+/// 前导 `false` 的个数 (与 xsimd 的 `countl_zero` 同义)。
+pub fn countlZero(mask: anytype) usize {
+    const arr: [lanesOf(@TypeOf(mask))]bool = mask;
+    var i: usize = 0;
+    while (i < arr.len and !arr[i]) i += 1;
+    return i;
+}
+
+/// 前导 `true` 的个数。
+pub fn countlOne(mask: anytype) usize {
+    const arr: [lanesOf(@TypeOf(mask))]bool = mask;
+    var i: usize = 0;
+    while (i < arr.len and arr[i]) i += 1;
+    return i;
+}
+
+/// 尾部 `false` 的个数。
+pub fn countrZero(mask: anytype) usize {
+    const arr: [lanesOf(@TypeOf(mask))]bool = mask;
+    var i: usize = arr.len;
+    while (i > 0 and !arr[i - 1]) i -= 1;
+    return arr.len - i;
+}
+
+/// 尾部 `true` 的个数。
+pub fn countrOne(mask: anytype) usize {
+    const arr: [lanesOf(@TypeOf(mask))]bool = mask;
+    var i: usize = arr.len;
+    while (i > 0 and arr[i - 1]) i -= 1;
+    return arr.len - i;
+}
