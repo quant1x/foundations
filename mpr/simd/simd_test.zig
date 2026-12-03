@@ -1,0 +1,425 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! simd 的用例。
+//!
+//! 主用例把同一批输入喂给 Zig 实现, 逐行比对 `testdata/simd_xsimd_avx2.txt` ——
+//! 那是 xsimd 14.3.0 在 x86-64 AVX2 + FMA 下算出的原始位模式, 由
+//! `simd_xsimd_ref.cpp` 生成。数值逐位比较; 两侧同为 NaN 时视为相等 (NaN 的
+//! 符号与载荷由编译器与指令选择决定, 不属于本模块的契约)。
+
+const std = @import("std");
+const simd = @import("simd.zig");
+
+const golden = @embedFile("testdata/simd_xsimd_avx2.txt");
+const kScalars = 64;
+
+/// 定长输出缓冲: 参考文本约 250 KiB。
+const Out = struct {
+    buf: []u8,
+    len: usize = 0,
+
+    fn put(self: *Out, comptime fmt: []const u8, args: anytype) !void {
+        const s = try std.fmt.bufPrint(self.buf[self.len..], fmt, args);
+        self.len += s.len;
+    }
+
+    fn writeAll(self: *Out, s: []const u8) !void {
+        if (self.len + s.len > self.buf.len) return error.NoSpaceLeft;
+        @memcpy(self.buf[self.len..][0..s.len], s);
+        self.len += s.len;
+    }
+
+    fn items(self: *const Out) []const u8 {
+        return self.buf[0..self.len];
+    }
+};
+
+fn isFloatType(comptime T: type) bool {
+    return T == f32 or T == f64;
+}
+
+fn BitsOf(comptime T: type) type {
+    return switch (T) {
+        f32, i32, u32 => u32,
+        f64, i64, u64 => u64,
+        else => @compileError("unsupported scalar type"),
+    };
+}
+
+fn bits(v: anytype) BitsOf(@TypeOf(v)) {
+    return @bitCast(v);
+}
+
+fn typeName(comptime T: type) []const u8 {
+    return switch (T) {
+        f32 => "f32",
+        f64 => "f64",
+        i32 => "i32",
+        u32 => "u32",
+        i64 => "i64",
+        u64 => "u64",
+        else => @compileError("unsupported scalar type"),
+    };
+}
+
+fn sm64(state: *u64) u64 {
+    state.* +%= 0x9e3779b97f4a7c15;
+    var z = state.*;
+    z = (z ^ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) *% 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+/// 与 `simd_xsimd_ref.cpp` 的 `corpus_bits` 逐值相同: 边界值在前, 再补确定性伪随机。
+fn corpus(comptime T: type) [kScalars]T {
+    const U = BitsOf(T);
+    const edges: []const U = switch (T) {
+        f32 => &.{
+            0x00000000, 0x80000000, 0x00000001, 0x807fffff,
+            0x00800000, 0x80800000, 0x3f800000, 0xbf800000,
+            0x3fc00000, 0xbfc00000, 0x40200000, 0xc0200000,
+            0x3f000000, 0xbf000000, 0x3eaaaaab, 0xbeaaaaab,
+            0x42f60000, 0xc2f60000, 0x477fff00, 0xc77fff00,
+            0x4b000000, 0x4b800000, 0x4f000000, 0xcf000000,
+            0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000,
+            0x7fc00000, 0xffc00001, 0x7fa00001, 0x34000000,
+        },
+        f64 => &.{
+            0x0000000000000000, 0x8000000000000000,
+            0x0000000000000001, 0x800fffffffffffff,
+            0x0010000000000000, 0x8010000000000000,
+            0x3ff0000000000000, 0xbff0000000000000,
+            0x3ff8000000000000, 0xbff8000000000000,
+            0x4004000000000000, 0xc004000000000000,
+            0x3fe0000000000000, 0xbfe0000000000000,
+            0x3fd5555555555555, 0xbfd5555555555555,
+            0x405ec00000000000, 0xc05ec00000000000,
+            0x40efffe000000000, 0xc0efffe000000000,
+            0x4330000000000000, 0x4340000000000000,
+            0x41e0000000000000, 0xc1e0000000000000,
+            0x7fefffffffffffff, 0xffefffffffffffff,
+            0x7ff0000000000000, 0xfff0000000000000,
+            0x7ff8000000000000, 0xfff8000000000001,
+            0x7ff4000000000001, 0x3cb0000000000000,
+        },
+        i32 => &.{
+            0x00000000, 0x00000001, 0xffffffff, 0x7fffffff, 0x80000000,
+            0x7ffffffe, 0x80000001, 0x00000002, 0xfffffffe, 0x40000000,
+            0xc0000000, 0x00010000, 0xffff0000, 0x55555555, 0xaaaaaaaa,
+            0x7fff0000, 0x80010000, 0x00000003, 0xfffffffd, 0x12345678,
+        },
+        u32 => &.{
+            0x00000000, 0x00000001, 0x00000002, 0x00000003, 0xffffffff,
+            0xfffffffe, 0x7fffffff, 0x80000000, 0x00010000, 0xffff0000,
+            0x55555555, 0xaaaaaaaa, 0x40000000, 0xc0000000, 0x12345678,
+            0x7fff0000, 0x80010000, 0x00000004, 0x00ffffff, 0x01000000,
+        },
+        i64 => &.{
+            0x0000000000000000, 0x0000000000000001, 0xffffffffffffffff,
+            0x7fffffffffffffff, 0x8000000000000000, 0x7ffffffffffffffe,
+            0x8000000000000001, 0x0000000000000002, 0xfffffffffffffffe,
+            0x4000000000000000, 0xc000000000000000, 0x0000000100000000,
+            0xffffffff00000000, 0x5555555555555555, 0xaaaaaaaaaaaaaaaa,
+            0x0000000000000003, 0x00000000ffffffff, 0xffffffff00000001,
+            0x0123456789abcdef, 0xfedcba9876543210,
+        },
+        u64 => &.{
+            0x0000000000000000, 0x0000000000000001, 0x0000000000000002,
+            0x0000000000000003, 0xffffffffffffffff, 0xfffffffffffffffe,
+            0x7fffffffffffffff, 0x8000000000000000, 0x0000000100000000,
+            0xffffffff00000000, 0x5555555555555555, 0xaaaaaaaaaaaaaaaa,
+            0x4000000000000000, 0xc000000000000000, 0x0123456789abcdef,
+            0xfedcba9876543210, 0x00000000ffffffff, 0xffffffff00000001,
+            0x0000000000000004, 0x0000000100000000,
+        },
+        else => unreachable,
+    };
+    var out: [kScalars]T = undefined;
+    for (edges, 0..) |e, i| out[i] = @bitCast(e);
+    var state: u64 = 0x243f6a8885a308d3 ^ @as(u64, @sizeOf(T) * 0x9e37);
+    var i: usize = edges.len;
+    while (i < kScalars) : (i += 1) {
+        var r: U = @truncate(sm64(&state));
+        if (comptime T == f32) r = (r & 0x807fffff) | 0x3f000000;
+        if (comptime T == f64) r = (r & 0x800fffffffffffff) | 0x3fe0000000000000;
+        out[i] = @bitCast(r);
+    }
+    return out;
+}
+
+fn writeHex(w: anytype, v: anytype) !void {
+    const b = bits(v);
+    if (comptime @bitSizeOf(@TypeOf(b)) == 64) {
+        try w.put(" {x:0>16}", .{b});
+    } else {
+        try w.put(" {x:0>8}", .{b});
+    }
+}
+
+fn putVec(w: anytype, comptime T: type, comptime R: type, comptime N: usize, name: []const u8, v: @Vector(N, R)) !void {
+    try w.put("{s} {s} {d}", .{ name, typeName(T), N });
+    inline for (0..N) |i| try writeHex(w, v[i]);
+    try w.writeAll("\n");
+}
+
+fn putBool(w: anytype, comptime T: type, comptime N: usize, name: []const u8, v: @Vector(N, bool)) !void {
+    try w.put("{s} {s} {d}", .{ name, typeName(T), N });
+    inline for (0..N) |i| try w.put(" {d}", .{@intFromBool(v[i])});
+    try w.writeAll("\n");
+}
+
+fn putScalar(w: anytype, comptime T: type, name: []const u8, v: T) !void {
+    try w.put("{s} {s} 1", .{ name, typeName(T) });
+    try writeHex(w, v);
+    try w.writeAll("\n");
+}
+
+fn castable(comptime T: type, comptime N: usize, v: @Vector(N, T)) bool {
+    if (comptime @sizeOf(T) != 8) return true;
+    inline for (0..N) |i| {
+        if (!(v[i] == v[i]) or v[i] < -9223372036854775808.0 or v[i] >= 9223372036854775808.0) return false;
+    }
+    return true;
+}
+
+/// 与 `simd_xsimd_ref.cpp` 的 `run_type` 同序输出同一批运算结果。
+fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !void {
+    const B = simd.Batch(T, N);
+    const M = kScalars / N;
+    var vs: [M]B = undefined;
+    for (0..M) |i| vs[i] = simd.load(B, xs[i * N ..].ptr);
+
+    for (0..M) |i| try putVec(w, T, T, N, "neg", simd.neg(vs[i]));
+    for (0..M) |i| try putVec(w, T, T, N, "incr", simd.incr(vs[i]));
+    for (0..M) |i| try putVec(w, T, T, N, "decr", simd.decr(vs[i]));
+    for (0..M) |i| try putVec(w, T, T, N, "abs", simd.abs(vs[i]));
+
+    for (0..M) |i| try putVec(w, T, T, N, "add", simd.add(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "sub", simd.sub(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "mul", simd.mul(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| {
+        var d = vs[(i * 5 + 3) % M];
+        if (comptime !isFloatType(T)) d = simd.select(simd.eq(d, simd.splat(B, 0)), simd.splat(B, 1), d);
+        try putVec(w, T, T, N, "div", simd.div(vs[i], d));
+    }
+    for (0..M) |i| try putVec(w, T, T, N, "min", simd.min(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "max", simd.max(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "select", simd.select(simd.lt(vs[i], vs[(i * 5 + 3) % M]), vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "incr_if", simd.incrIf(vs[i], simd.lt(vs[i], vs[(i * 5 + 3) % M])));
+    for (0..M) |i| try putVec(w, T, T, N, "decr_if", simd.decrIf(vs[i], simd.lt(vs[i], vs[(i * 5 + 3) % M])));
+
+    for (0..M) |i| try putVec(w, T, T, N, "bitand", simd.bitwiseAnd(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "bitor", simd.bitwiseOr(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "bitxor", simd.bitwiseXor(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putVec(w, T, T, N, "bitnot", simd.bitwiseNot(vs[i]));
+    for (0..M) |i| try putVec(w, T, T, N, "bitandnot", simd.bitwiseAndNot(vs[i], vs[(i * 5 + 3) % M]));
+
+    for (0..M) |i| try putBool(w, T, N, "eq", simd.eq(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putBool(w, T, N, "neq", simd.neq(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putBool(w, T, N, "lt", simd.lt(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putBool(w, T, N, "le", simd.le(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putBool(w, T, N, "gt", simd.gt(vs[i], vs[(i * 5 + 3) % M]));
+    for (0..M) |i| try putBool(w, T, N, "ge", simd.ge(vs[i], vs[(i * 5 + 3) % M]));
+
+    for (0..M) |i| try putScalar(w, T, "reduce_add", simd.reduceAdd(vs[i]));
+    for (0..M) |i| try putScalar(w, T, "reduce_mul", simd.reduceMul(vs[i]));
+    for (0..M) |i| try putScalar(w, T, "reduce_min", simd.reduceMin(vs[i]));
+    for (0..M) |i| try putScalar(w, T, "reduce_max", simd.reduceMax(vs[i]));
+
+    for (0..M) |i| try putVec(w, T, T, N, "rotate_left3", simd.rotateLeft(3, vs[i]));
+    for (0..M) |i| try putVec(w, T, T, N, "rotate_right3", simd.rotateRight(3, vs[i]));
+
+    {
+        const I = if (@sizeOf(T) == 4) u32 else u64;
+        var idx: [N]I = undefined;
+        for (0..N) |k| idx[k] = @intCast((k * 3 + 1) % N);
+        const iv: @Vector(N, I) = idx;
+        for (0..M) |i| try putVec(w, T, T, N, "swizzle", simd.swizzle(vs[i], iv));
+    }
+
+    if (comptime isFloatType(T)) {
+        for (0..M) |i| try putVec(w, T, T, N, "sqrt", simd.sqrt(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "ceil", simd.ceil(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "floor", simd.floor(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "trunc", simd.trunc(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "round", simd.round(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "nearbyint", simd.nearbyint(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "rint", simd.rint(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "sign", simd.sign(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "signnz", simd.signnz(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "copysign", simd.copysign(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "bitofsign", simd.bitofsign(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "fma", simd.fma(vs[i], vs[(i * 5 + 3) % M], vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "fms", simd.fms(vs[i], vs[(i * 5 + 3) % M], vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "fnma", simd.fnma(vs[i], vs[(i * 5 + 3) % M], vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "fnms", simd.fnms(vs[i], vs[(i * 5 + 3) % M], vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "fmas", simd.fmas(vs[i], vs[(i * 5 + 3) % M], vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "hypot", simd.hypot(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "fdim", simd.fdim(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "fmod", simd.fmod(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
+        for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
+        for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
+        for (0..M) |i| try putBool(w, T, N, "isfinite", simd.isfinite(vs[i]));
+        for (0..M) |i| try putBool(w, T, N, "is_flint", simd.isFlint(vs[i]));
+        for (0..M) |i| {
+            if (castable(T, N, vs[i])) try putVec(w, T, simd.IntOf(T), N, "to_int", simd.toInt(vs[i]));
+        }
+        for (0..M) |i| {
+            if (castable(T, N, vs[i])) try putVec(w, T, T, N, "to_float_int", simd.toFloat(simd.toInt(vs[i])));
+        }
+    } else {
+        for (0..M) |i| try putVec(w, T, T, N, "sadd", simd.sadd(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "ssub", simd.ssub(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "avg", simd.avg(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "avgr", simd.avgr(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "mul_hi", simd.mulHi(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "mul_lo", simd.mulLo(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "sign", simd.sign(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "signnz", simd.signnz(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "bitofsign", simd.bitofsign(vs[i]));
+        if (comptime @typeInfo(T).int.signedness == .unsigned) {
+            for (0..M) |i| try putVec(w, T, T, N, "popcount", simd.popcount(vs[i]));
+        }
+        for (0..M) |i| try putVec(w, T, T, N, "rotl3", simd.rotl(vs[i], 3));
+        for (0..M) |i| try putVec(w, T, T, N, "rotr3", simd.rotr(vs[i], 3));
+        for (0..M) |i| try putVec(w, T, T, N, "shl3", simd.bitwiseLshiftConst(vs[i], 3));
+        for (0..M) |i| try putVec(w, T, T, N, "shr3", simd.bitwiseRshiftConst(vs[i], 3));
+        for (0..M) |i| {
+            const mask = simd.splat(B, @as(T, @intCast(8 * @sizeOf(T) - 1)));
+            try putVec(w, T, T, N, "shlv", simd.bitwiseLshift(vs[i], simd.bitwiseAnd(vs[(i * 5 + 3) % M], mask)));
+        }
+        for (0..M) |i| {
+            const mask = simd.splat(B, @as(T, @intCast(8 * @sizeOf(T) - 1)));
+            try putVec(w, T, T, N, "shrv", simd.bitwiseRshift(vs[i], simd.bitwiseAnd(vs[(i * 5 + 3) % M], mask)));
+        }
+        if (comptime @typeInfo(T).int.signedness == .signed) {
+            for (0..M) |i| try putVec(w, T, simd.FloatOf(T), N, "to_float", simd.toFloat(vs[i]));
+        }
+        for (0..M) |i| try putVec(w, T, T, N, "cast_same", simd.batchCast(T, vs[i]));
+    }
+}
+
+fn isNanBits(typ: []const u8, hex: []const u8) bool {
+    const v = std.fmt.parseInt(u64, hex, 16) catch return false;
+    if (std.mem.eql(u8, typ, "f32")) {
+        return (v & 0x7f800000) == 0x7f800000 and (v & 0x7fffff) != 0;
+    }
+    if (std.mem.eql(u8, typ, "f64")) {
+        return (v & 0x7ff0000000000000) == 0x7ff0000000000000 and (v & 0xfffffffffffff) != 0;
+    }
+    return false;
+}
+
+fn sameLine(w: []const u8, g: []const u8) bool {
+    var wt = std.mem.tokenizeScalar(u8, w, ' ');
+    var gt = std.mem.tokenizeScalar(u8, g, ' ');
+    var idx: usize = 0;
+    var typ: []const u8 = "";
+    while (true) {
+        const a = wt.next();
+        const b = gt.next();
+        idx += 1;
+        if (a == null and b == null) return true;
+        if (a == null or b == null) return false;
+        if (!std.mem.eql(u8, a.?, b.?)) {
+            if (idx > 3 and isNanBits(typ, a.?) and isNanBits(typ, b.?)) continue;
+            return false;
+        }
+        if (idx == 2) typ = a.?;
+    }
+}
+
+fn expectText(want: []const u8, got: []const u8) !void {
+    var wi = std.mem.splitScalar(u8, want, '\n');
+    var gi = std.mem.splitScalar(u8, got, '\n');
+    var line: usize = 0;
+    while (true) {
+        const w = wi.next();
+        const g = gi.next();
+        line += 1;
+        if (w == null and g == null) return;
+        if (w == null or g == null) {
+            std.debug.print("行数不一致, 第 {d} 行\n", .{line});
+            return error.LineCountMismatch;
+        }
+        if (!sameLine(w.?, g.?)) {
+            std.debug.print("第 {d} 行不一致\n  参考 {s}\n  实际 {s}\n", .{ line, w.?, g.? });
+            return error.ContentMismatch;
+        }
+    }
+}
+
+test "xsimd 14.3.0 avx2 + fma 逐位一致" {
+    var buf: [512 * 1024]u8 = undefined;
+    var out = Out{ .buf = &buf };
+
+    inline for ([_]type{ f32, f64, i32, u32, i64, u64 }) |T| {
+        const N = if (@sizeOf(T) == 4) 8 else 4;
+        try runType(&out, T, N, corpus(T));
+    }
+    try expectText(golden, out.items());
+}
+
+test "负零与 NaN 的取负/取最小最大" {
+    const B = simd.Batch(f32, 4);
+    const zero: B = .{ 0.0, -0.0, 1.0, -1.0 };
+    const n = simd.neg(zero);
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(n[0])));
+    try std.testing.expectEqual(@as(u32, 0x00000000), @as(u32, @bitCast(n[1])));
+
+    const nan = std.math.nan(f32);
+    const a: B = .{ nan, 1.0, nan, 1.0 };
+    const b: B = .{ 1.0, nan, nan, nan };
+    const lo = simd.min(a, b);
+    const hi = simd.max(a, b);
+    try std.testing.expect(std.math.isNan(lo[0]));
+    try std.testing.expectEqual(@as(f32, 1.0), lo[1]);
+    try std.testing.expect(std.math.isNan(lo[2]));
+    try std.testing.expectEqual(@as(f32, 1.0), lo[3]);
+    try std.testing.expect(std.math.isNan(hi[0]));
+    try std.testing.expectEqual(@as(f32, 1.0), hi[1]);
+    try std.testing.expect(std.math.isNan(hi[2]));
+    try std.testing.expectEqual(@as(f32, 1.0), hi[3]);
+}
+
+test "零值相关的取整" {
+    const B = simd.Batch(f32, 4);
+    const x: B = .{ 0.5, 1.5, 2.5, -0.5 };
+    const r = simd.nearbyint(x);
+    try std.testing.expectEqual(@as(f32, 0.0), r[0]);
+    try std.testing.expectEqual(@as(f32, 2.0), r[1]);
+    try std.testing.expectEqual(@as(f32, 2.0), r[2]);
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(r[3])));
+
+    const z: B = .{ -0.0, 0.0, -0.0, 1.5 };
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.ceil(z)[0])));
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.floor(z)[0])));
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.trunc(z)[0])));
+    try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.round(z)[0])));
+}
+
+test "整数除法向零截断" {
+    const B = simd.Batch(i32, 4);
+    const a: B = .{ -7, 7, -8, 8 };
+    const b: B = .{ 2, -2, 3, -3 };
+    const q = simd.div(a, b);
+    const want: B = .{ -3, -3, -2, -2 };
+    try std.testing.expectEqual(want, q);
+}
+
+test "内存读写与洗牌" {
+    const B = simd.Batch(f32, 4);
+    var src = [_]f32{ 1, 2, 3, 4, 5, 6, 7, 8 };
+    const v = simd.load(B, &src);
+    var dst: [4]f32 = undefined;
+    simd.store(B, &dst, v);
+    try std.testing.expectEqualSlices(f32, src[0..4], dst[0..]);
+
+    const idx: @Vector(4, u32) = .{ 0, 1, 2, 3 };
+    const sw: [4]f32 = simd.swizzle(v, idx);
+    try std.testing.expectEqualSlices(f32, src[0..4], sw[0..]);
+    const rot: [4]f32 = simd.rotateLeft(1, v);
+    try std.testing.expectEqualSlices(f32, &.{ 2, 3, 4, 1 }, rot[0..]);
+}

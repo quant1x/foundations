@@ -1,0 +1,883 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! SIMD batch 原语: 定长向量上的逐元素运算、比较、归约与内存搬运。
+//!
+//! 语义锚定 xsimd 14.3.0 (BSD-3-Clause): 同一个函数在 Zig 侧的结果与 xsimd
+//! 在 x86-64 AVX2 + FMA 构建下逐位一致。对拍方式见 `simd.md` §4.6。
+//!
+//! **支持的元素类型**: `f32` / `f64` / `i32` / `i64` / `u32` / `u64`。
+//! 8 / 16 位标量在 xsimd 里各 ISA 的洗牌口 (swizzle) 语义不一致, 本模块暂不收录。
+//!
+//! **批次长度**: 任意 2 的幂; 与 xsimd AVX2 对齐时用 f32 / i32 / u32 取 8,
+//! f64 / i64 / u64 取 4。归约沿用 xsimd 的分组顺序 (f32 求和先并半、再相邻两两,
+//! 其余按对半树), 长度不同则分组不同。
+//!
+//! **NaN 口径**: 浮点比较沿用 IEEE (NaN 与任何值比较为假, `neq` 为真);
+//! `min` / `max` 沿用 xsimd 的 SIMD 语义 —— 任一侧为 NaN 时返回**第一个参数**,
+//! 相等时也返回第一个参数 (含 ±0 的符号)。`fmin` / `fmax` 在 xsimd 里就是
+//! `min` / `max` 的别名, 不是 C 的 `fmin` / `fmax`。
+//!
+//! **不保证逐位一致的部分**: `rsqrt` / `reciprocal` 在 xsimd 里用近似指令
+//! (`rcpps` / `rsqrtps`), 结果随 ISA 与 CPU 变化, 本模块不提供; NaN 的载荷与
+//! 符号位不在对拍范围内 (只要求同为 NaN)。
+
+const std = @import("std");
+
+/// 本模块支持的元素类型。
+pub const scalar_types = [_]type{ f32, f64, i32, i64, u32, u64 };
+
+/// 批次的最大长度; 与 xsimd 的寄存器宽度无关, 只是向量类型本身的约束。
+pub const max_lanes = 64;
+
+fn isSupportedScalar(comptime T: type) bool {
+    inline for (scalar_types) |S| {
+        if (T == S) return true;
+    }
+    return false;
+}
+
+fn isFloat(comptime T: type) bool {
+    return T == f32 or T == f64;
+}
+
+fn isInt(comptime T: type) bool {
+    return isSupportedScalar(T) and !isFloat(T);
+}
+
+fn isSigned(comptime T: type) bool {
+    return switch (T) {
+        i32, i64 => true,
+        else => false,
+    };
+}
+
+fn shamt(comptime T: type) type {
+    return std.math.Log2Int(T);
+}
+
+fn sh(comptime T: type, comptime v: usize) shamt(T) {
+    return @intCast(v);
+}
+
+fn bitsOf(comptime T: type) comptime_int {
+    return @bitSizeOf(T);
+}
+
+/// 同宽度的有符号整数类型 (f32 → i32, u64 → i64)。
+pub fn IntOf(comptime T: type) type {
+    return switch (T) {
+        f32, i32, u32 => i32,
+        f64, i64, u64 => i64,
+        else => @compileError("unsupported scalar type: " ++ @typeName(T)),
+    };
+}
+
+/// 同宽度的无符号整数类型。
+pub fn UintOf(comptime T: type) type {
+    return switch (T) {
+        f32, i32, u32 => u32,
+        f64, i64, u64 => u64,
+        else => @compileError("unsupported scalar type: " ++ @typeName(T)),
+    };
+}
+
+/// 同宽度的浮点类型 (i32 / u32 → f32, i64 / u64 → f64)。
+pub fn FloatOf(comptime T: type) type {
+    return switch (T) {
+        f32, i32, u32 => f32,
+        f64, i64, u64 => f64,
+        else => @compileError("unsupported scalar type: " ++ @typeName(T)),
+    };
+}
+
+/// `T` 的 `N` 路批次。`T` 必须是 `scalar_types` 之一, `N` 必须是 2 的幂。
+pub fn Batch(comptime T: type, comptime N: usize) type {
+    if (comptime !isSupportedScalar(T)) {
+        @compileError("unsupported scalar type: " ++ @typeName(T));
+    }
+    if (N == 0 or N > max_lanes or !std.math.isPowerOfTwo(N)) {
+        @compileError("lane count must be a power of two in 1..=64");
+    }
+    return @Vector(N, T);
+}
+
+/// 与 `B` 同长度的布尔批次 (比较结果与 `select` 的条件)。
+pub fn BoolOf(comptime B: type) type {
+    return @Vector(lanesOf(B), bool);
+}
+
+pub fn scalarOf(comptime B: type) type {
+    return @typeInfo(B).vector.child;
+}
+
+pub fn lanesOf(comptime B: type) comptime_int {
+    return @typeInfo(B).vector.len;
+}
+
+fn checkBatch(comptime B: type) void {
+    switch (@typeInfo(B)) {
+        .vector => |v| if (comptime !isSupportedScalar(v.child)) {
+            @compileError("unsupported scalar type: " ++ @typeName(v.child));
+        },
+        else => @compileError("not a batch type: " ++ @typeName(B)),
+    }
+}
+
+/// 标量广播成一个批次。
+pub fn splat(comptime B: type, value: scalarOf(B)) B {
+    return @splat(value);
+}
+
+/// 从标量指针广播 (xsimd 的 `broadcast`)。
+pub fn broadcast(comptime B: type, p: *const scalarOf(B)) B {
+    return @splat(p.*);
+}
+
+/// 非对齐读: 与 xsimd 的 `load` / `load_unaligned` 同义。
+pub fn load(comptime B: type, p: [*]const scalarOf(B)) B {
+    checkBatch(B);
+    return @as(*align(1) const B, @ptrCast(p)).*;
+}
+
+/// 非对齐读 (显式别名)。
+pub const loadUnaligned = load;
+
+/// 对齐读; 未对齐时行为未定义, 与 xsimd 的 `load_aligned` 一致。
+pub fn loadAligned(comptime B: type, p: [*]const scalarOf(B)) B {
+    checkBatch(B);
+    return @as(*const B, @ptrCast(@alignCast(p))).*;
+}
+
+/// 非对齐写。
+pub fn store(comptime B: type, p: [*]scalarOf(B), v: B) void {
+    checkBatch(B);
+    @as(*align(1) B, @ptrCast(p)).* = v;
+}
+
+pub const storeUnaligned = store;
+
+/// 对齐写; 未对齐时行为未定义。
+pub fn storeAligned(comptime B: type, p: [*]scalarOf(B), v: B) void {
+    checkBatch(B);
+    @as(*B, @ptrCast(@alignCast(p))).* = v;
+}
+
+// ---------------------------------------------------------------------------
+// 位级工具
+// ---------------------------------------------------------------------------
+
+fn signMask(comptime T: type) UintOf(T) {
+    return @as(UintOf(T), 1) << sh(UintOf(T), bitsOf(T) - 1);
+}
+
+fn asUint(v: anytype) @Vector(lanesOf(@TypeOf(v)), UintOf(scalarOf(@TypeOf(v)))) {
+    return @bitCast(v);
+}
+
+/// 取符号位: 整数返回 0 / -1, 浮点返回 `+0.0` / `-0.0`。
+pub fn bitofsign(v: anytype) @TypeOf(v) {
+    const B = @TypeOf(v);
+    const T = scalarOf(B);
+    if (isFloat(T)) {
+        const U = @Vector(lanesOf(B), UintOf(T));
+        return @bitCast(@as(U, @bitCast(v)) & @as(U, @splat(signMask(T))));
+    }
+    if (comptime !isSigned(T)) return splat(B, 0);
+    return @bitCast(@as(@Vector(lanesOf(B), IntOf(T)), @bitCast(v)) >> @splat(sh(IntOf(T), bitsOf(T) - 1)));
+}
+
+// ---------------------------------------------------------------------------
+// 算术
+// ---------------------------------------------------------------------------
+
+fn wrapAdd(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @addWithOverflow(a, b)[0];
+}
+
+fn wrapSub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @subWithOverflow(a, b)[0];
+}
+
+fn wrapMul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @mulWithOverflow(a, b)[0];
+}
+
+/// 逐元素相加; 整数按二进制补码回绕 (与 SIMD 指令一致)。
+pub fn add(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    if (comptime isFloat(scalarOf(@TypeOf(a)))) return a + b;
+    return wrapAdd(a, b);
+}
+
+pub fn sub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    if (comptime isFloat(scalarOf(@TypeOf(a)))) return a - b;
+    return wrapSub(a, b);
+}
+
+pub fn mul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    if (comptime isFloat(scalarOf(@TypeOf(a)))) return a * b;
+    return wrapMul(a, b);
+}
+
+/// 逐元素相除; 整数向零截断。
+pub fn div(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    if (comptime isFloat(scalarOf(@TypeOf(a)))) return a / b;
+    return @divTrunc(a, b);
+}
+
+/// 取负; 浮点翻转符号位 (因此 -0.0 取负得 +0.0), 整数按补码回绕。
+pub fn neg(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) {
+        const U = @Vector(lanesOf(B), UintOf(T));
+        return @bitCast(asUint(a) ^ @as(U, @splat(signMask(T))));
+    }
+    return sub(splat(B, 0), a);
+}
+
+pub fn pos(a: anytype) @TypeOf(a) {
+    return a;
+}
+
+pub fn incr(a: anytype) @TypeOf(a) {
+    return add(a, splat(@TypeOf(a), 1));
+}
+
+pub fn decr(a: anytype) @TypeOf(a) {
+    return sub(a, splat(@TypeOf(a), 1));
+}
+
+pub fn incrIf(a: anytype, mask: BoolOf(@TypeOf(a))) @TypeOf(a) {
+    return select(mask, incr(a), a);
+}
+
+pub fn decrIf(a: anytype, mask: BoolOf(@TypeOf(a))) @TypeOf(a) {
+    return select(mask, decr(a), a);
+}
+
+/// 饱和加; 浮点退化为普通加法。
+pub fn sadd(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return add(a, b);
+    if (comptime isSigned(T)) {
+        const max_v = splat(B, std.math.maxInt(T));
+        const min_v = splat(B, std.math.minInt(T));
+        const self_pos = min(sub(max_v, b), a);
+        const self_neg = max(sub(min_v, b), a);
+        return add(b, select(ge(b, splat(B, 0)), self_pos, self_neg));
+    }
+    const diffmax = sub(splat(B, std.math.maxInt(T)), a);
+    return add(a, min(diffmax, b));
+}
+
+/// 饱和减; 浮点退化为普通减法。
+pub fn ssub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return sub(a, b);
+    if (comptime isSigned(T)) {
+        const max_v = splat(B, std.math.maxInt(T));
+        const min_v = splat(B, std.math.minInt(T));
+        const under = max(add(min_v, b), a);
+        const over = min(add(max_v, b), a);
+        return sub(select(ge(b, splat(B, 0)), under, over), b);
+    }
+    return sub(a, min(a, b));
+}
+
+/// 向下取整的平均值 (xsimd 的 `avg`)。
+pub fn avg(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return div(add(a, b), splat(B, 2));
+    if (comptime !isSigned(T)) {
+        return add(bitwiseAnd(a, b), bitwiseRshiftConst(bitwiseXor(a, b), 1));
+    }
+    const t = add(bitwiseAnd(a, b), bitwiseRshiftConst(bitwiseXor(a, b), 1));
+    const t_u: @Vector(lanesOf(B), UintOf(T)) = @bitCast(t);
+    const sgn = bitwiseRshiftConst(t_u, bitsOf(T) - 1);
+    return add(t, bitwiseAnd(@as(B, @bitCast(sgn)), bitwiseXor(a, b)));
+}
+
+/// 四舍五入的平均值 (xsimd 的 `avgr`)。
+pub fn avgr(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return avg(a, b);
+    const adj = if (isSigned(T))
+        bitwiseAnd(bitwiseXor(a, b), splat(B, 1))
+    else
+        bitwiseRshiftConst(bitwiseLshiftConst(bitwiseXor(a, b), bitsOf(T) - 1), bitsOf(T) - 1);
+    return add(avg(a, b), adj);
+}
+
+/// 逐元素乘法, 返回完整积的高半部分 (xsimd 的 `mul_hi`)。
+pub fn mulHi(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    var out: B = undefined;
+    inline for (0..lanesOf(B)) |i| {
+        const x = a[i];
+        const y = b[i];
+        out[i] = switch (T) {
+            i32 => @truncate((@as(i64, x) * @as(i64, y)) >> 32),
+            u32 => @truncate((@as(u64, x) * @as(u64, y)) >> 32),
+            i64 => @truncate((@as(i128, x) * @as(i128, y)) >> 64),
+            u64 => @truncate((@as(u128, x) * @as(u128, y)) >> 64),
+            else => @compileError("mulHi supports integers only"),
+        };
+    }
+    return out;
+}
+
+/// 逐元素乘法, 返回积的低半部分 (= 回绕乘法)。
+pub fn mulLo(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return mul(a, b);
+}
+
+// ---------------------------------------------------------------------------
+// FMA 家族
+// ---------------------------------------------------------------------------
+
+/// `x * y + z`, 单次舍入。
+pub fn fma(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
+    if (comptime !isFloat(scalarOf(@TypeOf(x)))) @compileError("fma requires a floating point batch");
+    return @mulAdd(@TypeOf(x), x, y, z);
+}
+
+/// `x * y - z`, 单次舍入。
+pub fn fms(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
+    return @mulAdd(@TypeOf(x), x, y, neg(z));
+}
+
+/// `-(x * y) + z`, 单次舍入。
+pub fn fnma(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
+    return @mulAdd(@TypeOf(x), neg(x), y, z);
+}
+
+/// `-(x * y) - z`, 单次舍入。
+pub fn fnms(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
+    return @mulAdd(@TypeOf(x), neg(x), y, neg(z));
+}
+
+/// 偶数 lane 做 `x*y+z`、奇数 lane 做 `x*y-z` (xsimd 的 `fmas`)。
+pub fn fmas(x: anytype, y: @TypeOf(x), z: @TypeOf(x)) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const mask: BoolOf(B) = comptime blk: {
+        var m: [lanesOf(B)]bool = undefined;
+        for (0..lanesOf(B)) |i| m[i] = (i % 2) == 0;
+        break :blk m;
+    };
+    return fma(x, y, select(mask, neg(z), z));
+}
+
+// ---------------------------------------------------------------------------
+// 取值与符号
+// ---------------------------------------------------------------------------
+
+/// 绝对值; 有符号整数最小值保持原值, 浮点清符号位。
+pub fn abs(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return @abs(a);
+    if (comptime !isSigned(T)) return a;
+    const s = bitofsign(a);
+    return sub(bitwiseXor(a, s), s);
+}
+
+pub const fabs = abs;
+
+/// 逐元素平方根 (IEEE 精确舍入)。
+pub fn sqrt(a: anytype) @TypeOf(a) {
+    return @sqrt(a);
+}
+
+/// `sqrt(fma(x, x, y * y))`; 与 xsimd 的 `hypot` 同式。
+pub fn hypot(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    return sqrt(fma(x, x, mul(y, y)));
+}
+
+/// `max(0, x - y)`; 与 xsimd 的 `fdim` 同式 (NaN 一侧时返回 0)。
+pub fn fdim(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    return max(splat(@TypeOf(x), 0), sub(x, y));
+}
+
+/// `-trunc(x / y) * y + x`; 与 xsimd 的 `fmod` 同式 (用融合乘加)。
+pub fn fmod(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    return fnma(trunc(div(x, y)), y, x);
+}
+
+pub fn sign(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    const one = splat(B, 1);
+    const zero = splat(B, 0);
+    const res = sub(select(gt(a, zero), one, zero), select(lt(a, zero), one, zero));
+    if (comptime T == f32) return select(isnan(a), splat(B, @bitCast(@as(u32, 0xffffffff))), res);
+    if (comptime T == f64) return select(isnan(a), splat(B, @bitCast(@as(u64, 0xffffffffffffffff))), res);
+    return res;
+}
+
+pub fn signnz(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isInt(T)) {
+        if (comptime !isSigned(T)) return splat(B, 1);
+        return bitwiseOr(bitwiseRshiftConst(a, bitsOf(T) - 1), splat(B, 1));
+    }
+    const one = splat(B, 1);
+    const res = bitwiseOr(one, bitwiseAnd(bitofsign(a), a));
+    if (comptime T == f32) return select(isnan(a), splat(B, @bitCast(@as(u32, 0xffffffff))), res);
+    return select(isnan(a), splat(B, @bitCast(@as(u64, 0xffffffffffffffff))), res);
+}
+
+/// 把 `other` 的符号位贴到 `a` 上。
+pub fn copysign(a: anytype, other: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("copysign requires a floating point batch");
+    return @bitCast(@as(@Vector(lanesOf(B), UintOf(T)), @bitCast(abs(a))) |
+        @as(@Vector(lanesOf(B), UintOf(T)), @bitCast(bitofsign(other))));
+}
+
+// ---------------------------------------------------------------------------
+// 比较与选择
+// ---------------------------------------------------------------------------
+
+pub fn eq(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a == b;
+}
+
+pub fn neq(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a != b;
+}
+
+pub fn lt(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a < b;
+}
+
+pub fn le(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a <= b;
+}
+
+pub fn gt(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a > b;
+}
+
+pub fn ge(a: anytype, b: @TypeOf(a)) BoolOf(@TypeOf(a)) {
+    return a >= b;
+}
+
+/// `cond ? true_br : false_br`。
+pub fn select(cond: anytype, true_br: anytype, false_br: @TypeOf(true_br)) @TypeOf(true_br) {
+    return @select(scalarOf(@TypeOf(true_br)), cond, true_br, false_br);
+}
+
+pub fn logicalAnd(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return a & b;
+}
+
+pub fn logicalOr(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return a | b;
+}
+
+pub fn logicalNot(a: anytype) @TypeOf(a) {
+    return !a;
+}
+
+/// 全部 lane 为真。
+pub fn all(a: anytype) bool {
+    var res = true;
+    inline for (0..lanesOf(@TypeOf(a))) |i| res = res and a[i];
+    return res;
+}
+
+/// 任一 lane 为真。
+pub fn any(a: anytype) bool {
+    var res = false;
+    inline for (0..lanesOf(@TypeOf(a))) |i| res = res or a[i];
+    return res;
+}
+
+/// 全部 lane 为假。
+pub fn none(a: anytype) bool {
+    return !any(a);
+}
+
+/// 为真的 lane 数。
+pub fn count(a: anytype) usize {
+    var res: usize = 0;
+    inline for (0..lanesOf(@TypeOf(a))) |i| res += @intFromBool(a[i]);
+    return res;
+}
+
+// ---------------------------------------------------------------------------
+// min / max / clip
+// ---------------------------------------------------------------------------
+
+/// 逐元素较小值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
+pub fn min(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return select(lt(b, a), b, a);
+}
+
+/// 逐元素较大值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
+pub fn max(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return select(gt(b, a), b, a);
+}
+
+pub const fmin = min;
+pub const fmax = max;
+
+/// `min(hi, max(x, lo))`; 参数顺序与 xsimd 一致。
+pub fn clip(x: anytype, lo: @TypeOf(x), hi: @TypeOf(x)) @TypeOf(x) {
+    return min(hi, max(x, lo));
+}
+
+// ---------------------------------------------------------------------------
+// 位运算
+// ---------------------------------------------------------------------------
+
+pub fn bitwiseAnd(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @as(@TypeOf(a), @bitCast(asUint(a) & asUint(b)));
+}
+
+pub fn bitwiseOr(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @as(@TypeOf(a), @bitCast(asUint(a) | asUint(b)));
+}
+
+pub fn bitwiseXor(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @as(@TypeOf(a), @bitCast(asUint(a) ^ asUint(b)));
+}
+
+pub fn bitwiseNot(a: anytype) @TypeOf(a) {
+    return @as(@TypeOf(a), @bitCast(~asUint(a)));
+}
+
+/// `a & ~b`。
+pub fn bitwiseAndNot(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @as(@TypeOf(a), @bitCast(asUint(a) & ~asUint(b)));
+}
+
+fn shiftAmountType(comptime T: type) type {
+    return std.math.Log2Int(T);
+}
+
+/// 逐 lane 左移; 移位数取自同类型批次, 超过位宽时结果由目标指令决定, 调用方应保证 `< bits`。
+pub fn bitwiseLshift(a: anytype, counts: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("shift requires an integer batch");
+    const S = @Vector(lanesOf(B), shiftAmountType(T));
+    return @as(B, @bitCast(@as(@Vector(lanesOf(B), UintOf(T)), @bitCast(a)) << @as(S, @intCast(counts))));
+}
+
+pub fn bitwiseRshift(a: anytype, counts: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("shift requires an integer batch");
+    const S = @Vector(lanesOf(B), shiftAmountType(T));
+    if (isSigned(T)) return a >> @as(S, @intCast(counts));
+    return @as(B, @bitCast(@as(@Vector(lanesOf(B), UintOf(T)), @bitCast(a)) >> @as(S, @intCast(counts))));
+}
+
+/// 常量移位数左移。
+pub fn bitwiseLshiftConst(a: anytype, comptime s: usize) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("shift requires an integer batch");
+    const n = @as(shiftAmountType(T), @intCast(s));
+    return @as(B, @bitCast(@as(@Vector(lanesOf(B), UintOf(T)), @bitCast(a)) << @splat(n)));
+}
+
+/// 常量移位数右移; 有符号数做算术右移。
+pub fn bitwiseRshiftConst(a: anytype, comptime s: usize) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("shift requires an integer batch");
+    const n = @as(shiftAmountType(T), @intCast(s));
+    return a >> @splat(n);
+}
+
+/// 逐 lane 循环左移 `s` 位。
+pub fn rotl(a: anytype, s: u32) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    const bits: u32 = @intCast(bitsOf(T));
+    const k = s % bits;
+    if (k == 0) return a;
+    const u = asUint(a);
+    const r = (u << @splat(@as(shiftAmountType(T), @intCast(k)))) |
+        (u >> @splat(@as(shiftAmountType(T), @intCast(bits - k))));
+    return @bitCast(r);
+}
+
+/// 逐 lane 循环右移 `s` 位。
+pub fn rotr(a: anytype, s: u32) @TypeOf(a) {
+    const bits: u32 = @intCast(bitsOf(scalarOf(@TypeOf(a))));
+    const k = s % bits;
+    if (k == 0) return a;
+    return rotl(a, bits - k);
+}
+
+/// 每个 lane 的 1 的个数。
+pub fn popcount(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isInt(T)) @compileError("popcount requires an integer batch");
+    return @popCount(a);
+}
+
+/// 逐位重解释; 目标类型必须同宽。
+pub fn bitwiseCast(comptime U: type, a: anytype) @Vector(lanesOf(@TypeOf(a)), U) {
+    if (comptime bitsOf(U) != bitsOf(scalarOf(@TypeOf(a)))) {
+        @compileError("bitwiseCast requires equal element widths");
+    }
+    return @bitCast(a);
+}
+
+// ---------------------------------------------------------------------------
+// 取整
+// ---------------------------------------------------------------------------
+
+fn maxFlint(comptime T: type) T {
+    return switch (T) {
+        f32 => 16777216.0,
+        f64 => 9007199254740992.0,
+        else => @compileError("maxFlint requires a float"),
+    };
+}
+
+/// 向零取整; 保留 -0.0 的符号 (AVX2 的 `roundps` 语义)。
+pub fn trunc(a: anytype) @TypeOf(a) {
+    if (comptime isInt(scalarOf(@TypeOf(a)))) return a;
+    return @trunc(a);
+}
+
+/// 向上取整; 保留 -0.0 的符号。
+pub fn ceil(a: anytype) @TypeOf(a) {
+    if (comptime isInt(scalarOf(@TypeOf(a)))) return a;
+    return @ceil(a);
+}
+
+/// 向下取整; 保留 -0.0 的符号。
+pub fn floor(a: anytype) @TypeOf(a) {
+    if (comptime isInt(scalarOf(@TypeOf(a)))) return a;
+    return @floor(a);
+}
+
+/// 四舍五入, 半值远离零; 与 xsimd 同式。
+pub fn round(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    const v = abs(a);
+    const c = ceil(v);
+    const cp = select(gt(sub(c, splat(B, 0.5)), v), sub(c, splat(B, 1)), c);
+    return select(gt(v, splat(B, maxFlint(T))), a, copysign(cp, a));
+}
+
+/// 按最近偶数取整。
+///
+/// xsimd 在 AVX2 用 `roundps` 的 nearest-int 立即数; 这里用「加 2^23 / 2^52
+/// 再减回」的等价位运算, 对 |x| 小于该阈值的结果与硬件一致, 并保留 -0.0 的符号。
+pub fn nearbyint(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isInt(T)) return a;
+    const magic: T = if (T == f32) 8388608.0 else 4503599627370496.0;
+    const v = abs(a);
+    const shifted = sub(add(v, splat(B, magic)), splat(B, magic));
+    const res = select(lt(v, splat(B, magic)), copysign(shifted, a), a);
+    const quiet: UintOf(T) = if (T == f32) 0x00400000 else 0x0008000000000000;
+    return select(isnan(a), @as(B, @bitCast(asUint(a) | @as(@Vector(lanesOf(B), UintOf(T)), @splat(quiet)))), res);
+}
+
+pub const rint = nearbyint;
+
+// ---------------------------------------------------------------------------
+// 类型转换
+// ---------------------------------------------------------------------------
+
+fn intBounds(comptime U: type) struct { lo: f128, hi: f128 } {
+    if (@typeInfo(U).int.signedness == .signed) {
+        const half = @as(f128, @floatFromInt(@as(u128, 1) << (bitsOf(U) - 1)));
+        return .{ .lo = -half, .hi = half };
+    }
+    return .{ .lo = 0, .hi = @as(f128, @floatFromInt(@as(u128, 1) << bitsOf(U))) };
+}
+
+fn floatToInt(comptime U: type, a: anytype) @Vector(lanesOf(@TypeOf(a)), U) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    const bounds = comptime intBounds(U);
+    const hi: T = @floatCast(bounds.hi);
+    const lo: T = @floatCast(bounds.lo);
+    const bad = logicalOr(neq(a, a), logicalOr(ge(a, splat(B, hi)), lt(a, splat(B, lo))));
+    const safe = select(bad, splat(B, 0), a);
+    const converted = @as(@Vector(lanesOf(B), U), @intFromFloat(safe));
+    const fill = if (@typeInfo(U).int.signedness == .signed) splat(@Vector(lanesOf(B), U), std.math.minInt(U)) else splat(@Vector(lanesOf(B), U), 0);
+    return select(bad, fill, converted);
+}
+
+/// 数值转换 (逐 lane); 浮点转整数向零截断, 越界与 NaN 取该类型最小值 (无符号取 0)。
+pub fn batchCast(comptime U: type, a: anytype) @Vector(lanesOf(@TypeOf(a)), U) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime T == U) return a;
+    if (comptime isFloat(T) and isFloat(U)) return @floatCast(a);
+    if (comptime isFloat(T) and isInt(U)) return floatToInt(U, a);
+    if (comptime isInt(T) and isFloat(U)) return @floatFromInt(a);
+    if (comptime bitsOf(T) == bitsOf(U)) return @bitCast(a);
+    @compileError("整数跨宽度转换未落地");
+}
+
+/// 浮点转同宽有符号整数 (f32 → i32, f64 → i64)。
+pub fn toInt(a: anytype) @Vector(lanesOf(@TypeOf(a)), IntOf(scalarOf(@TypeOf(a)))) {
+    const B = @TypeOf(a);
+    if (comptime !isFloat(scalarOf(B))) @compileError("toInt requires a float batch");
+    return batchCast(IntOf(scalarOf(B)), a);
+}
+
+/// 整数转同宽浮点。
+pub fn toFloat(a: anytype) @Vector(lanesOf(@TypeOf(a)), FloatOf(scalarOf(@TypeOf(a)))) {
+    return batchCast(FloatOf(scalarOf(@TypeOf(a))), a);
+}
+
+// ---------------------------------------------------------------------------
+// 谓词
+// ---------------------------------------------------------------------------
+
+pub fn isnan(a: anytype) BoolOf(@TypeOf(a)) {
+    if (comptime isInt(scalarOf(@TypeOf(a)))) return @splat(false);
+    return a != a;
+}
+
+pub fn isinf(a: anytype) BoolOf(@TypeOf(a)) {
+    const B = @TypeOf(a);
+    if (comptime isInt(scalarOf(B))) return @splat(false);
+    return eq(abs(a), splat(B, std.math.inf(scalarOf(B))));
+}
+
+pub fn isfinite(a: anytype) BoolOf(@TypeOf(a)) {
+    const B = @TypeOf(a);
+    if (comptime isInt(scalarOf(B))) return @splat(true);
+    return eq(sub(a, a), splat(B, 0));
+}
+
+/// 是否为有限整数 (浮点)。
+pub fn isFlint(a: anytype) BoolOf(@TypeOf(a)) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime isInt(T)) return @splat(true);
+    const nan: B = if (comptime T == f32)
+        splat(B, @bitCast(@as(u32, 0xffffffff)))
+    else
+        splat(B, @bitCast(@as(u64, 0xffffffffffffffff)));
+    const frac = select(isnan(sub(a, a)), nan, sub(a, trunc(a)));
+    return eq(frac, splat(B, 0));
+}
+
+// ---------------------------------------------------------------------------
+// 归约
+// ---------------------------------------------------------------------------
+
+const ReduceOp = enum { add, mul, min, max };
+
+fn applyReduce(comptime op: ReduceOp, a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return switch (op) {
+        .add => add(a, b),
+        .mul => mul(a, b),
+        .min => min(a, b),
+        .max => max(a, b),
+    };
+}
+
+fn reduceRec(comptime T: type, comptime n: usize, v: @Vector(n, T), comptime op: ReduceOp) T {
+    if (n == 1) return v[0];
+    const h = n / 2;
+    const lo: @Vector(h, T) = @shuffle(T, v, undefined, iotaMask(h, 0, 1));
+    const hi: @Vector(h, T) = @shuffle(T, v, undefined, iotaMask(h, @intCast(h), 1));
+    const s = switch (op) {
+        .add, .mul => applyReduce(op, lo, hi),
+        .min, .max => applyReduce(op, hi, lo),
+    };
+    return reduceRec(T, h, s, op);
+}
+
+fn reduceAddF32(comptime n: usize, v: @Vector(n, f32)) f32 {
+    if (n == 1) return v[0];
+    if (n == 2) return v[0] + v[1];
+    if (n == 4) return (v[0] + v[1]) + (v[2] + v[3]);
+    const h = n / 2;
+    const lo: @Vector(h, f32) = @shuffle(f32, v, undefined, iotaMask(h, 0, 1));
+    const hi: @Vector(h, f32) = @shuffle(f32, v, undefined, iotaMask(h, @intCast(h), 1));
+    return reduceAddF32(h, add(lo, hi));
+}
+
+/// 归约求和; f32 按 xsimd AVX2 的「先并半, 再相邻两两」顺序, 其余类型按对半树。
+pub fn reduceAdd(a: anytype) scalarOf(@TypeOf(a)) {
+    if (comptime scalarOf(@TypeOf(a)) == f32) return reduceAddF32(lanesOf(@TypeOf(a)), a);
+    return reduceRec(scalarOf(@TypeOf(a)), lanesOf(@TypeOf(a)), a, .add);
+}
+
+pub fn reduceMul(a: anytype) scalarOf(@TypeOf(a)) {
+    return reduceRec(scalarOf(@TypeOf(a)), lanesOf(@TypeOf(a)), a, .mul);
+}
+
+/// 归约最小值; 每层取 `min(高半, 低半)`, NaN 传播顺序与 xsimd 一致。
+pub fn reduceMin(a: anytype) scalarOf(@TypeOf(a)) {
+    return reduceRec(scalarOf(@TypeOf(a)), lanesOf(@TypeOf(a)), a, .min);
+}
+
+pub fn reduceMax(a: anytype) scalarOf(@TypeOf(a)) {
+    return reduceRec(scalarOf(@TypeOf(a)), lanesOf(@TypeOf(a)), a, .max);
+}
+
+// ---------------------------------------------------------------------------
+// 洗牌
+// ---------------------------------------------------------------------------
+
+fn iotaMask(comptime n: usize, comptime start: i32, comptime step: i32) @Vector(n, i32) {
+    var mask: [n]i32 = undefined;
+    for (0..n) |i| mask[i] = start + @as(i32, @intCast(i)) * step;
+    return mask;
+}
+
+fn rotateMask(comptime n: usize, comptime m: usize) @Vector(n, i32) {
+    var mask: [n]i32 = undefined;
+    for (0..n) |i| mask[i] = @intCast((i + m) % n);
+    return mask;
+}
+
+/// 按索引向量重排 lane; 索引按 lane 数取模 (与 AVX2 的 `permutevar` 一致)。
+pub fn swizzle(a: anytype, indices: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const I = @TypeOf(indices);
+    const n = lanesOf(B);
+    if (lanesOf(I) != n) @compileError("index batch length mismatch");
+    const src: [n]scalarOf(B) = a;
+    var out: B = undefined;
+    inline for (0..n) |i| {
+        const idx: UintOf(scalarOf(I)) = @bitCast(indices[i]);
+        const raw: usize = @intCast(idx);
+        out[i] = src[raw & (n - 1)];
+    }
+    return out;
+}
+
+/// 整批向左循环移 `M` 个 lane。
+pub fn rotateLeft(comptime M: usize, a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const n = lanesOf(B);
+    const m = M % n;
+    return @shuffle(scalarOf(B), a, undefined, rotateMask(n, m));
+}
+
+/// 整批向右循环移 `M` 个 lane。
+pub fn rotateRight(comptime M: usize, a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const n = lanesOf(B);
+    const m = M % n;
+    return rotateLeft(n - m, a);
+}

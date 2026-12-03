@@ -1,0 +1,33 @@
+# simd：定长向量原语
+
+同一套 batch 语义，语义锚点是 C++ 的 xsimd 14.3.0，先落地 Zig 实现（`simd.zig`）。
+逐元素运算、比较、取整、转换、归约与内存搬运都在里面；结果与 xsimd 在 x86-64
+AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| `simd.zig` | Zig 实现；对外模块名 `mpr_simd` |
+| `simd_test.zig` | 用例：与参考值逐行比对 + 边界语义 |
+| `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（3668 行） |
+| `simd_xsimd_ref.cpp` | 参考值生成器；需要外部 xsimd 头文件，不进 CMake / Conan |
+| `simd.md` | 路线图、功能清单、依赖、测试与 TODO |
+
+## 构建与用例
+
+```bash
+zig test mpr/simd/simd_test.zig        # 单独跑
+zig build test                         # 全量离线用例（含 mpr_simd）
+```
+
+参考值重生成（需要 xsimd 检出与 clang）：
+
+```bash
+mkdir -p zig-out/bin
+clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off \
+    -I $XSIMD_ROOT/include mpr/simd/simd_xsimd_ref.cpp -o zig-out/bin/simd_xsimd_ref
+zig-out/bin/simd_xsimd_ref mpr/simd/testdata/simd_xsimd_avx2.txt
+```
+
+口径与边界见 [simd.md](simd.md)。

@@ -1,0 +1,168 @@
+# `simd`：定长向量上的 batch 原语
+
+一组与寄存器宽度无关的 batch 操作：逐元素算术、比较与选择、取整、类型转换、归约、
+洗牌与对齐/非对齐读写。语义锚点是 C++ 的 xsimd 14.3.0，本仓先落地 Zig 实现；
+同一个运算在 Zig 侧的结果与 xsimd 在 x86-64 AVX2 + FMA 下逐位一致。
+
+## 1. 路线图
+
+**语言角色（本模块的例外）**：按用户决定，本模块不走仓库默认的「Python spec → Rust 生产」
+路线（[CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2），而是以 **xsimd 14.3.0 的公开语义为锚点**，
+Zig 为对等实现。Python / Rust 列不参与本模块判定。锚点的版本与构建口径写在 §3；换版本或换
+参考 ISA 必须同时重生成 §4.6 的参考值。
+
+**当前位置与下一步**：核心层（非超越函数）已落地并与 xsimd 逐位对拍；下一步是
+`exp` / `log` / 三角函数 / 误差函数等 common math，以及 8 / 16 位标量。
+
+| 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
+| --- | --- | --- | --- | --- |
+| spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
+| 生产实现 | Rust（生产） | — | 未参与 | 同上 |
+| 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
+| 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 |
+| 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 72 个对拍运算名，逐位对拍 |
+
+## 2. 功能清单
+
+**统一口径**：
+
+- **元素类型**：`f32` / `f64` / `i32` / `i64` / `u32` / `u64`。8 / 16 位标量在 xsimd 各 ISA 的
+  洗牌口语义不一致，本模块暂不收录（见 §5）。
+- **批次长度**：2 的幂，上限 64。与 xsimd AVX2 对齐时，`f32` / `i32` / `u32` 取 8，
+  `f64` / `i64` / `u64` 取 4；对拍只覆盖这组宽度。
+- **整数溢出**：加、减、乘按二进制补码回绕；除法向零截断，除数为 0 不在契约内。
+- **浮点比较**：IEEE 语义 —— NaN 与任何值比较为假，`neq` 为真。
+- **`min` / `max`**：任一侧为 NaN、或两侧相等时返回**第一个参数**；`fmin` / `fmax` 是
+  `min` / `max` 的别名（xsimd 如此），不是 C 的 `fmin` / `fmax`。
+- **取整**：`ceil` / `floor` / `trunc` 保留 `-0.0` 的符号；`round` 半值远离零；
+  `nearbyint` / `rint` 按最近偶数，NaN 会被静默化。
+- **转换**：浮点转整数向零截断，NaN 与越界取该类型最小值（无符号取 0）；整数转浮点按
+  最近偶数舍入。
+- **归约**：`f32` 的 `reduce_add` 先并半、再把 4 个 lane 相邻两两相加（xsimd SSE3 的
+  `hadd` 顺序）；其余类型按对半树。`reduce_min` / `reduce_max` 每层取 `min(高半, 低半)`。
+- **洗牌**：`swizzle` 的索引按 lane 数取模；`rotate_left` / `rotate_right` 是整批移位的
+  循环版本，`rotl` / `rotr` 是逐 lane 的位旋转。
+- **不保证逐位一致的部分**：`rsqrt` / `reciprocal` 在 xsimd 里用近似指令（`rcpps` /
+  `rsqrtps`），随 ISA 与 CPU 变化，本模块不提供；NaN 的符号与载荷不属契约，对拍时只要求
+  两侧同为 NaN。
+
+| 功能 | python（spec） | rust | c++ | go | zig | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 类型构造与广播 | — | — | `batch` / `broadcast` | — | `Batch` / `BoolOf` / `splat` / `broadcast` | 已落地 |
+| 对齐 / 非对齐读写 | — | — | `load` / `store` | — | `load` / `loadAligned` / `store` / `storeAligned` | 已落地 |
+| 算术与自增自减 | — | — | `add` / `sub` / `mul` / `div` / `neg` | — | `add` / `sub` / `mul` / `div` / `neg` / `incr` / `decr` | 已落地 |
+| 条件自增自减 | — | — | `incr_if` / `decr_if` | — | `incrIf` / `decrIf` | 已落地 |
+| 饱和、平均、高低半乘 | — | — | `sadd` / `ssub` / `avg` / `avgr` / `mul_hi` / `mul_lo` | — | `sadd` / `ssub` / `avg` / `avgr` / `mulHi` / `mulLo` | 已落地 |
+| FMA 家族 | — | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | 已落地 |
+| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
+| 最小 / 最大 / 截断 | — | — | `min` / `max` / `clip` | — | `min` / `max` / `clip` | 已落地 |
+| 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
+| 符号与符号位 | — | — | `sign` / `signnz` / `copysign` / `bitofsign` | — | `sign` / `signnz` / `copysign` / `bitofsign` | 已落地 |
+| 比较与选择 | — | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
+| 逻辑归约 | — | — | `all` / `any` / `none` / `count` | — | `all` / `any` / `none` / `count` | 已落地 |
+| 位运算 | — | — | `bitwise_*` | — | `bitwiseAnd` / `bitwiseOr` / `bitwiseXor` / `bitwiseNot` / `bitwiseAndNot` | 已落地 |
+| 移位与位旋转 | — | — | `bitwise_lshift` / `bitwise_rshift` / `rotl` / `rotr` | — | `bitwiseLshift` / `bitwiseRshift` / `rotl` / `rotr` | 已落地 |
+| 类型转换 | — | — | `batch_cast` / `to_int` / `to_float` / `bitwise_cast` | — | `batchCast` / `toInt` / `toFloat` / `bitwiseCast` | 已落地 |
+| 谓词 | — | — | `isnan` / `isinf` / `isfinite` / `is_flint` | — | `isnan` / `isinf` / `isfinite` / `isFlint` | 已落地 |
+| 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | — | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 已落地 |
+| 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
+| 超越函数 | — | — | `exp` / `log` / 三角 / 误差函数 | — | — | 未落地（见 §5） |
+| 8 / 16 位标量 | — | — | `int8_t` / `int16_t` 等 | — | — | 未落地（见 §5） |
+| 近似倒数与平方根倒数 | — | — | `rsqrt` / `reciprocal` | — | — | 未落地（口径待定，见 §5） |
+
+> 状态按 §1 的例外判定：C++（xsimd 锚点）与 Zig 对等实现均有用例；`python` / `rust` 列
+> 不参与本模块判定。
+
+## 3. 依赖
+
+**出向依赖（本模块依赖的东西）**：
+
+| 依赖项 | 版本 / 来源 | 用途 | 适用语言 | 约束与备注 |
+| --- | --- | --- | --- | --- |
+| xsimd | 14.3.0（commit `4ed4186e`），BSD-3-Clause，外部检出 | 语义锚点与参考值生成 | C++（仅测试工具） | 不进入 CMake / Conan，不随发行物分发；`simd_xsimd_ref.cpp` 通过 `-I $XSIMD_ROOT/include` 取头文件 |
+
+Zig 运行时不依赖三方库，只用标准库。
+
+**入向依赖（谁依赖本模块）**：
+
+| 调用方 | 用途 | 备注 |
+| --- | --- | --- |
+| — | 尚无调用方 | 新增调用方时在这里补一行 |
+
+## 4. 测试
+
+### 4.1 单元测试
+
+| 语言 | 测试文件 | 用例数 | 运行命令 |
+| --- | --- | --- | --- |
+| Python（spec） | — | — | 未参与 |
+| Rust | — | — | 未参与 |
+| C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
+| Go | — | — | 未落地 |
+| Zig | `mpr/simd/simd_test.zig` | 5 | `zig test mpr/simd/simd_test.zig` |
+
+五个用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、整数除法截断、读写与洗牌。
+
+### 4.2 覆盖率
+
+| 语言 | 工具 | 门槛 | 运行命令 |
+| --- | --- | --- | --- |
+| Python | — | — | 未参与 |
+| Rust | — | — | 未参与 |
+| C++ | — | — | 未参与 |
+| Go | — | — | 未落地 |
+| Zig | 待定 | 未设门槛 | 本仓未接入 |
+
+### 4.3 重复度
+
+本模块不涉及（本仓未引入重复度门禁）。C++ 参考生成器与 Zig 实现各自维护同一批样本，
+属于对拍的两侧，不是可合并的重复代码。
+
+### 4.4 静态检查
+
+| 语言 | 工具 | 运行命令 | 备注 |
+| --- | --- | --- | --- |
+| Python | — | — | 未参与 |
+| Rust | — | — | 未参与 |
+| C++ | clang-format | `clang-format --dry-run -Werror mpr/simd/simd_xsimd_ref.cpp` | 本仓未把该文件纳入 CMake |
+| Go | — | — | 未落地 |
+| Zig | `zig fmt --check` | `zig fmt --check mpr/simd/simd.zig mpr/simd/simd_test.zig` | |
+
+### 4.5 基准测试
+
+本模块不涉及：当前只定语义与逐位一致性，没有吞吐或延迟契约；基准待调用方出现后再补。
+
+### 4.6 契约 / 一致性测试
+
+| 场景 | 测试位置 | 断言内容 | 运行命令 |
+| --- | --- | --- | --- |
+| Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 3668 行原始位模式逐位一致；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
+
+对拍样本：每种类型 64 个标量，前 20–32 个是边界值（±0、次正规、最小正规、±1、半值、
+2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
+确定性补足并限制在有限区间。两侧用同一个生成算法，参考值文件由 C++ 侧产出：
+
+```bash
+mkdir -p zig-out/bin
+clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off \
+    -I $XSIMD_ROOT/include mpr/simd/simd_xsimd_ref.cpp -o zig-out/bin/simd_xsimd_ref
+zig-out/bin/simd_xsimd_ref mpr/simd/testdata/simd_xsimd_avx2.txt
+```
+
+`-ffp-contract=off` 是口径的一部分：它阻止编译器把普通的 `a*b+c` 融合成 FMA，融合只出现在
+xsimd 显式调用 `fma` / `fnma` 的地方。换 xsimd 版本、换 ISA 或改编译选项，都要重生成参考值。
+
+`zig test -O ReleaseFast` 下连 NaN 的符号与载荷都与参考值一致；默认 Debug 构建用 LLVM 的软件
+fma，`fnma` / `fnms` 在 NaN 输入上的符号可能与硬件的 `vfnmadd` / `vfnmsub` 不同，所以用例对
+NaN 只断言「两侧同为 NaN」。
+
+## 5. TODO
+
+| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| 超越函数 | `exp` / `log` / 三角 / `erf` / `pow` / `cbrt` 等 common math | 无技术阻塞，按 xsimd 的 common 实现逐函数移植 | §2 / §4.6 | — | 高 |
+| 浮点分解与位级函数 | `frexp` / `ldexp` / `nextafter` / `remainder` | 无技术阻塞，待排期 | §2 | — | 中 |
+| 8 / 16 位标量 | `i8` / `i16` / `u8` / `u16` 与对应洗牌口 | xsimd 各 ISA 的 byte/word swizzle 语义不一致，需先定口径 | §2 | — | 中 |
+| `rsqrt` / `reciprocal` | 近似指令的结果随 ISA / CPU 变化 | 需决定是提供精确版本还是按 ISA 对拍 | §2 | — | 中 |
+| 其余洗牌 | `zip_hi` / `zip_lo` / `transpose` / `slide_*` / `compress` / `expand` | 无技术阻塞，待排期 | §2 | — | 低 |
+| Rust / Go / C++ 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

@@ -17,6 +17,9 @@
 *.sh text eol=lf
 *.ps1 text eol=lf
 
+# simd 对拍参考值: 生成器按 LF 写出, 逐字节比对
+/mpr/simd/testdata/*.txt text eol=lf
+
 # CMake
 CMakeLists.txt text eol=lf
 *.cmake text eol=lf

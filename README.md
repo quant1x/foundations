@@ -51,8 +51,8 @@ foundations 的做法是把这些语义从业务代码里抽出来，做成一�
 ## 当前收录：panshi 与 mpr
 
 - **panshi（磐石）**：数据域基础设施，承接上面说的“数据标准化”，是契约层。
-- **mpr（基础库）**：与 panshi 平级的一级源码模块，承载配置、文件、日志、项目布局与命令行解析等
-  通用能力。**不单独发行**，随 `panshi` 的 wheel / sdist 分发；Rust crate 为 `publish = false`。
+- **mpr（基础库）**：与 panshi 平级的一级源码模块，承载配置、文件、日志、项目布局、命令行解析与
+  向量运算等通用能力。**不单独发行**，随 `panshi` 的 wheel / sdist 分发；Rust crate 为 `publish = false`。
 
 `panshi/tool` 的项目布局与 `.env` 读取直接引用随包分发的 `mpr`；其它项目可用 git / path 取用。
 
@@ -98,8 +98,10 @@ foundations/
 │   ├── base/
 │   ├── flag/            # Go flag 语义的命令行解析(python + rust + go + c++ + zig)
 │   │   └── flag.md
-│   └── argparser/       # argparse 语义的命令行解析(python + rust + go + c++ + zig)
-│       └── argparser.md
+│   ├── argparser/       # argparse 语义的命令行解析(python + rust + go + c++ + zig)
+│   │   └── argparser.md
+│   └── simd/            # 定长向量原语(zig 实现, 语义锚点 xsimd 14.3.0)
+│       └── simd.md
 ├── crates/              # Rust 大型功能库
 │   ├── README.md
 │   └── macros/          # 过程宏 crate panshi-macros
