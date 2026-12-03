@@ -629,6 +629,41 @@ pub trait Scalar: Copy + PartialOrd {
     fn swizzle_batch<const N: usize>(a: [Self; N], indices: [u32; N]) -> [Self; N] {
         core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
     }
+
+    /// 批级相等比较; NaN 与任何值比较为假。
+    fn eq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::eq(a, b)
+    }
+
+    /// 批级不等; NaN 与任何值比较为真。
+    fn neq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::neq(a, b)
+    }
+
+    /// 批级小于。
+    fn lt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::lt(a, b)
+    }
+
+    /// 批级小于等于。
+    fn le_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::le(a, b)
+    }
+
+    /// 批级大于。
+    fn gt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::gt(a, b)
+    }
+
+    /// 批级大于等于。
+    fn ge_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        generic::ge(a, b)
+    }
+
+    /// 批级按掩码选择: 真取 `a`, 假取 `b`。
+    fn select_batch<const N: usize>(cond: [bool; N], a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::select(cond, a, b)
+    }
 }
 
 /// 整数批次的位运算契约。
@@ -1159,6 +1194,78 @@ impl_scalar_unsigned!(u8, u16, u32, u64);
 impl Scalar for f32 {
     const ZERO: Self = 0.0;
     const ONE: Self = 1.0;
+
+    fn eq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<0>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::eq(a, b)
+    }
+
+    fn neq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<4>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::neq(a, b)
+    }
+
+    fn lt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<1>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::lt(a, b)
+    }
+
+    fn le_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<2>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::le(a, b)
+    }
+
+    fn gt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<14>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::gt(a, b)
+    }
+
+    fn ge_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f32::<13>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::ge(a, b)
+    }
+
+    fn select_batch<const N: usize>(cond: [bool; N], a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe {
+                simd_amd64::select_f32(cond.as_ptr(), a.as_ptr(), b.as_ptr(), out.as_mut_ptr())
+            };
+            return out;
+        }
+        generic::select(cond, a, b)
+    }
 
     fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
         #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
@@ -2029,6 +2136,78 @@ impl Float for f32 {
 impl Scalar for f64 {
     const ZERO: Self = 0.0;
     const ONE: Self = 1.0;
+
+    fn eq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<0>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::eq(a, b)
+    }
+
+    fn neq_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<4>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::neq(a, b)
+    }
+
+    fn lt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<1>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::lt(a, b)
+    }
+
+    fn le_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<2>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::le(a, b)
+    }
+
+    fn gt_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<14>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::gt(a, b)
+    }
+
+    fn ge_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [bool; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [false; N];
+            unsafe { simd_amd64::cmp_f64::<13>(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::ge(a, b)
+    }
+
+    fn select_batch<const N: usize>(cond: [bool; N], a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe {
+                simd_amd64::select_f64(cond.as_ptr(), a.as_ptr(), b.as_ptr(), out.as_mut_ptr())
+            };
+            return out;
+        }
+        generic::select(cond, a, b)
+    }
 
     fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
         #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
@@ -3128,42 +3307,42 @@ pub fn max<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T
 pub type Mask<const N: usize> = [bool; N];
 
 /// 逐元素相等; NaN 与任何值比较为假。
-pub fn eq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::eq(a, b)
+pub fn eq<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::eq_batch(a, b)
 }
 
 /// 逐元素不等; NaN 与任何值比较为真。
-pub fn neq<T: PartialEq, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::neq(a, b)
+pub fn neq<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::neq_batch(a, b)
 }
 
 /// 逐元素小于。
-pub fn lt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::lt(a, b)
+pub fn lt<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::lt_batch(a, b)
 }
 
 /// 逐元素小于等于。
-pub fn le<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::le(a, b)
+pub fn le<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::le_batch(a, b)
 }
 
 /// 逐元素大于。
-pub fn gt<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::gt(a, b)
+pub fn gt<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::gt_batch(a, b)
 }
 
 /// 逐元素大于等于。
-pub fn ge<T: PartialOrd, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
-    generic::ge(a, b)
+pub fn ge<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Mask<N> {
+    T::ge_batch(a, b)
 }
 
 /// 按掩码选择: `cond` 为真时取 `a`, 否则取 `b`。
-pub fn select<T: Copy, const N: usize>(
+pub fn select<T: Scalar, const N: usize>(
     cond: Mask<N>,
     a: Batch<T, N>,
     b: Batch<T, N>,
 ) -> Batch<T, N> {
-    generic::select(cond, a, b)
+    T::select_batch(cond, a, b)
 }
 
 /// 逐元素加一。

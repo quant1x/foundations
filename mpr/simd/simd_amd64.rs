@@ -264,3 +264,55 @@ pub(crate) unsafe fn swizzle_f64(a: *const f64, idx: *const u32, out: *mut f64) 
         _mm256_storeu_ps(out as *mut f32, r);
     }
 }
+
+/// 逐 lane 比较, 谓词取 x86 的 IMM8: 0=EQ_OQ, 1=LT_OS, 2=LE_OS, 4=NEQ_UQ, 13=GE_OS, 14=GT_OS。
+/// 结果按 lane 写 `bool`(1 字节), 由 `movemask` 的位展开。
+pub(crate) unsafe fn cmp_f32<const PRED: i32>(a: *const f32, b: *const f32, out: *mut bool) {
+    unsafe {
+        let m = _mm256_cmp_ps::<PRED>(_mm256_loadu_ps(a), _mm256_loadu_ps(b));
+        let bits = _mm256_movemask_ps(m) as u32;
+        for i in 0..8 {
+            *out.add(i) = (bits >> i) & 1 != 0;
+        }
+    }
+}
+
+/// f64 的逐 lane 比较, 谓词同上。
+pub(crate) unsafe fn cmp_f64<const PRED: i32>(a: *const f64, b: *const f64, out: *mut bool) {
+    unsafe {
+        let m = _mm256_cmp_pd::<PRED>(_mm256_loadu_pd(a), _mm256_loadu_pd(b));
+        let bits = _mm256_movemask_pd(m) as u32;
+        for i in 0..4 {
+            *out.add(i) = (bits >> i) & 1 != 0;
+        }
+    }
+}
+
+/// 按 `bool` 掩码选择: 真取 `a`, 假取 `b`。掩码字节经符号扩展成 32 位 lane 后走 `vblendvps`。
+pub(crate) unsafe fn select_f32(c: *const bool, a: *const f32, b: *const f32, out: *mut f32) {
+    unsafe {
+        let m8 = _mm_loadl_epi64(c as *const __m128i);
+        // bool 是 1 字节的 1, 符号扩展后符号位不置位; 取负换成 0xFFFF_FFFF 再给 blendv 用。
+        let mask = _mm256_sub_epi32(_mm256_setzero_si256(), _mm256_cvtepi8_epi32(m8));
+        let r = _mm256_blendv_ps(
+            _mm256_loadu_ps(b),
+            _mm256_loadu_ps(a),
+            _mm256_castsi256_ps(mask),
+        );
+        _mm256_storeu_ps(out, r);
+    }
+}
+
+/// f64 的选择: 4 个字节符号扩展成 64 位 lane 后走 `vblendvpd`。
+pub(crate) unsafe fn select_f64(c: *const bool, a: *const f64, b: *const f64, out: *mut f64) {
+    unsafe {
+        let m4 = _mm_cvtsi32_si128(core::ptr::read_unaligned(c as *const i32));
+        let mask = _mm256_sub_epi64(_mm256_setzero_si256(), _mm256_cvtepi8_epi64(m4));
+        let r = _mm256_blendv_pd(
+            _mm256_loadu_pd(b),
+            _mm256_loadu_pd(a),
+            _mm256_castsi256_pd(mask),
+        );
+        _mm256_storeu_pd(out, r);
+    }
+}

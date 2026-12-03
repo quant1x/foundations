@@ -27,7 +27,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
-| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add` 与洗牌，编译期 `-C target-feature=+avx2` 选中 |
+| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，编译期 `-C target-feature=+avx2` 选中 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 的 `GOAMD64=v3` 走 AVX2 汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余构建标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
@@ -286,15 +286,11 @@ NaN 只断言「两侧同为 NaN」。
 
 ## 5. TODO
 
-无未决项。下面三项评估后明确不做，理由留档：
+| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
+| --- | --- | --- | --- | --- | --- |
+| 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选核（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发，Go 侧得绕开 `GOAMD64` 的构建期语义，Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
+
+下面一项评估后明确不做，理由留档：
 
 - **Go 三角的超大参数分支**（`|x| > mediumpi`）：该支走 fdlibm 的 `rem_pio2`，逐 lane 是整数位运算与
   多次条件分支，无法向量化；输入域在行情、财务数据里不出现。实现已经正确（标量），没有功能缺口。
-- **Rust 的比较/选择与三角原生核**：三角是多项式循环，`-C target-feature=+avx2` 下 LLVM 已经生成
-  与手写核相同的 FMA 指令；比较/选择要把 `[bool; N]` 与向量寄存器互相打包/解包，收益被这一步吃掉。
-  只有 LLVM 自动向量化做不对的运算（`min`/`max` 的 NaN 取舍、`reduce_*` 的结合顺序、`swizzle`、
-  `rsqrt_approx`）才在 `simd_amd64.rs` 里手写。
-- **运行时派发**：三种实现都按编译期目标特性选核 —— Go 的 `GOAMD64` 是构建期常量，Rust 靠
-  `-C target-feature`，Zig 靠目标 CPU。要让单一二进制按 CPUID 切 AVX2 / NEON，Go 侧得把 AVX2 核
-  无条件编进来再加 CPUID 分支（等于绕开 `GOAMD64` 的语义），Zig 侧要手写 CPUID 与函数指针表；
-  收益是「一份二进制兼容老 CPU」，而本模块的使用者本来就要按目标机编译。
