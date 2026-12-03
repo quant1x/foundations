@@ -42,13 +42,24 @@ const StringStorage = struct {
     value: []const u8,
 };
 
-/// 取值: 内建类型直接指向存储; func_value 收回调。
+/// 自定义取值: 与 Go 的 `flag.Value` 对应, 由调用方提供 set / string。
+pub const CustomValue = struct {
+    context: ?*anyopaque = null,
+    type_name: []const u8 = "value",
+    is_bool: bool = false,
+    zero_string: []const u8 = "",
+    string_fn: *const fn (?*anyopaque) []const u8,
+    set_fn: *const fn (?*anyopaque, []const u8) anyerror!void,
+};
+
+/// 取值: 内建类型直接指向存储; custom_value 走调用方 vtable; func_value 收回调。
 pub const Value = union(enum) {
     bool_value: *bool,
     string_value: *StringStorage,
     int_value: *i64,
     float_value: *f64,
     func_value: *const fn ([]const u8) anyerror!void,
+    custom_value: *CustomValue,
 };
 
 /// 注册到 FlagSet 的一项 flag。
@@ -238,6 +249,38 @@ pub const FlagSet = struct {
         try self.printDefaults();
     }
 
+    /// 注册自定义取值。
+    pub fn varFlag(self: *FlagSet, name: []const u8, usage_text: []const u8, custom: *CustomValue) !*CustomValue {
+        _ = try self.addValue(name, usage_text, .{ .custom_value = custom });
+        return custom;
+    }
+
+    /// 遍历全部 flag, 按名字升序。
+    pub fn visitAll(self: *FlagSet, context: ?*anyopaque, callback: *const fn (?*anyopaque, *const Flag) void) void {
+        self.visitMap(&self.formal, context, callback);
+    }
+
+    /// 遍历已设置的 flag, 按名字升序。
+    pub fn visit(self: *FlagSet, context: ?*anyopaque, callback: *const fn (?*anyopaque, *const Flag) void) void {
+        self.visitMap(&self.actual, context, callback);
+    }
+
+    fn visitMap(self: *FlagSet, map: *std.StringHashMap(*Flag), context: ?*anyopaque, callback: *const fn (?*anyopaque, *const Flag) void) void {
+        var names = std.ArrayList([]const u8).empty;
+        var iterator = map.keyIterator();
+        while (iterator.next()) |name| {
+            names.append(self.allocator(), name.*) catch return;
+        }
+        std.mem.sort([]const u8, names.items, {}, struct {
+            fn less(_: void, lhs: []const u8, rhs: []const u8) bool {
+                return std.mem.lessThan(u8, lhs, rhs);
+            }
+        }.less);
+        for (names.items) |name| {
+            if (map.get(name)) |flag| callback(context, flag);
+        }
+    }
+
     /// 打印全部 flag 的用法。
     pub fn printDefaults(self: *FlagSet) !void {
         var names = std.ArrayList([]const u8).empty;
@@ -354,7 +397,7 @@ pub const FlagSet = struct {
             return error.ParseError;
         };
 
-        if (flag.value == .bool_value) {
+        if (isBoolValue(flag.value)) {
             if (has_value) {
                 self.setValue(flag.value, value) catch |err| {
                     try self.printError("invalid boolean value \"{s}\" for -{s}: {s}", .{
@@ -398,6 +441,7 @@ pub const FlagSet = struct {
             .int_value => |storage| storage.* = try parseInt64(self.allocator(), text),
             .float_value => |storage| storage.* = try parseFloat64(text),
             .func_value => |callback| try callback(text),
+            .custom_value => |custom| try custom.set_fn(custom.context, text),
         }
     }
 
@@ -409,6 +453,7 @@ pub const FlagSet = struct {
             .int_value => |storage| try std.fmt.allocPrint(self.allocator(), "{d}", .{storage.*}),
             .float_value => |storage| try formatFloat(self.allocator(), storage.*),
             .func_value => "",
+            .custom_value => |custom| custom.string_fn(custom.context),
         };
     }
 
@@ -446,6 +491,7 @@ fn zeroString(value: Value) []const u8 {
         .int_value => "0",
         .float_value => "0",
         .func_value => "",
+        .custom_value => |custom| custom.zero_string,
     };
 }
 
@@ -457,12 +503,22 @@ fn typeName(value: Value) []const u8 {
         .int_value => "int",
         .float_value => "float",
         .func_value => "value",
+        .custom_value => |custom| custom.type_name,
     };
 }
 
 /// 只有 string 的默认值加引号。
 fn quotesDefault(value: Value) bool {
     return value == .string_value;
+}
+
+/// 是否布尔 flag (自定义值可声明 is_bool)。
+fn isBoolValue(value: Value) bool {
+    return switch (value) {
+        .bool_value => true,
+        .custom_value => |custom| custom.is_bool,
+        else => false,
+    };
 }
 
 /// 按 Go 的 strconv 口径解析布尔。

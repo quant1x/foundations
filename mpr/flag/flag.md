@@ -11,7 +11,7 @@
 | Rust | 生产 | `mpr/flag/flag.rs`（crate `quant1x-mpr`，lib 名 `mpr`，`publish = false`） | 已落地 |
 | C++ | 存量依赖 | `mpr/flag/flag.h` / `flag.cpp`（根 CMake + Conan） | 已落地 |
 | Go | 工具链 / 对等实现 | `mpr/flag/flag.go` | 已落地 |
-| Zig | 技术储备 | `mpr/flag/flag.zig` | 部分落地（缺自定义 Value 与遍历） |
+| Zig | 技术储备 | `mpr/flag/flag.zig` | 已落地 |
 
 ## 2. 功能清单
 
@@ -30,10 +30,10 @@
 
 | 功能 | Python | Rust | Go | C++ | Zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 注册、查找、遍历 | `var` / `lookup` / `visit` / `visit_all` | 同名 | `Var` / `Lookup` / `Visit` / `VisitAll` | `var` / `lookup` / `visit` / `visit_all` | `boolFlag` 等 / `lookup`；无遍历 | 部分落地 |
+| 注册、查找、遍历 | `var` / `lookup` / `visit` / `visit_all` | 同名 | `Var` / `Lookup` / `Visit` / `VisitAll` | `var` / `lookup` / `visit` / `visit_all` | `boolFlag` 等 / `varFlag` / `lookup` / `visit` / `visitAll` | 部分落地（duration / uint 未落地） |
 | 参数解析 | `parse` | `parse` / `parse_env` | `Parse` | `parse`（vector / argc+argv） | `parse` | 部分落地 |
 | 内建类型 | `bool` / `string` / `int` / `float` | 同名 | `Bool` / `String` / `Int` / `Float` | `bool_flag` / `string_flag` / `int_flag` / `float_flag` | `boolFlag` / `stringFlag` / `intFlag` / `floatFlag` | 部分落地 |
-| 自定义类型 | 继承 `Value` 后 `var`；`func` | `Value` + `Clone`；`func` | `Value` + `Var`；`Func` | `shared_ptr<Value>`；`func` | 仅 `func`；自定义 `Value` 未落地 | 部分落地 |
+| 自定义类型 | 继承 `Value` 后 `var`；`func` | `Value` + `Clone`；`func` | `Value` + `Var`；`Func` | `shared_ptr<Value>`；`func` | `CustomValue` + `varFlag`；`funcFlag` | 部分落地（duration / uint 未落地） |
 | usage | `print_defaults` / `unquote_usage` | 同名 | `PrintDefaults` / `UnquoteUsage` | 同名 | `printDefaults` | 部分落地 |
 | 错误与退出码 | `FlagError` / `HelpRequested` / `ErrorHandling` | `FlagError::{Invalid, Help}` | `error` / `ErrHelp` / `ErrorHandling` | 异常类同名；`ErrorHandling` 同名 | `FlagError` 错误集 / `ErrorHandling` | 部分落地 |
 | duration / uint / uint64 | — | — | — | — | — | 未落地，见 TODO |
@@ -79,7 +79,7 @@ ctest --preset release-dynamic
   下划线）与 int64 边界、浮点（十进制与十六进制下划线、p 指数、Inf / NaN / 溢出）、错误文案、
   help、usage 版式、重复注册、自定义 `Value`、`func`、遍历与 `set`。
 - 对拍：各语言使用同一批边界与期望值；基准行为与本机 Go 1.27.3 的 `flag` 逐例核对。
-- 未覆盖：duration / uint / uint64；Zig 的自定义 `Value` 与遍历尚未落地；`EXIT_ON_ERROR`
+- 未覆盖：duration / uint / uint64；`EXIT_ON_ERROR`
   的进程退出与 `PANIC_ON_ERROR` 的终止副作用未在进程内断言（需要子进程用例）。
 
 ## 5. TODO
@@ -87,4 +87,3 @@ ctest --preset release-dynamic
 - **duration**：Go 的 `time.Duration` 在 Python 没有同义类型，需先定契约（纳秒整数还是
   `timedelta`）再落地；未定之前各语言都不提供 `duration` 注册方法。
 - **uint / uint64**：Python 无无符号整型，是否只作为非负校验提供待定。
-- **Zig 补齐**：自定义 `Value` 与 `visit` / `visit_all`。

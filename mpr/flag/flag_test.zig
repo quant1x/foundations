@@ -276,3 +276,54 @@ test "float format" {
         try std.testing.expectEqualStrings(case.expected, text);
     }
 }
+
+const Counter = struct {
+    value: i64 = 0,
+    buffer: [32]u8 = undefined,
+
+    fn set(context: ?*anyopaque, text: []const u8) !void {
+        const self: *Counter = @ptrCast(@alignCast(context.?));
+        self.value = try std.fmt.parseInt(i64, text, 10);
+    }
+
+    fn str(context: ?*anyopaque) []const u8 {
+        const self: *Counter = @ptrCast(@alignCast(context.?));
+        return std.fmt.bufPrint(&self.buffer, "{d}", .{self.value}) catch "0";
+    }
+};
+
+const VisitCounter = struct {
+    count: usize = 0,
+
+    fn visit(context: ?*anyopaque, flag: *const cli.Flag) void {
+        _ = flag;
+        const self: *VisitCounter = @ptrCast(@alignCast(context.?));
+        self.count += 1;
+    }
+};
+
+test "custom value and traversal" {
+    const allocator = std.testing.allocator;
+    const set = try cli.FlagSet.init(allocator, "test", .CONTINUE_ON_ERROR);
+    defer set.deinit();
+
+    var counter = Counter{};
+    var custom = cli.CustomValue{
+        .context = &counter,
+        .type_name = "int",
+        .zero_string = "0",
+        .string_fn = Counter.str,
+        .set_fn = Counter.set,
+    };
+    _ = try set.varFlag("count", "how many", &custom);
+    try set.parse(&.{ "-count=7", "rest" });
+    try std.testing.expectEqual(@as(i64, 7), counter.value);
+    try std.testing.expectEqual(@as(usize, 1), set.narg());
+
+    var all = VisitCounter{};
+    set.visitAll(&all, VisitCounter.visit);
+    try std.testing.expectEqual(@as(usize, 1), all.count);
+    var only_set = VisitCounter{};
+    set.visit(&only_set, VisitCounter.visit);
+    try std.testing.expectEqual(@as(usize, 1), only_set.count);
+}
