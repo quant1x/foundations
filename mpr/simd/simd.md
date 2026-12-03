@@ -23,7 +23,7 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `simd_amd64.zig` / `simd_ar
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
-| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` | 部分落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘；Rust 原生核待补 |
+| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 部分落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除，编译期 `-C target-feature=+avx2` 选中 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` | 部分落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、`exp` / `exp2` / `log` / `log2` / `log10` / `pow` / `hypot`、归约；`GOAMD64=v3` 走 AVX2，其余标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
@@ -204,7 +204,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | — | — | 未参与 |
-| Rust | `cargo fmt --check` ＋ `cargo clippy` | `cargo fmt --check -p quant1x-mpr` ＋ `cargo clippy -p quant1x-mpr --all-targets -- -D warnings` | |
+| Rust | `cargo fmt --check` ＋ `cargo clippy` | `cargo fmt --check -p quant1x-mpr` ＋ `cargo clippy -p quant1x-mpr --all-targets -- -D warnings`；AVX2 构建再加 `RUSTFLAGS="-C target-feature=+avx2,+fma"` | |
 | C++ | clang-format | `clang-format --dry-run -Werror mpr/simd/simd_xsimd_ref.cpp` | 本仓未把该文件纳入 CMake |
 | Go | `gofmt -l` ＋ `go vet` | `gofmt -l mpr/simd/` ＋ `go vet ./mpr/simd` | |
 | Zig | `zig fmt --check` | `zig fmt --check mpr/simd/simd.zig mpr/simd/simd_test.zig` | |

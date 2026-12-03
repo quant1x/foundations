@@ -566,6 +566,9 @@ fn erfc3_f64(x: f64) -> f64 {
 #[path = "simd_generic.rs"]
 mod generic;
 
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+mod simd_amd64;
+
 /// 定长批次: 元素类型 `T`, lane 数 `N`(2 的幂, 上限 64)。
 pub type Batch<T, const N: usize> = [T; N];
 
@@ -597,6 +600,26 @@ pub trait Scalar: Copy + PartialOrd {
     fn avg(self, other: Self) -> Self;
     /// 四舍五入的平均值。
     fn avgr(self, other: Self) -> Self;
+
+    /// 批级加法; 默认走通用实现, 原生核按目标特性覆盖。
+    fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::add(a, b)
+    }
+
+    /// 批级减法。
+    fn sub_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::sub(a, b)
+    }
+
+    /// 批级乘法。
+    fn mul_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::mul(a, b)
+    }
+
+    /// 批级除法。
+    fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::div(a, b)
+    }
 }
 
 /// 整数批次的位运算契约。
@@ -1050,6 +1073,46 @@ impl_scalar_unsigned!(u8, u16, u32, u64);
 impl Scalar for f32 {
     const ZERO: Self = 0.0;
     const ONE: Self = 1.0;
+
+    fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::add_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::add(a, b)
+    }
+
+    fn sub_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::sub_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::sub(a, b)
+    }
+
+    fn mul_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::mul_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::mul(a, b)
+    }
+
+    fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::div_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::div(a, b)
+    }
 
     fn add(self, other: Self) -> Self {
         self + other
@@ -1782,6 +1845,46 @@ impl Float for f32 {
 impl Scalar for f64 {
     const ZERO: Self = 0.0;
     const ONE: Self = 1.0;
+
+    fn add_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::add_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::add(a, b)
+    }
+
+    fn sub_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::sub_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::sub(a, b)
+    }
+
+    fn mul_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::mul_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::mul(a, b)
+    }
+
+    fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::div_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::div(a, b)
+    }
 
     fn add(self, other: Self) -> Self {
         self + other
@@ -2702,22 +2805,22 @@ pub fn abs<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 
 /// 逐元素加法。
 pub fn add<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    generic::add(a, b)
+    T::add_batch(a, b)
 }
 
 /// 逐元素减法。
 pub fn sub<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    generic::sub(a, b)
+    T::sub_batch(a, b)
 }
 
 /// 逐元素乘法。
 pub fn mul<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    generic::mul(a, b)
+    T::mul_batch(a, b)
 }
 
 /// 逐元素除法。
 pub fn div<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    generic::div(a, b)
+    T::div_batch(a, b)
 }
 
 /// 逐元素平方根。
