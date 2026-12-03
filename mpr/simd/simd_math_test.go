@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +18,8 @@ type mathGolden struct {
 }
 
 // loadMathGolden 读 testdata/simd_go_math.txt（由 simd_xsimd_ref 生成，每行
-// `<op> <type> 1 <in-hex> <out-hex>`），按运算名分组。
+// `<op> <type> 1 <in-hex> <out-hex>`），按运算名分组；六字段的二元行（hypot / pow）
+// 不属一元组，直接跳过，由 loadPair 读。
 func loadMathGolden(t *testing.T) map[string]*mathGolden {
 	t.Helper()
 	f, err := os.Open("testdata/simd_go_math.txt")
@@ -29,10 +31,11 @@ func loadMathGolden(t *testing.T) map[string]*mathGolden {
 	out := map[string]*mathGolden{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		var op, typ, count, inHex, outHex string
-		if _, err := fmt.Sscanf(sc.Text(), "%s %s %s %s %s", &op, &typ, &count, &inHex, &outHex); err != nil {
-			t.Fatalf("解析 %q 失败: %v", sc.Text(), err)
+		fields := strings.Fields(sc.Text())
+		if len(fields) != 5 {
+			continue
 		}
+		op, typ, inHex, outHex := fields[0], fields[1], fields[3], fields[4]
 		g := out[op]
 		if g == nil {
 			g = &mathGolden{}
@@ -126,8 +129,8 @@ func TestMathGolden(t *testing.T) {
 	checkF64(t, "nearbyintF64", NearbyintF64, g["nearbyint"].f64in, g["nearbyint"].f64out)
 }
 
-// loadHypot 读 `hypot <type> 1 <a> <b> <r>` 行。
-func loadHypot(t *testing.T) (a32, b32, r32 []float32, a64, b64, r64 []float64) {
+// loadPair 读 `<op> <type> 1 <a> <b> <r>` 行，用于 hypot / pow 这类二元运算。
+func loadPair(t *testing.T, op string) (a32, b32, r32 []float32, a64, b64, r64 []float64) {
 	t.Helper()
 	f, err := os.Open("testdata/simd_go_math.txt")
 	if err != nil {
@@ -136,11 +139,11 @@ func loadHypot(t *testing.T) (a32, b32, r32 []float32, a64, b64, r64 []float64) 
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		var op, typ, count, xh, yh, rh string
-		if _, err := fmt.Sscanf(sc.Text(), "%s %s %s %s %s %s", &op, &typ, &count, &xh, &yh, &rh); err != nil {
+		var got, typ, count, xh, yh, rh string
+		if _, err := fmt.Sscanf(sc.Text(), "%s %s %s %s %s %s", &got, &typ, &count, &xh, &yh, &rh); err != nil {
 			continue
 		}
-		if op != "hypot" {
+		if got != op {
 			continue
 		}
 		switch typ {
@@ -163,7 +166,7 @@ func loadHypot(t *testing.T) (a32, b32, r32 []float32, a64, b64, r64 []float64) 
 		}
 	}
 	if len(a32) == 0 || len(a64) == 0 {
-		t.Fatal("参考值缺少 hypot")
+		t.Fatalf("参考值缺少 %s", op)
 	}
 	return
 }
@@ -185,7 +188,7 @@ func near1ULP32(x, y float32) bool {
 }
 
 func TestHypotGolden(t *testing.T) {
-	a32, b32, want32, a64, b64, want64 := loadHypot(t)
+	a32, b32, want32, a64, b64, want64 := loadPair(t, "hypot")
 	for _, n := range []int{len(a32), len(a32) - 1} {
 		got := make([]float32, n)
 		HypotF32(got, a32[:n], b32[:n])
@@ -207,6 +210,47 @@ func TestHypotGolden(t *testing.T) {
 		for i := range got {
 			if !sameF64(got[i], want64[i]) {
 				t.Fatalf("hypotF64 n=%d i=%d got=%016x want=%016x", n, i, math.Float64bits(got[i]), math.Float64bits(want64[i]))
+			}
+		}
+	}
+}
+
+func TestPowGolden(t *testing.T) {
+	a32, b32, want32, a64, b64, want64 := loadPair(t, "pow")
+	// AVX2 构建下标量兜底只跑尾部, 这里把整份参考值再逐位走一遍。
+	for i := range a32 {
+		if got := powScalarF32(a32[i], b32[i]); !sameF32(got, want32[i]) {
+			t.Fatalf("powScalarF32 i=%d a=%08x b=%08x got=%08x want=%08x", i,
+				math.Float32bits(a32[i]), math.Float32bits(b32[i]),
+				math.Float32bits(got), math.Float32bits(want32[i]))
+		}
+	}
+	for i := range a64 {
+		if got := powScalarF64(a64[i], b64[i]); !sameF64(got, want64[i]) {
+			t.Fatalf("powScalarF64 i=%d a=%016x b=%016x got=%016x want=%016x", i,
+				math.Float64bits(a64[i]), math.Float64bits(b64[i]),
+				math.Float64bits(got), math.Float64bits(want64[i]))
+		}
+	}
+	for _, n := range []int{len(a32), len(a32) - 1} {
+		got := make([]float32, n)
+		PowF32(got, a32[:n], b32[:n])
+		for i := range got {
+			if !sameF32(got[i], want32[i]) {
+				t.Fatalf("powF32 n=%d i=%d a=%08x b=%08x got=%08x want=%08x", n, i,
+					math.Float32bits(a32[i]), math.Float32bits(b32[i]),
+					math.Float32bits(got[i]), math.Float32bits(want32[i]))
+			}
+		}
+	}
+	for _, n := range []int{len(a64), len(a64) - 1} {
+		got := make([]float64, n)
+		PowF64(got, a64[:n], b64[:n])
+		for i := range got {
+			if !sameF64(got[i], want64[i]) {
+				t.Fatalf("powF64 n=%d i=%d a=%016x b=%016x got=%016x want=%016x", n, i,
+					math.Float64bits(a64[i]), math.Float64bits(b64[i]),
+					math.Float64bits(got[i]), math.Float64bits(want64[i]))
 			}
 		}
 	}

@@ -475,3 +475,63 @@ func BenchmarkHypotF32Scalar(b *testing.B) {
 		}
 	}
 }
+
+func benchPowF32() (a, b []float32) {
+	a = make([]float32, benchN)
+	b = make([]float32, benchN)
+	for i := 0; i < benchN; i++ {
+		a[i] = float32(i%97)/10 + 0.5
+		b[i] = float32(i%17)/8 - 1
+	}
+	return a, b
+}
+
+func BenchmarkPowF32(b *testing.B) {
+	a, bb := benchPowF32()
+	dst := make([]float32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		PowF32(dst, a, bb)
+	}
+}
+
+func BenchmarkPowF32Scalar(b *testing.B) {
+	a, bb := benchPowF32()
+	dst := make([]float32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Pow(float64(a[j]), float64(bb[j])))
+		}
+	}
+}
+
+func BenchmarkPowF64(b *testing.B) {
+	a := make([]float64, benchN)
+	bb := make([]float64, benchN)
+	for i := 0; i < benchN; i++ {
+		a[i] = float64(i%97)/10 + 0.5
+		bb[i] = float64(i%17)/8 - 1
+	}
+	dst := make([]float64, benchN)
+	b.SetBytes(24 * benchN)
+	for i := 0; i < b.N; i++ {
+		PowF64(dst, a, bb)
+	}
+}
+
+func BenchmarkPowF64Scalar(b *testing.B) {
+	a := make([]float64, benchN)
+	bb := make([]float64, benchN)
+	for i := 0; i < benchN; i++ {
+		a[i] = float64(i%97)/10 + 0.5
+		bb[i] = float64(i%17)/8 - 1
+	}
+	dst := make([]float64, benchN)
+	b.SetBytes(24 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = math.Pow(a[j], bb[j])
+		}
+	}
+}

@@ -12,12 +12,12 @@
 | `native.zig` | 原生宽度加速层，按目标架构选 AVX2 / NEON |
 | `native_x86.zig` / `native_arm.zig` | AVX2 / NEON 的 f32 / f64 核心核 |
 | `native_test.zig` | 加速层与通用实现的逐 lane 对齐 |
-| `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、比较/选择、类型转换、洗牌、归约、点积与 `exp` / `log`，整数加减乘与最值 |
-| `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
+| `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、比较/选择、类型转换、洗牌、归约、点积，超越函数 `exp` / `exp2` / `log` / `log2` / `log10` / `hypot` / `pow`，整数加减乘与最值 |
+| `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
-| `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / 取整四则 / `hypot` 与 xsimd 参考值对拍 |
-| `testdata/simd_go_math.txt` | Go 用的超越函数与 hypot 参考值（逐标量位模式） |
+| `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / 取整四则 / `hypot` / `pow` 与 xsimd 参考值对拍 |
+| `testdata/simd_go_math.txt` | Go 用的超越函数、`hypot` 与 `pow` 参考值（逐标量位模式） |
 | `simd_bench_test.go` | Go 基准：汇编核与标量循环对照 |
 | `simd_test.zig` | 用例：与参考值逐行比对 + 边界语义 |
 | `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（5154 行） |

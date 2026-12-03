@@ -287,6 +287,12 @@ func hypotF32(dst, a, b *float32, n int)
 func hypotF64(dst, a, b *float64, n int)
 
 //go:noescape
+func powF32(dst, a, b *float32, n int)
+
+//go:noescape
+func powF64(dst, a, b *float64, n int)
+
+//go:noescape
 func floorF32(dst, a *float32, n int)
 
 //go:noescape

@@ -516,6 +516,8 @@ func TestEmpty(t *testing.T) {
 	NearbyintF64(nil, nil)
 	HypotF32(nil, nil, nil)
 	HypotF64(nil, nil, nil)
+	PowF32(nil, nil, nil)
+	PowF64(nil, nil, nil)
 	SwizzleF32(nil, nil, make([]uint32, 8))
 	RotateRightF64(nil, nil, 1)
 	NegI8(nil, nil)

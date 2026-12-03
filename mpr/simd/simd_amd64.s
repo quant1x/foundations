@@ -3139,6 +3139,322 @@ test:
 	VZEROUPPER
 	RET
 
+TEXT ·powF32(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	JMP  test
+loop:
+	// base == 0 && exponent > 0 时 log 的输入换成 1, 结果由收尾强制归零。
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VXORPS      Y2, Y2, Y2
+	VCMPPS      $0, Y2, Y0, Y3
+	VCMPPS      $14, Y2, Y1, Y4
+	VANDPS      Y4, Y3, Y3
+	VANDPS      ·absMaskF32(SB), Y0, Y5
+	VMOVUPS     ·logOneF32(SB), Y6
+	VBLENDVPS   Y3, Y6, Y5, Y0
+	VXORPS      Y15, Y15, Y15
+	VCMPPS      $4, Y15, Y0, Y1
+	VMOVUPS     ·logSmallestF32(SB), Y3
+	VCMPPS      $1, Y3, Y0, Y2
+	VANDPS      Y1, Y2, Y2
+	VMULPS      ·logScaleF32(SB), Y0, Y3
+	VBLENDVPS   Y2, Y3, Y0, Y4
+	VPADDD      ·logDeltaF32(SB), Y4, Y4
+	VPSRLD      $23, Y4, Y3
+	VPSUBD      ·logBias127F32(SB), Y3, Y3
+	VMOVUPS     ·logNeg23F32(SB), Y5
+	VBLENDVPS   Y2, Y5, Y15, Y5
+	VPADDD      Y3, Y5, Y5
+	VPAND       ·logMaskF32(SB), Y4, Y4
+	VPADDD      ·logCastF32(SB), Y4, Y4
+	VSUBPS      ·logOneF32(SB), Y4, Y6
+	VADDPS      ·logTwoF32(SB), Y6, Y3
+	VDIVPS      Y3, Y6, Y7
+	VMULPS      Y7, Y7, Y8
+	VMULPS      Y8, Y8, Y9
+	VMOVUPS     ·logT1C1F32(SB), Y10
+	VFMADD213PS ·logT1C0F32(SB), Y9, Y10
+	VMULPS      Y9, Y10, Y10
+	VMOVUPS     ·logT2C1F32(SB), Y11
+	VFMADD213PS ·logT2C0F32(SB), Y9, Y11
+	VMULPS      Y8, Y11, Y11
+	VADDPS      Y11, Y10, Y10
+	VMULPS      Y6, Y6, Y11
+	VMULPS      ·logHalfF32(SB), Y11, Y11
+	VCVTDQ2PS   Y5, Y12
+	VMULPS      ·log2LoF32(SB), Y12, Y13
+	VADDPS      Y11, Y10, Y14
+	VFMADD231PS Y7, Y14, Y13
+	VSUBPS      Y11, Y13, Y13
+	VADDPS      Y6, Y13, Y13
+	VMOVUPS     ·log2HiF32(SB), Y3
+	VFMADD231PS Y12, Y3, Y13
+	VMOVUPS     ·logInfF32(SB), Y14
+	VCMPPS      $0, Y14, Y0, Y15
+	VMOVUPS     ·logInfF32(SB), Y3
+	VBLENDVPS   Y15, Y3, Y13, Y13
+	VMOVUPS     ·logNegInfF32(SB), Y3
+	VBLENDVPS   Y1, Y13, Y3, Y13
+	VXORPS      Y15, Y15, Y15
+	VCMPPS      $2, Y0, Y15, Y15
+	VMOVUPS     ·logNaNConstF32(SB), Y3
+	VXORPS      Y3, Y15, Y15
+	VMOVUPS     ·logNaNConstF32(SB), Y3
+	VBLENDVPS   Y15, Y3, Y13, Y13
+	// exp_arg = unit ? 0 : exponent * log(|base|)。
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VXORPS      Y2, Y2, Y2
+	VCMPPS      $0, Y2, Y1, Y3
+	VMOVUPS     ·logOneF32(SB), Y4
+	VCMPPS      $0, Y4, Y0, Y5
+	VXORPS      ·signMaskF32(SB), Y4, Y6
+	VCMPPS      $0, Y6, Y0, Y6
+	VANDPS      ·absMaskF32(SB), Y1, Y7
+	VMOVUPS     ·expInfF32(SB), Y8
+	VCMPPS      $0, Y8, Y7, Y7
+	VANDPS      Y7, Y6, Y6
+	VORPS       Y5, Y3, Y3
+	VORPS       Y6, Y3, Y3
+	VMULPS      Y13, Y1, Y8
+	VBLENDVPS   Y3, Y2, Y8, Y0
+	VMULPS      ·expInvLog2F32(SB), Y0, Y1
+	VROUNDPS    $0, Y1, Y1
+	VMOVAPS     Y0, Y2
+	VFNMADD231PS ·expLog2HiF32(SB), Y1, Y2
+	VFNMADD231PS ·expLog2LoF32(SB), Y1, Y2
+	VMOVUPS     ·expC4F32(SB), Y3
+	VFMADD213PS ·expC3F32(SB), Y2, Y3
+	VFMADD213PS ·expC2F32(SB), Y2, Y3
+	VFMADD213PS ·expC1F32(SB), Y2, Y3
+	VFMADD213PS ·expC0F32(SB), Y2, Y3
+	VMULPS      Y2, Y2, Y4
+	VFMADD231PS Y4, Y3, Y2
+	VADDPS      ·expOneF32(SB), Y2, Y2
+	VCVTTPS2DQ  Y1, Y1
+	VPADDD      ·expBiasF32(SB), Y1, Y1
+	VPSLLD      $23, Y1, Y1
+	VMULPS      Y1, Y2, Y2
+	VMOVUPS     ·expMinLogF32(SB), Y6
+	VCMPPS      $2, Y6, Y0, Y7
+	VXORPS      Y3, Y3, Y3
+	VBLENDVPS   Y7, Y3, Y2, Y2
+	VMOVUPS     ·expMaxLogF32(SB), Y6
+	VCMPPS      $2, Y0, Y6, Y7
+	VMOVUPS     ·expInfF32(SB), Y3
+	VBLENDVPS   Y7, Y3, Y2, Y2
+	// 零底数配正指数强制归零, 再按奇偶与符号收尾。
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VXORPS      Y3, Y3, Y3
+	VCMPPS      $0, Y3, Y0, Y5
+	VCMPPS      $14, Y3, Y1, Y6
+	VANDPS      Y6, Y5, Y5
+	VBLENDVPS   Y5, Y3, Y2, Y2
+	VCMPPS      $1, Y3, Y0, Y4
+	VCMPPS      $5, Y3, Y0, Y10
+	VANDPS      ·absMaskF32(SB), Y1, Y5
+	VMULPS      ·logHalfF32(SB), Y5, Y6
+	VROUNDPS    $3, Y6, Y6
+	VADDPS      Y6, Y6, Y7
+	VSUBPS      Y7, Y5, Y5
+	VMOVUPS     ·logOneF32(SB), Y7
+	VCMPPS      $0, Y7, Y5, Y8
+	VCMPPS      $0, Y3, Y5, Y9
+	VORPS       Y8, Y9, Y9
+	VANDPS      Y4, Y8, Y12
+	VXORPS      ·signMaskF32(SB), Y2, Y11
+	VBLENDVPS   Y12, Y11, Y2, Y2
+	VANDPS      ·absMaskF32(SB), Y1, Y13
+	VMOVUPS     ·expInfF32(SB), Y14
+	VCMPPS      $0, Y14, Y13, Y14
+	VORPS       Y9, Y10, Y10
+	VORPS       Y14, Y10, Y10
+	VMOVUPS     ·logNaNConstF32(SB), Y15
+	VBLENDVPS   Y10, Y2, Y15, Y2
+	VMOVUPS     Y2, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, AX
+	SUBQ        $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·powF64(SB), NOSPLIT, $0-32
+	MOVQ dst+0(FP), AX
+	MOVQ a+8(FP), BX
+	MOVQ b+16(FP), CX
+	MOVQ n+24(FP), DX
+	JMP  test
+loop:
+	// base == 0 && exponent > 0 时 log 的输入换成 1, 结果由收尾强制归零。
+	VMOVUPD     (BX), Y0
+	VMOVUPD     (CX), Y1
+	VXORPD      Y2, Y2, Y2
+	VCMPPD      $0, Y2, Y0, Y3
+	VCMPPD      $14, Y2, Y1, Y4
+	VANDPD      Y4, Y3, Y3
+	VANDPD      ·absMaskF64(SB), Y0, Y5
+	VMOVUPD     ·logOneF64(SB), Y6
+	VBLENDVPD   Y3, Y6, Y5, Y0
+	VXORPD      Y15, Y15, Y15
+	VCMPPD      $4, Y15, Y0, Y1
+	VMOVUPD     ·logSmallestF64(SB), Y3
+	VCMPPD      $1, Y3, Y0, Y2
+	VANDPD      Y1, Y2, Y2
+	VMULPD      ·logScale54F64(SB), Y0, Y3
+	VBLENDVPD   Y2, Y3, Y0, Y4
+	VPSRLQ      $32, Y0, Y5
+	VPADDQ      ·logDeltaF64(SB), Y5, Y5
+	VMOVAPD     Y5, Y3
+	VPSRLQ      $20, Y3, Y3
+	VPSUBQ      ·logBias1023F64(SB), Y3, Y3
+	VMOVUPD     ·logNeg54F64(SB), Y6
+	VBLENDVPD   Y2, Y6, Y15, Y6
+	VPADDQ      Y6, Y3, Y3
+	VPAND       ·logMaskF64(SB), Y5, Y5
+	VPADDQ      ·logCastF64(SB), Y5, Y5
+	VPSLLQ      $32, Y5, Y5
+	VPAND       ·logLowMaskF64(SB), Y4, Y4
+	VPOR        Y5, Y4, Y4
+	VSUBPD      ·logOneF64(SB), Y4, Y6
+	VADDPD      ·logTwoF64(SB), Y6, Y7
+	VDIVPD      Y7, Y6, Y7
+	VMULPD      Y7, Y7, Y8
+	VMULPD      Y8, Y8, Y9
+	VMOVUPD     ·logT1C2F64(SB), Y10
+	VFMADD213PD ·logT1C1F64(SB), Y9, Y10
+	VFMADD213PD ·logT1C0F64(SB), Y9, Y10
+	VMULPD      Y9, Y10, Y10
+	VMOVUPD     ·logT2C3F64(SB), Y11
+	VFMADD213PD ·logT2C2F64(SB), Y9, Y11
+	VFMADD213PD ·logT2C1F64(SB), Y9, Y11
+	VFMADD213PD ·logT2C0F64(SB), Y9, Y11
+	VMULPD      Y8, Y11, Y11
+	VADDPD      Y11, Y10, Y10
+	VMULPD      Y6, Y6, Y11
+	VMULPD      ·logHalfF64(SB), Y11, Y11
+	VMOVAPD     Y3, Y12
+	VPADDQ      ·logMagicF64(SB), Y12, Y12
+	VSUBPD      ·logMagicF64(SB), Y12, Y12
+	VMULPD      ·expLog2LoF64(SB), Y12, Y13
+	VADDPD      Y11, Y10, Y14
+	VFMADD231PD Y7, Y14, Y13
+	VSUBPD      Y11, Y13, Y13
+	VADDPD      Y6, Y13, Y13
+	VMOVUPD     ·expLog2HiF64(SB), Y3
+	VFMADD231PD Y12, Y3, Y13
+	VMOVUPD     ·logInfF64(SB), Y14
+	VCMPPD      $0, Y14, Y0, Y15
+	VMOVUPD     ·logInfF64(SB), Y3
+	VBLENDVPD   Y15, Y3, Y13, Y13
+	VMOVUPD     ·logNegInfF64(SB), Y3
+	VBLENDVPD   Y1, Y13, Y3, Y13
+	VXORPD      Y15, Y15, Y15
+	VCMPPD      $2, Y0, Y15, Y15
+	VMOVUPD     ·logNaNConstF64(SB), Y3
+	VXORPD      Y3, Y15, Y15
+	VMOVUPD     ·logNaNConstF64(SB), Y3
+	VBLENDVPD   Y15, Y3, Y13, Y13
+	// exp_arg = unit ? 0 : exponent * log(|base|)。
+	VMOVUPD     (BX), Y0
+	VMOVUPD     (CX), Y1
+	VXORPD      Y2, Y2, Y2
+	VCMPPD      $0, Y2, Y1, Y3
+	VMOVUPD     ·logOneF64(SB), Y4
+	VCMPPD      $0, Y4, Y0, Y5
+	VXORPD      ·signMaskF64(SB), Y4, Y6
+	VCMPPD      $0, Y6, Y0, Y6
+	VANDPD      ·absMaskF64(SB), Y1, Y7
+	VMOVUPD     ·expInfF64(SB), Y8
+	VCMPPD      $0, Y8, Y7, Y7
+	VANDPD      Y7, Y6, Y6
+	VORPD       Y5, Y3, Y3
+	VORPD       Y6, Y3, Y3
+	VMULPD      Y13, Y1, Y8
+	VBLENDVPD   Y3, Y2, Y8, Y0
+	VMULPD      ·expInvLog2F64(SB), Y0, Y1
+	VROUNDPD    $0, Y1, Y1
+	VMOVAPD     Y0, Y2
+	VFNMADD231PD ·expLog2HiF64(SB), Y1, Y2
+	VMULPD      ·expLog2LoF64(SB), Y1, Y3
+	VSUBPD      Y3, Y2, Y4
+	VMULPD      Y4, Y4, Y5
+	VMOVUPD     ·expC4F64(SB), Y6
+	VFMADD213PD ·expC3F64(SB), Y5, Y6
+	VFMADD213PD ·expC2F64(SB), Y5, Y6
+	VFMADD213PD ·expC1F64(SB), Y5, Y6
+	VFMADD213PD ·expC0F64(SB), Y5, Y6
+	VMOVAPD     Y4, Y7
+	VFNMADD231PD Y5, Y6, Y7
+	VMOVUPD     ·expTwoF64(SB), Y8
+	VSUBPD      Y7, Y8, Y8
+	VMULPD      Y7, Y4, Y9
+	VDIVPD      Y8, Y9, Y9
+	VSUBPD      Y9, Y3, Y9
+	VSUBPD      Y2, Y9, Y9
+	VMOVUPD     ·expOneF64(SB), Y10
+	VSUBPD      Y9, Y10, Y10
+	VCVTTPD2DQY Y1, X9
+	VPMOVSXDQ   X9, Y9
+	VPADDQ      ·expBiasF64(SB), Y9, Y9
+	VPSLLQ      $52, Y9, Y9
+	VMULPD      Y9, Y10, Y10
+	VMOVUPD     ·expMinLogF64(SB), Y11
+	VCMPPD      $2, Y11, Y0, Y12
+	VXORPD      Y6, Y6, Y6
+	VBLENDVPD   Y12, Y6, Y10, Y10
+	VMOVUPD     ·expMaxLogF64(SB), Y11
+	VCMPPD      $2, Y0, Y11, Y12
+	VMOVUPD     ·expInfF64(SB), Y6
+	VBLENDVPD   Y12, Y6, Y10, Y10
+	// 零底数配正指数强制归零, 再按奇偶与符号收尾。
+	VMOVUPD     (BX), Y0
+	VMOVUPD     (CX), Y1
+	VXORPD      Y3, Y3, Y3
+	VCMPPD      $0, Y3, Y0, Y5
+	VCMPPD      $14, Y3, Y1, Y6
+	VANDPD      Y6, Y5, Y5
+	VBLENDVPD   Y5, Y3, Y10, Y10
+	VCMPPD      $1, Y3, Y0, Y4
+	VCMPPD      $5, Y3, Y0, Y11
+	VANDPD      ·absMaskF64(SB), Y1, Y5
+	VMULPD      ·logHalfF64(SB), Y5, Y6
+	VROUNDPD    $3, Y6, Y6
+	VADDPD      Y6, Y6, Y7
+	VSUBPD      Y7, Y5, Y5
+	VMOVUPD     ·logOneF64(SB), Y7
+	VCMPPD      $0, Y7, Y5, Y8
+	VCMPPD      $0, Y3, Y5, Y9
+	VORPD       Y8, Y9, Y9
+	VANDPD      Y4, Y8, Y12
+	VXORPD      ·signMaskF64(SB), Y10, Y13
+	VBLENDVPD   Y12, Y13, Y10, Y10
+	VANDPD      ·absMaskF64(SB), Y1, Y14
+	VMOVUPD     ·expInfF64(SB), Y15
+	VCMPPD      $0, Y15, Y14, Y15
+	VORPD       Y9, Y11, Y11
+	VORPD       Y15, Y11, Y11
+	VMOVUPD     ·logNaNConstF64(SB), Y14
+	VBLENDVPD   Y11, Y10, Y14, Y10
+	VMOVUPD     Y10, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, AX
+	SUBQ        $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET
+
 TEXT ·floorF32(SB), NOSPLIT, $0-24
 	MOVQ dst+0(FP), AX
 	MOVQ a+8(FP), BX

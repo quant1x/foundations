@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -296,6 +297,33 @@ namespace {
                               static_cast<unsigned>(bits_of(y)),
                               static_cast<unsigned>(bits_of(r)));
             os << b;
+        }
+    }
+
+    // Go 侧的 pow 参考值: 每个底数与一组固定指数配对, 覆盖 ±0、负数底数、奇偶整数
+    // 指数、半整数与非数指数。每行 `<op> <type> 1 <base> <exp> <out>`。
+    template <class T>
+    void dump_pow(std::ofstream &os, const std::vector<T> &bases) {
+        using U        = typename Bits<T>::type;
+        const T exps[] = {T(0.0), T(-0.0), T(1.0), T(-1.0), T(2.0), T(3.0), T(0.5), T(-0.5), T(123.0),
+                          std::numeric_limits<T>::infinity(), -std::numeric_limits<T>::infinity(),
+                          std::numeric_limits<T>::quiet_NaN()};
+        char    b[96];
+        for (size_t i = 0; i < bases.size(); ++i) {
+            for (T e : exps) {
+                T x = bases[i];
+                T r = xsimd::pow(xsimd::batch<T>(x), xsimd::batch<T>(e)).get(0);
+                if constexpr (sizeof(U) == 8)
+                    std::snprintf(b, sizeof(b), "pow %s 1 %016llx %016llx %016llx\n", Bits<T>::name(),
+                                  static_cast<unsigned long long>(bits_of(x)),
+                                  static_cast<unsigned long long>(bits_of(e)),
+                                  static_cast<unsigned long long>(bits_of(r)));
+                else
+                    std::snprintf(b, sizeof(b), "pow %s 1 %08x %08x %08x\n", Bits<T>::name(),
+                                  static_cast<unsigned>(bits_of(x)), static_cast<unsigned>(bits_of(e)),
+                                  static_cast<unsigned>(bits_of(r)));
+                os << b;
+            }
         }
     }
 
@@ -646,9 +674,11 @@ int main(int argc, char **argv) {
         for (auto b : bits)
             v.push_back(from_bits<float>(b));
         run_type<float, 8>(ref, v);
-        if (go_path)
+        if (go_path) {
             dump_go_math<float>(go_ref, v);
             dump_hypot<float>(go_ref, v);
+            dump_pow<float>(go_ref, v);
+        }
     }
     {
         auto                bits = corpus_bits<double>();
@@ -656,9 +686,11 @@ int main(int argc, char **argv) {
         for (auto b : bits)
             v.push_back(from_bits<double>(b));
         run_type<double, 4>(ref, v);
-        if (go_path)
+        if (go_path) {
             dump_go_math<double>(go_ref, v);
             dump_hypot<double>(go_ref, v);
+            dump_pow<double>(go_ref, v);
+        }
     }
     {
         auto                 bits = corpus_bits<int32_t>();

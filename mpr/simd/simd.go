@@ -1777,6 +1777,95 @@ func Log10F64(dst, a []float64) {
 	}
 }
 
+// powScalarF32 复现 xsimd 的 f32 pow：把零底数换成 1 再取 log，按单位元修正 exp 的
+// 输入，最后用指数的奇偶与底数符号收尾；负底数配非整数指数返回全部位的 NaN。
+func powScalarF32(base, exp float32) float32 {
+	infExp := math.IsInf(float64(exp), 0)
+	unit := exp == 0 || base == 1 || (base == -1 && infExp)
+	zeroPos := base == 0 && exp > 0
+	logArg := math.Float32frombits(math.Float32bits(base) & 0x7fffffff)
+	if zeroPos {
+		logArg = 1
+	}
+	arg := exp * logScalarF32(logArg)
+	if unit {
+		arg = 0
+	}
+	z := expScalarF32(arg)
+	if zeroPos {
+		z = 0
+	}
+	if base < 0 {
+		absExp := math.Float32frombits(math.Float32bits(exp) & 0x7fffffff)
+		halfTrunc := float32(math.Trunc(float64(absExp) * 0.5))
+		rem := absExp - (halfTrunc + halfTrunc)
+		odd := rem == 1
+		if odd {
+			z = math.Float32frombits(math.Float32bits(z) ^ 0x80000000)
+		}
+		if rem != 0 && !odd && !infExp {
+			z = math.Float32frombits(0xffffffff)
+		}
+	}
+	return z
+}
+
+// powScalarF64 复现 xsimd 的 f64 pow，步骤与 powScalarF32 相同。
+func powScalarF64(base, exp float64) float64 {
+	infExp := math.IsInf(exp, 0)
+	unit := exp == 0 || base == 1 || (base == -1 && infExp)
+	zeroPos := base == 0 && exp > 0
+	logArg := math.Float64frombits(math.Float64bits(base) & 0x7fffffffffffffff)
+	if zeroPos {
+		logArg = 1
+	}
+	arg := exp * logScalarF64(logArg)
+	if unit {
+		arg = 0
+	}
+	z := expScalarF64(arg)
+	if zeroPos {
+		z = 0
+	}
+	if base < 0 {
+		absExp := math.Float64frombits(math.Float64bits(exp) & 0x7fffffffffffffff)
+		halfTrunc := math.Trunc(absExp * 0.5)
+		rem := absExp - (halfTrunc + halfTrunc)
+		odd := rem == 1
+		if odd {
+			z = math.Float64frombits(math.Float64bits(z) ^ 0x8000000000000000)
+		}
+		if rem != 0 && !odd && !infExp {
+			z = math.Float64frombits(0xffffffffffffffff)
+		}
+	}
+	return z
+}
+
+// PowF32 计算 dst[i] = a[i]^b[i]，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func PowF32(dst, a, b []float32) {
+	n := minLen(dst, a, b)
+	head := n &^ 7
+	if head > 0 {
+		powF32(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = powScalarF32(a[i], b[i])
+	}
+}
+
+// PowF64 计算 dst[i] = a[i]^b[i]，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func PowF64(dst, a, b []float64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		powF64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = powScalarF64(a[i], b[i])
+	}
+}
+
 // HypotF32 计算 dst[i] = sqrt(a[i]^2 + b[i]^2)；平方和用 a*a + b*b 的 fma 形式，
 // 与 xsimd 的 hypot 逐位一致。
 func HypotF32(dst, a, b []float32) {
