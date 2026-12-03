@@ -27,9 +27,11 @@ from pathlib import Path
 
 SCHEMA = 1
 
-# 能力名按输出顺序排列; 两组对应两种架构的指令集基线
-X86_FEATURES = ("sse2", "avx", "avx2", "fma", "avx512f")
-ARM_FEATURES = ("asimd", "fp16", "dotprod", "sve")
+# 能力名按输出顺序排列; 取名对齐 Linux HWCAP 与 Go 的 `internal/cpu`, 避免漏项
+X86_FEATURES = ("sse2", "ssse3", "sse41", "sse42", "avx", "fma", "avx2", "f16c",
+                "avx512f", "avx512bw", "avx512dq", "avx512vl", "bmi2", "popcnt")
+ARM_FEATURES = ("asimd", "asimdhp", "asimddp", "asimdfhm", "asimdrdm", "jscvt", "fcma",
+                "sve", "sve2", "i8mm", "bf16")
 
 _MACHINES = {
     "amd64": "x86_64",
@@ -38,15 +40,35 @@ _MACHINES = {
     "aarch64": "aarch64",
 }
 
-# Windows 的 IsProcessorFeaturePresent 下标; FMA 没有对应项, 记未知
-_WINDOWS_X86 = {"sse2": 10, "avx": 39, "avx2": 40, "avx512f": 41}
+# /proc/cpuinfo 的标记名与能力名不总是一致(sse4_1 / sse4_2)
+_LINUX_X86_TOKENS = {"sse2": "sse2", "ssse3": "ssse3", "sse41": "sse4_1", "sse42": "sse4_2",
+                     "avx": "avx", "fma": "fma", "avx2": "avx2", "f16c": "f16c",
+                     "avx512f": "avx512f", "avx512bw": "avx512bw", "avx512dq": "avx512dq",
+                     "avx512vl": "avx512vl", "bmi2": "bmi2", "popcnt": "popcnt"}
+
+# macOS 的 machdep.cpu.* 标记名
+_MACOS_X86_TOKENS = {"sse2": "sse2", "ssse3": "ssse3", "sse41": "sse4.1", "sse42": "sse4.2",
+                     "avx": "avx1.0", "fma": "fma", "avx2": "avx2", "f16c": "f16c",
+                     "avx512f": "avx512f", "avx512bw": "avx512bw", "avx512dq": "avx512dq",
+                     "avx512vl": "avx512vl", "bmi2": "bmi2", "popcnt": "popcnt"}
+
+# Windows 的 IsProcessorFeaturePresent 下标; 表里没有的项记未知
+_WINDOWS_X86 = {"sse2": 10, "ssse3": 36, "sse41": 37, "sse42": 38,
+                "avx": 39, "avx2": 40, "avx512f": 41}
 
 # macOS 的 sysctl 名
 _MACOS_ARM = {
     "asimd": "hw.optional.AdvSIMD",
-    "fp16": "hw.optional.arm.FEAT_FP16",
-    "dotprod": "hw.optional.arm.FEAT_DotProd",
+    "asimdhp": "hw.optional.arm.FEAT_FP16",
+    "asimddp": "hw.optional.arm.FEAT_DotProd",
+    "asimdfhm": "hw.optional.arm.FEAT_FHM",
+    "asimdrdm": "hw.optional.arm.FEAT_RDM",
+    "jscvt": "hw.optional.arm.FEAT_JSCVT",
+    "fcma": "hw.optional.arm.FEAT_FCMA",
     "sve": "hw.optional.arm.FEAT_SVE",
+    "sve2": "hw.optional.arm.FEAT_SVE2",
+    "i8mm": "hw.optional.arm.FEAT_I8MM",
+    "bf16": "hw.optional.arm.FEAT_BF16",
 }
 
 
@@ -143,7 +165,7 @@ def _windows_present(index: int) -> bool:
 def _macos_x86_tokens() -> set[str]:
     """取 macOS 上 x86 的特性标记
 
-    :return: 小写标记集合, `AVX1.0` 归一为 `avx`
+    :return: 小写标记集合
     :raises RuntimeError: 两个 sysctl 键都取不到
     """
     tokens: set[str] = set()
@@ -153,12 +175,23 @@ def _macos_x86_tokens() -> set[str]:
         if value is None:
             continue
         found = True
-        for token in value.split():
-            low = token.lower()
-            tokens.add("avx" if low == "avx1.0" else low)
+        tokens.update(token.lower() for token in value.split())
     if not found:
         raise RuntimeError("sysctl 取不到 machdep.cpu.features / leaf7_features")
     return tokens
+
+
+def _from_tokens(tokens: set[str], mapping: dict[str, str]) -> dict[str, bool | None]:
+    """按映射表把标记集合翻成能力表
+
+    :param tokens: 小写标记集合
+    :param mapping: 能力名 → 标记名
+    :return: 能力名 → 是否支持
+    """
+    values: dict[str, bool | None] = {}
+    for name, token in mapping.items():
+        values[name] = token in tokens
+    return values
 
 
 def _x86_features(current_os: str) -> tuple[dict[str, bool | None], str]:
@@ -172,10 +205,8 @@ def _x86_features(current_os: str) -> tuple[dict[str, bool | None], str]:
                   for name in X86_FEATURES}
         return values, "windows_api"
     if current_os == "linux":
-        tokens = _linux_tokens()
-        return {name: name in tokens for name in X86_FEATURES}, "proc_cpuinfo"
-    tokens = _macos_x86_tokens()
-    return {name: name in tokens for name in X86_FEATURES}, "sysctl"
+        return _from_tokens(_linux_tokens(), _LINUX_X86_TOKENS), "proc_cpuinfo"
+    return _from_tokens(_macos_x86_tokens(), _MACOS_X86_TOKENS), "sysctl"
 
 
 def _arm_features(current_os: str) -> tuple[dict[str, bool | None], str]:

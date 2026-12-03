@@ -81,6 +81,11 @@ check("arm 标记", probe._parse_cpuinfo(arm_text, "x") >= {"asimd", "asimdhp", 
 check("标记小写", all(token.islower() for token in probe._parse_cpuinfo(x86_text, "x")))
 expect_error("没有标记行", lambda: probe._parse_cpuinfo("processor\t: 0\n", "x"))
 
+# 标记名与能力名不一致的两项: /proc/cpuinfo 的 sse4_1 / sse4_2
+aliased = probe._from_tokens({"sse4_1", "sse4_2"}, probe._LINUX_X86_TOKENS)
+check("sse4 别名", aliased["sse41"] is True and aliased["sse42"] is True, str(aliased))
+check("别名缺项为假", aliased["avx2"] is False and aliased["avx512bw"] is False, str(aliased))
+
 # CUDA 算力版本转架构名
 check("算力 8.6", probe._sm_arch("8.6") == "sm_86", str(probe._sm_arch("8.6")))
 check("算力 12.0", probe._sm_arch("12.0") == "sm_120", str(probe._sm_arch("12.0")))
@@ -132,7 +137,7 @@ try:
     check("Windows 来源", source == "windows_api")
     check("Windows sse2/avx2", values["sse2"] is True and values["avx2"] is True, str(values))
     check("Windows avx/avx512f", values["avx"] is False and values["avx512f"] is False, str(values))
-    check("Windows FMA 记未知", values["fma"] is None)
+    check("Windows FMA 记未知", values["fma"] is None and values["popcnt"] is None, str(values))
 finally:
     if saved_windll is None:
         del ctypes.WinDLL  # pyright: ignore[reportAttributeAccessIssue]

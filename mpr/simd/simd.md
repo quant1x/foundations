@@ -202,7 +202,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | — | — | 未参与 |
-| Python（探测器） | `mpr/simd/probe_test.py` | 35 | `python -m mpr.simd.probe_test` |
+| Python（探测器） | `mpr/simd/probe_test.py` | 37 | `python -m mpr.simd.probe_test` |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | `mpr/simd/simd_test.go` + `simd_math_test.go` | 39 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
@@ -298,18 +298,24 @@ NaN 只断言「两侧同为 NaN」。
 本机重新核对 —— 产物可能是在另一台机器上打出来的。
 
 1. **能力表**：单一来源的静态表，一行是「能力 → 探测方式 → 命中时的内核 → 缺省降级目标」，
-   例如 `avx2` 命中走 `simd_amd64`、否则走 `simd_generic`；x86 的 `sse2` / `avx2` / `fma` /
-   `avx512f` 与 arm64 的 `asimd` / `dotprod` / `sve` 各占一行。探测方式必须含操作系统一侧的
-   状态：`/proc/cpuinfo` 的标记已被内核按 OSXSAVE 过滤，`IsProcessorFeaturePresent` 本身含
-   OS 支持；自己写 CPUID 时另需 `XGETBV` 的 YMM 位，否则会在「CPU 支持但内核没开 XSAVE」的
-   机器上照样崩。表由生成器产出各语言的常量，不手写多份。CPU 架构、NUMA 拓扑与 GPU / TPU
-   可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
-2. **Python 探测器**（已落地）：`python -m mpr.simd.probe` 从 `/proc/cpuinfo` 的标记行、
-   `IsProcessorFeaturePresent` 与 `sysctl` 取能力，输出 JSON 清单 —— `schema` / `os` / `arch` /
-   `features` / `feature_source` / `numa_nodes` / `accelerators`。取不到的能力记 `null`，与
-   「确定不支持」的 `false` 分开。用途是两个：configure 阶段决定把哪些核编进产物（与 PGO 的
-   profile 输入并列，都属于构建期特化），以及装机 / 排障时核对产物与主机是否匹配。运行期判定
-   不经过它 —— Rust / Go / Zig 的进程里没有解释器，脚本只负责表与诊断。当前覆盖 x86_64 的
+   例如 `avx2` 命中走 `simd_amd64`、否则走 `simd_generic`。能力名对齐 Linux 的 HWCAP 与 Go 的
+   `internal/cpu`（公开实现里 x86 清单最全的一套，新增指令前先核对它，避免漏项）：x86 取
+   `sse2` / `ssse3` / `sse41` / `sse42` / `avx` / `fma` / `avx2` / `f16c` / `avx512f` /
+   `avx512bw` / `avx512dq` / `avx512vl` / `bmi2` / `popcnt`，arm64 取 `asimd` / `asimdhp` /
+   `asimddp` / `asimdfhm` / `asimdrdm` / `jscvt` / `fcma` / `sve` / `sve2` / `i8mm` / `bf16`。
+   密码学类（`aes` / `sha` / `gfni` / `pclmulqdq`）不入表 —— 本模块没有对应核，等有核再加。
+   探测方式必须含操作系统一侧的状态：`/proc/cpuinfo` 的标记已被内核按 OSXSAVE 过滤，
+   `IsProcessorFeaturePresent` 本身含 OS 支持；自己写 CPUID 时另需 `XGETBV` 的 YMM 位，否则
+   会在「CPU 支持但内核没开 XSAVE」的机器上照样崩。表由生成器产出各语言的常量，不手写多份。
+   CPU 架构、NUMA 拓扑与 GPU / TPU 可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
+2. **Python 探测器**（已落地）：`python -m mpr.simd.probe` 输出 JSON 清单 —— `schema` / `os` /
+   `arch` / `features` / `feature_source` / `numa_nodes` / `accelerators`。标记名与能力名不一致
+   的地方（`/proc/cpuinfo` 的 `sse4_1`、macOS 的 `avx1.0`）由映射表兜住。取不到的能力记 `null`，
+   与「确定不支持」的 `false` 分开：Windows 只有 `IsProcessorFeaturePresent` 暴露的 7 项，
+   `fma`、`f16c`、`avx512bw` 一族、`bmi2`、`popcnt` 都落在 `null`。用途是两个：configure 阶段
+   决定把哪些核编进产物（与 PGO 的 profile 输入并列，都属于构建期特化），以及装机 / 排障时核对
+   产物与主机是否匹配。运行期判定不经过它 —— Rust / Go / Zig 的进程里没有解释器，脚本只负责表
+   与诊断，完整清单由各语言在启动时用 CPUID / `getauxval` 自取。当前覆盖 x86_64 的
    Windows / Linux / macOS 与 aarch64 的 Linux / macOS；arm64 的 Windows 没有稳定接口，
    按不支持报错；TPU 没有可移植的发现方式，`accelerators` 只列 CUDA 与 ROCm。
 3. **启动初始化**：各语言在首次调用时初始化一次（Rust `OnceLock`、Go `sync.Once`、
