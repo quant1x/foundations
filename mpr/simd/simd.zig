@@ -214,6 +214,14 @@ pub fn sub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     return wrapSub(a, b);
 }
 
+fn rem(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    return @rem(a, b);
+}
+
+fn divTruncConst(a: anytype, comptime d: anytype) @TypeOf(a) {
+    return @divTrunc(a, splat(@TypeOf(a), d));
+}
+
 pub fn mul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     if (comptime isFloat(scalarOf(@TypeOf(a)))) return a * b;
     return wrapMul(a, b);
@@ -407,6 +415,77 @@ pub fn fdim(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
 /// `-trunc(x / y) * y + x`; 与 xsimd 的 `fmod` 同式 (用融合乘加)。
 pub fn fmod(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
     return fnma(trunc(div(x, y)), y, x);
+}
+
+/// 浮点余数, 商取最近偶数; 与 xsimd 的 `remainder` 同式。
+pub fn remainder(x: anytype, y: @TypeOf(x)) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime isFloat(T)) return fnma(nearbyint(div(x, y)), y, x);
+    const m = rem(x, y);
+    return select(le(m, divTruncConst(y, 2)), m, sub(m, y));
+}
+
+/// 朝 `to` 方向的下一个可表示浮点数; 整数批次原样返回 (与 xsimd 一致)。
+pub fn nextafter(from: anytype, to: @TypeOf(from)) @TypeOf(from) {
+    const B = @TypeOf(from);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) return from;
+    const U = UintOf(T);
+    const Uv = @Vector(lanesOf(B), U);
+    const bits_from: Uv = @bitCast(from);
+    const up: B = @bitCast(@addWithOverflow(bits_from, @as(Uv, @splat(1)))[0]);
+    const down: B = @bitCast(@subWithOverflow(bits_from, @as(Uv, @splat(1)))[0]);
+    const up2 = select(eq(from, splat(B, std.math.inf(T))), from, up);
+    const down2 = select(eq(from, splat(B, -std.math.inf(T))), from, down);
+    return select(eq(from, to), from, select(gt(to, from), up2, down2));
+}
+
+/// `x * 2^e`; 指数按 xsimd 的掩码拼装, 超出范围的行为不在契约内。
+pub fn ldexp(x: anytype, e: @Vector(lanesOf(@TypeOf(x)), IntOf(scalarOf(@TypeOf(x))))) @TypeOf(x) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("ldexp requires a floating point batch");
+    const U = UintOf(T);
+    const Uv = @Vector(lanesOf(B), U);
+    const maxexp: U = if (T == f32) 127 else 1023;
+    const nmb: usize = if (T == f32) 23 else 52;
+    const ue: Uv = @bitCast(e);
+    const biased = @addWithOverflow(ue, @as(Uv, @splat(maxexp)))[0];
+    const ik = biased << @splat(sh(U, nmb));
+    return mul(x, @as(B, @bitCast(ik)));
+}
+
+/// `frexp` 的结果: `x = frac * 2^exp`, `frac` 的绝对值在 [0.5, 1)。
+pub fn Frexp(comptime B: type) type {
+    return struct {
+        frac: B,
+        exp: @Vector(lanesOf(B), IntOf(scalarOf(B))),
+    };
+}
+
+/// 把浮点拆成尾数与二进制指数; 0 的指数与尾数都是 0。
+pub fn frexp(x: anytype) Frexp(@TypeOf(x)) {
+    const B = @TypeOf(x);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("frexp requires a floating point batch");
+    const U = UintOf(T);
+    const Uv = @Vector(lanesOf(B), U);
+    const m1: U = if (T == f32) 0x7f800000 else 0x7ff0000000000000;
+    const m2: U = if (T == f32) 0x3f000000 else 0x3fe0000000000000;
+    const maxexpm1: U = if (T == f32) 126 else 1022;
+    const nmb: usize = if (T == f32) 23 else 52;
+    const bitsx: Uv = @bitCast(x);
+    const r1 = bitsx & @as(Uv, @splat(m1));
+    const eu = @subWithOverflow(r1 >> @splat(sh(U, nmb)), @as(Uv, @splat(maxexpm1)))[0];
+    const e: @Vector(lanesOf(B), IntOf(T)) = @bitCast(eu);
+    const zero_exp = splat(B, 0);
+    const nonzero = neq(x, zero_exp);
+    const frac_bits = (bitsx & @as(Uv, @splat(~m1))) | @as(Uv, @splat(m2));
+    return .{
+        .frac = select(nonzero, @as(B, @bitCast(frac_bits)), zero_exp),
+        .exp = select(nonzero, e, @as(@Vector(lanesOf(B), IntOf(T)), @splat(0))),
+    };
 }
 
 pub fn sign(a: anytype) @TypeOf(a) {
@@ -778,6 +857,305 @@ pub fn isFlint(a: anytype) BoolOf(@TypeOf(a)) {
     return eq(frac, splat(B, 0));
 }
 
+// ---------------------------------------------------------------------------
+// 超越函数
+// ---------------------------------------------------------------------------
+
+fn bitConst(comptime T: type, comptime v: comptime_int) T {
+    return @bitCast(@as(UintOf(T), @truncate(v)));
+}
+
+fn polyCoef(comptime B: type, comptime c: u64) B {
+    return splat(B, bitConst(scalarOf(B), c));
+}
+
+fn hornerAt(comptime B: type, comptime cs: []const u64, comptime i: usize, x: B) B {
+    if (i + 1 == cs.len) return polyCoef(B, cs[i]);
+    return fma(x, hornerAt(B, cs, i + 1, x), polyCoef(B, cs[i]));
+}
+
+fn horner(comptime B: type, comptime cs: []const u64, x: B) B {
+    return hornerAt(B, cs, 0, x);
+}
+
+fn invLog2(comptime T: type) T {
+    return @as(T, 1.442695040888963407359924681001892137426645954152986);
+}
+
+fn maxLog(comptime T: type) T {
+    return if (T == f32) @as(f32, 88.3762626647949) else @as(f64, 709.78271289338400);
+}
+
+fn minLog(comptime T: type) T {
+    return if (T == f32) @as(f32, -88.3762626647949) else @as(f64, -708.3964185322641);
+}
+
+fn smallestPos(comptime T: type) T {
+    return if (T == f32) bitConst(f32, 0x00800000) else bitConst(f64, 0x0010000000000000);
+}
+
+fn expF32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(mul(splat(B, invLog2(f32)), a));
+    const x0 = fnma(k, splat(B, bitConst(f32, 0x3f318000)), a);
+    const x = fnma(k, splat(B, bitConst(f32, 0xb95e8083)), x0);
+    const y = horner(B, &.{ 0x3f000000, 0x3e2aa9a5, 0x3d2aa957, 0x3c098d8b, 0x3ab778cf }, x);
+    var r = add(fma(y, mul(x, x), x), splat(B, 1));
+    r = select(le(a, splat(B, minLog(f32))), splat(B, 0), ldexp(r, toInt(k)));
+    return select(ge(a, splat(B, maxLog(f32))), splat(B, std.math.inf(f32)), r);
+}
+
+fn expF64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(mul(splat(B, invLog2(f64)), a));
+    const hi = fnma(k, splat(B, bitConst(f64, 0x3fe62e42fee00000)), a);
+    const lo = mul(k, splat(B, bitConst(f64, 0x3dea39ef35793c76)));
+    const x = sub(hi, lo);
+    const t = mul(x, x);
+    const c = fnma(t, horner(B, &.{ 0x3fc555555555553e, 0xbf66c16c16bebd93, 0x3f11566aaf25de2c, 0xbebbbd41c5d26bf1, 0x3e66376972bea4d0 }, t), x);
+    const two = splat(B, 2);
+    const fin = sub(splat(B, 1), sub(sub(lo, div(mul(x, c), sub(two, c))), hi));
+    var r = select(le(a, splat(B, minLog(f64))), splat(B, 0), ldexp(fin, toInt(k)));
+    r = select(ge(a, splat(B, maxLog(f64))), splat(B, std.math.inf(f64)), r);
+    return r;
+}
+
+/// 自然指数; 与 xsimd 的 common `exp` 同式。
+pub fn exp(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return expF32(a);
+    if (comptime T == f64) return expF64(a);
+    @compileError("exp requires a floating point batch");
+}
+
+fn exp2F32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(a);
+    const x = sub(a, k);
+    const y = horner(B, &.{ 0x3e75fdf1, 0x3d6356eb, 0x3c1d9422, 0x3ab01218, 0x3922c8c4 }, x);
+    var r = add(fma(y, mul(x, x), mul(x, splat(B, bitConst(f32, 0x3f317218)))), splat(B, 1));
+    r = select(le(a, splat(B, -127)), splat(B, 0), ldexp(r, toInt(k)));
+    return select(ge(a, splat(B, 127)), splat(B, std.math.inf(f32)), r);
+}
+
+fn exp2F64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(a);
+    const x = mul(sub(a, k), splat(B, bitConst(f64, 0x3fe62e42fefa39ef)));
+    const t = mul(x, x);
+    const c = fnma(t, horner(B, &.{ 0x3fc555555555553e, 0xbf66c16c16bebd93, 0x3f11566aaf25de2c, 0xbebbbd41c5d26bf1, 0x3e66376972bea4d0 }, t), x);
+    const two = splat(B, 2);
+    const fin = add(add(splat(B, 1), x), div(mul(x, c), sub(two, c)));
+    var r = select(le(a, splat(B, -1023)), splat(B, 0), ldexp(fin, toInt(k)));
+    r = select(ge(a, splat(B, 1023)), splat(B, std.math.inf(f64)), r);
+    return r;
+}
+
+/// 2 的幂; 与 xsimd 的 common `exp2` 同式。
+pub fn exp2(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return exp2F32(a);
+    if (comptime T == f64) return exp2F64(a);
+    @compileError("exp2 requires a floating point batch");
+}
+
+fn logReductionF32(a: anytype, comptime scale: u32, comptime ksub: i32) struct { x: @TypeOf(a), k: @Vector(lanesOf(@TypeOf(a)), i32) } {
+    const B = @TypeOf(a);
+    const IV = @Vector(lanesOf(B), i32);
+    const UV = @Vector(lanesOf(B), u32);
+    const isnez = neq(a, splat(B, 0));
+    const denorm = logicalAnd(lt(a, splat(B, smallestPos(f32))), isnez);
+    var k: IV = select(denorm, splat(IV, -ksub), splat(IV, 0));
+    var x = select(denorm, mul(a, splat(B, @as(f32, @floatFromInt(scale)))), a);
+    var ix: UV = @bitCast(x);
+    ix = @addWithOverflow(ix, @as(UV, @splat(0x3f800000 - 0x3f3504f3)))[0];
+    const esh: IV = @bitCast(ix >> @splat(@as(u5, 23)));
+    k = @addWithOverflow(k, @subWithOverflow(esh, @as(IV, @splat(0x7f)))[0])[0];
+    ix = @addWithOverflow(ix & @as(UV, @splat(0x007fffff)), @as(UV, @splat(0x3f3504f3)))[0];
+    x = @bitCast(ix);
+    return .{ .x = x, .k = k };
+}
+
+fn logPolyF32(x: anytype) struct { f: @TypeOf(x), s: @TypeOf(x), hfsq: @TypeOf(x), r: @TypeOf(x) } {
+    const B = @TypeOf(x);
+    const f = sub(x, splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3eccce13, 0x3e789e26 }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3f2aaaaa, 0x3e91e9ee }, w));
+    const r = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    return .{ .f = f, .s = s, .hfsq = hfsq, .r = r };
+}
+
+fn logF32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const red = logReductionF32(a, 8388608, 23);
+    const p = logPolyF32(red.x);
+    const dk = toFloat(red.k);
+    const inner = fma(p.s, add(p.hfsq, p.r), mul(dk, splat(B, bitConst(f32, 0xb95e8083))));
+    const r = fma(dk, splat(B, bitConst(f32, 0x3f318000)), add(sub(inner, p.hfsq), p.f));
+    const zz = select(neq(a, splat(B, 0)), select(eq(a, splat(B, std.math.inf(f32))), splat(B, std.math.inf(f32)), r), splat(B, -std.math.inf(f32)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f32, 0xffffffff)), zz);
+}
+
+fn logF64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const IV = @Vector(lanesOf(B), i64);
+    const UV = @Vector(lanesOf(B), u64);
+    const isnez = neq(a, splat(B, 0));
+    const denorm = logicalAnd(lt(a, splat(B, smallestPos(f64))), isnez);
+    var k: IV = select(denorm, splat(IV, -54), splat(IV, 0));
+    var x = select(denorm, mul(a, splat(B, 18014398509481984.0)), a);
+    var hx: IV = @bitCast(@as(UV, @bitCast(a)) >> @splat(@as(u6, 32)));
+    hx = @addWithOverflow(hx, @as(IV, @splat(0x3ff00000 - 0x3fe6a09e)))[0];
+    k = @addWithOverflow(k, @subWithOverflow(hx >> @splat(@as(u6, 20)), @as(IV, @splat(0x3ff)))[0])[0];
+    const dk = toFloat(k);
+    hx = @addWithOverflow(hx & @as(IV, @splat(0x000fffff)), @as(IV, @splat(0x3fe6a09e)))[0];
+    const low: UV = @as(UV, @bitCast(x)) & @as(UV, @splat(0xffffffff));
+    x = @bitCast((@as(UV, @bitCast(hx)) << @splat(@as(u6, 32))) | low);
+    const f = sub(x, splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3fd999999997fa04, 0x3fcc71c51d8e78af, 0x3fc39a09d078c69f }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3fe5555555555593, 0x3fd2492494229359, 0x3fc7466496cb03de, 0x3fc2f112df3e5244 }, w));
+    const rr = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    const inner = fma(s, add(hfsq, rr), mul(dk, splat(B, bitConst(f64, 0x3dea39ef35793c76))));
+    const r = fma(dk, splat(B, bitConst(f64, 0x3fe62e42fee00000)), add(sub(inner, hfsq), f));
+    const zz = select(isnez, select(eq(a, splat(B, std.math.inf(f64))), splat(B, std.math.inf(f64)), r), splat(B, -std.math.inf(f64)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f64, 0xffffffffffffffff)), zz);
+}
+
+/// 自然对数; 与 xsimd 的 common `log` 同式。
+pub fn log(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return logF32(a);
+    if (comptime T == f64) return logF64(a);
+    @compileError("log requires a floating point batch");
+}
+
+fn log2F32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const red = logReductionF32(a, 33554432, 25);
+    const p = logPolyF32(red.x);
+    const dk = toFloat(red.k);
+    const r = fma(add(fms(p.s, add(p.hfsq, p.r), p.hfsq), p.f), splat(B, invLog2(f32)), dk);
+    const zz = select(neq(a, splat(B, 0)), select(eq(a, splat(B, std.math.inf(f32))), splat(B, std.math.inf(f32)), r), splat(B, -std.math.inf(f32)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f32, 0xffffffff)), zz);
+}
+
+fn log2F64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const IV = @Vector(lanesOf(B), i64);
+    const UV = @Vector(lanesOf(B), u64);
+    const isnez = neq(a, splat(B, 0));
+    const denorm = logicalAnd(lt(a, splat(B, smallestPos(f64))), isnez);
+    var k: IV = select(denorm, splat(IV, -54), splat(IV, 0));
+    var x = select(denorm, mul(a, splat(B, 18014398509481984.0)), a);
+    var hx: IV = @bitCast(@as(UV, @bitCast(a)) >> @splat(@as(u6, 32)));
+    hx = @addWithOverflow(hx, @as(IV, @splat(0x3ff00000 - 0x3fe6a09e)))[0];
+    k = @addWithOverflow(k, @subWithOverflow(hx >> @splat(@as(u6, 20)), @as(IV, @splat(0x3ff)))[0])[0];
+    hx = @addWithOverflow(hx & @as(IV, @splat(0x000fffff)), @as(IV, @splat(0x3fe6a09e)))[0];
+    const low: UV = @as(UV, @bitCast(x)) & @as(UV, @splat(0xffffffff));
+    x = @bitCast((@as(UV, @bitCast(hx)) << @splat(@as(u6, 32))) | low);
+    const f = sub(x, splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3fd999999997fa04, 0x3fcc71c51d8e78af, 0x3fc39a09d078c69f }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3fe5555555555593, 0x3fd2492494229359, 0x3fc7466496cb03de, 0x3fc2f112df3e5244 }, w));
+    const rr = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    var hi = sub(f, hfsq);
+    hi = @bitCast(@as(UV, @bitCast(hi)) & @as(UV, @splat(0xffffffff00000000)));
+    const lo = fma(s, add(hfsq, rr), sub(sub(f, hi), hfsq));
+    var val_hi = mul(hi, splat(B, bitConst(f64, 0x3ff7154765200000)));
+    var val_lo = fma(add(lo, hi), splat(B, bitConst(f64, 0x3de705fc2eefa200)), mul(lo, splat(B, bitConst(f64, 0x3ff7154765200000))));
+    const dk = toFloat(k);
+    const w1 = add(dk, val_hi);
+    val_lo = add(val_lo, add(sub(dk, w1), val_hi));
+    val_hi = w1;
+    const r = add(val_lo, val_hi);
+    const zz = select(isnez, select(eq(a, splat(B, std.math.inf(f64))), splat(B, std.math.inf(f64)), r), splat(B, -std.math.inf(f64)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f64, 0xffffffffffffffff)), zz);
+}
+
+fn log10F32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const UV = @Vector(lanesOf(B), u32);
+    const red = logReductionF32(a, 33554432, 25);
+    const p = logPolyF32(red.x);
+    const dk = toFloat(red.k);
+    const ivln10hi = splat(B, @as(f32, 4.3432617188e-01));
+    const ivln10lo = splat(B, @as(f32, -3.1689971365e-05));
+    const log10_2hi = splat(B, @as(f32, 3.0102920532e-01));
+    const log10_2lo = splat(B, @as(f32, 7.9034151668e-07));
+    var hibits = sub(p.f, p.hfsq);
+    hibits = @bitCast(@as(UV, @bitCast(hibits)) & @as(UV, @splat(0xfffff000)));
+    const lobits = fma(p.s, add(p.hfsq, p.r), sub(sub(p.f, hibits), p.hfsq));
+    const r = fma(dk, log10_2hi, fma(hibits, ivln10hi, fma(lobits, ivln10hi, fma(add(lobits, hibits), ivln10lo, mul(dk, log10_2lo)))));
+    const zz = select(neq(a, splat(B, 0)), select(eq(a, splat(B, std.math.inf(f32))), splat(B, std.math.inf(f32)), r), splat(B, -std.math.inf(f32)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f32, 0xffffffff)), zz);
+}
+
+fn log10F64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const IV = @Vector(lanesOf(B), i64);
+    const UV = @Vector(lanesOf(B), u64);
+    const isnez = neq(a, splat(B, 0));
+    const denorm = logicalAnd(lt(a, splat(B, smallestPos(f64))), isnez);
+    var k: IV = select(denorm, splat(IV, -54), splat(IV, 0));
+    var x = select(denorm, mul(a, splat(B, 18014398509481984.0)), a);
+    var hx: IV = @bitCast(@as(UV, @bitCast(a)) >> @splat(@as(u6, 32)));
+    hx = @addWithOverflow(hx, @as(IV, @splat(0x3ff00000 - 0x3fe6a09e)))[0];
+    k = @addWithOverflow(k, @subWithOverflow(hx >> @splat(@as(u6, 20)), @as(IV, @splat(0x3ff)))[0])[0];
+    const dk = toFloat(k);
+    hx = @addWithOverflow(hx & @as(IV, @splat(0x000fffff)), @as(IV, @splat(0x3fe6a09e)))[0];
+    const low: UV = @as(UV, @bitCast(x)) & @as(UV, @splat(0xffffffff));
+    x = @bitCast((@as(UV, @bitCast(hx)) << @splat(@as(u6, 32))) | low);
+    const f = sub(x, splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3fd999999997fa04, 0x3fcc71c51d8e78af, 0x3fc39a09d078c69f }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3fe5555555555593, 0x3fd2492494229359, 0x3fc7466496cb03de, 0x3fc2f112df3e5244 }, w));
+    const rr = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    var hi = sub(f, hfsq);
+    hi = @bitCast(@as(UV, @bitCast(hi)) & @as(UV, @splat(0xffffffff00000000)));
+    const lo = add(sub(sub(f, hi), hfsq), mul(s, add(hfsq, rr)));
+    const ivln10hi = splat(B, @as(f64, 4.34294481878168880939e-01));
+    const ivln10lo = splat(B, @as(f64, 2.50829467116452752298e-11));
+    const log10_2hi = splat(B, @as(f64, 3.01029995663611771306e-01));
+    const log10_2lo = splat(B, @as(f64, 3.69423907715893078616e-13));
+    const val_hi = mul(hi, ivln10hi);
+    const y = mul(dk, log10_2hi);
+    var val_lo = add(add(mul(dk, log10_2lo), mul(add(lo, hi), ivln10lo)), mul(lo, ivln10hi));
+    const w1 = add(y, val_hi);
+    val_lo = add(val_lo, add(sub(y, w1), val_hi));
+    const r = add(val_lo, w1);
+    const zz = select(isnez, select(eq(a, splat(B, std.math.inf(f64))), splat(B, std.math.inf(f64)), r), splat(B, -std.math.inf(f64)));
+    return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f64, 0xffffffffffffffff)), zz);
+}
+
+/// 以 10 为底的对数; 与 xsimd 的 common `log10` 同式。
+pub fn log10(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return log10F32(a);
+    if (comptime T == f64) return log10F64(a);
+    @compileError("log10 requires a floating point batch");
+}
+
+/// 以 2 为底的对数; 与 xsimd 的 common `log2` 同式。
+pub fn log2(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return log2F32(a);
+    if (comptime T == f64) return log2F64(a);
+    @compileError("log2 requires a floating point batch");
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------

@@ -258,6 +258,25 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "hypot", simd.hypot(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "fdim", simd.fdim(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "fmod", simd.fmod(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "remainder", simd.remainder(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "nextafter", simd.nextafter(vs[i], vs[(i * 5 + 3) % M]));
+        {
+            const I = simd.IntOf(T);
+            var ev: [N]I = undefined;
+            for (0..N) |k| ev[k] = @intCast(@as(i32, @intCast((k * 5 + 1) % 21)) - 10);
+            const eb: @Vector(N, I) = ev;
+            for (0..M) |i| try putVec(w, T, T, N, "ldexp", simd.ldexp(vs[i], eb));
+            for (0..M) |i| {
+                const fr = simd.frexp(vs[i]);
+                try putVec(w, T, T, N, "frexp_frac", fr.frac);
+                try putVec(w, T, I, N, "frexp_exp", fr.exp);
+            }
+        }
+        for (0..M) |i| try putVec(w, T, T, N, "exp", simd.exp(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "exp2", simd.exp2(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "log", simd.log(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "log2", simd.log2(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "log10", simd.log10(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -276,6 +295,12 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "avgr", simd.avgr(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "mul_hi", simd.mulHi(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "mul_lo", simd.mulLo(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| {
+            var d = vs[(i * 5 + 3) % M];
+            d = simd.select(simd.eq(d, simd.splat(B, 0)), simd.splat(B, 1), d);
+            try putVec(w, T, T, N, "remainder", simd.remainder(vs[i], d));
+        }
+        for (0..M) |i| try putVec(w, T, T, N, "nextafter", simd.nextafter(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "sign", simd.sign(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "signnz", simd.signnz(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "bitofsign", simd.bitofsign(vs[i]));
@@ -398,6 +423,28 @@ test "零值相关的取整" {
     try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.floor(z)[0])));
     try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.trunc(z)[0])));
     try std.testing.expectEqual(@as(u32, 0x80000000), @as(u32, @bitCast(simd.round(z)[0])));
+}
+
+test "指数与对数" {
+    const B = simd.Batch(f64, 4);
+    const x: B = .{ 0.0, 1.0, 8.0, 1000.0 };
+    const e = simd.exp(x);
+    try std.testing.expectEqual(@as(f64, 1.0), e[0]);
+    const l = simd.log(x);
+    try std.testing.expect(l[1] == 0.0);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), simd.log2(x)[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), simd.log10(x)[3], 1e-12);
+
+    const fr = simd.frexp(@as(B, .{ 8.0, 0.0, -0.5, 3.0 }));
+    try std.testing.expectEqual(@as(f64, 0.5), fr.frac[0]);
+    try std.testing.expectEqual(@as(i64, 4), fr.exp[0]);
+    try std.testing.expectEqual(@as(i64, 0), fr.exp[1]);
+    const back = simd.ldexp(fr.frac, fr.exp);
+    try std.testing.expectEqual(@as(f64, 8.0), back[0]);
+    try std.testing.expectEqual(@as(f64, -0.5), back[2]);
+
+    const n = simd.nextafter(@as(B, .{ 1.0, 0.0, 0.0, 0.0 }), @as(B, .{ 2.0, 0.0, 0.0, 0.0 }));
+    try std.testing.expectEqual(@as(u64, 0x3ff0000000000001), @as(u64, @bitCast(n[0])));
 }
 
 test "整数除法向零截断" {

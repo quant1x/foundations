@@ -362,6 +362,35 @@ namespace {
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "fmod", xsimd::fmod(vs[i], vs[(i * 5 + 3) % M]));
             for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "remainder", xsimd::remainder(vs[i], vs[(i * 5 + 3) % M]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "nextafter", xsimd::nextafter(vs[i], vs[(i * 5 + 3) % M]));
+            {
+                using I = std::conditional_t<sizeof(T) == 4, int32_t, int64_t>;
+                std::vector<I> ev(N);
+                for (size_t k = 0; k < N; ++k)
+                    ev[k] = static_cast<I>((k * 5 + 1) % 21 - 10);
+                auto eb = xsimd::batch<I>::load_unaligned(ev.data());
+                for (size_t i = 0; i < M; ++i)
+                    emit<T>(os, "ldexp", xsimd::ldexp(vs[i], eb));
+                for (size_t i = 0; i < M; ++i) {
+                    xsimd::batch<I> ex;
+                    auto            frac = xsimd::frexp(vs[i], ex);
+                    emit<T>(os, "frexp_frac", frac);
+                    emit<T>(os, "frexp_exp", ex);
+                }
+            }
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "exp", xsimd::exp(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "exp2", xsimd::exp2(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "log", xsimd::log(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "log2", xsimd::log2(vs[i]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "log10", xsimd::log10(vs[i]));
+            for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "clip", xsimd::clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit_bool<T>(os, "isnan", xsimd::isnan(vs[i]));
@@ -404,6 +433,13 @@ namespace {
                 emit<T>(os, "mul_hi", xsimd::mul_hi(vs[i], vs[(i * 5 + 3) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "mul_lo", xsimd::mul_lo(vs[i], vs[(i * 5 + 3) % M]));
+            for (size_t i = 0; i < M; ++i) {
+                auto d = vs[(i * 5 + 3) % M];
+                d      = xsimd::select(d == T(0), B(T(1)), d);
+                emit<T>(os, "remainder", xsimd::remainder(vs[i], d));
+            }
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "nextafter", xsimd::nextafter(vs[i], vs[(i * 5 + 3) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "sign", xsimd::sign(vs[i]));
             for (size_t i = 0; i < M; ++i)
