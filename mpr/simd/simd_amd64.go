@@ -246,3 +246,12 @@ func dotF32(a, b *float32, n int) float32
 
 //go:noescape
 func dotF64(a, b *float64, n int) float64
+
+//go:noescape
+func expF32(dst, a *float32, n int)
+
+//go:noescape
+func expF64(dst, a *float64, n int)
+
+//go:noescape
+func logF32(dst, a *float32, n int)

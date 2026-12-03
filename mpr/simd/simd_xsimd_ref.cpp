@@ -248,6 +248,29 @@ namespace {
         os << op << ' ' << Bits<T>::name() << " 1 " << b << '\n';
     }
 
+    template <class U>
+    void emit_line(std::ofstream &os, const char *op, const char *type, U in, U out) {
+        char b[80];
+        if constexpr (sizeof(U) == 8)
+            std::snprintf(b, sizeof(b), "%s %s 1 %016llx %016llx\n", op, type,
+                          static_cast<unsigned long long>(in), static_cast<unsigned long long>(out));
+        else
+            std::snprintf(b, sizeof(b), "%s %s 1 %08x %08x\n", op, type,
+                          static_cast<unsigned>(in), static_cast<unsigned>(out));
+        os << b;
+    }
+
+    // Go 侧的逐标量参考值: 每行 `<op> <type> 1 <in-hex> <out-hex>`，op 为 exp / log。
+    // 只给 float / double 用; 与批量路径只差「一次算一个 lane」, 逐元素结果相同。
+    template <class T>
+    void dump_go_math(std::ofstream &os, const std::vector<T> &scalars) {
+        for (size_t i = 0; i < scalars.size(); ++i) {
+            T in = scalars[i];
+            emit_line(os, "exp", Bits<T>::name(), bits_of(in), bits_of(xsimd::exp(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "log", Bits<T>::name(), bits_of(in), bits_of(xsimd::log(xsimd::batch<T>(in)).get(0)));
+        }
+    }
+
     template <class T, size_t N>
     void run_type(std::ofstream &os, const std::vector<T> &scalars) {
         using B            = xsimd::batch<T>;
@@ -583,12 +606,20 @@ int main(int argc, char **argv) {
     const char   *ref_path = argc > 1 ? argv[1] : "simd_xsimd_avx2.txt";
     std::ofstream ref(ref_path, std::ios::binary);
 
+    // 可选的第二个输出: Go 用例的逐标量 exp 参考值。
+    const char   *go_path = argc > 2 ? argv[2] : nullptr;
+    std::ofstream go_ref;
+    if (go_path)
+        go_ref.open(go_path, std::ios::binary);
+
     {
         auto               bits = corpus_bits<float>();
         std::vector<float> v;
         for (auto b : bits)
             v.push_back(from_bits<float>(b));
         run_type<float, 8>(ref, v);
+        if (go_path)
+            dump_go_math<float>(go_ref, v);
     }
     {
         auto                bits = corpus_bits<double>();
@@ -596,6 +627,8 @@ int main(int argc, char **argv) {
         for (auto b : bits)
             v.push_back(from_bits<double>(b));
         run_type<double, 4>(ref, v);
+        if (go_path)
+            dump_go_math<double>(go_ref, v);
     }
     {
         auto                 bits = corpus_bits<int32_t>();

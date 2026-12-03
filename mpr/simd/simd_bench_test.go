@@ -3,7 +3,10 @@
 
 package simd
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 const benchN = 1 << 10
 
@@ -292,6 +295,58 @@ func BenchmarkDotF32Scalar(b *testing.B) {
 		}
 		if s == 0 {
 			b.Fatal("unexpected")
+		}
+	}
+}
+
+func BenchmarkExpF32(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%200-100) / 20
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		ExpF32(dst, a)
+	}
+}
+
+func BenchmarkExpF32Scalar(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%200-100) / 20
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Exp(float64(a[j])))
+		}
+	}
+}
+
+func BenchmarkLogF32(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		LogF32(dst, a)
+	}
+}
+
+func BenchmarkLogF32Scalar(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Log(float64(a[j])))
 		}
 	}
 }

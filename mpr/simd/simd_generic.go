@@ -741,3 +741,24 @@ func dotF64(a, b *float64, n int) float64 {
 	}
 	return (acc[0] + acc[2]) + (acc[1] + acc[3])
 }
+
+func expF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = expScalarF32(x[i])
+	}
+}
+
+func expF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = expScalarF64(x[i])
+	}
+}
+
+func logF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = logScalarF32(x[i])
+	}
+}
