@@ -8,7 +8,7 @@
 
 const std = @import("std");
 const simd = @import("simd");
-const native = @import("native");
+const generic = simd.generic;
 
 const N = 8;
 const len = 1 << 20;
@@ -71,42 +71,42 @@ fn run(comptime op: Op, comptime impl: Impl, data: []const f32, other: []const f
             const b: @Vector(N, f32) = other[i..][0..N].*;
             switch (op) {
                 .add => {
-                    const r = if (impl == .native) native.add(a, b) else simd.add(a, b);
+                    const r = if (impl == .native) simd.add(a, b) else generic.add(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .mul => {
-                    const r = if (impl == .native) native.mul(a, b) else simd.mul(a, b);
+                    const r = if (impl == .native) simd.mul(a, b) else generic.mul(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .fma => {
-                    const r = if (impl == .native) native.fma(a, b, a) else simd.fma(a, b, a);
+                    const r = if (impl == .native) simd.fma(a, b, a) else generic.fma(a, b, a);
                     sink += @reduce(.Add, r);
                 },
                 .min => {
-                    const r = if (impl == .native) native.min(a, b) else simd.min(a, b);
+                    const r = if (impl == .native) simd.min(a, b) else generic.min(a, b);
                     sink += @reduce(.Add, r);
                 },
                 .rsqrt => {
-                    const r = if (impl == .native) native.rsqrt(a) else simd.rsqrt(a);
+                    const r = if (impl == .native) simd.rsqrtApprox(a) else generic.rsqrt(a);
                     sink += @reduce(.Add, r);
                 },
                 .swizzle => {
                     const idx: @Vector(N, u32) = idx_data[i..][0..N].*;
-                    const r = if (impl == .native) native.swizzle(a, idx) else simd.swizzle(a, idx);
+                    const r = if (impl == .native) simd.swizzle(a, idx) else generic.swizzle(a, idx);
                     sink += @reduce(.Add, r);
                 },
                 .reduce => {
-                    sink += if (impl == .native) native.reduceAdd(a) else simd.reduceAdd(a);
+                    sink += if (impl == .native) simd.reduceAdd(a) else generic.reduceAdd(a);
                 },
                 .exp => {
-                    const r = if (impl == .native) native.exp(a) else simd.exp(a);
+                    const r = if (impl == .native) simd.exp(a) else generic.exp(a);
                     sink += @reduce(.Add, r);
                 },
                 .zscore => {
-                    const mean = if (impl == .native) native.reduceAdd(a) else simd.reduceAdd(a);
+                    const mean = if (impl == .native) simd.reduceAdd(a) else generic.reduceAdd(a);
                     const centered = a - @as(@Vector(N, f32), @splat(mean / @as(f32, N)));
-                    const variance = (if (impl == .native) native.reduceAdd(centered * centered) else simd.reduceAdd(centered * centered)) / @as(f32, N);
-                    const inv = if (impl == .native) native.rsqrt(@as(@Vector(N, f32), @splat(variance))) else simd.rsqrt(@as(@Vector(N, f32), @splat(variance)));
+                    const variance = (if (impl == .native) simd.reduceAdd(centered * centered) else generic.reduceAdd(centered * centered)) / @as(f32, N);
+                    const inv = if (impl == .native) simd.rsqrtApprox(@as(@Vector(N, f32), @splat(variance))) else generic.rsqrt(@as(@Vector(N, f32), @splat(variance)));
                     sink += @reduce(.Add, centered * inv);
                 },
             }
@@ -157,7 +157,7 @@ fn rollingVol(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f6
             const sq: @Vector(8, f32) = sqs;
             const mean = sm / @as(@Vector(8, f32), @splat(@as(f32, window)));
             const variance = sq / @as(@Vector(8, f32), @splat(@as(f32, window))) - mean * mean;
-            const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+            const r = if (impl == .native) variance * simd.rsqrtApprox(variance) else @sqrt(variance);
             out[i..][0..8].* = r;
         }
     }
@@ -176,9 +176,9 @@ fn expLog(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
         var i: usize = 0;
         while (i + 8 <= data.len) : (i += 8) {
             const a: @Vector(8, f32) = data[i..][0..8].*;
-            const l = if (impl == .native) native.log(a) else simd.log(a);
+            const l = if (impl == .native) simd.log(a) else generic.log(a);
             const t = l * @as(@Vector(8, f32), @splat(0.5)) + @as(@Vector(8, f32), @splat(0.1));
-            out[i..][0..8].* = if (impl == .native) native.exp(t) else simd.exp(t);
+            out[i..][0..8].* = if (impl == .native) simd.exp(t) else generic.exp(t);
         }
     }
     const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
@@ -209,12 +209,12 @@ fn seriesZScore(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) 
             vs += a;
             vq += a * a;
         }
-        const sum = if (impl == .native) native.reduceAdd(vs) else simd.reduceAdd(vs);
-        const sq = if (impl == .native) native.reduceAdd(vq) else simd.reduceAdd(vq);
+        const sum = if (impl == .native) simd.reduceAdd(vs) else generic.reduceAdd(vs);
+        const sq = if (impl == .native) simd.reduceAdd(vq) else generic.reduceAdd(vq);
         const mean = sum / n;
         const variance = sq / n - mean * mean;
         const inv_scalar = if (comptime impl == .native)
-            native.rsqrt(@as(@Vector(8, f32), @splat(variance)))[0]
+            simd.rsqrtApprox(@as(@Vector(8, f32), @splat(variance)))[0]
         else
             1.0 / @sqrt(variance);
         const meanv: @Vector(8, f32) = @splat(mean);
@@ -258,7 +258,7 @@ fn rollingVolPrefix(comptime impl: Impl, data: []const f32, out: []f32, prefix: 
             const sq = sqhi - sqlo;
             const mean = sum / @as(@Vector(8, f32), @splat(w));
             const variance = sq / @as(@Vector(8, f32), @splat(w)) - mean * mean;
-            const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+            const r = if (impl == .native) variance * simd.rsqrtApprox(variance) else @sqrt(variance);
             const arr: [8]f32 = r;
             out[i..][0..8].* = arr;
         }
@@ -319,7 +319,7 @@ fn rollingVolChunks(comptime chunks: usize, comptime impl: Impl, data: []const f
         sqv += newv * newv;
         const mean = sumv / wv;
         const variance = sqv / wv - mean * mean;
-        const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+        const r = if (impl == .native) variance * simd.rsqrtApprox(variance) else @sqrt(variance);
         const rv: [chunks]f32 = r;
         for (0..chunks) |c| out[c * chunk_len + window - 1 + k] = rv[c];
         sumv -= oldv;
@@ -414,7 +414,7 @@ fn rollingCorr(comptime impl: Impl, x: []const f32, y: []const f32, out: []f32, 
         const cov = vxy / wv - (vx / wv) * (vy / wv);
         const varx = vxx / wv - (vx / wv) * (vx / wv);
         const vary = vyy / wv - (vy / wv) * (vy / wv);
-        const r = if (impl == .native) cov * native.rsqrt(vary * varx) else cov / @sqrt(vary * varx);
+        const r = if (impl == .native) cov * simd.rsqrtApprox(vary * varx) else cov / @sqrt(vary * varx);
         const rv: [chunks]f32 = r;
         for (0..chunks) |c| out[c * chunk_len + window - 1 + k] = rv[c];
         vx -= ox;

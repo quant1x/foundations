@@ -108,7 +108,7 @@ pub fn reciprocal(a: anytype) @TypeOf(a) {
             : [s] "x" (a),
         );
     } else {
-        r = 1.0 / a;
+        r = @as(B, @splat(1.0)) / a;
     }
     return r;
 }

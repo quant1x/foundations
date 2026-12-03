@@ -13,8 +13,6 @@ const TestCase = struct {
     wal_reader: bool = false,
     /// 用例直接链接 libc (C ABI / `c_allocator`)。
     libc: bool = false,
-    /// 需要 `simd` / `native` 模块。
-    simd_native: bool = false,
 };
 
 const offline_tests = [_]TestCase{
@@ -26,7 +24,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
     .{ .name = "mpr_vercmp", .path = "mpr/base/vercmp_test.zig" },
     .{ .name = "mpr_simd", .path = "mpr/simd/simd_test.zig" },
-    .{ .name = "mpr_simd_native", .path = "mpr/simd/native_test.zig", .simd_native = true },
+    .{ .name = "mpr_simd_dispatch", .path = "mpr/simd/simd_dispatch_test.zig" },
     .{ .name = "mpr_slab", .path = "mpr/base/slab_test.zig", .libc = true },
     .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
     .{ .name = "panshi_wal", .path = "panshi/wal/wal_test.zig" },
@@ -91,14 +89,6 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    const mpr_simd_native_module = b.addModule("mpr_simd_native", .{
-        .root_source_file = b.path("mpr/simd/native.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "simd", .module = mpr_simd_module },
-        },
-    });
     const slab_module = b.addModule("mpr_slab", .{
         .root_source_file = b.path("mpr/base/slab.zig"),
         .target = target,
@@ -114,7 +104,6 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "simd", .module = mpr_simd_module },
-                .{ .name = "native", .module = mpr_simd_native_module },
             },
         }),
     });
@@ -201,10 +190,6 @@ pub fn build(b: *std.Build) void {
         if (item.wal_reader) {
             module.addImport("panshi_wal", panshi_wal_module);
             module.addImport("build_options", wal_reader_options.createModule());
-        }
-        if (item.simd_native) {
-            module.addImport("simd", mpr_simd_module);
-            module.addImport("native", mpr_simd_native_module);
         }
         const artifact = b.addTest(.{
             .name = item.name,

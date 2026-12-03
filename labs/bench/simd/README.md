@@ -1,6 +1,6 @@
-# simd：通用 `@Vector` 与原生加速层的吞吐对比
+# simd：通用 `@Vector` 与原生核的吞吐对比
 
-比较 `mpr/simd/simd.zig`（通用 `@Vector`）与 `mpr/simd/native.zig`（x86-64 AVX2 核）在
+比较 `mpr/simd/simd.zig` 的原生核（x86-64 AVX2）与 `simd.generic`（纯 `@Vector` 通用实现）在
 同一批 f32 数据上的逐元素开销。两边都在同一进程里跑，数据 1M 个 f32，按 8 lane 处理，
 每个场景重复 5 次取中位数。
 
@@ -21,7 +21,7 @@ zig build simd-bench -Doptimize=ReleaseFast
 ## 结果
 
 单位：`ns / 元素`，越低越好。`scalar` 是逐元素的标量循环，`generic` 是 `simd.zig` 的
-`@Vector` 实现，`native` 是 `native.zig` 的 AVX2 核。
+`@Vector` 实现（`simd.generic`），`native` 是入口 `simd.*` 的 AVX2 核。
 
 | 操作 | scalar | generic | native | 结论 |
 | --- | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ zig build simd-bench -Doptimize=ReleaseFast
 | mul | 0.8057 | 0.4018 | 0.4062 | SIMD 约 2.0× |
 | fma | 0.8040 | 0.4009 | 0.3831 | SIMD 约 2.1× |
 | min | 0.8334 | 0.3957 | 0.3717 | SIMD 约 2.2× |
-| rsqrt | 1.3360 | 0.5016 | 0.3329 | SIMD 约 2.7×；native 再快 1.5× |
+| rsqrtApprox | 1.3360 | 0.5016 | 0.3329 | SIMD 约 2.7×；native 再快 1.5× |
 | swizzle | 0.7716 | 0.4382 | 0.4281 | SIMD 约 1.8× |
 | reduce_add | 0.7137 | 0.1551 | 0.1535 | SIMD 约 4.6× |
 | exp | 8.1259 | 1.0956 | 1.0690 | SIMD 约 7.4× |
