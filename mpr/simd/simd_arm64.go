@@ -279,3 +279,11 @@ func widenF32(dst *float64, a *float32, n int)
 
 //go:noescape
 func narrowF64(dst *float32, a *float64, n int)
+
+// 浮点截断的 NEON 核声明；洗牌暂由同目录的 simd_arm64_scalar.go 以标量实现。
+
+//go:noescape
+func clipF32(dst, a, lo, hi *float32, n int)
+
+//go:noescape
+func clipF64(dst, a, lo, hi *float64, n int)

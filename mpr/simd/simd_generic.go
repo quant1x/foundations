@@ -52,45 +52,6 @@ func f32ToI32(x float32) int32 {
 	return int32(x)
 }
 
-func swizzleF32(dst, a *float32, idx *uint32, n int) {
-	d, x, ix := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(idx, 8)
-	for i := 0; i < n; i += 8 {
-		for k := 0; k < 8; k++ {
-			d[i+k] = x[i+int(ix[k]&7)]
-		}
-	}
-}
-
-func clipF32(dst, a, lo, hi *float32, n int) {
-	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
-	for i := range d {
-		t := x[i]
-		if l[i] > t {
-			t = l[i]
-		}
-		if t < h[i] {
-			d[i] = t
-		} else {
-			d[i] = h[i]
-		}
-	}
-}
-
-func clipF64(dst, a, lo, hi *float64, n int) {
-	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
-	for i := range d {
-		t := x[i]
-		if l[i] > t {
-			t = l[i]
-		}
-		if t < h[i] {
-			d[i] = t
-		} else {
-			d[i] = h[i]
-		}
-	}
-}
-
 func dotF32(a, b *float32, n int) float32 {
 	x, y := unsafe.Slice(a, n), unsafe.Slice(b, n)
 	var acc [8]float32

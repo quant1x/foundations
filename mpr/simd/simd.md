@@ -81,8 +81,10 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
   没有 xsimd 那种「收窄到 f32 再近似」的分支。
 - **Go 的 arm64 覆盖**：NEON 核做 f32 / f64 的加减乘除、FMA、开方、绝对值、取负、最值与
   `reduce_add`，整数的加减（8 位到 64 位）、16 / 32 位乘法、最值、取负、绝对值与 32 位截断，
-  以及六个比较谓词、`Select` 与 `ToInt32` / `ToFloat32` / `WidenF32` / `NarrowF64`；
-  洗牌、整批旋转与超越函数在 arm64 上走标量。`min` / `max` 用 `FCMGT` / `VCMGT` /
+  六个比较谓词、`Select`、`ToInt32` / `ToFloat32` / `WidenF32` / `NarrowF64` 与浮点 `Clip`；
+  洗牌、整批旋转与超越函数在 arm64 上走标量——洗牌的 `VTBL` 版本在本机 qemu 上对所有索引都
+  返回表首元素（索引与表寄存器都核对过），先保留标量实现，NEON 版本待真机复核。
+  `min` / `max` 用 `FCMGT` / `VCMGT` /
   `VCMHI` + `VBIT` 拼出「NaN 或相等取第一个参数」，不用 `FMIN` / `FMAX`（后者返回非 NaN 的一侧），
   也不用 `VMIN` / `VMAX`（Go 的 arm64 汇编器没有有符号向量 min/max）。
   `ToInt32` 先用 `FCVTZS` 再修正越界：ARM 对正向溢出饱和到 `INT_MAX`，而 xsimd 一律给 `INT_MIN`。
@@ -283,6 +285,6 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | Zig 加速层其余热点 | 三角/反三角/双曲/误差/伽马、取整与转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选择（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发 Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
-| Go 的 arm64 NEON 其余热点 | 洗牌、整批旋转与超越函数迁到 `simd_arm64.s` | 语义可用 qemu 对拍, 工作量按核计算 | §2.1 / §4 | — | 中 |
+| Go 的 arm64 NEON 其余热点 | 洗牌与超越函数迁到 `simd_arm64.s` | 洗牌的 `VTBL` 需真机复核; 超越函数工作量大, 语义可用 qemu 对拍 | §2.1 / §4 | — | 中 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §2.1 / §4 | — | 低 |
 | Go 三角汇编核 | `mediumpi` 与超大参数分支仍在 Go 侧 | 常规三支已进 `trigReduceBlock*`; 这两支只对 >20π 的输入生效, 收益有限 | §4.5 | — | 低 |

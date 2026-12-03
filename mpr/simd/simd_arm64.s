@@ -1730,3 +1730,53 @@ loop:
 	CBNZ    R2, loop
 done:
 	RET
+
+TEXT ·clipF32(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD lo+16(FP), R2
+	MOVD hi+24(FP), R3
+	MOVD n+32(FP), R4
+	CBZ  R4, done
+loop:
+	VLD1   (R1), [V0.S4]
+	VLD1   (R2), [V1.S4]
+	VLD1   (R3), [V2.S4]
+	VFCMGT V0.S4, V1.S4, V3.S4
+	VBIT   V3.B16, V1.B16, V0.B16
+	VFCMGT V0.S4, V2.S4, V3.S4
+	VBIT   V3.B16, V0.B16, V2.B16
+	VST1   [V2.S4], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R3
+	ADD    $16, R0
+	SUB    $4, R4
+	CBNZ   R4, loop
+done:
+	RET
+
+TEXT ·clipF64(SB), NOSPLIT, $0-40
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD lo+16(FP), R2
+	MOVD hi+24(FP), R3
+	MOVD n+32(FP), R4
+	CBZ  R4, done
+loop:
+	VLD1   (R1), [V0.D2]
+	VLD1   (R2), [V1.D2]
+	VLD1   (R3), [V2.D2]
+	VFCMGT V0.D2, V1.D2, V3.D2
+	VBIT   V3.B16, V1.B16, V0.B16
+	VFCMGT V0.D2, V2.D2, V3.D2
+	VBIT   V3.B16, V0.B16, V2.B16
+	VST1   [V2.D2], (R0)
+	ADD    $16, R1
+	ADD    $16, R2
+	ADD    $16, R3
+	ADD    $16, R0
+	SUB    $2, R4
+	CBNZ   R4, loop
+done:
+	RET
