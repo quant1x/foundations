@@ -168,6 +168,9 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > 表里的 Zig 列统一写入口 `simd.*`：标「原生核」的运算只在 f32 / f64 的原生宽度上走
 > AVX2 / NEON，其余类型、其余宽度与标「通用」的运算绑定 `simd_generic.zig`。通用实现同样是
 > `@Vector` 代码，LLVM 会按目标 CPU 生成 AVX2 / NEON 指令，只是没有本表的显式 ISA 分支。
+> 多项式类运算（`exp` / `log` / 三角 / 误差 / 伽马）因此留在通用实现里：它们已经是同一批
+> FMA 指令，再包一层原生核实测没有收益（§4.5 与 `labs/bench/simd`）；只有语义上必须用特定
+> 指令的 `rsqrtApprox` / `reciprocalApprox` 才单列原生核。
 > Rust 列同口径：`simd_amd64.rs` 由 `-C target-feature=+avx2` 在编译期选中，与 Go 的
 > `GOAMD64=v3`、Zig 的目标 CPU 选择一致，都不做运行时 CPUID 派发。
 > Rust / Go 列只列已落地的核。Go 在 arm64 上另有 NEON 核：加减乘除、FMA、开方、绝对值、
@@ -285,7 +288,6 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Zig 加速层其余热点 | 三角/反三角/双曲/误差/伽马、取整与转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选择（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发 Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §2.1 / §4 | — | 低 |
 | Go 三角汇编核 | `mediumpi` 与超大参数分支仍在 Go 侧 | 常规三支已进 `trigReduceBlock*`; 这两支只对 >20π 的输入生效, 收益有限 | §4.5 | — | 低 |
