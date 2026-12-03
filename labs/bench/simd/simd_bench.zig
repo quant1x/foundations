@@ -230,6 +230,44 @@ fn seriesZScore(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) 
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
+fn rollingVolPrefix(comptime impl: Impl, data: []const f32, out: []f32, prefix: []f32, prefix_sq: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    prefix[0] = 0;
+    prefix_sq[0] = 0;
+    for (data, 0..) |x, i| {
+        prefix[i + 1] = prefix[i] + x;
+        prefix_sq[i + 1] = prefix_sq[i] + x * x;
+    }
+    const w: f32 = window;
+    if (comptime impl == .scalar) {
+        var i: usize = window - 1;
+        while (i < data.len) : (i += 1) {
+            const sum = prefix[i + 1] - prefix[i + 1 - window];
+            const sq = prefix_sq[i + 1] - prefix_sq[i + 1 - window];
+            const mean = sum / w;
+            out[i] = @sqrt(sq / w - mean * mean);
+        }
+    } else {
+        var i: usize = window - 1;
+        while (i + 8 <= data.len) : (i += 8) {
+            const hi: @Vector(8, f32) = prefix[i + 1 ..][0..8].*;
+            const lo: @Vector(8, f32) = prefix[i + 1 - window ..][0..8].*;
+            const sqhi: @Vector(8, f32) = prefix_sq[i + 1 ..][0..8].*;
+            const sqlo: @Vector(8, f32) = prefix_sq[i + 1 - window ..][0..8].*;
+            const sum = hi - lo;
+            const sq = sqhi - sqlo;
+            const mean = sum / @as(@Vector(8, f32), @splat(w));
+            const variance = sq / @as(@Vector(8, f32), @splat(w)) - mean * mean;
+            const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+            const arr: [8]f32 = r;
+            out[i..][0..8].* = arr;
+        }
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[0]);
+    return elapsed / @as(f64, @floatFromInt(data.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -244,6 +282,26 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        const prefix = try allocator.alloc(f32, len + 1);
+        defer allocator.free(prefix);
+        const prefix_sq = try allocator.alloc(f32, len + 1);
+        defer allocator.free(prefix_sq);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = rollingVolPrefix(.scalar, data, out, prefix, prefix_sq, io);
+            generic_samples[r] = rollingVolPrefix(.generic, data, out, prefix, prefix_sq, io);
+            native_samples[r] = rollingVolPrefix(.native, data, out, prefix, prefix_sq, io);
+        }
+        std.debug.print("op=rolling_vol_prefix window={d} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            window, median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     {
         const out = try allocator.alloc(f32, len);
