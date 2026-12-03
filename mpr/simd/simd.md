@@ -89,7 +89,7 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `simd_amd64.zig` / `simd_ar
 | 指数与对数 | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | `ExpF32` / `ExpF64`、`Exp2F32` / `Exp2F64`、`LogF32` / `LogF64`、`Log2F32` / `Log2F64`、`Log10F32` / `Log10F64`（其余未落地） | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | `pow` / `cbrt` | `pow` / `cbrt` | `PowF32` / `PowF64`（`cbrt` 未落地） | `pow` / `cbrt` | 已落地 |
 | 倒数与平方根倒数 | — | `reciprocal` / `rsqrt`（精确） | `reciprocal` / `rsqrt` | `ReciprocalF32` / `RsqrtF32`、`ReciprocalF64` / `RsqrtF64` | `reciprocal` / `rsqrt`（精确）、`reciprocalApprox` / `rsqrtApprox`（原生近似） | 已落地（Zig 精确 + 可选近似，Go AVX2 直接给近似） |
-| 三角（正弦 / 余弦 / 正切） | — | `sin` / `cos` / `sincos` / `tan` | `sin` / `cos` / `sincos` / `tan` | — | `sin` / `cos` / `sincos` / `tan` | 已落地 |
+| 三角（正弦 / 余弦 / 正切） | — | `sin` / `cos` / `sincos` / `tan` | `sin` / `cos` / `sincos` / `tan` | `SinF32` / `CosF32`（f32；f64 与 `tan` / `sincos` 未落地） | `sin` / `cos` / `sincos` / `tan` | 已落地 |
 | 反三角 | — | `asin` / `acos` / `atan` / `atan2` | `asin` / `acos` / `atan` / `atan2` | — | `asin` / `acos` / `atan` / `atan2` | 已落地 |
 | 双曲函数 | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | — | `sinh` / `cosh` / `tanh` / `asinh` / `acosh` / `atanh` | 已落地 |
 | 误差函数 | — | `erf` / `erfc` | `erf` / `erfc` | — | `erf` / `erfc` | 已落地 |
@@ -177,12 +177,12 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | Python（spec） | — | — | 未参与 |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | `mpr/simd/simd_test.go` | 25 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
+| Go | `mpr/simd/simd_test.go` | 27 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 16 | `zig test mpr/simd/simd_test.zig` |
 
 十六个 Zig 用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌、分派入口与通用实现的逐 lane 对齐。
 
-二十五个 Go 用例：f32 / f64 的逐元素算术（覆盖整批、尾部与非对齐起点）、开方与近似倒数（容差 1.5e-3）、FMA 单次舍入、`min` / `max` 的 NaN 与 ±0 取值、各宽度整数的回绕、取负与绝对值（含最小值回绕）、最值（i64 / u64 各单独一组）、浮点绝对值与按位取负、六个比较谓词（含 NaN 与 ±0）、选择只看掩码最高位、浮点/整数转换（截断、越界取 `MinInt32`、收窄溢出为 ±inf）、`Clip` 的边界与 NaN（浮点与 i32/u32）、按 lane 循环移位（含索引取模与负位移）、洗牌索引不足时 panic、点积/平方和/范数的累加顺序、乘积累积顺序、`exp` / `log` / `exp2` / `log2` / `log10` / 取整四则与参考值逐位对拍（含尾部）、`hypot` 的 1 ulp 放宽、`pow` 在 0 底数 / 负底数 / 奇偶整数指数 / NaN 上的全部位对拍（含标量兜底逐条复核）、重叠写入、归约顺序（与 xsimd 的归约树逐位相同）、空切片。
+二十七个 Go 用例：f32 / f64 的逐元素算术（覆盖整批、尾部与非对齐起点）、开方与近似倒数（容差 1.5e-3）、FMA 单次舍入、`min` / `max` 的 NaN 与 ±0 取值、各宽度整数的回绕、取负与绝对值（含最小值回绕）、最值（i64 / u64 各单独一组）、浮点绝对值与按位取负、六个比较谓词（含 NaN 与 ±0）、选择只看掩码最高位、浮点/整数转换（截断、越界取 `MinInt32`、收窄溢出为 ±inf）、`Clip` 的边界与 NaN（浮点与 i32/u32）、按 lane 循环移位（含索引取模与负位移）、洗牌索引不足时 panic、点积/平方和/范数的累加顺序、乘积累积顺序、`exp` / `log` / `exp2` / `log2` / `log10` / 取整四则与参考值逐位对拍（含尾部）、`hypot` 的 1 ulp 放宽、`pow` 在 0 底数 / 负底数 / 奇偶整数指数 / NaN 上的全部位对拍（含标量兜底逐条复核）、重叠写入、归约顺序（与 xsimd 的归约树逐位相同）、空切片、f32 正弦/余弦与 xsimd 的整批对拍、以及同 libm 的抽样对照。
 
 ### 4.2 覆盖率
 
@@ -235,6 +235,7 @@ reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
 | Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 5154 行原始位模式逐位一致（洗牌组为模块自定义语义，另有用例）；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
+| Go 的 `SinF32` / `CosF32` 与 xsimd 对同一批输入求值 | `mpr/simd/simd_math_test.go` | `testdata/simd_xsimd_avx2.txt` 的 `sin` / `cos` f32 共 16 行逐位一致（同一 SplitMix64 语料） | `GOAMD64=v3 go test ./mpr/simd -run TestTrigBatchF32` |
 | Rust 与 xsimd 对同一批输入求值 | `mpr/simd/simd.rs` 内联用例 | 与生成器同一算法重建 64 个标量语料, 比对 neg / abs / add / sub / mul / div / min / max / fma 家族 / sqrt / hypot / fdim / fmod / remainder / nextafter / clip / incr(_if) / decr(_if) / 取整六则 / 符号四则 / 类型构造与广播 / 读写 / 逻辑归约 / 转换四则 / 转置 / 交错与滑动 / 压缩与展开 / 杂项 API / 位运算五则 / `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` / `frexp` / `ldexp` / `cbrt` / `pow` / `sin` / `cos` / `sincos` / `tan` / 反三角四则 / 双曲六则 / `erf` / `erfc` / `tgamma` / `lgamma` / 四个归约 / i8–u64 全宽度的算术、最值、自增自减、归约、移位/旋转、popcount、饱和加减、平均与高低半乘 / 四个谓词与六个比较谓词、select 的位模式 | `cargo test -p quant1x-mpr simd` |
 | Go 的超越函数与 `hypot` / `pow` 与 xsimd 对同一批输入求值 | `mpr/simd/simd_math_test.go` | `testdata/simd_go_math.txt` 的 2816 行（九种一元运算 × f32 / f64 各 64，另含 128 行 hypot 与 1536 行 pow）逐位一致 | `GOAMD64=v3 go test ./mpr/simd -run 'Test(Math|Hypot|Pow)Golden'` |
 
@@ -264,5 +265,5 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | 加速层其余热点 | 三角/反三角/双曲/误差/伽马、取整与转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
-| Go 其余函数 | 三角、伽马、arm64 NEON | 按 `exp` / `log` 的同一套做法补；arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
-| Rust 其余运算 | 比较/选择、转换、洗牌、超越函数与原生核 | 按 `simd.rs` 的入口逐组补, 参考值复用 §4.6 的同一份文件 | §1 / §2 | — | 中 |
+| Go 其余函数 | 三角其余（f64、tan/sincos）、反三角、双曲、误差、伽马、arm64 NEON | f32 的 sin/cos 已按 `rem_pio2` 移植；其余同一套做法补，arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
+| Rust 原生核其余热点 | 比较/选择、归约、洗牌、三角迁到 `simd_amd64.rs` | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 低 |

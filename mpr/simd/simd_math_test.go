@@ -255,3 +255,129 @@ func TestPowGolden(t *testing.T) {
 		}
 	}
 }
+
+func sm64(state *uint64) uint64 {
+	*state += 0x9e3779b97f4a7c15
+	z := *state
+	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+	return z ^ (z >> 31)
+}
+
+// corpusF32 与参考值生成器同一套语料: 32 个边界值 + SplitMix64 补足到 64。
+func corpusF32() []float32 {
+	edges := []uint32{
+		0x00000000, 0x80000000, 0x00000001, 0x807fffff, 0x00800000, 0x80800000, 0x3f800000, 0xbf800000,
+		0x3fc00000, 0xbfc00000, 0x40200000, 0xc0200000, 0x3f000000, 0xbf000000, 0x3eaaaaab, 0xbeaaaaab,
+		0x42f60000, 0xc2f60000, 0x477fff00, 0xc77fff00, 0x4b000000, 0x4b800000, 0x4f000000, 0xcf000000,
+		0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00001, 0x7fa00001, 0x34000000,
+	}
+	out := make([]uint32, 64)
+	copy(out, edges)
+	state := uint64(0x243f6a8885a308d3) ^ (4 * 0x9e37)
+	for i := 32; i < 64; i++ {
+		out[i] = (uint32(sm64(&state)) & 0x807fffff) | 0x3f000000
+	}
+	vals := make([]float32, 64)
+	for i, b := range out {
+		vals[i] = math.Float32frombits(b)
+	}
+	return vals
+}
+
+// wantBatchRows 读 `<op> <type> <lanes> <hex...>` 的输出行。
+func wantBatchRows(t *testing.T, op, typ string, lanes int) [][]uint32 {
+	t.Helper()
+	f, err := os.Open("testdata/simd_xsimd_avx2.txt")
+	if err != nil {
+		t.Fatalf("打开参考值失败: %v", err)
+	}
+	defer f.Close()
+
+	var rows [][]uint32
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 3 || fields[0] != op || fields[1] != typ {
+			continue
+		}
+		row := make([]uint32, lanes)
+		for i := 0; i < lanes; i++ {
+			var v uint32
+			fmt.Sscanf(fields[3+i], "%x", &v)
+			row[i] = v
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func TestTrigBatchF32(t *testing.T) {
+	in := corpusF32()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float32)
+	}{{"sin", SinF32}, {"cos", CosF32}} {
+		want := wantBatchRows(t, tc.op, "f32", 8)
+		if len(want) != 8 {
+			t.Fatalf("%s: 参考值有 %d 行", tc.op, len(want))
+		}
+		for b := 0; b < 8; b++ {
+			dst := make([]float32, 8)
+			tc.fn(dst, in[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+					t.Fatalf("%s b=%d k=%d got=%08x want=%08x", tc.op, b, k,
+						math.Float32bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+}
+
+func TestTrigF32AgainstLibm(t *testing.T) {
+	vals := []float32{
+		0, float32(math.Copysign(0, -1)), 1, -1,
+		float32(math.Pi / 4), float32(math.Pi / 2), float32(-math.Pi / 2),
+		float32(20 * math.Pi), float32(-20 * math.Pi), 1e6, -1e6, 1e10, -1e10,
+		1e20, -1e20, 3.4028235e38, -3.4028235e38,
+		float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.NaN()),
+	}
+	state := uint64(0x1234_5678_9abc_def0)
+	for i := 0; i < 2048; i++ {
+		b := uint32(sm64(&state))
+		// 覆盖到中等与巨大参数: 指数取 100..200 区间.
+		exp := uint32(100 + int(b>>25)%80)
+		v := math.Float32frombits((b & 0x807fffff) | (exp << 23))
+		vals = append(vals, v, -v)
+	}
+
+	dst := make([]float32, len(vals))
+	SinF32(dst, vals)
+	for i, v := range vals {
+		want := float32(math.Sin(float64(v)))
+		if math.IsNaN(float64(want)) {
+			if !math.IsNaN(float64(dst[i])) {
+				t.Fatalf("sin NaN i=%d v=%g got=%g", i, v, dst[i])
+			}
+			continue
+		}
+		if math.Abs(float64(dst[i]-want)) > 1e-5*math.Max(1, math.Abs(float64(want))) {
+			t.Fatalf("sin i=%d v=%g got=%g want=%g", i, v, dst[i], want)
+		}
+	}
+
+	CosF32(dst, vals)
+	for i, v := range vals {
+		want := float32(math.Cos(float64(v)))
+		if math.IsNaN(float64(want)) {
+			if !math.IsNaN(float64(dst[i])) {
+				t.Fatalf("cos NaN i=%d v=%g got=%g", i, v, dst[i])
+			}
+			continue
+		}
+		if math.Abs(float64(dst[i]-want)) > 1e-5*math.Max(1, math.Abs(float64(want))) {
+			t.Fatalf("cos i=%d v=%g got=%g want=%g", i, v, dst[i], want)
+		}
+	}
+}
