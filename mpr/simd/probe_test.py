@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from mpr.simd import probe
+from mpr.simd import capability, probe
 
 _failures = []
 
@@ -82,7 +82,7 @@ check("标记小写", all(token.islower() for token in probe._parse_cpuinfo(x86_
 expect_error("没有标记行", lambda: probe._parse_cpuinfo("processor\t: 0\n", "x"))
 
 # 标记名与能力名不一致的两项: /proc/cpuinfo 的 sse4_1 / sse4_2
-aliased = probe._from_tokens({"sse4_1", "sse4_2"}, probe._LINUX_X86_TOKENS)
+aliased = probe._from_tokens({"sse4_1", "sse4_2"}, probe._token_map(capability.X86_64, "linux"))
 check("sse4 别名", aliased["sse41"] is True and aliased["sse42"] is True, str(aliased))
 check("别名缺项为假", aliased["avx2"] is False and aliased["avx512bw"] is False, str(aliased))
 
@@ -92,15 +92,18 @@ check("算力 12.0", probe._sm_arch("12.0") == "sm_120", str(probe._sm_arch("12.
 check("算力缺小数", probe._sm_arch("8") is None)
 check("算力非数字", probe._sm_arch("abc") is None)
 
-# 清单形状: 能力名固定在两组常量里, 取值只允许 bool 或 None
+# 清单形状: 能力名取自能力表, 取值只允许 bool 或 None
 manifest = probe.detect()
 check("schema", manifest["schema"] == probe.SCHEMA)
 check("os 合法", manifest["os"] in ("windows", "linux", "darwin"), str(manifest["os"]))
-check("arch 合法", manifest["arch"] in ("x86_64", "aarch64"), str(manifest["arch"]))
-names = probe.X86_FEATURES if manifest["arch"] == "x86_64" else probe.ARM_FEATURES
+check("arch 合法", manifest["arch"] in (capability.X86_64, capability.AARCH64), str(manifest["arch"]))
+names = capability.FEATURES[manifest["arch"]]
 check("能力名齐全", set(manifest["features"]) == set(names), str(sorted(manifest["features"])))
 check("能力值类型", all(isinstance(v, bool) or v is None for v in manifest["features"].values()),
       str(manifest["features"]))
+check("内核与降级", (manifest["kernel"], manifest["fallback"]) ==
+      capability.select_kernel(manifest["arch"], manifest["features"]),
+      f"{manifest['kernel']} / {manifest['fallback']}")
 check("NUMA 节点数", manifest["numa_nodes"] is None or manifest["numa_nodes"] >= 1,
       str(manifest["numa_nodes"]))
 check("加速器列表", isinstance(manifest["accelerators"], list))

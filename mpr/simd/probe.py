@@ -7,8 +7,9 @@
 清单只描述**当前主机**: CPU 架构、SIMD 扩展、NUMA 节点数与可见的加速器。构建期用它决定
 把哪些核编进产物, 装机与排障时用它核对产物与主机; 运行期分派由各语言自己检测, 不经过本模块。
 
-能力名是跨语言分派表的键, 与 `mpr/simd/simd.md` §5 的能力表一致。取不到的能力记 `null`
-(未知), 与「确定不支持」的 `false` 分开。
+能力名与探测键取自 `mpr.simd.capability` 的能力表, 清单里的 `kernel` / `fallback` 也由那张表
+按本机能力算出来。取不到的能力记 `null`(未知), 与「确定不支持」的 `false` 分开; 未知不算命中,
+所以缺 `fma` 的机器会稳定退到 `generic`。
 
 用法: `python -m mpr.simd.probe [--output cap.json]`。
 """
@@ -25,50 +26,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+from mpr.simd.capability import AARCH64, DETECTION, FEATURES, X86_64, select_kernel
+
 SCHEMA = 1
 
-# 能力名按输出顺序排列; 取名对齐 Linux HWCAP 与 Go 的 `internal/cpu`, 避免漏项
-X86_FEATURES = ("sse2", "ssse3", "sse41", "sse42", "avx", "fma", "avx2", "f16c",
-                "avx512f", "avx512bw", "avx512dq", "avx512vl", "bmi2", "popcnt")
-ARM_FEATURES = ("asimd", "asimdhp", "asimddp", "asimdfhm", "asimdrdm", "jscvt", "fcma",
-                "sve", "sve2", "i8mm", "bf16")
-
 _MACHINES = {
-    "amd64": "x86_64",
-    "x86_64": "x86_64",
-    "arm64": "aarch64",
-    "aarch64": "aarch64",
-}
-
-# /proc/cpuinfo 的标记名与能力名不总是一致(sse4_1 / sse4_2)
-_LINUX_X86_TOKENS = {"sse2": "sse2", "ssse3": "ssse3", "sse41": "sse4_1", "sse42": "sse4_2",
-                     "avx": "avx", "fma": "fma", "avx2": "avx2", "f16c": "f16c",
-                     "avx512f": "avx512f", "avx512bw": "avx512bw", "avx512dq": "avx512dq",
-                     "avx512vl": "avx512vl", "bmi2": "bmi2", "popcnt": "popcnt"}
-
-# macOS 的 machdep.cpu.* 标记名
-_MACOS_X86_TOKENS = {"sse2": "sse2", "ssse3": "ssse3", "sse41": "sse4.1", "sse42": "sse4.2",
-                     "avx": "avx1.0", "fma": "fma", "avx2": "avx2", "f16c": "f16c",
-                     "avx512f": "avx512f", "avx512bw": "avx512bw", "avx512dq": "avx512dq",
-                     "avx512vl": "avx512vl", "bmi2": "bmi2", "popcnt": "popcnt"}
-
-# Windows 的 IsProcessorFeaturePresent 下标; 表里没有的项记未知
-_WINDOWS_X86 = {"sse2": 10, "ssse3": 36, "sse41": 37, "sse42": 38,
-                "avx": 39, "avx2": 40, "avx512f": 41}
-
-# macOS 的 sysctl 名
-_MACOS_ARM = {
-    "asimd": "hw.optional.AdvSIMD",
-    "asimdhp": "hw.optional.arm.FEAT_FP16",
-    "asimddp": "hw.optional.arm.FEAT_DotProd",
-    "asimdfhm": "hw.optional.arm.FEAT_FHM",
-    "asimdrdm": "hw.optional.arm.FEAT_RDM",
-    "jscvt": "hw.optional.arm.FEAT_JSCVT",
-    "fcma": "hw.optional.arm.FEAT_FCMA",
-    "sve": "hw.optional.arm.FEAT_SVE",
-    "sve2": "hw.optional.arm.FEAT_SVE2",
-    "i8mm": "hw.optional.arm.FEAT_I8MM",
-    "bf16": "hw.optional.arm.FEAT_BF16",
+    "amd64": X86_64,
+    "x86_64": X86_64,
+    "arm64": AARCH64,
+    "aarch64": AARCH64,
 }
 
 
@@ -194,6 +160,33 @@ def _from_tokens(tokens: set[str], mapping: dict[str, str]) -> dict[str, bool | 
     return values
 
 
+def _windows_features(arch: str) -> dict[str, bool | None]:
+    """按表取 Windows 的 `IsProcessorFeaturePresent` 项
+
+    表里没有对应下标的项(FMA、AVX-512 的其余子集、BMI2、POPCNT)记 `null`, 不拿推断顶替。
+
+    :param arch: 架构名
+    :return: 能力名 → 是否支持
+    """
+    values: dict[str, bool | None] = {}
+    for name in FEATURES[arch]:
+        index = DETECTION[name].windows
+        values[name] = None if index is None else _windows_present(index)
+    return values
+
+
+def _token_map(arch: str, current_os: str) -> dict[str, str]:
+    """从表里抽某平台的「能力名 → 标记名」
+
+    :param arch: 架构名
+    :param current_os: `linux` / `darwin`
+    :return: 能力名 → 标记名
+    """
+    if current_os == "linux":
+        return {name: DETECTION[name].linux for name in FEATURES[arch]}
+    return {name: DETECTION[name].macos for name in FEATURES[arch]}
+
+
 def _x86_features(current_os: str) -> tuple[dict[str, bool | None], str]:
     """x86 的能力表
 
@@ -201,12 +194,10 @@ def _x86_features(current_os: str) -> tuple[dict[str, bool | None], str]:
     :return: (能力名 → 是否支持, 探测来源)
     """
     if current_os == "windows":
-        values = {name: _windows_present(_WINDOWS_X86[name]) if name in _WINDOWS_X86 else None
-                  for name in X86_FEATURES}
-        return values, "windows_api"
+        return _windows_features(X86_64), "windows_api"
     if current_os == "linux":
-        return _from_tokens(_linux_tokens(), _LINUX_X86_TOKENS), "proc_cpuinfo"
-    return _from_tokens(_macos_x86_tokens(), _MACOS_X86_TOKENS), "sysctl"
+        return _from_tokens(_linux_tokens(), _token_map(X86_64, "linux")), "proc_cpuinfo"
+    return _from_tokens(_macos_x86_tokens(), _token_map(X86_64, "darwin")), "sysctl"
 
 
 def _arm_features(current_os: str) -> tuple[dict[str, bool | None], str]:
@@ -217,13 +208,12 @@ def _arm_features(current_os: str) -> tuple[dict[str, bool | None], str]:
     :raises RuntimeError: Windows on ARM 没有可用的系统接口
     """
     if current_os == "linux":
-        tokens = _linux_tokens()
-        return {name: name in tokens for name in ARM_FEATURES}, "proc_cpuinfo"
+        return _from_tokens(_linux_tokens(), _token_map(AARCH64, "linux")), "proc_cpuinfo"
     if current_os == "darwin":
         values: dict[str, bool | None] = {}
         found = False
-        for name, key in _MACOS_ARM.items():
-            value = _sysctl(key)
+        for name in FEATURES[AARCH64]:
+            value = _sysctl(DETECTION[name].macos)
             if value is None:
                 values[name] = None
                 continue
@@ -302,16 +292,19 @@ def detect() -> dict:
     """
     current_os = os_name()
     arch = machine()
-    if arch == "x86_64":
+    if arch == X86_64:
         features, source = _x86_features(current_os)
     else:
         features, source = _arm_features(current_os)
+    kernel, fallback = select_kernel(arch, features)
     return {
         "schema": SCHEMA,
         "os": current_os,
         "arch": arch,
         "features": features,
         "feature_source": source,
+        "kernel": kernel,
+        "fallback": fallback,
         "numa_nodes": numa_nodes(),
         "accelerators": accelerators(),
     }
