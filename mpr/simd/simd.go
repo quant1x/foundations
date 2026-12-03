@@ -7,7 +7,10 @@
 // 其它构建退回标量循环。语义与 xsimd 14.3.0 的 AVX2 构建对齐。
 package simd
 
-import "math"
+import (
+	"math"
+	"unsafe"
+)
 
 func minLen[T any](a []T, others ...[]T) int {
 	n := len(a)
@@ -17,6 +20,17 @@ func minLen[T any](a []T, others ...[]T) int {
 		}
 	}
 	return n
+}
+
+// minN 返回各切片长度的最小值；mask 与数据不是同一元素类型，不能共用 minLen。
+func minN(v ...int) int {
+	m := v[0]
+	for _, x := range v[1:] {
+		if x < m {
+			m = x
+		}
+	}
+	return m
 }
 
 // AddF32 计算 dst[i] = a[i] + b[i]，长度取三者最小值。
@@ -731,4 +745,489 @@ func SubU64(dst, a, b []uint64) {
 	for i := head; i < n; i++ {
 		dst[i] = a[i] - b[i]
 	}
+}
+
+// AbsF32 计算 dst[i] = |a[i]|，等价于清掉符号位（-0 与 NaN 只改符号）。
+func AbsF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		absF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Float32frombits(math.Float32bits(a[i]) &^ (1 << 31))
+	}
+}
+
+// NegF32 计算 dst[i] = -a[i]，按位翻转符号（-0 变成 +0）。
+func NegF32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		negF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Float32frombits(math.Float32bits(a[i]) ^ (1 << 31))
+	}
+}
+
+// AbsF64 计算 dst[i] = |a[i]|，等价于清掉符号位。
+func AbsF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		absF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Float64frombits(math.Float64bits(a[i]) &^ (1 << 63))
+	}
+}
+
+// NegF64 计算 dst[i] = -a[i]，按位翻转符号。
+func NegF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		negF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Float64frombits(math.Float64bits(a[i]) ^ (1 << 63))
+	}
+}
+
+// CmpEqF32 逐 lane 比较 dst 与 b 相等时为真；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpEqF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpEqF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] == b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpNeF32 逐 lane 比较 两者不等时为真（含 NaN）；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpNeF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpNeF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] != b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpLtF32 逐 lane 比较 a 小于 b 时为真；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpLtF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpLtF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpLeF32 逐 lane 比较 a 小于等于 b 时为真；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpLeF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpLeF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] <= b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpGtF32 逐 lane 比较 a 大于 b 时为真；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpGtF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpGtF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] > b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpGeF32 逐 lane 比较 a 大于等于 b 时为真；真写 ^uint31(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpGeF32(mask []uint32, a, b []float32) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 7
+	if head > 0 {
+		cmpGeF32(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] >= b[i] {
+			mask[i] = ^uint32(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpEqF64 逐 lane 比较 dst 与 b 相等时为真；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpEqF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpEqF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] == b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpNeF64 逐 lane 比较 两者不等时为真（含 NaN）；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpNeF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpNeF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] != b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpLtF64 逐 lane 比较 a 小于 b 时为真；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpLtF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpLtF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] < b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpLeF64 逐 lane 比较 a 小于等于 b 时为真；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpLeF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpLeF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] <= b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpGtF64 逐 lane 比较 a 大于 b 时为真；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpGtF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpGtF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] > b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// CmpGeF64 逐 lane 比较 a 大于等于 b 时为真；真写 ^uint63(0)，假写 0，NaN 语义与 IEEE 一致。
+func CmpGeF64(mask []uint64, a, b []float64) {
+	n := minN(len(mask), len(a), len(b))
+	head := n &^ 3
+	if head > 0 {
+		cmpGeF64(&mask[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		if a[i] >= b[i] {
+			mask[i] = ^uint64(0)
+		} else {
+			mask[i] = 0
+		}
+	}
+}
+
+// SelectF32 计算 dst[i] = mask[i] 的最高位为 1 ? a[i] : b[i]。
+func SelectF32(dst, a, b []float32, mask []uint32) {
+	n := minN(len(dst), len(a), len(b), len(mask))
+	head := n &^ 7
+	if head > 0 {
+		selectF32(&dst[0], &a[0], &b[0], &mask[0], head)
+	}
+	for i := head; i < n; i++ {
+		if mask[i]>>31 != 0 {
+			dst[i] = a[i]
+		} else {
+			dst[i] = b[i]
+		}
+	}
+}
+
+// SelectF64 计算 dst[i] = mask[i] 的最高位为 1 ? a[i] : b[i]。
+func SelectF64(dst, a, b []float64, mask []uint64) {
+	n := minN(len(dst), len(a), len(b), len(mask))
+	head := n &^ 3
+	if head > 0 {
+		selectF64(&dst[0], &a[0], &b[0], &mask[0], head)
+	}
+	for i := head; i < n; i++ {
+		if mask[i]>>63 != 0 {
+			dst[i] = a[i]
+		} else {
+			dst[i] = b[i]
+		}
+	}
+}
+
+// ToInt32 计算 dst[i] = int32(a[i])：向零截断，NaN 与越界值取 math.MinInt32（同 vcvttps2dq）。
+func ToInt32(dst []int32, a []float32) {
+	n := minN(len(dst), len(a))
+	head := n &^ 7
+	if head > 0 {
+		toInt32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		if math.IsNaN(float64(a[i])) || a[i] >= 2147483648 || a[i] < -2147483648 {
+			dst[i] = math.MinInt32
+		} else {
+			dst[i] = int32(a[i])
+		}
+	}
+}
+
+// ToFloat32 计算 dst[i] = float32(a[i])，按最近偶数舍入（同 vcvtdq2ps）。
+func ToFloat32(dst []float32, a []int32) {
+	n := minN(len(dst), len(a))
+	head := n &^ 7
+	if head > 0 {
+		toFloat32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(a[i])
+	}
+}
+
+// WidenF32 把 f32 逐 lane 扩成 f64（vcvtps2pd）。
+func WidenF32(dst []float64, a []float32) {
+	n := minN(len(dst), len(a))
+	head := n &^ 3
+	if head > 0 {
+		widenF32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float64(a[i])
+	}
+}
+
+// NarrowF64 把 f64 逐 lane 收窄成 f32（vcvtpd2ps），溢出得到 ±inf。
+func NarrowF64(dst []float32, a []float64) {
+	n := minN(len(dst), len(a))
+	head := n &^ 3
+	if head > 0 {
+		narrowF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = float32(a[i])
+	}
+}
+
+// SwizzleF32 以 idx 的前 8 个元素为索引模板，逐块重排 a：dst[i] = a[块首 + idx[i]%8]。
+// len(idx) 不足 8 时 panic。
+func SwizzleF32(dst, a []float32, idx []uint32) {
+	if len(idx) < 8 {
+		panic("simd: SwizzleF32 需要至少 8 个索引")
+	}
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		swizzleF32(&dst[0], &a[0], &idx[0], head)
+	}
+	for i := head; i < n; i += 8 {
+		for k := 0; k < 8 && i+k < n; k++ {
+			dst[i+k] = a[i+int(idx[k]&7)]
+		}
+	}
+}
+
+// SwizzleF64 以 idx 的前 4 个元素为索引模板，逐块重排 a：dst[i] = a[块首 + idx[i]%4]。
+// len(idx) 不足 4 时 panic。AVX2 没有按 qword 变址的 permute，这里把每个 f64 拆成
+// 两个相邻的 32 位 lane，复用 VPERMPS。
+func SwizzleF64(dst, a []float64, idx []uint64) {
+	if len(idx) < 4 {
+		panic("simd: SwizzleF64 需要至少 4 个索引")
+	}
+	n := minLen(dst, a)
+	if n == 0 {
+		return
+	}
+	var pi [8]uint32
+	for i := 0; i < 4; i++ {
+		k := uint32(idx[i] & 3)
+		pi[2*i], pi[2*i+1] = 2*k, 2*k+1
+	}
+	df := unsafe.Slice((*float32)(unsafe.Pointer(&dst[0])), 2*n)
+	af := unsafe.Slice((*float32)(unsafe.Pointer(&a[0])), 2*n)
+	SwizzleF32(df, af, pi[:])
+}
+
+// RotateLeftF32 逐块把 lane 向左循环移 m 位：dst[i] = a[块首 + (i+m)%8]。
+func RotateLeftF32(dst, a []float32, m int) {
+	k := ((m % 8) + 8) % 8
+	var idx [8]uint32
+	for i := range idx {
+		idx[i] = uint32((i + k) % 8)
+	}
+	SwizzleF32(dst, a, idx[:])
+}
+
+// RotateRightF32 逐块把 lane 向右循环移 m 位：dst[i] = a[块首 + (i-m)%8]。
+func RotateRightF32(dst, a []float32, m int) {
+	k := ((m % 8) + 8) % 8
+	RotateLeftF32(dst, a, 8-k)
+}
+
+// RotateLeftF64 逐块把 lane 向左循环移 m 位：dst[i] = a[块首 + (i+m)%4]。
+func RotateLeftF64(dst, a []float64, m int) {
+	k := ((m % 4) + 4) % 4
+	var idx [4]uint64
+	for i := range idx {
+		idx[i] = uint64((i + k) % 4)
+	}
+	SwizzleF64(dst, a, idx[:])
+}
+
+// RotateRightF64 逐块把 lane 向右循环移 m 位：dst[i] = a[块首 + (i-m)%4]。
+func RotateRightF64(dst, a []float64, m int) {
+	k := ((m % 4) + 4) % 4
+	RotateLeftF64(dst, a, 4-k)
+}
+
+// ClipF32 计算 dst[i] = min(hi[i], max(a[i], lo[i]))。
+// 任一侧为 NaN 时按 max 取 a、min 取 hi 的约定返回（与 xsimd 的 clip 一致）。
+func ClipF32(dst, a, lo, hi []float32) {
+	n := minN(len(dst), len(a), len(lo), len(hi))
+	head := n &^ 7
+	if head > 0 {
+		clipF32(&dst[0], &a[0], &lo[0], &hi[0], head)
+	}
+	for i := head; i < n; i++ {
+		t := a[i]
+		if lo[i] > t {
+			t = lo[i]
+		}
+		if t < hi[i] {
+			dst[i] = t
+		} else {
+			dst[i] = hi[i]
+		}
+	}
+}
+
+// ClipF64 计算 dst[i] = min(hi[i], max(a[i], lo[i]))。
+func ClipF64(dst, a, lo, hi []float64) {
+	n := minN(len(dst), len(a), len(lo), len(hi))
+	head := n &^ 3
+	if head > 0 {
+		clipF64(&dst[0], &a[0], &lo[0], &hi[0], head)
+	}
+	for i := head; i < n; i++ {
+		t := a[i]
+		if lo[i] > t {
+			t = lo[i]
+		}
+		if t < hi[i] {
+			dst[i] = t
+		} else {
+			dst[i] = hi[i]
+		}
+	}
+}
+
+// DotF32 返回 a 与 b 的点积：整批按 lane 用 FMA 累加，再按 xsimd 的归约树求和，
+// 不足一批的尾部用标量乘加顺序累加。长度取两者最小值。
+func DotF32(a, b []float32) float32 {
+	n := minLen(a, b)
+	head := n &^ 7
+	var sum float32
+	if head > 0 {
+		sum = dotF32(&a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		sum += a[i] * b[i]
+	}
+	return sum
+}
+
+// SumSquaresF32 返回 a 的平方和，累加顺序与 DotF32(a, a) 相同。
+func SumSquaresF32(a []float32) float32 {
+	return DotF32(a, a)
+}
+
+// NormF32 返回 a 的欧氏范数，即 SumSquaresF32 的平方根。
+func NormF32(a []float32) float32 {
+	return float32(math.Sqrt(float64(SumSquaresF32(a))))
+}
+
+// DotF64 返回 a 与 b 的点积；累加与归约顺序同 DotF32。
+func DotF64(a, b []float64) float64 {
+	n := minLen(a, b)
+	head := n &^ 3
+	var sum float64
+	if head > 0 {
+		sum = dotF64(&a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		sum += a[i] * b[i]
+	}
+	return sum
+}
+
+// SumSquaresF64 返回 a 的平方和，累加顺序与 DotF64(a, a) 相同。
+func SumSquaresF64(a []float64) float64 {
+	return DotF64(a, a)
+}
+
+// NormF64 返回 a 的欧氏范数，即 SumSquaresF64 的平方根。
+func NormF64(a []float64) float64 {
+	return math.Sqrt(SumSquaresF64(a))
 }

@@ -15,7 +15,7 @@ Zig 与 Go 为对等实现。Python / Rust 列不参与本模块判定。锚点�
 **当前位置与下一步**：Zig 的通用语义层已收口（含 8/16 位与洗牌），并已补**原生加速层**：
 `native.zig` 按目标架构选 AVX2 / NEON，覆盖 f32 / f64 的算术、FMA、开方、
 `rsqrt` / `reciprocal`、`min` / `max`、归约与读写；其余函数继续回落通用实现。
-Go 侧已用 Plan 9 汇编覆盖 f32 / f64 核心与整数加减乘/最值，超越函数、洗牌与转换尚未落地。
+Go 侧已用 Plan 9 汇编覆盖 f32 / f64 核心、整数加减乘/最值、比较与选择、类型转换、截断与洗牌，并补了点积/范数这类融合核；超越函数尚未落地。
 Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_arm.zig`。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -23,7 +23,7 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 生产实现 | Rust（生产） | — | 未参与 | 同上 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
-| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` | 部分落地 | f32 / f64 核心、整数加减乘与最值、归约；`GOAMD64=v3` 走 AVX2，其余标量兜底 |
+| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` | 部分落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、归约；`GOAMD64=v3` 走 AVX2，其余标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
 | 加速 | Zig（AVX2 / NEON） | `mpr/simd/native.zig` + `native_x86.zig` / `native_arm.zig` | 部分落地 | f32 / f64 核心核；其余回落通用实现 |
 
@@ -57,6 +57,11 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
   对拍时这些输入被跳过（参考值生成器会挂起）。
 - **不保证逐位一致的部分**：`rsqrt` / `reciprocal` 是精确实现，不是 xsimd 的 `rcpps` /
   `rsqrtps` 近似值；NaN 的符号与载荷不属契约，对拍时只要求两侧同为 NaN。
+- **点积的累加顺序**：`Dot*` 先用 FMA 按 lane 累加每个整批，再按 `reduce_add` 的归约树求和，
+  不足一批的尾部按标量乘加顺序累加；`SumSquares*` 与 `Norm*` 复用同一顺序。xsimd 没有点积，
+  这条是模块扩展，不与锚点对拍。
+- **Go 的比较掩码**：`Cmp*` 用 `[]uint32`（f32）/ `[]uint64`（f64）承载每个 lane 的掩码，
+  真为全 1、假为 0；`Select` 只看 lane 的最高位，与 `vblendvps` / `vblendvpd` 的语义一致。
 - **Go 的整数覆盖**：8 位只有加减与最值（AVX2 没有字节乘法），16 / 32 位补齐乘法
   （`vpmullw` / `vpmulld`），64 位只有加减（64 位 `min` / `max` 需要 AVX-512 的
   `vpminsq` / `vpmaxsq`）。Go 的 f64 `rsqrt` / `reciprocal` 走精确的 `vsqrtpd` + `vdivpd`，
@@ -66,12 +71,12 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
 | --- | --- | --- | --- | --- | --- | --- |
 | 类型构造与广播 | — | — | `batch` / `broadcast` | — | `Batch` / `BoolOf` / `splat` / `broadcast` | 已落地 |
 | 对齐 / 非对齐读写 | — | — | `load` / `store` | — | `load` / `loadAligned` / `store` / `storeAligned` | 已落地 |
-| 算术与自增自减 | — | — | `add` / `sub` / `mul` / `div` / `neg` | `Add/Sub/Mul/Div`（F32/F64）、`Add/Sub`（I8/U8/I64/U64）、`Add/Sub/Mul`（I16/U16/I32/U32） | `add` / `sub` / `mul` / `div` / `neg` / `incr` / `decr` | 已落地 |
+| 算术与自增自减 | — | — | `add` / `sub` / `mul` / `div` / `neg` | `Add/Sub/Mul/Div`（F32/F64）、`Neg`（F32/F64）、`Add/Sub`（I8/U8/I64/U64）、`Add/Sub/Mul`（I16/U16/I32/U32） | `add` / `sub` / `mul` / `div` / `neg` / `incr` / `decr` | 已落地 |
 | 条件自增自减 | — | — | `incr_if` / `decr_if` | — | `incrIf` / `decrIf` | 已落地 |
 | 饱和、平均、高低半乘 | — | — | `sadd` / `ssub` / `avg` / `avgr` / `mul_hi` / `mul_lo` | — | `sadd` / `ssub` / `avg` / `avgr` / `mulHi` / `mulLo` | 已落地 |
 | FMA 家族 | — | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | `FMAF32` / `FMAF64` | `fma` / `fms` / `fnma` / `fnms` / `fmas` | 已落地 |
-| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | `SqrtF32` / `SqrtF64` | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
-| 最小 / 最大 / 截断 | — | — | `min` / `max` / `clip` | `Min` / `Max`（F32/F64/I8–I32/U8–U32） | `min` / `max` / `clip` | 已落地 |
+| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | `AbsF32` / `AbsF64`、`SqrtF32` / `SqrtF64` | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
+| 最小 / 最大 / 截断 | — | — | `min` / `max` / `clip` | `Min` / `Max`（F32/F64/I8–I32/U8–U32）、`Clip`（F32/F64） | `min` / `max` / `clip` | 已落地 |
 | 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
 | 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | — | `pow` / `cbrt` | — | `pow` / `cbrt` | 已落地 |
@@ -83,14 +88,15 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
 | 伽马函数 | — | — | `tgamma` / `lgamma` | — | `tgamma` / `lgamma` | 已落地 |
 | 浮点分解与余数 | — | — | `frexp` / `ldexp` / `nextafter` / `remainder` | — | `frexp` / `ldexp` / `nextafter` / `remainder` | 已落地 |
 | 符号与符号位 | — | — | `sign` / `signnz` / `copysign` / `bitofsign` | — | `sign` / `signnz` / `copysign` / `bitofsign` | 已落地 |
-| 比较与选择 | — | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
+| 比较与选择 | — | — | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | `CmpEq/Ne/Lt/Le/Gt/Ge`（F32/F64）、`Select`（F32/F64） | `eq` / `neq` / `lt` / `le` / `gt` / `ge` / `select` | 已落地 |
 | 逻辑归约 | — | — | `all` / `any` / `none` / `count` | — | `all` / `any` / `none` / `count` | 已落地 |
 | 位运算 | — | — | `bitwise_*` | — | `bitwiseAnd` / `bitwiseOr` / `bitwiseXor` / `bitwiseNot` / `bitwiseAndNot` | 已落地 |
 | 移位与位旋转 | — | — | `bitwise_lshift` / `bitwise_rshift` / `rotl` / `rotr` | — | `bitwiseLshift` / `bitwiseRshift` / `rotl` / `rotr` | 已落地 |
-| 类型转换 | — | — | `batch_cast` / `to_int` / `to_float` / `bitwise_cast` | — | `batchCast` / `toInt` / `toFloat` / `bitwiseCast` | 已落地 |
+| 类型转换 | — | — | `batch_cast` / `to_int` / `to_float` / `bitwise_cast` | `ToInt32` / `ToFloat32` / `WidenF32` / `NarrowF64` | `batchCast` / `toInt` / `toFloat` / `bitwiseCast` | 已落地 |
 | 谓词 | — | — | `isnan` / `isinf` / `isfinite` / `is_flint` | — | `isnan` / `isinf` / `isfinite` / `isFlint` | 已落地 |
 | 归约 | — | — | `reduce_add` / `reduce_mul` / `reduce_min` / `reduce_max` | `ReduceAddF32` / `ReduceAddF64` | `reduceAdd` / `reduceMul` / `reduceMin` / `reduceMax` | 部分落地（Go 只有 reduce_add） |
-| 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | — | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
+| 点积与范数（模块扩展） | — | — | — | `DotF32` / `DotF64`、`SumSquaresF32` / `SumSquaresF64`、`NormF32` / `NormF64` | — | 已落地（Go） |
+| 洗牌与整批旋转 | — | — | `swizzle` / `rotate_left` / `rotate_right` | `Swizzle`（F32/F64）、`RotateLeft` / `RotateRight`（F32/F64） | `swizzle` / `rotateLeft` / `rotateRight` | 已落地 |
 | 矩阵转置 | — | — | `transpose` | — | `transpose` | 已落地 |
 | 交错与滑动 | — | — | `zip_hi` / `zip_lo` / `slide_left` / `slide_right` | — | `zipHi` / `zipLo` / `slideLeft` / `slideRight` | 已落地（模块自定义语义，不参与对拍） |
 | 掩码压缩与展开 | — | — | `compress` / `expand` | — | `compress` / `expand` | 已落地（模块自定义语义，不参与对拍） |
@@ -117,15 +123,16 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列尚未落地。Zig 列写 `native.*` 
 | 平方根 | `vsqrtps` / `vsqrtpd` | `fsqrt` | `xsimd::sqrt` | — | `native.sqrt` | `SqrtF32` / `SqrtF64` |
 | 平方根倒数（近似） | `vrsqrtps`（f64 先 `vcvtpd2ps` → `vrsqrtps` → `vcvtps2pd`） | `frsqrte`（`.4s` / `.2d`） | `xsimd::rsqrt` | — | `native.rsqrt` | `RsqrtF32`（`vrsqrtps`）；f64 无近似指令，`RsqrtF64` 走 `vsqrtpd` + `vdivpd` |
 | 倒数（近似） | `vrcpps`（f64 用精确除法） | `frecpe`（`.4s` / `.2d`） | `xsimd::reciprocal` | — | `native.reciprocal` | `ReciprocalF32`（`vrcpps`）；`ReciprocalF64` 走 `vdivpd` |
-| 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max`（转发 `select` 实现） | `Min` / `Max`（F32/F64）；整数用 `vpmins*/vpmaxs*` |
-| 绝对值 | `vandps` / `vandpd`（清符号位） | `fabs` | `xsimd::abs` | — | `native.abs` | — |
-| 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `native.eq` 等 | — |
-| 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `native.select` | — |
+| 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max`（转发 `select` 实现） | `Min` / `Max`（F32/F64）；整数用 `vpmins*/vpmaxs*`；`Clip` = `vmaxps` + `vminps` |
+| 绝对值 | `vandps` / `vandpd`（清符号位） | `fabs` | `xsimd::abs` | — | `native.abs` | `AbsF32` / `AbsF64`（`vandps/pd` 清符号位）、`NegF32` / `NegF64`（`vxorps/pd`） |
+| 比较 | `vcmpps` / `vcmppd` | `fcmeq` / `fcmgt` / `fcmge` | `xsimd::eq` 等 | — | `native.eq` 等 | `CmpEq/Ne/Lt/Le/Gt/Ge`（`vcmpps/pd`） |
+| 选择 | `vblendvps` / `vblendvpd` | `bsl` / `bit` | `xsimd::select` | — | `native.select` | `SelectF32` / `SelectF64`（`vblendvps/pd`） |
 | 整数加 / 乘 | `vpaddd/q` / `vpmulld` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | `Add/Sub/Mul`（I16/U16/I32/U32）、`Add/Sub`（I64/U64） |
 | 归约求和 | `vextractf128` + `vaddps` + `vhaddps` | `faddp` / `addv` | `xsimd::reduce_add` | — | `native.reduceAdd` | `ReduceAddF32` / `ReduceAddF64` |
+| 点积 / 范数 | `vfmadd231ps/pd` + `vextractf128` + 归约 | — | — | — | — | `DotF32` / `DotF64`（`vfmadd231ps/pd` 累加后归约） |
 | 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `native.exp` 等（原生宽度, common 多项式） | — |
-| 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `native.swizzle`；`zip/slide/compress/expand` 仍为通用 | — |
-| 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `native.batchCast` | — |
+| 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `native.swizzle`；`zip/slide/compress/expand` 仍为通用 | `SwizzleF32`（`vpermps`）；f64 没有 qword 变址 permute，`SwizzleF64` 用成对 32 位索引复用 `vpermps` |
+| 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `native.batchCast` | `ToInt32` / `ToFloat32`（`vcvttps2dq` / `vcvtdq2ps`）、`WidenF32` / `NarrowF64`（`vcvtps2pd` / `vcvtpd2ps`） |
 | 读写 | `vmovups` / `vmovaps` | `ldr` / `str`（`q`） | `xsimd::load` / `store` | — | `native.load` / `store` | — |
 | 8 / 16 位算术 | `vpaddb/w`、`vpmullw` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | `Add/Sub`（I8/U8）、`Add/Sub/Mul`（I16/U16）、`Min` / `Max` |
 | popcount | AVX2 无单条；SWAR / 标量 | `cnt` | `xsimd::popcount` | — | `simd.popcount`（通用） | — |
@@ -160,13 +167,13 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | Python（spec） | — | — | 未参与 |
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | `mpr/simd/simd_test.go` | 8 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
+| Go | `mpr/simd/simd_test.go` | 16 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 15 | `zig test mpr/simd/simd_test.zig` |
 | Zig（加速层） | `mpr/simd/native_test.zig` | 1 | `zig test mpr/simd/native_test.zig` |
 
 十五个 Zig 用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌。
 
-八个 Go 用例：f32 / f64 的逐元素算术（覆盖整批、尾部与非对齐起点）、开方与近似倒数（容差 1.5e-3）、FMA 单次舍入、`min` / `max` 的 NaN 与 ±0 取值、各宽度整数的回绕与最值、重叠写入、归约顺序（与 xsimd 的归约树逐位相同）、空切片。
+十六个 Go 用例：f32 / f64 的逐元素算术（覆盖整批、尾部与非对齐起点）、开方与近似倒数（容差 1.5e-3）、FMA 单次舍入、`min` / `max` 的 NaN 与 ±0 取值、各宽度整数的回绕与最值、绝对值与按位取负、六个比较谓词（含 NaN 与 ±0）、选择只看掩码最高位、浮点/整数转换（截断、越界取 `MinInt32`、收窄溢出为 ±inf）、`Clip` 的边界与 NaN、按 lane 循环移位（含索引取模与负位移）、洗牌索引不足时 panic、点积/平方和/范数的累加顺序、重叠写入、归约顺序（与 xsimd 的归约树逐位相同）、空切片。
 
 ### 4.2 覆盖率
 
@@ -206,7 +213,10 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 详见 `labs/bench/simd/README.md`。
 
 Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2.3×）、`AddI32` 约 81 ns 对 133 ns（1.6×）、
-`AddF64` 约 135 ns 对 158 ns（1.2×）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）。
+`AddF64` 约 135 ns 对 158 ns（1.2×）、`CmpGtF32` 约 70 ns 对 137 ns（2.0×）、
+`SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
+`SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
+`DotF32` 约 84 ns 对 455 ns（5.4×）。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
@@ -240,5 +250,5 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | 加速层其余热点 | 三角/对数/近似倒数、洗牌、转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
-| Go 其余函数 | 超越函数、洗牌、类型转换、arm64 NEON | 前四项按同一套 AVX2 汇编 + 标量兜底补；arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
+| Go 其余函数 | 超越函数、arm64 NEON | 超越函数按同一套 AVX2 汇编 + 标量兜底补；arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
 | Rust 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

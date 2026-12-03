@@ -149,3 +149,149 @@ func BenchmarkReduceAddF32Scalar(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkCmpGtF32(b *testing.B) {
+	a, bb, _ := benchF32()
+	mask := make([]uint32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		CmpGtF32(mask, a, bb)
+	}
+}
+
+func BenchmarkCmpGtF32Scalar(b *testing.B) {
+	a, bb, _ := benchF32()
+	mask := make([]uint32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range mask {
+			if a[j] > bb[j] {
+				mask[j] = ^uint32(0)
+			} else {
+				mask[j] = 0
+			}
+		}
+	}
+}
+
+func BenchmarkSelectF32(b *testing.B) {
+	a, bb, _ := benchF32()
+	mask := make([]uint32, benchN)
+	for i := range mask {
+		if i%3 == 0 {
+			mask[i] = ^uint32(0)
+		}
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(28 * benchN)
+	for i := 0; i < b.N; i++ {
+		SelectF32(dst, a, bb, mask)
+	}
+}
+
+func BenchmarkSelectF32Scalar(b *testing.B) {
+	a, bb, _ := benchF32()
+	mask := make([]uint32, benchN)
+	for i := range mask {
+		if i%3 == 0 {
+			mask[i] = ^uint32(0)
+		}
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(28 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			if mask[j]>>31 != 0 {
+				dst[j] = a[j]
+			} else {
+				dst[j] = bb[j]
+			}
+		}
+	}
+}
+
+func BenchmarkSwizzleF32(b *testing.B) {
+	a, _, _ := benchF32()
+	dst := make([]float32, benchN)
+	idx := []uint32{7, 6, 5, 4, 3, 2, 1, 0}
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		SwizzleF32(dst, a, idx)
+	}
+}
+
+func BenchmarkSwizzleF32Scalar(b *testing.B) {
+	a, _, _ := benchF32()
+	dst := make([]float32, benchN)
+	idx := []uint32{7, 6, 5, 4, 3, 2, 1, 0}
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = a[j&^7|int(idx[j&7])]
+		}
+	}
+}
+
+func BenchmarkClipF32(b *testing.B) {
+	a, _, _ := benchF32()
+	lo := make([]float32, benchN)
+	hi := make([]float32, benchN)
+	for i := range lo {
+		lo[i] = 10
+		hi[i] = 50
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		ClipF32(dst, a, lo, hi)
+	}
+}
+
+func BenchmarkClipF32Scalar(b *testing.B) {
+	a, _, _ := benchF32()
+	lo := make([]float32, benchN)
+	hi := make([]float32, benchN)
+	for i := range lo {
+		lo[i] = 10
+		hi[i] = 50
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			t := a[j]
+			if lo[j] > t {
+				t = lo[j]
+			}
+			if t < hi[j] {
+				dst[j] = t
+			} else {
+				dst[j] = hi[j]
+			}
+		}
+	}
+}
+
+func BenchmarkDotF32(b *testing.B) {
+	a, bb, _ := benchF32()
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		if DotF32(a, bb) == 0 {
+			b.Fatal("unexpected")
+		}
+	}
+}
+
+func BenchmarkDotF32Scalar(b *testing.B) {
+	a, bb, _ := benchF32()
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		var s float32
+		for j := range a {
+			s += a[j] * bb[j]
+		}
+		if s == 0 {
+			b.Fatal("unexpected")
+		}
+	}
+}

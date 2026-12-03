@@ -462,3 +462,282 @@ func subU64(dst, a, b *uint64, n int) {
 		d[i] = x[i] - y[i]
 	}
 }
+
+func absF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = math.Float32frombits(math.Float32bits(x[i]) &^ (1 << 31))
+	}
+}
+
+func negF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = math.Float32frombits(math.Float32bits(x[i]) ^ (1 << 31))
+	}
+}
+
+func absF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = math.Float64frombits(math.Float64bits(x[i]) &^ (1 << 63))
+	}
+}
+
+func negF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = math.Float64frombits(math.Float64bits(x[i]) ^ (1 << 63))
+	}
+}
+
+func cmpEqF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] == y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpNeF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] != y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpLtF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] < y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpLeF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] <= y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpGtF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] > y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpGeF32(mask *uint32, a, b *float32, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] >= y[i] {
+			m[i] = ^uint32(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpEqF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] == y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpNeF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] != y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpLtF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] < y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpLeF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] <= y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpGtF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] > y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func cmpGeF64(mask *uint64, a, b *float64, n int) {
+	m, x, y := unsafe.Slice(mask, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range m {
+		if x[i] >= y[i] {
+			m[i] = ^uint64(0)
+		} else {
+			m[i] = 0
+		}
+	}
+}
+
+func selectF32(dst, a, b *float32, mask *uint32, n int) {
+	d, x, y, m := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n), unsafe.Slice(mask, n)
+	for i := range d {
+		if m[i]>>31 != 0 {
+			d[i] = x[i]
+		} else {
+			d[i] = y[i]
+		}
+	}
+}
+
+func selectF64(dst, a, b *float64, mask *uint64, n int) {
+	d, x, y, m := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n), unsafe.Slice(mask, n)
+	for i := range d {
+		if m[i]>>63 != 0 {
+			d[i] = x[i]
+		} else {
+			d[i] = y[i]
+		}
+	}
+}
+
+func toInt32(dst *int32, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = f32ToI32(x[i])
+	}
+}
+
+// f32ToI32 复现 vcvttps2dq：向零截断，NaN 与越界值取 math.MinInt32。
+func f32ToI32(x float32) int32 {
+	if math.IsNaN(float64(x)) || x >= 2147483648 || x < -2147483648 {
+		return math.MinInt32
+	}
+	return int32(x)
+}
+
+func toFloat32(dst *float32, a *int32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = float32(x[i])
+	}
+}
+
+func widenF32(dst *float64, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = float64(x[i])
+	}
+}
+
+func narrowF64(dst *float32, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = float32(x[i])
+	}
+}
+
+func swizzleF32(dst, a *float32, idx *uint32, n int) {
+	d, x, ix := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(idx, 8)
+	for i := 0; i < n; i += 8 {
+		for k := 0; k < 8; k++ {
+			d[i+k] = x[i+int(ix[k]&7)]
+		}
+	}
+}
+
+func clipF32(dst, a, lo, hi *float32, n int) {
+	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
+	for i := range d {
+		t := x[i]
+		if l[i] > t {
+			t = l[i]
+		}
+		if t < h[i] {
+			d[i] = t
+		} else {
+			d[i] = h[i]
+		}
+	}
+}
+
+func clipF64(dst, a, lo, hi *float64, n int) {
+	d, x, l, h := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(lo, n), unsafe.Slice(hi, n)
+	for i := range d {
+		t := x[i]
+		if l[i] > t {
+			t = l[i]
+		}
+		if t < h[i] {
+			d[i] = t
+		} else {
+			d[i] = h[i]
+		}
+	}
+}
+
+func dotF32(a, b *float32, n int) float32 {
+	x, y := unsafe.Slice(a, n), unsafe.Slice(b, n)
+	var acc [8]float32
+	for i := 0; i < n; i += 8 {
+		for j := range acc {
+			acc[j] = float32(math.FMA(float64(x[i+j]), float64(y[i+j]), float64(acc[j])))
+		}
+	}
+	return ((acc[0] + acc[4]) + (acc[2] + acc[6])) + ((acc[1] + acc[5]) + (acc[3] + acc[7]))
+}
+
+func dotF64(a, b *float64, n int) float64 {
+	x, y := unsafe.Slice(a, n), unsafe.Slice(b, n)
+	var acc [4]float64
+	for i := 0; i < n; i += 4 {
+		for j := range acc {
+			acc[j] = math.FMA(x[i+j], y[i+j], acc[j])
+		}
+	}
+	return (acc[0] + acc[2]) + (acc[1] + acc[3])
+}

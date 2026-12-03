@@ -165,3 +165,84 @@ func addU64(dst, a, b *uint64, n int)
 
 //go:noescape
 func subU64(dst, a, b *uint64, n int)
+
+//go:noescape
+func absF32(dst, a *float32, n int)
+
+//go:noescape
+func negF32(dst, a *float32, n int)
+
+//go:noescape
+func cmpEqF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpNeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpLtF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpLeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpGtF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func cmpGeF32(mask *uint32, a, b *float32, n int)
+
+//go:noescape
+func selectF32(dst, a, b *float32, mask *uint32, n int)
+
+//go:noescape
+func absF64(dst, a *float64, n int)
+
+//go:noescape
+func negF64(dst, a *float64, n int)
+
+//go:noescape
+func cmpEqF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpNeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpLtF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpLeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpGtF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func cmpGeF64(mask *uint64, a, b *float64, n int)
+
+//go:noescape
+func selectF64(dst, a, b *float64, mask *uint64, n int)
+
+//go:noescape
+func toInt32(dst *int32, a *float32, n int)
+
+//go:noescape
+func toFloat32(dst *float32, a *int32, n int)
+
+//go:noescape
+func widenF32(dst *float64, a *float32, n int)
+
+//go:noescape
+func narrowF64(dst *float32, a *float64, n int)
+
+//go:noescape
+func swizzleF32(dst, a *float32, idx *uint32, n int)
+
+//go:noescape
+func clipF32(dst, a, lo, hi *float32, n int)
+
+//go:noescape
+func clipF64(dst, a, lo, hi *float64, n int)
+
+//go:noescape
+func dotF32(a, b *float32, n int) float32
+
+//go:noescape
+func dotF64(a, b *float64, n int) float64
