@@ -5,7 +5,7 @@
 //!
 //! 对外入口是 `simd.rs`; 命中原生核的运算以后在那里分派, 其余绑定到本文件。
 
-use super::{Batch, Float, Mask, Scalar};
+use super::{Batch, Float, Int, Mask, Scalar};
 
 pub(crate) fn neg<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| a[i].negate())
@@ -137,7 +137,7 @@ pub(crate) fn fmas<T: Float, const N: usize>(
     })
 }
 
-pub(crate) fn clip<T: Float, const N: usize>(
+pub(crate) fn clip<T: Scalar, const N: usize>(
     x: Batch<T, N>,
     lo: Batch<T, N>,
     hi: Batch<T, N>,
@@ -1037,4 +1037,32 @@ pub(crate) fn reduce_tree_add<T: Scalar, const N: usize>(a: [T; N]) -> T {
         n = h;
     }
     buf[0]
+}
+
+pub(crate) fn shl<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].shl(n))
+}
+
+pub(crate) fn shr<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].shr(n))
+}
+
+pub(crate) fn shl_var<T: Int, const N: usize>(a: Batch<T, N>, counts: [u32; N]) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].shl(counts[i]))
+}
+
+pub(crate) fn shr_var<T: Int, const N: usize>(a: Batch<T, N>, counts: [u32; N]) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].shr(counts[i]))
+}
+
+pub(crate) fn rotl<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].rotl(n))
+}
+
+pub(crate) fn rotr<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].rotr(n))
+}
+
+pub(crate) fn popcount<T: Int, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].popcount())
 }

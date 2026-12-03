@@ -591,6 +591,55 @@ pub trait Scalar: Copy + PartialOrd {
     fn reduce_add<const N: usize>(a: [Self; N]) -> Self;
 }
 
+/// 整数批次的位运算契约。
+pub trait Int: Scalar {
+    /// 位宽。
+    const BITS: u32;
+
+    /// 左移 (按位模式移位)。
+    fn shl(self, n: u32) -> Self;
+    /// 右移: 有符号做算术右移, 无符号做逻辑右移。
+    fn shr(self, n: u32) -> Self;
+    /// 逐 lane 循环左移。
+    fn rotl(self, n: u32) -> Self;
+    /// 逐 lane 循环右移。
+    fn rotr(self, n: u32) -> Self;
+    /// 置位数。
+    fn popcount(self) -> Self;
+}
+
+macro_rules! impl_int {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl Int for $ty {
+                const BITS: u32 = <$ty>::BITS;
+
+                fn shl(self, n: u32) -> Self {
+                    self.wrapping_shl(n)
+                }
+
+                fn shr(self, n: u32) -> Self {
+                    self.wrapping_shr(n)
+                }
+
+                fn rotl(self, n: u32) -> Self {
+                    self.rotate_left(n)
+                }
+
+                fn rotr(self, n: u32) -> Self {
+                    self.rotate_right(n)
+                }
+
+                fn popcount(self) -> Self {
+                    self.count_ones() as $ty
+                }
+            }
+        )*
+    };
+}
+
+impl_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+
 pub trait Float:
     Scalar
     + Add<Output = Self>
@@ -2882,7 +2931,7 @@ pub fn fmas<T: Float, const N: usize>(
 }
 
 /// `min(hi, max(x, lo))`; 参数顺序与 xsimd 一致。
-pub fn clip<T: Float, const N: usize>(
+pub fn clip<T: Scalar, const N: usize>(
     x: Batch<T, N>,
     lo: Batch<T, N>,
     hi: Batch<T, N>,
@@ -3183,6 +3232,41 @@ pub fn lgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 伽马函数, 与 xsimd 的 common `tgamma` 同式。
 pub fn tgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::tgamma(a)
+}
+
+/// 逐 lane 左移 `n` 位。
+pub fn shl<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    generic::shl(a, n)
+}
+
+/// 逐 lane 右移 `n` 位 (有符号算术右移)。
+pub fn shr<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    generic::shr(a, n)
+}
+
+/// 逐 lane 左移, 位移量逐 lane 给出。
+pub fn shl_var<T: Int, const N: usize>(a: Batch<T, N>, counts: [u32; N]) -> Batch<T, N> {
+    generic::shl_var(a, counts)
+}
+
+/// 逐 lane 右移, 位移量逐 lane 给出。
+pub fn shr_var<T: Int, const N: usize>(a: Batch<T, N>, counts: [u32; N]) -> Batch<T, N> {
+    generic::shr_var(a, counts)
+}
+
+/// 逐 lane 循环左移 `n` 位。
+pub fn rotl<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    generic::rotl(a, n)
+}
+
+/// 逐 lane 循环右移 `n` 位。
+pub fn rotr<T: Int, const N: usize>(a: Batch<T, N>, n: u32) -> Batch<T, N> {
+    generic::rotr(a, n)
+}
+
+/// 逐 lane 置位数。
+pub fn popcount<T: Int, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::popcount(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -4369,6 +4453,83 @@ mod tests {
                     _ => reduce_max(a),
                 };
                 assert_eq!(got, w, "{op} u32 i={i}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_int_bits() {
+        let s = corpus_i32();
+        for op in ["shl3", "shr3", "rotl3", "rotr3"] {
+            let want = want_bits32(op, "i32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let got = match op {
+                    "shl3" => shl(a, 3),
+                    "shr3" => shr(a, 3),
+                    "rotl3" => rotl(a, 3),
+                    _ => rotr(a, 3),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+        for op in ["shlv", "shrv"] {
+            let want = want_bits32(op, "i32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let c = batch_i32(&s, (i * 5 + 3) % 8);
+                let counts: [u32; 8] = core::array::from_fn(|k| (c[k] as u32) & 31);
+                let got = if op == "shlv" {
+                    shl_var(a, counts)
+                } else {
+                    shr_var(a, counts)
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+
+        let s = corpus_u32();
+        for op in ["shl3", "shr3", "rotl3", "rotr3"] {
+            let want = want_bits32(op, "u32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let got = match op {
+                    "shl3" => shl(a, 3),
+                    "shr3" => shr(a, 3),
+                    "rotl3" => rotl(a, 3),
+                    _ => rotr(a, 3),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
+            }
+        }
+        for op in ["shlv", "shrv"] {
+            let want = want_bits32(op, "u32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let c = batch_u32(&s, (i * 5 + 3) % 8);
+                let counts: [u32; 8] = core::array::from_fn(|k| c[k] & 31);
+                let got = if op == "shlv" {
+                    shl_var(a, counts)
+                } else {
+                    shr_var(a, counts)
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
+            }
+        }
+
+        let want = want_bits32("popcount", "u32");
+        for (i, w) in want.iter().enumerate() {
+            let got = popcount(batch_u32(&s, i));
+            for k in 0..8 {
+                assert_eq!(got[k], w[k], "popcount u32 i={i} k={k}");
             }
         }
     }
