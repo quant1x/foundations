@@ -478,6 +478,22 @@ log10 f32 8 ffffffff be2859f7 bd01eecc ffffffff ffffffff be974484 bd9c89a5 bd5da
 log10 f32 8 ffffffff ffffffff ffffffff be8f68c0 bd3e888c ffffffff ffffffff bd431de5
 log10 f32 8 be93eb51 ffffffff be0ac39b ffffffff bd23a264 ffffffff ffffffff ffffffff
 log10 f32 8 ffffffff ffffffff ffffffff ffffffff ffffffff bddd8a40 bdf06a3e be167638
+pow f32 8 00000000 7f800000 00000000 7f800000 7fc00000 ffffffff 3f800000 ffffffff
+pow f32 8 3f800000 3f800000 3f800000 ffffffff 3f800000 ffffffff 3eaaaaaa c0400000
+pow f32 8 3d8e74b6 ffffffff 3b295385 ffffffff 49cac9df 36fd4d52 31edce35 ffffffff
+pow f32 8 7f800000 80000000 7f800000 80000000 ffffffff ffffffff ffffffff 7f800000
+pow f32 8 ffffffff 3fabb8d4 3f88a07a ffffffff ffffffff 3f16a36c 3f5fd343 3f6a3d51
+pow f32 8 ffffffff ffffffff ffffffff 3fdddbd7 3f8d058e ffffffff ffffffff 3f685f54
+pow f32 8 3ebcc2e3 ffffffff 3eeab012 ffffffff 3f747e03 ffffffff ffffffff ffffffff
+pow f32 8 ffffffff ffffffff ffffffff ffffffff ffffffff 3f91b454 3f950be3 3f9ac3a4
+cbrt f32 8 00000000 80000000 26a14518 aa800000 2a800000 aa800000 3f800000 bf800000
+cbrt f32 8 3f9285ff bf9285ff 3fadb905 bfadb905 3f4b2ff5 bf4b2ff5 3f318020 bf318020
+cbrt f32 8 409f245f c09f245f 422144e2 c22144e2 434b2ff5 43800000 44a14518 c4a14518
+cbrt f32 8 54cb2ff5 d4cb2ff5 7f800000 ff800000 7fc00000 ffc00001 7fe00001 3ba14518
+cbrt f32 8 bf7a90cc 3f61a6c4 3f79d7a3 bf72c452 bf77944f 3f4c0f6d 3f7169e5 3f7595dd
+cbrt f32 8 bf523e72 bf4b7534 bf501d99 3f4e7a78 3f770571 bf64452e bf74cc92 3f76cf27
+cbrt f32 8 3f4d164e bf4f3b64 3f66b629 bf4efe4a 3f7844fe bf4de04f bf536885 bf53292d
+cbrt f32 8 bf58e3f1 bf6b4580 bf7684b7 bf5f9977 bf75eb06 3f6b9a89 3f69f164 3f64b293
 clip f32 8 3fc00000 bfc00000 40200000 c0200000 00800000 bf000000 3eaaaaab beaaaaab
 clip f32 8 00000000 80000000 00000001 807fffff 00800000 80800000 3f800000 bf800000
 clip f32 8 bf1baed6 bf46b6b9 bf649884 bf2a94e9 bf62ee02 3f478e7e 3f435dcb 3f36847e
@@ -1494,6 +1510,38 @@ log10 f64 4 bfc2e244d45012e3 bfb1cacfd1c7e568 ffffffffffffffff ffffffffffffffff
 log10 f64 4 ffffffffffffffff bf8c59045e6f4a80 bfd2f19efd1a37bf ffffffffffffffff
 log10 f64 4 bfa56c2e9aea489a bfc4c7d929a55210 bfbd0dfcd04fd678 bfb78dcb98b8f0f2
 log10 f64 4 bfc833898e072c78 ffffffffffffffff ffffffffffffffff ffffffffffffffff
+pow f64 4 0000000000000000 7ff0000000000000 298000000000003a ffffffffffffffff
+pow f64 4 097aad74daa14271 ffffffffffffffff 3ff0000000000000 ffffffffffffffff
+pow f64 4 3fe87d39ab8b0084 ffffffffffffffff 3ff96f0522a43f02 ffffffffffffffff
+pow f64 4 3fd6a09e667f3bcd ffffffffffffffff 3fb06c22e8802d6d ffffffffffffffff
+pow f64 4 7ff8000000000000 ffffffffffffffff 7ffc000000000001 ffffffffffffffff
+pow f64 4 42404234e8dbbe12 42c1e7592d3ee17e 3e767fa9d4b126c4 ffffffffffffffff
+pow f64 4 3ff0000000000000 ffffffffffffffff 7ff0000000000000 8000000000000000
+pow f64 4 ffffffffffffffff ffffffffffffffff ffffffffffffffff 7ff0000000000000
+pow f64 4 3fecb6901e2ac239 3fe1ed4eedda3dcd ffffffffffffffff ffffffffffffffff
+pow f64 4 3ff0000000000000 3ff0000000000000 ffffffffffffffff 3ff0000000000000
+pow f64 4 0000000000000000 0000000000000000 0000000000000000 7ff0000000000000
+pow f64 4 3fe6d630e906d429 3ff0afae4861de47 ffffffffffffffff 3ff2e9d518e04f55
+pow f64 4 3fe9af8fe211f95c 3ff1d4bb04aadc6c ffffffffffffffff ffffffffffffffff
+pow f64 4 bb525ce6e6685f5d 40493498142ebeaa 0000000000000000 fff0000000000000
+pow f64 4 3ff0fb151147058f 3fe86bbad58f39cc 3ff4c2ffff391d07 3feaeaba4a7a4dc2
+pow f64 4 3fe58cbec29a80a5 ffffffffffffffff ffffffffffffffff ffffffffffffffff
+cbrt f64 4 0000000000000000 8000000000000000 298965fea53d6e37 aa9ffffffffffff8
+cbrt f64 4 2aa428a2f98d728b aaa428a2f98d728b 3ff0000000000000 bff0000000000000
+cbrt f64 4 3ff250bfe1b082f5 bff250bfe1b082f5 3ff5b7209557b0ee bff5b7209557b0ee
+cbrt f64 4 3fe965fea53d6e3c bfe965fea53d6e3c 3fe63003fbb4c375 bfe63003fbb4c375
+cbrt f64 4 4013e48be02ac0cf c013e48be02ac0cf 4044289c4154e1f3 c044289c4154e1f3
+cbrt f64 4 410428a2f98d728b 410965fea53d6e3c 409428a2f98d728b c09428a2f98d728b
+cbrt f64 4 554428a2f98d728b d54428a2f98d728b 7ff0000000000000 fff0000000000000
+cbrt f64 4 7ff8000000000000 fff8000000000001 7ffc000000000001 3ed965fea53d6e3c
+cbrt f64 4 3fee57a4d95ab561 3fea1f0432cd7013 bfebd6dbc2df1007 bfead99cb1a1dde2
+cbrt f64 4 bfeb40081f6b987f 3fecb8c1d5756a89 bfeff7899a4231f1 3fede8bc2618e4d4
+cbrt f64 4 3fee92aa3b00bbd8 bfee3f56f293cb3d 3fe994d66a02a9a2 bfe99c9e5d201c4e
+cbrt f64 4 3fec20e9e40fedd5 3fef7954609479cc bfeee6cce17ce565 3fecb3cc354343a7
+cbrt f64 4 3fec92fb33b2103a 3fee567522042d09 bfed2e614b0bc297 bfeb3033c7cd90a1
+cbrt f64 4 bfebdb8878bf8954 3fefa96e10bf8d51 3fe97f288b81f99b bfef76e0713e03ef
+cbrt f64 4 3feefd19aff222f6 3fec4040ee20d296 3fed5497010b52c6 3fedd172fda901e7
+cbrt f64 4 3febad6bdaa704af bfec195034a6e2be bfeedd5d0c771997 bfef6e23aa51e21c
 clip f64 4 0010000000000000 8010000000000000 3fd5555555555555 bff0000000000000
 clip f64 4 3feb47bd5b6afaf6 3fe167b6b515b488 bfe5120b58c5eca3 bfe2e737c22e3df0
 clip f64 4 3fe4b480f8596a8a bfe5aa58d8cdeec7 bfecb6a88509a1c7 bfee6b7a40db6b14

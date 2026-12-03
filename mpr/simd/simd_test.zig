@@ -277,6 +277,8 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "log", simd.log(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "log2", simd.log2(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "log10", simd.log10(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "pow", simd.pow(vs[i], vs[(i * 5 + 3) % M]));
+        for (0..M) |i| try putVec(w, T, T, N, "cbrt", simd.cbrt(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -445,6 +447,20 @@ test "指数与对数" {
 
     const n = simd.nextafter(@as(B, .{ 1.0, 0.0, 0.0, 0.0 }), @as(B, .{ 2.0, 0.0, 0.0, 0.0 }));
     try std.testing.expectEqual(@as(u64, 0x3ff0000000000001), @as(u64, @bitCast(n[0])));
+}
+
+test "幂与开方" {
+    const B = simd.Batch(f64, 4);
+    const p = simd.pow(@as(B, .{ 2.0, 2.0, -2.0, -2.0 }), @as(B, .{ 10.0, 0.0, 3.0, 2.0 }));
+    try std.testing.expectApproxEqAbs(@as(f64, 1024.0), p[0], 1e-9);
+    try std.testing.expectEqual(@as(f64, 1.0), p[1]);
+    try std.testing.expectApproxEqAbs(@as(f64, -8.0), p[2], 1e-9);
+    try std.testing.expectApproxEqAbs(@as(f64, 4.0), p[3], 1e-9);
+
+    const c = simd.cbrt(@as(B, .{ 27.0, -8.0, 1.0, 0.0 }));
+    try std.testing.expectApproxEqAbs(@as(f64, 3.0), c[0], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, -2.0), c[1], 1e-12);
+    try std.testing.expectEqual(@as(f64, 1.0), c[2]);
 }
 
 test "整数除法向零截断" {

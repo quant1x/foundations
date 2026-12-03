@@ -1083,6 +1083,74 @@ fn log2F64(a: anytype) @TypeOf(a) {
     return select(logicalNot(ge(a, splat(B, 0))), splat(B, bitConst(f64, 0xffffffffffffffff)), zz);
 }
 
+/// 立方根; 与 xsimd 的 common `cbrt` 同式。
+pub fn cbrt(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("cbrt requires a floating point batch");
+    const IV = @Vector(lanesOf(B), IntOf(T));
+    var z = abs(a);
+    const denormal = lt(z, splat(B, smallestPos(T)));
+    const twotonmb: T = if (T == f32) 8388608.0 else 4503599627370496.0;
+    z = select(denormal, mul(z, splat(B, twotonmb)), z);
+    const f: B = if (T == f32)
+        select(denormal, splat(B, bitConst(f32, 0x3ba14518)), splat(B, 1))
+    else
+        select(denormal, splat(B, bitConst(f64, 0x3ed428a2f98d7286)), splat(B, 1));
+    const fr = frexp(z);
+    var x = horner(B, if (T == f32) &.{ 0x3ece0609, 0x3f91eb77, 0xbf745265, 0x3f0bf0fe, 0xbe09e49a } else &.{ 0x3fd9c0c12122a4fe, 0x3ff23d6ee505873a, 0xbfee8a4ca3ba37b8, 0x3fe17e1fc7e59d58, 0xbfc13c93386fdff6 }, fr.frac);
+    const flag = ge(fr.exp, splat(IV, 0));
+    var e1: IV = @intCast(@abs(fr.exp));
+    var re = e1;
+    e1 = @divTrunc(e1, splat(IV, 3));
+    re = sub(re, mul(e1, splat(IV, 3)));
+    const e = mul(e1, sign(fr.exp));
+    const cbrt2: B = if (T == f32)
+        select(flag, splat(B, bitConst(f32, 0x3fa14518)), splat(B, bitConst(f32, 0x3f4b2ff5)))
+    else
+        select(flag, splat(B, bitConst(f64, 0x3ff428a2f98d728b)), splat(B, bitConst(f64, 0x3fe965fea53d6e3d)));
+    const cbrt4: B = if (T == f32)
+        select(flag, splat(B, bitConst(f32, 0x3fcb2ff5)), splat(B, bitConst(f32, 0x3f214518)))
+    else
+        select(flag, splat(B, bitConst(f64, 0x3ff965fea53d6e3d)), splat(B, bitConst(f64, 0x3fe428a2f98d728b)));
+    var fact = select(eq(re, splat(IV, 1)), cbrt2, splat(B, 1));
+    fact = select(eq(re, splat(IV, 2)), cbrt4, fact);
+    x = ldexp(mul(x, fact), e);
+    const third = splat(B, 1.0 / 3.0);
+    x = sub(x, mul(sub(x, div(z, mul(x, x))), third));
+    if (comptime T == f64) x = sub(x, mul(sub(x, div(z, mul(x, x))), third));
+    x = mul(bitwiseOr(x, bitofsign(a)), f);
+    return select(logicalOr(eq(a, splat(B, 0)), isinf(a)), a, x);
+}
+
+/// 幂; 与 xsimd 的 common `pow` 同式 (由 log / exp 组合)。
+pub fn pow(base: anytype, exponent: @TypeOf(base)) @TypeOf(base) {
+    const B = @TypeOf(base);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("pow requires a floating point batch");
+    const zero = splat(B, 0);
+    const one = splat(B, 1);
+    const inf_exp = isinf(exponent);
+    const unit = logicalOr(logicalOr(eq(exponent, zero), eq(base, one)), logicalAnd(eq(base, neg(one)), inf_exp));
+    const zero_pos = logicalAnd(eq(base, zero), gt(exponent, zero));
+    const log_arg = select(zero_pos, one, abs(base));
+    const exp_arg = select(unit, zero, mul(exponent, log(log_arg)));
+    var z = select(zero_pos, zero, exp(exp_arg));
+    const negative_base = lt(base, zero);
+    const abs_exp = abs(exponent);
+    const half_trunc = trunc(mul(abs_exp, splat(B, 0.5)));
+    const re = sub(abs_exp, add(half_trunc, half_trunc));
+    const odd = eq(re, one);
+    const int_exp = logicalOr(eq(re, zero), odd);
+    z = select(logicalAnd(odd, negative_base), neg(z), z);
+    const invalid = logicalAnd(negative_base, logicalNot(logicalOr(int_exp, inf_exp)));
+    const nan = if (comptime T == f32)
+        splat(B, bitConst(f32, 0xffffffff))
+    else
+        splat(B, bitConst(f64, 0xffffffffffffffff));
+    return select(invalid, nan, z);
+}
+
 fn log10F32(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     const UV = @Vector(lanesOf(B), u32);

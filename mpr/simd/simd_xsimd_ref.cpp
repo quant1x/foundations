@@ -391,6 +391,10 @@ namespace {
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "log10", xsimd::log10(vs[i]));
             for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "pow", xsimd::pow(vs[i], vs[(i * 5 + 3) % M]));
+            for (size_t i = 0; i < M; ++i)
+                emit<T>(os, "cbrt", xsimd::cbrt(vs[i]));
+            for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "clip", xsimd::clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
             for (size_t i = 0; i < M; ++i)
                 emit_bool<T>(os, "isnan", xsimd::isnan(vs[i]));
