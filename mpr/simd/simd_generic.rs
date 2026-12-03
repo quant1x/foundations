@@ -5,30 +5,30 @@
 //!
 //! 对外入口是 `simd.rs`; 命中原生核的运算以后在那里分派, 其余绑定到本文件。
 
-use super::{Batch, Float, Mask};
+use super::{Batch, Float, Mask, Scalar};
 
-pub(crate) fn neg<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| -a[i])
+pub(crate) fn neg<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].negate())
 }
 
-pub(crate) fn abs<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i].abs())
+pub(crate) fn abs<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| Scalar::abs(a[i]))
 }
 
-pub(crate) fn add<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] + b[i])
+pub(crate) fn add<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].add(b[i]))
 }
 
-pub(crate) fn sub<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] - b[i])
+pub(crate) fn sub<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].sub(b[i]))
 }
 
-pub(crate) fn mul<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] * b[i])
+pub(crate) fn mul<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].mul(b[i]))
 }
 
-pub(crate) fn div<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] / b[i])
+pub(crate) fn div<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].div(b[i]))
 }
 
 pub(crate) fn sqrt<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
@@ -43,11 +43,11 @@ pub(crate) fn fma<T: Float, const N: usize>(
     core::array::from_fn(|i| a[i].mul_add(b[i], c[i]))
 }
 
-pub(crate) fn min<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub(crate) fn min<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| if b[i] < a[i] { b[i] } else { a[i] })
 }
 
-pub(crate) fn max<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub(crate) fn max<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| if b[i] > a[i] { b[i] } else { a[i] })
 }
 
@@ -83,19 +83,19 @@ pub(crate) fn select<T: Copy, const N: usize>(
     core::array::from_fn(|i| if cond[i] { a[i] } else { b[i] })
 }
 
-pub(crate) fn incr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] + T::ONE)
+pub(crate) fn incr<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].add(T::ONE))
 }
 
-pub(crate) fn decr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
-    core::array::from_fn(|i| a[i] - T::ONE)
+pub(crate) fn decr<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].sub(T::ONE))
 }
 
-pub(crate) fn incr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+pub(crate) fn incr_if<T: Scalar, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
     select(cond, incr(a), a)
 }
 
-pub(crate) fn decr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+pub(crate) fn decr_if<T: Scalar, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
     select(cond, decr(a), a)
 }
 
@@ -342,7 +342,7 @@ pub(crate) fn reduce_add_f64<const N: usize>(a: [f64; N]) -> f64 {
 }
 
 /// 归约连乘: 每层 `lo * hi`, 按对半树。
-pub(crate) fn reduce_mul<T: Float, const N: usize>(a: [T; N]) -> T {
+pub(crate) fn reduce_mul<T: Scalar, const N: usize>(a: [T; N]) -> T {
     debug_assert!(N.is_power_of_two() && N <= 64);
     let mut buf = [a[0]; 64];
     buf[..N].copy_from_slice(&a);
@@ -350,7 +350,7 @@ pub(crate) fn reduce_mul<T: Float, const N: usize>(a: [T; N]) -> T {
     while n > 1 {
         let h = n / 2;
         for i in 0..h {
-            buf[i] = buf[i] * buf[i + h];
+            buf[i] = buf[i].mul(buf[i + h]);
         }
         n = h;
     }
@@ -358,7 +358,7 @@ pub(crate) fn reduce_mul<T: Float, const N: usize>(a: [T; N]) -> T {
 }
 
 /// 归约最小值: 每层 `min(高半, 低半)`, NaN 时返回第一个参数(高半)。
-pub(crate) fn reduce_min<T: Float, const N: usize>(a: [T; N]) -> T {
+pub(crate) fn reduce_min<T: Scalar, const N: usize>(a: [T; N]) -> T {
     debug_assert!(N.is_power_of_two() && N <= 64);
     let mut buf = [a[0]; 64];
     buf[..N].copy_from_slice(&a);
@@ -376,7 +376,7 @@ pub(crate) fn reduce_min<T: Float, const N: usize>(a: [T; N]) -> T {
 }
 
 /// 归约最大值: 每层 `max(高半, 低半)`, NaN 时返回第一个参数(高半)。
-pub(crate) fn reduce_max<T: Float, const N: usize>(a: [T; N]) -> T {
+pub(crate) fn reduce_max<T: Scalar, const N: usize>(a: [T; N]) -> T {
     debug_assert!(N.is_power_of_two() && N <= 64);
     let mut buf = [a[0]; 64];
     buf[..N].copy_from_slice(&a);
@@ -1021,4 +1021,20 @@ pub(crate) fn lgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 
 pub(crate) fn tgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| a[i].tgamma())
+}
+
+/// 对半树的归约求和, 供整数与 f64 的 `Scalar::reduce_add` 使用。
+pub(crate) fn reduce_tree_add<T: Scalar, const N: usize>(a: [T; N]) -> T {
+    debug_assert!(N.is_power_of_two() && N <= 64);
+    let mut buf = [a[0]; 64];
+    buf[..N].copy_from_slice(&a);
+    let mut n = N;
+    while n > 1 {
+        let h = n / 2;
+        for i in 0..h {
+            buf[i] = buf[i].add(buf[i + h]);
+        }
+        n = h;
+    }
+    buf[0]
 }

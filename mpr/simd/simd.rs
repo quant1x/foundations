@@ -343,12 +343,10 @@ fn lgamma_other_f32(x: f32) -> f32 {
     }
 
     let xge125 = x >= 1.25;
-    if xge125 {
-        if !xge150 {
-            r0x = x - 1.0;
-            r0z = z * x;
-            r0s = -1.0;
-        }
+    if xge125 && !xge150 {
+        r0x = x - 1.0;
+        r0z = z * x;
+        r0s = -1.0;
     }
 
     let xge075 = x >= 0.75;
@@ -571,19 +569,36 @@ mod generic;
 /// 定长批次: 元素类型 `T`, lane 数 `N`(2 的幂, 上限 64)。
 pub type Batch<T, const N: usize> = [T; N];
 
-/// 本模块的浮点元素类型。
+/// 元素级标量: 浮点与整数共用的算术契约。
+pub trait Scalar: Copy + PartialOrd {
+    /// 加法单位元。
+    const ZERO: Self;
+    /// 乘法单位元。
+    const ONE: Self;
+    /// 加法 (整数按二进制补码回绕)。
+    fn add(self, other: Self) -> Self;
+    /// 减法 (整数按二进制补码回绕)。
+    fn sub(self, other: Self) -> Self;
+    /// 乘法 (整数按二进制补码回绕)。
+    fn mul(self, other: Self) -> Self;
+    /// 除法 (整数向零截断)。
+    fn div(self, other: Self) -> Self;
+    /// 取负 (无符号按补码回绕)。
+    fn negate(self) -> Self;
+    /// 绝对值 (有符号最小值保持原值)。
+    fn abs(self) -> Self;
+    /// 归约求和: f32 按 xsimd AVX 的「先并半、4 lane 相邻两两」, 其余按对半树。
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self;
+}
+
 pub trait Float:
-    Copy
-    + PartialOrd
+    Scalar
     + Add<Output = Self>
     + Sub<Output = Self>
     + Mul<Output = Self>
     + Div<Output = Self>
     + Neg<Output = Self>
 {
-    /// 加法单位元。
-    const ZERO: Self;
-
     /// π/4。
     const PIO4: Self;
     /// π/2。
@@ -622,17 +637,11 @@ pub trait Float:
     /// 全部位的 NaN, `pow` 的非法组合用它。
     const NAN_ALL_BITS: Self;
 
-    /// 乘法单位元。
-    const ONE: Self;
-
     /// `self * b + c`, 单次舍入。
     fn mul_add(self, b: Self, c: Self) -> Self;
 
     /// 逐元素平方根 (IEEE 精确舍入)。
     fn sqrt(self) -> Self;
-
-    /// 逐元素绝对值 (清符号位, `-0.0` 得 `0.0`)。
-    fn abs(self) -> Self;
 
     /// 向负无穷取整 (保留 `-0.0` 的符号)。
     fn floor(self) -> Self;
@@ -843,13 +852,306 @@ pub trait Float:
 
     /// 把 `self` 的绝对值配上 `sign` 的符号位。
     fn with_sign(self, sign: Self) -> Self;
+}
 
-    /// 归约求和: f32 按 xsimd AVX 的「先并半、4 lane 相邻两两」, f64 按对半树。
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self;
+impl Scalar for i8 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_i8.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        i8::wrapping_abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for i16 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_i16.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        i16::wrapping_abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for i32 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_i32.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        i32::wrapping_abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for i64 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_i64.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        i64::wrapping_abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for u8 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_u8.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        self
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for u16 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_u16.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        self
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for u32 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_u32.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        self
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for u64 {
+    const ZERO: Self = 0;
+    const ONE: Self = 1;
+
+    fn add(self, other: Self) -> Self {
+        self.wrapping_add(other)
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self.wrapping_sub(other)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self.wrapping_mul(other)
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        0_u64.wrapping_sub(self)
+    }
+
+    fn abs(self) -> Self {
+        self
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_tree_add(a)
+    }
+}
+
+impl Scalar for f32 {
+    const ZERO: Self = 0.0;
+    const ONE: Self = 1.0;
+
+    fn add(self, other: Self) -> Self {
+        self + other
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self - other
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self * other
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        -self
+    }
+
+    fn abs(self) -> Self {
+        f32::abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_add_f32(a)
+    }
 }
 
 impl Float for f32 {
-    const ZERO: Self = 0.0;
     const NAN_ALL_BITS: Self = f32::from_bits(0xffff_ffff);
     const PIO4: Self = f32::from_bits(0x3f49_0fdb);
     const PIO2: Self = f32::from_bits(0x3fc9_0fdb);
@@ -869,18 +1171,12 @@ impl Float for f32 {
     const ONE_OTWO: Self = f32::from_bits(0x4a80_0000);
     const MAX_LOG: Self = f32::from_bits(0x42b0_c0a5);
 
-    const ONE: Self = 1.0;
-
     fn mul_add(self, b: Self, c: Self) -> Self {
         f32::mul_add(self, b, c)
     }
 
     fn sqrt(self) -> Self {
         f32::sqrt(self)
-    }
-
-    fn abs(self) -> Self {
-        f32::abs(self)
     }
 
     fn floor(self) -> Self {
@@ -1517,10 +1813,6 @@ impl Float for f32 {
         self.copysign(sign)
     }
 
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_add_f32(a)
-    }
-
     fn bitwise_and(self, other: Self) -> Self {
         f32::from_bits(self.to_bits() & other.to_bits())
     }
@@ -1542,8 +1834,40 @@ impl Float for f32 {
     }
 }
 
-impl Float for f64 {
+impl Scalar for f64 {
     const ZERO: Self = 0.0;
+    const ONE: Self = 1.0;
+
+    fn add(self, other: Self) -> Self {
+        self + other
+    }
+
+    fn sub(self, other: Self) -> Self {
+        self - other
+    }
+
+    fn mul(self, other: Self) -> Self {
+        self * other
+    }
+
+    fn div(self, other: Self) -> Self {
+        self / other
+    }
+
+    fn negate(self) -> Self {
+        -self
+    }
+
+    fn abs(self) -> Self {
+        f64::abs(self)
+    }
+
+    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
+        generic::reduce_add_f64(a)
+    }
+}
+
+impl Float for f64 {
     const NAN_ALL_BITS: Self = f64::from_bits(0xffff_ffff_ffff_ffff);
     const PIO4: Self = f64::from_bits(0x3fe9_21fb_5444_2d18);
     const PIO2: Self = f64::from_bits(0x3ff9_21fb_5444_2d18);
@@ -1563,18 +1887,12 @@ impl Float for f64 {
     const ONE_OTWO: Self = f64::from_bits(0x4320_0000_0000_0000);
     const MAX_LOG: Self = f64::from_bits(0x4086_2e42_fefa_39ef);
 
-    const ONE: Self = 1.0;
-
     fn mul_add(self, b: Self, c: Self) -> Self {
         f64::mul_add(self, b, c)
     }
 
     fn sqrt(self) -> Self {
         f64::sqrt(self)
-    }
-
-    fn abs(self) -> Self {
-        f64::abs(self)
     }
 
     fn floor(self) -> Self {
@@ -2390,10 +2708,6 @@ impl Float for f64 {
         self.copysign(sign)
     }
 
-    fn reduce_add<const N: usize>(a: [Self; N]) -> Self {
-        generic::reduce_add_f64(a)
-    }
-
     fn bitwise_and(self, other: Self) -> Self {
         f64::from_bits(self.to_bits() & other.to_bits())
     }
@@ -2416,32 +2730,32 @@ impl Float for f64 {
 }
 
 /// 逐元素取负 (浮点按位翻符号位, `0.0` 得 `-0.0`)。
-pub fn neg<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+pub fn neg<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::neg(a)
 }
 
 /// 逐元素绝对值。
-pub fn abs<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+pub fn abs<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::abs(a)
 }
 
 /// 逐元素加法。
-pub fn add<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn add<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::add(a, b)
 }
 
 /// 逐元素减法。
-pub fn sub<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn sub<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::sub(a, b)
 }
 
 /// 逐元素乘法。
-pub fn mul<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn mul<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::mul(a, b)
 }
 
 /// 逐元素除法。
-pub fn div<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn div<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::div(a, b)
 }
 
@@ -2460,12 +2774,12 @@ pub fn fma<T: Float, const N: usize>(
 }
 
 /// 逐元素较小值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
-pub fn min<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn min<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::min(a, b)
 }
 
 /// 逐元素较大值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
-pub fn max<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+pub fn max<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::max(a, b)
 }
 
@@ -2512,22 +2826,22 @@ pub fn select<T: Copy, const N: usize>(
 }
 
 /// 逐元素加一。
-pub fn incr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+pub fn incr<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::incr(a)
 }
 
 /// 逐元素减一。
-pub fn decr<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+pub fn decr<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::decr(a)
 }
 
 /// 掩码为真的 lane 加一。
-pub fn incr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+pub fn incr_if<T: Scalar, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
     generic::incr_if(a, cond)
 }
 
 /// 掩码为真的 lane 减一。
-pub fn decr_if<T: Float, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
+pub fn decr_if<T: Scalar, const N: usize>(a: Batch<T, N>, cond: Mask<N>) -> Batch<T, N> {
     generic::decr_if(a, cond)
 }
 
@@ -2637,17 +2951,17 @@ pub fn bitofsign<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 }
 
 /// 归约连乘, 按对半树。
-pub fn reduce_mul<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+pub fn reduce_mul<T: Scalar, const N: usize>(a: Batch<T, N>) -> T {
     generic::reduce_mul(a)
 }
 
 /// 归约最小值; 每层取 `min(高半, 低半)`, NaN 的传播顺序与 xsimd 一致。
-pub fn reduce_min<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+pub fn reduce_min<T: Scalar, const N: usize>(a: Batch<T, N>) -> T {
     generic::reduce_min(a)
 }
 
 /// 归约最大值; 每层取 `max(高半, 低半)`。
-pub fn reduce_max<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+pub fn reduce_max<T: Scalar, const N: usize>(a: Batch<T, N>) -> T {
     generic::reduce_max(a)
 }
 
@@ -2872,7 +3186,7 @@ pub fn tgamma<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
-pub fn reduce_add<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+pub fn reduce_add<T: Scalar, const N: usize>(a: Batch<T, N>) -> T {
     T::reduce_add(a)
 }
 
@@ -3848,5 +4162,214 @@ mod tests {
             }
         }
         assert_eq!(w, want.len());
+    }
+
+    fn corpus_i32() -> [u32; 64] {
+        const EDGES: [u32; 20] = [
+            0,
+            1,
+            0xffff_ffff,
+            0x7fff_ffff,
+            0x8000_0000,
+            0x7fff_fffe,
+            0x8000_0001,
+            2,
+            0xffff_fffe,
+            0x4000_0000,
+            0xc000_0000,
+            0x0001_0000,
+            0xffff_0000,
+            0x5555_5555,
+            0xaaaa_aaaa,
+            0x7fff_0000,
+            0x8001_0000,
+            3,
+            0xffff_fffd,
+            0x1234_5678,
+        ];
+        let mut out = [0u32; 64];
+        out[..20].copy_from_slice(&EDGES);
+        let mut state = 0x243f_6a88_85a3_08d3u64 ^ (4 * 0x9e37u64);
+        for slot in out.iter_mut().skip(20) {
+            *slot = sm64(&mut state) as u32;
+        }
+        out
+    }
+
+    fn corpus_u32() -> [u32; 64] {
+        const EDGES: [u32; 20] = [
+            0,
+            1,
+            2,
+            3,
+            0xffff_ffff,
+            0xffff_fffe,
+            0x7fff_ffff,
+            0x8000_0000,
+            0x0001_0000,
+            0xffff_0000,
+            0x5555_5555,
+            0xaaaa_aaaa,
+            0x4000_0000,
+            0xc000_0000,
+            0x1234_5678,
+            0x7fff_0000,
+            0x8001_0000,
+            4,
+            0x00ff_ffff,
+            0x0100_0000,
+        ];
+        let mut out = [0u32; 64];
+        out[..20].copy_from_slice(&EDGES);
+        let mut state = 0x243f_6a88_85a3_08d3u64 ^ (4 * 0x9e37u64);
+        for slot in out.iter_mut().skip(20) {
+            *slot = sm64(&mut state) as u32;
+        }
+        out
+    }
+
+    fn batch_i32(s: &[u32; 64], i: usize) -> [i32; 8] {
+        core::array::from_fn(|k| s[i * 8 + k] as i32)
+    }
+
+    fn batch_u32(s: &[u32; 64], i: usize) -> [u32; 8] {
+        core::array::from_fn(|k| s[i * 8 + k])
+    }
+
+    fn want_bits32(op: &str, typ: &str) -> Vec<[u32; 8]> {
+        let prefix = format!("{op} {typ} 8 ");
+        GOLDEN
+            .lines()
+            .filter(|l| l.starts_with(&prefix))
+            .map(|l| {
+                let mut it = l.split_whitespace().skip(3);
+                core::array::from_fn(|_| u32::from_str_radix(it.next().unwrap(), 16).unwrap())
+            })
+            .collect()
+    }
+
+    fn want_bits32_scalar(op: &str, typ: &str) -> Vec<u32> {
+        let prefix = format!("{op} {typ} 1 ");
+        GOLDEN
+            .lines()
+            .filter(|l| l.starts_with(&prefix))
+            .map(|l| u32::from_str_radix(l.split_whitespace().nth(3).unwrap(), 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn golden_int32() {
+        let s = corpus_i32();
+        for op in ["add", "sub", "mul", "min", "max"] {
+            let want = want_bits32(op, "i32");
+            assert_eq!(want.len(), 8, "{op}");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let b = batch_i32(&s, (i * 5 + 3) % 8);
+                let got = match op {
+                    "add" => add(a, b),
+                    "sub" => sub(a, b),
+                    "mul" => mul(a, b),
+                    "min" => min(a, b),
+                    _ => max(a, b),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+
+        // 除数为 0 的 lane 按生成器的约定换成 1.
+        let want = want_bits32("div", "i32");
+        for (i, w) in want.iter().enumerate() {
+            let a = batch_i32(&s, i);
+            let b = batch_i32(&s, (i * 5 + 3) % 8);
+            let d: [i32; 8] = core::array::from_fn(|k| if b[k] == 0 { 1 } else { b[k] });
+            let got = div(a, d);
+            for k in 0..8 {
+                assert_eq!(got[k] as u32, w[k], "div i32 i={i} k={k}");
+            }
+        }
+
+        for op in ["incr", "decr"] {
+            let want = want_bits32(op, "i32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let got = if op == "incr" { incr(a) } else { decr(a) };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["reduce_add", "reduce_mul", "reduce_min", "reduce_max"] {
+            let want = want_bits32_scalar(op, "i32");
+            assert_eq!(want.len(), 8, "{op}");
+            for (i, &w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let got = match op {
+                    "reduce_add" => reduce_add(a),
+                    "reduce_mul" => reduce_mul(a),
+                    "reduce_min" => reduce_min(a),
+                    _ => reduce_max(a),
+                };
+                assert_eq!(got as u32, w, "{op} i32 i={i}");
+            }
+        }
+
+        let s = corpus_u32();
+        for op in ["add", "sub", "mul", "min", "max"] {
+            let want = want_bits32(op, "u32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let b = batch_u32(&s, (i * 5 + 3) % 8);
+                let got = match op {
+                    "add" => add(a, b),
+                    "sub" => sub(a, b),
+                    "mul" => mul(a, b),
+                    "min" => min(a, b),
+                    _ => max(a, b),
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
+            }
+        }
+
+        let want = want_bits32("div", "u32");
+        for (i, w) in want.iter().enumerate() {
+            let a = batch_u32(&s, i);
+            let b = batch_u32(&s, (i * 5 + 3) % 8);
+            let d: [u32; 8] = core::array::from_fn(|k| if b[k] == 0 { 1 } else { b[k] });
+            let got = div(a, d);
+            for k in 0..8 {
+                assert_eq!(got[k], w[k], "div u32 i={i} k={k}");
+            }
+        }
+
+        for op in ["incr", "decr"] {
+            let want = want_bits32(op, "u32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let got = if op == "incr" { incr(a) } else { decr(a) };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
+            }
+        }
+
+        for op in ["reduce_add", "reduce_mul", "reduce_min", "reduce_max"] {
+            let want = want_bits32_scalar(op, "u32");
+            for (i, &w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let got = match op {
+                    "reduce_add" => reduce_add(a),
+                    "reduce_mul" => reduce_mul(a),
+                    "reduce_min" => reduce_min(a),
+                    _ => reduce_max(a),
+                };
+                assert_eq!(got, w, "{op} u32 i={i}");
+            }
+        }
     }
 }
