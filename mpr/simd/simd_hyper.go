@@ -359,10 +359,10 @@ func log1pScalarF32(a float32) float32 {
 	s := f / (2 + f)
 	z := s * s
 	w := z * z
-	t1 := w * fma32(w, bitFloat32(0x3e789e26), bitFloat32(0x3eccce13))
-	t2 := z * fma32(w, bitFloat32(0x3e91e9ee), bitFloat32(0x3f2aaaaa))
+	t1 := fma32(w, fma32(w, bitFloat32(0x3e789e26), bitFloat32(0x3eccce13)), 0)
+	t2 := fma32(z, fma32(w, bitFloat32(0x3e91e9ee), bitFloat32(0x3f2aaaaa)), 0)
 	rr := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF32(f)
 	dk := float32(kk)
 	var corr float32
 	if kk >= 2 {
@@ -370,7 +370,7 @@ func log1pScalarF32(a float32) float32 {
 	} else {
 		corr = (a - (uf - 1)) / uf
 	}
-	inner := fma32(s, hfsq+rr, dk*bitFloat32(0xb95e8083)+corr)
+	inner := fma32(s, hfsq+rr, fma32(dk, bitFloat32(0xb95e8083), 0)+corr)
 	r := fma32(dk, bitFloat32(0x3f318000), (inner-hfsq)+f)
 	var zz float32
 	if isnez {
@@ -404,10 +404,12 @@ func log1pScalarF64(a float64) float64 {
 	s := f / (2 + f)
 	z := s * s
 	w := z * z
-	t1 := w * (w*math.FMA(w, bitFloat64(0x3fc39a09d078c69f), bitFloat64(0x3fcc71c51d8e78af)) + bitFloat64(0x3fd999999997fa04))
-	t2 := z * (w*(w*math.FMA(w, bitFloat64(0x3fc2f112df3e5244), bitFloat64(0x3fc7466496cb03de))+bitFloat64(0x3fd2492494229359)) + bitFloat64(0x3fe5555555555593))
+	u1 := math.FMA(w, bitFloat64(0x3fc39a09d078c69f), bitFloat64(0x3fcc71c51d8e78af))
+	t1 := math.FMA(w, math.FMA(w, u1, 0)+bitFloat64(0x3fd999999997fa04), 0)
+	u2 := math.FMA(w, bitFloat64(0x3fc2f112df3e5244), bitFloat64(0x3fc7466496cb03de))
+	t2 := math.FMA(z, math.FMA(w, math.FMA(w, u2, 0)+bitFloat64(0x3fd2492494229359), 0)+bitFloat64(0x3fe5555555555593), 0)
 	rr := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF64(f)
 	dk := float64(k)
 	inner := math.FMA(s, hfsq+rr, dk*bitFloat64(0x3dea39ef35793c76)+corr)
 	r := math.FMA(dk, bitFloat64(0x3fe62e42fee00000), (inner-hfsq)+f)

@@ -73,7 +73,7 @@ func erfScalarF32(a float32) float32 {
 	t1 := x < float32(2.0)/3.0
 	r1 := a * erf1F32(xx)
 	z := x/(1+x) - 0.4
-	r2 := 1 - expScalarF32(-xx)*erfc2F32(z)
+	r2 := 1 - fma32(expScalarF32(-xx), erfc2F32(z), 0)
 	if a < 0 {
 		r2 = -r2
 	}
@@ -139,12 +139,12 @@ func erfScalarF64(a float64) float64 {
 	t2 := x < 2.2
 	r1 := a * erf1F64(xx)
 	ex := expScalarF64(-xx)
-	z2 := 1 - ex*erfc2F64(x)
+	z2 := 1 - math.FMA(ex, erfc2F64(x), 0)
 	r2 := z2
 	if a < 0 {
 		r2 = -z2
 	}
-	z3 := 1 - ex*erfc3F64(x)
+	z3 := 1 - math.FMA(ex, erfc3F64(x), 0)
 	r3 := z3
 	if a < 0 {
 		r3 = -z3
@@ -170,7 +170,7 @@ func erfcScalarF64(a float64) float64 {
 	negA := a < 0
 	t1 := x < 0.65
 	t2 := x < 2.2
-	r1 := 1 - x*erf1F64(xx)
+	r1 := 1 - math.FMA(x, erf1F64(xx), 0)
 	ex := expScalarF64(-xx)
 	z2 := ex * erfc2F64(x)
 	z3 := ex * erfc3F64(x)

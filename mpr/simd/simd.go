@@ -1262,6 +1262,11 @@ func fma32(x, y, z float32) float32 {
 	return float32(math.FMA(float64(x), float64(y), float64(z)))
 }
 
+// hfsqF32 / hfsqF64 求 (0.5*f)*f。arm64 的编译器默认把「减一个乘积」融合成
+// FMSUB, 与 xsimd 的两步结果差 1 ulp; 这里用显式 FMA 把乘积固定成单独舍入的一步。
+func hfsqF32(f float32) float32 { return fma32(0.5*f, f, 0) }
+func hfsqF64(f float64) float64 { return math.FMA(0.5*f, f, 0) }
+
 // expScalarF32 复现 xsimd 的 f32 exp: 就近舍入取 k, 两次补偿归约, 5 项多项式,
 // 再按 2^k 缩放并处理上下溢。
 func expScalarF32(a float32) float32 {
@@ -1367,7 +1372,7 @@ func logScalarF32(a float32) float32 {
 	t1 := w * fma32(w, logT1C1f, logT1C0f)
 	t2 := z * fma32(w, logT2C1f, logT2C0f)
 	r := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF32(f)
 	dk := float32(k)
 	r = fma32(dk, expLog2Hif, fma32(s, hfsq+r, dk*expLog2Lof)-hfsq+f)
 	switch {
@@ -1426,10 +1431,10 @@ func logScalarF64(a float64) float64 {
 	s := f / (2 + f)
 	z := s * s
 	w := z * z
-	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
-	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
+	t1 := math.FMA(w, math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d), 0)
+	t2 := math.FMA(z, math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d), 0)
 	r := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF64(f)
 	dk := float64(k)
 	r = math.FMA(dk, expLog2Hid, math.FMA(s, hfsq+r, dk*expLog2Lod)-hfsq+f)
 	switch {
@@ -1495,7 +1500,8 @@ func exp2ScalarF32(a float32) float32 {
 // exp2ScalarF64 复现 xsimd 的 f64 2^a。
 func exp2ScalarF64(a float64) float64 {
 	k := math.RoundToEven(a)
-	x := (a - k) * exp2Log2d
+	// (a-k)*log2 必须单独舍入: arm64 的编译器会把随后的 1 + x 融合成 FMADDD。
+	x := math.FMA(a-k, exp2Log2d, 0)
 	t := x * x
 	h := expC4d
 	h = math.FMA(t, h, expC3d)
@@ -1569,7 +1575,7 @@ func log2ScalarF32(a float32) float32 {
 	t1 := w * fma32(w, logT1C1f, logT1C0f)
 	t2 := z * fma32(w, logT2C1f, logT2C0f)
 	r := t1 + t2
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF32(f)
 	dk := float32(k)
 	inner := float32(math.FMA(float64(s), float64(hfsq+r), -float64(hfsq))) + f
 	r = fma32(inner, log2InvLog2f, dk)
@@ -1607,7 +1613,7 @@ func log2ScalarF64(a float64) float64 {
 	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
 	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
 	r := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF64(f)
 	hi := f - hfsq
 	hi = math.Float64frombits(math.Float64bits(hi) & math.Float64bits(log2HiMaskd))
 	lo := math.FMA(s, hfsq+r, (f-hi)-hfsq)
@@ -1688,7 +1694,7 @@ func log10ScalarF32(a float32) float32 {
 	t1 := w * fma32(w, logT1C1f, logT1C0f)
 	t2 := z * fma32(w, logT2C1f, logT2C0f)
 	r := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF32(f)
 	dk := float32(k)
 	hibits := math.Float32frombits(math.Float32bits(f-hfsq) & 0xfffff000)
 	lobits := fma32(s, hfsq+r, (f-hibits)-hfsq)
@@ -1731,7 +1737,7 @@ func log10ScalarF64(a float64) float64 {
 	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
 	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
 	r := t2 + t1
-	hfsq := (0.5 * f) * f
+	hfsq := hfsqF64(f)
 	hi := math.Float64frombits(math.Float64bits(f-hfsq) & 0xffffffff00000000)
 	lo := ((f - hi) - hfsq) + s*(hfsq+r)
 	dk := float64(k)

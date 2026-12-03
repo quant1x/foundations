@@ -733,7 +733,8 @@ func cosEvalF64Scalar(z float64) float64 {
 	h = math.FMA(z, h, bitFloat64(0x3f56c16c16c15d47))
 	h = math.FMA(z, h, bitFloat64(0xbfa5555555555551))
 	h = math.FMA(z, h, bitFloat64(0x3fe0000000000000))
-	return 1 - h*z
+	// h*z 必须单独舍入: arm64 的编译器会把 1 - h*z 融合成 FNMSUBD。
+	return 1 - math.FMA(h, z, 0)
 }
 
 func sinBlockF64(dst, a, ax, n, xr []float64) {
