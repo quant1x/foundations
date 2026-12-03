@@ -87,3 +87,63 @@ pub(crate) unsafe fn div_f64(a: *const f64, b: *const f64, out: *mut f64) {
         _mm256_storeu_pd(out, _mm256_div_pd(x, y));
     }
 }
+
+/// # Safety
+/// `a` / `b` / `c` 可读 8 个 f32, `out` 可写 8 个 f32; 需要 `fma` 目标特性。
+pub(crate) unsafe fn fma_f32(a: *const f32, b: *const f32, c: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        let y = _mm256_loadu_ps(b);
+        let z = _mm256_loadu_ps(c);
+        _mm256_storeu_ps(out, _mm256_fmadd_ps(x, y, z));
+    }
+}
+
+/// # Safety
+/// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn sqrt_f32(a: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        _mm256_storeu_ps(out, _mm256_sqrt_ps(x));
+    }
+}
+
+/// # Safety
+/// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn abs_f32(a: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        let mask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fff_ffff));
+        _mm256_storeu_ps(out, _mm256_and_ps(x, mask));
+    }
+}
+
+/// # Safety
+/// `a` / `b` / `c` 可读 4 个 f64, `out` 可写 4 个 f64; 需要 `fma` 目标特性。
+pub(crate) unsafe fn fma_f64(a: *const f64, b: *const f64, c: *const f64, out: *mut f64) {
+    unsafe {
+        let x = _mm256_loadu_pd(a);
+        let y = _mm256_loadu_pd(b);
+        let z = _mm256_loadu_pd(c);
+        _mm256_storeu_pd(out, _mm256_fmadd_pd(x, y, z));
+    }
+}
+
+/// # Safety
+/// `a` 可读 4 个 f64, `out` 可写 4 个 f64。
+pub(crate) unsafe fn sqrt_f64(a: *const f64, out: *mut f64) {
+    unsafe {
+        let x = _mm256_loadu_pd(a);
+        _mm256_storeu_pd(out, _mm256_sqrt_pd(x));
+    }
+}
+
+/// # Safety
+/// `a` 可读 4 个 f64, `out` 可写 4 个 f64。
+pub(crate) unsafe fn abs_f64(a: *const f64, out: *mut f64) {
+    unsafe {
+        let x = _mm256_loadu_pd(a);
+        let mask = _mm256_castsi256_pd(_mm256_set1_epi64x(0x7fff_ffff_ffff_ffff_u64 as i64));
+        _mm256_storeu_pd(out, _mm256_and_pd(x, mask));
+    }
+}

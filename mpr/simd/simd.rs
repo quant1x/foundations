@@ -744,6 +744,21 @@ pub trait Float:
     /// 逐元素平方根 (IEEE 精确舍入)。
     fn sqrt(self) -> Self;
 
+    /// 批级 FMA; 默认走通用实现, 原生核按目标特性覆盖。
+    fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
+        generic::fma(a, b, c)
+    }
+
+    /// 批级平方根。
+    fn sqrt_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        generic::sqrt(a)
+    }
+
+    /// 批级绝对值。
+    fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        generic::abs(a)
+    }
+
     /// 向负无穷取整 (保留 `-0.0` 的符号)。
     fn floor(self) -> Self;
 
@@ -1160,6 +1175,40 @@ impl Scalar for f32 {
 }
 
 impl Float for f32 {
+    fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx2",
+            target_feature = "fma"
+        ))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::fma_f32(a.as_ptr(), b.as_ptr(), c.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::fma(a, b, c)
+    }
+
+    fn sqrt_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::sqrt_f32(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::sqrt(a)
+    }
+
+    fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::abs_f32(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::abs(a)
+    }
+
     const NAN_ALL_BITS: Self = f32::from_bits(0xffff_ffff);
     const PIO4: Self = f32::from_bits(0x3f49_0fdb);
     const PIO2: Self = f32::from_bits(0x3fc9_0fdb);
@@ -1932,6 +1981,40 @@ impl Scalar for f64 {
 }
 
 impl Float for f64 {
+    fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
+        #[cfg(all(
+            target_arch = "x86_64",
+            target_feature = "avx2",
+            target_feature = "fma"
+        ))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::fma_f64(a.as_ptr(), b.as_ptr(), c.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::fma(a, b, c)
+    }
+
+    fn sqrt_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::sqrt_f64(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::sqrt(a)
+    }
+
+    fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::abs_f64(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::abs(a)
+    }
+
     const NAN_ALL_BITS: Self = f64::from_bits(0xffff_ffff_ffff_ffff);
     const PIO4: Self = f64::from_bits(0x3fe9_21fb_5444_2d18);
     const PIO2: Self = f64::from_bits(0x3ff9_21fb_5444_2d18);
@@ -2803,6 +2886,11 @@ pub fn abs<T: Scalar, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::abs(a)
 }
 
+/// 浮点绝对值; 原生核按目标特性加速。
+pub fn fabs<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::abs_batch(a)
+}
+
 /// 逐元素加法。
 pub fn add<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     T::add_batch(a, b)
@@ -2825,7 +2913,7 @@ pub fn div<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T
 
 /// 逐元素平方根。
 pub fn sqrt<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
-    generic::sqrt(a)
+    T::sqrt_batch(a)
 }
 
 /// `a * b + c`, 单次舍入。
