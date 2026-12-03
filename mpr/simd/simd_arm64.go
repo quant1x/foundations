@@ -348,3 +348,6 @@ func trigReduceBlockF32(ax, n, xr, a *float32) int
 
 //go:noescape
 func trigReduceBlockF64(ax, n, xr, a *float64) int
+
+//go:noescape
+func trigMediumF32(n, xr, ax *float32, length int)

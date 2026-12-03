@@ -290,4 +290,4 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选择（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发 Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §2.1 / §4 | — | 低 |
-| Go 三角汇编核 | `mediumpi` 与超大参数分支仍在 Go 侧 | 常规三支已进 `trigReduceBlock*`; 这两支只对 >20π 的输入生效, 收益有限 | §4.5 | — | 低 |
+| Go 三角汇编核 | 超大参数(>mediumpi)分支仍在 Go 侧 | 常规三支与 f32 的 `mediumpi` 已进汇编; 该支走 fdlibm `rem_pio2`, 逐 lane 不可向量化 | §4.5 | — | 低 |
