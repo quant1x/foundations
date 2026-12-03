@@ -25,7 +25,8 @@ zig build simd-bench -Doptimize=ReleaseFast
 
 | 操作 | scalar | generic | native | 结论 |
 | --- | --- | --- | --- | --- |
-| rolling_vol（window=20） | 2.1618 | 1.5756 | 1.5308 | SIMD 约 1.4×；native 再快 1.03× |
+| exp_log（`exp(log(x)*0.5+0.1)`） | 10.7283 | 2.7616 | 2.6754 | SIMD 约 3.9×；native 持平 |
+| rolling_vol（window=20） | 2.2498 | 1.5898 | 1.5017 | SIMD 约 1.5×；native 再快 1.06× |
 | add | 0.7635 | 0.4616 | 0.4498 | SIMD 约 1.7× |
 | mul | 0.8057 | 0.4018 | 0.4062 | SIMD 约 2.0× |
 | fma | 0.8040 | 0.4009 | 0.3831 | SIMD 约 2.1× |
@@ -40,8 +41,9 @@ zig build simd-bench -Doptimize=ReleaseFast
 
 ## 结论
 
-- 相对标量，SIMD 的收益是实打实的：算术约 2×，归约约 4.6×，`exp` 约 7.4×；
-  真实一点的 `rolling_vol(window=20)` 约 1.4×——窗口递推与访存占了主导，向量化空间有限。
+- 相对标量，SIMD 的收益是实打实的：算术约 2×，归约约 4.6×，`exp` 约 7.4×，
+  compute-bound 的 `exp_log` 约 3.9×；真实一点的 `rolling_vol(window=20)` 约 1.5×——
+  窗口递推与访存占了主导，向量化空间有限。
 - 但相对通用 `@Vector`，再包一层「原生核」几乎没有收益：二者都落到同一批 AVX2 指令。
 - 真正的收益只在**语义上必须用特定指令**的地方：`rsqrt` / `reciprocal` 的近似指令
   （`vrsqrtps` / `vrcpps`）比精确除法/开方快约 1.5×。

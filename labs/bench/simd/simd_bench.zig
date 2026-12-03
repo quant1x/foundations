@@ -166,6 +166,26 @@ fn rollingVol(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f6
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
+fn expLog(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    if (comptime impl == .scalar) {
+        var sink: f32 = 0;
+        for (data) |x| sink += @exp(@log(x) * 0.5 + 0.1);
+        std.mem.doNotOptimizeAway(sink);
+    } else {
+        var i: usize = 0;
+        while (i + 8 <= data.len) : (i += 8) {
+            const a: @Vector(8, f32) = data[i..][0..8].*;
+            const l = if (impl == .native) native.log(a) else simd.log(a);
+            const t = l * @as(@Vector(8, f32), @splat(0.5)) + @as(@Vector(8, f32), @splat(0.1));
+            out[i..][0..8].* = if (impl == .native) native.exp(t) else simd.exp(t);
+        }
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[0]);
+    return elapsed / @as(f64, @floatFromInt(data.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -180,6 +200,22 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = expLog(.scalar, data, out, io);
+            generic_samples[r] = expLog(.generic, data, out, io);
+            native_samples[r] = expLog(.native, data, out, io);
+        }
+        std.debug.print("op=exp_log scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     {
         const out = try allocator.alloc(f32, len);
