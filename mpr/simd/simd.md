@@ -22,6 +22,7 @@ Go 侧已用 Plan 9 汇编覆盖 f32 / f64 核心、整数加减乘/最值、比
 超越函数仍是标量；两套指令集的结果都在 qemu 下与同一份参考值对拍。
 Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` 给可移植实现，
 `simd_amd64.rs` 给 AVX2 核，与同一份参考值对拍。
+构建期探测的 Python 侧已落地（`python -m mpr.simd.probe`，见 §5），能力表与运行时选核仍是待办。
 剩余缺口与阻塞项见 §5。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -201,6 +202,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | — | — | 未参与 |
+| Python（探测器） | `mpr/simd/probe_test.py` | 35 | `python -m mpr.simd.probe_test` |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | `mpr/simd/simd_test.go` + `simd_math_test.go` | 39 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
@@ -215,7 +217,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
-| Python | — | — | 未参与 |
+| Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/simd/probe*.py` ＋ `python -m pyright mpr/simd/probe*.py` | 只查探测器工具，语义不参与 |
 | Rust | — | 未设门槛 | `cargo test -p quant1x-mpr` |
 | C++ | — | — | 未参与 |
 | Go | `go test -cover` | 未设门槛 | `GOAMD64=v1 go test ./mpr/simd -cover`（约 91.2%；v3 下部分标量分支被汇编核取代，按 v1 统计更能反映 Go 代码覆盖） |
@@ -290,21 +292,26 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 运行时派发与构建期探测 | 能力表、Python 探测器与启动初始化三层；单份产物按本机能力选核，缺扩展回落通用实现 | 三种实现都是整包按编译期目标特性选核，没有运行期检测：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
+| 运行时派发与构建期探测 | 能力表与启动初始化两层，探测器已落地；单份产物按本机能力选核，缺扩展回落通用实现 | 三种实现都是整包按编译期目标特性选核，没有运行期检测：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
 
-**路线**：分三层（均未落地）。构建期探测只决定「编进哪些核」，启动时仍按本机重新核对 ——
-产物可能是在另一台机器上打出来的。
+**路线**：分三层（能力表与启动初始化未落地）。构建期探测只决定「编进哪些核」，启动时仍按
+本机重新核对 —— 产物可能是在另一台机器上打出来的。
 
 1. **能力表**：单一来源的静态表，一行是「能力 → 探测方式 → 命中时的内核 → 缺省降级目标」，
    例如 `avx2` 命中走 `simd_amd64`、否则走 `simd_generic`；x86 的 `sse2` / `avx2` / `fma` /
    `avx512f` 与 arm64 的 `asimd` / `dotprod` / `sve` 各占一行。探测方式必须含操作系统一侧的
-   状态（`XGETBV` 的 YMM 位、`getauxval` 的 `HWCAP`），只看 CPUID 会在「CPU 支持但内核没开
-   XSAVE」的机器上照样崩。表由生成器产出各语言的常量，不手写多份。CPU 架构、NUMA 拓扑与
-   GPU / TPU 可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
-2. **Python 探测器**：`python -m mpr.simd.probe` 读 `CPUID` / `getauxval` / `sysctl` / `sysfs`，
-   输出 JSON 清单。用途是两个：configure 阶段决定把哪些核编进产物（与 PGO 的 profile 输入
-   并列，都属于构建期特化），以及装机 / 排障时核对产物与主机是否匹配。运行期判定不经过它 ——
-   Rust / Go / Zig 的进程里没有解释器，脚本只负责表与诊断。
+   状态：`/proc/cpuinfo` 的标记已被内核按 OSXSAVE 过滤，`IsProcessorFeaturePresent` 本身含
+   OS 支持；自己写 CPUID 时另需 `XGETBV` 的 YMM 位，否则会在「CPU 支持但内核没开 XSAVE」的
+   机器上照样崩。表由生成器产出各语言的常量，不手写多份。CPU 架构、NUMA 拓扑与 GPU / TPU
+   可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
+2. **Python 探测器**（已落地）：`python -m mpr.simd.probe` 从 `/proc/cpuinfo` 的标记行、
+   `IsProcessorFeaturePresent` 与 `sysctl` 取能力，输出 JSON 清单 —— `schema` / `os` / `arch` /
+   `features` / `feature_source` / `numa_nodes` / `accelerators`。取不到的能力记 `null`，与
+   「确定不支持」的 `false` 分开。用途是两个：configure 阶段决定把哪些核编进产物（与 PGO 的
+   profile 输入并列，都属于构建期特化），以及装机 / 排障时核对产物与主机是否匹配。运行期判定
+   不经过它 —— Rust / Go / Zig 的进程里没有解释器，脚本只负责表与诊断。当前覆盖 x86_64 的
+   Windows / Linux / macOS 与 aarch64 的 Linux / macOS；arm64 的 Windows 没有稳定接口，
+   按不支持报错；TPU 没有可移植的发现方式，`accelerators` 只列 CUDA 与 ROCm。
 3. **启动初始化**：各语言在首次调用时初始化一次（Rust `OnceLock`、Go `sync.Once`、
    Zig `std.once`），按表核对本机实际支持的能力，取内核链里最靠前（能力最高）的一项；
    核对不通过的内核不进映射。降级路径已经在：`simd_generic.rs`、Go 的标量路径、`simd_generic.zig`。

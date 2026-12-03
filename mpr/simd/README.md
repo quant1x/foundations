@@ -31,6 +31,8 @@
 | `simd_test.zig` | 用例：与参考值逐行比对、边界语义、分派入口与通用实现的逐 lane 对齐 |
 | `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（5154 行） |
 | `simd_xsimd_ref.cpp` | 参考值生成器；需要外部 xsimd 头文件，不进 CMake / Conan |
+| `probe.py` | 本机能力探测：CPU 架构、SIMD 扩展、NUMA 节点数与可见加速器，输出 JSON 清单（`python -m mpr.simd.probe`） |
+| `probe_test.py` | 探测器的用例：名称归一、cpuinfo 解析、清单形状与渲染稳定性 |
 | `simd.md` | 路线图、功能清单、依赖、测试与 TODO |
 
 ## 构建与用例
@@ -44,6 +46,8 @@ GOAMD64=v1 go test ./mpr/simd          # Go：标量兜底
 GOAMD64=v3 go test ./mpr/simd -bench . # Go：基准（汇编 vs 标量）
 GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd   # Go：arm64 NEON
 qemu-aarch64-static /tmp/simd.test     # 在 mpr/simd 目录里执行，用例按相对路径读 testdata/
+python -m mpr.simd.probe_test          # 探测器用例
+python -m mpr.simd.probe               # 打印本机能力清单（--output 落文件）
 ```
 
 参考值重生成（需要 xsimd 检出与 clang）：
