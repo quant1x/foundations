@@ -759,6 +759,16 @@ pub trait Float:
         generic::abs(a)
     }
 
+    /// 批级较小值 (NaN 或相等时取第一个参数)。
+    fn min_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::min(a, b)
+    }
+
+    /// 批级较大值 (NaN 或相等时取第一个参数)。
+    fn max_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        generic::max(a, b)
+    }
+
     /// 向负无穷取整 (保留 `-0.0` 的符号)。
     fn floor(self) -> Self;
 
@@ -1197,6 +1207,26 @@ impl Float for f32 {
             return out;
         }
         generic::sqrt(a)
+    }
+
+    fn min_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::min_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::min(a, b)
+    }
+
+    fn max_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::max_f32(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::max(a, b)
     }
 
     fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
@@ -2003,6 +2033,26 @@ impl Float for f64 {
             return out;
         }
         generic::sqrt(a)
+    }
+
+    fn min_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::min_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::min(a, b)
+    }
+
+    fn max_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 4 {
+            let mut out = [0.0f64; N];
+            unsafe { simd_amd64::max_f64(a.as_ptr(), b.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::max(a, b)
     }
 
     fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
@@ -2928,6 +2978,16 @@ pub fn fma<T: Float, const N: usize>(
 /// 逐元素较小值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
 pub fn min<T: Scalar, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::min(a, b)
+}
+
+/// 浮点较小值; 原生核按目标特性加速。
+pub fn fmin<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    T::min_batch(a, b)
+}
+
+/// 浮点较大值; 原生核按目标特性加速。
+pub fn fmax<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    T::max_batch(a, b)
 }
 
 /// 逐元素较大值; 任一侧为 NaN 或两侧相等时返回**第一个参数**。
@@ -5644,5 +5704,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn golden_fminmax() {
+        check_bin32("min", fmin::<f32, 8>);
+        check_bin32("max", fmax::<f32, 8>);
+        check_bin64("min", fmin::<f64, 4>);
+        check_bin64("max", fmax::<f64, 4>);
     }
 }

@@ -147,3 +147,47 @@ pub(crate) unsafe fn abs_f64(a: *const f64, out: *mut f64) {
         _mm256_storeu_pd(out, _mm256_and_pd(x, mask));
     }
 }
+
+/// # Safety
+/// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn min_f32(a: *const f32, b: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        let y = _mm256_loadu_ps(b);
+        let mask = _mm256_cmp_ps(y, x, _CMP_LT_OQ);
+        _mm256_storeu_ps(out, _mm256_blendv_ps(x, y, mask));
+    }
+}
+
+/// # Safety
+/// `a` / `b` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn max_f32(a: *const f32, b: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        let y = _mm256_loadu_ps(b);
+        let mask = _mm256_cmp_ps(y, x, _CMP_GT_OQ);
+        _mm256_storeu_ps(out, _mm256_blendv_ps(x, y, mask));
+    }
+}
+
+/// # Safety
+/// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+pub(crate) unsafe fn min_f64(a: *const f64, b: *const f64, out: *mut f64) {
+    unsafe {
+        let x = _mm256_loadu_pd(a);
+        let y = _mm256_loadu_pd(b);
+        let mask = _mm256_cmp_pd(y, x, _CMP_LT_OQ);
+        _mm256_storeu_pd(out, _mm256_blendv_pd(x, y, mask));
+    }
+}
+
+/// # Safety
+/// `a` / `b` 可读 4 个 f64, `out` 可写 4 个 f64。
+pub(crate) unsafe fn max_f64(a: *const f64, b: *const f64, out: *mut f64) {
+    unsafe {
+        let x = _mm256_loadu_pd(a);
+        let y = _mm256_loadu_pd(b);
+        let mask = _mm256_cmp_pd(y, x, _CMP_GT_OQ);
+        _mm256_storeu_pd(out, _mm256_blendv_pd(x, y, mask));
+    }
+}
