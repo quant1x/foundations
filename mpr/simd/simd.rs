@@ -130,6 +130,9 @@ pub trait Float:
     /// 余弦多项式, `self = x²`。
     fn cos_eval(self) -> Self;
 
+    /// 正切 / 余切共用多项式 (以 `self` 为自变量)。
+    fn tancot_eval(self) -> Self;
+
     /// 升到 f64 (大参数归约用)。
     fn to_f64(self) -> f64;
 
@@ -602,6 +605,17 @@ impl Float for f32 {
 
     fn from_f64(v: f64) -> Self {
         v as f32
+    }
+
+    fn tancot_eval(self) -> Self {
+        let zz = self * self;
+        let mut h = f32::from_bits(0x3c19_c53b);
+        h = f32::mul_add(zz, h, f32::from_bits(0x3b4c_779c));
+        h = f32::mul_add(zz, h, f32::from_bits(0x3cc8_21b5));
+        h = f32::mul_add(zz, h, f32::from_bits(0x3d5a_c5c9));
+        h = f32::mul_add(zz, h, f32::from_bits(0x3e08_96dd));
+        h = f32::mul_add(zz, h, f32::from_bits(0x3eaa_aa6f));
+        f32::mul_add(h, zz * self, self)
     }
 
     fn is_nan(self) -> bool {
@@ -1244,6 +1258,18 @@ impl Float for f64 {
         v
     }
 
+    fn tancot_eval(self) -> Self {
+        let zz = self * self;
+        let mut num = f64::from_bits(0xc0c9_92d8_d24f_3f38);
+        num = f64::mul_add(zz, num, f64::from_bits(0x4131_99ec_a5fc_9ddd));
+        num = f64::mul_add(zz, num, f64::from_bits(0xc171_1fea_d329_9176));
+        let mut den = zz + f64::from_bits(0x40ca_b8a5_eeb3_6572);
+        den = f64::mul_add(zz, den, f64::from_bits(0xc134_27bc_582a_bc96));
+        den = f64::mul_add(zz, den, f64::from_bits(0x4177_d98f_c2ea_d8ef));
+        den = f64::mul_add(zz, den, f64::from_bits(0xc189_afe0_3cbe_5a31));
+        f64::mul_add(self, zz * (num / den), self)
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -1696,6 +1722,16 @@ pub fn sin<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 余弦, 与 xsimd 的 common `cos` 同式。
 pub fn cos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::cos(a)
+}
+
+/// 正切, 与 xsimd 的 common `tan` 同式。
+pub fn tan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::tan(a)
+}
+
+/// 同时算正弦与余弦, 与 xsimd 的 common `sincos` 同式。
+pub fn sincos<T: Float, const N: usize>(a: Batch<T, N>) -> (Batch<T, N>, Batch<T, N>) {
+    generic::sincos(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -2523,5 +2559,41 @@ mod tests {
         check_un32("cos", cos::<f32, 8>);
         check_un64("sin", sin::<f64, 4>);
         check_un64("cos", cos::<f64, 4>);
+    }
+
+    fn check_sincos32() {
+        let s = corpus32();
+        let want_sin = want32("sincos_sin");
+        let want_cos = want32("sincos_cos");
+        assert_eq!(want_sin.len(), 8);
+        for (i, w) in want_sin.iter().enumerate() {
+            let (sin, cos) = sincos(batch32(&s, i));
+            for k in 0..8 {
+                assert!(same32(sin[k], w[k]), "sincos_sin i={i} k={k}");
+                assert!(same32(cos[k], want_cos[i][k]), "sincos_cos i={i} k={k}");
+            }
+        }
+    }
+
+    fn check_sincos64() {
+        let s = corpus64();
+        let want_sin = want64("sincos_sin");
+        let want_cos = want64("sincos_cos");
+        assert_eq!(want_sin.len(), 16);
+        for (i, w) in want_sin.iter().enumerate() {
+            let (sin, cos) = sincos(batch64(&s, i));
+            for k in 0..4 {
+                assert!(same64(sin[k], w[k]), "sincos_sin i={i} k={k}");
+                assert!(same64(cos[k], want_cos[i][k]), "sincos_cos i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn golden_tan_sincos() {
+        check_un32("tan", tan::<f32, 8>);
+        check_un64("tan", tan::<f64, 4>);
+        check_sincos32();
+        check_sincos64();
     }
 }

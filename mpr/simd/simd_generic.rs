@@ -871,3 +871,50 @@ pub(crate) fn cos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
         z1.bitwise_xor(sign_bit[i])
     })
 }
+
+pub(crate) fn tan<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    let x = abs(a);
+    let (n, xr) = trig_reduce(x);
+    let two = T::ONE + T::ONE;
+    let tmp: Batch<T, N> = core::array::from_fn(|i| if n[i] >= two { T::ONE } else { T::ZERO });
+    let swap: Batch<T, N> = core::array::from_fn(|i| T::mul_add(-two, tmp[i], n[i]));
+    let y: Batch<T, N> = core::array::from_fn(|i| xr[i].tancot_eval());
+    core::array::from_fn(|i| {
+        let res = if swap[i] == T::ZERO {
+            y[i]
+        } else {
+            -(T::ONE / y[i])
+        };
+        res.bitwise_xor(a[i].bitofsign())
+    })
+}
+
+pub(crate) fn sincos<T: Float, const N: usize>(a: Batch<T, N>) -> (Batch<T, N>, Batch<T, N>) {
+    let x = abs(a);
+    let (n, xr) = trig_reduce(x);
+    let two = T::ONE + T::ONE;
+    let tmp: Batch<T, N> = core::array::from_fn(|i| if n[i] >= two { T::ONE } else { T::ZERO });
+    let swap: Batch<T, N> = core::array::from_fn(|i| T::mul_add(-two, tmp[i], n[i]));
+    let z: Batch<T, N> = core::array::from_fn(|i| xr[i] * xr[i]);
+    let se: Batch<T, N> = core::array::from_fn(|i| z[i].sin_eval(xr[i]));
+    let ce: Batch<T, N> = core::array::from_fn(|i| z[i].cos_eval());
+    let sin = core::array::from_fn(|i| {
+        let sign = a[i].bitofsign().bitwise_xor(if tmp[i] != T::ZERO {
+            T::SIGN_MASK
+        } else {
+            T::ZERO
+        });
+        let z1 = if swap[i] == T::ZERO { se[i] } else { ce[i] };
+        z1.bitwise_xor(sign)
+    });
+    let cos = core::array::from_fn(|i| {
+        let sign = if swap[i].bitwise_xor(tmp[i]) != T::ZERO {
+            T::SIGN_MASK
+        } else {
+            T::ZERO
+        };
+        let z1 = if swap[i] != T::ZERO { se[i] } else { ce[i] };
+        z1.bitwise_xor(sign)
+    });
+    (sin, cos)
+}
