@@ -435,6 +435,29 @@ namespace {
                 emit<T>(os, "erf", xsimd::erf(vs[i]));
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "erfc", xsimd::erfc(vs[i]));
+            for (size_t i = 0; i < M; ++i) {
+                bool safe = true;
+                if constexpr (sizeof(T) == 8) {
+                    alignas(64) T buf[B::size];
+                    vs[i].store_aligned(buf);
+                    for (size_t k = 0; k < B::size; ++k)
+                        if (buf[k] < T(-34.0))
+                            safe = false;
+                }
+                if (safe)
+                    emit<T>(os, "lgamma", xsimd::lgamma(vs[i]));
+            }
+            for (size_t i = 0; i < M; ++i) {
+                bool          safe = true;
+                alignas(64) T buf[B::size];
+                vs[i].store_aligned(buf);
+                const T huge = T(10000.0);
+                for (size_t k = 0; k < B::size; ++k)
+                    if (buf[k] > huge)
+                        safe = false;
+                if (safe)
+                    emit<T>(os, "tgamma", xsimd::tgamma(vs[i]));
+            }
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "clip", xsimd::clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
             for (size_t i = 0; i < M; ++i)

@@ -2261,6 +2261,293 @@ pub fn erfc(a: anytype) @TypeOf(a) {
     r = select(eq(x, splat(B, std.math.inf(f64))), splat(B, 0), r);
     return select(neg_a, sub(splat(B, 2), r), r);
 }
+fn sinPi(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    const xi = nearbyint(mul(a, splat(B, 2)));
+    const xr = mul(sub(a, mul(xi, splat(B, 0.5))), splat(B, bitConst(T, if (T == f32) 0x40490fdb else 0x400921fb54442d18)));
+    const n = quadrantOf(xi);
+    const tmp = select(ge(n, splat(B, 2)), splat(B, 1), splat(B, 0));
+    const swap = fma(splat(B, -2), tmp, n);
+    const sign_bit = bitwiseXor(bitofsign(a), select(neq(tmp, splat(B, 0)), splat(B, signmaskFloat(T)), splat(B, 0)));
+    const z = mul(xr, xr);
+    const se = sinEval(z, xr);
+    const ce = cosEval(z);
+    const z1 = select(eq(swap, splat(B, 0)), se, ce);
+    return bitwiseXor(z1, sign_bit);
+}
+
+fn gammalnB(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) return horner(B, &.{ 0x3ed87730, 0x3ea51a64, 0xbd89f07e, 0x3ca89ed8, 0xbbf164fd, 0x3b3ba883, 0xbaabeab1, 0x3a1ebb94 }, x);
+    @compileError("gammalnB is f32 only");
+}
+
+fn gammalnC(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) return horner(B, &.{ 0xbf13c468, 0x3f528d34, 0xbecd27a8, 0x3e8a898b, 0xbe53c04f, 0x3e2d4dab, 0xbe22d329, 0x3e0c3c4f }, x);
+    @compileError("gammalnC is f32 only");
+}
+
+fn gammaln2(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) return horner(B, &.{ 0x3daaaa94, 0xbb358701, 0x3a31fd69 }, x);
+    @compileError("gammaln2 is f32 only");
+}
+
+fn gammaln1(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f64) return div(horner(B, &.{ 0xc12a0c675418055e, 0xc13a45890219f20b, 0xc131bc82f994db51, 0xc1143d73f89089e5, 0xc0e2f234355bb93e, 0xc09589018ff36761 }, x), horner(B, &.{ 0xc13ece4b6a11e14a, 0xc1435255892ff34c, 0xc131628671950043, 0xc10aeb84b9744c9b, 0xc0d0aa0d7b89d757, 0xc075fd0d1cf312b2, 0x3ff0000000000000 }, x));
+    @compileError("gammaln1 is f64 only");
+}
+
+fn gammalnA(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f64) return horner(B, &.{ 0x3fb555555555554b, 0xbf66c16c16b0a5a1, 0x3f4a019f20dc5ebb, 0xbf437fbdb580e943, 0x3f4a985027336661 }, x);
+    @compileError("gammalnA is f64 only");
+}
+
+fn lgammaF32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const nanv = splat(B, bitConst(f32, 0xffffffff));
+    const infv = splat(B, std.math.inf(f32));
+    var inf_result = logicalAnd(le(a, splat(B, 0)), isFlint(a));
+    const x = select(inf_result, nanv, a);
+    const q = abs(x);
+    inf_result = logicalOr(eq(x, infv), inf_result);
+    const ltza = lt(a, splat(B, 0));
+    const r1 = lgammaOtherF32(q);
+    const r = select(inf_result, infv, lgammaNegativeF32(q, r1));
+    const r2 = select(ltza, r, r1);
+    return select(eq(a, splat(B, -std.math.inf(f32))), nanv, select(inf_result, infv, r2));
+}
+
+fn lgammaNegativeF32(q: anytype, w: @TypeOf(q)) @TypeOf(q) {
+    const B = @TypeOf(q);
+    const p = floor(q);
+    var z = sub(q, p);
+    z = select(lt(z, splat(B, 0.5)), sub(z, splat(B, 1)), z);
+    z = mul(q, sinPi(z));
+    const invpi = splat(B, bitConst(f32, 0x3ea2f983));
+    return sub(neg(log(mul(invpi, abs(z)))), w);
+}
+
+fn lgammaOtherF32(xin: anytype) @TypeOf(xin) {
+    const B = @TypeOf(xin);
+    const x = xin;
+    const xlt650 = lt(x, splat(B, @as(f32, 6.5)));
+    var r0x = x;
+    var r0z = x;
+    var r0s = splat(B, 1);
+    var p = splat(B, bitConst(f32, 0xffffffff));
+    var z = splat(B, 1);
+    var tx = select(xlt650, x, splat(B, 0));
+    var nx = splat(B, 0);
+    const xge150 = ge(x, splat(B, @as(f32, 1.5)));
+    var txgt250 = gt(tx, splat(B, @as(f32, 2.5)));
+    while (any(logicalAnd(xge150, txgt250))) {
+        nx = select(txgt250, sub(nx, splat(B, 1)), nx);
+        tx = select(txgt250, add(x, nx), tx);
+        z = select(txgt250, mul(z, tx), z);
+        txgt250 = gt(tx, splat(B, @as(f32, 2.5)));
+    }
+    r0x = select(xge150, sub(add(x, nx), splat(B, 2)), x);
+    r0z = select(xge150, z, r0z);
+    r0s = select(xge150, splat(B, 1), r0s);
+
+    const xge125 = ge(x, splat(B, @as(f32, 1.25)));
+    const xge125t = logicalAnd(xge125, logicalNot(xge150));
+    if (any(xge125)) {
+        r0x = select(xge125t, sub(x, splat(B, 1)), r0x);
+        r0z = select(xge125t, mul(z, x), r0z);
+        r0s = select(xge125t, splat(B, -1), r0s);
+    }
+
+    const xge075 = ge(x, splat(B, @as(f32, 0.75)));
+    const kernelC = logicalAnd(xge075, logicalNot(xge125));
+    if (any(kernelC)) {
+        r0x = select(kernelC, sub(x, splat(B, 1)), x);
+        r0z = select(kernelC, splat(B, 1), r0z);
+        r0s = select(kernelC, splat(B, -1), r0s);
+        p = gammalnC(f32, r0x);
+    }
+
+    var txlt150 = logicalAnd(lt(tx, splat(B, @as(f32, 1.5))), logicalNot(xge075));
+    const orig = txlt150;
+    while (any(txlt150)) {
+        z = select(txlt150, mul(z, tx), z);
+        nx = select(txlt150, add(nx, splat(B, 1)), nx);
+        tx = select(txlt150, add(x, nx), tx);
+        txlt150 = logicalAnd(lt(tx, splat(B, @as(f32, 1.5))), logicalNot(xge075));
+    }
+    r0x = select(orig, sub(add(r0x, nx), splat(B, 2)), r0x);
+    r0z = select(orig, z, r0z);
+    r0s = select(orig, splat(B, -1), r0s);
+    p = select(kernelC, p, gammalnB(f32, r0x));
+
+    r0z = select(xlt650, abs(r0z), x);
+    const m = log(r0z);
+    const rr1 = fma(r0x, p, mul(r0s, m));
+    var rr2 = fma(sub(x, splat(B, 0.5)), m, sub(splat(B, bitConst(f32, 0x3f6b3f8e)), x));
+    rr2 = add(rr2, div(gammaln2(f32, div(splat(B, 1), mul(x, x))), x));
+    return select(xlt650, rr1, rr2);
+}
+
+fn lgammaF64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const nanv = splat(B, bitConst(f64, 0xffffffffffffffff));
+    const infv = splat(B, std.math.inf(f64));
+    var inf_result = logicalAnd(le(a, splat(B, 0)), isFlint(a));
+    const x0 = select(inf_result, nanv, a);
+    const q = abs(x0);
+    inf_result = eq(q, infv);
+    const big = lt(a, splat(B, -34));
+    var r = nanv;
+    if (any(big)) r = lgammaLargeNegative(q);
+    const r1 = lgammaOtherF64(select(big, splat(B, 1), a));
+    const r2 = select(big, r, r1);
+    return select(eq(a, splat(B, -std.math.inf(f64))), nanv, select(inf_result, infv, r2));
+}
+
+fn lgammaLargeNegative(q: anytype) @TypeOf(q) {
+    const B = @TypeOf(q);
+    const w = lgamma(q);
+    const p = floor(q);
+    var z = sub(q, p);
+    z = select(lt(z, splat(B, 0.5)), sub(z, splat(B, 1)), z);
+    z = abs(mul(q, sinPi(z)));
+    const logpi = splat(B, bitConst(f64, 0x3ff250d048e7a1bd));
+    return sub(sub(logpi, log(z)), w);
+}
+
+fn lgammaOtherF64(xx: anytype) @TypeOf(xx) {
+    const B = @TypeOf(xx);
+    var x = xx;
+    const small = lt(x, splat(B, 13));
+    var z = splat(B, 1);
+    var p = splat(B, 0);
+    var u = select(small, x, splat(B, 0));
+    var t1 = ge(u, splat(B, 3));
+    while (any(t1)) {
+        p = select(t1, sub(p, splat(B, 1)), p);
+        u = select(t1, add(x, p), u);
+        z = select(t1, mul(z, u), z);
+        t1 = ge(u, splat(B, 3));
+    }
+    var t2 = lt(u, splat(B, 2));
+    while (any(t2)) {
+        z = select(t2, div(z, u), z);
+        p = select(t2, add(p, splat(B, 1)), p);
+        u = select(t2, add(x, p), u);
+        t2 = lt(u, splat(B, 2));
+    }
+    z = abs(z);
+    x = add(x, sub(p, splat(B, 2)));
+    const r1 = add(mul(x, gammaln1(f64, x)), log(z));
+    var r2 = fma(sub(xx, splat(B, 0.5)), log(xx), sub(splat(B, bitConst(f64, 0x3fed67f1c864beb5)), xx));
+    const pp = div(splat(B, 1), mul(xx, xx));
+    r2 = add(r2, div(gammalnA(f64, pp), xx));
+    return select(small, r1, r2);
+}
+
+/// 伽马函数的对数; 与 xsimd 的 common `lgamma` 同式。
+pub fn lgamma(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return lgammaF32(a);
+    if (comptime T == f64) return lgammaF64(a);
+    @compileError("lgamma requires a floating point batch");
+}
+
+fn stirlingKernel(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) return horner(B, &.{ 0x3daaaaab, 0x3b638e39, 0xbb2fb930, 0xb970b359 }, x);
+    return horner(B, &.{ 0x3fb5555555555986, 0x3f6c71c71b98c5fd, 0xbf65f72607d44fd7, 0xbf2e166b27e61d7c, 0x3f49cc72592d7293 }, x);
+}
+
+fn stirling(comptime T: type, a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const split = splat(B, if (T == f32) bitConst(f32, 0x41d628f6) else bitConst(f64, 0x4061e083ba3443d4));
+    const large = splat(B, if (T == f32) bitConst(f32, 0x420c28f3) else bitConst(f64, 0x4065800000000000));
+    const x = select(ge(a, splat(B, 0)), a, splat(B, bitConst(T, if (T == f32) 0xffffffff else 0xffffffffffffffff)));
+    var w = div(splat(B, 1), x);
+    w = fma(w, stirlingKernel(T, w), splat(B, 1));
+    var y = exp(neg(x));
+    const small = lt(x, split);
+    var z = sub(x, splat(B, 0.5));
+    z = select(small, z, mul(splat(B, 0.5), z));
+    const v = exp(mul(z, log(abs(x))));
+    y = mul(y, v);
+    y = select(small, y, mul(y, v));
+    y = mul(y, mul(splat(B, bitConst(T, if (T == f32) 0x40206c99 else 0x40040d931ff62704)), w));
+    y = select(isinf(x), x, y);
+    return select(gt(x, large), splat(B, std.math.inf(T)), y);
+}
+
+fn tgammaKernel(comptime T: type, x: anytype) @TypeOf(x) {
+    const B = @TypeOf(x);
+    if (comptime T == f32) return horner(B, &.{ 0x3f800000, 0x3ed87799, 0x3ed2d411, 0x3da82a34, 0x3d93ae7c, 0x3b91db14, 0x3ba90c99, 0x3ad28b22 }, x);
+    return div(horner(B, &.{ 0x3ff0000000000000, 0x3fdfa1373993e312, 0x3fca8da9dcae7d31, 0x3fa863d918c423d3, 0x3f8557cde9db14b0, 0x3f5384e3e686bfab, 0x3f24fcb839982153 }, x), horner(B, &.{ 0x3ff0000000000000, 0x3fb24944c9cd3c51, 0xbfce071a9d4287c2, 0x3fa25779e33fde67, 0x3f8831ed5b1bb117, 0xbf7240e4e750b44a, 0x3f41ae8a29152573, 0xbef8487a8400d3af }, x));
+}
+
+fn tgammaLargeNegative(comptime T: type, a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const st = stirling(T, a);
+    const p = floor(a);
+    const sgn = select(isFlint(mul(p, splat(B, 0.5))), splat(B, -1), splat(B, 1));
+    var z = sub(a, p);
+    z = select(lt(z, splat(B, 0.5)), sub(z, splat(B, 1)), z);
+    z = abs(mul(a, sinPi(z)));
+    return div(mul(sgn, splat(B, bitConst(T, if (T == f32) 0x40490fdb else 0x400921fb54442d18))), mul(z, st));
+}
+
+fn tgammaOther(comptime T: type, a: anytype, mask: BoolOf(@TypeOf(a))) @TypeOf(a) {
+    const B = @TypeOf(a);
+    var x = select(mask, splat(B, 2), a);
+    const inf_result = eq(a, splat(B, std.math.inf(T)));
+    x = select(inf_result, splat(B, 2), x);
+    const huge_thr: T = if (T == f32) 36.0 else 173.0;
+    x = select(gt(x, splat(B, huge_thr)), splat(B, 2), x);
+    var z = splat(B, 1);
+    var t1 = ge(x, splat(B, 3));
+    while (any(t1)) {
+        x = select(t1, sub(x, splat(B, 1)), x);
+        z = select(t1, mul(z, x), z);
+        t1 = ge(x, splat(B, 3));
+    }
+    t1 = lt(x, splat(B, 0));
+    while (any(t1)) {
+        z = select(t1, div(z, x), z);
+        x = select(t1, add(x, splat(B, 1)), x);
+        t1 = lt(x, splat(B, 0));
+    }
+    var t2 = lt(x, splat(B, 2));
+    while (any(t2)) {
+        z = select(t2, div(z, x), z);
+        x = select(t2, add(x, splat(B, 1)), x);
+        t2 = lt(x, splat(B, 2));
+    }
+    x = mul(z, tgammaKernel(T, sub(x, splat(B, 2))));
+    return select(inf_result, a, x);
+}
+
+/// 伽马函数; 与 xsimd 的 common `tgamma` 同式。
+pub fn tgamma(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const T = scalarOf(B);
+    if (comptime !isFloat(T)) @compileError("tgamma requires a floating point batch");
+    const nanv = splat(B, bitConst(T, if (T == f32) 0xffffffff else 0xffffffffffffffff));
+    var nan_result = logicalAnd(lt(a, splat(B, 0)), isFlint(a));
+    nan_result = logicalOr(isnan(a), nan_result);
+    const q = abs(a);
+    const big = lt(a, splat(B, -33));
+    const r = tgammaLargeNegative(T, q);
+    const r1 = tgammaOther(T, a, big);
+    var r2 = select(big, r, r1);
+    const huge_thr: T = if (T == f32) 36.0 else 173.0;
+    r2 = select(gt(a, splat(B, huge_thr)), splat(B, std.math.inf(T)), r2);
+    const zres = select(eq(a, splat(B, 0)), copysign(splat(B, std.math.inf(T)), a), select(nan_result, nanv, r2));
+    return zres;
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------

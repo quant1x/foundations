@@ -175,6 +175,22 @@ fn putScalar(w: anytype, comptime T: type, name: []const u8, v: T) !void {
     try w.writeAll("\n");
 }
 
+fn lgammaSafe(comptime T: type, comptime N: usize, v: @Vector(N, T)) bool {
+    if (comptime T != f64) return true;
+    inline for (0..N) |i| {
+        if (v[i] < -34.0) return false;
+    }
+    return true;
+}
+
+fn tgammaSafe(comptime T: type, comptime N: usize, v: @Vector(N, T)) bool {
+    const huge: T = 10000.0;
+    inline for (0..N) |i| {
+        if (v[i] > huge) return false;
+    }
+    return true;
+}
+
 fn castable(comptime T: type, comptime N: usize, v: @Vector(N, T)) bool {
     if (comptime @sizeOf(T) != 8) return true;
     inline for (0..N) |i| {
@@ -302,6 +318,12 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "atanh", simd.atanh(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "erf", simd.erf(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "erfc", simd.erfc(vs[i]));
+        for (0..M) |i| {
+            if (lgammaSafe(T, N, vs[i])) try putVec(w, T, T, N, "lgamma", simd.lgamma(vs[i]));
+        }
+        for (0..M) |i| {
+            if (tgammaSafe(T, N, vs[i])) try putVec(w, T, T, N, "tgamma", simd.tgamma(vs[i]));
+        }
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -575,6 +597,17 @@ test "倒数、平方根倒数与转置" {
     const r3: [4]f64 = m[3];
     try std.testing.expectEqualSlices(f64, &.{ 1, 5, 9, 13 }, r0[0..]);
     try std.testing.expectEqualSlices(f64, &.{ 4, 8, 12, 16 }, r3[0..]);
+}
+
+test "伽马函数" {
+    const B = simd.Batch(f64, 4);
+    const x: B = .{ 0.5, 1.0, 5.0, 10.0 };
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.sqrt(std.math.pi)), simd.tgamma(x)[0], 1e-12);
+    try std.testing.expectEqual(@as(f64, 1.0), simd.tgamma(x)[1]);
+    try std.testing.expectEqual(@as(f64, 24.0), simd.tgamma(x)[2]);
+    try std.testing.expectEqual(@as(f64, 362880.0), simd.tgamma(x)[3]);
+    try std.testing.expectApproxEqAbs(@as(f64, @log(24.0)), simd.lgamma(@as(B, .{ 1.0, 2.0, 5.0, 10.0 }))[2], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, -2.0 * std.math.sqrt(std.math.pi)), simd.tgamma(@as(B, .{ -0.5, 1.0, 2.0, 3.0 }))[0], 1e-12);
 }
 
 test "整数除法向零截断" {
