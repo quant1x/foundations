@@ -117,6 +117,55 @@ fn run(comptime op: Op, comptime impl: Impl, data: []const f32, other: []const f
     return elapsed / @as(f64, @floatFromInt(@as(usize, len) * passes));
 }
 
+const window: usize = 20;
+
+fn rollingVol(comptime impl: Impl, data: []const f32, out: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    var sum: f32 = 0;
+    var sumsq: f32 = 0;
+    for (0..window - 1) |i| {
+        sum += data[i];
+        sumsq += data[i] * data[i];
+    }
+    if (comptime impl == .scalar) {
+        var i: usize = window - 1;
+        while (i < data.len) : (i += 1) {
+            sum += data[i];
+            sumsq += data[i] * data[i];
+            const mean = sum / @as(f32, window);
+            const variance = sumsq / @as(f32, window) - mean * mean;
+            out[i] = @sqrt(variance);
+            sum -= data[i - (window - 1)];
+            sumsq -= data[i - (window - 1)] * data[i - (window - 1)];
+        }
+    } else {
+        var i: usize = window - 1;
+        while (i + 8 <= data.len) : (i += 8) {
+            var sums: [8]f32 = undefined;
+            var sqs: [8]f32 = undefined;
+            inline for (0..8) |j| {
+                const idx = i + j;
+                sum += data[idx];
+                sumsq += data[idx] * data[idx];
+                sums[j] = sum;
+                sqs[j] = sumsq;
+                const old = data[idx - (window - 1)];
+                sum -= old;
+                sumsq -= old * old;
+            }
+            const sm: @Vector(8, f32) = sums;
+            const sq: @Vector(8, f32) = sqs;
+            const mean = sm / @as(@Vector(8, f32), @splat(@as(f32, window)));
+            const variance = sq / @as(@Vector(8, f32), @splat(@as(f32, window))) - mean * mean;
+            const r = if (impl == .native) variance * native.rsqrt(variance) else @sqrt(variance);
+            out[i..][0..8].* = r;
+        }
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[data.len - 1]);
+    return elapsed / @as(f64, @floatFromInt(data.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -131,6 +180,22 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = rollingVol(.scalar, data, out, io);
+            generic_samples[r] = rollingVol(.generic, data, out, io);
+            native_samples[r] = rollingVol(.native, data, out, io);
+        }
+        std.debug.print("op=rolling_vol window={d} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            window, median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     inline for ([_]Op{ .add, .mul, .fma, .min, .rsqrt, .swizzle, .reduce, .exp, .zscore }) |op| {
         var scalar_samples: [repeats]f64 = undefined;
