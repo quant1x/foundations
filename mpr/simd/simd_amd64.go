@@ -4,6 +4,9 @@
 
 package simd
 
+// avx2Build 标记当前构建是否走 AVX2 汇编路径。
+const avx2Build = true
+
 //go:noescape
 func addF32(dst, a, b *float32, n int)
 
@@ -255,3 +258,30 @@ func expF64(dst, a *float64, n int)
 
 //go:noescape
 func logF32(dst, a *float32, n int)
+
+//go:noescape
+func logF64(dst, a *float64, n int)
+
+//go:noescape
+func exp2F32(dst, a *float32, n int)
+
+//go:noescape
+func exp2F64(dst, a *float64, n int)
+
+//go:noescape
+func log2F32(dst, a *float32, n int)
+
+//go:noescape
+func log2F64(dst, a *float64, n int)
+
+//go:noescape
+func log10F32(dst, a *float32, n int)
+
+//go:noescape
+func log10F64(dst, a *float64, n int)
+
+//go:noescape
+func hypotF32(dst, a, b *float32, n int)
+
+//go:noescape
+func hypotF64(dst, a, b *float64, n int)

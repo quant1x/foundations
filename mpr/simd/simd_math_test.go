@@ -109,4 +109,97 @@ func TestMathGolden(t *testing.T) {
 	checkF32(t, "expF32", ExpF32, g["exp"].f32in, g["exp"].f32out)
 	checkF64(t, "expF64", ExpF64, g["exp"].f64in, g["exp"].f64out)
 	checkF32(t, "logF32", LogF32, g["log"].f32in, g["log"].f32out)
+	checkF64(t, "logF64", LogF64, g["log"].f64in, g["log"].f64out)
+	checkF32(t, "exp2F32", Exp2F32, g["exp2"].f32in, g["exp2"].f32out)
+	checkF64(t, "exp2F64", Exp2F64, g["exp2"].f64in, g["exp2"].f64out)
+	checkF32(t, "log2F32", Log2F32, g["log2"].f32in, g["log2"].f32out)
+	checkF64(t, "log2F64", Log2F64, g["log2"].f64in, g["log2"].f64out)
+	checkF32(t, "log10F32", Log10F32, g["log10"].f32in, g["log10"].f32out)
+	checkF64(t, "log10F64", Log10F64, g["log10"].f64in, g["log10"].f64out)
+}
+
+// loadHypot 读 `hypot <type> 1 <a> <b> <r>` 行。
+func loadHypot(t *testing.T) (a32, b32, r32 []float32, a64, b64, r64 []float64) {
+	t.Helper()
+	f, err := os.Open("testdata/simd_go_math.txt")
+	if err != nil {
+		t.Fatalf("打开参考值失败: %v", err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		var op, typ, count, xh, yh, rh string
+		if _, err := fmt.Sscanf(sc.Text(), "%s %s %s %s %s %s", &op, &typ, &count, &xh, &yh, &rh); err != nil {
+			continue
+		}
+		if op != "hypot" {
+			continue
+		}
+		switch typ {
+		case "f32":
+			var x, y, r uint32
+			fmt.Sscanf(xh, "%x", &x)
+			fmt.Sscanf(yh, "%x", &y)
+			fmt.Sscanf(rh, "%x", &r)
+			a32 = append(a32, math.Float32frombits(x))
+			b32 = append(b32, math.Float32frombits(y))
+			r32 = append(r32, math.Float32frombits(r))
+		case "f64":
+			var x, y, r uint64
+			fmt.Sscanf(xh, "%x", &x)
+			fmt.Sscanf(yh, "%x", &y)
+			fmt.Sscanf(rh, "%x", &r)
+			a64 = append(a64, math.Float64frombits(x))
+			b64 = append(b64, math.Float64frombits(y))
+			r64 = append(r64, math.Float64frombits(r))
+		}
+	}
+	if len(a32) == 0 || len(a64) == 0 {
+		t.Fatal("参考值缺少 hypot")
+	}
+	return
+}
+
+// near1ULP32 判断两个有限 f32 是否相差不超过 1 个 ULP。
+func near1ULP32(x, y float32) bool {
+	if math.IsNaN(float64(x)) || math.IsNaN(float64(y)) || math.IsInf(float64(x), 0) || math.IsInf(float64(y), 0) {
+		return false
+	}
+	a, b := int64(math.Float32bits(x)), int64(math.Float32bits(y))
+	if a < 0 {
+		a = -(a & 0x7fffffff)
+	}
+	if b < 0 {
+		b = -(b & 0x7fffffff)
+	}
+	d := a - b
+	return d >= -1 && d <= 1
+}
+
+func TestHypotGolden(t *testing.T) {
+	a32, b32, want32, a64, b64, want64 := loadHypot(t)
+	for _, n := range []int{len(a32), len(a32) - 1} {
+		got := make([]float32, n)
+		HypotF32(got, a32[:n], b32[:n])
+		// 标量路径用 float64 模拟 f32 fma, 极少数输入会差 1 ulp; 汇编路径只对尾部放宽。
+		tailTol := n < len(a32) || !avx2Build
+		for i := range got {
+			if sameF32(got[i], want32[i]) {
+				continue
+			}
+			if tailTol && near1ULP32(got[i], want32[i]) {
+				continue
+			}
+			t.Fatalf("hypotF32 n=%d i=%d got=%08x want=%08x", n, i, math.Float32bits(got[i]), math.Float32bits(want32[i]))
+		}
+	}
+	for _, n := range []int{len(a64), len(a64) - 1} {
+		got := make([]float64, n)
+		HypotF64(got, a64[:n], b64[:n])
+		for i := range got {
+			if !sameF64(got[i], want64[i]) {
+				t.Fatalf("hypotF64 n=%d i=%d got=%016x want=%016x", n, i, math.Float64bits(got[i]), math.Float64bits(want64[i]))
+			}
+		}
+	}
 }

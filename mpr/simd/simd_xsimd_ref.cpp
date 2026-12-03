@@ -260,7 +260,7 @@ namespace {
         os << b;
     }
 
-    // Go 侧的逐标量参考值: 每行 `<op> <type> 1 <in-hex> <out-hex>`，op 为 exp / log。
+    // Go 侧的逐标量参考值: 每行 `<op> <type> 1 <in-hex> <out-hex>`，op 为 exp / log / exp2 / log2 / log10。
     // 只给 float / double 用; 与批量路径只差「一次算一个 lane」, 逐元素结果相同。
     template <class T>
     void dump_go_math(std::ofstream &os, const std::vector<T> &scalars) {
@@ -268,6 +268,30 @@ namespace {
             T in = scalars[i];
             emit_line(os, "exp", Bits<T>::name(), bits_of(in), bits_of(xsimd::exp(xsimd::batch<T>(in)).get(0)));
             emit_line(os, "log", Bits<T>::name(), bits_of(in), bits_of(xsimd::log(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "exp2", Bits<T>::name(), bits_of(in), bits_of(xsimd::exp2(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "log2", Bits<T>::name(), bits_of(in), bits_of(xsimd::log2(xsimd::batch<T>(in)).get(0)));
+            emit_line(os, "log10", Bits<T>::name(), bits_of(in), bits_of(xsimd::log10(xsimd::batch<T>(in)).get(0)));
+        }
+    }
+
+    template <class T>
+    void dump_hypot(std::ofstream &os, const std::vector<T> &scalars) {
+        char b[96];
+        for (size_t i = 0; i < scalars.size(); ++i) {
+            T x = scalars[i];
+            T y = scalars[(i * 7 + 3) % scalars.size()];
+            T r = xsimd::hypot(xsimd::batch<T>(x), xsimd::batch<T>(y)).get(0);
+            if constexpr (sizeof(T) == 8)
+                std::snprintf(b, sizeof(b), "hypot %s 1 %016llx %016llx %016llx\n", Bits<T>::name(),
+                              static_cast<unsigned long long>(bits_of(x)),
+                              static_cast<unsigned long long>(bits_of(y)),
+                              static_cast<unsigned long long>(bits_of(r)));
+            else
+                std::snprintf(b, sizeof(b), "hypot %s 1 %08x %08x %08x\n", Bits<T>::name(),
+                              static_cast<unsigned>(bits_of(x)),
+                              static_cast<unsigned>(bits_of(y)),
+                              static_cast<unsigned>(bits_of(r)));
+            os << b;
         }
     }
 
@@ -620,6 +644,7 @@ int main(int argc, char **argv) {
         run_type<float, 8>(ref, v);
         if (go_path)
             dump_go_math<float>(go_ref, v);
+            dump_hypot<float>(go_ref, v);
     }
     {
         auto                bits = corpus_bits<double>();
@@ -629,6 +654,7 @@ int main(int argc, char **argv) {
         run_type<double, 4>(ref, v);
         if (go_path)
             dump_go_math<double>(go_ref, v);
+            dump_hypot<double>(go_ref, v);
     }
     {
         auto                 bits = corpus_bits<int32_t>();

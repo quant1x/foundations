@@ -9,6 +9,9 @@ import (
 	"unsafe"
 )
 
+// avx2Build 标记当前构建是否走 AVX2 汇编路径。
+const avx2Build = false
+
 // 非 AVX2 构建的标量兜底；参数与汇编版同形，n 为 lane 宽度的倍数。
 
 func addF32(dst, a, b *float32, n int) {
@@ -760,5 +763,69 @@ func logF32(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = logScalarF32(x[i])
+	}
+}
+
+func logF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = logScalarF64(x[i])
+	}
+}
+
+func exp2F32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = exp2ScalarF32(x[i])
+	}
+}
+
+func exp2F64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = exp2ScalarF64(x[i])
+	}
+}
+
+func log2F32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log2ScalarF32(x[i])
+	}
+}
+
+func log2F64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log2ScalarF64(x[i])
+	}
+}
+
+func log10F32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log10ScalarF32(x[i])
+	}
+}
+
+func log10F64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = log10ScalarF64(x[i])
+	}
+}
+
+func hypotF32(dst, a, b *float32, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		sum := float32(math.FMA(float64(x[i]), float64(x[i]), float64(y[i]*y[i])))
+		d[i] = float32(math.Sqrt(float64(sum)))
+	}
+}
+
+func hypotF64(dst, a, b *float64, n int) {
+	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
+	for i := range d {
+		d[i] = math.Sqrt(math.FMA(x[i], x[i], y[i]*y[i]))
 	}
 }

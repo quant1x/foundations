@@ -350,3 +350,128 @@ func BenchmarkLogF32Scalar(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkLogF64(b *testing.B) {
+	a := make([]float64, benchN)
+	for i := range a {
+		a[i] = float64(i%1000)/100 + 0.5
+	}
+	dst := make([]float64, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		LogF64(dst, a)
+	}
+}
+
+func BenchmarkLogF64Scalar(b *testing.B) {
+	a := make([]float64, benchN)
+	for i := range a {
+		a[i] = float64(i%1000)/100 + 0.5
+	}
+	dst := make([]float64, benchN)
+	b.SetBytes(16 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = math.Log(a[j])
+		}
+	}
+}
+
+func BenchmarkExp2F32(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%200-100) / 20
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		Exp2F32(dst, a)
+	}
+}
+
+func BenchmarkExp2F32Scalar(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%200-100) / 20
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Exp2(float64(a[j])))
+		}
+	}
+}
+
+func BenchmarkLog2F32(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		Log2F32(dst, a)
+	}
+}
+
+func BenchmarkLog2F32Scalar(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Log2(float64(a[j])))
+		}
+	}
+}
+
+func BenchmarkLog10F32(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		Log10F32(dst, a)
+	}
+}
+
+func BenchmarkLog10F32Scalar(b *testing.B) {
+	a := make([]float32, benchN)
+	for i := range a {
+		a[i] = float32(i%1000)/100 + 0.5
+	}
+	dst := make([]float32, benchN)
+	b.SetBytes(8 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			dst[j] = float32(math.Log10(float64(a[j])))
+		}
+	}
+}
+
+func BenchmarkHypotF32(b *testing.B) {
+	a, bb, _ := benchF32()
+	dst := make([]float32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		HypotF32(dst, a, bb)
+	}
+}
+
+func BenchmarkHypotF32Scalar(b *testing.B) {
+	a, bb, _ := benchF32()
+	dst := make([]float32, benchN)
+	b.SetBytes(12 * benchN)
+	for i := 0; i < b.N; i++ {
+		for j := range dst {
+			s := a[j]*a[j] + bb[j]*bb[j]
+			dst[j] = float32(math.Sqrt(float64(s)))
+		}
+	}
+}

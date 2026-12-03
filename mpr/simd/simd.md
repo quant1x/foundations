@@ -62,6 +62,8 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
   这条是模块扩展，不与锚点对拍。
 - **Go 的比较掩码**：`Cmp*` 用 `[]uint32`（f32）/ `[]uint64`（f64）承载每个 lane 的掩码，
   真为全 1、假为 0；`Select` 只看 lane 的最高位，与 `vblendvps` / `vblendvpd` 的语义一致。
+- **Go 标量兜底的 1 ulp 差**：`GOAMD64<v3` 与 arm64 走标量路径，f32 的 fma 用 float64 模拟，
+  极少数输入会与硬件 fma 差 1 ulp；`HypotF32` 的用例对这类路径放宽到 1 ulp，汇编路径仍逐位对拍。
 - **Go 的整数覆盖**：8 位只有加减与最值（AVX2 没有字节乘法），16 / 32 位补齐乘法
   （`vpmullw` / `vpmulld`），64 位只有加减（64 位 `min` / `max` 需要 AVX-512 的
   `vpminsq` / `vpmaxsq`）。Go 的 f64 `rsqrt` / `reciprocal` 走精确的 `vsqrtpd` + `vdivpd`，
@@ -75,10 +77,10 @@ Zig 下一步是把超越函数与洗牌逐组迁到 `native_x86.zig` / `native_
 | 条件自增自减 | — | — | `incr_if` / `decr_if` | — | `incrIf` / `decrIf` | 已落地 |
 | 饱和、平均、高低半乘 | — | — | `sadd` / `ssub` / `avg` / `avgr` / `mul_hi` / `mul_lo` | — | `sadd` / `ssub` / `avg` / `avgr` / `mulHi` / `mulLo` | 已落地 |
 | FMA 家族 | — | — | `fma` / `fms` / `fnma` / `fnms` / `fmas` | `FMAF32` / `FMAF64` | `fma` / `fms` / `fnma` / `fnms` / `fmas` | 已落地 |
-| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | `AbsF32` / `AbsF64`、`SqrtF32` / `SqrtF64` | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
+| 绝对值、平方根、hypot、fdim、fmod | — | — | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | `AbsF32` / `AbsF64`、`SqrtF32` / `SqrtF64`、`HypotF32` / `HypotF64` | `abs` / `sqrt` / `hypot` / `fdim` / `fmod` | 已落地 |
 | 最小 / 最大 / 截断 | — | — | `min` / `max` / `clip` | `Min` / `Max`（F32/F64/I8–I32/U8–U32）、`Clip`（F32/F64） | `min` / `max` / `clip` | 已落地 |
 | 取整 | — | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | — | `ceil` / `floor` / `trunc` / `round` / `nearbyint` / `rint` | 已落地 |
-| 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | `ExpF32` / `ExpF64`、`LogF32`（其余未落地） | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
+| 指数与对数 | — | — | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | `ExpF32` / `ExpF64`、`Exp2F32` / `Exp2F64`、`LogF32` / `LogF64`、`Log2F32` / `Log2F64`、`Log10F32` / `Log10F64`（其余未落地） | `exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p` | 已落地 |
 | 幂与开方 | — | — | `pow` / `cbrt` | — | `pow` / `cbrt` | 已落地 |
 | 倒数与平方根倒数 | — | — | `reciprocal` / `rsqrt` | `ReciprocalF32` / `RsqrtF32`、`ReciprocalF64` / `RsqrtF64` | `reciprocal` / `rsqrt` | 已落地（Zig 精确，Go AVX2 近似） |
 | 三角（正弦 / 余弦 / 正切） | — | — | `sin` / `cos` / `sincos` / `tan` | — | `sin` / `cos` / `sincos` / `tan` | 已落地 |
@@ -120,7 +122,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列尚未落地。Zig 列写 `native.*` 
 | f32 加 / 减 / 乘 / 除 | `vaddps` / `vsubps` / `vmulps` / `vdivps` | `fadd` / `fsub` / `fmul` / `fdiv` | `xsimd::add` 等 | — | `native.add` 等 | `AddF32` / `SubF32` / `MulF32` / `DivF32` |
 | f64 加 / 减 / 乘 / 除 | `vaddpd` / `vsubpd` / `vmulpd` / `vdivpd` | `fadd` / `fsub` / `fmul` / `fdiv`（`.2d`） | `xsimd::add` 等 | — | `native.add` 等 | `AddF64` / `SubF64` / `MulF64` / `DivF64` |
 | FMA | `vfmadd132ps/pd`、`vfnmadd` | `fmla` / `fmls` | `xsimd::fma` 等 | — | `native.fma` | `FMAF32` / `FMAF64`（`vfmadd231ps/pd`） |
-| 平方根 | `vsqrtps` / `vsqrtpd` | `fsqrt` | `xsimd::sqrt` | — | `native.sqrt` | `SqrtF32` / `SqrtF64` |
+| 平方根 | `vsqrtps` / `vsqrtpd` | `fsqrt` | `xsimd::sqrt` | — | `native.sqrt` | `SqrtF32` / `SqrtF64`；`Hypot*` = `vmul` + `vfmadd` + `vsqrt` |
 | 平方根倒数（近似） | `vrsqrtps`（f64 先 `vcvtpd2ps` → `vrsqrtps` → `vcvtps2pd`） | `frsqrte`（`.4s` / `.2d`） | `xsimd::rsqrt` | — | `native.rsqrt` | `RsqrtF32`（`vrsqrtps`）；f64 无近似指令，`RsqrtF64` 走 `vsqrtpd` + `vdivpd` |
 | 倒数（近似） | `vrcpps`（f64 用精确除法） | `frecpe`（`.4s` / `.2d`） | `xsimd::reciprocal` | — | `native.reciprocal` | `ReciprocalF32`（`vrcpps`）；`ReciprocalF64` 走 `vdivpd` |
 | 最小值 / 最大值 | `vminps` / `vmaxps`、`vminpd` / `vmaxpd` | `fmin` / `fmax`（`.4s` / `.2d`） | `xsimd::min` / `max` | — | `native.min` / `max`（转发 `select` 实现） | `Min` / `Max`（F32/F64）；整数用 `vpmins*/vpmaxs*`；`Clip` = `vmaxps` + `vminps` |
@@ -130,7 +132,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列尚未落地。Zig 列写 `native.*` 
 | 整数加 / 乘 | `vpaddd/q` / `vpmulld` | `add` / `mul` | `xsimd::add` / `mul` | — | `simd.add` / `mul`（通用） | `Add/Sub/Mul`（I16/U16/I32/U32）、`Add/Sub`（I64/U64） |
 | 归约求和 | `vextractf128` + `vaddps` + `vhaddps` | `faddp` / `addv` | `xsimd::reduce_add` | — | `native.reduceAdd` | `ReduceAddF32` / `ReduceAddF64` |
 | 点积 / 范数 | `vfmadd231ps/pd` + `vextractf128` + 归约 | — | — | — | — | `DotF32` / `DotF64`（`vfmadd231ps/pd` 累加后归约） |
-| 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `native.exp` 等（原生宽度, common 多项式） | `ExpF32` / `ExpF64`（`vroundps/pd` + `vfmadd` + `vpslld/q` 缩放）；`LogF32`（`vpsrld` 拆阶码 + 有理逼近） |
+| 指数 / 对数 / 三角 / 误差 / 伽马 | 多项式，多条 `vfmadd` / `vdivps` | 多项式，多条 `fmla` / `fdiv` | `xsimd` common | — | `native.exp` 等（原生宽度, common 多项式） | `ExpF32` / `ExpF64`、`Exp2F32` / `Exp2F64`（`vroundps/pd` + `vfmadd` + `vpslld/q` 缩放）；`LogF32` / `LogF64`、`Log2F32` / `Log2F64`、`Log10F32` / `Log10F64`（`vpsrld/q` 拆阶码 + 有理逼近，`1.5*2^52` 魔数把 int64 转 double） |
 | 洗牌 | `vpermps` / `vpshufb` | `tbl` / `zip1` / `zip2` | `xsimd::swizzle` 等 | — | `native.swizzle`；`zip/slide/compress/expand` 仍为通用 | `SwizzleF32`（`vpermps`）；f64 没有 qword 变址 permute，`SwizzleF64` 用成对 32 位索引复用 `vpermps` |
 | 浮点 / 整数转换 | `vcvttps2dq` / `vcvtdq2ps` | `fcvtzs` / `scvtf` | `xsimd::batch_cast` | — | `native.batchCast` | `ToInt32` / `ToFloat32`（`vcvttps2dq` / `vcvtdq2ps`）、`WidenF32` / `NarrowF64`（`vcvtps2pd` / `vcvtpd2ps`） |
 | 读写 | `vmovups` / `vmovaps` | `ldr` / `str`（`q`） | `xsimd::load` / `store` | — | `native.load` / `store` | — |
@@ -167,7 +169,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | Python（spec） | — | — | 未参与 |
 | Rust | — | — | 未参与 |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | `mpr/simd/simd_test.go` | 18 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
+| Go | `mpr/simd/simd_test.go` | 19 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 15 | `zig test mpr/simd/simd_test.zig` |
 | Zig（加速层） | `mpr/simd/native_test.zig` | 1 | `zig test mpr/simd/native_test.zig` |
 
@@ -216,7 +218,8 @@ Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2
 `AddF64` 约 135 ns 对 158 ns（1.2×）、`CmpGtF32` 约 70 ns 对 137 ns（2.0×）、
 `SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
 `SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
-`DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）。
+`DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）、
+`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
@@ -225,7 +228,7 @@ reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
 | Zig 与 xsimd 对同一批输入求值 | `mpr/simd/simd_test.zig` | 5154 行原始位模式逐位一致（洗牌组为模块自定义语义，另有用例）；两侧同为 NaN 时视为相等 | `zig test mpr/simd/simd_test.zig` |
-| Go 的 `exp` / `log` 与 xsimd 对同一批输入求值 | `mpr/simd/simd_math_test.go` | `testdata/simd_go_math.txt` 的 256 行（两种运算 × f32 / f64 各 64）逐位一致；f64 `log` 待实现，用例暂只比对 f32 | `GOAMD64=v3 go test ./mpr/simd -run TestMathGolden` |
+| Go 的 `exp` / `log` 与 xsimd 对同一批输入求值 | `mpr/simd/simd_math_test.go` | `testdata/simd_go_math.txt` 的 640 行（五种运算 × f32 / f64 各 64）逐位一致；`TestHypotGolden` 另比对 128 行 hypot | `GOAMD64=v3 go test ./mpr/simd -run TestMathGolden` |
 
 对拍样本：每种类型 64 个标量，前 20–32 个是边界值（±0、次正规、最小正规、±1、半值、
 2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
@@ -251,5 +254,5 @@ NaN 只断言「两侧同为 NaN」。
 | --- | --- | --- | --- | --- | --- |
 | 加速层其余热点 | 三角/对数/近似倒数、洗牌、转换迁到原生核 | 需要逐 ISA 对拍与基准 | §1 / §4 | — | 中 |
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
-| Go 其余函数 | `LogF64`、其余超越函数（exp2 / log2 / log10 / …）、arm64 NEON | `LogF64` 卡在 AVX2 没有 int64→double 转换，需用 `2^52` 魔数位拼；arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
+| Go 其余函数 | pow / 三角、arm64 NEON | 按 `exp` / `log` 的同一套做法补；arm64 需另写 NEON 核 | §1 / §2 | — | 中 |
 | Rust 列 | 对等实现 | 无技术阻塞，待排期 | §1 | — | 低 |

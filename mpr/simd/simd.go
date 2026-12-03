@@ -1393,3 +1393,412 @@ func LogF32(dst, a []float32) {
 		dst[i] = logScalarF32(a[i])
 	}
 }
+
+var (
+	logSmallestd = math.Float64frombits(0x0010000000000000)
+	logScale54d  = math.Float64frombits(0x4350000000000000)
+	logT1C2d     = math.Float64frombits(0x3fc39a09d078c69f)
+	logT1C1d     = math.Float64frombits(0x3fcc71c51d8e78af)
+	logT1C0d     = math.Float64frombits(0x3fd999999997fa04)
+	logT2C3d     = math.Float64frombits(0x3fc2f112df3e5244)
+	logT2C2d     = math.Float64frombits(0x3fc7466496cb03de)
+	logT2C1d     = math.Float64frombits(0x3fd2492494229359)
+	logT2C0d     = math.Float64frombits(0x3fe5555555555593)
+)
+
+// logScalarF64 复现 xsimd 的 f64 log: 取高 32 位拆阶码与尾数，
+// 再用 s=f/(2+f) 的有理逼近。
+func logScalarF64(a float64) float64 {
+	x := a
+	var k int64
+	isnez := a != 0
+	if a < logSmallestd && isnez {
+		k -= 54
+		x *= logScale54d
+	}
+	bits := int64(math.Float64bits(x))
+	hx := int64(math.Float64bits(a)) >> 32
+	hx += 0x3ff00000 - 0x3fe6a09e
+	k += (hx >> 20) - 0x3ff
+	hx = (hx & 0x000fffff) + 0x3fe6a09e
+	x = math.Float64frombits(uint64(hx)<<32 | uint64(bits)&0xffffffff)
+	f := x - 1
+	s := f / (2 + f)
+	z := s * s
+	w := z * z
+	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
+	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
+	r := t2 + t1
+	hfsq := (0.5 * f) * f
+	dk := float64(k)
+	r = math.FMA(dk, expLog2Hid, math.FMA(s, hfsq+r, dk*expLog2Lod)-hfsq+f)
+	switch {
+	case !isnez:
+		r = math.Inf(-1)
+	case a == math.Inf(1):
+		r = a
+	}
+	if !(a >= 0) {
+		return math.Float64frombits(0xffffffffffffffff)
+	}
+	return r
+}
+
+// LogF64 逐 lane 计算自然对数，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func LogF64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		logF64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = logScalarF64(a[i])
+	}
+}
+
+var (
+	exp2Log2f   = math.Float32frombits(0x3f317218)
+	exp2MinLogf = math.Float32frombits(0xc2fe0000)
+	exp2MaxLogf = math.Float32frombits(0x42fe0000)
+	exp2C0f     = math.Float32frombits(0x3e75fdf1)
+	exp2C1f     = math.Float32frombits(0x3d6356eb)
+	exp2C2f     = math.Float32frombits(0x3c1d9422)
+	exp2C3f     = math.Float32frombits(0x3ab01218)
+	exp2C4f     = math.Float32frombits(0x3922c8c4)
+
+	exp2Log2d   = math.Float64frombits(0x3fe62e42fefa39ef)
+	exp2MinLogd = math.Float64frombits(0xc08ff80000000000)
+	exp2MaxLogd = math.Float64frombits(0x408ff80000000000)
+)
+
+// exp2ScalarF32 复现 xsimd 的 f32 2^a: 先减整数部分, 5 项多项式后用 2^k 缩放。
+func exp2ScalarF32(a float32) float32 {
+	k := float32(math.RoundToEven(float64(a)))
+	x := a - k
+	y := exp2C4f
+	y = fma32(x, y, exp2C3f)
+	y = fma32(x, y, exp2C2f)
+	y = fma32(x, y, exp2C1f)
+	y = fma32(x, y, exp2C0f)
+	r := fma32(y, x*x, x*exp2Log2f) + 1
+	scale := math.Float32frombits((uint32(int32(k)) + 127) << 23)
+	r *= scale
+	if a <= exp2MinLogf {
+		r = 0
+	}
+	if a >= exp2MaxLogf {
+		r = float32(math.Inf(1))
+	}
+	return r
+}
+
+// exp2ScalarF64 复现 xsimd 的 f64 2^a。
+func exp2ScalarF64(a float64) float64 {
+	k := math.RoundToEven(a)
+	x := (a - k) * exp2Log2d
+	t := x * x
+	h := expC4d
+	h = math.FMA(t, h, expC3d)
+	h = math.FMA(t, h, expC2d)
+	h = math.FMA(t, h, expC1d)
+	h = math.FMA(t, h, expC0d)
+	c := math.FMA(-t, h, x)
+	r := (1 + x) + x*c/(2-c)
+	scale := math.Float64frombits((uint64(int64(k)) + 1023) << 52)
+	r *= scale
+	if a <= exp2MinLogd {
+		r = 0
+	}
+	if a >= exp2MaxLogd {
+		r = math.Inf(1)
+	}
+	return r
+}
+
+// Exp2F32 逐 lane 计算 2^a，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Exp2F32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		exp2F32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = exp2ScalarF32(a[i])
+	}
+}
+
+// Exp2F64 逐 lane 计算 2^a，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Exp2F64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		exp2F64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = exp2ScalarF64(a[i])
+	}
+}
+
+var (
+	log2Scale25f   = math.Float32frombits(0x4c000000)
+	log2InvLog2f   = math.Float32frombits(0x3fb8aa3b)
+	log2InvLog2Hid = math.Float64frombits(0x3ff7154765200000)
+	log2InvLog2Lod = math.Float64frombits(0x3de705fc2eefa200)
+	log2HiMaskd    = math.Float64frombits(0xffffffff00000000)
+)
+
+// log2ScalarF32 复现 xsimd 的 f32 log2: 与 log 同一条归约, 收尾换成
+// fms(s, hfsq+R, hfsq) + f 后乘 1/ln2 再加阶码。
+func log2ScalarF32(a float32) float32 {
+	x := a
+	var k int32
+	isnez := a != 0
+	if a < logSmallestf && isnez {
+		k -= 25
+		x *= log2Scale25f
+	}
+	ix := int32(math.Float32bits(x))
+	ix += 0x3f800000 - 0x3f3504f3
+	k += (ix >> 23) - 0x7f
+	ix = (ix & 0x007fffff) + 0x3f3504f3
+	x = math.Float32frombits(uint32(ix))
+	f := x - 1
+	s := f / (2 + f)
+	z := s * s
+	w := z * z
+	t1 := w * fma32(w, logT1C1f, logT1C0f)
+	t2 := z * fma32(w, logT2C1f, logT2C0f)
+	r := t1 + t2
+	hfsq := (0.5 * f) * f
+	dk := float32(k)
+	inner := float32(math.FMA(float64(s), float64(hfsq+r), -float64(hfsq))) + f
+	r = fma32(inner, log2InvLog2f, dk)
+	switch {
+	case !isnez:
+		r = float32(math.Inf(-1))
+	case a == float32(math.Inf(1)):
+		r = a
+	}
+	if !(a >= 0) {
+		return math.Float32frombits(0xffffffff)
+	}
+	return r
+}
+
+// log2ScalarF64 复现 xsimd 的 f64 log2: 末段用 hi/lo 拆分加 Kahan 求和。
+func log2ScalarF64(a float64) float64 {
+	x := a
+	var k int64
+	isnez := a != 0
+	if a < logSmallestd && isnez {
+		k -= 54
+		x *= logScale54d
+	}
+	bits := int64(math.Float64bits(x))
+	hx := int64(math.Float64bits(a)) >> 32
+	hx += 0x3ff00000 - 0x3fe6a09e
+	k += (hx >> 20) - 0x3ff
+	hx = (hx & 0x000fffff) + 0x3fe6a09e
+	x = math.Float64frombits(uint64(hx)<<32 | uint64(bits)&0xffffffff)
+	f := x - 1
+	s := f / (2 + f)
+	z := s * s
+	w := z * z
+	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
+	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
+	r := t2 + t1
+	hfsq := (0.5 * f) * f
+	hi := f - hfsq
+	hi = math.Float64frombits(math.Float64bits(hi) & math.Float64bits(log2HiMaskd))
+	lo := math.FMA(s, hfsq+r, (f-hi)-hfsq)
+	valHi := hi * log2InvLog2Hid
+	valLo := math.FMA(lo+hi, log2InvLog2Lod, lo*log2InvLog2Hid)
+	dk := float64(k)
+	w1 := dk + valHi
+	valLo += (dk - w1) + valHi
+	r = valLo + w1
+	switch {
+	case !isnez:
+		r = math.Inf(-1)
+	case a == math.Inf(1):
+		r = a
+	}
+	if !(a >= 0) {
+		return math.Float64frombits(0xffffffffffffffff)
+	}
+	return r
+}
+
+// Log2F32 逐 lane 计算以 2 为底的对数，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Log2F32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		log2F32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = log2ScalarF32(a[i])
+	}
+}
+
+// Log2F64 逐 lane 计算以 2 为底的对数，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Log2F64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		log2F64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = log2ScalarF64(a[i])
+	}
+}
+
+var (
+	log10IvHif     = math.Float32frombits(0x3ede6000)
+	log10IvLof     = math.Float32frombits(0xb804ead9)
+	log10TwoHif    = math.Float32frombits(0x3e9a2080)
+	log10TwoLof    = math.Float32frombits(0x355427db)
+	log10HalfMaskf = math.Float32frombits(0xfffff000)
+
+	log10IvHid  = math.Float64frombits(0x3fdbcb7b15200000)
+	log10IvLod  = math.Float64frombits(0x3dbb9438ca9aadd5)
+	log10TwoHid = math.Float64frombits(0x3fd34413509f6000)
+	log10TwoLod = math.Float64frombits(0x3d59fef311f12b36)
+)
+
+// log10ScalarF32 复现 xsimd 的 f32 log10: 归约同 log2, 收尾把 f 拆成 hibits/lobits
+// 后与 ivln10hi/lo 做四次 fma。
+func log10ScalarF32(a float32) float32 {
+	x := a
+	var k int32
+	isnez := a != 0
+	if a < logSmallestf && isnez {
+		k -= 25
+		x *= log2Scale25f
+	}
+	ix := int32(math.Float32bits(x))
+	ix += 0x3f800000 - 0x3f3504f3
+	k += (ix >> 23) - 0x7f
+	ix = (ix & 0x007fffff) + 0x3f3504f3
+	x = math.Float32frombits(uint32(ix))
+	f := x - 1
+	s := f / (2 + f)
+	z := s * s
+	w := z * z
+	t1 := w * fma32(w, logT1C1f, logT1C0f)
+	t2 := z * fma32(w, logT2C1f, logT2C0f)
+	r := t2 + t1
+	hfsq := (0.5 * f) * f
+	dk := float32(k)
+	hibits := math.Float32frombits(math.Float32bits(f-hfsq) & 0xfffff000)
+	lobits := fma32(s, hfsq+r, (f-hibits)-hfsq)
+	t := dk * log10TwoLof
+	t = fma32(lobits+hibits, log10IvLof, t)
+	t = fma32(lobits, log10IvHif, t)
+	t = fma32(hibits, log10IvHif, t)
+	r = fma32(dk, log10TwoHif, t)
+	switch {
+	case !isnez:
+		r = float32(math.Inf(-1))
+	case a == float32(math.Inf(1)):
+		r = a
+	}
+	if !(a >= 0) {
+		return math.Float32frombits(0xffffffff)
+	}
+	return r
+}
+
+// log10ScalarF64 复现 xsimd 的 f64 log10: hi/lo 拆分后做 Kahan 求和。
+func log10ScalarF64(a float64) float64 {
+	x := a
+	var k int64
+	isnez := a != 0
+	if a < logSmallestd && isnez {
+		k -= 54
+		x *= logScale54d
+	}
+	bits := int64(math.Float64bits(x))
+	hx := int64(math.Float64bits(a)) >> 32
+	hx += 0x3ff00000 - 0x3fe6a09e
+	k += (hx >> 20) - 0x3ff
+	hx = (hx & 0x000fffff) + 0x3fe6a09e
+	x = math.Float64frombits(uint64(hx)<<32 | uint64(bits)&0xffffffff)
+	f := x - 1
+	s := f / (2 + f)
+	z := s * s
+	w := z * z
+	t1 := w * math.FMA(w, math.FMA(w, logT1C2d, logT1C1d), logT1C0d)
+	t2 := z * math.FMA(w, math.FMA(w, math.FMA(w, logT2C3d, logT2C2d), logT2C1d), logT2C0d)
+	r := t2 + t1
+	hfsq := (0.5 * f) * f
+	hi := math.Float64frombits(math.Float64bits(f-hfsq) & 0xffffffff00000000)
+	lo := ((f - hi) - hfsq) + s*(hfsq+r)
+	dk := float64(k)
+	valHi := hi * log10IvHid
+	y := dk * log10TwoHid
+	valLo := (dk*log10TwoLod + (lo+hi)*log10IvLod) + lo*log10IvHid
+	w1 := y + valHi
+	valLo += (y - w1) + valHi
+	r = valLo + w1
+	switch {
+	case !isnez:
+		r = math.Inf(-1)
+	case a == math.Inf(1):
+		r = a
+	}
+	if !(a >= 0) {
+		return math.Float64frombits(0xffffffffffffffff)
+	}
+	return r
+}
+
+// Log10F32 逐 lane 计算以 10 为底的对数，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Log10F32(dst, a []float32) {
+	n := minLen(dst, a)
+	head := n &^ 7
+	if head > 0 {
+		log10F32(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = log10ScalarF32(a[i])
+	}
+}
+
+// Log10F64 逐 lane 计算以 10 为底的对数，结果与 xsimd 14.3.0 的 AVX2 构建逐位一致。
+func Log10F64(dst, a []float64) {
+	n := minLen(dst, a)
+	head := n &^ 3
+	if head > 0 {
+		log10F64(&dst[0], &a[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = log10ScalarF64(a[i])
+	}
+}
+
+// HypotF32 计算 dst[i] = sqrt(a[i]^2 + b[i]^2)；平方和用 a*a + b*b 的 fma 形式，
+// 与 xsimd 的 hypot 逐位一致。
+func HypotF32(dst, a, b []float32) {
+	n := minLen(dst, a, b)
+	head := n &^ 7
+	if head > 0 {
+		hypotF32(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		sum := float32(math.FMA(float64(a[i]), float64(a[i]), float64(b[i]*b[i])))
+		dst[i] = float32(math.Sqrt(float64(sum)))
+	}
+}
+
+// HypotF64 计算 dst[i] = sqrt(a[i]^2 + b[i]^2)。
+func HypotF64(dst, a, b []float64) {
+	n := minLen(dst, a, b)
+	head := n &^ 3
+	if head > 0 {
+		hypotF64(&dst[0], &a[0], &b[0], head)
+	}
+	for i := head; i < n; i++ {
+		dst[i] = math.Sqrt(math.FMA(a[i], a[i], b[i]*b[i]))
+	}
+}
