@@ -345,3 +345,6 @@ func tanEvalBlockF64(dst, xr, n, a *float64, length int)
 
 //go:noescape
 func trigReduceBlockF32(ax, n, xr, a *float32) int
+
+//go:noescape
+func trigReduceBlockF64(ax, n, xr, a *float64) int

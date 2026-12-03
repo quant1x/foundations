@@ -1097,3 +1097,15 @@ func trigReduceBlockF32(ax, n, xr, a *float32) int {
 	trigReduceF32(xs, ns, rs)
 	return 0
 }
+
+func trigReduceBlockF64(ax, n, xr, a *float64) int {
+	xs := unsafe.Slice(ax, 4)
+	ns := unsafe.Slice(n, 4)
+	rs := unsafe.Slice(xr, 4)
+	as := unsafe.Slice(a, 4)
+	for i := range as {
+		xs[i] = math.Abs(as[i])
+	}
+	trigReduceF64(xs, ns, rs)
+	return 0
+}
