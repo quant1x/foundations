@@ -100,7 +100,7 @@ foundations/
 │   │   └── flag.md
 │   ├── argparser/       # argparse 语义的命令行解析(python + rust + go + c++ + zig)
 │   │   └── argparser.md
-│   └── simd/            # 定长向量原语(zig 实现, 语义锚点 xsimd 14.3.0)
+│   └── simd/            # 定长向量原语(zig 与 go 实现, 语义锚点 xsimd 14.3.0)
 │       └── simd.md
 ├── crates/              # Rust 大型功能库
 │   ├── README.md

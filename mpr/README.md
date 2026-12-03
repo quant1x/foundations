@@ -29,7 +29,7 @@ from mpr.flag import FlagSet
 | --- | --- |
 | `base/` | 通用基础设施：配置、文件、日志、时间戳、网络、交易所适配、数值、项目布局；`globmatch` 为五语言对等实现，`slab` 为 Zig 实现 + C11 对等实现 + Python 绑定 |
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
-| `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
+| `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现 + Go 的 AVX2 汇编，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
@@ -44,7 +44,7 @@ from mpr.flag import FlagSet
 - **Python**：`mpr`、`mpr.base`、`mpr.argparser` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
   git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser` 与 `base/globmatch`；`base/` 其余模块按需补齐。
-- **Go**：`flag.go`、`argparser/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
+- **Go**：`flag.go`、`argparser/`、`simd/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
   `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
 
@@ -55,6 +55,7 @@ pip install -e .                        # 从仓库根安装 panshi, 同时得�
 python -m mpr.argparser.parser_test     # argparser 的 Python 用例
 cargo test -p quant1x-mpr               # Rust
 go test ./mpr/flag/... ./mpr/argparser ./mpr/base  # Go
+GOAMD64=v3 go test ./mpr/simd               # Go (simd, AVX2)
 zig test mpr/flag/flag_test.zig         # Zig
 zig test mpr/base/globmatch_test.zig    # Zig (globmatch)
 zig test mpr/simd/simd_test.zig         # Zig (simd)
