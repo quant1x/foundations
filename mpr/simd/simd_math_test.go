@@ -807,3 +807,47 @@ func TestGammaAgainstLibm(t *testing.T) {
 		}
 	}
 }
+
+func TestTrigF64AgainstLibm(t *testing.T) {
+	vals := []float64{
+		0, math.Copysign(0, -1), 1, -1, math.Pi / 4, math.Pi / 2, -math.Pi / 2,
+		20 * math.Pi, -20 * math.Pi, 1e6, 1e10, 1e20, 1e300, -1e300,
+		math.Inf(1), math.Inf(-1), math.NaN(),
+	}
+	state := uint64(0xdead_beef_cafe_babe)
+	for i := 0; i < 1024; i++ {
+		b := sm64(&state)
+		exp := uint64(100 + int(b>>27)%900)
+		v := math.Float64frombits((b & 0x800fffffffffffff) | (exp << 52))
+		vals = append(vals, v, -v)
+	}
+
+	dst := make([]float64, len(vals))
+	SinF64(dst, vals)
+	for i, v := range vals {
+		want := math.Sin(v)
+		if math.IsNaN(want) {
+			if !math.IsNaN(dst[i]) {
+				t.Fatalf("sin NaN i=%d v=%g got=%g", i, v, dst[i])
+			}
+			continue
+		}
+		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			t.Fatalf("sin i=%d v=%g got=%g want=%g", i, v, dst[i], want)
+		}
+	}
+
+	CosF64(dst, vals)
+	for i, v := range vals {
+		want := math.Cos(v)
+		if math.IsNaN(want) {
+			if !math.IsNaN(dst[i]) {
+				t.Fatalf("cos NaN i=%d v=%g got=%g", i, v, dst[i])
+			}
+			continue
+		}
+		if math.Abs(dst[i]-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			t.Fatalf("cos i=%d v=%g got=%g want=%g", i, v, dst[i], want)
+		}
+	}
+}

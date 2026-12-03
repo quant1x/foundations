@@ -293,6 +293,12 @@ func sinEvalBlockF32(dst, xr, n, a *float32, length int)
 func cosEvalBlockF32(dst, xr, n, a *float32, length int)
 
 //go:noescape
+func sinEvalBlockF64(dst, xr, n, a *float64, length int)
+
+//go:noescape
+func cosEvalBlockF64(dst, xr, n, a *float64, length int)
+
+//go:noescape
 func powF32(dst, a, b *float32, n int)
 
 //go:noescape

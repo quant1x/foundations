@@ -1152,3 +1152,54 @@ func cosEvalBlockF32(dst, xr, n, a *float32, length int) {
 		d[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
 	}
 }
+
+func sinEvalBlockF64(dst, xr, n, a *float64, length int) {
+	d := unsafe.Slice(dst, length)
+	x := unsafe.Slice(xr, length)
+	nn := unsafe.Slice(n, length)
+	aa := unsafe.Slice(a, length)
+	for i := range d {
+		tmp := 0.0
+		if nn[i] >= 2 {
+			tmp = 1
+		}
+		swap := math.FMA(-2, tmp, nn[i])
+		sign := math.Float64bits(aa[i]) & 0x8000000000000000
+		if tmp != 0 {
+			sign ^= 0x8000000000000000
+		}
+		z := x[i] * x[i]
+		se := sinEvalF64Scalar(z, x[i])
+		ce := cosEvalF64Scalar(z)
+		z1 := se
+		if swap != 0 {
+			z1 = ce
+		}
+		d[i] = math.Float64frombits(math.Float64bits(z1) ^ sign)
+	}
+}
+
+func cosEvalBlockF64(dst, xr, n, a *float64, length int) {
+	d := unsafe.Slice(dst, length)
+	x := unsafe.Slice(xr, length)
+	nn := unsafe.Slice(n, length)
+	for i := range d {
+		tmp := 0.0
+		if nn[i] >= 2 {
+			tmp = 1
+		}
+		swap := math.FMA(-2, tmp, nn[i])
+		z := x[i] * x[i]
+		se := sinEvalF64Scalar(z, x[i])
+		ce := cosEvalF64Scalar(z)
+		z1 := ce
+		if swap != 0 {
+			z1 = se
+		}
+		var sign uint64
+		if math.Float64bits(swap)^math.Float64bits(tmp) != 0 {
+			sign = 0x8000000000000000
+		}
+		d[i] = math.Float64frombits(math.Float64bits(z1) ^ sign)
+	}
+}

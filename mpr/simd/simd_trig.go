@@ -691,11 +691,31 @@ func trigReduceF64(ax, n, xr []float64) {
 	}
 }
 
+func sinEvalF64Scalar(z, x float64) float64 {
+	h := math.FMA(z, math.FMA(z, math.FMA(z, math.FMA(z, math.FMA(z, bitFloat64(0x3de5d8fd1fcf0ec1), bitFloat64(0xbe5ae5e5a9291691)), bitFloat64(0x3ec71de3567d4896)), bitFloat64(0xbf2a01a019bfdf03)), bitFloat64(0x3f8111111110f7d0)), bitFloat64(0xbfc5555555555548))
+	return math.FMA(h*z, x, x)
+}
+
+func cosEvalF64Scalar(z float64) float64 {
+	h := bitFloat64(0x3da8ff831ad9b219)
+	h = math.FMA(z, h, bitFloat64(0xbe21eea7c1e514d4))
+	h = math.FMA(z, h, bitFloat64(0x3e927e4f8e06d9a5))
+	h = math.FMA(z, h, bitFloat64(0xbefa01a019ddbcd9))
+	h = math.FMA(z, h, bitFloat64(0x3f56c16c16c15d47))
+	h = math.FMA(z, h, bitFloat64(0xbfa5555555555551))
+	h = math.FMA(z, h, bitFloat64(0x3fe0000000000000))
+	return 1 - h*z
+}
+
 func sinBlockF64(dst, a, ax, n, xr []float64) {
 	for i := range a {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
+	if len(a) == 4 && avx2Build {
+		sinEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
+		return
+	}
 	for i := range a {
 		tmp := 0.0
 		if n[i] >= 2 {
@@ -722,6 +742,10 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
+	if len(a) == 4 && avx2Build {
+		cosEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
+		return
+	}
 	for i := range a {
 		tmp := 0.0
 		if n[i] >= 2 {

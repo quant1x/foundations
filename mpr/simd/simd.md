@@ -177,7 +177,7 @@ Zig 与 Go 运行时不依赖三方库，只用标准库。
 | Python（spec） | — | — | 未参与 |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | `mpr/simd/simd_test.go` | 35 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
+| Go | `mpr/simd/simd_test.go` | 36 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
 | Zig | `mpr/simd/simd_test.zig` | 16 | `zig test mpr/simd/simd_test.zig` |
 
 十六个 Zig 用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌、分派入口与通用实现的逐 lane 对齐。
@@ -226,7 +226,7 @@ Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2
 `SelectF32` 约 93 ns 对 137 ns（1.5×）、`ClipF32` 约 78 ns 对 140 ns（1.8×）、
 `SwizzleF32` 约 64 ns 对 518 ns（8.1×，标量按下标取值无法掩盖访存延迟）、`ReduceAddF32` 约 68 ns 对 483 ns（7.1×）、
 `DotF32` 约 84 ns 对 455 ns（5.4×）、`ExpF32` 约 334 ns 对 4710 ns（14.1×）、`LogF32` 约 671 ns 对 5651 ns（8.4×）、
-`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）：`SinF32` 约 8.0 µs 对 25 µs（约 3×）。归约仍由 Go 按整批分支决策，汇编只负责所选分支的批量多项式；f64 与 `tan` 的求值核尚未补，`SinF64` 约 17.6 µs 对 7.5 µs（比 `math.Sin` 慢 2.3×）。
+`LogF64` 约 1508 ns 对 5257 ns（3.5×）、`Exp2F32` 约 346 ns 对 27904 ns（80×，对标 `math.Exp2`）、`Log2F32` 约 1307 ns 对 53657 ns（41×，对标 `math.Log2`）、`Log10F32` 约 1421 ns 对 9646 ns（6.8×）、`PowF32` 约 2486 ns 对 49932 ns（20×，对标 `math.Pow`）、`PowF64` 约 6259 ns 对 22589 ns（3.6×，对标 `math.Pow`）。`HypotF32` 没有收益：约 321 ns 对 164 ns，瓶颈是 `vsqrtps` 的吞吐，8 lane 一次开方并不比标量开方划算。三角的 f32 求值已走 AVX2 汇编核（`sinEvalBlockF32` / `cosEvalBlockF32`）：`SinF32` 约 8.0 µs 对 25 µs（约 3×）。归约仍由 Go 按整批分支决策，汇编只负责所选分支的批量多项式；f64 已补同结构的 `pd` 核，`SinF64` 约 14.2 µs 对 7.3 µs（仍比 `math.Sin` 慢约 2×，4 lane 与逐 lane 归约限制了收益）；`tan` 的求值核尚未补。
 把工作集放大到 16K 元素（L2 常驻）后，add 两端都受加载/存储带宽限制，差距收敛到 1.0–1.2×；
 reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 
@@ -267,4 +267,4 @@ NaN 只断言「两侧同为 NaN」。
 | 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | Zig 没有现成派发, 需手写 CPUID 与函数指针表 | §1 | — | 低 |
 | Go 其余函数 | arm64 NEON | f32/f64 的运算已全部移植；arm64 目前走标量兜底，需另写 NEON 核 | §1 / §2 | — | 中 |
 | Rust 原生核其余热点 | 比较/选择与三角迁到 `simd_amd64.rs` | 掩码是 `[bool; N]`, 与向量寄存器之间要打包/解包, 收益有限 | §1 / §4 | — | 低 |
-| Go 三角汇编核 | f64 的 `Sin` / `Cos` 与 `Tan` 的 AVX2 核 | f32 的 sin/cos 求值已走汇编; 其余同一套做法补 | §4.5 / §5 | — | 中 |
+| Go 三角汇编核 | `Tan` 与 f64 归约的 AVX2 核 | sin/cos 的 f32/f64 求值已走汇编; tan 与归约搬进汇编还需处理整批分支 | §4.5 / §5 | — | 中 |
