@@ -4403,3 +4403,199 @@ test:
 	JGE  loop
 	VZEROUPPER
 	RET
+
+DATA ·tanC0F32+0(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+4(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+8(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+12(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+16(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+20(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+24(SB)/4, $0x3eaaaa6f
+DATA ·tanC0F32+28(SB)/4, $0x3eaaaa6f
+GLOBL ·tanC0F32(SB), RODATA, $32
+
+DATA ·tanC1F32+0(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+4(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+8(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+12(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+16(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+20(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+24(SB)/4, $0x3e0896dd
+DATA ·tanC1F32+28(SB)/4, $0x3e0896dd
+GLOBL ·tanC1F32(SB), RODATA, $32
+
+DATA ·tanC2F32+0(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+4(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+8(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+12(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+16(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+20(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+24(SB)/4, $0x3d5ac5c9
+DATA ·tanC2F32+28(SB)/4, $0x3d5ac5c9
+GLOBL ·tanC2F32(SB), RODATA, $32
+
+DATA ·tanC3F32+0(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+4(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+8(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+12(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+16(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+20(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+24(SB)/4, $0x3cc821b5
+DATA ·tanC3F32+28(SB)/4, $0x3cc821b5
+GLOBL ·tanC3F32(SB), RODATA, $32
+
+DATA ·tanC4F32+0(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+4(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+8(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+12(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+16(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+20(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+24(SB)/4, $0x3b4c779c
+DATA ·tanC4F32+28(SB)/4, $0x3b4c779c
+GLOBL ·tanC4F32(SB), RODATA, $32
+
+DATA ·tanC5F32+0(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+4(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+8(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+12(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+16(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+20(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+24(SB)/4, $0x3c19c53b
+DATA ·tanC5F32+28(SB)/4, $0x3c19c53b
+GLOBL ·tanC5F32(SB), RODATA, $32
+
+DATA ·tanNumC0F64+0(SB)/8, $0xc1711fead3299176
+DATA ·tanNumC0F64+8(SB)/8, $0xc1711fead3299176
+DATA ·tanNumC0F64+16(SB)/8, $0xc1711fead3299176
+DATA ·tanNumC0F64+24(SB)/8, $0xc1711fead3299176
+GLOBL ·tanNumC0F64(SB), RODATA, $32
+
+DATA ·tanNumC1F64+0(SB)/8, $0x413199eca5fc9ddd
+DATA ·tanNumC1F64+8(SB)/8, $0x413199eca5fc9ddd
+DATA ·tanNumC1F64+16(SB)/8, $0x413199eca5fc9ddd
+DATA ·tanNumC1F64+24(SB)/8, $0x413199eca5fc9ddd
+GLOBL ·tanNumC1F64(SB), RODATA, $32
+
+DATA ·tanNumC2F64+0(SB)/8, $0xc0c992d8d24f3f38
+DATA ·tanNumC2F64+8(SB)/8, $0xc0c992d8d24f3f38
+DATA ·tanNumC2F64+16(SB)/8, $0xc0c992d8d24f3f38
+DATA ·tanNumC2F64+24(SB)/8, $0xc0c992d8d24f3f38
+GLOBL ·tanNumC2F64(SB), RODATA, $32
+
+DATA ·tanDenC0F64+0(SB)/8, $0xc189afe03cbe5a31
+DATA ·tanDenC0F64+8(SB)/8, $0xc189afe03cbe5a31
+DATA ·tanDenC0F64+16(SB)/8, $0xc189afe03cbe5a31
+DATA ·tanDenC0F64+24(SB)/8, $0xc189afe03cbe5a31
+GLOBL ·tanDenC0F64(SB), RODATA, $32
+
+DATA ·tanDenC1F64+0(SB)/8, $0x4177d98fc2ead8ef
+DATA ·tanDenC1F64+8(SB)/8, $0x4177d98fc2ead8ef
+DATA ·tanDenC1F64+16(SB)/8, $0x4177d98fc2ead8ef
+DATA ·tanDenC1F64+24(SB)/8, $0x4177d98fc2ead8ef
+GLOBL ·tanDenC1F64(SB), RODATA, $32
+
+DATA ·tanDenC2F64+0(SB)/8, $0xc13427bc582abc96
+DATA ·tanDenC2F64+8(SB)/8, $0xc13427bc582abc96
+DATA ·tanDenC2F64+16(SB)/8, $0xc13427bc582abc96
+DATA ·tanDenC2F64+24(SB)/8, $0xc13427bc582abc96
+GLOBL ·tanDenC2F64(SB), RODATA, $32
+
+DATA ·tanDenC3F64+0(SB)/8, $0x40cab8a5eeb36572
+DATA ·tanDenC3F64+8(SB)/8, $0x40cab8a5eeb36572
+DATA ·tanDenC3F64+16(SB)/8, $0x40cab8a5eeb36572
+DATA ·tanDenC3F64+24(SB)/8, $0x40cab8a5eeb36572
+GLOBL ·tanDenC3F64(SB), RODATA, $32
+
+TEXT ·tanEvalBlockF32(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ xr+8(FP), BX
+	MOVQ n+16(FP), CX
+	MOVQ a+24(FP), DI
+	MOVQ length+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPS     (BX), Y0
+	VMOVUPS     (CX), Y1
+	VMOVUPS     (DI), Y2
+	VMULPS      Y0, Y0, Y3
+	VMOVUPS     ·tanC5F32(SB), Y4
+	VFMADD213PS ·tanC4F32(SB), Y3, Y4
+	VFMADD213PS ·tanC3F32(SB), Y3, Y4
+	VFMADD213PS ·tanC2F32(SB), Y3, Y4
+	VFMADD213PS ·tanC1F32(SB), Y3, Y4
+	VFMADD213PS ·tanC0F32(SB), Y3, Y4
+	VMULPS      Y0, Y3, Y5
+	VMOVAPS     Y0, Y6
+	VFMADD231PS Y4, Y5, Y6
+	VCMPPS      $5, ·twoF32(SB), Y1, Y10
+	VANDPS      ·expOneF32(SB), Y10, Y10
+	VMULPS      ·twoF32(SB), Y10, Y11
+	VSUBPS      Y11, Y1, Y9
+	VMOVUPS     ·expOneF32(SB), Y7
+	VDIVPS      Y6, Y7, Y7
+	VXORPS      ·signMaskF32(SB), Y7, Y7
+	VXORPS      Y11, Y11, Y11
+	VCMPPS      $0, Y11, Y9, Y11
+	VBLENDVPS   Y11, Y6, Y7, Y6
+	VXORPS      Y12, Y12, Y12
+	VANDPS      ·signMaskF32(SB), Y2, Y12
+	VXORPS      Y12, Y6, Y6
+	VMOVUPS     Y6, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, DI
+	ADDQ        $32, AX
+	SUBQ        $8, DX
+test:
+	CMPQ DX, $8
+	JGE  loop
+	VZEROUPPER
+	RET
+
+TEXT ·tanEvalBlockF64(SB), NOSPLIT, $0-40
+	MOVQ dst+0(FP), AX
+	MOVQ xr+8(FP), BX
+	MOVQ n+16(FP), CX
+	MOVQ a+24(FP), DI
+	MOVQ length+32(FP), DX
+	JMP  test
+loop:
+	VMOVUPD     (BX), Y0
+	VMOVUPD     (CX), Y1
+	VMOVUPD     (DI), Y2
+	VMULPD      Y0, Y0, Y3
+	VMOVUPD     ·tanNumC2F64(SB), Y4
+	VFMADD213PD ·tanNumC1F64(SB), Y3, Y4
+	VFMADD213PD ·tanNumC0F64(SB), Y3, Y4
+	VADDPD      ·tanDenC3F64(SB), Y3, Y8
+	VFMADD213PD ·tanDenC2F64(SB), Y3, Y8
+	VFMADD213PD ·tanDenC1F64(SB), Y3, Y8
+	VFMADD213PD ·tanDenC0F64(SB), Y3, Y8
+	VDIVPD      Y8, Y4, Y5
+	VMULPD      Y5, Y3, Y5
+	VMOVAPD     Y0, Y6
+	VFMADD231PD Y5, Y0, Y6
+	VCMPPD      $5, ·twoF64(SB), Y1, Y10
+	VANDPD      ·expOneF64(SB), Y10, Y10
+	VMULPD      ·twoF64(SB), Y10, Y11
+	VSUBPD      Y11, Y1, Y9
+	VMOVUPD     ·expOneF64(SB), Y7
+	VDIVPD      Y6, Y7, Y7
+	VXORPD      ·signMaskF64(SB), Y7, Y7
+	VXORPD      Y11, Y11, Y11
+	VCMPPD      $0, Y11, Y9, Y11
+	VBLENDVPD   Y11, Y6, Y7, Y6
+	VXORPD      Y12, Y12, Y12
+	VANDPD      ·signMaskF64(SB), Y2, Y12
+	VXORPD      Y12, Y6, Y6
+	VMOVUPD     Y6, (AX)
+	ADDQ        $32, BX
+	ADDQ        $32, CX
+	ADDQ        $32, DI
+	ADDQ        $32, AX
+	SUBQ        $4, DX
+test:
+	CMPQ DX, $4
+	JGE  loop
+	VZEROUPPER
+	RET

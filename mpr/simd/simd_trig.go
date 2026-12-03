@@ -772,6 +772,10 @@ func tanBlockF32(dst, a, ax, n, xr []float32) {
 		ax[i] = abs32(a[i])
 	}
 	trigReduceF32(ax, n, xr)
+	if len(a) == 8 && avx2Build {
+		tanEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
+		return
+	}
 	for i := range a {
 		tmp := float32(0)
 		if n[i] >= 2 {
@@ -792,6 +796,10 @@ func tanBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
+	if len(a) == 4 && avx2Build {
+		tanEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
+		return
+	}
 	for i := range a {
 		tmp := 0.0
 		if n[i] >= 2 {
