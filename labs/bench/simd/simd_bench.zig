@@ -330,6 +330,104 @@ fn rollingVolChunks(comptime chunks: usize, comptime impl: Impl, data: []const f
     return elapsed / @as(f64, @floatFromInt(data.len));
 }
 
+fn rollingCorr(comptime impl: Impl, x: []const f32, y: []const f32, out: []f32, io: std.Io) f64 {
+    const begin = nowNs(io);
+    const chunks = 4;
+    const chunk_len = x.len / chunks;
+    const steps = chunk_len - (window - 1);
+    var sx: [chunks]f32 = undefined;
+    var sy: [chunks]f32 = undefined;
+    var sxx: [chunks]f32 = undefined;
+    var syy: [chunks]f32 = undefined;
+    var sxy: [chunks]f32 = undefined;
+    for (0..chunks) |c| {
+        sx[c] = 0;
+        sy[c] = 0;
+        sxx[c] = 0;
+        syy[c] = 0;
+        sxy[c] = 0;
+        for (0..window - 1) |j| {
+            const a = x[c * chunk_len + j];
+            const b = y[c * chunk_len + j];
+            sx[c] += a;
+            sy[c] += b;
+            sxx[c] += a * a;
+            syy[c] += b * b;
+            sxy[c] += a * b;
+        }
+    }
+    if (comptime impl == .scalar) {
+        var k: usize = 0;
+        while (k < steps) : (k += 1) {
+            for (0..chunks) |c| {
+                const a = x[c * chunk_len + window - 1 + k];
+                const b = y[c * chunk_len + window - 1 + k];
+                sx[c] += a;
+                sy[c] += b;
+                sxx[c] += a * a;
+                syy[c] += b * b;
+                sxy[c] += a * b;
+                const cov = sxy[c] / @as(f32, window) - (sx[c] / @as(f32, window)) * (sy[c] / @as(f32, window));
+                const varx = sxx[c] / @as(f32, window) - (sx[c] / @as(f32, window)) * (sx[c] / @as(f32, window));
+                const vary = syy[c] / @as(f32, window) - (sy[c] / @as(f32, window)) * (sy[c] / @as(f32, window));
+                out[c * chunk_len + window - 1 + k] = cov / @sqrt(vary * varx);
+                const oa = x[c * chunk_len + k];
+                const ob = y[c * chunk_len + k];
+                sx[c] -= oa;
+                sy[c] -= ob;
+                sxx[c] -= oa * oa;
+                syy[c] -= ob * ob;
+                sxy[c] -= oa * ob;
+            }
+        }
+        const elapsed_scalar = @as(f64, @floatFromInt(nowNs(io) - begin));
+        std.mem.doNotOptimizeAway(out[0]);
+        return elapsed_scalar / @as(f64, @floatFromInt(x.len));
+    }
+    const wv: @Vector(chunks, f32) = @splat(@as(f32, window));
+    var vx: @Vector(chunks, f32) = sx;
+    var vy: @Vector(chunks, f32) = sy;
+    var vxx: @Vector(chunks, f32) = sxx;
+    var vyy: @Vector(chunks, f32) = syy;
+    var vxy: @Vector(chunks, f32) = sxy;
+    var k: usize = 0;
+    while (k < steps) : (k += 1) {
+        var xn: [chunks]f32 = undefined;
+        var yn: [chunks]f32 = undefined;
+        var xo: [chunks]f32 = undefined;
+        var yo: [chunks]f32 = undefined;
+        for (0..chunks) |c| {
+            xn[c] = x[c * chunk_len + window - 1 + k];
+            yn[c] = y[c * chunk_len + window - 1 + k];
+            xo[c] = x[c * chunk_len + k];
+            yo[c] = y[c * chunk_len + k];
+        }
+        const nx: @Vector(chunks, f32) = xn;
+        const ny: @Vector(chunks, f32) = yn;
+        const ox: @Vector(chunks, f32) = xo;
+        const oy: @Vector(chunks, f32) = yo;
+        vx += nx;
+        vy += ny;
+        vxx += nx * nx;
+        vyy += ny * ny;
+        vxy += nx * ny;
+        const cov = vxy / wv - (vx / wv) * (vy / wv);
+        const varx = vxx / wv - (vx / wv) * (vx / wv);
+        const vary = vyy / wv - (vy / wv) * (vy / wv);
+        const r = if (impl == .native) cov * native.rsqrt(vary * varx) else cov / @sqrt(vary * varx);
+        const rv: [chunks]f32 = r;
+        for (0..chunks) |c| out[c * chunk_len + window - 1 + k] = rv[c];
+        vx -= ox;
+        vy -= oy;
+        vxx -= ox * ox;
+        vyy -= oy * oy;
+        vxy -= ox * oy;
+    }
+    const elapsed = @as(f64, @floatFromInt(nowNs(io) - begin));
+    std.mem.doNotOptimizeAway(out[0]);
+    return elapsed / @as(f64, @floatFromInt(x.len));
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const allocator = std.heap.page_allocator;
@@ -344,6 +442,22 @@ pub fn main(init: std.process.Init) !void {
     const idx_values = try allocator.alloc(u32, len);
     defer allocator.free(idx_values);
     for (idx_values, 0..) |*v, i| v.* = @intCast((i * 5 + 3) % N);
+
+    {
+        const out = try allocator.alloc(f32, len);
+        defer allocator.free(out);
+        var scalar_samples: [repeats]f64 = undefined;
+        var generic_samples: [repeats]f64 = undefined;
+        var native_samples: [repeats]f64 = undefined;
+        for (0..repeats) |r| {
+            scalar_samples[r] = rollingCorr(.scalar, data, other, out, io);
+            generic_samples[r] = rollingCorr(.generic, data, other, out, io);
+            native_samples[r] = rollingCorr(.native, data, other, out, io);
+        }
+        std.debug.print("op=rolling_corr chunks=4 window={d} scalar={d:.4} generic={d:.4} native={d:.4} ns/elem\n", .{
+            window, median(&scalar_samples), median(&generic_samples), median(&native_samples),
+        });
+    }
 
     inline for ([_]usize{ 4, 8, 16, 32 }) |chunks| {
         const out = try allocator.alloc(f32, len);

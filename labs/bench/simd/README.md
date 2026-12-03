@@ -25,6 +25,7 @@ zig build simd-bench -Doptimize=ReleaseFast
 
 | 操作 | scalar | generic | native | 结论 |
 | --- | --- | --- | --- | --- |
+| rolling_corr（4 链，window=20） | 13.5608 | 1.7043 | 1.3826 | native 比 generic 再快约 1.23×；相对标量约 9.8× |
 | series_zscore（整段归一化） | 0.7162 | 0.2341 | 0.2357 | SIMD 约 3.1×；native 持平 |
 | exp_log（`exp(log(x)*0.5+0.1)`） | 7.4935 | 2.1046 | 1.9200 | SIMD 约 3.6×；native 略快 |
 | rolling_vol（单链，window=20） | 1.7244 | 1.4421 | 1.3457 | SIMD 约 1.3×；native 再快 1.07× |
