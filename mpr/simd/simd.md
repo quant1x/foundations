@@ -172,7 +172,9 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > FMA 指令，再包一层原生核实测没有收益（§4.5 与 `labs/bench/simd`）；只有语义上必须用特定
 > 指令的 `rsqrtApprox` / `reciprocalApprox` 才单列原生核。
 > Rust 列同口径：`simd_amd64.rs` 由 `-C target-feature=+avx2` 在编译期选中，与 Go 的
-> `GOAMD64=v3`、Zig 的目标 CPU 选择一致，都不做运行时 CPUID 派发。
+> `GOAMD64=v3`、Zig 的目标 CPU 选择一致。三者都不做运行时 CPUID 派发，走原生核的构建产物
+> 因此自带 AVX2 + FMA 要求：机器缺这些扩展时执行到核里是非法指令，回退不到通用实现；arm64
+> 只用到基线 NEON，属 ARMv8-A 强制项，没有这个问题。判据与缺口见 §5。
 > Rust / Go 列只列已落地的核。Go 在 arm64 上另有 NEON 核：加减乘除、FMA、开方、绝对值、
 > 取负、最值与 `reduce_add`，其余仍是标量；两套核的语义与同一份参考值对拍。
 
@@ -288,7 +290,35 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 运行时派发 | 单一二进制按 CPUID 选 AVX2 / NEON | 三种实现都按编译期目标特性选核（Go `GOAMD64`、Rust `-C target-feature`、Zig 目标 CPU）；要做派发，Go 侧得绕开 `GOAMD64` 的构建期语义，Zig 侧需手写 CPUID 与函数指针表 | §2.1 | — | 低 |
+| 运行时派发与构建期探测 | 能力表、Python 探测器与启动初始化三层；单份产物按本机能力选核，缺扩展回落通用实现 | 三种实现都是整包按编译期目标特性选核，没有运行期检测：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
+
+**路线**：分三层（均未落地）。构建期探测只决定「编进哪些核」，启动时仍按本机重新核对 ——
+产物可能是在另一台机器上打出来的。
+
+1. **能力表**：单一来源的静态表，一行是「能力 → 探测方式 → 命中时的内核 → 缺省降级目标」，
+   例如 `avx2` 命中走 `simd_amd64`、否则走 `simd_generic`；x86 的 `sse2` / `avx2` / `fma` /
+   `avx512f` 与 arm64 的 `asimd` / `dotprod` / `sve` 各占一行。探测方式必须含操作系统一侧的
+   状态（`XGETBV` 的 YMM 位、`getauxval` 的 `HWCAP`），只看 CPUID 会在「CPU 支持但内核没开
+   XSAVE」的机器上照样崩。表由生成器产出各语言的常量，不手写多份。CPU 架构、NUMA 拓扑与
+   GPU / TPU 可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
+2. **Python 探测器**：`python -m mpr.simd.probe` 读 `CPUID` / `getauxval` / `sysctl` / `sysfs`，
+   输出 JSON 清单。用途是两个：configure 阶段决定把哪些核编进产物（与 PGO 的 profile 输入
+   并列，都属于构建期特化），以及装机 / 排障时核对产物与主机是否匹配。运行期判定不经过它 ——
+   Rust / Go / Zig 的进程里没有解释器，脚本只负责表与诊断。
+3. **启动初始化**：各语言在首次调用时初始化一次（Rust `OnceLock`、Go `sync.Once`、
+   Zig `std.once`），按表核对本机实际支持的能力，取内核链里最靠前（能力最高）的一项；
+   核对不通过的内核不进映射。降级路径已经在：`simd_generic.rs`、Go 的标量路径、`simd_generic.zig`。
+
+**各语言的阻塞**：
+
+- Go：手写汇编不受 `GOAMD64` 约束（实测 v1 构建接受 `VADDPD`），因此可以保持 v1 构建、把
+  AVX2 核编进去再分派；缺的是 `CPUID` + `XGETBV` 检测，标准库的 `internal/cpu` 不导出。
+- Rust：`-C target-feature=+avx2` 整包生效，等于把 ISA 要求写死；核要改成
+  `#[target_feature(enable = "avx2,fma")]` 的函数，配 `is_x86_feature_detected!` 判定。
+- Zig：没有函数级 target feature，但不需要它 —— 查能力表在 `comptime` 分支即可（`builtin.cpu.features`
+  上判特性，用不到的核整段被剔除），单份产物要同时含多套核时由 `build.zig` 按 ISA 编两份目标
+  文件再链接，工程上可行。
+- arm64：只用基线 NEON（ARMv8-A 强制），当前不需要检测。
 
 下面一项评估后明确不做，理由留档：
 
