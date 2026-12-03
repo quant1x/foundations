@@ -8,6 +8,94 @@
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
+fn erf1_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0xba1fc83b);
+    h = f32::mul_add(x, h, f32::from_bits(0x3ba4468d));
+    h = f32::mul_add(x, h, f32::from_bits(0xbcdb61f4));
+    h = f32::mul_add(x, h, f32::from_bits(0x3de70f22));
+    h = f32::mul_add(x, h, f32::from_bits(0xbec0937e));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f906eba));
+    h
+}
+
+fn erfc2_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0xc0283611);
+    h = f32::mul_add(x, h, f32::from_bits(0x40d67e3b));
+    h = f32::mul_add(x, h, f32::from_bits(0xc0cd1a85));
+    h = f32::mul_add(x, h, f32::from_bits(0x4050b063));
+    h = f32::mul_add(x, h, f32::from_bits(0xbfaea865));
+    h = f32::mul_add(x, h, f32::from_bits(0x3e2006f0));
+    h = f32::mul_add(x, h, f32::from_bits(0x3e1175c7));
+    h = f32::mul_add(x, h, f32::from_bits(0x3ec4ca6e));
+    h = f32::mul_add(x, h, f32::from_bits(0x3e243828));
+    h = f32::mul_add(x, h, f32::from_bits(0xbf918a62));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f0a0e8b));
+    h
+}
+
+fn erfc3_f32(x: f32) -> f32 {
+    let mut h = f32::from_bits(0x41aa8e55);
+    h = f32::mul_add(x, h, f32::from_bits(0x401b5680));
+    h = f32::mul_add(x, h, f32::from_bits(0xc010d956));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f2cff3b));
+    h = f32::mul_add(x, h, f32::from_bits(0xc016c985));
+    h = f32::mul_add(x, h, f32::from_bits(0xbffc9284));
+    h = f32::mul_add(x, h, f32::from_bits(0xbfa11698));
+    h = f32::mul_add(x, h, f32::from_bits(0xbe036d7e));
+    h = f32::mul_add(x, h, f32::from_bits(0x3f7ffffe));
+    (1.0 - x) * h
+}
+
+fn erf1_f64(x: f64) -> f64 {
+    let mut n = f64::from_bits(0x3f110512d5b20332);
+    n = f64::mul_add(x, n, f64::from_bits(0x3f53b7664358865a));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fa4a59a4f02579c));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fc16500f106c0a5));
+    n = f64::mul_add(x, n, f64::from_bits(0x3ff20dd750429b61));
+    let mut d = f64::from_bits(0x3f37ea4332348252);
+    d = f64::mul_add(x, d, f64::from_bits(0x3f8166f75999dbd1));
+    d = f64::mul_add(x, d, f64::from_bits(0x3fb64536ca92ea2f));
+    d = f64::mul_add(x, d, f64::from_bits(0x3fdd0a84eb1ca867));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff0000000000000));
+    n / d
+}
+
+fn erfc2_f64(x: f64) -> f64 {
+    let mut n = f64::from_bits(0x0000000000000000);
+    n = f64::mul_add(x, n, f64::from_bits(0x3f7cf4cfe0aacbb4));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fb2488a6b5cb5e5));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fd53dd7a67c7e9f));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fec1986509e687b));
+    n = f64::mul_add(x, n, f64::from_bits(0x3ff54dfe9b258a60));
+    n = f64::mul_add(x, n, f64::from_bits(0x3feffffffbbb552b));
+    let mut d = f64::from_bits(0x3f89a996639b0d00);
+    d = f64::mul_add(x, d, f64::from_bits(0x3fc033c113a7deee));
+    d = f64::mul_add(x, d, f64::from_bits(0x3fe307622fcff772));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff9e677c2777c3c));
+    d = f64::mul_add(x, d, f64::from_bits(0x40053b1052dca8bd));
+    d = f64::mul_add(x, d, f64::from_bits(0x4003adeae79b9708));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff0000000000000));
+    n / d
+}
+
+fn erfc3_f64(x: f64) -> f64 {
+    let mut n = f64::from_bits(0x0000000000000000);
+    n = f64::mul_add(x, n, f64::from_bits(0x3f971d0907ea7a92));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fc42210f88b9d43));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fe29be1cff90d94));
+    n = f64::mul_add(x, n, f64::from_bits(0x3ff44744306832ae));
+    n = f64::mul_add(x, n, f64::from_bits(0x3ff9fa202deb88e5));
+    n = f64::mul_add(x, n, f64::from_bits(0x3fefff5a9e697ae2));
+    let mut d = f64::from_bits(0x3fa47bd61bbb3843);
+    d = f64::mul_add(x, d, f64::from_bits(0x3fd1d7ab774bb837));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff0cfd4cb6cde9f));
+    d = f64::mul_add(x, d, f64::from_bits(0x400315ffdfd5ce91));
+    d = f64::mul_add(x, d, f64::from_bits(0x400afd487397568f));
+    d = f64::mul_add(x, d, f64::from_bits(0x400602f24bf3fdb6));
+    d = f64::mul_add(x, d, f64::from_bits(0x3ff0000000000000));
+    n / d
+}
+
 #[path = "simd_generic.rs"]
 mod generic;
 
@@ -163,6 +251,12 @@ pub trait Float:
 
     /// 反双曲正切 (整批)。
     fn atanh_batch<const N: usize>(a: [Self; N]) -> [Self; N];
+
+    /// 误差函数。
+    fn erf(self) -> Self;
+
+    /// 互补误差函数。
+    fn erfc(self) -> Self;
 
     /// 双曲余弦。
     fn cosh(self) -> Self
@@ -855,6 +949,36 @@ impl Float for f32 {
             let arg = if small { f32::mul_add(t, tmp, t) } else { tmp };
             a[i].bitofsign().bitwise_xor(0.5 * Float::log1p(arg))
         })
+    }
+
+    fn erf(self) -> Self {
+        let x = self.abs();
+        let xx = x * x;
+        let t1 = x < 2.0f32 / 3.0f32;
+        let r1 = self * erf1_f32(xx);
+        let z = x / (1.0 + x) - 0.4f32;
+        let r2 = 1.0 - Float::exp(-xx) * erfc2_f32(z);
+        let r2s = if self < 0.0 { -r2 } else { r2 };
+        let mut r = if t1 { r1 } else { r2s };
+        if self.is_infinite() {
+            r = self.sign_of();
+        }
+        r
+    }
+
+    fn erfc(self) -> Self {
+        let x = self.abs();
+        let xx = x * x;
+        let neg_a = self < 0.0;
+        let t1 = 3.0 * x < 2.0;
+        let z = x / (1.0 + x);
+        let r1 = erfc3_f32(z);
+        let r2 = Float::exp(-xx) * erfc2_f32(z - 0.4f32);
+        let mut r = if t1 { r1 } else { r2 };
+        if x == f32::INFINITY {
+            r = 0.0;
+        }
+        if neg_a { 2.0 - r } else { r }
     }
 
     fn is_nan(self) -> bool {
@@ -1675,6 +1799,53 @@ impl Float for f64 {
         })
     }
 
+    fn erf(self) -> Self {
+        let x = self.abs();
+        let xx = x * x;
+        let t1 = x < 0.65;
+        let t2 = x < 2.2;
+        let r1 = self * erf1_f64(xx);
+        let ex = Float::exp(-xx);
+        let z2 = 1.0 - ex * erfc2_f64(x);
+        let r2 = if self < 0.0 { -z2 } else { z2 };
+        let z3 = 1.0 - ex * erfc3_f64(x);
+        let r3 = if self < 0.0 { -z3 } else { z3 };
+        let mut r = if t1 {
+            r1
+        } else if t2 {
+            r2
+        } else {
+            r3
+        };
+        if self.is_infinite() {
+            r = self.sign_of();
+        }
+        r
+    }
+
+    fn erfc(self) -> Self {
+        let x = self.abs();
+        let xx = x * x;
+        let neg_a = self < 0.0;
+        let t1 = x < 0.65;
+        let t2 = x < 2.2;
+        let r1 = 1.0 - x * erf1_f64(xx);
+        let ex = Float::exp(-xx);
+        let z2 = ex * erfc2_f64(x);
+        let z3 = ex * erfc3_f64(x);
+        let mut r = if t1 {
+            r1
+        } else if t2 {
+            z2
+        } else {
+            z3
+        };
+        if x == f64::INFINITY {
+            r = 0.0;
+        }
+        if neg_a { 2.0 - r } else { r }
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -2187,6 +2358,16 @@ pub fn acosh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// 反双曲正切, 与 xsimd 的 common `atanh` 同式。
 pub fn atanh<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
     generic::atanh(a)
+}
+
+/// 误差函数, 与 xsimd 的 common `erf` 同式。
+pub fn erf<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::erf(a)
+}
+
+/// 互补误差函数, 与 xsimd 的 common `erfc` 同式。
+pub fn erfc<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::erfc(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -3082,5 +3263,13 @@ mod tests {
         check_un64("asinh", asinh::<f64, 4>);
         check_un64("acosh", acosh::<f64, 4>);
         check_un64("atanh", atanh::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_erf() {
+        check_un32("erf", erf::<f32, 8>);
+        check_un32("erfc", erfc::<f32, 8>);
+        check_un64("erf", erf::<f64, 4>);
+        check_un64("erfc", erfc::<f64, 4>);
     }
 }
