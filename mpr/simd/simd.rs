@@ -27,6 +27,31 @@ pub trait Float:
     /// 加法单位元。
     const ZERO: Self;
 
+    /// π/4。
+    const PIO4: Self;
+    /// π/2。
+    const PIO2: Self;
+    /// π/2 的高位片段。
+    const PIO2_1: Self;
+    /// π/2 减去高位后的第一段。
+    const PIO2_1T: Self;
+    /// π/2 的第二段。
+    const PIO2_2: Self;
+    /// π/2 的第二段余项。
+    const PIO2_2T: Self;
+    /// π/2 的第三段。
+    const PIO2_3: Self;
+    /// π/2 的第三段余项。
+    const PIO2_3T: Self;
+    /// 20π, 中等参数归约的上界。
+    const TWENTY_PI: Self;
+    /// 2/π。
+    const TWO_OVER_PI: Self;
+    /// 中等参数归约的另一上界。
+    const MEDIUM_PI: Self;
+    /// 符号位本身 (`-0.0`)。
+    const SIGN_MASK: Self;
+
     /// 全部位的 NaN, `pow` 的非法组合用它。
     const NAN_ALL_BITS: Self;
 
@@ -96,6 +121,21 @@ pub trait Float:
     /// `self^exponent`, 规则同 xsimd 的 common `pow`。
     fn pow(self, exponent: Self) -> Self;
 
+    /// 象限号: f32 走 `to_int(x) & 3`, f64 走小数部分。
+    fn quadrant(self) -> Self;
+
+    /// 正弦多项式, `self = x²`。
+    fn sin_eval(self, x: Self) -> Self;
+
+    /// 余弦多项式, `self = x²`。
+    fn cos_eval(self) -> Self;
+
+    /// 升到 f64 (大参数归约用)。
+    fn to_f64(self) -> f64;
+
+    /// 从 f64 降回本类型。
+    fn from_f64(v: f64) -> Self;
+
     /// 是否为 NaN。
     fn is_nan(self) -> bool;
 
@@ -139,6 +179,19 @@ pub trait Float:
 impl Float for f32 {
     const ZERO: Self = 0.0;
     const NAN_ALL_BITS: Self = f32::from_bits(0xffff_ffff);
+    const PIO4: Self = f32::from_bits(0x3f49_0fdb);
+    const PIO2: Self = f32::from_bits(0x3fc9_0fdb);
+    const PIO2_1: Self = f32::from_bits(0x3fc9_0f80);
+    const PIO2_1T: Self = f32::from_bits(0x3735_4443);
+    const PIO2_2: Self = f32::from_bits(0x3735_4400);
+    const PIO2_2T: Self = f32::from_bits(0x2e85_a308);
+    const PIO2_3: Self = f32::from_bits(0x2e85_a300);
+    const PIO2_3T: Self = f32::from_bits(0x248d_3132);
+    const TWENTY_PI: Self = f32::from_bits(0x427b_53d1);
+    const TWO_OVER_PI: Self = f32::from_bits(0x3f22_f983);
+    const MEDIUM_PI: Self = f32::from_bits(0x4349_0fdb);
+    const SIGN_MASK: Self = f32::from_bits(0x8000_0000);
+
     const ONE: Self = 1.0;
 
     fn mul_add(self, b: Self, c: Self) -> Self {
@@ -525,6 +578,32 @@ impl Float for f32 {
         z
     }
 
+    fn quadrant(self) -> Self {
+        ((self as i32) & 3) as f32
+    }
+
+    fn sin_eval(self, x: Self) -> Self {
+        let mut h = f32::from_bits(0xb94c_a1f9);
+        h = f32::mul_add(self, h, f32::from_bits(0x3c08_839d));
+        h = f32::mul_add(self, h, f32::from_bits(0xbe2a_aaa2));
+        f32::mul_add(h * self, x, x)
+    }
+
+    fn cos_eval(self) -> Self {
+        let mut h = f32::from_bits(0x37cc_f5ce);
+        h = f32::mul_add(self, h, f32::from_bits(0xbab6_0619));
+        h = f32::mul_add(self, h, f32::from_bits(0x3d2a_aaa5));
+        1.0 + f32::mul_add(self, -0.5, (h * self) * self)
+    }
+
+    fn to_f64(self) -> f64 {
+        self as f64
+    }
+
+    fn from_f64(v: f64) -> Self {
+        v as f32
+    }
+
     fn is_nan(self) -> bool {
         f32::is_nan(self)
     }
@@ -606,6 +685,19 @@ impl Float for f32 {
 impl Float for f64 {
     const ZERO: Self = 0.0;
     const NAN_ALL_BITS: Self = f64::from_bits(0xffff_ffff_ffff_ffff);
+    const PIO4: Self = f64::from_bits(0x3fe9_21fb_5444_2d18);
+    const PIO2: Self = f64::from_bits(0x3ff9_21fb_5444_2d18);
+    const PIO2_1: Self = f64::from_bits(0x3ff9_21fb_5440_0000);
+    const PIO2_1T: Self = f64::from_bits(0x3dd0_b461_1a62_6331);
+    const PIO2_2: Self = f64::from_bits(0x3dd0_b461_1a60_0000);
+    const PIO2_2T: Self = f64::from_bits(0x3ba3_198a_2e03_7073);
+    const PIO2_3: Self = f64::from_bits(0x3ba3_198a_2e00_0000);
+    const PIO2_3T: Self = f64::from_bits(0x397b_839a_2520_49c1);
+    const TWENTY_PI: Self = f64::from_bits(0x404f_6a7a_2955_385e);
+    const TWO_OVER_PI: Self = f64::from_bits(0x3fe4_5f30_6dc9_c883);
+    const MEDIUM_PI: Self = f64::from_bits(0x4129_21fb_5444_2d18);
+    const SIGN_MASK: Self = f64::from_bits(0x8000_0000_0000_0000);
+
     const ONE: Self = 1.0;
 
     fn mul_add(self, b: Self, c: Self) -> Self {
@@ -1118,6 +1210,40 @@ impl Float for f64 {
         z
     }
 
+    fn quadrant(self) -> Self {
+        let a = self * 0.25;
+        (a - Float::floor(a)) * 4.0
+    }
+
+    fn sin_eval(self, x: Self) -> Self {
+        let mut h = f64::from_bits(0x3de5_d8fd_1fcf_0ec1);
+        h = f64::mul_add(self, h, f64::from_bits(0xbe5a_e5e5_a929_1691));
+        h = f64::mul_add(self, h, f64::from_bits(0x3ec7_1de3_567d_4896));
+        h = f64::mul_add(self, h, f64::from_bits(0xbf2a_01a0_19bf_df03));
+        h = f64::mul_add(self, h, f64::from_bits(0x3f81_1111_1110_f7d0));
+        h = f64::mul_add(self, h, f64::from_bits(0xbfc5_5555_5555_5548));
+        f64::mul_add(h * self, x, x)
+    }
+
+    fn cos_eval(self) -> Self {
+        let mut h = f64::from_bits(0x3da8_ff83_1ad9_b219);
+        h = f64::mul_add(self, h, f64::from_bits(0xbe21_eea7_c1e5_14d4));
+        h = f64::mul_add(self, h, f64::from_bits(0x3e92_7e4f_8e06_d9a5));
+        h = f64::mul_add(self, h, f64::from_bits(0xbefa_01a0_19dd_bcd9));
+        h = f64::mul_add(self, h, f64::from_bits(0x3f56_c16c_16c1_5d47));
+        h = f64::mul_add(self, h, f64::from_bits(0xbfa5_5555_5555_5551));
+        h = f64::mul_add(self, h, f64::from_bits(0x3fe0_0000_0000_0000));
+        1.0 - h * self
+    }
+
+    fn to_f64(self) -> f64 {
+        self
+    }
+
+    fn from_f64(v: f64) -> Self {
+        v
+    }
+
     fn is_nan(self) -> bool {
         f64::is_nan(self)
     }
@@ -1560,6 +1686,16 @@ pub fn cbrt<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
 /// `a^b`, 与 xsimd 的 common `pow` 同式。
 pub fn pow<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::pow(a, b)
+}
+
+/// 正弦, 与 xsimd 的 common `sin` 同式 (含 fdlibm 大参数归约)。
+pub fn sin<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::sin(a)
+}
+
+/// 余弦, 与 xsimd 的 common `cos` 同式。
+pub fn cos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    generic::cos(a)
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -2379,5 +2515,13 @@ mod tests {
     fn golden_pow() {
         check_bin32("pow", pow::<f32, 8>);
         check_bin64("pow", pow::<f64, 4>);
+    }
+
+    #[test]
+    fn golden_trig() {
+        check_un32("sin", sin::<f32, 8>);
+        check_un32("cos", cos::<f32, 8>);
+        check_un64("sin", sin::<f64, 4>);
+        check_un64("cos", cos::<f64, 4>);
     }
 }

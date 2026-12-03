@@ -392,3 +392,482 @@ pub(crate) fn reduce_max<T: Float, const N: usize>(a: [T; N]) -> T {
     }
     buf[0]
 }
+// ---------------------------------------------------------------------------
+// 三角: fdlibm 的 rem_pio2 归约与多项式
+// ---------------------------------------------------------------------------
+
+const TWO_OVER_PI: [i32; 66] = [
+    0xA2F983, 0x6E4E44, 0x1529FC, 0x2757D1, 0xF534DD, 0xC0DB62, 0x95993C, 0x439041, 0xFE5163,
+    0xABDEBB, 0xC561B7, 0x246E3A, 0x424DD2, 0xE00649, 0x2EEA09, 0xD1921C, 0xFE1DEB, 0x1CB129,
+    0xA73EE8, 0x8235F5, 0x2EBB44, 0x84E99C, 0x7026B4, 0x5F7E41, 0x3991D6, 0x398353, 0x39F49C,
+    0x845F8B, 0xBDF928, 0x3B1FF8, 0x97FFDE, 0x05980F, 0xEF2F11, 0x8B5A0A, 0x6D1F6D, 0x367ECF,
+    0x27CB09, 0xB74F46, 0x3F669E, 0x5FEA2D, 0x7527BA, 0xC7EBE5, 0xF17B3D, 0x0739F7, 0x8A5292,
+    0xEA6BFB, 0x5FB11F, 0x8D5D08, 0x560330, 0x46FC7B, 0x6BABF0, 0xCFBC20, 0x9AF436, 0x1DA9E3,
+    0x91615E, 0xE61B08, 0x659985, 0x5F14A0, 0x68408D, 0xFFD880, 0x4D7327, 0x310606, 0x1556CA,
+    0x73A8C9, 0x60E27B, 0xC08C6B,
+];
+
+const NPIO2_HW: [i32; 32] = [
+    0x3FF921FB, 0x400921FB, 0x4012D97C, 0x401921FB, 0x401F6A7A, 0x4022D97C, 0x4025FDBB, 0x402921FB,
+    0x402C463A, 0x402F6A7A, 0x4031475C, 0x4032D97C, 0x40346B9C, 0x4035FDBB, 0x40378FDB, 0x403921FB,
+    0x403AB41B, 0x403C463A, 0x403DD85A, 0x403F6A7A, 0x40407E4C, 0x4041475C, 0x4042106C, 0x4042D97C,
+    0x4043A28C, 0x40446B9C, 0x404534AC, 0x4045FDBB, 0x4046C6CB, 0x40478FDB, 0x404858EB, 0x404921FB,
+];
+
+const PIO2_TABLE: [f64; 8] = [
+    f64::from_bits(0x3ff9_21fb_4000_0000),
+    f64::from_bits(0x3e74_442d_0000_0000),
+    f64::from_bits(0x3cf8_4698_8000_0000),
+    f64::from_bits(0x3b78_cc51_6000_0000),
+    f64::from_bits(0x39f0_1b83_8000_0000),
+    f64::from_bits(0x387a_2520_4000_0000),
+    f64::from_bits(0x36e3_8222_8000_0000),
+    f64::from_bits(0x3569_f31d_0000_0000),
+];
+
+fn high_word(x: f64) -> u32 {
+    (x.to_bits() >> 32) as u32
+}
+
+fn low_word(x: f64) -> u32 {
+    x.to_bits() as u32
+}
+
+fn set_high_word(x: f64, v: u32) -> f64 {
+    f64::from_bits((x.to_bits() & 0xffff_ffff) | ((v as u64) << 32))
+}
+
+/// 乘上 `2^e`, 跨过次正规区间时分成多步。
+fn ldexp64(mut x: f64, mut e: i32) -> f64 {
+    while e > 1023 {
+        x *= f64::from_bits((1023u64 + 1023) << 52);
+        e -= 1023;
+    }
+    while e < -1022 {
+        x *= f64::from_bits(1u64 << 52);
+        e += 1022;
+    }
+    x * f64::from_bits(((e + 1023) as u64) << 52)
+}
+
+fn kernel_rem_pio2(tx: [f64; 3], y: &mut [f64; 2], e0: i32, nx: i32, prec: i32) -> i32 {
+    const INIT_JK: [i32; 4] = [2, 3, 4, 6];
+    const TWO24: f64 = 16_777_216.0;
+    const TWON24: f64 = f64::from_bits(0x3e70_0000_0000_0000);
+
+    let mut iq = [0i32; 20];
+    let mut f = [0.0f64; 20];
+    let mut fq = [0.0f64; 20];
+    let mut q = [0.0f64; 20];
+
+    let jk = INIT_JK[prec as usize];
+    let jp = jk;
+    let jx = nx - 1;
+    let mut jv = (e0 - 3) / 24;
+    if jv < 0 {
+        jv = 0;
+    }
+    let mut q0 = e0 - 24 * (jv + 1);
+
+    let m = jx + jk;
+    for i in 0..=m {
+        let idx = jv - jx + i;
+        f[i as usize] = if idx < 0 {
+            0.0
+        } else {
+            TWO_OVER_PI[idx as usize] as f64
+        };
+    }
+    for i in 0..=jk {
+        let mut fw = 0.0f64;
+        for j in 0..=jx {
+            fw += tx[j as usize] * f[(jx + i - j) as usize];
+        }
+        q[i as usize] = fw;
+    }
+
+    let mut jz = jk;
+    let mut n: i32;
+    'outer: loop {
+        let mut i: i32 = 0;
+        let mut j = jz;
+        let mut z = q[jz as usize];
+        while j > 0 {
+            let fw: f64 = (TWON24 * z) as i32 as f64;
+            iq[i as usize] = (z - TWO24 * fw) as i32;
+            z = q[(j - 1) as usize] + fw;
+            i += 1;
+            j -= 1;
+        }
+
+        z = ldexp64(z, q0);
+        z -= 8.0 * (z * 0.125).floor();
+        n = z as i32;
+        z -= n as f64;
+        let mut ih: i32 = 0;
+        if q0 > 0 {
+            let sh1 = (24 - q0) as u32;
+            let ii = iq[(jz - 1) as usize] >> sh1;
+            n += ii;
+            iq[(jz - 1) as usize] -= ii << sh1;
+            ih = iq[(jz - 1) as usize] >> (23 - q0) as u32;
+        } else if q0 == 0 {
+            ih = iq[(jz - 1) as usize] >> 23;
+        } else if z >= 0.5 {
+            ih = 2;
+        }
+
+        if ih > 0 {
+            n += 1;
+            let mut carry: i32 = 0;
+            for i in 0..jz {
+                let jj = iq[i as usize];
+                if carry == 0 {
+                    if jj != 0 {
+                        carry = 1;
+                        iq[i as usize] = 0x0100_0000 - jj;
+                    }
+                } else {
+                    iq[i as usize] = 0x00ff_ffff - jj;
+                }
+            }
+            if q0 > 0 {
+                match q0 {
+                    1 => iq[(jz - 1) as usize] &= 0x7f_ffff,
+                    2 => iq[(jz - 1) as usize] &= 0x3f_ffff,
+                    _ => {}
+                }
+            }
+            if ih == 2 {
+                z = 1.0 - z;
+                if carry != 0 {
+                    z -= ldexp64(1.0, q0);
+                }
+            }
+        }
+
+        if z == 0.0 {
+            let mut jj: i32 = 0;
+            let mut i = jz - 1;
+            while i >= jk {
+                jj |= iq[i as usize];
+                i -= 1;
+            }
+            if jj == 0 {
+                let mut k = 1;
+                while iq[(jk - k) as usize] == 0 {
+                    k += 1;
+                }
+                let mut i = jz + 1;
+                while i <= jz + k {
+                    f[(jx + i) as usize] = TWO_OVER_PI[(jv + i) as usize] as f64;
+                    let mut fw = 0.0f64;
+                    for j in 0..=jx {
+                        fw += tx[j as usize] * f[(jx + i - j) as usize];
+                    }
+                    q[i as usize] = fw;
+                    i += 1;
+                }
+                jz += k;
+                continue 'outer;
+            }
+        }
+
+        if z == 0.0 {
+            jz -= 1;
+            q0 -= 24;
+            while iq[jz as usize] == 0 {
+                jz -= 1;
+                q0 -= 24;
+            }
+        } else {
+            z = ldexp64(z, -q0);
+            if z >= TWO24 {
+                let fw: f64 = (TWON24 * z) as i32 as f64;
+                iq[jz as usize] = (z - TWO24 * fw) as i32;
+                jz += 1;
+                q0 += 24;
+                iq[jz as usize] = fw as i32;
+            } else {
+                iq[jz as usize] = z as i32;
+            }
+        }
+
+        let mut fw2 = ldexp64(1.0, q0);
+        let mut i = jz;
+        while i >= 0 {
+            q[i as usize] = fw2 * (iq[i as usize] as f64);
+            fw2 *= TWON24;
+            i -= 1;
+        }
+
+        i = jz;
+        while i >= 0 {
+            let mut fw = 0.0f64;
+            let mut k = 0;
+            while k <= jp && k <= jz - i {
+                fw += PIO2_TABLE[k as usize] * q[(i + k) as usize];
+                k += 1;
+            }
+            fq[(jz - i) as usize] = fw;
+            i -= 1;
+        }
+
+        match prec {
+            0 => {
+                let mut fw = 0.0f64;
+                let mut i = jz;
+                while i >= 0 {
+                    fw += fq[i as usize];
+                    i -= 1;
+                }
+                y[0] = if ih == 0 { fw } else { -fw };
+            }
+            1 | 2 => {
+                let mut fw = 0.0f64;
+                let mut i = jz;
+                while i >= 0 {
+                    fw += fq[i as usize];
+                    i -= 1;
+                }
+                y[0] = if ih == 0 { fw } else { -fw };
+                fw = fq[0] - fw;
+                let mut i = 1;
+                while i <= jz {
+                    fw += fq[i as usize];
+                    i += 1;
+                }
+                y[1] = if ih == 0 { fw } else { -fw };
+            }
+            _ => {
+                let mut i = jz;
+                while i > 0 {
+                    let fw = fq[(i - 1) as usize] + fq[i as usize];
+                    fq[i as usize] += fq[(i - 1) as usize] - fw;
+                    fq[(i - 1) as usize] = fw;
+                    i -= 1;
+                }
+                let mut i = jz;
+                while i > 1 {
+                    let fw = fq[(i - 1) as usize] + fq[i as usize];
+                    fq[i as usize] += fq[(i - 1) as usize] - fw;
+                    fq[(i - 1) as usize] = fw;
+                    i -= 1;
+                }
+                if ih == 0 {
+                    y[0] = fq[0];
+                    y[1] = fq[1];
+                } else {
+                    y[0] = -fq[0];
+                    y[1] = -fq[1];
+                }
+            }
+        }
+        break;
+    }
+    n & 7
+}
+
+fn rem_pio2(x: f64) -> (i32, f64, f64) {
+    const HALF: f64 = 0.5;
+    const TWO24: f64 = 16_777_216.0;
+    const INVPIO2: f64 = f64::from_bits(0x3fe4_5f30_6dc9_c883);
+    const PIO2_1C: f64 = f64::from_bits(0x3ff9_21fb_5440_0000);
+    const PIO2_1T_C: f64 = f64::from_bits(0x3dd0_b461_1a62_6331);
+    const PIO2_2C: f64 = f64::from_bits(0x3dd0_b461_1a60_0000);
+    const PIO2_2T_C: f64 = f64::from_bits(0x3ba3_198a_2e03_7073);
+    const PIO2_3C: f64 = f64::from_bits(0x3ba3_198a_2e00_0000);
+    const PIO2_3T_C: f64 = f64::from_bits(0x397b_839a_2520_49c1);
+
+    let hx = high_word(x) as i32;
+    let ix = hx & 0x7fff_ffff;
+    if ix <= 0x3fe9_21fb {
+        return (0, x, 0.0);
+    }
+    if ix < 0x4002_d97c {
+        if hx > 0 {
+            let mut z = x - PIO2_1C;
+            if ix != 0x3ff9_21fb {
+                let y0 = z - PIO2_1T_C;
+                return (1, y0, (z - y0) - PIO2_1T_C);
+            }
+            z -= PIO2_2C;
+            let y0 = z - PIO2_2T_C;
+            return (1, y0, (z - y0) - PIO2_2T_C);
+        } else {
+            let mut z = x + PIO2_1C;
+            if ix != 0x3ff9_21fb {
+                let y0 = z + PIO2_1T_C;
+                return (-1, y0, (z - y0) + PIO2_1T_C);
+            }
+            z += PIO2_2C;
+            let y0 = z + PIO2_2T_C;
+            return (-1, y0, (z - y0) + PIO2_2T_C);
+        }
+    }
+    if ix <= 0x4139_21fb {
+        let mut t = x.abs();
+        let n: i32 = (t * INVPIO2 + HALF) as i32;
+        let fnv = n as f64;
+        let mut r = t - fnv * PIO2_1C;
+        let mut w = fnv * PIO2_1T_C;
+        let mut y0: f64;
+        if n < 32 && n > 0 && ix != NPIO2_HW[(n - 1) as usize] {
+            y0 = r - w;
+        } else {
+            let j = ix >> 20;
+            y0 = r - w;
+            let mut high = high_word(y0);
+            let mut i = j - ((high >> 20) & 0x7ff) as i32;
+            if i > 16 {
+                t = r;
+                w = fnv * PIO2_2C;
+                r = t - w;
+                w = fnv * PIO2_2T_C - ((t - r) - w);
+                y0 = r - w;
+                high = high_word(y0);
+                i = j - ((high >> 20) & 0x7ff) as i32;
+                if i > 49 {
+                    t = r;
+                    w = fnv * PIO2_3C;
+                    r = t - w;
+                    w = fnv * PIO2_3T_C - ((t - r) - w);
+                    y0 = r - w;
+                }
+            }
+        }
+        let y1 = (r - y0) - w;
+        if hx < 0 {
+            return (-n, -y0, -y1);
+        }
+        return (n, y0, y1);
+    }
+    if ix >= 0x7ff0_0000 {
+        let nn = f64::NAN;
+        return (0, nn, nn);
+    }
+    let low = low_word(x);
+    let mut z: f64 = f64::from_bits(low as u64);
+    let e0 = (ix >> 20) - 1046;
+    z = set_high_word(z, (ix - (e0 << 20)) as u32);
+    let mut tx = [0.0f64; 3];
+    for slot in tx.iter_mut().take(2) {
+        *slot = z as i32 as f64;
+        z = (z - *slot) * TWO24;
+    }
+    tx[2] = z;
+    let mut nx: i32 = 3;
+    while tx[(nx - 1) as usize] == 0.0 {
+        nx -= 1;
+    }
+    let mut y = [0.0f64; 2];
+    let mut n = kernel_rem_pio2(tx, &mut y, e0, nx, 2);
+    if hx < 0 {
+        y[0] = -y[0];
+        y[1] = -y[1];
+        n = -n;
+    }
+    (n, y[0], y[1])
+}
+
+fn trig_reduce<T: Float, const N: usize>(x: Batch<T, N>) -> (Batch<T, N>, Batch<T, N>) {
+    if x.iter().all(|v| *v <= T::PIO4) {
+        return ([T::ZERO; N], x);
+    }
+    if x.iter().all(|v| *v <= T::PIO2) {
+        let n: Batch<T, N> =
+            core::array::from_fn(|i| if x[i] > T::PIO4 { T::ONE } else { T::ZERO });
+        let xr: Batch<T, N> = core::array::from_fn(|i| {
+            if x[i] > T::PIO4 {
+                x[i] - T::PIO2_1 - T::PIO2_2 - T::PIO2_3
+            } else {
+                x[i]
+            }
+        });
+        return (n, xr);
+    }
+    if x.iter().all(|v| *v <= T::TWENTY_PI) {
+        let xi: Batch<T, N> = core::array::from_fn(|i| (x[i] * T::TWO_OVER_PI).nearbyint());
+        let n: Batch<T, N> = core::array::from_fn(|i| xi[i].quadrant());
+        let xr: Batch<T, N> = core::array::from_fn(|i| {
+            let v = T::mul_add(-xi[i], T::PIO2_1, x[i]);
+            v - xi[i] * T::PIO2_2 - xi[i] * T::PIO2_3
+        });
+        return (n, xr);
+    }
+    if x.iter().all(|v| *v <= T::MEDIUM_PI) {
+        let xi: Batch<T, N> = core::array::from_fn(|i| (x[i] * T::TWO_OVER_PI).nearbyint());
+        let n: Batch<T, N> = core::array::from_fn(|i| xi[i].quadrant());
+        let xr: Batch<T, N> = core::array::from_fn(|i| {
+            let mut r = x[i] - xi[i] * T::PIO2_1;
+            let mut t = r;
+            let mut w = xi[i] * T::PIO2_2;
+            r = t - w;
+            w = xi[i] * T::PIO2_2T - ((t - r) - w);
+            t = r;
+            w = xi[i] * T::PIO2_3;
+            r = t - w;
+            w = xi[i] * T::PIO2_3T - ((t - r) - w);
+            r - w
+        });
+        return (n, xr);
+    }
+    let mut n = [T::ZERO; N];
+    let mut xr = [T::NAN_ALL_BITS; N];
+    for i in 0..N {
+        let arg = x[i].to_f64();
+        if arg.is_infinite() {
+            n[i] = T::ZERO;
+            xr[i] = T::NAN_ALL_BITS;
+        } else {
+            let (rn, y0, _) = rem_pio2(arg);
+            n[i] = T::from_f64((rn & 3) as f64);
+            xr[i] = T::from_f64(y0);
+        }
+    }
+    (n, xr)
+}
+
+pub(crate) fn sin<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    let x = abs(a);
+    let (n, xr) = trig_reduce(x);
+    let two = T::ONE + T::ONE;
+    let tmp: Batch<T, N> = core::array::from_fn(|i| if n[i] >= two { T::ONE } else { T::ZERO });
+    let swap: Batch<T, N> = core::array::from_fn(|i| T::mul_add(-two, tmp[i], n[i]));
+    let sign_bit: Batch<T, N> = core::array::from_fn(|i| {
+        a[i].bitofsign().bitwise_xor(if tmp[i] != T::ZERO {
+            T::SIGN_MASK
+        } else {
+            T::ZERO
+        })
+    });
+    let z: Batch<T, N> = core::array::from_fn(|i| xr[i] * xr[i]);
+    let se: Batch<T, N> = core::array::from_fn(|i| z[i].sin_eval(xr[i]));
+    let ce: Batch<T, N> = core::array::from_fn(|i| z[i].cos_eval());
+    core::array::from_fn(|i| {
+        let z1 = if swap[i] == T::ZERO { se[i] } else { ce[i] };
+        z1.bitwise_xor(sign_bit[i])
+    })
+}
+
+pub(crate) fn cos<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    let x = abs(a);
+    let (n, xr) = trig_reduce(x);
+    let two = T::ONE + T::ONE;
+    let tmp: Batch<T, N> = core::array::from_fn(|i| if n[i] >= two { T::ONE } else { T::ZERO });
+    let swap: Batch<T, N> = core::array::from_fn(|i| T::mul_add(-two, tmp[i], n[i]));
+    let sign_bit: Batch<T, N> = core::array::from_fn(|i| {
+        if swap[i].bitwise_xor(tmp[i]) != T::ZERO {
+            T::SIGN_MASK
+        } else {
+            T::ZERO
+        }
+    });
+    let z: Batch<T, N> = core::array::from_fn(|i| xr[i] * xr[i]);
+    let se: Batch<T, N> = core::array::from_fn(|i| z[i].sin_eval(xr[i]));
+    let ce: Batch<T, N> = core::array::from_fn(|i| z[i].cos_eval());
+    core::array::from_fn(|i| {
+        let z1 = if swap[i] != T::ZERO { se[i] } else { ce[i] };
+        z1.bitwise_xor(sign_bit[i])
+    })
+}
