@@ -850,3 +850,285 @@ func SincosF64(dstSin, dstCos, a []float64) {
 		cosBlockF64(dstCos[i:i+1], a[i:i+1])
 	}
 }
+
+// 反三角的标量实现; 与 xsimd 的 common 实现同式。
+func abs32(x float32) float32 { return math.Float32frombits(math.Float32bits(x) & 0x7fffffff) }
+
+func asinScalarF32(a float32) float32 {
+	x := abs32(a)
+	sgn := math.Float32bits(a) & 0x80000000
+	large := x > 0.5
+	z := x * x
+	if large {
+		z = 0.5 * (1 - x)
+	}
+	x2 := x
+	if large {
+		x2 = float32(math.Sqrt(float64(z)))
+	}
+	h := bitFloat32(0x3d2cb352)
+	h = fma32(z, h, bitFloat32(0x3cc617e3))
+	h = fma32(z, h, bitFloat32(0x3d3a3ec7))
+	h = fma32(z, h, bitFloat32(0x3d9980f6))
+	h = fma32(z, h, bitFloat32(0x3e2aaae4))
+	z1 := fma32(h, z*x2, x2)
+	if large {
+		z1 = trigPio2f - (z1 + z1)
+	}
+	return math.Float32frombits(math.Float32bits(z1) ^ sgn)
+}
+
+func asinScalarF64(a float64) float64 {
+	x := math.Abs(a)
+	small := x < bitFloat64(0x3e50000000000000)
+	ct1 := bitFloat64(0x3fe4000000000000)
+	zz1 := 1 - x
+	num := bitFloat64(0x3f684fc3988e9f08)
+	num = math.FMA(zz1, num, bitFloat64(0xbfe2079259f9290f))
+	num = math.FMA(zz1, num, bitFloat64(0x401bdff5baf33e6a))
+	num = math.FMA(zz1, num, bitFloat64(0xc03991aaac01ab68))
+	num = math.FMA(zz1, num, bitFloat64(0x403c896240f3081d))
+	den := zz1 + bitFloat64(0xc035f2a2b6bf5d8c)
+	den = math.FMA(zz1, den, bitFloat64(0x40626219af6a7f42))
+	den = math.FMA(zz1, den, bitFloat64(0xc077fe08959063ee))
+	den = math.FMA(zz1, den, bitFloat64(0x40756709b0b644be))
+	vp := zz1 * num / den
+	zz1 = math.Sqrt(zz1 + zz1)
+	zpi := bitFloat64(0x3fe921fb54442d18) - zz1
+	zz1 = math.FMA(zz1, vp, -bitFloat64(0x3c91a62633145c07))
+	zpi -= zz1
+	zz1 = zpi + bitFloat64(0x3fe921fb54442d18)
+
+	zz2 := a * a
+	n2 := bitFloat64(0x3f716b9b0bd48ad3)
+	n2 = math.FMA(zz2, n2, bitFloat64(0xbfe34341333e5c16))
+	n2 = math.FMA(zz2, n2, bitFloat64(0x4015c74b178a2dd9))
+	n2 = math.FMA(zz2, n2, bitFloat64(0xc0304331de27907b))
+	n2 = math.FMA(zz2, n2, bitFloat64(0x40339007da779259))
+	n2 = math.FMA(zz2, n2, bitFloat64(0xc020656c06ceafd5))
+	d2 := zz2 + bitFloat64(0xc02d7b590b5e0eab)
+	d2 = math.FMA(zz2, d2, bitFloat64(0x40519fc025fe9054))
+	d2 = math.FMA(zz2, d2, bitFloat64(0xc06265bb6d3576d7))
+	d2 = math.FMA(zz2, d2, bitFloat64(0x4061705684ffbf9d))
+	d2 = math.FMA(zz2, d2, bitFloat64(0xc04898220a3607ac))
+	z3 := zz2 * (n2 / d2)
+	zz3 := math.FMA(x, z3, x)
+
+	var inner float64
+	switch {
+	case small:
+		inner = x
+	case x > ct1:
+		inner = zz1
+	default:
+		inner = zz3
+	}
+	if x > 1 {
+		return bitFloat64(0xffffffffffffffff)
+	}
+	return math.Float64frombits(math.Float64bits(inner) ^ (math.Float64bits(a) & 0x8000000000000000))
+}
+
+func acosScalarF32(a float32) float32 {
+	x := abs32(a)
+	larger := x > 0.5
+	x2 := a
+	if larger {
+		x2 = float32(math.Sqrt(float64(fma32(-0.5, x, 0.5))))
+	}
+	v := asinScalarF32(x2)
+	if larger {
+		v += v
+	}
+	if a < -0.5 {
+		v = math.Float32frombits(0x40490fdb) - v
+	}
+	if larger {
+		return v
+	}
+	return trigPio2f - v
+}
+
+func acosScalarF64(a float64) float64 {
+	x := math.Abs(a)
+	larger := x > 0.5
+	x2 := a
+	if larger {
+		x2 = math.Sqrt(math.FMA(-0.5, x, 0.5))
+	}
+	v := asinScalarF64(x2)
+	if larger {
+		v += v
+	}
+	if a < -0.5 {
+		v = math.Float64frombits(0x400921fb54442d18) - v
+	}
+	if larger {
+		return v
+	}
+	return math.Float64frombits(0x3ff921fb54442d18) - v
+}
+
+func kernelAtanF32(x, recx float32) float32 {
+	flag1 := x < bitFloat32(0x401a827a)
+	flag2 := x >= bitFloat32(0x3ed413cd) && flag1
+	yy := float32(0)
+	if !flag1 {
+		yy = bitFloat32(0x3fc90fdb)
+	}
+	if flag2 {
+		yy = bitFloat32(0x3f490fdb)
+	}
+	xx := x
+	if !flag1 {
+		xx = -recx
+	}
+	if flag2 {
+		xx = (x - 1) / (x + 1)
+	}
+	z := xx * xx
+	h := bitFloat32(0x3da4f0d1)
+	h = fma32(z, h, bitFloat32(0xbe0e1b85))
+	h = fma32(z, h, bitFloat32(0x3e4c925f))
+	h = fma32(z, h, bitFloat32(0xbeaaaa2a))
+	z1 := fma32(xx, h*z, xx)
+	if flag2 {
+		z1 += bitFloat32(0xb2bbbd2e)
+	}
+	if !flag1 {
+		z1 += bitFloat32(0xb33bbd2e)
+	}
+	return yy + z1
+}
+
+func kernelAtanF64(x, recx float64) float64 {
+	flag1 := x < bitFloat64(0x4003504f333f9de6)
+	flag2 := x >= bitFloat64(0x3fda827999fcef31) && flag1
+	yy := 0.0
+	if !flag1 {
+		yy = bitFloat64(0x3ff921fb54442d18)
+	}
+	if flag2 {
+		yy = bitFloat64(0x3fe921fb54442d18)
+	}
+	xx := x
+	if !flag1 {
+		xx = -recx
+	}
+	if flag2 {
+		xx = (x - 1) / (x + 1)
+	}
+	z := xx * xx
+	num := bitFloat64(0xbfec007fa1f72594)
+	num = math.FMA(z, num, bitFloat64(0xc03028545b6b807a))
+	num = math.FMA(z, num, bitFloat64(0xc052c08c36880273))
+	num = math.FMA(z, num, bitFloat64(0xc05eb8bf2d05ba25))
+	num = math.FMA(z, num, bitFloat64(0xc0503669fd28ec8e))
+	den := z + bitFloat64(0x4038dbc45b14603c)
+	den = math.FMA(z, den, bitFloat64(0x4064a0dd43b8fa25))
+	den = math.FMA(z, den, bitFloat64(0x407b0e18d2e2be3b))
+	den = math.FMA(z, den, bitFloat64(0x407e563f13b049ea))
+	den = math.FMA(z, den, bitFloat64(0x4068519efbbd62ec))
+	z1 := math.FMA(xx, z*(num/den), xx)
+	if flag2 {
+		z1 += bitFloat64(0x3c81a62633145c07)
+	}
+	if !flag1 {
+		z1 += bitFloat64(0x3c91a62633145c07)
+	}
+	return yy + z1
+}
+
+// AsinF32 / AcosF32 / AtanF32 / Atan2F32 逐 lane 计算反三角。
+func AsinF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = asinScalarF32(a[i])
+	}
+}
+
+func AcosF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = acosScalarF32(a[i])
+	}
+}
+
+func AtanF32(dst, a []float32) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		x := abs32(a[i])
+		v := kernelAtanF32(x, 1/x)
+		dst[i] = math.Float32frombits(math.Float32bits(v) ^ (math.Float32bits(a[i]) & 0x80000000))
+	}
+}
+
+func signnz32(x float32) float32 {
+	if math.IsNaN(float64(x)) {
+		return bitFloat32(0xffffffff)
+	}
+	return math.Float32frombits((math.Float32bits(x) & 0x80000000) | 0x3f800000)
+}
+
+func Atan2F32(dst, y, x []float32) {
+	n := minN(len(dst), len(y), len(x))
+	for i := 0; i < n; i++ {
+		var q float32
+		if y[i] != 0 {
+			q = abs32(y[i] / x[i])
+		}
+		z := kernelAtanF32(q, 1/q)
+		base := z
+		if signnz32(x[i]) <= 0 {
+			base = math.Float32frombits(0x40490fdb) - z
+		}
+		dst[i] = base * signnz32(y[i])
+	}
+}
+
+// AsinF64 / AcosF64 / AtanF64 / Atan2F64 逐 lane 计算反三角。
+func AsinF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = asinScalarF64(a[i])
+	}
+}
+
+func AcosF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		dst[i] = acosScalarF64(a[i])
+	}
+}
+
+func AtanF64(dst, a []float64) {
+	n := minLen(dst, a)
+	for i := 0; i < n; i++ {
+		x := math.Abs(a[i])
+		v := kernelAtanF64(x, 1/x)
+		dst[i] = math.Float64frombits(math.Float64bits(v) ^ (math.Float64bits(a[i]) & 0x8000000000000000))
+	}
+}
+
+func signnz64(x float64) float64 {
+	if math.IsNaN(x) {
+		return bitFloat64(0xffffffffffffffff)
+	}
+	return math.Float64frombits((math.Float64bits(x) & 0x8000000000000000) | 0x3ff0000000000000)
+}
+
+func Atan2F64(dst, y, x []float64) {
+	n := minN(len(dst), len(y), len(x))
+	for i := 0; i < n; i++ {
+		var q float64
+		if y[i] != 0 {
+			q = math.Abs(y[i] / x[i])
+		}
+		z := kernelAtanF64(q, 1/q)
+		base := z
+		if signnz64(x[i]) <= 0 {
+			base = math.Float64frombits(0x400921fb54442d18) - z
+		}
+		dst[i] = base * signnz64(y[i])
+	}
+}

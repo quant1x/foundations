@@ -514,3 +514,61 @@ func TestTanSincosBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestInverseTrigBatch(t *testing.T) {
+	in32 := corpusF32()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float32)
+	}{{"asin", AsinF32}, {"acos", AcosF32}, {"atan", AtanF32}} {
+		want := wantBatchRows(t, tc.op, "f32", 8)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float32, 8)
+			tc.fn(dst, in32[b*8:b*8+8])
+			for k := 0; k < 8; k++ {
+				if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+					t.Fatalf("%s f32 b=%d k=%d got=%08x want=%08x", tc.op, b, k, math.Float32bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+
+	in64 := corpusF64()
+	for _, tc := range []struct {
+		op string
+		fn func(dst, a []float64)
+	}{{"asin", AsinF64}, {"acos", AcosF64}, {"atan", AtanF64}} {
+		want := wantBatchRows64(t, tc.op, "f64", 4)
+		for b := 0; b < len(want); b++ {
+			dst := make([]float64, 4)
+			tc.fn(dst, in64[b*4:b*4+4])
+			for k := 0; k < 4; k++ {
+				if !sameF64(dst[k], math.Float64frombits(want[b][k])) {
+					t.Fatalf("%s f64 b=%d k=%d got=%016x want=%016x", tc.op, b, k, math.Float64bits(dst[k]), want[b][k])
+				}
+			}
+		}
+	}
+
+	want32 := wantBatchRows(t, "atan2", "f32", 8)
+	for b := 0; b < len(want32); b++ {
+		dst := make([]float32, 8)
+		Atan2F32(dst, in32[b*8:b*8+8], in32[((b*5+3)%8)*8:((b*5+3)%8)*8+8])
+		for k := 0; k < 8; k++ {
+			if !sameF32(dst[k], math.Float32frombits(want32[b][k])) {
+				t.Fatalf("atan2 f32 b=%d k=%d got=%08x want=%08x", b, k, math.Float32bits(dst[k]), want32[b][k])
+			}
+		}
+	}
+
+	want64 := wantBatchRows64(t, "atan2", "f64", 4)
+	for b := 0; b < len(want64); b++ {
+		dst := make([]float64, 4)
+		Atan2F64(dst, in64[b*4:b*4+4], in64[((b*5+3)%16)*4:((b*5+3)%16)*4+4])
+		for k := 0; k < 4; k++ {
+			if !sameF64(dst[k], math.Float64frombits(want64[b][k])) {
+				t.Fatalf("atan2 f64 b=%d k=%d got=%016x want=%016x", b, k, math.Float64bits(dst[k]), want64[b][k])
+			}
+		}
+	}
+}
