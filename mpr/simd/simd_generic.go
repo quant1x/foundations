@@ -413,10 +413,3 @@ func trigReduceBlockF64(ax, n, xr, a *float64) int {
 	trigReduceF64(xs, ns, rs)
 	return 0
 }
-
-func logF64(dst, a *float64, n int) {
-	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
-	for i := range d {
-		d[i] = logScalarF64(x[i])
-	}
-}

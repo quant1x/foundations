@@ -309,3 +309,6 @@ func exp2F64(dst, a *float64, n int)
 
 //go:noescape
 func logF32(dst, a *float32, n int)
+
+//go:noescape
+func logF64(dst, a *float64, n int)
