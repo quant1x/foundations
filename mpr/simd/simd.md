@@ -216,7 +216,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | Python | — | — | 未参与 |
 | Rust | — | 未设门槛 | `cargo test -p quant1x-mpr` |
 | C++ | — | — | 未参与 |
-| Go | `go test -cover` | 未设门槛 | `GOAMD64=v1 go test ./mpr/simd -cover`（约 91.9%；v3 下部分标量分支被汇编核取代，按 v1 统计更能反映 Go 代码覆盖） |
+| Go | `go test -cover` | 未设门槛 | `GOAMD64=v1 go test ./mpr/simd -cover`（约 91.2%；v3 下部分标量分支被汇编核取代，按 v1 统计更能反映 Go 代码覆盖） |
 | Zig | 待定 | 未设门槛 | 本仓未接入 |
 
 ### 4.3 重复度
