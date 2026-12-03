@@ -3,15 +3,15 @@
 
 //! SIMD batch 原语: 对外只有这一个入口。
 //!
-//! 已迁移的热点运算按目标架构走 AVX2 (`simd_x86.zig`) / NEON (`simd_arm.zig`) 核,
+//! 已迁移的热点运算按目标架构走 AVX2 (`simd_amd64.zig`) / NEON (`simd_arm64.zig`) 核,
 //! 其余运算与未命中架构的构建回落 `simd_generic.zig` 的通用 `@Vector` 实现。
 //! 两条路径逐 lane 语义相同, 调用方无需区分; 需要对照通用实现时用 `simd.generic`。
 
 const std = @import("std");
 const builtin = @import("builtin");
 const g = @import("simd_generic.zig");
-const x86 = @import("simd_x86.zig");
-const arm = @import("simd_arm.zig");
+const amd64 = @import("simd_amd64.zig");
+const arm64 = @import("simd_arm64.zig");
 
 pub const Backend = enum {
     avx2,
@@ -53,8 +53,8 @@ fn useNative(comptime B: type) bool {
 pub fn add(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.add(a, b);
-        return arm.add(a, b);
+        if (comptime backend == .avx2) return amd64.add(a, b);
+        return arm64.add(a, b);
     }
     return g.add(a, b);
 }
@@ -62,8 +62,8 @@ pub fn add(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
 pub fn sub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.sub(a, b);
-        return arm.sub(a, b);
+        if (comptime backend == .avx2) return amd64.sub(a, b);
+        return arm64.sub(a, b);
     }
     return g.sub(a, b);
 }
@@ -71,8 +71,8 @@ pub fn sub(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
 pub fn mul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.mul(a, b);
-        return arm.mul(a, b);
+        if (comptime backend == .avx2) return amd64.mul(a, b);
+        return arm64.mul(a, b);
     }
     return g.mul(a, b);
 }
@@ -80,8 +80,8 @@ pub fn mul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
 pub fn div(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.div(a, b);
-        return arm.div(a, b);
+        if (comptime backend == .avx2) return amd64.div(a, b);
+        return arm64.div(a, b);
     }
     return g.div(a, b);
 }
@@ -89,8 +89,8 @@ pub fn div(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
 pub fn fma(a: anytype, b: @TypeOf(a), c: @TypeOf(a)) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.fma(a, b, c);
-        return arm.fma(a, b, c);
+        if (comptime backend == .avx2) return amd64.fma(a, b, c);
+        return arm64.fma(a, b, c);
     }
     return g.fma(a, b, c);
 }
@@ -98,8 +98,8 @@ pub fn fma(a: anytype, b: @TypeOf(a), c: @TypeOf(a)) @TypeOf(a) {
 pub fn sqrt(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.sqrt(a);
-        return arm.sqrt(a);
+        if (comptime backend == .avx2) return amd64.sqrt(a);
+        return arm64.sqrt(a);
     }
     return g.sqrt(a);
 }
@@ -116,8 +116,8 @@ pub fn reciprocal(a: anytype) @TypeOf(a) {
 pub fn rsqrtApprox(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.rsqrt(a);
-        return arm.rsqrt(a);
+        if (comptime backend == .avx2) return amd64.rsqrt(a);
+        return arm64.rsqrt(a);
     }
     return g.rsqrt(a);
 }
@@ -126,8 +126,8 @@ pub fn rsqrtApprox(a: anytype) @TypeOf(a) {
 pub fn reciprocalApprox(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.reciprocal(a);
-        return arm.reciprocal(a);
+        if (comptime backend == .avx2) return amd64.reciprocal(a);
+        return arm64.reciprocal(a);
     }
     return g.reciprocal(a);
 }
@@ -145,8 +145,8 @@ pub fn max(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
 pub fn abs(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.abs(a);
-        return arm.abs(a);
+        if (comptime backend == .avx2) return amd64.abs(a);
+        return arm64.abs(a);
     }
     return g.abs(a);
 }
@@ -154,24 +154,24 @@ pub fn abs(a: anytype) @TypeOf(a) {
 pub fn reduceAdd(a: anytype) @typeInfo(@TypeOf(a)).vector.child {
     const B = @TypeOf(a);
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.reduceAdd(a);
-        return arm.reduceAdd(a);
+        if (comptime backend == .avx2) return amd64.reduceAdd(a);
+        return arm64.reduceAdd(a);
     }
     return g.reduceAdd(a);
 }
 
 pub fn load(comptime B: type, p: [*]const @typeInfo(B).vector.child) B {
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.load(B, p);
-        return arm.load(B, p);
+        if (comptime backend == .avx2) return amd64.load(B, p);
+        return arm64.load(B, p);
     }
     return g.load(B, p);
 }
 
 pub fn store(comptime B: type, p: [*]@typeInfo(B).vector.child, v: B) void {
     if (comptime useNative(B)) {
-        if (comptime backend == .avx2) return x86.store(B, p, v);
-        return arm.store(B, p, v);
+        if (comptime backend == .avx2) return amd64.store(B, p, v);
+        return arm64.store(B, p, v);
     }
     g.store(B, p, v);
 }
@@ -181,11 +181,11 @@ pub fn swizzle(a: anytype, indices: anytype) @TypeOf(a) {
     const I = @TypeOf(indices);
     if (comptime useNative(B) and g.scalarOf(I) == u32 and g.lanesOf(I) == g.lanesOf(B)) {
         if (comptime backend == .avx2) {
-            if (comptime g.scalarOf(B) == f32) return x86.swizzle32(a, indices);
-            return x86.swizzle64(a, indices);
+            if (comptime g.scalarOf(B) == f32) return amd64.swizzle32(a, indices);
+            return amd64.swizzle64(a, indices);
         }
-        if (comptime g.scalarOf(B) == f32) return arm.swizzle32(a, indices);
-        return arm.swizzle64(a, indices);
+        if (comptime g.scalarOf(B) == f32) return arm64.swizzle32(a, indices);
+        return arm64.swizzle64(a, indices);
     }
     return g.swizzle(a, indices);
 }
