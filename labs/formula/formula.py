@@ -586,23 +586,29 @@ def FILTER(S, N):
 
 def BARSLAST(S):
     """
-    上一次条件成立到当前的周期, BARSLAST(C/REF(C,1)>=1.1) 上一次涨停到今天的天数
-    :param S:
-    :return:
+    上一次条件成立到当前的周期数, 成立当天为0, 条件从未成立为-1
+    :param S: 条件序列, BARSLAST(C/REF(C,1)>=1.1) 上一次涨停到今天的天数
+    :return: 周期数序列
     """
-    M = np.concatenate(([0], np.where(S, 1, 0)))
-    for i in range(1, len(M)):
-        M[i] = 0 if M[i] else M[i - 1] + 1
-    return M[1:]
+    data = np.asarray(S) != 0
+    out = np.full(len(data), -1, dtype=np.int64)
+    last_true = -1
+    for index, value in enumerate(data):
+        if value:
+            last_true = index
+            out[index] = 0
+        elif last_true >= 0:
+            out[index] = index - last_true
+    return out
 
 
 def BARSLASTCOUNT(S):
     """
-    统计连续满足S条件的周期数        by jqz1226
-    :param S:
-    :return:
+    统计连续满足S条件的周期数, 成立当天为1, 条件不成立为0
+    :param S: 条件序列, BARSLASTCOUNT(CLOSE>OPEN)表示统计连续收阳的周期数
+    :return: 周期数序列
     """
-    rt = np.zeros(len(S) + 1)  # BARSLASTCOUNT(CLOSE>OPEN)表示统计连续收阳的周期数
+    rt = np.zeros(len(S) + 1, dtype=np.int64)
     for i in range(len(S)):
         rt[i + 1] = rt[i] + 1 if S[i] else rt[i + 1]
     return rt[1:]
@@ -610,13 +616,20 @@ def BARSLASTCOUNT(S):
 
 def BARSSINCEN(S, N):
     """
-    N周期内第一次S条件成立到现在的周期数,N为常量  by jqz1226
-    :param S:
-    :param N:
-    :return:
+    N周期内第一次S条件成立到现在的周期数, 窗口内条件从未成立或窗口不足N周期为-1
+    :param S: 条件序列
+    :param N: 窗口周期数, 常量
+    :return: 周期数序列
     """
-    return pd.Series(S).rolling(N).apply(lambda x: N - 1 - np.argmax(x) if np.argmax(x) or x[0] else 0,
-                                         raw=True).fillna(0).to_numpy().astype(int)
+    data = np.asarray(S) != 0
+    window_size = int(N)
+    out = np.full(len(data), -1, dtype=np.int64)
+    for index in range(window_size - 1, len(data)):
+        window = data[index + 1 - window_size:index + 1]
+        hits = np.flatnonzero(window)
+        if hits.size:
+            out[index] = window_size - 1 - int(hits[0])
+    return out
 
 def CROSS(S1, S2):
     """
