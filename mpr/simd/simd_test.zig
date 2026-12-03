@@ -281,6 +281,7 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "cbrt", simd.cbrt(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "expm1", simd.expm1(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "log1p", simd.log1p(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "exp10", simd.exp10(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));

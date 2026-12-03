@@ -1151,6 +1151,45 @@ pub fn pow(base: anytype, exponent: @TypeOf(base)) @TypeOf(base) {
     return select(invalid, nan, z);
 }
 
+fn horner1At(comptime B: type, comptime cs: []const u64, comptime i: usize, x: B) B {
+    if (i + 1 == cs.len) return add(x, polyCoef(B, cs[i]));
+    return fma(x, horner1At(B, cs, i + 1, x), polyCoef(B, cs[i]));
+}
+
+fn horner1(comptime B: type, comptime cs: []const u64, x: B) B {
+    return horner1At(B, cs, 0, x);
+}
+
+fn exp10F32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(mul(splat(B, @as(f32, 3.32192809488736234787031942949)), a));
+    var x = fnma(k, splat(B, bitConst(f32, 0x3e9a0000)), a);
+    x = sub(x, mul(k, splat(B, bitConst(f32, 0x39826a14))));
+    const y = mul(horner(B, &.{ 0x40135d8e, 0x4029a926, 0x400237da, 0x3f95eb4c, 0x3f0aacef, 0x3e54dff1 }, x), x);
+    const r = add(splat(B, 1), y);
+    return select(le(a, splat(B, @as(f32, -37.89999771118164))), splat(B, 0), select(ge(a, splat(B, @as(f32, 38.23080825805664))), splat(B, std.math.inf(f32)), ldexp(r, toInt(k))));
+}
+
+fn exp10F64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const k = nearbyint(mul(splat(B, @as(f64, 3.32192809488736234787031942949)), a));
+    var x = fnma(k, splat(B, bitConst(f64, 0x3fd3440000000000)), a);
+    x = fnma(k, splat(B, bitConst(f64, 0x3ed3509f79fef312)), x);
+    const xx = mul(x, x);
+    const px = mul(x, horner(B, &.{ 0x40a2b4798e134a01, 0x40796b7a050349e4, 0x40277d9474c55934, 0x3fa4fd75f3062dd4 }, xx));
+    const x2 = div(px, sub(horner1(B, &.{ 0x40a03f37650df6e2, 0x4093e05eefd67782, 0x405545fdce51ca08 }, xx), px));
+    const r = add(splat(B, 1), add(x2, x2));
+    return select(le(a, splat(B, @as(f64, -308.2547155599167))), splat(B, 0), select(ge(a, splat(B, @as(f64, 308.2547155599167))), splat(B, std.math.inf(f64)), ldexp(r, toInt(k))));
+}
+
+/// 10 的幂; 与 xsimd 的 common `exp10` 同式。
+pub fn exp10(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return exp10F32(a);
+    if (comptime T == f64) return exp10F64(a);
+    @compileError("exp10 requires a floating point batch");
+}
+
 fn log10F32(a: anytype) @TypeOf(a) {
     const B = @TypeOf(a);
     const UV = @Vector(lanesOf(B), u32);
