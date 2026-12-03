@@ -4,6 +4,22 @@
 
 #include "textflag.h"
 
+DATA ·swzMask7+0(SB)/4, $0x00000007
+DATA ·swzMask7+4(SB)/4, $0x00000007
+DATA ·swzMask7+8(SB)/4, $0x00000007
+DATA ·swzMask7+12(SB)/4, $0x00000007
+GLOBL ·swzMask7(SB), RODATA, $16
+
+DATA ·swzRep+0(SB)/4, $0x01010101
+DATA ·swzRep+4(SB)/4, $0x01010101
+DATA ·swzRep+8(SB)/4, $0x01010101
+DATA ·swzRep+12(SB)/4, $0x01010101
+GLOBL ·swzRep(SB), RODATA, $16
+
+DATA ·swzByteOff+0(SB)/8, $0x0302010003020100
+DATA ·swzByteOff+8(SB)/8, $0x0302010003020100
+GLOBL ·swzByteOff(SB), RODATA, $16
+
 // arm64 的 NEON 核: f32 / f64 的加减乘除、FMA、开方、最值、归约、绝对值与取负。
 // 语义与 amd64 汇编核一致; 调用方只传 lane 宽度的整数倍长度。
 // min / max 用 FCMGT + BSL 拼出 xsimd 的「NaN 或相等取第一个参数」, 不用 FMIN / FMAX。
@@ -1778,5 +1794,44 @@ loop:
 	ADD    $16, R0
 	SUB    $2, R4
 	CBNZ   R4, loop
+done:
+	RET
+
+TEXT ·swizzleF32(SB), NOSPLIT, $0-32
+	MOVD dst+0(FP), R0
+	MOVD a+8(FP), R1
+	MOVD idx+16(FP), R2
+	MOVD n+24(FP), R3
+	CBZ  R3, done
+	VLD1 (R2), [V2.S4]
+	ADD  $16, R2
+	VLD1 (R2), [V3.S4]
+	MOVD $·swzMask7(SB), R4
+	MOVD $·swzRep(SB), R5
+	MOVD $·swzByteOff(SB), R6
+	VLD1 (R4), [V6.S4]
+	VLD1 (R5), [V7.S4]
+	VLD1 (R6), [V8.B16]
+	// 索引按 7 取模, 把低字节复制到 4 个字节, 再乘 4、加 [0,1,2,3],
+	// 得到这一 lane 的 4 个连续字节索引。
+	VAND V6.B16, V2.B16, V2.B16
+	VAND V6.B16, V3.B16, V3.B16
+	VMUL V7.S4, V2.S4, V2.S4
+	VMUL V7.S4, V3.S4, V3.S4
+	VSHL $2, V2.S4, V2.S4
+	VSHL $2, V3.S4, V3.S4
+	VADD V8.B16, V2.B16, V2.B16
+	VADD V8.B16, V3.B16, V3.B16
+loop:
+	VLD1 (R1), [V0.S4, V1.S4]
+	VTBL V2.B16, [V0.B16, V1.B16], V4.B16
+	VTBL V3.B16, [V0.B16, V1.B16], V5.B16
+	VST1 [V4.S4], (R0)
+	ADD  $16, R0
+	VST1 [V5.S4], (R0)
+	ADD  $16, R0
+	ADD  $32, R1
+	SUB  $8, R3
+	CBNZ R3, loop
 done:
 	RET

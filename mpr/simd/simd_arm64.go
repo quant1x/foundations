@@ -287,3 +287,8 @@ func clipF32(dst, a, lo, hi *float32, n int)
 
 //go:noescape
 func clipF64(dst, a, lo, hi *float64, n int)
+
+// 洗牌与浮点截断的 NEON 核声明。
+
+//go:noescape
+func swizzleF32(dst, a *float32, idx *uint32, n int)
