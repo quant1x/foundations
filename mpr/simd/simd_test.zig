@@ -279,6 +279,8 @@ fn runType(w: anytype, comptime T: type, comptime N: usize, xs: [kScalars]T) !vo
         for (0..M) |i| try putVec(w, T, T, N, "log10", simd.log10(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "pow", simd.pow(vs[i], vs[(i * 5 + 3) % M]));
         for (0..M) |i| try putVec(w, T, T, N, "cbrt", simd.cbrt(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "expm1", simd.expm1(vs[i]));
+        for (0..M) |i| try putVec(w, T, T, N, "log1p", simd.log1p(vs[i]));
         for (0..M) |i| try putVec(w, T, T, N, "clip", simd.clip(vs[i], vs[(i * 5 + 3) % M], vs[(i * 7 + 1) % M]));
         for (0..M) |i| try putBool(w, T, N, "isnan", simd.isnan(vs[i]));
         for (0..M) |i| try putBool(w, T, N, "isinf", simd.isinf(vs[i]));
@@ -444,6 +446,14 @@ test "指数与对数" {
     const back = simd.ldexp(fr.frac, fr.exp);
     try std.testing.expectEqual(@as(f64, 8.0), back[0]);
     try std.testing.expectEqual(@as(f64, -0.5), back[2]);
+
+    const em = simd.expm1(@as(B, .{ 0.0, 1.0, -1.0, 2.0 }));
+    try std.testing.expectEqual(@as(f64, 0.0), em[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, std.math.e - 1.0), em[1], 1e-12);
+    const l1 = simd.log1p(@as(B, .{ 0.0, std.math.e - 1.0, -0.5, 1.0 }));
+    try std.testing.expectEqual(@as(f64, 0.0), l1[0]);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), l1[1], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, @log(0.5)), l1[2], 1e-12);
 
     const n = simd.nextafter(@as(B, .{ 1.0, 0.0, 0.0, 0.0 }), @as(B, .{ 2.0, 0.0, 0.0, 0.0 }));
     try std.testing.expectEqual(@as(u64, 0x3ff0000000000001), @as(u64, @bitCast(n[0])));

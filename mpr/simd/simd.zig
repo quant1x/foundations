@@ -1224,6 +1224,122 @@ pub fn log2(a: anytype) @TypeOf(a) {
     if (comptime T == f64) return log2F64(a);
     @compileError("log2 requires a floating point batch");
 }
+fn expm1F32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const UV = @Vector(lanesOf(B), u32);
+    const k = nearbyint(mul(splat(B, invLog2(f32)), a));
+    var x = fnma(k, splat(B, bitConst(f32, 0x3f318000)), a);
+    x = fnma(k, splat(B, bitConst(f32, 0xb95e8083)), x);
+    const hx = mul(x, splat(B, 0.5));
+    const hxs = mul(x, hx);
+    const r = horner(B, &.{ 0x3F800000, 0xBD08887F, 0x3ACF6DB4 }, hxs);
+    const t = fnma(r, hx, splat(B, 3));
+    var e = mul(hxs, div(sub(r, t), sub(splat(B, 6), mul(x, t))));
+    e = fms(x, e, hxs);
+    const ik = toInt(k);
+    const ik_u: UV = @bitCast(ik);
+    const two2mk: B = @bitCast(@subWithOverflow(@as(UV, @splat(127)), ik_u)[0] << @splat(@as(u5, 23)));
+    const y = sub(sub(splat(B, 1), two2mk), sub(e, x));
+    return ldexp(y, ik);
+}
+
+fn expm1F64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const UV = @Vector(lanesOf(B), u64);
+    const k = nearbyint(mul(splat(B, invLog2(f64)), a));
+    const hi = fnma(k, splat(B, bitConst(f64, 0x3fe62e42fee00000)), a);
+    const lo = mul(k, splat(B, bitConst(f64, 0x3dea39ef35793c76)));
+    const x = sub(hi, lo);
+    const hxs = mul(mul(x, x), splat(B, 0.5));
+    const r = horner(B, &.{ 0x3FF0000000000000, 0xBFA11111111110F4, 0x3F5A01A019FE5585, 0xBF14CE199EAADBB7, 0x3ED0CFCA86E65239, 0xBE8AFDB76E09C32D }, hxs);
+    const t = sub(splat(B, 3), mul(mul(r, splat(B, 0.5)), x));
+    var e = mul(hxs, div(sub(r, t), sub(splat(B, 6), mul(x, t))));
+    const c = sub(sub(hi, x), lo);
+    e = sub(sub(mul(x, sub(e, c)), c), hxs);
+    const ik = toInt(k);
+    const ik_u: UV = @bitCast(ik);
+    const two2mk: B = @bitCast(@subWithOverflow(@as(UV, @splat(1023)), ik_u)[0] << @splat(@as(u6, 52)));
+    const ct1 = sub(sub(splat(B, 1), two2mk), sub(e, x));
+    const ct2 = add(splat(B, 1), sub(x, add(e, two2mk)));
+    const y = select(lt(k, splat(B, 20)), ct1, ct2);
+    return ldexp(y, ik);
+}
+
+/// `e^x - 1`; 与 xsimd 的 common `expm1` 同式。
+pub fn expm1(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) {
+        const r = expm1F32(a);
+        return select(lt(a, splat(@TypeOf(a), bitConst(f32, 0xc17f1402))), splat(@TypeOf(a), -1), select(gt(a, splat(@TypeOf(a), maxLog(f32))), splat(@TypeOf(a), std.math.inf(f32)), r));
+    }
+    if (comptime T == f64) {
+        const r = expm1F64(a);
+        return select(lt(a, splat(@TypeOf(a), bitConst(f64, 0xc04205966f2b4f12))), splat(@TypeOf(a), -1), select(gt(a, splat(@TypeOf(a), maxLog(f64))), splat(@TypeOf(a), std.math.inf(f64)), r));
+    }
+    @compileError("expm1 requires a floating point batch");
+}
+
+fn log1pF32(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const UV = @Vector(lanesOf(B), u32);
+    const IV = @Vector(lanesOf(B), i32);
+    const uf = add(a, splat(B, 1));
+    const isnez = neq(uf, splat(B, 0));
+    var iu: UV = @bitCast(uf);
+    iu = @addWithOverflow(iu, @as(UV, @splat(0x3f800000 - 0x3f3504f3)))[0];
+    const k: IV = @bitCast(iu >> @splat(@as(u5, 23)));
+    const kk = @subWithOverflow(k, @as(IV, @splat(0x7f)))[0];
+    iu = @addWithOverflow(iu & @as(UV, @splat(0x007fffff)), @as(UV, @splat(0x3f3504f3)))[0];
+    const f = sub(@as(B, @bitCast(iu)), splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3eccce13, 0x3e789e26 }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3f2aaaaa, 0x3e91e9ee }, w));
+    const rr = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    const dk = toFloat(kk);
+    const corr = div(select(ge(kk, splat(IV, 2)), sub(splat(B, 1), sub(uf, a)), sub(a, sub(uf, splat(B, 1)))), uf);
+    const inner = fma(s, add(hfsq, rr), add(mul(dk, splat(B, bitConst(f32, 0xb95e8083))), corr));
+    const r = fma(dk, splat(B, bitConst(f32, 0x3f318000)), add(sub(inner, hfsq), f));
+    const zz = select(isnez, select(eq(a, splat(B, std.math.inf(f32))), splat(B, std.math.inf(f32)), r), splat(B, -std.math.inf(f32)));
+    return select(logicalNot(ge(uf, splat(B, 0))), splat(B, bitConst(f32, 0xffffffff)), zz);
+}
+
+fn log1pF64(a: anytype) @TypeOf(a) {
+    const B = @TypeOf(a);
+    const IV = @Vector(lanesOf(B), i64);
+    const UV = @Vector(lanesOf(B), u64);
+    const uf = add(a, splat(B, 1));
+    const isnez = neq(uf, splat(B, 0));
+    var hu: IV = @bitCast(@as(UV, @bitCast(uf)) >> @splat(@as(u6, 32)));
+    hu = @addWithOverflow(hu, @as(IV, @splat(0x3ff00000 - 0x3fe6a09e)))[0];
+    const k = @subWithOverflow(hu >> @splat(@as(u6, 20)), @as(IV, @splat(0x3ff)))[0];
+    const corr = div(select(ge(k, splat(IV, 2)), sub(splat(B, 1), sub(uf, a)), sub(a, sub(uf, splat(B, 1)))), uf);
+    hu = @addWithOverflow(hu & @as(IV, @splat(0x000fffff)), @as(IV, @splat(0x3fe6a09e)))[0];
+    const low: UV = @as(UV, @bitCast(uf)) & @as(UV, @splat(0xffffffff));
+    const f = sub(@as(B, @bitCast((@as(UV, @bitCast(hu)) << @splat(@as(u6, 32))) | low)), splat(B, 1));
+    const s = div(f, add(splat(B, 2), f));
+    const z = mul(s, s);
+    const w = mul(z, z);
+    const t1 = mul(w, horner(B, &.{ 0x3fd999999997fa04, 0x3fcc71c51d8e78af, 0x3fc39a09d078c69f }, w));
+    const t2 = mul(z, horner(B, &.{ 0x3fe5555555555593, 0x3fd2492494229359, 0x3fc7466496cb03de, 0x3fc2f112df3e5244 }, w));
+    const rr = add(t2, t1);
+    const hfsq = mul(mul(splat(B, 0.5), f), f);
+    const dk = toFloat(k);
+    const inner = fma(s, add(hfsq, rr), add(mul(dk, splat(B, bitConst(f64, 0x3dea39ef35793c76))), corr));
+    const r = fma(dk, splat(B, bitConst(f64, 0x3fe62e42fee00000)), add(sub(inner, hfsq), f));
+    const zz = select(isnez, select(eq(a, splat(B, std.math.inf(f64))), splat(B, std.math.inf(f64)), r), splat(B, -std.math.inf(f64)));
+    return select(logicalNot(ge(uf, splat(B, 0))), splat(B, bitConst(f64, 0xffffffffffffffff)), zz);
+}
+
+/// `log(1 + x)`, 小量时避免精度损失; 与 xsimd 的 common `log1p` 同式。
+pub fn log1p(a: anytype) @TypeOf(a) {
+    const T = scalarOf(@TypeOf(a));
+    if (comptime T == f32) return log1pF32(a);
+    if (comptime T == f64) return log1pF64(a);
+    @compileError("log1p requires a floating point batch");
+}
 // ---------------------------------------------------------------------------
 // 归约
 // ---------------------------------------------------------------------------
