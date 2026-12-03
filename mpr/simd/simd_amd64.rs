@@ -191,3 +191,21 @@ pub(crate) unsafe fn max_f64(a: *const f64, b: *const f64, out: *mut f64) {
         _mm256_storeu_pd(out, _mm256_blendv_pd(x, y, mask));
     }
 }
+
+/// # Safety
+/// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn rsqrt_approx_f32(a: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        _mm256_storeu_ps(out, _mm256_rsqrt_ps(x));
+    }
+}
+
+/// # Safety
+/// `a` 可读 8 个 f32, `out` 可写 8 个 f32。
+pub(crate) unsafe fn rcp_approx_f32(a: *const f32, out: *mut f32) {
+    unsafe {
+        let x = _mm256_loadu_ps(a);
+        _mm256_storeu_ps(out, _mm256_rcp_ps(x));
+    }
+}

@@ -620,12 +620,20 @@ pub trait Scalar: Copy + PartialOrd {
     fn div_batch<const N: usize>(a: [Self; N], b: [Self; N]) -> [Self; N] {
         generic::div(a, b)
     }
+
+    /// 是否为偶数 (浮点按有限整数判断)。
+    fn is_even(self) -> bool;
 }
 
 /// 整数批次的位运算契约。
 pub trait Int: Scalar {
     /// 位宽。
     const BITS: u32;
+    /// 同宽浮点类型。
+    type F: Float;
+
+    /// 批级整数转浮点。
+    fn to_float_batch<const N: usize>(a: [Self; N]) -> [Self::F; N];
 
     /// 左移 (按位模式移位)。
     fn shl(self, n: u32) -> Self;
@@ -637,6 +645,12 @@ pub trait Int: Scalar {
     fn rotr(self, n: u32) -> Self;
     /// 置位数。
     fn popcount(self) -> Self;
+    /// 向零截断的取余。
+    fn rem(self, other: Self) -> Self;
+    /// 写本机序字节。
+    fn write_ne_bytes(self, out: &mut [u8]);
+    /// 读本机序字节。
+    fn read_ne_bytes(src: &[u8]) -> Self;
     /// 全宽的乘积取高半。
     fn mul_hi(self, other: Self) -> Self;
     /// 全宽的乘积取低半。
@@ -644,10 +658,15 @@ pub trait Int: Scalar {
 }
 
 macro_rules! impl_int {
-    ($($ty:ty => $wide:ty),* $(,)?) => {
+    ($($ty:ty => $wide:ty, $fty:ty),* $(,)?) => {
         $(
             impl Int for $ty {
                 const BITS: u32 = <$ty>::BITS;
+                type F = $fty;
+
+                fn to_float_batch<const N: usize>(a: [Self; N]) -> [$fty; N] {
+                    core::array::from_fn(|i| a[i] as $fty)
+                }
 
                 fn shl(self, n: u32) -> Self {
                     self.wrapping_shl(n)
@@ -676,20 +695,32 @@ macro_rules! impl_int {
                 fn mul_lo(self, other: Self) -> Self {
                     self.wrapping_mul(other)
                 }
+
+                fn rem(self, other: Self) -> Self {
+                    self % other
+                }
+
+                fn write_ne_bytes(self, out: &mut [u8]) {
+                    out.copy_from_slice(&self.to_ne_bytes());
+                }
+
+                fn read_ne_bytes(src: &[u8]) -> Self {
+                    Self::from_ne_bytes(src.try_into().unwrap())
+                }
             }
         )*
     };
 }
 
 impl_int!(
-    i8 => i16,
-    i16 => i32,
-    i32 => i64,
-    i64 => i128,
-    u8 => u16,
-    u16 => u32,
-    u32 => u64,
-    u64 => u128,
+    i8 => i16, f32,
+    i16 => i32, f32,
+    i32 => i64, f32,
+    i64 => i128, f64,
+    u8 => u16, f32,
+    u16 => u32, f32,
+    u32 => u64, f32,
+    u64 => u128, f64,
 );
 
 pub trait Float:
@@ -738,6 +769,9 @@ pub trait Float:
     /// 全部位的 NaN, `pow` 的非法组合用它。
     const NAN_ALL_BITS: Self;
 
+    /// 正无穷。
+    const INFINITY: Self;
+
     /// `self * b + c`, 单次舍入。
     fn mul_add(self, b: Self, c: Self) -> Self;
 
@@ -757,6 +791,19 @@ pub trait Float:
     /// 批级绝对值。
     fn abs_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
         generic::abs(a)
+    }
+
+    /// 批级浮点转整数。
+    fn to_int_batch<const N: usize>(a: [Self; N]) -> [Self::Exp; N];
+
+    /// 批级平方根倒数近似 (无原生指令时退回精确值)。
+    fn rsqrt_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        generic::rsqrt(a)
+    }
+
+    /// 批级倒数近似 (无原生指令时退回精确值)。
+    fn reciprocal_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        generic::reciprocal(a)
     }
 
     /// 批级较小值 (NaN 或相等时取第一个参数)。
@@ -1032,6 +1079,10 @@ macro_rules! impl_scalar_signed {
                 fn avgr(self, other: Self) -> Self {
                     self.avg(other).wrapping_add((self ^ other) & 1)
                 }
+
+                fn is_even(self) -> bool {
+                    self & 1 == 0
+                }
             }
         )*
     };
@@ -1086,6 +1137,10 @@ macro_rules! impl_scalar_unsigned {
 
                 fn avgr(self, other: Self) -> Self {
                     self.avg(other).wrapping_add((self ^ other) & 1)
+                }
+
+                fn is_even(self) -> bool {
+                    self & 1 == 0
                 }
             }
         )*
@@ -1182,9 +1237,38 @@ impl Scalar for f32 {
     fn avgr(self, other: Self) -> Self {
         self.avg(other)
     }
+
+    fn is_even(self) -> bool {
+        let half = self * 0.5;
+        !half.is_nan() && !half.is_infinite() && half == half.trunc()
+    }
 }
 
 impl Float for f32 {
+    fn to_int_batch<const N: usize>(a: [Self; N]) -> [i32; N] {
+        core::array::from_fn(|i| a[i].cast_to())
+    }
+
+    fn rsqrt_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::rsqrt_approx_f32(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::rsqrt(a)
+    }
+
+    fn reciprocal_approx_batch<const N: usize>(a: [Self; N]) -> [Self; N] {
+        #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+        if N == 8 {
+            let mut out = [0.0f32; N];
+            unsafe { simd_amd64::rcp_approx_f32(a.as_ptr(), out.as_mut_ptr()) };
+            return out;
+        }
+        generic::reciprocal(a)
+    }
+
     fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
         #[cfg(all(
             target_arch = "x86_64",
@@ -1240,6 +1324,7 @@ impl Float for f32 {
     }
 
     const NAN_ALL_BITS: Self = f32::from_bits(0xffff_ffff);
+    const INFINITY: Self = f32::INFINITY;
     const PIO4: Self = f32::from_bits(0x3f49_0fdb);
     const PIO2: Self = f32::from_bits(0x3fc9_0fdb);
     const PIO2_1: Self = f32::from_bits(0x3fc9_0f80);
@@ -2008,9 +2093,18 @@ impl Scalar for f64 {
     fn avgr(self, other: Self) -> Self {
         self.avg(other)
     }
+
+    fn is_even(self) -> bool {
+        let half = self * 0.5;
+        !half.is_nan() && !half.is_infinite() && half == half.trunc()
+    }
 }
 
 impl Float for f64 {
+    fn to_int_batch<const N: usize>(a: [Self; N]) -> [i64; N] {
+        core::array::from_fn(|i| a[i].cast_to())
+    }
+
     fn fma_batch<const N: usize>(a: [Self; N], b: [Self; N], c: [Self; N]) -> [Self; N] {
         #[cfg(all(
             target_arch = "x86_64",
@@ -2066,6 +2160,7 @@ impl Float for f64 {
     }
 
     const NAN_ALL_BITS: Self = f64::from_bits(0xffff_ffff_ffff_ffff);
+    const INFINITY: Self = f64::INFINITY;
     const PIO4: Self = f64::from_bits(0x3fe9_21fb_5444_2d18);
     const PIO2: Self = f64::from_bits(0x3ff9_21fb_5444_2d18);
     const PIO2_1: Self = f64::from_bits(0x3ff9_21fb_5440_0000);
@@ -3460,6 +3555,439 @@ pub fn mul_hi<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T
 /// 全宽乘积取低半。
 pub fn mul_lo<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     generic::mul_lo(a, b)
+}
+
+/// 把一个标量广播成整个批次。
+pub fn splat<T: Copy, const N: usize>(value: T) -> Batch<T, N> {
+    [value; N]
+}
+
+/// 广播 (与 [`splat`] 同义, 对应 xsimd 的 `broadcast`)。
+pub fn broadcast<T: Copy, const N: usize>(value: T) -> Batch<T, N> {
+    [value; N]
+}
+
+/// 非对齐读: 从等长数组拷一份。
+pub fn load<T: Copy, const N: usize>(src: &[T; N]) -> Batch<T, N> {
+    *src
+}
+
+/// 非对齐读 (显式别名)。
+pub fn load_unaligned<T: Copy, const N: usize>(src: &[T; N]) -> Batch<T, N> {
+    *src
+}
+
+/// 对齐读; Rust 的数组天然对齐, 与 [`load`] 同义。
+pub fn load_aligned<T: Copy, const N: usize>(src: &[T; N]) -> Batch<T, N> {
+    *src
+}
+
+/// 非对齐写。
+pub fn store<T: Copy, const N: usize>(dst: &mut [T; N], v: Batch<T, N>) {
+    *dst = v;
+}
+
+/// 非对齐写 (显式别名)。
+pub fn store_unaligned<T: Copy, const N: usize>(dst: &mut [T; N], v: Batch<T, N>) {
+    *dst = v;
+}
+
+/// 对齐写; 与 [`store`] 同义。
+pub fn store_aligned<T: Copy, const N: usize>(dst: &mut [T; N], v: Batch<T, N>) {
+    *dst = v;
+}
+
+/// 掩码是否全为真。
+pub fn all<const N: usize>(mask: Mask<N>) -> bool {
+    mask.iter().all(|v| *v)
+}
+
+/// 掩码是否有任一为真。
+pub fn any<const N: usize>(mask: Mask<N>) -> bool {
+    mask.iter().any(|v| *v)
+}
+
+/// 掩码是否全为假。
+pub fn none<const N: usize>(mask: Mask<N>) -> bool {
+    !any(mask)
+}
+
+/// 掩码中为真的 lane 数。
+pub fn count<const N: usize>(mask: Mask<N>) -> usize {
+    mask.iter().filter(|v| **v).count()
+}
+
+/// 整批向左循环移 `m` 个 lane。
+pub fn rotate_left<T: Copy, const N: usize>(a: Batch<T, N>, m: usize) -> Batch<T, N> {
+    let m = m % N;
+    core::array::from_fn(|i| a[(i + m) % N])
+}
+
+/// 整批向右循环移 `m` 个 lane。
+pub fn rotate_right<T: Copy, const N: usize>(a: Batch<T, N>, m: usize) -> Batch<T, N> {
+    let m = m % N;
+    core::array::from_fn(|i| a[(i + N - m) % N])
+}
+
+/// 数值转换: 浮点转整数向零截断, 越界与 NaN 取该类型最小值 (无符号取 0)。
+pub trait Cast<U>: Copy {
+    /// 转换成 `U`。
+    fn cast_to(self) -> U;
+}
+
+fn float_to_i32(x: f32) -> i32 {
+    let hi = 2147483648.0f32;
+    let lo = -2147483648.0f32;
+    if x.is_nan() || x >= hi || x < lo {
+        i32::MIN
+    } else {
+        x as i32
+    }
+}
+
+fn float_to_i64(x: f64) -> i64 {
+    let hi = 9223372036854775808.0f64;
+    let lo = -9223372036854775808.0f64;
+    if x.is_nan() || x >= hi || x < lo {
+        i64::MIN
+    } else {
+        x as i64
+    }
+}
+
+impl Cast<i32> for f32 {
+    fn cast_to(self) -> i32 {
+        float_to_i32(self)
+    }
+}
+
+impl Cast<i64> for f64 {
+    fn cast_to(self) -> i64 {
+        float_to_i64(self)
+    }
+}
+
+impl Cast<f32> for i32 {
+    fn cast_to(self) -> f32 {
+        self as f32
+    }
+}
+
+impl Cast<f64> for i64 {
+    fn cast_to(self) -> f64 {
+        self as f64
+    }
+}
+
+impl Cast<f64> for f32 {
+    fn cast_to(self) -> f64 {
+        self as f64
+    }
+}
+
+impl Cast<f32> for f64 {
+    fn cast_to(self) -> f32 {
+        self as f32
+    }
+}
+
+impl Cast<u32> for i32 {
+    fn cast_to(self) -> u32 {
+        self as u32
+    }
+}
+
+impl Cast<i32> for u32 {
+    fn cast_to(self) -> i32 {
+        self as i32
+    }
+}
+
+impl Cast<u64> for i64 {
+    fn cast_to(self) -> u64 {
+        self as u64
+    }
+}
+
+impl Cast<i64> for u64 {
+    fn cast_to(self) -> i64 {
+        self as i64
+    }
+}
+
+impl Cast<u8> for i8 {
+    fn cast_to(self) -> u8 {
+        self as u8
+    }
+}
+
+impl Cast<i8> for u8 {
+    fn cast_to(self) -> i8 {
+        self as i8
+    }
+}
+
+impl Cast<u16> for i16 {
+    fn cast_to(self) -> u16 {
+        self as u16
+    }
+}
+
+impl Cast<i16> for u16 {
+    fn cast_to(self) -> i16 {
+        self as i16
+    }
+}
+
+/// 同宽按位重解释。
+pub trait Reinterpret<U>: Copy {
+    /// 按位重解释成 `U`。
+    fn reinterpret(self) -> U;
+}
+
+impl Reinterpret<i32> for f32 {
+    fn reinterpret(self) -> i32 {
+        self.to_bits() as i32
+    }
+}
+
+impl Reinterpret<u32> for f32 {
+    fn reinterpret(self) -> u32 {
+        self.to_bits()
+    }
+}
+
+impl Reinterpret<f32> for i32 {
+    fn reinterpret(self) -> f32 {
+        f32::from_bits(self as u32)
+    }
+}
+
+impl Reinterpret<f32> for u32 {
+    fn reinterpret(self) -> f32 {
+        f32::from_bits(self)
+    }
+}
+
+impl Reinterpret<i64> for f64 {
+    fn reinterpret(self) -> i64 {
+        self.to_bits() as i64
+    }
+}
+
+impl Reinterpret<u64> for f64 {
+    fn reinterpret(self) -> u64 {
+        self.to_bits()
+    }
+}
+
+impl Reinterpret<f64> for i64 {
+    fn reinterpret(self) -> f64 {
+        f64::from_bits(self as u64)
+    }
+}
+
+impl Reinterpret<f64> for u64 {
+    fn reinterpret(self) -> f64 {
+        f64::from_bits(self)
+    }
+}
+
+/// 逐 lane 数值转换。
+pub fn batch_cast<T, U, const N: usize>(a: Batch<T, N>) -> Batch<U, N>
+where
+    T: Cast<U>,
+{
+    core::array::from_fn(|i| a[i].cast_to())
+}
+
+/// 逐 lane 按位重解释 (元素宽度必须相同)。
+pub fn bitwise_cast<T, U, const N: usize>(a: Batch<T, N>) -> Batch<U, N>
+where
+    T: Reinterpret<U>,
+{
+    core::array::from_fn(|i| a[i].reinterpret())
+}
+
+/// 浮点批次转同宽整数 (向零截断; NaN 与越界取最小值)。
+pub fn to_int<T: Float, const N: usize>(a: Batch<T, N>) -> [T::Exp; N] {
+    T::to_int_batch(a)
+}
+
+/// 整数批次转同宽浮点。
+pub fn to_float<T: Int, const N: usize>(a: Batch<T, N>) -> [T::F; N] {
+    T::to_float_batch(a)
+}
+
+/// 平方根倒数的近似值: AVX2 走 `vrsqrtps`, 其它构建退回精确实现。
+pub fn rsqrt_approx<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::rsqrt_approx_batch(a)
+}
+
+/// 倒数的近似值: AVX2 走 `vrcpps`, 其它构建退回精确实现。
+pub fn reciprocal_approx<T: Float, const N: usize>(a: Batch<T, N>) -> Batch<T, N> {
+    T::reciprocal_approx_batch(a)
+}
+
+/// 点积: 逐 lane 相乘后按 `reduce_add` 的顺序归约。
+pub fn dot<T: Float, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> T {
+    reduce_add(mul(a, b))
+}
+
+/// 平方和, 累加顺序与 [`dot`] 相同。
+pub fn sum_squares<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+    dot(a, a)
+}
+
+/// 欧氏范数。
+pub fn norm<T: Float, const N: usize>(a: Batch<T, N>) -> T {
+    Float::sqrt(sum_squares(a))
+}
+
+/// 取编译期下标 `I` 的 lane。
+pub fn get<T: Copy, const N: usize, const I: usize>(a: Batch<T, N>) -> T {
+    a[I]
+}
+
+/// 返回把编译期下标 `I` 改为 `val` 的副本。
+pub fn insert<T: Copy, const N: usize, const I: usize>(a: Batch<T, N>, val: T) -> Batch<T, N> {
+    let mut out = a;
+    out[I] = val;
+    out
+}
+
+/// 逐 lane 判断偶数。
+pub fn is_even<T: Scalar, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| a[i].is_even())
+}
+
+/// 逐 lane 判断奇数。
+pub fn is_odd<T: Scalar, const N: usize>(a: Batch<T, N>) -> Mask<N> {
+    core::array::from_fn(|i| !a[i].is_even())
+}
+
+/// 前导 `false` 的个数。
+pub fn countl_zero<const N: usize>(mask: Mask<N>) -> usize {
+    mask.iter().take_while(|v| !**v).count()
+}
+
+/// 前导 `true` 的个数。
+pub fn countl_one<const N: usize>(mask: Mask<N>) -> usize {
+    mask.iter().take_while(|v| **v).count()
+}
+
+/// 尾部 `false` 的个数。
+pub fn countr_zero<const N: usize>(mask: Mask<N>) -> usize {
+    mask.iter().rev().take_while(|v| !**v).count()
+}
+
+/// 尾部 `true` 的个数。
+pub fn countr_one<const N: usize>(mask: Mask<N>) -> usize {
+    mask.iter().rev().take_while(|v| **v).count()
+}
+
+/// 正无穷批次。
+pub fn infinity<T: Float, const N: usize>() -> Batch<T, N> {
+    [T::INFINITY; N]
+}
+
+/// 整数取余 (向零截断, 与 `%` 一致)。
+pub fn rem<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    generic::rem(a, b)
+}
+
+/// 整批按字节向左滑 `bytes` 个字节 (低字节补 0)。
+pub fn slide_left<T: Int, const N: usize>(x: Batch<T, N>, bytes: usize) -> Batch<T, N> {
+    let b = core::mem::size_of::<T>();
+    let total = N * b;
+    let mut src = [0u8; 512];
+    let mut dst = [0u8; 512];
+    for i in 0..N {
+        x[i].write_ne_bytes(&mut src[i * b..(i + 1) * b]);
+    }
+    dst[bytes..total].copy_from_slice(&src[..total - bytes]);
+    let mut out = [x[0]; N];
+    for i in 0..N {
+        out[i] = T::read_ne_bytes(&dst[i * b..(i + 1) * b]);
+    }
+    out
+}
+
+/// 整批按字节向右滑 `bytes` 个字节 (高字节补 0)。
+pub fn slide_right<T: Int, const N: usize>(x: Batch<T, N>, bytes: usize) -> Batch<T, N> {
+    let b = core::mem::size_of::<T>();
+    let total = N * b;
+    let mut src = [0u8; 512];
+    let mut dst = [0u8; 512];
+    for i in 0..N {
+        x[i].write_ne_bytes(&mut src[i * b..(i + 1) * b]);
+    }
+    if bytes < total {
+        dst[..total - bytes].copy_from_slice(&src[bytes..total]);
+    }
+    let mut out = [x[0]; N];
+    for i in 0..N {
+        out[i] = T::read_ne_bytes(&dst[i * b..(i + 1) * b]);
+    }
+    out
+}
+
+/// 按索引取 lane, 索引按 lane 数取模。
+pub fn swizzle<T: Copy, const N: usize>(a: Batch<T, N>, indices: [u32; N]) -> Batch<T, N> {
+    core::array::from_fn(|i| a[(indices[i] as usize) & (N - 1)])
+}
+
+/// 原地转置 `N x N` 矩阵。
+pub fn transpose<T: Copy, const N: usize>(matrix: &mut [[T; N]; N]) {
+    for i in 0..N {
+        for j in (i + 1)..N {
+            let tmp = matrix[i][j];
+            matrix[i][j] = matrix[j][i];
+            matrix[j][i] = tmp;
+        }
+    }
+}
+
+/// 低半区交错: `[x0, y0, x1, y1, ...]`。
+pub fn zip_lo<T: Copy, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| if i % 2 == 0 { x[i / 2] } else { y[i / 2] })
+}
+
+/// 高半区交错: `[x[N/2], y[N/2], ...]`。
+pub fn zip_hi<T: Copy, const N: usize>(x: Batch<T, N>, y: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| {
+        if i % 2 == 0 {
+            x[N / 2 + i / 2]
+        } else {
+            y[N / 2 + i / 2]
+        }
+    })
+}
+
+/// 按掩码把 lane 压到前面, 其余补 0。
+pub fn compress<T: Copy + Default, const N: usize>(x: Batch<T, N>, mask: Mask<N>) -> Batch<T, N> {
+    let mut out = [T::default(); N];
+    let mut j = 0;
+    for i in 0..N {
+        if mask[i] {
+            out[j] = x[i];
+            j += 1;
+        }
+    }
+    out
+}
+
+/// 把前几个 lane 依次放进掩码选中的槽位, 其余补 0。
+pub fn expand<T: Copy + Default, const N: usize>(x: Batch<T, N>, mask: Mask<N>) -> Batch<T, N> {
+    let mut out = [T::default(); N];
+    let mut j = 0;
+    for i in 0..N {
+        if mask[i] {
+            out[i] = x[j];
+            j += 1;
+        }
+    }
+    out
 }
 
 /// 归约求和, 累加顺序见 [`Float::reduce_add`]。
@@ -5712,5 +6240,247 @@ mod tests {
         check_bin32("max", fmax::<f32, 8>);
         check_bin64("min", fmin::<f64, 4>);
         check_bin64("max", fmax::<f64, 4>);
+    }
+
+    #[test]
+    fn batch_io_and_masks() {
+        let v = splat::<f32, 8>(1.5);
+        assert_eq!(v, [1.5; 8]);
+        assert_eq!(broadcast::<u32, 4>(7), [7; 4]);
+
+        let src: [f64; 4] = [1.0, 2.0, 3.0, 4.0];
+        let got = load(&src);
+        assert_eq!(got, src);
+        let mut dst = [0.0f64; 4];
+        store(&mut dst, got);
+        assert_eq!(dst, src);
+
+        let m: Mask<4> = [true, false, true, true];
+        assert!(!all(m));
+        assert!(any(m));
+        assert!(!none(m));
+        assert_eq!(count(m), 3);
+        assert!(all::<4>([true; 4]));
+        assert!(none::<4>([false; 4]));
+
+        let a: [i32; 4] = [1, 2, 3, 4];
+        assert_eq!(rotate_left(a, 1), [2, 3, 4, 1]);
+        assert_eq!(rotate_right(a, 1), [4, 1, 2, 3]);
+        assert_eq!(rotate_left(a, 6), [3, 4, 1, 2]);
+    }
+
+    #[test]
+    fn golden_batch_rotate() {
+        let s = corpus_i32();
+        for op in ["rotate_left3", "rotate_right3"] {
+            let want = want_bits32(op, "i32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_i32(&s, i);
+                let got = if op == "rotate_left3" {
+                    rotate_left(a, 3)
+                } else {
+                    rotate_right(a, 3)
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k] as u32, w[k], "{op} i32 i={i} k={k}");
+                }
+            }
+        }
+
+        let s = corpus_u32();
+        for op in ["rotate_left3", "rotate_right3"] {
+            let want = want_bits32(op, "u32");
+            for (i, w) in want.iter().enumerate() {
+                let a = batch_u32(&s, i);
+                let got = if op == "rotate_left3" {
+                    rotate_left(a, 3)
+                } else {
+                    rotate_right(a, 3)
+                };
+                for k in 0..8 {
+                    assert_eq!(got[k], w[k], "{op} u32 i={i} k={k}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn misc_api() {
+        let a: [i32; 4] = [10, 20, 30, 40];
+        assert_eq!(get::<i32, 4, 2>(a), 30);
+        assert_eq!(insert::<i32, 4, 1>(a, 99), [10, 99, 30, 40]);
+        assert_eq!(is_even([2, 3, 4, 5]), [true, false, true, false]);
+        assert_eq!(is_odd([2, 3, 4, 5]), [false, true, false, true]);
+        assert!(is_even([2.0f32, 4.0, 6.0, 8.0]).iter().all(|v| *v));
+        assert!(is_odd([1.0f32, 3.0, 5.0, 7.0]).iter().all(|v| *v));
+
+        let m: Mask<6> = [false, false, true, true, false, true];
+        assert_eq!(countl_zero(m), 2);
+        assert_eq!(countl_one(m), 0);
+        assert_eq!(countr_zero(m), 0);
+        assert_eq!(countr_one(m), 1);
+
+        assert_eq!(infinity::<f32, 4>(), [f32::INFINITY; 4]);
+        assert_eq!(rem([7i32, -7, 7, -7], [2, 2, -2, -2]), [1, -1, 1, -1]);
+
+        let a: [f32; 4] = [1.0, 2.0, 3.0, 4.0];
+        assert_eq!(swizzle(a, [0, 3, 2, 5]), [1.0, 4.0, 3.0, 2.0]);
+
+        let mut m = [[1, 2], [3, 4]];
+        transpose(&mut m);
+        assert_eq!(m, [[1, 3], [2, 4]]);
+
+        let x: [i32; 4] = [1, 2, 3, 4];
+        let y: [i32; 4] = [5, 6, 7, 8];
+        assert_eq!(zip_lo(x, y), [1, 5, 2, 6]);
+        assert_eq!(zip_hi(x, y), [3, 7, 4, 8]);
+
+        let mask: Mask<4> = [true, false, true, false];
+        assert_eq!(compress(x, mask), [1, 3, 0, 0]);
+        assert_eq!(expand([9, 8, 7, 6], mask), [9, 0, 8, 0]);
+    }
+
+    #[test]
+    fn golden_swizzle() {
+        let s = corpus32();
+        let idx: [u32; 8] = core::array::from_fn(|k| ((k * 3 + 1) % 8) as u32);
+        for (i, w) in want32("swizzle").iter().enumerate() {
+            let got = swizzle(batch32(&s, i), idx);
+            for k in 0..8 {
+                assert!(same32(got[k], w[k]), "swizzle f32 i={i} k={k}");
+            }
+        }
+
+        let s = corpus64();
+        let idx: [u32; 4] = core::array::from_fn(|k| ((k * 3 + 1) % 4) as u32);
+        for (i, w) in want64("swizzle").iter().enumerate() {
+            let got = swizzle(batch64(&s, i), idx);
+            for k in 0..4 {
+                assert!(same64(got[k], w[k]), "swizzle f64 i={i} k={k}");
+            }
+        }
+
+        let s = corpus_i32();
+        let idx: [u32; 8] = core::array::from_fn(|k| ((k * 3 + 1) % 8) as u32);
+        for (i, w) in want_bits32("swizzle", "i32").iter().enumerate() {
+            let got = swizzle(batch_i32(&s, i), idx);
+            for k in 0..8 {
+                assert_eq!(got[k] as u32, w[k], "swizzle i32 i={i} k={k}");
+            }
+        }
+
+        let s = corpus_u32();
+        for (i, w) in want_bits32("swizzle", "u32").iter().enumerate() {
+            let got = swizzle(batch_u32(&s, i), idx);
+            for k in 0..8 {
+                assert_eq!(got[k], w[k], "swizzle u32 i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn casts_and_bitcasts() {
+        let a: [f32; 8] = [1.9, -1.9, 0.0, 2.5, -2.5, 1e20, f32::NAN, -1e20];
+        let got: [i32; 8] = to_int(a);
+        assert_eq!(got, [1, -1, 0, 2, -2, i32::MIN, i32::MIN, i32::MIN]);
+
+        let b: [i32; 4] = [1, 2, 3, 4];
+        let f: [f32; 4] = to_float(b);
+        assert_eq!(f, [1.0, 2.0, 3.0, 4.0]);
+
+        let c: [i32; 4] = batch_cast([1.9f32, -1.9, 2.0, 3.0]);
+        assert_eq!(c, [1, -1, 2, 3]);
+
+        let d: [i32; 4] = bitwise_cast([1.0f32, -1.0, 2.0, 0.0]);
+        assert_eq!(
+            d,
+            [0x3f80_0000u32 as i32, 0xbf80_0000u32 as i32, 0x4000_0000, 0]
+        );
+        let e: [f32; 4] = bitwise_cast([0x3f80_0000u32 as i32, 0, 0, 0]);
+        assert_eq!(e, [1.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn slides() {
+        let x: [u32; 4] = [0x1122_3344, 0x5566_7788, 0x99aa_bbcc, 0xddee_ff00];
+        // 与 Zig 的语义一致: 字节索引增大 = lane 向高下标移动.
+        let l = slide_left(x, 4);
+        assert_eq!(l, [0, 0x1122_3344, 0x5566_7788, 0x99aa_bbcc]);
+        let r = slide_right(x, 4);
+        assert_eq!(r, [0x5566_7788, 0x99aa_bbcc, 0xddee_ff00, 0]);
+    }
+
+    #[test]
+    fn golden_conversions() {
+        let s = corpus32();
+        let want = want_bits32("to_int", "f32");
+        assert_eq!(want.len(), 8);
+        for (i, w) in want.iter().enumerate() {
+            let got: [i32; 8] = to_int(batch32(&s, i));
+            for k in 0..8 {
+                assert_eq!(got[k] as u32, w[k], "to_int f32 i={i} k={k}");
+            }
+        }
+
+        // f64 的 to_int 在生成器里只对可转换的整批输出.
+        let s = corpus64();
+        let want = want_bits64("to_int", "f64");
+        let mut w = 0;
+        for i in 0..16 {
+            let a = batch64(&s, i);
+            let castable = a
+                .iter()
+                .all(|v| !v.is_nan() && *v >= -9223372036854775808.0 && *v < 9223372036854775808.0);
+            if !castable {
+                continue;
+            }
+            let got: [i64; 4] = to_int(a);
+            let expect = want[w];
+            w += 1;
+            for k in 0..4 {
+                assert_eq!(got[k] as u64, expect[k], "to_int f64 i={i} k={k}");
+            }
+        }
+        assert_eq!(w, want.len());
+
+        let s = corpus_i32();
+        let want = want_bits32("to_float", "i32");
+        for (i, w) in want.iter().enumerate() {
+            let got: [f32; 8] = to_float(batch_i32(&s, i));
+            for k in 0..8 {
+                assert_eq!(got[k].to_bits(), w[k], "to_float i32 i={i} k={k}");
+            }
+        }
+
+        let s = corpus_i64();
+        let want = want_bits64("to_float", "i64");
+        for (i, w) in want.iter().enumerate() {
+            let got: [f64; 4] = to_float(batch_i64(&s, i));
+            for k in 0..4 {
+                assert_eq!(got[k].to_bits(), w[k], "to_float i64 i={i} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn dot_and_approx() {
+        let a: [f32; 8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let b: [f32; 8] = [2.0; 8];
+        assert_eq!(dot(a, b), 72.0);
+        assert_eq!(
+            sum_squares([1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]),
+            204.0
+        );
+        assert_eq!(norm([3.0f32, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), 5.0);
+
+        let a: [f32; 8] = [1.0, 4.0, 16.0, 64.0, 0.25, 2.0, 0.5, 8.0];
+        let r = rsqrt_approx(a);
+        let q = reciprocal_approx(a);
+        for k in 0..8 {
+            let exact = 1.0 / a[k].sqrt();
+            assert!((r[k] - exact).abs() / exact < 1.5e-3, "rsqrt k={k}");
+            let exact = 1.0 / a[k];
+            assert!((q[k] - exact).abs() / exact < 1.5e-3, "rcp k={k}");
+        }
     }
 }

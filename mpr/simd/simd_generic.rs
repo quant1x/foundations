@@ -1090,3 +1090,7 @@ pub(crate) fn mul_hi<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> 
 pub(crate) fn mul_lo<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
     core::array::from_fn(|i| a[i].mul_lo(b[i]))
 }
+
+pub(crate) fn rem<T: Int, const N: usize>(a: Batch<T, N>, b: Batch<T, N>) -> Batch<T, N> {
+    core::array::from_fn(|i| a[i].rem(b[i]))
+}
