@@ -943,3 +943,54 @@ func powF64(dst, a, b *float64, n int) {
 		d[i] = powScalarF64(x[i], y[i])
 	}
 }
+
+func sinEvalBlockF32(dst, xr, n, a *float32, length int) {
+	d := unsafe.Slice(dst, length)
+	x := unsafe.Slice(xr, length)
+	nn := unsafe.Slice(n, length)
+	aa := unsafe.Slice(a, length)
+	for i := range d {
+		tmp := float32(0)
+		if nn[i] >= 2 {
+			tmp = 1
+		}
+		swap := fma32(-2, tmp, nn[i])
+		sign := math.Float32bits(aa[i]) & 0x80000000
+		if tmp != 0 {
+			sign ^= 0x80000000
+		}
+		z := x[i] * x[i]
+		se := sinEvalF32Scalar(z, x[i])
+		ce := cosEvalF32Scalar(z)
+		z1 := se
+		if swap != 0 {
+			z1 = ce
+		}
+		d[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
+	}
+}
+
+func cosEvalBlockF32(dst, xr, n, a *float32, length int) {
+	d := unsafe.Slice(dst, length)
+	x := unsafe.Slice(xr, length)
+	nn := unsafe.Slice(n, length)
+	for i := range d {
+		tmp := float32(0)
+		if nn[i] >= 2 {
+			tmp = 1
+		}
+		swap := fma32(-2, tmp, nn[i])
+		z := x[i] * x[i]
+		se := sinEvalF32Scalar(z, x[i])
+		ce := cosEvalF32Scalar(z)
+		z1 := ce
+		if swap != 0 {
+			z1 = se
+		}
+		var sign uint32
+		if math.Float32bits(swap)^math.Float32bits(tmp) != 0 {
+			sign = 0x80000000
+		}
+		d[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
+	}
+}

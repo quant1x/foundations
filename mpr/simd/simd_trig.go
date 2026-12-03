@@ -487,7 +487,7 @@ func reduceBlockF64(a, ax, n, xr []float64) {
 
 func sinBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && avx2Build {
+	if len(a) == 8 && nativeTrig {
 		sinEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}
@@ -514,7 +514,7 @@ func sinBlockF32(dst, a, ax, n, xr []float32) {
 
 func cosBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && avx2Build {
+	if len(a) == 8 && nativeTrig {
 		cosEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}

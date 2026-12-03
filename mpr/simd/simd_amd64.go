@@ -7,6 +7,9 @@ package simd
 // avx2Build 标记当前构建是否走 AVX2 汇编路径。
 const avx2Build = true
 
+// nativeTrig 标记 f32 三角求值是否走本架构的汇编核。
+const nativeTrig = true
+
 //go:noescape
 func addF32(dst, a, b *float32, n int)
 

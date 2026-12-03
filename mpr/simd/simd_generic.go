@@ -12,6 +12,9 @@ import (
 // avx2Build 标记当前构建是否走 AVX2 汇编路径。
 const avx2Build = false
 
+// nativeTrig 标记 f32 三角求值是否走本架构的汇编核。
+const nativeTrig = false
+
 // 非 AVX2 构建的标量兜底；参数与汇编版同形，n 为 lane 宽度的倍数。
 // 有原生核的运算(f32/f64 的加减乘除、FMA、开方、最值、归约、绝对值与取负)
 // 在 simd_scalar.go(标量)与 simd_arm64.s(NEON)里, 这里只保留其余部分。
@@ -171,57 +174,6 @@ func reduceMulF64(a *float64, n int) float64 {
 		}
 	}
 	return (acc[0] * acc[2]) * (acc[1] * acc[3])
-}
-
-func sinEvalBlockF32(dst, xr, n, a *float32, length int) {
-	d := unsafe.Slice(dst, length)
-	x := unsafe.Slice(xr, length)
-	nn := unsafe.Slice(n, length)
-	aa := unsafe.Slice(a, length)
-	for i := range d {
-		tmp := float32(0)
-		if nn[i] >= 2 {
-			tmp = 1
-		}
-		swap := fma32(-2, tmp, nn[i])
-		sign := math.Float32bits(aa[i]) & 0x80000000
-		if tmp != 0 {
-			sign ^= 0x80000000
-		}
-		z := x[i] * x[i]
-		se := sinEvalF32Scalar(z, x[i])
-		ce := cosEvalF32Scalar(z)
-		z1 := se
-		if swap != 0 {
-			z1 = ce
-		}
-		d[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
-	}
-}
-
-func cosEvalBlockF32(dst, xr, n, a *float32, length int) {
-	d := unsafe.Slice(dst, length)
-	x := unsafe.Slice(xr, length)
-	nn := unsafe.Slice(n, length)
-	for i := range d {
-		tmp := float32(0)
-		if nn[i] >= 2 {
-			tmp = 1
-		}
-		swap := fma32(-2, tmp, nn[i])
-		z := x[i] * x[i]
-		se := sinEvalF32Scalar(z, x[i])
-		ce := cosEvalF32Scalar(z)
-		z1 := ce
-		if swap != 0 {
-			z1 = se
-		}
-		var sign uint32
-		if math.Float32bits(swap)^math.Float32bits(tmp) != 0 {
-			sign = 0x80000000
-		}
-		d[i] = math.Float32frombits(math.Float32bits(z1) ^ sign)
-	}
 }
 
 func sinEvalBlockF64(dst, xr, n, a *float64, length int) {
