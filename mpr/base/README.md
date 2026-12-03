@@ -31,7 +31,7 @@
 | `slab.zig` / `.c` / `.h` / `slab_python.c` / `slab.py` / `slab.md` | 线程安全的无锁 slab 内存池（每线程一个堆）：页内自由链 + 页级远程释放链 + 密集尺寸类 + buddy；Zig 是实现源、C11 是对等实现，Python 经 `slab_python`（引擎静态链入，优先）或 `ctypes` 绑定为 `SharedSlabPool` |
 | `device.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `device.md` | 操作系统页大小；五语言对等实现 |
 | `pattern.py` / `version.py` | 单例、版本读取 |
-| `vercmp.py` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
+| `vercmp.py` / `vercmp.zig` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
 | `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
 | `base.py` | 上述模块共用的基础定义 |
 | `types.py` / `types.md` | 跨语言标量类型契约（`i8..u64` / `f32` / `f64`） |
