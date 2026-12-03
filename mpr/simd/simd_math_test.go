@@ -680,3 +680,130 @@ func TestErfBatch(t *testing.T) {
 		}
 	}
 }
+
+func TestGammaBatch(t *testing.T) {
+	in32 := corpusF32()
+	want := wantBatchRows(t, "lgamma", "f32", 8)
+	for b := 0; b < len(want); b++ {
+		dst := make([]float32, 8)
+		LgammaF32(dst, in32[b*8:b*8+8])
+		for k := 0; k < 8; k++ {
+			if !sameF32(dst[k], math.Float32frombits(want[b][k])) {
+				t.Fatalf("lgamma f32 b=%d k=%d got=%08x want=%08x", b, k, math.Float32bits(dst[k]), want[b][k])
+			}
+		}
+	}
+
+	// 生成器对 f64 的 lgamma 会跳过含 x < -34 的整批.
+	in64 := corpusF64()
+	want64 := wantBatchRows64(t, "lgamma", "f64", 4)
+	w := 0
+	for b := 0; b < 16; b++ {
+		skip := false
+		for k := 0; k < 4; k++ {
+			if in64[b*4+k] < -34 {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		dst := make([]float64, 4)
+		LgammaF64(dst, in64[b*4:b*4+4])
+		for k := 0; k < 4; k++ {
+			if !sameF64(dst[k], math.Float64frombits(want64[w][k])) {
+				t.Fatalf("lgamma f64 b=%d k=%d got=%016x want=%016x", b, k, math.Float64bits(dst[k]), want64[w][k])
+			}
+		}
+		w++
+	}
+	if w != len(want64) {
+		t.Fatalf("lgamma f64 行数不匹配: %d vs %d", w, len(want64))
+	}
+
+	wantT32 := wantBatchRows(t, "tgamma", "f32", 8)
+	w = 0
+	for b := 0; b < 8; b++ {
+		skip := false
+		for k := 0; k < 8; k++ {
+			if math.Abs(float64(in32[b*8+k])) > 10000 {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		dst := make([]float32, 8)
+		TgammaF32(dst, in32[b*8:b*8+8])
+		for k := 0; k < 8; k++ {
+			if !sameF32(dst[k], math.Float32frombits(wantT32[w][k])) {
+				t.Fatalf("tgamma f32 b=%d k=%d got=%08x want=%08x", b, k, math.Float32bits(dst[k]), wantT32[w][k])
+			}
+		}
+		w++
+	}
+	if w != len(wantT32) {
+		t.Fatalf("tgamma f32 行数不匹配: %d vs %d", w, len(wantT32))
+	}
+
+	wantT64 := wantBatchRows64(t, "tgamma", "f64", 4)
+	w = 0
+	for b := 0; b < 16; b++ {
+		skip := false
+		for k := 0; k < 4; k++ {
+			if math.Abs(in64[b*4+k]) > 10000 {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		dst := make([]float64, 4)
+		TgammaF64(dst, in64[b*4:b*4+4])
+		for k := 0; k < 4; k++ {
+			if !sameF64(dst[k], math.Float64frombits(wantT64[w][k])) {
+				t.Fatalf("tgamma f64 b=%d k=%d got=%016x want=%016x", b, k, math.Float64bits(dst[k]), wantT64[w][k])
+			}
+		}
+		w++
+	}
+	if w != len(wantT64) {
+		t.Fatalf("tgamma f64 行数不匹配: %d vs %d", w, len(wantT64))
+	}
+}
+
+func TestGammaAgainstLibm(t *testing.T) {
+	var xs64 []float64
+	for i := 0; i < 400; i++ {
+		// 覆盖 (0, 40) 的小/大参数与 (-40, 0) 的负参数.
+		v := -40 + float64(i)*0.2
+		if v == 0 {
+			continue
+		}
+		xs64 = append(xs64, v, v+0.05)
+	}
+	xs64 = append(xs64, 1e-8, 0.5, 1, 2, 10, 100, 170, 0.1, -0.5, -10.5, -33.5, -34.5)
+
+	dst := make([]float64, len(xs64))
+	LgammaF64(dst, xs64)
+	for i, x := range xs64 {
+		want, _ := math.Lgamma(x)
+		if math.IsInf(want, 0) || math.IsNaN(want) {
+			continue
+		}
+		if math.Abs(dst[i]-want) > 1e-10*math.Max(1, math.Abs(want)) {
+			t.Fatalf("lgamma f64 x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+
+	TgammaF64(dst, xs64)
+	for i, x := range xs64 {
+		want := math.Gamma(x)
+		if math.IsInf(want, 0) || math.IsNaN(want) {
+			continue
+		}
+		if math.Abs(dst[i]-want) > 1e-9*math.Max(1, math.Abs(want)) {
+			t.Fatalf("tgamma f64 x=%g got=%g want=%g", x, dst[i], want)
+		}
+	}
+}

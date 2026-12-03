@@ -19,6 +19,7 @@
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
 | `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |
 | `simd_erf.go` | Go 的 `erf` / `erfc` |
+| `simd_gamma.go` | Go 的 `tgamma` / `lgamma`（含 `sin_pi` 与 `stirling`） |
 | `simd_generic.go` | 非 AVX2 构建的标量兜底 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
 | `simd_math_test.go` | Go 的 `exp` / `log` / `exp2` / `log2` / `log10` / 取整四则 / `hypot` / `pow` 与 xsimd 参考值对拍 |
