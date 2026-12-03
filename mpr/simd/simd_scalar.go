@@ -887,3 +887,10 @@ func exp2F64(dst, a *float64, n int) {
 		d[i] = exp2ScalarF64(x[i])
 	}
 }
+
+func logF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = logScalarF32(x[i])
+	}
+}

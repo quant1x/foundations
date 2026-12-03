@@ -74,20 +74,6 @@ func dotF64(a, b *float64, n int) float64 {
 	return (acc[0] + acc[2]) + (acc[1] + acc[3])
 }
 
-func logF32(dst, a *float32, n int) {
-	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
-	for i := range d {
-		d[i] = logScalarF32(x[i])
-	}
-}
-
-func logF64(dst, a *float64, n int) {
-	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
-	for i := range d {
-		d[i] = logScalarF64(x[i])
-	}
-}
-
 func log2F32(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
@@ -426,4 +412,11 @@ func trigReduceBlockF64(ax, n, xr, a *float64) int {
 	}
 	trigReduceF64(xs, ns, rs)
 	return 0
+}
+
+func logF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = logScalarF64(x[i])
+	}
 }
