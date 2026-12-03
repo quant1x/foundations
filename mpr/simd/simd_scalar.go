@@ -859,3 +859,31 @@ func clipF64(dst, a, lo, hi *float64, n int) {
 		}
 	}
 }
+
+func expF32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = expScalarF32(x[i])
+	}
+}
+
+func expF64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = expScalarF64(x[i])
+	}
+}
+
+func exp2F32(dst, a *float32, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = exp2ScalarF32(x[i])
+	}
+}
+
+func exp2F64(dst, a *float64, n int) {
+	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
+	for i := range d {
+		d[i] = exp2ScalarF64(x[i])
+	}
+}

@@ -292,3 +292,17 @@ func clipF64(dst, a, lo, hi *float64, n int)
 
 //go:noescape
 func swizzleF32(dst, a *float32, idx *uint32, n int)
+
+// 指数与对数的 NEON 核声明。
+
+//go:noescape
+func expF32(dst, a *float32, n int)
+
+//go:noescape
+func expF64(dst, a *float64, n int)
+
+//go:noescape
+func exp2F32(dst, a *float32, n int)
+
+//go:noescape
+func exp2F64(dst, a *float64, n int)
