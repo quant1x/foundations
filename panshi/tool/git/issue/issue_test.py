@@ -255,6 +255,24 @@ class CodebergAdapterTest(unittest.TestCase):
         self.assertEqual([item.state for item in result], ["open", "closed"])
         self.assertEqual(call.call_args.kwargs["params"]["state"], "all")
 
+    def test_title_edit_skips_status_check(self):
+        """**用例**: 只改标题时不取当前单, 早年关闭且无结案标签的老单也能改"""
+        record = _record(number=7, state="closed", labels=[{"name": "kind/缺陷"}])
+        with patch.object(codeberg, "get_issue") as get_issue, \
+             patch.object(codeberg, "_request", return_value=record) as request:
+            codeberg.update_issue(7, title="新标题", repo="owner/repo", token="secret")
+        get_issue.assert_not_called()
+        self.assertEqual(request.call_args.kwargs["payload"], {"title": "新标题"})
+
+    def test_status_label_writes_native_state(self):
+        """**用例**: 只给 status/done 时 PATCH 报文里带上 state=closed, 标签挂上、单子也关"""
+        current = _record(number=7, state="open", labels=[{"name": "kind/缺陷"}])
+        with patch.object(codeberg, "get_issue", return_value=codeberg._issue_of(current)), \
+             patch.object(codeberg, "_request", return_value=current) as request, \
+             patch.object(codeberg, "set_labels", return_value=("kind/缺陷", "status/已完成")):
+            codeberg.update_issue(7, labels=["type/bug", "status/done"], repo="owner/repo", token="secret")
+        self.assertEqual(request.call_args.kwargs["payload"]["state"], "closed")
+
 
 class GiteeAdapterTest(unittest.TestCase):
     def test_issue_maps_internal_id_next_to_string_number(self):
@@ -421,7 +439,7 @@ class CliShowTest(unittest.TestCase):
         self.assertIn("正文", text)
 
     def test_show_skips_empty_body(self):
-        """**用例**: 正文为空时不留空段, 输出止于链接
+        """**用例**: 正文为空时只留占位, 输出止于评论区
         """
         issue = Issue(number=7, title="Title", state="open",
                       url="https://github.com/acme/project/issues/7", body=" \n")
@@ -431,7 +449,9 @@ class CliShowTest(unittest.TestCase):
             buffer = StringIO()
             with redirect_stdout(buffer):
                 cli.main(["--repo", "acme/project", "show", "--index", "7"])
-        self.assertTrue(buffer.getvalue().rstrip().endswith("issues/7"))
+        text = buffer.getvalue()
+        self.assertIn("（空）", text)
+        self.assertTrue(text.rstrip().endswith("## 评论（0）"))
 
 
     def test_show_prints_comments(self):
@@ -451,9 +471,30 @@ class CliShowTest(unittest.TestCase):
                 cli.main(["--repo", "acme/project", "show", "--index", "7"])
         text = buffer.getvalue()
         self.assertIn("评论（2）", text)
-        self.assertIn("[1] 2026-01-01T00:00:00Z alice", text)
+        self.assertIn("### 1. 2026-01-01T00:00:00Z · alice", text)
         self.assertIn("先", text)
-        self.assertIn("[2] 2026-01-02T00:00:00Z bob", text)
+        self.assertIn("### 2. 2026-01-02T00:00:00Z · bob", text)
+
+
+class CliExportTest(unittest.TestCase):
+    """单张导出只碰自己的文件与索引行"""
+
+    def test_export_one_does_not_list_all(self):
+        """**用例**: `export --index` 不拉全量工单, 只更新一行索引"""
+        issue = Issue(number=7, title="Title", state="open", url="", body="")
+        with patch.object(cli, "origin_host", return_value="github"), \
+             patch.object(github, "repo_name", return_value="acme/project"), \
+             patch.object(github, "get_issue", return_value=issue), \
+             patch.object(cli._export, "write_issue",
+                          return_value=Path("docs/issues/7-Title.md")) as write, \
+             patch.object(cli._export, "update_index_entry") as entry, \
+             patch.object(cli._export, "list_all") as listing:
+            code = cli.main(["--repo", "acme/project", "export", "--index", "7",
+                             "--out", "temp/export-check"])
+        self.assertEqual(code, 0)
+        write.assert_called_once()
+        entry.assert_called_once()
+        listing.assert_not_called()
 
 
 class CliHelpTest(unittest.TestCase):

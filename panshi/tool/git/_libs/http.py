@@ -69,8 +69,11 @@ def request(method: str, url: str, *, token: str = "", auth: str = "header",
             form["access_token"] = token
         else:
             query["access_token"] = token
-    response = requests.request(method, url, headers=headers, params=query or None,
-                                data=form or None, json=json_body, timeout=TIMEOUT)
+    try:
+        response = requests.request(method, url, headers=headers, params=query or None,
+                                    data=form or None, json=json_body, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise GitHostError(f"{method} {url} 请求失败: {exc}") from exc
     if response.status_code >= 400:
         raise GitHostError(f"{method} {url} 失败(HTTP {response.status_code})",
                            status=response.status_code, detail=response.text.strip()[:300])
@@ -78,4 +81,9 @@ def request(method: str, url: str, *, token: str = "", auth: str = "header",
         meta.update(dict(response.headers))
     if not response.content:
         return None
-    return response.json()
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise GitHostError(f"{method} {url} 返回的不是 JSON",
+                           status=response.status_code,
+                           detail=response.text.strip()[:300]) from exc

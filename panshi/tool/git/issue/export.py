@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
-"""把工单导出成 `docs/issues/<编号>.md`：正文、属性与全部评论。
+"""把工单导出成 `docs/issues/<编号>-<简要标题>.md`：正文、属性与全部评论。
 
 工单的交互仍在托管方（建单、评论、关单），仓库里的文件是**可比对、可追溯的记录**：
 每次建单或改动后重跑一次导出，把文件与代码一起提交。导出是幂等的 —— 同一批工单
@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import inspect
+import re
 import time
 from pathlib import Path
 
@@ -35,16 +36,64 @@ def author_of(record: dict) -> str:
     return str(user.get("login") or user.get("name") or "")
 
 
-def _filename(number: int | str) -> str:
-    """工单号转文件名：原样拼 `.md`，不补零
+def _slug(title: str) -> str:
+    """把标题压成文件名里的简要标题
+
+    标题一般是「类型[范围]:主体」, 只取冒号后的主体; 汉字与字母数字保留, 其余字符(方括号、标点、
+    空白)压成单个连字符, 全小写。
+
+    :param title: 工单标题
+    :return: kebab 形式的简要标题; 标题里没有可用字符时为空串
+    """
+    _, sep, tail = title.partition(":")
+    if not sep:
+        _, sep, tail = title.partition("：")
+    subject = tail if sep else title
+    return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "-", subject.lower()).strip("-")
+
+
+def _filename(issue: Issue, out_dir: Path | None = None) -> str:
+    """工单号加简要标题成文件名：`<编号>-<简要标题>.md`，编号不补零
 
     编号是托管方给的不透明字符串，位数由对方决定；补零等于假设一个上限，过了就撞名。
     排序由 README 的索引负责，不靠文件名。
 
-    :param number: 工单号
+    沿用已有文件，导出保持幂等：`out_dir` 里已有 `<编号>-*.md` 就用它，其次 `<编号>.md`；
+    标题改了也不另起文件。两种都没有才按标题生成。
+
+    :param issue: 工单
+    :param out_dir: 输出目录; 省略时总是按标题生成
     :return: 文件名
     """
-    return f"{number}.md"
+    if out_dir is not None:
+        tagged = sorted(out_dir.glob(f"{issue.number}-*.md"))
+        if tagged:
+            return tagged[0].name
+        legacy = out_dir / f"{issue.number}.md"
+        if legacy.is_file():
+            return legacy.name
+    return f"{issue.number}-{_slug(issue.title) or 'issue'}.md"
+
+
+def _cell(text: str) -> str:
+    """表格单元格转义: 竖线与换行会把一行拆坏
+
+    :param text: 原始文本
+    :return: 可放进 Markdown 表格的文本
+    """
+    return text.replace("|", r"\|").replace("\n", " ").strip()
+
+
+def _row(issue: Issue, out_dir: Path) -> str:
+    """索引里的一行
+
+    :param issue: 工单
+    :param out_dir: 输出目录, 用于沿用已有的带标题文件名
+    :return: 表格行
+    """
+    labels = " / ".join(issue.labels) or "—"
+    return (f"| [#{issue.number}]({_filename(issue, out_dir)}) | {_cell(issue.title)} | "
+            f"{issue.state} | {_cell(labels)} |")
 
 
 def _clean(text: str) -> str:
@@ -174,7 +223,7 @@ def comments_of(API, index: int | str, repo: str | None = None) -> list[dict]:
     total_of = getattr(API, "comment_total", None)
     if saturated and callable(total_of):
         expected = total_of(index, repo=repo)
-        if expected is not None and expected > len(comments):
+        if isinstance(expected, int) and expected > len(comments):
             raise GitHostError(
                 f"#{index} 的评论只取到 {len(comments)}/{expected} 条: 托管方忽略了分页参数, "
                 f"归档会残缺, 不写半份记录")
@@ -192,7 +241,7 @@ def write_issue(API, issue: Issue, out_dir: Path, repo: str | None = None) -> Pa
     """
     comments = comments_of(API, issue.number, repo=repo)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / _filename(issue.number)
+    path = out_dir / _filename(issue, out_dir)
     path.write_text(render(issue, comments), encoding="utf-8", newline="\n")
     return path
 
@@ -227,6 +276,44 @@ def list_all(API, repo: str | None = None) -> list[Issue]:
     return sorted(issues, key=lambda item: int(str(item.number)) if str(item.number).isdigit() else 0)
 
 
+def _index_rows(text: str) -> tuple[str, list[str], str] | None:
+    """把 README 切成「索引区之前 / 索引行 / 索引区之后」三段
+
+    :param text: README 全文
+    :return: `(前段, 索引行, 后段)`; 没有索引标记时返回 `None`
+    """
+    if INDEX_BEGIN not in text or INDEX_END not in text:
+        return None
+    head, _, rest = text.partition(INDEX_BEGIN)
+    block, _, tail = rest.partition(INDEX_END)
+    rows = [line for line in block.splitlines() if line.startswith("| [#")]
+    return head, rows, tail
+
+
+def _write_index(readme: Path, head: str, rows: list[str], tail: str) -> None:
+    """按固定表头写回索引区
+
+    :param readme: README 路径
+    :param head: 索引区之前的文本
+    :param rows: 数据行
+    :param tail: 索引区之后的文本
+    """
+    header = "| 工单 | 标题 | 状态 | 标签 |\n| --- | --- | --- | --- |"
+    body = "\n".join([header, *rows])
+    readme.write_text(head + INDEX_BEGIN + "\n" + body + "\n" + INDEX_END + tail,
+                      encoding="utf-8", newline="\n")
+
+
+def _number_key(row: str) -> tuple[int, str]:
+    """索引行的排序键: 数字编号按数值升序, 字母编号排在后面
+
+    :param row: 表格行
+    :return: 排序键
+    """
+    number = str(row.split("](", 1)[0]).rsplit("#", 1)[-1]
+    return (int(number), "") if number.isdigit() else (1 << 62, number)
+
+
 def update_index(out_dir: Path, issues: list[Issue]) -> None:
     """刷新 `README.md` 里机器生成的索引区
 
@@ -234,17 +321,35 @@ def update_index(out_dir: Path, issues: list[Issue]) -> None:
     :param issues: 全部工单
     """
     readme = out_dir / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    if INDEX_BEGIN not in text or INDEX_END not in text:
+    parts = _index_rows(readme.read_text(encoding="utf-8"))
+    if parts is None:
         return
-    rows = ["| 工单 | 标题 | 状态 | 标签 |", "| --- | --- | --- | --- |"]
-    for issue in issues:
-        labels = " / ".join(issue.labels) or "—"
-        rows.append(f"| [#{issue.number}]({_filename(issue.number)}) | {issue.title} | {issue.state} | {labels} |")
-    head, _, rest = text.partition(INDEX_BEGIN)
-    _, _, tail = rest.partition(INDEX_END)
-    readme.write_text(head + INDEX_BEGIN + "\n" + "\n".join(rows) + "\n" + INDEX_END + tail,
-                      encoding="utf-8", newline="\n")
+    head, _, tail = parts
+    rows = [_row(issue, out_dir) for issue in issues]
+    rows.sort(key=_number_key)
+    _write_index(readme, head, rows, tail)
+
+
+def update_index_entry(out_dir: Path, issue: Issue) -> None:
+    """只更新索引里的一张工单, 不重新拉取其余工单
+
+    已有该单的行就整行替换, 没有就按编号插到对应位置; 其余行原样保留。
+
+    :param out_dir: 输出目录
+    :param issue: 工单
+    """
+    readme = out_dir / "README.md"
+    if not readme.is_file():
+        return
+    parts = _index_rows(readme.read_text(encoding="utf-8"))
+    if parts is None:
+        return
+    head, rows, tail = parts
+    prefix = f"| [#{issue.number}]("
+    kept = [row for row in rows if not row.startswith(prefix)]
+    kept.append(_row(issue, out_dir))
+    kept.sort(key=_number_key)
+    _write_index(readme, head, kept, tail)
 
 
 def export_all(API, out_dir: Path, repo: str | None = None) -> list[Path]:

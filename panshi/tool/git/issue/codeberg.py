@@ -482,10 +482,11 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
     :return: 更新后的工单
     :raises CodebergError: 没有要改的字段、状态非法或标签与状态不自洽
     """
-    # 缺哪个就去取当前值补上: 没传的字段要保持原样, 但标签与状态必须一起判, 否则会漏掉
-    # "把结案标签摘掉却没重开"这类不自洽
+    # 只有改标签或状态时才取当前值做自洽校验: 没传的字段要保持原样, 但标签与状态必须一起判,
+    # 否则会漏掉"把结案标签摘掉却没重开"这类不自洽。只改标题/正文/截止等字段时不判 ——
+    # 早年关掉、没有结案标签的单本来就过不了"关闭必须说明状态", 不该因此改不了别的字段。
     current: Issue | None = None
-    if labels is None or state is None:
+    if labels is not None or state is not None:
         current = get_issue(index, repo, token)
         known_labels = list(labels) if labels is not None else list(current.labels)
         if state is not None:
@@ -495,13 +496,10 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
             known_state = ""
         else:
             known_state = current.state
-    else:
-        known_labels = list(labels)
-        known_state = state
-    native = vocab.check(HOST, known_labels, known_state, require_type=False, repo=_repo(repo))
-    # 只给状态标签时(如 --label status/done)把推出的原生状态真正写进报文, 否则标签挂上了、单子没关
-    if state is None and current is not None and native != current.state:
-        state = native
+        native = vocab.check(HOST, known_labels, known_state, require_type=False, repo=_repo(repo))
+        # 只给状态标签时(如 --label status/done)把推出的原生状态真正写进报文, 否则标签挂上了、单子没关
+        if state is None and native != current.state:
+            state = native
 
     payload: dict = {}
     if title:

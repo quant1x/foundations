@@ -89,12 +89,26 @@ class ExportTest(unittest.TestCase):
         text = export.render(_issue(body="第一行\r\n第二行"), [{"id": 1, "body": "评论\r\n第二行"}])
         self.assertNotIn("\r", text)
 
-    def test_filename_keeps_number(self):
-        """**用例**: 编号原样，不补零，位数不设上限"""
-        self.assertEqual(export._filename(7), "7.md")
-        self.assertEqual(export._filename(165), "165.md")
-        self.assertEqual(export._filename(10000), "10000.md")
-        self.assertEqual(export._filename("IKRKC9"), "IKRKC9.md")
+    def test_filename_uses_brief_title(self):
+        """**用例**: 新单文件名是编号加冒号后的简要标题, 编号不补零"""
+        self.assertEqual(export._filename(_issue()), "7-示例.md")
+        self.assertEqual(
+            export._filename(_issue(number=165, title="特性[data.zone]:补齐 tzif 读取模块")),
+            "165-补齐-tzif-读取模块.md",
+        )
+        self.assertEqual(export._filename(_issue(number=10000, title="无前缀标题")), "10000-无前缀标题.md")
+        self.assertEqual(export._filename(_issue(number="IKRKC9", title="docs: 示例")), "IKRKC9-示例.md")
+
+    def test_filename_reuses_existing_file(self):
+        """**用例**: 已有带标题文件优先沿用, 其次沿用纯编号文件"""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "7-旧标题.md").write_text("旧", encoding="utf-8", newline="\n")
+            self.assertEqual(export._filename(_issue(title="特性[simd]:新标题"), root), "7-旧标题.md")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "7.md").write_text("旧", encoding="utf-8", newline="\n")
+            self.assertEqual(export._filename(_issue(), root), "7.md")
 
     def test_update_index_replaces_machine_section(self):
         """**用例**: 索引区被整体替换，标记外的内容不动"""
@@ -105,9 +119,37 @@ class ExportTest(unittest.TestCase):
             export.update_index(Path(folder), [_issue(), _issue(number=8, title="第二张", state="closed")])
             text = readme.read_text(encoding="utf-8")
             self.assertNotIn("旧", text)
-            self.assertIn("| [#7](7.md) | 特性[simd]:示例 | open | type/feature |", text)
-            self.assertIn("| [#8](8.md) | 第二张 | closed | type/feature |", text)
+            self.assertIn("| [#7](7-示例.md) | 特性[simd]:示例 | open | type/feature |", text)
+            self.assertIn("| [#8](8-第二张.md) | 第二张 | closed | type/feature |", text)
             self.assertTrue(text.startswith("# 说明"))
+            self.assertTrue(text.endswith("尾部\n"))
+
+    def test_index_escapes_pipe_in_title(self):
+        """**用例**: 标题里的竖线被转义, 不把表格拆成两列"""
+        with tempfile.TemporaryDirectory() as folder:
+            readme = Path(folder) / "README.md"
+            readme.write_text(export.INDEX_BEGIN + "\n" + export.INDEX_END + "\n",
+                              encoding="utf-8", newline="\n")
+            export.update_index(Path(folder), [_issue(title="竖线|标题")])
+            self.assertIn(r"竖线\|标题", readme.read_text(encoding="utf-8"))
+
+    def test_update_index_entry_touches_one_row(self):
+        """**用例**: 单张导出只替换自己那一行, 其余行与顺序不变"""
+        with tempfile.TemporaryDirectory() as folder:
+            readme = Path(folder) / "README.md"
+            readme.write_text(
+                "# 说明\n\n" + export.INDEX_BEGIN + "\n"
+                "| 工单 | 标题 | 状态 | 标签 |\n| --- | --- | --- | --- |\n"
+                "| [#7](7-示例.md) | 特性[simd]:示例 | open | type/feature |\n"
+                "| [#9](9-另一张.md) | 另一张 | open | type/feature |\n"
+                + export.INDEX_END + "\n\n尾部\n",
+                encoding="utf-8", newline="\n",
+            )
+            export.update_index_entry(Path(folder), _issue(state="closed"))
+            text = readme.read_text(encoding="utf-8")
+            self.assertIn("| [#7](7-示例.md) | 特性[simd]:示例 | closed | type/feature |", text)
+            self.assertEqual(text.count("| [#7]("), 1)
+            self.assertIn("| [#9](9-另一张.md) | 另一张 | open | type/feature |", text)
             self.assertTrue(text.endswith("尾部\n"))
 
 

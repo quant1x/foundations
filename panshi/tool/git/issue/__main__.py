@@ -145,7 +145,8 @@ def _cmd_edit(args: argparse.Namespace) -> int:
 def _cmd_show(args: argparse.Namespace) -> int:
     """`show` 子命令: 打印单张工单的完整内容
 
-    输出就是归档文件的内容(渲染只有 `export.render` 一份), 便于直接对照 `docs/issues/<编号>.md`。
+    输出就是归档文件的内容(渲染只有 `export.render` 一份), 便于直接对照
+    `docs/issues/<编号>-<简要标题>.md`。
 
     :param args: 已解析的命令行参数
     :return: 退出码, 成功为 0
@@ -198,9 +199,10 @@ def _cmd_export(args: argparse.Namespace) -> int:
     """
     out = Path(args.out)
     if args.index:
-        path = _export.export_one(API, args.index, out, repo=args.repo)
-        # 单张导出也要刷新索引, 否则新单在 README 里看不到
-        _export.update_index(out, _export.list_all(API, repo=args.repo))
+        issue = API.get_issue(args.index, repo=args.repo)
+        path = _export.write_issue(API, issue, out, repo=args.repo)
+        # 单张导出只改自己那一行: 全量刷新要再翻一遍所有工单, 平白多出十几次请求
+        _export.update_index_entry(out, issue)
         print(f"已导出 {path}")
         return 0
     paths = _export.export_all(API, out, repo=args.repo)
