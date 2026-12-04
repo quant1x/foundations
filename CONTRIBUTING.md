@@ -694,7 +694,7 @@ labs-git-issue show --index <工单号>
 labs-git-issue comment --index <工单号> --body "已随 <sha> 落地"
 labs-git-issue edit --index <工单号> --state closed --label status/done
 
-# 收尾导出：正文、属性与全部评论落到 docs/issues/<编号>.md（幂等，随当次改动提交）
+# 收尾导出：正文、属性与全部评论落到 docs/issues/<编号>-<简要标题>.md（幂等，随当次改动提交）
 labs-git-issue export --index <工单号> --out docs/issues
 labs-git-issue export --out docs/issues            # 全量刷新，并更新 README 的索引
 ```
@@ -714,10 +714,12 @@ labs-git-issue export --out docs/issues            # 全量刷新，并更新 RE
   在 open**，`list --state open` 里只该剩没开工的提案。
 - **无单不开工**：不建单直接改代码，事后就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从
   追溯。
-- **工单文件进 `docs/issues/`**：每张工单导出成 `docs/issues/<编号>.md`（正文、属性与全部评论，
-  由 `export` 生成、幂等），与代码同批提交。托管方仍是交互面，仓库里的文件是可比对的记录：
-  **不要手改**，改了下次导出会被覆盖；要改就改托管方上的工单。索引区在
-  [docs/issues/README.md](docs/issues/README.md)，同样由工具刷新。
+- **工单文件进 `docs/issues/`**：新单归档成 `docs/issues/<编号>-<简要标题>.md` —— 编号原样做前缀、
+  不补零；简要标题取标题里冒号后的主体，保留汉字与字母数字，其余字符换成连字符。早期只有编号的
+  `<编号>.md` 保持原名，不批量改名。文件正文、属性与全部评论由 `export` 生成、幂等，与代码同批提交；
+  工具落盘后按本规则改名，索引里的链接同步指到新文件。
+  托管方仍是交互面，仓库里的文件是可比对的记录：**不要手改**，改了下次导出会被覆盖；要改就改托管方
+  上的工单。索引区在 [docs/issues/README.md](docs/issues/README.md)，同样由工具刷新。
 
 ### 8.2 提案（RFC）：变更受理与裁决
 
