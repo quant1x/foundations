@@ -84,6 +84,11 @@ class ExportTest(unittest.TestCase):
         text = export.render(_issue(body="\ufeff正文"), [{"id": 1, "body": "\ufeff评论"}])
         self.assertNotIn("\ufeff", text)
 
+    def test_render_normalizes_crlf(self):
+        """**用例**: 正文与评论里的 CRLF 归一成 LF"""
+        text = export.render(_issue(body="第一行\r\n第二行"), [{"id": 1, "body": "评论\r\n第二行"}])
+        self.assertNotIn("\r", text)
+
     def test_filename_keeps_number(self):
         """**用例**: 编号原样，不补零，位数不设上限"""
         self.assertEqual(export._filename(7), "7.md")

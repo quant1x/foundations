@@ -45,14 +45,14 @@ def _filename(number: int | str) -> str:
 
 
 def _clean(text: str) -> str:
-    """去掉正文里的 BOM 与首尾空白
+    """去掉正文里的 BOM 与首尾空白，换行统一成 LF
 
-    托管方存下的正文可能带 BOM，原样写进仓库会触发 pre-commit 的编码校验。
+    托管方存下的正文可能带 BOM 或 CRLF，原样写进仓库会触发 pre-commit 的编码校验与行尾归一。
 
     :param text: 原始文本
     :return: 清理后的文本
     """
-    return text.replace("\ufeff", "").strip()
+    return text.replace("\ufeff", "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def render(issue: Issue, comments: list[dict]) -> str:
