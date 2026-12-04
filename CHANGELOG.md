@@ -3,6 +3,860 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.87] - 2026-12-04
+### Changed
+- refactor[python]:labs/formula 的 formula_plus.py 并入 formula.py
+  - 并入 deprecated 装饰器与 SUMBARSFAST/DSMA/SAR/TDX_SAR 四个函数, 按核心函数与指标函数分段落位
+  - 顶部补 functools/math/warnings 三个标准库导入; 原 formula_plus 里对 quant1x.formula 的三符号导入不再需要
+  - formula_plus 中的 HHV/LLV 与 formula.py 已有实现同名同义, 去重后只保留 formula.py 那一份
+  - 函数内局部变量按本仓 snake_case 命名
+  - 删除 labs/formula/formula_plus.py, 包内通配重导出自动带出新函数
+  - 验证: 四个函数与改前实现在 200 根随机序列上逐值对拍一致; ruff check 与 pyright 均零报错
+- fix[python]:labs/formula 的 BARS 系列函数按通达信口径修正
+  - BARSLAST: 条件首次成立之前由「从数据起点计数」改为哨兵 -1, 成立当天仍为 0, 之后按索引差递增
+  - BARSLASTCOUNT: 返回值改为 int64, 与整数周期口径一致, 数值不变
+  - BARSSINCEN: 窗口不足 N 周期、窗口内条件从未成立两种情况由 0 改为 -1; 首个真值位置改用 flatnonzero 定位, 修正窗口含 NaN 时的取位错误
+  - 验证: 多个序列与改前实现逐值对拍, BARSLASTCOUNT 只有 dtype 变化, BARSSINCEN 只有哨兵位与 NaN 位变化; ruff check 与 pyright 零报错
+- feat[zig]:新增 mpr/simd 向量原语, 以 xsimd 14.3.0 为锚点逐位对拍
+  - 工单：#163
+  - 新增 mpr/simd/simd.zig: f32/f64/i32/i64/u32/u64 的 batch 运算、比较与选择、取整、转换、归约、洗牌与对齐/非对齐读写
+  - 语义锚点为 xsimd 14.3.0 (commit 4ed4186e), 参考构建固定为 x86-64 AVX2 + FMA、-ffp-contract=off; 3668 行参考值与 Zig 输出逐位一致
+  - 新增 simd_xsimd_ref.cpp 与 testdata/simd_xsimd_avx2.txt; 参考值生成器需要外部 xsimd 检出, 不纳入 CMake / Conan
+  - 用例覆盖参考值逐行对拍、负零与 NaN 的最值/取负、零值取整、整数除法截断、内存读写与洗牌
+  - 文档按五节落地 simd.md, 记明本模块不以 Python 为 spec、以 xsimd 为锚点的例外; mpr/README 与根 README 登记 simd/
+  - 验证: zig test mpr/simd/simd_test.zig (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 exp/log 族与浮点分解/余数
+  - 工单：#163
+  - 新增 exp / exp2 / log / log2 / log10 (f32 / f64), 按 xsimd common 的 range reduction 与 Horner 逐式移植
+  - 新增 frexp / ldexp / nextafter / remainder, 补齐浮点分解与位级余数
+  - 对拍基准扩至 4004 行、82 个运算名; 新增用例覆盖指数/对数与 frexp/ldexp/nextafter
+  - 复刻 xsimd f64 log 对次正规数的指数位取缩放前值的行为, 保持逐位一致
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 pow 与 cbrt
+  - 工单：#163
+  - 新增 pow: 按 xsimd common 的零/一/负底/奇偶指数分支, 由 log/exp 组合
+  - 新增 cbrt: frexp + Horner + ldexp 结构, 含次正规数缩放与 f64 的两次牛顿修正
+  - 对拍基准扩至 4052 行、84 个运算名; 新增「幂与开方」用例
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 expm1 与 log1p
+  - 工单：#163
+  - 新增 expm1: 按 xsimd common 的约减、多项式与 f64 的 ct1/ct2 分支移植
+  - 新增 log1p: 复用 log 的约减与多项式, 加入 log(1+x)-log(u) 修正项
+  - 对拍基准扩至 4100 行、86 个运算名; 指数/对数用例补 expm1 与 log1p 断言
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 exp10
+  - 工单：#163
+  - 新增 exp10 (f32 / f64): 按 xsimd common 的 exp10 约减、Horner 与 f64 有理式移植
+  - 对拍基准扩至 4124 行、87 个运算名
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 sin/cos/sincos/tan 与 fdlibm 大参数归约
+  - 工单：#163
+  - 新增 sin / cos / sincos / tan (f32 / f64), 按 xsimd common trigo 的约减、求值、象限与符号逐式移植
+  - 移植 fdlibm 的 __ieee754_rem_pio2 与 __kernel_rem_pio2, 覆盖超过 mediumpi 的大参数分支
+  - 对拍基准扩至 4244 行、92 个运算名; 新增「三角」用例
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补反三角与双曲函数
+  - 工单：#163
+  - 新增 asin / acos / atan / atan2 与 sinh / cosh / tanh / asinh / acosh / atanh (f32 / f64)
+  - 按 xsimd common trigo 的 kernel_atan、asin/acos 多项式与 exp/log1p 组合逐式移植
+  - 对拍基准扩至 4484 行、102 个运算名; 新增「反三角与双曲」用例
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 erf 与 erfc
+  - 工单：#163
+  - 新增 erf / erfc (f32 / f64), 按 xsimd common 的 erf1 / erfc2 / erfc3 分段有理逼近移植
+  - 对拍基准扩至 4532 行、104 个运算名; 新增「误差函数」用例
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补 reciprocal/rsqrt 与矩阵转置
+  - 工单：#163
+  - reciprocal / rsqrt 采用精确实现 (1/x、1/sqrt(x)), 不参与 xsimd 近似指令的对拍, 文档已注明
+  - 新增 transpose: N x N 批次矩阵原地转置, 长度不符返回 error.InvalidLength
+  - 关闭 §5 中 rsqrt/reciprocal 与 transpose 两项待办
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check 均通过
+- docs[zig]:修正 simd TODO 表的过期条目
+  - 工单：#163
+  - 移除已完成 erf/erfc 的过期行, 合并没有空行分隔的洗牌行
+  - 验证: 仅文档改动
+- feat[zig]:simd 补 tgamma 与 lgamma
+  - 工单：#163
+  - 新增 tgamma / lgamma (f32 / f64), 按 xsimd common 的 gammalnA/B/C、stirling 与负参数反射式移植
+  - 对拍基准扩至 4572 行、106 个运算名; 新增「伽马函数」用例
+  - 修正 xsimd 的两个不收敛边界: tgamma 对大 x 直接返回 inf, lgamma f64 对 a < -34 走反射式; 参考值生成器跳过会挂起的输入
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 接入 8/16 位标量
+  - 工单：#163
+  - scalar_types 扩到 i8 / i16 / u8 / u16; IntOf / UintOf / FloatOf、mulHi、符号位与转换同步扩展
+  - 对拍基准扩至 5154 行、10 种标量; 新增「8/16 位标量」用例
+  - swizzle 与 to_float 仍只对 32 / 64 位开放 (各 ISA 的 byte/word 洗牌语义不一致, xsimd 的 as_float 没有窄类型)
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:simd 补齐剩余洗牌并收口 Zig TODO
+  - 工单：#163
+  - 新增 zipLo / zipHi、slideLeft / slideRight、compress / expand; 8/16 位 swizzle 使用同一套按 lane 取模规则
+  - 这些洗牌在 xsimd 各 ISA 上语义不一致, 采用模块自定义的可移植语义, 不参与逐位对拍, 由「其余洗牌」用例约束
+  - Zig TODO 除 Rust / Go 列外清空
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- docs[zig]:更新 simd 路线图为 Zig 侧收口
+  - 工单：#163
+  - 路线图改为只剩 Rust / Go 列; Zig 侧含洗牌组已完成
+  - 验证: 仅文档改动
+- feat[zig]:simd 补充 xsimd 杂项 API
+  - 工单：#163
+  - 新增 mod / get / insert / isEven / isOdd / batchBoolCast / countlZero / countlOne / countrZero / countrOne / infinity / minusInfinity
+  - 新增「补充 API」用例; Zig TODO 仍只剩 Rust / Go 列
+  - 验证: zig test (Debug 与 ReleaseFast)、zig build test、zig fmt --check、clang-format --dry-run -Werror 均通过
+- feat[zig]:flag 补齐自定义 Value 与 visit/visitAll
+  - 工单：#164
+  - 新增 CustomValue vtable 与 varFlag; setValue / valueString / typeName / zeroString / is_bool 接入
+  - 新增 visit / visitAll, 按名字升序回调; visit 只遍历已设置项
+  - 用例新增自定义取值与遍历覆盖
+  - 验证: zig test mpr/flag/flag_test.zig、zig build test、zig fmt --check 均通过
+- feat[zig]:vercmp 补 Zig 对等实现
+  - 工单：#165
+  - 新增 Version.parse / compare、compareVersions、sortVersions, 覆盖 SemVer / PEP 440 / Go / Debian / RPM / Maven / numeric
+  - 新增 vercmp_test.zig: 与 Python 同一批排序阶梯、等价、非法与规范形式样本
+  - build.zig 登记 mpr_vercmp 模块与离线用例; vercmp.md 与 base/README 同步
+  - 验证: zig test mpr/base/vercmp_test.zig、zig build test、zig fmt --check 均通过
+- fix[cpp]:simd 参考值生成器在无 xsimd 时跳过编译
+  - 工单：#163
+  - 整个编译单元由 SIMD_XSIMD_REF_BUILD 控制, clangd / clang-tidy 在没有外部 xsimd 路径时不再报 file not found
+  - 文档构建命令补上该宏; 定义宏时重生成的参考值与入库文件逐字节一致
+  - 验证: clang++ -c 无宏编译通过、带宏重生成 diff 为空、clang-format 通过
+- feat[zig]:simd 增加 AVX2/NEON 原生加速层首片
+  - 工单：#163
+  - 新增 native.zig: 按目标架构选 AVX2 / NEON, 通用 @Vector 实现保留为兜底
+  - native_x86 / native_arm 覆盖 f32 算术、FMA、sqrt、rsqrt/reciprocal (vrsqrtps/vrcpps 与 frsqrte/frecpe 内联汇编)、min/max、归约与读写
+  - native_test 与通用实现逐 lane 对齐; aarch64 交叉编译通过
+  - build.zig 登记 mpr_simd_native; README 与 simd.md 同步
+  - 验证: zig test mpr/simd/native_test.zig、zig build test、zig fmt --check 均通过
+- feat[zig]:simd 加速层补 f64 与指令集对照表
+  - 工单：#163
+  - native_x86 / native_arm 扩到 f64: 算术、FMA、sqrt、rsqrt / reciprocal、min / max、归约
+  - AVX2 用 vaddpd / vminpd / vmaxpd 等; f64 rsqrt 走 vcvtpd2ps -> vrsqrtps -> vcvtps2pd
+  - NEON f64 用 .2d 变体的 fadd / fmin / frsqrte / frecpe
+  - simd.md 新增 §2.1: 功能、AMD64/AVX2 指令、ARM64/NEON 指令、C++/Rust/Zig/Go 实现对照
+  - 验证: zig test mpr/simd/native_test.zig (x86 与 aarch64 交叉编译)、zig build test、zig fmt --check 均通过
+- feat[zig]:simd 加速层补齐超越函数与比较/转换入口
+  - 工单：#163
+  - native.zig 增加 exp/log/三角/erf/gamma 等包装, 原生宽度下复用 common 多项式
+  - 增加 eq/lt/select/batchCast 入口, LLVM 生成 vcmpps / vblendvps / vcvttps2dq 等
+  - native_test 扩到 exp/log/sin/select; 指令集对照表同步
+  - 验证: zig test (x86 与 aarch64 交叉编译)、zig build test、zig fmt --check 均通过
+- feat[zig]:simd 加速层补 swizzle 的 AVX2/NEON 指令
+  - 工单：#163
+  - AVX2: f32 用 vpermps; f64 把 64 位索引展开成 32 位对后 vpermps
+  - NEON: 拼字节索引后用 tbl (f32 16 字节 / f64 每 lane 8 字节)
+  - native_test 增加 f32/f64 swizzle 与通用实现对比; aarch64 交叉编译通过
+  - 验证: zig test、zig build test、zig fmt --check 均通过
+- perf[zig]:simd 增加通用/原生吞吐基准
+  - 工单：#163
+  - 新增 labs/bench/simd: add / mul / fma / min / rsqrt / swizzle / reduce / exp 的 generic vs AVX2 对比
+  - 结果: 算术/FMA/min/reduce/exp 无收益; rsqrt 原生约 1.48x; swizzle 动态索引持平
+  - build.zig 增加 simd-bench; simd.md §4.5 与 labs/bench/README 同步
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 去掉无收益的 min/max 汇编并补融合基准
+  - 工单：#163
+  - min/max 改回 select 实现, 基准显示 asm 屏障反而更慢
+  - simd_bench 增加 zscore 融合场景: 原生约 1.08x, 归约/访存占主导
+  - README 与 simd.md 更新结论: 逐指令搬运不是加速, 空间在算法层
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准补标量基线, 量化 SIMD 收益
+  - 工单：#163
+  - simd_bench 增加 scalar 列: 算术约 2x, 归约约 4.5x, exp 约 7x
+  - 修正 zscore 的标量基线; 原生相对标量约 1.19x, 相对通用 1.06x
+  - README 与 simd.md 更新结论
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准加入滚动波动率真实 kernel
+  - 工单：#163
+  - simd_bench 增加 rolling_vol(window=20): 标量 / 通用 / 原生三方对比
+  - 结果: SIMD 约 1.4x, 原生再快约 1.03x; 窗口递推与访存主导
+  - README 与 simd.md 更新
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准加入 exp/log compute-bound kernel
+  - 工单：#163
+  - simd_bench 增加 exp_log(exp(log(x)*0.5+0.1)): 标量/通用/原生对比
+  - 结果: SIMD 约 3.9x, native 持平; rolling_vol 约 1.5x
+  - README 与 simd.md 更新
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准加入整段归一化 kernel
+  - 工单：#163
+  - simd_bench 增加 series_zscore: 整段均值/方差 + 缩放
+  - 结果: SIMD 约 3.1x; exp_log 约 3.6x; rolling_vol 约 1.4x; native 与通用基本持平
+  - README 与 simd.md 更新
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准否决 rolling_vol 前缀和改写
+  - 工单：#163
+  - 增加 rolling_vol_prefix: 比滑动递推慢 4-5x, 前缀数组访存代价更高
+  - README 记录负结果: 当前窗口长度下递推版已接近最优
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd rolling_vol 改多链并行, 再快约 15%
+  - 工单：#163
+  - 8 条独立链, 向量跨链并行; rolling_vol 1.44 -> 1.24 ns/elem, native 1.35 -> 1.17
+  - README 记录跨链并行收益与标量基线
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd rolling_vol 调优到 4 条链
+  - 工单：#163
+  - 4/8/16/32 链对比: 4 最优 0.7324 ns/elem, 约为单链 2 倍
+  - 8 链受 YMM gather/scatter 开销, 16/32 明显退化
+  - README 与 simd.md 更新
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- perf[zig]:simd 基准加入滚动相关性, native rsqrt 收益 1.23x
+  - 工单：#163
+  - rolling_corr(4 链): scalar 13.56, generic 1.70, native 1.38 ns/elem
+  - native 比 generic 快 1.23x, 相对标量 9.8x
+  - README 与 simd.md 更新
+  - 验证: zig build simd-bench -Doptimize=ReleaseFast、zig build test 通过
+- feat[go]:simd 补 float32 AVX2 核心与标量兜底
+  - 工单：#163
+  - 新增 mpr/simd Go 包: Add/Sub/Mul/Div/FMA/Sqrt/Rsqrt/Reciprocal/ReduceAdd 的 []float32 API
+  - GOAMD64=v3 走 Plan 9 AVX2 汇编, 其余构建走标量兜底
+  - 用例覆盖算术/FMA/开方/近似倒数/归约; v1 与 v3 均通过
+  - README 与 simd.md 更新 Go 列与 TODO
+  - 验证: GOAMD64=v1/v3 go test ./mpr/simd、go vet、zig build test 通过
+- feat[go]:simd 扩到 f64 与整数的 AVX2 汇编核
+  - 工单：#163
+  - 导出 54 个切片 API：f32/f64 算术、FMA、开方、近似倒数、最值、归约；i8–u32 的加减乘与最值、i64/u64 加减
+  - simd_amd64.s 补 54 个 Plan 9 核，含 vfmadd231ps/pd、vrsqrtps、vrcpps、vpadd*/vpsub*/vpmull*/vpmin*/vpmax*
+  - min/max 按 xsimd 的操作数序实现，NaN 与 ±0 取第一个参数；reduce_add 按 xsimd 的归约树
+  - 标量兜底与汇编同语义；v1/v3 双构建用例通过，覆盖整批/尾部/非对齐/重叠写入/整数回绕
+  - 新增 simd_bench_test.go：L1 常驻下 add 2.3x、i32 add 1.6x、reduce 7.1x；L2 下 add 收敛到带宽
+  - 文档同步 simd.md（功能表、指令对照、基准、TODO）与两级 README；.gitattributes 补 *.s
+  - 验证: GOAMD64=v1/v3 go test、go vet、go test -cover 99.7%、arm64/386 交叉编译、zig build test
+- feat[go]:simd 补比较/选择、转换、洗牌/截断与点积
+  - 工单：#163
+  - 比较 CmpEq/Ne/Lt/Le/Gt/Ge（vcmpps/pd，掩码 lane 全 1）与 Select（vblendvps/pd，只看最高位）
+  - 绝对值/按位取负（vandps/pd、vxorps/pd）；Clip = vmaxps + vminps，NaN 归属与 xsimd 一致
+  - 类型转换 ToInt32/ToFloat32/WidenF32/NarrowF64（vcvttps2dq、vcvtpd2ps 等）
+  - 洗牌 Swizzle/RotateLeft/Right（vpermps）；f64 没有 qword 变址 permute，用成对 32 位索引复用 vpermps
+  - 点积/平方和/范数 Dot/SumSquares/Norm（vfmadd231ps/pd 按 lane 累加后归约，顺序与 reduce_add 一致）
+  - 标量兜底同语义；v1/v3 双构建用例通过，覆盖 NaN/±0、索引取模、负位移、越界转换与尾部
+  - 基准(L1, 1024 元素)：CmpGtF32 2.0x、ClipF32 1.8x、SwizzleF32 8.1x、DotF32 5.4x
+  - 文档同步 simd.md（功能表、指令对照、用例、基准、TODO）与 simd/README.md
+  - 验证：GOAMD64=v1/v3 go test、go vet、coverage 97.7%、arm64 交叉编译
+- feat[go]:simd 补 exp 与 f32 log 的 AVX2 核
+  - 工单：#163
+  - ExpF32/ExpF64: 移植 xsimd common 的 exp, vroundps 归约 + 5 项 Horner + vpslld 缩放 + minlog/maxlog 选择
+  - LogF32: 次正规缩放 + vpsrld 拆阶码 + s=f/(2+f) 有理逼近 + isnez/inf/负数三次选择
+  - 参考值生成器加可选的第二个输出参数, 产出 testdata/simd_go_math.txt (exp/log 各 128 行)
+  - 标量兜底逐步复现同一算式, GOAMD64=v1 与 v3 结果逐位相同
+  - 用例 TestMathGolden 对 exp/log 逐位对拍 (含尾部); f64 log 待实现
+  - 基准(L1, 1024 元素): ExpF32 14.1x, LogF32 8.4x
+  - 文档同步 simd.md (功能表、指令表、用例、§4.6 对拍与重生成命令、基准、TODO) 与 README
+  - 验证: GOAMD64=v1/v3 go test、go vet、coverage 97.1%、arm64 交叉编译; cmp 确认 Zig 基准未变
+- feat[go]:simd 补 log 家族、exp2 与 hypot
+  - 工单：#163
+  - LogF64: 高 32 位拆阶码 + hi/lo 补偿; int64 阶码用 1.5*2^52 魔数转 double
+  - Exp2F32/Exp2F64: vroundps 归约 + 5 项多项式 + vpslld/q 按 2^k 缩放
+  - Log2F32/Log2F64: 与 log 同一归约; f64 末段 hi/lo 拆分 + Kahan 求和
+  - Log10F32/Log10F64: hibits/lobits 拆 f 后与 ivln10hi/lo 做四次 fma
+  - HypotF32/HypotF64: vmul + vfmadd + vsqrt 的平方和开方
+  - 参考值扩到 exp/log/exp2/log2/log10/hypot; TestMathGolden 与 TestHypotGolden 逐位对拍
+  - 标量兜底复现同一算式; f32 的 fma 用 float64 模拟, 极少数输入差 1 ulp, 已在文档与用例中标注
+  - 基准(L1, 1024 元素): LogF64 3.5x, Exp2F32 80x, Log2F32 41x, Log10F32 6.8x; HypotF32 无收益(sqrt 吞吐)
+  - 文档同步 simd.md 与 simd/README.md
+  - 验证: GOAMD64=v1/v3 go test、go vet、coverage 96.4%、arm64 交叉编译
+- feat[go]:simd 补整数一元运算、i64/u64 最值、整数截断与乘积累积
+  - 工单：#163
+  - NegI8/U8/I16/U16/I32/U32/I64/U64（vpsub* 从零向量减）；AbsI8/I16/I32（vpabsb/w/d）
+  - AbsI64 用 vpcmpgtq + vpsubq + vblendvpd 拼出（AVX2 没有 vpabsq）
+  - MinI64/MaxI64 用 vpcmpgtq + vblendvpd；MinU64/MaxU64 先用 vpxor 翻符号位再比
+  - ClipI32/ClipU32 = vpmaxs* + vpmins*
+  - ReduceMulF32/F64：整批按 lane 累乘，再按 reduce_add 的树形收尾
+  - TestEmpty 扩到新增的全部入口；用例补整数一元、i64/u64 最值、整数截断与乘积顺序
+  - 文档同步 simd.md 的功能表、指令对照与用例清单
+  - 验证：GOAMD64=v1/v3 go test（24 个用例）、go vet、coverage 97.0%、arm64 交叉编译；
+    参考值可由生成器逐字节重建，zig build test 通过
+- feat[go]:simd 补 pow 的 AVX2 核
+  - 工单：#163
+  - PowF32/PowF64: 内联 log 与 exp 主核, 按 xsimd 的 common pow 组合 exp(y*log|x|)
+  - 零底数先把 log 输入换成 1、正指数强制归零; 负底数按指数奇偶取负, 非整数指数给全部位 NaN
+  - 奇偶用 |y|-2*trunc(|y|/2)==1 判定, 避开"减一"在大指数上舍入
+  - 标量兜底逐步复现同一算式; powScalarF32/F64 在 TestPowGolden 里逐条复核
+  - 参考值生成器加 dump_pow: 每个底数配 12 个指数(±0、±1、2、3、0.5、-0.5、123、±inf、qNaN)
+  - simd_go_math.txt 1280 → 2816 行, 旧 1280 行逐字节保留
+  - loadHypot 合为 loadPair; loadMathGolden 跳过六字段行, 不再误收 hypot/pow
+  - 基准(L1, 1024 元素): PowF32 20x, PowF64 3.6x (对标 math.Pow)
+  - 文档同步 simd.md 与 simd/README.md
+  - 验证: GOAMD64=v1/v3 go test(25 个用例)、go vet、coverage 97.8%、arm64 交叉编译、zig build test;
+    参考值可由生成器逐字节重建
+- refactor[zig]:simd 合并为单一入口, 去掉 native 第二命名空间
+  - 工单：#163
+  - simd.zig 成为唯一入口: 对外 API + 按目标架构分派; 原通用实现移到 simd_generic.zig
+  - 原生核 simd_x86.zig / simd_arm.zig 只被入口引用, 不再作为独立模块 mpr_simd_native 暴露
+  - 分派加宽度守卫: 只有 f32/f64 且 lane 数等于原生宽度才走核, 其余回落通用实现
+  - rsqrt/reciprocal 保持精确契约; 近似指令单独命名 rsqrtApprox/reciprocalApprox
+  - 修 simd_x86.zig 里 f64 reciprocal 的标量除向量; batchCast 改为保持入参 lane 数
+  - build.zig 去掉第二个模块与 native 别名; bench 改用 simd / simd.generic 两组
+  - 用例 simd_native_test.zig 改为 simd_dispatch_test.zig, 对齐入口与通用实现
+  - 文档同步 simd.md / README / bench README 的文件表、列口径与基准说明
+  - 验证: zig build test(16 个用例)、zig fmt --check、ReleaseFast 构建含 simd-bench、
+    Go 侧 GOAMD64=v1/v3 用例
+- refactor[zig]:simd 按架构命名实现文件, 分派用例并入 simd_test.zig
+  - 工单：#163
+  - simd_x86.zig 改为 simd_amd64.zig, simd_arm.zig 改为 simd_arm64.zig,
+    与 Go 侧 simd_amd64.go / simd_amd64.s 同名同架构 token
+  - simd.zig 的导入与分派标识符同步为 amd64 / arm64
+  - simd_dispatch_test.zig 并入 simd_test.zig(16 个用例), build.zig 去掉单列测试项
+  - 文档同步 README 文件表、simd.md §1 与 §4.1 用例数
+  - 验证: zig build test、zig fmt --check、GOAMD64=v3 go test ./mpr/simd
+- feat[rust]:simd 起步通用实现与参考值对拍
+  - 工单：#163
+  - mpr::simd 注册进 mpr/mod.rs, 源文件与 Go / Zig 同处 mpr/simd/
+  - simd.rs 为入口: Batch<T, N>、Float 与对外函数; simd_generic.rs 放通用实现
+  - 覆盖 f32 / f64 的 neg / abs / add / sub / mul / div / sqrt / fma / min / max / reduce_add
+  - 归约顺序与 xsimd 一致: f32 先并半、4 lane 相邻两两, f64 按对半树
+  - 用例用同一 SplitMix64 语料重建 64 个标量, 逐条比对 simd_xsimd_avx2.txt 的位模式
+  - 文档同步 simd.md 的 Rust 列与 README 文件表
+  - 验证: cargo test -p quant1x-mpr --lib(102)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补比较与选择
+  - 工单：#163
+  - Mask<N> 与 eq / neq / lt / le / gt / ge, 直接用 PartialOrd 比较; NaN 语义与 xsimd 一致
+  - select(cond, a, b): cond 为真时取 a
+  - 用例补 golden_compare(六个谓词按 0/1 逐 lane)与 golden_select
+  - 文档同步 §2 比较行 Rust 列、§1 说明、§4.1 用例数、§4.6 对拍清单与 README
+  - 验证: cargo test -p quant1x-mpr --lib(104)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补齐 f32 / f64 的对等实现
+  - 工单：#163
+  - simd.rs 为入口, simd_generic.rs 放通用实现; Batch<T, N> 与 Float 约束
+  - 算术与自增自减、FMA 家族、sqrt / hypot / cbrt、取负/绝对值、最值/截断、取整六则
+  - 比较/选择、符号与符号位、余数 (fdim / fmod / remainder / nextafter)、位运算五则
+  - 归约 (add / mul / min / max)、谓词 (isnan / isinf / isfinite / is_flint)
+  - 超越函数: exp / exp2 / exp10 / expm1 / log / log2 / log10 / log1p / pow
+  - frexp / ldexp: 指数字段用关联类型 Exp (f32 → i32, f64 → i64)
+  - 用例内联在 simd.rs: 同一 SplitMix64 语料重建 64 个标量, 逐位比对 simd_xsimd_avx2.txt
+  - 修 simd_generic.zig 里 fmas 的注释方向 (偶数 lane 减, 与 vfmaddsub 一致)
+  - 文档同步 simd.md 的 Rust 列、用例数、对拍清单与 README 文件表
+  - 验证: cargo test -p quant1x-mpr --lib(125)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补 sin / cos 与 fdlibm 参数归约
+  - 工单：#163
+  - 移植 fdlibm 的 rem_pio2: kernel_rem_pio2 与 two_over_pi / npio2_hw / pio2_table 三张表
+  - 三角归约按 xsimd 的整批分支: pi/4 -> pi/2 -> 20pi -> mediumpi -> 逐 lane 的 rem_pio2
+  - sin / cos 的象限选择与符号位照 xsimd; 多项式常量按生成器舍入后的位模式写死
+  - Float 增加三角常量、quadrant、sin_eval / cos_eval 与 f64 互转方法
+  - 用例 golden_trig 覆盖 f32 8 批、f64 16 批(含 2^52 / 2^53 的大参数分支)
+  - 文档同步 §2 三角行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(126)、cargo clippy -D warnings、cargo fmt --check、zig build test
+- feat[rust]:simd 补 tan 与 sincos
+  - 工单：#163
+  - tan / sincos 复用 trig_reduce 与 sin_eval / cos_eval / tancot_eval
+  - tancot_eval: f32 是六项多项式, f64 是三/四项有理式
+  - sincos 一次归约同时给出正弦与余弦, 两路符号位分别照 xsimd 拼
+  - 用例 golden_tan_sincos 覆盖 tan / sincos_sin / sincos_cos
+  - 文档同步 §2 三角行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(127)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补反三角 asin / acos / atan / atan2
+  - 工单：#163
+  - asin: f32 双分支; f64 三分支(x < 2^-26 / x > 0.625 / 其余有理逼近)
+  - acos: 按 xsimd 先做 sqrt(0.5 - 0.5|x|) 变换再调 asin, 用 pi 与 pi/2 补角
+  - atan: kernel_atan 的 pi/2 与 pi/4 分界, 再补符号位
+  - atan2: |y/x| 走同一内核, 按 x 的符号补角, 乘 y 的非零符号
+  - Float 增加 PI 常量; acos / atan / atan2 用 trait 默认方法
+  - 用例 golden_inverse_trig 覆盖四则在 f32 8 批 / f64 16 批
+  - 文档同步 §2 反三角行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(128)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补双曲 sinh / cosh / tanh
+  - 工单：#163
+  - sinh: |x| < 1 走小参数核, 其余走 exp 组合; 按 xsimd 的整批 any/all 分支选路
+  - cosh: exp 组合, x > maxlog - ln2 时改用 (e^(x/2))^2
+  - tanh: |x| < 5/8 走小参数核, 其余走 1 - 2/(1+e^(2x))
+  - Float 增加 LN2 / MAX_LOG 与 sinh_kernel / tanh_kernel, cosh 用 trait 默认方法
+  - 用例 golden_hyperbolic 覆盖三则在 f32 8 批 / f64 16 批
+  - 文档同步 §2 双曲行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(129)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补反双曲 asinh / acosh / atanh
+  - 工单：#163
+  - asinh: f32 走 |x| < 0.5 的小参数核 + hypot 拼接, f64 走 log1p 路径
+  - acosh: 超过 2^23 / 2^52 时用 log1p(a) + ln2, 否则 log1p(x + sqrt(2x + x^2))
+  - atanh: |x| < 0.5 时 log1p(2x), 否则 log1p(2x/(1-x)); 乘 0.5 再补符号
+  - Float 增加 ONE_OSQRT / ONE_OTWO 与三个 *_batch 方法
+  - 用例 golden_inverse_hyperbolic 覆盖三则在 f32 8 批 / f64 16 批
+  - 文档同步 §2 双曲行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(130)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补误差函数 erf / erfc
+  - 工单：#163
+  - erf: f32 分 x < 2/3 两支; f64 分 0.65 / 2.2 三支, 用 erf1 / erfc2 / erfc3
+  - erfc: f32 分 3x < 2; f64 同样三支, +inf 归零、负端用 2 - r
+  - 六个多项式按生成器舍入后的位模式写死, f64 的 erfc2 / erfc3 是有理式
+  - Float 增加 erf / erfc 两个方法
+  - 用例 golden_erf 覆盖两则在 f32 8 批 / f64 16 批
+  - 文档同步 §2 误差行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(131)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补 lgamma
+  - 工单：#163
+  - lgamma 按 xsimd 的 common 实现逐支移植: 非正整数与 -inf -> NaN, +inf -> +inf
+  - 小参数用 gammalnB / gammalnC / gammaln2 (f32) 与 gammaln1 / gammalnA (f64) 的有理逼近
+  - 负参数走 sin_pi 反射式; f64 的 x < -34 走大负参数分支
+  - sin_pi 复用 sin_eval / cos_eval 与符号位, 供后续 tgamma 复用
+  - 用例 golden_lgamma: f32 8 批; f64 按生成器的 safe 判定取 13 批
+  - 文档同步 §2 伽马行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(132)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补 tgamma
+  - 工单：#163
+  - tgamma: x < -33 走 stirling + sin_pi 的反射式, 按 floor(x/2) 的奇偶定符号
+  - 其余走归约循环 + tgamma_kernel; x >= split 时用 (e^(-x/2))^2 的变形避免上溢
+  - 边界: x == 0 用 copysign(inf, x); 非正整数与 NaN 给全 1 位 NaN; 超阈值给 +inf
+  - 用例 golden_tgamma 按生成器的 |x| > 10000 整批跳过规则取参考行
+  - 文档同步 §2 伽马行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(133)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 整数批次起步与 Scalar 契约
+  - 工单：#163
+  - 新增 Scalar trait(ZERO/ONE、add/sub/mul/div/negate/abs/reduce_add), Float 继承它
+  - 整数按二进制补码回绕, div 向零截断; Scalar 覆盖 f32/f64 与 i8-i64/u8-u64
+  - 算术入口的约束从 Float 放宽为 Scalar: add/sub/mul/div/min/max/incr/decr/neg/abs/四个归约
+  - 归约补 reduce_tree_add, 整数与 f64 共用; f32 仍走先并半、4 lane 相邻两两
+  - 用例 golden_int32: i32/u32 各 64 个标量, 覆盖算术、最值、自增自减与四个归约
+  - 文档同步 §1、§2 四行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(134)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补整数移位、旋转与 popcount
+  - 工单：#163
+  - Int: Scalar 契约: BITS、shl/shr(有符号算术右移)、rotl/rotr/popcount, 覆盖 i8-i64 与 u8-u64
+  - 公开 shl/shr/shl_var/shr_var/rotl/rotr/popcount
+  - clip 的约束从 Float 放宽到 Scalar
+  - 用例 golden_int_bits 覆盖 i32/u32 的 shl3/shr3/rotl3/rotr3/shlv/shrv 与 u32 的 popcount
+  - 文档同步 §2 移位行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(135)、cargo clippy -D warnings、cargo fmt --check
+- feat[rust]:simd 补饱和加减、平均与高低半乘
+  - 工单：#163
+  - sadd / ssub: 整数走饱和加减, 浮点退化为普通加减
+  - avg: 浮点 (a+b)/2; 无符号 (a&b)+((a^b)>>1); 有符号再按符号位补 (a^b)&1
+  - avgr: 在 avg 上补最低位做四舍五入
+  - mul_hi / mul_lo: 按 128 位宽乘法取高/低半(i8->i16 ... i64->i128)
+  - Scalar 增加四个方法; 8 个整数实现改为有符号/无符号两个 macro_rules
+  - 用例 golden_int_saturating 覆盖 i32/u32 的 sadd/ssub/avg/avgr/mul_hi/mul_lo
+  - 文档同步 §2 饱和行、§1 Rust 行、§4.1 用例数、§4.6 与 README
+  - 验证: cargo test -p quant1x-mpr --lib(136)、cargo clippy -D warnings、cargo fmt --check
+- test[rust]:simd 补 i64/u64 用例覆盖
+- test[rust]:simd 补 i8/u8/i16/u16 用例覆盖
+- feat[rust]:simd 原生核起步, AVX2 覆盖加减乘除
+- feat[rust]:simd 原生核补 fma/sqrt/abs
+- feat[rust]:simd 原生核补 min/max
+- feat[rust]:simd 补齐广播、读写、转换、洗牌与杂项 API
+  - 工单：#163
+  - splat / broadcast, load / store(含 aligned / unaligned 别名)
+  - all / any / none / count, countl_* / countr_*
+  - swizzle(索引按 lane 数取模)、rotate_left / rotate_right 对拍 golden
+  - batch_cast / bitwise_cast / to_int / to_float, 转换语义按 xsimd 的边界规则
+  - transpose、zip_hi / zip_lo、slide_left / slide_right、compress / expand
+  - get / insert / is_even / is_odd / rem / infinity
+  - rsqrt_approx / reciprocal_approx(AVX2 近似, 其余退回精确)与 dot / sum_squares / norm
+  - 用例新增 misc_api、slides、casts_and_bitcasts、golden_swizzle、golden_conversions、dot_and_approx
+  - 验证: 默认与 AVX2 两种构建 cargo test(152)、clippy -D warnings、fmt --check
+- docs[simd]:点积与范数补记 Rust 列
+- feat[go]:simd 补 f32 三角与 fdlibm 归约
+  - 工单：#163
+  - simd_trig.go: rem_pio2 的 fdlibm 内核与三张表, 归约按 xsimd 的整批分支
+  - SinF32 / CosF32: 象限选择、sin/cos 多项式与符号位照 xsimd; 尾部走单 lane 同逻辑
+  - 用例 TestTrigBatchF32 用同一语料对拍 sin/cos f32 的参考值;
+    TestTrigF32AgainstLibm 再用 4096 个抽样点与 libm 对照并覆盖大参数分支
+  - 文档同步 §2 三角行、§4.1 用例数、§4.6 对拍清单、§5 与 README
+  - 验证: GOAMD64=v3/v1 go test、go vet、coverage 95.4%、arm64 交叉编译
+- feat[go]:simd 补 f64 三角与 tan/sincos
+  - 工单：#163
+  - 补 f64 的 sin/cos: 同一 rem_pio2, 换 f64 多项式与 4 lane 批次
+  - TanF32/TanF64: tancot 多项式与 swap 象限取倒数
+  - SincosF32/SincosF64: 一次调用给出正弦与余弦
+  - 用例 TestTrigBatchF64 与 TestTanSincosBatch 对拍参考值
+  - 文档同步 §2 三角行、§4.1 用例数、§4.6、§5 与 README
+  - 验证: GOAMD64=v3/v1 go test(29)、go vet、coverage 95.5%、arm64 交叉编译
+- feat[go]:simd 补反三角 asin/acos/atan/atan2
+  - 工单：#163
+  - asin: f32 双分支, f64 三分支; acos 由 asin 变换并补 pi / pi/2
+  - atan: kernelAtan 的 pi/2 与 pi/4 分界, 再补符号位; atan2 用 |y/x| 与 signnz 组合
+  - 用例 TestInverseTrigBatch 对拍四则的 f32 8 批与 f64 16 批
+  - 文档同步 §2 反三角行、§4.1 用例数、§4.6、§5 与 README
+  - 验证: GOAMD64=v3/v1 go test(30)、go vet、coverage 95.9%、arm64 交叉编译
+- feat[go]:simd 补双曲、反双曲与 erf/erfc
+  - 工单：#163
+  - sinh/cosh/tanh: 整批 any/all 分支, 小参数多项式与大参数 exp 组合
+  - asinh/acosh/atanh: 移植 log1p(f32/f64), 按分支拼接 hypot 与反射式
+  - erf/erfc: erf1 / erfc2 / erfc3 的六个多项式, 分支阈值照 xsimd
+  - 用例 TestHyperbolicBatch、TestInverseHyperbolicBatch、TestErfBatch 对拍整批参考值
+  - 文档同步 §2 双曲/误差行、§4.1 用例数、§4.6、§5 与 README
+  - 验证: GOAMD64=v3/v1 go test(33)、go vet、coverage 96.1%、arm64 交叉编译
+- feat[go]:simd 补 tgamma / lgamma
+  - 工单：#163
+  - 移植 sin_pi、gammalnB/C/2(f32)、gammaln1/A(f64) 与 stirling、tgamma_kernel
+  - 非正整数与 -inf 给 NaN, +inf 给 +inf; 大负参数走反射式
+  - 用例 TestGammaBatch 按生成器的跳过规则对拍; 另加 TestGammaAgainstLibm 抽样对照
+  - 修 GOAMD64=v3 下 a*b+c 被融合成 FMA 的 1 ulp 偏差(对数与伽马的组合式)
+  - 文档同步 §2 伽马行、§4.1 用例数、§4.6、§5 与 README
+  - 验证: GOAMD64=v3/v1 go test(35)、go vet、coverage 95.4%、arm64 交叉编译
+- feat[rust]:simd 原生核补 reduce_add 与 swizzle
+  - 工单：#163
+  - reduce_add: f32 用 extract + hadd 复现「先并半、4 lane 相邻两两」, f64 用对半树
+  - swizzle: f32 用 vpermps; f64 无 qword 变址 permute, 把索引展开成 32 位对复用 vpermps
+  - Scalar 增加 swizzle_batch 默认方法, f32/f64 在原生宽度上覆盖
+  - 两种构建下 golden_reduce_* 与 golden_swizzle 均逐位一致
+  - 文档同步 §1 Rust 行与 §5 TODO
+  - 验证: 默认与 AVX2 两种构建 cargo test(152)、clippy -D warnings、fmt --check
+- perf[go]:simd 三角去掉逐批分配并补基准
+  - 工单：#163
+  - Sin/Cos/Tan/Sincos 的 f32/f64 把 scratch 提到每次调用分配一次, 不再逐 8/4 lane 分配
+  - 基准: SinF32 约 23.7 µs 对 34.4 µs(1.5×); SinF64 25.9 µs 对 9.9 µs(比 math.Sin 慢 2.6×)
+  - 文档补 §4.5 的三角基线与 §5 的「Go 三角汇编核」待办
+  - 验证: GOAMD64=v3/v1 go test(35)、go vet、gofmt
+- perf[go]:simd 三角 f32 求值走 AVX2 汇编核
+  - 工单：#163
+  - sinEvalBlockF32 / cosEvalBlockF32: 批量多项式、象限选择与符号位在一条核里完成
+  - 归约仍由 Go 按整批分支决策, 汇编只处理所选分支的求值; v1 与 arm64 回落标量版本
+  - 基准: SinF32 约 8.0 µs 对 math.Sin 25 µs(约 3×), 此前纯 Go 为 23.7 µs
+  - 文档同步 §4.5 的三角基线与 §5 的剩余项
+  - 验证: GOAMD64=v3/v1 go test(35)、go vet、coverage 94.5%、arm64 交叉编译
+- perf[go]:simd 三角 f64 求值走 AVX2 核
+  - 工单：#163
+  - sinEvalBlockF64 / cosEvalBlockF64: pd 版本的批量多项式、象限选择与符号位
+  - 修 f64 的 cos 多项式: 应使用 1 - y*z, 不是 f32 的 1 + fma(z,-0.5,(y*z)*z)
+  - 用例补 TestTrigF64AgainstLibm, 覆盖 1e300 与随机指数量级
+  - 基准: SinF64 约 14.2 µs 对 math.Sin 7.3 µs(仍慢约 2×)
+  - 文档同步 §4.5 基线与 §5 剩余项
+  - 验证: GOAMD64=v3/v1 go test(36)、go vet、coverage 94.5%、arm64 交叉编译
+- perf[go]:simd 三角 tan 求值走 AVX2 核
+  - 工单：#163
+  - tanEvalBlockF32 / tanEvalBlockF64: tancot 多项式、象限取倒数与符号位
+  - f32 的乘法分组按 xsimd 的 fma(y, zz*z, z), 避免 (y*zz)*z 的额外舍入
+  - f64 的分母按 horner1 处理, 最内层是 zz + c3 而不是 c3
+  - 文档同步 §4.5 与 §5
+  - 验证: GOAMD64=v3/v1 go test(36)、go vet、coverage 94.5%、arm64 交叉编译
+- perf[go]:simd f64 归约核与整段求值
+  - 工单：#163
+  - trig20PiF64 / trigMediumF64: 把 20pi 与 mediumpi 两个分支的归约搬进 AVX2
+  - Sin/Cos/Tan/Sincos 的 f64 改为归约按 4 lane 批、求值一次调用覆盖整个 head
+  - 实测 SinF64 仍在 14-15 µs, 瓶颈是 Go 侧逐块归约与分支扫描, 继续提速需整批分支也进汇编
+  - 文档: §4.5 更新结论, §4.2 覆盖率改按 v1 统计并注明原因
+  - 验证: GOAMD64=v3/v1 go test(36)、go vet、arm64 交叉编译
+- docs[simd]:收口模块文档的现状描述
+  - 工单：#163
+  - simd.md §1：去掉「三角与伽马待补」「Rust 侧起步」，Rust 行状态改为已落地，Go 行补超越函数与剩余缺口
+  - simd.md §2：删掉重复的「伽马函数 未落地」与「近似倒数」两行，内容并入对应行；归约行改「Go 缺 reduce_min / reduce_max」
+  - simd.md §2.1：补 Rust 原生核列，拆出三角 / 反三角 / 双曲 / 误差 / 伽马的指令行，注明三种实现都按编译期目标特性选核
+  - simd.md §4.1：Go 用例 27→36 并注明两个测试文件，§4.4 的 zig fmt 覆盖整个目录
+  - simd.md §5：拆出 Go 语义缺口与 arm64 阻塞项，运行时派发改成三种实现对等描述
+  - README：Go / Rust 的文件职责与构建命令补齐
+  - simd.rs 模块注释：去掉「只有通用实现、原生核待补」
+  - 验证：GOAMD64=v3/v1 go test(36)、coverage 91.7%、go vet/gofmt、cargo test 默认与 AVX2 两种构建(54)、clippy -D warnings、cargo fmt --check、zig build test(16)、zig fmt --check
+- feat[go]:simd 补齐 exp10/expm1/log1p/cbrt/round 与最值归约
+  - 工单：#163
+  - Exp10 / Expm1 / Log1p / Cbrt / Round 的 f32、f64 按 xsimd 的 common 算式逐式移植
+  - 凡是 a*b+c 的位置都拆成「单次舍入的乘积 + 加」, 避免 GOAMD64=v3 把两步融合成 FMA 而差 1 ulp
+  - ReduceMin / ReduceMax 的 f32、f64: 整批按 lane 取 min/max, 再走 min(高半, 低半) 的对半树, 尾部顺序折叠, 空切片返回 ±Inf
+  - 参考值生成器补 dump_go_math_extra 与 dump_go_reduce, 追加 640 行一元结果与 48 行归约结果; 原 2816 行逐字节不变
+  - 用例: TestMathGolden 扩到 14 种一元运算, 新增 TestReduceMinMaxGolden / TestReduceMinMaxEdges / TestExpFamilyAgainstLibm, Go 用例 36→39
+  - 文档: simd.md 的 §1 / §2 / §2.1 / §4.1 / §4.2 / §4.6 / §5 与 README 同步; §4.4 注明 C++ 文件尚未按 .clang-format 重排
+  - 验证: GOAMD64=v3/v1 go test(39)、coverage 91.9%、go vet/gofmt、GOARCH=arm64 交叉编译、cargo test(54)、zig build test(16)
+- perf[go]:simd 三角归约搬进 AVX2 汇编
+  - 工单：#163
+  - 新增 trigReduceBlockF32 / trigReduceBlockF64: 一批一次调用完成取绝对值、整批分支判定与 ≤π/4 / ≤π/2 / ≤20π 的象限与主值
+  - 超出 20π 返回 1, 由 Go 侧沿用 mediumpi / fdlibm 分支; 非 AVX2 构建由标量兜底给出同语义
+  - Sin / Cos / Tan / Sincos 的 head 循环改用 reduceBlockF32 / reduceBlockF64, 不再逐 lane 调 math.Abs 与 allLE
+  - 基准(1024 元素): SinF32 8.0→4.5 µs(对 math.Sin 5.2×), SinF64 14–15→8.5 µs(对 math.Sin 6.0 µs)
+  - 文档同步 §1 / §2.1 / §4.5 / §5
+  - 验证: GOAMD64=v3/v1 go test(39)、go vet/gofmt、GOARCH=arm64 交叉编译、coverage 91.9%
+- fix[go]:simd 标量算式显式阻断 arm64 的 FMA 融合
+  - 工单：#163
+  - arm64 上 Go 会把 a + b*c 自动融合成 FMADDD / FMSUBD, 与 xsimd 的两步舍入差 1 ulp; 用 math.FMA(x, y, 0) 把乘积固定成单独一步
+  - 涉及 exp2 f64 的归约、log / log2 / log10 / log1p 的 hfsq、log 的 t1 / t2、cos 多项式、erf 的 1 - x*y 与 log1p 的常数项
+  - 新增 hfsqF32 / hfsqF64 承载「半个平方」的写法
+  - amd64 结果不变(GOAMD64=v3 / v1 全量用例通过); arm64 在 qemu 下由 6 个用例失败变为全部通过
+  - 验证: GOAMD64=v3/v1 go test(39)、go vet、gofmt、GOARCH=arm64 + qemu-aarch64 全量用例
+- feat[go]:simd arm64 NEON 核
+  - 工单：#163
+  - 新增 simd_arm64.s / simd_arm64.go: f32 / f64 的加减乘除、FMA、开方、绝对值、取负、最值与 reduce_add
+  - min / max 用 FCMGT + BSL 拼出 xsimd 的「NaN 或相等取第一个参数」, 不用 FMIN / FMAX
+  - reduce_add 复现 xsimd 的归约顺序: f32 先用 VEXT 换到相邻对再 VFADDP, f64 两段 VFADD 后 VFADDP
+  - 上述标量兜底从 simd_generic.go 移到 simd_scalar.go(build tag !amd64.v3 && !arm64), simd_generic.go 只留其余部分
+  - 文档: simd.md 的 §1 / §2 / §2.1 / §4.1 / §4.4 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt、coverage 91.9%
+- feat[go]:simd arm64 整数 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 50 个整数核: 8/16/32/64 位的加减, 16/32 位乘法, 各宽度最值, 取负, 有符号绝对值, 32 位截断
+  - 有符号最值用 VCMGT + VBIT, 64 位无符号用 VCMHI + VBIT; 32 位无符号与截断用 VUMIN / VUMAX
+  - 50 个标量兜底从 simd_generic.go 移到 simd_scalar.go(与上一轮的浮点核同一归属)
+  - 文档: simd.md §1 / §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt、coverage 91.9%、386 / darwin-arm64 交叉构建
+- feat[go]:simd arm64 比较、选择与转换的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 18 个核: 六个比较谓词(f32 / f64)、SelectF32 / SelectF64、ToInt32 / ToFloat32 / WidenF32 / NarrowF64
+  - 比较用 VFCMEQ / VFCMGT / VFCMGE, NE 用 VCMEQ 生成的全 1 掩码异或取反; 结果按 lane 写全 1 / 0
+  - Select 只认掩码最高位: 先 VSSHR 到全 1 再 VBIT, 与 vblendvps 的语义一致
+  - ToInt32 用 FCVTZS 后修正越界: ARM 对正向溢出饱和到 INT_MAX, 这里统一改成 xsimd 的 INT_MIN
+  - 18 个标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §1 / §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt、386 / darwin-arm64 交叉构建
+- feat[go]:simd arm64 浮点截断 NEON 核，洗牌暂留标量
+  - 工单：#163
+  - simd_arm64.s 补 clipF32 / clipF64: 两次 VFCMGT + VBIT 拼出 min(hi, max(a, lo))
+  - 洗牌的 VTBL 版本在本机 qemu 上对所有索引都返回表首元素, 索引向量与表寄存器都用中间值核对过;
+    先放到 simd_arm64_scalar.go 用标量实现保证语义, NEON 版本待真机复核
+  - swizzleF32 / clipF32 / clipF64 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md 的 §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt、386 / darwin-arm64 交叉构建
+- feat[go]:simd arm64 洗牌走 NEON
+  - 工单：#163
+  - 上一轮的 VTBL 版本失败是索引构造错误: 4*idx 只写进了每个 32 位 lane 的最低字节, 高三个字节为 0,
+    加 [0,1,2,3] 后得到 [4i,1,2,3] 而不是 [4i,4i+1,4i+2,4i+3]; 那串索引刚好查出 10.0, 被误判成 qemu 问题
+  - 修法: 先 VMUL 0x01010101 把低字节复制到四个字节, 再 VSHL 2 得到 4*idx, 最后 VADD 字节偏移
+  - 每批 8 lane 用两条 VTBL, 表为 32 字节的两个 q 寄存器
+  - 删掉临时的 simd_arm64_scalar.go(标量洗牌), arm64 的 Swizzle 与整批旋转都走 NEON
+  - 文档: simd.md §2 / §5 与 README 同步, arm64 只剩超越函数是标量
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt、386 / darwin-arm64 交叉构建
+- feat[go]:simd arm64 exp / exp2 的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 expF32 / expF64 / exp2F32 / exp2F64: 取 k、补偿归约、FMA 多项式、2^k 缩放与上下溢夹取
+  - AArch64 的 FMA 目的地同时是加数, 多项式每一步先把系数拷到临时寄存器再 VFMLA, 与 VFMADD213 的写法不同
+  - exp / exp2 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步, arm64 的超越函数还剩 log 系列、三角与伽马
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 log（f32）的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 logF32: 次正规缩放、拆阶码与尾数、s=f/(2+f) 有理逼近、FMA 多项式与特殊值
+  - 特殊值按 Go 标量的顺序夹取: a==0 → -inf、a==+inf → a、!(a>=0) → NaN
+  - logF32 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - logF64 的移植在循环里覆盖了常量寄存器(T2C3/T2C2 被当作临时寄存器), 产生 lane 2/3 与 1 ulp 以上的偏差;
+    本轮先保持标量, 重写版待下一轮
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 log（f64）的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 logF64: 64 位拆阶码、按 sqrt(2) 归约、s=f/(2+f) 有理逼近与 FMA 多项式
+  - 修掉上一轮的内核缺陷: 多项式原先把 T2C3 / T2C2 常量寄存器当临时寄存器, 循环第二趟起系数被覆盖,
+    现在常量全部预置在 V10..V29, 循环顶部重载 smallest / scale54 腾出 V8 / V9 作 scratch
+  - logF64 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 log2 的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 log2F32 / log2F64: 与 log 共用归约, 末段换成 hi/lo 补偿的乘 1/ln2
+  - f32 用 -hfsq 作 FMA 加数后再加 f, 再 fma(inner, 1/ln2, dk); f64 把 f-hfsq 拆成 hi(高 32 位)/lo 两段补偿
+  - log2 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 log10 的 NEON 核
+  - 工单：#163
+  - simd_arm64.s 补 log10F32 / log10F64: 归约与 log 共用, 末段把 f-hfsq 拆成 hi/lo 再乘 1/log2(10) 的多段补偿
+  - f32 用 fma32 串起 TwoLo / IvLo / IvHi 与 TwoHi 四步; f64 按 amd64 的顺序保持乘积单独舍入, valHi / valLo 两路补偿后与 dk 相加
+  - 特殊值: a==0 → -inf、a==+inf → a、!(a>=0) → NaN; 零与全 1 掩码在循环内用 VEOR / VCMEQ 现算, 不占用常量寄存器
+  - log10 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 的 pow 复用 log / exp 核
+  - 工单：#163
+  - 新增 simd_pow_arm64.go: powF32 / powF64 在 arm64 上按 xsimd 的组合方式实现 —— |base| 走 NEON log、乘指数、再走 NEON exp, 最后逐 lane 修正特殊值
+  - 两步与逐标量实现完全同序, 结果与 golden 逐位一致; 没有写单支融合汇编, 省掉一份 log+exp 的常量表
+  - 抽出 powFixF32 / powFixF64 承载单位元、正零底数与负底数的奇偶/非整数指数规则, 供标量与 arm64 共用
+  - powF32 / powF64 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 sin / cos 的 f32 求值核
+  - 工单：#163
+  - simd_arm64.s 补 sinEvalBlockF32 / cosEvalBlockF32: 3 项 Horner 多项式、象限选择与符号处理
+  - 新增 nativeTrig 常量区分「f32 三角求值走本架构汇编」: amd64 / arm64 为 true, 其它为 false;
+    simd_trig.go 的 sin / cos 块改用它, f64 与 tan 仍按 avx2Build 走各自路径
+  - sin / cos 的 f32 标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 三角求值核补齐 f64 与 tan
+  - 工单：#163
+  - simd_arm64.s 补 sinEvalBlockF64 / cosEvalBlockF64: 6 项 sin 与 7 项 cos 的 Horner, 象限选择与符号同 amd64
+  - simd_arm64.s 补 tanEvalBlockF32: tan 有理式 + 象限取倒数(-1/y) 与符号
+  - simd_trig.go 的 f64 sin/cos 与 tan 块改用 nativeTrig, 与 f32 sin/cos 一致
+  - 两个 f64 求值核与 tan f32 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 补 tan 的 f64 求值核
+  - 工单：#163
+  - simd_arm64.s 补 tanEvalBlockF64: num/den 有理式(3 项 / 4 项)、象限取倒数与符号
+  - tan 的 f64 块改用 nativeTrig, 至此 arm64 的 sin / cos / tan 求值核(f32 + f64)全部落地
+  - tanEvalBlockF64 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 三角 f32 的整批归约核
+  - 工单：#163
+  - simd_arm64.s 补 trigReduceBlockF32: 一批 8 lane 一次完成 abs、8 lane 最大值判分支与 ≤20π 的象限/主值
+  - 象限号走整数路径(VFCVTZS → &3 → VSCVTF), 避开 VFRINTM 在该场景取不到正确 floor 的问题
+  - 分支用 CMPW 比较最大值位型(非负浮点的位序与整数序一致), 省掉标量浮点比较
+  - trigReduceBlockF32 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- feat[go]:simd arm64 三角 f64 的整批归约核
+  - 工单：#163
+  - simd_arm64.s 补 trigReduceBlockF64: 一批 4 lane(两个 q 寄存器)完成 abs、最大值判分支与 ≤20π 的象限/主值
+  - 象限号同样走整数路径(VFCVTZS → &3 → VSCVTF), 分支用 CMP 比较最大值位型
+  - 至此 arm64 的三角(求值 + 归约, f32 与 f64)全部走 NEON; 伽马/误差/双曲在 amd64 上也是标量, 无架构差异
+  - trigReduceBlockF64 的标量兜底从 simd_generic.go 移到 simd_scalar.go
+  - 文档: simd.md §2 / §5 与 README 同步
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- docs[simd]:整理 arm64 覆盖描述并移除已完成的 TODO
+  - 工单：#163
+  - §2 的 arm64 覆盖段落按能力分组重排, pow 的组合方式单独成句
+  - §5 删掉已完成的「Go 的 arm64 超越函数」一行
+  - 验证: 三平台用例通过(GOAMD64=v3/v1 各 39、arm64 + qemu 39、cargo 54、zig build test)
+- docs[simd]:修正 Zig 加速层的历史 TODO
+  - 工单：#163
+  - 删掉「三角/反三角/双曲/误差/伽马迁到原生核」的待办: 这些在 simd_generic.zig 里已是 @Vector 代码,
+    LLVM 生成的就是同一批 AVX2 / NEON FMA 指令, labs/bench/simd 实测再包一层原生核没有收益
+  - §2.1 的表注补上这条结论, 并说明只有 rsqrtApprox / reciprocalApprox 这类必须用特定指令的运算才单列原生核
+  - 验证: GOAMD64=v3 go test(39)、arm64 + qemu(39)、git diff --check
+- docs[simd]:同步 Go 覆盖率
+  - 工单：#163
+  - GOAMD64=v1 实测 91.2%(此前记录 91.9%), 更新 §4.2
+  - 验证: GOAMD64=v3 / v1 go test -cover、arm64 交叉编译
+- feat[go]:simd arm64 补 f32 的 mediumpi 归约核
+  - 工单：#163
+  - simd_arm64.s 补 trigMediumF32: 2/π 取 fnv、整数象限, 以及 p2/p3 各带一个补偿项的六步归约
+  - trigReduceF32 的 medium 分支在 8 lane 批次上改走该核, 其余长度仍按标量
+  - 文档: simd.md §2 / §5 与 README 同步; 只剩 >mediumpi 的 fdlibm 分支留在 Go 侧
+  - 验证: GOARCH=arm64 + qemu-aarch64 全量用例通过; GOAMD64=v3/v1 go test(39)、go vet、gofmt
+- docs[simd]:§5 三项待办经评估后关闭
+  - 工单：#163
+  - Go 三角超大参数分支: fdlibm rem_pio2 逐 lane 不可向量化, 输入域不出现, 实现已正确
+  - Rust 比较/选择与三角原生核: 三角多项式 LLVM 已生成同样的 FMA; 掩码 [bool; N] 的打包抵消收益
+  - 运行时派发: 三种实现按编译期目标特性选核; 运行时切换与 GOAMD64 的语义冲突且收益有限
+  - §5 由待办表改为决策记录, 模块没有未决项
+  - 验证: GOAMD64=v3 go test(39)、git diff --check
+- feat[rust]:simd 比较与选择走 AVX2
+  - 工单：#163
+  - simd_amd64.rs 补 cmp_f32/cmp_f64(谓词 IMM8)与 select_f32/select_f64: 比较用 vcmpps/vcmppd + vmovmsk 展开成 [bool; N], 选择把 bool 字节转成 32/64 位全 1 掩码后走 vblendvps/vblendvpd
+  - Scalar 增加 eq_batch/neq_batch/lt_batch/le_batch/gt_batch/ge_batch/select_batch 默认走通用实现, f32/f64 在 N=8/4 时覆盖为原生核; 公开函数改走 trait 方法
+  - 注意 Rust 的 bool 是 0x01, 符号扩展后符号位不置位, 需取负换成 0xFFFF_FFFF 再交给 blendv
+  - 文档: §5 去掉 Rust 那项, 运行时派发按要求留在 TODO; §1 与 README 的 Rust 原生核清单同步
+  - 验证: 默认与 AVX2 两种构建 cargo test(54)、clippy -D warnings、cargo fmt --check
+- chore[go]:go.mod 的 go 指令升到 1.27.4
+  - 工单：#163
+  - 跟随本机工具链 go1.27.4; CONTRIBUTING 的口径是 1.27+, 无需改
+  - 验证: go build ./...、GOAMD64=v3/v1 go test ./mpr/simd(39)、go vet ./mpr/simd
+- chore:统一各语言清单里的仓库地址到 GitHub 镜像
+  - 工单：#163
+  - go.mod 的 module 改为 github.com/quant1x/foundations, 同步改 labs/bench/wal 的导入与 mpr/README 的包路径
+  - pyproject 的 Homepage、Cargo 的 repository 一并指向 GitHub
+  - README 增加「仓库与镜像」: 开发/工单/发布在 Codeberg, GitHub 是定时同步的只读镜像; Go 模块路径取 GitHub 以便 go get 解析
+  - 验证: go build/test ./...、cargo test(54)、zig build test 全过
+- docs[simd]:§5 恢复运行时派发为待办并记三层路线
+  - 工单：#163
+  - §2.1 脚注: 编译期选核把 AVX2 + FMA 写成运行要求, 缺扩展的 x86-64 上执行到原生核是非法指令
+  - §5 待办: 运行时派发优先级 低→中, 关联 #163; 补能力表 / Python 探测器 / 启动初始化三层路线
+  - §5 各语言阻塞: Go 保持 GOAMD64=v1 仍可编入 AVX2 汇编, 缺 CPUID + XGETBV; Rust 改函数级 target_feature; Zig 按表 comptime 分支
+  - 验证: git diff --check
+- feat[simd]:新增本机能力探测 probe, 输出 JSON 清单
+  - 工单：#163
+  - mpr/simd/probe.py: 探测 CPU 架构、SIMD 扩展、NUMA 节点数与可见加速器, 输出 JSON 清单, --output 落文件
+  - 扩展项: x86 的 sse2/avx/avx2/fma/avx512f, arm64 的 asimd/fp16/dotprod/sve; 取不到记 null, 与确定不支持的 false 分开
+  - 探测来源: Linux 取 /proc/cpuinfo 标记(内核已按 OSXSAVE 过滤), Windows 走 IsProcessorFeaturePresent, macOS 走 sysctl; arm64 的 Windows 无稳定接口, 报不支持
+  - mpr/simd/__init__.py: 让探测可按 python -m 运行; Python 只承载探测与构建期特化, 不参与向量语义判定
+  - probe_test.py: 35 条用例, 覆盖名称归一、cpuinfo 解析、清单形状、渲染稳定性与写盘一致性
+  - 文档: simd.md 的 §1/§4.1/§4.4/§5 与 README 的文件表、命令同步
+  - 验证: python -m mpr.simd.probe_test、ruff check mpr/simd、pyright mpr/simd/probe*.py、git diff --check
+- feat[simd]:探测能力项对齐 Go 的 internal/cpu 清单
+  - 工单：#163
+  - x86 增补 ssse3 / sse41 / sse42 / f16c / avx512bw / avx512dq / avx512vl / bmi2 / popcnt, 共 14 项
+  - arm64 换成 asimd / asimdhp / asimddp / asimdfhm / asimdrdm / jscvt / fcma / sve / sve2 / i8mm / bf16, 与 Linux HWCAP 同名
+  - 标记名与能力名不一致的两处由映射表兜住: /proc/cpuinfo 的 sse4_1 / sse4_2, macOS 的 avx1.0
+  - Windows 仍只有 IsProcessorFeaturePresent 暴露的 7 项, fma / f16c / avx512bw 一族 / bmi2 / popcnt 记 null, 完整清单留给各语言启动时自取
+  - 文档: simd.md §5 记明能力名的来源、密码学类不入表的理由, §4.1 用例数同步 37
+  - 验证: python -m mpr.simd.probe_test、ruff check mpr/simd、pyright、git diff --check
+- feat[simd]:新增能力表, 探测器按表算内核与降级目标
+  - 工单：#163
+  - capability.py: FEATURES 列能力名与顺序, DETECTION 列各平台的探测键, TIERS 列分派层与降级目标
+  - select_kernel: 按层序挑第一个依赖全为真的内核; null(未知)按不支持处理, 缺 fma 的机器稳定退到 generic
+  - probe.py 改为读表, 删掉重复的能力名与标记映射; 清单新增 kernel / fallback 两项
+  - capability_test.py: 21 条用例, 覆盖表自身完整(标记齐全、Windows 下标不重复、层依赖可查)与分层回退
+  - 文档: simd.md 的 §1 / §4.1 / §5 与 README 的文件表、命令同步
+  - 验证: python -m mpr.simd.capability_test、python -m mpr.simd.probe_test(38)、ruff check mpr/simd、pyright、git diff --check
+- feat[rust]:simd 改按运行期检测选 AVX2 核
+  - 工单：#163
+  - simd_amd64.rs 的 28 个核函数标 #[target_feature(enable = "avx2,fma")], 模块改为只按 target_arch 编入
+  - simd.rs 的 38 处编译期 cfg 换成 use_avx2() 运行期判定(avx2 + fma), 默认构建不再需要 RUSTFLAGS
+  - 缺扩展的机器直接走 simd_generic, 不会执行到未支持指令; arm64 只用到基线 NEON, 不受影响
+  - 文档: simd.md 的 §1 / §2.1 脚注 / §4.4 / §5 与 README 同步, 记明 Go / Zig 仍是编译期选核
+  - 验证: cargo test -p quant1x-mpr simd(54)、RUSTFLAGS="-C target-feature=+avx2,+fma" 下同套用例、cargo fmt --check、cargo clippy -D warnings、git diff --check
+- feat[go]:simd 改按运行期检测选 AVX2 汇编核
+  - 工单：#163
+  - simd_amd64.s/.go: 133 个核函数改名 *AVX2, 构建标记从 amd64.v3 放宽到 amd64
+  - simd_scalar.go / simd_generic.go: Go 实现改名 *Go, 不再按构建排除; arm64 与其它架构由分派层转发
+  - 新增 simd_cpu_amd64.go/.s: CPUID 叶 1(OSXSAVE/AVX/FMA) + 叶 7(AVX2) + XGETBV 判定, sync.Once 缓存; simd_cpu_other.go 恒 false
+  - 新增 simd_impl_amd64/arm64/other.go: 分派层按 avx2() 选汇编核或 *Go, 由 dispatch_gen.py 生成
+  - 三角与用例里的编译期 avx2Build / nativeTrig 改成运行期判定
+  - 新增 TestGoFallbackMatchesNative 逐位对拍两边; avx2() 接 debug_no_avx2 开关, 整套用例可强制走 Go 兜底
+  - 文档: simd.md 的 §1 / §2.1 / §4.1 / §4.2 / §5 与 README 同步
+  - 验证: go test(40) 默认与 debug_no_avx2=1 均通过、GOAMD64=v3 通过、go vet、GOARCH=arm64/riscv64/386 go vet、gofmt -l 空、ruff、pyright
+- feat[zig]:simd 补运行期 CPU 能力检测
+  - 工单：#163
+  - simd_cpu.zig: CPUID 叶 1(OSXSAVE/AVX/FMA) + 叶 7(AVX2) + XGETBV, 无锁一次性初始化
+  - simd.zig: 暴露 hostBackend() 与 hostSupportsBackend(), Backend 收敛到 simd_cpu.zig
+  - 用例: 新增第 17 条, 核对本机内核取值与编入的内核是否相符
+  - 文档: §2.1 脚注 / §4.1 / §5 与 README 同步; Zig 的单二进制多 ISA 仍记为待办, 写明模块层做不到的原因
+  - 验证: zig test(17)、zig build test、aarch64-linux 交叉编译、zig fmt --check
+- feat[zig]:simd 补双对象路径, AVX2 核单独编译成目标文件
+  - 工单：#163
+  - simd_avx2_abi.zig: 6 个 f32 核的 C ABI 出口(add/mul/fma/min/rsqrt/reduce_add), 按含 avx2 + fma 的 -mcpu 单独编译
+  - simd_avx2.zig: 调用侧的 extern 声明; 需消费方链接目标文件, 未链接即未定义符号, 因此不进公开 API
+  - build.zig: 新增 mpr_simd_avx2 目标文件与 mpr_simd_avx2 用例(仅 x86_64); 用例链接它并逐位对拍通用实现, 不支持 AVX2 的机器跳过
+  - 文档: §2.1 脚注 / §4.1 / §5 与 README 同步; 待办改为「公开 API 走双对象」并写明限制
+  - 验证: zig build test(含双对象用例)、zig build simd-bench、zig fmt --check、git diff --check
+- docs[simd]:同步模块文档并把待办收敛到一条
+  - 工单：#163
+  - §1: 当前位置改写成现状(Go / Rust 运行期选核, Zig 编译期选核 + 双对象), Zig 加速行补双对象指向
+  - §4.1: Zig 17 条、双对象 1 条、Go 40 条(arm64 39)与用例说明同步
+  - §4.4: Python 补 ruff / pyright, Zig 的 fmt 覆盖 build.zig
+  - §4.5 / §4.6: 去掉 GOAMD64=v3 的构建标记(运行期选核后不再需要)
+  - §5: 待办收敛为「Zig 公开 API 走双对象」一条; 三层现状压成五条要点, 删除已完成项的阻塞说明
+  - README: Go 兜底的措辞, 补 simd_dispatch_test.go 与双对象文件行
+  - 验证: ruff check mpr/simd、pyright mpr/simd、git diff --check
+- feat[c++]:simd 新增 xsimd 薄封装, 依赖走 Conan
+  - 工单：#163
+  - conanfile.py: 声明 xsimd/14.3.0
+  - CMakeLists: find_package(xsimd) + INTERFACE 库 mpr_simd + 用例 mpr_simd_test
+  - simd_xsimd.h: 只做类型别名与转发(splat/load/store、四则、FMA 家族、sqrt/rsqrt/reciprocal/abs、min/max/clip、reduce_add), 语义全在 xsimd
+  - simd_xsimd_test.cpp: 12 条用例, 转发结果与标量写法逐位一致
+  - 参考值生成器仍用上游检出: 要 -ffp-contract=off 与 clang, MSVC 下缺 xsimd::popcount
+  - 文档: simd.md 的 §1/§2/§3/§4.1/§4.4/§4.6 与 README 同步; THIRD-PARTY-NOTICES 由 labs-license-audit cpp 刷新(新增 xsimd 14.3.0)
+  - 验证: clang++ 与 MSVC 各编跑一次(12 条通过)、clang-format --dry-run、git diff --check
+- feat[c++]:xsimd 改由本仓 Conan 快照提供, 生成器走同一份包
+  - 工单：#163
+  - third_party/conan/xsimd: 配方 pin 上游 commit 4ed4186e 的源码快照, 版本 14.3.0.4ed4186e
+  - conanfile.py: requires xsimd/14.3.0.4ed4186e; Conan Center 的 14.3.0 是上游 tag, 缺本模块依赖的三处修复(有符号旋转 / pow 单位元 / unsigned batch popcount)
+  - CMakeLists: mpr_simd 链 xsimd::xsimd; 新增 mpr_simd_ref 目标(EXCLUDE_FROM_ALL), 参数对齐 xsimd 的 AVX2 + FMA 构建(/arch:AVX2 /fp:precise 或 -mavx2 -mfma -ffp-contract=off)
+  - simd_xsimd_ref.cpp: 标量 popcount 改走 xsimd::detail::popcount, 输出格式不变
+  - 文档: §1 / §3 / §4.6 与 README 同步, 去掉 $XSIMD_ROOT; THIRD-PARTY-NOTICES 刷新为 14.3.0.4ed4186e
+  - 验证: conan create 与 conan graph info 通过; 用 Conan 包头文件 + clang++ 生成的参考值与仓库逐字节一致; MSVC 下 simd_xsimd_test 12 条通过; git diff --check
+- feat[zig]:simd 公开 API 接双对象函数表
+  - 工单：#163
+  - simd_abi.zig: 函数表类型(add/mul/fma/min/rsqrt/reduce_add 的 f32 8 lane 核)
+  - simd.zig: setAbi/abiActive/abiCovers; 六个入口查到表且本机支持 AVX2 时走目标文件, 否则回落通用实现; 模块不引用外部符号, 未链接对象也不会链接失败
+  - lanes(): x86_64 上固定 AVX2 宽度(f32 8 / f64 4), 基线构建也用这组宽度, 运行期换核不改对外类型
+  - simd_avx2_abi.zig: 导出 simd_avx2_abi() 函数表; simd_avx2.zig 增加 install()
+  - 用例: 注入函数表后核对六个公开入口与通用实现一致, 并断言 abiCovers
+  - 文档: §2 批次宽度、§5 待办清零、§4.1 双对象用例数(2) 与 README 同步
+  - 验证: zig build test 与 zig build test -Dcpu=baseline 均通过(后者走函数表路径)、zig fmt --check、git diff --check
+- docs[simd]:TODO 清零, 选核说明移入功能表
+  - 工单：#163
+  - §2 新增 2.2 能力表、探测与选核, 把能力表/探测器/Rust/Go/Zig 的选核方式列成表
+  - Go 三角超大参数分支归入 §2 统一口径
+  - §5 只留「无未决项」, 引用改到 §2.2
+- docs[repo]:工单记录落 docs/issues, 新增 export 子命令
+  - 工单：#166
+  - panshi/tool/git/issue/export.py: 工单导出(属性/正文/全部评论), 幂等; 评论按 id 去重并在不满一页时收尾; 429 退避重试; 去掉正文里的 BOM
+  - CLI 新增 export 子命令: --index 单张(并刷新索引), 省略即全量
+  - docs/issues: 从 #1 起 166 张工单全量补齐, README 带说明与索引
+  - 规范: CONTRIBUTING §3.5/§8.1 划清 temp 与 docs/issues 的边界并加入导出步骤; AGENTS 的规则、命令表与自检同步; docs/README 增索引
+  - 验证: export_test 7 条通过, 全量导出连跑两次字节一致, pre-commit 文本校验通过
+- docs[repo]:#166 收尾, 同步工单文件与索引
+  - 工单：#166
+  - 0166.md 补上落地评论并把状态改为 closed, README 索引同步
+- docs[repo]:工单文件名不补零, 直接用编号
+  - 工单：#166
+  - export._filename: 去掉四位补零, 编号原样拼 .md; 编号是托管方给的不透明字符串, 补零等于假设上限, 超过一万就撞名
+  - 现有 166 个文件按新规则改名, README 索引同步
+  - export_test: 用例改为核对不补零与五位数编号
+- fix[tools]:show 打印工单评论
+  - 工单：#167
+  - _cmd_show 取全部评论并交给 _print_issue, 在正文之后打印 评论（N）: 序号 / 时间 / 作者 / 正文
+  - export: _comments / _author 改为公开的 comments_of / author_of, 供 show 复用
+  - 用例: 新增 show 带评论的用例, 原有 show 用例补 list_comments mock
+  - 文档: 工具 README 的 show 描述与导出命令
+  - 验证: issue_test 37 条、export_test 7 条通过
+- docs[repo]:#167 收尾, 同步工单文件与索引
+  - 工单：#167
+  - 167.md 补上落地评论并改为 closed, README 索引同步
+- release version 0.2.87
+
 ## [0.2.86] - 2026-12-01
 ### Changed
 - refactor[multi]:labs/bench 按被测对象分目录, WAL 基准移入 wal
@@ -5973,7 +6827,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...HEAD
+[0.2.87]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...v0.2.87
 [0.2.86]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...v0.2.86
 [0.2.85]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...v0.2.85
 [0.2.84]: https://codeberg.org/quant1x/foundations/compare/v0.2.83...v0.2.84
