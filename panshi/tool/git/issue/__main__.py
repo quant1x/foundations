@@ -4,9 +4,9 @@
 
 """命令行入口: `labs-git-issue <create|edit|show|list|comment|label|milestone>`。
 
-托管方由 `--host` 选(缺省取 origin 远端域名的第一段, 再退回 codeberg), 差异收在各自的
-provider 模块; 这里只做参数解析、分发与打印。仓库标识缺省也按 origin 地址里的 `owner/name`
-推导, 与 `--host` 同一口径。
+托管方由 `--host` 选(缺省取 origin 远端域名的第一段; 没有 origin 才退回 codeberg,
+域名不认识时要求显式指定, 不静默换一家), 差异收在各自的 provider 模块; 这里只做参数解析、
+分发与打印。仓库标识缺省也按 origin 地址里的 `owner/name` 推导, 与 `--host` 同一口径。
 令牌默认取项目根与用户主目录的 `.env`(项目根覆盖同名键), 都没有时才读同名环境变量;
 键名按仓库地址域名第一段大写 + `_TOKEN` 推出, 不落在命令行里。完整的默认值链见 `--help`。
 """
@@ -26,7 +26,7 @@ from . import github as _github
 from . import labels as _labels
 from . import export as _export
 from . import sync as _sync
-from ._base import GitHostError, Issue, origin_host
+from ._base import GitHostError, Issue, origin_host, setting
 from . import codeberg as _codeberg
 
 HOSTS = {"codeberg": _codeberg, "gitee": _gitee, "github": _github}
@@ -133,8 +133,11 @@ def _cmd_edit(args: argparse.Namespace) -> int:
     slug = API.repo_name(args.repo)
     if args.label:
         _warn_dropped(_host_name(), args.label, slug)
+    assignees = None
+    if args.assignee is not None:
+        assignees = [name for name in args.assignee if name]
     issue = API.update_issue(args.index, title=args.title, body=body,
-                             labels=args.label or None, assignees=args.assignee or None,
+                             labels=args.label or None, assignees=assignees,
                              due_date=args.due, milestone=args.milestone, state=args.state,
                              repo=args.repo)
     print(f"已更新 #{issue.number}")
@@ -276,7 +279,12 @@ def _cmd_sync(args: argparse.Namespace) -> int:
     """
     source_host = _host_name()
     source_repo = _sync.provider_of(source_host).repo_name(args.source_repo or None)
-    target_repo = _sync.provider_of(args.target_host).repo_name(args.target_repo or None)
+    target_api = _sync.provider_of(args.target_host)
+    target_repo = target_api.repo_name(args.target_repo or None)
+    repo_env = getattr(target_api, "REPO_ENV", "")
+    if not args.target_repo and repo_env and not setting(repo_env) and origin_host() != args.target_host:
+        print(f"注意: 未配置 {repo_env}, 目标仓库取自 origin: {target_repo}; "
+              "不对请传 --target-repo", file=sys.stderr)
     result = _sync.sync_issues(source_host, source_repo, args.target_host, target_repo,
                                skip_assignees=args.skip_assignees, limit=args.limit)
     if result.target_only:
@@ -309,7 +317,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "默认值（通常不用传 --host / --repo）:\n"
             "  host   origin 远端域名第一段: codeberg.org→codeberg, gitee.com→gitee, github.com→github;\n"
-            "         没有 origin 或域名不认识时用 codeberg\n"
+            "         没有 origin 时用 codeberg; 域名不认识时报错, 需显式 --host\n"
             "  repo   <HOST>_REPO (CODEBERG_REPO / GITEE_REPO / GITHUB_REPO) → origin 的 owner/name\n"
             "         → Codeberg/Gitee 的 quant1x/foundations; GitHub 没有内置默认, 必须给 --repo 或 GITHUB_REPO\n"
             "  token  项目根 .env 或 ~/.env 里的 <HOST>_TOKEN (CODEBERG_TOKEN / GITEE_TOKEN / GITHUB_TOKEN),\n"
@@ -372,9 +380,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_body_args(edit)
     edit.add_argument("--label", action="append", default=[],
                       help="标签(整组替换), 可重复传; 本体名或平台标签名均可")
-    edit.add_argument("--assignee", action="append", default=[], help="指派用户名(整组替换)")
+    edit.add_argument("--assignee", action="append", default=None,
+                      help="指派用户名(整组替换); 传空串 `--assignee \"\"` 清空")
     edit.add_argument("--due", default=None, help="截止日期 YYYY-MM-DD; 传空串表示清除")
-    edit.add_argument("--milestone", default=None, help="里程碑标题或 ID")
+    edit.add_argument("--milestone", default=None,
+                      help="里程碑标题或 ID; Codeberg 上传空串表示清除")
     edit.add_argument("--state", default=None,
                       help="原生状态; 可省, 缺省由 --label status/... 推出(单给 status/done 即关单)")
     edit.set_defaults(func=_cmd_edit)
@@ -456,9 +466,14 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     host = args.host
     if not host:
-        # 未指定托管方时按 origin 远端域名的第一段认; 私有域名不在支持列表里就退回缺省
+        # 未指定托管方时按 origin 远端域名的第一段认; 没有 origin 才退回缺省,
+        # 域名不认识时必须报错 —— 静默换成 codeberg 会把写操作发到另一台服务器
         derived = origin_host()
-        host = derived if derived in HOSTS else DEFAULT_HOST
+        if derived and derived not in HOSTS:
+            print(f"失败: origin 指向 {derived}, 不在支持的托管方里; "
+                  f"请用 --host 指定 {' / '.join(sorted(HOSTS))}", file=sys.stderr)
+            return 1
+        host = derived or DEFAULT_HOST
     if host not in HOSTS:
         print(f"失败: 暂不支持 host={host!r}; 目前支持: {', '.join(sorted(HOSTS))}",
               file=sys.stderr)

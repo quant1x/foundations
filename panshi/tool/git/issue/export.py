@@ -24,6 +24,8 @@ INDEX_BEGIN = "<!--ISSUES_START-->"
 INDEX_END = "<!--ISSUES_END-->"
 # 一页的条数: 各托管方的单页上限普遍是 50
 PAGE_SIZE = 50
+# 分页上限: 50 页 × 50 条 = 2500; 到顶还没取完说明接口行为异常, 报错而不是静默截断
+MAX_PAGES = 50
 
 
 def author_of(record: dict) -> str:
@@ -261,18 +263,30 @@ def export_one(API, index: int | str, out_dir: Path, repo: str | None = None) ->
 def list_all(API, repo: str | None = None) -> list[Issue]:
     """取全部工单（open 与 closed），按号码升序
 
+    每页 50 条; 某一页没有新号码说明托管方忽略了 `page`, 直接报错, 不把重复页当成取完。
+
     :param API: 当前托管方的适配模块
     :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 工单列表
+    :raises GitHostError: 分页不前进或超过 `MAX_PAGES` 仍未取完
     """
     issues: list[Issue] = []
+    seen: set[str] = set()
     page = 1
-    while page <= 50:
-        batch = _retry(API.list_issues, state="all", limit=50, page=page, repo=repo)
+    while page <= MAX_PAGES:
+        batch = _retry(API.list_issues, state="all", limit=PAGE_SIZE, page=page, repo=repo)
         if not batch:
             break
-        issues.extend(batch)
+        fresh = [item for item in batch if str(item.number) not in seen]
+        if not fresh:
+            raise GitHostError(f"第 {page} 页没有新工单: 托管方可能忽略了 page 参数; 已取 {len(issues)} 条")
+        seen.update(str(item.number) for item in fresh)
+        issues.extend(fresh)
+        if len(batch) < PAGE_SIZE:
+            break
         page += 1
+    else:
+        raise GitHostError(f"工单超过 {MAX_PAGES * PAGE_SIZE} 条仍未取完, 拒绝静默截断")
     return sorted(issues, key=lambda item: int(str(item.number)) if str(item.number).isdigit() else 0)
 
 

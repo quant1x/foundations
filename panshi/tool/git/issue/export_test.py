@@ -152,6 +152,19 @@ class ExportTest(unittest.TestCase):
             self.assertIn("| [#9](9-另一张.md) | 另一张 | open | type/feature |", text)
             self.assertTrue(text.endswith("尾部\n"))
 
+    def test_list_all_rejects_stuck_pagination(self):
+        """**用例**: 每页都返回同样 50 条时报错, 不把重复页当成取完"""
+        with self.assertRaises(GitHostError):
+            export.list_all(_StuckAPI, repo="owner/repo")
+
+
+class _StuckAPI:
+    """每次调用都返回同一页的假接口"""
+
+    @staticmethod
+    def list_issues(**_kwargs):
+        return [_issue(number=index) for index in range(1, 51)]
+
 
 def _records(start: int, count: int) -> list[dict]:
     """造一页评论记录

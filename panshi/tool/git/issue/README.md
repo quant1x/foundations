@@ -53,7 +53,7 @@ labs-git-issue sync --source-repo NextAccounting/su-zhen-erp
 
 | 配置 | 缺省值 | 覆盖方式 |
 | --- | --- | --- |
-| `--host` | `origin` 远端域名第一段：`codeberg.org` → `codeberg`，`gitee.com` → `gitee`，`github.com` → `github`；无 origin 或域名不认识时用 `codeberg` | `--host codeberg|gitee|github`（写在子命令前） |
+| `--host` | `origin` 远端域名第一段：`codeberg.org` → `codeberg`，`gitee.com` → `gitee`，`github.com` → `github`；无 origin 时用 `codeberg`，域名不认识时报错 | `--host codeberg|gitee|github`（写在子命令前） |
 | `--repo` | `<HOST>_REPO` → `origin` 的 `owner/name` → Codeberg/Gitee 的 `quant1x/foundations`；GitHub 无内置默认，必须给 `--repo` 或 `GITHUB_REPO` | `--repo owner/name`，或设 `CODEBERG_REPO` / `GITEE_REPO` / `GITHUB_REPO` |
 | 令牌 | 项目根 `.env` 或 `~/.env` 的 `<HOST>_TOKEN`（`CODEBERG_TOKEN` / `GITEE_TOKEN` / `GITHUB_TOKEN`）；两处都读，项目根覆盖同名键；都没有时读同名环境变量 | 写进 `.env`；或临时用同名环境变量；没有 `--token` 参数 |
 
@@ -82,8 +82,8 @@ labs-git-issue --host github --repo owner/name list       # 跨平台/跨仓库
 | `gitee.com` | `gitee` | `GITEE_TOKEN` |
 
 解析在 `_base.host_of()` / `_base.token_env()`，三个 provider 各自从自己的站点域名取键名，
-不再各写一份清单。不指定 `--host` 时，取 `git remote get-url origin` 域名的第一段；域名不在
-上表内则退回 `codeberg`，此时用 `--host` 显式指定。令牌键名只认这一种写法，不读
+不再各写一份清单。不指定 `--host` 时，取 `git remote get-url origin` 域名的第一段；没有 origin
+才退回 `codeberg`，域名不认识时直接报错，用 `--host` 显式指定。令牌键名只认这一种写法，不读
 `GH_TOKEN` / `LABS_GIT_TOKEN` 这类别名。
 
 Gitee 的结案映射（实测口径）：
@@ -159,9 +159,9 @@ Gitee 靠工作项状态关单、常常没有结案标签，这时工具会把�
 | **内容** | `title` | 一句话说清要做什么 | 建单时给 |
 | | `body` | 背景 / 需求 / 不在范围 / 验收，见 `.gitea/ISSUE_TEMPLATE/proposal.md` | 建单时给 |
 | **属性** | 标签 `labels` | 名字（工具内部换 ID），三维见 §五 | `--label` |
-| | 指派 `assignees` | 平台用户名，可多人 | `--assignee` |
+| | 指派 `assignees` | 平台用户名，可多人；传空串清空 | `--assignee` |
 | | 截止 `due_date` | `YYYY-MM-DD`（GitHub / Gitee 不支持） | `--due` |
-| | 里程碑 `milestone` | 标题或 ID（GitHub 只接受 number） | `--milestone` |
+| | 里程碑 `milestone` | 标题或 ID（GitHub 只接受 number；Codeberg 传空串清除） | `--milestone` |
 | | 状态 `state` | `open` / `closed` | `--state` / `--close` |
 | **时间** | 创建 / 关闭 | 平台记录，**不可回填** | 不由工具设置 |
 
@@ -218,6 +218,8 @@ labs-git-issue edit --index 12 --assignee wangfeng --label type/feature --label 
 labs-git-issue edit --index 12 --label status/done   # 关单: 状态标签自己带出 closed
 labs-git-issue edit --index 12 --state closed
 labs-git-issue edit --index 12 --due ""   # 清除截止日
+labs-git-issue edit --index 12 --assignee ""   # 清空指派
+labs-git-issue edit --index 12 --milestone ""  # 清除里程碑(Codeberg)
 labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
 labs-git-issue export --index 12 --out docs/issues   # 导出成文件（含评论）
 ```

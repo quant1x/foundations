@@ -18,6 +18,8 @@ from . import codeberg, gitee, github, labels as vocab
 from ._base import GitHostError, Issue, Label, Milestone
 
 PAGE_SIZE = 50
+# 与导出侧同一口径: 50 页 × 50 条 = 2500; 到顶或某页没有新工单都报错, 不静默截断
+MAX_PAGES = 50
 # 只有这两家能当来源: 它们的工单有稳定的内部 ID, 且读取接口已按页打通
 SOURCE_HOSTS = ("codeberg", "gitee")
 TARGET_HOSTS = ("codeberg", "github")
@@ -58,18 +60,29 @@ def provider_of(host: str) -> ModuleType:
 def _all_issues(provider, repo: str) -> list[Issue]:
     """按页读全部工单(含已关闭)
 
+    某页没有新号码说明托管方忽略了 `page`, 直接报错, 不把重复页当成取完。
+
     :param provider: 托管方适配器
     :param repo: 仓库标识
     :return: 工单列表
+    :raises GitHostError: 分页不前进或超过 `MAX_PAGES` 仍未取完
     """
     result: list[Issue] = []
+    seen: set[str] = set()
     page = 1
-    while True:
+    while page <= MAX_PAGES:
         batch = provider.list_issues(state="all", limit=PAGE_SIZE, repo=repo, page=page)
-        result.extend(batch)
+        if not batch:
+            return result
+        fresh = [item for item in batch if str(item.number) not in seen]
+        if not fresh:
+            raise GitHostError(f"第 {page} 页没有新工单: 托管方可能忽略了 page 参数; 已取 {len(result)} 条")
+        seen.update(str(item.number) for item in fresh)
+        result.extend(fresh)
         if len(batch) < PAGE_SIZE:
             return result
         page += 1
+    raise GitHostError(f"工单超过 {MAX_PAGES * PAGE_SIZE} 条仍未取完, 拒绝静默截断")
 
 
 def _all_comments(provider, issue: Issue, repo: str) -> list[dict]:

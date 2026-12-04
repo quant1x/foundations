@@ -516,6 +516,9 @@ def update_issue(index: int | str, *, title: str | None = None, body: str | None
         mid = _milestone_id(milestone, repo, token)
         if mid is not None:
             payload["milestone"] = mid
+        elif str(milestone) == "":
+            # Gitea 用 0 表示摘掉里程碑; `_milestone_id("")` 返回 None 只能表达"不改"
+            payload["milestone"] = 0
     if state is not None:
         if state not in ("open", "closed"):
             raise CodebergError(f"state 只能是 open / closed, 收到 {state!r}")

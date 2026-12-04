@@ -273,6 +273,15 @@ class CodebergAdapterTest(unittest.TestCase):
             codeberg.update_issue(7, labels=["type/bug", "status/done"], repo="owner/repo", token="secret")
         self.assertEqual(request.call_args.kwargs["payload"]["state"], "closed")
 
+    def test_clear_assignees_and_milestone(self):
+        """**用例**: 空指派与空里程碑写进报文, 分别用 `[]` 与 `0` 表示清除"""
+        record = _record(number=7, state="open")
+        with patch.object(codeberg, "_request", return_value=record) as request:
+            codeberg.update_issue(7, assignees=[], milestone="", repo="owner/repo", token="secret")
+        payload = request.call_args.kwargs["payload"]
+        self.assertEqual(payload["assignees"], [])
+        self.assertEqual(payload["milestone"], 0)
+
 
 class GiteeAdapterTest(unittest.TestCase):
     def test_issue_maps_internal_id_next_to_string_number(self):
@@ -419,6 +428,15 @@ class TokenConfigTest(unittest.TestCase):
                 code = cli.main(["--repo", "owner/repo", "list"])
             self.assertEqual(code, 0)
             self.assertTrue(listed.called)
+
+    def test_unknown_origin_host_requires_explicit_host(self):
+        """**用例**: origin 是自建域名时报错, 不静默换成 codeberg"""
+        buffer = StringIO()
+        with patch.object(cli, "origin_host", return_value="gitea.example.com"), \
+             redirect_stderr(buffer):
+            code = cli.main(["list"])
+        self.assertEqual(code, 1)
+        self.assertIn("--host", buffer.getvalue())
 
 
 class CliShowTest(unittest.TestCase):
