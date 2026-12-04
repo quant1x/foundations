@@ -46,7 +46,18 @@ target_include_directories(mpr_device PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 find_package(xsimd REQUIRED)
 add_library(mpr_simd INTERFACE)
 target_include_directories(mpr_simd INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(mpr_simd INTERFACE xsimd)
+target_link_libraries(mpr_simd INTERFACE xsimd::xsimd)
+
+# 参考值生成器: 与 xsimd 的 AVX2 + FMA 构建同口径, 并关掉隐式乘加融合
+# (参考值绑定 -ffp-contract=off; MSVC 的 /fp:precise 等效)。
+add_executable(mpr_simd_ref EXCLUDE_FROM_ALL mpr/simd/simd_xsimd_ref.cpp)
+target_link_libraries(mpr_simd_ref PRIVATE mpr_simd)
+target_compile_definitions(mpr_simd_ref PRIVATE SIMD_XSIMD_REF_BUILD)
+if(MSVC)
+    target_compile_options(mpr_simd_ref PRIVATE /arch:AVX2 /fp:precise)
+else()
+    target_compile_options(mpr_simd_ref PRIVATE -mavx2 -mfma -ffp-contract=off)
+endif()
 
 # WAL 页存储: panshi/wal/*.{h,cpp}, 语义见 panshi/wal/wal.md。只用标准库。
 add_library(panshi_wal STATIC

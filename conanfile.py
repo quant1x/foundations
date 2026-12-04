@@ -10,7 +10,8 @@
 #   openssl   — 校验 wheel 的 sha256。
 #   rapidjson — 解析 PyPI 索引。
 #   minizip   — 解 wheel(zip)。
-#   xsimd     — simd 的语义锚点与 C++ 薄封装(头文件库)。
+#   xsimd     — simd 的语义锚点与 C++ 薄封装(头文件库); 版本是 pin 住 commit 的
+#               快照, 需先 `conan create third_party/conan/xsimd`, 见那里的说明。
 
 from typing import Any, cast
 
@@ -34,7 +35,7 @@ class FoundationsRecipe(ConanFile):
         requires("openssl/3.6.4")
         requires("rapidjson/1.1.0")
         requires("minizip/1.2.12")
-        requires("xsimd/14.3.0")
+        requires("xsimd/14.3.0.4ed4186e")
 
     def layout(self):
         """把构建目录定成 build/<build_type>-<runtime>, 生成器文件也落在其下。

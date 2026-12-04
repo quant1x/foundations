@@ -4,16 +4,16 @@
 // simd 的对拍参考值生成器: 用 xsimd 14.3.0 (commit 4ed4186e) 在 x86-64 AVX2 + FMA 下算出
 // `mpr/simd/testdata/simd_xsimd_avx2.txt`, 作为 Zig 用例的逐位基准。
 //
-// 构建 (需要 xsimd 头文件目录, 不纳入 CMake / Conan):
-//   clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off -DSIMD_XSIMD_REF_BUILD
-//       -I $XSIMD_ROOT/include simd_xsimd_ref.cpp -o simd_xsimd_ref
-//   ./simd_xsimd_ref simd_xsimd_avx2.txt
+// 构建 (走 Conan 的 xsimd/14.3.0.4ed4186e, 目标默认不构建):
+//   cmake --build --preset release-dynamic --target mpr_simd_ref
+//   ./build/release-dynamic/Release/mpr_simd_ref.exe simd_xsimd_avx2.txt
 //
-// 参考值依赖编译选项: `-ffp-contract=off` 阻止编译器把 a*b+c 融合成 FMA,
-// 融合只应出现在 xsimd 显式调用 fma/fnma 的地方。
+// 编译参数与 xsimd 自己的 AVX2 + FMA 构建同口径: `-mavx2 -mfma` 打开指令集,
+// `-ffp-contract=off`(MSVC 为 `/fp:precise`) 阻止把 a*b+c 融合成 FMA, 融合只应出现在
+// xsimd 显式调用 fma/fnma 的地方。
 //
 // 未定义 SIMD_XSIMD_REF_BUILD 时整个编译单元为空: clangd / clang-tidy 在没有
-// 外部 xsimd 头文件路径时也能正常解析本文件.
+// xsimd 头文件路径时也能正常解析本文件.
 
 #if defined(SIMD_XSIMD_REF_BUILD)
 
@@ -228,6 +228,18 @@ namespace {
         alignas(64) R buf[B::size];
         v.store_aligned(buf);
         os << op << ' ' << Bits<T>::name() << ' ' << B::size << hexline(buf, B::size) << '\n';
+    }
+
+    // xsimd 14.3.0 没有 batch 版 popcount, 逐 lane 用 detail 里的标量实现,
+    // 输出格式与 emit 相同(计数按 T 的无符号位宽写出)。
+    template <class T, class B>
+    void emit_counts(std::ofstream &os, const char *op, const B &v) {
+        alignas(64) T buf[B::size];
+        v.store_aligned(buf);
+        T counts[B::size];
+        for (size_t i = 0; i < B::size; ++i)
+            counts[i] = static_cast<T>(xsimd::detail::popcount(buf[i]));
+        os << op << ' ' << Bits<T>::name() << ' ' << B::size << hexline(counts, B::size) << '\n';
     }
 
     template <class T>
@@ -657,7 +669,7 @@ namespace {
                 emit<T>(os, "bitofsign", xsimd::bitofsign(vs[i]));
             if constexpr (std::is_unsigned_v<T>) {
                 for (size_t i = 0; i < M; ++i)
-                    emit<T>(os, "popcount", xsimd::popcount(vs[i]));
+                    emit_counts<T>(os, "popcount", vs[i]);
             }
             for (size_t i = 0; i < M; ++i)
                 emit<T>(os, "rotl3", xsimd::rotl(vs[i], 3));

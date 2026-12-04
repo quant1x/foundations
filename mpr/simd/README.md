@@ -61,18 +61,18 @@ qemu-aarch64-static /tmp/simd.test     # 在 mpr/simd 目录里执行，用例�
 python -m mpr.simd.probe_test          # 探测器用例
 python -m mpr.simd.capability_test     # 能力表用例
 python -m mpr.simd.probe               # 打印本机能力清单（--output 落文件）
+conan create third_party/conan/xsimd          # 一次: 生成 pin 住 commit 的 xsimd 包
 conan install . -s build_type=Release -s compiler.runtime=dynamic   # C++ 依赖（含 xsimd）
 cmake --preset release-dynamic && cmake --build --preset release-dynamic
 ctest --test-dir build/release-dynamic -C Release -R mpr_simd
 ```
 
-参考值重生成（需要 xsimd 检出与 clang）：
+参考值重生成（走同一个 Conan 包，目标默认不构建）：
 
 ```bash
-mkdir -p zig-out/bin
-clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off -DSIMD_XSIMD_REF_BUILD \
-    -I $XSIMD_ROOT/include mpr/simd/simd_xsimd_ref.cpp -o zig-out/bin/simd_xsimd_ref
-zig-out/bin/simd_xsimd_ref mpr/simd/testdata/simd_xsimd_avx2.txt mpr/simd/testdata/simd_go_math.txt
+cmake --build --preset release-dynamic --target mpr_simd_ref
+./build/release-dynamic/Release/mpr_simd_ref.exe \
+    mpr/simd/testdata/simd_xsimd_avx2.txt mpr/simd/testdata/simd_go_math.txt
 ```
 
 口径与边界见 [simd.md](simd.md)。

@@ -32,7 +32,7 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，运行期判 `avx2` + `fma` 后选中 |
-| 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
+| 规范锚点 | C++（xsimd 14.3.0） | 本仓配方 `third_party/conan/xsimd` | 已落地 | 语义、常量与参考值的来源；锚定上游 commit `4ed4186e`，以 Conan 包 `xsimd/14.3.0.4ed4186e` 提供（tag 之后的上游修复才是本模块的口径，见 §3） |
 | 扩展 | C++（锚点 + 薄封装） | `mpr/simd/simd_xsimd.h` | 已落地 | 类型别名与转发：`splat` / `load` / `store`、`add` / `sub` / `mul` / `div` / `neg`、`fma` / `fms` / `fnma` / `fnms`、`sqrt` / `rsqrt` / `reciprocal` / `abs`、`min` / `max` / `clip`、`reduce_add`；语义全部来自 xsimd，批次宽度随目标 ISA |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 运行期判 `avx2` + `fma` 后走汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余情况走 `*Go` 兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
@@ -192,7 +192,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 
 | 依赖项 | 版本 / 来源 | 用途 | 适用语言 | 约束与备注 |
 | --- | --- | --- | --- | --- |
-| xsimd | 14.3.0，BSD-3-Clause，Conan（`xsimd/14.3.0`） | 语义锚点、C++ 薄封装与参考值生成 | C++ | 头文件库，由 `conanfile.py` 声明、CMake 用 `find_package(xsimd)` 取；参考值生成器仍用上游检出（要 `-mavx2 -mfma -ffp-contract=off`，且 MSVC 下缺 `xsimd::popcount`，只能按 §4.6 用 clang++ 编） |
+| xsimd | 14.3.0（上游 commit `4ed4186e` 的快照，BSD-3-Clause） | 语义锚点、C++ 薄封装与参考值生成 | C++ | 头文件库；本仓配方在 `third_party/conan/xsimd`，先 `conan create third_party/conan/xsimd` 再用 `xsimd/14.3.0.4ed4186e`。不用 Conan Center 的 `xsimd/14.3.0`：那是上游 tag，缺少本模块依赖的三处修复（有符号旋转 `514204f7`、`pow` 单位元 `d744e7fa`、unsigned batch 的 `popcount` `b40088fb`） |
 
 Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 
@@ -282,18 +282,22 @@ reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
 确定性补足并限制在有限区间。`pow` 的每个底数与 12 个固定指数配对（±0、±1、2、3、0.5、
 -0.5、123、±inf、qNaN），覆盖零底数、负底数、奇偶整数指数与非数指数。两侧用同一个生成
-算法，参考值文件由 C++ 侧产出。生成器不用 Conan 的 xsimd：参考值绑定 `-ffp-contract=off`
-与 clang 的指令选择，而 MSVC 下这份代码缺 `xsimd::popcount`，所以按下面的命令用上游检出编：
+算法，参考值文件由 C++ 侧产出。生成器与 C++ 实现用同一个 Conan 包，编译参数对齐 xsimd 自己的
+AVX2 + FMA 构建：`-mavx2 -mfma` 打开指令集，`-ffp-contract=off`（MSVC 用 `/fp:precise`）禁止隐式乘加融合 ——
+融合只出现在 xsimd 显式调 `fma` / `fnma` 的地方。参考值由 CMake 目标 `mpr_simd_ref` 产出：
 
 ```bash
-mkdir -p zig-out/bin
-clang++ -std=c++20 -O2 -mavx2 -mfma -ffp-contract=off -DSIMD_XSIMD_REF_BUILD \
-    -I $XSIMD_ROOT/include mpr/simd/simd_xsimd_ref.cpp -o zig-out/bin/simd_xsimd_ref
-zig-out/bin/simd_xsimd_ref mpr/simd/testdata/simd_xsimd_avx2.txt mpr/simd/testdata/simd_go_math.txt
+conan create third_party/conan/xsimd            # 只需一次, 生成 xsimd/14.3.0.4ed4186e
+conan install . -s build_type=Release -s compiler.runtime=dynamic
+cmake --preset release-dynamic
+cmake --build --preset release-dynamic --target mpr_simd_ref   # MSVC 下首次较慢, 模板实例化重
+./build/release-dynamic/Release/mpr_simd_ref.exe \
+    mpr/simd/testdata/simd_xsimd_avx2.txt mpr/simd/testdata/simd_go_math.txt
 ```
 
-`-ffp-contract=off` 是口径的一部分：它阻止编译器把普通的 `a*b+c` 融合成 FMA，融合只出现在
-xsimd 显式调用 `fma` / `fnma` 的地方。换 xsimd 版本、换 ISA 或改编译选项，都要重生成参考值。
+`-ffp-contract=off`（MSVC 的 `/fp:precise`）是口径的一部分：它阻止编译器把普通的 `a*b+c`
+融合成 FMA，融合只出现在 xsimd 显式调用 `fma` / `fnma` 的地方。换 xsimd 版本、换 ISA 或改
+编译选项，都要重生成参考值。
 
 `zig test -O ReleaseFast` 下连 NaN 的符号与载荷都与参考值一致；默认 Debug 构建用 LLVM 的软件
 fma，`fnma` / `fnms` 在 NaN 输入上的符号可能与硬件的 `vfnmadd` / `vfnmsub` 不同，所以用例对

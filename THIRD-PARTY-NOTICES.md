@@ -71,7 +71,7 @@ panshi 本体版权与许可见根 `LICENSE`（Copyright (C) 2026 Quant1X <wangf
 | openssl | 3.6.4 | Apache-2.0 | OpenSSL Project Authors · <https://www.openssl.org/> |
 | rapidjson | 1.1.0 | MIT | THL A29 Limited (Tencent) · <https://rapidjson.org/> |
 | zlib | 1.4 | Zlib | Jean-loup Gailly 与 Mark Adler · <https://zlib.net/> |
-| xsimd | 14.3.0 | BSD-3-Clause | <https://github.com/xtensor-stack/xsimd> |
+| xsimd | 14.3.0.4ed4186e | BSD-3-Clause | <https://github.com/xtensor-stack/xsimd> |
 <!--CPP_COMPONENTS_END-->
 
 本仓 `conanfile.py` 声明的 C++ 运行时依赖见上表；`labs-license-audit cpp` 按 conan 缓存刷新本表并归档到 `third_party/licenses/cpp/<name>-<version>/`。
