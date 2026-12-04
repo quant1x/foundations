@@ -207,4 +207,5 @@
 | [#175](175-工单归档文件名带简要标题.md) | 文档[tools]:工单归档文件名带简要标题 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#176](176-导出按台账命名规则落盘并修异常出口.md) | 缺陷[tools]:导出按台账命名规则落盘并修异常出口 | closed | area/工具 / kind/缺陷 / status/已完成 |
 | [#177](177-发行物取消-slab-的-c-扩展模块.md) | 任务[python]:发行物取消 slab 的 C 扩展模块 | open | area/工具 / kind/任务 |
+| [#178](178-约束最低-rust-版本并收紧依赖到-patch-级.md) | 任务[rust]:约束最低 Rust 版本并收紧依赖到 patch 级 | closed | area/工具 / kind/任务 / status/已完成 |
 <!--ISSUES_END-->
