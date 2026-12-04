@@ -34,7 +34,7 @@ CodebergError = GitHostError
 
 def request(method: str, url: str, *, token: str = "", auth: str = "header",
             params: dict | None = None, data: dict | None = None,
-            json_body: dict | None = None) -> Any:
+            json_body: dict | None = None, meta: dict | None = None) -> Any:
     """发一次请求; 4xx/5xx 一律抛 `GitHostError`, 不返回半成品。
 
     `auth="header"`: Gitea 的 `Authorization: token <TOKEN>`;
@@ -48,6 +48,7 @@ def request(method: str, url: str, *, token: str = "", auth: str = "header",
     :param params: 查询参数
     :param data: 表单请求体
     :param json_body: JSON 请求体; 给了就不再发表单
+    :param meta: 传字典时把响应头写进去, 供需要 `X-Total-Count` 一类计数的调用方取用
     :return: 响应 JSON; 响应体为空时返回 `None`
     :raises GitHostError: 状态码 >= 400
     """
@@ -73,6 +74,8 @@ def request(method: str, url: str, *, token: str = "", auth: str = "header",
     if response.status_code >= 400:
         raise GitHostError(f"{method} {url} 失败(HTTP {response.status_code})",
                            status=response.status_code, detail=response.text.strip()[:300])
+    if meta is not None:
+        meta.update(dict(response.headers))
     if not response.content:
         return None
     return response.json()

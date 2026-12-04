@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import inspect
 import time
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from ._base import GitHostError, Issue
 
 INDEX_BEGIN = "<!--ISSUES_START-->"
 INDEX_END = "<!--ISSUES_END-->"
+# 一页的条数: 各托管方的单页上限普遍是 50
+PAGE_SIZE = 50
 
 
 def author_of(record: dict) -> str:
@@ -105,32 +108,77 @@ def _retry(call, *args, **kwargs):
             delay = min(delay * 2, 30.0)
 
 
+def _supports_since(API) -> bool:
+    """provider 的 `list_comments` 是否支持 `since` 时间游标
+
+    :param API: 当前托管方的适配模块
+    :return: 形参表里有 `since` 为 True; 取不到签名时为 False
+    """
+    try:
+        return "since" in inspect.signature(API.list_comments).parameters
+    except (TypeError, ValueError):
+        return False
+
+
 def comments_of(API, index: int | str, repo: str | None = None) -> list[dict]:
     """取一张工单的全部评论
+
+    先取一页, 再按托管方的能力续取: 认 `since` 的用时间游标（Codeberg 这类实例忽略
+    `limit` 与 `page`, 一次最多给 50 条）, 其余用页码。取完对 `comment_total` 校验,
+    少了直接报错 —— 只写了一半评论的归档比没有更糟。
 
     :param API: 当前托管方的适配模块
     :param index: 工单号
     :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 评论原始记录
+    :raises GitHostError: 托管方给出的总数大于取到的条数
     """
     comments: list[dict] = []
     seen: set = set()
-    page = 1
-    # 三种收尾: 空页、"不满一页"、以及本页全是被去重掉的旧记录 —— 托管方对越界页码会返回最后一页,
-    # 只按"不满一页"判断时, 评论数恰为 limit 的整数倍的工单会永远取到同一批而死循环
-    while True:
-        batch = _retry(API.list_comments, index, limit=50, page=page, repo=repo)
-        if not batch:
-            return comments
+
+    def take(batch: list[dict]) -> int:
+        """收下一批里没见过的记录
+
+        :param batch: 接口返回的一批记录
+        :return: 本批新增条数
+        """
         fresh = [record for record in batch if record.get("id") not in seen]
-        if not fresh:
-            return comments
         for record in fresh:
             seen.add(record.get("id"))
             comments.append(record)
-        if len(batch) < 50:
-            return comments
-        page += 1
+        return len(fresh)
+
+    batch = _retry(API.list_comments, index, limit=PAGE_SIZE, page=1, repo=repo) or []
+    take(batch)
+    # 只有满页才可能还有下一页, 也只有此时才需要向托管方核对总数
+    saturated = len(batch) >= PAGE_SIZE
+    if _supports_since(API):
+        while saturated and comments:
+            cursor = str(comments[-1].get("created_at") or "")
+            if not cursor:
+                break
+            batch = _retry(API.list_comments, index, limit=PAGE_SIZE, repo=repo,
+                           since=cursor) or []
+            if not take(batch):
+                break
+            saturated = len(batch) >= PAGE_SIZE
+    else:
+        page = 2
+        while saturated:
+            batch = _retry(API.list_comments, index, limit=PAGE_SIZE, page=page, repo=repo) or []
+            if not take(batch):
+                break
+            page += 1
+            saturated = len(batch) >= PAGE_SIZE
+
+    total_of = getattr(API, "comment_total", None)
+    if saturated and callable(total_of):
+        expected = total_of(index, repo=repo)
+        if expected is not None and expected > len(comments):
+            raise GitHostError(
+                f"#{index} 的评论只取到 {len(comments)}/{expected} 条: 托管方忽略了分页参数, "
+                f"归档会残缺, 不写半份记录")
+    return comments
 
 
 def write_issue(API, issue: Issue, out_dir: Path, repo: str | None = None) -> Path:

@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 from . import export
-from ._base import Issue
+from ._base import GitHostError, Issue
 
 
 def _issue(**values) -> Issue:
@@ -248,6 +248,76 @@ class RepoForwardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             export.export_one(api, 7, Path(folder), repo="A/B")
         self.assertEqual(api.repos, ["A/B", "A/B"])
+
+
+class _SinceAPI:
+    """按 `since` 时间游标续取的假接口
+
+    :param first: 首屏返回的记录
+    :param rest: 带 `since` 时返回的记录
+    :param total: 评论总数；`None` 表示不提供
+    """
+
+    def __init__(self, first: list[dict], rest: list[dict], total: int | None = None):
+        """**构造**: 记住两批记录与总数
+
+        :param first: 首屏返回的记录
+        :param rest: 带 `since` 时返回的记录
+        :param total: 评论总数；`None` 表示不提供
+        """
+        self.first = first
+        self.rest = rest
+        self.total = total
+        self.cursors: list[str] = []
+
+    def list_comments(self, index: int | str, limit: int = 50, page: int = 1,
+                      repo: str | None = None, since: str = "") -> list[dict]:
+        """**取一页评论**: 无游标给首屏，带游标给后续
+
+        :param index: 工单号
+        :param limit: 每页条数
+        :param page: 页码
+        :param repo: 仓库标识
+        :param since: 时间游标
+        :return: 该批记录
+        """
+        self.cursors.append(since)
+        return list(self.rest) if since else list(self.first)
+
+    def comment_total(self, index: int | str, repo: str | None = None) -> int | None:
+        """**评论总数**
+
+        :param index: 工单号
+        :param repo: 仓库标识
+        :return: 总数；没有时返回 `None`
+        """
+        return self.total
+
+
+class CommentsCapTest(unittest.TestCase):
+    """评论超过一页时的续取与缺口校验"""
+
+    def test_since_cursor_collects_beyond_cap(self):
+        """**用例**: 首屏 50 条后按 since 续取，重叠部分去重后取满 60 条"""
+        first = _records(1, 50)
+        rest = _records(45, 16)
+        api = _SinceAPI(first, rest, total=60)
+        self.assertEqual(len(export.comments_of(api, 7)), 60)
+        self.assertEqual(api.cursors[0], "")
+        self.assertTrue(api.cursors[1])
+
+    def test_short_total_raises(self):
+        """**用例**: 只取到一部分评论时报错，不写半份记录"""
+        full = _records(1, 50)
+        api = _SinceAPI(full, full, total=80)
+        with self.assertRaises(GitHostError):
+            export.comments_of(api, 7)
+
+    def test_exact_total_is_accepted(self):
+        """**用例**: 总数正好 50、也取到 50 时不算截断"""
+        full = _records(1, 50)
+        api = _SinceAPI(full, full, total=50)
+        self.assertEqual(len(export.comments_of(api, 7)), 50)
 
 
 if __name__ == "__main__":

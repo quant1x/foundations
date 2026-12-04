@@ -96,7 +96,8 @@ def repo_name(repo: str | None = None) -> str:
 
 
 def _request(method: str, path: str, *, token: str | None = None,
-             params: dict | None = None, payload: dict | None = None):
+             params: dict | None = None, payload: dict | None = None,
+             meta: dict | None = None):
     """Gitea 用 `Authorization: token` 请求头鉴权。
 
     :param method: HTTP 方法
@@ -104,11 +105,12 @@ def _request(method: str, path: str, *, token: str | None = None,
     :param token: 访问令牌
     :param params: 查询参数
     :param payload: JSON 请求体
+    :param meta: 传字典时把响应头写进去
     :return: 响应 JSON; 响应体为空时返回 `None`
     :raises GitHostError: 状态码 >= 400
     """
     return _base_request(method, f"{API_BASE}{path}", token=token or "",
-                         auth="header", params=params, json_body=payload)
+                         auth="header", params=params, json_body=payload, meta=meta)
 
 
 def _date_of(value: str) -> str:
@@ -418,22 +420,44 @@ def list_issues(state: str = "open", limit: int = 30, query: str = "",
 
 
 def list_comments(index: int | str, limit: int = 50, page: int = 1,
-                  repo: str | None = None, token: str | None = None) -> list[dict]:
+                  repo: str | None = None, token: str | None = None,
+                  since: str = "") -> list[dict]:
     """列出工单评论的一页原始 API 记录。
+
+    本实例忽略 `limit` 与 `page`（一次最多给 50 条），超过一页时要靠 `since` 时间游标续取。
 
     :param index: 工单号
     :param limit: 每页条数, 上限 50
     :param page: 页码, 从 1 起
     :param repo: 仓库标识
     :param token: 访问令牌
+    :param since: 只取该时刻及之后发布的评论; 空串表示不限制
     :return: 评论原始字典列表
     """
+    params: dict = {"limit": max(1, min(limit, 50)), "page": max(1, page)}
+    if since:
+        params["since"] = since
     records = _request(
         "GET", f"/repos/{_repo(repo)}/issues/{index}/comments",
-        token=token or _setting(TOKEN_ENV),
-        params={"limit": max(1, min(limit, 50)), "page": max(1, page)},
+        token=token or _setting(TOKEN_ENV), params=params,
     ) or []
     return records
+
+
+def comment_total(index: int | str, repo: str | None = None,
+                  token: str | None = None) -> int | None:
+    """工单评论总数: 取响应头 `X-Total-Count`
+
+    :param index: 工单号
+    :param repo: 仓库标识
+    :param token: 访问令牌
+    :return: 评论总数; 响应头缺失或不是整数时返回 `None`
+    """
+    meta: dict = {}
+    _request("GET", f"/repos/{_repo(repo)}/issues/{index}/comments",
+             token=token or _setting(TOKEN_ENV), params={"limit": 1, "page": 1}, meta=meta)
+    raw = str(meta.get("X-Total-Count") or meta.get("x-total-count") or "").strip()
+    return int(raw) if raw.isdigit() else None
 
 
 def update_issue(index: int | str, *, title: str | None = None, body: str | None = None,
