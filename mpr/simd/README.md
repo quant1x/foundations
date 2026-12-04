@@ -15,6 +15,9 @@
 | `simd_amd64.rs` | Rust 的 AVX2 核（加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词、选择、f32 的 `rsqrt_approx` / `rcp_approx`）；核函数带 `#[target_feature(enable = "avx2,fma")]`，运行期由 `is_x86_feature_detected!` 选入 |
 | `simd_generic.rs` | Rust 通用实现：f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词，以及整数的算术/最值/归约/移位/旋转/popcount/饱和/高低半乘 |
 | `simd.go` | Go 的切片 API：f32 / f64 的算术、开方、近似倒数、最值/截断、取整、比较/选择、类型转换、洗牌、归约、点积，超越函数（指数、对数、幂与开方、三角、反三角、双曲、误差、伽马），整数加减乘与最值 |
+| `simd_cpu_amd64.go` / `simd_cpu_amd64.s` | `CPUID` + `XGETBV` 检测 AVX2 + FMA，`sync.Once` 缓存 |
+| `simd_impl_amd64.go` / `simd_impl_arm64.go` / `simd_impl_other.go` | 分派层：按 `avx2()` 选汇编核或 `*Go`；由 `dispatch_gen.py` 生成 |
+| `dispatch_gen.py` | 按 `simd_amd64.go` 的 `*AVX2` 声明重生成分派层 |
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_arm64.s` / `simd_arm64.go` | NEON 核：f32 / f64 的 `VADD` / `VFSUB` / `VFMUL` / `VFDIV`、`VFMLA`、`VFSQRT`、`VFABS` / `VFNEG`、`FCMGT` + `BSL` 的最值、`VFADDP` 归约；整数的 `VADD` / `VSUB` / `VMUL`、`VUMIN` / `VUMAX` 与 `VCMGT` / `VCMHI` + `VBIT` 的有符号最值、`VNEG` / `VABS`、32 位截断；`VFCMEQ` 等六个比较、`VSSHR` + `VBIT` 的选择、`FCVTZS` / `SCVTF` / `FCVTL` / `FCVTN` 的转换、`VFCMGT` + `VBIT` 的浮点 `Clip`、`VTBL` 的洗牌、`exp` / `exp2` / `log` / `log2` / `log10` 的 FMA 多项式、`sin` / `cos` / `tan`（f32 + f64）的求值与整批归约、f32 的 `mediumpi` 归约 |
 | `simd_pow_arm64.go` | arm64 上把 `pow` 组合成 `|x| → log → 乘指数 → exp`，再逐 lane 修正特殊值 |
@@ -43,9 +46,9 @@
 zig test mpr/simd/simd_test.zig        # Zig 单独跑
 zig build test                         # Zig 全量离线用例（含 mpr_simd）
 cargo test -p quant1x-mpr simd         # Rust（AVX2 核按运行期检测选入，不需要 RUSTFLAGS）
-GOAMD64=v3 go test ./mpr/simd          # Go：AVX2 汇编路径
-GOAMD64=v1 go test ./mpr/simd          # Go：标量兜底
-GOAMD64=v3 go test ./mpr/simd -bench . # Go：基准（汇编 vs 标量）
+go test ./mpr/simd                     # Go：amd64 上按运行期检测选汇编核或 *Go
+debug_no_avx2=1 go test ./mpr/simd     # Go：强制走 *Go 兜底，跑同一套用例
+go test ./mpr/simd -bench .            # Go：基准（汇编 vs Go 兜底）
 GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd   # Go：arm64 NEON
 qemu-aarch64-static /tmp/simd.test     # 在 mpr/simd 目录里执行，用例按相对路径读 testdata/
 python -m mpr.simd.probe_test          # 探测器用例

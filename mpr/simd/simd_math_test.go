@@ -203,7 +203,7 @@ func TestHypotGolden(t *testing.T) {
 		got := make([]float32, n)
 		HypotF32(got, a32[:n], b32[:n])
 		// 标量路径用 float64 模拟 f32 fma, 极少数输入会差 1 ulp; 汇编路径只对尾部放宽。
-		tailTol := n < len(a32) || !avx2Build
+		tailTol := n < len(a32) || !avx2()
 		for i := range got {
 			if sameF32(got[i], want32[i]) {
 				continue

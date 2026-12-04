@@ -487,7 +487,7 @@ func reduceBlockF64(a, ax, n, xr []float64) {
 
 func sinBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && nativeTrig {
+	if len(a) == 8 && nativeTrig() {
 		sinEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}
@@ -514,7 +514,7 @@ func sinBlockF32(dst, a, ax, n, xr []float32) {
 
 func cosBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && nativeTrig {
+	if len(a) == 8 && nativeTrig() {
 		cosEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}
@@ -675,7 +675,7 @@ func trigReduceF64(ax, n, xr []float64) {
 		return
 	}
 	if allLE(trig20Pid) {
-		if len(ax) == 4 && avx2Build {
+		if len(ax) == 4 && avx2() {
 			trig20PiF64(&n[0], &xr[0], &ax[0], 4)
 			return
 		}
@@ -687,7 +687,7 @@ func trigReduceF64(ax, n, xr []float64) {
 		return
 	}
 	if allLE(trigMediumPid) {
-		if len(ax) == 4 && avx2Build {
+		if len(ax) == 4 && avx2() {
 			trigMediumF64(&n[0], &xr[0], &ax[0], 4)
 			return
 		}
@@ -742,7 +742,7 @@ func sinBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
-	if len(a) == 4 && nativeTrig {
+	if len(a) == 4 && nativeTrig() {
 		sinEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}
@@ -772,7 +772,7 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 		ax[i] = math.Abs(a[i])
 	}
 	trigReduceF64(ax, n, xr)
-	if len(a) == 4 && nativeTrig {
+	if len(a) == 4 && nativeTrig() {
 		cosEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}
@@ -799,7 +799,7 @@ func cosBlockF64(dst, a, ax, n, xr []float64) {
 
 func tanBlockF32(dst, a, ax, n, xr []float32) {
 	reduceBlockF32(a, ax, n, xr)
-	if len(a) == 8 && nativeTrig {
+	if len(a) == 8 && nativeTrig() {
 		tanEvalBlockF32(&dst[0], &xr[0], &n[0], &a[0], 8)
 		return
 	}
@@ -820,7 +820,7 @@ func tanBlockF32(dst, a, ax, n, xr []float32) {
 
 func tanBlockF64(dst, a, ax, n, xr []float64) {
 	reduceBlockF64(a, ax, n, xr)
-	if len(a) == 4 && nativeTrig {
+	if len(a) == 4 && nativeTrig() {
 		tanEvalBlockF64(&dst[0], &xr[0], &n[0], &a[0], 4)
 		return
 	}
@@ -850,7 +850,7 @@ func SinF64(dst, a []float64) {
 		for i := 0; i < head; i += 4 {
 			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
-		if avx2Build {
+		if avx2() {
 			sinEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
 		} else {
 			for i := 0; i < head; i++ {
@@ -879,7 +879,7 @@ func CosF64(dst, a []float64) {
 		for i := 0; i < head; i += 4 {
 			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
-		if avx2Build {
+		if avx2() {
 			cosEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
 		} else {
 			for i := 0; i < head; i++ {
@@ -930,7 +930,7 @@ func TanF64(dst, a []float64) {
 		for i := 0; i < head; i += 4 {
 			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
-		if avx2Build {
+		if avx2() {
 			tanEvalBlockF64(&dst[0], &xr[0], &nn[0], &a[0], head)
 		} else {
 			for i := 0; i < head; i++ {
@@ -983,7 +983,7 @@ func SincosF64(dstSin, dstCos, a []float64) {
 		for i := 0; i < head; i += 4 {
 			reduceBlockF64(a[i:i+4], ax[i:i+4], nn[i:i+4], xr[i:i+4])
 		}
-		if avx2Build {
+		if avx2() {
 			sinEvalBlockF64(&dstSin[0], &xr[0], &nn[0], &a[0], head)
 			cosEvalBlockF64(&dstCos[0], &xr[0], &nn[0], &a[0], head)
 		} else {

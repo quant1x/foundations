@@ -1,6 +1,5 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
-//go:build !amd64.v3
 
 package simd
 
@@ -9,38 +8,33 @@ import (
 	"unsafe"
 )
 
-// avx2Build 标记当前构建是否走 AVX2 汇编路径。
-const avx2Build = false
-
-// nativeTrig 标记 f32 三角求值是否走本架构的汇编核。
-const nativeTrig = false
-
-// 非 AVX2 构建的标量兜底；参数与汇编版同形，n 为 lane 宽度的倍数。
+// Go 兜底，函数名带 Go 后缀；参数与汇编核同形，n 为 lane 宽度的倍数。
 // 有原生核的运算(f32/f64 的加减乘除、FMA、开方、最值、归约、绝对值与取负)
-// 在 simd_scalar.go(标量)与 simd_arm64.s(NEON)里, 这里只保留其余部分。
+// 在 simd_scalar.go(标量)与 simd_arm64.s(NEON)里, 这里只保留其余部分;
+// 选路见 simd_impl_*.go。
 
-func rsqrtF32(dst, a *float32, n int) {
+func rsqrtF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = 1 / float32(math.Sqrt(float64(x[i])))
 	}
 }
 
-func rcpF32(dst, a *float32, n int) {
+func rcpF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = 1 / x[i]
 	}
 }
 
-func rsqrtF64(dst, a *float64, n int) {
+func rsqrtF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = 1 / math.Sqrt(x[i])
 	}
 }
 
-func rcpF64(dst, a *float64, n int) {
+func rcpF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = 1 / x[i]
@@ -55,7 +49,7 @@ func f32ToI32(x float32) int32 {
 	return int32(x)
 }
 
-func dotF32(a, b *float32, n int) float32 {
+func dotF32Go(a, b *float32, n int) float32 {
 	x, y := unsafe.Slice(a, n), unsafe.Slice(b, n)
 	var acc [8]float32
 	for i := 0; i < n; i += 8 {
@@ -66,7 +60,7 @@ func dotF32(a, b *float32, n int) float32 {
 	return ((acc[0] + acc[4]) + (acc[2] + acc[6])) + ((acc[1] + acc[5]) + (acc[3] + acc[7]))
 }
 
-func dotF64(a, b *float64, n int) float64 {
+func dotF64Go(a, b *float64, n int) float64 {
 	x, y := unsafe.Slice(a, n), unsafe.Slice(b, n)
 	var acc [4]float64
 	for i := 0; i < n; i += 4 {
@@ -77,7 +71,7 @@ func dotF64(a, b *float64, n int) float64 {
 	return (acc[0] + acc[2]) + (acc[1] + acc[3])
 }
 
-func hypotF32(dst, a, b *float32, n int) {
+func hypotF32Go(dst, a, b *float32, n int) {
 	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
 	for i := range d {
 		sum := float32(math.FMA(float64(x[i]), float64(x[i]), float64(y[i]*y[i])))
@@ -85,70 +79,70 @@ func hypotF32(dst, a, b *float32, n int) {
 	}
 }
 
-func hypotF64(dst, a, b *float64, n int) {
+func hypotF64Go(dst, a, b *float64, n int) {
 	d, x, y := unsafe.Slice(dst, n), unsafe.Slice(a, n), unsafe.Slice(b, n)
 	for i := range d {
 		d[i] = math.Sqrt(math.FMA(x[i], x[i], y[i]*y[i]))
 	}
 }
 
-func floorF32(dst, a *float32, n int) {
+func floorF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = float32(math.Floor(float64(x[i])))
 	}
 }
 
-func floorF64(dst, a *float64, n int) {
+func floorF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = math.Floor(x[i])
 	}
 }
 
-func ceilF32(dst, a *float32, n int) {
+func ceilF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = float32(math.Ceil(float64(x[i])))
 	}
 }
 
-func ceilF64(dst, a *float64, n int) {
+func ceilF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = math.Ceil(x[i])
 	}
 }
 
-func truncF32(dst, a *float32, n int) {
+func truncF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = float32(math.Trunc(float64(x[i])))
 	}
 }
 
-func truncF64(dst, a *float64, n int) {
+func truncF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = math.Trunc(x[i])
 	}
 }
 
-func nearbyintF32(dst, a *float32, n int) {
+func nearbyintF32Go(dst, a *float32, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = float32(math.RoundToEven(float64(x[i])))
 	}
 }
 
-func nearbyintF64(dst, a *float64, n int) {
+func nearbyintF64Go(dst, a *float64, n int) {
 	d, x := unsafe.Slice(dst, n), unsafe.Slice(a, n)
 	for i := range d {
 		d[i] = math.RoundToEven(x[i])
 	}
 }
 
-func reduceMulF32(a *float32, n int) float32 {
+func reduceMulF32Go(a *float32, n int) float32 {
 	x := unsafe.Slice(a, n)
 	var acc [8]float32
 	for i := range acc {
@@ -162,7 +156,7 @@ func reduceMulF32(a *float32, n int) float32 {
 	return ((acc[0] * acc[4]) * (acc[2] * acc[6])) * ((acc[1] * acc[5]) * (acc[3] * acc[7]))
 }
 
-func reduceMulF64(a *float64, n int) float64 {
+func reduceMulF64Go(a *float64, n int) float64 {
 	x := unsafe.Slice(a, n)
 	var acc [4]float64
 	for i := range acc {
@@ -176,7 +170,7 @@ func reduceMulF64(a *float64, n int) float64 {
 	return (acc[0] * acc[2]) * (acc[1] * acc[3])
 }
 
-func trigMediumF64(n, xr, ax *float64, length int) {
+func trigMediumF64Go(n, xr, ax *float64, length int) {
 	nn := unsafe.Slice(n, length)
 	x := unsafe.Slice(xr, length)
 	a := unsafe.Slice(ax, length)
@@ -196,7 +190,7 @@ func trigMediumF64(n, xr, ax *float64, length int) {
 	}
 }
 
-func trig20PiF64(n, xr, ax *float64, length int) {
+func trig20PiF64Go(n, xr, ax *float64, length int) {
 	nn := unsafe.Slice(n, length)
 	x := unsafe.Slice(xr, length)
 	a := unsafe.Slice(ax, length)

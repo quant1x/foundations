@@ -3,7 +3,7 @@
 一组与寄存器宽度无关的 batch 操作：逐元素算术、比较与选择、取整、类型转换、归约、
 洗牌与对齐/非对齐读写。语义锚点是 C++ 的 xsimd 14.3.0；Zig / Go / Rust 三份对等实现
 在 x86-64 AVX2 + FMA 下与锚点逐位一致，并共用一份参考值（§4.6）。Go 侧提供切片 API，
-`GOAMD64=v3` 下走 AVX2 的 Plan 9 汇编。
+amd64 上汇编核随构建编入，首次调用按 `CPUID` + `XGETBV` 选路，缺 AVX2 + FMA 时走 Go 兜底。
 
 ## 1. 路线图
 
@@ -32,7 +32,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，运行期判 `avx2` + `fma` 后选中 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
-| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 的 `GOAMD64=v3` 走 AVX2 汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余构建标量兜底 |
+| 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 运行期判 `avx2` + `fma` 后走汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余构建标量兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
 | 加速 | Zig（AVX2 / NEON） | `mpr/simd/simd_amd64.zig` / `simd_arm64.zig`（入口与分派在 `simd.zig`） | 部分落地 | f32 / f64 原生宽度核；其余回落 `simd_generic.zig` |
 
@@ -76,7 +76,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
   这条是模块扩展，不与锚点对拍。
 - **Go 的比较掩码**：`Cmp*` 用 `[]uint32`（f32）/ `[]uint64`（f64）承载每个 lane 的掩码，
   真为全 1、假为 0；`Select` 只看 lane 的最高位，与 `vblendvps` / `vblendvpd` 的语义一致。
-- **Go 标量兜底的 1 ulp 差**：`GOAMD64<v3` 与 arm64 走标量路径，f32 的 fma 用 float64 模拟，
+- **Go 标量兜底的 1 ulp 差**：缺 AVX2 + FMA 的机器与 arm64 走标量路径，f32 的 fma 用 float64 模拟，
   极少数输入会与硬件 fma 差 1 ulp；`HypotF32` 的用例对这类路径放宽到 1 ulp，汇编路径仍逐位对拍。
 - **Go 的整数覆盖**：8 位只有加减与最值（AVX2 没有字节乘法），16 / 32 位补齐乘法
   （`vpmullw` / `vpmulld`），64 位只有加减（64 位 `min` / `max` 需要 AVX-512 的
@@ -140,7 +140,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
 **列口径**：`x86-64` 指 AMD64 / AVX2 + FMA（AMD 与 Intel 同一套指令）；`arm64` 指 AArch64 NEON。
 C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核」的走 `simd_amd64.rs`，其余是
 `simd.rs` 与 `simd_generic.rs` 的可移植路径。Zig 列写入口 `simd.*`，标「原生核」的走 AVX2 / NEON，
-标「通用」的绑定 `simd_generic.zig`；Go 列写导出的函数名，`GOAMD64=v3` 下由 Plan 9 汇编实现，
+标「通用」的绑定 `simd_generic.zig`；Go 列写导出的函数名，amd64 上按运行期检测走 Plan 9 汇编，
 其余构建是标量。没有单条指令的标「多项式 / 多条」。
 
 | 功能 | x86-64（AMD64）指令 | ARM64（NEON）指令 | C++ | Rust | Zig | Go |
@@ -177,8 +177,9 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > Rust 列不同：`simd_amd64.rs` 编进默认构建，核函数带 `#[target_feature(enable = "avx2,fma")]`，
 > 调用点由 `use_avx2()`（`is_x86_feature_detected!` 判 `avx2` + `fma`，首次调用做 CPUID 与
 > `XGETBV`，之后读缓存）在运行期选核，缺一项就走 `simd_generic.rs`，单个产物在缺扩展的
-> x86-64 上不会执行到未支持指令。Go 与 Zig 仍是编译期选核（`GOAMD64=v3` 与目标 CPU），产物
-> 因此自带 AVX2 + FMA 要求，缺口见 §5。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
+> x86-64 上不会执行到未支持指令。Go 同口径：汇编核随 amd64 构建编入，首次调用按 `CPUID` 与
+> `XGETBV` 判 `avx2` + `fma`，缺一项走 Go 兜底。Zig 仍是编译期选核（目标 CPU），产物因此自带
+> AVX2 + FMA 要求，缺口见 §5。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
 > 都没有这个问题。
 > Rust / Go 列只列已落地的核。Go 在 arm64 上另有 NEON 核：加减乘除、FMA、开方、绝对值、
 > 取负、最值与 `reduce_add`，其余仍是标量；两套核的语义与同一份参考值对拍。
@@ -210,7 +211,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | Python（能力表） | `mpr/simd/capability_test.py` | 21 | `python -m mpr.simd.capability_test` |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
-| Go | `mpr/simd/simd_test.go` + `simd_math_test.go` | 39 | `GOAMD64=v3 go test ./mpr/simd`（标量兜底：`GOAMD64=v1`） |
+| Go | `mpr/simd/simd_test.go` + `simd_math_test.go` + `simd_dispatch_test.go` | 40 | `go test ./mpr/simd`（运行期选核）；`debug_no_avx2=1 go test ./mpr/simd` 让整套用例走 Go 兜底 |
 | Go（arm64） | 同一批用例 | 39 | `GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd`，再在 arm64 或 `qemu-aarch64-static` 下执行 `simd.test`（需在 `mpr/simd` 目录里跑，用例按相对路径读 `testdata/`） |
 | Zig | `mpr/simd/simd_test.zig` | 16 | `zig test mpr/simd/simd_test.zig` |
 
@@ -225,7 +226,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/simd/probe*.py` ＋ `python -m pyright mpr/simd/probe*.py` | 只查探测器工具，语义不参与 |
 | Rust | — | 未设门槛 | `cargo test -p quant1x-mpr` |
 | C++ | — | — | 未参与 |
-| Go | `go test -cover` | 未设门槛 | `GOAMD64=v1 go test ./mpr/simd -cover`（约 91.2%；v3 下部分标量分支被汇编核取代，按 v1 统计更能反映 Go 代码覆盖） |
+| Go | `go test -cover` | 未设门槛 | `go test ./mpr/simd -cover`（约 76.6%，汇编核执行）；`debug_no_avx2=1 go test ./mpr/simd -cover`（约 85.8%，Go 兜底执行）；两种口径合起来才覆盖两条路径 |
 | Zig | 待定 | 未设门槛 | 本仓未接入 |
 
 ### 4.3 重复度
@@ -297,9 +298,9 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 运行时派发与构建期探测 | 启动初始化的 Go / Zig 部分（Rust 已落地）；单份产物按本机能力选核，缺扩展回落通用实现 | Go 与 Zig 仍是整包按编译期目标特性选核：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
+| 运行时派发与构建期探测 | 启动初始化的 Zig 部分（Rust / Go 已落地）；单份产物按本机能力选核，缺扩展回落通用实现 | Zig 仍是整包按编译期目标特性选核：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
 
-**路线**：分三层（Rust 的启动初始化已落地，Go / Zig 待做）。构建期探测只决定「编进哪些核」，启动时仍按本机重新核对
+**路线**：分三层（Rust 与 Go 的启动初始化已落地，Zig 待做）。构建期探测只决定「编进哪些核」，启动时仍按本机重新核对
 —— 产物可能是在另一台机器上打出来的。
 
 1. **能力表**（已落地 `mpr/simd/capability.py`）：`FEATURES` 是各架构的能力名与输出顺序，
@@ -330,14 +331,15 @@ NaN 只断言「两侧同为 NaN」。
    TPU 没有可移植的发现方式，`accelerators` 只列 CUDA 与 ROCm。
 3. **启动初始化**：首次调用时按表核对本机实际支持的能力，取内核链里最靠前（能力最高）的一项，
    核对不通过的内核不进映射。Rust 已落地：`use_avx2()` 查 `avx2` + `fma`，`is_x86_feature_detected!`
-   内部用原子量缓存检测结果，不需要另加 `OnceLock`。Go / Zig 待做：Go 用 `sync.Once` + 自写
-   `CPUID` / `XGETBV`，Zig 在 `std.once` 里核对。降级路径已经在：`simd_generic.rs`、Go 的标量
-   路径、`simd_generic.zig`。
+   内部用原子量缓存检测结果，不需要另加 `OnceLock`。Go 已落地：`simd_cpu_amd64.go` 用 `sync.Once`
+   缓存 `CPUID` + `XGETBV` 的结果，`simd_impl_amd64.go` 的 133 个入口按它选汇编核或 `*Go`。
+   Zig 待做。降级路径已经在：`simd_generic.rs`、Go 的 `*Go` 实现、`simd_generic.zig`。
 
 **各语言的阻塞**：
 
-- Go：手写汇编不受 `GOAMD64` 约束（实测 v1 构建接受 `VADDPD`），因此可以保持 v1 构建、把
-  AVX2 核编进去再分派；缺的是 `CPUID` + `XGETBV` 检测，标准库的 `internal/cpu` 不导出。
+- Go（已落地）：手写汇编不受 `GOAMD64` 约束，汇编核随 amd64 构建编入；`simd_cpu_amd64.go`
+  用 `CPUID` + `XGETBV` + `sync.Once` 判定，分派层 `simd_impl_amd64.go` 由
+  `python -m mpr.simd.dispatch_gen` 按 `simd_amd64.go` 的声明生成。
 - Rust（已落地）：核函数标 `#[target_feature(enable = "avx2,fma")]`，调用点用 `use_avx2()` 判定，
   默认构建不再需要 `RUSTFLAGS`；`is_x86_feature_detected!` 自带缓存，没有另加 `OnceLock`。
 - Zig：没有函数级 target feature，但不需要它 —— 查能力表在 `comptime` 分支即可（`builtin.cpu.features`
