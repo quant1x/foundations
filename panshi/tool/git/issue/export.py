@@ -33,13 +33,15 @@ def _author(record: dict) -> str:
 
 
 def _filename(number: int | str) -> str:
-    """工单号转文件名：整数补零到四位，字符串原样
+    """工单号转文件名：原样拼 `.md`，不补零
+
+    编号是托管方给的不透明字符串，位数由对方决定；补零等于假设一个上限，过了就撞名。
+    排序由 README 的索引负责，不靠文件名。
 
     :param number: 工单号
     :return: 文件名
     """
-    text = str(number)
-    return f"{int(text):04d}.md" if text.isdigit() else f"{text}.md"
+    return f"{number}.md"
 
 
 def _clean(text: str) -> str:

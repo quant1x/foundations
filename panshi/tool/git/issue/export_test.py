@@ -75,10 +75,11 @@ class ExportTest(unittest.TestCase):
         text = export.render(_issue(body="\ufeff正文"), [{"id": 1, "body": "\ufeff评论"}])
         self.assertNotIn("\ufeff", text)
 
-    def test_filename_pads_numbers(self):
-        """**用例**: 整数编号补零到四位，字母编号原样"""
-        self.assertEqual(export._filename(7), "0007.md")
-        self.assertEqual(export._filename(165), "0165.md")
+    def test_filename_keeps_number(self):
+        """**用例**: 编号原样，不补零，位数不设上限"""
+        self.assertEqual(export._filename(7), "7.md")
+        self.assertEqual(export._filename(165), "165.md")
+        self.assertEqual(export._filename(10000), "10000.md")
         self.assertEqual(export._filename("IKRKC9"), "IKRKC9.md")
 
     def test_update_index_replaces_machine_section(self):
@@ -90,8 +91,8 @@ class ExportTest(unittest.TestCase):
             export.update_index(Path(folder), [_issue(), _issue(number=8, title="第二张", state="closed")])
             text = readme.read_text(encoding="utf-8")
             self.assertNotIn("旧", text)
-            self.assertIn("| [#7](0007.md) | 特性[simd]:示例 | open | type/feature |", text)
-            self.assertIn("| [#8](0008.md) | 第二张 | closed | type/feature |", text)
+            self.assertIn("| [#7](7.md) | 特性[simd]:示例 | open | type/feature |", text)
+            self.assertIn("| [#8](8.md) | 第二张 | closed | type/feature |", text)
             self.assertTrue(text.startswith("# 说明"))
             self.assertTrue(text.endswith("尾部\n"))
 
