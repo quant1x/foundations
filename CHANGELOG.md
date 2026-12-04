@@ -3,6 +3,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+### Changed
+- build[rust]:约束最低 Rust 版本并把依赖收紧到 patch 级
+  - 工单：178
+  - [workspace.package] 增加 rust-version = "1.100.1"，四个成员 crate 继承；与 rust-toolchain.toml 同值
+  - [workspace.dependencies] 的第三方 crate 全部写到 patch：jiff 1.0.3、ureq 3.5.2、serde_json 1.0.154、zip 9.9.0、sha2 0.11.3、proc-macro2 1.0.107、quote 1.0.47、syn 3.0.10
+  - CONTRIBUTING §2.1 / §9 补最低版本出处与依赖写全 patch 的规则
+  - 验证：cargo metadata 四个包 rust_version 均为 1.100.1；cargo check --workspace 与 cargo test --workspace 通过
+- docs[multi]:补 178 台账与索引
+  - 工单：178
+  - 新增 #178 的本地台账：正文、属性、落地评论
+  - 索引补一行并标记 closed
+  - 提交 9334d25 的正文首条已改为工单 178
+- release version 0.5.0
+
 ## [0.4.0] - 2026-12-04
 ### Changed
 - build[python]:发行物取消 slab C 扩展，恢复纯 Python
@@ -6948,7 +6963,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...HEAD
+[0.5.0]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...v0.5.0
 [0.4.0]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...v0.4.0
 [0.3.1]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...v0.3.1
 [0.3.0]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...v0.3.0
