@@ -54,7 +54,7 @@ def _body_of(args: argparse.Namespace) -> str:
 
 
 def _print_issue(issue: Issue, detail: bool = False, repo: str = "",
-                 body: bool = False) -> None:
+                 body: bool = False, comments: list[dict] | None = None) -> None:
     """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。
 
     标签按**本体名**显示(英文槽位), 平台私有标签(月份、模块)原样跟在后面 —— 一张单在两个
@@ -80,6 +80,15 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "",
     if body and issue.body.strip():
         print()
         print(issue.body.strip())
+    if comments:
+        print()
+        print(f"评论（{len(comments)}）")
+        for index, comment in enumerate(comments, start=1):
+            author = _export.author_of(comment) or "-"
+            created = str(comment.get("created_at") or "-")
+            print()
+            print(f"[{index}] {created} {author}")
+            print(str(comment.get("body") or "").strip() or "（空）")
 
 
 def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
@@ -153,7 +162,8 @@ def _cmd_show(args: argparse.Namespace) -> int:
     :return: 退出码, 成功为 0
     """
     _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
-                 repo=API.repo_name(args.repo), body=True)
+                 repo=API.repo_name(args.repo), body=True,
+                 comments=_export.comments_of(API, args.index))
     return 0
 
 

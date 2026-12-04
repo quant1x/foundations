@@ -411,7 +411,7 @@ class CliShowTest(unittest.TestCase):
                       url="https://github.com/acme/project/issues/7", body="## 背景\n\n正文")
         with patch.object(cli, "origin_host", return_value="github"), \
              patch.object(github, "repo_name", return_value="acme/project"), \
-             patch.object(github, "get_issue", return_value=issue):
+             patch.object(github, "get_issue", return_value=issue),              patch.object(github, "list_comments", return_value=[]):
             buffer = StringIO()
             with redirect_stdout(buffer):
                 code = cli.main(["--repo", "acme/project", "show", "--index", "7"])
@@ -427,11 +427,33 @@ class CliShowTest(unittest.TestCase):
                       url="https://github.com/acme/project/issues/7", body=" \n")
         with patch.object(cli, "origin_host", return_value="github"), \
              patch.object(github, "repo_name", return_value="acme/project"), \
-             patch.object(github, "get_issue", return_value=issue):
+             patch.object(github, "get_issue", return_value=issue),              patch.object(github, "list_comments", return_value=[]):
             buffer = StringIO()
             with redirect_stdout(buffer):
                 cli.main(["--repo", "acme/project", "show", "--index", "7"])
         self.assertTrue(buffer.getvalue().rstrip().endswith("issues/7"))
+
+
+    def test_show_prints_comments(self):
+        """**用例**: `show` 把评论连同时间与作者一起带出来
+        """
+        issue = Issue(number=7, title="Title", state="open",
+                      url="https://github.com/acme/project/issues/7", body="正文")
+        comments = [
+            {"id": 1, "created_at": "2026-01-01T00:00:00Z", "body": "先",
+             "user": {"login": "alice"}},
+            {"id": 2, "created_at": "2026-01-02T00:00:00Z", "body": "后",
+             "user": {"login": "bob"}},
+        ]
+        with patch.object(cli, "origin_host", return_value="github"),              patch.object(github, "repo_name", return_value="acme/project"),              patch.object(github, "get_issue", return_value=issue),              patch.object(github, "list_comments", return_value=comments):
+            buffer = StringIO()
+            with redirect_stdout(buffer):
+                cli.main(["--repo", "acme/project", "show", "--index", "7"])
+        text = buffer.getvalue()
+        self.assertIn("评论（2）", text)
+        self.assertIn("[1] 2026-01-01T00:00:00Z alice", text)
+        self.assertIn("先", text)
+        self.assertIn("[2] 2026-01-02T00:00:00Z bob", text)
 
 
 class CliHelpTest(unittest.TestCase):

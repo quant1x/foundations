@@ -211,7 +211,7 @@ labs-git-issue create --title "..." --body "..." --due 2026-11-15 --dry-run
 ## 四、维护
 
 ```bash
-labs-git-issue show --index 12          # 单张的全部字段与正文
+labs-git-issue show --index 12          # 单张的全部字段、正文与评论
 labs-git-issue list --state open        # 摘要列表
 labs-git-issue edit --index 12 --due 2026-11-15
 labs-git-issue edit --index 12 --assignee wangfeng --label type/feature --label area/data
@@ -219,6 +219,7 @@ labs-git-issue edit --index 12 --label status/done   # 关单: 状态标签自�
 labs-git-issue edit --index 12 --state closed
 labs-git-issue edit --index 12 --due ""   # 清除截止日
 labs-git-issue comment --index 12 --body "已随 2f482e9 落地"
+labs-git-issue export --index 12 --out docs/issues   # 导出成文件（含评论）
 ```
 
 `edit` 只改传入的字段，没传的保持原样；`--label` / `--assignee` 传的是**整组替换**，且

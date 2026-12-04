@@ -22,7 +22,7 @@ INDEX_BEGIN = "<!--ISSUES_START-->"
 INDEX_END = "<!--ISSUES_END-->"
 
 
-def _author(record: dict) -> str:
+def author_of(record: dict) -> str:
     """评论作者：各托管方的字段名不同，取不到就留空
 
     :param record: 评论的原始记录
@@ -76,7 +76,7 @@ def render(issue: Issue, comments: list[dict]) -> str:
     out.extend(["", f"## 评论（{len(comments)}）"])
     ordered = sorted(comments, key=lambda item: (str(item.get("created_at") or ""), str(item.get("id") or "")))
     for index, comment in enumerate(ordered, start=1):
-        author = _author(comment) or "—"
+        author = author_of(comment) or "—"
         created = str(comment.get("created_at") or "—")
         out.extend(["", f"### {index}. {created} · {author}", "", _clean(str(comment.get("body") or "")) or "（空）"])
     return "\n".join(out) + "\n"
@@ -103,7 +103,7 @@ def _retry(call, *args, **kwargs):
             delay = min(delay * 2, 30.0)
 
 
-def _comments(API, index: int | str) -> list[dict]:
+def comments_of(API, index: int | str) -> list[dict]:
     """取一张工单的全部评论
 
     :param API: 当前托管方的适配模块
@@ -137,7 +137,7 @@ def write_issue(API, issue: Issue, out_dir: Path) -> Path:
     :param out_dir: 输出目录
     :return: 写出的文件路径
     """
-    comments = _comments(API, issue.number)
+    comments = comments_of(API, issue.number)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / _filename(issue.number)
     path.write_text(render(issue, comments), encoding="utf-8", newline="\n")
