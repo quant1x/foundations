@@ -12,18 +12,28 @@ const builtin = @import("builtin");
 const g = @import("simd_generic.zig");
 const amd64 = @import("simd_amd64.zig");
 const arm64 = @import("simd_arm64.zig");
+const cpu = @import("simd_cpu.zig");
 
-pub const Backend = enum {
-    avx2,
-    neon,
-    generic,
-};
+pub const Backend = cpu.Backend;
 
 pub const backend: Backend = blk: {
     if (builtin.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(builtin.cpu.features, .avx2)) break :blk .avx2;
     if (builtin.cpu.arch == .aarch64 and std.Target.aarch64.featureSetHas(builtin.cpu.features, .neon)) break :blk .neon;
     break :blk .generic;
 };
+
+/// 本机运行期支持的内核; 首次调用做 CPUID 与 XGETBV, 之后读缓存。
+pub fn hostBackend() Backend {
+    return cpu.hostBackend();
+}
+
+/// 本机是否支持构建里编入的原生核。
+///
+/// 按目标机编译时恒为 true; 把带 AVX2 的产物分发到老机器时为 false, 此时应当拒绝进入
+/// 原生核, 而不是等执行到非法指令。
+pub fn hostSupportsBackend() bool {
+    return backend == .generic or cpu.hostBackend() == backend;
+}
 
 /// 当前架构下的原生 lane 数; 原生核只覆盖 f32 / f64, 其余类型按通用宽度返回。
 pub fn lanes(comptime T: type) comptime_int {

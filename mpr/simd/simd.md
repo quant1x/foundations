@@ -178,8 +178,8 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > 调用点由 `use_avx2()`（`is_x86_feature_detected!` 判 `avx2` + `fma`，首次调用做 CPUID 与
 > `XGETBV`，之后读缓存）在运行期选核，缺一项就走 `simd_generic.rs`，单个产物在缺扩展的
 > x86-64 上不会执行到未支持指令。Go 同口径：汇编核随 amd64 构建编入，首次调用按 `CPUID` 与
-> `XGETBV` 判 `avx2` + `fma`，缺一项走 Go 兜底。Zig 仍是编译期选核（目标 CPU），产物因此自带
-> AVX2 + FMA 要求，缺口见 §5。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
+> `XGETBV` 判 `avx2` + `fma`，缺一项走 Go 兜底。Zig 按目标 CPU 在编译期选核，运行期只提供
+> `hostBackend()` 供核对，自带 AVX2 要求的产物要由消费方确认目标机（见 §5）。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
 > 都没有这个问题。
 > Rust / Go 列只列已落地的核。Go 在 arm64 上另有 NEON 核：加减乘除、FMA、开方、绝对值、
 > 取负、最值与 `reduce_add`，其余仍是标量；两套核的语义与同一份参考值对拍。
@@ -213,7 +213,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | `mpr/simd/simd_test.go` + `simd_math_test.go` + `simd_dispatch_test.go` | 40 | `go test ./mpr/simd`（运行期选核）；`debug_no_avx2=1 go test ./mpr/simd` 让整套用例走 Go 兜底 |
 | Go（arm64） | 同一批用例 | 39 | `GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd`，再在 arm64 或 `qemu-aarch64-static` 下执行 `simd.test`（需在 `mpr/simd` 目录里跑，用例按相对路径读 `testdata/`） |
-| Zig | `mpr/simd/simd_test.zig` | 16 | `zig test mpr/simd/simd_test.zig` |
+| Zig | `mpr/simd/simd_test.zig` | 17 | `zig test mpr/simd/simd_test.zig` |
 
 十六个 Zig 用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌、分派入口与通用实现的逐 lane 对齐。
 
@@ -298,10 +298,10 @@ NaN 只断言「两侧同为 NaN」。
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 运行时派发与构建期探测 | 启动初始化的 Zig 部分（Rust / Go 已落地）；单份产物按本机能力选核，缺扩展回落通用实现 | Zig 仍是整包按编译期目标特性选核：缺 AVX2 + FMA 的 x86-64 上执行到原生核是非法指令（SIGILL），不是慢一点。各语言的改法与阻塞见下面的路线 | §2.1 | #163 | 中 |
+| Zig 单二进制多 ISA | 一份产物同时含基线核与 AVX2 核，启动时按 CPUID 选 | 模块由消费方编译，带不进第二份 ISA 的目标文件：`mpr_simd` 是 `b.addModule` 的模块，链接发生在消费方的 exe / lib 上；`lanes()` 又是 comptime 值、决定对外数组宽度，运行期换核会改 API 的类型。做法是消费方在 `build.zig` 里按两个 `-mcpu` 各编一个对象再链接，模块侧已提供 `hostBackend()` / `hostSupportsBackend()` 供核对 | §2.1 | #163 | 低 |
 
-**路线**：分三层（Rust 与 Go 的启动初始化已落地，Zig 待做）。构建期探测只决定「编进哪些核」，启动时仍按本机重新核对
-—— 产物可能是在另一台机器上打出来的。
+**路线**：分三层（Rust / Go 三层都已落地；Zig 的启动核对已落地，换核仍靠编译期）。构建期
+探测只决定「编进哪些核」，启动时仍按本机重新核对 —— 产物可能是在另一台机器上打出来的。
 
 1. **能力表**（已落地 `mpr/simd/capability.py`）：`FEATURES` 是各架构的能力名与输出顺序，
    `DETECTION` 是每项能力在 Linux / macOS / Windows 的探测键，`TIERS` 是分派层 —— 每一层写
@@ -315,8 +315,9 @@ NaN 只断言「两侧同为 NaN」。
    等有核再加。表里没有的能力就是「尚未映射到内核」，将来加核只加一行 `TIERS`。探测方式必须含
    操作系统一侧的状态：`/proc/cpuinfo` 的标记已被内核按 OSXSAVE 过滤，`IsProcessorFeaturePresent`
    本身含 OS 支持；自己写 CPUID 时另需 `XGETBV` 的 YMM 位，否则会在「CPU 支持但内核没开 XSAVE」
-   的机器上照样崩。各语言的分派链只有两三行，不生成常量，避免生成物与表脱钩。CPU 架构、NUMA
-   拓扑与 GPU / TPU 可见性一并登记，本模块当前只消费 CPU 的 ISA 项。
+   的机器上照样崩。Rust / Zig 的分派链只有两三行，直接照着表写；Go 的 133 个入口由 `dispatch_gen.py`
+   生成，生成物只做转发、不含判定口径。CPU 架构、NUMA 拓扑与 GPU / TPU 可见性一并登记，
+   本模块当前只消费 CPU 的 ISA 项。
 2. **Python 探测器**（已落地）：`python -m mpr.simd.probe` 输出 JSON 清单 —— `schema` / `os` /
    `arch` / `features` / `feature_source` / `kernel` / `fallback` / `numa_nodes` /
    `accelerators`。`kernel` / `fallback` 是 `select_kernel` 按本机能力挑出来的结果，构建期
@@ -333,7 +334,9 @@ NaN 只断言「两侧同为 NaN」。
    核对不通过的内核不进映射。Rust 已落地：`use_avx2()` 查 `avx2` + `fma`，`is_x86_feature_detected!`
    内部用原子量缓存检测结果，不需要另加 `OnceLock`。Go 已落地：`simd_cpu_amd64.go` 用 `sync.Once`
    缓存 `CPUID` + `XGETBV` 的结果，`simd_impl_amd64.go` 的 133 个入口按它选汇编核或 `*Go`。
-   Zig 待做。降级路径已经在：`simd_generic.rs`、Go 的 `*Go` 实现、`simd_generic.zig`。
+   Zig 已落地探测：`simd_cpu.zig` 用 `CPUID` + `XGETBV` 判 `avx2`，`hostBackend()` 返回本机内核、
+   `hostSupportsBackend()` 比对编入的内核与本机是否相符；换核仍是编译期的事（见 §5 的 Zig 待办）。
+   降级路径已经在：`simd_generic.rs`、Go 的 `*Go` 实现、`simd_generic.zig`。
 
 **各语言的阻塞**：
 
@@ -342,9 +345,10 @@ NaN 只断言「两侧同为 NaN」。
   `python -m mpr.simd.dispatch_gen` 按 `simd_amd64.go` 的声明生成。
 - Rust（已落地）：核函数标 `#[target_feature(enable = "avx2,fma")]`，调用点用 `use_avx2()` 判定，
   默认构建不再需要 `RUSTFLAGS`；`is_x86_feature_detected!` 自带缓存，没有另加 `OnceLock`。
-- Zig：没有函数级 target feature，但不需要它 —— 查能力表在 `comptime` 分支即可（`builtin.cpu.features`
-  上判特性，用不到的核整段被剔除），单份产物要同时含多套核时由 `build.zig` 按 ISA 编两份目标
-  文件再链接，工程上可行。
+- Zig（探测已落地）：没有函数级 target feature，选核仍走 `comptime` 分支（`builtin.cpu.features`
+  上判特性，用不到的核整段被剔除）；`simd_cpu.zig` 补了运行期一侧 —— `hostBackend()` 做
+  `CPUID` + `XGETBV`，`hostSupportsBackend()` 比对编入的内核与本机。单份产物要同时含多套核，
+  得由消费方按两个 `-mcpu` 编两份目标再链接，模块层做不到（见待办行）。
 - arm64：只用基线 NEON（ARMv8-A 强制），当前不需要检测。
 
 下面一项评估后明确不做，理由留档：

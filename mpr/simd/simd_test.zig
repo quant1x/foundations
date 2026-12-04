@@ -776,3 +776,16 @@ test "分派入口与通用实现对齐" {
     const didx: @Vector(dn, u32) = didx_array;
     try std.testing.expectEqual(generic.swizzle(da, didx), simd.swizzle(da, didx));
 }
+
+test "运行期检测的本机内核" {
+    const builtin = @import("builtin");
+    const first = simd.hostBackend();
+    try std.testing.expectEqual(first, simd.hostBackend());
+    switch (builtin.cpu.arch) {
+        .x86_64 => try std.testing.expect(first == .avx2 or first == .generic),
+        .aarch64 => try std.testing.expectEqual(simd.Backend.neon, first),
+        else => try std.testing.expectEqual(simd.Backend.generic, first),
+    }
+    // 按本机目标编译时, 编入的内核必须被本机支持
+    try std.testing.expect(simd.hostSupportsBackend());
+}
