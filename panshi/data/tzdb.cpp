@@ -24,6 +24,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -487,8 +488,7 @@ namespace panshi::data::detail {
                 }
                 const std::string filename = item["filename"].GetString();
                 const bool yanked = item.HasMember("yanked") && item["yanked"].IsBool() && item["yanked"].GetBool();
-                if (yanked || filename.size() < 14 ||
-                    filename.compare(filename.size() - 14, 14, "-none-any.whl") != 0) {
+                if (yanked || !std::string_view{filename}.ends_with("-none-any.whl")) {
                     continue;
                 }
                 if (!item.HasMember("url") || !item["url"].IsString() || !item.HasMember("digests")) {
