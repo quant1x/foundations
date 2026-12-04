@@ -10,6 +10,8 @@ members = ["panshi", "mpr", "labs", "crates/macros"]
 [workspace.package]
 version = "0.4.0"
 edition = "2024"
+# 机器可读的最低编译器版本; 必须与 rust-toolchain.toml 的 channel 一致
+rust-version = "1.100.1"
 license = "MIT"
 authors = ["Quant1X <wangfengxy@sina.cn>"]
 repository = "https://github.com/quant1x/foundations"
@@ -18,16 +20,16 @@ repository = "https://github.com/quant1x/foundations"
 # 运行时依赖
 # 日期运算与时区。关掉默认的 tz 数据源, 只留 std 与 tzdb-zoneinfo: 时区数据一律由
 # `panshi::data::tzdb` 从自建缓存读, 不用系统库、也不内置副本。
-jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-zoneinfo"] }
 # tzdb 引导: HTTPS / JSON / zip / 摘要, 标准库都没有这些能力
-ureq = { version = "3.5", default-features = false, features = ["rustls"] }
-serde_json = "1"
-zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-sha2 = "0.11"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
+serde_json = "1.0.154"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2 = "0.11.3"
 # 过程宏依赖(只在编译期使用)
-proc-macro2 = "1"
-quote = "1"
-syn = { version = "3", features = ["full"] }
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["full"] }
 # 本仓内部 crate。依赖版本用无上限的宽松段: `panshi-macros` 的版本跟 `[workspace.package]`
 # 继承了跟着走, 而 Cargo 不支持在依赖约束里引用工作区版本; 写 `>=0.1` 后跨 0.x / 1.x
 # 都不需要再动这一行(crates.io 只拒绝通配符 `*`, 接受 `>=`)。

@@ -3,6 +3,7 @@ name = "quant1x-mpr"
 description = "Quant1X 基础库 —— 随 panshi 分发, 不单独发布"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

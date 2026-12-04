@@ -3,6 +3,7 @@ name = "panshi"
 description = "Quant1X 数据域基础设施 —— 数据口径契约(spec 在 Python, 生产实现在此)"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

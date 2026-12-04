@@ -3,6 +3,7 @@ name = "labs"
 description = "Quant1X 实验室(labs) —— Rust 侧实验性模块"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

@@ -3,6 +3,7 @@ name = "panshi-macros"
 description = "panshi 的过程宏: #[cron_cache]"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true

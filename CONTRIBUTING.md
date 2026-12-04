@@ -59,13 +59,13 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | 语言 | 最低版本 | 权威出处 |
 | --- | --- | --- |
 | Python | 3.12+ | `pyproject.toml` 的 `requires-python` |
-| Rust | 1.100.1（edition 2024） | `rust-toolchain.toml` 的 `channel` |
+| Rust | 1.100.1（edition 2024） | `rust-toolchain.toml` 的 `channel`；`Cargo.toml` 的 `rust-version` 同值 |
 | Go | 1.27+ | `go.mod` 的 `go` 指令 |
 | C++ | C++20，MSVC v143（19.4x） | 根 `CMakeLists.txt` 与 `conanfile.py` |
 | Zig | 0.17+ | 各模块的 `build.zig`（按需） |
 
 - 不得使用高于基线要求的语言特性与 API（含第三方依赖的最低版本要求）；确实需要时，同批提升基线
-  并更新 `pyproject.toml` / `rust-toolchain.toml`。
+  并更新 `pyproject.toml` / `rust-toolchain.toml` / `Cargo.toml` 的 `rust-version`。
 - 版本基线变更时同批更新本表与 [README.md](README.md)。注意 `pyproject.toml` 的
   `[tool.pyright] pythonVersion` 是**类型检查目标**，不是运行基线，两者不要混用。
 - C++ 只以 **MSVC v143 + CMake ≥ 3.25 + Conan 2** 为验证环境；GCC / Clang 未纳入本仓验证矩阵，
@@ -753,6 +753,9 @@ labs-git-issue edit --index <工单号> --state closed --label status/done
 - **Rust 版本唯一源**是 `[workspace.package] version`：各成员一律 `version.workspace = true`，
   不得写成固定值；仓内 crate 之间的依赖约束用无上限宽松段（如
   `panshi-macros = { version = ">=0.1", path = "crates/macros" }`），不随版本号维护。
+- **第三方依赖写到 patch 级**：`[workspace.dependencies]` 里的 crate 写全 `major.minor.patch`
+  （如 `1.0.3`），不写 `1` / `1.0`。`Cargo.lock` 不入库，靠这个下限保证新解析至少取到已知可用的
+  patch，也避免锁文件里出现被撤回的版本。
 - **Rust 发布顺序**：先 `cargo publish -p panshi-macros`，再 `cargo publish -p panshi` —— 后者
   打包时会把 path 依赖换成 registry 依赖去解析，宏 crate 未上架时 `cargo package` 就会失败。
   `mpr`（`quant1x-mpr`）是 `publish = false` 的源码级基础库，不单独发布；`labs` 同样
