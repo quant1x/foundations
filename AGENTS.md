@@ -32,9 +32,9 @@
 | 11 | **运行用 `python -m`**：`python -m <包>.<模块>`；`python panshi/data/xxx.py` 会让包内相对导入失效 | [§5.5](CONTRIBUTING.md#55-python-包形态与导入) |
 | 12 | **卡点先抛"不支持"**：不支持的路径抛明确异常并登记 TODO，不许用空表 / 零值 / 静默降级糊过去；抽象方法体不许写 `...` | [§5.8](CONTRIBUTING.md#58-卡点先抛不支持)、[§5.9](CONTRIBUTING.md#59-抽象接口留给子类实现的方法必须抛异常) |
 | 13 | **`temp/` 才是垃圾站**：一次性脚本、中间产物、草稿落 `temp/`，层级复刻源码结构（禁止扁平堆在根），不入库、不进提交，文档与提交信息也不引用其路径 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站)、[§7.2](CONTRIBUTING.md#72-垃圾站temp) |
-| 14 | **只在项目目录内写文件**：脚本、临时文件、导出物、缓存一律落 `temp/`；**不得在项目目录之外创建或修改任何文件**（家目录、桌面、系统临时目录、外部仓库都不行）。只有用户明确要求时才可写到项目外（如改编辑器配置），并在回复里点名路径 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站) |
+| 14 | **只在项目目录内写文件**：脚本、临时文件、一次性导出物、缓存一律落 `temp/`（工单导出是工程记录，进 `docs/issues/`，见 §8.1）；**不得在项目目录之外创建或修改任何文件**（家目录、桌面、系统临时目录、外部仓库都不行）。只有用户明确要求时才可写到项目外（如改编辑器配置），并在回复里点名路径 | [§3.5](CONTRIBUTING.md#35-temp仓库的垃圾站) |
 | 15 | **文件名**：文档用**串形**（`kebab-case`，半角连字符分隔，不用下划线）；唯一例外是模块档案随代码词干（代码是 snake_case 就跟着） | [§6.6](CONTRIBUTING.md#66-文档文件名用串形) |
-| 16 | **先建单**：每项任务先在 Codeberg（`quant1x/foundations`）建 Issue，正文四段（背景 / 需求 / 不在本次范围 / 验收），工单号写进提交信息正文 | [§8.1](CONTRIBUTING.md#81-先建单再动手) |
+| 16 | **先建单**：每项任务先在 Codeberg（`quant1x/foundations`）建 Issue，正文四段（背景 / 需求 / 不在本次范围 / 验收），工单号写进提交信息正文；收尾用 `export` 把它（含评论）落到 `docs/issues/`，与代码同批提交 | [§8.1](CONTRIBUTING.md#81-先建单再动手) |
 | 17 | **不擅自 `git commit` / `push` / `rebase`**；提交信息按模板，正文首条写工单号，Windows 下用 `-F` 传文件 | [§10](CONTRIBUTING.md#10-git-提交规范) |
 | 18 | **法规转录**：`docs/finance` 下的 Markdown 按 `TRANSCRIBE.md` 执行（全角字母数字转半角、章 `##` / 节 `###`、表格内嵌 HTML），改完 `python scripts/finance_md_check.py` 必须零报错 | [TRANSCRIBE.md](docs/finance/TRANSCRIBE.md) |
 
@@ -72,6 +72,7 @@
 | 编码自查（BOM / CRLF） | [§5.7](CONTRIBUTING.md#57-文件编码与行尾) 的 PowerShell 片段 |
 | 提交（Windows） | 写入 `.git/msg-<主题>.tmp` 并回读核对后 `git commit -F .git/msg-<主题>.tmp` |
 | 建工单 | `labs-git-issue create --title "特性[<scope>]:<一句话>" --body-file temp/issue.md --label type/feature` |
+| 导出工单 | `labs-git-issue export --index <工单号> --out docs/issues`（全量：`--out docs/issues`，并刷新索引） |
 | 查 / 关工单 | `labs-git-issue list --state open`、`... show --index <工单号>`、`... edit --index <工单号> --state closed --label status/done` |
 | 发布 | `labs-tool-publish --root .` |
 
@@ -83,4 +84,4 @@
 4. **文档**：目录 `README.md`、模块 `.md` 的路线图 / 功能表 / 测试 / TODO 与实际一致，无陈旧条目；五门语言的列与行齐全。
 5. **编码**：UTF-8 无 BOM、LF、末尾换行（[§5.7](CONTRIBUTING.md#57-文件编码与行尾)）。
 6. **提交信息**：符合 `type[language]:summary`，正文分条且首条是工单号，无版本号 / 代理署名（[§10.1](CONTRIBUTING.md#101-提交信息规范)）。
-7. **工单**：这轮任务在 Codeberg 有对应 Issue，状态与正文和实际落地一致（[§8.1](CONTRIBUTING.md#81-先建单再动手)）。
+7. **工单**：这轮任务在 Codeberg 有对应 Issue，状态与正文和实际落地一致，且已导出到 `docs/issues/`（[§8.1](CONTRIBUTING.md#81-先建单再动手)）。

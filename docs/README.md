@@ -15,3 +15,4 @@
 | [assets](assets/README.md) | 出图素材 | logo 流水线的输入原图，不放产物 |
 | [git](git/README.md) | git 口径与复盘 | 提交信息在 Windows 下的转义机理与事故复盘 |
 | [security](security/README.md) | 安全合规口径 | 等保三级 ↔ NIST SP 800-53 Rev5 ↔ ISO/IEC 27001:2022 的映射与证据要求 |
+| [issues](issues/README.md) | 工单记录 | 托管方工单的导出（正文、属性与全部评论），由 `labs-git-issue export` 生成 |

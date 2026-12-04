@@ -24,6 +24,7 @@ from panshi import __version__
 from . import gitee as _gitee
 from . import github as _github
 from . import labels as _labels
+from . import export as _export
 from . import sync as _sync
 from ._base import GitHostError, Issue, origin_host
 from . import codeberg as _codeberg
@@ -181,6 +182,24 @@ def _cmd_comment(args: argparse.Namespace) -> int:
     """
     url = API.add_comment(args.index, _body_of(args), repo=args.repo)
     print(url or f"#{args.index} 已追加评论")
+    return 0
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    """`export` 子命令: 把工单正文与评论写成 Markdown 文件
+
+    :param args: 已解析的命令行参数
+    :return: 退出码, 成功为 0
+    """
+    out = Path(args.out)
+    if args.index:
+        path = _export.export_one(API, args.index, out)
+        # 单张导出也要刷新索引, 否则新单在 README 里看不到
+        _export.update_index(out, _export.list_all(API))
+        print(f"已导出 {path}")
+        return 0
+    paths = _export.export_all(API, out)
+    print(f"已导出 {len(paths)} 张工单到 {out}")
     return 0
 
 
@@ -352,6 +371,11 @@ def build_parser() -> argparse.ArgumentParser:
     edit.add_argument("--state", default=None,
                       help="原生状态; 可省, 缺省由 --label status/... 推出(单给 status/done 即关单)")
     edit.set_defaults(func=_cmd_edit)
+
+    exporter = add_sub("export", "把工单导出成 docs/issues 下的 Markdown")
+    exporter.add_argument("--out", default="docs/issues", help="输出目录")
+    exporter.add_argument("--index", default="", help="只导出这一张; 省略即全部")
+    exporter.set_defaults(func=_cmd_export)
 
     show = add_sub("show", "看单张工单的全部字段")
     show.add_argument("--index", required=True)

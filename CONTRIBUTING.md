@@ -182,7 +182,9 @@ panshi/data/
   - 配套产物（截图、日志、导出数据）与产生它的脚本**同目录**，不单独摆在根上。
   - 跨目录的全仓审计 / 迁移脚本放 `temp/<最近的相关目录>/`（如 `temp/scripts/`），同样不得落在根。
   - 自检：`temp/` 根目录出现散落文件，就是放错了。
-- **落点边界：只在项目目录内写**。智能体与脚本产生的临时文件、导出物、调试脚本都落 `temp/`，
+- **工单记录不进 `temp/`**：issue 正文与评论导出到 `docs/issues/`（§8.1），属于工程记录；`temp/`
+  只放测试脚本、一次性复现与非工程产出物。
+- **落点边界：只在项目目录内写**。智能体与脚本产生的临时文件、一次性导出物、调试脚本都落 `temp/`（工单导出见 §8.1），
   **不得写到项目目录之外** —— 家目录、桌面、系统临时目录（`%TEMP%` / `/tmp`）、外部仓库一律不写，
   避免到处留垃圾。工具自身的缓存（`__pycache__/`、`target/`）例外，由工具管理。确需写到项目外
   （如修改编辑器配置）时，必须先得到用户明确要求，并在回复里点名具体路径。
@@ -691,6 +693,10 @@ labs-git-issue list --state open
 labs-git-issue show --index <工单号>
 labs-git-issue comment --index <工单号> --body "已随 <sha> 落地"
 labs-git-issue edit --index <工单号> --state closed --label status/done
+
+# 收尾导出：正文、属性与全部评论落到 docs/issues/<编号>.md（幂等，随当次改动提交）
+labs-git-issue export --index <工单号> --out docs/issues
+labs-git-issue export --out docs/issues            # 全量刷新，并更新 README 的索引
 ```
 
 - `--host` / `--repo` 缺省都取 `origin` 远端地址，本仓不必显式写；它们是**全局参数**，写在子命令之前。
@@ -708,6 +714,10 @@ labs-git-issue edit --index <工单号> --state closed --label status/done
   在 open**，`list --state open` 里只该剩没开工的提案。
 - **无单不开工**：不建单直接改代码，事后就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从
   追溯。
+- **工单文件进 `docs/issues/`**：每张工单导出成 `docs/issues/<编号>.md`（正文、属性与全部评论，
+  由 `export` 生成、幂等），与代码同批提交。托管方仍是交互面，仓库里的文件是可比对的记录：
+  **不要手改**，改了下次导出会被覆盖；要改就改托管方上的工单。索引区在
+  [docs/issues/README.md](docs/issues/README.md)，同样由工具刷新。
 
 ### 8.2 提案（RFC）：变更受理与裁决
 
