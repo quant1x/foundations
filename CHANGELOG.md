@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+### Changed
+- fix[python]:发布清理跳过符号链接与 stat 失败
+  - 工单：179
+  - clear_readonly 先判 is_symlink，悬空链接不再跟随目标
+  - is_file / chmod 的 OSError 统一容错，单个坏路径不中断清理
+  - 补用例：悬空链接、is_file 抛错、只读位清除
+  - 验证：publish_test 12 项通过（1 项因环境无符号链接权限跳过）；ruff、pyright 干净
+- docs[multi]:补 179 台账与索引
+  - 工单：179
+  - 新增 #179 的本地台账：正文、属性、落地评论
+  - 索引补一行并标记 closed
+- release version 0.5.1
+
 ## [0.5.0] - 2026-12-04
 ### Changed
 - build[rust]:约束最低 Rust 版本并把依赖收紧到 patch 级
@@ -6963,7 +6977,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...HEAD
+[0.5.1]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...v0.5.1
 [0.5.0]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...v0.5.0
 [0.4.0]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...v0.4.0
 [0.3.1]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...v0.3.1
