@@ -201,5 +201,5 @@
 | [#167](167.md) | 缺陷[tools]:show 不打印工单评论 | closed | status/已完成 |
 | [#168](168.md) | 缺陷[tools]:工单评论分页在正好 50 条时死循环 | closed | kind/缺陷 / status/已完成 |
 | [#169](169.md) | 缺陷[tools]:export 与 show 不透传 --repo，跨仓导出取错库 | closed | kind/缺陷 / status/已完成 |
-| [#170](170.md) | 任务[tools]:show 与 export 共用一套渲染，属性表补指派与截止 | open | kind/任务 |
+| [#170](170.md) | 任务[tools]:show 与 export 共用一套渲染，属性表补指派与截止 | closed | kind/任务 / status/已完成 |
 <!--ISSUES_END-->
