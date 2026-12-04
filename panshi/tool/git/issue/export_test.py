@@ -60,6 +60,15 @@ class ExportTest(unittest.TestCase):
         self.assertLess(text.index("先"), text.index("后"))
         self.assertIn("### 1. 2026-01-01T00:00:00Z · a", text)
 
+    def test_render_carries_assignee_and_due(self):
+        """**用例**: 属性表带指派与截止，缺值写 `—`"""
+        text = export.render(_issue(assignees=("wangfeng",), due_date="2026-01-31T00:00:00Z"), [])
+        self.assertIn("| 指派 | wangfeng |", text)
+        self.assertIn("| 截止 | 2026-01-31 |", text)
+        bare = export.render(_issue(), [])
+        self.assertIn("| 指派 | — |", bare)
+        self.assertIn("| 截止 | — |", bare)
+
     def test_render_is_idempotent(self):
         """**用例**: 同一份输入渲染两次字节一致"""
         comments = [{"id": 1, "created_at": "2026-01-01T00:00:00Z", "body": "x"}]

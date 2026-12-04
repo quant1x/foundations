@@ -53,17 +53,16 @@ def _body_of(args: argparse.Namespace) -> str:
     return getattr(args, "body", "") or ""
 
 
-def _print_issue(issue: Issue, detail: bool = False, repo: str = "",
-                 body: bool = False, comments: list[dict] | None = None) -> None:
+def _print_issue(issue: Issue, detail: bool = False, repo: str = "") -> None:
     """一行摘要; `detail=True` 时把属性与时间摊开, 便于逐单核对。
 
     标签按**本体名**显示(英文槽位), 平台私有标签(月份、模块)原样跟在后面 —— 一张单在两个
-    平台上说的是同一件事, 不必再看平台名。
+    平台上说的是同一件事, 不必再看平台名。正文与评论不在这里打印: 单张的完整内容由
+    `export.render` 出, 与归档文件逐字节一致。
 
     :param issue: 待打印的工单
     :param detail: 是否摊开属性与时间
     :param repo: 仓库标识, 用于标签映射
-    :param body: 是否在属性之后打印正文(原文输出, 空正文不打印)
     """
     known, extra = _labels.canonical(_host_name(), issue.labels, repo)
     labels = ",".join(known + extra) or "-"
@@ -77,18 +76,6 @@ def _print_issue(issue: Issue, detail: bool = False, repo: str = "",
     print(f"    平台标签: {','.join(issue.labels) or '-'}")
     print(f"    创建: {issue.created_at or '-'}    关闭: {issue.closed_at or '-'}")
     print(f"    {issue.url}")
-    if body and issue.body.strip():
-        print()
-        print(issue.body.strip())
-    if comments:
-        print()
-        print(f"评论（{len(comments)}）")
-        for index, comment in enumerate(comments, start=1):
-            author = _export.author_of(comment) or "-"
-            created = str(comment.get("created_at") or "-")
-            print()
-            print(f"[{index}] {created} {author}")
-            print(str(comment.get("body") or "").strip() or "（空）")
 
 
 def _warn_dropped(host: str, names: list[str], repo: str = "") -> None:
@@ -156,14 +143,22 @@ def _cmd_edit(args: argparse.Namespace) -> int:
 
 
 def _cmd_show(args: argparse.Namespace) -> int:
-    """`show` 子命令: 摊开打印单张工单
+    """`show` 子命令: 打印单张工单的完整内容
+
+    输出就是归档文件的内容(渲染只有 `export.render` 一份), 便于直接对照 `docs/issues/<编号>.md`。
 
     :param args: 已解析的命令行参数
     :return: 退出码, 成功为 0
     """
-    _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
-                 repo=API.repo_name(args.repo), body=True,
-                 comments=_export.comments_of(API, args.index, repo=args.repo))
+    issue = API.get_issue(args.index, repo=args.repo)
+    text = _export.render(issue, _export.comments_of(API, args.index, repo=args.repo))
+    # 直接写 UTF-8 字节: 文本模式会把 \n 翻成平台换行, 重定向出来的文件与归档文件对不上
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is None:
+        print(text, end="")
+    else:
+        buffer.write(text.encode("utf-8"))
+        buffer.flush()
     return 0
 
 

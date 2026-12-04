@@ -67,6 +67,8 @@ def render(issue: Issue, comments: list[dict]) -> str:
     out.append("| --- | --- |")
     out.append(f"| 状态 | {issue.state or '—'} |")
     out.append(f"| 标签 | {' / '.join(issue.labels) or '—'} |")
+    out.append(f"| 指派 | {', '.join(issue.assignees) or '—'} |")
+    out.append(f"| 截止 | {(issue.due_date or '')[:10] or '—'} |")
     out.append(f"| 里程碑 | {issue.milestone or '—'} |")
     out.append(f"| 创建 | {issue.created_at or '—'} |")
     out.append(f"| 关闭 | {issue.closed_at or '—'} |")
