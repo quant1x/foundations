@@ -491,9 +491,12 @@ def clear_readonly(root: Path) -> None:
     :param root: 项目根目录
     """
     for path in root.rglob("*"):
-        if ".git" in path.parts or not path.is_file():
+        if ".git" in path.parts:
             continue
         try:
+            # 悬空符号链接的 is_file() 会跟随目标并抛 OSError(WinError 1920), 先按链接本身判掉
+            if path.is_symlink() or not path.is_file():
+                continue
             path.chmod(path.stat().st_mode | 0o200)
         except OSError:
             continue

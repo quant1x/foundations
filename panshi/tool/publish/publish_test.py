@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import io
+import stat
 import sys
 import tarfile
 import tempfile
@@ -17,6 +18,7 @@ from unittest import mock
 from panshi.tool.publish.__main__ import (
     PublishError,
     check_sdist,
+    clear_readonly,
     foreign_files,
     project_languages,
     upload,
@@ -47,6 +49,37 @@ class PublishUploadTest(unittest.TestCase):
             for name in argv[4:]:
                 self.assertTrue((cwd / name).is_file(), name)
             self.assertEqual(extra, {"TWINE_DISABLE_PROGRESS_BAR": "1"})
+
+
+class ClearReadonlyTest(unittest.TestCase):
+    """清理只读位时不能跟随符号链接"""
+
+    def test_dangling_symlink_is_ignored(self):
+        """**用例**: 悬空符号链接不抛异常, 清理继续"""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            try:
+                (root / "dangling").symlink_to(root / "missing")
+            except OSError as exc:
+                self.skipTest(f"当前环境不能创建符号链接: {exc}")
+            clear_readonly(root)
+
+    def test_stat_error_is_ignored(self):
+        """**用例**: 单个路径 stat 失败不影响其余清理"""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "x").write_text("x", encoding="utf-8")
+            with mock.patch.object(Path, "is_file", side_effect=OSError(1920, "bad link")):
+                clear_readonly(root)
+
+    def test_readonly_bit_is_cleared(self):
+        """**用例**: 普通文件的只读位被摘掉"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "license.txt"
+            path.write_text("x", encoding="utf-8")
+            path.chmod(stat.S_IREAD)
+            clear_readonly(Path(folder))
+            self.assertTrue(path.stat().st_mode & stat.S_IWRITE)
 
 
 class PublishSdistContentTest(unittest.TestCase):
