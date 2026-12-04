@@ -3,6 +3,67 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-04
+### Changed
+- fix[python]:sdist 校验按声明放行 C 扩展源码
+  - 工单：174
+  - sdist 携带 mpr.base.slab_python 的 C 源码，供没有预编译 wheel 的平台现场编译；wheel 只含当前平台编译出的 .pyd
+  - pyproject 声明 [tool.labs-publish] languages = ["c++"]，C 与 C++ 同组
+  - 第 6 步识别 setup.py 的 ext_modules 与 [tool.setuptools] ext-modules，命中时提示声明对应语言，不自动放行；失败文案改为「去掉清单条目 / 声明语言」两条出路
+  - 验证：publish_test 9 条通过；sdist 274 项无其它语言文件；从 sdist 重建 wheel 成功；wheel 安装后 slab.binding() 为 extension，slab_test 17 项通过、1 项跳过；ruff、pyright 干净
+- docs[multi]:工单归档文件名带简要标题
+  - 工单：175
+  - 新单归档成 docs/issues/<编号>-<简要标题>.md：编号原样做前缀、不补零；简要标题取标题冒号后的主体，保留汉字与字母数字，其余字符换成连字符
+  - 早期只有编号的 <编号>.md 保持原名，不批量改名
+  - CONTRIBUTING §8.1 与 docs/issues/README.md 同步；导出后按规则改名并同步索引
+  - #174 的台账按新规则改名，索引链接指向新文件
+  - 验证：索引链接逐条核对，无失效
+- docs[multi]:工单台账文件名统一带简要标题
+  - 工单：175
+  - docs/issues 下 1-171 的台账从 <编号>.md 改为 <编号>-<简要标题>.md；编号原样做前缀，标题取冒号后主体，保留汉字与字母数字，其余字符换成连字符
+  - 索引链接同步到新文件名，173 行与 173 份文件一一对应，无失效链接
+  - CONTRIBUTING §8.1 与 docs/issues/README.md 删去「早期编号文件保持原名」的表述
+  - 验证：逐行核对索引链接均可打开，目录下无纯编号文件
+- fix[python]:工单导出按台账规则命名并归一异常出口
+  - 工单：176
+  - export 生成 <编号>-<简要标题>.md，已有带标题或纯编号文件沿用；export --index 只替换索引里自己那一行，不再拉全量工单
+  - 索引按编号排序并转义竖线；全量刷新后与原 173 条链接逐字一致
+  - HTTP 传输异常与坏 JSON 包成 GitHostError；codeberg.update_issue 只在改标签或状态时才做结案标签校验
+  - 修正 show 的两条过时用例，补命名、索引、异常与关单回归用例
+  - 验证：issue_test 39、export_test 21、http_test 2、sync_test 23 全绿；ruff、pyright 干净
+- fix[python]:补工单工具的分页、清除与托管方推导
+  - 工单：176
+  - list_all 与 _all_issues 遇重复页或超过 50 页报错, 不再静默截断或死循环
+  - edit --assignee "" 清空指派, --milestone "" 在 Codeberg 用 milestone=0 清除; 帮助与 README 同步
+  - origin 域名不认识时报错要求 --host; sync 的目标仓库取自 origin 时在 stderr 提示
+  - 验证：issue_test 41、export_test 22、sync_test 23、http_test 2 全绿；ruff、pyright 干净
+- docs[multi]:工单改为本地台账、平台镜像
+  - CONTRIBUTING §8.1：正文草稿从 `temp/` 移到 `docs/issues/draft-<slug>.md`，命令块去掉收尾 `export`、补 `edit --body-file` 与拿到返回值改名一步
+  - §8.1 工单文件一条由「export 生成、不要手改」改为「本地台账、编号由建单接口返回、五步流程、不从平台导入」
+  - docs/issues/README.md 改为「Issue 本地台账」：文件表加 `draft-<slug>.md`，流程由导出三步改为台账五步
+  - 本次仅规范文档修订，未建单
+- docs[multi]:收尾 174/175/176 台账并让工单草稿离开 temp
+  - 工单：174、175、176
+  - 174/175 的台账属性与索引改为 closed / status/已完成，与平台状态一致
+  - 补 176 的本地台账：正文、属性、落地评论，索引加一行
+  - AGENTS.md 与工单工具 README 的建单示例改为 docs/issues/draft-<slug>.md，不再指向 temp
+  - 验证：索引链接可达，仓库内不再有 temp 下的工单正文路径
+- docs[multi]:注明 172、173 为已删除的测试工单
+  - 工单：无（说明 172、173 测试单的归档状态）
+  - 在索引区外补一行备注：172、173 是测试 issue，已在平台删除，不留档
+  - 避免后来者把编号跳号当成漏归档
+  - 验证：备注位于索引标记之外，刷新索引不会覆盖
+- fix[cpp]:tzdb 选 wheel 改用 ends_with
+  - 工单：162
+  - pick_wheel 的后缀判断改用 std::string_view::ends_with，去掉 compare 长度参数造成的恒不成立
+  - 验证：clang-format 通过；最小 C++20 样本验证 -none-any.whl 命中、tar.gz 跳过；完整 Conan 构建因 libcurl/openssl 无预编译包未跑
+- docs[multi]:收尾 158、162-165 台账
+  - 工单：158、162、163、164、165
+  - 五张单的属性表与索引同步为 closed / kind-*/status-已完成
+  - #158/#163/#164/#165 核对确认已实现；#162 随 78e50fc 修复
+  - 验证：索引链接可达，工作区无其它改动
+- release version 0.3.1
+
 ## [0.3.0] - 2026-12-04
 ### Changed
 - fix[tools]:工单评论分页在正好 50 条时死循环
@@ -6876,7 +6937,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...HEAD
+[0.3.1]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...v0.3.1
 [0.3.0]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...v0.3.0
 [0.2.87]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...v0.2.87
 [0.2.86]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...v0.2.86
