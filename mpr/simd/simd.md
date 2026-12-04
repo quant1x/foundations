@@ -16,7 +16,7 @@ Zig / Go / Rust 为对等实现，C++ 侧直接是锚点，另有 `simd_xsimd.h`
 `simd.zig` 是唯一入口，f32 / f64 在原生宽度上走 AVX2 / NEON，覆盖算术、FMA、开方、
 `rsqrtApprox` / `reciprocalApprox`、绝对值、归约、读写与洗牌；其余运算与其余宽度
 绑定 `simd_generic.zig`。选核按目标 CPU 在编译期完成，`simd_cpu.zig` 另提供运行期核对
-与双对象路径（§5）。
+与双对象路径（§2.2）。
 Go 侧已用 Plan 9 汇编覆盖 f32 / f64 核心、整数加减乘/最值、比较与选择、类型转换、截断与洗牌，
 并补了点积/范数这类融合核；超越函数全部落地，其中 `exp` / `log` / `pow` 走 AVX2 主核，
 `sin` / `cos` / `tan` 的归约（常规三支）与求值都走 AVX2 汇编核。arm64 的核心算术有 NEON 核，
@@ -26,7 +26,7 @@ Rust 侧语义层与 Go / Zig 对齐：`simd.rs` 是入口，`simd_generic.rs` �
 缺一项走通用实现。
 构建期探测已落地：能力表在 `mpr/simd/capability.py`，探测器是 `python -m mpr.simd.probe`。
 Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编译期选核，单产物双 ISA 走
-§5 的目标文件路径。剩余缺口见 §5。
+§2.2 的目标文件路径。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -138,6 +138,9 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 > 状态按整行合计：C++（锚点）与 Zig 全量覆盖；Go / Rust 的缺口写在各自的格子里。`python`
 > 列不参与本模块判定。C++ 列写的是 xsimd 的入口；C++ 侧经 `simd_xsimd.h` 转发，名字与本表一致。
 
+- **Go 三角的超大参数分支**：`|x| > mediumpi` 走 fdlibm 的 `rem_pio2`，逐 lane 是整数位运算与
+  多次条件分支，无法向量化；输入域在行情、财务数据里不出现，标量实现是正确的。
+
 ### 2.1 指令集与语言实现对照
 
 **列口径**：`x86-64` 指 AMD64 / AVX2 + FMA（AMD 与 Intel 同一套指令）；`arm64` 指 AArch64 NEON。
@@ -182,10 +185,22 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > `XGETBV`，之后读缓存）在运行期选核，缺一项就走 `simd_generic.rs`，单个产物在缺扩展的
 > x86-64 上不会执行到未支持指令。Go 同口径：汇编核随 amd64 构建编入，首次调用按 `CPUID` 与
 > `XGETBV` 判 `avx2` + `fma`，缺一项走 Go 兜底。Zig 按目标 CPU 在编译期选核，运行期只提供
-> `hostBackend()` 供核对；要在一份产物里同时含两套核，走 §5 的双对象路径。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
+> `hostBackend()` 供核对；要在一份产物里同时含两套核，走 §2.2 的双对象路径。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
 > 都没有这个问题。
 > Rust / Go 列只列已落地的核。Go 在 arm64 上另有 NEON 核：加减乘除、FMA、开方、绝对值、
 > 取负、最值与 `reduce_add`，其余仍是标量；两套核的语义与同一份参考值对拍。
+
+### 2.2 能力表、探测与选核
+
+分派口径只在一处定义，各层按各自的机制取用：
+
+| 层次 | 载体 | 内容 |
+| --- | --- | --- |
+| 能力表 | `mpr/simd/capability.py` | `FEATURES` 是各架构的能力名与输出顺序，`DETECTION` 是 Linux / macOS / Windows 的探测键，`TIERS` 是「依赖哪几项能力 → 命中哪个内核 → 否则退到哪」，`select_kernel` 按层序取第一个依赖全为真的项；`null`（未知）按不支持处理 |
+| 探测器 | `python -m mpr.simd.probe` | 输出 `schema` / `os` / `arch` / `features` / `feature_source` / `kernel` / `fallback` / `numa_nodes` / `accelerators`。取不到的能力记 `null`；Windows 只有 `IsProcessorFeaturePresent` 暴露的 7 项，`fma` 未知时 `kernel` 退到 `generic` |
+| Rust 选核 | `simd.rs` | 核带 `#[target_feature(enable = "avx2,fma")]`，`use_avx2()` 用 `is_x86_feature_detected!` 运行期判定 |
+| Go 选核 | `simd_cpu_amd64.go` + `simd_impl_*.go` | `CPUID` + `XGETBV` + `sync.Once` 判定；133 个入口按 `avx2()` 选汇编核或 `*Go` |
+| Zig 选核 | `simd.zig` + `simd_abi.zig` | 编译期按目标 CPU 选核；基线产物由消费方 `simd_avx2.install()` 注入函数表，`add` / `mul` / `fma` / `min` / `rsqrtApprox` / `reduceAdd` 在运行期改走 AVX2 目标文件 |
 
 ## 3. 依赖
 
@@ -306,33 +321,4 @@ NaN 只断言「两侧同为 NaN」。
 
 ## 5. TODO
 
-无未决项：能力表、探测器、三种语言的启动初始化与 Zig 的双对象函数表都已在位。下面留一条
-明确不做的评估记录，以及各层现状供回看。
-
-**现状**：
-
-- **能力表**（`mpr/simd/capability.py`）：`FEATURES` 是能力名与输出顺序，`DETECTION` 是各平台
-  探测键，`TIERS` 是「依赖哪几项能力 → 命中哪个内核 → 否则退到哪」，`select_kernel` 按层序取
-  第一个依赖全为真的；`null`（未知）按不支持处理。能力名对齐 Linux HWCAP 与 Go 的
-  `internal/cpu`，密码学类不入表；加核只加一行 `TIERS`。探测方式要含 OS 一侧的状态
-  （`/proc/cpuinfo` 的标记已被内核按 OSXSAVE 过滤，`IsProcessorFeaturePresent` 本身含 OS 支持，
-  自己写 CPUID 时另需 `XGETBV` 的 YMM 位），否则会在「CPU 支持但内核没开 XSAVE」的机器上崩。
-- **探测器**（`python -m mpr.simd.probe`）：输出 `schema` / `os` / `arch` / `features` /
-  `feature_source` / `kernel` / `fallback` / `numa_nodes` / `accelerators`。取不到的能力记
-  `null`，与「确定不支持」分开；Windows 只有 `IsProcessorFeaturePresent` 暴露的 7 项，`fma`
-  未知时 `kernel` 稳定退到 `generic`。覆盖 x86_64 的 Windows / Linux / macOS 与 aarch64 的
-  Linux / macOS；arm64 的 Windows 没有稳定接口，按不支持报错；TPU 没有可移植的发现方式。
-- **Rust**：`simd_amd64.rs` 的核带 `#[target_feature(enable = "avx2,fma")]`，调用点用
-  `use_avx2()`（`is_x86_feature_detected!`，自带缓存）运行期判定，默认构建不再需要 `RUSTFLAGS`。
-- **Go**：`simd_cpu_amd64.go` 用 `CPUID` + `XGETBV` + `sync.Once` 判定，`simd_impl_amd64.go`
-  的 133 个入口由 `dispatch_gen.py` 生成选路，arm64 与其它架构转发到 `*Go`；`debug_no_avx2`
-  让整套用例走兜底，补上平时跑不到的那条路。
-- **Zig**：公开 API 先按目标 CPU 在编译期选核；基线构建里，消费方链接 `mpr_simd_avx2`
-  目标文件并在启动时 `simd_avx2.install()`（即 `simd.setAbi`），`add` / `mul` / `fma` /
-  `min` / `rsqrtApprox` / `reduceAdd` 就会走 AVX2 核，本机不支持时自动回落。表是
-  `simd_abi.zig` 里的函数指针，模块不引用外部符号，没链接目标文件也不会链接失败。
-
-下面一项评估后明确不做，理由留档：
-
-- **Go 三角的超大参数分支**（`|x| > mediumpi`）：该支走 fdlibm 的 `rem_pio2`，逐 lane 是整数位运算与
-  多次条件分支，无法向量化；输入域在行情、财务数据里不出现。实现已经正确（标量），没有功能缺口。
+无未决项。
