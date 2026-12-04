@@ -189,14 +189,14 @@
 | [#155](155-slab-mt-的-cpython-扩展绑定.md) | 特性[mpr/base]:slab_mt 的 CPython 扩展绑定 | closed | kind/特性 / status/已完成 |
 | [#156](156-bench-按被测对象分目录-内存池基准移入-pool.md) | 重构[labs]:bench 按被测对象分目录, 内存池基准移入 pool | closed | kind/任务 / status/已完成 |
 | [#157](157-slab-源码命名收敛-删单线程池-去-mt-扩展用-slab-前缀.md) | 重构[mpr/base]:slab 源码命名收敛, 删单线程池、去 _mt、扩展用 slab_ 前缀 | closed | kind/任务 / status/已完成 |
-| [#158](158-slab-分配热路径拆慢路径-把大栈帧从每次调用里摘掉.md) | 优化[mpr/base]:slab 分配热路径拆慢路径, 把大栈帧从每次调用里摘掉 | open | kind/任务 |
+| [#158](158-slab-分配热路径拆慢路径-把大栈帧从每次调用里摘掉.md) | 优化[mpr/base]:slab 分配热路径拆慢路径, 把大栈帧从每次调用里摘掉 | closed | kind/任务 / status/已完成 |
 | [#159](159-建立-wal-基准目录.md) | 任务[labs/bench]:建立 WAL 基准目录 | closed | status/已完成 |
 | [#160](160-多语言-cpu-火焰图与-pgo-采集.md) | 特性[tools]:多语言 CPU 火焰图与 PGO 采集 | closed | status/已完成 |
 | [#161](161-完善-labs-git-issue-帮助中的默认值说明.md) | 任务[tools]:完善 labs-git-issue 帮助中的默认值说明 | closed | status/已完成 |
-| [#162](162-c-选-wheel-的后缀比较恒不成立.md) | 缺陷[panshi/data]:C++ 选 wheel 的后缀比较恒不成立 | open | kind/缺陷 |
-| [#163](163-新增-simd-batch-原语-以-xsimd-14-3-0-为锚点先落地-zig-实现.md) | 特性[mpr/simd]:新增 SIMD batch 原语, 以 xsimd 14.3.0 为锚点先落地 Zig 实现 | open | kind/特性 |
-| [#164](164-flag-补齐自定义-value-与-visit-visitall.md) | 特性[zig]:flag 补齐自定义 Value 与 visit/visitAll | open | kind/特性 |
-| [#165](165-vercmp-补-zig-对等实现.md) | 特性[zig]:vercmp 补 Zig 对等实现 | open | kind/特性 |
+| [#162](162-c-选-wheel-的后缀比较恒不成立.md) | 缺陷[panshi/data]:C++ 选 wheel 的后缀比较恒不成立 | closed | kind/缺陷 / status/已完成 |
+| [#163](163-新增-simd-batch-原语-以-xsimd-14-3-0-为锚点先落地-zig-实现.md) | 特性[mpr/simd]:新增 SIMD batch 原语, 以 xsimd 14.3.0 为锚点先落地 Zig 实现 | closed | kind/特性 / status/已完成 |
+| [#164](164-flag-补齐自定义-value-与-visit-visitall.md) | 特性[zig]:flag 补齐自定义 Value 与 visit/visitAll | closed | kind/特性 / status/已完成 |
+| [#165](165-vercmp-补-zig-对等实现.md) | 特性[zig]:vercmp 补 Zig 对等实现 | closed | kind/特性 / status/已完成 |
 | [#166](166-工单记录落-docs-issues-并新增-export-子命令.md) | 文档[repo]:工单记录落 docs/issues 并新增 export 子命令 | closed | status/已完成 |
 | [#167](167-show-不打印工单评论.md) | 缺陷[tools]:show 不打印工单评论 | closed | status/已完成 |
 | [#168](168-工单评论分页在正好-50-条时死循环.md) | 缺陷[tools]:工单评论分页在正好 50 条时死循环 | closed | kind/缺陷 / status/已完成 |
