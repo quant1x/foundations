@@ -97,5 +97,68 @@ class ExportTest(unittest.TestCase):
             self.assertTrue(text.endswith("尾部\n"))
 
 
+def _records(start: int, count: int) -> list[dict]:
+    """造一页评论记录
+
+    :param start: 起始 id
+    :param count: 条数
+    :return: 评论原始记录
+    """
+    return [{"id": start + offset, "created_at": "2026-01-01T00:00:00Z", "body": f"#{start + offset}"}
+            for offset in range(count)]
+
+
+class _PagingAPI:
+    """按页返回评论的假接口
+
+    页数设上限，把「分页没有收敛」变成用例失败，而不是让用例自己挂住。
+
+    :param pages: 页码对应的记录，缺页返回空
+    """
+
+    def __init__(self, pages: dict[int, list[dict]]):
+        """**构造**: 记住页码表与调用轨迹
+
+        :param pages: 页码对应的记录，缺页返回空
+        """
+        self.pages = pages
+        self.calls: list[int] = []
+
+    def list_comments(self, index: int | str, limit: int = 50, page: int = 1) -> list[dict]:
+        """**取一页评论**: 超过 20 页即判未收敛
+
+        :param index: 工单号
+        :param limit: 每页条数
+        :param page: 页码
+        :return: 该页记录
+        :raises AssertionError: 取页次数超过上限，说明分页没有收尾
+        """
+        self.calls.append(page)
+        if len(self.calls) > 20:
+            raise AssertionError("分页没有收敛")
+        return self.pages.get(page, [])
+
+
+class CommentsPagingTest(unittest.TestCase):
+    """评论分页的收尾条件"""
+
+    def test_repeated_last_page_stops(self):
+        """**用例**: 越界页反复返回同一批 50 条时收尾，不空转"""
+        full = _records(1, 50)
+        api = _PagingAPI({1: list(full), 2: list(full)})
+        self.assertEqual(len(export.comments_of(api, 7)), 50)
+        self.assertEqual(api.calls, [1, 2])
+
+    def test_two_pages_collects_all(self):
+        """**用例**: 50 + 10 两页取满 60 条"""
+        api = _PagingAPI({1: _records(1, 50), 2: _records(51, 10)})
+        self.assertEqual(len(export.comments_of(api, 7)), 60)
+
+    def test_exact_multiple_of_limit_terminates(self):
+        """**用例**: 整百条时取满两页，第三页重复即停"""
+        api = _PagingAPI({1: _records(1, 50), 2: _records(51, 50), 3: _records(51, 50)})
+        self.assertEqual(len(export.comments_of(api, 7)), 100)
+
+
 if __name__ == "__main__":
     unittest.main()

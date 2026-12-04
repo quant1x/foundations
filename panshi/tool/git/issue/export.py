@@ -113,16 +113,17 @@ def comments_of(API, index: int | str) -> list[dict]:
     comments: list[dict] = []
     seen: set = set()
     page = 1
-    # 有的托管方会忽略 page 参数(同一条评论反复返回), 所以既按 id 去重, 也在"不满一页"时收尾
+    # 三种收尾: 空页、"不满一页"、以及本页全是被去重掉的旧记录 —— 托管方对越界页码会返回最后一页,
+    # 只按"不满一页"判断时, 评论数恰为 limit 的整数倍的工单会永远取到同一批而死循环
     while True:
         batch = _retry(API.list_comments, index, limit=50, page=page)
         if not batch:
             return comments
-        for record in batch:
-            key = record.get("id")
-            if key in seen:
-                continue
-            seen.add(key)
+        fresh = [record for record in batch if record.get("id") not in seen]
+        if not fresh:
+            return comments
+        for record in fresh:
+            seen.add(record.get("id"))
             comments.append(record)
         if len(batch) < 50:
             return comments
