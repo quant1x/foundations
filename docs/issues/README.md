@@ -198,4 +198,5 @@
 | [#164](164.md) | 特性[zig]:flag 补齐自定义 Value 与 visit/visitAll | open | kind/特性 |
 | [#165](165.md) | 特性[zig]:vercmp 补 Zig 对等实现 | open | kind/特性 |
 | [#166](166.md) | 文档[repo]:工单记录落 docs/issues 并新增 export 子命令 | closed | status/已完成 |
+| [#167](167.md) | 缺陷[tools]:show 不打印工单评论 | closed | status/已完成 |
 <!--ISSUES_END-->
