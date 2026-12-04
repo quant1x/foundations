@@ -13,6 +13,8 @@ const TestCase = struct {
     wal_reader: bool = false,
     /// 用例直接链接 libc (C ABI / `c_allocator`)。
     libc: bool = false,
+    /// 用例链接按 AVX2 + FMA 单独编译的目标文件（双对象路径）。
+    avx2_object: bool = false,
 };
 
 const offline_tests = [_]TestCase{
@@ -24,6 +26,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
     .{ .name = "mpr_vercmp", .path = "mpr/base/vercmp_test.zig" },
     .{ .name = "mpr_simd", .path = "mpr/simd/simd_test.zig" },
+    .{ .name = "mpr_simd_avx2", .path = "mpr/simd/simd_avx2_test.zig", .avx2_object = true },
     .{ .name = "mpr_slab", .path = "mpr/base/slab_test.zig", .libc = true },
     .{ .name = "panshi_data_zone", .path = "panshi/data/zone_test.zig" },
     .{ .name = "panshi_wal", .path = "panshi/wal/wal_test.zig" },
@@ -178,14 +181,34 @@ pub fn build(b: *std.Build) void {
     const wal_reader_options = b.addOptions();
     wal_reader_options.addOptionPath("reader_exe", wal_reader.getEmittedBin());
 
+    // 双对象路径: AVX2 核按含 avx2 + fma 的 -mcpu 单独编成目标文件, 由用例链接。
+    const avx2_object: ?*std.Build.Step.Compile = if (target.result.cpu.arch == .x86_64) blk: {
+        const avx2_target = b.resolveTargetQuery(.{
+            .cpu_arch = .x86_64,
+            .os_tag = target.result.os.tag,
+            .abi = target.result.abi,
+            .cpu_features_add = std.Target.x86.featureSet(&.{ .avx, .avx2, .fma }),
+        });
+        break :blk b.addObject(.{
+            .name = "mpr_simd_avx2",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("mpr/simd/simd_avx2_abi.zig"),
+                .target = avx2_target,
+                .optimize = optimize,
+            }),
+        });
+    } else null;
+
     const test_step = b.step("test", "运行全部离线用例");
     for (offline_tests) |item| {
+        if (item.avx2_object and avx2_object == null) continue;
         const module = b.createModule(.{
             .root_source_file = b.path(item.path),
             .target = target,
             .optimize = optimize,
             .link_libc = item.libc,
         });
+        if (item.avx2_object) module.addObject(avx2_object.?);
         if (item.wal_reader) {
             module.addImport("panshi_wal", panshi_wal_module);
             module.addImport("build_options", wal_reader_options.createModule());
