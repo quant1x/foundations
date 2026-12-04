@@ -38,7 +38,9 @@
 | `simd_bench_test.go` | Go 基准：汇编核与标量循环对照 |
 | `simd_test.zig` | 用例：与参考值逐行比对、边界语义、分派入口与通用实现的逐 lane 对齐 |
 | `testdata/simd_xsimd_avx2.txt` | xsimd 14.3.0 在 AVX2 + FMA 下的参考输出（5154 行） |
-| `simd_xsimd_ref.cpp` | 参考值生成器；需要外部 xsimd 头文件，不进 CMake / Conan |
+| `simd_xsimd.h` | C++ 薄封装：`mpr::simd` 的类型别名与转发，语义全在 xsimd；xsimd 由 Conan 提供（`xsimd/14.3.0`） |
+| `simd_xsimd_test.cpp` | 薄封装的用例：转发后的结果与标量写法逐位一致 |
+| `simd_xsimd_ref.cpp` | 参考值生成器；不进 CMake，按 §4.6 用外部 xsimd 检出与 clang++ 编 |
 | `probe.py` | 本机能力探测：CPU 架构、SIMD 扩展、NUMA 节点数与可见加速器，按 `capability.py` 算出 `kernel` / `fallback`（`python -m mpr.simd.probe`） |
 | `probe_test.py` | 探测器的用例：名称归一、cpuinfo 解析、清单形状与渲染稳定性 |
 | `capability.py` | 能力表：能力名与各平台探测键、分派层与降级目标；`select_kernel` 按本机能力挑内核 |
@@ -59,6 +61,9 @@ qemu-aarch64-static /tmp/simd.test     # 在 mpr/simd 目录里执行，用例�
 python -m mpr.simd.probe_test          # 探测器用例
 python -m mpr.simd.capability_test     # 能力表用例
 python -m mpr.simd.probe               # 打印本机能力清单（--output 落文件）
+conan install . -s build_type=Release -s compiler.runtime=dynamic   # C++ 依赖（含 xsimd）
+cmake --preset release-dynamic && cmake --build --preset release-dynamic
+ctest --test-dir build/release-dynamic -C Release -R mpr_simd
 ```
 
 参考值重生成（需要 xsimd 检出与 clang）：

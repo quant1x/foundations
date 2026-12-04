@@ -10,6 +10,7 @@
 #   openssl   — 校验 wheel 的 sha256。
 #   rapidjson — 解析 PyPI 索引。
 #   minizip   — 解 wheel(zip)。
+#   xsimd     — simd 的语义锚点与 C++ 薄封装(头文件库)。
 
 from typing import Any, cast
 
@@ -27,12 +28,13 @@ class FoundationsRecipe(ConanFile):
     generators = "CMakeToolchain", "CMakeDeps"
 
     def requirements(self):
-        """运行时依赖: 时区解析与 tzdb 引导。"""
+        """依赖: 时区解析与 tzdb 引导, 以及 simd 的语义锚点。"""
         requires = cast(Any, self.requires)
         requires("libcurl/8.21.0")
         requires("openssl/3.6.4")
         requires("rapidjson/1.1.0")
         requires("minizip/1.2.12")
+        requires("xsimd/14.3.0")
 
     def layout(self):
         """把构建目录定成 build/<build_type>-<runtime>, 生成器文件也落在其下。

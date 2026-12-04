@@ -9,7 +9,7 @@ amd64 上汇编核随构建编入，首次调用按 `CPUID` + `XGETBV` 选路，
 
 **语言角色（本模块的例外）**：按用户决定，本模块不走仓库默认的「Python spec → Rust 生产」
 路线（[CONTRIBUTING.md](../../CONTRIBUTING.md) §2.2），而是以 **xsimd 14.3.0 的公开语义为锚点**，
-Zig / Go / Rust 为对等实现。Python 列不参与本模块判定。锚点的版本与构建口径写在 §3；换版本或换
+Zig / Go / Rust 为对等实现，C++ 侧直接是锚点，另有 `simd_xsimd.h` 做薄封装。Python 列不参与本模块判定。锚点的版本与构建口径写在 §3；换版本或换
 参考 ISA 必须同时重生成 §4.6 的参考值。
 
 **当前位置**：Zig 的通用语义层已收口（含 8/16 位与洗牌），热点运算再分派到原生核：
@@ -33,6 +33,7 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
 | 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，运行期判 `avx2` + `fma` 后选中 |
 | 规范锚点 | C++（xsimd 14.3.0） | 外部检出 `$XSIMD_ROOT/include` | 已落地 | 语义、常量与参考值的来源；本机锚定 commit `4ed4186e`；不随发行物分发 |
+| 扩展 | C++（锚点 + 薄封装） | `mpr/simd/simd_xsimd.h` | 已落地 | 类型别名与转发：`splat` / `load` / `store`、`add` / `sub` / `mul` / `div` / `neg`、`fma` / `fms` / `fnma` / `fnms`、`sqrt` / `rsqrt` / `reciprocal` / `abs`、`min` / `max` / `clip`、`reduce_add`；语义全部来自 xsimd，批次宽度随目标 ISA |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 运行期判 `avx2` + `fma` 后走汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余情况走 `*Go` 兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
 | 加速 | Zig（AVX2 / NEON） | `mpr/simd/simd_amd64.zig` / `simd_arm64.zig`（入口与分派在 `simd.zig`） | 部分落地 | f32 / f64 原生宽度核；其余回落 `simd_generic.zig`；双对象路径见 `simd_avx2_abi.zig` 与 §5 |
@@ -134,7 +135,7 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 | 8 / 16 位标量 | — | `i8` / `u8` / `i16` / `u16` | `int8_t` / `int16_t` 等 | `I8` / `U8` / `I16` / `U16` | `@Vector` 的 i8–u16 | 已落地 |
 
 > 状态按整行合计：C++（锚点）与 Zig 全量覆盖；Go / Rust 的缺口写在各自的格子里。`python`
-> 列不参与本模块判定。
+> 列不参与本模块判定。C++ 列写的是 xsimd 的入口；C++ 侧经 `simd_xsimd.h` 转发，名字与本表一致。
 
 ### 2.1 指令集与语言实现对照
 
@@ -191,7 +192,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 
 | 依赖项 | 版本 / 来源 | 用途 | 适用语言 | 约束与备注 |
 | --- | --- | --- | --- | --- |
-| xsimd | 14.3.0（commit `4ed4186e`），BSD-3-Clause，外部检出 | 语义锚点与参考值生成 | C++（仅测试工具） | 不进入 CMake / Conan，不随发行物分发；`simd_xsimd_ref.cpp` 通过 `-I $XSIMD_ROOT/include` 取头文件 |
+| xsimd | 14.3.0，BSD-3-Clause，Conan（`xsimd/14.3.0`） | 语义锚点、C++ 薄封装与参考值生成 | C++ | 头文件库，由 `conanfile.py` 声明、CMake 用 `find_package(xsimd)` 取；参考值生成器仍用上游检出（要 `-mavx2 -mfma -ffp-contract=off`，且 MSVC 下缺 `xsimd::popcount`，只能按 §4.6 用 clang++ 编） |
 
 Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 
@@ -211,6 +212,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | Python（探测器） | `mpr/simd/probe_test.py` | 38 | `python -m mpr.simd.probe_test` |
 | Python（能力表） | `mpr/simd/capability_test.py` | 21 | `python -m mpr.simd.capability_test` |
 | Rust | `mpr/simd/simd.rs`（内联 `#[cfg(test)]`） | 54 | `cargo test -p quant1x-mpr simd` |
+| C++ | `mpr/simd/simd_xsimd_test.cpp` | 12 | `ctest --test-dir build/release-dynamic -C Release -R mpr_simd` |
 | C++ | `mpr/simd/simd_xsimd_ref.cpp` | 0（参考值生成器，不是用例） | 见 §4.6 |
 | Go | `mpr/simd/simd_test.go` + `simd_math_test.go` + `simd_dispatch_test.go` | 40 | `go test ./mpr/simd`（运行期选核）；`debug_no_avx2=1 go test ./mpr/simd` 让整套用例走 Go 兜底 |
 | Go（arm64） | 同一批用例 | 39 | `GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd`，再在 arm64 或 `qemu-aarch64-static` 下执行 `simd.test`（需在 `mpr/simd` 目录里跑，用例按相对路径读 `testdata/`） |
@@ -242,7 +244,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/simd/` ＋ `python -m pyright mpr/simd/` | 含能力表、探测器与 `dispatch_gen.py`；语义不参与 |
 | Rust | `cargo fmt --check` ＋ `cargo clippy` | `cargo fmt --check -p quant1x-mpr` ＋ `cargo clippy -p quant1x-mpr --all-targets -- -D warnings`；`RUSTFLAGS="-C target-feature=+avx2,+fma"` 的整包构建也须通过 | |
-| C++ | clang-format | `clang-format --dry-run -Werror mpr/simd/simd_xsimd_ref.cpp` | 本仓未把该文件纳入 CMake；现有文件尚未按 `.clang-format` 重排，`-Werror` 会报格式差异 |
+| C++ | clang-format | `clang-format --dry-run -Werror mpr/simd/simd_xsimd.h mpr/simd/simd_xsimd_test.cpp` | 薄封装与用例已按 `.clang-format` 重排；`simd_xsimd_ref.cpp` 仍未重排，单独检查会报差异 |
 | Go | `gofmt -l` ＋ `go vet` | `gofmt -l mpr/simd/` ＋ `go vet ./mpr/simd`；arm64 再加 `GOARCH=arm64 go vet ./mpr/simd` | |
 | Zig | `zig fmt --check` | `zig fmt --check mpr/simd/ build.zig` | |
 
@@ -280,7 +282,8 @@ reduce 仍是 7× 左右（1.2 µs 对 9.0 µs）。
 2^23 / 2^24 / 2^31 / 2^53 / 2^63、最大有限值、±inf、qNaN / sNaN），其余由 SplitMix64
 确定性补足并限制在有限区间。`pow` 的每个底数与 12 个固定指数配对（±0、±1、2、3、0.5、
 -0.5、123、±inf、qNaN），覆盖零底数、负底数、奇偶整数指数与非数指数。两侧用同一个生成
-算法，参考值文件由 C++ 侧产出：
+算法，参考值文件由 C++ 侧产出。生成器不用 Conan 的 xsimd：参考值绑定 `-ffp-contract=off`
+与 clang 的指令选择，而 MSVC 下这份代码缺 `xsimd::popcount`，所以按下面的命令用上游检出编：
 
 ```bash
 mkdir -p zig-out/bin

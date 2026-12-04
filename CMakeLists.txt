@@ -42,6 +42,12 @@ target_include_directories(mpr_globmatch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(mpr_device STATIC mpr/base/device.cpp)
 target_include_directories(mpr_device PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# SIMD 薄封装: mpr/simd/simd_xsimd.h, 只做类型别名与转发, 语义锚点为 xsimd 14.3.0。
+find_package(xsimd REQUIRED)
+add_library(mpr_simd INTERFACE)
+target_include_directories(mpr_simd INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(mpr_simd INTERFACE xsimd)
+
 # WAL 页存储: panshi/wal/*.{h,cpp}, 语义见 panshi/wal/wal.md。只用标准库。
 add_library(panshi_wal STATIC
     panshi/wal/file.cpp
@@ -103,6 +109,10 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_device_test mpr/base/device_test.cpp)
     target_link_libraries(mpr_device_test PRIVATE mpr_device)
     add_test(NAME mpr_device COMMAND mpr_device_test)
+
+    add_executable(mpr_simd_test mpr/simd/simd_xsimd_test.cpp)
+    target_link_libraries(mpr_simd_test PRIVATE mpr_simd)
+    add_test(NAME mpr_simd COMMAND mpr_simd_test)
 
     add_executable(panshi_wal_test panshi/wal/wal_test.cpp)
     target_link_libraries(panshi_wal_test PRIVATE panshi_wal rapidjson)
