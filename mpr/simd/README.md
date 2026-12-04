@@ -1,7 +1,7 @@
 # simd：定长向量原语
 
 同一套 batch 语义，语义锚点是 C++ 的 xsimd 14.3.0。Zig 与 Rust 以入口文件分派、
-通用实现兜底；Go 用 `simd_amd64.s` / `simd_arm64.s` 提供同一类核，其它构建退回标量。
+通用实现兜底；Go 用 `simd_amd64.s` / `simd_arm64.s` 提供同一类核，缺 AVX2 + FMA 时按运行期检测退回 Go 兜底。
 结果与 xsimd 在 x86-64 AVX2 + FMA 下逐位一致，NaN 只比较「是否为 NaN」。
 
 ## 文件
@@ -25,13 +25,14 @@
 | `simd_amd64.s` / `simd_amd64.go` | AVX2 核：`vaddps/pd`、`vfmadd231ps/pd`、`vrsqrtps`、`vcmpps/pd`、`vblendvps/pd`、`vpermps`、`vcvttps2dq`、`vroundps/pd` 等，整数 `vpadd*` / `vpmul*` / `vpmin*` |
 | `simd_arm64.s` / `simd_arm64.go` | NEON 核：f32 / f64 的 `VADD` / `VFSUB` / `VFMUL` / `VFDIV`、`VFMLA`、`VFSQRT`、`VFABS` / `VFNEG`、`FCMGT` + `BSL` 的最值、`VFADDP` 归约；整数的 `VADD` / `VSUB` / `VMUL`、`VUMIN` / `VUMAX` 与 `VCMGT` / `VCMHI` + `VBIT` 的有符号最值、`VNEG` / `VABS`、32 位截断；`VFCMEQ` 等六个比较、`VSSHR` + `VBIT` 的选择、`FCVTZS` / `SCVTF` / `FCVTL` / `FCVTN` 的转换、`VFCMGT` + `VBIT` 的浮点 `Clip`、`VTBL` 的洗牌、`exp` / `exp2` / `log` / `log2` / `log10` 的 FMA 多项式、`sin` / `cos` / `tan`（f32 + f64）的求值与整批归约、f32 的 `mediumpi` 归约 |
 | `simd_pow_arm64.go` | arm64 上把 `pow` 组合成 `|x| → log → 乘指数 → exp`，再逐 lane 修正特殊值 |
-| `simd_scalar.go` | 无原生核的构建（非 amd64.v3、非 arm64）上的标量实现 |
+| `simd_scalar.go` | 标量兜底（`*Go`）：汇编核不可用时由分派层选中；arm64 不走这条路径 |
 | `simd_trig.go` | Go 的三角与反三角: `rem_pio2` 归约、`Sin` / `Cos` / `Tan` / `Sincos`、`Asin` / `Acos` / `Atan` / `Atan2` |
 | `simd_hyper.go` | Go 的双曲与反双曲（含 `log1p` 标量复现） |
 | `simd_erf.go` | Go 的 `erf` / `erfc` |
 | `simd_gamma.go` | Go 的 `tgamma` / `lgamma`（含 `sin_pi` 与 `stirling`） |
-| `simd_generic.go` | 非 AVX2 构建的标量兜底 |
+| `simd_generic.go` | Go 兜底（`*Go`）：原生核之外的那批运算，所有架构共用 |
 | `simd_test.go` | Go 用例：逐元素对拍、NaN 与 ±0、整数回绕、比较掩码、转换边界、洗牌与循环移位、点积顺序、重叠写入、归约顺序 |
+| `simd_dispatch_test.go` | 分派入口与 `*Go` 兜底的逐位对拍（仅 amd64） |
 | `simd_math_test.go` | Go 的超越函数、`hypot` / `pow` 与归约与参考值对拍，以及同 libm 的抽样对照 |
 | `testdata/simd_go_math.txt` | Go 用的超越函数、`hypot` / `pow` 与 `reduce_min` / `reduce_max` 参考值（逐标量位模式，3504 行） |
 | `simd_bench_test.go` | Go 基准：汇编核与标量循环对照 |
