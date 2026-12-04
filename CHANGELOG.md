@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+### Changed
+- build[python]:发行物取消 slab C 扩展，恢复纯 Python
+  - 工单：177
+  - 删除 setup.py；MANIFEST.in 不再收录 C 源码与构建脚本；pyproject 去掉 languages 声明
+  - sdist / wheel 只带纯 Python，扩展保留在源码树，用 labs/ext/slab 本地构建
+  - 发布工具的扩展识别与 languages 声明能力保留，只取消本仓的声明
+  - 同步 CONTRIBUTING、labs/README 与 slab.md 的发行口径
+  - 验证：wheel 为 py3-none-any，两类产物均无 .c/.h/.pyd/setup.py；第 6 步通过；安装后 binding() 为 ctypes；publish_test 9 项通过
+- release version 0.4.0
+
 ## [0.3.1] - 2026-12-04
 ### Changed
 - fix[python]:sdist 校验按声明放行 C 扩展源码
@@ -6937,7 +6948,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...HEAD
+[0.4.0]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...v0.4.0
 [0.3.1]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...v0.3.1
 [0.3.0]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...v0.3.0
 [0.2.87]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...v0.2.87
