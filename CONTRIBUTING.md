@@ -685,18 +685,16 @@ def mask_of(self, utc_ts: float) -> CalendarType | None:
 把工单号写进提交信息正文（§10.1）。建单用本仓工具，不必开网页：
 
 ```bash
-# 正文先落到 temp/ 下的文件（§3.5），再交给命令读
+# 正文先进本地台账 docs/issues/draft-<slug>.md（长期记录，见 docs/issues/README.md），再交给命令读
 labs-git-issue create --title "特性[panshi/data]:统一日历语义契约" \
-    --body-file temp/issue-calendar.md --label type/feature
+    --body-file docs/issues/draft-calendar-contract.md --label type/feature
+# 拿到建单返回值后把草稿改名为 docs/issues/<编号>-<简要标题>.md，首行与属性表按返回值补齐
 
 labs-git-issue list --state open
 labs-git-issue show --index <工单号>
+labs-git-issue edit --index <工单号> --body-file docs/issues/<编号>-<简要标题>.md
 labs-git-issue comment --index <工单号> --body "已随 <sha> 落地"
 labs-git-issue edit --index <工单号> --state closed --label status/done
-
-# 收尾导出：正文、属性与全部评论落到 docs/issues/<编号>-<简要标题>.md（幂等，随当次改动提交）
-labs-git-issue export --index <工单号> --out docs/issues
-labs-git-issue export --out docs/issues            # 全量刷新，并更新 README 的索引
 ```
 
 - `--host` / `--repo` 缺省都取 `origin` 远端地址，本仓不必显式写；它们是**全局参数**，写在子命令之前。
@@ -714,11 +712,15 @@ labs-git-issue export --out docs/issues            # 全量刷新，并更新 RE
   在 open**，`list --state open` 里只该剩没开工的提案。
 - **无单不开工**：不建单直接改代码，事后就只剩提交信息里的一句解释 —— 为什么做、做到哪一步都无从
   追溯。
-- **工单文件进 `docs/issues/`**：归档成 `docs/issues/<编号>-<简要标题>.md` —— 编号原样做前缀、
-  不补零；简要标题取标题里冒号后的主体，保留汉字与字母数字，其余字符换成连字符。文件正文、属性与
-  全部评论由 `export` 生成、幂等，与代码同批提交；导出按本规则落盘，索引里的链接同步指到新文件。
-  托管方仍是交互面，仓库里的文件是可比对的记录：**不要手改**，改了下次导出会被覆盖；要改就改托管方
-  上的工单。索引区在 [docs/issues/README.md](docs/issues/README.md)，同样由工具刷新。
+- **工单文件进 `docs/issues/`**：`docs/issues/<编号>-<简要标题>.md` 是每张单的**本地台账** —— 编号原样做
+  前缀、不补零（编号由建单接口返回，本地不预分配、不猜、不递推）；简要标题取标题里冒号后的主体，保留
+  汉字与字母数字，其余字符换成连字符。本地是源，托管方上的 issue 是它的镜像。
+- **五步，多轮调整重复 3→4→5**：（1）建本地台账：正文四段起草成 `docs/issues/draft-<slug>.md`；
+  （2）建单：`create --title … --body-file`，拿返回值把草稿改名为 `<编号>-<简要标题>.md`，属性表按
+  返回值补齐；（3）实现；（4）补台账：正文直接改文件，新评论追加到 `## 评论` 之下；（5）同步平台：
+  正文 `edit --body-file`、评论 `comment --body`。
+- **不从平台导入**：台账在仓库里写，`export` 不是常规步骤（它整份覆盖台账），只在补回从未手改的历史单
+  时用。索引区在 [docs/issues/README.md](docs/issues/README.md)。
 
 ### 8.2 提案（RFC）：变更受理与裁决
 
