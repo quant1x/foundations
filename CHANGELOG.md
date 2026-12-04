@@ -3,6 +3,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+### Changed
+- fix[tools]:工单评论分页在正好 50 条时死循环
+  - 工单 #168
+  - 变更概述：comments_of 每页先按 id 去重，本页全是被去重掉的旧记录就收尾；托管方对越界页码会返回最后一页，只按「不满一页」判断会让评论数为 50 整数倍的工单永远取到同一批
+  - 文件范围：panshi/tool/git/issue/export.py、panshi/tool/git/issue/export_test.py
+  - 验证：python -m panshi.tool.git.issue.export_test 10 条通过，ruff check 通过；对评论恰 50 条的工单跑 export --index 正常结束，产物与既有 docs/issues 记录字节一致
+- fix[tools]:export 与 show 透传 --repo，跨仓导出不再取错库
+  - 工单 #169
+  - 变更概述：comments_of、write_issue、export_one、list_all、export_all 增加 repo 形参并透传给 provider；export 的单张、全量与索引刷新三条路径与 show 都传 args.repo
+  - 文件范围：panshi/tool/git/issue/export.py、panshi/tool/git/issue/__main__.py、panshi/tool/git/issue/export_test.py
+  - 验证：python -m panshi.tool.git.issue.export_test 13 条通过，ruff check 通过；在 foundations 目录下 --repo NextAccounting/source-traceable-accounting export --index 154 得到该库 #154 的 50 条评论，产物与该库已提交记录字节一致
+- docs[tools]:#168 与 #169 收尾，同步工单记录与索引
+  - 工单 #168、#169
+  - 变更概述：两张单的落地说明写入托管方并关单，导出 docs/issues/168.md 与 169.md，README 索引补到第 169 行
+  - 文件范围：docs/issues/168.md、docs/issues/169.md、docs/issues/README.md
+  - 验证：两份记录状态均为 closed、标签 kind/缺陷 与 status/已完成，索引共 169 行
+- refactor[tools]:show 与 export 共用一套渲染，属性表补指派与截止
+  - 工单 #170
+  - 变更概述：show 改为打印 export.render 的结果（直接写 UTF-8 字节，重定向出的文件与归档文件一致）；render 的属性表补「指派」「截止」两行，行序为状态/标签/指派/截止/里程碑/创建/关闭/链接；_print_issue 收回成终端摘要视图，删掉 body 与 comments 参数
+  - 文件范围：panshi/tool/git/issue/export.py、panshi/tool/git/issue/__main__.py、panshi/tool/git/issue/export_test.py，docs/issues/ 170 份记录按新格式重导
+  - 验证：export_test 14 条通过（含指派与截止两行断言），ruff 通过；show --index 170 与导出文件逐字节一致（2493 字节）
+- fix[tools]:导出文本统一 LF，正文里的 CRLF 一并归一
+  - 工单 #170
+  - 变更概述：_clean 除 BOM 与首尾空白外，把正文与评论里的 CRLF / CR 归一成 LF，归档文件不再与仓库的行尾口径冲突
+  - 文件范围：panshi/tool/git/issue/export.py、panshi/tool/git/issue/export_test.py，docs/issues/13.md 重导
+  - 验证：export_test 15 条通过（新增 CRLF 归一用例），ruff 通过；13.md 不再含 CR 字节
+- docs[tools]:#170 收尾，同步工单记录与索引
+  - 工单 #170
+  - 变更概述：落地说明写入托管方并关单，170.md 重导为 closed 状态，README 索引同步
+  - 文件范围：docs/issues/170.md、docs/issues/README.md
+  - 验证：170.md 状态为 closed、带 `指派` 与 `截止` 两行，索引共 170 行
+- fix[tools]:评论超过一页时用 since 续取，取不全就报错
+  - 工单 #171
+  - 变更概述：codeberg.list_comments 增加 since 形参，新增 comment_total 读 X-Total-Count；comments_of 满页时按 provider 能力用 since 或 page 续取，满页取完后对总数校验，少了抛 GitHostError 不写半份记录；http.request 支持把响应头写进 meta
+  - 文件范围：panshi/tool/git/_libs/http.py、panshi/tool/git/issue/codeberg.py、export.py、export_test.py、README.md
+  - 验证：export_test 18 条通过（新增 since 续取、缺口报错、恰好取全三例），ruff 通过；comment_total 实测目标库 #154=50、本仓 #170=1；跨仓导出 #154 仍取到 50 条且与归档文件字节一致
+- docs[tools]:#171 收尾，同步工单记录与索引
+  - 工单 #171
+  - 变更概述：落地说明写入托管方并关单，导出 docs/issues/171.md，README 索引补到第 171 行
+  - 文件范围：docs/issues/171.md、docs/issues/README.md
+  - 验证：171.md 状态为 closed、标签 kind/缺陷 与 status/已完成，索引共 171 行
+- docs[tools]:#171 补真实数据实测结论
+  - 工单 #171
+  - 变更概述：在私有探针仓造一张 51 条评论的工单做端到端验证，结论回写工单并重导 171.md
+  - 文件范围：docs/issues/171.md
+  - 验证：导出取到 51 条（修复前到 50 条即止），末两条时间戳相同仍靠 since 游标取到第 51 条，show 与归档文件逐字节一致
+- release version 0.3.0
+
 ## [0.2.87] - 2026-12-04
 ### Changed
 - refactor[python]:labs/formula 的 formula_plus.py 并入 formula.py
@@ -6827,7 +6876,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.3.0...HEAD
+[0.3.0]: https://codeberg.org/quant1x/foundations/compare/v0.2.87...v0.3.0
 [0.2.87]: https://codeberg.org/quant1x/foundations/compare/v0.2.86...v0.2.87
 [0.2.86]: https://codeberg.org/quant1x/foundations/compare/v0.2.85...v0.2.86
 [0.2.85]: https://codeberg.org/quant1x/foundations/compare/v0.2.84...v0.2.85
