@@ -97,6 +97,51 @@ class PublishSdistContentTest(unittest.TestCase):
             ])
             self.assertEqual(foreign_files(sdist, ("rust",)), ["go.mod"])
 
+    def test_declared_cpp_lets_c_sources_through(self):
+        """**用例**: C 与 C++ 同组, 声明 c++ 后 C 源码与头文件整组放行"""
+        with tempfile.TemporaryDirectory() as tmp:
+            sdist = self._sdist(Path(tmp), [
+                "demo/__init__.py", "demo/_speed.c", "demo/_speed.h", "demo/_speed.cpp",
+            ])
+            self.assertEqual(foreign_files(sdist, ("c++",)), [])
+
+    def test_setuptools_extension_project_gets_hint(self):
+        """**用例**: setup.py 声明 ext_modules 时, 失败信息提示去声明 c++"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            (root / "setup.py").write_text(
+                "from setuptools import Extension, setup\n"
+                'setup(ext_modules=[Extension("demo._speed", sources=["demo/_speed.c"])])\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            sdist = self._sdist(root, ["demo/__init__.py", "demo/_speed.c"])
+            with self.assertRaises(PublishError) as raised:
+                check_sdist(sdist, root, ())
+            message = str(raised.exception)
+            self.assertIn("[tool.labs-publish] languages", message)
+            self.assertIn("c++", message)
+
+    def test_pyproject_extension_project_gets_hint(self):
+        """**用例**: ext-modules 写在 pyproject.toml 时同样提示声明 c++"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "pyproject.toml").write_text(
+                '[project]\nname = "demo"\n\n'
+                '[tool.setuptools]\next-modules = [{ name = "demo._speed", sources = ["demo/_speed.c"] }]\n',
+                encoding="utf-8",
+                newline="\n",
+            )
+            sdist = self._sdist(root, ["demo/__init__.py", "demo/_speed.c"])
+            with self.assertRaises(PublishError) as raised:
+                check_sdist(sdist, root, ())
+            self.assertIn("c++", str(raised.exception))
+
     def test_project_languages_normalizes_and_rejects_unknown(self):
         """**用例**: 声明大小写归一; 未知语言名报错并列出可选值"""
         with tempfile.TemporaryDirectory() as tmp:

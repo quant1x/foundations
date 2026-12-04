@@ -29,6 +29,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import shutil
@@ -633,6 +634,50 @@ def foreign_files(sdist: Path, allowed: tuple[str, ...] = ()) -> list[str]:
     return sorted(hits)
 
 
+def extension_hints(root: Path) -> tuple[str, ...]:
+    """构建期会编译 C/C++ 扩展的线索。
+
+    普通 setuptools 仓不经过 maturin / scikit-build 这类后端, `build-system` 里看不出扩展;
+    线索只在构建脚本与 setuptools 配置里: `setup.py` 的 `ext_modules` / `Extension(...)`,
+    或 `pyproject.toml` 的 `[tool.setuptools]` 的 `ext-modules`。
+
+    :param root: 项目根目录
+    :return: 语言名元组; 没有线索时为空元组
+    """
+    section = (pyproject_data(root).get("tool") or {}).get("setuptools") or {}
+    if isinstance(section, dict) and section.get("ext-modules"):
+        return ("c++",)
+    if _setup_extensions(root / "setup.py"):
+        return ("c++",)
+    return ()
+
+
+def _setup_extensions(script: Path) -> bool:
+    """`setup.py` 是否声明了 C/C++ 扩展。
+
+    只解析语法树, 不执行脚本; 读不了或语法不完整时按没有扩展处理 —— 文件本身有问题会在
+    构建步暴露, 不该在这里抢先报错。
+
+    :param script: `setup.py` 路径
+    :return: 出现 `ext_modules` 关键字或 `Extension(...)` 调用时为真
+    """
+    try:
+        tree = ast.parse(script.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, SyntaxError):
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if any(keyword.arg == "ext_modules" for keyword in node.keywords):
+            return True
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == "Extension":
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "Extension":
+            return True
+    return False
+
+
 def check_sdist(sdist: Path, root: Path, allowed: tuple[str, ...]) -> None:
     """校验 sdist 只含 Python 源码、包数据与已声明的其它语言源码
 
@@ -646,15 +691,19 @@ def check_sdist(sdist: Path, root: Path, allowed: tuple[str, ...]) -> None:
         return
     shown = ", ".join(hits[:10]) + (f" 等 {len(hits)} 个" if len(hits) > 10 else "")
     message = (
-        f"sdist 里混入了其它语言的文件: {shown}; Python 发行物只带 Python 源码与包数据, "
-        "请在该仓 MANIFEST.in 用包含式清单限定随包内容"
+        f"sdist 里混入了其它语言的源码或构建清单: {shown}; Python 发行物默认只带 Python 源码与包数据, "
+        "两条出路: 从 MANIFEST.in 的包含式清单里去掉这些条目, "
+        "或在 pyproject.toml 的 [tool.labs-publish] languages 中声明对应语言"
     )
-    hinted = [language for language in backend_hints(root) if language not in allowed]
+    hinted: list[str] = []
+    for language in (*backend_hints(root), *extension_hints(root)):
+        if language not in allowed and language not in hinted:
+            hinted.append(language)
     if hinted:
         message += (
-            f"; 若本仓确实随包分发 {'/'.join(hinted)} 源码"
-            " (build-system 里出现了对应的扩展后端), "
-            "请在 pyproject.toml 的 [tool.labs-publish] languages 中声明"
+            f"; 本仓的构建方式会编译 {'/'.join(hinted)} 扩展"
+            " (setup.py 的 ext_modules 或 build-system 里的扩展后端), "
+            "若确实随 sdist 分发这些源码请在 languages 中声明"
         )
     raise PublishError(message)
 

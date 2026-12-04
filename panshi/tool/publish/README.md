@@ -32,12 +32,13 @@ labs-tool-publish --no-rich            # 关掉 twine 进度条
 | 8 上传 | `python -m twine upload` | 失败后一并清掉构建残留，退出码 1 |
 | 9 收尾清理 | 再清一次本次构建残留 | 退出码 1；`--skip-clean` 跳过 |
 
-第 6 步的口径：Python 发行物只带 Python 源码与包数据。多语言单仓里 sdist 常由 SCM 文件查找器生成，
-若 `MANIFEST.in` 只做逐条排除，其它语言的源码与构建清单会被一起打进去；该步堵的就是这条路，
-处理办法是改成包含式清单（先清空再按清单加入）。
+第 6 步的口径：Python 发行物默认只带 Python 源码与包数据。多语言单仓里 sdist 常由 SCM 文件查找器生成，
+若 `MANIFEST.in` 只做逐条排除，其它语言的源码与构建清单会被一起打进去；该步堵的就是这条路。
+两条出路：改成包含式清单（先清空再按清单加入），或在项目里显式声明该语言。
 
-带扩展的项目（maturin / setuptools-rust / scikit-build / setuptools-zig 等）sdist 本来就要带对应语言的
-源码，在项目里声明即可整组放行：
+带扩展的项目 sdist 本来就要带对应语言的源码：`build-system` 用 maturin / setuptools-rust /
+scikit-build / setuptools-zig 的，或普通 setuptools 在 `setup.py` / `[tool.setuptools]` 里声明了
+`ext_modules` 的，都可声明后整组放行：
 
 ```toml
 [tool.labs-publish]
@@ -45,8 +46,8 @@ languages = ["rust"]   # 可选 rust / go / c++ / zig / java / kotlin / c#
 ```
 
 不声明等于一个都不许。声明未知语言名直接报错并列出可选值；`[build-system] requires` 里出现已知扩展
-后端时，失败信息会补一句提示去声明对应语言，但不会自动放行——后端包名不等于这个仓真的随 sdist 分发
-该语言源码。
+后端、或构建脚本与配置里声明了扩展时，失败信息会补一句提示去声明对应语言，但不会自动放行——构建方式
+会编译扩展，不等于这个仓真的随 sdist 分发该语言源码。C 与 C++ 当前同组，C 扩展声明 `c++`。
 
 ## 终端输出
 
