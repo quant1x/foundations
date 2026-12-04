@@ -12,8 +12,9 @@
 | `simd_generic.zig` | 通用 `@Vector` 实现（所有类型与宽度），作为 `simd.generic` 暴露 |
 | `simd_amd64.zig` / `simd_arm64.zig` | AVX2 / NEON 的 f32 / f64 原生宽度核 |
 | `simd_cpu.zig` | 运行期 `CPUID` + `XGETBV`：`hostBackend()` 取本机内核，`hostSupportsBackend()` 比对编入的内核 |
-| `simd_avx2_abi.zig` | AVX2 核的 C ABI 出口；按含 avx2 + fma 的 `-mcpu` 单独编成目标文件 |
-| `simd_avx2.zig` | 双对象路径的调用侧：`extern` 声明与调用约定，需消费方链接上面那份目标文件 |
+| `simd_abi.zig` | 双对象路径的函数表类型（f32 8 lane 的 `add` / `mul` / `fma` / `min` / `rsqrt` / `reduce_add`） |
+| `simd_avx2_abi.zig` | AVX2 核的 C ABI 出口与函数表；按含 avx2 + fma 的 `-mcpu` 单独编成目标文件 |
+| `simd_avx2.zig` | 双对象路径的调用侧：`extern` 声明与 `install()`（把函数表交给 `simd.setAbi`） |
 | `simd_avx2_test.zig` | 双对象用例：目标文件与通用实现逐位对拍，本机不支持 AVX2 时跳过 |
 | `simd.rs` | Rust 入口：`Batch<T, N>`、`Float` 与对外函数；对外模块名 `mpr::simd` |
 | `simd_amd64.rs` | Rust 的 AVX2 核（加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词、选择、f32 的 `rsqrt_approx` / `rcp_approx`）；核函数带 `#[target_feature(enable = "avx2,fma")]`，运行期由 `is_x86_feature_detected!` 选入 |

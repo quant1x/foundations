@@ -13,6 +13,7 @@ const g = @import("simd_generic.zig");
 const amd64 = @import("simd_amd64.zig");
 const arm64 = @import("simd_arm64.zig");
 const cpu = @import("simd_cpu.zig");
+const abi = @import("simd_abi.zig");
 
 pub const Backend = cpu.Backend;
 
@@ -36,20 +37,49 @@ pub fn hostSupportsBackend() bool {
 }
 
 /// 当前架构下的原生 lane 数; 原生核只覆盖 f32 / f64, 其余类型按通用宽度返回。
+///
+/// x86_64 上固定取 AVX2 的宽度(f32 8 / f64 4), 与双对象表里的核一致 —— 基线构建
+/// 也用这个宽度跑通用实现, 这样运行期换核不会改变对外的 `@Vector` 类型。
 pub fn lanes(comptime T: type) comptime_int {
+    const x86 = builtin.cpu.arch == .x86_64;
     return switch (T) {
-        f32 => switch (backend) {
-            .avx2 => 8,
-            .neon => 4,
-            .generic => 4,
-        },
-        f64 => switch (backend) {
-            .avx2 => 4,
-            .neon => 2,
-            .generic => 2,
-        },
+        f32 => if (x86) 8 else 4,
+        f64 => if (x86) 4 else 2,
         else => 4,
     };
+}
+
+/// 双对象路径的函数指针表; 由消费方在启动时注入, 只读一次。
+var active_abi: ?*const abi.Table = null;
+
+/// 注入/清除 AVX2 目标文件导出的函数表。
+///
+/// 只应在启动阶段调用一次, 之后不再改; 表本身由目标文件静态持有, 生命周期长于本模块。
+pub fn setAbi(table: ?*const abi.Table) void {
+    active_abi = table;
+}
+
+/// 双对象路径当前是否可用(表已注入且本机支持 AVX2)。
+pub fn abiActive() bool {
+    return active_abi != null and cpu.hostBackend() == .avx2;
+}
+
+/// 给定批次是否由双对象表接管(表已注入、本机支持 AVX2、且类型在表的覆盖范围内)。
+pub fn abiCovers(comptime B: type) bool {
+    if (comptime !abiEligible(B)) return false;
+    return activeTable() != null;
+}
+
+/// 表里的核只覆盖 x86_64 上 f32 的 8 lane 批次。
+fn abiEligible(comptime B: type) bool {
+    return comptime builtin.cpu.arch == .x86_64 and g.scalarOf(B) == f32 and g.lanesOf(B) == 8;
+}
+
+/// 取可用的表; 本机不支持 AVX2 时返回 null, 调用方回落到通用实现。
+fn activeTable() ?*const abi.Table {
+    const table = active_abi orelse return null;
+    if (cpu.hostBackend() != .avx2) return null;
+    return table;
 }
 
 /// 原生核只覆盖 f32 / f64 的原生宽度; 其余类型与宽度走通用实现。
@@ -65,6 +95,13 @@ pub fn add(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
     if (comptime useNative(B)) {
         if (comptime backend == .avx2) return amd64.add(a, b);
         return arm64.add(a, b);
+    }
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| {
+            var out: B = undefined;
+            table.add_f32(@ptrCast(&out), @ptrCast(&a), @ptrCast(&b), lanes(f32));
+            return out;
+        }
     }
     return g.add(a, b);
 }
@@ -84,6 +121,13 @@ pub fn mul(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
         if (comptime backend == .avx2) return amd64.mul(a, b);
         return arm64.mul(a, b);
     }
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| {
+            var out: B = undefined;
+            table.mul_f32(@ptrCast(&out), @ptrCast(&a), @ptrCast(&b), lanes(f32));
+            return out;
+        }
+    }
     return g.mul(a, b);
 }
 
@@ -101,6 +145,13 @@ pub fn fma(a: anytype, b: @TypeOf(a), c: @TypeOf(a)) @TypeOf(a) {
     if (comptime useNative(B)) {
         if (comptime backend == .avx2) return amd64.fma(a, b, c);
         return arm64.fma(a, b, c);
+    }
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| {
+            var out: B = undefined;
+            table.fma_f32(@ptrCast(&out), @ptrCast(&a), @ptrCast(&b), @ptrCast(&c), lanes(f32));
+            return out;
+        }
     }
     return g.fma(a, b, c);
 }
@@ -129,6 +180,13 @@ pub fn rsqrtApprox(a: anytype) @TypeOf(a) {
         if (comptime backend == .avx2) return amd64.rsqrt(a);
         return arm64.rsqrt(a);
     }
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| {
+            var out: B = undefined;
+            table.rsqrt_f32(@ptrCast(&out), @ptrCast(&a), lanes(f32));
+            return out;
+        }
+    }
     return g.rsqrt(a);
 }
 
@@ -145,6 +203,14 @@ pub fn reciprocalApprox(a: anytype) @TypeOf(a) {
 /// min / max 用通用 select 实现: 基准显示内联汇编的屏障反而更慢,
 /// 且能保持 xsimd「NaN 返回第一个参数」的语义.
 pub fn min(a: anytype, b: @TypeOf(a)) @TypeOf(a) {
+    const B = @TypeOf(a);
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| {
+            var out: B = undefined;
+            table.min_f32(@ptrCast(&out), @ptrCast(&a), @ptrCast(&b), lanes(f32));
+            return out;
+        }
+    }
     return g.min(a, b);
 }
 
@@ -166,6 +232,9 @@ pub fn reduceAdd(a: anytype) @typeInfo(@TypeOf(a)).vector.child {
     if (comptime useNative(B)) {
         if (comptime backend == .avx2) return amd64.reduceAdd(a);
         return arm64.reduceAdd(a);
+    }
+    if (comptime abiEligible(B)) {
+        if (activeTable()) |table| return table.reduce_add_f32(@ptrCast(&a), lanes(f32));
     }
     return g.reduceAdd(a);
 }

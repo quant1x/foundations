@@ -36,7 +36,7 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 | 扩展 | C++（锚点 + 薄封装） | `mpr/simd/simd_xsimd.h` | 已落地 | 类型别名与转发：`splat` / `load` / `store`、`add` / `sub` / `mul` / `div` / `neg`、`fma` / `fms` / `fnma` / `fnms`、`sqrt` / `rsqrt` / `reciprocal` / `abs`、`min` / `max` / `clip`、`reduce_add`；语义全部来自 xsimd，批次宽度随目标 ISA |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 运行期判 `avx2` + `fma` 后走汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余情况走 `*Go` 兜底 |
 | 扩展 | Zig（技术储备） | `mpr/simd/simd.zig`（`mpr_simd`） | 已落地 | 106 个对拍运算名 + 洗牌组，10 种标量 |
-| 加速 | Zig（AVX2 / NEON） | `mpr/simd/simd_amd64.zig` / `simd_arm64.zig`（入口与分派在 `simd.zig`） | 部分落地 | f32 / f64 原生宽度核；其余回落 `simd_generic.zig`；双对象路径见 `simd_avx2_abi.zig` 与 §5 |
+| 加速 | Zig（AVX2 / NEON） | `mpr/simd/simd_amd64.zig` / `simd_arm64.zig`（入口与分派在 `simd.zig`） | 部分落地 | f32 / f64 原生宽度核；其余回落 `simd_generic.zig`；单产物双 ISA 走 `simd_abi.zig` 的函数表（消费方 `setAbi` 注入） |
 
 ## 2. 功能清单
 
@@ -47,7 +47,8 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
   `as_float` 没有窄类型）。`zip_hi/lo`、`slide_*`、`compress/expand` 与 8/16 位 `swizzle` 采用
   **本模块自定义的可移植语义**（xsimd 各 ISA 的实现不一致），不参与逐位对拍，只由单元用例约束。
 - **批次长度**：2 的幂，上限 64。与 xsimd AVX2 对齐时，`f32` / `i32` / `u32` 取 8，
-  `f64` / `i64` / `u64` 取 4；对拍只覆盖这组宽度。
+  `f64` / `i64` / `u64` 取 4；对拍只覆盖这组宽度。Zig 在 x86_64 上固定用这组宽度
+  （包括基线构建），这样双对象路径在运行期换核不会改变对外的 `@Vector` 类型。
 - **整数溢出**：加、减、乘按二进制补码回绕；除法向零截断，除数为 0 不在契约内。
 - **浮点比较**：IEEE 语义 —— NaN 与任何值比较为假，`neq` 为真。
 - **`min` / `max`**：任一侧为 NaN、或两侧相等时返回**第一个参数**；`fmin` / `fmax` 是
@@ -217,7 +218,7 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 | Go | `mpr/simd/simd_test.go` + `simd_math_test.go` + `simd_dispatch_test.go` | 40 | `go test ./mpr/simd`（运行期选核）；`debug_no_avx2=1 go test ./mpr/simd` 让整套用例走 Go 兜底 |
 | Go（arm64） | 同一批用例 | 39 | `GOOS=linux GOARCH=arm64 go test -c -o /tmp/simd.test ./mpr/simd`，再在 arm64 或 `qemu-aarch64-static` 下执行 `simd.test`（需在 `mpr/simd` 目录里跑，用例按相对路径读 `testdata/`） |
 | Zig | `mpr/simd/simd_test.zig` | 17 | `zig test mpr/simd/simd_test.zig` |
-| Zig（双对象） | `mpr/simd/simd_avx2_test.zig` | 1 | `zig build test`（用例链接按 AVX2 编译的目标文件；本机不支持 AVX2 时跳过） |
+| Zig（双对象） | `mpr/simd/simd_avx2_test.zig` | 2 | `zig build test`；`zig build test -Dcpu=baseline` 让公开入口走函数表（本机不支持 AVX2 时跳过） |
 
 十七个 Zig 用例：与参考值逐行对拍、负零与 NaN 的取负/取最值、零值取整、指数与对数、幂与开方、三角、反三角与双曲、误差函数、伽马函数、倒数/平方根倒数/转置、8/16 位标量、其余洗牌、补充 API、整数除法截断、读写与洗牌、分派入口与通用实现的逐 lane 对齐、运行期检测的本机内核。
 
@@ -305,11 +306,10 @@ NaN 只断言「两侧同为 NaN」。
 
 ## 5. TODO
 
-| 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
-| --- | --- | --- | --- | --- | --- |
-| Zig 公开 API 走双对象 | `simd.add` 这类入口自动用 AVX2 目标文件 | 双对象路径已落地：`simd_avx2_abi.zig` 按 AVX2 + FMA 编成目标文件，`simd_avx2.zig` 是调用侧，`build.zig` 的 `mpr_simd_avx2` 由用例链接并逐位对拍。公开 API 不自动用 —— 模块由消费方编译，无法假定它链接了目标文件，未链接时是未定义符号。要用就在消费方显式调 `simd_avx2.*`，或给模块加构建选项把 ABI 变成可选依赖 | §2.1 / §4.1 | #163 | 低 |
+无未决项：能力表、探测器、三种语言的启动初始化与 Zig 的双对象函数表都已在位。下面留一条
+明确不做的评估记录，以及各层现状供回看。
 
-**现状**（三层都已在位，留作回看）：
+**现状**：
 
 - **能力表**（`mpr/simd/capability.py`）：`FEATURES` 是能力名与输出顺序，`DETECTION` 是各平台
   探测键，`TIERS` 是「依赖哪几项能力 → 命中哪个内核 → 否则退到哪」，`select_kernel` 按层序取
@@ -327,8 +327,10 @@ NaN 只断言「两侧同为 NaN」。
 - **Go**：`simd_cpu_amd64.go` 用 `CPUID` + `XGETBV` + `sync.Once` 判定，`simd_impl_amd64.go`
   的 133 个入口由 `dispatch_gen.py` 生成选路，arm64 与其它架构转发到 `*Go`；`debug_no_avx2`
   让整套用例走兜底，补上平时跑不到的那条路。
-- **Zig**：公开 API 按目标 CPU 在编译期选核；`simd_cpu.zig` 提供 `hostBackend()` /
-  `hostSupportsBackend()` 做运行期核对，单产物双 ISA 走 `simd_avx2_abi.zig` 的目标文件。
+- **Zig**：公开 API 先按目标 CPU 在编译期选核；基线构建里，消费方链接 `mpr_simd_avx2`
+  目标文件并在启动时 `simd_avx2.install()`（即 `simd.setAbi`），`add` / `mul` / `fma` /
+  `min` / `rsqrtApprox` / `reduceAdd` 就会走 AVX2 核，本机不支持时自动回落。表是
+  `simd_abi.zig` 里的函数指针，模块不引用外部符号，没链接目标文件也不会链接失败。
 
 下面一项评估后明确不做，理由留档：
 

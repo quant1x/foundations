@@ -9,9 +9,20 @@
 //!
 //! 调用前必须确认 `simd.hostBackend() == .avx2`，否则执行到 AVX2 指令就是非法指令。
 
+const simd = @import("simd.zig");
+const abi = @import("simd_abi.zig");
+
 pub extern fn simd_avx2_add_f32(dst: [*]f32, a: [*]const f32, b: [*]const f32, n: usize) void;
 pub extern fn simd_avx2_mul_f32(dst: [*]f32, a: [*]const f32, b: [*]const f32, n: usize) void;
 pub extern fn simd_avx2_fma_f32(dst: [*]f32, a: [*]const f32, b: [*]const f32, c: [*]const f32, n: usize) void;
 pub extern fn simd_avx2_min_f32(dst: [*]f32, a: [*]const f32, b: [*]const f32, n: usize) void;
 pub extern fn simd_avx2_rsqrt_f32(dst: [*]f32, a: [*]const f32, n: usize) void;
 pub extern fn simd_avx2_reduce_add_f32(a: [*]const f32, n: usize) f32;
+
+/// 目标文件导出的函数表。
+pub extern fn simd_avx2_abi() *const abi.Table;
+
+/// 把目标文件的函数表交给模块；启动时调用一次，之后 `simd.add` 等入口即可走 AVX2 核。
+pub fn install() void {
+    simd.setAbi(simd_avx2_abi());
+}

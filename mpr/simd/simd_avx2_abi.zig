@@ -11,6 +11,7 @@
 //! 尾部由调用方按标量补齐。
 
 const amd64 = @import("simd_amd64.zig");
+const abi = @import("simd_abi.zig");
 
 const F32 = @Vector(8, f32);
 const LANES = 8;
@@ -66,4 +67,18 @@ export fn simd_avx2_reduce_add_f32(a: [*]const f32, n: usize) callconv(.c) f32 {
         sum += amd64.reduceAdd(amd64.load(F32, a + i));
     }
     return sum;
+}
+
+const table = abi.Table{
+    .add_f32 = simd_avx2_add_f32,
+    .mul_f32 = simd_avx2_mul_f32,
+    .fma_f32 = simd_avx2_fma_f32,
+    .min_f32 = simd_avx2_min_f32,
+    .rsqrt_f32 = simd_avx2_rsqrt_f32,
+    .reduce_add_f32 = simd_avx2_reduce_add_f32,
+};
+
+/// 函数表; 消费方取到后交给 `simd.setAbi`。
+export fn simd_avx2_abi() *const abi.Table {
+    return &table;
 }
