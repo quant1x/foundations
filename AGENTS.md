@@ -71,7 +71,7 @@
 | 法规转录自查 | `python scripts/finance_md_check.py` |
 | 编码自查（BOM / CRLF） | [§5.7](CONTRIBUTING.md#57-文件编码与行尾) 的 PowerShell 片段 |
 | 提交（Windows） | 写入 `.git/msg-<主题>.tmp` 并回读核对后 `git commit -F .git/msg-<主题>.tmp` |
-| 建工单 | `labs-git-issue create --title "特性[<scope>]:<一句话>" --body-file temp/issue.md --label type/feature` |
+| 建工单 | `labs-git-issue create --title "特性[<scope>]:<一句话>" --body-file docs/issues/draft-<slug>.md --label type/feature` |
 | 导出工单 | `labs-git-issue export --index <工单号> --out docs/issues`（全量：`--out docs/issues`，并刷新索引） |
 | 查 / 关工单 | `labs-git-issue list --state open`、`... show --index <工单号>`、`... edit --index <工单号> --state closed --label status/done` |
 | 发布 | `labs-tool-publish --root .` |

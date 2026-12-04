@@ -190,12 +190,12 @@ type 写两处是故意的：标题里一眼可见、可搜；`type/` 标签可�
 ```bash
 # 最简
 labs-git-issue create --title "特性[panshi]:接入 BCEAO 八国交易日历" \
-    --body-file temp/issue.md --label type/feature
+    --body-file docs/issues/draft-<slug>.md --label type/feature
 
 # 带齐属性(补录已完成的历史需求: 状态标签会带出 closed, 不必再加 --close)
 labs-git-issue create \
     --title "特性[panshi]:银行名录与汇率页清单(banks/)" \
-    --body-file temp/issue.md \
+    --body-file docs/issues/draft-<slug>.md \
     --label type/feature --label area/data --label status/done \
     --assignee wangfeng \
     --due 2026-11-15 \
