@@ -124,12 +124,14 @@ class _PagingAPI:
         self.pages = pages
         self.calls: list[int] = []
 
-    def list_comments(self, index: int | str, limit: int = 50, page: int = 1) -> list[dict]:
+    def list_comments(self, index: int | str, limit: int = 50, page: int = 1,
+                      repo: str | None = None) -> list[dict]:
         """**取一页评论**: 超过 20 页即判未收敛
 
         :param index: 工单号
         :param limit: 每页条数
         :param page: 页码
+        :param repo: 仓库标识
         :return: 该页记录
         :raises AssertionError: 取页次数超过上限，说明分页没有收尾
         """
@@ -158,6 +160,80 @@ class CommentsPagingTest(unittest.TestCase):
         """**用例**: 整百条时取满两页，第三页重复即停"""
         api = _PagingAPI({1: _records(1, 50), 2: _records(51, 50), 3: _records(51, 50)})
         self.assertEqual(len(export.comments_of(api, 7)), 100)
+
+
+class _RepoAPI:
+    """记录 `repo` 参数的假接口
+
+    :ivar repos: 每个接口调用收到的仓库标识，按调用顺序
+    """
+
+    def __init__(self):
+        """**构造**: 清空调用轨迹
+
+        :return: 无
+        """
+        self.repos: list[str | None] = []
+
+    def list_comments(self, index: int | str, limit: int = 50, page: int = 1,
+                      repo: str | None = None) -> list[dict]:
+        """**取一页评论**: 记下 repo 后返回空页
+
+        :param index: 工单号
+        :param limit: 每页条数
+        :param page: 页码
+        :param repo: 仓库标识
+        :return: 空列表，让取评论一轮收尾
+        """
+        self.repos.append(repo)
+        return []
+
+    def list_issues(self, state: str = "open", limit: int = 30, query: str = "",
+                    repo: str | None = None, page: int = 1) -> list[Issue]:
+        """**列工单**: 记下 repo 后返回空列表
+
+        :param state: 状态筛选
+        :param limit: 每页条数
+        :param query: 关键词
+        :param repo: 仓库标识
+        :param page: 页码
+        :return: 空列表，让列表一轮收尾
+        """
+        self.repos.append(repo)
+        return []
+
+    def get_issue(self, index: int | str, repo: str | None = None) -> Issue:
+        """**取单张工单**: 记下 repo 后返回示例工单
+
+        :param index: 工单号
+        :param repo: 仓库标识
+        :return: 示例工单
+        """
+        self.repos.append(repo)
+        return _issue()
+
+
+class RepoForwardTest(unittest.TestCase):
+    """`repo` 往 provider 的透传"""
+
+    def test_comments_of_forwards_repo(self):
+        """**用例**: comments_of 把 repo 原样传给 list_comments"""
+        api = _RepoAPI()
+        export.comments_of(api, 7, repo="A/B")
+        self.assertEqual(api.repos, ["A/B"])
+
+    def test_list_all_forwards_repo(self):
+        """**用例**: list_all 把 repo 原样传给 list_issues"""
+        api = _RepoAPI()
+        export.list_all(api, repo="A/B")
+        self.assertEqual(api.repos, ["A/B"])
+
+    def test_export_one_uses_same_repo_for_issue_and_comments(self):
+        """**用例**: export_one 取工单与取评论用同一个 repo"""
+        api = _RepoAPI()
+        with tempfile.TemporaryDirectory() as folder:
+            export.export_one(api, 7, Path(folder), repo="A/B")
+        self.assertEqual(api.repos, ["A/B", "A/B"])
 
 
 if __name__ == "__main__":

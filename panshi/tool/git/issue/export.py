@@ -103,11 +103,12 @@ def _retry(call, *args, **kwargs):
             delay = min(delay * 2, 30.0)
 
 
-def comments_of(API, index: int | str) -> list[dict]:
+def comments_of(API, index: int | str, repo: str | None = None) -> list[dict]:
     """取一张工单的全部评论
 
     :param API: 当前托管方的适配模块
     :param index: 工单号
+    :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 评论原始记录
     """
     comments: list[dict] = []
@@ -116,7 +117,7 @@ def comments_of(API, index: int | str) -> list[dict]:
     # 三种收尾: 空页、"不满一页"、以及本页全是被去重掉的旧记录 —— 托管方对越界页码会返回最后一页,
     # 只按"不满一页"判断时, 评论数恰为 limit 的整数倍的工单会永远取到同一批而死循环
     while True:
-        batch = _retry(API.list_comments, index, limit=50, page=page)
+        batch = _retry(API.list_comments, index, limit=50, page=page, repo=repo)
         if not batch:
             return comments
         fresh = [record for record in batch if record.get("id") not in seen]
@@ -130,42 +131,45 @@ def comments_of(API, index: int | str) -> list[dict]:
         page += 1
 
 
-def write_issue(API, issue: Issue, out_dir: Path) -> Path:
+def write_issue(API, issue: Issue, out_dir: Path, repo: str | None = None) -> Path:
     """导出一张工单到目录
 
     :param API: 当前托管方的适配模块
     :param issue: 工单（列表接口已带正文，不再单取一次）
     :param out_dir: 输出目录
+    :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 写出的文件路径
     """
-    comments = comments_of(API, issue.number)
+    comments = comments_of(API, issue.number, repo=repo)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / _filename(issue.number)
     path.write_text(render(issue, comments), encoding="utf-8", newline="\n")
     return path
 
 
-def export_one(API, index: int | str, out_dir: Path) -> Path:
+def export_one(API, index: int | str, out_dir: Path, repo: str | None = None) -> Path:
     """导出一张指定的工单
 
     :param API: 当前托管方的适配模块
     :param index: 工单号
     :param out_dir: 输出目录
+    :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 写出的文件路径
     """
-    return write_issue(API, API.get_issue(index), out_dir)
+    return write_issue(API, API.get_issue(index, repo=repo), out_dir, repo=repo)
 
 
-def list_all(API) -> list[Issue]:
+def list_all(API, repo: str | None = None) -> list[Issue]:
     """取全部工单（open 与 closed），按号码升序
 
     :param API: 当前托管方的适配模块
+    :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 工单列表
     """
     issues: list[Issue] = []
     page = 1
     while page <= 50:
-        batch = _retry(API.list_issues, state="all", limit=50, page=page)
+        batch = _retry(API.list_issues, state="all", limit=50, page=page, repo=repo)
         if not batch:
             break
         issues.extend(batch)
@@ -193,17 +197,18 @@ def update_index(out_dir: Path, issues: list[Issue]) -> None:
                       encoding="utf-8", newline="\n")
 
 
-def export_all(API, out_dir: Path) -> list[Path]:
+def export_all(API, out_dir: Path, repo: str | None = None) -> list[Path]:
     """导出全部工单并刷新索引
 
     :param API: 当前托管方的适配模块
     :param out_dir: 输出目录
+    :param repo: 仓库标识; 缺省按 provider 的规则从 origin 推导
     :return: 写出的文件路径
     """
-    issues = list_all(API)
+    issues = list_all(API, repo=repo)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for issue in issues:
-        paths.append(write_issue(API, issue, out_dir))
+        paths.append(write_issue(API, issue, out_dir, repo=repo))
     update_index(out_dir, issues)
     return paths

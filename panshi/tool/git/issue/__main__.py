@@ -163,7 +163,7 @@ def _cmd_show(args: argparse.Namespace) -> int:
     """
     _print_issue(API.get_issue(args.index, repo=args.repo), detail=True,
                  repo=API.repo_name(args.repo), body=True,
-                 comments=_export.comments_of(API, args.index))
+                 comments=_export.comments_of(API, args.index, repo=args.repo))
     return 0
 
 
@@ -203,12 +203,12 @@ def _cmd_export(args: argparse.Namespace) -> int:
     """
     out = Path(args.out)
     if args.index:
-        path = _export.export_one(API, args.index, out)
+        path = _export.export_one(API, args.index, out, repo=args.repo)
         # 单张导出也要刷新索引, 否则新单在 README 里看不到
-        _export.update_index(out, _export.list_all(API))
+        _export.update_index(out, _export.list_all(API, repo=args.repo))
         print(f"已导出 {path}")
         return 0
-    paths = _export.export_all(API, out)
+    paths = _export.export_all(API, out, repo=args.repo)
     print(f"已导出 {len(paths)} 张工单到 {out}")
     return 0
 
