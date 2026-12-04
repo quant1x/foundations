@@ -6,7 +6,8 @@
 
 实现体是 Zig（`mpr/base/slab.zig`），C11 版 `mpr/base/slab.c` 是同一套设计的两语言实现。
 Python 有两个绑定：`mpr/base/slab_python.c` 的 CPython 扩展（把 C11 版引擎静态链入，可用时优先），
-以及 `mpr/base/slab.py` 里的 `ctypes` 实现（扩展不可用时退回，需要 Zig 编出的动态库）。
+以及 `mpr/base/slab.py` 里的 `ctypes` 实现（扩展不可用时退回，需要 Zig 编出的动态库）；两者都只在
+源码树里构建，发行物是纯 Python，不带扩展。
 偏移以字节计。
 
 ## 1. 路线图
@@ -21,7 +22,7 @@ Python 是绑定层。按用户决定不走仓库默认的「Python spec → Rus
 **当前位置与下一步**：无锁线程安全（每线程一个堆，含归还与复用）、页内自由链、远程释放、空页回收、密集尺寸类、C ABI、
 CPython 扩展与 ctypes 两条绑定均已落地，基准见
 [`labs/bench/pool/`](../../labs/bench/pool/README.md)（1 KiB 以上、批量与多线程吞吐快于 mimalloc v3.7.1，
-小对象单次分配仍慢 1.2–1.8 倍）；下一步是按平台出 wheel（见 §5 TODO）。
+小对象单次分配仍慢 1.2–1.8 倍）；发行物是纯 Python，扩展只在源码树本地构建（§4.7）。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -162,7 +163,7 @@ CPython 扩展与 ctypes 两条绑定均已落地，基准见
 | --- | --- | --- | --- | --- |
 | libc | 系统 | Zig 侧用 `std.heap.c_allocator` 分配 arena 与元数据 | Zig | 动态库构建带 `link_libc`；Windows 为 msvcrt / ucrt |
 | `ctypes` | Python 标准库 | 加载动态库、编组参数 | Python | 扩展不可用时的绑定；调用期间自动释放 GIL |
-| CPython 头文件 | 3.13 的 `Python.h` ＋ `python313.lib` | 构建扩展 | C | 按解释器版本构建；从 sdist 安装时现场编译 |
+| CPython 头文件 | 3.13 的 `Python.h` ＋ `python313.lib` | 构建扩展 | C | 按解释器版本构建；只在源码树本地构建，不进 sdist |
 | C11 引擎 | `mpr/base/slab.c` / `.h` | 扩展把引擎直接编进来 | C | MSVC 需要 `/std:c11` ＋ `/experimental:c11atomics` |
 
 **入向依赖（谁依赖本模块）**：
@@ -212,7 +213,7 @@ Zig 侧覆盖参数校验、默认页、尺寸类与对齐、密集分档的碎�
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/base/slab*.py` ＋ `python -m pyright mpr/base/slab*.py` | 规则集见根 `pyproject.toml` |
 | C（扩展） | MSVC `/W4` ＋ `Development.Module` | 开发用 `cmake -S labs/ext/slab -B build/labs-ext-slab -G "Visual Studio 17 2022" -A x64` 后 `cmake --build build/labs-ext-slab --config Release` | 无告警；产物落在 `mpr/base/slab_python.pyd` |
-| 打包 | setuptools ＋ `setup.py` 的 `ext_modules` | `python -m build --sdist --wheel` | wheel 带 `slab_python.cp313-win_amd64.pyd`；sdist 带 C 源码，安装时现场编译 |
+| 发行物 | setuptools | `python -m build --sdist --wheel` | 纯 Python（`py3-none-any`），不带扩展与 C 源码 |
 | Rust | — | — | 未参与 |
 | C++ | — | — | 未落地 |
 | Go | — | — | 未落地 |
@@ -253,35 +254,29 @@ Python 绑定本身的开销（同一台机器，64 字节分配+释放一对）
 
 ### 4.7 打包与发布
 
-引擎和绑定都在 wheel 里，发布不需要额外步骤：`python -m build` 会调用根目录 `setup.py` 的
-`ext_modules` 把 C 扩展编进去。
+发行物不带扩展：`python -m build` 产出的 wheel 只有纯 Python，扩展要用 `labs/ext/slab` 在源码树
+本地构建，产物落在 `mpr/base/`。
 
 | 步骤 | 命令 | 产物 |
 | --- | --- | --- |
-| 构建 | `python -m build --sdist --wheel` | `dist/panshi-<版本>.tar.gz`、`dist/panshi-<版本>-cp313-cp313-win_amd64.whl` |
+| 构建 | `python -m build --sdist --wheel` | `dist/panshi-<版本>.tar.gz`、`dist/panshi-<版本>-py3-none-any.whl` |
 | 上传 | `twine upload dist/*`（或 `labs-tool-publish --root .`，它调的就是上一条） | PyPI 上的这两个文件 |
 
-前置：Python ≥ 3.12、已装 `build` 与 `twine`；构建机要有 C 编译器——Windows 用 MSVC，mac / Linux 用
-gcc / clang。MSVC 需要的 `/std:c11` 与 `/experimental:c11atomics`、POSIX 的 `-std=c11` 都写在
-`setup.py` 里，不用手工传参。
+前置：Python ≥ 3.12、已装 `build` 与 `twine`；发行物是纯 Python，不需要 C 编译器。
 
 **两个产物里各有什么**
 
-- wheel：`mpr/base/slab_python.cp313-win_amd64.pyd`，引擎已静态链入。装完即用，不需要 zig，
-  也不需要额外放 `slab.dll`。
-- sdist：`setup.py` ＋ `mpr/base/slab_python.c`、`slab.c`、`slab.h`；从 sdist 安装时现场编译。
-
-wheel 的标签带平台与解释器（`cp313-win_amd64`），一个 wheel 只覆盖构建机那一档；其他平台 /
-解释器由 pip 退回 sdist 编译。要让 mac / Linux / 3.12 也免编译，需要按平台出 wheel，见 §5。
+- wheel：只有纯 Python，`mpr.base.slab` 走 `ctypes` 绑定；要用扩展得在源码树用 `labs/ext/slab` 本地构建。
+- sdist：只有 Python 源码与文档，不含 `setup.py` 与 C 源文件。
 
 **发完怎么验**
 
 ```bash
-python -m pip install --no-deps --target <临时目录> dist/panshi-*cp313*.whl
+python -m pip install --no-deps --target <临时目录> dist/panshi-*-py3-none-any.whl
 cd <临时目录> && python -c "import mpr.base.slab as s; print(s.binding())"
 ```
 
-输出应为 `extension`。若输出 `ctypes`，说明 wheel 里没有扩展，检查 `python -m build` 是否报过编译错误。
+输出应为 `ctypes`；若为 `extension`，说明发行物里混进了扩展。
 
 版本号来自 git tag（setuptools_scm 生成 `panshi/_version.py`），不要在提交里手改版本号或手工打 tag。
 
@@ -290,6 +285,5 @@ cd <临时目录> && python -c "import mpr.base.slab as s; print(s.binding())"
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
 | 回收仍是扫页链 | `reclaim_empty` 复杂度是 O(页数)，实测 0.4–0.5 µs；要做「空闲页主动归还」得先把它改成按类索引 | 需要一次结构设计，且要解决「页还有活块时被误归还」的风险 | §2.2 / §4.5 | #154 | 低 |
-| 发行物只覆盖构建机平台 | wheel 的标签是 `cp313-win_amd64` 这类，其他平台与解释器只能从 sdist 编译 | 要免编译安装就得按平台出 wheel（CI 矩阵），目前没做 | §1 / §4.1 | #155 | 中 |
-| 动态库随发行物 | `ctypes` 退回路径仍需要 `zig build slab-lib` 的产物，发行物里没有 | 扩展覆盖了主路径，退回路径只在源码树里用 | §1 / §4.1 | #154 | 低 |
+| 发行物没有可用绑定 | 扩展已从发行物移除，ctypes 路径又需要 `zig build slab-lib` 的动态库 | 纯 Python 发布（#177）；需要加速时在源码树本地构建 | §1 / §4.7 | #177 | 中 |
 | C++ / Go 对等实现 | 两种语言均无实现 | 无技术阻塞，待排期 | §1 / §2 | #154 | 低 |

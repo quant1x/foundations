@@ -119,12 +119,6 @@ exclude = [
 ]
 
 
-# 随 sdist 分发的其它语言源码: mpr.base.slab_python 是 C 扩展, 源码必须进 sdist ——
-# 一个 wheel 只覆盖构建它的平台, 其余平台靠 sdist 现场编译, 没有源码只能退回纯 Python 实现。
-# 工具按 C/C++ 同一组判定, 因此声明 c++。
-[tool.labs-publish]
-languages = ["c++"]
-
 [tool.coverage.report]
 # 排除的行不计入语句总数: 抽象签名与演示段**按定义不会被调用**
 exclude_lines = [
