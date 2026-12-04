@@ -202,4 +202,5 @@
 | [#168](168.md) | 缺陷[tools]:工单评论分页在正好 50 条时死循环 | closed | kind/缺陷 / status/已完成 |
 | [#169](169.md) | 缺陷[tools]:export 与 show 不透传 --repo，跨仓导出取错库 | closed | kind/缺陷 / status/已完成 |
 | [#170](170.md) | 任务[tools]:show 与 export 共用一套渲染，属性表补指派与截止 | closed | kind/任务 / status/已完成 |
+| [#171](171.md) | 缺陷[tools]:评论超过 50 条只归档前 50 条，缺 since 续取与总数校验 | closed | kind/缺陷 / status/已完成 |
 <!--ISSUES_END-->
