@@ -8,12 +8,14 @@
 // 条目, 因此「读 → 写 → 再读」数据不变、重复格式化逐字节一致。
 //
 // 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
-// 字面与折叠块标量、跨行裸标量, 以及 null / 布尔 / 整数 / 浮点数。**不**实现锚点与别名、标签、
-// 多文档、复杂键, 命中时返回 [KindUnsupported]; 多行引号标量按语法错误拒绝。整数按 int64 承载,
-// 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
+// 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
+// 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+// [KindUnsupported]; 多行引号标量按语法错误拒绝。整数按 int64 承载, 超出范围报错;
+// 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 package yaml
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -188,10 +190,131 @@ func nodeFromValue(value any) (Node, error) {
 	}
 }
 
-// Loads 解析 YAML 文本, 保留注释与空行位置。
+// segment 是一段单文档文本及其在原文中的起始行偏移。
+type segment struct {
+	// lines 该段的行 (不含 `---` / `...` 标记行)。
+	lines []string
+	// base 段首行之前的原文行数, 用于把段内行号还原成绝对行号。
+	base int
+	// marker 该段 `---` / `...` 标记的 1 起算行号; 无标记时为 0。
+	marker int
+}
+
+// documentMarker 识别第 0 列的文档标记。
+func documentMarker(line string) (string, string, bool) {
+	if strings.HasPrefix(line, "---") && (len(line) == 3 || line[3] == ' ' || line[3] == '\t') {
+		return "start", strings.TrimSpace(line[3:]), true
+	}
+	if strings.HasPrefix(line, "...") && (len(line) == 3 || line[3] == ' ' || line[3] == '\t') {
+		return "end", strings.TrimSpace(line[3:]), true
+	}
+	return "", "", false
+}
+
+// splitStream 按第 0 列 `---` / `...` 把原文切成单文档段。
+func splitStream(lines []string) ([]segment, error) {
+	segments := []segment{}
+	buffer := []string{}
+	bufferStart := 0
+	docOpen := false
+	ended := false
+	for index := 0; index < len(lines); index++ {
+		line := lines[index]
+		kind, rest, marked := documentMarker(line)
+		if marked {
+			if rest != "" && !strings.HasPrefix(rest, "#") {
+				return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "文档标记后请换行"}
+			}
+			if kind == "start" {
+				if docOpen {
+					segments = append(segments, segment{lines: buffer, base: bufferStart, marker: index + 1})
+					buffer = []string{}
+					bufferStart = index + 1
+				} else if len(buffer) == 0 {
+					bufferStart = index + 1
+				}
+				docOpen = true
+				ended = false
+				if rest != "" {
+					buffer = append(buffer, rest)
+				}
+			} else {
+				if rest != "" {
+					buffer = append(buffer, rest)
+				}
+				if docOpen || len(buffer) > 0 {
+					segments = append(segments, segment{lines: buffer, base: bufferStart, marker: index + 1})
+				} else {
+					segments = append(segments, segment{lines: []string{}, base: index + 1, marker: index + 1})
+				}
+				buffer = []string{}
+				bufferStart = index + 1
+				docOpen = false
+				ended = true
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "%") {
+			return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "指令未实现"}
+		}
+		if ended && !isBlank(line) && !isComment(line) {
+			return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "文档结束标记之后出现内容"}
+		}
+		buffer = append(buffer, line)
+		if !isBlank(line) && !isComment(line) {
+			docOpen = true
+		}
+	}
+	if docOpen || len(buffer) > 0 || len(segments) == 0 {
+		segments = append(segments, segment{lines: buffer, base: bufferStart})
+	}
+	return segments, nil
+}
+
+// parseStream 把整段文本解析成多份文档, 并把错误行号还原成原文行号。
+func parseStream(text string) ([]*Document, []segment, error) {
+	segments, err := splitStream(splitLines(text))
+	if err != nil {
+		return nil, nil, err
+	}
+	documents := make([]*Document, 0, len(segments))
+	for _, part := range segments {
+		document, err := newParser(part.lines).parse()
+		if err != nil {
+			var failure *Error
+			if errors.As(err, &failure) {
+				failure.Line += part.base
+			}
+			return nil, nil, err
+		}
+		documents = append(documents, document)
+	}
+	return documents, segments, nil
+}
+
+// LoadsAll 解析 YAML 文本流, 支持 `---` / `...` 分隔的多份文档。
+func LoadsAll(text string) ([]*Document, error) {
+	documents, _, err := parseStream(text)
+	if err != nil {
+		return nil, err
+	}
+	return documents, nil
+}
+
+// Loads 解析单份 YAML 文档, 保留注释与空行位置。
 func Loads(text string) (*Document, error) {
-	parser := &parser{lines: splitLines(text)}
-	return parser.parse()
+	documents, segments, err := parseStream(text)
+	if err != nil {
+		return nil, err
+	}
+	if len(documents) != 1 {
+		line := 1
+		if len(segments) > 1 && segments[1].marker > 0 {
+			line = segments[1].marker
+		}
+		return nil, &Error{Kind: KindSyntax, Line: line, Message: "存在多份文档, 请用 LoadsAll"}
+	}
+	return documents[0], nil
 }
 
 // Load 读取 YAML 文件, 按 UTF-8 解码后解析。
@@ -205,6 +328,19 @@ func Load(path string) (*Document, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return document, nil
+}
+
+// LoadAll 读取多份 YAML 文档。
+func LoadAll(path string) ([]*Document, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	documents, err := LoadsAll(string(content))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return documents, nil
 }
 
 // Dumps 格式化输出, 注释按原结构落回条目。
@@ -226,6 +362,16 @@ func Dumps(document *Document) string {
 // Dump 写出 YAML 文件: UTF-8、LF、末尾一个换行。
 func Dump(document *Document, path string) error {
 	return os.WriteFile(path, []byte(Dumps(document)), 0o644)
+}
+
+// DumpsAll 格式化多份文档, 每份文档前写 `---`。
+func DumpsAll(documents []*Document) string {
+	var builder strings.Builder
+	for _, document := range documents {
+		builder.WriteString("---\n")
+		builder.WriteString(Dumps(document))
+	}
+	return builder.String()
 }
 
 const inlineStart = "-?:,[]{}#&*!|>'\"%@`"
@@ -608,18 +754,121 @@ func validRune(value rune) bool {
 	return value <= 0x10ffff && (value < 0xd800 || value > 0xdfff)
 }
 
-func scalarFromText(text string, line int) (any, error) {
+// coreTags 是可识别的 core 标签。
+var coreTags = map[string]bool{
+	"!!str": true, "!!int": true, "!!float": true, "!!bool": true,
+	"!!null": true, "!!map": true, "!!seq": true,
+}
+
+// coerceText 按 core 标签解释标量文本。
+func coerceText(tag, text string, line int) (any, error) {
+	if tag == "!!str" {
+		return text, nil
+	}
+	resolved, err := resolvePlain(text, line)
+	if err != nil {
+		return nil, err
+	}
+	switch tag {
+	case "!!null":
+		if resolved == nil {
+			return resolved, nil
+		}
+	case "!!bool":
+		if _, ok := resolved.(bool); ok {
+			return resolved, nil
+		}
+	case "!!int":
+		if _, ok := resolved.(int64); ok {
+			return resolved, nil
+		}
+	case "!!float":
+		switch number := resolved.(type) {
+		case float64:
+			return number, nil
+		case int64:
+			return float64(number), nil
+		}
+	}
+	return nil, &Error{Kind: KindSyntax, Line: line, Message: "标签 " + tag + " 与标量 `" + text + "` 不匹配"}
+}
+
+// readProperties 读取节点前的 `&anchor` / `!tag` 属性。
+func readProperties(text string, line int) (string, string, string, error) {
+	anchor, tag := "", ""
+	rest := strings.TrimLeft(text, " \t")
+	for len(rest) > 0 && (rest[0] == '&' || rest[0] == '!') {
+		terminators := " \t[]{},:"
+		if rest[0] == '!' {
+			terminators = " \t[]{},"
+		}
+		end := strings.IndexAny(rest[1:], terminators)
+		if end < 0 {
+			end = len(rest) - 1
+		}
+		if rest[0] == '&' {
+			token := rest[1 : 1+end]
+			if token == "" {
+				return "", "", "", &Error{Kind: KindSyntax, Line: line, Message: "锚点名不能为空"}
+			}
+			if anchor != "" {
+				return "", "", "", &Error{Kind: KindSyntax, Line: line, Message: "重复的锚点"}
+			}
+			anchor = token
+		} else {
+			token := rest[:1+end]
+			if token == "!" {
+				return "", "", "", &Error{Kind: KindSyntax, Line: line, Message: "标签不能为空"}
+			}
+			if tag != "" {
+				return "", "", "", &Error{Kind: KindSyntax, Line: line, Message: "重复的标签"}
+			}
+			if !coreTags[token] {
+				return "", "", "", &Error{Kind: KindUnsupported, Line: line, Message: "标签 " + token + " 未实现"}
+			}
+			tag = token
+		}
+		rest = strings.TrimLeft(rest[1+end:], " \t")
+	}
+	return anchor, tag, rest, nil
+}
+
+// scalarFromText 解析一个已经独立的标量文本。
+func scalarFromText(text string, line int, tag string) (any, error) {
 	text = strings.TrimSpace(text)
-	if strings.HasPrefix(text, "&") || strings.HasPrefix(text, "*") || strings.HasPrefix(text, "!") {
-		return nil, &Error{Kind: KindUnsupported, Line: line, Message: text[:1] + " 开头的锚点 / 别名 / 标签未实现"}
+	quoted := strings.HasPrefix(text, "'") || strings.HasPrefix(text, "\"")
+	var raw string
+	var err error
+	switch {
+	case strings.HasPrefix(text, "'"):
+		raw, err = unquoteSingle(text, line)
+	case strings.HasPrefix(text, "\""):
+		raw, err = unquoteDouble(text, line)
+	default:
+		raw = text
 	}
-	if strings.HasPrefix(text, "'") {
-		return unquoteSingle(text, line)
+	if err != nil {
+		return nil, err
 	}
-	if strings.HasPrefix(text, "\"") {
-		return unquoteDouble(text, line)
+	if tag != "" {
+		return coerceText(tag, raw, line)
 	}
-	return resolvePlain(text, line)
+	if quoted {
+		return raw, nil
+	}
+	return resolvePlain(raw, line)
+}
+
+// setTrailing 把行尾注释挂到节点上。
+func setTrailing(node Node, text string) {
+	switch typed := node.(type) {
+	case *Scalar:
+		typed.Trailing = text
+	case *Mapping:
+		typed.Trailing = text
+	case *Sequence:
+		typed.Trailing = text
+	}
 }
 
 type firstItem struct {
@@ -629,8 +878,62 @@ type firstItem struct {
 }
 
 type parser struct {
-	lines []string
-	pos   int
+	lines   []string
+	pos     int
+	anchors map[string]Node
+}
+
+func newParser(lines []string) *parser {
+	return &parser{lines: lines, anchors: map[string]Node{}}
+}
+
+// resolveAlias 解析 `*alias` 并取回先前登记的锚点节点。
+func (p *parser) resolveAlias(text string, line int) (Node, error) {
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "*") || len(trimmed) == 1 || strings.ContainsAny(trimmed[1:], " \t[]{}:,") {
+		return nil, &Error{Kind: KindSyntax, Line: line, Message: "别名之后还有内容"}
+	}
+	name := trimmed[1:]
+	node, ok := p.anchors[name]
+	if !ok {
+		return nil, &Error{Kind: KindSyntax, Line: line, Message: "未知别名: " + name}
+	}
+	return node, nil
+}
+
+// finish 校验容器标签并登记锚点。
+func (p *parser) finish(node Node, anchor, tag string, line int) (Node, error) {
+	if tag != "" {
+		switch node.(type) {
+		case *Mapping:
+			if tag != "!!map" {
+				return nil, &Error{Kind: KindSyntax, Line: line, Message: "标签 " + tag + " 与节点形状不符"}
+			}
+		case *Sequence:
+			if tag != "!!seq" {
+				return nil, &Error{Kind: KindSyntax, Line: line, Message: "标签 " + tag + " 与节点形状不符"}
+			}
+		default:
+			if tag == "!!map" || tag == "!!seq" {
+				return nil, &Error{Kind: KindSyntax, Line: line, Message: "标签 " + tag + " 不能用于标量"}
+			}
+		}
+	}
+	p.bind(anchor, node)
+	return node, nil
+}
+
+// bind 登记锚点; 空锚点不登记。
+func (p *parser) bind(anchor string, node Node) {
+	if anchor != "" {
+		p.anchors[anchor] = node
+	}
+}
+
+// hasKey 判断文本是否含块映射的 `: `。
+func hasKey(text string) bool {
+	_, _, ok := splitKey(text)
+	return ok
 }
 
 func (p *parser) parse() (*Document, error) {
@@ -688,9 +991,6 @@ func (p *parser) takePending(index int) []string {
 func (p *parser) parseNode(indent, index int) (Node, error) {
 	text := strings.TrimSpace(p.lines[index])
 	content, trailing := splitComment(text)
-	if content == "---" || content == "..." || strings.HasPrefix(content, "--- ") {
-		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "多文档未实现"}
-	}
 	if strings.HasPrefix(content, "%") {
 		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "指令未实现"}
 	}
@@ -705,25 +1005,76 @@ func (p *parser) parseNode(indent, index int) (Node, error) {
 		if err != nil {
 			return nil, err
 		}
-		switch typed := node.(type) {
-		case *Mapping:
-			typed.Trailing = trailing
-		case *Sequence:
-			typed.Trailing = trailing
-		}
+		setTrailing(node, trailing)
 		return node, nil
 	}
 	if strings.HasPrefix(content, "|") || strings.HasPrefix(content, ">") {
-		return p.parseBlockScalar(content, indent, index)
+		return p.parseBlockScalar(content, indent, index, "")
 	}
 	if _, _, ok := splitKey(content); ok {
 		return p.parseMapping(indent, nil)
 	}
-	value, err := p.parsePlain(content, indent, index)
+	anchor, tag, rest, err := readProperties(content, index+1)
 	if err != nil {
 		return nil, err
 	}
-	return &Scalar{Value: value, Trailing: trailing}, nil
+	line := index + 1
+	if rest == "" {
+		p.pos = index + 1
+		var node Node = &Scalar{}
+		if following := p.peekContent(); following >= 0 {
+			column, err := leadingSpaces(p.lines[following], following+1)
+			if err != nil {
+				return nil, err
+			}
+			if column > indent {
+				nested, err := p.parseNode(column, following)
+				if err != nil {
+					return nil, err
+				}
+				node = nested
+			}
+		}
+		if trailing != "" {
+			setTrailing(node, trailing)
+		}
+		return p.finish(node, anchor, tag, line)
+	}
+	if strings.HasPrefix(rest, "*") {
+		if tag != "" {
+			return nil, &Error{Kind: KindSyntax, Line: line, Message: "别名不能带标签"}
+		}
+		p.pos = index + 1
+		aliased, err := p.resolveAlias(rest, line)
+		if err != nil {
+			return nil, err
+		}
+		return p.finish(aliased, anchor, tag, line)
+	}
+	if strings.HasPrefix(rest, "[") || strings.HasPrefix(rest, "{") {
+		node, err := p.parseFlowAt(rest, index)
+		if err != nil {
+			return nil, err
+		}
+		setTrailing(node, trailing)
+		return p.finish(node, anchor, tag, line)
+	}
+	if strings.HasPrefix(rest, "|") || strings.HasPrefix(rest, ">") {
+		node, err := p.parseBlockScalar(rest, indent, index, tag)
+		if err != nil {
+			return nil, err
+		}
+		return p.finish(node, anchor, tag, line)
+	}
+	if isSequenceLine(rest) || hasKey(rest) {
+		return nil, &Error{Kind: KindUnsupported, Line: line, Message: "锚点 / 标签后的块集合请换行"}
+	}
+	node, err := p.parsePlain(rest, indent, index, tag)
+	if err != nil {
+		return nil, err
+	}
+	setTrailing(node, trailing)
+	return p.finish(node, anchor, tag, line)
 }
 
 func (p *parser) rejectContinuation(indent, line int) error {
@@ -819,22 +1170,57 @@ func (p *parser) parseKey(text string, line int) (string, error) {
 	if text == "" {
 		return "", &Error{Kind: KindSyntax, Line: line, Message: "键不能为空"}
 	}
-	if strings.HasPrefix(text, "'") {
-		return unquoteSingle(text, line)
+	if strings.HasPrefix(text, "'") || strings.HasPrefix(text, "\"") {
+		value, err := scalarFromText(text, line, "")
+		if err != nil {
+			return "", err
+		}
+		return scalarKey(value), nil
 	}
-	if strings.HasPrefix(text, "\"") {
-		return unquoteDouble(text, line)
+	if strings.HasPrefix(text, "*") {
+		node, err := p.resolveAlias(text, line)
+		if err != nil {
+			return "", err
+		}
+		scalar, ok := node.(*Scalar)
+		if !ok {
+			return "", &Error{Kind: KindUnsupported, Line: line, Message: "非标量键未实现"}
+		}
+		return scalarKey(scalar.Value), nil
 	}
-	if strings.HasPrefix(text, "&") || strings.HasPrefix(text, "*") || strings.HasPrefix(text, "!") ||
-		strings.HasPrefix(text, "[") || strings.HasPrefix(text, "{") {
+	anchor, tag, rest, err := readProperties(text, line)
+	if err != nil {
+		return "", err
+	}
+	if rest == "" {
+		return "", &Error{Kind: KindSyntax, Line: line, Message: "键不能为空"}
+	}
+	if strings.HasPrefix(rest, "[") || strings.HasPrefix(rest, "{") {
 		return "", &Error{Kind: KindUnsupported, Line: line, Message: "非标量键未实现"}
 	}
-	return text, nil
+	if anchor == "" && tag == "" {
+		return rest, nil
+	}
+	value, err := scalarFromText(rest, line, tag)
+	if err != nil {
+		return "", err
+	}
+	if anchor != "" {
+		p.anchors[anchor] = &Scalar{Value: value}
+	}
+	return scalarKey(value), nil
 }
 
 func (p *parser) parseValue(rest string, indent, index int) (Node, error) {
 	line := index + 1
-	if rest == "" {
+	anchor, tag, body, err := readProperties(rest, line)
+	if err != nil {
+		return nil, err
+	}
+	if anchor == "" && tag == "" {
+		body = rest
+	}
+	if body == "" {
 		following := p.peekContent()
 		if following >= 0 {
 			column, err := leadingSpaces(p.lines[following], following+1)
@@ -842,41 +1228,69 @@ func (p *parser) parseValue(rest string, indent, index int) (Node, error) {
 				return nil, err
 			}
 			if column > indent {
-				return p.parseNode(column, following)
+				node, err := p.parseNode(column, following)
+				if err != nil {
+					return nil, err
+				}
+				return p.finish(node, anchor, tag, line)
 			}
 			if column == indent && isSequenceLine(strings.TrimSpace(p.lines[following])) {
-				return p.parseSequence(indent, nil)
+				node, err := p.parseSequence(indent, nil)
+				if err != nil {
+					return nil, err
+				}
+				return p.finish(node, anchor, tag, line)
 			}
 		}
-		return &Scalar{}, nil
+		return p.finish(&Scalar{}, anchor, tag, line)
 	}
-	if strings.HasPrefix(rest, "|") || strings.HasPrefix(rest, ">") {
-		return p.parseBlockScalar(rest, indent, index)
+	if strings.HasPrefix(body, "*") {
+		if tag != "" {
+			return nil, &Error{Kind: KindSyntax, Line: line, Message: "别名不能带标签"}
+		}
+		aliased, err := p.resolveAlias(body, line)
+		if err != nil {
+			return nil, err
+		}
+		return p.finish(aliased, anchor, tag, line)
 	}
-	if strings.HasPrefix(rest, "[") || strings.HasPrefix(rest, "{") {
-		node, err := p.parseFlowAt(rest, index)
+	if strings.HasPrefix(body, "|") || strings.HasPrefix(body, ">") {
+		node, err := p.parseBlockScalar(body, indent, index, tag)
+		if err != nil {
+			return nil, err
+		}
+		return p.finish(node, anchor, tag, line)
+	}
+	if strings.HasPrefix(body, "[") || strings.HasPrefix(body, "{") {
+		node, err := p.parseFlowAt(body, index)
 		if err != nil {
 			return nil, err
 		}
 		if err := p.rejectContinuation(indent, line); err != nil {
 			return nil, err
 		}
-		return node, nil
+		return p.finish(node, anchor, tag, line)
 	}
-	value, err := p.parsePlain(rest, indent, index)
+	if anchor != "" || tag != "" {
+		if isSequenceLine(body) || hasKey(body) {
+			return nil, &Error{Kind: KindUnsupported, Line: line, Message: "锚点 / 标签后的块集合请换行"}
+		}
+	}
+	node, err := p.parsePlain(body, indent, index, tag)
 	if err != nil {
 		return nil, err
 	}
-	return &Scalar{Value: value}, nil
+	return p.finish(node, anchor, tag, line)
 }
 
-func (p *parser) parsePlain(text string, parent, index int) (any, error) {
+func (p *parser) parsePlain(text string, parent, index int, tag string) (Node, error) {
 	if strings.HasPrefix(text, "'") || strings.HasPrefix(text, "\"") {
 		p.pos = index + 1
-		return scalarFromText(text, index+1)
-	}
-	if strings.HasPrefix(text, "&") || strings.HasPrefix(text, "*") || strings.HasPrefix(text, "!") {
-		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: text[:1] + " 开头的锚点 / 别名 / 标签未实现"}
+		value, err := scalarFromText(text, index+1, tag)
+		if err != nil {
+			return nil, err
+		}
+		return &Scalar{Value: value}, nil
 	}
 	pieces := []string{text}
 	cursor := index + 1
@@ -925,10 +1339,22 @@ func (p *parser) parsePlain(text string, parent, index int) (any, error) {
 	}
 	if len(pieces) == 1 {
 		p.pos = index + 1
-		return resolvePlain(text, index+1)
+		value, err := scalarFromText(text, index+1, tag)
+		if err != nil {
+			return nil, err
+		}
+		return &Scalar{Value: value}, nil
 	}
 	p.pos = cursor
-	return strings.TrimRight(fold(pieces), "\n"), nil
+	folded := strings.TrimRight(fold(pieces), "\n")
+	if tag != "" {
+		value, err := coerceText(tag, folded, index+1)
+		if err != nil {
+			return nil, err
+		}
+		return &Scalar{Value: value}, nil
+	}
+	return &Scalar{Value: folded}, nil
 }
 
 func (p *parser) parseSequence(indent int, first *firstItem) (*Sequence, error) {
@@ -982,9 +1408,17 @@ func (p *parser) parseItem(text string, indent, index int, trailing string, chil
 	if comment == "" {
 		comment = inlineComment
 	}
-	if content == "" {
+	line := index + 1
+	anchor, tag, body, err := readProperties(content, line)
+	if err != nil {
+		return nil, err
+	}
+	if anchor == "" && tag == "" {
+		body = content
+	}
+	if body == "" {
 		p.pos = index + 1
-		var value Node = &Scalar{}
+		var node Node = &Scalar{}
 		if following := p.peekContent(); following >= 0 {
 			column, err := leadingSpaces(p.lines[following], following+1)
 			if err != nil {
@@ -995,49 +1429,79 @@ func (p *parser) parseItem(text string, indent, index int, trailing string, chil
 				if err != nil {
 					return nil, err
 				}
-				value = nested
+				node = nested
 			}
 		}
-		return &SequenceItem{Value: value, Trailing: comment}, nil
-	}
-	if isSequenceLine(content) {
-		p.pos = index
-		nested, err := p.parseSequence(child, &firstItem{strings.TrimLeft(content[1:], " "), index, comment})
+		finished, err := p.finish(node, anchor, tag, line)
 		if err != nil {
 			return nil, err
 		}
-		return &SequenceItem{Value: nested}, nil
+		return &SequenceItem{Value: finished, Trailing: comment}, nil
 	}
-	if rawKey, rest, ok := splitKey(content); ok {
+	if strings.HasPrefix(body, "*") {
+		if tag != "" {
+			return nil, &Error{Kind: KindSyntax, Line: line, Message: "别名不能带标签"}
+		}
+		p.pos = index + 1
+		aliased, err := p.resolveAlias(body, line)
+		if err != nil {
+			return nil, err
+		}
+		p.bind(anchor, aliased)
+		return &SequenceItem{Value: aliased, Trailing: comment}, nil
+	}
+	if isSequenceLine(body) {
+		p.pos = index
+		nested, err := p.parseSequence(child, &firstItem{strings.TrimLeft(body[1:], " "), index, comment})
+		if err != nil {
+			return nil, err
+		}
+		finished, err := p.finish(nested, anchor, tag, line)
+		if err != nil {
+			return nil, err
+		}
+		return &SequenceItem{Value: finished}, nil
+	}
+	if rawKey, rest, ok := splitKey(body); ok {
 		p.pos = index
 		compact, err := p.parseMapping(child, &firstEntry{rawKey, rest, index, comment})
 		if err != nil {
 			return nil, err
 		}
-		return &SequenceItem{Value: compact}, nil
-	}
-	if strings.HasPrefix(content, "|") || strings.HasPrefix(content, ">") {
-		scalar, err := p.parseBlockScalar(content, indent, index)
+		finished, err := p.finish(compact, anchor, tag, line)
 		if err != nil {
 			return nil, err
 		}
-		return &SequenceItem{Value: scalar, Trailing: comment}, nil
+		return &SequenceItem{Value: finished}, nil
 	}
-	if strings.HasPrefix(content, "[") || strings.HasPrefix(content, "{") {
-		node, err := p.parseFlowAt(content, index)
+	if strings.HasPrefix(body, "|") || strings.HasPrefix(body, ">") {
+		node, err := p.parseBlockScalar(body, indent, index, tag)
 		if err != nil {
 			return nil, err
 		}
-		if err := p.rejectContinuation(indent, index+1); err != nil {
-			return nil, err
-		}
+		p.bind(anchor, node)
 		return &SequenceItem{Value: node, Trailing: comment}, nil
 	}
-	value, err := p.parsePlain(content, indent, index)
+	if strings.HasPrefix(body, "[") || strings.HasPrefix(body, "{") {
+		node, err := p.parseFlowAt(body, index)
+		if err != nil {
+			return nil, err
+		}
+		if err := p.rejectContinuation(indent, line); err != nil {
+			return nil, err
+		}
+		finished, err := p.finish(node, anchor, tag, line)
+		if err != nil {
+			return nil, err
+		}
+		return &SequenceItem{Value: finished, Trailing: comment}, nil
+	}
+	node, err := p.parsePlain(body, indent, index, tag)
 	if err != nil {
 		return nil, err
 	}
-	return &SequenceItem{Value: &Scalar{Value: value}, Trailing: comment}, nil
+	p.bind(anchor, node)
+	return &SequenceItem{Value: node, Trailing: comment}, nil
 }
 
 func (p *parser) parseFlowAt(text string, index int) (Node, error) {
@@ -1051,7 +1515,7 @@ func (p *parser) parseFlowAt(text string, index int) (Node, error) {
 		part, _ := splitComment(strings.TrimSpace(p.lines[cursor]))
 		chunk += " " + part
 	}
-	parser := &flowParser{text: chunk, line: index + 1}
+	parser := &flowParser{text: chunk, line: index + 1, anchors: p.anchors}
 	node, err := parser.parse()
 	if err != nil {
 		return nil, err
@@ -1063,7 +1527,10 @@ func (p *parser) parseFlowAt(text string, index int) (Node, error) {
 	return node, nil
 }
 
-func (p *parser) parseBlockScalar(header string, parent, index int) (Node, error) {
+func (p *parser) parseBlockScalar(header string, parent, index int, tag string) (Node, error) {
+	if tag != "" && tag != "!!str" {
+		return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "标签 " + tag + " 不能用于块标量"}
+	}
 	style := header[0]
 	suffix := strings.TrimSpace(header[1:])
 	chomp := byte(0)
@@ -1179,9 +1646,10 @@ func fold(lines []string) string {
 }
 
 type flowParser struct {
-	text string
-	line int
-	pos  int
+	text    string
+	line    int
+	pos     int
+	anchors map[string]Node
 }
 
 func (p *flowParser) parse() (Node, error) {
@@ -1194,17 +1662,118 @@ func (p *flowParser) skip() {
 	}
 }
 
+// readPropertiesFlow 读取流式值前的 `&anchor` / `!tag`。
+func (p *flowParser) readPropertiesFlow() (string, string, error) {
+	anchor, tag := "", ""
+	p.skip()
+	for p.pos < len(p.text) && (p.text[p.pos] == '&' || p.text[p.pos] == '!') {
+		terminators := " \t[]{},:"
+		if p.text[p.pos] == '!' {
+			terminators = " \t[]{},"
+		}
+		tail := p.text[p.pos+1:]
+		end := len(tail)
+		if index := strings.IndexAny(tail, terminators); index >= 0 {
+			end = index
+		}
+		if p.text[p.pos] == '&' {
+			token := p.text[p.pos+1 : p.pos+1+end]
+			if token == "" {
+				return "", "", &Error{Kind: KindSyntax, Line: p.line, Message: "锚点名不能为空"}
+			}
+			if anchor != "" {
+				return "", "", &Error{Kind: KindSyntax, Line: p.line, Message: "重复的锚点"}
+			}
+			anchor = token
+		} else {
+			token := p.text[p.pos : p.pos+1+end]
+			if token == "!" {
+				return "", "", &Error{Kind: KindSyntax, Line: p.line, Message: "标签不能为空"}
+			}
+			if tag != "" {
+				return "", "", &Error{Kind: KindSyntax, Line: p.line, Message: "重复的标签"}
+			}
+			if !coreTags[token] {
+				return "", "", &Error{Kind: KindUnsupported, Line: p.line, Message: "标签 " + token + " 未实现"}
+			}
+			tag = token
+		}
+		p.pos += 1 + end
+		p.skip()
+	}
+	return anchor, tag, nil
+}
+
+// finishFlow 校验流式容器标签并登记锚点。
+func (p *flowParser) finishFlow(node Node, anchor, tag string) (Node, error) {
+	if tag != "" {
+		if _, ok := node.(*Mapping); ok && tag != "!!map" {
+			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "标签 " + tag + " 与节点形状不符"}
+		}
+		if _, ok := node.(*Sequence); ok && tag != "!!seq" {
+			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "标签 " + tag + " 与节点形状不符"}
+		}
+	}
+	if anchor != "" {
+		p.anchors[anchor] = node
+	}
+	return node, nil
+}
+
 func (p *flowParser) value(key bool) (Node, error) {
+	p.skip()
+	anchor, tag, err := p.readPropertiesFlow()
+	if err != nil {
+		return nil, err
+	}
 	p.skip()
 	if p.pos >= len(p.text) {
 		return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "流式集合意外结束"}
 	}
 	char := p.text[p.pos]
+	if (char == ',' || char == ']' || char == '}' || (key && char == ':')) && (anchor != "" || tag != "") {
+		node := &Scalar{}
+		if anchor != "" {
+			p.anchors[anchor] = node
+		}
+		return node, nil
+	}
+	if char == '*' {
+		tail := p.text[p.pos+1:]
+		end := len(tail)
+		if index := strings.IndexAny(tail, " \t[]{},:"); index >= 0 {
+			end = index
+		}
+		name := p.text[p.pos+1 : p.pos+1+end]
+		if name == "" {
+			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "别名之后还有内容"}
+		}
+		if tag != "" {
+			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "别名不能带标签"}
+		}
+		node, ok := p.anchors[name]
+		if !ok {
+			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "未知别名: " + name}
+		}
+		if anchor != "" {
+			p.anchors[anchor] = node
+		}
+		p.pos += 1 + end
+		return node, nil
+	}
 	if char == '[' {
-		return p.sequence()
+		sequence, err := p.sequence()
+		if err != nil {
+			return nil, err
+		}
+		return p.finishFlow(sequence, anchor, tag)
 	}
 	if char == '{' {
-		return p.mapping()
+		mapping, err := p.mapping()
+		if err != nil {
+			return nil, err
+		}
+		return p.finishFlow(mapping, anchor, tag)
 	}
 	if char == '\'' || char == '"' {
 		start := p.pos
@@ -1229,11 +1798,15 @@ func (p *flowParser) value(key bool) (Node, error) {
 			}
 			p.pos++
 		}
-		value, err := scalarFromText(p.text[start:p.pos], p.line)
+		value, err := scalarFromText(p.text[start:p.pos], p.line, tag)
 		if err != nil {
 			return nil, err
 		}
-		return &Scalar{Value: value}, nil
+		node := &Scalar{Value: value}
+		if anchor != "" {
+			p.anchors[anchor] = node
+		}
+		return node, nil
 	}
 	start := p.pos
 	for p.pos < len(p.text) {
@@ -1247,11 +1820,15 @@ func (p *flowParser) value(key bool) (Node, error) {
 	if raw == "" {
 		return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "流式集合里的标量为空"}
 	}
-	value, err := scalarFromText(raw, p.line)
+	value, err := scalarFromText(raw, p.line, tag)
 	if err != nil {
 		return nil, err
 	}
-	return &Scalar{Value: value}, nil
+	node := &Scalar{Value: value}
+	if anchor != "" {
+		p.anchors[anchor] = node
+	}
+	return node, nil
 }
 
 func (p *flowParser) sequence() (*Sequence, error) {

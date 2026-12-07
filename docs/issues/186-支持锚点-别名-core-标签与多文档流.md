@@ -48,4 +48,14 @@
 - `yaml.md`、`README.md` 与五门语言源码的说明同步更新，§5 删除「支持锚点 / 别名 / 标签 /
   多文档」一行。
 
-## 评论（0）
+## 评论（1）
+
+### 1. 2026-12-07T11:51:13+01:00 · wangfeng
+
+Go 侧补齐：
+
+- 新增 `LoadsAll` / `LoadAll` / `DumpsAll`，`Loads` 遇到多份文档时按第二份文档的 `---` 行号报错。
+- `parser.anchors` 承载锚点表，`readProperties` / `coerceText` / `resolveAlias` / `finish` 与 Python
+  同口径；`flowParser` 借用同一张锚点表，流式集合里的锚点与别名一并支持。
+- 用例 55 → 71 条，新增锚点 / 别名、core 标签、多文档流与全部失败路径；`go test -cover` 语句覆盖
+  100%。与 Python 对拍 80 个高级语法输入，`dumps` 文本与错误类别全部一致。

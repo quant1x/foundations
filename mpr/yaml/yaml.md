@@ -8,10 +8,9 @@
 ## 1. 路线图
 
 **当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
-解析、格式化、注释保真与失败约定一致；锚点 / 别名、core 标签、多文档流已在 Python / Rust /
-C++ / Zig 落地，Go 待补。用例：Python 76 条、Rust 64 条、C++ 312 条断言、Go 55 条、Zig 34 组。
-开发期用 Python 生成仓内 201 个 YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动后重跑。
-下一步是把 Go 补齐到同一口径，再做调用方切换，见 §5。
+解析、格式化、注释保真与失败约定一致；锚点 / 别名、core 标签、多文档流五门都已实现。用例：
+Python 76 条、Rust 64 条、C++ 312 条断言、Go 71 条、Zig 34 组。开发期用 Python 生成仓内 201 个
+YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动后重跑。下一步是调用方切换，见 §5。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
@@ -41,11 +40,11 @@ C++ / Zig 落地，Go 待补。用例：Python 76 条、Rust 64 条、C++ 312 �
 | 读取文件 `load` | `load` | `load` | `load` | `Load` | `load` | 已落地 |
 | 格式化 `dumps` | `dumps` | `dumps` | `dumps` | `Dumps` | `dumps` | 已落地 |
 | 写出文件 `dump` | `dump` | `dump` | `dump` | `Dump` | `dump` | 已落地 |
-| 多文档 `loads_all` | `loads_all` | `loads_all` | `loads_all` | — | `loadsAll` | Python / Rust / C++ / Zig 已落地 |
-| 多文档 `load_all` | `load_all` | `load_all` | `load_all` | — | `loadAll` | Python / Rust / C++ / Zig 已落地 |
-| 多文档 `dumps_all` | `dumps_all` | `dumps_all` | `dumps_all` | — | `dumpsAll` | Python / Rust / C++ / Zig 已落地 |
-| 锚点 / 别名 | `_Parser.anchors` | `Parser.anchors` | `Parser::anchors_` | — | `Parser.anchors` | Python / Rust / C++ / Zig 已落地 |
-| core 标签 | `_CORE_TAGS` | `CORE_TAGS` | `core_tags` | — | `core_tags` | Python / Rust / C++ / Zig 已落地 |
+| 多文档 `loads_all` | `loads_all` | `loads_all` | `loads_all` | `LoadsAll` | `loadsAll` | 已落地 |
+| 多文档 `load_all` | `load_all` | `load_all` | `load_all` | `LoadAll` | `loadAll` | 已落地 |
+| 多文档 `dumps_all` | `dumps_all` | `dumps_all` | `dumps_all` | `DumpsAll` | `dumpsAll` | 已落地 |
+| 锚点 / 别名 | `_Parser.anchors` | `Parser.anchors` | `Parser::anchors_` | `parser.anchors` | `Parser.anchors` | 已落地 |
+| core 标签 | `_CORE_TAGS` | `CORE_TAGS` | `core_tags` | `coreTags` | `core_tags` | 已落地 |
 | 注释保真 | `Document` / `MappingEntry` / `SequenceItem` | 同名 `head` / `trailing` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | 已落地 |
 | 类型解析 | `_resolve_plain` | `resolve_plain` | `resolve_plain` | `resolvePlain` | `resolvePlain` | 已落地 |
 
@@ -95,7 +94,7 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | Python（spec） | `mpr/yaml/yaml_test.py` | 76 | `python -m mpr.yaml.yaml_test` |
 | Rust | `mpr/yaml/yaml_test.rs` | 64 | `cargo test -p quant1x-mpr --lib yaml` |
 | C++ | `mpr/yaml/yaml_test.cpp` | 312 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
-| Go | `mpr/yaml/yaml_test.go` | 55 | `go test ./mpr/yaml/` |
+| Go | `mpr/yaml/yaml_test.go` | 71 | `go test ./mpr/yaml/` |
 | Zig | `mpr/yaml/yaml_test.zig` | 34 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
 
 ### 4.2 覆盖率
@@ -189,6 +188,5 @@ Windows 宿主交叉编译时 DWARF 里的源路径是 `D:\...` 且目录分隔�
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Go 补齐锚点 / 别名 / 标签 / 多文档 | `LoadsAll` / `LoadAll` / `DumpsAll` 与 anchors、core 标签 | 其余四门已落地，Go 仍按未实现拒绝 | §2 | #186 | 高 |
 | 支持复杂键与合并键 | `? ` 键与 `<<` | 当前抛 `YamlUnsupportedError`; 本仓数据未使用; 需另建单 | §2 | 待建单 | 低 |
 | 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | PyYAML 把 `YYYY-MM-DD` 解析成 `datetime.date`，`mpr.yaml` 保持字符串；201 个 YAML 实测 2764 处 date/str 差异，需先定转换口径 | §3 | 待建单 | 中 |

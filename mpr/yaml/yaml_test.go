@@ -135,12 +135,10 @@ func TestBadQuotesAndEscapes(t *testing.T) {
 }
 
 func TestFlowAnchorUnsupported(t *testing.T) {
-	_, err := Loads("a: [&x]\n")
-	if err == nil {
-		t.Fatal("应当报错")
-	}
-	if err.(*Error).Kind != KindUnsupported {
-		t.Fatalf("应当为 Unsupported: %v", err)
+	document := parsed(t, "a: [&x]\n")
+	items := lookup(t, document.Value(), "a").([]any)
+	if len(items) != 1 || items[0] != nil {
+		t.Fatalf("got %#v", items)
 	}
 }
 
@@ -485,7 +483,7 @@ func TestRejectedInputs(t *testing.T) {
 }
 
 func TestUnsupportedInputs(t *testing.T) {
-	inputs := []string{"a: &x 1\nb: *x\n", "a: !!str 1\n", "---\na: 1\n", "? a\n: 1\n", "a: 1\n<<: {b: 2}\n"}
+	inputs := []string{"? a\n: 1\n", "a: 1\n<<: {b: 2}\n"}
 	for _, text := range inputs {
 		if _, err := Loads(text); err == nil || err.(*Error).Kind != KindUnsupported {
 			t.Errorf("%q: %v", text, err)
@@ -494,7 +492,7 @@ func TestUnsupportedInputs(t *testing.T) {
 	if _, err := Loads("%YAML 1.2\n---\na: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
 		t.Fatalf("directive: %v", err)
 	}
-	if _, err := Loads("&x: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
+	if _, err := Loads("&x: 1\n"); err == nil || err.(*Error).Kind != KindSyntax {
 		t.Fatalf("anchor key: %v", err)
 	}
 }
@@ -684,8 +682,6 @@ func TestNestedErrors(t *testing.T) {
 		"a:\n  - b: 1\n    c: [1\n",
 		"a:\n  - [1\n",
 		"a:\n  - |+-\n    x\n",
-		"a:\n  - &x\n",
-		"a:\n  - b: &x\n",
 		"a:\n  b:\n    c: [1\n",
 		"a: {a: [1\n",
 	}
@@ -735,7 +731,6 @@ func TestLoadMissingFile(t *testing.T) {
 func TestMoreErrorPaths(t *testing.T) {
 	inputs := []string{
 		"\ta: 1\n",
-		"&x\n",
 		"a: [1]\n\tb: 2\n",
 		"a: 1\n\tb: 2\n",
 		"a: \"1\"\n\tb: 2\n",
@@ -748,7 +743,6 @@ func TestMoreErrorPaths(t *testing.T) {
 		"-\n  [1\n",
 		"- [1]\n  x\n",
 		"a: [\"\\q\"]\n",
-		"a: {&x: 1}\n",
 		"a: -18446744073709551615\n",
 	}
 	for _, text := range inputs {
@@ -765,4 +759,410 @@ func TestMoreErrorPaths(t *testing.T) {
 			t.Errorf("%q: got %#v", text, lookup(t, value, "a"))
 		}
 	}
+}
+
+func stream(t *testing.T, text string) []*Document {
+	t.Helper()
+	documents, err := LoadsAll(text)
+	if err != nil {
+		t.Fatalf("应当解析成功: %v", err)
+	}
+	return documents
+}
+
+func expectError(t *testing.T, text string) {
+	t.Helper()
+	if _, err := Loads(text); err == nil {
+		t.Errorf("%q 应当报错", text)
+	}
+}
+
+func expectKind(t *testing.T, text string, kind ErrorKind) {
+	t.Helper()
+	_, err := Loads(text)
+	if err == nil {
+		t.Errorf("%q 应当报错", text)
+		return
+	}
+	if err.(*Error).Kind != kind {
+		t.Errorf("%q: 期望 %v, 得到 %v", text, kind, err.(*Error).Kind)
+	}
+}
+
+func TestAdvancedAnchorsAndAliases(t *testing.T) {
+	value := parsed(t, "a: &x 1\nb: *x\n").Value()
+	if got := lookup(t, value, "b"); got != int64(1) {
+		t.Fatalf("b: %#v", got)
+	}
+	value = parsed(t, "a: &x\n  k: 1\nb: *x\n").Value()
+	if got := lookup(t, lookup(t, value, "b"), "k"); got != int64(1) {
+		t.Fatalf("b.k: %#v", got)
+	}
+	value = parsed(t, "- &i 1\n- *i\n").Value()
+	if !reflect.DeepEqual(value, []any{int64(1), int64(1)}) {
+		t.Fatalf("items: %#v", value)
+	}
+	value = parsed(t, "a: [&x 1, *x]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{int64(1), int64(1)}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "&k key: 1\nv: *k\n").Value()
+	if got := lookup(t, value, "v"); got != "key" {
+		t.Fatalf("v: %#v", got)
+	}
+	value = parsed(t, "a: &v x\n*v: 1\n").Value()
+	if got := lookup(t, value, "x"); got != int64(1) {
+		t.Fatalf("x: %#v", got)
+	}
+	value = parsed(t, "a: &x 1\nb: &x 2\nc: *x\n").Value()
+	if got := lookup(t, value, "c"); got != int64(2) {
+		t.Fatalf("c: %#v", got)
+	}
+	value = parsed(t, "a: [&x]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{nil}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "a: &x |\n  t\nb: *x\n").Value()
+	if got := lookup(t, value, "b"); got != "t\n" {
+		t.Fatalf("b: %#v", got)
+	}
+}
+
+func TestAdvancedAnchorErrors(t *testing.T) {
+	inputs := []string{
+		"a: *x\n", "&a [*a]\n", "&a\n  *a\n", "a: &\n", "a: &x &y 1\n",
+		"a: !!str !!int 1\n", "a: *\n", "a: *x y\n", "a: &x 1\nb: !!str *x\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+	expectKind(t, "a: &m {k: 1}\n*m: 2\n", KindUnsupported)
+}
+
+func TestAdvancedTags(t *testing.T) {
+	value := parsed(t, "a: !!str 1\nb: !!str null\nc: !!int '12'\nd: !!float 1\ne: !!bool yes\nf: !!null ~\n").Value()
+	if got := lookup(t, value, "a"); got != "1" {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, value, "b"); got != "null" {
+		t.Fatalf("b: %#v", got)
+	}
+	if got := lookup(t, value, "c"); got != int64(12) {
+		t.Fatalf("c: %#v", got)
+	}
+	if got := lookup(t, value, "d"); got != float64(1) {
+		t.Fatalf("d: %#v", got)
+	}
+	if got := lookup(t, value, "e"); got != true {
+		t.Fatalf("e: %#v", got)
+	}
+	if got := lookup(t, value, "f"); got != nil {
+		t.Fatalf("f: %#v", got)
+	}
+	value = parsed(t, "a: &x !!str 1\nb: !!str &y 2\n").Value()
+	if got := lookup(t, value, "a"); got != "1" {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, value, "b"); got != "2" {
+		t.Fatalf("b: %#v", got)
+	}
+	value = parsed(t, "!!str 1: x\n").Value()
+	if got := lookup(t, value, "1"); got != "x" {
+		t.Fatalf("1: %#v", got)
+	}
+	value = parsed(t, "a: !!str |\n  x\n").Value()
+	if got := lookup(t, value, "a"); got != "x\n" {
+		t.Fatalf("a: %#v", got)
+	}
+	value = parsed(t, "a: !!map {b: 1}\nb: !!seq [1]\n").Value()
+	if got := lookup(t, lookup(t, value, "a"), "b"); got != int64(1) {
+		t.Fatalf("a.b: %#v", got)
+	}
+	if !reflect.DeepEqual(lookup(t, value, "b"), []any{int64(1)}) {
+		t.Fatalf("b: %#v", lookup(t, value, "b"))
+	}
+}
+
+func TestAdvancedTagErrors(t *testing.T) {
+	inputs := []string{
+		"a: !!int 1.5\n", "a: !!int 0049\n", "a: !!bool 1\n", "a: !!null x\n",
+		"a: !!float x\n", "a: !!map 1\n", "a: !!map [1]\n", "a: !!seq {a: 1}\n",
+		"a: !!int |\n  x\n", "a: !foo 1\n", "a: !!binary 1\n", "a: ! 1\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+}
+
+func TestAdvancedMultiDocument(t *testing.T) {
+	documents := stream(t, "---\na: 1\n---\nb: 2\n")
+	if len(documents) != 2 {
+		t.Fatalf("文档数: %d", len(documents))
+	}
+	if got := lookup(t, documents[0].Value(), "a"); got != int64(1) {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, documents[1].Value(), "b"); got != int64(2) {
+		t.Fatalf("b: %#v", got)
+	}
+	if got := DumpsAll(documents); got != "---\na: 1\n---\nb: 2\n" {
+		t.Fatalf("dumps: %q", got)
+	}
+	documents = stream(t, "---\n---\n")
+	if len(documents) != 2 {
+		t.Fatalf("空文档数: %d", len(documents))
+	}
+	if got := DumpsAll(documents); got != "---\n---\n" {
+		t.Fatalf("dumps: %q", got)
+	}
+	if got := len(stream(t, "a: 1\n...\n---\nb: 2\n")); got != 2 {
+		t.Fatalf("结束标记后文档数: %d", got)
+	}
+	documents = stream(t, "a: 1\n# t\n---\n# h\nb: 2\n")
+	if !reflect.DeepEqual(documents[0].Tail, []string{"# t"}) {
+		t.Fatalf("tail: %#v", documents[0].Tail)
+	}
+	if !reflect.DeepEqual(documents[1].Head, []string{"# h"}) {
+		t.Fatalf("head: %#v", documents[1].Head)
+	}
+	if got := len(stream(t, "\ufeff---\r\na: 1\r\n---\r\nb: 2\r\n")); got != 2 {
+		t.Fatalf("BOM 文档数: %d", got)
+	}
+	if got := DumpsAll(nil); got != "" {
+		t.Fatalf("空表: %q", got)
+	}
+}
+
+func TestAdvancedMultiDocumentErrors(t *testing.T) {
+	expectError(t, "a: 1\n---\nb: 2\n")
+	if _, err := LoadsAll("a: 1\n...\nb: 2\n"); err == nil || err.(*Error).Kind != KindSyntax {
+		t.Fatalf("结束标记后内容: %v", err)
+	}
+	expectKind(t, "--- a\n", KindUnsupported)
+	expectKind(t, "%YAML 1.2\n---\na: 1\n", KindUnsupported)
+	_, err := LoadsAll("---\na: 1\n---\nb: [1\n")
+	if err == nil || err.(*Error).Line != 4 {
+		t.Fatalf("行号: %v", err)
+	}
+}
+
+func TestAdvancedStreamEdges(t *testing.T) {
+	documents := stream(t, "--- # c\na: 1\n")
+	if !reflect.DeepEqual(documents[0].Head, []string{"# c"}) {
+		t.Fatalf("head: %#v", documents[0].Head)
+	}
+	documents = stream(t, "a: 1\n... # c\n")
+	if !reflect.DeepEqual(documents[0].Tail, []string{"# c"}) {
+		t.Fatalf("tail: %#v", documents[0].Tail)
+	}
+	for _, text := range []string{"...\n", "", "# pre\n---\na: 1\n", "a: 1\n...\n"} {
+		if got := len(stream(t, text)); got != 1 {
+			t.Errorf("%q 文档数: %d", text, got)
+		}
+	}
+}
+
+func TestAdvancedLoadAllFile(t *testing.T) {
+	directory := t.TempDir()
+	good := filepath.Join(directory, "multi.yaml")
+	if err := os.WriteFile(good, []byte("---\na: 1\n---\nb: 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	documents, err := LoadAll(good)
+	if err != nil || len(documents) != 2 {
+		t.Fatalf("documents: %v %d", err, len(documents))
+	}
+	bad := filepath.Join(directory, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("---\na: 1\n---\nb: [1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadAll(bad); err == nil || !strings.Contains(err.Error(), "bad.yaml") {
+		t.Fatalf("应当带上路径: %v", err)
+	}
+}
+
+func TestAdvancedTagCoercions(t *testing.T) {
+	value := parsed(t, "a: !!bool no\nb: !!int 0b101\nc: !!int 0o17\nd: !!int 0x1f\n"+
+		"e: !!float .inf\nf: !!float 1.5\ng: !!float -0.5\n").Value()
+	if got := lookup(t, value, "a"); got != false {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, value, "b"); got != int64(5) {
+		t.Fatalf("b: %#v", got)
+	}
+	if got := lookup(t, value, "c"); got != int64(15) {
+		t.Fatalf("c: %#v", got)
+	}
+	if got := lookup(t, value, "d"); got != int64(31) {
+		t.Fatalf("d: %#v", got)
+	}
+	if got := lookup(t, value, "e"); !math.IsInf(got.(float64), 1) {
+		t.Fatalf("e: %#v", got)
+	}
+	if got := lookup(t, value, "f"); got != 1.5 {
+		t.Fatalf("f: %#v", got)
+	}
+	if got := lookup(t, value, "g"); got != -0.5 {
+		t.Fatalf("g: %#v", got)
+	}
+}
+
+func TestAdvancedKeyText(t *testing.T) {
+	value := parsed(t, "a: &x true\n*x: 1\n").Value()
+	if got := lookup(t, value, "true"); got != int64(1) {
+		t.Fatalf("true: %#v", got)
+	}
+	value = parsed(t, "a: &v 12\n*v: 1\n").Value()
+	if got := lookup(t, value, "12"); got != int64(1) {
+		t.Fatalf("12: %#v", got)
+	}
+	value = parsed(t, "a: &v 1.5\n*v: 1\n").Value()
+	if got := lookup(t, value, "1.5"); got != int64(1) {
+		t.Fatalf("1.5: %#v", got)
+	}
+	value = parsed(t, "a: &v ~\n*v: 1\n").Value()
+	if got := lookup(t, value, "null"); got != int64(1) {
+		t.Fatalf("null: %#v", got)
+	}
+}
+
+func TestAdvancedFinishScalarTag(t *testing.T) {
+	expectError(t, "a: !!map\n")
+	expectError(t, "a: !!seq\n")
+	value := parsed(t, "a: !!map\n  b: 1\n").Value()
+	if got := lookup(t, lookup(t, value, "a"), "b"); got != int64(1) {
+		t.Fatalf("a.b: %#v", got)
+	}
+}
+
+func TestAdvancedNodePropertyEdges(t *testing.T) {
+	if parsed(t, "&x  # c\n").Root == nil {
+		t.Fatal("根节点应当非空")
+	}
+	expectError(t, "&x\nb: 1\n")
+	value := parsed(t, "&x [1, 2]\n").Value()
+	if !reflect.DeepEqual(value, []any{int64(1), int64(2)}) {
+		t.Fatalf("root: %#v", value)
+	}
+	if got := parsed(t, "&x |\n  t\n").Value(); got != "t\n" {
+		t.Fatalf("root: %#v", got)
+	}
+	expectKind(t, "&x - a\n", KindUnsupported)
+	expectError(t, "a: &x 1\nb:\n  !!str *x\n")
+	expectKind(t, "a: &x - b\n", KindUnsupported)
+	expectKind(t, "&x [1]: 2\n", KindUnsupported)
+	value = parsed(t, "a: !!str one\n  two\n").Value()
+	if got := lookup(t, value, "a"); got != "one two" {
+		t.Fatalf("a: %#v", got)
+	}
+	expectError(t, "a: &x 1\nb:\n  - !!str *x\n")
+}
+
+func TestAdvancedFlowPropertyEdges(t *testing.T) {
+	inputs := []string{
+		"a: [&]\n", "a: [&x &y 1]\n", "a: [!]\n", "a: [!!str !!int 1]\n",
+		"a: [&x 1, *]\n", "a: [&x 1, !!str *x]\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+	expectKind(t, "a: [!foo 1]\n", KindUnsupported)
+	value := parsed(t, "a: [&x 1, &y *x]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{int64(1), int64(1)}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "a: [&x \"s\", *x]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{"s", "s"}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	expectError(t, "a: [!!map [1]]\n")
+	expectError(t, "a: [!!seq {b: 1}]\n")
+	value = parsed(t, "a: [&x [1], *x]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{[]any{int64(1)}, []any{int64(1)}}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "a: [!!map {}]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{[]Pair{}}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "a: [!!seq []]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{[]any{}}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	value = parsed(t, "a: [!!str]\n").Value()
+	if !reflect.DeepEqual(lookup(t, value, "a"), []any{nil}) {
+		t.Fatalf("a: %#v", lookup(t, value, "a"))
+	}
+	expectKind(t, "a:\n  %foo: 1\n", KindUnsupported)
+}
+
+func TestAdvancedRemainingEdges(t *testing.T) {
+	if _, err := LoadAll(filepath.Join(t.TempDir(), "missing.yaml")); err == nil {
+		t.Fatal("缺文件应当报错")
+	}
+	value := parsed(t, "a: !!float -.inf\nb: !!float .nan\n").Value()
+	if got := lookup(t, value, "a"); !math.IsInf(got.(float64), -1) {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, value, "b").(float64); !math.IsNaN(got) {
+		t.Fatalf("b: %#v", got)
+	}
+	value = parsed(t, "&x  # c\n  k: 1\n").Value()
+	if got := lookup(t, value, "k"); got != int64(1) {
+		t.Fatalf("k: %#v", got)
+	}
+	value = parsed(t, "&x  # c\n  - 1\n").Value()
+	if !reflect.DeepEqual(value, []any{int64(1)}) {
+		t.Fatalf("root: %#v", value)
+	}
+	value = parsed(t, "a: &x 1\nb:\n  &y *x\n").Value()
+	if got := lookup(t, value, "b"); got != int64(1) {
+		t.Fatalf("b: %#v", got)
+	}
+	value = parsed(t, "&x [1]  # c\n").Value()
+	if !reflect.DeepEqual(value, []any{int64(1)}) {
+		t.Fatalf("root: %#v", value)
+	}
+	value = parsed(t, "&x {a: 1}  # c\n").Value()
+	if got := lookup(t, value, "a"); got != int64(1) {
+		t.Fatalf("a: %#v", got)
+	}
+}
+
+func TestAdvancedErrorRegions(t *testing.T) {
+	inputs := []string{
+		"&\n", "&x\n\tb: 1\n", "!!map\n  - 1\n", "&x |x\n  t\n", "*x: 1\n",
+		"&: 1\n", "!!int x: 1\n", "- &\n", "- *x\n", "- !!map\n  - 1\n",
+		"- !!map - 1\n", "- !!seq a: 1\n", "- !!map [1]\n", "[!!int x]\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+}
+
+func TestAdvancedBranchEdges(t *testing.T) {
+	// 第二份文档带标记时, 多文档错误定位到该标记行。
+	if _, err := Loads("a: 1\n---\nb: 2\n---\nc: 3\n"); err == nil || err.(*Error).Line != 4 {
+		t.Fatalf("多文档行号: %v", err)
+	}
+	// 标签下的整数溢出由 resolvePlain 报错。
+	expectError(t, "a: !!int 9223372036854775808\n")
+	// 标签作用在跨行裸标量上时按折叠结果校验。
+	expectError(t, "a: !!int 1\n  2\n")
+	// 紧凑映射的首条目失败。
+	expectError(t, "- a: !!int x\n")
+	// 键带标签且标量不匹配。
+	expectError(t, "!!int 'x': 1\n")
+	// 值落在与键同列的序列上, 序列本身失败。
+	expectError(t, "a:\n- [1\n")
+	// 标签后的紧凑映射要求换行。
+	expectKind(t, "a: &x b: 1\n", KindUnsupported)
+	// 序列项上的容器标签落在标量上。
+	expectError(t, "- !!map 1\n")
+	// 流式映射的键解析失败。
+	expectError(t, "a: {*x: 1}\n")
+	// 根节点带属性时裸标量本身失败。
+	expectError(t, "&x 'a\n")
+	// 带引号的键转义不认识。
+	expectError(t, "\"a\\q\": 1\n")
 }
