@@ -224,5 +224,5 @@
 | [#192](192-功能表补配置项样本-todo-收口.md) | 文档[mpr/yaml]:功能表补配置项样本，TODO 收口 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#193](193-标准库-csv-读写.md) | 特性[mpr/csv]:标准库 CSV 读写 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#194](194-零拷贝读取与泛型行类型.md) | 特性[mpr/csv]:零拷贝读取与泛型行类型 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#195](195-c-对等实现.md) | 特性[mpr/csv]:C++ 对等实现 | open | area/工具 / kind/特性 |
+| [#195](195-c-对等实现.md) | 特性[mpr/csv]:C++ 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 <!--ISSUES_END-->
