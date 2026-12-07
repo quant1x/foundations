@@ -22,7 +22,7 @@ spec，Rust / C++ / Go / Zig 为对等实现，五侧语义一致。
 | `yaml.go` | Go 实现，包 `yaml` |
 | `yaml_test.go` | Go 离线用例（55 条，语句覆盖 100%） |
 | `yaml.zig` | Zig 实现，由 `build.zig` 的 `zig build test` 驱动 |
-| `yaml_test.zig` | Zig 离线用例（13 组） |
+| `yaml_test.zig` | Zig 离线用例（18 组，行覆盖 100%，kcov / Linux） |
 | `yaml.md` | 功能清单、类型与版式口径、测试与 TODO |
 
 ## 用法

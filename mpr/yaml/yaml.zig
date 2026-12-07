@@ -467,35 +467,28 @@ fn encodeUtf8(allocator: std.mem.Allocator, out: *std.ArrayList(u8), codepoint: 
     }
 }
 
-fn unquoteSingle(text: []const u8, line: usize, parser: ?*Parser) ![]const u8 {
+fn unquoteSingle(text: []const u8, line: usize, parser: *Parser) ![]const u8 {
     if (text.len < 2 or text[text.len - 1] != '\'') {
-        if (parser) |p| return p.fail(.syntax, line, "单引号未闭合", .{});
-        return error.Syntax;
+        return parser.fail(.syntax, line, "单引号未闭合", .{});
     }
     var out = std.ArrayList(u8).empty;
     var index: usize = 1;
     while (index + 1 < text.len) : (index += 1) {
         if (text[index] == '\'' and index + 2 < text.len and text[index + 1] == '\'') {
-            try out.append(parserAllocator(parser), '\'');
+            try out.append(parser.allocator, '\'');
             index += 1;
             continue;
         }
-        try out.append(parserAllocator(parser), text[index]);
+        try out.append(parser.allocator, text[index]);
     }
-    return out.toOwnedSlice(parserAllocator(parser));
+    return out.toOwnedSlice(parser.allocator);
 }
 
-fn parserAllocator(parser: ?*Parser) std.mem.Allocator {
-    if (parser) |p| return p.allocator;
-    return std.heap.page_allocator;
-}
-
-fn unquoteDouble(text: []const u8, line: usize, parser: ?*Parser) ![]const u8 {
+fn unquoteDouble(text: []const u8, line: usize, parser: *Parser) ![]const u8 {
     if (text.len < 2 or text[text.len - 1] != '"') {
-        if (parser) |p| return p.fail(.syntax, line, "双引号未闭合", .{});
-        return error.Syntax;
+        return parser.fail(.syntax, line, "双引号未闭合", .{});
     }
-    const allocator = parserAllocator(parser);
+    const allocator = parser.allocator;
     const body = text[1 .. text.len - 1];
     var out = std.ArrayList(u8).empty;
     var index: usize = 0;
@@ -508,8 +501,7 @@ fn unquoteDouble(text: []const u8, line: usize, parser: ?*Parser) ![]const u8 {
         }
         index += 1;
         if (index >= body.len) {
-            if (parser) |p| return p.fail(.syntax, line, "双引号转义不完整", .{});
-            return error.Syntax;
+            return parser.fail(.syntax, line, "双引号转义不完整", .{});
         }
         const marker = body[index];
         switch (marker) {
@@ -535,28 +527,24 @@ fn unquoteDouble(text: []const u8, line: usize, parser: ?*Parser) ![]const u8 {
                 const start = index + 1;
                 const end = start + width;
                 if (end > body.len) {
-                    if (parser) |p| return p.fail(.syntax, line, "双引号转义缺十六进制位", .{});
-                    return error.Syntax;
+                    return parser.fail(.syntax, line, "双引号转义缺十六进制位", .{});
                 }
                 var codepoint: u32 = 0;
                 for (body[start..end]) |digit| {
                     const value = digitValue(digit, 16) orelse {
-                        if (parser) |p| return p.fail(.syntax, line, "双引号转义缺十六进制位", .{});
-                        return error.Syntax;
+                        return parser.fail(.syntax, line, "双引号转义缺十六进制位", .{});
                     };
                     codepoint = codepoint * 16 + value;
                 }
                 if (codepoint > 0x10FFFF or (codepoint >= 0xD800 and codepoint <= 0xDFFF)) {
-                    if (parser) |p| return p.fail(.syntax, line, "双引号转义码点非法", .{});
-                    return error.Syntax;
+                    return parser.fail(.syntax, line, "双引号转义码点非法", .{});
                 }
                 try encodeUtf8(allocator, &out, codepoint);
                 index = end;
                 continue;
             },
             else => {
-                if (parser) |p| return p.fail(.syntax, line, "双引号转义不认识", .{});
-                return error.Syntax;
+                return parser.fail(.syntax, line, "双引号转义不认识", .{});
             },
         }
         index += 1;
@@ -564,11 +552,10 @@ fn unquoteDouble(text: []const u8, line: usize, parser: ?*Parser) ![]const u8 {
     return out.toOwnedSlice(allocator);
 }
 
-fn scalarFromText(allocator: std.mem.Allocator, text: []const u8, line: usize, parser: ?*Parser) !Value {
+fn scalarFromText(allocator: std.mem.Allocator, text: []const u8, line: usize, parser: *Parser) !Value {
     const trimmed = trimSpace(text);
     if (trimmed.len > 0 and (trimmed[0] == '&' or trimmed[0] == '*' or trimmed[0] == '!')) {
-        if (parser) |p| return p.fail(.unsupported, line, "锚点 / 别名 / 标签未实现", .{});
-        return error.Unsupported;
+        return parser.fail(.unsupported, line, "锚点 / 别名 / 标签未实现", .{});
     }
     if (trimmed.len > 0 and trimmed[0] == '\'') {
         return .{ .string = try unquoteSingle(trimmed, line, parser) };

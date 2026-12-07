@@ -8,7 +8,7 @@
 
 **当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
 解析、格式化、注释保真与失败约定一致。用例：Python 63 条、Rust 49 条、C++ 197 条断言、
-Go 55 条、Zig 13 组。开发期用 Python 生成仓内 201 个 YAML 的格式化文本，
+Go 55 条、Zig 18 组。开发期用 Python 生成仓内 201 个 YAML 的格式化文本，
 四门对等实现的输出逐字节一致、二次格式化稳定。下一个里程碑是高级特性（锚点 / 标签 / 多文档）
 与调用方切换，见 §5。
 
@@ -88,7 +88,7 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | Rust | `mpr/yaml/yaml_test.rs` | 49 | `cargo test -p quant1x-mpr --lib yaml` |
 | C++ | `mpr/yaml/yaml_test.cpp` | 197 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
 | Go | `mpr/yaml/yaml_test.go` | 55 | `go test ./mpr/yaml/` |
-| Zig | `mpr/yaml/yaml_test.zig` | 13 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
+| Zig | `mpr/yaml/yaml_test.zig` | 18 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
 
 ### 4.2 覆盖率
 
@@ -103,7 +103,7 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | Rust | `cargo-llvm-cov` | 100%（行 / 函数 / 区域） | `cargo llvm-cov --lib -p quant1x-mpr -- yaml` |
 | C++ | `llvm-cov` | 不设门槛，记录快照 | `clang++ -fprofile-instr-generate -fcoverage-mapping` ＋ `llvm-profdata` / `llvm-cov` |
 | Go | `go test -cover` | 100%（语句） | `go test -cover ./mpr/yaml/` |
-| Zig | 无可用插桩 | 不适用 | `zig build test` |
+| Zig | `kcov`（DWARF，Linux / macOS） | 100%（行，Linux / WSL） | `zig test ... -O Debug -fllvm --test-no-exec` ＋ `kcov --include-pattern=mpr/yaml/yaml.zig` |
 
 Rust 用 `cargo-llvm-cov` 复核：行 1363 / 1363、函数 88 / 88、区域 1577 / 1577 均为 100%。区域原本
 缺 27 个，都是 `?` 错误传播与 `&&` / `||` 单边路径，逐个用最小失败输入补齐（根节点 Tab 缩进、
@@ -114,10 +114,19 @@ C++ 用 clang 插桩复核：行 1411 / 1411、区域 1112 / 1112、函数 70 / 
 `at()`；`dump` 在 `close()` 后检查流状态。`dump` 的写失败分支用 Windows 文件锁（`LockFile`）触发，
 覆盖了缓冲区直到 `close()` 才失败的路径。
 
-Zig 0.17 不提供源码行覆盖：`zig test` 没有覆盖插桩开关，`-ffuzz` 携带的
-trace 插桩在 PE/COFF 目标上无法编译（fuzzer 运行时只支持 ELF/Mach-O），`sanitize_coverage_trace_pc_guard`
-只存在于构建图配置里、且需外部 fuzzer 提供 guard 运行时。因此 Zig 侧不做覆盖统计，正确性证据是
-13 组用例与跨语言逐字节对拍。
+Zig 仍没有官方的 `zig test --coverage`（上游 #352 未实现），`-ffuzz` 的 sancov 插桩在 PE/COFF
+上也编不过。但 kcov 走 DWARF、不需要插桩，可以在 Linux / macOS 上直接测 Zig。在本机 WSL
+（Debian，kcov 43）用 Zig 0.17.1 执行：
+
+```bash
+zig test mpr/yaml/yaml_test.zig -O Debug -fllvm \
+    -femit-bin=temp/mpr/yaml/yaml_test_linux --test-no-exec
+kcov --include-pattern=mpr/yaml/yaml.zig temp/mpr/yaml/kcov temp/mpr/yaml/yaml_test_linux
+```
+
+得到 `yaml.zig` 行覆盖 922 / 922（100%），18 组用例。`-fllvm` 必须保留：Zig 0.15 起 x86_64
+Debug 默认走自研后端，kcov 会静默得到 0/0。Windows 原生没有 kcov，需在 WSL / Linux 容器里跑
+Linux 目标；`zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持。
 
 ### 4.3 重复度
 

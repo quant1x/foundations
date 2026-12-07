@@ -179,12 +179,13 @@ test "errors" {
         "a: [1]\n  b: 2\n",         "a:\n  b: \"x\"\n    c: 2\n", "a:\n  b: 1\n  - c\n", "a:\n  b: 1\n  c\n",   "a: [1] x\n",
         "a: {a: }\n",               "a: [[1] 2]\n",               "a: {a: [1] b}\n",     "a: {a}\n",            "a: {a: 1, a: 2}\n",
         "[1]]\n",                   "hello\nworld\n",             ": 1\n",               "a: text\n  - item\n", "- \"a\"\n  - b\n",
-        "a: 9223372036854775808\n", "a: \"\\U00110000\"\n",
+        "a: 9223372036854775808\n", "a: \"\\U00110000\"\n",       "a: \"x\\\"\n",        "a: \"\\x1\"\n",       "a: \"\\xZZ\"\n",
+        "a: \"\\q\"\n",             "a: \"\\uD800\"\n",
     };
     for (inputs) |text| try expectFailure(allocator, text, .syntax);
     const unsupported = [_][]const u8{
         "a: &x 1\nb: *x\n", "a: !!str 1\n", "---\na: 1\n", "? a\n: 1\n", "a: 1\n<<: {b: 2}\n", "%YAML 1.2\n", "&x: 1\n",
-        "a: {[1]: 2}\n",
+        "a: {[1]: 2}\n",    "a: [&x]\n",    "a: [*x]\n",   "a: [!x]\n",
     };
     for (unsupported) |text| try expectFailure(allocator, text, .unsupported);
 }
@@ -258,11 +259,17 @@ test "all escapes" {
     defer arena.deinit();
     const allocator = arena.allocator();
     const text =
-        \\a: "\0\a\b\n\v\f\r\e\/\ \N\_\L\P\x41\u0042\U0001F600"
+        \\a: "\0\a\b\t\n\v\f\r\e\"\\\/\ \N\_\L\P\x41\u0042\u00E9\U0001F600\x01"
         \\
     ;
     const document = try parseDocument(allocator, text);
-    try testing.expectEqualStrings("\x00\x07\x08\n\x0b\x0c\r\x1b/ \xc2\x85\xc2\xa0\xe2\x80\xa8\xe2\x80\xa9AB😀", lookup(document, "a").value.string);
+    try testing.expectEqualStrings(
+        "\x00\x07\x08\t\n\x0b\x0c\r\x1b\"\\/ \xc2\x85\xc2\xa0\xe2\x80\xa8\xe2\x80\xa9AB\xc3\xa9\xF0\x9F\x98\x80\x01",
+        lookup(document, "a").value.string,
+    );
+    const once = try yaml.dumps(allocator, document);
+    const twice = try yaml.dumps(allocator, try parseDocument(allocator, once));
+    try testing.expectEqualStrings(once, twice);
 }
 
 test "dash only nested node" {
@@ -272,4 +279,68 @@ test "dash only nested node" {
     const document = try parseDocument(allocator, "a:\n  -\n    hello\n");
     const sequence = lookup(document, "a").value.sequence;
     try testing.expectEqualStrings("hello", sequence.items[0].value.value.string);
+}
+
+test "line endings and bom" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const cases = [_][]const u8{
+        "a: 1\r\nb: 2\r\n",
+        "a: 1\rb: 2\r",
+        "\xEF\xBB\xBFa: 1\nb: 2\n",
+    };
+    for (cases) |text| {
+        try testing.expectEqualStrings("a: 1\nb: 2\n", try yaml.dumps(allocator, try parseDocument(allocator, text)));
+    }
+}
+
+test "flow and key quotes" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try testing.expectEqualStrings("a:\n  - x\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: ['x']\n")));
+    try testing.expectEqualStrings("a:\n  - x'y\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: ['x''y']\n")));
+    try testing.expectEqualStrings("a:\n  - a\"b\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: [\"a\\\"b\"]\n")));
+    try testing.expectEqualStrings("it's: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "'it''s': 1\n")));
+    try testing.expectEqualStrings("a\"b: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "\"a\\\"b\": 1\n")));
+}
+
+test "dump fallbacks" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try testing.expectEqualStrings("a: \"'abc\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"'abc\"\n")));
+    try testing.expectEqualStrings("a: \"\\\"abc\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: '\"abc'\n")));
+    try testing.expectEqualStrings("a: \"&x\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"&x\"\n")));
+    try testing.expectEqualStrings("a: \"*x\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"*x\"\n")));
+    try testing.expectEqualStrings("a: \"!x\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"!x\"\n")));
+}
+
+test "emission edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try testing.expectEqualStrings("a: true\nb: false\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: true\nb: false\n")));
+    try testing.expectEqualStrings("a: {}\nb: []\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: {}\nb: []\n")));
+    try testing.expectEqualStrings("-  # c\n  a: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "- {a: 1}  # c\n")));
+    try testing.expectEqualStrings("-  # c\n  {}\n", try yaml.dumps(allocator, try parseDocument(allocator, "- {}  # c\n")));
+    try testing.expectEqualStrings("- []  # c\n", try yaml.dumps(allocator, try parseDocument(allocator, "- []  # c\n")));
+    try testing.expectEqualStrings("a: hello world\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: hello\n  world\n")));
+    try testing.expectEqualStrings("a: |-\n  一\n  二\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: 一\n\n  二\n")));
+    try testing.expectEqualStrings("a: |\n  x\n\n  y\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |\n  x\n\n  y\n")));
+    try testing.expectEqualStrings("a: -1.5\nb: 0.0001\nc: 1e-05\nd: 0.0001\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: -1.5\nb: 0.0001\nc: 1e-5\nd: 1e-4\n")));
+    try testing.expectEqualStrings("a: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: 1\n\n")));
+    try testing.expectEqualStrings("", try yaml.dumps(allocator, try parseDocument(allocator, "\n\n")));
+    try testing.expectEqualStrings("a: é\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"\\u00E9\"\n")));
+}
+
+fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    _ = try yaml.loads(arena.allocator(), text);
+}
+
+test "allocation failures" {
+    try std.testing.checkAllAllocationFailures(testing.allocator, loadWithArena, .{"a: 1\nb: [1, 2]\n"});
 }
