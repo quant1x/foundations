@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-07T07:08:46+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-07T07:09:59+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/183 |
 
 ## 正文
@@ -43,3 +43,9 @@
 - 跨语言对拍：Python 生成 201 个 YAML 的格式化文本，Rust / C++ / Go / Zig 输出逐字节一致。
 - `cargo fmt --check`、`cargo clippy -D warnings`、`clang-format --dry-run -Werror`、`gofmt`、
   `zig fmt --check` 全部干净。
+
+## 评论（1）
+
+### 1. 2026-12-07T07:09:48+01:00 · wangfeng
+
+已随 0e58a25 落地：Rust 用例 49 条，行 / 函数 / 区域 100%；C++ 断言 141 条，行 99.44% / 区域 99.50% / 函数 100%；剩余四处不可达（FlowParser 三处 EOF 防御、dump 写失败）已在 yaml.md §4.2 记录。C++ 201 个 YAML 对拍仍逐字节一致，MSVC + ctest 通过。

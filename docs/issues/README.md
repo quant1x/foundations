@@ -212,5 +212,5 @@
 | [#180](180-独立实现-yaml-读取与保注释格式化.md) | 特性[mpr]:独立实现 YAML 读取与保注释格式化 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#181](181-补-mpr-yaml-的-rust-对等实现.md) | 特性[mpr]:补 mpr.yaml 的 Rust 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#182](182-补-mpr-yaml-的-c-go-zig-对等实现.md) | 特性[mpr]:补 mpr.yaml 的 C++ / Go / Zig 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#183](183-补齐-mpr-yaml-的-rust-区域覆盖与-c-覆盖率.md) | 特性[mpr]:补齐 mpr.yaml 的 Rust 区域覆盖与 C++ 覆盖率 | open | area/工具 / kind/特性 |
+| [#183](183-补齐-mpr-yaml-的-rust-区域覆盖与-c-覆盖率.md) | 特性[mpr]:补齐 mpr.yaml 的 Rust 区域覆盖与 C++ 覆盖率 | closed | area/工具 / kind/特性 / status/已完成 |
 <!--ISSUES_END-->
