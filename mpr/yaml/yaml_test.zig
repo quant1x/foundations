@@ -155,6 +155,7 @@ test "block scalars" {
     try testing.expectEqualStrings("x\n", lookup(try parseDocument(allocator, "a: |2\n  x\n"), "a").value.string);
     try testing.expectEqualStrings("a: |\n  x\n\nb: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |\n  x\n\nb: 1\n")));
     try testing.expectEqualStrings("a: \"\"\nb: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |\nb: 1\n")));
+    try testing.expectEqualStrings("a: \"x\\n\\n\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |+\n  x\n\n")));
 }
 
 test "formatting" {
@@ -168,6 +169,11 @@ test "formatting" {
     try testing.expectEqualStrings("[]  # c\n", try yaml.dumps(allocator, try parseDocument(allocator, "[]  # c\n")));
     try testing.expectEqualStrings("hello\n", try yaml.dumps(allocator, try parseDocument(allocator, "hello\n")));
     try testing.expectEqualStrings("|\n  x\n", try yaml.dumps(allocator, try parseDocument(allocator, "|\n  x\n")));
+    try testing.expectEqualStrings("abc\n", try yaml.dumps(allocator, try parseDocument(allocator, "'abc'\n")));
+    try testing.expectEqualStrings("a: \"x,\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"x,\"\n")));
+    try testing.expectEqualStrings("a: \"x:\"\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"x:\"\n")));
+    try testing.expectEqualStrings("a: -1.5\nb: 0.0001\nc: 1.234\nd: 1000000000000000.0\ne: .inf\nf: .nan\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: -1.5\nb: 0.0001\nc: 1.234\nd: 1e15\ne: .inf\nf: .nan\n")));
+    try testing.expectEqualStrings("a:\n  x: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: {'x': 1}\n")));
 }
 
 test "errors" {
@@ -180,7 +186,7 @@ test "errors" {
         "a: {a: }\n",               "a: [[1] 2]\n",               "a: {a: [1] b}\n",     "a: {a}\n",            "a: {a: 1, a: 2}\n",
         "[1]]\n",                   "hello\nworld\n",             ": 1\n",               "a: text\n  - item\n", "- \"a\"\n  - b\n",
         "a: 9223372036854775808\n", "a: \"\\U00110000\"\n",       "a: \"x\\\"\n",        "a: \"\\x1\"\n",       "a: \"\\xZZ\"\n",
-        "a: \"\\q\"\n",             "a: \"\\uD800\"\n",
+        "a: \"\\q\"\n",             "a: \"\\uD800\"\n",           "a: |+-\n  x\n",       "[1','}]",
     };
     for (inputs) |text| try expectFailure(allocator, text, .syntax);
     const unsupported = [_][]const u8{
@@ -229,7 +235,7 @@ test "numeric edges" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
-    const document = try parseDocument(allocator, "a: +3\nb: -9223372036854775808\nc: 0xFF\nd: 1e+5\ne: 1e\nf: 1__0\ng: _1\n");
+    const document = try parseDocument(allocator, "a: +3\nb: -9223372036854775808\nc: 0xFF\nd: 1e+5\ne: 1e\nf: 1__0\ng: _1\nh: -.inf\ni: .nan\nj: +\nk: -\nl: 1e15\nm: 0.0001\n");
     try testing.expectEqual(@as(i64, 3), lookup(document, "a").value.integer);
     try testing.expectEqual(std.math.minInt(i64), lookup(document, "b").value.integer);
     try testing.expectEqual(@as(i64, 255), lookup(document, "c").value.integer);
@@ -237,6 +243,12 @@ test "numeric edges" {
     try testing.expectEqualStrings("1e", lookup(document, "e").value.string);
     try testing.expectEqualStrings("1__0", lookup(document, "f").value.string);
     try testing.expectEqualStrings("_1", lookup(document, "g").value.string);
+    try testing.expect(std.math.isInf(lookup(document, "h").value.float) and lookup(document, "h").value.float < 0);
+    try testing.expect(std.math.isNan(lookup(document, "i").value.float));
+    try testing.expectEqualStrings("+", lookup(document, "j").value.string);
+    try testing.expectEqualStrings("-", lookup(document, "k").value.string);
+    try testing.expectEqual(@as(f64, 1e15), lookup(document, "l").value.float);
+    try testing.expectEqual(@as(f64, 0.0001), lookup(document, "m").value.float);
     for ([_][]const u8{ "a: 9223372036854775808\n", "a: -9999999999999999999999999999999999999999\n" }) |text| {
         try expectFailure(allocator, text, .syntax);
     }

@@ -126,7 +126,9 @@ kcov --include-pattern=mpr/yaml/yaml.zig temp/mpr/yaml/kcov temp/mpr/yaml/yaml_t
 
 得到 `yaml.zig` 行覆盖 922 / 922（100%），18 组用例。`-fllvm` 必须保留：Zig 0.15 起 x86_64
 Debug 默认走自研后端，kcov 会静默得到 0/0。Windows 原生没有 kcov，需在 WSL / Linux 容器里跑
-Linux 目标；`zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持。
+Linux 目标；`zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持。kcov 的 `codecov.json` 还记录
+每行的 `taken/total`，那是行内基本块（含 `try` 的错误返回与分配失败），不是分支覆盖；Zig 侧只以
+行覆盖为准。
 
 ### 4.3 重复度
 
