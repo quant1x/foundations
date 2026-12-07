@@ -9,6 +9,12 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #include "mpr/yaml/yaml.h"
 
 using mpr::yaml::Document;
@@ -254,6 +260,37 @@ namespace {
             write_failed = true;
         }
         check("file/no-directory", write_failed);
+#ifdef _WIN32
+        const auto locked_path = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-locked.yaml";
+        {
+            std::ofstream seed(locked_path, std::ios::binary);
+            seed << std::string(4096, 'x');
+        }
+        HANDLE handle = CreateFileA(locked_path.string().c_str(),
+                                    GENERIC_READ | GENERIC_WRITE,
+                                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                    nullptr,
+                                    OPEN_EXISTING,
+                                    FILE_ATTRIBUTE_NORMAL,
+                                    nullptr);
+        if (handle != INVALID_HANDLE_VALUE && LockFile(handle, 0, 0, MAXDWORD, MAXDWORD) != 0) {
+            bool locked_failed = false;
+            try {
+                dump(parsed("a: 1\n"), locked_path);
+            } catch (const std::runtime_error &) {
+                locked_failed = true;
+            }
+            UnlockFile(handle, 0, 0, MAXDWORD, MAXDWORD);
+            CloseHandle(handle);
+            check("file/locked", locked_failed);
+        } else {
+            if (handle != INVALID_HANDLE_VALUE) {
+                CloseHandle(handle);
+            }
+            check("file/locked-setup", false);
+        }
+        std::filesystem::remove(locked_path);
+#endif
         const auto broken = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-broken.yaml";
         {
             std::ofstream out(broken, std::ios::binary);

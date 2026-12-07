@@ -1022,10 +1022,7 @@ namespace mpr::yaml {
 
                 Value value(bool key) {
                     skip();
-                    if (pos_ >= text_.size()) {
-                        throw Error(ErrorKind::syntax, line_, "流式集合意外结束");
-                    }
-                    const char character = text_[pos_];
+                    const char character = text_.at(pos_);
                     if (character == '[') {
                         return sequence();
                     }
@@ -1035,10 +1032,10 @@ namespace mpr::yaml {
                     if (character == '\'' || character == '"') {
                         const std::size_t start = pos_;
                         ++pos_;
-                        while (pos_ < text_.size()) {
-                            const char current = text_[pos_];
+                        while (true) {
+                            const char current = text_.at(pos_);
                             if (character == '\'' && current == '\'') {
-                                if (pos_ + 1 < text_.size() && text_[pos_ + 1] == '\'') {
+                                if (text_.at(pos_ + 1) == '\'') {
                                     pos_ += 2;
                                     continue;
                                 }
@@ -1057,14 +1054,10 @@ namespace mpr::yaml {
                         }
                         return scalar_from_text(text_.substr(start, pos_ - start), line_);
                     }
-                    const std::size_t start = pos_;
-                    while (pos_ < text_.size()) {
-                        const char current = text_[pos_];
-                        if (current == ',' || current == ']' || current == '}' || (key && current == ':')) {
-                            break;
-                        }
-                        ++pos_;
-                    }
+                    const std::size_t start    = pos_;
+                    const std::size_t stop     = text_.find_first_of(",]}", pos_);
+                    const std::size_t colon    = key ? text_.find(':', pos_) : std::string_view::npos;
+                    pos_                       = std::min({stop, colon, text_.size()});
                     const std::string_view raw = trim_space(text_.substr(start, pos_ - start));
                     if (raw.empty()) {
                         throw Error(ErrorKind::syntax, line_, "流式集合里的标量为空");
@@ -1077,23 +1070,21 @@ namespace mpr::yaml {
                     auto sequence = std::make_shared<Sequence>();
                     while (true) {
                         skip();
-                        if (pos_ >= text_.size()) {
-                            throw Error(ErrorKind::syntax, line_, "流式序列未闭合");
-                        }
-                        if (text_[pos_] == ']') {
+                        const char character = text_.at(pos_);
+                        if (character == ']') {
                             ++pos_;
                             return Value(sequence);
                         }
                         sequence->items.push_back(SequenceItem{value(false), {}, {}});
                         skip();
-                        if (pos_ < text_.size() && text_[pos_] == ',') {
+                        if (text_.at(pos_) == ',') {
                             ++pos_;
                             skip();
-                            if (pos_ < text_.size() && text_[pos_] == ']') {
+                            if (text_.at(pos_) == ']') {
                                 ++pos_;
                                 return Value(sequence);
                             }
-                        } else if (pos_ < text_.size() && text_[pos_] == ']') {
+                        } else if (text_.at(pos_) == ']') {
                             ++pos_;
                             return Value(sequence);
                         } else {
@@ -1108,10 +1099,8 @@ namespace mpr::yaml {
                     std::vector<std::string> seen;
                     while (true) {
                         skip();
-                        if (pos_ >= text_.size()) {
-                            throw Error(ErrorKind::syntax, line_, "流式映射未闭合");
-                        }
-                        if (text_[pos_] == '}') {
+                        const char character = text_.at(pos_);
+                        if (character == '}') {
                             ++pos_;
                             return Value(mapping);
                         }
@@ -1126,20 +1115,20 @@ namespace mpr::yaml {
                         }
                         seen.push_back(key);
                         skip();
-                        if (pos_ >= text_.size() || text_[pos_] != ':') {
+                        if (text_.at(pos_) != ':') {
                             throw Error(ErrorKind::syntax, line_, "流式映射缺 `:`");
                         }
                         ++pos_;
                         mapping->entries.push_back(MappingEntry{key, value(false), {}, {}});
                         skip();
-                        if (pos_ < text_.size() && text_[pos_] == ',') {
+                        if (text_.at(pos_) == ',') {
                             ++pos_;
                             skip();
-                            if (pos_ < text_.size() && text_[pos_] == '}') {
+                            if (text_.at(pos_) == '}') {
                                 ++pos_;
                                 return Value(mapping);
                             }
-                        } else if (pos_ < text_.size() && text_[pos_] == '}') {
+                        } else if (text_.at(pos_) == '}') {
                             ++pos_;
                             return Value(mapping);
                         } else {
@@ -1571,6 +1560,7 @@ namespace mpr::yaml {
         }
         const std::string text = dumps(document);
         stream.write(text.data(), static_cast<std::streamsize>(text.size()));
+        stream.close();
         if (!stream) {
             throw std::runtime_error(path.string() + ": 写入失败");
         }
