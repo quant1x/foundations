@@ -20,6 +20,8 @@
 | `csv.h` / `csv.cpp` | C++ 实现，CMake 目标 `mpr_csv` |
 | `csv_test.cpp` | C++ 离线用例（75 条断言，行覆盖 100%） |
 | `csv.rs` | Rust 实现，`mpr::csv`，零三方依赖；内联 29 条用例 |
+| `csv.go` / `csv_test.go` | Go 实现与用例（28 条，语句覆盖 100%），包 `csv` |
+| `csv.zig` / `csv_test.zig` | Zig 实现与 12 组用例，`zig build test` |
 | `README.md` | 本说明 |
 | `csv.md` | 功能清单、语义口径、测试与 TODO |
 
@@ -94,3 +96,15 @@ let rows: Vec<f64> = loads_into(
 ```
 
 各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。
+
+Go 与 Zig 的零拷贝入口同样接收输入字节，不合转义的字段直接引用输入：
+
+```go
+rows, err := csv.LoadsInto("code,close\nsh600000,10.5\n",
+    func(fields []string) (float64, error) { return strconv.ParseFloat(fields[1], 64) },
+    csv.IntoOptions{Header: true})
+```
+
+```zig
+const rows = try csv.loadsInto(Bar, allocator, data, makeBar, .{ .header = true });
+```

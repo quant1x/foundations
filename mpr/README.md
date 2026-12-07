@@ -33,7 +33,7 @@ from mpr.flag import FlagSet
 | `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现 + Go 的 AVX2 汇编，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `yaml/` | 只依赖标准库的 YAML 读取与保注释格式化（Python / Rust / C++ / Go / Zig），见 [yaml/README.md](yaml/README.md) |
-| `csv/` | 只依赖标准库的 CSV 行级读写：RFC 4180 核心、可替换方言、引号内换行、失败行号与字节级零拷贝行构造（Python / Rust / C++），见 [csv/README.md](csv/README.md) |
+| `csv/` | 只依赖标准库的 CSV 行级读写：RFC 4180 核心、可替换方言、引号内换行、失败行号与字节级零拷贝行构造（Python / Rust / C++ / Go / Zig），见 [csv/README.md](csv/README.md) |
 | `config/` | 用户配置：`quant1x.yaml` 定位与解析、`~/.quant1x` 下的目录派生，见 [config/README.md](config/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
@@ -48,7 +48,7 @@ from mpr.flag import FlagSet
 - **Python**：`mpr`、`mpr.base`、`mpr.config`、`mpr.argparser`、`mpr.csv`、`mpr.yaml` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
   git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser`、`base/globmatch`、`yaml` 与 `csv`；`base/` 其余模块按需补齐。
-- **Go**：`flag.go`、`argparser/`、`simd/`、`yaml/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
+- **Go**：`flag.go`、`argparser/`、`simd/`、`yaml/`、`csv/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
 - **C++**：`flag`、`argparser`、`globmatch` 与 `csv` 有对等实现，CMake 目标分别为 `mpr_flag`、`mpr_argparser`、`mpr_globmatch` 与 `mpr_csv`。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
   `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
@@ -64,7 +64,9 @@ cargo test -p quant1x-mpr               # Rust
 cargo test -p quant1x-mpr --lib yaml    # Rust (yaml)
 cargo test -p quant1x-mpr --lib csv     # Rust (csv)
 go test ./mpr/yaml/                     # Go (yaml)
+go test ./mpr/csv/                      # Go (csv)
 zig test mpr/yaml/yaml_test.zig         # Zig (yaml)
+zig test mpr/csv/csv_test.zig           # Zig (csv)
 ctest --test-dir build/release-dynamic -C Release -R mpr_yaml  # C++ (yaml)
 ctest --test-dir build/release-dynamic -C Release -R mpr_csv   # C++ (csv)
 go test ./mpr/flag/... ./mpr/argparser ./mpr/base  # Go

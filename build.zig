@@ -24,6 +24,7 @@ const offline_tests = [_]TestCase{
     .{ .name = "mpr_argparser_help", .path = "mpr/argparser/help_test.zig" },
     .{ .name = "mpr_globmatch", .path = "mpr/base/globmatch_test.zig" },
     .{ .name = "mpr_yaml", .path = "mpr/yaml/yaml_test.zig" },
+    .{ .name = "mpr_csv", .path = "mpr/csv/csv_test.zig" },
     .{ .name = "mpr_device", .path = "mpr/base/device_test.zig" },
     .{ .name = "mpr_vercmp", .path = "mpr/base/vercmp_test.zig" },
     .{ .name = "mpr_simd", .path = "mpr/simd/simd_test.zig" },

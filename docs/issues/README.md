@@ -226,4 +226,5 @@
 | [#194](194-零拷贝读取与泛型行类型.md) | 特性[mpr/csv]:零拷贝读取与泛型行类型 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#195](195-c-对等实现.md) | 特性[mpr/csv]:C++ 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#196](196-rust-对等实现.md) | 特性[mpr/csv]:Rust 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#197](197-go-zig-对等实现.md) | 特性[mpr/csv]:Go / Zig 对等实现 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->
