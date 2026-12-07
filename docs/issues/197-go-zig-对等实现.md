@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-08T00:25:20+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-08T00:30:42+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/197 |
 
 ## 正文
@@ -52,3 +52,9 @@
 - `zig fmt --check mpr/csv/csv.zig mpr/csv/csv_test.zig` 通过；
 - `csv.md` 五节与五门语言列 / 行齐全，Go / Zig 状态按实测填写；
 - 编码 UTF-8 无 BOM、LF、末尾一个换行。
+
+## 评论（1）
+
+### 1. 2026-12-08T00:30:37+01:00 · wangfeng
+
+已随 8bdf562 落地：新增 mpr/csv/csv.go（Loads / Load / Dumps / Dump、LoadsInto / LoadInto）与 csv.zig（loads / load / dumps / dump、loadsInto / loadInto）；Go 28 条用例、语句覆盖 100%，Zig 12 组用例、zig build test 通过，gofmt / go vet / zig fmt 通过。
