@@ -176,6 +176,6 @@ Linux 目标；`zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持。kc
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 支持锚点 / 别名 / 标签 / 多文档 | YAML 高级特性 | 当前抛 `YamlUnsupportedError`; 本仓数据未使用 | §2 | #180 | 低 |
-| 支持复杂键与合并键 | `? ` 键与 `<<` | 当前抛 `YamlUnsupportedError`; 本仓数据未使用 | §2 | #180 | 低 |
-| 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | 不在本模块范围, 需单独建单 | §3 | — | 中 |
+| 支持锚点 / 别名 / 标签 / 多文档 | YAML 高级特性 | 当前抛 `YamlUnsupportedError`; 本仓数据未使用; 需另建单 | §2 | 待建单 | 低 |
+| 支持复杂键与合并键 | `? ` 键与 `<<` | 当前抛 `YamlUnsupportedError`; 本仓数据未使用; 需另建单 | §2 | 待建单 | 低 |
+| 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | PyYAML 把 `YYYY-MM-DD` 解析成 `datetime.date`，`mpr.yaml` 保持字符串；201 个 YAML 实测 2764 处 date/str 差异，需先定转换口径 | §3 | 待建单 | 中 |
