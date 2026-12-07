@@ -15,7 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import as_date
 from .documents import Document, dedupe, money
@@ -105,7 +105,7 @@ def load_flows(contracts: Path = FLOWS_DIR / 'contracts.yaml',
         :return: 条目列表
         :raises ValueError: 顶层不是列表
         """
-        raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+        raw = loads(Path(path).read_text(encoding='utf-8')).value or []
         if not isinstance(raw, list):
             raise ValueError('%s: 顶层应为列表' % path)
         return raw
@@ -144,7 +144,7 @@ def load_settlements(path: Path = FLOWS_DIR / 'internal_settlements.yaml',
     :return: 内部收付列表
     :raises ValueError: 收付双方相同 / 金额非正 / 现金流量分类不认识 / 缺 `payer_doc` 或 `payee_doc` / 缺 `contract_id` / 合同不存在 / 合同对方主体与收付双方不符
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
     known = {c.id: c for c in contracts} if contracts is not None else None

@@ -20,7 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, as_date
 from .documents import money
@@ -52,7 +52,7 @@ def load_shares(path: Path = SHARES_PATH) -> Dict[str, ShareRegister]:
     source = Path(path)
     if not source.exists():
         return {}
-    raw = yaml.safe_load(source.read_text(encoding='utf-8')) or []
+    raw = loads(source.read_text(encoding='utf-8')).value or []
     out: Dict[str, ShareRegister] = {}
     for i, item in enumerate(raw):
         where = '%s[%d]' % (source.name, i)

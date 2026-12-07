@@ -25,7 +25,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span
 from .documents import money
@@ -84,7 +84,7 @@ def load_profiles(path: Path = PROFILES_PATH) -> Dict[str, Tuple[ProfileEra, ...
     :return: 主体到画像序列的字典
     :raises ContractError: 取值不合法 / 个体工商户规模非微型 / 分类在该日尚不存在 / 区间重叠或未封口 / 序列为空
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     out: Dict[str, Tuple[ProfileEra, ...]] = {}
     for i, item in enumerate(raw):
         entity = str(item['entity'])

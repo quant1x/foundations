@@ -14,7 +14,7 @@ import calendar
 import sys
 from pathlib import Path
 
-import yaml
+from mpr.yaml import loads
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -223,7 +223,7 @@ def _migration(book: Book, old: str, new: str, industry: str):
     """
     path = Path(book.root) / 'coa' / 'migrations'
     for item in sorted(path.glob('*.yaml')) if path.exists() else []:
-        raw = yaml.safe_load(item.read_text(encoding='utf-8')) or []
+        raw = loads(item.read_text(encoding='utf-8')).value or []
         for row in raw:
             if (row.get('from'), row.get('to'), row.get('industry')) == (old, new, industry):
                 where = '%s %s→%s/%s' % (item.name, old, new, industry)

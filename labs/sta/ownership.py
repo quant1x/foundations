@@ -22,7 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, as_date, parse_span
 from .documents import money
@@ -71,7 +71,7 @@ def load_ownership(path: Path = OWNERSHIP_PATH) -> Dict[str, GroupOwnership]:
     :return: 集团到股权图的字典
     :raises ContractError: 缺 root / 持股方式不认识 / 比例越界 / 购买法缺参 / 区间重叠 / edges 为空
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     out: Dict[str, GroupOwnership] = {}
     for i, item in enumerate(raw):
         group = str(item['group'])

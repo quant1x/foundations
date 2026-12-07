@@ -19,7 +19,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import List, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import as_date
 from .contracts import Book
@@ -156,7 +156,7 @@ def load_assets(path: Path = ASSETS_PATH, org: str | None = None) -> List[FixedA
     :param org: 会计主体; `None` 或空串表示不过滤
     :return: 固定资产卡片列表
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     return [c for c in assets_from_rows(raw) if not org or c.org == org]
 
 

@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import List
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, as_date
 from .assets import FixedAsset, load_assets
@@ -43,7 +43,7 @@ def load_mpm(path: Path = MPM_PATH) -> list[dict]:
     :param path: 指标文件路径
     :return: 指标条目列表; 文件里没写该段时为空列表
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or {}
     return raw.get('measures') or []
 
 
@@ -142,9 +142,9 @@ def _policies(day: date) -> dict | None:
     :param day: 报表日
     :return: 政策条目; 没有生效段时为 `None`
     """
-    import yaml as _yaml
+    from mpr.yaml import loads
     path = Path(__file__).parent / 'spec' / 'report' / 'policies.yaml'
-    for row in _yaml.safe_load(path.read_text(encoding='utf-8')) or []:
+    for row in loads(path.read_text(encoding='utf-8')).value or []:
         span = row['effective']
         start = span['from'] if isinstance(span['from'], date) else date.fromisoformat(str(span['from']))
         end_raw = span.get('to')
@@ -253,7 +253,7 @@ def load_contingencies(path: Path = CONTINGENCY_PATH) -> list[dict]:
     :return: 条目列表
     :raises ContractError: 概率档不认识 / 金额为负 / 已确认超过事项金额 / 很可能事项未全额确认 / 非很可能事项确认了预计负债
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     rows = []
     for i, item in enumerate(raw):
         where = '%s[%d]' % (Path(path).name, i)
@@ -308,7 +308,7 @@ def load_subsequent(path: Path = SUBSEQUENT_PATH) -> tuple[dict, list[dict]]:
     :return: `(主体到 (资产负债表日, 批准报出日) 的字典, 事项列表)`
     :raises ContractError: 缺必备字段 / 批准报出日早于资产负债表日 / 事项日越界 / 事项性质不认识 / 调整事项没指明凭证
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or {}
     approvals = {}
     for i, row in enumerate(raw.get('approvals') or ()):
         where = '%s.approvals[%d]' % (Path(path).name, i)

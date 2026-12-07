@@ -14,7 +14,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import yaml
+from mpr.yaml import loads
 
 from .assets import assets_from_rows
 from .contracts import Book
@@ -33,7 +33,7 @@ def load(path=DEMO):
     :param path: 演示账套文件路径
     :return: `(账簿, 业务量, 固定资产台账, 截止日)`
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
+    raw = loads(Path(path).read_text(encoding='utf-8')).value
     ledger = Ledger()
     ledger.org = raw['org']
     ledger.industry = raw['industry']
@@ -68,7 +68,7 @@ def tables(book: Book | None = None, path=DEMO) -> dict:
 
     book = book or Book.load()
     ledger, volumes, assets, as_of = load(path)
-    prior = (yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}).get('prior') or {}
+    prior = (loads(Path(path).read_text(encoding='utf-8')).value or {}).get('prior') or {}
     return {
         '01': minhang_01(book, ledger, as_of),
         '02': minhang_02(book, ledger, as_of),

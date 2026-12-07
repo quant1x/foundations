@@ -17,7 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, Mapping, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span, resolve_dated
 from .documents import money
@@ -171,7 +171,7 @@ class RuleBook:
         :return: `(原始字典, 事件名, 科目映射元组)`
         :raises ContractError: `accounts` 为空或 `eras` 为空
         """
-        raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        raw = loads(path.read_text(encoding='utf-8')).value or {}
         event = str(raw.get('event') or path.stem)
         eras = []
         for i, item in enumerate(raw.get('eras') or []):

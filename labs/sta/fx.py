@@ -21,7 +21,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, List
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span, resolve_dated
 from .contracts import Book
@@ -71,7 +71,7 @@ class FxBook:
         :return: 汇率册
         :raises ContractError: 机制不认识或汇率表为空
         """
-        raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+        raw = loads(Path(path).read_text(encoding='utf-8')).value or {}
         table = raw.get('currencies') or {}
         if not table and raw.get('rates'):            # 兼容旧的单币种结构
             table = {raw.get('currency', 'USD'): raw['rates']}

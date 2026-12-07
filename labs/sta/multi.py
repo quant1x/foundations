@@ -17,7 +17,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Dict, List, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .assets import load_assets
 from .contracts import Book
@@ -107,7 +107,7 @@ def load_entities(path: Path = ENTITIES_PATH) -> List[Entity]:
 
     from .fx import FxBook
 
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     known = set(FxBook.load().currencies())
     known |= {statutory_currency(j.code) for j in _jurisdictions()}
     out = []

@@ -19,7 +19,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import Period
 from .contracts import Book
@@ -71,12 +71,12 @@ def _balance_mapping(book: Book, as_of: date, listing: str = 'non_listed',
     :return: 映射内容, 键为 `assets` / `liabilities` / `equity`; 无资产负债表格式时为 None
     :raises ValueError: 该时点没有适用的报表格式(由 `_format_of` 抛出)
     """
-    import yaml as _yaml
+    from mpr.yaml import loads
     fmt = _format_of(book, as_of, listing, adoption, regime, industry)
     if not fmt.get('balance'):
         return None
     path = REPORT_DIR / str(fmt['balance'])
-    return _yaml.safe_load(path.read_text(encoding='utf-8')) if path.exists() else None
+    return loads(path.read_text(encoding='utf-8')).value if path.exists() else None
 
 
 def balance_sheet(book: Book, ledger: Ledger, as_of: date, balances=None,
@@ -164,7 +164,7 @@ def _format_of(book: Book, day: date, listing: str = 'non_listed',
         return {'id': 'fmt_small', 'income': 'small_income.yaml',
                 'balance': 'small_balance.yaml', 'basis': 'small'}
     path = REPORT_DIR / 'formats.yaml'
-    rows = yaml.safe_load(path.read_text(encoding='utf-8')) or []
+    rows = loads(path.read_text(encoding='utf-8')).value or []
     matches = []
     for row in rows:
         span = row['effective']
@@ -216,7 +216,7 @@ def _income_mapping(book: Book, day: date, listing: str = 'non_listed',
     path = REPORT_DIR / str(fmt['income'])
     if not path.exists():
         return []
-    raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+    raw = loads(path.read_text(encoding='utf-8')).value or {}
     return raw.get('income') or []
 
 

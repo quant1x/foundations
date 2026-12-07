@@ -20,7 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import List
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span, resolve_dated
 from .documents import money
@@ -186,7 +186,7 @@ def small_scale_policy(day: date) -> SmallScalePolicy:
     :return: 该日生效的政策
     :raises ContractError: 该日无生效政策
     """
-    raw = yaml.safe_load(SMALL_POLICY.read_text(encoding='utf-8')) or []
+    raw = loads(SMALL_POLICY.read_text(encoding='utf-8')).value or []
     rows = [SmallScalePolicy(
         span=parse_span(item.get('effective'), 'vat_small'),
         monthly_exempt=money(item['monthly_exempt']),
@@ -271,8 +271,8 @@ def render(ledger: Ledger, period: VatPeriod) -> str:
     :param period: 申报区间
     :return: 申报表文本
     """
-    import yaml as _yaml
-    spec = _yaml.safe_load(FORMAT.read_text(encoding='utf-8'))['lines']
+    from mpr.yaml import loads
+    spec = loads(FORMAT.read_text(encoding='utf-8')).value['lines']
     values = vat_lines(ledger, period)
     label = ('%s~%s' % (period.start, period.end) if period.start
              else '%d-%02d' % (period.year, period.month))

@@ -16,7 +16,7 @@ from pathlib import Path
 from datetime import date
 from typing import List
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import Span
 
@@ -39,7 +39,7 @@ def load_jurisdictions(path: Path = JURISDICTION_PATH) -> List[Jurisdiction]:
     :param path: 辖区文件路径
     :return: 注册地列表, 按文件顺序
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     return [Jurisdiction(code=str(r['code']), name=str(r['name']),
                          currency=str(r['currency']), source=str(r.get('source', '')),
                          fx_source=str(r.get('fx_source', '')),
@@ -102,7 +102,7 @@ def load_subdivisions(path: Path | None = None) -> List[Subdivision]:
     from .asof import parse_span
 
     file = Path(path or (Path(__file__).parent / 'spec' / 'geo' / 'subdivisions.yaml'))
-    raw = yaml.safe_load(file.read_text(encoding='utf-8')) or []
+    raw = loads(file.read_text(encoding='utf-8')).value or []
     return [Subdivision(code=str(r['code']), name=str(r['name']),
                         country=str(r['country']),
                         span=parse_span(r.get('effective'), 'subdivision:%s' % r['code']),

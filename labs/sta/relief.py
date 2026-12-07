@@ -18,7 +18,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, as_date
 
@@ -58,7 +58,7 @@ def load(path: Path = RELIEF_PATH) -> list:
     :return: 减免规则列表
     :raises ContractError: 处理方式不在 `exempt` / `halve` / `credit` / `base_deduct` 之内
     """
-    rows = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    rows = loads(Path(path).read_text(encoding='utf-8')).value or []
     out = []
     for i, row in enumerate(rows):
         where = 'reliefs[%d]' % i

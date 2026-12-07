@@ -16,7 +16,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Iterable, List
 
-import yaml
+from mpr.yaml import loads
 
 CENT = Decimal('0.01')
 
@@ -136,7 +136,7 @@ def load_documents(path: Path) -> List[Document]:
     :return: 票据列表
     :raises ValueError: 顶层不是列表或某条缺必填字段
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8'))
+    raw = loads(Path(path).read_text(encoding='utf-8')).value
     if not isinstance(raw, list):
         raise ValueError('%s: 顶层应为列表' % path)
     return [document_from(item, '%s[%d]' % (Path(path).name, i))

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import List, Sequence
 import warnings
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import Period
 from .contracts import Book
@@ -48,7 +48,7 @@ def load_consolidations(path: Path = CONSOLIDATIONS_PATH) -> List[Consolidation]
     :param path: 口径文件路径
     :return: 合并口径列表
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     return [Consolidation(id=str(r['id']), name=str(r['name']),
                           presentation_currency=str(r['presentation_currency']),
                           secondary_currency=(str(r['secondary_currency'])

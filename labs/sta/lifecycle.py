@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span
 
@@ -47,7 +47,7 @@ def load_lifecycles(path: Path = LIFECYCLES_PATH) -> Dict[str, Tuple[LifecycleEr
     :return: 主体到状态序列的字典
     :raises ContractError: 状态不认识 / 缺少必填项 / 区间重叠或未封口 / 序列为空
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     out: Dict[str, Tuple[LifecycleEra, ...]] = {}
     for i, item in enumerate(raw):
         entity = str(item['entity'])

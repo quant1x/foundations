@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
-import yaml
+from mpr.yaml import loads
 
 METRICS = ('班次', '飞行小时', '耗油量', '旅客人数', '起降架次', '飞行公里', '可供座位',
            '货邮行运量', '行李运量', '货物运量', '邮件运量',
@@ -110,7 +110,7 @@ def load_volumes(path) -> Volumes:
     :raises KeyError: 某条缺 `航线` 或 `机型`
     """
     volumes = Volumes()
-    for item in yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []:
+    for item in loads(Path(path).read_text(encoding='utf-8')).value or []:
         route, plane = item.pop('航线'), item.pop('机型')
         volumes.put(route, plane, item)
     return volumes

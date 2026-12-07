@@ -18,7 +18,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import List, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .contracts import Book
 from .documents import money
@@ -48,7 +48,7 @@ def load_opening(entity_id: str, path: Path | None = None) -> tuple[date | None,
     file = path or (OPENING_DIR / ('%s.yaml' % entity_id))
     if not Path(file).exists():
         return None, []
-    raw = yaml.safe_load(Path(file).read_text(encoding='utf-8')) or {}
+    raw = loads(Path(file).read_text(encoding='utf-8')).value or {}
     day = raw.get('as_of')
     day = day if isinstance(day, date) else date.fromisoformat(str(day))
     rows = raw.get('lines') or []

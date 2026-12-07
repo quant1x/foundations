@@ -19,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span, resolve_dated
 
@@ -48,7 +48,7 @@ def load_terms(path: Path = TERMS_PATH) -> Dict[str, Dict[str, Tuple[Term, ...]]
     :return: 种类到「取值到条目元组」的字典
     :raises ContractError: 出现未知种类、缺少必备种类, 或某取值的区间重叠 / 未封口
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or {}
     out: Dict[str, Dict[str, Tuple[Term, ...]]] = {}
     for kind, values in raw.items():
         if kind not in KINDS:

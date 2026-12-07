@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Sequence
 
-import yaml
+from mpr.yaml import loads, dumps
 
 AUTH_PATH = Path(__file__).parent / 'data' / 'auth' / 'users.yaml'
 
@@ -75,7 +75,7 @@ class Auth:
         file = Path(path or AUTH_PATH)
         if not file.exists():
             return None
-        raw = yaml.safe_load(file.read_text(encoding='utf-8')) or []
+        raw = loads(file.read_text(encoding='utf-8')).value or []
         return cls([User(id=str(r['id']), name=str(r['name']), role=str(r['role']),
                          entities=tuple(str(x) for x in (r.get('entities') or ())),
                          token_sha256=str(r['token_sha256'])) for r in raw])
@@ -135,13 +135,13 @@ def add_user(user_id: str, name: str, role: str, entities: Sequence[str],
     :return: `(用户, 明文 token)`
     """
     file = Path(path or AUTH_PATH)
-    raw = yaml.safe_load(file.read_text(encoding='utf-8')) if file.exists() else []
+    raw = loads(file.read_text(encoding='utf-8')).value if file.exists() else []
     rows = [r for r in (raw or []) if str(r.get('id')) != user_id]
     plain = token or secrets.token_urlsafe(24)
     rows.append({'id': user_id, 'name': name, 'role': role,
                  'entities': list(entities), 'token_sha256': digest(plain)})
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(yaml.safe_dump(rows, allow_unicode=True, sort_keys=False), encoding='utf-8')
+    file.write_text(dumps(rows), encoding='utf-8')
     return User(user_id, name, role, tuple(entities), digest(plain)), plain
 
 

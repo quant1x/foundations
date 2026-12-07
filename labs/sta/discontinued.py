@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Tuple
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import Span, parse_span
 
@@ -38,7 +38,7 @@ def load_discontinued(path: Path = PATH) -> Tuple[Discontinued, ...]:
     :param path: 台账文件路径
     :return: 标记元组, 按文件顺序
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or []
     rows = [Discontinued(entity=str(item['entity']), business=str(item['business']),
                          span=parse_span(item.get('effective'), 'discontinued'),
                          note=str(item.get('note', '')))

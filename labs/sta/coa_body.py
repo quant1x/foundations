@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, as_date
 
@@ -38,7 +38,7 @@ def load_body(path: Path = BODY_PATH) -> list:
     :param path: 本体文件路径
     :return: 科目行列表, 元素含 `key` / `code` / `section` 与科目自身字段
     """
-    raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    raw = loads(Path(path).read_text(encoding='utf-8')).value or {}
     out = []
     for section, entries in raw.items():
         for name, item in (entries or {}).items():

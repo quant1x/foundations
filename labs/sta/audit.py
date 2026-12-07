@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, parse_span
 from .contracts import Book
@@ -126,7 +126,7 @@ class AuditBook:
         :param path: 断言文件路径
         :return: 断言集
         """
-        raw = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or []
+        raw = loads(Path(path).read_text(encoding='utf-8')).value or []
         out = []
         for i, item in enumerate(raw):
             where = 'audit[%d]' % i

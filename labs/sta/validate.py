@@ -3977,7 +3977,7 @@ def check_a105(book: Book) -> list[str]:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    import yaml as _yaml
+    from mpr.yaml import dumps
 
     from .asof import ContractError
     from .ledger import Ledger
@@ -4009,7 +4009,7 @@ def check_a105(book: Book) -> list[str]:
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'contingencies.yaml'
         for name, row in cases.items():
-            path.write_text(_yaml.safe_dump([row], allow_unicode=True), encoding='utf-8')
+            path.write_text(dumps([row]), encoding='utf-8')
             try:
                 load_contingencies(path)
             except ContractError:
@@ -4018,7 +4018,7 @@ def check_a105(book: Book) -> list[str]:
 
         # 已了结的事项不再披露
         closed = dict(base, resolved='2026-06-30')
-        path.write_text(_yaml.safe_dump([closed], allow_unicode=True), encoding='utf-8')
+        path.write_text(dumps([closed]), encoding='utf-8')
         if contingency_note(book, ledger, day, path)[0]:
             errs.append('A105 已了结的或有事项仍被披露')
     return errs
@@ -4034,7 +4034,7 @@ def check_a106(book: Book) -> list[str]:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    import yaml as _yaml
+    from mpr.yaml import dumps
 
     from .asof import ContractError
     from .ledger import Ledger, Line, Voucher
@@ -4070,8 +4070,7 @@ def check_a106(book: Book) -> list[str]:
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'subsequent.yaml'
         for name, row in cases.items():
-            path.write_text(_yaml.safe_dump({'approvals': [approval], 'events': [row]},
-                                            allow_unicode=True), encoding='utf-8')
+            path.write_text(dumps({'approvals': [approval], 'events': [row]}), encoding='utf-8')
             try:
                 load_subsequent(path)
             except ContractError:
@@ -4080,8 +4079,7 @@ def check_a106(book: Book) -> list[str]:
 
         # 调整事项: 凭证必须在账上, 且晚于资产负债表日
         adjusting = dict(event, id='SE-A', nature='adjusting', voucher='V-2027-01')
-        path.write_text(_yaml.safe_dump({'approvals': [approval], 'events': [adjusting]},
-                                        allow_unicode=True), encoding='utf-8')
+        path.write_text(dumps({'approvals': [approval], 'events': [adjusting]}), encoding='utf-8')
         try:
             subsequent_note(ledger, day, path)
         except ContractError:
@@ -5012,7 +5010,7 @@ def check_a117(book: Book) -> list[str]:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    import yaml as _yaml
+    from mpr.yaml import loads, dumps
 
     from .asof import ContractError
     from .eps import earnings_per_share, load_shares, shares_at, weighted_average
@@ -5038,11 +5036,10 @@ def check_a117(book: Book) -> list[str]:
     register = None
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'shares.yaml'
-        path.write_text(_yaml.safe_dump([{
+        path.write_text(dumps([{
             'entity': 'JSC-01', 'par_value': '1.00', 'dilutive_shares': '0.00',
             'changes': [{'date': '2006-01-01', 'shares': '1000.00'},
-                        {'date': '2026-07-01', 'shares': '1200.00'}]}],
-            allow_unicode=True), encoding='utf-8')
+                        {'date': '2026-07-01', 'shares': '1200.00'}]}]), encoding='utf-8')
         registers = load_shares(path)
         register = registers['JSC-01']
 
@@ -5057,9 +5054,9 @@ def check_a117(book: Book) -> list[str]:
         if result['diluted'] != result['basic']:
             errs.append('A117 无稀释性潜在普通股时稀释 EPS 应等于基本 EPS')
 
-        diluted = dict(_yaml.safe_load(path.read_text(encoding='utf-8'))[0])
+        diluted = dict(loads(path.read_text(encoding='utf-8')).value[0])
         diluted['dilutive_shares'] = '100.00'
-        path.write_text(_yaml.safe_dump([diluted], allow_unicode=True), encoding='utf-8')
+        path.write_text(dumps([diluted]), encoding='utf-8')
         reg2 = load_shares(path)['JSC-01']
         if earnings_per_share(net, reg2, date(year, 1, 1), day)['diluted'] != Decimal('8.33'):
             errs.append('A117 稀释每股收益 %s ≠ 8.33'
@@ -5068,7 +5065,7 @@ def check_a117(book: Book) -> list[str]:
         # 变更日必须递增; 期初之前没有登记直接拒绝
         bad = [{'entity': 'JSC-01', 'changes': [
             {'date': '2026-07-01', 'shares': '1000'}, {'date': '2026-01-01', 'shares': '900'}]}]
-        path.write_text(_yaml.safe_dump(bad, allow_unicode=True), encoding='utf-8')
+        path.write_text(dumps(bad), encoding='utf-8')
         try:
             load_shares(path)
         except ContractError:
@@ -5085,9 +5082,8 @@ def check_a117(book: Book) -> list[str]:
     # 附注: 有登记就出表, 没有就写"不适用"(演示主体都是有限责任公司)
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'shares.yaml'
-        path.write_text(_yaml.safe_dump([{
-            'entity': 'JSC-01', 'changes': [{'date': '2006-01-01', 'shares': '1000'}]}],
-            allow_unicode=True), encoding='utf-8')
+        path.write_text(dumps([{
+            'entity': 'JSC-01', 'changes': [{'date': '2006-01-01', 'shares': '1000'}]}]), encoding='utf-8')
         note = eps_note(book, ledger, year, end=day, shares=load_shares(path))
         if note is None or note['basic'] != Decimal('10.00'):
             errs.append('A117 附注每股收益不符: %s' % note)
@@ -5107,7 +5103,7 @@ def check_a118(book: Book) -> list[str]:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    import yaml as _yaml
+    from mpr.yaml import dumps
 
     from .comparison import build, render
     from .eps import load_shares
@@ -5127,11 +5123,10 @@ def check_a118(book: Book) -> list[str]:
 
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'shares.yaml'
-        path.write_text(_yaml.safe_dump([{
+        path.write_text(dumps([{
             'entity': 'JSC-02',
             'changes': [{'date': '2006-01-01', 'shares': '1000.00'},
-                        {'date': '2026-07-01', 'shares': '1200.00'}]}],
-            allow_unicode=True), encoding='utf-8')
+                        {'date': '2026-07-01', 'shares': '1200.00'}]}]), encoding='utf-8')
         shares = load_shares(path)
         rows = build(book, ledger, [2025, 2026], shares=shares)
         if [r.eps for r in rows] != [Decimal('10.00'), Decimal('9.08')]:
@@ -5159,7 +5154,7 @@ def check_a119(book: Book) -> list[str]:
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    import yaml as _yaml
+    from mpr.yaml import dumps
 
     from .asof import Span
     from .consolidation import Consolidation
@@ -5191,10 +5186,9 @@ def check_a119(book: Book) -> list[str]:
 
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'shares.yaml'
-        path.write_text(_yaml.safe_dump([{
+        path.write_text(dumps([{
             'entity': 'P-JSC',
-            'changes': [{'date': '2006-01-01', 'shares': '1000.00'}]}],
-            allow_unicode=True), encoding='utf-8')
+            'changes': [{'date': '2006-01-01', 'shares': '1000.00'}]}]), encoding='utf-8')
         shares = load_shares(path)
         result = consolidated_eps(book, {'P-JSC': parent, 'S': sub}, spec,
                                   date(2026, 1, 1), day, ownership=group, shares=shares)
@@ -6130,7 +6124,7 @@ def check_a134(book: Book) -> list[str]:
     """
     from .reports import REPORT_DIR, _format_of
 
-    import yaml as _yaml
+    from mpr.yaml import loads
 
     errs = []
     for regime in book.regimes:
@@ -6159,7 +6153,7 @@ def check_a134(book: Book) -> list[str]:
             if not path.exists():
                 errs.append('A134 %s 的 %s 映射文件不存在: %s' % (regime.industry, key, name))
                 continue
-            raw = _yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            raw = loads(path.read_text(encoding='utf-8')).value or {}
             rows = raw.get('balance') if key == 'balance' else raw.get('income')
             rows = rows or []
             if key == 'balance':
@@ -6293,7 +6287,7 @@ def check_a137(book: Book) -> list[str]:
     :param book: 契约书(制度 / 科目 / 税率 / 票种)
     :return: 错误信息列表, 空列表表示该项通过
     """
-    import yaml
+    from mpr.yaml import loads
 
     errs = []
     strategies = {'merge', 'split', 'industry_ext', 'extension',
@@ -6302,7 +6296,7 @@ def check_a137(book: Book) -> list[str]:
     root = book.root / 'coa'
 
     for path in sorted((root / 'migrations').glob('*.yaml')):
-        for table in yaml.safe_load(path.read_text(encoding='utf-8')) or []:
+        for table in loads(path.read_text(encoding='utf-8')).value or []:
             where = '%s %s→%s/%s' % (path.name, table.get('from'), table.get('to'),
                                      table.get('industry'))
             old, new = book_regimes.get(table.get('from')), book_regimes.get(table.get('to'))
@@ -6358,7 +6352,7 @@ def check_a138(book: Book) -> list[str]:
     """
     import re
 
-    import yaml
+    from mpr.yaml import loads
 
     from pathlib import Path
 
@@ -6377,7 +6371,7 @@ def check_a138(book: Book) -> list[str]:
 
     strategies = {'itemize', 'category_only', 'no_item'}
     seen = set()
-    for block in yaml.safe_load(map_path.read_text(encoding='utf-8')) or []:
+    for block in loads(map_path.read_text(encoding='utf-8')).value or []:
         regime = block.get('regime')
         if regime not in {r.id for r in book.regimes}:
             errs.append('A138 制度 %s 不存在' % regime)
@@ -6506,13 +6500,13 @@ def check_a139(book: Book) -> list[str]:
     # 报表: 民航版会企 01/02 必须单列办法新增的三行负债与一条基金减项
     from .reports import REPORT_DIR, _format_of
 
-    import yaml as _yaml
+    from mpr.yaml import loads
 
     fmt = _format_of(book, date(2003, 1, 1), 'non_listed', '', 'cas', '民航')
     if fmt.get('id') != 'fmt_2003_aviation':
         errs.append('A139 民航 2003 取到的报表格式是 %s' % fmt.get('id'))
     else:
-        raw = _yaml.safe_load((REPORT_DIR / fmt['balance']).read_text(encoding='utf-8'))
+        raw = loads((REPORT_DIR / fmt['balance']).read_text(encoding='utf-8')).value
         labels = {row['label']: [str(c) for c in row.get('accounts') or []]
                   for section in ('assets', 'liabilities', 'equity')
                   for row in raw.get(section) or []}
@@ -6523,7 +6517,7 @@ def check_a139(book: Book) -> list[str]:
         for code in ('1215', '1216'):
             if code not in labels.get('存货', []):
                 errs.append('A139 存货未包含 %s' % code)
-        income = _yaml.safe_load((REPORT_DIR / fmt['income']).read_text(encoding='utf-8'))
+        income = loads((REPORT_DIR / fmt['income']).read_text(encoding='utf-8')).value
         rows = [str(c) for row in income.get('income') or () for c in row.get('accounts') or ()]
         if '5403' not in rows:
             errs.append('A139 利润表没有转作民航基础设施建设基金(5403)')
@@ -8050,7 +8044,7 @@ def check_a213(book: Book) -> list[str]:
     :param book: 契约书(制度 / 科目 / 税率 / 票种)
     :return: 错误信息列表, 空列表表示该项通过
     """
-    import yaml as _yaml
+    from mpr.yaml import loads
 
     from .reports import REPORT_DIR
 
@@ -8061,7 +8055,7 @@ def check_a213(book: Book) -> list[str]:
     for path in sorted(REPORT_DIR.glob('*.yaml')):
         if path.name in skip_files or path.name == 'formats.yaml':
             continue
-        data = _yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        data = loads(path.read_text(encoding='utf-8')).value or {}
         keys = set()
 
         def walk(node):
@@ -9184,11 +9178,11 @@ def check_a189(book: Book) -> list[str]:
         errs.append('A189 会保险 01 不平: %s / %s'
                     % (totals['资产合计'], totals['负债和所有者权益合计']))
     # 报表只列有金额的行, 空行不会出现; 表样完整性改为核对映射文件本身
-    import yaml as _yaml
+    from mpr.yaml import loads
 
     from .reports import REPORT_DIR
 
-    mapping = _yaml.safe_load((REPORT_DIR / 'balance_2023_insurance.yaml').read_text(encoding='utf-8'))
+    mapping = loads((REPORT_DIR / 'balance_2023_insurance.yaml').read_text(encoding='utf-8')).value
     labels = {row['label'] for section in ('assets', 'liabilities', 'equity')
               for row in mapping.get(section) or []}
     for label in ('保险合同资产', '分出再保险合同资产', '分出再保险合同负债', '保险合同负债'):
@@ -9203,13 +9197,13 @@ def check_a188(book: Book) -> list[str]:
     :param book: 契约书(制度 / 科目 / 税率 / 票种)
     :return: 错误信息列表, 空列表表示该项通过
     """
-    import yaml as _yaml
+    from mpr.yaml import loads
 
     errs = []
     body_path = book.root / 'coa' / 'body.yaml'
     levels_path = book.root / 'coa' / 'sub_categories.yaml'
-    body = _yaml.safe_load(body_path.read_text(encoding='utf-8')) or {}
-    levels = _yaml.safe_load(levels_path.read_text(encoding='utf-8')) or {}
+    body = loads(body_path.read_text(encoding='utf-8')).value or {}
+    levels = loads(levels_path.read_text(encoding='utf-8')).value or {}
 
     # 第二层键是科目名称(身份), 不再要求是编码; 大类兜底节点(其他)不算科目
     items = [(key, item) for node in body.values() for key, item in node.items()
@@ -9580,14 +9574,14 @@ def check_a179(book: Book) -> list[str]:
     :param book: 契约书(制度 / 科目 / 税率 / 票种)
     :return: 错误信息列表, 空列表表示该项通过
     """
-    import yaml
+    from mpr.yaml import loads
 
     from .asof import as_date
     from .rules import RULES_DIR
 
     errs = []
     for path in sorted(RULES_DIR.glob('*.yaml')):
-        raw = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        raw = loads(path.read_text(encoding='utf-8')).value or {}
         for i, era in enumerate(raw.get('eras') or ()):
             accounts = era.get('accounts') or {}
             day = as_date((era.get('effective') or {}).get('from'))

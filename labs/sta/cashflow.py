@@ -19,7 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict
 
-import yaml
+from mpr.yaml import loads
 
 from .contracts import Book
 from .documents import money
@@ -36,7 +36,7 @@ def load_lines(path: Path = LINES_PATH) -> dict:
     :param path: 规则文件路径
     :return: 类别到规则列表的字典
     """
-    return yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    return loads(Path(path).read_text(encoding='utf-8')).value or {}
 INVESTING = {'1501', '1601', '1604', '1606', '1701', '1801', '1901',
              '1502', '1602', '1702'}          # 含累计折旧/摊销(处置时随资产冲销)
 FINANCING = {'2501', '2001', '4001', '3101', '4104', '3141'}   # 借款、实收资本、利润分配

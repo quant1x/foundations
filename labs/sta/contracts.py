@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from typing import Dict, List, Mapping, Sequence
 
-import yaml
+from mpr.yaml import loads
 
 from .asof import ContractError, Span, check_no_overlap, parse_span, resolve_dated
 
@@ -264,7 +264,7 @@ def _load(root: Path, name: str):
     path = Path(root) / name
     if not path.exists():
         raise ContractError('契约文件不存在: %s' % path)
-    data = yaml.safe_load(path.read_text(encoding='utf-8'))
+    data = loads(path.read_text(encoding='utf-8')).value
     if not isinstance(data, list):
         raise ContractError('%s: 顶层应为列表' % path)
     return data
