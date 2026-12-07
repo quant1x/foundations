@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-07T04:22:24+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-07T04:41:09+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/182 |
 
 ## 正文
@@ -42,3 +42,9 @@
 - C++ `clang-tidy` / `clang-format --dry-run -Werror`、Go `gofmt -l` / `go vet`、Zig
   `zig fmt --check` 干净；
 - `mpr/yaml/yaml.md` 的 §1 / §2 状态与载体同步，目录 `README.md` 文件表补齐。
+
+## 评论（1）
+
+### 1. 2026-12-07T04:41:07+01:00 · wangfeng
+
+已随 032bd67 落地：C++ / Go / Zig 对等实现与用例通过；仓内 201 个 YAML 的格式化文本与 Python 逐字节一致；gofmt / go vet / clang-format / zig fmt 干净。C++ 本机以 clang++ 构建验证，MSVC 预设因 Conan 缺 libcurl/openssl prebuilt 未跑。
