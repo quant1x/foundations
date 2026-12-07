@@ -1,0 +1,310 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "mpr/yaml/yaml.h"
+
+using mpr::yaml::Document;
+using mpr::yaml::dump;
+using mpr::yaml::dumps;
+using mpr::yaml::Error;
+using mpr::yaml::ErrorKind;
+using mpr::yaml::load;
+using mpr::yaml::loads;
+using mpr::yaml::Mapping;
+using mpr::yaml::Sequence;
+using mpr::yaml::Value;
+
+namespace {
+
+    int failures = 0;
+
+    void check(const std::string &name, bool condition) {
+        if (condition) {
+            std::cout << "ok   " << name << '\n';
+        } else {
+            ++failures;
+            std::cout << "FAIL " << name << '\n';
+        }
+    }
+
+    void check_string(const std::string &name, const std::string &got, const std::string &want) {
+        if (got == want) {
+            std::cout << "ok   " << name << '\n';
+        } else {
+            ++failures;
+            std::cout << "FAIL " << name << "\n  got:  " << got << "\n  want: " << want << '\n';
+        }
+    }
+
+    Document parsed(const std::string &text) {
+        try {
+            return loads(text);
+        } catch (const std::exception &error) {
+            std::cerr << "解析失败: " << error.what() << '\n';
+            std::exit(1);
+        }
+    }
+
+    const Value &lookup(const Value &value, const std::string &key) {
+        const auto *mapping = std::get_if<std::shared_ptr<Mapping>>(&value.data);
+        if (mapping == nullptr) {
+            std::cerr << "不是映射\n";
+            std::exit(1);
+        }
+        for (const auto &entry : (*mapping)->entries) {
+            if (entry.key == key) {
+                return entry.value;
+            }
+        }
+        std::cerr << "缺键: " << key << '\n';
+        std::exit(1);
+    }
+
+    bool is_int(const Value &value, std::int64_t want) {
+        const auto *number = std::get_if<std::int64_t>(&value.data);
+        return number != nullptr && *number == want;
+    }
+
+    bool is_string(const Value &value, const std::string &want) {
+        const auto *text = std::get_if<std::string>(&value.data);
+        return text != nullptr && *text == want;
+    }
+
+    bool is_null(const Value &value) {
+        return std::holds_alternative<std::nullptr_t>(value.data);
+    }
+
+    template <typename Callback>
+    bool raises(Callback callback, ErrorKind kind) {
+        try {
+            callback();
+        } catch (const Error &error) {
+            return error.kind() == kind;
+        } catch (...) {
+            return false;
+        }
+        return false;
+    }
+
+    bool raises_any(const std::string &text) {
+        try {
+            (void)loads(text);
+        } catch (const Error &) {
+            return true;
+        }
+        return false;
+    }
+
+    const std::string sample = "# 顶部说明\n"
+                               "# 第二行\n"
+                               "\n"
+                               "service: api  # 行尾\n"
+                               "ports:\n"
+                               "- 80\n"
+                               "- 443\n"
+                               "# 分组: 数据库\n"
+                               "database:\n"
+                               "  host: db.local\n"
+                               "  # 端口注释\n"
+                               "  port: 5432\n"
+                               "\n"
+                               "  replicas: 2  # 副本\n"
+                               "# 尾部\n";
+
+    const std::string expected = "# 顶部说明\n"
+                                 "# 第二行\n"
+                                 "\n"
+                                 "service: api  # 行尾\n"
+                                 "ports:\n"
+                                 "  - 80\n"
+                                 "  - 443\n"
+                                 "# 分组: 数据库\n"
+                                 "database:\n"
+                                 "  host: db.local\n"
+                                 "  # 端口注释\n"
+                                 "  port: 5432\n"
+                                 "\n"
+                                 "  replicas: 2  # 副本\n"
+                                 "# 尾部\n";
+
+    void plain_types() {
+        const Document document = parsed("a: hello\nb: true\nc: off\nd: 12\ne: -3\nf: 1.5\ng: .inf\nh: ~\ni:\n"
+                                         "j: 0049\nk: 0x1f\nl: 0o17\nm: 0b101\nn: 1_000\no: 2004-03-31\n");
+        const Value   &value    = *document.root;
+        check("type/string", is_string(lookup(value, "a"), "hello"));
+        check("type/true", std::get<bool>(lookup(value, "b").data));
+        check("type/false", !std::get<bool>(lookup(value, "c").data));
+        check("type/int", is_int(lookup(value, "d"), 12));
+        check("type/negative", is_int(lookup(value, "e"), -3));
+        check("type/float", std::get<double>(lookup(value, "f").data) == 1.5);
+        check("type/inf", std::isinf(std::get<double>(lookup(value, "g").data)));
+        check("type/null", is_null(lookup(value, "h")) && is_null(lookup(value, "i")));
+        check("type/leading-zero", is_string(lookup(value, "j"), "0049"));
+        check("type/hex", is_int(lookup(value, "k"), 31));
+        check("type/octal", is_int(lookup(value, "l"), 15));
+        check("type/binary", is_int(lookup(value, "m"), 5));
+        check("type/underscore", is_int(lookup(value, "n"), 1000));
+        check("type/date-string", is_string(lookup(value, "o"), "2004-03-31"));
+    }
+
+    void quoted_strings() {
+        const Document document = parsed("a: '1001'\nb: \"true\"\nc: 'it''s'\nd: \"a\\tb\\u4e2d\"\n");
+        const Value   &value    = *document.root;
+        check("quote/int-string", is_string(lookup(value, "a"), "1001"));
+        check("quote/bool-string", is_string(lookup(value, "b"), "true"));
+        check("quote/doubled", is_string(lookup(value, "c"), "it's"));
+        check("quote/escapes", is_string(lookup(value, "d"), "a\tb中"));
+    }
+
+    void comments() {
+        const Document document = parsed(sample);
+        check_string("comments/layout", dumps(document), expected);
+        check_string("comments/idempotent", dumps(parsed(expected)), expected);
+        const std::string inside = "# 列表\nitems:\n  # 首项\n  - 甲  # 行尾\n  # 次项\n  - 乙\n";
+        check_string("comments/sequence", dumps(parsed(inside)), inside);
+        check_string("comments/reindent", dumps(parsed("a:\n    # 深注释\n    b: 1\n")), "a:\n  # 深注释\n  b: 1\n");
+        check_string("comments/only", dumps(parsed("# 只注释\n")), "# 只注释\n");
+        check("comments/empty", !parsed("").root.has_value());
+        check_string("comments/empty-dump", dumps(parsed("")), "");
+        check_string("comments/quoted-hash", dumps(parsed("a: \"x # y\"  # 真注释\n")), "a: \"x # y\"  # 真注释\n");
+        check_string(
+            "comments/root-tail", dumps(parsed("# 头\n- a  # x\n- b\n\n# 尾\n")), "# 头\n- a  # x\n- b\n\n# 尾\n");
+        check_string("comments/root-flow", dumps(parsed("[1, 2]  # 注释\n")), "- 1  # 注释\n- 2\n");
+    }
+
+    void structures() {
+        const Document document = parsed("keywords:\n- 现金\n- 存款\nnext:\n  - id: 1\n    name: 甲\n");
+        const Value   &value    = *document.root;
+        const auto    &keywords = std::get<std::shared_ptr<Sequence>>(lookup(value, "keywords").data);
+        check("struct/indentless", keywords->items.size() == 2 && is_string(keywords->items[0].value, "现金"));
+        const auto &next = std::get<std::shared_ptr<Sequence>>(lookup(value, "next").data);
+        check("struct/compact-map", next->items.size() == 1 && is_int(lookup(next->items[0].value, "id"), 1));
+        check_string(
+            "struct/canonical", dumps(parsed("- id: 1\n  name: 甲\n- id: 2\n")), "- id: 1\n  name: 甲\n- id: 2\n");
+        check_string("struct/flow-item", dumps(parsed("- [1, 2]\n")), "-\n  - 1\n  - 2\n");
+        check_string("struct/compact-seq", dumps(parsed("- - a\n  - b\n- c\n")), "-\n  - a\n  - b\n- c\n");
+        check_string("struct/dash-null", dumps(parsed("-\n")), "- null\n");
+        check_string("struct/dash-sibling", dumps(parsed("a:\n  -\nb: 1\n")), "a:\n  - null\nb: 1\n");
+        const Document flow = parsed(
+            "a: {x: 1, y: [1, 2,],}\nb: [\n  {label: 甲, accounts: [\"1001\"]},\n  {label: 乙}\n]\n");
+        const Value &flow_value    = *flow.root;
+        const auto  &flow_sequence = std::get<std::shared_ptr<Sequence>>(lookup(flow_value, "b").data);
+        check("struct/flow", flow_sequence->items.size() == 2);
+    }
+
+    void block_scalars() {
+        const Document document = parsed("a: |\n  x\n  y\nb: |-\n  x\nc: |+\n  x\n\nd: >\n  x\n  y\n");
+        const Value   &value    = *document.root;
+        check("block/literal", is_string(lookup(value, "a"), "x\ny\n"));
+        check("block/strip", is_string(lookup(value, "b"), "x"));
+        check("block/keep", is_string(lookup(value, "c"), "x\n\n"));
+        check("block/folded", is_string(lookup(value, "d"), "x y\n"));
+        check_string("block/header-comment", dumps(parsed("a: |  # 说明\n  line\n")), "a: |  # 说明\n  line\n");
+        check_string("block/sequence", dumps(parsed("a:\n  - |\n    l1\n    l2\n")), "a:\n  - |\n    l1\n    l2\n");
+        check("block/explicit", is_string(lookup(*parsed("a: |2\n  x\n").root, "a"), "x\n"));
+        const Document blank = parsed("a: |\n  x\n\nb: 1\n");
+        check_string("block/blank", dumps(blank), "a: |\n  x\n\nb: 1\n");
+        check_string("block/empty", dumps(parsed("a: |\nb: 1\n")), "a: \"\"\nb: 1\n");
+    }
+
+    void formatting() {
+        check_string("format/bool-quote",
+                     dumps(parsed("a: 'true'\nb: '1001'\nc: 0049\n")),
+                     "a: \"true\"\nb: \"1001\"\nc: 0049\n");
+        check_string("format/key-colon", dumps(parsed("\"a:b\": 1\n")), "\"a:b\": 1\n");
+        check_string("format/float",
+                     dumps(parsed("a: 50000000.00\nb: 1e5\nc: 1e20\n")),
+                     "a: 50000000.0\nb: 100000.0\nc: 1e+20\n");
+        check_string("format/empty-map", dumps(parsed("{}  # c\n")), "{}  # c\n");
+        check_string("format/empty-seq", dumps(parsed("[]  # c\n")), "[]  # c\n");
+        check_string("format/root-scalar", dumps(parsed("hello\n")), "hello\n");
+        check_string("format/root-block", dumps(parsed("|\n  x\n")), "|\n  x\n");
+        check_string("format/control", dumps(parsed("a: \"\\x01\"\n")), "a: \"\\u0001\"\n");
+    }
+
+    void file_io() {
+        const auto path = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-test.yaml";
+        dump(parsed("a: 甲\n"), path);
+        std::ifstream stream(path, std::ios::binary);
+        std::string   payload((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        stream.close();
+        check_string("file/payload", payload, "a: 甲\n");
+        check("file/no-crlf", payload.find('\r') == std::string::npos);
+        check_string("file/round-trip", dumps(load(path)), "a: 甲\n");
+        std::filesystem::remove(path);
+        bool raised = false;
+        try {
+            (void)load(std::filesystem::temp_directory_path() / "mpr-yaml-cpp-missing.yaml");
+        } catch (const std::runtime_error &) {
+            raised = true;
+        }
+        check("file/missing", raised);
+    }
+
+    void errors() {
+        for (const std::string &text : {"a:\n\tb: 1\n",
+                                        "a: 1\na: 2\n",
+                                        "a: \"x\n",
+                                        "a: [1, 2\n",
+                                        "a: 1\n  b: 2\n",
+                                        "a: [1]\n  b: 2\n",
+                                        "a:\n  b: \"x\"\n    c: 2\n",
+                                        "a:\n  b: 1\n  - c\n",
+                                        "a:\n  b: 1\n  c\n",
+                                        "a: [1] x\n",
+                                        "a: {a: }\n",
+                                        "a: [[1] 2]\n",
+                                        "a: {a: [1] b}\n",
+                                        "a: {a}\n",
+                                        "a: {a: 1, a: 2}\n",
+                                        "a: {[1]: 2}\n",
+                                        "[1]]\n",
+                                        "hello\nworld\n",
+                                        ": 1\n",
+                                        "a: text\n  - item\n",
+                                        "- \"a\"\n  - b\n"}) {
+            check("error/" + text.substr(0, 8), raises_any(text));
+        }
+        check("error/unsupported-anchor", raises([] { (void)loads("a: &x 1\nb: *x\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-tag", raises([] { (void)loads("a: !!str 1\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-multidoc", raises([] { (void)loads("---\na: 1\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-complex", raises([] { (void)loads("? a\n: 1\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-merge", raises([] { (void)loads("a: 1\n<<: {b: 2}\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-directive",
+              raises([] { (void)loads("%YAML 1.2\n---\na: 1\n"); }, ErrorKind::unsupported));
+        check("error/overflow", raises([] { (void)loads("a: 9223372036854775808\n"); }, ErrorKind::syntax));
+        check("error/codepoint", raises([] { (void)loads("a: \"\\U00110000\"\n"); }, ErrorKind::syntax));
+    }
+
+    void round_trips() {
+        check("round/idempotent", dumps(parsed(dumps(parsed(sample)))) == dumps(parsed(sample)));
+        const Document document = parsed("a: |\n  x\n  y\n");
+        check_string("round/block", dumps(parsed(dumps(document))), dumps(document));
+    }
+
+}  // namespace
+
+int main() {
+    plain_types();
+    quoted_strings();
+    comments();
+    structures();
+    block_scalars();
+    formatting();
+    file_io();
+    errors();
+    round_trips();
+    if (failures == 0) {
+        std::cout << "all yaml tests passed\n";
+        return 0;
+    }
+    std::cout << failures << " yaml tests failed\n";
+    return 1;
+}

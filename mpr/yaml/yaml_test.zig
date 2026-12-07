@@ -1,0 +1,210 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+const std = @import("std");
+const testing = std.testing;
+const yaml = @import("yaml.zig");
+
+fn parseDocument(allocator: std.mem.Allocator, text: []const u8) !yaml.Document {
+    return switch (try yaml.loads(allocator, text)) {
+        .document => |document| document,
+        .failure => |diagnostic| {
+            std.debug.print("解析失败: 第 {d} 行 {s}\n", .{ diagnostic.line, diagnostic.message });
+            return error.TestExpectedDocument;
+        },
+    };
+}
+
+fn lookupNode(node: yaml.Node, key: []const u8) yaml.Node {
+    const mapping = node.value.mapping;
+    for (mapping.entries) |entry| {
+        if (std.mem.eql(u8, entry.key, key)) return entry.value;
+    }
+    unreachable;
+}
+
+fn lookup(document: yaml.Document, key: []const u8) yaml.Node {
+    return lookupNode(document.root.?, key);
+}
+
+fn expectFailure(allocator: std.mem.Allocator, text: []const u8, kind: yaml.Kind) !void {
+    switch (try yaml.loads(allocator, text)) {
+        .document => return error.TestExpectedFailure,
+        .failure => |diagnostic| {
+            if (diagnostic.kind != kind) std.debug.print("MISMATCH [{s}] got {s}\n", .{ text, @tagName(diagnostic.kind) });
+            try testing.expectEqual(kind, diagnostic.kind);
+        },
+    }
+}
+
+const sample =
+    "# 顶部说明\n" ++
+    "# 第二行\n" ++
+    "\n" ++
+    "service: api  # 行尾\n" ++
+    "ports:\n" ++
+    "- 80\n" ++
+    "- 443\n" ++
+    "# 分组: 数据库\n" ++
+    "database:\n" ++
+    "  host: db.local\n" ++
+    "  # 端口注释\n" ++
+    "  port: 5432\n" ++
+    "\n" ++
+    "  replicas: 2  # 副本\n" ++
+    "# 尾部\n";
+
+const expected =
+    "# 顶部说明\n" ++
+    "# 第二行\n" ++
+    "\n" ++
+    "service: api  # 行尾\n" ++
+    "ports:\n" ++
+    "  - 80\n" ++
+    "  - 443\n" ++
+    "# 分组: 数据库\n" ++
+    "database:\n" ++
+    "  host: db.local\n" ++
+    "  # 端口注释\n" ++
+    "  port: 5432\n" ++
+    "\n" ++
+    "  replicas: 2  # 副本\n" ++
+    "# 尾部\n";
+
+test "plain types" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: hello\nb: true\nc: off\nd: 12\ne: -3\nf: 1.5\ng: .inf\nh: ~\ni:\n" ++
+        "j: 0049\nk: 0x1f\nl: 0o17\nm: 0b101\nn: 1_000\no: 2004-03-31\n");
+    try testing.expectEqualStrings("hello", lookup(document, "a").value.string);
+    try testing.expect(lookup(document, "b").value.boolean);
+    try testing.expect(!lookup(document, "c").value.boolean);
+    try testing.expectEqual(@as(i64, 12), lookup(document, "d").value.integer);
+    try testing.expectEqual(@as(i64, -3), lookup(document, "e").value.integer);
+    try testing.expectEqual(@as(f64, 1.5), lookup(document, "f").value.float);
+    try testing.expect(std.math.isInf(lookup(document, "g").value.float));
+    try testing.expectEqual(yaml.Value.nil, lookup(document, "h").value);
+    try testing.expectEqual(yaml.Value.nil, lookup(document, "i").value);
+    try testing.expectEqualStrings("0049", lookup(document, "j").value.string);
+    try testing.expectEqual(@as(i64, 31), lookup(document, "k").value.integer);
+    try testing.expectEqual(@as(i64, 15), lookup(document, "l").value.integer);
+    try testing.expectEqual(@as(i64, 5), lookup(document, "m").value.integer);
+    try testing.expectEqual(@as(i64, 1000), lookup(document, "n").value.integer);
+    try testing.expectEqualStrings("2004-03-31", lookup(document, "o").value.string);
+}
+
+test "quoted strings keep type" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: '1001'\nb: \"true\"\nc: 'it''s'\nd: \"a\\tb\\u4e2d\"\n");
+    try testing.expectEqualStrings("1001", lookup(document, "a").value.string);
+    try testing.expectEqualStrings("true", lookup(document, "b").value.string);
+    try testing.expectEqualStrings("it's", lookup(document, "c").value.string);
+    try testing.expectEqualStrings("a\tb中", lookup(document, "d").value.string);
+}
+
+test "comments keep their positions" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, sample);
+    try testing.expectEqualStrings(expected, try yaml.dumps(allocator, document));
+    const again = try parseDocument(allocator, expected);
+    try testing.expectEqualStrings(expected, try yaml.dumps(allocator, again));
+    const inside = "# 列表\nitems:\n  # 首项\n  - 甲  # 行尾\n  # 次项\n  - 乙\n";
+    try testing.expectEqualStrings(inside, try yaml.dumps(allocator, try parseDocument(allocator, inside)));
+    try testing.expectEqualStrings("a:\n  # 深注释\n  b: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a:\n    # 深注释\n    b: 1\n")));
+    try testing.expectEqualStrings("# 只有注释\n", try yaml.dumps(allocator, try parseDocument(allocator, "# 只有注释\n")));
+    try testing.expectEqualStrings("", try yaml.dumps(allocator, try parseDocument(allocator, "")));
+    try testing.expectEqualStrings("a: \"x # y\"  # 真注释\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"x # y\"  # 真注释\n")));
+}
+
+test "structures" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "keywords:\n- 现金\n- 存款\nnext:\n  - id: 1\n    name: 甲\n");
+    const keywords = lookup(document, "keywords").value.sequence;
+    try testing.expectEqual(@as(usize, 2), keywords.items.len);
+    try testing.expectEqualStrings("现金", keywords.items[0].value.value.string);
+    const next = lookup(document, "next").value.sequence;
+    try testing.expectEqual(@as(usize, 1), next.items.len);
+    try testing.expectEqual(@as(i64, 1), lookupNode(next.items[0].value, "id").value.integer);
+    try testing.expectEqualStrings("- id: 1\n  name: 甲\n- id: 2\n", try yaml.dumps(allocator, try parseDocument(allocator, "- id: 1\n  name: 甲\n- id: 2\n")));
+    try testing.expectEqualStrings("-\n  - 1\n  - 2\n", try yaml.dumps(allocator, try parseDocument(allocator, "- [1, 2]\n")));
+    try testing.expectEqualStrings("-\n  - a\n  - b\n- c\n", try yaml.dumps(allocator, try parseDocument(allocator, "- - a\n  - b\n- c\n")));
+    try testing.expectEqualStrings("- null\n", try yaml.dumps(allocator, try parseDocument(allocator, "-\n")));
+    try testing.expectEqualStrings("a:\n  - null\nb: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a:\n  -\nb: 1\n")));
+    const flow = try parseDocument(allocator, "a: {x: 1, y: [1, 2,],}\nb: [\n  {label: 甲, accounts: [\"1001\"]},\n  {label: 乙}\n]\n");
+    try testing.expectEqual(@as(usize, 2), lookup(flow, "b").value.sequence.items.len);
+}
+
+test "block scalars" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: |\n  x\n  y\nb: |-\n  x\nc: |+\n  x\n\nd: >\n  x\n  y\n");
+    try testing.expectEqualStrings("x\ny\n", lookup(document, "a").value.string);
+    try testing.expectEqualStrings("x", lookup(document, "b").value.string);
+    try testing.expectEqualStrings("x\n\n", lookup(document, "c").value.string);
+    try testing.expectEqualStrings("x y\n", lookup(document, "d").value.string);
+    try testing.expectEqualStrings("a: |  # 说明\n  line\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |  # 说明\n  line\n")));
+    try testing.expectEqualStrings("a:\n  - |\n    l1\n    l2\n", try yaml.dumps(allocator, try parseDocument(allocator, "a:\n  - |\n    l1\n    l2\n")));
+    try testing.expectEqualStrings("x\n", lookup(try parseDocument(allocator, "a: |2\n  x\n"), "a").value.string);
+    try testing.expectEqualStrings("a: |\n  x\n\nb: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |\n  x\n\nb: 1\n")));
+    try testing.expectEqualStrings("a: \"\"\nb: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: |\nb: 1\n")));
+}
+
+test "formatting" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try testing.expectEqualStrings("a: \"true\"\nb: \"1001\"\nc: 0049\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: 'true'\nb: '1001'\nc: 0049\n")));
+    try testing.expectEqualStrings("\"a:b\": 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "\"a:b\": 1\n")));
+    try testing.expectEqualStrings("a: 50000000.0\nb: 100000.0\nc: 1e+20\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: 50000000.00\nb: 1e5\nc: 1e20\n")));
+    try testing.expectEqualStrings("{}  # c\n", try yaml.dumps(allocator, try parseDocument(allocator, "{}  # c\n")));
+    try testing.expectEqualStrings("[]  # c\n", try yaml.dumps(allocator, try parseDocument(allocator, "[]  # c\n")));
+    try testing.expectEqualStrings("hello\n", try yaml.dumps(allocator, try parseDocument(allocator, "hello\n")));
+    try testing.expectEqualStrings("|\n  x\n", try yaml.dumps(allocator, try parseDocument(allocator, "|\n  x\n")));
+}
+
+test "errors" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a:\n\tb: 1\n",             "a: 1\na: 2\n",               "a: \"x\n",            "a: [1, 2\n",          "a: 1\n  b: 2\n",
+        "a: [1]\n  b: 2\n",         "a:\n  b: \"x\"\n    c: 2\n", "a:\n  b: 1\n  - c\n", "a:\n  b: 1\n  c\n",   "a: [1] x\n",
+        "a: {a: }\n",               "a: [[1] 2]\n",               "a: {a: [1] b}\n",     "a: {a}\n",            "a: {a: 1, a: 2}\n",
+        "[1]]\n",                   "hello\nworld\n",             ": 1\n",               "a: text\n  - item\n", "- \"a\"\n  - b\n",
+        "a: 9223372036854775808\n", "a: \"\\U00110000\"\n",
+    };
+    for (inputs) |text| try expectFailure(allocator, text, .syntax);
+    const unsupported = [_][]const u8{
+        "a: &x 1\nb: *x\n", "a: !!str 1\n", "---\na: 1\n", "? a\n: 1\n", "a: 1\n<<: {b: 2}\n", "%YAML 1.2\n", "&x: 1\n",
+        "a: {[1]: 2}\n",
+    };
+    for (unsupported) |text| try expectFailure(allocator, text, .unsupported);
+}
+
+test "file io" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "in.yaml", .data = "a: 甲\n" });
+    const path = try tmp.dir.realPathFileAlloc(testing.io, "in.yaml", testing.allocator);
+    defer testing.allocator.free(path);
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = switch (try yaml.load(allocator, testing.io, path)) {
+        .document => |value| value,
+        .failure => return error.TestExpectedDocument,
+    };
+    try testing.expectEqualStrings("a: 甲\n", try yaml.dumps(allocator, document));
+    try yaml.dump(allocator, testing.io, try parseDocument(allocator, "b: 2\n"), path);
+    const raw = try std.Io.Dir.cwd().readFileAlloc(testing.io, path, testing.allocator, .limited(1 << 20));
+    defer testing.allocator.free(raw);
+    try testing.expectEqualStrings("b: 2\n", raw);
+}

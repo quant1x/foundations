@@ -211,4 +211,5 @@
 | [#179](179-发布清理步骤跟随悬空符号链接崩溃.md) | 缺陷[tools]:发布清理步骤跟随悬空符号链接崩溃 | closed | area/工具 / kind/缺陷 / status/已完成 |
 | [#180](180-独立实现-yaml-读取与保注释格式化.md) | 特性[mpr]:独立实现 YAML 读取与保注释格式化 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#181](181-补-mpr-yaml-的-rust-对等实现.md) | 特性[mpr]:补 mpr.yaml 的 Rust 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#182](182-补-mpr-yaml-的-c-go-zig-对等实现.md) | 特性[mpr]:补 mpr.yaml 的 C++ / Go / Zig 对等实现 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->
