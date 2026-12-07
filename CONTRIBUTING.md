@@ -686,6 +686,7 @@ def mask_of(self, utc_ts: float) -> CalendarType | None:
 | Rust | `cargo-llvm-cov` | 100% 行 / 函数 / 区域 | `llvm-cov report` |
 | C++ | `llvm-cov` | 100% 行 / 区域 / 函数 / 分支 | `llvm-cov report` / `show` |
 | C++（Windows 复核） | `OpenCppCoverage` | 100% 行 | Cobertura / HTML |
+| Java（8–21） | `JaCoCo` | 100% 行 / 分支 | `jacoco.xml` / HTML |
 | Go | `go test -cover` | 100% 语句 | `-coverprofile` + `go tool cover` |
 | Zig | `kcov` | 100% 行（Linux / WSL） | `codecov.json` |
 
@@ -748,6 +749,122 @@ OpenCppCoverage.exe --sources "%CD%\mpr\yaml" ^
 - `OpenCppCoverage.exe` 不在 PATH 时写完整路径。
 - MSVC 会把 `}` / `} else {` / `catch` 单独映射成序列点；这些不是可执行语句，用 `--excluded_line_regex` 排除。未排除时 yaml.cpp 是 1143 / 1150（99.39%），排除后 973 / 973（100%）。
 - `%CD%` 是 cmd 写法；PowerShell 用 `$PWD`，或直接写绝对路径。
+
+#### Java（JDK 8–21）
+
+JDK 8 / 11 / 17 / 21 统一用 **JaCoCo**。按目标 class 文件版本选最低版本：Java 8 → 0.7.0+，
+Java 11 → 0.8.3+，Java 17 → 0.8.8+，Java 21 → **0.8.11+**。当前用 0.8.16；JaCoCo 自身运行在
+Java 8+，所以同一份 0.8.16 可以覆盖 JDK 8–21 的测试。
+
+Java 示例用 `com.example` / `demo` 占位，坐标按目标项目替换。
+
+Maven（`pom.xml`）：
+
+```xml
+<plugin>
+  <groupId>org.jacoco</groupId>
+  <artifactId>jacoco-maven-plugin</artifactId>
+  <version>0.8.16</version>
+  <executions>
+    <execution>
+      <id>prepare-agent</id>
+      <goals><goal>prepare-agent</goal></goals>
+    </execution>
+    <execution>
+      <id>report</id>
+      <phase>test</phase>
+      <goals><goal>report</goal></goals>
+    </execution>
+    <execution>
+      <id>check</id>
+      <goals><goal>check</goal></goals>
+      <configuration>
+        <rules>
+          <rule>
+            <element>BUNDLE</element>
+            <limits>
+              <limit><counter>LINE</counter><value>COVEREDRATIO</value><minimum>1.0</minimum></limit>
+              <limit><counter>BRANCH</counter><value>COVEREDRATIO</value><minimum>1.0</minimum></limit>
+            </limits>
+          </rule>
+        </rules>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+```
+
+```bash
+mvn test
+# 报告：target/site/jacoco/index.html、target/site/jacoco/jacoco.xml
+```
+
+`check` 默认绑定到 `verify`，要跑门禁用 `mvn verify`；只跑 `mvn test` 只出报告。
+
+Gradle（`build.gradle`）：
+
+```groovy
+plugins { id 'java'; id 'jacoco' }
+
+jacoco { toolVersion = "0.8.16" }
+
+tasks.test {
+    useJUnitPlatform()
+    finalizedBy tasks.jacocoTestReport
+}
+
+tasks.jacocoTestReport {
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    violationRules {
+        rule {
+            element = 'BUNDLE'
+            limit { counter = 'LINE'; minimum = 1.0 }
+            limit { counter = 'BRANCH'; minimum = 1.0 }
+        }
+    }
+}
+check.dependsOn tasks.jacocoTestCoverageVerification
+```
+
+```bash
+./gradlew test jacocoTestReport
+# 报告：build/reports/jacoco/test/html/index.html、build/reports/jacoco/test/jacocoTestReport.xml
+```
+
+Ant（`jacocoant.jar`）：
+
+```xml
+<jacoco:coverage destfile="jacoco.exec">
+  <junit fork="true" forkmode="once">
+    <test name="com.example.AllTests"/>
+  </junit>
+</jacoco:coverage>
+<jacoco:report>
+  <executiondata><file file="jacoco.exec"/></executiondata>
+  <structure name="demo">
+    <classfiles><fileset dir="build/classes"/></classfiles>
+    <sourcefiles encoding="UTF-8"><fileset dir="src"/></sourcefiles>
+  </structure>
+  <html destdir="report"/>
+  <xml destfile="report/jacoco.xml"/>
+</jacoco:report>
+```
+
+JDK 8–21 注意事项：
+
+- 用 `maven.compiler.release` / Gradle `options.release` 固定目标版本（8 / 11 / 17 / 21）；JaCoCo 版本按**目标 class 文件**选，不按运行 JDK 选。
+- Maven 的 surefire/failsafe 不能设 `forkCount=0` 或 `forkMode=never`，否则 agent 不挂载、覆盖率全 0；Ant 的 `coverage` 内层任务必须 `fork="true"`。
+- 多模块项目用 `report-aggregate`（Maven）或自定义 `JacocoReport`（Gradle）合并，不要只看单模块数字。
+- 看到 `Unsupported class file major version 65` 就是 JaCoCo 太老（Java 21 = 65），不是 JDK 装错。
+- JDK 17+ 强封装由 JaCoCo 0.8.8+ 处理；只有覆盖 JDK 内部类时才需要额外 `--add-opens`。
+- 报告口径是行 / 分支；`jacoco.xml` 给 SonarQube / CI，HTML 给本地看。IDE 侧 IntelliJ 默认 JaCoCo（JDK 21 需 ≥0.8.11），Eclipse 用 EclEmma 3.1.8+。
+- 不推荐 Cobertura（JDK 11+ 基本不可用）与 OpenClover（5.0 只在 JDK 21 上运行、插桩仍限 Java 17 语法；5.1 才支持 Java 18+ 语法）。
 
 #### Go
 
