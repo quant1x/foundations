@@ -703,3 +703,66 @@ func TestBlockScalarExplicitIndentBeyondLine(t *testing.T) {
 		t.Fatalf("got %#v", value)
 	}
 }
+
+type fakeNode struct{}
+
+func (fakeNode) isNode() {}
+
+func mustPanic(t *testing.T, name string, callback func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Errorf("%s 应当 panic", name)
+		}
+	}()
+	callback()
+}
+
+func TestInterfaceMarkersAndPanics(t *testing.T) {
+	(&Scalar{}).isNode()
+	(&Mapping{}).isNode()
+	(&Sequence{}).isNode()
+	mustPanic(t, "nodeValue", func() { nodeValue(fakeNode{}) })
+	mustPanic(t, "inlineScalar", func() { inlineScalar(struct{}{}) })
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	if _, err := Load(filepath.Join(t.TempDir(), "missing.yaml")); err == nil {
+		t.Fatal("应当报错")
+	}
+}
+
+func TestMoreErrorPaths(t *testing.T) {
+	inputs := []string{
+		"\ta: 1\n",
+		"&x\n",
+		"a: [1]\n\tb: 2\n",
+		"a: 1\n\tb: 2\n",
+		"a: \"1\"\n\tb: 2\n",
+		"a: text\n\n\tb: 1\n",
+		"a: text\n\tb\n",
+		"- - [1\n",
+		"- a\n\tb: 1\n",
+		"- \"a\"\n\tb: 1\n",
+		"-\n\tx\n",
+		"-\n  [1\n",
+		"- [1]\n  x\n",
+		"a: [\"\\q\"]\n",
+		"a: {&x: 1}\n",
+		"a: -18446744073709551615\n",
+	}
+	for _, text := range inputs {
+		if _, err := Loads(text); err == nil {
+			t.Errorf("%q 应当报错", text)
+		}
+	}
+	if _, err := NewDocument([]any{struct{}{}}); err == nil {
+		t.Fatal("序列里的非法值应当报错")
+	}
+	for _, text := range []string{"a: 0x\n", "a: 0b\n", "a: 0o\n"} {
+		value := parsed(t, text).Value()
+		if got, ok := lookup(t, value, "a").(string); !ok || got != strings.TrimSpace(strings.TrimPrefix(text, "a: ")) {
+			t.Errorf("%q: got %#v", text, lookup(t, value, "a"))
+		}
+	}
+}

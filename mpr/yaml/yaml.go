@@ -1535,16 +1535,14 @@ func formatFloat(value float64) string {
 		return "-.inf"
 	}
 	// 与 Python repr(float) 同口径: 十进制指数在 [-4, 16) 用定点, 其余用科学计数法。
+	// `e` 格式必定带指数, 故此处直接切分; Atoi 的失败分支不会发生。
 	text := strconv.FormatFloat(value, 'e', -1, 64)
-	parts := strings.SplitN(text, "e", 2)
-	if len(parts) != 2 {
+	exponentAt := strings.IndexByte(text, 'e')
+	mantissa := text[:exponentAt]
+	exponent, _ := strconv.Atoi(text[exponentAt+1:])
+	if exponent < -4 || exponent >= 16 {
 		return text
 	}
-	exponent, err := strconv.Atoi(parts[1])
-	if err != nil || exponent < -4 || exponent >= 16 {
-		return text
-	}
-	mantissa := parts[0]
 	sign := ""
 	if strings.HasPrefix(mantissa, "-") {
 		sign = "-"
