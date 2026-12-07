@@ -90,7 +90,7 @@ namespace mpr::yaml {
                 lines.push_back(normalized.substr(start, end - start));
                 start = end + 1;
             }
-            if (!lines.empty() && lines.back().empty()) {
+            if (lines.back().empty()) {
                 lines.pop_back();
             }
             return lines;
@@ -174,11 +174,8 @@ namespace mpr::yaml {
         }
 
         std::size_t leading_spaces(std::string_view text, std::size_t line) {
-            std::size_t count = 0;
-            while (count < text.size() && text[count] == ' ') {
-                ++count;
-            }
-            if (count < text.size() && text[count] == '\t') {
+            const std::size_t count = std::min(text.find_first_not_of(' '), text.size());
+            if (text.find('\t') == count) {
                 throw Error(ErrorKind::syntax, line, "缩进不能用 Tab");
             }
             return count;
@@ -228,8 +225,7 @@ namespace mpr::yaml {
         }
 
         std::optional<std::string> strip_underscores(std::string_view text) {
-            if ((!text.empty() && (text.front() == '_' || text.back() == '_')) ||
-                text.find("__") != std::string_view::npos) {
+            if (text.starts_with('_') || text.ends_with('_') || text.find("__") != std::string_view::npos) {
                 return std::nullopt;
             }
             std::string cleaned;
@@ -267,11 +263,8 @@ namespace mpr::yaml {
                 return {};
             }
             std::string_view body     = *cleaned;
-            bool             negative = false;
-            if (!body.empty() && body.front() == '-') {
-                negative = true;
-                body.remove_prefix(1);
-            } else if (!body.empty() && body.front() == '+') {
+            const bool       negative = body.starts_with('-');
+            if (negative || body.starts_with('+')) {
                 body.remove_prefix(1);
             }
             int radix = 10;
@@ -324,7 +317,7 @@ namespace mpr::yaml {
 
         bool float_syntax(std::string_view text) {
             std::size_t index = 0;
-            if (index < text.size() && (text[index] == '+' || text[index] == '-')) {
+            if (text.starts_with('+') || text.starts_with('-')) {
                 ++index;
             }
             const std::size_t integer_start = index;
@@ -385,7 +378,7 @@ namespace mpr::yaml {
                 std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char character) {
                     return static_cast<char>(std::tolower(character));
                 });
-                if (lowered.size() >= 3 && lowered.compare(lowered.size() - 3, 3, "nan") == 0) {
+                if (lowered.ends_with("nan")) {
                     return std::numeric_limits<double>::quiet_NaN();
                 }
                 return lowered.front() == '-' ? -std::numeric_limits<double>::infinity()
@@ -558,14 +551,14 @@ namespace mpr::yaml {
 
         Value scalar_from_text(std::string_view text, std::size_t line) {
             text = trim_space(text);
-            if (!text.empty() && (text.front() == '&' || text.front() == '*' || text.front() == '!')) {
+            if (text.starts_with('&') || text.starts_with('*') || text.starts_with('!')) {
                 throw Error(
                     ErrorKind::unsupported, line, std::string(1, text.front()) + " 开头的锚点 / 别名 / 标签未实现");
             }
-            if (!text.empty() && text.front() == '\'') {
+            if (text.starts_with('\'')) {
                 return unquote_single(text, line);
             }
-            if (!text.empty() && text.front() == '"') {
+            if (text.starts_with('"')) {
                 return unquote_double(text, line);
             }
             return resolve_plain(text, line);
@@ -783,11 +776,11 @@ namespace mpr::yaml {
             }
 
             Value parse_plain(std::string_view text, std::size_t parent, std::size_t index) {
-                if (!text.empty() && (text.front() == '\'' || text.front() == '"')) {
+                if (text.starts_with('\'') || text.starts_with('"')) {
                     pos_ = index + 1;
                     return scalar_from_text(text, index + 1);
                 }
-                if (!text.empty() && (text.front() == '&' || text.front() == '*' || text.front() == '!')) {
+                if (text.starts_with('&') || text.starts_with('*') || text.starts_with('!')) {
                     throw Error(ErrorKind::unsupported,
                                 index + 1,
                                 std::string(1, text.front()) + " 开头的锚点 / 别名 / 标签未实现");
@@ -1025,11 +1018,7 @@ namespace mpr::yaml {
                 Value parse() { return value(false); }
 
             private:
-                void skip() {
-                    while (pos_ < text_.size() && (text_[pos_] == ' ' || text_[pos_] == '\t')) {
-                        ++pos_;
-                    }
-                }
+                void skip() { pos_ = std::min(text_.find_first_not_of(" \t", pos_), text_.size()); }
 
                 Value value(bool key) {
                     skip();
@@ -1167,7 +1156,7 @@ namespace mpr::yaml {
 
         std::string chomp_value(const std::string &text, char chomp) {
             std::string body = text;
-            while (!body.empty() && body.back() == '\n') {
+            while (body.back() == '\n') {
                 body.pop_back();
             }
             if (chomp == '-') {
@@ -1206,15 +1195,12 @@ namespace mpr::yaml {
             char        buffer[64];
             const auto  result = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::scientific);
             std::string text(buffer, result.ptr);
-            // scientific 一定带指数部分, 直接按 `e` 切分; from_chars 不接受 `+` 号。
+            // scientific 一定带指数部分与符号, 直接按 `e` 切分; from_chars 不接受 `+` 号。
             const std::size_t exponent_at = text.rfind('e');
             const char       *first       = text.data() + exponent_at + 1;
             const char       *last        = text.data() + text.size();
-            bool              below_zero  = false;
-            if (first < last && (*first == '+' || *first == '-')) {
-                below_zero = *first == '-';
-                ++first;
-            }
+            const bool        below_zero  = *first == '-';
+            ++first;
             int exponent = 0;
             std::from_chars(first, last, exponent);
             if (below_zero) {
@@ -1225,7 +1211,7 @@ namespace mpr::yaml {
             }
             std::string mantissa = text.substr(0, exponent_at);
             std::string sign;
-            if (!mantissa.empty() && mantissa.front() == '-') {
+            if (mantissa.front() == '-') {
                 sign = "-";
                 mantissa.erase(mantissa.begin());
             }
@@ -1391,7 +1377,7 @@ namespace mpr::yaml {
                                std::vector<std::string> &lines,
                                std::size_t               content_indent) {
             std::string body = value;
-            while (!body.empty() && body.back() == '\n') {
+            while (body.back() == '\n') {
                 body.pop_back();
             }
             const bool clip = value.size() - body.size() == 1;

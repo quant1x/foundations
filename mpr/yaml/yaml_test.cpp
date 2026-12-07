@@ -332,12 +332,24 @@ namespace {
         check_string("escape/dump", dumps(parsed(once)), once);
         for (const std::string &bad : {std::string(R"yaml(a: "\x1")yaml"),
                                        std::string(R"yaml(a: "\uZZZZ")yaml"),
+                                       std::string(R"yaml(a: "\x/0")yaml"),
+                                       std::string(R"yaml(a: "\xg0")yaml"),
                                        std::string(R"yaml(a: "\q")yaml"),
                                        std::string(R"yaml(a: "\U00110000")yaml"),
                                        std::string(R"yaml(a: "x\")yaml"),
+                                       std::string(R"yaml(a: ')yaml"),
+                                       std::string(R"yaml(a: ")yaml"),
                                        std::string("a: 'x")}) {
             check("escape/error", raises_any(bad));
         }
+        check("escape/surrogate", raises([] { (void)loads(R"yaml(a: "\uD800")yaml"); }, ErrorKind::syntax));
+        check_string("escape/single-trailing", dumps(parsed("a: 'a''\n")), "a: \"a'\"\n");
+        check_string("escape/single-inner", dumps(parsed("a: 'a'b'\n")), "a: a'b\n");
+        check_string("escape/del", dumps(parsed("a: \"\\x7f\"\n")), "a: \"\x7f\"\n");
+        check_string("escape/padded", dumps(parsed("a: \" x \"\n")), "a: \" x \"\n");
+        check_string("escape/colon-space", dumps(parsed("a: \"x: y\"\n")), "a: \"x: y\"\n");
+        check_string("escape/block-two-breaks", dumps(parsed("a: |+\n  x\n\n")), "a: \"x\\n\\n\"\n");
+        check_string("escape/block-tab", dumps(parsed("a: |\n  x\ty\n")), "a: |\n  x\ty\n");
     }
 
     void bare_edges() {
@@ -357,6 +369,29 @@ namespace {
         const auto    &items       = std::get<std::shared_ptr<Sequence>>(lookup(*escape_flow.root, "a").data);
         check("bare/flow-escape", is_string(items->items[0].value, "a\"b"));
         check("bare/flow-anchor", raises([] { (void)loads("a: [&x]\n"); }, ErrorKind::unsupported));
+        check("bare/flow-alias", raises([] { (void)loads("a: [*x]\n"); }, ErrorKind::unsupported));
+        check("bare/flow-tag", raises([] { (void)loads("a: [!x]\n"); }, ErrorKind::unsupported));
+        check("bare/value-alias", raises([] { (void)loads("a: *x\n"); }, ErrorKind::unsupported));
+        check_string("bare/trailing-space", dumps(parsed("a: 1   \n")), "a: 1\n");
+        check_string("bare/flow-comment", dumps(parsed("a: [1\n# c\n]\n")), "a:\n  - 1\n");
+        check_string("bare/flow-tab", dumps(parsed("a: [1,\t2]\n")), "a:\n  - 1\n  - 2\n");
+        check_string("bare/hash-no-space", dumps(parsed("a: x#y\n")), "a: x#y\n");
+        check_string("bare/plain-single-key", dumps(parsed("'abc': 1\n")), "abc: 1\n");
+        check_string("bare/colon-no-space", dumps(parsed("a:b\n")), "a:b\n");
+        check_string("bare/flow-single-simple", dumps(parsed("a: ['x']\n")), "a:\n  - x\n");
+        check_string("bare/flow-single-next-line", dumps(parsed("a: ['abc'\n]\n")), "a:\n  - abc\n");
+        check_string("bare/root-single", dumps(parsed("'abc'\n")), "abc\n");
+        check_string("bare/mapping-null-end", dumps(parsed("a:\n")), "a: null\n");
+        check_string("bare/root-folded", dumps(parsed(">\n  x\n")), "|\n  x\n");
+        check_string("bare/item-folded", dumps(parsed("- >\n  x\n")), "- |\n  x\n");
+        check("bare/key-amp", raises([] { (void)loads("&a: 1\n"); }, ErrorKind::unsupported));
+        check("bare/key-star", raises([] { (void)loads("*a: 1\n"); }, ErrorKind::unsupported));
+        check("bare/key-bang", raises([] { (void)loads("!a: 1\n"); }, ErrorKind::unsupported));
+        check("bare/doc-end", raises([] { (void)loads("...\n"); }, ErrorKind::unsupported));
+        check("bare/doc-start-text", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
+        check("bare/block-suffix-colon", raises([] { (void)loads("a: |:\n  x\n"); }, ErrorKind::syntax));
+        check("bare/block-suffix-zero", raises([] { (void)loads("a: |0\n  x\n"); }, ErrorKind::syntax));
+        check("bare/flow-trailing-quote", raises([] { (void)loads("a: [1] 'x\n"); }, ErrorKind::syntax));
     }
 
     void number_edges() {
@@ -375,6 +410,25 @@ namespace {
         check("number/signed-float", std::get<double>(lookup(value, "j").data) == 1.5);
         check("number/negative-overflow", raises([] { (void)loads("a: -9223372036854775809\n"); }, ErrorKind::syntax));
         check("number/nan", std::isnan(std::get<double>(lookup(value, "l").data)));
+        const Document upper = parsed("a: 0B101\nb: 0O17\nc: 0X1F\n");
+        check("number/upper-binary", is_int(lookup(*upper.root, "a"), 5));
+        check("number/upper-octal", is_int(lookup(*upper.root, "b"), 15));
+        check("number/upper-prefix", is_int(lookup(*upper.root, "c"), 31));
+        const Document edge       = parsed("a: 1_\nb: .\nc: 1.5x\nd: 1.5:\ne: 1E5\nf: 1e-5\ng: 1e5x\nh: 1e5:\ni: +\nj: "
+                                           "1.5/\nk: 1e5/\n");
+        const Value   &edge_value = *edge.root;
+        check("number/trailing-underscore", is_string(lookup(edge_value, "a"), "1_"));
+        check("number/dot-string", is_string(lookup(edge_value, "b"), "."));
+        check("number/fraction-nondigit", is_string(lookup(edge_value, "c"), "1.5x"));
+        check("number/fraction-past-nine", is_string(lookup(edge_value, "d"), "1.5:"));
+        check("number/upper-e", std::get<double>(lookup(edge_value, "e").data) == 100000.0);
+        check("number/negative-e", std::get<double>(lookup(edge_value, "f").data) == 1e-5);
+        check("number/exponent-nondigit", is_string(lookup(edge_value, "g"), "1e5x"));
+        check("number/exponent-past-nine", is_string(lookup(edge_value, "h"), "1e5:"));
+        check("number/plus-only", is_string(lookup(edge_value, "i"), "+"));
+        check("number/fraction-below-zero", is_string(lookup(edge_value, "j"), "1.5/"));
+        check("number/exponent-below-zero", is_string(lookup(edge_value, "k"), "1e5/"));
+        check("number/negative-inf", std::isinf(std::get<double>(lookup(*parsed("a: -.inf\n").root, "a").data)));
         for (const std::string &text :
              {"a: 99999999999999999999999999999999999999999\n", "a: -99999999999999999999999999999999999999999\n"}) {
             check("number/overflow", raises_any(text));
@@ -406,6 +460,8 @@ namespace {
         check_string("emit/float-shapes",
                      dumps(parsed("a: -1.5\nb: 0.0001\nc: 1.234\nd: 1e15\ne: .inf\nf: .nan\n")),
                      "a: -1.5\nb: 0.0001\nc: 1.234\nd: 1000000000000000.0\ne: .inf\nf: .nan\n");
+        check_string("emit/negative-inf", dumps(parsed("a: -.inf\n")), "a: -.inf\n");
+        check_string("emit/small-float", dumps(parsed("a: 1e-5\nb: 1e-4\n")), "a: 1e-05\nb: 0.0001\n");
     }
 
 }  // namespace
