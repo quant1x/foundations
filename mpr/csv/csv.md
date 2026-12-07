@@ -120,6 +120,9 @@ C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标�
 
 Python 门槛为 **100% 行覆盖与分支覆盖**：用例覆盖了文本解析器与字节解析器的每个状态、格式化器的每个类型分支。
 C++ 用 OpenCppCoverage 0.9.9.0（MSVC PDB）复核，行覆盖 100%：`csv.cpp` 213 / 213、`csv.h` 21 / 21。
+Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按 DWARF 复核：`csv.zig`
+195 / 195（100%）。Windows 版 Zig 交叉编译出的 DWARF 源路径是 `D:\...`，kcov 在 Linux 上
+打不开，需在 WSL 内用 Linux 版 Zig 编译。
 MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定用
 `--excluded_line_regex "^[[:space:]]*[}].*$"` 排除；OpenCppCoverage 只给行覆盖，分支覆盖未测。
 
@@ -129,7 +132,7 @@ MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定�
 | Rust | `cargo-llvm-cov` | 行 99.59%、函数 100%、区域 99.46% | `cargo llvm-cov --lib -p quant1x-mpr -- csv` |
 | C++ | `OpenCppCoverage` | 100%（行） | `OpenCppCoverage.exe --sources mpr\\csv --excluded_sources mpr\\csv\\csv_test.cpp --excluded_line_regex "^[[:space:]]*[}].*$" --export_type=cobertura:temp\\mpr\\csv\\occ.xml -- build\\cov-dynamic\\Release\\mpr_csv_test.exe` |
 | Go | `go test -cover` | 100%（语句） | `go test -cover ./mpr/csv/` |
-| Zig | `kcov` | 未测（`zig test` 无内建覆盖率） | — |
+| Zig | `kcov`（DWARF，Linux / WSL） | 100%（行） | `zig test mpr/csv/csv_test.zig -O Debug -fllvm -femit-bin=temp/mpr/csv/csv_test_linux --test-no-exec` ＋ `kcov --include-pattern=csv.zig temp/mpr/csv/kcov temp/mpr/csv/csv_test_linux` |
 
 ### 4.3 重复度
 

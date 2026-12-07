@@ -63,6 +63,10 @@ test "loads quoted" {
     try testing.expectEqualStrings("a,b", rows[0][0]);
     try testing.expectEqualStrings("c\"d", rows[0][1]);
     try testing.expectEqualStrings("e\nf", rows[0][2]);
+    const crlf = try rowsOf(try csv.loads(arena.allocator(), "\"a\r\nb\""));
+    try testing.expectEqualStrings("a\r\nb", crlf[0][0]);
+    const cr = try rowsOf(try csv.loads(arena.allocator(), "\"a\rb\""));
+    try testing.expectEqualStrings("a\rb", cr[0][0]);
 }
 
 test "loads errors" {
@@ -133,6 +137,7 @@ test "dumps errors" {
     const rows = [_]csv.CellRow{&row};
     try testing.expectError(error.Invalid, csv.dumps(allocator, &rows, .{ .delimiter = '\n' }));
     try testing.expectError(error.Invalid, csv.dumps(allocator, &rows, .{ .lineterminator = "x" }));
+    try testing.expectError(error.Invalid, csv.dump(allocator, testing.io, &empty, "unused.csv", .{}));
 }
 
 test "loads into zero copy" {
@@ -181,6 +186,7 @@ test "loads into errors" {
         .rows => return error.TestExpectedFailure,
         .failure => |diag| try testing.expectEqual(@as(usize, 2), diag.line),
     }
+    try testing.expectError(error.Invalid, csv.loadsInto(Bar, arena.allocator(), "a", failBar, .{ .delimiter = 0x80 }));
 }
 
 test "file io" {
