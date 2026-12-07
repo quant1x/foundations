@@ -376,6 +376,43 @@ namespace mpr::yaml {
             return std::strtod(cleaned->c_str(), nullptr);
         }
 
+        bool date_syntax(std::string_view text) {
+            if (text.size() != 10 || text[4] != '-' || text[7] != '-') {
+                return false;
+            }
+            for (const std::size_t index : {0U, 1U, 2U, 3U, 5U, 6U, 8U, 9U}) {
+                if (text[index] < '0' || text[index] > '9') {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool valid_date(std::int32_t year, std::uint32_t month, std::uint32_t day) {
+            if (year < 1 || month < 1 || month > 12 || day == 0) {
+                return false;
+            }
+            const bool    leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            std::uint32_t last = 31;
+            if (month == 2) {
+                last = leap ? 29 : 28;
+            } else if (month == 4 || month == 6 || month == 9 || month == 11) {
+                last = 30;
+            }
+            return day <= last;
+        }
+
+        Value parse_date(std::string_view text, std::size_t line) {
+            Date date;
+            date.year  = std::stoi(std::string(text.substr(0, 4)));
+            date.month = static_cast<std::uint32_t>(std::stoul(std::string(text.substr(5, 2))));
+            date.day   = static_cast<std::uint32_t>(std::stoul(std::string(text.substr(8, 2))));
+            if (!valid_date(date.year, date.month, date.day)) {
+                throw Error(ErrorKind::syntax, line, "日期 " + std::string(text) + " 不合法");
+            }
+            return Value(date);
+        }
+
         Value resolve_plain(std::string_view text, std::size_t line) {
             if (contains(null_values, text)) {
                 return nullptr;
@@ -406,6 +443,9 @@ namespace mpr::yaml {
             }
             if (const auto number = parse_float(text)) {
                 return *number;
+            }
+            if (date_syntax(text)) {
+                return parse_date(text, line);
             }
             return std::string(text);
         }
@@ -665,6 +705,8 @@ namespace mpr::yaml {
                         return std::to_string(data);
                     } else if constexpr (std::is_same_v<Type, double>) {
                         return format_float(data);
+                    } else if constexpr (std::is_same_v<Type, Date>) {
+                        return data.text();
                     } else if constexpr (std::is_same_v<Type, std::string>) {
                         return data;
                     } else if constexpr (std::is_same_v<Type, std::shared_ptr<Mapping>>) {
@@ -1784,6 +1826,8 @@ namespace mpr::yaml {
                         return std::to_string(data);
                     } else if constexpr (std::is_same_v<Type, double>) {
                         return format_float(data);
+                    } else if constexpr (std::is_same_v<Type, Date>) {
+                        return data.text();
                     } else if constexpr (std::is_same_v<Type, std::string>) {
                         return format_string(data, false);
                     } else if constexpr (std::is_same_v<Type, std::shared_ptr<Mapping>>) {
@@ -2164,6 +2208,16 @@ namespace mpr::yaml {
         if (!stream) {
             throw std::runtime_error(path.string() + ": 写入失败");
         }
+    }
+
+    std::string Date::text() const {
+        char buffer[11];
+        std::snprintf(buffer, sizeof(buffer), "%04d-%02u-%02u", year, month, day);
+        return std::string(buffer);
+    }
+
+    bool operator==(const Date &left, const Date &right) {
+        return left.year == right.year && left.month == right.month && left.day == right.day;
     }
 
 }  // namespace mpr::yaml

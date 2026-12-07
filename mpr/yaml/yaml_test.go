@@ -83,7 +83,7 @@ func TestPlainTypes(t *testing.T) {
 	checks := map[string]any{
 		"a": "hello", "b": true, "c": false, "d": int64(12), "e": int64(-3), "f": 1.5,
 		"g": math.Inf(1), "h": nil, "i": nil, "j": "0049", "k": int64(31), "l": int64(15),
-		"m": int64(5), "n": int64(1000), "o": "2004-03-31",
+		"m": int64(5), "n": int64(1000), "o": Date{Year: 2004, Month: 3, Day: 31},
 	}
 	for key, want := range checks {
 		if got := lookup(t, value, key); !reflect.DeepEqual(got, want) {
@@ -1368,5 +1368,85 @@ func TestExplicitRoundTrip(t *testing.T) {
 	}
 	if got := lookup(t, value, "b"); !reflect.DeepEqual(got, []any{int64(1)}) {
 		t.Fatalf("b: %#v", got)
+	}
+}
+
+func TestDateScalar(t *testing.T) {
+	value := parsed(t, "a: 2004-03-31\n").Value()
+	if got := lookup(t, value, "a"); got != (Date{Year: 2004, Month: 3, Day: 31}) {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, parsed(t, "a: '2004-03-31'\n").Value(), "a"); got != "2004-03-31" {
+		t.Fatalf("quoted: %#v", got)
+	}
+	if got := lookup(t, parsed(t, "a: !!str 2004-03-31\n").Value(), "a"); got != "2004-03-31" {
+		t.Fatalf("tag: %#v", got)
+	}
+	// 映射键一律按字符串处理
+	if got := lookup(t, parsed(t, "2004-03-31: 1\n").Value(), "2004-03-31"); got != int64(1) {
+		t.Fatalf("key: %#v", got)
+	}
+	valid := map[string]Date{
+		"a: 2004-02-29\n": {Year: 2004, Month: 2, Day: 29},
+		"a: 2000-02-29\n": {Year: 2000, Month: 2, Day: 29},
+		"a: 2003-02-01\n": {Year: 2003, Month: 2, Day: 1},
+		"a: 2004-04-30\n": {Year: 2004, Month: 4, Day: 30},
+		"a: 2004-06-15\n": {Year: 2004, Month: 6, Day: 15},
+		"a: 2004-09-01\n": {Year: 2004, Month: 9, Day: 1},
+		"a: 2004-11-01\n": {Year: 2004, Month: 11, Day: 1},
+		"a: 2004-12-31\n": {Year: 2004, Month: 12, Day: 31},
+	}
+	for text, want := range valid {
+		if got := lookup(t, parsed(t, text).Value(), "a"); got != want {
+			t.Errorf("%q: %#v", text, got)
+		}
+	}
+	if got := lookup(t, parsed(t, "a: &d 2004-03-31\n*d: 1\n").Value(), "2004-03-31"); got != int64(1) {
+		t.Fatalf("alias key: %#v", got)
+	}
+}
+
+func TestDateInvalid(t *testing.T) {
+	inputs := []string{
+		"a: 2004-02-31\n",
+		"a: 2004-00-01\n",
+		"a: 2004-01-00\n",
+		"a: 2004-13-01\n",
+		"a: 0000-01-01\n",
+		"a: 1900-02-29\n",
+		"a: 2003-02-30\n",
+		"a: 2004-04-31\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+	document, err := NewDocument([]Pair{{Key: "a", Value: "2004-02-31"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Dumps(document); got != "a: \"2004-02-31\"\n" {
+		t.Fatalf("invalid string: %q", got)
+	}
+	for _, text := range []string{"a: 2004-03-3/\n", "a: 2004-03\n", "a: 2004x03-31\n", "a: 2004-03x31\n", "a: 2004-03-3x\n"} {
+		if got := lookup(t, parsed(t, text).Value(), "a"); got == nil {
+			t.Errorf("%q: %#v", text, got)
+		}
+	}
+}
+
+func TestDateEmit(t *testing.T) {
+	if got := Dumps(parsed(t, "a: 2004-03-31\n")); got != "a: 2004-03-31\n" {
+		t.Fatalf("dump: %q", got)
+	}
+	document, err := NewDocument([]Pair{{Key: "a", Value: Date{Year: 2004, Month: 3, Day: 31}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Dumps(document); got != "a: 2004-03-31\n" {
+		t.Fatalf("from value: %q", got)
+	}
+	round := parsed(t, Dumps(parsed(t, "a: 2004-03-31\n"))).Value()
+	if got := lookup(t, round, "a"); got != (Date{Year: 2004, Month: 3, Day: 31}) {
+		t.Fatalf("round: %#v", got)
 	}
 }

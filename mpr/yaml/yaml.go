@@ -50,6 +50,21 @@ func (e *Error) Error() string {
 	return e.Message
 }
 
+// Date 是 `YYYY-MM-DD` 标量, 与 Python 的 `datetime.date` 对应。
+type Date struct {
+	// Year 年 (1–9999)。
+	Year int
+	// Month 月 (1–12)。
+	Month int
+	// Day 日 (1–31)。
+	Day int
+}
+
+// String 按 `YYYY-MM-DD` 输出。
+func (d Date) String() string {
+	return fmt.Sprintf("%04d-%02d-%02d", d.Year, d.Month, d.Day)
+}
+
 // Pair 是保持插入顺序的映射条目。
 type Pair struct {
 	// Key 键。
@@ -183,7 +198,7 @@ func nodeFromValue(value any) (Node, error) {
 			items = append(items, SequenceItem{Value: value})
 		}
 		return &Sequence{Items: items}, nil
-	case nil, bool, int64, float64, string:
+	case nil, bool, int64, float64, string, Date:
 		return &Scalar{Value: typed}, nil
 	default:
 		return nil, fmt.Errorf("无法写出的类型: %T", value)
@@ -561,7 +576,51 @@ func resolvePlain(text string, line int) (any, error) {
 			return number, nil
 		}
 	}
+	if dateSyntax(text) {
+		return parseDate(text, line)
+	}
 	return text, nil
+}
+
+func dateSyntax(text string) bool {
+	if len(text) != 10 || text[4] != '-' || text[7] != '-' {
+		return false
+	}
+	for _, index := range [...]int{0, 1, 2, 3, 5, 6, 8, 9} {
+		if text[index] < '0' || text[index] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func validDate(year, month, day int) bool {
+	if year < 1 || month < 1 || month > 12 || day == 0 {
+		return false
+	}
+	leap := (year%4 == 0 && year%100 != 0) || year%400 == 0
+	last := 31
+	switch month {
+	case 2:
+		if leap {
+			last = 29
+		} else {
+			last = 28
+		}
+	case 4, 6, 9, 11:
+		last = 30
+	}
+	return day <= last
+}
+
+func parseDate(text string, line int) (any, error) {
+	year, _ := strconv.Atoi(text[0:4])
+	month, _ := strconv.Atoi(text[5:7])
+	day, _ := strconv.Atoi(text[8:10])
+	if !validDate(year, month, day) {
+		return nil, &Error{Kind: KindSyntax, Line: line, Message: "日期 " + text + " 不合法"}
+	}
+	return Date{Year: year, Month: month, Day: day}, nil
 }
 
 func splitComment(text string) (string, string) {
@@ -2232,6 +2291,8 @@ func inlineScalar(value any) string {
 		return strconv.FormatInt(typed, 10)
 	case float64:
 		return formatFloat(typed)
+	case Date:
+		return typed.String()
 	case string:
 		return formatString(typed, false)
 	default:

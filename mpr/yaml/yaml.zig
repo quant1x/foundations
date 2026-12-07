@@ -28,12 +28,20 @@ pub const Diagnostic = struct {
     message: []const u8,
 };
 
+/// 日历日期: `YYYY-MM-DD` 标量。
+pub const Date = struct {
+    year: i32,
+    month: u8,
+    day: u8,
+};
+
 /// 节点值: 标量、映射或序列。
 pub const Value = union(enum) {
     nil,
     boolean: bool,
     integer: i64,
     float: f64,
+    date: Date,
     string: []const u8,
     mapping: *Mapping,
     sequence: *Sequence,
@@ -580,6 +588,7 @@ fn resolvePlain(allocator: std.mem.Allocator, text: []const u8, line: usize, par
     if (try parseFloat(allocator, text)) |number| {
         return .{ .float = number };
     }
+    if (dateSyntax(text)) return parseDate(text, line, parser);
     return .{ .string = text };
 }
 
@@ -742,6 +751,7 @@ fn keyText(allocator: std.mem.Allocator, value: Value) ![]const u8 {
         .boolean => |flag| if (flag) "true" else "false",
         .integer => |number| try std.fmt.allocPrint(allocator, "{d}", .{number}),
         .float => |number| try formatFloat(allocator, number),
+        .date => |date| try formatDate(allocator, date),
         .string => |text| text,
         .mapping => "{}",
         .sequence => "[]",
@@ -752,6 +762,41 @@ const ExplicitValue = struct {
     value: Node,
     comment: []const u8,
 };
+
+fn dateSyntax(text: []const u8) bool {
+    if (text.len != 10 or text[4] != '-' or text[7] != '-') return false;
+    for ([_]usize{ 0, 1, 2, 3, 5, 6, 8, 9 }) |index| {
+        if (text[index] < '0' or text[index] > '9') return false;
+    }
+    return true;
+}
+
+fn validDate(year: i32, month: u8, day: u8) bool {
+    if (year < 1 or month < 1 or month > 12 or day == 0) return false;
+    const leap = (@mod(year, 4) == 0 and @mod(year, 100) != 0) or @mod(year, 400) == 0;
+    var last: u8 = 31;
+    switch (month) {
+        2 => last = if (leap) 29 else 28,
+        4, 6, 9, 11 => last = 30,
+        else => {},
+    }
+    return day <= last;
+}
+
+fn parseDate(text: []const u8, line: usize, parser: ?*Parser) ParseError!Value {
+    const year = std.fmt.parseInt(i32, text[0..4], 10) catch 0;
+    const month = std.fmt.parseInt(u8, text[5..7], 10) catch 0;
+    const day = std.fmt.parseInt(u8, text[8..10], 10) catch 0;
+    if (!validDate(year, month, day)) {
+        if (parser) |p| return p.fail(.syntax, line, "日期 {s} 不合法", .{text});
+        return error.Syntax;
+    }
+    return .{ .date = .{ .year = year, .month = month, .day = day } };
+}
+
+fn formatDate(allocator: std.mem.Allocator, date: Date) ![]const u8 {
+    return std.fmt.allocPrint(allocator, "{d:0>4}-{d:0>2}-{d:0>2}", .{ @as(u32, @intCast(date.year)), date.month, date.day });
+}
 
 fn mergeSources(node: Node, line: usize, parser: *Parser) ParseError![]const *Mapping {
     switch (node.value) {
@@ -1643,6 +1688,7 @@ fn inlineScalar(allocator: std.mem.Allocator, value: Value) ![]const u8 {
         .boolean => |flag| if (flag) "true" else "false",
         .integer => |number| try std.fmt.allocPrint(allocator, "{d}", .{number}),
         .float => |number| try formatFloat(allocator, number),
+        .date => |date| try formatDate(allocator, date),
         .string => |text| try formatString(allocator, text, false),
         .mapping, .sequence => "{}",
     };

@@ -91,7 +91,7 @@ test "plain types" {
     try testing.expectEqual(@as(i64, 15), lookup(document, "l").value.integer);
     try testing.expectEqual(@as(i64, 5), lookup(document, "m").value.integer);
     try testing.expectEqual(@as(i64, 1000), lookup(document, "n").value.integer);
-    try testing.expectEqualStrings("2004-03-31", lookup(document, "o").value.string);
+    try testing.expectEqual(yaml.Date{ .year = 2004, .month = 3, .day = 31 }, lookup(document, "o").value.date);
 }
 
 test "quoted strings keep type" {
@@ -866,6 +866,83 @@ test "explicit round trip" {
     const round = try parseDocument(allocator, text);
     try expectInt(lookup(round, "a"), 1);
     try testing.expectEqual(@as(usize, 1), sequenceItems(lookup(round, "b")).len);
+}
+
+test "date scalar" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "a: 2004-03-31\n");
+    try testing.expectEqual(yaml.Date{ .year = 2004, .month = 3, .day = 31 }, lookup(document, "a").value.date);
+    document = try parseDocument(allocator, "a: '2004-03-31'\n");
+    try expectString(lookup(document, "a"), "2004-03-31");
+    document = try parseDocument(allocator, "a: !!str 2004-03-31\n");
+    try expectString(lookup(document, "a"), "2004-03-31");
+    document = try parseDocument(allocator, "2004-03-31: 1\n");
+    try expectInt(lookup(document, "2004-03-31"), 1);
+    document = try parseDocument(allocator, "a: &d 2004-03-31\n*d: 1\n");
+    try expectInt(lookup(document, "2004-03-31"), 1);
+}
+
+test "date valid" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const cases = [_]struct { text: []const u8, date: yaml.Date }{
+        .{ .text = "a: 2004-02-29\n", .date = .{ .year = 2004, .month = 2, .day = 29 } },
+        .{ .text = "a: 2000-02-29\n", .date = .{ .year = 2000, .month = 2, .day = 29 } },
+        .{ .text = "a: 2003-02-01\n", .date = .{ .year = 2003, .month = 2, .day = 1 } },
+        .{ .text = "a: 2004-04-30\n", .date = .{ .year = 2004, .month = 4, .day = 30 } },
+        .{ .text = "a: 2004-06-15\n", .date = .{ .year = 2004, .month = 6, .day = 15 } },
+        .{ .text = "a: 2004-09-01\n", .date = .{ .year = 2004, .month = 9, .day = 1 } },
+        .{ .text = "a: 2004-11-01\n", .date = .{ .year = 2004, .month = 11, .day = 1 } },
+        .{ .text = "a: 2004-12-31\n", .date = .{ .year = 2004, .month = 12, .day = 31 } },
+    };
+    for (cases) |case| {
+        const document = try parseDocument(allocator, case.text);
+        try testing.expectEqual(case.date, lookup(document, "a").value.date);
+    }
+}
+
+test "date invalid" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a: 2004-02-31\n", "a: 2004-00-01\n", "a: 2004-01-00\n", "a: 2004-13-01\n",
+        "a: 0000-01-01\n", "a: 1900-02-29\n", "a: 2003-02-30\n", "a: 2004-04-31\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+    const document = try parseDocument(allocator, "a: \"2004-02-31\"\n");
+    try testing.expectEqualStrings("a: \"2004-02-31\"\n", try yaml.dumps(allocator, document));
+}
+
+test "date not date" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const cases = [_][2][]const u8{
+        .{ "a: 2004-03-3/\n", "2004-03-3/" },
+        .{ "a: 2004-03\n", "2004-03" },
+        .{ "a: 2004x03-31\n", "2004x03-31" },
+        .{ "a: 2004-03x31\n", "2004-03x31" },
+        .{ "a: 2004-03-3x\n", "2004-03-3x" },
+    };
+    for (cases) |case| {
+        const document = try parseDocument(allocator, case[0]);
+        try expectString(lookup(document, "a"), case[1]);
+    }
+}
+
+test "date emit" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: 2004-03-31\n");
+    const text = try yaml.dumps(allocator, document);
+    try testing.expectEqualStrings("a: 2004-03-31\n", text);
+    const round = try parseDocument(allocator, text);
+    try testing.expectEqual(yaml.Date{ .year = 2004, .month = 3, .day = 31 }, lookup(round, "a").value.date);
 }
 
 fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {

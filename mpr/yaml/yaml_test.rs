@@ -134,7 +134,14 @@ fn plain_types() {
     assert_eq!(lookup(&value, "l"), &Value::Int(15));
     assert_eq!(lookup(&value, "m"), &Value::Int(5));
     assert_eq!(lookup(&value, "n"), &Value::Int(1000));
-    assert_eq!(lookup(&value, "o"), &Value::Str("2004-03-31".into()));
+    assert_eq!(
+        lookup(&value, "o"),
+        &Value::Date(Date {
+            year: 2004,
+            month: 3,
+            day: 31
+        })
+    );
 }
 
 #[test]
@@ -1315,4 +1322,117 @@ fn explicit_errors() {
     for text in ["? \"a\\q\"\n: 1\n", "? a\n: [1\n", "\u{3f} a\n\t: 1\n"] {
         assert!(loads(text).is_err(), "{text:?} 应当报错");
     }
+}
+
+#[test]
+fn date_scalar() {
+    assert_eq!(
+        lookup(&parsed("a: 2004-03-31\n").value().expect("文档"), "a"),
+        &Value::Date(Date {
+            year: 2004,
+            month: 3,
+            day: 31
+        })
+    );
+    assert_eq!(
+        lookup(&parsed("a: '2004-03-31'\n").value().expect("文档"), "a"),
+        &Value::Str("2004-03-31".into())
+    );
+    assert_eq!(
+        lookup(&parsed("a: !!str 2004-03-31\n").value().expect("文档"), "a"),
+        &Value::Str("2004-03-31".into())
+    );
+    assert_eq!(
+        parsed("2004-03-31: 1\n").value().expect("文档"),
+        mapping(vec![("2004-03-31", Value::Int(1))])
+    );
+    for (text, date) in [
+        (
+            "a: 2004-02-29\n",
+            Date {
+                year: 2004,
+                month: 2,
+                day: 29,
+            },
+        ),
+        (
+            "a: 2000-02-29\n",
+            Date {
+                year: 2000,
+                month: 2,
+                day: 29,
+            },
+        ),
+        (
+            "a: 2003-02-01\n",
+            Date {
+                year: 2003,
+                month: 2,
+                day: 1,
+            },
+        ),
+        (
+            "a: 2004-04-30\n",
+            Date {
+                year: 2004,
+                month: 4,
+                day: 30,
+            },
+        ),
+        (
+            "a: 2004-06-15\n",
+            Date {
+                year: 2004,
+                month: 6,
+                day: 15,
+            },
+        ),
+    ] {
+        assert_eq!(
+            lookup(&parsed(text).value().expect("文档"), "a"),
+            &Value::Date(date),
+            "{text:?}"
+        );
+    }
+    let value = parsed("a: &d 2004-03-31\n*d: 1\n").value().expect("文档");
+    assert_eq!(lookup(&value, "2004-03-31"), &Value::Int(1));
+}
+
+#[test]
+fn date_invalid() {
+    for text in [
+        "a: 2004-02-31\n",
+        "a: 2004-13-01\n",
+        "a: 0000-01-01\n",
+        "a: 1900-02-29\n",
+        "a: 2003-02-30\n",
+        "a: 2004-04-31\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+    assert_eq!(dumps(&parsed("a: \"2004-02-31\"\n")), "a: \"2004-02-31\"\n");
+}
+
+#[test]
+fn date_emit() {
+    let document = parsed("a: 2004-03-31\n");
+    assert_eq!(dumps(&document), "a: 2004-03-31\n");
+    assert_eq!(
+        dumps(&Document::from_value(mapping(vec![(
+            "a",
+            Value::Date(Date {
+                year: 2004,
+                month: 3,
+                day: 31
+            })
+        )]))),
+        "a: 2004-03-31\n"
+    );
+    assert_eq!(
+        loads(&dumps(&document))
+            .expect("往返")
+            .value()
+            .expect("文档"),
+        document.value().expect("文档")
+    );
 }

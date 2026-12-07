@@ -218,4 +218,5 @@
 | [#186](186-支持锚点-别名-core-标签与多文档流.md) | 特性[mpr/yaml]:支持锚点、别名、core 标签与多文档流 | open | area/工具 / kind/特性 |
 | [#187](187-支持合并键.md) | 特性[mpr/yaml]:支持合并键 << | open | area/工具 / kind/特性 |
 | [#188](188-支持复杂键.md) | 特性[mpr/yaml]:支持复杂键 ? | open | area/工具 / kind/特性 |
+| [#189](189-日期标量按-pyyaml-口径解析成-date.md) | 特性[mpr/yaml]:日期标量按 PyYAML 口径解析成 date | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->

@@ -9,6 +9,7 @@
 写法抛 `YamlUnsupportedError`。不含网络与外部数据源。
 """
 
+import datetime
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,7 +42,7 @@ class ScalarTest(unittest.TestCase):
             {
                 "a": "hello", "b": True, "c": False, "d": 12, "e": -3, "f": 1.5,
                 "g": float("inf"), "h": None, "i": None, "j": "0049", "k": 31,
-                "l": 15, "m": 5, "n": 1000, "o": "2004-03-31",
+                "l": 15, "m": 5, "n": 1000, "o": datetime.date(2004, 3, 31),
             },
             document.value,
         )
@@ -931,6 +932,33 @@ class ExplicitKeyTest(unittest.TestCase):
         text = yaml.dumps(document)
         self.assertNotIn("? ", text)
         self.assertEqual({"a": 1, "b": [1]}, yaml.loads(text).value)
+
+class DateTest(unittest.TestCase):
+    def test_date_scalar(self) -> None:
+        """`YYYY-MM-DD` 按 PyYAML 口径解析成 `datetime.date`
+        """
+        self.assertEqual({"a": datetime.date(2004, 3, 31)}, yaml.loads("a: 2004-03-31\n").value)
+        self.assertEqual({"a": "2004-03-31"}, yaml.loads("a: '2004-03-31'\n").value)
+        self.assertEqual("2004-03-31", yaml.loads("a: !!str 2004-03-31\n").value["a"])
+        # 映射键一律按字符串处理, 不做类型解析
+        self.assertEqual({"2004-03-31": 1}, yaml.loads("2004-03-31: 1\n").value)
+
+    def test_date_invalid(self) -> None:
+        """形如日期但日历上不存在时报错; 该文本作为字符串写出时退回加引号
+        """
+        for text in ("a: 2004-02-31\n", "a: 2004-13-01\n", "a: 0000-01-01\n"):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+        self.assertEqual('a: "2004-02-31"\n', yaml.dumps({"a": "2004-02-31"}))
+
+    def test_date_emit(self) -> None:
+        """日期按 `YYYY-MM-DD` 裸写, 往返一致
+        """
+        self.assertEqual("a: 2004-03-31\n", yaml.dumps({"a": datetime.date(2004, 3, 31)}))
+        self.assertEqual("2004-03-31\n", yaml.dumps(datetime.date(2004, 3, 31)))
+        document = yaml.loads("a: 2004-03-31\n")
+        self.assertEqual("a: 2004-03-31\n", yaml.dumps(document))
+        self.assertEqual(document.value, yaml.loads(yaml.dumps(document)).value)
 
 if __name__ == "__main__":
     unittest.main()

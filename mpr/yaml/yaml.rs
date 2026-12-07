@@ -19,6 +19,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// 日历日期 —— `YYYY-MM-DD` 标量
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Date {
+    /// 年 (1–9999)
+    pub year: i32,
+    /// 月 (1–12)
+    pub month: u32,
+    /// 日 (1–31)
+    pub day: u32,
+}
+
 /// 标量值 —— 与 Python `Scalar.value` 对应的基础类型
 #[derive(Debug, Clone, PartialEq)]
 pub enum ScalarValue {
@@ -30,6 +41,8 @@ pub enum ScalarValue {
     Int(i64),
     /// 浮点数, 含 `.inf` / `.nan`
     Float(f64),
+    /// 日历日期
+    Date(Date),
     /// 字符串
     Str(String),
 }
@@ -45,6 +58,8 @@ pub enum Value {
     Int(i64),
     /// 浮点
     Float(f64),
+    /// 日历日期
+    Date(Date),
     /// 字符串
     Str(String),
     /// 映射, 保持插入顺序
@@ -180,6 +195,7 @@ fn scalar_value(value: &ScalarValue) -> Value {
         ScalarValue::Bool(flag) => Value::Bool(*flag),
         ScalarValue::Int(number) => Value::Int(*number),
         ScalarValue::Float(number) => Value::Float(*number),
+        ScalarValue::Date(date) => Value::Date(*date),
         ScalarValue::Str(text) => Value::Str(text.clone()),
     }
 }
@@ -223,6 +239,10 @@ fn node_from_value(value: Value) -> Node {
         }),
         Value::Float(number) => Node::Scalar(Scalar {
             value: ScalarValue::Float(number),
+            trailing: None,
+        }),
+        Value::Date(date) => Node::Scalar(Scalar {
+            value: ScalarValue::Date(date),
             trailing: None,
         }),
         Value::Str(text) => Node::Scalar(Scalar {
@@ -752,9 +772,54 @@ fn resolve_plain(text: &str, line: usize) -> Result<ScalarValue, YamlError> {
         IntParse::Overflow => Err(YamlError::syntax(line, "整数超出 i64 范围")),
         IntParse::NotInt => match parse_float(text) {
             Some(number) => Ok(ScalarValue::Float(number)),
-            None => Ok(ScalarValue::Str(text.to_string())),
+            None => {
+                if date_syntax(text) {
+                    return parse_date(text, line);
+                }
+                Ok(ScalarValue::Str(text.to_string()))
+            }
         },
     }
+}
+
+fn date_syntax(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+}
+
+fn parse_date(text: &str, line: usize) -> Result<ScalarValue, YamlError> {
+    let year = text[0..4].parse::<i32>().unwrap_or(0);
+    let month = text[5..7].parse::<u32>().unwrap_or(0);
+    let day = text[8..10].parse::<u32>().unwrap_or(0);
+    if valid_date(year, month, day) {
+        Ok(ScalarValue::Date(Date { year, month, day }))
+    } else {
+        Err(YamlError::syntax(line, format!("日期 {text} 不合法")))
+    }
+}
+
+fn valid_date(year: i32, month: u32, day: u32) -> bool {
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || day == 0 {
+        return false;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let last = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    day <= last
+}
+
+fn format_date(date: Date) -> String {
+    format!("{:04}-{:02}-{:02}", date.year, date.month, date.day)
 }
 
 fn split_comment(text: &str) -> (&str, Option<&str>) {
@@ -1960,6 +2025,7 @@ fn scalar_to_key(value: &ScalarValue) -> String {
         ScalarValue::Bool(flag) => flag.to_string(),
         ScalarValue::Int(number) => number.to_string(),
         ScalarValue::Float(number) => format_float(*number),
+        ScalarValue::Date(date) => format_date(*date),
         ScalarValue::Str(text) => text.clone(),
     }
 }
@@ -2535,6 +2601,7 @@ fn inline_scalar(value: &ScalarValue) -> String {
         ScalarValue::Bool(flag) => flag.to_string(),
         ScalarValue::Int(number) => number.to_string(),
         ScalarValue::Float(number) => format_float(*number),
+        ScalarValue::Date(date) => format_date(*date),
         ScalarValue::Str(text) => format_string(text, false),
     }
 }

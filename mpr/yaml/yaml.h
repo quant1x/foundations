@@ -46,6 +46,19 @@ namespace mpr::yaml {
     struct Mapping;
     struct Sequence;
 
+    /// 日历日期: `YYYY-MM-DD` 标量, 与 Python 的 `datetime.date` 对应。
+    struct Date {
+        std::int32_t  year  = 0;  ///< 年 (1–9999)
+        std::uint32_t month = 0;  ///< 月 (1–12)
+        std::uint32_t day   = 0;  ///< 日 (1–31)
+
+        /// 按 `YYYY-MM-DD` 输出。
+        [[nodiscard]] std::string text() const;
+    };
+
+    /// 两个日期是否相同。
+    bool operator==(const Date &left, const Date &right);
+
     /// 节点值: 标量、映射或序列。
     ///
     /// 映射 / 序列用 `shared_ptr` 承载, 便于递归与共享子树; 文档格式只读, 不提供深拷贝。
@@ -54,6 +67,7 @@ namespace mpr::yaml {
                                   bool,
                                   std::int64_t,
                                   double,
+                                  Date,
                                   std::string,
                                   std::shared_ptr<Mapping>,
                                   std::shared_ptr<Sequence>>;
@@ -66,6 +80,7 @@ namespace mpr::yaml {
         Value(bool value) : data(value) {}
         Value(std::int64_t value) : data(value) {}
         Value(double value) : data(value) {}
+        Value(Date value) : data(value) {}
         Value(std::string value) : data(std::move(value)) {}
         Value(std::shared_ptr<Mapping> value) : data(std::move(value)) {}
         Value(std::shared_ptr<Sequence> value) : data(std::move(value)) {}

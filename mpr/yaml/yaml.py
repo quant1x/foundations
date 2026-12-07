@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import datetime
 import math
 import re
 from dataclasses import dataclass, field
@@ -171,6 +172,7 @@ _FLOAT_RE = re.compile(
 )
 _SPECIAL_FLOATS = frozenset({".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF",
                              "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN"})
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _CORE_TAGS = frozenset({"!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq"})
 _ANCHOR_RE = re.compile(r"&[^\s\[\]{},:]+")
 _TAG_RE = re.compile(r"![^\s\[\]{},]+")
@@ -413,7 +415,7 @@ def _value_node(value: Any) -> Node:
     """
     if isinstance(value, (Mapping, Sequence, Scalar)):
         return value
-    if value is None or isinstance(value, (bool, int, float, str)):
+    if value is None or isinstance(value, (bool, int, float, str, datetime.date)):
         return Scalar(value)
     if isinstance(value, dict):
         entries: list[MappingEntry] = []
@@ -427,11 +429,13 @@ def _value_node(value: Any) -> Node:
     raise TypeError(f"无法写出的类型: {type(value).__name__}")
 
 
-def _resolve_plain(text: str) -> Any:
+def _resolve_plain(text: str, line: int | None = None) -> Any:
     """按类型表解析裸标量
 
     :param text: 去空白后的裸标量文本
-    :return: `None` / `bool` / `int` / `float` / `str`
+    :param line: 行号, 用于报错
+    :return: `None` / `bool` / `int` / `float` / `date` / `str`
+    :raises YamlError: 形如 `YYYY-MM-DD` 但日期不存在
     """
     if text in _NULLS:
         return None
@@ -458,6 +462,11 @@ def _resolve_plain(text: str) -> Any:
         return -number if matched.group("sign") == "-" else number
     if _FLOAT_RE.match(text) is not None:
         return float(text.replace("_", ""))
+    if _DATE_RE.fullmatch(text) is not None:
+        try:
+            return datetime.date(int(text[0:4]), int(text[5:7]), int(text[8:10]))
+        except ValueError:
+            raise YamlError(f"日期 {text} 不合法", line) from None
     return text
 
 
@@ -694,7 +703,7 @@ def _scalar(text: str, line: int, tag: str | None = None) -> Scalar:
         raw = text
     if tag is not None:
         return Scalar(_coerce_text(tag, raw, line))
-    return Scalar(raw if quoted else _resolve_plain(raw))
+    return Scalar(raw if quoted else _resolve_plain(raw, line))
 
 
 def _split_comment(text: str) -> tuple[str, str | None]:
@@ -1908,6 +1917,8 @@ def _inline(value: Any) -> str:
         if math.isinf(value):
             return "-.inf" if value < 0 else ".inf"
         return repr(value)
+    if isinstance(value, datetime.date):
+        return value.isoformat()
     if isinstance(value, str):
         return _format_string(value)
     raise TypeError(f"无法写出的类型: {type(value).__name__}")
@@ -1959,7 +1970,10 @@ def _plain_safe(text: str, key: bool = False) -> bool:
         return False
     if any(ord(char) < 0x20 or ord(char) == 0x7f for char in text):
         return False
-    if type(_resolve_plain(text)) is not str:
+    try:
+        if type(_resolve_plain(text)) is not str:
+            return False
+    except YamlError:
         return False
     if text[0] in _INLINE_START:
         return False

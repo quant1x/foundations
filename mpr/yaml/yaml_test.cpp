@@ -17,6 +17,7 @@
 
 #include "mpr/yaml/yaml.h"
 
+using mpr::yaml::Date;
 using mpr::yaml::Document;
 using mpr::yaml::dump;
 using mpr::yaml::dumps;
@@ -161,7 +162,7 @@ namespace {
         check("type/octal", is_int(lookup(value, "l"), 15));
         check("type/binary", is_int(lookup(value, "m"), 5));
         check("type/underscore", is_int(lookup(value, "n"), 1000));
-        check("type/date-string", is_string(lookup(value, "o"), "2004-03-31"));
+        check("type/date-string", std::get<Date>(lookup(value, "o").data) == Date{2004, 3, 31});
     }
 
     void quoted_strings() {
@@ -567,6 +568,52 @@ b: !!str *x
         }
         check("adv/error-multi", raises_any("a: 1\n...\nb: 2\n"));
         check("adv/error-inline-marker", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
+    }
+
+    void dates() {
+        check("date/scalar", std::get<Date>(lookup(*parsed("a: 2004-03-31\n").root, "a").data) == Date{2004, 3, 31});
+        check("date/quoted", is_string(lookup(*parsed("a: '2004-03-31'\n").root, "a"), "2004-03-31"));
+        check("date/tag-str", is_string(lookup(*parsed("a: !!str 2004-03-31\n").root, "a"), "2004-03-31"));
+        check("date/key", is_int(lookup(*parsed("2004-03-31: 1\n").root, "2004-03-31"), 1));
+
+        for (const auto &[text, date] : {std::pair{"a: 2004-02-29\n", Date{2004, 2, 29}},
+                                         std::pair{"a: 2000-02-29\n", Date{2000, 2, 29}},
+                                         std::pair{"a: 2003-02-01\n", Date{2003, 2, 1}},
+                                         std::pair{"a: 2004-04-30\n", Date{2004, 4, 30}},
+                                         std::pair{"a: 2004-06-15\n", Date{2004, 6, 15}},
+                                         std::pair{"a: 2004-07-31\n", Date{2004, 7, 31}},
+                                         std::pair{"a: 2004-09-01\n", Date{2004, 9, 1}},
+                                         std::pair{"a: 2004-11-01\n", Date{2004, 11, 1}}}) {
+            check("date/valid", std::get<Date>(lookup(*parsed(text).root, "a").data) == date);
+        }
+        check("date/alias-key", is_int(lookup(*parsed("a: &d 2004-03-31\n*d: 1\n").root, "2004-03-31"), 1));
+
+        for (const std::string &text : {std::string("a: 2004-02-31\n"),
+                                        std::string("a: 2004-00-01\n"),
+                                        std::string("a: 2004-01-00\n"),
+                                        std::string("a: 2004-13-01\n"),
+                                        std::string("a: 0000-01-01\n"),
+                                        std::string("a: 1900-02-29\n"),
+                                        std::string("a: 2003-02-30\n"),
+                                        std::string("a: 2004-04-31\n")}) {
+            check("date/invalid", raises_any(text));
+        }
+        check_string("date/invalid-string", dumps(parsed("a: \"2004-02-31\"\n")), "a: \"2004-02-31\"\n");
+
+        for (const std::string &text : {std::string("a: 2004-03-3/\n"),
+                                        std::string("a: 2004-03\n"),
+                                        std::string("a: 2004x03-31\n"),
+                                        std::string("a: 2004-03x31\n"),
+                                        std::string("a: 2004-03-3x\n")}) {
+            check("date/not-date", is_string(lookup(*parsed(text).root, "a"), text.substr(3, text.size() - 4)));
+        }
+        check("date/equal", Date{2004, 3, 31} == Date{2004, 3, 31});
+        check("date/diff-year", !(Date{2004, 3, 31} == Date{2005, 3, 31}));
+        check("date/diff-month", !(Date{2004, 3, 31} == Date{2004, 4, 31}));
+        check("date/diff-day", !(Date{2004, 3, 31} == Date{2004, 3, 30}));
+        check_string("date/dump", dumps(parsed("a: 2004-03-31\n")), "a: 2004-03-31\n");
+        const Document round = parsed(dumps(parsed("a: 2004-03-31\n")));
+        check("date/round", std::get<Date>(lookup(*round.root, "a").data) == Date{2004, 3, 31});
     }
 
     void explicit_keys() {
@@ -990,6 +1037,7 @@ int main() {
     advanced();
     merge();
     explicit_keys();
+    dates();
     advanced_edges();
     if (failures == 0) {
         std::cout << "all yaml tests passed\n";

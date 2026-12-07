@@ -8,7 +8,7 @@
 
 **当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
 解析、格式化、注释保真与失败约定一致；锚点 / 别名、core 标签、多文档流五门都已实现。用例：
-Python 92 条、Rust 80 条、C++ 368 条断言、Go 86 条、Zig 49 组。开发期用 Python 生成仓内 201 个
+Python 95 条、Rust 83 条、C++ 401 条断言、Go 89 条、Zig 54 组。开发期用 Python 生成仓内 201 个
 YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动后重跑。下一步是调用方切换，见 §5。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
@@ -29,8 +29,8 @@ YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动
 `KindUnsupported` / `.unsupported`。失败都带 1 起算行号。版式固定为 2 空格缩进、LF 行尾、非空文档
 末尾一个换行；注释文本原样保留，缩进按所在条目规整。类型解析只认 `null` / `~`、布尔（`true` /
 `false` 与 `yes` / `no` / `on` / `off`，大小写不敏感）、整数（十进制、`0b`、`0o`、`0x`）与浮点数
-（含 `.inf` / `.nan`），其余都是字符串；时间戳、前导零数字（如 `0049`）与旧式八进制（`010`）保持
-字符串，不做隐式转换。映射键一律按字符串处理，不做类型解析。整数宽度：Python 无界，其余四门按
+（含 `.inf` / `.nan`），`YYYY-MM-DD` 按 PyYAML 口径解析成日期，其余都是字符串；带时间的完整时间戳、
+前导零数字（如 `0049`）与旧式八进制（`010`）保持字符串，不做隐式转换。映射键一律按字符串处理，不做类型解析。整数宽度：Python 无界，其余四门按
 `i64` 承载，超出范围报错。
 
 | 功能 | python（spec） | rust | c++ | go | zig | 状态 |
@@ -46,6 +46,7 @@ YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动
 | core 标签 | `_CORE_TAGS` | `CORE_TAGS` | `core_tags` | `coreTags` | `core_tags` | 已落地 |
 | 合并键 `<<` | `_merge_sources` | `merge_sources` | `merge_sources` | `mergeSources` | `mergeSources` | 已落地 |
 | 复杂键 `? ` | `_add_explicit` | `add_explicit` | `add_explicit` | `addExplicit` | `addExplicit` | 已落地 |
+| 日期标量 | `datetime.date` | `Date` | `Date` | `Date` | `Date` | 已落地 |
 | 注释保真 | `Document` / `MappingEntry` / `SequenceItem` | 同名 `head` / `trailing` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | 已落地 |
 | 类型解析 | `_resolve_plain` | `resolve_plain` | `resolve_plain` | `resolvePlain` | `resolvePlain` | 已落地 |
 
@@ -93,11 +94,11 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `mpr/yaml/yaml_test.py` | 92 | `python -m mpr.yaml.yaml_test` |
-| Rust | `mpr/yaml/yaml_test.rs` | 80 | `cargo test -p quant1x-mpr --lib yaml` |
-| C++ | `mpr/yaml/yaml_test.cpp` | 368 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
-| Go | `mpr/yaml/yaml_test.go` | 86 | `go test ./mpr/yaml/` |
-| Zig | `mpr/yaml/yaml_test.zig` | 49 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
+| Python（spec） | `mpr/yaml/yaml_test.py` | 95 | `python -m mpr.yaml.yaml_test` |
+| Rust | `mpr/yaml/yaml_test.rs` | 83 | `cargo test -p quant1x-mpr --lib yaml` |
+| C++ | `mpr/yaml/yaml_test.cpp` | 401 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
+| Go | `mpr/yaml/yaml_test.go` | 89 | `go test ./mpr/yaml/` |
+| Zig | `mpr/yaml/yaml_test.zig` | 54 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
 
 ### 4.2 覆盖率
 
@@ -114,18 +115,18 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | Go | `go test -cover` | 100%（语句） | `go test -cover ./mpr/yaml/` |
 | Zig | `kcov`（DWARF，Linux / macOS） | 100%（行，Linux / WSL） | `zig test ... -O Debug -fllvm --test-no-exec` ＋ `kcov --include-pattern=mpr/yaml/yaml.zig` |
 
-Rust 用 `cargo-llvm-cov` 复核：行 1980 / 1980、函数 122 / 122、区域 2332 / 2332 均为 100%。区域
+Rust 用 `cargo-llvm-cov` 复核：行 2023 / 2023、函数 127 / 127、区域 2389 / 2389 均为 100%。区域
 原本缺 27 个，都是 `?` 错误传播与 `&&` / `||` 单边路径，逐个用最小失败输入补齐（根节点 Tab 缩进、
 紧凑映射里的合并键、块标量指示符非法、流式标量转义非法等）；锚点 / 标签 / 多文档补进来后，
 `finish` 的无标签路径与 `rebase` 的行号偏移也逐个补了用例。
 
-C++ 用 clang 插桩复核：行 1942 / 1942、区域 1495 / 1495、函数 92 / 92、分支 1144 / 1144，四项均为
+C++ 用 clang 插桩复核：行 1991 / 1991、区域 1552 / 1552、函数 97 / 97、分支 1192 / 1192，四项均为
 100%，未加排除标注。`FlowParser` 只在引号扫描保留显式的块尾判断，其余配平后不可达的边界读取改用
 `at()`；`dump` 在 `close()` 后检查流状态。`dump` 的写失败分支用 Windows 文件锁（`LockFile`）触发，
 覆盖了缓冲区直到 `close()` 才失败的路径。
 
 OpenCppCoverage 0.9.9.0（MSVC PDB）复核行覆盖：用 `/Od /Zi` 编译、`/DEBUG` 链接（普通 Release
-没有 PDB），`yaml.cpp` 1308 / 1308、`yaml.h` 9 / 9，均为 100%。MSVC 会把 `}` / `} else {` / `catch`
+没有 PDB），`yaml.cpp` 1341 / 1341、`yaml.h` 10 / 10，均为 100%。MSVC 会把 `}` / `} else {` / `catch`
 行单独映射成序列点，未排除时行数会多出一截且都算未执行；这些行不是可执行语句，按工具约定用
 `--excluded_line_regex "^[[:space:]]*[}].*$"` 排除。OpenCppCoverage 只给行覆盖，分支仍以
 llvm-cov 为准。
@@ -152,7 +153,7 @@ zig test mpr/yaml/yaml_test.zig -target x86_64-linux -O Debug -fllvm \
 kcov --include-pattern=yaml.zig temp/mpr/yaml/kcov temp/mpr/yaml/yaml_test_linux
 ```
 
-得到 `yaml.zig` 行覆盖 1184 / 1184（100%），49 组用例。`-fllvm` 必须保留：Zig 0.15 起 x86_64
+得到 `yaml.zig` 行覆盖 1211 / 1211（100%），54 组用例。`-fllvm` 必须保留：Zig 0.15 起 x86_64
 Debug 默认走自研后端，kcov 会静默得到 0/0。Windows 原生没有 kcov，需在 WSL / Linux 容器里跑
 Linux 目标；`zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持。
 
@@ -190,4 +191,4 @@ Windows 宿主交叉编译时 DWARF 里的源路径是 `D:\...` 且目录分隔�
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | PyYAML 把 `YYYY-MM-DD` 解析成 `datetime.date`，`mpr.yaml` 保持字符串；201 个 YAML 实测 2764 处 date/str 差异，需先定转换口径 | §3 | 待建单 | 中 |
+| 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | 日期口径已定：按 PyYAML 解析成 `datetime.date`，201 个 YAML 的类型差异已归零；剩下调用方改造与回归 | §3 | 待建单 | 中 |
