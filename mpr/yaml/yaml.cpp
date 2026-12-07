@@ -1032,8 +1032,8 @@ namespace mpr::yaml {
                     if (character == '\'' || character == '"') {
                         const std::size_t start = pos_;
                         ++pos_;
-                        while (true) {
-                            const char current = text_.at(pos_);
+                        while (pos_ < text_.size()) {
+                            const char current = text_[pos_];
                             if (character == '\'' && current == '\'') {
                                 if (text_.at(pos_ + 1) == '\'') {
                                     pos_ += 2;

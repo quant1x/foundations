@@ -7,7 +7,7 @@
 ## 1. 路线图
 
 **当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
-解析、格式化、注释保真与失败约定一致。用例：Python 63 条、Rust 49 条、C++ 196 条断言、
+解析、格式化、注释保真与失败约定一致。用例：Python 63 条、Rust 49 条、C++ 197 条断言、
 Go 55 条、Zig 13 组。开发期用 Python 生成仓内 201 个 YAML 的格式化文本，
 四门对等实现的输出逐字节一致、二次格式化稳定。下一个里程碑是高级特性（锚点 / 标签 / 多文档）
 与调用方切换，见 §5。
@@ -86,7 +86,7 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | --- | --- | --- | --- |
 | Python（spec） | `mpr/yaml/yaml_test.py` | 63 | `python -m mpr.yaml.yaml_test` |
 | Rust | `mpr/yaml/yaml_test.rs` | 49 | `cargo test -p quant1x-mpr --lib yaml` |
-| C++ | `mpr/yaml/yaml_test.cpp` | 196 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
+| C++ | `mpr/yaml/yaml_test.cpp` | 197 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
 | Go | `mpr/yaml/yaml_test.go` | 55 | `go test ./mpr/yaml/` |
 | Zig | `mpr/yaml/yaml_test.zig` | 13 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
 
@@ -109,10 +109,10 @@ Rust 用 `cargo-llvm-cov` 复核：行 1363 / 1363、函数 88 / 88、区域 157
 缺 27 个，都是 `?` 错误传播与 `&&` / `||` 单边路径，逐个用最小失败输入补齐（根节点 Tab 缩进、
 紧凑映射里的合并键、块标量指示符非法、流式标量转义非法等）。
 
-C++ 用 clang 插桩复核：行 1411 / 1411、区域 1112 / 1112、函数 70 / 70、分支 857 / 857，四项均为
-100%，未加排除标注。`FlowParser` 的边界读取改用 `at()`，`dump` 在 `close()` 后检查流状态；
-显式守卫去掉后，不变量被破坏时由标准库抛出。`dump` 的写失败分支用 Windows 文件锁（`LockFile`）
-触发，覆盖了缓冲区直到 `close()` 才失败的路径。
+C++ 用 clang 插桩复核：行 1411 / 1411、区域 1112 / 1112、函数 70 / 70、分支 858 / 858，四项均为
+100%，未加排除标注。`FlowParser` 只在引号扫描保留显式的块尾判断，其余配平后不可达的边界读取改用
+`at()`；`dump` 在 `close()` 后检查流状态。`dump` 的写失败分支用 Windows 文件锁（`LockFile`）触发，
+覆盖了缓冲区直到 `close()` 才失败的路径。
 
 Zig 0.17 不提供源码行覆盖：`zig test` 没有覆盖插桩开关，`-ffuzz` 携带的
 trace 插桩在 PE/COFF 目标上无法编译（fuzzer 运行时只支持 ELF/Mach-O），`sanitize_coverage_trace_pc_guard`

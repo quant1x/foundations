@@ -343,6 +343,8 @@ namespace {
               raises([] { (void)loads("%YAML 1.2\n---\na: 1\n"); }, ErrorKind::unsupported));
         check("error/overflow", raises([] { (void)loads("a: 9223372036854775808\n"); }, ErrorKind::syntax));
         check("error/codepoint", raises([] { (void)loads("a: \"\\U00110000\"\n"); }, ErrorKind::syntax));
+        // 引号在块末尾仍未闭合：流式扫描退到 end 后按语法错误处理。
+        check("error/flow-quote-at-end", raises([] { (void)loads("[1','}]"); }, ErrorKind::syntax));
     }
 
     void round_trips() {
