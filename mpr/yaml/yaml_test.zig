@@ -353,6 +353,17 @@ fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {
     _ = try yaml.loads(arena.allocator(), text);
 }
 
+fn dumpWithArena(allocator: std.mem.Allocator, text: []const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const document = switch (try yaml.loads(arena.allocator(), text)) {
+        .document => |value| value,
+        .failure => return error.TestUnexpectedResult,
+    };
+    _ = try yaml.dumps(arena.allocator(), document);
+}
+
 test "allocation failures" {
     try std.testing.checkAllAllocationFailures(testing.allocator, loadWithArena, .{"a: 1\nb: [1, 2]\n"});
+    try std.testing.checkAllAllocationFailures(testing.allocator, dumpWithArena, .{"a: 1\nb: [1, 2]\n"});
 }
