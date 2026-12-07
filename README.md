@@ -97,14 +97,19 @@ foundations/
 │   ├── cache/           # 按 cron 触发点过期的缓存(python + rust)
 │   ├── data/
 │   │   └── calendar.py  # python spec: 日历契约
-│   ├── wal/             # WAL 页存储(python + rust + go + c++ + zig)
+│   ├── wal/             # WAL 页存储(python + rust + c++ + go + zig)
 │   └── tool/            # 工程任务工具(依赖 mpr.base 的项目布局)
-├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / 命令行解析
+├── mpr/                 # 基础库(随 panshi 分发): 配置 / 文件 / 日志 / YAML / CSV / 命令行解析
 │   ├── Cargo.toml       # quant1x-mpr, lib 名 mpr, publish = false
 │   ├── base/
-│   ├── flag/            # Go flag 语义的命令行解析(python + rust + go + c++ + zig)
+│   ├── config/          # 用户配置定位与目录派生
+│   ├── yaml/            # YAML 读取与保注释格式化(python + rust + c++ + go + zig)
+│   │   └── yaml.md
+│   ├── csv/             # CSV 行级读写(python spec)
+│   │   └── csv.md
+│   ├── flag/            # Go flag 语义的命令行解析(python + rust + c++ + go + zig)
 │   │   └── flag.md
-│   ├── argparser/       # argparse 语义的命令行解析(python + rust + go + c++ + zig)
+│   ├── argparser/       # argparse 语义的命令行解析(python + rust + c++ + go + zig)
 │   │   └── argparser.md
 │   └── simd/            # 定长向量原语(zig 与 go 实现, 语义锚点 xsimd 14.3.0)
 │       └── simd.md

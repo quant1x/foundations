@@ -1,7 +1,7 @@
 # mpr：panshi 的基础库
 
 与 `panshi` 平级的一级源码模块，承载与数据域无关的通用能力：配置、文件、日志、时间戳、网络、
-项目布局推演、YAML 读写，以及命令行解析 `flag` / `argparser`。不依赖 `panshi`；`panshi` 的工具有需要时直接
+项目布局推演、CSV / YAML 读写，以及命令行解析 `flag` / `argparser`。不依赖 `panshi`；`panshi` 的工具有需要时直接
 `from mpr...` 引用。
 
 **mpr 不单独发行**：它随 `panshi` 的 wheel / sdist 一起分发，版本跟随 `panshi`；其它项目做研究
@@ -33,6 +33,7 @@ from mpr.flag import FlagSet
 | `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现 + Go 的 AVX2 汇编，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `yaml/` | 只依赖标准库的 YAML 读取与保注释格式化（Python / Rust / C++ / Go / Zig），见 [yaml/README.md](yaml/README.md) |
+| `csv/` | 只依赖标准库的 CSV 行级读写：RFC 4180 核心、可替换方言、引号内换行与失败行号（Python spec），见 [csv/README.md](csv/README.md) |
 | `config/` | 用户配置：`quant1x.yaml` 定位与解析、`~/.quant1x` 下的目录派生，见 [config/README.md](config/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
@@ -44,9 +45,9 @@ from mpr.flag import FlagSet
 
 ## 分发边界
 
-- **Python**：`mpr`、`mpr.base`、`mpr.config`、`mpr.argparser`、`mpr.yaml` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
+- **Python**：`mpr`、`mpr.base`、`mpr.config`、`mpr.argparser`、`mpr.csv`、`mpr.yaml` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
-  git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser`、`base/globmatch` 与 `yaml`；`base/` 其余模块按需补齐。
+  git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser`、`base/globmatch` 与 `yaml`；`csv` 尚无 Rust 侧，`base/` 其余模块按需补齐。
 - **Go**：`flag.go`、`argparser/`、`simd/`、`yaml/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
 - `base/` 的 `__init__.py` 按需加载，只取 `mpr.base.environment` 这类子模块时不会连带
   `loguru` / `numpy`；需要 pandas / loguru 等能力时安装 `panshi[legacy]`。
@@ -56,6 +57,7 @@ from mpr.flag import FlagSet
 ```bash
 pip install -e .                        # 从仓库根安装 panshi, 同时得到 mpr
 python -m mpr.argparser.parser_test     # argparser 的 Python 用例
+python -m mpr.csv.csv_test              # csv 的 Python 用例
 python -m mpr.yaml.yaml_test            # yaml 的 Python 用例
 cargo test -p quant1x-mpr               # Rust
 cargo test -p quant1x-mpr --lib yaml    # Rust (yaml)

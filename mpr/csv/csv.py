@@ -1,0 +1,271 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""CSV 读写 —— 只依赖标准库的 **行级** 实现
+
+读入 CSV 文本得到 ``list[list[str]]``: 每行一个记录, 每个字段都是原样的字符串, 不做类型推断;
+首行不特殊对待, 表头由调用方自己解释。写出时按最小必要加引号, 字段内的分隔符 / 引号 / 换行都能
+往返。规则口径 (引号、空行、行尾、失败约定) 见同目录 ``csv.md``。
+
+读取遵循 RFC 4180 的核心规则: 逗号分列、双引号包裹、``""`` 表示字段内的一个引号、引号内允许
+换行并原样保留; 接受 LF / CRLF / CR 三种记录行尾。非法输入抛 :class:`CsvError`, 不静默截断或
+容错。
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any, Iterable
+
+__all__ = ["CsvError", "dump", "dumps", "load", "loads"]
+
+
+class CsvError(ValueError):
+    """CSV 解析失败 —— 带 **行号** 的错误
+
+    :param message: 失败原因
+    :param line: 1 起算的行号; 无法定位时为 `None`
+    """
+
+    def __init__(self, message: str, line: int | None = None) -> None:
+        self.message = message
+        self.line = line
+        super().__init__(message if line is None else f"第 {line} 行: {message}")
+
+
+def loads(text: str, *, delimiter: str = ",", quotechar: str = '"') -> list[list[str]]:
+    """**解析 CSV 文本**: 每行一个记录, 字段一律是字符串
+
+    :param text: CSV 全文; 接受 LF / CRLF / CR 行尾与开头的 UTF-8 BOM
+    :param delimiter: 字段分隔符, 单个非 CR / LF 字符
+    :param quotechar: 引号字符, 单个非 CR / LF 字符, 不能与 `delimiter` 相同
+    :return: 记录表; 空文本与完全空行不产生记录
+    :raises CsvError: 引号未闭合、引号闭合后有多余字符、未加引号的字段里出现引号
+    :raises ValueError: `delimiter` / `quotechar` 不合法
+    """
+    _check_dialect(delimiter, quotechar)
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    rows: list[list[str]] = []
+    index = 0
+    length = len(text)
+    line = 1
+    while index < length:
+        if text[index] in "\r\n":
+            index = _consume_newline(text, index)
+            line += 1
+            continue
+        row: list[str] = []
+        while True:
+            field, index, line = _parse_field(text, index, line, delimiter, quotechar)
+            row.append(field)
+            if index >= length:
+                break
+            if text[index] == delimiter:
+                index += 1
+                continue
+            index = _consume_newline(text, index)
+            line += 1
+            break
+        rows.append(row)
+    return rows
+
+
+def load(path: str | Path, *, delimiter: str = ",", quotechar: str = '"',
+         encoding: str = "utf-8-sig") -> list[list[str]]:
+    """**读取 CSV 文件**: 按指定编码解码后解析
+
+    :param path: 文件路径
+    :param delimiter: 字段分隔符, 单个非 CR / LF 字符
+    :param quotechar: 引号字符, 单个非 CR / LF 字符, 不能与 `delimiter` 相同
+    :param encoding: 文件编码; 默认 `utf-8-sig`, 同时去掉开头的 BOM
+    :return: 记录表
+    :raises OSError: 文件不存在或不可读
+    :raises UnicodeDecodeError: 文件内容不符合 `encoding`
+    :raises CsvError: 解析失败, 消息带文件路径与行号
+    :raises ValueError: `delimiter` / `quotechar` 不合法
+    """
+    target = Path(path)
+    text = target.read_text(encoding=encoding)
+    try:
+        return loads(text, delimiter=delimiter, quotechar=quotechar)
+    except CsvError as exc:
+        raise CsvError(f"{target}: {exc.message}", exc.line) from None
+
+
+def dumps(rows: Iterable[Iterable[Any]], *, delimiter: str = ",",
+          quotechar: str = '"', lineterminator: str = "\n") -> str:
+    """**格式化 CSV 文本**: 每条记录一行, 字段按最小必要加引号
+
+    :param rows: 记录表; 每个记录是非空的可迭代对象, 元素取 `str` / `int` / `float` / `bool` / `None`
+    :param delimiter: 字段分隔符, 单个非 CR / LF 字符
+    :param quotechar: 引号字符, 单个非 CR / LF 字符, 不能与 `delimiter` 相同
+    :param lineterminator: 记录行尾, 取 `\\n` / `\\r\\n` / `\\r`
+    :return: CSV 文本; 空记录表返回空串
+    :raises TypeError: 记录是字符串 / 字节串, 或单元格类型不支持
+    :raises ValueError: 记录为空、`delimiter` / `quotechar` / `lineterminator` 不合法
+    """
+    _check_dialect(delimiter, quotechar)
+    if lineterminator not in ("\n", "\r\n", "\r"):
+        raise ValueError("lineterminator 只能是 \\n / \\r\\n / \\r")
+    lines: list[str] = []
+    for row in rows:
+        if isinstance(row, (str, bytes)):
+            raise TypeError("记录不能是字符串或字节串")
+        cells = list(row)
+        if not cells:
+            raise ValueError("空记录无法表示; 请至少给一个字段")
+        single = len(cells) == 1
+        lines.append(delimiter.join(
+            _format_cell(cell, delimiter, quotechar, single) for cell in cells
+        ) + lineterminator)
+    return "".join(lines)
+
+
+def dump(rows: Iterable[Iterable[Any]], path: str | Path, *, delimiter: str = ",",
+         quotechar: str = '"', lineterminator: str = "\n",
+         encoding: str = "utf-8") -> None:
+    """**写出 CSV 文件**: 指定编码, 行尾完全由 `lineterminator` 决定
+
+    :param rows: 记录表
+    :param path: 目标路径; 父目录必须已存在
+    :param delimiter: 字段分隔符, 单个非 CR / LF 字符
+    :param quotechar: 引号字符, 单个非 CR / LF 字符, 不能与 `delimiter` 相同
+    :param lineterminator: 记录行尾, 取 `\\n` / `\\r\\n` / `\\r`
+    :param encoding: 文件编码; 默认 `utf-8`, 不写 BOM
+    :raises OSError: 目录不存在或不可写
+    :raises TypeError: 记录是字符串 / 字节串, 或单元格类型不支持
+    :raises ValueError: 记录为空、`delimiter` / `quotechar` / `lineterminator` 不合法
+    """
+    text = dumps(rows, delimiter=delimiter, quotechar=quotechar,
+                 lineterminator=lineterminator)
+    with open(path, "w", encoding=encoding, newline="") as stream:
+        stream.write(text)
+
+
+def _check_dialect(delimiter: str, quotechar: str) -> None:
+    """校验分隔符与引号字符
+
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :raises ValueError: 不是单个字符, 是 CR / LF, 或两者相同
+    """
+    for name, value in (("delimiter", delimiter), ("quotechar", quotechar)):
+        if not isinstance(value, str) or len(value) != 1:
+            raise ValueError(f"{name} 必须是单个字符")
+        if value in "\r\n":
+            raise ValueError(f"{name} 不能是 CR 或 LF")
+    if delimiter == quotechar:
+        raise ValueError("delimiter 与 quotechar 不能相同")
+
+
+def _consume_newline(text: str, index: int) -> int:
+    """跨过当前位置的记录行尾
+
+    :param text: CSV 全文
+    :param index: 指向 CR 或 LF 的下标
+    :return: 行尾之后的下标; CRLF 作为一个行尾
+    """
+    if text[index] == "\r" and index + 1 < len(text) and text[index + 1] == "\n":
+        return index + 2
+    return index + 1
+
+
+def _parse_field(text: str, index: int, line: int,
+                 delimiter: str, quotechar: str) -> tuple[str, int, int]:
+    """从 `index` 起解析一个字段
+
+    :param text: CSV 全文
+    :param index: 字段起始下标; 可以等于 `len(text)`, 表示行尾的最后一个空字段
+    :param line: `index` 所在行号, 1 起算
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :return: (字段文本, 字段之后的下标, 字段之后的当前行号)
+    :raises CsvError: 引号未闭合、引号闭合后有多余字符、未加引号的字段里出现引号
+    """
+    length = len(text)
+    if index >= length or text[index] != quotechar:
+        start = index
+        while index < length and text[index] != delimiter and text[index] not in "\r\n":
+            if text[index] == quotechar:
+                raise CsvError("未加引号的字段里出现引号", line)
+            index += 1
+        return text[start:index], index, line
+
+    index += 1
+    parts: list[str] = []
+    while True:
+        if index >= length:
+            raise CsvError("引号未闭合", line)
+        char = text[index]
+        if char == quotechar:
+            if index + 1 < length and text[index + 1] == quotechar:
+                parts.append(quotechar)
+                index += 2
+                continue
+            index += 1
+            break
+        if char == "\r":
+            if index + 1 < length and text[index + 1] == "\n":
+                parts.append("\r\n")
+                index += 2
+            else:
+                parts.append(char)
+                index += 1
+            line += 1
+            continue
+        if char == "\n":
+            parts.append(char)
+            index += 1
+            line += 1
+            continue
+        parts.append(char)
+        index += 1
+    if index < length and text[index] != delimiter and text[index] not in "\r\n":
+        raise CsvError("引号闭合后有多余字符", line)
+    return "".join(parts), index, line
+
+
+def _format_cell(value: Any, delimiter: str, quotechar: str, single: bool) -> str:
+    """把一个单元格格式化成 CSV 字段
+
+    :param value: 单元格值
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :param single: 该记录是否只有一个字段; 单字段空值要写成 `""` 以区别于空行
+    :return: 字段文本, 必要时已加引号并转义
+    :raises TypeError: 单元格类型不支持
+    """
+    text = _cell_text(value)
+    if text == "" and single:
+        return quotechar + quotechar
+    if any(char in text for char in (delimiter, quotechar, "\r", "\n")):
+        escaped = text.replace(quotechar, quotechar + quotechar)
+        return quotechar + escaped + quotechar
+    return text
+
+
+def _cell_text(value: Any) -> str:
+    """把单元格值转成文本
+
+    :param value: `str` / `int` / `float` / `bool` / `None`
+    :return: 文本形式; `None` 是空串, 布尔是 `true` / `false`
+    :raises TypeError: 其它类型
+    """
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        if math.isnan(value):
+            return "nan"
+        if math.isinf(value):
+            return "-inf" if value < 0 else "inf"
+        return repr(value)
+    if isinstance(value, str):
+        return value
+    raise TypeError(f"无法写成 CSV 的单元格类型: {type(value).__name__}")
