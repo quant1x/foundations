@@ -13,6 +13,7 @@
 #include <sstream>
 #include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "mpr/yaml/yaml.h"
 
@@ -674,6 +675,58 @@ namespace mpr::yaml {
             std::string trailing;
         };
 
+        /// 把合并键的值拆成若干映射。
+        std::vector<std::shared_ptr<Mapping>> merge_sources(const Value &node, std::size_t line) {
+            if (const auto *mapping = std::get_if<std::shared_ptr<Mapping>>(&node.data)) {
+                return {*mapping};
+            }
+            if (const auto *sequence = std::get_if<std::shared_ptr<Sequence>>(&node.data)) {
+                std::vector<std::shared_ptr<Mapping>> sources;
+                for (const SequenceItem &item : (*sequence)->items) {
+                    const auto *mapping = std::get_if<std::shared_ptr<Mapping>>(&item.value.data);
+                    if (mapping == nullptr) {
+                        throw Error(ErrorKind::syntax, line, "合并键的值必须是映射或映射序列");
+                    }
+                    sources.push_back(*mapping);
+                }
+                return sources;
+            }
+            throw Error(ErrorKind::syntax, line, "合并键的值必须是映射或映射序列");
+        }
+
+        /// 把若干映射的条目并进目标映射, 先到的优先。
+        void merge_into(Mapping                                      &mapping,
+                        const std::vector<std::shared_ptr<Mapping>>  &sources,
+                        const std::unordered_set<std::string>        &explicit_keys,
+                        std::unordered_map<std::string, std::size_t> &merged) {
+            for (const auto &source : sources) {
+                for (const MappingEntry &item : source->entries) {
+                    if (explicit_keys.contains(item.key) || merged.contains(item.key)) {
+                        continue;
+                    }
+                    merged.emplace(item.key, mapping.entries.size());
+                    mapping.entries.push_back(MappingEntry{item.key, item.value, {}, {}});
+                }
+            }
+        }
+
+        /// 放一个显式条目: 同名时覆盖已合并的值并保留位置。
+        void place_entry(Mapping                                            &mapping,
+                         MappingEntry                                        entry,
+                         std::unordered_set<std::string>                    &explicit_keys,
+                         const std::unordered_map<std::string, std::size_t> &merged,
+                         std::size_t                                         line) {
+            if (!explicit_keys.insert(entry.key).second) {
+                throw Error(ErrorKind::syntax, line, "键重复: " + entry.key);
+            }
+            const auto position = merged.find(entry.key);
+            if (position != merged.end()) {
+                mapping.entries[position->second] = std::move(entry);
+                return;
+            }
+            mapping.entries.push_back(std::move(entry));
+        }
+
         struct FirstItem {
             std::string text;
             std::size_t index = 0;
@@ -862,16 +915,19 @@ namespace mpr::yaml {
             }
 
             Value parse_mapping(std::size_t indent, const std::optional<FirstEntry> &first) {
-                auto                     mapping = std::make_shared<Mapping>();
-                std::vector<std::string> seen;
-                auto                     duplicate = [&seen](const std::string &key) {
-                    return std::find(seen.begin(), seen.end(), key) != seen.end();
-                };
+                auto                                         mapping = std::make_shared<Mapping>();
+                std::unordered_set<std::string>              explicit_keys;
+                std::unordered_map<std::string, std::size_t> merged;
                 if (first) {
-                    MappingEntry entry = parse_entry(
-                        first->raw_key, first->rest, indent, first->index, first->trailing);
-                    seen.push_back(entry.key);
-                    mapping->entries.push_back(std::move(entry));
+                    add_entry(*mapping,
+                              first->raw_key,
+                              first->rest,
+                              indent,
+                              first->index,
+                              first->trailing,
+                              {},
+                              explicit_keys,
+                              merged);
                 }
                 while (const auto index = peek_content()) {
                     const std::string_view line   = lines_[*index];
@@ -891,20 +947,37 @@ namespace mpr::yaml {
                     if (!key_split) {
                         throw Error(ErrorKind::syntax, *index + 1, "此处应为映射键");
                     }
-                    auto         head  = take_pending(*index);
-                    MappingEntry entry = parse_entry(std::string(key_split->key),
-                                                     std::string(key_split->rest),
-                                                     indent,
-                                                     *index,
-                                                     std::string(inline_comment));
-                    if (duplicate(entry.key)) {
-                        throw Error(ErrorKind::syntax, *index + 1, "键重复: " + entry.key);
-                    }
-                    seen.push_back(entry.key);
-                    entry.head = std::move(head);
-                    mapping->entries.push_back(std::move(entry));
+                    add_entry(*mapping,
+                              std::string(key_split->key),
+                              std::string(key_split->rest),
+                              indent,
+                              *index,
+                              std::string(inline_comment),
+                              take_pending(*index),
+                              explicit_keys,
+                              merged);
                 }
                 return Value(mapping);
+            }
+
+            void add_entry(Mapping                                      &mapping,
+                           const std::string                            &raw_key,
+                           const std::string                            &rest,
+                           std::size_t                                   indent,
+                           std::size_t                                   index,
+                           const std::string                            &trailing,
+                           std::vector<std::string>                      head,
+                           std::unordered_set<std::string>              &explicit_keys,
+                           std::unordered_map<std::string, std::size_t> &merged) {
+                if (raw_key == "<<") {
+                    pos_        = index + 1;
+                    Value value = parse_value(rest, indent, index);
+                    merge_into(mapping, merge_sources(value, index + 1), explicit_keys, merged);
+                    return;
+                }
+                MappingEntry entry = parse_entry(raw_key, rest, indent, index, trailing);
+                entry.head         = std::move(head);
+                place_entry(mapping, std::move(entry), explicit_keys, merged, index + 1);
             }
 
             MappingEntry parse_entry(const std::string &raw_key,
@@ -913,11 +986,8 @@ namespace mpr::yaml {
                                      std::size_t        index,
                                      const std::string &trailing) {
                 const std::string key = parse_key(raw_key, index + 1);
-                if (key == "<<") {
-                    throw Error(ErrorKind::unsupported, index + 1, "合并键 `<<` 未实现");
-                }
-                pos_        = index + 1;
-                Value value = parse_value(rest, indent, index);
+                pos_                  = index + 1;
+                Value value           = parse_value(rest, indent, index);
                 return MappingEntry{key, std::move(value), {}, trailing};
             }
 
@@ -1419,8 +1489,9 @@ namespace mpr::yaml {
 
                 Value mapping() {
                     ++pos_;
-                    auto                     mapping = std::make_shared<Mapping>();
-                    std::vector<std::string> seen;
+                    auto                                         mapping = std::make_shared<Mapping>();
+                    std::unordered_set<std::string>              explicit_keys;
+                    std::unordered_map<std::string, std::size_t> merged;
                     while (true) {
                         skip();
                         const char character = text_.at(pos_);
@@ -1428,22 +1499,25 @@ namespace mpr::yaml {
                             ++pos_;
                             return Value(mapping);
                         }
-                        Value key_node = value(true);
+                        const bool quoted   = character == '\'' || character == '"';
+                        Value      key_node = value(true);
                         if (std::holds_alternative<std::shared_ptr<Mapping>>(key_node.data) ||
                             std::holds_alternative<std::shared_ptr<Sequence>>(key_node.data)) {
                             throw Error(ErrorKind::unsupported, line_, "非标量键未实现");
                         }
                         const std::string key = key_text(key_node);
-                        if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
-                            throw Error(ErrorKind::syntax, line_, "键重复: " + key);
-                        }
-                        seen.push_back(key);
                         skip();
                         if (text_.at(pos_) != ':') {
                             throw Error(ErrorKind::syntax, line_, "流式映射缺 `:`");
                         }
                         ++pos_;
-                        mapping->entries.push_back(MappingEntry{key, value(false), {}, {}});
+                        Value item = value(false);
+                        if (key == "<<" && !quoted) {
+                            merge_into(*mapping, merge_sources(item, line_), explicit_keys, merged);
+                        } else {
+                            place_entry(
+                                *mapping, MappingEntry{key, std::move(item), {}, {}}, explicit_keys, merged, line_);
+                        }
                         skip();
                         if (text_.at(pos_) == ',') {
                             ++pos_;

@@ -8,7 +8,7 @@
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 //! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
 //! `unsupported`; 多行引号标量按语法错误拒绝。整数按 i64 承载,
 //! 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 //!
@@ -740,6 +740,27 @@ fn keyText(allocator: std.mem.Allocator, value: Value) ![]const u8 {
     };
 }
 
+fn mergeSources(node: Node, line: usize, parser: *Parser) ParseError![]const *Mapping {
+    switch (node.value) {
+        .mapping => |mapping| {
+            const sources = try parser.allocator.alloc(*Mapping, 1);
+            sources[0] = mapping;
+            return sources;
+        },
+        .sequence => |sequence| {
+            var sources = std.ArrayList(*Mapping).empty;
+            for (sequence.items) |item| {
+                switch (item.value.value) {
+                    .mapping => |mapping| try sources.append(parser.allocator, mapping),
+                    else => return parser.fail(.syntax, line, "合并键的值必须是映射或映射序列", .{}),
+                }
+            }
+            return sources.toOwnedSlice(parser.allocator);
+        },
+        else => return parser.fail(.syntax, line, "合并键的值必须是映射或映射序列", .{}),
+    }
+}
+
 fn scalarFromText(allocator: std.mem.Allocator, text: []const u8, line: usize, parser: *Parser, tag: ?[]const u8) !Value {
     const trimmed = trimSpace(text);
     const quoted = trimmed.len > 0 and (trimmed[0] == '\'' or trimmed[0] == '"');
@@ -943,11 +964,12 @@ const Parser = struct {
     fn parseMapping(self: *Parser, indent: usize, first: ?FirstEntry) ParseError!*Mapping {
         const mapping = try self.allocator.create(Mapping);
         var entries = std.ArrayList(MappingEntry).empty;
-        var seen = std.ArrayList([]const u8).empty;
+        var explicit = std.StringHashMap(void).init(self.allocator);
+        defer explicit.deinit();
+        var merged = std.StringHashMap(usize).init(self.allocator);
+        defer merged.deinit();
         if (first) |entry| {
-            const parsed = try self.parseEntry(entry.raw_key, entry.rest, indent, entry.index, entry.trailing);
-            try seen.append(self.allocator, parsed.key);
-            try entries.append(self.allocator, parsed);
+            try self.addEntry(&entries, entry.raw_key, entry.rest, indent, entry.index, entry.trailing, &.{}, &explicit, &merged);
         }
         while (self.peekContent()) |index| {
             const line = self.lines[index];
@@ -959,21 +981,46 @@ const Parser = struct {
             const parts = splitComment(text);
             const key_split = splitKey(parts.content) orelse return self.fail(.syntax, index + 1, "此处应为映射键", .{});
             const head = try self.takePending(index);
-            var entry = try self.parseEntry(key_split.key, key_split.rest, indent, index, parts.comment);
-            for (seen.items) |key| {
-                if (eql(key, entry.key)) return self.fail(.syntax, index + 1, "键重复: {s}", .{entry.key});
-            }
-            try seen.append(self.allocator, entry.key);
-            entry.head = head;
-            try entries.append(self.allocator, entry);
+            try self.addEntry(&entries, key_split.key, key_split.rest, indent, index, parts.comment, head, &explicit, &merged);
         }
         mapping.* = .{ .entries = try entries.toOwnedSlice(self.allocator) };
         return mapping;
     }
 
+    fn addEntry(self: *Parser, entries: *std.ArrayList(MappingEntry), raw_key: []const u8, rest: []const u8, indent: usize, index: usize, trailing: []const u8, head: []const []const u8, explicit: *std.StringHashMap(void), merged: *std.StringHashMap(usize)) ParseError!void {
+        if (eql(raw_key, "<<")) {
+            self.pos = index + 1;
+            const value = try self.parseValue(rest, indent, index);
+            try self.mergeInto(entries, try mergeSources(value, index + 1, self), explicit, merged);
+            return;
+        }
+        var entry = try self.parseEntry(raw_key, rest, indent, index, trailing);
+        entry.head = head;
+        try self.placeEntry(entries, entry, explicit, merged, index + 1);
+    }
+
+    fn mergeInto(self: *Parser, entries: *std.ArrayList(MappingEntry), sources: []const *Mapping, explicit: *std.StringHashMap(void), merged: *std.StringHashMap(usize)) ParseError!void {
+        for (sources) |source| {
+            for (source.entries) |item| {
+                if (explicit.contains(item.key) or merged.contains(item.key)) continue;
+                try merged.put(item.key, entries.items.len);
+                try entries.append(self.allocator, .{ .key = item.key, .value = item.value });
+            }
+        }
+    }
+
+    fn placeEntry(self: *Parser, entries: *std.ArrayList(MappingEntry), entry: MappingEntry, explicit: *std.StringHashMap(void), merged: *std.StringHashMap(usize), line: usize) ParseError!void {
+        if (explicit.contains(entry.key)) return self.fail(.syntax, line, "键重复: {s}", .{entry.key});
+        try explicit.put(entry.key, {});
+        if (merged.get(entry.key)) |position| {
+            entries.items[position] = entry;
+            return;
+        }
+        try entries.append(self.allocator, entry);
+    }
+
     fn parseEntry(self: *Parser, raw_key: []const u8, rest: []const u8, indent: usize, index: usize, trailing: []const u8) ParseError!MappingEntry {
         const key = try self.parseKey(raw_key, index + 1);
-        if (eql(key, "<<")) return self.fail(.unsupported, index + 1, "合并键 `<<` 未实现", .{});
         self.pos = index + 1;
         const value = try self.parseValue(rest, indent, index);
         return .{ .key = key, .value = value, .trailing = trailing };
@@ -1350,7 +1397,10 @@ const FlowParser = struct {
         self.pos += 1;
         const result = try self.allocator.create(Mapping);
         var entries = std.ArrayList(MappingEntry).empty;
-        var seen = std.ArrayList([]const u8).empty;
+        var explicit = std.StringHashMap(void).init(self.allocator);
+        defer explicit.deinit();
+        var merged = std.StringHashMap(usize).init(self.allocator);
+        defer merged.deinit();
         while (true) {
             self.skip();
             if (self.pos >= self.text.len) return self.parser.fail(.syntax, self.line, "流式映射未闭合", .{});
@@ -1359,6 +1409,7 @@ const FlowParser = struct {
                 result.* = .{ .entries = try entries.toOwnedSlice(self.allocator) };
                 return result;
             }
+            const quoted = self.text[self.pos] == '\'' or self.text[self.pos] == '"';
             const key_node = try self.value(true);
             const key = switch (key_node.value) {
                 .string => |text| text,
@@ -1368,14 +1419,15 @@ const FlowParser = struct {
                 .float => |number| try formatFloat(self.allocator, number),
                 else => return self.parser.fail(.unsupported, self.line, "非标量键未实现", .{}),
             };
-            for (seen.items) |item| {
-                if (eql(item, key)) return self.parser.fail(.syntax, self.line, "键重复: {s}", .{key});
-            }
-            try seen.append(self.allocator, key);
             self.skip();
             if (self.pos >= self.text.len or self.text[self.pos] != ':') return self.parser.fail(.syntax, self.line, "流式映射缺 `:`", .{});
             self.pos += 1;
-            try entries.append(self.allocator, .{ .key = key, .value = try self.value(false) });
+            const item_value = try self.value(false);
+            if (eql(key, "<<") and !quoted) {
+                try self.parser.mergeInto(&entries, try mergeSources(item_value, self.line, self.parser), &explicit, &merged);
+            } else {
+                try self.parser.placeEntry(&entries, .{ .key = key, .value = item_value }, &explicit, &merged, self.line);
+            }
             self.skip();
             if (self.pos < self.text.len and self.text[self.pos] == ',') {
                 self.pos += 1;

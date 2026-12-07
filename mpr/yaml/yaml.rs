@@ -9,7 +9,7 @@
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 //! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
 //! [`ErrorKind::Unsupported`]; 多行引号标量按语法错误拒绝。
 //! 整数按 `i64` 承载, 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 
@@ -1351,11 +1351,20 @@ impl Parser {
             entries: Vec::new(),
             trailing: None,
         };
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut explicit: HashSet<String> = HashSet::new();
+        let mut merged: HashMap<String, usize> = HashMap::new();
         if let Some((raw_key, rest, first_index, first_trailing)) = first {
-            let entry = self.parse_entry(&raw_key, &rest, indent, first_index, first_trailing)?;
-            seen.insert(entry.key.clone());
-            mapping.entries.push(entry);
+            self.add_entry(
+                &mut mapping,
+                &raw_key,
+                &rest,
+                indent,
+                first_index,
+                first_trailing,
+                Vec::new(),
+                &mut explicit,
+                &mut merged,
+            )?;
         }
         while let Some(index) = self.peek_content() {
             let line = self.lines[index].clone();
@@ -1375,24 +1384,44 @@ impl Parser {
                 return Err(YamlError::syntax(index + 1, "此处应为映射键"));
             };
             let head = self.take_pending(index);
-            let entry = self.parse_entry(
+            self.add_entry(
+                &mut mapping,
                 raw_key,
                 rest,
                 indent,
                 index,
                 inline_comment.map(str::to_string),
+                head,
+                &mut explicit,
+                &mut merged,
             )?;
-            if !seen.insert(entry.key.clone()) {
-                return Err(YamlError::syntax(
-                    index + 1,
-                    format!("键重复: {}", entry.key),
-                ));
-            }
-            let mut entry = entry;
-            entry.head = head;
-            mapping.entries.push(entry);
         }
         Ok(mapping)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_entry(
+        &mut self,
+        mapping: &mut Mapping,
+        raw_key: &str,
+        rest: &str,
+        indent: usize,
+        index: usize,
+        trailing: Option<String>,
+        head: Vec<String>,
+        explicit: &mut HashSet<String>,
+        merged: &mut HashMap<String, usize>,
+    ) -> Result<(), YamlError> {
+        if raw_key == "<<" {
+            self.pos = index + 1;
+            let value = self.parse_value(rest, indent, index)?;
+            let sources = merge_sources(value, index + 1)?;
+            merge_into(mapping, sources, explicit, merged);
+            return Ok(());
+        }
+        let mut entry = self.parse_entry(raw_key, rest, indent, index, trailing)?;
+        entry.head = head;
+        place_entry(mapping, entry, explicit, merged, index + 1)
     }
 
     fn parse_entry(
@@ -1404,9 +1433,6 @@ impl Parser {
         trailing: Option<String>,
     ) -> Result<MappingEntry, YamlError> {
         let key = self.parse_key(raw_key, index + 1)?;
-        if key == "<<" {
-            return Err(YamlError::unsupported(index + 1, "合并键 `<<` 未实现"));
-        }
         self.pos = index + 1;
         let value = self.parse_value(rest, indent, index)?;
         Ok(MappingEntry {
@@ -2095,7 +2121,8 @@ impl<'a> FlowParser<'a> {
             entries: Vec::new(),
             trailing: None,
         };
-        let mut seen: HashSet<String> = HashSet::new();
+        let mut explicit: HashSet<String> = HashSet::new();
+        let mut merged: HashMap<String, usize> = HashMap::new();
         loop {
             self.skip();
             if self.pos >= self.text.len() {
@@ -2105,27 +2132,36 @@ impl<'a> FlowParser<'a> {
                 self.pos += 1;
                 return Ok(mapping);
             }
+            let quoted = matches!(self.text.as_bytes()[self.pos], b'\'' | b'"');
             let key_node = self.value(true)?;
             let key_value = match &key_node {
                 Node::Scalar(scalar) => scalar.value.clone(),
                 _ => return Err(YamlError::unsupported(self.line, "非标量键未实现")),
             };
             let key = scalar_to_key(&key_value);
-            if !seen.insert(key.clone()) {
-                return Err(YamlError::syntax(self.line, format!("键重复: {key}")));
-            }
             self.skip();
             if self.pos >= self.text.len() || self.text.as_bytes()[self.pos] != b':' {
                 return Err(YamlError::syntax(self.line, "流式映射缺 `:`"));
             }
             self.pos += 1;
             let value = self.value(false)?;
-            mapping.entries.push(MappingEntry {
-                key,
-                value,
-                head: Vec::new(),
-                trailing: None,
-            });
+            if key == "<<" && !quoted {
+                let sources = merge_sources(value, self.line)?;
+                merge_into(&mut mapping, sources, &explicit, &mut merged);
+            } else {
+                place_entry(
+                    &mut mapping,
+                    MappingEntry {
+                        key,
+                        value,
+                        head: Vec::new(),
+                        trailing: None,
+                    },
+                    &mut explicit,
+                    &merged,
+                    self.line,
+                )?;
+            }
             self.skip();
             if self.pos < self.text.len() && self.text.as_bytes()[self.pos] == b',' {
                 self.pos += 1;
@@ -2142,6 +2178,63 @@ impl<'a> FlowParser<'a> {
             }
         }
     }
+}
+
+fn merge_sources(node: Node, line: usize) -> Result<Vec<Mapping>, YamlError> {
+    match node {
+        Node::Mapping(mapping) => Ok(vec![mapping]),
+        Node::Sequence(sequence) => {
+            let mut sources = Vec::with_capacity(sequence.items.len());
+            for item in sequence.items {
+                match item.value {
+                    Node::Mapping(mapping) => sources.push(mapping),
+                    _ => return Err(YamlError::syntax(line, "合并键的值必须是映射或映射序列")),
+                }
+            }
+            Ok(sources)
+        }
+        Node::Scalar(_) => Err(YamlError::syntax(line, "合并键的值必须是映射或映射序列")),
+    }
+}
+
+fn merge_into(
+    mapping: &mut Mapping,
+    sources: Vec<Mapping>,
+    explicit: &HashSet<String>,
+    merged: &mut HashMap<String, usize>,
+) {
+    for source in sources {
+        for item in source.entries {
+            if explicit.contains(&item.key) || merged.contains_key(&item.key) {
+                continue;
+            }
+            merged.insert(item.key.clone(), mapping.entries.len());
+            mapping.entries.push(MappingEntry {
+                key: item.key,
+                value: item.value,
+                head: Vec::new(),
+                trailing: None,
+            });
+        }
+    }
+}
+
+fn place_entry(
+    mapping: &mut Mapping,
+    entry: MappingEntry,
+    explicit: &mut HashSet<String>,
+    merged: &HashMap<String, usize>,
+    line: usize,
+) -> Result<(), YamlError> {
+    if !explicit.insert(entry.key.clone()) {
+        return Err(YamlError::syntax(line, format!("键重复: {}", entry.key)));
+    }
+    if let Some(position) = merged.get(&entry.key) {
+        mapping.entries[*position] = entry;
+        return Ok(());
+    }
+    mapping.entries.push(entry);
+    Ok(())
 }
 
 fn emit_root(root: &Node, lines: &mut Vec<String>) {

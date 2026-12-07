@@ -562,12 +562,10 @@ fn rejected_inputs() {
 
 #[test]
 fn unsupported_inputs() {
-    for text in ["? a\n: 1\n", "a: 1\n<<: {b: 2}\n"] {
-        assert_eq!(
-            loads(text).expect_err("应当报错").kind(),
-            ErrorKind::Unsupported
-        );
-    }
+    assert_eq!(
+        loads("? a\n: 1\n").expect_err("应当报错").kind(),
+        ErrorKind::Unsupported
+    );
     assert_eq!(
         loads("%YAML 1.2\n---\na: 1\n")
             .expect_err("应当报错")
@@ -1090,4 +1088,111 @@ fn advanced_error_regions() {
     ] {
         assert!(loads(text).is_err(), "{text:?} 应当报错");
     }
+}
+
+#[test]
+fn merge_block() {
+    let value = parsed("base: &b\n  a: 1\n  b: 2\nchild:\n  <<: *b\n  b: 3\n")
+        .value()
+        .expect("文档");
+    assert_eq!(
+        lookup(&value, "base"),
+        &mapping(vec![("a", Value::Int(1)), ("b", Value::Int(2))])
+    );
+    assert_eq!(
+        lookup(&value, "child"),
+        &mapping(vec![("a", Value::Int(1)), ("b", Value::Int(3))])
+    );
+}
+
+#[test]
+fn merge_order() {
+    let value = parsed(
+        "a: &a {x: 1, y: 1}\nb: &b {y: 2, z: 2}\nc:\n  <<: [*a, *b]\nd:\n  x: 9\n  <<: *a\n",
+    )
+    .value()
+    .expect("文档");
+    assert_eq!(
+        lookup(&value, "c"),
+        &mapping(vec![
+            ("x", Value::Int(1)),
+            ("y", Value::Int(1)),
+            ("z", Value::Int(2))
+        ])
+    );
+    assert_eq!(
+        lookup(&value, "d"),
+        &mapping(vec![("x", Value::Int(9)), ("y", Value::Int(1))])
+    );
+}
+
+#[test]
+fn merge_keeps_position() {
+    let value = parsed("b: &b\n  a: 1\n  c: 2\nchild:\n  <<: *b\n  a: 9\n")
+        .value()
+        .expect("文档");
+    assert_eq!(
+        lookup(&value, "child"),
+        &mapping(vec![("a", Value::Int(9)), ("c", Value::Int(2))])
+    );
+}
+
+#[test]
+fn merge_forms() {
+    assert_eq!(
+        parsed("<<: {a: 1}\n").value().expect("文档"),
+        mapping(vec![("a", Value::Int(1))])
+    );
+    let value = parsed("a: &b {x: 1}\nc: {<<: *b, y: 2}\n")
+        .value()
+        .expect("文档");
+    assert_eq!(
+        lookup(&value, "c"),
+        &mapping(vec![("x", Value::Int(1)), ("y", Value::Int(2))])
+    );
+    let value = parsed("a: &b {x: 1}\nc: {y: 2, <<: *b}\n")
+        .value()
+        .expect("文档");
+    assert_eq!(
+        lookup(&value, "c"),
+        &mapping(vec![("y", Value::Int(2)), ("x", Value::Int(1))])
+    );
+}
+
+#[test]
+fn merge_quoted_key_is_literal() {
+    for text in ["'<<': 1\n", "{'<<': 1}\n", "{\"<<\": 1}\n"] {
+        assert_eq!(
+            parsed(text).value().expect("文档"),
+            mapping(vec![("<<", Value::Int(1))]),
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn merge_errors() {
+    for text in [
+        "a: 1\n<<: 2\n",
+        "a: 1\n<<: [1]\n",
+        "a: &s 1\nb:\n  <<: *s\n",
+        "a: {<<: 1}\n",
+        "a: {<<: [1]}\n",
+        "a: &s 1\nb: {<<: *s}\n",
+        "<<: *x\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
+fn merge_round_trip() {
+    let document = parsed("b: &b\n  a: 1\nc:\n  <<: *b\n  d: 2\n");
+    let text = dumps(&document);
+    assert!(!text.contains("<<"), "{text:?}");
+    let value = loads(&text).expect("往返").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "c"),
+        &mapping(vec![("a", Value::Int(1)), ("d", Value::Int(2))])
+    );
 }

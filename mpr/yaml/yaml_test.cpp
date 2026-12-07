@@ -336,7 +336,6 @@ namespace {
             check("error/" + text.substr(0, 8), raises_any(text));
         }
         check("error/unsupported-complex", raises([] { (void)loads("? a\n: 1\n"); }, ErrorKind::unsupported));
-        check("error/unsupported-merge", raises([] { (void)loads("a: 1\n<<: {b: 2}\n"); }, ErrorKind::unsupported));
         check("error/unsupported-flow-key", raises_any("a: 1\n[1]: 2\n"));
         check("error/unsupported-brace-key", raises_any("a: 1\n{b}: 2\n"));
         check("error/unsupported-directive",
@@ -561,6 +560,65 @@ b: !!str *x
         }
         check("adv/error-multi", raises_any("a: 1\n...\nb: 2\n"));
         check("adv/error-inline-marker", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
+    }
+
+    void merge() {
+        const Document block = parsed("base: &b\n  a: 1\n  b: 2\nchild:\n  <<: *b\n  b: 3\n");
+        check("merge/block-base", is_int(lookup(lookup(*block.root, "base"), "b"), 2));
+        const Value &child = lookup(*block.root, "child");
+        check("merge/block-a", is_int(lookup(child, "a"), 1));
+        check("merge/block-override", is_int(lookup(child, "b"), 3));
+        check("merge/block-size", std::get<std::shared_ptr<Mapping>>(child.data)->entries.size() == 2);
+
+        const Document order = parsed(
+            "a: &a {x: 1, y: 1}\nb: &b {y: 2, z: 2}\nc:\n  <<: [*a, *b]\nd:\n  x: 9\n  <<: *a\n");
+        const Value &first = lookup(*order.root, "c");
+        check("merge/order-x", is_int(lookup(first, "x"), 1));
+        check("merge/order-y", is_int(lookup(first, "y"), 1));
+        check("merge/order-z", is_int(lookup(first, "z"), 2));
+        const Value &second = lookup(*order.root, "d");
+        check("merge/order-explicit", is_int(lookup(second, "x"), 9));
+        check("merge/order-tail", is_int(lookup(second, "y"), 1));
+
+        const Document position = parsed("b: &b\n  a: 1\n  c: 2\nchild:\n  <<: *b\n  a: 9\n");
+        const auto    &entries  = std::get<std::shared_ptr<Mapping>>(lookup(*position.root, "child").data)->entries;
+        check("merge/position-first", entries[0].key == "a");
+        check("merge/position-value", is_int(entries[0].value, 9));
+
+        check("merge/root", is_int(lookup(*parsed("<<: {a: 1}\n").root, "a"), 1));
+        const Document flow = parsed("a: &b {x: 1}\nc: {<<: *b, y: 2}\n");
+        check("merge/flow", is_int(lookup(lookup(*flow.root, "c"), "y"), 2));
+        const Document flow_first = parsed("a: &b {x: 1}\nc: {y: 2, <<: *b}\n");
+        check("merge/flow-order", is_int(lookup(lookup(*flow_first.root, "c"), "x"), 1));
+
+        check("merge/quoted", is_int(lookup(*parsed("'<<': 1\n").root, "<<"), 1));
+        check("merge/quoted-flow", is_int(lookup(*parsed("{'<<': 1}\n").root, "<<"), 1));
+        check("merge/quoted-double", is_int(lookup(*parsed("{\"<<\": 1}\n").root, "<<"), 1));
+
+        for (const std::string &text : {std::string(R"yaml(a: 1
+<<: 2
+)yaml"),
+                                        std::string(R"yaml(a: 1
+<<: [1]
+)yaml"),
+                                        std::string(R"yaml(a: &s 1
+b:
+  <<: *s
+)yaml"),
+                                        std::string(R"yaml(a: {<<: 1}
+)yaml"),
+                                        std::string(R"yaml(a: {<<: [1]}
+)yaml"),
+                                        std::string(R"yaml(<<: *x
+)yaml")}) {
+            check("merge/error", raises_any(text));
+        }
+
+        const Document    document = parsed("b: &b\n  a: 1\nc:\n  <<: *b\n  d: 2\n");
+        const std::string text     = dumps(document);
+        check("merge/dump-expanded", text.find("<<") == std::string::npos);
+        const Document round = parsed(text);
+        check("merge/round-trip", is_int(lookup(lookup(*round.root, "c"), "a"), 1));
     }
 
     void advanced_edges() {
@@ -869,6 +927,7 @@ int main() {
     number_edges();
     emission_edges();
     advanced();
+    merge();
     advanced_edges();
     if (failures == 0) {
         std::cout << "all yaml tests passed\n";

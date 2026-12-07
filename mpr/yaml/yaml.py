@@ -11,7 +11,7 @@
 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 字面与折叠块标量、锚点与别名、core 标签 (`!!str` / `!!int` / `!!float` / `!!bool` / `!!null` /
 `!!map` / `!!seq`)、多文档流, 以及 `null` / 布尔 / 整数 / 浮点数。**不**实现 `%` 指令、
-复杂键 (`? `)、合并键 (`<<`)、行内 `--- content` —— 命中这些写法抛 :class:`YamlUnsupportedError`
+复杂键 (`? `)、行内 `--- content` —— 命中这些写法抛 :class:`YamlUnsupportedError`
 (它同时是 :class:`NotImplementedError`), 不用空值或截断糊过去; 多行引号标量按语法错误拒绝。
 规则口径 (类型解析表、版式、失败约定) 见同目录 `yaml.md`; 本模块只解析数据, 不校验业务字段。
 """
@@ -616,6 +616,65 @@ def _key_text(value: Any) -> str:
     return str(value)
 
 
+def _merge_sources(node: Node, line: int) -> list[Mapping]:
+    """把合并键的值拆成若干映射
+
+    :param node: 合并键的值节点
+    :param line: 行号, 用于报错
+    :return: 映射表, 按声明顺序
+    :raises YamlError: 值既不是映射也不是映射序列
+    """
+    if isinstance(node, Mapping):
+        return [node]
+    if isinstance(node, Sequence):
+        sources: list[Mapping] = []
+        for item in node.items:
+            if not isinstance(item.value, Mapping):
+                raise YamlError("合并键的值必须是映射或映射序列", line)
+            sources.append(item.value)
+        return sources
+    raise YamlError("合并键的值必须是映射或映射序列", line)
+
+
+def _merge_into(mapping: Mapping, sources: list[Mapping], explicit: set[str],
+                merged: dict[str, int]) -> None:
+    """把若干映射的条目并进目标映射, 先到的优先
+
+    :param mapping: 目标映射
+    :param sources: 合并来源
+    :param explicit: 已出现的显式键
+    :param merged: 已并入的键到条目下标的映射
+    :return: 无
+    """
+    for source in sources:
+        for item in source.entries:
+            if item.key in explicit or item.key in merged:
+                continue
+            merged[item.key] = len(mapping.entries)
+            mapping.entries.append(MappingEntry(item.key, item.value))
+
+
+def _place_entry(mapping: Mapping, entry: MappingEntry, explicit: set[str],
+                 merged: dict[str, int], line: int) -> None:
+    """放一个显式条目: 同名时覆盖已合并的值并保留位置
+
+    :param mapping: 目标映射
+    :param entry: 条目
+    :param explicit: 已出现的显式键
+    :param merged: 已并入的键到条目下标的映射
+    :param line: 行号, 用于报错
+    :return: 无
+    :raises YamlError: 显式键重复
+    """
+    if entry.key in explicit:
+        raise YamlError(f"键重复: {entry.key}", line)
+    explicit.add(entry.key)
+    if entry.key in merged:
+        mapping.entries[merged[entry.key]] = entry
+        return
+    mapping.entries.append(entry)
+
+
 def _scalar(text: str, line: int, tag: str | None = None) -> Scalar:
     """解析一个已经独立的标量文本
 
@@ -928,16 +987,16 @@ class _Parser:
         :param indent: 键所在列
         :param first: 紧凑写法里已取出的首条目 `(键, 余下部分, 行下标, 行尾注释)`
         :return: 映射节点
-        :raises YamlError: 键重复、缩进不一致
+        :raises YamlError: 键重复、缩进不一致、合并值不合法
         :raises YamlUnsupportedError: 命中未实现的写法
         """
         mapping = Mapping()
-        seen: set[str] = set()
+        explicit: set[str] = set()
+        merged: dict[str, int] = {}
         if first is not None:
             raw_key, rest, first_index, first_trailing = first
-            entry = self._parse_entry(raw_key, rest, indent, first_index, first_trailing)
-            mapping.entries.append(entry)
-            seen.add(entry.key)
+            self._add_entry(mapping, raw_key, rest, indent, first_index, first_trailing,
+                            [], explicit, merged)
         while True:
             following = self._peek()
             if following is None:
@@ -956,13 +1015,36 @@ class _Parser:
             if parts is None:
                 raise YamlError("此处应为映射键", index + 1)
             head = self._take_pending(index)
-            entry = self._parse_entry(parts[0], parts[1], indent, index, inline_comment)
-            if entry.key in seen:
-                raise YamlError(f"键重复: {entry.key}", index + 1)
-            seen.add(entry.key)
-            entry.head = head
-            mapping.entries.append(entry)
+            self._add_entry(mapping, parts[0], parts[1], indent, index, inline_comment,
+                            head, explicit, merged)
         return mapping
+
+    def _add_entry(self, mapping: Mapping, raw_key: str, rest: str, indent: int, index: int,
+                   trailing: str | None, head: list[str],
+                   explicit: set[str], merged: dict[str, int]) -> None:
+        """把一个条目并进映射, 处理合并键与重复键
+
+        :param mapping: 目标映射
+        :param raw_key: 键文本 (裸键或带引号)
+        :param rest: `:` 之后的文本
+        :param indent: 键所在列
+        :param index: 行下标 (0 起算)
+        :param trailing: 已经取出的行尾注释
+        :param head: 条目之前的独立注释
+        :param explicit: 已出现的显式键
+        :param merged: 已并入的键到条目下标的映射
+        :return: 无
+        :raises YamlError: 键重复或合并值不合法
+        :raises YamlUnsupportedError: 命中未实现的写法
+        """
+        if raw_key == "<<":
+            self.pos = index + 1
+            value = self._parse_value(rest, indent, index)
+            _merge_into(mapping, _merge_sources(value, index + 1), explicit, merged)
+            return
+        entry = self._parse_entry(raw_key, rest, indent, index, trailing)
+        entry.head = head
+        _place_entry(mapping, entry, explicit, merged, index + 1)
 
     def _parse_entry(self, raw_key: str, rest: str, indent: int, index: int,
                      trailing: str | None) -> MappingEntry:
@@ -978,8 +1060,6 @@ class _Parser:
         :raises YamlUnsupportedError: 命中未实现的写法
         """
         key = self._parse_key(raw_key, index + 1)
-        if key == "<<":
-            raise YamlUnsupportedError("合并键 `<<` 未实现", index + 1)
         self.pos = index + 1
         value = self._parse_value(rest, indent, index)
         return MappingEntry(key, value, [], trailing)
@@ -1529,11 +1609,12 @@ class _FlowParser:
         """解析流式映射
 
         :return: 映射节点
-        :raises YamlError: 语法错误或键重复
+        :raises YamlError: 语法错误、键重复或合并值不合法
         """
         self.pos += 1
         mapping = Mapping()
-        seen: set[str] = set()
+        explicit: set[str] = set()
+        merged: dict[str, int] = {}
         while True:
             self._skip()
             if self.pos >= len(self.text):
@@ -1541,18 +1622,20 @@ class _FlowParser:
             if self.text[self.pos] == "}":
                 self.pos += 1
                 return mapping
+            quoted = self.pos < len(self.text) and self.text[self.pos] in "'\""
             key_node = self._value(key=True)
             if isinstance(key_node, (Mapping, Sequence)):
                 raise YamlUnsupportedError("非标量键未实现", self.line)
             key = _key_text(key_node.value)
-            if key in seen:
-                raise YamlError(f"键重复: {key}", self.line)
-            seen.add(key)
             self._skip()
             if self.pos >= len(self.text) or self.text[self.pos] != ":":
                 raise YamlError("流式映射缺 `:`", self.line)
             self.pos += 1
-            mapping.entries.append(MappingEntry(key, self._value()))
+            value = self._value()
+            if key == "<<" and not quoted:
+                _merge_into(mapping, _merge_sources(value, self.line), explicit, merged)
+            else:
+                _place_entry(mapping, MappingEntry(key, value), explicit, merged, self.line)
             self._skip()
             if self.pos < len(self.text) and self.text[self.pos] == ",":
                 self.pos += 1

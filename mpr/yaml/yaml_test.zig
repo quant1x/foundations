@@ -191,7 +191,7 @@ test "errors" {
     };
     for (inputs) |text| try expectFailure(allocator, text, .syntax);
     const unsupported = [_][]const u8{
-        "? a\n: 1\n", "a: 1\n<<: {b: 2}\n", "%YAML 1.2\n", "a: {[1]: 2}\n", "a: [!x]\n",
+        "? a\n: 1\n", "%YAML 1.2\n", "a: {[1]: 2}\n", "a: [!x]\n",
     };
     for (unsupported) |text| try expectFailure(allocator, text, .unsupported);
 }
@@ -686,6 +686,92 @@ test "advanced error regions" {
         "- !!map - 1\n", "- !!seq a: 1\n", "- !!map [1]\n",  "[!!int x]\n",
     };
     for (inputs) |text| try expectError(allocator, text);
+}
+
+test "merge block" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "base: &b\n  a: 1\n  b: 2\nchild:\n  <<: *b\n  b: 3\n");
+    try expectInt(lookupNode(lookup(document, "base"), "b"), 2);
+    const child = lookup(document, "child");
+    try expectInt(lookupNode(child, "a"), 1);
+    try expectInt(lookupNode(child, "b"), 3);
+    try testing.expectEqual(@as(usize, 2), child.value.mapping.entries.len);
+}
+
+test "merge order" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: &a {x: 1, y: 1}\nb: &b {y: 2, z: 2}\nc:\n  <<: [*a, *b]\nd:\n  x: 9\n  <<: *a\n");
+    const first = lookup(document, "c");
+    try expectInt(lookupNode(first, "x"), 1);
+    try expectInt(lookupNode(first, "y"), 1);
+    try expectInt(lookupNode(first, "z"), 2);
+    const second = lookup(document, "d");
+    try expectInt(lookupNode(second, "x"), 9);
+    try expectInt(lookupNode(second, "y"), 1);
+}
+
+test "merge keeps position" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "b: &b\n  a: 1\n  c: 2\nchild:\n  <<: *b\n  a: 9\n");
+    const entries = lookup(document, "child").value.mapping.entries;
+    try testing.expectEqual(@as(usize, 2), entries.len);
+    try testing.expectEqualStrings("a", entries[0].key);
+    try expectInt(entries[0].value, 9);
+    try testing.expectEqualStrings("c", entries[1].key);
+}
+
+test "merge forms" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "<<: {a: 1}\n");
+    try expectInt(lookup(document, "a"), 1);
+    document = try parseDocument(allocator, "a: &b {x: 1}\nc: {<<: *b, y: 2}\n");
+    try expectInt(lookupNode(lookup(document, "c"), "y"), 2);
+    document = try parseDocument(allocator, "a: &b {x: 1}\nc: {y: 2, <<: *b}\n");
+    const entries = lookup(document, "c").value.mapping.entries;
+    try testing.expectEqual(@as(usize, 2), entries.len);
+    try testing.expectEqualStrings("y", entries[0].key);
+    try testing.expectEqualStrings("x", entries[1].key);
+}
+
+test "merge quoted key" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    for ([_][]const u8{ "'<<': 1\n", "{'<<': 1}\n", "{\"<<\": 1}\n" }) |text| {
+        const document = try parseDocument(allocator, text);
+        try expectInt(lookup(document, "<<"), 1);
+    }
+}
+
+test "merge errors" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a: 1\n<<: 2\n", "a: 1\n<<: [1]\n", "a: &s 1\nb:\n  <<: *s\n",
+        "a: {<<: 1}\n",  "a: {<<: [1]}\n",  "a: &s 1\nb: {<<: *s}\n",
+        "<<: *x\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+}
+
+test "merge round trip" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "b: &b\n  a: 1\nc:\n  <<: *b\n  d: 2\n");
+    const text = try yaml.dumps(allocator, document);
+    try testing.expect(std.mem.indexOf(u8, text, "<<") == null);
+    const round = try parseDocument(allocator, text);
+    try expectInt(lookupNode(lookup(round, "c"), "a"), 1);
 }
 
 fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {

@@ -9,7 +9,7 @@
 //
 // 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 // 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-// 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+// 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
 // [KindUnsupported]; 多行引号标量按语法错误拒绝。整数按 int64 承载, 超出范围报错;
 // 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 package yaml
@@ -1099,16 +1099,64 @@ type firstEntry struct {
 	trailing string
 }
 
+// mergeSources 把合并键的值拆成若干映射。
+func mergeSources(node Node, line int) ([]*Mapping, error) {
+	switch typed := node.(type) {
+	case *Mapping:
+		return []*Mapping{typed}, nil
+	case *Sequence:
+		sources := make([]*Mapping, 0, len(typed.Items))
+		for _, item := range typed.Items {
+			mapping, ok := item.Value.(*Mapping)
+			if !ok {
+				return nil, &Error{Kind: KindSyntax, Line: line, Message: "合并键的值必须是映射或映射序列"}
+			}
+			sources = append(sources, mapping)
+		}
+		return sources, nil
+	default:
+		return nil, &Error{Kind: KindSyntax, Line: line, Message: "合并键的值必须是映射或映射序列"}
+	}
+}
+
+// mergeInto 把若干映射的条目并进目标映射, 先到的优先。
+func mergeInto(mapping *Mapping, sources []*Mapping, explicit map[string]bool, merged map[string]int) {
+	for _, source := range sources {
+		for _, item := range source.Entries {
+			if explicit[item.Key] {
+				continue
+			}
+			if _, ok := merged[item.Key]; ok {
+				continue
+			}
+			merged[item.Key] = len(mapping.Entries)
+			mapping.Entries = append(mapping.Entries, MappingEntry{Key: item.Key, Value: item.Value})
+		}
+	}
+}
+
+// placeEntry 放一个显式条目: 同名时覆盖已合并的值并保留位置。
+func placeEntry(mapping *Mapping, entry MappingEntry, explicit map[string]bool, merged map[string]int, line int) error {
+	if explicit[entry.Key] {
+		return &Error{Kind: KindSyntax, Line: line, Message: "键重复: " + entry.Key}
+	}
+	explicit[entry.Key] = true
+	if position, ok := merged[entry.Key]; ok {
+		mapping.Entries[position] = entry
+		return nil
+	}
+	mapping.Entries = append(mapping.Entries, entry)
+	return nil
+}
+
 func (p *parser) parseMapping(indent int, first *firstEntry) (*Mapping, error) {
 	mapping := &Mapping{}
-	seen := map[string]bool{}
+	explicit := map[string]bool{}
+	merged := map[string]int{}
 	if first != nil {
-		entry, err := p.parseEntry(first.rawKey, first.rest, indent, first.index, first.trailing)
-		if err != nil {
+		if err := p.addEntry(mapping, first.rawKey, first.rest, indent, first.index, first.trailing, nil, explicit, merged); err != nil {
 			return nil, err
 		}
-		seen[entry.Key] = true
-		mapping.Entries = append(mapping.Entries, *entry)
 	}
 	for {
 		index := p.peekContent()
@@ -1136,27 +1184,40 @@ func (p *parser) parseMapping(indent int, first *firstEntry) (*Mapping, error) {
 			return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "此处应为映射键"}
 		}
 		head := p.takePending(index)
-		entry, err := p.parseEntry(rawKey, rest, indent, index, inlineComment)
-		if err != nil {
+		if err := p.addEntry(mapping, rawKey, rest, indent, index, inlineComment, head, explicit, merged); err != nil {
 			return nil, err
 		}
-		if seen[entry.Key] {
-			return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "键重复: " + entry.Key}
-		}
-		seen[entry.Key] = true
-		entry.Head = head
-		mapping.Entries = append(mapping.Entries, *entry)
 	}
 	return mapping, nil
+}
+
+func (p *parser) addEntry(mapping *Mapping, rawKey, rest string, indent, index int, trailing string,
+	head []string, explicit map[string]bool, merged map[string]int) error {
+	if rawKey == "<<" {
+		p.pos = index + 1
+		value, err := p.parseValue(rest, indent, index)
+		if err != nil {
+			return err
+		}
+		sources, err := mergeSources(value, index+1)
+		if err != nil {
+			return err
+		}
+		mergeInto(mapping, sources, explicit, merged)
+		return nil
+	}
+	entry, err := p.parseEntry(rawKey, rest, indent, index, trailing)
+	if err != nil {
+		return err
+	}
+	entry.Head = head
+	return placeEntry(mapping, *entry, explicit, merged, index+1)
 }
 
 func (p *parser) parseEntry(rawKey, rest string, indent, index int, trailing string) (*MappingEntry, error) {
 	key, err := p.parseKey(rawKey, index+1)
 	if err != nil {
 		return nil, err
-	}
-	if key == "<<" {
-		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "合并键 `<<` 未实现"}
 	}
 	p.pos = index + 1
 	value, err := p.parseValue(rest, indent, index)
@@ -1868,7 +1929,8 @@ func (p *flowParser) sequence() (*Sequence, error) {
 func (p *flowParser) mapping() (*Mapping, error) {
 	p.pos++
 	mapping := &Mapping{}
-	seen := map[string]bool{}
+	explicit := map[string]bool{}
+	merged := map[string]int{}
 	for {
 		p.skip()
 		if p.pos >= len(p.text) {
@@ -1878,6 +1940,7 @@ func (p *flowParser) mapping() (*Mapping, error) {
 			p.pos++
 			return mapping, nil
 		}
+		quoted := p.text[p.pos] == '\'' || p.text[p.pos] == '"'
 		keyNode, err := p.value(true)
 		if err != nil {
 			return nil, err
@@ -1887,10 +1950,6 @@ func (p *flowParser) mapping() (*Mapping, error) {
 			return nil, &Error{Kind: KindUnsupported, Line: p.line, Message: "非标量键未实现"}
 		}
 		key := scalarKey(scalar.Value)
-		if seen[key] {
-			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "键重复: " + key}
-		}
-		seen[key] = true
 		p.skip()
 		if p.pos >= len(p.text) || p.text[p.pos] != ':' {
 			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "流式映射缺 `:`"}
@@ -1900,7 +1959,15 @@ func (p *flowParser) mapping() (*Mapping, error) {
 		if err != nil {
 			return nil, err
 		}
-		mapping.Entries = append(mapping.Entries, MappingEntry{Key: key, Value: value})
+		if key == "<<" && !quoted {
+			sources, err := mergeSources(value, p.line)
+			if err != nil {
+				return nil, err
+			}
+			mergeInto(mapping, sources, explicit, merged)
+		} else if err := placeEntry(mapping, MappingEntry{Key: key, Value: value}, explicit, merged, p.line); err != nil {
+			return nil, err
+		}
 		p.skip()
 		if p.pos < len(p.text) && p.text[p.pos] == ',' {
 			p.pos++

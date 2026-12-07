@@ -532,14 +532,10 @@ class ErrorTest(unittest.TestCase):
             yaml.loads("a: 1\n  b: 2\n")
 
     def test_unsupported_features_raise(self) -> None:
-        """复杂键 / 合并键仍抛 NotImplementedError
+        """复杂键仍抛 NotImplementedError
         """
-        for text in (
-            "? a\n: 1\n",
-            "a: 1\n<<: {b: 2}\n",
-        ):
-            with self.assertRaises(NotImplementedError):
-                yaml.loads(text)
+        with self.assertRaises(NotImplementedError):
+            yaml.loads("? a\n: 1\n")
 
     def test_non_string_key_rejected(self) -> None:
         """普通值里的非字符串映射键不可写出
@@ -789,6 +785,78 @@ class AdvancedCoverageTest(unittest.TestCase):
         with self.assertRaises(yaml.YamlUnsupportedError):
             yaml.loads("a:\n  %foo: 1\n")
 
+
+class MergeKeyTest(unittest.TestCase):
+    def test_block_merge(self) -> None:
+        """块映射里的 `<<: *alias` 展开成来源条目
+        """
+        text = "base: &b\n  a: 1\n  b: 2\nchild:\n  <<: *b\n  b: 3\n"
+        value = yaml.loads(text).value
+        self.assertEqual({"a": 1, "b": 2}, value["base"])
+        self.assertEqual({"a": 1, "b": 3}, value["child"])
+
+    def test_merge_order(self) -> None:
+        """先合并的优先; 显式键先出现时合并跳过同名键
+        """
+        text = (
+            "a: &a {x: 1, y: 1}\n"
+            "b: &b {y: 2, z: 2}\n"
+            "c:\n  <<: [*a, *b]\n"
+            "d:\n  x: 9\n  <<: *a\n"
+        )
+        value = yaml.loads(text).value
+        self.assertEqual({"x": 1, "y": 1, "z": 2}, value["c"])
+        self.assertEqual({"x": 9, "y": 1}, value["d"])
+
+    def test_merge_keeps_position(self) -> None:
+        """显式键覆盖合并值时保留原来的位置
+        """
+        text = "b: &b\n  a: 1\n  c: 2\nchild:\n  <<: *b\n  a: 9\n"
+        child = yaml.loads(text).value["child"]
+        self.assertEqual(["a", "c"], list(child))
+        self.assertEqual(9, child["a"])
+
+    def test_merge_forms(self) -> None:
+        """根映射、内联映射与流式映射都支持合并键
+        """
+        self.assertEqual({"a": 1}, yaml.loads("<<: {a: 1}\n").value)
+        self.assertEqual(
+            {"x": 1, "y": 2},
+            yaml.loads("a: &b {x: 1}\nc: {<<: *b, y: 2}\n").value["c"],
+        )
+        self.assertEqual(
+            {"x": 1, "y": 2},
+            yaml.loads("a: &b {x: 1}\nc: {y: 2, <<: *b}\n").value["c"],
+        )
+
+    def test_quoted_key_is_literal(self) -> None:
+        """引号包起来的 `<<` 仍是普通键
+        """
+        self.assertEqual({"<<": 1}, yaml.loads("'<<': 1\n").value)
+        self.assertEqual({"<<": 1}, yaml.loads("{'<<': 1}\n").value)
+        self.assertEqual({"<<": 1}, yaml.loads('{"<<": 1}\n').value)
+
+    def test_merge_errors(self) -> None:
+        """合并值不是映射或映射序列时报错
+        """
+        for text in (
+            "a: 1\n<<: 2\n",
+            "a: 1\n<<: [1]\n",
+            "a: &s 1\nb:\n  <<: *s\n",
+            "a: {<<: 1}\n",
+            "a: {<<: [1]}\n",
+            "a: &s 1\nb: {<<: *s}\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+
+    def test_merge_round_trip(self) -> None:
+        """写出时按合并后的结果展开, 往返数据一致
+        """
+        text = "b: &b\n  a: 1\nc:\n  <<: *b\n  d: 2\n"
+        document = yaml.loads(text)
+        self.assertEqual({"a": 1, "d": 2}, yaml.loads(yaml.dumps(document)).value["c"])
+        self.assertNotIn("<<", yaml.dumps(document))
 
 if __name__ == "__main__":
     unittest.main()

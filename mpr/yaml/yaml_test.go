@@ -483,11 +483,8 @@ func TestRejectedInputs(t *testing.T) {
 }
 
 func TestUnsupportedInputs(t *testing.T) {
-	inputs := []string{"? a\n: 1\n", "a: 1\n<<: {b: 2}\n"}
-	for _, text := range inputs {
-		if _, err := Loads(text); err == nil || err.(*Error).Kind != KindUnsupported {
-			t.Errorf("%q: %v", text, err)
-		}
+	if _, err := Loads("? a\n: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
+		t.Errorf("复杂键: %v", err)
 	}
 	if _, err := Loads("%YAML 1.2\n---\na: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
 		t.Fatalf("directive: %v", err)
@@ -1165,4 +1162,98 @@ func TestAdvancedBranchEdges(t *testing.T) {
 	expectError(t, "&x 'a\n")
 	// 带引号的键转义不认识。
 	expectError(t, "\"a\\q\": 1\n")
+}
+
+func TestMergeKey(t *testing.T) {
+	value := parsed(t, "base: &b\n  a: 1\n  b: 2\nchild:\n  <<: *b\n  b: 3\n").Value()
+	if got := lookup(t, lookup(t, value, "base"), "b"); got != int64(2) {
+		t.Fatalf("base.b: %#v", got)
+	}
+	child := lookup(t, value, "child")
+	if got := lookup(t, child, "a"); got != int64(1) {
+		t.Fatalf("child.a: %#v", got)
+	}
+	if got := lookup(t, child, "b"); got != int64(3) {
+		t.Fatalf("child.b: %#v", got)
+	}
+	if len(child.([]Pair)) != 2 {
+		t.Fatalf("child: %#v", child)
+	}
+}
+
+func TestMergeOrder(t *testing.T) {
+	value := parsed(t, "a: &a {x: 1, y: 1}\nb: &b {y: 2, z: 2}\nc:\n  <<: [*a, *b]\nd:\n  x: 9\n  <<: *a\n").Value()
+	if got := lookup(t, lookup(t, value, "c"), "y"); got != int64(1) {
+		t.Fatalf("c.y: %#v", got)
+	}
+	if got := lookup(t, lookup(t, value, "c"), "z"); got != int64(2) {
+		t.Fatalf("c.z: %#v", got)
+	}
+	if got := lookup(t, lookup(t, value, "d"), "x"); got != int64(9) {
+		t.Fatalf("d.x: %#v", got)
+	}
+	if got := lookup(t, lookup(t, value, "d"), "y"); got != int64(1) {
+		t.Fatalf("d.y: %#v", got)
+	}
+}
+
+func TestMergeKeepsPosition(t *testing.T) {
+	child := lookup(t, parsed(t, "b: &b\n  a: 1\n  c: 2\nchild:\n  <<: *b\n  a: 9\n").Value(), "child")
+	pairs := child.([]Pair)
+	if len(pairs) != 2 || pairs[0].Key != "a" || pairs[1].Key != "c" {
+		t.Fatalf("child: %#v", pairs)
+	}
+	if pairs[0].Value != int64(9) {
+		t.Fatalf("child.a: %#v", pairs[0].Value)
+	}
+}
+
+func TestMergeForms(t *testing.T) {
+	if got := lookup(t, parsed(t, "<<: {a: 1}\n").Value(), "a"); got != int64(1) {
+		t.Fatalf("root: %#v", got)
+	}
+	value := parsed(t, "a: &b {x: 1}\nc: {<<: *b, y: 2}\n").Value()
+	if got := lookup(t, lookup(t, value, "c"), "y"); got != int64(2) {
+		t.Fatalf("c.y: %#v", got)
+	}
+	value = parsed(t, "a: &b {x: 1}\nc: {y: 2, <<: *b}\n").Value()
+	pairs := lookup(t, value, "c").([]Pair)
+	if len(pairs) != 2 || pairs[0].Key != "y" || pairs[1].Key != "x" {
+		t.Fatalf("c: %#v", pairs)
+	}
+}
+
+func TestMergeQuotedKeyIsLiteral(t *testing.T) {
+	for _, text := range []string{"'<<': 1\n", "{'<<': 1}\n", "{\"<<\": 1}\n"} {
+		if got := lookup(t, parsed(t, text).Value(), "<<"); got != int64(1) {
+			t.Errorf("%q: %#v", text, got)
+		}
+	}
+}
+
+func TestMergeErrors(t *testing.T) {
+	inputs := []string{
+		"a: 1\n<<: 2\n",
+		"a: 1\n<<: [1]\n",
+		"a: &s 1\nb:\n  <<: *s\n",
+		"a: {<<: 1}\n",
+		"a: {<<: [1]}\n",
+		"a: &s 1\nb: {<<: *s}\n",
+		"<<: *x\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+}
+
+func TestMergeRoundTrip(t *testing.T) {
+	document := parsed(t, "b: &b\n  a: 1\nc:\n  <<: *b\n  d: 2\n")
+	text := Dumps(document)
+	if strings.Contains(text, "<<") {
+		t.Fatalf("写出不应保留合并键: %q", text)
+	}
+	value := parsed(t, text).Value()
+	if got := lookup(t, lookup(t, value, "c"), "a"); got != int64(1) {
+		t.Fatalf("c.a: %#v", got)
+	}
 }
