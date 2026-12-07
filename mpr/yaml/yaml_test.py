@@ -1,0 +1,576 @@
+# -*- coding: UTF-8 -*-
+# Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+# SPDX-License-Identifier: MIT
+
+"""`mpr.yaml` 的离线回归: 类型解析、保注释格式化、往返一致与失败约定。
+
+用例覆盖块映射 / 块序列 (含无缩进序列)、流式集合 (含跨行)、单双引号、字面与折叠块标量、
+注释的四种位置 (文件首、条目之间、行尾、文件尾)、CRLF / BOM 输入与 LF 输出, 以及未实现
+写法抛 `YamlUnsupportedError`。不含网络与外部数据源。
+"""
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from . import yaml
+
+
+class ScalarTest(unittest.TestCase):
+    def test_plain_types(self) -> None:
+        """裸标量按类型表解析
+        """
+        document = yaml.loads(
+            "a: hello\n"
+            "b: true\n"
+            "c: off\n"
+            "d: 12\n"
+            "e: -3\n"
+            "f: 1.5\n"
+            "g: .inf\n"
+            "h: ~\n"
+            "i:\n"
+            "j: 0049\n"
+            "k: 0x1f\n"
+            "l: 0o17\n"
+            "m: 0b101\n"
+            "n: 1_000\n"
+            "o: 2004-03-31\n"
+        )
+        self.assertEqual(
+            {
+                "a": "hello", "b": True, "c": False, "d": 12, "e": -3, "f": 1.5,
+                "g": float("inf"), "h": None, "i": None, "j": "0049", "k": 31,
+                "l": 15, "m": 5, "n": 1000, "o": "2004-03-31",
+            },
+            document.value,
+        )
+
+    def test_quoted_strings_keep_type(self) -> None:
+        """带引号的数字 / 布尔写法仍是字符串
+        """
+        document = yaml.loads("a: '1001'\nb: \"true\"\nc: 'it''s'\nd: \"a\\tb\\u4e2d\"\n")
+        self.assertEqual({"a": "1001", "b": "true", "c": "it's", "d": "a\tb中"}, document.value)
+
+    def test_empty_string_is_not_null(self) -> None:
+        """空引号是空串, 空值是 null
+        """
+        document = yaml.loads("a: ''\nb:\n")
+        self.assertEqual({"a": "", "b": None}, document.value)
+
+    def test_special_floats_round_trip(self) -> None:
+        """`.inf` / `.nan` 能写出再读回
+        """
+        document = yaml.loads("a: .inf\nb: -.inf\nc: .nan\n")
+        again = yaml.loads(yaml.dumps(document))
+        self.assertEqual(float("inf"), again.value["a"])
+        self.assertEqual(float("-inf"), again.value["b"])
+        self.assertNotEqual(again.value["c"], again.value["c"])
+
+    def test_unclosed_and_bad_escapes(self) -> None:
+        """单引号未闭合、转义不完整 / 位不足 / 不认识都报错
+        """
+        for text in ("a: 'x\n", 'a: "x\\"\n', 'a: "\\x1"\n', 'a: "\\q"\n'):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+
+    def test_flow_anchor_unsupported(self) -> None:
+        """流式集合里的锚点也按未实现拒绝
+        """
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("a: [&x]\n")
+
+    def test_quoted_key_forms(self) -> None:
+        """带转义的双引号键与含 `''` 的单引号键
+        """
+        document = yaml.loads('"a\\tb": 1\n\'it\'\'s\': 2\n')
+        self.assertEqual({"a\tb": 1, "it's": 2}, document.value)
+
+
+class StructureTest(unittest.TestCase):
+    def test_indentless_sequence(self) -> None:
+        """无缩进序列 (键列与 `-` 同列) 解析为序列值
+        """
+        document = yaml.loads("keywords:\n- 现金\n- 存款\nnext: 1\n")
+        self.assertEqual({"keywords": ["现金", "存款"], "next": 1}, document.value)
+
+    def test_indented_sequence_and_nested_mapping(self) -> None:
+        """缩进序列与序列项内的映射都能解析
+        """
+        document = yaml.loads(
+            "vouchers:\n"
+            "  - id: 1\n"
+            "    name: 甲\n"
+            "  - id: 2\n"
+            "    name: 乙\n"
+        )
+        self.assertEqual(
+            {"vouchers": [{"id": 1, "name": "甲"}, {"id": 2, "name": "乙"}]}, document.value
+        )
+
+    def test_sequence_item_spacing_sets_indent(self) -> None:
+        """`-   key` 的键列决定同一项内后续键的缩进
+        """
+        document = yaml.loads("-   a: 1\n    b: 2\n")
+        self.assertEqual([{"a": 1, "b": 2}], document.value)
+
+    def test_dash_only_item_nests_block(self) -> None:
+        """单独的 `-` 后跟更深缩进的内容, 组成嵌套节点
+        """
+        document = yaml.loads("a:\n  -\n    b: 1\n")
+        self.assertEqual({"a": [{"b": 1}]}, document.value)
+
+    def test_flow_collections(self) -> None:
+        """流式映射 / 序列 (含跨行与尾逗号) 解析为普通容器
+        """
+        document = yaml.loads(
+            "a: {x: 1, y: [1, 2,],}\n"
+            "b: [\n"
+            "  {label: 甲, accounts: [\"1001\", \"1002\"]},\n"
+            "  {label: 乙, accounts: [\"2001\"]}\n"
+            "]\n"
+        )
+        self.assertEqual(
+            {
+                "a": {"x": 1, "y": [1, 2]},
+                "b": [{"label": "甲", "accounts": ["1001", "1002"]}, {"label": "乙", "accounts": ["2001"]}],
+            },
+            document.value,
+        )
+
+    def test_empty_collections(self) -> None:
+        """空映射 / 空序列保留容器类型
+        """
+        document = yaml.loads("a: {}\nb: []\n")
+        self.assertEqual({"a": {}, "b": []}, document.value)
+        self.assertEqual("a: {}\nb: []\n", yaml.dumps(document))
+
+    def test_multiline_plain_scalar_folds(self) -> None:
+        """跨行裸标量: 单行换行折成空格, 空行折成换行
+        """
+        document = yaml.loads("a: 第一行\n  第二行\nb: 一\n\n  二\n")
+        self.assertEqual({"a": "第一行 第二行", "b": "一\n二"}, document.value)
+
+    def test_multiline_plain_scalar_keeps_type_string(self) -> None:
+        """跨行裸标量一律是字符串
+        """
+        document = yaml.loads("a: 12\n  34\n")
+        self.assertEqual({"a": "12 34"}, document.value)
+
+    def test_root_node_shapes(self) -> None:
+        """根节点可以是标量、流式集合或块标量
+        """
+        self.assertEqual("hello", yaml.loads("hello\n").value)
+        self.assertEqual([1, 2], yaml.loads("[1, 2]\n").value)
+        self.assertEqual("x\n", yaml.loads("|\n  x\n").value)
+        self.assertEqual({"a": 1}, yaml.loads("{a: 1}\n").value)
+
+    def test_root_flow_keeps_trailing_comment(self) -> None:
+        """根流式集合的行尾注释落到首项
+        """
+        document = yaml.loads("[1, 2]  # 注释\n")
+        self.assertEqual([1, 2], document.value)
+        self.assertEqual("- 1  # 注释\n- 2\n", yaml.dumps(document))
+
+    def test_compact_nested_sequence(self) -> None:
+        """`- - a` 的紧凑嵌套序列
+        """
+        document = yaml.loads("- - a\n  - b\n- c\n")
+        self.assertEqual([["a", "b"], "c"], document.value)
+        self.assertEqual("-\n  - a\n  - b\n- c\n", yaml.dumps(document))
+
+    def test_flow_sequence_item(self) -> None:
+        """序列项可以是流式集合
+        """
+        document = yaml.loads("- [1, 2]\n")
+        self.assertEqual([[1, 2]], document.value)
+        self.assertEqual("-\n  - 1\n  - 2\n", yaml.dumps(document))
+
+    def test_dash_only_empty_item(self) -> None:
+        """单独的 `-` 没有内容时是 null
+        """
+        self.assertEqual([None], yaml.loads("-\n").value)
+        self.assertEqual("- null\n", yaml.dumps(yaml.loads("-\n")))
+
+    def test_extra_document_content_rejected(self) -> None:
+        """根标量之后还有同缩进内容时报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("hello\nworld\n")
+
+    def test_directive_unsupported(self) -> None:
+        """`%YAML` 指令按未实现拒绝
+        """
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("%YAML 1.2\n---\na: 1\n")
+
+    def test_over_indented_blocks_rejected(self) -> None:
+        """映射 / 序列里多缩进、错类型的行都报错
+        """
+        for text in (
+            'a:\n  b: "x"\n    c: 2\n',
+            "a:\n  b: 1\n  - c\n",
+            "a:\n  b: 1\n  c\n",
+            "a: [1]\n  b: 2\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+
+    def test_flow_errors(self) -> None:
+        """流式集合的非法写法逐类报错
+        """
+        for text in (
+            "a: [1] x\n",
+            "a: {a: }\n",
+            "a: [[1] 2]\n",
+            "a: {a: [1] b}\n",
+            "a: {a}\n",
+            "a: {a: 1, a: 2}\n",
+            "a: {[1]: 2}\n",
+            "[1]]\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+
+    def test_flow_null_key_and_quoted_scalars(self) -> None:
+        """流式映射的 null 键与流式集合里的单双引号
+        """
+        document = yaml.loads("a: {null: 1}\nb: ['it''s', \"a\\\"b\"]\n")
+        self.assertEqual({"null": 1}, document.value["a"])
+        self.assertEqual(["it's", 'a"b'], document.value["b"])
+
+
+class CommentTest(unittest.TestCase):
+    SAMPLE = (
+        "# 顶部说明\n"
+        "# 第二行\n"
+        "\n"
+        "service: api  # 行尾\n"
+        "ports:\n"
+        "- 80\n"
+        "- 443\n"
+        "# 分组: 数据库\n"
+        "database:\n"
+        "  host: db.local\n"
+        "  # 端口注释\n"
+        "  port: 5432\n"
+        "\n"
+        "  replicas: 2  # 副本\n"
+        "# 尾部\n"
+    )
+
+    EXPECTED = (
+        "# 顶部说明\n"
+        "# 第二行\n"
+        "\n"
+        "service: api  # 行尾\n"
+        "ports:\n"
+        "  - 80\n"
+        "  - 443\n"
+        "# 分组: 数据库\n"
+        "database:\n"
+        "  host: db.local\n"
+        "  # 端口注释\n"
+        "  port: 5432\n"
+        "\n"
+        "  replicas: 2  # 副本\n"
+        "# 尾部\n"
+    )
+
+    def test_comments_keep_their_positions(self) -> None:
+        """首部 / 条目之间 / 行尾 / 尾部的注释都落回原位, 只有序列缩进被规整
+        """
+        document = yaml.loads(self.SAMPLE)
+        self.assertEqual(self.EXPECTED, yaml.dumps(document))
+        self.assertTrue(yaml.dumps(yaml.loads(self.EXPECTED)) == self.EXPECTED)
+
+    def test_comments_inside_sequence(self) -> None:
+        """序列项的独立注释与行尾注释各自跟随该项
+        """
+        text = "# 列表\nitems:\n  # 首项\n  - 甲  # 行尾\n  # 次项\n  - 乙\n"
+        self.assertEqual(text, yaml.dumps(yaml.loads(text)))
+
+    def test_comment_indent_follows_entry(self) -> None:
+        """条目独立注释随条目缩进规整, 不改变归属
+        """
+        document = yaml.loads("a:\n    # 深注释\n    b: 1\n")
+        self.assertEqual("a:\n  # 深注释\n  b: 1\n", yaml.dumps(document))
+
+    def test_comment_only_and_empty_document(self) -> None:
+        """只有注释的文档原样写出; 空文档写出空串
+        """
+        self.assertEqual("# 只有注释\n# 第二行\n", yaml.dumps(yaml.loads("# 只有注释\n# 第二行\n")))
+        self.assertIsNone(yaml.loads("").value)
+        self.assertEqual("", yaml.dumps(yaml.loads("")))
+        self.assertEqual("", yaml.dumps(yaml.loads("\n\n")))
+
+    def test_hash_inside_quoted_value_is_not_comment(self) -> None:
+        """引号里的 `#` 不是注释, 行尾的才是
+        """
+        document = yaml.loads('a: "x # y"  # 真注释\n')
+        self.assertEqual({"a": "x # y"}, document.value)
+        self.assertEqual('a: "x # y"  # 真注释\n', yaml.dumps(document))
+
+    def test_root_sequence_and_tail(self) -> None:
+        """根节点是序列时, 首尾注释照旧
+        """
+        text = "# 头\n- a  # x\n- b\n\n# 尾\n"
+        self.assertEqual(text, yaml.dumps(yaml.loads(text)))
+
+
+class BlockScalarTest(unittest.TestCase):
+    def test_literal_and_chomping(self) -> None:
+        """字面块标量的三种截断
+        """
+        document = yaml.loads("a: |\n  x\n  y\nb: |-\n  x\nc: |+\n  x\n\nd: >\n  x\n  y\n")
+        self.assertEqual("x\ny\n", document.value["a"])
+        self.assertEqual("x", document.value["b"])
+        self.assertEqual("x\n\n", document.value["c"])
+        self.assertEqual("x y\n", document.value["d"])
+
+    def test_multiline_string_is_written_as_literal(self) -> None:
+        """含换行的字符串按字面块写出并读回原值
+        """
+        for value in ("a\nb", "a\nb\n", "a\n\n", "a\n\nb"):
+            document = yaml.Document(root=yaml.Mapping([yaml.MappingEntry("k", yaml.Scalar(value))]))
+            again = yaml.loads(yaml.dumps(document))
+            self.assertEqual(value, again.value["k"])
+
+    def test_block_scalar_header_comment(self) -> None:
+        """块标量头行的行尾注释保留
+        """
+        text = "a: |  # 说明\n  line\n"
+        document = yaml.loads(text)
+        self.assertEqual({"a": "line\n"}, document.value)
+        self.assertEqual(text, yaml.dumps(document))
+
+    def test_block_scalar_as_sequence_item(self) -> None:
+        """序列项里的块标量按缩进规整, 单行值回到行内写法
+        """
+        text = "a:\n  - |-\n    line\n"
+        document = yaml.loads(text)
+        self.assertEqual({"a": ["line"]}, document.value)
+        self.assertEqual("a:\n  - line\n", yaml.dumps(document))
+
+    def test_block_scalar_indicators(self) -> None:
+        """块标量指示符: 重复截断 / 未知字符报错, 显式缩进位可用
+        """
+        for text in ("a: |+-\n  x\n", "a: |x\n  x\n"):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+        self.assertEqual({"a": "x\n"}, yaml.loads("a: |2\n  x\n").value)
+
+    def test_block_scalar_blank_lines(self) -> None:
+        """块标量末尾的空行不吞掉, 留在下一项之前
+        """
+        document = yaml.loads("a: |\n  x\n\nb: 1\n")
+        self.assertEqual({"a": "x\n", "b": 1}, document.value)
+        self.assertEqual("a: |\n  x\n\nb: 1\n", yaml.dumps(document))
+
+    def test_empty_block_scalar(self) -> None:
+        """没有内容行的块标量是空串
+        """
+        document = yaml.loads("a: |\nb: 1\n")
+        self.assertEqual({"a": "", "b": 1}, document.value)
+        self.assertEqual('a: ""\nb: 1\n', yaml.dumps(document))
+
+
+class FormatTest(unittest.TestCase):
+    def test_canonical_sequence_mapping(self) -> None:
+        """序列项内的映射写成紧凑形式
+        """
+        document = yaml.loads("- id: 1\n  name: 甲\n- id: 2\n")
+        self.assertEqual("- id: 1\n  name: 甲\n- id: 2\n", yaml.dumps(document))
+
+    def test_nested_sequence_uses_block_form(self) -> None:
+        """嵌套序列另起块
+        """
+        document = yaml.loads("a: [[1, 2], [3]]\n")
+        self.assertEqual("a:\n  -\n    - 1\n    - 2\n  -\n    - 3\n", yaml.dumps(document))
+
+    def test_strings_quote_only_when_needed(self) -> None:
+        """会被误解析成其它类型的字符串加引号; 保留原类型的裸写法不加引号
+        """
+        self.assertEqual('a: "true"\nb: "1001"\nc: 0049\nd: hello\n', yaml.dumps(
+            {"a": "true", "b": "1001", "c": "0049", "d": "hello"}
+        ))
+        self.assertEqual('"a:b": 1\n', yaml.dumps({"a:b": 1}))
+
+    def test_special_characters_are_escaped(self) -> None:
+        """双引号、反斜杠与控制字符转义
+        """
+        value = {"a": 'x"y', "b": "x\\y", "c": "x\ty"}
+        again = yaml.loads(yaml.dumps(value))
+        self.assertEqual(value, again.value)
+
+    def test_round_trip_of_plain_values(self) -> None:
+        """普通 Python 值的写出再读回一致
+        """
+        value = {"a": [1, 2.5, True, None, "甲"], "b": {"c": ""}}
+        self.assertEqual(value, yaml.loads(yaml.dumps(value)).value)
+
+    def test_round_trip_is_idempotent(self) -> None:
+        """格式化两遍与一遍逐字节相同
+        """
+        first = yaml.dumps(yaml.loads(CommentTest.SAMPLE))
+        second = yaml.dumps(yaml.loads(first))
+        self.assertEqual(first, second)
+
+    def test_document_value_is_plain_container(self) -> None:
+        """`Document.value` 返回普通 `dict` / `list`, 不是节点对象
+        """
+        value = yaml.loads("a:\n  - b: 1\n").value
+        self.assertIs(type(value), dict)
+        self.assertIs(type(value["a"]), list)
+        self.assertIs(type(value["a"][0]), dict)
+
+    def test_root_emission_shapes(self) -> None:
+        """空映射 / 空序列 / 根标量 / 根块标量的写出形态
+        """
+        self.assertEqual("{}\n", yaml.dumps(yaml.loads("{}\n")))
+        self.assertEqual("[]\n", yaml.dumps(yaml.loads("[]\n")))
+        self.assertEqual("hello  # c\n", yaml.dumps(yaml.loads("hello  # c\n")))
+        self.assertEqual("|\n  x\n", yaml.dumps(yaml.loads("|\n  x\n")))
+        self.assertEqual("a: 1\n", yaml.dumps(yaml.loads("{a: 1}\n")))
+
+    def test_dumps_accepts_node_tree(self) -> None:
+        """节点树也能直接写出, 不必包成 Document
+        """
+        node = yaml.Mapping([yaml.MappingEntry("a", yaml.Scalar(1))])
+        self.assertEqual("a: 1\n", yaml.dumps(node))
+
+    def test_sequence_item_comments_and_blocks(self) -> None:
+        """序列项是映射 / 空映射 / 多行块标量时的写法
+        """
+        self.assertEqual("-  # c\n  a: 1\n", yaml.dumps(yaml.loads("- {a: 1}  # c\n")))
+        self.assertEqual("-  # c\n  {}\n", yaml.dumps(yaml.loads("- {}  # c\n")))
+        self.assertEqual(
+            "a:\n  - |\n    l1\n    l2\n", yaml.dumps(yaml.loads("a:\n  - |\n    l1\n    l2\n"))
+        )
+
+    def test_plain_safe_edges(self) -> None:
+        """需要引号的首尾字符与空白值都能往返
+        """
+        for value in ("#tag", "x,", "!x", "x:", "a # b", "  x", "", "x\ty", "a,b"):
+            self.assertEqual({"a": value}, yaml.loads(yaml.dumps({"a": value})).value)
+
+    def test_escaping_backslash_quote_control(self) -> None:
+        """反斜杠、双引号与控制字符都转义
+        """
+        value = {"a": "x\\y\"z\x01"}
+        self.assertEqual(value, yaml.loads(yaml.dumps(value)).value)
+
+
+class FileTest(unittest.TestCase):
+    def test_dump_writes_utf8_lf(self) -> None:
+        """写盘是 UTF-8、LF、末尾一个换行
+        """
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "out.yaml"
+            yaml.dump({"a": "甲"}, path)
+            payload = path.read_bytes()
+            self.assertTrue(payload.endswith(b"\n"))
+            self.assertNotIn(b"\r", payload)
+            self.assertEqual("a: 甲\n", payload.decode("utf-8"))
+            self.assertEqual({"a": "甲"}, yaml.load(path).value)
+
+    def test_crlf_and_bom_input(self) -> None:
+        """CRLF 与 UTF-8 BOM 输入解析为同一份文档
+        """
+        self.assertEqual({"a": 1}, yaml.loads("\ufeffa: 1\r\n").value)
+        self.assertEqual({"a": 1, "b": 2}, yaml.loads("a: 1\r\nb: 2\r\n").value)
+
+    def test_load_error_names_the_file(self) -> None:
+        """文件的语法错误带路径前缀
+        """
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bad.yaml"
+            path.write_text("a: [1\n", encoding="utf-8", newline="\n")
+            with self.assertRaises(yaml.YamlError) as caught:
+                yaml.load(path)
+            self.assertIn(str(path), str(caught.exception))
+
+
+class PackageTest(unittest.TestCase):
+    def test_package_exports(self) -> None:
+        """包门脸曝光与实现模块相同的 API
+        """
+        from mpr import yaml as package
+        self.assertIs(package.loads, yaml.loads)
+        self.assertIs(package.Document, yaml.Document)
+        self.assertIs(package.YamlUnsupportedError, yaml.YamlUnsupportedError)
+
+
+class ErrorTest(unittest.TestCase):
+    def test_tab_indent_rejected(self) -> None:
+        """缩进里的 Tab 报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a:\n\tb: 1\n")
+
+    def test_duplicate_key_rejected(self) -> None:
+        """重复键报错而不是静默覆盖
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: 1\na: 2\n")
+
+    def test_unclosed_quote_rejected(self) -> None:
+        """引号未闭合报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads('a: "x\n')
+
+    def test_unclosed_flow_rejected(self) -> None:
+        """流式集合未闭合报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: [1, 2\n")
+
+    def test_unexpected_indent_rejected(self) -> None:
+        """映射里出现多余缩进报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: 1\n  b: 2\n")
+
+    def test_unsupported_features_raise(self) -> None:
+        """锚点 / 标签 / 多文档 / 复杂键 / 合并键抛 NotImplementedError
+        """
+        for text in (
+            "a: &x 1\nb: *x\n",
+            "a: !!str 1\n",
+            "---\na: 1\n",
+            "? a\n: 1\n",
+            "a: 1\n<<: {b: 2}\n",
+        ):
+            with self.assertRaises(NotImplementedError):
+                yaml.loads(text)
+
+    def test_non_string_key_rejected(self) -> None:
+        """普通值里的非字符串映射键不可写出
+        """
+        with self.assertRaises(TypeError):
+            yaml.dumps({1: "a"})
+
+    def test_unknown_value_type_rejected(self) -> None:
+        """不可写出的 Python 类型报错
+        """
+        with self.assertRaises(TypeError):
+            yaml.dumps({"a": object()})
+        with self.assertRaises(TypeError):
+            yaml.dumps(yaml.Scalar(object()))
+
+    def test_mapping_entry_edges_rejected(self) -> None:
+        """空键、非标量键、续行以 `-` 开头、序列项后多缩进都报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads(": 1\n")
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("&x: 1\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: text\n  - item\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads('- "a"\n  - b\n')
+
+
+if __name__ == "__main__":
+    unittest.main()

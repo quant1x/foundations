@@ -1,0 +1,29 @@
+# yaml：YAML 读取与保注释格式化
+
+只依赖标准库的配置型 YAML 读写：解析成普通 Python 值的同时保留注释与空行的位置，写出时按统一
+版式重新排版、把注释落回原条目。与 `base/` 平级独立成包，不依赖 `mpr.base` 或 `panshi`。
+
+**收什么**：YAML 文本与文件的解析、格式化输出、注释保真、类型解析。
+**不收什么**：YAML 1.2 全量特性（锚点 / 别名、标签、多文档、复杂键）、业务字段校验、调用方文件的
+自动改写。
+
+## 文件
+
+| 文件 | 职责 |
+| --- | --- |
+| `__init__.py` | 包门脸，只曝光公开 API |
+| `yaml.py` | Python spec：解析器、节点树、格式化器 |
+| `yaml_test.py` | 离线用例（63 条，行 / 分支覆盖 100%） |
+| `yaml.md` | 功能清单、类型与版式口径、测试与 TODO |
+
+## 用法
+
+```python
+from mpr.yaml import dumps, loads
+
+document = loads("# 说明\nport: 5432  # 行尾\n")
+document.value                 # {'port': 5432}
+dumps(document)                # '# 说明\nport: 5432  # 行尾\n'
+```
+
+Rust 对等实现尚未落地，进度与缺口见 [yaml.md](yaml.md) §1 / §5。

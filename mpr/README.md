@@ -1,7 +1,7 @@
 # mpr：panshi 的基础库
 
 与 `panshi` 平级的一级源码模块，承载与数据域无关的通用能力：配置、文件、日志、时间戳、网络、
-项目布局推演，以及命令行解析 `flag` / `argparser`。不依赖 `panshi`；`panshi` 的工具有需要时直接
+项目布局推演、YAML 读写，以及命令行解析 `flag` / `argparser`。不依赖 `panshi`；`panshi` 的工具有需要时直接
 `from mpr...` 引用。
 
 **mpr 不单独发行**：它随 `panshi` 的 wheel / sdist 一起分发，版本跟随 `panshi`；其它项目做研究
@@ -31,6 +31,7 @@ from mpr.flag import FlagSet
 | `flag/` | Go `flag` 语义的命令行解析（Python / Rust / Go / C++ / Zig），见 [flag/README.md](flag/README.md) |
 | `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现 + Go 的 AVX2 汇编，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
+| `yaml/` | 只依赖标准库的 YAML 读取与保注释格式化（Python spec，Rust 未落地），见 [yaml/README.md](yaml/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |
 | `Cargo.toml` | Rust crate `quant1x-mpr`（lib 名 `mpr`，不发布） |
@@ -41,7 +42,7 @@ from mpr.flag import FlagSet
 
 ## 分发边界
 
-- **Python**：`mpr`、`mpr.base`、`mpr.argparser` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
+- **Python**：`mpr`、`mpr.base`、`mpr.argparser`、`mpr.yaml` 与 `mpr/flag/flag.py` 随 `panshi` 的 wheel / sdist 分发。
 - **Rust**：`quant1x-mpr` 只打包 `**/*.rs` 与 `**/*.md`，且 `publish = false`；其它项目用
   git / path 依赖取用。当前 Rust 实现有 `flag`、`argparser` 与 `base/globmatch`；`base/` 其余模块按需补齐。
 - **Go**：`flag.go`、`argparser/`、`simd/` 与 `base/globmatch.go` 是对等实现；包路径在 `mpr/` 下。
@@ -53,6 +54,7 @@ from mpr.flag import FlagSet
 ```bash
 pip install -e .                        # 从仓库根安装 panshi, 同时得到 mpr
 python -m mpr.argparser.parser_test     # argparser 的 Python 用例
+python -m mpr.yaml.yaml_test            # yaml 的 Python 用例
 cargo test -p quant1x-mpr               # Rust
 go test ./mpr/flag/... ./mpr/argparser ./mpr/base  # Go
 GOAMD64=v3 go test ./mpr/simd               # Go (simd, AVX2)
