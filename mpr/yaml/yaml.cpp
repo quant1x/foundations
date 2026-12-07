@@ -366,12 +366,8 @@ namespace mpr::yaml {
             if (!cleaned || !float_syntax(*cleaned)) {
                 return std::nullopt;
             }
-            char        *end   = nullptr;
-            const double value = std::strtod(cleaned->c_str(), &end);
-            if (end != cleaned->c_str() + cleaned->size()) {
-                return std::nullopt;
-            }
-            return value;
+            // float_syntax 已确认整串是合法浮点字面量, strtod 不会在中途停下。
+            return std::strtod(cleaned->c_str(), nullptr);
         }
 
         Value resolve_plain(std::string_view text, std::size_t line) {
@@ -838,12 +834,8 @@ namespace mpr::yaml {
                     pos_ = index + 1;
                     return resolve_plain(text, index + 1);
                 }
-                pos_               = cursor;
-                std::string folded = fold(pieces);
-                while (!folded.empty() && folded.back() == '\n') {
-                    folded.pop_back();
-                }
-                return folded;
+                pos_ = cursor;
+                return fold(pieces);
             }
 
             Value parse_sequence(std::size_t indent, const std::optional<FirstItem> &first) {
@@ -1214,15 +1206,19 @@ namespace mpr::yaml {
             char        buffer[64];
             const auto  result = std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::scientific);
             std::string text(buffer, result.ptr);
-            const std::size_t exponent_at = text.find('e');
-            if (exponent_at == std::string::npos) {
-                return text;
+            // scientific 一定带指数部分, 直接按 `e` 切分; from_chars 不接受 `+` 号。
+            const std::size_t exponent_at = text.rfind('e');
+            const char       *first       = text.data() + exponent_at + 1;
+            const char       *last        = text.data() + text.size();
+            bool              below_zero  = false;
+            if (first < last && (*first == '+' || *first == '-')) {
+                below_zero = *first == '-';
+                ++first;
             }
             int exponent = 0;
-            try {
-                exponent = std::stoi(text.substr(exponent_at + 1));
-            } catch (const std::exception &) {
-                return text;
+            std::from_chars(first, last, exponent);
+            if (below_zero) {
+                exponent = -exponent;
             }
             if (exponent < -4 || exponent >= 16) {
                 return text;
@@ -1442,14 +1438,14 @@ namespace mpr::yaml {
                     emit_block_scalar(*scalar, base + key + ": ", suffix, lines, indent + 2);
                 } else if (const auto *mapping_value = std::get_if<std::shared_ptr<Mapping>>(&entry.value.data)) {
                     if ((*mapping_value)->entries.empty()) {
-                        lines.push_back(base + key + ": {}" + suffix);
+                        lines.push_back(base + key + ": " + inline_scalar(entry.value) + suffix);
                     } else {
                         lines.push_back(base + key + ":" + suffix);
                         emit_mapping(**mapping_value, indent + 2, lines, {}, 0, {});
                     }
                 } else if (const auto *sequence_value = std::get_if<std::shared_ptr<Sequence>>(&entry.value.data)) {
                     if ((*sequence_value)->items.empty()) {
-                        lines.push_back(base + key + ": []" + suffix);
+                        lines.push_back(base + key + ": " + inline_scalar(entry.value) + suffix);
                     } else {
                         lines.push_back(base + key + ":" + suffix);
                         emit_sequence(**sequence_value, indent + 2, lines, {});

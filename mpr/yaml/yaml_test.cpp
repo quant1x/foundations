@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -246,6 +247,26 @@ namespace {
             raised = true;
         }
         check("file/missing", raised);
+        bool write_failed = false;
+        try {
+            dump(parsed("a: 1\n"), std::filesystem::temp_directory_path() / "mpr-yaml-cpp-nodir" / "x.yaml");
+        } catch (const std::runtime_error &) {
+            write_failed = true;
+        }
+        check("file/no-directory", write_failed);
+        const auto broken = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-broken.yaml";
+        {
+            std::ofstream out(broken, std::ios::binary);
+            out << "a: [1\n";
+        }
+        bool prefixed = false;
+        try {
+            (void)load(broken);
+        } catch (const Error &error) {
+            prefixed = error.line() == 1 && error.raw_message().find(broken.string()) != std::string::npos;
+        }
+        std::filesystem::remove(broken);
+        check("file/error-prefix", prefixed);
     }
 
     void errors() {
@@ -269,7 +290,9 @@ namespace {
                                         "hello\nworld\n",
                                         ": 1\n",
                                         "a: text\n  - item\n",
-                                        "- \"a\"\n  - b\n"}) {
+                                        "- \"a\"\n  - b\n",
+                                        "a: |+-\n  x\n",
+                                        "a: |x\n  x\n"}) {
             check("error/" + text.substr(0, 8), raises_any(text));
         }
         check("error/unsupported-anchor", raises([] { (void)loads("a: &x 1\nb: *x\n"); }, ErrorKind::unsupported));
@@ -277,6 +300,8 @@ namespace {
         check("error/unsupported-multidoc", raises([] { (void)loads("---\na: 1\n"); }, ErrorKind::unsupported));
         check("error/unsupported-complex", raises([] { (void)loads("? a\n: 1\n"); }, ErrorKind::unsupported));
         check("error/unsupported-merge", raises([] { (void)loads("a: 1\n<<: {b: 2}\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-flow-key", raises([] { (void)loads("a: 1\n[1]: 2\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-brace-key", raises([] { (void)loads("a: 1\n{b}: 2\n"); }, ErrorKind::unsupported));
         check("error/unsupported-directive",
               raises([] { (void)loads("%YAML 1.2\n---\na: 1\n"); }, ErrorKind::unsupported));
         check("error/overflow", raises([] { (void)loads("a: 9223372036854775808\n"); }, ErrorKind::syntax));
@@ -287,6 +312,100 @@ namespace {
         check("round/idempotent", dumps(parsed(dumps(parsed(sample)))) == dumps(parsed(sample)));
         const Document document = parsed("a: |\n  x\n  y\n");
         check_string("round/block", dumps(parsed(dumps(document))), dumps(document));
+    }
+
+    void escapes() {
+        const std::string text = R"yaml(a: "\0\a\b\t\n\v\f\r\e\"\\\/\ \N\_\L\P\x4a\x4A\u0042\u0085\U0001F600")yaml";
+        std::string       want;
+        want.push_back('\0');
+        want.append("\a\b\t\n\v\f\r");
+        want.push_back('\x1b');
+        want.push_back('"');
+        want.push_back('\\');
+        want.push_back('/');
+        want.push_back(' ');
+        want.append("\xC2\x85\xC2\xA0\xE2\x80\xA8\xE2\x80\xA9");
+        want.append("JJB");
+        want.append("\xC2\x85\xF0\x9F\x98\x80");
+        check("escape/table", is_string(lookup(*parsed(text).root, "a"), want));
+        const std::string once = dumps(parsed(text));
+        check_string("escape/dump", dumps(parsed(once)), once);
+        for (const std::string &bad : {std::string(R"yaml(a: "\x1")yaml"),
+                                       std::string(R"yaml(a: "\uZZZZ")yaml"),
+                                       std::string(R"yaml(a: "\q")yaml"),
+                                       std::string(R"yaml(a: "\U00110000")yaml"),
+                                       std::string(R"yaml(a: "x\")yaml"),
+                                       std::string("a: 'x")}) {
+            check("escape/error", raises_any(bad));
+        }
+    }
+
+    void bare_edges() {
+        const Document bom = parsed("\xEF\xBB\xBF"
+                                    "a: 1\r\nb: 2\r\n");
+        check("bare/bom", is_int(lookup(*bom.root, "b"), 2));
+        check_string("bare/tab-comment", dumps(parsed("a: 1\t# c\n")), "a: 1  # c\n");
+        check_string("bare/colon-tab", dumps(parsed("a:\t1\n")), "a: 1\n");
+        check_string("bare/trailing-tab", dumps(parsed("a: 1\t\n")), "a: 1\n");
+        check("bare/single-key", is_int(lookup(*parsed("'it''s': 1\n").root, "it's"), 1));
+        const Document flow_doc = parsed("a: ['x''y']\n");
+        const auto    &flow     = std::get<std::shared_ptr<Sequence>>(lookup(*flow_doc.root, "a").data);
+        check("bare/flow-single", is_string(flow->items[0].value, "x'y"));
+        const Document key_doc = parsed(R"yaml("a\"b": 1)yaml");
+        check("bare/escaped-key", is_int(lookup(*key_doc.root, "a\"b"), 1));
+        const Document escape_flow = parsed(R"yaml(a: ["a\"b"])yaml");
+        const auto    &items       = std::get<std::shared_ptr<Sequence>>(lookup(*escape_flow.root, "a").data);
+        check("bare/flow-escape", is_string(items->items[0].value, "a\"b"));
+        check("bare/flow-anchor", raises([] { (void)loads("a: [&x]\n"); }, ErrorKind::unsupported));
+    }
+
+    void number_edges() {
+        const Document number_doc = parsed("a: +12\nb: 0x\nc: 0xFF\nd: -9223372036854775808\ne: 1e\nf: .5\ng: 1e+5\nh: "
+                                           "1__0\ni: _1\nj: +1.5\nl: .nan\n");
+        const Value   &value      = *number_doc.root;
+        check("number/plus", is_int(lookup(value, "a"), 12));
+        check("number/empty-hex", is_string(lookup(value, "b"), "0x"));
+        check("number/upper-hex", is_int(lookup(value, "c"), 255));
+        check("number/min", is_int(lookup(value, "d"), std::numeric_limits<std::int64_t>::min()));
+        check("number/bad-exponent", is_string(lookup(value, "e"), "1e"));
+        check("number/dot-only", std::get<double>(lookup(value, "f").data) == 0.5);
+        check("number/plus-exponent", std::get<double>(lookup(value, "g").data) == 100000.0);
+        check("number/double-underscore", is_string(lookup(value, "h"), "1__0"));
+        check("number/leading-underscore", is_string(lookup(value, "i"), "_1"));
+        check("number/signed-float", std::get<double>(lookup(value, "j").data) == 1.5);
+        check("number/negative-overflow", raises([] { (void)loads("a: -9223372036854775809\n"); }, ErrorKind::syntax));
+        check("number/nan", std::isnan(std::get<double>(lookup(value, "l").data)));
+        for (const std::string &text :
+             {"a: 99999999999999999999999999999999999999999\n", "a: -99999999999999999999999999999999999999999\n"}) {
+            check("number/overflow", raises_any(text));
+        }
+    }
+
+    void emission_edges() {
+        check_string("emit/empty-values", dumps(parsed("a: {}\nb: []\n")), "a: {}\nb: []\n");
+        check_string("emit/item-map-comment", dumps(parsed("- {a: 1}  # c\n")), "-  # c\n  a: 1\n");
+        check_string("emit/item-empty-map", dumps(parsed("- {}  # c\n")), "-  # c\n  {}\n");
+        check_string("emit/item-empty-seq", dumps(parsed("- []  # c\n")), "- []  # c\n");
+        check_string("emit/bool-false", dumps(parsed("false\n")), "false\n");
+        check_string("emit/bool-true", dumps(parsed("true\n")), "true\n");
+        check_string("emit/block-blank", dumps(parsed("a: |\n  x\n\n  y\n")), "a: |\n  x\n\n  y\n");
+        check_string("emit/block-strip", dumps(parsed("a: |-\n  x\n  y\n")), "a: |-\n  x\n  y\n");
+        check_string("emit/newline-only", dumps(parsed("a: \"\\n\"\n")), "a: \"\\n\"\n");
+        check_string("emit/control-block", dumps(parsed("a: \"x\\n\\u0001\"\n")), "a: \"x\\n\\u0001\"\n");
+        check_string("emit/tail-blank", dumps(parsed("a: 1\n\n")), "a: 1\n");
+        check_string("emit/dash-child", dumps(parsed("-\n  hello\n")), "- hello\n");
+        check_string("emit/nested-first", dumps(parsed("- - a  # c\n  - b\n")), "-\n  - a  # c\n  - b\n");
+        check_string("emit/overflow-string",
+                     dumps(parsed("a: \"999999999999999999999999\"\n")),
+                     "a: \"999999999999999999999999\"\n");
+        check_string("emit/hash-string", dumps(parsed("a: \"#tag\"\n")), "a: \"#tag\"\n");
+        check_string("emit/comma-string", dumps(parsed("a: \"x,\"\n")), "a: \"x,\"\n");
+        const Document fold_doc = parsed("a: 一\n\n  二\n");
+        const Value   &folded   = *fold_doc.root;
+        check("emit/fold-blank", is_string(lookup(folded, "a"), "一\n二"));
+        check_string("emit/float-shapes",
+                     dumps(parsed("a: -1.5\nb: 0.0001\nc: 1.234\nd: 1e15\ne: .inf\nf: .nan\n")),
+                     "a: -1.5\nb: 0.0001\nc: 1.234\nd: 1000000000000000.0\ne: .inf\nf: .nan\n");
     }
 
 }  // namespace
@@ -301,6 +420,10 @@ int main() {
     file_io();
     errors();
     round_trips();
+    escapes();
+    bare_edges();
+    number_edges();
+    emission_edges();
     if (failures == 0) {
         std::cout << "all yaml tests passed\n";
         return 0;

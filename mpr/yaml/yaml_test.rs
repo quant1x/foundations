@@ -720,6 +720,46 @@ fn format_control_escapes() {
 }
 
 #[test]
+fn region_edges() {
+    // 短路操作数与 `?` 错误边: 每条构造一个最小输入。
+    let accepted = [
+        ("a: .5\n", "a: 0.5\n"),
+        ("a: 1\t# c\n", "a: 1  # c\n"),
+        ("a:\t1\n", "a: 1\n"),
+    ];
+    for (text, want) in accepted {
+        assert_eq!(dumps(&parsed(text)), want, "{text:?}");
+    }
+    let rejected = [
+        "\tx\n",
+        "|x\n  y\n",
+        "hello\n  a: 1\n",
+        "a: 1\n\tb: 2\n",
+        "- <<: 1\n",
+        "a:\n  b: 1\n\tc: 2\n",
+        "a:\n- [1\n",
+        "a: x\n\n\ty\n",
+        "a: x\n\ty\n",
+        "- - [1\n",
+        "- \"a\"\n\tb\n",
+        "- a\n- [1\n",
+        "-\n\tx\n",
+        "-\n  [1\n",
+        "- |x\n  y\n",
+        "- [1\n",
+        "- [1]\n  x\n",
+        "- a\n  b: 1\n",
+        "a: [\"\\q\"]\n",
+        "a: {\"\\q\": 1}\n",
+        "a: [1]\n\tb\n",
+        "a:\n  b: \"x\"\n\tc: 2\n",
+    ];
+    for text in rejected {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
 fn flow_internal_eof_guards() {
     assert!(FlowParser::new("[", 1).parse().is_err());
     assert!(FlowParser::new("{", 1).parse().is_err());

@@ -16,9 +16,9 @@ spec，Rust / C++ / Go / Zig 为对等实现，五侧语义一致。
 | `yaml.py` | Python spec：解析器、节点树、格式化器 |
 | `yaml_test.py` | Python 离线用例（63 条，行 / 分支覆盖 100%） |
 | `yaml.rs` | Rust 生产实现，由 `mpr/mod.rs` 的 `#[path]` 指向，路径 `mpr::yaml` |
-| `yaml_test.rs` | Rust 离线用例（48 条，行 / 函数覆盖 100%） |
+| `yaml_test.rs` | Rust 离线用例（49 条，行 / 函数 / 区域覆盖 100%） |
 | `yaml.h` / `yaml.cpp` | C++ 实现，CMake 目标 `mpr_yaml` |
-| `yaml_test.cpp` | C++ 离线用例（88 条断言） |
+| `yaml_test.cpp` | C++ 离线用例（141 条断言，行覆盖 99.44%） |
 | `yaml.go` | Go 实现，包 `yaml` |
 | `yaml_test.go` | Go 离线用例（55 条，语句覆盖 100%） |
 | `yaml.zig` | Zig 实现，由 `build.zig` 的 `zig build test` 驱动 |
