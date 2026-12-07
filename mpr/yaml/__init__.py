@@ -15,8 +15,11 @@ from .yaml import (
     YamlUnsupportedError,
     dump,
     dumps,
+    dumps_all,
     load,
+    load_all,
     loads,
+    loads_all,
 )
 
 __all__ = [
@@ -30,6 +33,9 @@ __all__ = [
     "YamlUnsupportedError",
     "dump",
     "dumps",
+    "dumps_all",
     "load",
+    "load_all",
     "loads",
+    "loads_all",
 ]

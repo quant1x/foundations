@@ -74,11 +74,10 @@ class ScalarTest(unittest.TestCase):
             with self.assertRaises(yaml.YamlError):
                 yaml.loads(text)
 
-    def test_flow_anchor_unsupported(self) -> None:
-        """流式集合里的锚点也按未实现拒绝
+    def test_flow_anchor_null(self) -> None:
+        """流式集合里的锚点可以挂在空值上
         """
-        with self.assertRaises(yaml.YamlUnsupportedError):
-            yaml.loads("a: [&x]\n")
+        self.assertEqual({"a": [None]}, yaml.loads("a: [&x]\n").value)
 
     def test_quoted_key_forms(self) -> None:
         """带转义的双引号键与含 `''` 的单引号键
@@ -533,12 +532,9 @@ class ErrorTest(unittest.TestCase):
             yaml.loads("a: 1\n  b: 2\n")
 
     def test_unsupported_features_raise(self) -> None:
-        """锚点 / 标签 / 多文档 / 复杂键 / 合并键抛 NotImplementedError
+        """复杂键 / 合并键仍抛 NotImplementedError
         """
         for text in (
-            "a: &x 1\nb: *x\n",
-            "a: !!str 1\n",
-            "---\na: 1\n",
             "? a\n: 1\n",
             "a: 1\n<<: {b: 2}\n",
         ):
@@ -564,12 +560,234 @@ class ErrorTest(unittest.TestCase):
         """
         with self.assertRaises(yaml.YamlError):
             yaml.loads(": 1\n")
-        with self.assertRaises(yaml.YamlUnsupportedError):
+        with self.assertRaises(yaml.YamlError):
             yaml.loads("&x: 1\n")
         with self.assertRaises(yaml.YamlError):
             yaml.loads("a: text\n  - item\n")
         with self.assertRaises(yaml.YamlError):
             yaml.loads('- "a"\n  - b\n')
+
+
+class AdvancedTest(unittest.TestCase):
+    def test_anchors_and_aliases(self) -> None:
+        """锚点/别名覆盖标量、块、序列项、流式、键与重定义
+        """
+        self.assertEqual({"a": 1, "b": 1}, yaml.loads("a: &x 1\nb: *x\n").value)
+        self.assertEqual(
+            {"a": {"k": 1}, "b": {"k": 1}},
+            yaml.loads("a: &x\n  k: 1\nb: *x\n").value,
+        )
+        self.assertEqual([1, 1], yaml.loads("- &i 1\n- *i\n").value)
+        self.assertEqual({"a": [1, 1]}, yaml.loads("a: [&x 1, *x]\n").value)
+        self.assertEqual({"key": 1, "v": "key"}, yaml.loads("&k key: 1\nv: *k\n").value)
+        self.assertEqual({"a": "x", "x": 1}, yaml.loads("a: &v x\n*v: 1\n").value)
+        self.assertEqual(
+            {"a": 1, "b": 2, "c": 2},
+            yaml.loads("a: &x 1\nb: &x 2\nc: *x\n").value,
+        )
+        self.assertEqual({"a": [None]}, yaml.loads("a: [&x]\n").value)
+        self.assertEqual(
+            {"a": "t\n", "b": "t\n"},
+            yaml.loads("a: &x |\n  t\nb: *x\n").value,
+        )
+
+    def test_anchor_errors(self) -> None:
+        """未知/递归别名、空锚点、重复属性、别名带标签都报错
+        """
+        for text in (
+            "a: *x\n",
+            "&a [*a]\n",
+            "&a\n  *a\n",
+            "a: &\n",
+            "a: &x &y 1\n",
+            "a: !!str !!int 1\n",
+            "a: *\n",
+            "a: *x y\n",
+            "a: &x 1\nb: !!str *x\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("a: &m {k: 1}\n*m: 2\n")
+
+    def test_tags(self) -> None:
+        """core 标签改变标量类型或校验容器形状
+        """
+        document = yaml.loads(
+            "a: !!str 1\nb: !!str null\nc: !!int '12'\nd: !!float 1\ne: !!bool yes\nf: !!null ~\n"
+        )
+        self.assertEqual(
+            {"a": "1", "b": "null", "c": 12, "d": 1.0, "e": True, "f": None},
+            document.value,
+        )
+        self.assertEqual(
+            {"a": "1", "b": "2"},
+            yaml.loads("a: &x !!str 1\nb: !!str &y 2\n").value,
+        )
+        self.assertEqual({"1": "x"}, yaml.loads("!!str 1: x\n").value)
+        self.assertEqual({"a": "x\n"}, yaml.loads("a: !!str |\n  x\n").value)
+        self.assertEqual(
+            {"a": {"b": 1}, "b": [1]},
+            yaml.loads("a: !!map {b: 1}\nb: !!seq [1]\n").value,
+        )
+
+    def test_tag_errors(self) -> None:
+        """标签不匹配、未知标签、重复标签、块标量标签都报错
+        """
+        for text in (
+            "a: !!int 1.5\n",
+            "a: !!int 0049\n",
+            "a: !!bool 1\n",
+            "a: !!null x\n",
+            "a: !!float x\n",
+            "a: !!map 1\n",
+            "a: !!map [1]\n",
+            "a: !!seq {a: 1}\n",
+            "a: !!int |\n  x\n",
+            "a: !foo 1\n",
+            "a: !!binary 1\n",
+            "a: ! 1\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+
+    def test_multi_document(self) -> None:
+        """loads_all / dumps_all 覆盖分隔、空文档、结束标记与注释归属
+        """
+        documents = yaml.loads_all("---\na: 1\n---\nb: 2\n")
+        self.assertEqual([{"a": 1}, {"b": 2}], [item.value for item in documents])
+        self.assertEqual("---\na: 1\n---\nb: 2\n", yaml.dumps_all(documents))
+        self.assertEqual([None, None], [item.value for item in yaml.loads_all("---\n---\n")])
+        self.assertEqual("---\n---\n", yaml.dumps_all(yaml.loads_all("---\n---\n")))
+        self.assertEqual(
+            [{"a": 1}, {"b": 2}],
+            [item.value for item in yaml.loads_all("a: 1\n...\n---\nb: 2\n")],
+        )
+        comments = yaml.loads_all("a: 1\n# t\n---\n# h\nb: 2\n")
+        self.assertEqual(["# t"], comments[0].tail)
+        self.assertEqual(["# h"], comments[1].head)
+        self.assertEqual(
+            2, len(yaml.loads_all("\ufeff---\r\na: 1\r\n---\r\nb: 2\r\n"))
+        )
+        self.assertEqual("", yaml.dumps_all([]))
+        with self.assertRaises(TypeError):
+            yaml.dumps_all([{"a": 1}])  # type: ignore[arg-type]
+
+    def test_multi_document_errors(self) -> None:
+        """单文档 API 拒绝多文档; 结束标记后出现内容、行内标记、指令都报错
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: 1\n---\nb: 2\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads_all("a: 1\n...\nb: 2\n")
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("--- a\n")
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("%YAML 1.2\n---\na: 1\n")
+        with self.assertRaises(yaml.YamlError) as caught:
+            yaml.loads_all("---\na: 1\n---\nb: [1\n")
+        self.assertEqual(4, caught.exception.line)
+
+
+class AdvancedCoverageTest(unittest.TestCase):
+    def test_stream_markers_and_comments(self) -> None:
+        """文档标记的行尾注释、空流与前置注释
+        """
+        document = yaml.loads_all("--- # c\na: 1\n")[0]
+        self.assertEqual(["# c"], document.head)
+        self.assertEqual({"a": 1}, document.value)
+        document = yaml.loads_all("a: 1\n... # c\n")[0]
+        self.assertEqual(["# c"], document.tail)
+        self.assertEqual(1, len(yaml.loads_all("...\n")))
+        self.assertEqual(1, len(yaml.loads_all("")))
+        self.assertEqual(1, len(yaml.loads_all("# pre\n---\na: 1\n")))
+        self.assertEqual(1, len(yaml.loads_all("a: 1\n...\n")))
+
+    def test_load_all_file(self) -> None:
+        """load_all 读取多文档, 并把路径前缀加到错误上
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "multi.yaml"
+            good.write_text("---\na: 1\n---\nb: 2\n", encoding="utf-8")
+            self.assertEqual([{"a": 1}, {"b": 2}], [item.value for item in yaml.load_all(good)])
+            bad = Path(tmp) / "bad.yaml"
+            bad.write_text("---\na: 1\n---\nb: [1\n", encoding="utf-8")
+            with self.assertRaises(yaml.YamlError) as caught:
+                yaml.load_all(bad)
+            self.assertIn("bad.yaml", str(caught.exception))
+
+    def test_tag_coercions(self) -> None:
+        """core 标签的布尔/二八十六进制/特殊浮点分支
+        """
+        document = yaml.loads(
+            "a: !!bool no\nb: !!int 0b101\nc: !!int 0o17\nd: !!int 0x1f\n"
+            "e: !!float .inf\nf: !!float 1.5\ng: !!float -0.5\n"
+        )
+        self.assertEqual(
+            {"a": False, "b": 5, "c": 15, "d": 31, "e": float("inf"), "f": 1.5, "g": -0.5},
+            document.value,
+        )
+
+    def test_key_text_bool(self) -> None:
+        """别名键解析成布尔时按小写字符串落键
+        """
+        self.assertEqual({"a": True, "true": 1}, yaml.loads("a: &x true\n*x: 1\n").value)
+
+    def test_finish_scalar_container_tag(self) -> None:
+        """容器标签不能落在空标量上
+        """
+        for text in ("a: !!map\n", "a: !!seq\n"):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+        self.assertEqual({"a": {"b": 1}}, yaml.loads("a: !!map\n  b: 1\n").value)
+
+    def test_node_property_edges(self) -> None:
+        """根节点上的属性、空值、流式/块标量与同一行块集合限制
+        """
+        self.assertIsNone(yaml.loads("&x  # c\n").value)
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("&x\nb: 1\n")
+        self.assertEqual([1, 2], yaml.loads("&x [1, 2]\n").value)
+        self.assertEqual("t\n", yaml.loads("&x |\n  t\n").value)
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("&x - a\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: &x 1\nb:\n  !!str *x\n")
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("a: &x - b\n")
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("&x [1]: 2\n")
+        self.assertEqual({"a": "one two"}, yaml.loads("a: !!str one\n  two\n").value)
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: &x 1\nb:\n  - !!str *x\n")
+
+    def test_flow_property_edges(self) -> None:
+        """流式属性/别名的空名、重复、未知标签、锚点挂在别名/容器上
+        """
+        for text in (
+            "a: [&]\n",
+            "a: [&x &y 1]\n",
+            "a: [!]\n",
+            "a: [!!str !!int 1]\n",
+            "a: [&x 1, *]\n",
+            "a: [&x 1, !!str *x]\n",
+        ):
+            with self.assertRaises(yaml.YamlError):
+                yaml.loads(text)
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("a: [!foo 1]\n")
+        self.assertEqual({"a": [1, 1]}, yaml.loads("a: [&x 1, &y *x]\n").value)
+        self.assertEqual({"a": ["s", "s"]}, yaml.loads('a: [&x "s", *x]\n').value)
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: [!!map [1]]\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("a: [!!seq {b: 1}]\n")
+        self.assertEqual({"a": [[1], [1]]}, yaml.loads("a: [&x [1], *x]\n").value)
+        self.assertEqual({"a": [{}]}, yaml.loads("a: [!!map {}]\n").value)
+        self.assertEqual({"a": [[]]}, yaml.loads("a: [!!seq []]\n").value)
+        self.assertEqual({"a": [None]}, yaml.loads("a: [!!str]\n").value)
+        with self.assertRaises(yaml.YamlUnsupportedError):
+            yaml.loads("a:\n  %foo: 1\n")
 
 
 if __name__ == "__main__":

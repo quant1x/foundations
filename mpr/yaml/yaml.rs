@@ -8,11 +8,12 @@
 //! 「读 → 写 → 再读」数据不变、重复格式化逐字节一致。
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
-//! 字面与折叠块标量、跨行裸标量, 以及 null / 布尔 / 整数 / 浮点数。**不**实现锚点与别名、标签、
-//! 多文档、复杂键, 命中时返回 [`ErrorKind::Unsupported`]; 多行引号标量按语法错误拒绝。
+//! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
+//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+//! [`ErrorKind::Unsupported`]; 多行引号标量按语法错误拒绝。
 //! 整数按 `i64` 承载, 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -265,6 +266,11 @@ impl YamlError {
         }
     }
 
+    fn rebase(mut self, offset: usize) -> Self {
+        self.line = self.line.map(|line| line.saturating_add(offset as u32));
+        self
+    }
+
     /// 错误类别
     ///
     /// # Returns
@@ -341,6 +347,109 @@ impl std::error::Error for LoadError {
     }
 }
 
+#[derive(Debug, Clone)]
+struct Segment {
+    lines: Vec<String>,
+    base: usize,
+    marker: Option<usize>,
+}
+
+fn normalize(text: &str) -> Vec<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines: Vec<String> = normalized.split('\n').map(str::to_string).collect();
+    if lines.last().is_some_and(|line| line.is_empty()) {
+        lines.pop();
+    }
+    lines
+}
+
+fn marker(line: &str) -> Option<(&'static str, &str)> {
+    let bytes = line.as_bytes();
+    if line.starts_with("---") && (bytes.len() == 3 || matches!(bytes[3], b' ' | b'\t')) {
+        return Some(("start", line[3..].trim()));
+    }
+    if line.starts_with("...") && (bytes.len() == 3 || matches!(bytes[3], b' ' | b'\t')) {
+        return Some(("end", line[3..].trim()));
+    }
+    None
+}
+
+fn split_stream(lines: &[String]) -> Result<Vec<Segment>, YamlError> {
+    let mut segments = Vec::new();
+    let mut buffer: Vec<String> = Vec::new();
+    let mut buffer_start = 0usize;
+    let mut doc_open = false;
+    let mut ended = false;
+    let mut index = 0usize;
+    while index < lines.len() {
+        let line = &lines[index];
+        if let Some((kind, rest)) = marker(line) {
+            if !rest.is_empty() && !rest.starts_with('#') {
+                return Err(YamlError::unsupported(index + 1, "文档标记后请换行"));
+            }
+            if kind == "start" {
+                if doc_open {
+                    segments.push(Segment {
+                        lines: std::mem::take(&mut buffer),
+                        base: buffer_start,
+                        marker: Some(index + 1),
+                    });
+                    buffer_start = index + 1;
+                } else if buffer.is_empty() {
+                    buffer_start = index + 1;
+                }
+                doc_open = true;
+                ended = false;
+                if !rest.is_empty() {
+                    buffer.push(rest.to_string());
+                }
+            } else {
+                if !rest.is_empty() {
+                    buffer.push(rest.to_string());
+                }
+                if doc_open || !buffer.is_empty() {
+                    segments.push(Segment {
+                        lines: std::mem::take(&mut buffer),
+                        base: buffer_start,
+                        marker: Some(index + 1),
+                    });
+                } else {
+                    segments.push(Segment {
+                        lines: Vec::new(),
+                        base: index + 1,
+                        marker: Some(index + 1),
+                    });
+                }
+                buffer_start = index + 1;
+                doc_open = false;
+                ended = true;
+            }
+            index += 1;
+            continue;
+        }
+        if line.starts_with('%') {
+            return Err(YamlError::unsupported(index + 1, "指令未实现"));
+        }
+        if ended && !(is_blank(line) || is_comment(line)) {
+            return Err(YamlError::syntax(index + 1, "文档结束标记之后出现内容"));
+        }
+        buffer.push(line.clone());
+        if !(is_blank(line) || is_comment(line)) {
+            doc_open = true;
+        }
+        index += 1;
+    }
+    if doc_open || !buffer.is_empty() || segments.is_empty() {
+        segments.push(Segment {
+            lines: buffer,
+            base: buffer_start,
+            marker: None,
+        });
+    }
+    Ok(segments)
+}
+
 /// 解析 YAML 文本, 保留注释与空行位置
 ///
 /// # Arguments
@@ -354,8 +463,47 @@ impl std::error::Error for LoadError {
 /// # Errors
 ///
 /// 语法错误返回 `ErrorKind::Syntax`; 命中未实现的写法返回 `ErrorKind::Unsupported`。
+pub fn loads_all(text: &str) -> Result<Vec<Document>, YamlError> {
+    let segments = split_stream(&normalize(text))?;
+    let mut documents = Vec::with_capacity(segments.len());
+    for segment in segments {
+        let mut parser = Parser::from_lines(segment.lines);
+        match parser.parse() {
+            Ok(document) => documents.push(document),
+            Err(error) => return Err(error.rebase(segment.base)),
+        }
+    }
+    Ok(documents)
+}
+
+/// 解析单份 YAML 文档; 输入含多份文档时报错
+///
+/// # Arguments
+///
+/// * `text` - YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
+///
+/// # Returns
+///
+/// 文档对象。
+///
+/// # Errors
+///
+/// 语法错误、多文档或命中未实现的写法。
 pub fn loads(text: &str) -> Result<Document, YamlError> {
-    Parser::new(text).parse()
+    let segments = split_stream(&normalize(text))?;
+    let marker = segments
+        .get(1)
+        .and_then(|segment| segment.marker)
+        .unwrap_or(1);
+    let mut documents = Vec::with_capacity(segments.len());
+    for segment in segments {
+        let mut parser = Parser::from_lines(segment.lines);
+        documents.push(parser.parse().map_err(|error| error.rebase(segment.base))?);
+    }
+    if documents.len() != 1 {
+        return Err(YamlError::syntax(marker, "存在多份文档, 请用 loads_all"));
+    }
+    Ok(documents.remove(0))
 }
 
 /// 读取 YAML 文件, 按 UTF-8 解码后解析
@@ -377,6 +525,30 @@ pub fn load(path: &Path) -> Result<Document, LoadError> {
         source,
     })?;
     loads(&text).map_err(|source| LoadError::Yaml {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// 读取多份 YAML 文档
+///
+/// # Arguments
+///
+/// * `path` - 文件路径
+///
+/// # Returns
+///
+/// 文档表。
+///
+/// # Errors
+///
+/// 文件不可读返回 [`LoadError::Io`]; 语法错误返回 [`LoadError::Yaml`]。
+pub fn load_all(path: &Path) -> Result<Vec<Document>, LoadError> {
+    let text = fs::read_to_string(path).map_err(|source| LoadError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    loads_all(&text).map_err(|source| LoadError::Yaml {
         path: path.to_path_buf(),
         source,
     })
@@ -405,6 +577,22 @@ pub fn dumps(document: &Document) -> String {
     } else {
         lines.join("\n") + "\n"
     }
+}
+
+/// 格式化多份文档: 每份文档前写 `---`
+///
+/// # Arguments
+///
+/// * `documents` - 文档表
+///
+/// # Returns
+///
+/// UTF-8 文本; 空表返回空串。
+pub fn dumps_all(documents: &[Document]) -> String {
+    documents
+        .iter()
+        .map(|document| format!("---\n{}", dumps(document)))
+        .collect()
 }
 
 /// 写出 YAML 文件: UTF-8、LF、末尾一个换行
@@ -797,37 +985,141 @@ fn unquote_double(text: &str, line: usize) -> Result<String, YamlError> {
     Ok(out)
 }
 
-fn scalar_from_text(text: &str, line: usize) -> Result<ScalarValue, YamlError> {
+const CORE_TAGS: [&str; 7] = [
+    "!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq",
+];
+
+fn coerce_text(tag: &str, text: &str, line: usize) -> Result<ScalarValue, YamlError> {
+    match tag {
+        "!!str" => Ok(ScalarValue::Str(text.to_string())),
+        "!!null" => {
+            if NULLS.contains(&text) {
+                Ok(ScalarValue::Null)
+            } else {
+                Err(YamlError::syntax(
+                    line,
+                    format!("标签 {tag} 与标量 `{text}` 不匹配"),
+                ))
+            }
+        }
+        "!!bool" => {
+            if TRUES.contains(&text) {
+                Ok(ScalarValue::Bool(true))
+            } else if FALSES.contains(&text) {
+                Ok(ScalarValue::Bool(false))
+            } else {
+                Err(YamlError::syntax(
+                    line,
+                    format!("标签 {tag} 与标量 `{text}` 不匹配"),
+                ))
+            }
+        }
+        "!!int" => match parse_int(text) {
+            IntParse::Int(value) => Ok(ScalarValue::Int(value)),
+            _ => Err(YamlError::syntax(
+                line,
+                format!("标签 {tag} 与标量 `{text}` 不匹配"),
+            )),
+        },
+        "!!float" => {
+            if SPECIAL_FLOATS.contains(&text) {
+                let lowered = text.to_ascii_lowercase();
+                return Ok(ScalarValue::Float(if lowered.starts_with('-') {
+                    f64::NEG_INFINITY
+                } else if lowered.ends_with("nan") {
+                    f64::NAN
+                } else {
+                    f64::INFINITY
+                }));
+            }
+            if let Some(value) = parse_float(text) {
+                return Ok(ScalarValue::Float(value));
+            }
+            if let IntParse::Int(value) = parse_int(text) {
+                return Ok(ScalarValue::Float(value as f64));
+            }
+            Err(YamlError::syntax(
+                line,
+                format!("标签 {tag} 与标量 `{text}` 不匹配"),
+            ))
+        }
+        _ => Err(YamlError::syntax(line, format!("标签 {tag} 不能用于标量"))),
+    }
+}
+
+fn read_properties(
+    text: &str,
+    line: usize,
+) -> Result<(Option<String>, Option<String>, &str), YamlError> {
+    let mut anchor: Option<String> = None;
+    let mut tag: Option<String> = None;
+    let mut rest = text.trim_start();
+    while rest.starts_with('&') || rest.starts_with('!') {
+        if rest.starts_with('&') {
+            let end = rest
+                .find(|character: char| character.is_whitespace() || "[]{}:,".contains(character))
+                .unwrap_or(rest.len());
+            if end == 1 {
+                return Err(YamlError::syntax(line, "锚点名不能为空"));
+            }
+            if anchor.is_some() {
+                return Err(YamlError::syntax(line, "重复的锚点"));
+            }
+            anchor = Some(rest[1..end].to_string());
+            rest = rest[end..].trim_start();
+        } else {
+            let end = rest
+                .find(|character: char| character.is_whitespace() || "[]{}, ".contains(character))
+                .unwrap_or(rest.len());
+            let token = &rest[..end];
+            if token == "!" {
+                return Err(YamlError::syntax(line, "标签不能为空"));
+            }
+            if tag.is_some() {
+                return Err(YamlError::syntax(line, "重复的标签"));
+            }
+            if !CORE_TAGS.contains(&token) {
+                return Err(YamlError::unsupported(line, format!("标签 {token} 未实现")));
+            }
+            tag = Some(token.to_string());
+            rest = rest[end..].trim_start();
+        }
+    }
+    Ok((anchor, tag, rest))
+}
+
+fn scalar_from_text(text: &str, line: usize, tag: Option<&str>) -> Result<ScalarValue, YamlError> {
     let text = text.trim();
-    if text.starts_with('&') || text.starts_with('*') || text.starts_with('!') {
-        return Err(YamlError::unsupported(
-            line,
-            format!("{} 开头的锚点 / 别名 / 标签未实现", &text[..1]),
-        ));
+    let (raw, quoted) = if text.starts_with('\'') {
+        (unquote_single(text, line)?, true)
+    } else if text.starts_with('"') {
+        (unquote_double(text, line)?, true)
+    } else {
+        (text.to_string(), false)
+    };
+    if let Some(tag) = tag {
+        return coerce_text(tag, &raw, line);
     }
-    if text.starts_with('\'') {
-        return Ok(ScalarValue::Str(unquote_single(text, line)?));
+    if quoted {
+        Ok(ScalarValue::Str(raw))
+    } else {
+        resolve_plain(&raw, line)
     }
-    if text.starts_with('"') {
-        return Ok(ScalarValue::Str(unquote_double(text, line)?));
-    }
-    resolve_plain(text, line)
 }
 
 struct Parser {
     lines: Vec<String>,
     pos: usize,
+    anchors: HashMap<String, Node>,
 }
 
 impl Parser {
-    fn new(text: &str) -> Self {
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-        let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-        let mut lines: Vec<String> = normalized.split('\n').map(str::to_string).collect();
-        if lines.last().is_some_and(|line| line.is_empty()) {
-            lines.pop();
+    fn from_lines(lines: Vec<String>) -> Self {
+        Parser {
+            lines,
+            pos: 0,
+            anchors: HashMap::new(),
         }
-        Parser { lines, pos: 0 }
     }
 
     fn parse(&mut self) -> Result<Document, YamlError> {
@@ -890,14 +1182,68 @@ impl Parser {
         pending
     }
 
+    fn resolve_alias(&self, text: &str, line: usize) -> Result<Node, YamlError> {
+        let trimmed = text.trim();
+        if !trimmed.starts_with('*')
+            || trimmed.len() < 2
+            || trimmed[1..]
+                .chars()
+                .any(|character| character.is_whitespace() || "[]{},:".contains(character))
+        {
+            return Err(YamlError::syntax(line, "别名之后还有内容"));
+        }
+        let name = &trimmed[1..];
+        self.anchors
+            .get(name)
+            .cloned()
+            .ok_or_else(|| YamlError::syntax(line, format!("未知别名: {name}")))
+    }
+
+    fn finish(
+        &mut self,
+        node: Node,
+        anchor: Option<String>,
+        tag: Option<String>,
+        line: usize,
+    ) -> Result<Node, YamlError> {
+        if let Some(tag) = &tag {
+            match &node {
+                Node::Mapping(_) if tag != "!!map" => {
+                    return Err(YamlError::syntax(
+                        line,
+                        format!("标签 {tag} 与节点形状不符"),
+                    ));
+                }
+                Node::Sequence(_) if tag != "!!seq" => {
+                    return Err(YamlError::syntax(
+                        line,
+                        format!("标签 {tag} 与节点形状不符"),
+                    ));
+                }
+                Node::Scalar(_) if tag == "!!map" || tag == "!!seq" => {
+                    return Err(YamlError::syntax(line, format!("标签 {tag} 不能用于标量")));
+                }
+                _ => {}
+            }
+        }
+        if let Some(anchor) = anchor {
+            self.anchors.insert(anchor, node.clone());
+        }
+        Ok(node)
+    }
+
+    fn finish_node(&mut self, node: Node, anchor: Option<String>) -> Node {
+        if let Some(anchor) = anchor {
+            self.anchors.insert(anchor, node.clone());
+        }
+        node
+    }
+
     fn parse_node(&mut self, indent: usize, index: usize) -> Result<Node, YamlError> {
         let text = self.lines[index].trim().to_string();
         let (content, trailing) = split_comment(&text);
         let content = content.to_string();
         let trailing = trailing.map(str::to_string);
-        if content == "---" || content == "..." || content.starts_with("--- ") {
-            return Err(YamlError::unsupported(index + 1, "多文档未实现"));
-        }
         if content.starts_with('%') {
             return Err(YamlError::unsupported(index + 1, "指令未实现"));
         }
@@ -919,17 +1265,71 @@ impl Parser {
         }
         if content.starts_with('|') || content.starts_with('>') {
             return Ok(Node::Scalar(
-                self.parse_block_scalar(&content, indent, index)?,
+                self.parse_block_scalar(&content, indent, index, None)?,
             ));
         }
         if split_key(&content).is_some() {
             return Ok(Node::Mapping(self.parse_mapping(indent, None)?));
         }
-        let scalar = self.parse_plain(&content, indent, index)?;
-        Ok(Node::Scalar(Scalar {
-            value: scalar,
-            trailing,
-        }))
+        let (anchor, tag, rest) = read_properties(&content, index + 1)?;
+        let line = index + 1;
+        if rest.is_empty() {
+            self.pos = index + 1;
+            let node = if let Some(following) = self.peek_content() {
+                let text = self.lines[following].clone();
+                let column = leading_spaces(&text, following + 1)?;
+                if column > indent {
+                    self.parse_node(column, following)?
+                } else {
+                    Node::Scalar(Scalar {
+                        value: ScalarValue::Null,
+                        trailing: None,
+                    })
+                }
+            } else {
+                Node::Scalar(Scalar {
+                    value: ScalarValue::Null,
+                    trailing: None,
+                })
+            };
+            let mut node = self.finish(node, anchor, tag, line)?;
+            if let Some(trailing) = trailing {
+                match &mut node {
+                    Node::Scalar(scalar) => scalar.trailing = Some(trailing),
+                    Node::Mapping(mapping) => mapping.trailing = Some(trailing),
+                    Node::Sequence(sequence) => sequence.trailing = Some(trailing),
+                }
+            }
+            return Ok(node);
+        }
+        if rest.starts_with('*') {
+            if tag.is_some() {
+                return Err(YamlError::syntax(line, "别名不能带标签"));
+            }
+            self.pos = index + 1;
+            let node = self.resolve_alias(rest, line)?;
+            return self.finish(node, anchor, tag, line);
+        }
+        if rest.starts_with('[') || rest.starts_with('{') {
+            let mut node = self.parse_flow_at(rest, index)?;
+            if let Node::Mapping(mapping) = &mut node {
+                mapping.trailing = trailing.clone();
+            }
+            if let Node::Sequence(sequence) = &mut node {
+                sequence.trailing = trailing;
+            }
+            return self.finish(node, anchor, tag, line);
+        }
+        if rest.starts_with('|') || rest.starts_with('>') {
+            let scalar = self.parse_block_scalar(rest, indent, index, tag.as_deref())?;
+            return self.finish(Node::Scalar(scalar), anchor, tag, line);
+        }
+        if is_sequence_line(rest) || split_key(rest).is_some() {
+            return Err(YamlError::unsupported(line, "锚点 / 标签后的块集合请换行"));
+        }
+        let value = self.parse_plain(rest, indent, index, tag.as_deref())?;
+        let node = Node::Scalar(Scalar { value, trailing });
+        self.finish(node, anchor, tag, line)
     }
 
     fn reject_continuation(&self, indent: usize, line: usize) -> Result<(), YamlError> {
@@ -1017,7 +1417,7 @@ impl Parser {
         })
     }
 
-    fn parse_key(&self, text: &str, line: usize) -> Result<String, YamlError> {
+    fn parse_key(&mut self, text: &str, line: usize) -> Result<String, YamlError> {
         if text.is_empty() {
             return Err(YamlError::syntax(line, "键不能为空"));
         }
@@ -1027,48 +1427,93 @@ impl Parser {
         if text.starts_with('"') {
             return unquote_double(text, line);
         }
-        if text.starts_with('&')
-            || text.starts_with('*')
-            || text.starts_with('!')
-            || text.starts_with('[')
-            || text.starts_with('{')
-        {
+        if text.starts_with('*') {
+            let node = self.resolve_alias(text, line)?;
+            return match node {
+                Node::Scalar(scalar) => Ok(scalar_to_key(&scalar.value)),
+                _ => Err(YamlError::unsupported(line, "非标量键未实现")),
+            };
+        }
+        let (anchor, tag, rest) = read_properties(text, line)?;
+        if rest.is_empty() {
+            return Err(YamlError::syntax(line, "键不能为空"));
+        }
+        if rest.starts_with('[') || rest.starts_with('{') {
             return Err(YamlError::unsupported(line, "非标量键未实现"));
         }
-        Ok(text.to_string())
+        if anchor.is_none() && tag.is_none() {
+            return Ok(rest.to_string());
+        }
+        let value = scalar_from_text(rest, line, tag.as_deref())?;
+        if let Some(anchor) = anchor {
+            self.anchors.insert(
+                anchor,
+                Node::Scalar(Scalar {
+                    value: value.clone(),
+                    trailing: None,
+                }),
+            );
+        }
+        Ok(scalar_to_key(&value))
     }
 
     fn parse_value(&mut self, rest: &str, indent: usize, index: usize) -> Result<Node, YamlError> {
         let line = index + 1;
-        if rest.is_empty() {
+        let (anchor, tag, body) = read_properties(rest, line)?;
+        if body.is_empty() {
             if let Some(following) = self.peek_content() {
                 let text = self.lines[following].clone();
                 let column = leading_spaces(&text, following + 1)?;
                 if column > indent {
-                    return self.parse_node(column, following);
+                    let node = self.parse_node(column, following)?;
+                    return self.finish(node, anchor, tag, line);
                 }
                 if column == indent && is_sequence_line(text.trim()) {
-                    return Ok(Node::Sequence(self.parse_sequence(indent, None)?));
+                    let node = Node::Sequence(self.parse_sequence(indent, None)?);
+                    return self.finish(node, anchor, tag, line);
                 }
             }
-            return Ok(Node::Scalar(Scalar {
-                value: ScalarValue::Null,
-                trailing: None,
-            }));
+            return self.finish(
+                Node::Scalar(Scalar {
+                    value: ScalarValue::Null,
+                    trailing: None,
+                }),
+                anchor,
+                tag,
+                line,
+            );
         }
-        if rest.starts_with('|') || rest.starts_with('>') {
-            return Ok(Node::Scalar(self.parse_block_scalar(rest, indent, index)?));
+        if body.starts_with('*') {
+            if tag.is_some() {
+                return Err(YamlError::syntax(line, "别名不能带标签"));
+            }
+            let node = self.resolve_alias(body, line)?;
+            return self.finish(node, anchor, tag, line);
         }
-        if rest.starts_with('[') || rest.starts_with('{') {
-            let node = self.parse_flow_at(rest, index)?;
+        if body.starts_with('|') || body.starts_with('>') {
+            let scalar = self.parse_block_scalar(body, indent, index, tag.as_deref())?;
+            return self.finish(Node::Scalar(scalar), anchor, tag, line);
+        }
+        if body.starts_with('[') || body.starts_with('{') {
+            let node = self.parse_flow_at(body, index)?;
             self.reject_continuation(indent, line)?;
-            return Ok(node);
+            return self.finish(node, anchor, tag, line);
         }
-        let value = self.parse_plain(rest, indent, index)?;
-        Ok(Node::Scalar(Scalar {
-            value,
-            trailing: None,
-        }))
+        if (anchor.is_some() || tag.is_some())
+            && (is_sequence_line(body) || split_key(body).is_some())
+        {
+            return Err(YamlError::unsupported(line, "锚点 / 标签后的块集合请换行"));
+        }
+        let value = self.parse_plain(body, indent, index, tag.as_deref())?;
+        self.finish(
+            Node::Scalar(Scalar {
+                value,
+                trailing: None,
+            }),
+            anchor,
+            tag,
+            line,
+        )
     }
 
     fn parse_plain(
@@ -1076,16 +1521,11 @@ impl Parser {
         text: &str,
         parent: usize,
         index: usize,
+        tag: Option<&str>,
     ) -> Result<ScalarValue, YamlError> {
         if text.starts_with('\'') || text.starts_with('"') {
             self.pos = index + 1;
-            return scalar_from_text(text, index + 1);
-        }
-        if text.starts_with('&') || text.starts_with('*') || text.starts_with('!') {
-            return Err(YamlError::unsupported(
-                index + 1,
-                format!("{} 开头的锚点 / 别名 / 标签未实现", &text[..1]),
-            ));
+            return scalar_from_text(text, index + 1, tag);
         }
         let mut pieces = vec![text.to_string()];
         let mut cursor = index + 1;
@@ -1126,12 +1566,14 @@ impl Parser {
         }
         if pieces.len() == 1 {
             self.pos = index + 1;
-            return resolve_plain(text, index + 1);
+            return scalar_from_text(text, index + 1, tag);
         }
         self.pos = cursor;
-        Ok(ScalarValue::Str(
-            fold(&pieces).trim_end_matches('\n').to_string(),
-        ))
+        let folded = fold(&pieces).trim_end_matches('\n').to_string();
+        if let Some(tag) = tag {
+            return coerce_text(tag, &folded, index + 1);
+        }
+        Ok(ScalarValue::Str(folded))
     }
 
     fn parse_sequence(
@@ -1189,74 +1631,89 @@ impl Parser {
         let (content, inline_comment) = split_comment(text);
         let content = content.to_string();
         let comment = trailing.or_else(|| inline_comment.map(str::to_string));
-        if content.is_empty() {
+        let line = index + 1;
+        let (anchor, tag, body) = read_properties(&content, line)?;
+        if body.is_empty() {
             self.pos = index + 1;
             let mut value = Node::Scalar(Scalar {
                 value: ScalarValue::Null,
                 trailing: None,
             });
             if let Some(following) = self.peek_content() {
-                let line = self.lines[following].clone();
-                let column = leading_spaces(&line, following + 1)?;
-                value = if column > indent {
-                    self.parse_node(column, following)?
-                } else {
-                    value
-                };
+                let text = self.lines[following].clone();
+                let column = leading_spaces(&text, following + 1)?;
+                if column > indent {
+                    value = self.parse_node(column, following)?;
+                }
             }
             return Ok(SequenceItem {
-                value,
+                value: self.finish(value, anchor, tag, line)?,
                 head: Vec::new(),
                 trailing: comment,
             });
         }
-        if is_sequence_line(&content) {
+        if body.starts_with('*') {
+            if tag.is_some() {
+                return Err(YamlError::syntax(line, "别名不能带标签"));
+            }
+            self.pos = index + 1;
+            let node = self.resolve_alias(body, line)?;
+            return Ok(SequenceItem {
+                value: self.finish_node(node, anchor),
+                head: Vec::new(),
+                trailing: comment,
+            });
+        }
+        if is_sequence_line(body) {
             self.pos = index;
             let nested = self.parse_sequence(
                 child,
-                Some((content[1..].trim_start().to_string(), index, comment)),
+                Some((body[1..].trim_start().to_string(), index, comment)),
             )?;
             return Ok(SequenceItem {
-                value: Node::Sequence(nested),
+                value: self.finish(Node::Sequence(nested), anchor, tag, line)?,
                 head: Vec::new(),
                 trailing: None,
             });
         }
-        if let Some((raw_key, rest)) = split_key(&content) {
+        if let Some((raw_key, rest)) = split_key(body) {
             self.pos = index;
             let compact = self.parse_mapping(
                 child,
                 Some((raw_key.to_string(), rest.to_string(), index, comment)),
             )?;
             return Ok(SequenceItem {
-                value: Node::Mapping(compact),
+                value: self.finish(Node::Mapping(compact), anchor, tag, line)?,
                 head: Vec::new(),
                 trailing: None,
             });
         }
-        if content.starts_with('|') || content.starts_with('>') {
-            let scalar = self.parse_block_scalar(&content, indent, index)?;
+        if body.starts_with('|') || body.starts_with('>') {
+            let scalar = self.parse_block_scalar(body, indent, index, tag.as_deref())?;
             return Ok(SequenceItem {
-                value: Node::Scalar(scalar),
+                value: self.finish_node(Node::Scalar(scalar), anchor),
                 head: Vec::new(),
                 trailing: comment,
             });
         }
-        if content.starts_with('[') || content.starts_with('{') {
-            let node = self.parse_flow_at(&content, index)?;
-            self.reject_continuation(indent, index + 1)?;
+        if body.starts_with('[') || body.starts_with('{') {
+            let node = self.parse_flow_at(body, index)?;
+            self.reject_continuation(indent, line)?;
             return Ok(SequenceItem {
-                value: node,
+                value: self.finish(node, anchor, tag, line)?,
                 head: Vec::new(),
                 trailing: comment,
             });
         }
-        let value = self.parse_plain(&content, indent, index)?;
+        let value = self.parse_plain(body, indent, index, tag.as_deref())?;
         Ok(SequenceItem {
-            value: Node::Scalar(Scalar {
-                value,
-                trailing: None,
-            }),
+            value: self.finish_node(
+                Node::Scalar(Scalar {
+                    value,
+                    trailing: None,
+                }),
+                anchor,
+            ),
             head: Vec::new(),
             trailing: comment,
         })
@@ -1275,7 +1732,7 @@ impl Parser {
             chunk.push(' ');
             chunk.push_str(part);
         }
-        let mut parser = FlowParser::new(&chunk, index + 1);
+        let mut parser = FlowParser::new(&chunk, index + 1, &mut self.anchors);
         let node = parser.parse()?;
         if parser.pos != chunk.len() {
             return Err(YamlError::syntax(index + 1, "流式集合之后还有多余内容"));
@@ -1289,7 +1746,14 @@ impl Parser {
         header: &str,
         parent: usize,
         index: usize,
+        tag: Option<&str>,
     ) -> Result<Scalar, YamlError> {
+        if tag.is_some_and(|tag| tag != "!!str") {
+            return Err(YamlError::syntax(
+                index + 1,
+                format!("标签 {} 不能用于块标量", tag.unwrap_or_default()),
+            ));
+        }
         let style = header.chars().next().unwrap_or('|');
         let suffix = header[1..].trim();
         let mut chomp = '\0';
@@ -1413,11 +1877,54 @@ struct FlowParser<'a> {
     text: &'a str,
     line: usize,
     pos: usize,
+    anchors: &'a mut HashMap<String, Node>,
 }
 
 impl<'a> FlowParser<'a> {
-    fn new(text: &'a str, line: usize) -> Self {
-        FlowParser { text, line, pos: 0 }
+    fn new(text: &'a str, line: usize, anchors: &'a mut HashMap<String, Node>) -> Self {
+        FlowParser {
+            text,
+            line,
+            pos: 0,
+            anchors,
+        }
+    }
+
+    fn read_properties(&mut self) -> Result<(Option<String>, Option<String>), YamlError> {
+        self.skip();
+        let rest = &self.text[self.pos..];
+        let (anchor, tag, tail) = read_properties(rest, self.line)?;
+        self.pos += rest.len() - tail.len();
+        Ok((anchor, tag))
+    }
+
+    fn finish(
+        &mut self,
+        node: Node,
+        anchor: Option<String>,
+        tag: Option<String>,
+    ) -> Result<Node, YamlError> {
+        if let Some(tag) = &tag {
+            match &node {
+                Node::Mapping(_) if tag != "!!map" => {
+                    return Err(YamlError::syntax(
+                        self.line,
+                        format!("标签 {tag} 与节点形状不符"),
+                    ));
+                }
+                Node::Sequence(_) if tag != "!!seq" => {
+                    return Err(YamlError::syntax(
+                        self.line,
+                        format!("标签 {tag} 与节点形状不符"),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if let Some(anchor) = anchor {
+            self.anchors.insert(anchor, node.clone());
+        }
+        Ok(node)
     }
 
     fn parse(&mut self) -> Result<Node, YamlError> {
@@ -1432,15 +1939,61 @@ impl<'a> FlowParser<'a> {
 
     fn value(&mut self, key: bool) -> Result<Node, YamlError> {
         self.skip();
+        let (anchor, tag) = self.read_properties()?;
+        self.skip();
         if self.pos >= self.text.len() {
             return Err(YamlError::syntax(self.line, "流式集合意外结束"));
         }
         let char = self.text.as_bytes()[self.pos];
+        if (matches!(char, b',' | b']' | b'}') || (key && char == b':'))
+            && (anchor.is_some() || tag.is_some())
+        {
+            let node = Node::Scalar(Scalar {
+                value: ScalarValue::Null,
+                trailing: None,
+            });
+            if let Some(anchor) = anchor {
+                self.anchors.insert(anchor, node.clone());
+            }
+            return Ok(node);
+        }
+        if char == b'*' {
+            let start = self.pos;
+            self.pos += 1;
+            while self.pos < self.text.len() {
+                let current = self.text.as_bytes()[self.pos];
+                if matches!(current, b',' | b']' | b'}' | b':')
+                    || current == b' '
+                    || current == b'\t'
+                {
+                    break;
+                }
+                self.pos += 1;
+            }
+            let name = &self.text[start + 1..self.pos];
+            if name.is_empty() {
+                return Err(YamlError::syntax(self.line, "别名之后还有内容"));
+            }
+            if tag.is_some() {
+                return Err(YamlError::syntax(self.line, "别名不能带标签"));
+            }
+            let node = self
+                .anchors
+                .get(name)
+                .cloned()
+                .ok_or_else(|| YamlError::syntax(self.line, format!("未知别名: {name}")))?;
+            if let Some(anchor) = anchor {
+                self.anchors.insert(anchor, node.clone());
+            }
+            return Ok(node);
+        }
         if char == b'[' {
-            return Ok(Node::Sequence(self.sequence()?));
+            let node = Node::Sequence(self.sequence()?);
+            return self.finish(node, anchor, tag);
         }
         if char == b'{' {
-            return Ok(Node::Mapping(self.mapping()?));
+            let node = Node::Mapping(self.mapping()?);
+            return self.finish(node, anchor, tag);
         }
         if char == b'\'' || char == b'"' {
             let start = self.pos;
@@ -1465,11 +2018,15 @@ impl<'a> FlowParser<'a> {
                 }
                 self.pos += 1;
             }
-            let value = scalar_from_text(&self.text[start..self.pos], self.line)?;
-            return Ok(Node::Scalar(Scalar {
+            let value = scalar_from_text(&self.text[start..self.pos], self.line, tag.as_deref())?;
+            let node = Node::Scalar(Scalar {
                 value,
                 trailing: None,
-            }));
+            });
+            if let Some(anchor) = anchor {
+                self.anchors.insert(anchor, node.clone());
+            }
+            return Ok(node);
         }
         let start = self.pos;
         while self.pos < self.text.len() {
@@ -1483,11 +2040,15 @@ impl<'a> FlowParser<'a> {
         if raw.is_empty() {
             return Err(YamlError::syntax(self.line, "流式集合里的标量为空"));
         }
-        let value = scalar_from_text(raw, self.line)?;
-        Ok(Node::Scalar(Scalar {
+        let value = scalar_from_text(raw, self.line, tag.as_deref())?;
+        let node = Node::Scalar(Scalar {
             value,
             trailing: None,
-        }))
+        });
+        if let Some(anchor) = anchor {
+            self.anchors.insert(anchor, node.clone());
+        }
+        Ok(node)
     }
 
     fn sequence(&mut self) -> Result<Sequence, YamlError> {

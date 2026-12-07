@@ -175,9 +175,9 @@ fn bad_quotes_and_escapes() {
 }
 
 #[test]
-fn flow_anchor_unsupported() {
-    let error = loads("a: [&x]\n").expect_err("锚点未实现");
-    assert_eq!(error.kind(), ErrorKind::Unsupported);
+fn flow_anchor_null() {
+    let value = parsed("a: [&x]\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Sequence(vec![Value::Null]));
 }
 
 #[test]
@@ -562,13 +562,7 @@ fn rejected_inputs() {
 
 #[test]
 fn unsupported_inputs() {
-    for text in [
-        "a: &x 1\nb: *x\n",
-        "a: !!str 1\n",
-        "---\na: 1\n",
-        "? a\n: 1\n",
-        "a: 1\n<<: {b: 2}\n",
-    ] {
+    for text in ["? a\n: 1\n", "a: 1\n<<: {b: 2}\n"] {
         assert_eq!(
             loads(text).expect_err("应当报错").kind(),
             ErrorKind::Unsupported
@@ -580,10 +574,7 @@ fn unsupported_inputs() {
             .kind(),
         ErrorKind::Unsupported
     );
-    assert_eq!(
-        loads("&x: 1\n").expect_err("应当报错").kind(),
-        ErrorKind::Unsupported
-    );
+    assert!(loads("&x: 1\n").is_err());
 }
 
 #[test]
@@ -761,9 +752,10 @@ fn region_edges() {
 
 #[test]
 fn flow_internal_eof_guards() {
-    assert!(FlowParser::new("[", 1).parse().is_err());
-    assert!(FlowParser::new("{", 1).parse().is_err());
-    assert!(FlowParser::new("", 1).value(false).is_err());
+    let mut anchors = std::collections::HashMap::new();
+    assert!(FlowParser::new("[", 1, &mut anchors).parse().is_err());
+    assert!(FlowParser::new("{", 1, &mut anchors).parse().is_err());
+    assert!(FlowParser::new("", 1, &mut anchors).value(false).is_err());
 }
 
 #[test]
@@ -777,4 +769,325 @@ fn dash_only_followed_by_sibling() {
         ])
     );
     assert_eq!(dumps(&document), "a:\n  - null\nb: 1\n");
+}
+
+#[test]
+fn advanced_anchors_and_aliases() {
+    let value = parsed("a: &x 1\nb: *x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "b"), &Value::Int(1));
+    let value = parsed("a: &x\n  k: 1\nb: *x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "b"), lookup(&value, "a"));
+    let value = parsed("- &i 1\n- *i\n").value().expect("文档");
+    assert_eq!(value, Value::Sequence(vec![Value::Int(1), Value::Int(1)]));
+    let value = parsed("a: [&x 1, *x]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![Value::Int(1), Value::Int(1)])
+    );
+    let value = parsed("&k key: 1\nv: *k\n").value().expect("文档");
+    assert_eq!(lookup(&value, "v"), &Value::Str("key".to_string()));
+    let value = parsed("a: &v x\n*v: 1\n").value().expect("文档");
+    assert_eq!(lookup(&value, "x"), &Value::Int(1));
+    let value = parsed("a: &x 1\nb: &x 2\nc: *x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "c"), &Value::Int(2));
+    let value = parsed("a: [&x]\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Sequence(vec![Value::Null]));
+}
+
+#[test]
+fn advanced_anchor_errors() {
+    for text in [
+        "a: *x\n",
+        "&a [*a]\n",
+        "&a\n  *a\n",
+        "a: &\n",
+        "a: &x &y 1\n",
+        "a: !!str !!int 1\n",
+        "a: *\n",
+        "a: *x y\n",
+        "a: &x 1\nb: !!str *x\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+    assert_eq!(
+        loads("a: &m {k: 1}\n*m: 2\n").expect_err("非标量键").kind(),
+        ErrorKind::Unsupported
+    );
+}
+
+#[test]
+fn advanced_tags() {
+    let value = parsed(
+        "a: !!str 1\nb: !!str null\nc: !!int '12'\nd: !!float 1\ne: !!bool yes\nf: !!null ~\n",
+    )
+    .value()
+    .expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Str("1".to_string()));
+    assert_eq!(lookup(&value, "b"), &Value::Str("null".to_string()));
+    assert_eq!(lookup(&value, "c"), &Value::Int(12));
+    assert_eq!(lookup(&value, "d"), &Value::Float(1.0));
+    assert_eq!(lookup(&value, "e"), &Value::Bool(true));
+    assert_eq!(lookup(&value, "f"), &Value::Null);
+    let value = parsed("a: &x !!str 1\nb: !!str &y 2\n")
+        .value()
+        .expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Str("1".to_string()));
+    assert_eq!(lookup(&value, "b"), &Value::Str("2".to_string()));
+    let value = parsed("!!str 1: x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "1"), &Value::Str("x".to_string()));
+    let value = parsed("a: !!str |\n  x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Str("x\n".to_string()));
+    let value = parsed("a: !!map {b: 1}\nb: !!seq [1]\n")
+        .value()
+        .expect("文档");
+    assert_eq!(lookup(&value, "a"), lookup(&value, "a"));
+    assert_eq!(lookup(&value, "b"), &Value::Sequence(vec![Value::Int(1)]));
+}
+
+#[test]
+fn advanced_tag_errors() {
+    for text in [
+        "a: !!int 1.5\n",
+        "a: !!int 0049\n",
+        "a: !!bool 1\n",
+        "a: !!null x\n",
+        "a: !!float x\n",
+        "a: !!map 1\n",
+        "a: !!map [1]\n",
+        "a: !!seq {a: 1}\n",
+        "a: !!int |\n  x\n",
+        "a: !foo 1\n",
+        "a: !!binary 1\n",
+        "a: ! 1\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
+fn advanced_multi_document() {
+    let documents = loads_all("---\na: 1\n---\nb: 2\n").expect("多文档");
+    assert_eq!(documents.len(), 2);
+    assert_eq!(
+        documents[0].value().expect("文档"),
+        mapping(vec![("a", Value::Int(1))])
+    );
+    assert_eq!(
+        documents[1].value().expect("文档"),
+        mapping(vec![("b", Value::Int(2))])
+    );
+    assert_eq!(dumps_all(&documents), "---\na: 1\n---\nb: 2\n");
+    assert_eq!(loads_all("---\n---\n").expect("空文档").len(), 2);
+    assert_eq!(
+        dumps_all(&loads_all("---\n---\n").expect("空文档")),
+        "---\n---\n"
+    );
+    assert_eq!(
+        loads_all("a: 1\n...\n---\nb: 2\n").expect("多文档").len(),
+        2
+    );
+    let documents = loads_all("a: 1\n# t\n---\n# h\nb: 2\n").expect("多文档");
+    assert_eq!(documents[0].tail, vec!["# t".to_string()]);
+    assert_eq!(documents[1].head, vec!["# h".to_string()]);
+    assert_eq!(
+        loads_all("\u{feff}---\r\na: 1\r\n---\r\nb: 2\r\n")
+            .expect("多文档")
+            .len(),
+        2
+    );
+    assert_eq!(dumps_all(&[]), "");
+}
+
+#[test]
+fn advanced_multi_document_errors() {
+    assert!(loads("a: 1\n---\nb: 2\n").is_err());
+    assert!(loads_all("a: 1\n...\nb: 2\n").is_err());
+    assert_eq!(
+        loads("--- a\n").expect_err("行内标记").kind(),
+        ErrorKind::Unsupported
+    );
+    assert_eq!(
+        loads("%YAML 1.2\n---\na: 1\n").expect_err("指令").kind(),
+        ErrorKind::Unsupported
+    );
+    let error = loads_all("---\na: 1\n---\nb: [1\n").expect_err("第二份文档");
+    assert_eq!(error.line(), Some(4));
+}
+
+#[test]
+fn advanced_stream_edges() {
+    let document = loads_all("--- # c\na: 1\n").expect("文档")[0].clone();
+    assert_eq!(document.head, vec!["# c".to_string()]);
+    let document = loads_all("a: 1\n... # c\n").expect("文档")[0].clone();
+    assert_eq!(document.tail, vec!["# c".to_string()]);
+    assert_eq!(loads_all("...\n").expect("空文档").len(), 1);
+    assert_eq!(loads_all("").expect("空文档").len(), 1);
+    assert_eq!(loads_all("# pre\n---\na: 1\n").expect("文档").len(), 1);
+    assert_eq!(loads_all("a: 1\n...\n").expect("文档").len(), 1);
+}
+
+#[test]
+fn advanced_load_all_file() {
+    let path = temp_path("multi");
+    fs::write(&path, "---\na: 1\n---\nb: 2\n").expect("写入");
+    let documents = load_all(&path).expect("多文档");
+    assert_eq!(documents.len(), 2);
+    fs::write(&path, "---\na: 1\n---\nb: [1\n").expect("写入");
+    assert!(load_all(&path).is_err());
+    fs::remove_file(&path).ok();
+}
+
+#[test]
+fn advanced_tag_coercions() {
+    let value = parsed(
+        "a: !!bool no\nb: !!int 0b101\nc: !!int 0o17\nd: !!int 0x1f\ne: !!float .inf\nf: !!float 1.5\ng: !!float -0.5\n",
+    )
+    .value()
+    .expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Bool(false));
+    assert_eq!(lookup(&value, "b"), &Value::Int(5));
+    assert_eq!(lookup(&value, "c"), &Value::Int(15));
+    assert_eq!(lookup(&value, "d"), &Value::Int(31));
+    assert_eq!(lookup(&value, "e"), &Value::Float(f64::INFINITY));
+    assert_eq!(lookup(&value, "f"), &Value::Float(1.5));
+    assert_eq!(lookup(&value, "g"), &Value::Float(-0.5));
+}
+
+#[test]
+fn advanced_key_bool() {
+    let value = parsed("a: &x true\n*x: 1\n").value().expect("文档");
+    assert_eq!(lookup(&value, "true"), &Value::Int(1));
+}
+
+#[test]
+fn advanced_finish_scalar_tag() {
+    for text in ["a: !!map\n", "a: !!seq\n"] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+    let value = parsed("a: !!map\n  b: 1\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), lookup(&value, "a"));
+}
+
+#[test]
+fn advanced_node_property_edges() {
+    assert!(parsed("&x  # c\n").value().is_some());
+    assert!(loads("&x\nb: 1\n").is_err());
+    assert_eq!(
+        parsed("&x [1, 2]\n").value().expect("文档"),
+        Value::Sequence(vec![Value::Int(1), Value::Int(2)])
+    );
+    assert_eq!(
+        parsed("&x |\n  t\n").value().expect("文档"),
+        Value::Str("t\n".to_string())
+    );
+    assert!(loads("&x - a\n").is_err());
+    assert!(loads("a: &x 1\nb:\n  !!str *x\n").is_err());
+    assert!(loads("a: &x - b\n").is_err());
+    assert!(loads("&x [1]: 2\n").is_err());
+    let value = parsed("a: !!str one\n  two\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Str("one two".to_string()));
+    assert!(loads("a: &x 1\nb:\n  - !!str *x\n").is_err());
+}
+
+#[test]
+fn advanced_flow_property_edges() {
+    for text in [
+        "a: [&]\n",
+        "a: [&x &y 1]\n",
+        "a: [!]\n",
+        "a: [!!str !!int 1]\n",
+        "a: [&x 1, *]\n",
+        "a: [&x 1, !!str *x]\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+    assert_eq!(
+        loads("a: [!foo 1]\n").expect_err("未知标签").kind(),
+        ErrorKind::Unsupported
+    );
+    let value = parsed("a: [&x 1, &y *x]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![Value::Int(1), Value::Int(1)])
+    );
+    let value = parsed("a: [&x \"s\", *x]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![
+            Value::Str("s".to_string()),
+            Value::Str("s".to_string())
+        ])
+    );
+    assert!(loads("a: [!!map [1]]\n").is_err());
+    assert!(loads("a: [!!seq {b: 1}]\n").is_err());
+    let value = parsed("a: [&x [1], *x]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![
+            Value::Sequence(vec![Value::Int(1)]),
+            Value::Sequence(vec![Value::Int(1)])
+        ])
+    );
+    let value = parsed("a: [!!map {}]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![Value::Mapping(Vec::new())])
+    );
+    let value = parsed("a: [!!seq []]\n").value().expect("文档");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Sequence(vec![Value::Sequence(Vec::new())])
+    );
+    let value = parsed("a: [!!str]\n").value().expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Sequence(vec![Value::Null]));
+    assert_eq!(
+        loads("a:\n  %foo: 1\n").expect_err("指令").kind(),
+        ErrorKind::Unsupported
+    );
+}
+
+#[test]
+fn advanced_remaining_edges() {
+    assert!(load_all(&temp_path("missing-multi")).is_err());
+    let value = parsed("a: !!float -.inf\nb: !!float .nan\n")
+        .value()
+        .expect("文档");
+    assert_eq!(lookup(&value, "a"), &Value::Float(f64::NEG_INFINITY));
+    assert!(matches!(lookup(&value, "b"), Value::Float(number) if number.is_nan()));
+    let value = parsed("&x  # c\n  k: 1\n").value().expect("文档");
+    assert_eq!(value, mapping(vec![("k", Value::Int(1))]));
+    let value = parsed("&x  # c\n  - 1\n").value().expect("文档");
+    assert_eq!(value, Value::Sequence(vec![Value::Int(1)]));
+    let value = parsed("a: &x 1\nb:\n  &y *x\n").value().expect("文档");
+    assert_eq!(lookup(&value, "b"), &Value::Int(1));
+    assert_eq!(
+        parsed("&x [1]  # c\n").value().expect("文档"),
+        Value::Sequence(vec![Value::Int(1)])
+    );
+    assert_eq!(
+        parsed("&x {a: 1}  # c\n").value().expect("文档"),
+        mapping(vec![("a", Value::Int(1))])
+    );
+}
+
+#[test]
+fn advanced_error_regions() {
+    for text in [
+        "&\n",
+        "&x\n\tb: 1\n",
+        "!!map\n  - 1\n",
+        "&x |x\n  t\n",
+        "*x: 1\n",
+        "&: 1\n",
+        "!!int x: 1\n",
+        "- &\n",
+        "- *x\n",
+        "- !!map\n  - 1\n",
+        "- !!map - 1\n",
+        "- !!seq a: 1\n",
+        "- !!map [1]\n",
+        "[!!int x]\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
 }

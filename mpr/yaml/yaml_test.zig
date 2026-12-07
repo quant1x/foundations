@@ -186,12 +186,12 @@ test "errors" {
         "a: {a: }\n",               "a: [[1] 2]\n",               "a: {a: [1] b}\n",     "a: {a}\n",            "a: {a: 1, a: 2}\n",
         "[1]]\n",                   "hello\nworld\n",             ": 1\n",               "a: text\n  - item\n", "- \"a\"\n  - b\n",
         "a: 9223372036854775808\n", "a: \"\\U00110000\"\n",       "a: \"x\\\"\n",        "a: \"\\x1\"\n",       "a: \"\\xZZ\"\n",
-        "a: \"\\q\"\n",             "a: \"\\uD800\"\n",           "a: |+-\n  x\n",       "[1','}]",
+        "a: \"\\q\"\n",             "a: \"\\uD800\"\n",           "a: |+-\n  x\n",       "[1','}]",             "&x: 1\n",
+        "a: [*x]\n",
     };
     for (inputs) |text| try expectFailure(allocator, text, .syntax);
     const unsupported = [_][]const u8{
-        "a: &x 1\nb: *x\n", "a: !!str 1\n", "---\na: 1\n", "? a\n: 1\n", "a: 1\n<<: {b: 2}\n", "%YAML 1.2\n", "&x: 1\n",
-        "a: {[1]: 2}\n",    "a: [&x]\n",    "a: [*x]\n",   "a: [!x]\n",
+        "? a\n: 1\n", "a: 1\n<<: {b: 2}\n", "%YAML 1.2\n", "a: {[1]: 2}\n", "a: [!x]\n",
     };
     for (unsupported) |text| try expectFailure(allocator, text, .unsupported);
 }
@@ -345,6 +345,347 @@ test "emission edges" {
     try testing.expectEqualStrings("a: 1\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: 1\n\n")));
     try testing.expectEqualStrings("", try yaml.dumps(allocator, try parseDocument(allocator, "\n\n")));
     try testing.expectEqualStrings("a: é\n", try yaml.dumps(allocator, try parseDocument(allocator, "a: \"\\u00E9\"\n")));
+}
+
+fn parseStream(allocator: std.mem.Allocator, text: []const u8) ![]const yaml.Document {
+    return switch (try yaml.loadsAll(allocator, text)) {
+        .documents => |documents| documents,
+        .failure => |diagnostic| {
+            std.debug.print("多文档解析失败: 第 {d} 行 {s}\n", .{ diagnostic.line, diagnostic.message });
+            return error.TestExpectedDocuments;
+        },
+    };
+}
+
+fn expectError(allocator: std.mem.Allocator, text: []const u8) !void {
+    switch (try yaml.loads(allocator, text)) {
+        .document => return error.TestExpectedFailure,
+        .failure => {},
+    }
+}
+
+fn expectStreamFailure(allocator: std.mem.Allocator, text: []const u8, kind: yaml.Kind) !void {
+    switch (try yaml.loadsAll(allocator, text)) {
+        .documents => return error.TestExpectedFailure,
+        .failure => |diagnostic| try testing.expectEqual(kind, diagnostic.kind),
+    }
+}
+
+fn expectInt(node: yaml.Node, want: i64) !void {
+    try testing.expect(node.value == .integer);
+    try testing.expectEqual(want, node.value.integer);
+}
+
+fn expectFloat(node: yaml.Node, want: f64) !void {
+    try testing.expect(node.value == .float);
+    try testing.expectEqual(want, node.value.float);
+}
+
+fn expectString(node: yaml.Node, want: []const u8) !void {
+    try testing.expect(node.value == .string);
+    try testing.expectEqualStrings(want, node.value.string);
+}
+
+fn expectBool(node: yaml.Node, want: bool) !void {
+    try testing.expect(node.value == .boolean);
+    try testing.expectEqual(want, node.value.boolean);
+}
+
+fn expectNull(node: yaml.Node) !void {
+    try testing.expect(node.value == .nil);
+}
+
+fn sequenceItems(node: yaml.Node) []yaml.SequenceItem {
+    return node.value.sequence.items;
+}
+
+test "advanced anchors and aliases" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "a: &x 1\nb: *x\n");
+    try expectInt(lookup(document, "b"), 1);
+    document = try parseDocument(allocator, "a: &x\n  k: 1\nb: *x\n");
+    try expectInt(lookupNode(lookup(document, "b"), "k"), 1);
+    document = try parseDocument(allocator, "- &i 1\n- *i\n");
+    {
+        const list = sequenceItems(document.root.?);
+        try testing.expectEqual(@as(usize, 2), list.len);
+        try expectInt(list[0].value, 1);
+        try expectInt(list[1].value, 1);
+    }
+    document = try parseDocument(allocator, "a: [&x 1, *x]\n");
+    {
+        const list = sequenceItems(lookup(document, "a"));
+        try testing.expectEqual(@as(usize, 2), list.len);
+        try expectInt(list[0].value, 1);
+        try expectInt(list[1].value, 1);
+    }
+    document = try parseDocument(allocator, "&k key: 1\nv: *k\n");
+    try expectString(lookup(document, "v"), "key");
+    document = try parseDocument(allocator, "a: &v x\n*v: 1\n");
+    try expectInt(lookup(document, "x"), 1);
+    document = try parseDocument(allocator, "a: &x 1\nb: &x 2\nc: *x\n");
+    try expectInt(lookup(document, "c"), 2);
+    document = try parseDocument(allocator, "a: [&x]\n");
+    {
+        const list = sequenceItems(lookup(document, "a"));
+        try testing.expectEqual(@as(usize, 1), list.len);
+        try expectNull(list[0].value);
+    }
+    document = try parseDocument(allocator, "a: &x |\n  t\nb: *x\n");
+    try expectString(lookup(document, "b"), "t\n");
+}
+
+test "advanced anchor errors" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a: *x\n",            "&a [*a]\n", "&a\n  *a\n", "a: &\n",                 "a: &x &y 1\n",
+        "a: !!str !!int 1\n", "a: *\n",    "a: *x y\n",  "a: &x 1\nb: !!str *x\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+    try expectFailure(allocator, "a: &m {k: 1}\n*m: 2\n", .unsupported);
+}
+
+test "advanced tags" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "a: !!str 1\nb: !!str null\nc: !!int '12'\nd: !!float 1\ne: !!bool yes\nf: !!null ~\n");
+    try expectString(lookup(document, "a"), "1");
+    try expectString(lookup(document, "b"), "null");
+    try expectInt(lookup(document, "c"), 12);
+    try expectFloat(lookup(document, "d"), 1.0);
+    try expectBool(lookup(document, "e"), true);
+    try expectNull(lookup(document, "f"));
+    document = try parseDocument(allocator, "a: &x !!str 1\nb: !!str &y 2\n");
+    try expectString(lookup(document, "a"), "1");
+    try expectString(lookup(document, "b"), "2");
+    document = try parseDocument(allocator, "!!str 1: x\n");
+    try expectString(lookup(document, "1"), "x");
+    document = try parseDocument(allocator, "a: !!str |\n  x\n");
+    try expectString(lookup(document, "a"), "x\n");
+    document = try parseDocument(allocator, "a: !!map {b: 1}\nb: !!seq [1]\n");
+    try expectInt(lookupNode(lookup(document, "a"), "b"), 1);
+    try expectInt(sequenceItems(lookup(document, "b"))[0].value, 1);
+}
+
+test "advanced tag errors" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a: !!int 1.5\n",    "a: !!int 0049\n", "a: !!bool 1\n",   "a: !!null x\n",
+        "a: !!float x\n",    "a: !!map 1\n",    "a: !!map [1]\n",  "a: !!seq {a: 1}\n",
+        "a: !!int |\n  x\n", "a: !foo 1\n",     "a: !!binary 1\n", "a: ! 1\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+}
+
+test "advanced multi document" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var documents = try parseStream(allocator, "---\na: 1\n---\nb: 2\n");
+    try testing.expectEqual(@as(usize, 2), documents.len);
+    try expectInt(lookup(documents[0], "a"), 1);
+    try expectInt(lookup(documents[1], "b"), 2);
+    try testing.expectEqualStrings("---\na: 1\n---\nb: 2\n", try yaml.dumpsAll(allocator, documents));
+    documents = try parseStream(allocator, "---\n---\n");
+    try testing.expectEqual(@as(usize, 2), documents.len);
+    try testing.expectEqualStrings("---\n---\n", try yaml.dumpsAll(allocator, documents));
+    try testing.expectEqual(@as(usize, 2), (try parseStream(allocator, "a: 1\n...\n---\nb: 2\n")).len);
+    documents = try parseStream(allocator, "a: 1\n# t\n---\n# h\nb: 2\n");
+    try testing.expectEqual(@as(usize, 1), documents[0].tail.len);
+    try testing.expectEqualStrings("# t", documents[0].tail[0]);
+    try testing.expectEqual(@as(usize, 1), documents[1].head.len);
+    try testing.expectEqualStrings("# h", documents[1].head[0]);
+    try testing.expectEqual(@as(usize, 2), (try parseStream(allocator, "\u{feff}---\r\na: 1\r\n---\r\nb: 2\r\n")).len);
+    try testing.expectEqualStrings("", try yaml.dumpsAll(allocator, &.{}));
+}
+
+test "advanced multi document errors" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try expectError(allocator, "a: 1\n---\nb: 2\n");
+    try expectStreamFailure(allocator, "a: 1\n...\nb: 2\n", .syntax);
+    try expectFailure(allocator, "--- a\n", .unsupported);
+    try expectFailure(allocator, "%YAML 1.2\n---\na: 1\n", .unsupported);
+    switch (try yaml.loadsAll(allocator, "---\na: 1\n---\nb: [1\n")) {
+        .documents => return error.TestExpectedFailure,
+        .failure => |diagnostic| try testing.expectEqual(@as(usize, 4), diagnostic.line),
+    }
+}
+
+test "advanced stream edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var documents = try parseStream(allocator, "--- # c\na: 1\n");
+    try testing.expectEqualStrings("# c", documents[0].head[0]);
+    documents = try parseStream(allocator, "a: 1\n... # c\n");
+    try testing.expectEqualStrings("# c", documents[0].tail[0]);
+    try testing.expectEqual(@as(usize, 1), (try parseStream(allocator, "...\n")).len);
+    try testing.expectEqual(@as(usize, 1), (try parseStream(allocator, "")).len);
+    try testing.expectEqual(@as(usize, 1), (try parseStream(allocator, "# pre\n---\na: 1\n")).len);
+    try testing.expectEqual(@as(usize, 1), (try parseStream(allocator, "a: 1\n...\n")).len);
+}
+
+test "advanced load all file" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "multi.yaml", .data = "---\na: 1\n---\nb: 2\n" });
+    const path = try tmp.dir.realPathFileAlloc(testing.io, "multi.yaml", testing.allocator);
+    defer testing.allocator.free(path);
+    const documents = switch (try yaml.loadAll(allocator, testing.io, path)) {
+        .documents => |value| value,
+        .failure => return error.TestExpectedDocuments,
+    };
+    try testing.expectEqual(@as(usize, 2), documents.len);
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "bad.yaml", .data = "---\na: 1\n---\nb: [1\n" });
+    const bad = try tmp.dir.realPathFileAlloc(testing.io, "bad.yaml", testing.allocator);
+    defer testing.allocator.free(bad);
+    switch (try yaml.loadAll(allocator, testing.io, bad)) {
+        .documents => return error.TestExpectedFailure,
+        .failure => {},
+    }
+}
+
+test "advanced tag coercions" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: !!bool no\nb: !!int 0b101\nc: !!int 0o17\nd: !!int 0x1f\n" ++
+        "e: !!float .inf\nf: !!float 1.5\ng: !!float -0.5\n");
+    try expectBool(lookup(document, "a"), false);
+    try expectInt(lookup(document, "b"), 5);
+    try expectInt(lookup(document, "c"), 15);
+    try expectInt(lookup(document, "d"), 31);
+    try expectFloat(lookup(document, "e"), std.math.inf(f64));
+    try expectFloat(lookup(document, "f"), 1.5);
+    try expectFloat(lookup(document, "g"), -0.5);
+}
+
+test "advanced key bool" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: &x true\n*x: 1\n");
+    try expectInt(lookup(document, "true"), 1);
+}
+
+test "advanced key text" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "a: &v 12\n*v: 1\n");
+    try expectInt(lookup(document, "12"), 1);
+    document = try parseDocument(allocator, "a: &v 1.5\n*v: 1\n");
+    try expectInt(lookup(document, "1.5"), 1);
+    document = try parseDocument(allocator, "a: &v ~\n*v: 1\n");
+    try expectInt(lookup(document, "null"), 1);
+}
+
+test "advanced finish scalar tag" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try expectError(allocator, "a: !!map\n");
+    try expectError(allocator, "a: !!seq\n");
+    const document = try parseDocument(allocator, "a: !!map\n  b: 1\n");
+    try expectInt(lookupNode(lookup(document, "a"), "b"), 1);
+}
+
+test "advanced node property edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try testing.expect((try parseDocument(allocator, "&x  # c\n")).root != null);
+    try expectError(allocator, "&x\nb: 1\n");
+    var document = try parseDocument(allocator, "&x [1, 2]\n");
+    {
+        const list = sequenceItems(document.root.?);
+        try testing.expectEqual(@as(usize, 2), list.len);
+        try expectInt(list[0].value, 1);
+        try expectInt(list[1].value, 2);
+    }
+    document = try parseDocument(allocator, "&x |\n  t\n");
+    try expectString(document.root.?, "t\n");
+    try expectFailure(allocator, "&x - a\n", .unsupported);
+    try expectError(allocator, "a: &x 1\nb:\n  !!str *x\n");
+    try expectFailure(allocator, "a: &x - b\n", .unsupported);
+    try expectFailure(allocator, "&x [1]: 2\n", .unsupported);
+    document = try parseDocument(allocator, "a: !!str one\n  two\n");
+    try expectString(lookup(document, "a"), "one two");
+    try expectError(allocator, "a: &x 1\nb:\n  - !!str *x\n");
+}
+
+test "advanced flow property edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "a: [&]\n",       "a: [&x &y 1]\n",        "a: [!]\n", "a: [!!str !!int 1]\n",
+        "a: [&x 1, *]\n", "a: [&x 1, !!str *x]\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+    try expectFailure(allocator, "a: [!foo 1]\n", .unsupported);
+    var document = try parseDocument(allocator, "a: [&x 1, &y *x]\n");
+    try expectInt(sequenceItems(lookup(document, "a"))[1].value, 1);
+    document = try parseDocument(allocator, "a: [&x \"s\", *x]\n");
+    try expectString(sequenceItems(lookup(document, "a"))[1].value, "s");
+    try expectError(allocator, "a: [!!map [1]]\n");
+    try expectError(allocator, "a: [!!seq {b: 1}]\n");
+    document = try parseDocument(allocator, "a: [&x [1], *x]\n");
+    try expectInt(sequenceItems(sequenceItems(lookup(document, "a"))[1].value)[0].value, 1);
+    document = try parseDocument(allocator, "a: [!!map {}]\n");
+    try testing.expectEqual(@as(usize, 0), lookup(document, "a").value.sequence.items[0].value.value.mapping.entries.len);
+    document = try parseDocument(allocator, "a: [!!seq []]\n");
+    try testing.expectEqual(@as(usize, 0), sequenceItems(sequenceItems(lookup(document, "a"))[0].value).len);
+    document = try parseDocument(allocator, "a: [!!str]\n");
+    try expectNull(sequenceItems(lookup(document, "a"))[0].value);
+    try expectFailure(allocator, "a:\n  %foo: 1\n", .unsupported);
+}
+
+test "advanced remaining edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const missing = try std.fs.path.join(allocator, &.{ &tmp.sub_path, "missing-multi.yaml" });
+    try testing.expectError(error.FileNotFound, yaml.loadAll(allocator, testing.io, missing));
+    var document = try parseDocument(allocator, "a: !!float -.inf\nb: !!float .nan\n");
+    try expectFloat(lookup(document, "a"), -std.math.inf(f64));
+    try testing.expect(lookup(document, "b").value == .float and std.math.isNan(lookup(document, "b").value.float));
+    document = try parseDocument(allocator, "&x  # c\n  k: 1\n");
+    try expectInt(lookupNode(document.root.?, "k"), 1);
+    document = try parseDocument(allocator, "&x  # c\n  - 1\n");
+    try expectInt(sequenceItems(document.root.?)[0].value, 1);
+    document = try parseDocument(allocator, "a: &x 1\nb:\n  &y *x\n");
+    try expectInt(lookup(document, "b"), 1);
+    document = try parseDocument(allocator, "&x [1]  # c\n");
+    try expectInt(sequenceItems(document.root.?)[0].value, 1);
+    document = try parseDocument(allocator, "&x {a: 1}  # c\n");
+    try expectInt(lookupNode(document.root.?, "a"), 1);
+}
+
+test "advanced error regions" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const inputs = [_][]const u8{
+        "&\n",           "&x\n\tb: 1\n",   "!!map\n  - 1\n", "&x |x\n  t\n", "*x: 1\n",
+        "&: 1\n",        "!!int x: 1\n",   "- &\n",          "- *x\n",       "- !!map\n  - 1\n",
+        "- !!map - 1\n", "- !!seq a: 1\n", "- !!map [1]\n",  "[!!int x]\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
 }
 
 fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {

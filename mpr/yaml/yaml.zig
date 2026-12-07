@@ -7,8 +7,9 @@
 //! 条目之间、条目行尾、文件尾」四种位置保留。写出时按统一版式重新排版, 注释落回原来的条目。
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
-//! 字面与折叠块标量、跨行裸标量, 以及 null / 布尔 / 整数 / 浮点数。**不**实现锚点与别名、标签、
-//! 多文档、复杂键, 命中时返回 `unsupported`; 多行引号标量按语法错误拒绝。整数按 i64 承载,
+//! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
+//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、合并键 (`<<`)、行内 `--- content`, 命中时返回
+//! `unsupported`; 多行引号标量按语法错误拒绝。整数按 i64 承载,
 //! 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 //!
 //! 内存归调用方传入的 allocator 所有; 一般用 ArenaAllocator 一次性释放。
@@ -85,21 +86,136 @@ pub const ParseResult = union(enum) {
     failure: Diagnostic,
 };
 
-/// 解析 YAML 文本, 保留注释与空行位置。
-pub fn loads(allocator: std.mem.Allocator, text: []const u8) !ParseResult {
+/// 多文档解析结果。
+pub const StreamResult = union(enum) {
+    documents: []const Document,
+    failure: Diagnostic,
+};
+
+const Segment = struct {
+    lines: []const []const u8,
+    base: usize,
+    marker: ?usize,
+};
+
+fn splitLines(allocator: std.mem.Allocator, text: []const u8) ![]const []const u8 {
+    var lines = std.ArrayList([]const u8).empty;
+    var iterator = std.mem.splitScalar(u8, text, '\n');
+    while (iterator.next()) |line| try lines.append(allocator, line);
+    if (lines.items.len > 0 and lines.items[lines.items.len - 1].len == 0) _ = lines.pop();
+    return lines.toOwnedSlice(allocator);
+}
+
+fn documentMarker(line: []const u8) ?struct { kind: []const u8, rest: []const u8 } {
+    if (startsWith(line, "---") and (line.len == 3 or line[3] == ' ' or line[3] == '\t')) {
+        return .{ .kind = "start", .rest = trimSpace(line[3..]) };
+    }
+    if (startsWith(line, "...") and (line.len == 3 or line[3] == ' ' or line[3] == '\t')) {
+        return .{ .kind = "end", .rest = trimSpace(line[3..]) };
+    }
+    return null;
+}
+
+fn splitStream(allocator: std.mem.Allocator, lines: []const []const u8) ![]const Segment {
+    var segments = std.ArrayList(Segment).empty;
+    var buffer = std.ArrayList([]const u8).empty;
+    var buffer_start: usize = 0;
+    var current_marker: ?usize = null;
+    var doc_open = false;
+    var ended = false;
+    var index: usize = 0;
+    while (index < lines.len) : (index += 1) {
+        const line = lines[index];
+        if (documentMarker(line)) |marker| {
+            if (marker.rest.len > 0 and marker.rest[0] != '#') return error.Unsupported;
+            if (eql(marker.kind, "start")) {
+                if (doc_open) {
+                    try segments.append(allocator, .{ .lines = try buffer.toOwnedSlice(allocator), .base = buffer_start, .marker = current_marker });
+                    buffer = std.ArrayList([]const u8).empty;
+                    buffer_start = index + 1;
+                } else if (buffer.items.len == 0) {
+                    buffer_start = index + 1;
+                }
+                current_marker = index + 1;
+                doc_open = true;
+                ended = false;
+                if (marker.rest.len > 0) try buffer.append(allocator, marker.rest);
+            } else {
+                if (marker.rest.len > 0) try buffer.append(allocator, marker.rest);
+                if (doc_open or buffer.items.len > 0) {
+                    try segments.append(allocator, .{ .lines = try buffer.toOwnedSlice(allocator), .base = buffer_start, .marker = current_marker orelse (index + 1) });
+                } else {
+                    try segments.append(allocator, .{ .lines = &.{}, .base = index + 1, .marker = index + 1 });
+                }
+                buffer = std.ArrayList([]const u8).empty;
+                buffer_start = index + 1;
+                current_marker = null;
+                doc_open = false;
+                ended = true;
+            }
+            continue;
+        }
+        if (startsWith(line, "%")) return error.Unsupported;
+        if (ended and !isBlank(line) and !isComment(line)) return error.Syntax;
+        try buffer.append(allocator, line);
+        if (!isBlank(line) and !isComment(line)) doc_open = true;
+    }
+    if (doc_open or buffer.items.len > 0 or segments.items.len == 0) {
+        try segments.append(allocator, .{ .lines = try buffer.toOwnedSlice(allocator), .base = buffer_start, .marker = current_marker });
+    }
+    return segments.toOwnedSlice(allocator);
+}
+
+/// 解析多份 YAML 文档。
+pub fn loadsAll(allocator: std.mem.Allocator, text: []const u8) !StreamResult {
     const normalized = try normalize(allocator, text);
-    var parser = try Parser.init(allocator, normalized);
-    const root = parser.parse() catch |err| switch (err) {
-        error.Syntax, error.Unsupported => return .{ .failure = parser.diag.? },
+    const lines = try splitLines(allocator, normalized);
+    const segments = splitStream(allocator, lines) catch |err| switch (err) {
+        error.Syntax => return .{ .failure = .{ .kind = .syntax, .line = 1, .message = "语法错误" } },
+        error.Unsupported => return .{ .failure = .{ .kind = .unsupported, .line = 1, .message = "指令或文档标记未实现" } },
         else => return err,
     };
-    return .{ .document = root };
+    var documents = std.ArrayList(Document).empty;
+    for (segments) |segment| {
+        var parser = try Parser.initLines(allocator, segment.lines, normalized);
+        defer parser.anchors.deinit();
+        const document = parser.parse() catch |err| switch (err) {
+            error.Syntax, error.Unsupported => {
+                var diagnostic = parser.diag.?;
+                diagnostic.line += segment.base;
+                return .{ .failure = diagnostic };
+            },
+            else => return err,
+        };
+        try documents.append(allocator, document);
+    }
+    return .{ .documents = try documents.toOwnedSlice(allocator) };
+}
+
+/// 解析单份 YAML 文档, 保留注释与空行位置。
+pub fn loads(allocator: std.mem.Allocator, text: []const u8) !ParseResult {
+    const result = try loadsAll(allocator, text);
+    switch (result) {
+        .failure => |diagnostic| return .{ .failure = diagnostic },
+        .documents => |documents| {
+            if (documents.len != 1) {
+                return .{ .failure = .{ .kind = .syntax, .line = 1, .message = "存在多份文档, 请用 loadsAll" } };
+            }
+            return .{ .document = documents[0] };
+        },
+    }
 }
 
 /// 读取 YAML 文件, 按 UTF-8 解码后解析; IO 错误走 error union。
 pub fn load(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !ParseResult {
     const file = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(64 * 1024 * 1024));
     return loads(allocator, file);
+}
+
+/// 读取多份 YAML 文档。
+pub fn loadAll(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !StreamResult {
+    const file = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(64 * 1024 * 1024));
+    return loadsAll(allocator, file);
 }
 
 /// 写出 YAML 文件: UTF-8、LF、末尾一个换行。
@@ -128,6 +244,16 @@ pub fn dumps(allocator: std.mem.Allocator, document: Document) ![]const u8 {
         try out.appendSlice(allocator, line);
     }
     try out.append(allocator, '\n');
+    return out.toOwnedSlice(allocator);
+}
+
+/// 格式化多份文档: 每份文档前写 `---`。
+pub fn dumpsAll(allocator: std.mem.Allocator, documents: []const Document) ![]const u8 {
+    var out = std.ArrayList(u8).empty;
+    for (documents) |document| {
+        try out.appendSlice(allocator, "---\n");
+        try out.appendSlice(allocator, try dumps(allocator, document));
+    }
     return out.toOwnedSlice(allocator);
 }
 
@@ -552,18 +678,80 @@ fn unquoteDouble(text: []const u8, line: usize, parser: *Parser) ![]const u8 {
     return out.toOwnedSlice(allocator);
 }
 
-fn scalarFromText(allocator: std.mem.Allocator, text: []const u8, line: usize, parser: *Parser) !Value {
+const core_tags = [_][]const u8{ "!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq" };
+
+const Properties = struct {
+    anchor: ?[]const u8 = null,
+    tag: ?[]const u8 = null,
+    rest: []const u8,
+};
+
+fn readProperties(text: []const u8, line: usize, parser: *Parser) !Properties {
+    var result = Properties{ .rest = text };
+    var rest = std.mem.trimStart(u8, text, " \t");
+    while (rest.len > 0 and (rest[0] == '&' or rest[0] == '!')) {
+        if (rest[0] == '&') {
+            const end = std.mem.indexOfAny(u8, rest[1..], " \t[]{},:") orelse (rest.len - 1);
+            const name = rest[1 .. 1 + end];
+            if (name.len == 0) return parser.fail(.syntax, line, "锚点名不能为空", .{});
+            if (result.anchor != null) return parser.fail(.syntax, line, "重复的锚点", .{});
+            result.anchor = name;
+            rest = std.mem.trimStart(u8, rest[1 + end ..], " \t");
+        } else {
+            const end = std.mem.indexOfAny(u8, rest[1..], " \t[]{},:") orelse (rest.len - 1);
+            const token = rest[0 .. 1 + end];
+            if (token.len == 1) return parser.fail(.syntax, line, "标签不能为空", .{});
+            if (result.tag != null) return parser.fail(.syntax, line, "重复的标签", .{});
+            var known = false;
+            for (core_tags) |tag| {
+                if (eql(tag, token)) known = true;
+            }
+            if (!known) return parser.fail(.unsupported, line, "标签 {s} 未实现", .{token});
+            result.tag = token;
+            rest = std.mem.trimStart(u8, rest[1 + end ..], " \t");
+        }
+    }
+    result.rest = rest;
+    return result;
+}
+
+fn coerceText(allocator: std.mem.Allocator, tag: []const u8, text: []const u8, line: usize, parser: *Parser) !Value {
+    if (eql(tag, "!!str")) return .{ .string = text };
+    const resolved = try resolvePlain(allocator, text, line, parser);
+    if (eql(tag, "!!null") and resolved == .nil) return resolved;
+    if (eql(tag, "!!bool") and resolved == .boolean) return resolved;
+    if (eql(tag, "!!int") and resolved == .integer) return resolved;
+    if (eql(tag, "!!float")) {
+        if (resolved == .float) return resolved;
+        if (resolved == .integer) return .{ .float = @floatFromInt(resolved.integer) };
+    }
+    return parser.fail(.syntax, line, "标签 {s} 与标量 `{s}` 不匹配", .{ tag, text });
+}
+
+fn keyText(allocator: std.mem.Allocator, value: Value) ![]const u8 {
+    return switch (value) {
+        .nil => "null",
+        .boolean => |flag| if (flag) "true" else "false",
+        .integer => |number| try std.fmt.allocPrint(allocator, "{d}", .{number}),
+        .float => |number| try formatFloat(allocator, number),
+        .string => |text| text,
+        .mapping => "{}",
+        .sequence => "[]",
+    };
+}
+
+fn scalarFromText(allocator: std.mem.Allocator, text: []const u8, line: usize, parser: *Parser, tag: ?[]const u8) !Value {
     const trimmed = trimSpace(text);
-    if (trimmed.len > 0 and (trimmed[0] == '&' or trimmed[0] == '*' or trimmed[0] == '!')) {
-        return parser.fail(.unsupported, line, "锚点 / 别名 / 标签未实现", .{});
-    }
-    if (trimmed.len > 0 and trimmed[0] == '\'') {
-        return .{ .string = try unquoteSingle(trimmed, line, parser) };
-    }
-    if (trimmed.len > 0 and trimmed[0] == '"') {
-        return .{ .string = try unquoteDouble(trimmed, line, parser) };
-    }
-    return resolvePlain(allocator, trimmed, line, parser);
+    const quoted = trimmed.len > 0 and (trimmed[0] == '\'' or trimmed[0] == '"');
+    const raw = if (trimmed.len > 0 and trimmed[0] == '\'')
+        try unquoteSingle(trimmed, line, parser)
+    else if (trimmed.len > 0 and trimmed[0] == '"')
+        try unquoteDouble(trimmed, line, parser)
+    else
+        trimmed;
+    if (tag) |value| return coerceText(allocator, value, raw, line, parser);
+    if (quoted) return .{ .string = raw };
+    return resolvePlain(allocator, raw, line, parser);
 }
 
 fn fold(allocator: std.mem.Allocator, lines: []const []const u8) ![]const u8 {
@@ -603,17 +791,19 @@ const Parser = struct {
     pos: usize = 0,
     diag: ?Diagnostic = null,
     source: []const u8,
+    anchors: std.StringHashMap(Node),
 
     fn init(allocator: std.mem.Allocator, source: []const u8) !Parser {
-        var lines = std.ArrayList([]const u8).empty;
-        var iterator = std.mem.splitScalar(u8, source, '\n');
-        while (iterator.next()) |line| {
-            try lines.append(allocator, line);
-        }
-        if (lines.items.len > 0 and lines.items[lines.items.len - 1].len == 0) {
-            _ = lines.pop();
-        }
-        return .{ .allocator = allocator, .lines = try lines.toOwnedSlice(allocator), .source = source };
+        return initLines(allocator, try splitLines(allocator, source), source);
+    }
+
+    fn initLines(allocator: std.mem.Allocator, lines: []const []const u8, source: []const u8) !Parser {
+        return .{
+            .allocator = allocator,
+            .lines = lines,
+            .source = source,
+            .anchors = std.StringHashMap(Node).init(allocator),
+        };
     }
 
     fn fail(self: *Parser, kind: Kind, line: usize, comptime fmt: []const u8, args: anytype) ParseError {
@@ -669,13 +859,32 @@ const Parser = struct {
         return pending.toOwnedSlice(self.allocator);
     }
 
+    fn resolveAlias(self: *Parser, text: []const u8, line: usize) ParseError!Node {
+        const trimmed = trimSpace(text);
+        if (trimmed.len < 2) return self.fail(.syntax, line, "别名之后还有内容", .{});
+        const name = trimmed[1..];
+        if (std.mem.indexOfAny(u8, name, " \t[]{},:") != null) {
+            return self.fail(.syntax, line, "别名之后还有内容", .{});
+        }
+        return self.anchors.get(name) orelse self.fail(.syntax, line, "未知别名: {s}", .{name});
+    }
+
+    fn finish(self: *Parser, node: Node, anchor: ?[]const u8, tag: ?[]const u8, line: usize) ParseError!Node {
+        if (tag) |value| {
+            switch (node.value) {
+                .mapping => if (!eql(value, "!!map")) return self.fail(.syntax, line, "标签 {s} 与节点形状不符", .{value}),
+                .sequence => if (!eql(value, "!!seq")) return self.fail(.syntax, line, "标签 {s} 与节点形状不符", .{value}),
+                else => if (eql(value, "!!map") or eql(value, "!!seq")) return self.fail(.syntax, line, "标签 {s} 不能用于标量", .{value}),
+            }
+        }
+        if (anchor) |name| try self.anchors.put(name, node);
+        return node;
+    }
+
     fn parseNode(self: *Parser, indent: usize, index: usize) ParseError!Node {
         const text = trimSpace(self.lines[index]);
         const parts = splitComment(text);
         const content = parts.content;
-        if (eql(content, "---") or eql(content, "...") or startsWith(content, "--- ")) {
-            return self.fail(.unsupported, index + 1, "多文档未实现", .{});
-        }
         if (startsWith(content, "%")) return self.fail(.unsupported, index + 1, "指令未实现", .{});
         if (startsWith(content, "? ")) return self.fail(.unsupported, index + 1, "复杂键未实现", .{});
         if (isSequenceLine(content)) return .{ .value = .{ .sequence = try self.parseSequence(indent, null) } };
@@ -689,14 +898,39 @@ const Parser = struct {
             return node;
         }
         if (startsWith(content, "|") or startsWith(content, ">")) {
-            var node = try self.parseBlockScalar(content, indent, index);
+            var node = try self.parseBlockScalar(content, indent, index, null);
             node.trailing = parts.comment;
             return node;
         }
         if (splitKey(content) != null) return .{ .value = .{ .mapping = try self.parseMapping(indent, null) } };
-        var node = try self.parsePlain(content, indent, index);
+        const properties = try readProperties(content, index + 1, self);
+        if (properties.rest.len == 0) {
+            self.pos = index + 1;
+            var value: Node = .{ .value = .nil };
+            if (self.peekContent()) |following| {
+                const column = try self.indentOf(self.lines[following], following + 1);
+                if (column > indent) value = try self.parseNode(column, following);
+            }
+            value = try self.finish(value, properties.anchor, properties.tag, index + 1);
+            if (parts.comment.len > 0) value.trailing = parts.comment;
+            return value;
+        }
+        if (startsWith(properties.rest, "*")) {
+            if (properties.tag != null) return self.fail(.syntax, index + 1, "别名不能带标签", .{});
+            self.pos = index + 1;
+            return try self.finish(try self.resolveAlias(properties.rest, index + 1), properties.anchor, properties.tag, index + 1);
+        }
+        if (startsWith(properties.rest, "[") or startsWith(properties.rest, "{")) {
+            const node = try self.parseFlowAt(properties.rest, index);
+            return try self.finish(node, properties.anchor, properties.tag, index + 1);
+        }
+        if (startsWith(properties.rest, "|") or startsWith(properties.rest, ">")) {
+            return try self.finish(try self.parseBlockScalar(properties.rest, indent, index, properties.tag), properties.anchor, properties.tag, index + 1);
+        }
+        if (isSequenceLine(properties.rest)) return self.fail(.unsupported, index + 1, "锚点 / 标签后的块集合请换行", .{});
+        var node = try self.parsePlain(properties.rest, indent, index, properties.tag);
         node.trailing = parts.comment;
-        return node;
+        return try self.finish(node, properties.anchor, properties.tag, index + 1);
     }
 
     fn rejectContinuation(self: *Parser, indent: usize, line: usize) ParseError!void {
@@ -749,42 +983,61 @@ const Parser = struct {
         if (text.len == 0) return self.fail(.syntax, line, "键不能为空", .{});
         if (text[0] == '\'') return unquoteSingle(text, line, self);
         if (text[0] == '"') return unquoteDouble(text, line, self);
-        if (text[0] == '&' or text[0] == '*' or text[0] == '!' or text[0] == '[' or text[0] == '{') {
+        if (startsWith(text, "*")) {
+            const node = try self.resolveAlias(text, line);
+            const key = try keyText(self.allocator, node.value);
+            switch (node.value) {
+                .mapping, .sequence => return self.fail(.unsupported, line, "非标量键未实现", .{}),
+                else => {},
+            }
+            return key;
+        }
+        const properties = try readProperties(text, line, self);
+        if (properties.rest.len == 0) return self.fail(.syntax, line, "键不能为空", .{});
+        if (startsWith(properties.rest, "[") or startsWith(properties.rest, "{")) {
             return self.fail(.unsupported, line, "非标量键未实现", .{});
         }
-        return text;
+        if (properties.anchor == null and properties.tag == null) return properties.rest;
+        const value = try scalarFromText(self.allocator, properties.rest, line, self, properties.tag);
+        if (properties.anchor) |anchor| try self.anchors.put(anchor, .{ .value = value });
+        return keyText(self.allocator, value);
     }
 
     fn parseValue(self: *Parser, rest: []const u8, indent: usize, index: usize) ParseError!Node {
         const line = index + 1;
-        if (rest.len == 0) {
+        const properties = try readProperties(rest, line, self);
+        if (properties.rest.len == 0) {
             if (self.peekContent()) |following| {
                 const column = try self.indentOf(self.lines[following], following + 1);
-                if (column > indent) return self.parseNode(column, following);
+                if (column > indent) return try self.finish(try self.parseNode(column, following), properties.anchor, properties.tag, line);
                 if (column == indent and isSequenceLine(trimSpace(self.lines[following]))) {
-                    return .{ .value = .{ .sequence = try self.parseSequence(indent, null) } };
+                    return try self.finish(.{ .value = .{ .sequence = try self.parseSequence(indent, null) } }, properties.anchor, properties.tag, line);
                 }
             }
-            return .{ .value = .nil };
+            return try self.finish(.{ .value = .nil }, properties.anchor, properties.tag, line);
         }
-        if (startsWith(rest, "|") or startsWith(rest, ">")) {
-            return try self.parseBlockScalar(rest, indent, index);
+        if (startsWith(properties.rest, "*")) {
+            if (properties.tag != null) return self.fail(.syntax, line, "别名不能带标签", .{});
+            return try self.finish(try self.resolveAlias(properties.rest, line), properties.anchor, properties.tag, line);
         }
-        if (startsWith(rest, "[") or startsWith(rest, "{")) {
-            const node = try self.parseFlowAt(rest, index);
+        if (startsWith(properties.rest, "|") or startsWith(properties.rest, ">")) {
+            return try self.finish(try self.parseBlockScalar(properties.rest, indent, index, properties.tag), properties.anchor, properties.tag, line);
+        }
+        if (startsWith(properties.rest, "[") or startsWith(properties.rest, "{")) {
+            const node = try self.parseFlowAt(properties.rest, index);
             try self.rejectContinuation(indent, line);
-            return node;
+            return try self.finish(node, properties.anchor, properties.tag, line);
         }
-        return try self.parsePlain(rest, indent, index);
+        if ((properties.anchor != null or properties.tag != null) and (isSequenceLine(properties.rest) or splitKey(properties.rest) != null)) {
+            return self.fail(.unsupported, line, "锚点 / 标签后的块集合请换行", .{});
+        }
+        return try self.finish(try self.parsePlain(properties.rest, indent, index, properties.tag), properties.anchor, properties.tag, line);
     }
 
-    fn parsePlain(self: *Parser, text: []const u8, parent: usize, index: usize) ParseError!Node {
+    fn parsePlain(self: *Parser, text: []const u8, parent: usize, index: usize, tag: ?[]const u8) ParseError!Node {
         if (text.len > 0 and (text[0] == '\'' or text[0] == '"')) {
             self.pos = index + 1;
-            return .{ .value = try scalarFromText(self.allocator, text, index + 1, self) };
-        }
-        if (text.len > 0 and (text[0] == '&' or text[0] == '*' or text[0] == '!')) {
-            return self.fail(.unsupported, index + 1, "锚点 / 别名 / 标签未实现", .{});
+            return .{ .value = try scalarFromText(self.allocator, text, index + 1, self, tag) };
         }
         var pieces = std.ArrayList([]const u8).empty;
         try pieces.append(self.allocator, text);
@@ -811,11 +1064,13 @@ const Parser = struct {
         }
         if (pieces.items.len == 1) {
             self.pos = index + 1;
-            return .{ .value = try resolvePlain(self.allocator, text, index + 1, self) };
+            return .{ .value = try scalarFromText(self.allocator, text, index + 1, self, tag) };
         }
         self.pos = cursor;
         const folded = try fold(self.allocator, pieces.items);
-        return .{ .value = .{ .string = std.mem.trimEnd(u8, folded, "\n") } };
+        const trimmed = std.mem.trimEnd(u8, folded, "\n");
+        if (tag) |value| return .{ .value = try coerceText(self.allocator, value, trimmed, index + 1, self) };
+        return .{ .value = .{ .string = trimmed } };
     }
 
     fn parseSequence(self: *Parser, indent: usize, first: ?FirstItem) ParseError!*Sequence {
@@ -846,32 +1101,39 @@ const Parser = struct {
         const child = child_hint orelse indent + 2;
         const parts = splitComment(text);
         const comment = if (trailing.len > 0) trailing else parts.comment;
-        if (parts.content.len == 0) {
+        const line = index + 1;
+        const properties = try readProperties(parts.content, line, self);
+        if (properties.rest.len == 0) {
             self.pos = index + 1;
             var value: Node = .{ .value = .nil };
             if (self.peekContent()) |following| {
                 const column = try self.indentOf(self.lines[following], following + 1);
                 if (column > indent) value = try self.parseNode(column, following);
             }
-            return .{ .value = value, .trailing = comment };
+            return .{ .value = try self.finish(value, properties.anchor, properties.tag, line), .trailing = comment };
         }
-        if (isSequenceLine(parts.content)) {
+        if (startsWith(properties.rest, "*")) {
+            if (properties.tag != null) return self.fail(.syntax, line, "别名不能带标签", .{});
+            self.pos = index + 1;
+            return .{ .value = try self.finish(try self.resolveAlias(properties.rest, line), properties.anchor, properties.tag, line), .trailing = comment };
+        }
+        if (isSequenceLine(properties.rest)) {
             self.pos = index;
-            return .{ .value = .{ .value = .{ .sequence = try self.parseSequence(child, .{ .text = trimLeft(parts.content[1..]), .index = index, .trailing = comment }) } } };
+            return .{ .value = try self.finish(.{ .value = .{ .sequence = try self.parseSequence(child, .{ .text = trimLeft(properties.rest[1..]), .index = index, .trailing = comment }) } }, properties.anchor, properties.tag, line) };
         }
-        if (splitKey(parts.content)) |key_split| {
+        if (splitKey(properties.rest)) |key_split| {
             self.pos = index;
-            return .{ .value = .{ .value = .{ .mapping = try self.parseMapping(child, .{ .raw_key = key_split.key, .rest = key_split.rest, .index = index, .trailing = comment }) } } };
+            return .{ .value = try self.finish(.{ .value = .{ .mapping = try self.parseMapping(child, .{ .raw_key = key_split.key, .rest = key_split.rest, .index = index, .trailing = comment }) } }, properties.anchor, properties.tag, line) };
         }
-        if (startsWith(parts.content, "|") or startsWith(parts.content, ">")) {
-            return .{ .value = try self.parseBlockScalar(parts.content, indent, index), .trailing = comment };
+        if (startsWith(properties.rest, "|") or startsWith(properties.rest, ">")) {
+            return .{ .value = try self.finish(try self.parseBlockScalar(properties.rest, indent, index, properties.tag), properties.anchor, properties.tag, line), .trailing = comment };
         }
-        if (startsWith(parts.content, "[") or startsWith(parts.content, "{")) {
-            const node = try self.parseFlowAt(parts.content, index);
-            try self.rejectContinuation(indent, index + 1);
-            return .{ .value = node, .trailing = comment };
+        if (startsWith(properties.rest, "[") or startsWith(properties.rest, "{")) {
+            const node = try self.parseFlowAt(properties.rest, index);
+            try self.rejectContinuation(indent, line);
+            return .{ .value = try self.finish(node, properties.anchor, properties.tag, line), .trailing = comment };
         }
-        return .{ .value = try self.parsePlain(parts.content, indent, index), .trailing = comment };
+        return .{ .value = try self.finish(try self.parsePlain(properties.rest, indent, index, properties.tag), properties.anchor, properties.tag, line), .trailing = comment };
     }
 
     fn parseFlowAt(self: *Parser, text: []const u8, index: usize) ParseError!Node {
@@ -892,7 +1154,10 @@ const Parser = struct {
         return node;
     }
 
-    fn parseBlockScalar(self: *Parser, header: []const u8, parent: usize, index: usize) ParseError!Node {
+    fn parseBlockScalar(self: *Parser, header: []const u8, parent: usize, index: usize, tag: ?[]const u8) ParseError!Node {
+        if (tag) |value| {
+            if (!eql(value, "!!str")) return self.fail(.syntax, index + 1, "标签 {s} 不能用于块标量", .{value});
+        }
         const style = header[0];
         const suffix = trimSpace(header[1..]);
         var chomp: u8 = 0;
@@ -978,10 +1243,37 @@ const FlowParser = struct {
 
     fn value(self: *FlowParser, key: bool) ParseError!Node {
         self.skip();
+        const remaining = self.text[self.pos..];
+        const properties = try readProperties(remaining, self.line, self.parser);
+        self.pos += remaining.len - properties.rest.len;
+        self.skip();
         if (self.pos >= self.text.len) return self.parser.fail(.syntax, self.line, "流式集合意外结束", .{});
         const character = self.text[self.pos];
-        if (character == '[') return .{ .value = .{ .sequence = try self.sequence() } };
-        if (character == '{') return .{ .value = .{ .mapping = try self.mapping() } };
+        if ((character == ',' or character == ']' or character == '}' or (key and character == ':')) and
+            (properties.anchor != null or properties.tag != null))
+        {
+            const node: Node = .{ .value = .nil };
+            if (properties.anchor) |anchor| try self.parser.anchors.put(anchor, node);
+            return node;
+        }
+        if (character == '*') {
+            const start = self.pos + 1;
+            const end = std.mem.indexOfAny(u8, self.text[start..], " ,]}:\t") orelse (self.text.len - start);
+            const name = self.text[start .. start + end];
+            if (name.len == 0) return self.parser.fail(.syntax, self.line, "别名之后还有内容", .{});
+            if (properties.tag != null) return self.parser.fail(.syntax, self.line, "别名不能带标签", .{});
+            const node = self.parser.anchors.get(name) orelse return self.parser.fail(.syntax, self.line, "未知别名: {s}", .{name});
+            if (properties.anchor) |anchor| try self.parser.anchors.put(anchor, node);
+            self.pos = start + end;
+            return node;
+        }
+        if (character == '[') {
+            const node = try self.parser.finish(.{ .value = .{ .sequence = try self.sequence() } }, properties.anchor, properties.tag, self.line);
+            return node;
+        }
+        if (character == '{') {
+            return try self.parser.finish(.{ .value = .{ .mapping = try self.mapping() } }, properties.anchor, properties.tag, self.line);
+        }
         if (character == '\'' or character == '"') {
             const start = self.pos;
             self.pos += 1;
@@ -1005,7 +1297,9 @@ const FlowParser = struct {
                 }
                 self.pos += 1;
             }
-            return .{ .value = try scalarFromText(self.allocator, self.text[start..self.pos], self.line, self.parser) };
+            const node: Node = .{ .value = try scalarFromText(self.allocator, self.text[start..self.pos], self.line, self.parser, properties.tag) };
+            if (properties.anchor) |anchor| try self.parser.anchors.put(anchor, node);
+            return node;
         }
         const start = self.pos;
         while (self.pos < self.text.len) {
@@ -1015,7 +1309,9 @@ const FlowParser = struct {
         }
         const raw = trimSpace(self.text[start..self.pos]);
         if (raw.len == 0) return self.parser.fail(.syntax, self.line, "流式集合里的标量为空", .{});
-        return .{ .value = try scalarFromText(self.allocator, raw, self.line, self.parser) };
+        const node: Node = .{ .value = try scalarFromText(self.allocator, raw, self.line, self.parser, properties.tag) };
+        if (properties.anchor) |anchor| try self.parser.anchors.put(anchor, node);
+        return node;
     }
 
     fn sequence(self: *FlowParser) ParseError!*Sequence {

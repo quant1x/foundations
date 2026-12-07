@@ -12,6 +12,7 @@
 #include <limits>
 #include <sstream>
 #include <type_traits>
+#include <unordered_map>
 
 #include "mpr/yaml/yaml.h"
 
@@ -29,9 +30,12 @@ namespace mpr::yaml {
             "false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF"};
         const std::vector<std::string_view> special_floats = {
             ".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF", "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN"};
+        const std::vector<std::string_view> core_tags = {
+            "!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq"};
 
         std::string fold(const std::vector<std::string> &lines);
         std::string chomp_value(const std::string &text, char chomp);
+        std::string format_float(double value);
 
         bool contains(const std::vector<std::string_view> &values, std::string_view text) {
             return std::find(values.begin(), values.end(), text) != values.end();
@@ -549,19 +553,118 @@ namespace mpr::yaml {
             return out;
         }
 
-        Value scalar_from_text(std::string_view text, std::size_t line) {
-            text = trim_space(text);
-            if (text.starts_with('&') || text.starts_with('*') || text.starts_with('!')) {
-                throw Error(
-                    ErrorKind::unsupported, line, std::string(1, text.front()) + " 开头的锚点 / 别名 / 标签未实现");
+        Value coerce_text(std::string_view tag, const Value &raw, std::size_t line) {
+            const std::string &text = std::get<std::string>(raw.data);
+            if (tag == "!!str") {
+                return text;
             }
+            const Value resolved = resolve_plain(text, line);
+            if (tag == "!!null") {
+                if (std::holds_alternative<std::nullptr_t>(resolved.data)) {
+                    return resolved;
+                }
+            } else if (tag == "!!bool") {
+                if (std::holds_alternative<bool>(resolved.data)) {
+                    return resolved;
+                }
+            } else if (tag == "!!int") {
+                if (std::holds_alternative<std::int64_t>(resolved.data)) {
+                    return resolved;
+                }
+            } else if (tag == "!!float") {
+                if (std::holds_alternative<double>(resolved.data)) {
+                    return resolved;
+                }
+                if (const auto *number = std::get_if<std::int64_t>(&resolved.data)) {
+                    return static_cast<double>(*number);
+                }
+            }
+            throw Error(ErrorKind::syntax, line, "标签 " + std::string(tag) + " 与标量 `" + text + "` 不匹配");
+        }
+
+        Value scalar_from_text(std::string_view text, std::size_t line, std::string_view tag = {}) {
+            text              = trim_space(text);
+            const bool quoted = text.starts_with('\'') || text.starts_with('"');
+            Value      raw;
             if (text.starts_with('\'')) {
-                return unquote_single(text, line);
+                raw = unquote_single(text, line);
+            } else if (text.starts_with('"')) {
+                raw = unquote_double(text, line);
+            } else {
+                raw = std::string(text);
             }
-            if (text.starts_with('"')) {
-                return unquote_double(text, line);
+            if (tag.empty()) {
+                return quoted ? raw : resolve_plain(text, line);
             }
-            return resolve_plain(text, line);
+            return coerce_text(tag, raw, line);
+        }
+
+        struct Properties {
+            std::optional<std::string> anchor;
+            std::optional<std::string> tag;
+            std::string_view           rest;
+        };
+
+        Properties read_properties(std::string_view text, std::size_t line) {
+            Properties  result;
+            std::size_t pos  = 0;
+            auto        skip = [&]() { pos = std::min(text.find_first_not_of(" \t", pos), text.size()); };
+            skip();
+            while (pos < text.size() && (text[pos] == '&' || text[pos] == '!')) {
+                if (text[pos] == '&') {
+                    const std::size_t start = pos;
+                    const std::size_t end   = text.find_first_of(" \t[]{},:", start + 1);
+                    pos                     = end == std::string_view::npos ? text.size() : end;
+                    if (pos == start + 1) {
+                        throw Error(ErrorKind::syntax, line, "锚点名不能为空");
+                    }
+                    if (result.anchor) {
+                        throw Error(ErrorKind::syntax, line, "重复的锚点");
+                    }
+                    result.anchor = std::string(text.substr(start + 1, pos - start - 1));
+                } else {
+                    const std::size_t start = pos;
+                    const std::size_t end   = text.find_first_of(" \t[]{},", start + 1);
+                    pos                     = end == std::string_view::npos ? text.size() : end;
+                    if (pos == start + 1) {
+                        throw Error(ErrorKind::syntax, line, "标签不能为空");
+                    }
+                    if (result.tag) {
+                        throw Error(ErrorKind::syntax, line, "重复的标签");
+                    }
+                    const std::string_view token = text.substr(start, pos - start);
+                    if (std::find(core_tags.begin(), core_tags.end(), token) == core_tags.end()) {
+                        throw Error(ErrorKind::unsupported, line, "标签 " + std::string(token) + " 未实现");
+                    }
+                    result.tag = std::string(token);
+                }
+                skip();
+            }
+            result.rest = text.substr(pos);
+            return result;
+        }
+
+        std::string key_text(const Value &value) {
+            return std::visit(
+                [](const auto &data) -> std::string {
+                    using Type = std::decay_t<decltype(data)>;
+                    if constexpr (std::is_same_v<Type, std::nullptr_t>) {
+                        return "null";
+                    } else if constexpr (std::is_same_v<Type, bool>) {
+                        return data ? "true" : "false";
+                    } else if constexpr (std::is_same_v<Type, std::int64_t>) {
+                        return std::to_string(data);
+                    } else if constexpr (std::is_same_v<Type, double>) {
+                        return format_float(data);
+                    } else if constexpr (std::is_same_v<Type, std::string>) {
+                        return data;
+                    } else if constexpr (std::is_same_v<Type, std::shared_ptr<Mapping>>) {
+                        return "{}";
+                    } else {
+                        return "[]";
+                    }
+                },
+                value.data);
         }
 
         struct FirstEntry {
@@ -624,12 +727,49 @@ namespace mpr::yaml {
                 return pending;
             }
 
+            Value resolve_alias(std::string_view text, std::size_t line) const {
+                const std::string_view trimmed = trim_space(text);
+                if (trimmed.size() < 2) {
+                    throw Error(ErrorKind::syntax, line, "别名之后还有内容");
+                }
+                const std::string_view name = trimmed.substr(1);
+                if (name.find_first_of(" \t[]{}:,") != std::string_view::npos) {
+                    throw Error(ErrorKind::syntax, line, "别名之后还有内容");
+                }
+                const auto found = anchors_.find(std::string(name));
+                if (found == anchors_.end()) {
+                    throw Error(ErrorKind::syntax, line, "未知别名: " + std::string(name));
+                }
+                return found->second;
+            }
+
+            Value finish(Value                             node,
+                         const std::optional<std::string> &anchor,
+                         const std::optional<std::string> &tag,
+                         std::size_t                       line) {
+                if (tag) {
+                    if (*tag == "!!map") {
+                        if (!std::holds_alternative<std::shared_ptr<Mapping>>(node.data)) {
+                            throw Error(ErrorKind::syntax, line, "标签 " + *tag + " 与节点形状不符");
+                        }
+                    } else if (*tag == "!!seq") {
+                        if (!std::holds_alternative<std::shared_ptr<Sequence>>(node.data)) {
+                            throw Error(ErrorKind::syntax, line, "标签 " + *tag + " 与节点形状不符");
+                        }
+                    } else if (std::holds_alternative<std::shared_ptr<Mapping>>(node.data) ||
+                               std::holds_alternative<std::shared_ptr<Sequence>>(node.data)) {
+                        throw Error(ErrorKind::syntax, line, "标签 " + *tag + " 与节点形状不符");
+                    }
+                }
+                if (anchor) {
+                    anchors_[*anchor] = node;
+                }
+                return node;
+            }
+
             Value parse_node(std::size_t indent, std::size_t index) {
                 const std::string_view text    = trim_space(lines_[index]);
                 const auto [content, trailing] = split_comment(text);
-                if (content == "---" || content == "..." || content.substr(0, 4) == "--- ") {
-                    throw Error(ErrorKind::unsupported, index + 1, "多文档未实现");
-                }
                 if (content.substr(0, 1) == "%") {
                     throw Error(ErrorKind::unsupported, index + 1, "指令未实现");
                 }
@@ -658,9 +798,57 @@ namespace mpr::yaml {
                 if (split_key(content)) {
                     return parse_mapping(indent, std::nullopt);
                 }
-                Value value    = parse_plain(content, indent, index);
+                const Properties  properties = read_properties(content, index + 1);
+                const std::size_t line       = index + 1;
+                if (properties.rest.empty()) {
+                    pos_ = index + 1;
+                    Value value;
+                    if (const auto following = peek_content()) {
+                        const std::size_t column = leading_spaces(lines_[*following], *following + 1);
+                        if (column > indent) {
+                            value = parse_node(column, *following);
+                        }
+                    }
+                    value = finish(std::move(value), properties.anchor, properties.tag, line);
+                    if (!trailing.empty()) {
+                        if (auto *mapping = std::get_if<std::shared_ptr<Mapping>>(&value.data)) {
+                            (*mapping)->trailing = std::string(trailing);
+                        } else if (auto *sequence = std::get_if<std::shared_ptr<Sequence>>(&value.data)) {
+                            (*sequence)->trailing = std::string(trailing);
+                        } else {
+                            value.trailing = std::string(trailing);
+                        }
+                    }
+                    return value;
+                }
+                if (properties.rest.starts_with('*')) {
+                    if (properties.tag) {
+                        throw Error(ErrorKind::syntax, line, "别名不能带标签");
+                    }
+                    pos_ = index + 1;
+                    return finish(resolve_alias(properties.rest, line), properties.anchor, properties.tag, line);
+                }
+                if (properties.rest.substr(0, 1) == "[" || properties.rest.substr(0, 1) == "{") {
+                    Value             node = parse_flow_at(properties.rest, index);
+                    const std::string comment(trailing);
+                    if (auto *mapping = std::get_if<std::shared_ptr<Mapping>>(&node.data)) {
+                        (*mapping)->trailing = comment;
+                    }
+                    if (auto *sequence = std::get_if<std::shared_ptr<Sequence>>(&node.data)) {
+                        (*sequence)->trailing = comment;
+                    }
+                    return finish(std::move(node), properties.anchor, properties.tag, line);
+                }
+                if (properties.rest.substr(0, 1) == "|" || properties.rest.substr(0, 1) == ">") {
+                    Value value = parse_block_scalar(properties.rest, indent, index, properties.tag.value_or(""));
+                    return finish(std::move(value), properties.anchor, properties.tag, line);
+                }
+                if (is_sequence_line(properties.rest)) {
+                    throw Error(ErrorKind::unsupported, line, "锚点 / 标签后的块集合请换行");
+                }
+                Value value    = parse_plain(properties.rest, indent, index, properties.tag.value_or(""));
                 value.trailing = std::string(trailing);
-                return value;
+                return finish(std::move(value), properties.anchor, properties.tag, line);
             }
 
             void reject_continuation(std::size_t indent, std::size_t line) const {
@@ -733,7 +921,7 @@ namespace mpr::yaml {
                 return MappingEntry{key, std::move(value), {}, trailing};
             }
 
-            std::string parse_key(std::string_view text, std::size_t line) const {
+            std::string parse_key(std::string_view text, std::size_t line) {
                 if (text.empty()) {
                     throw Error(ErrorKind::syntax, line, "键不能为空");
                 }
@@ -743,47 +931,79 @@ namespace mpr::yaml {
                 if (text.front() == '"') {
                     return unquote_double(text, line);
                 }
-                if (text.front() == '&' || text.front() == '*' || text.front() == '!' || text.front() == '[' ||
-                    text.front() == '{') {
+                if (text.starts_with('*')) {
+                    const Value       node = resolve_alias(text, line);
+                    const std::string key  = key_text(node);
+                    if (std::holds_alternative<std::shared_ptr<Mapping>>(node.data) ||
+                        std::holds_alternative<std::shared_ptr<Sequence>>(node.data)) {
+                        throw Error(ErrorKind::unsupported, line, "非标量键未实现");
+                    }
+                    return key;
+                }
+                const Properties properties = read_properties(text, line);
+                if (properties.rest.empty()) {
+                    throw Error(ErrorKind::syntax, line, "键不能为空");
+                }
+                if (properties.rest.substr(0, 1) == "[" || properties.rest.substr(0, 1) == "{") {
                     throw Error(ErrorKind::unsupported, line, "非标量键未实现");
                 }
-                return std::string(text);
+                if (!properties.anchor && !properties.tag) {
+                    return std::string(properties.rest);
+                }
+                Value value = scalar_from_text(properties.rest, line, properties.tag.value_or(""));
+                if (properties.anchor) {
+                    anchors_[*properties.anchor] = value;
+                }
+                return key_text(value);
             }
 
             Value parse_value(std::string_view rest, std::size_t indent, std::size_t index) {
-                const std::size_t line = index + 1;
-                if (rest.empty()) {
+                const std::size_t line       = index + 1;
+                const Properties  properties = read_properties(rest, line);
+                if (properties.rest.empty()) {
                     if (const auto following = peek_content()) {
                         const std::size_t column = leading_spaces(lines_[*following], *following + 1);
                         if (column > indent) {
-                            return parse_node(column, *following);
+                            return finish(parse_node(column, *following), properties.anchor, properties.tag, line);
                         }
                         if (column == indent && is_sequence_line(trim_space(lines_[*following]))) {
-                            return parse_sequence(indent, std::nullopt);
+                            return finish(
+                                parse_sequence(indent, std::nullopt), properties.anchor, properties.tag, line);
                         }
                     }
-                    return nullptr;
+                    return finish(Value(nullptr), properties.anchor, properties.tag, line);
                 }
-                if (rest.substr(0, 1) == "|" || rest.substr(0, 1) == ">") {
-                    return parse_block_scalar(rest, indent, index);
+                if (properties.rest.starts_with('*')) {
+                    if (properties.tag) {
+                        throw Error(ErrorKind::syntax, line, "别名不能带标签");
+                    }
+                    return finish(resolve_alias(properties.rest, line), properties.anchor, properties.tag, line);
                 }
-                if (rest.substr(0, 1) == "[" || rest.substr(0, 1) == "{") {
-                    Value node = parse_flow_at(rest, index);
+                if (properties.rest.substr(0, 1) == "|" || properties.rest.substr(0, 1) == ">") {
+                    return finish(parse_block_scalar(properties.rest, indent, index, properties.tag.value_or("")),
+                                  properties.anchor,
+                                  properties.tag,
+                                  line);
+                }
+                if (properties.rest.substr(0, 1) == "[" || properties.rest.substr(0, 1) == "{") {
+                    Value node = parse_flow_at(properties.rest, index);
                     reject_continuation(indent, line);
-                    return node;
+                    return finish(std::move(node), properties.anchor, properties.tag, line);
                 }
-                return parse_plain(rest, indent, index);
+                if ((properties.anchor || properties.tag) &&
+                    (is_sequence_line(properties.rest) || split_key(properties.rest))) {
+                    throw Error(ErrorKind::unsupported, line, "锚点 / 标签后的块集合请换行");
+                }
+                return finish(parse_plain(properties.rest, indent, index, properties.tag.value_or("")),
+                              properties.anchor,
+                              properties.tag,
+                              line);
             }
 
-            Value parse_plain(std::string_view text, std::size_t parent, std::size_t index) {
+            Value parse_plain(std::string_view text, std::size_t parent, std::size_t index, std::string_view tag = {}) {
                 if (text.starts_with('\'') || text.starts_with('"')) {
                     pos_ = index + 1;
-                    return scalar_from_text(text, index + 1);
-                }
-                if (text.starts_with('&') || text.starts_with('*') || text.starts_with('!')) {
-                    throw Error(ErrorKind::unsupported,
-                                index + 1,
-                                std::string(1, text.front()) + " 开头的锚点 / 别名 / 标签未实现");
+                    return scalar_from_text(text, index + 1, tag);
                 }
                 std::vector<std::string> pieces{std::string(text)};
                 std::size_t              cursor = index + 1;
@@ -825,10 +1045,14 @@ namespace mpr::yaml {
                 }
                 if (pieces.size() == 1) {
                     pos_ = index + 1;
-                    return resolve_plain(text, index + 1);
+                    return scalar_from_text(text, index + 1, tag);
                 }
-                pos_ = cursor;
-                return fold(pieces);
+                pos_                     = cursor;
+                const std::string folded = fold(pieces);
+                if (!tag.empty()) {
+                    return coerce_text(tag, Value(folded), index + 1);
+                }
+                return folded;
             }
 
             Value parse_sequence(std::size_t indent, const std::optional<FirstItem> &first) {
@@ -869,7 +1093,9 @@ namespace mpr::yaml {
                 }
                 const auto [content, inline_comment] = split_comment(text);
                 const std::string comment            = trailing.empty() ? std::string(inline_comment) : trailing;
-                if (content.empty()) {
+                const std::size_t line               = index + 1;
+                const Properties  properties         = read_properties(content, line);
+                if (properties.rest.empty()) {
                     pos_ = index + 1;
                     Value value;
                     if (const auto following = peek_content()) {
@@ -878,29 +1104,50 @@ namespace mpr::yaml {
                             value = parse_node(column, *following);
                         }
                     }
-                    return SequenceItem{std::move(value), {}, comment};
+                    return SequenceItem{finish(std::move(value), properties.anchor, properties.tag, line), {}, comment};
                 }
-                if (is_sequence_line(content)) {
-                    pos_ = index;
+                if (properties.rest.starts_with('*')) {
+                    if (properties.tag) {
+                        throw Error(ErrorKind::syntax, line, "别名不能带标签");
+                    }
+                    pos_ = index + 1;
                     return SequenceItem{
-                        parse_sequence(child, FirstItem{std::string(trim_left(content.substr(1))), index, comment}),
+                        finish(resolve_alias(properties.rest, line), properties.anchor, properties.tag, line),
                         {},
-                        {}};
+                        comment};
                 }
-                if (const auto key_split = split_key(content)) {
+                if (is_sequence_line(properties.rest)) {
+                    pos_ = index;
+                    FirstItem first{std::string(trim_left(properties.rest.substr(1))), index, comment};
+                    return SequenceItem{
+                        finish(parse_sequence(child, first), properties.anchor, properties.tag, line), {}, {}};
+                }
+                if (const auto key_split = split_key(properties.rest)) {
                     pos_ = index;
                     FirstEntry first{std::string(key_split->key), std::string(key_split->rest), index, comment};
-                    return SequenceItem{parse_mapping(child, first), {}, {}};
+                    return SequenceItem{
+                        finish(parse_mapping(child, first), properties.anchor, properties.tag, line), {}, {}};
                 }
-                if (content.substr(0, 1) == "|" || content.substr(0, 1) == ">") {
-                    return SequenceItem{parse_block_scalar(content, indent, index), {}, comment};
+                if (properties.rest.substr(0, 1) == "|" || properties.rest.substr(0, 1) == ">") {
+                    return SequenceItem{
+                        finish(parse_block_scalar(properties.rest, indent, index, properties.tag.value_or("")),
+                               properties.anchor,
+                               properties.tag,
+                               line),
+                        {},
+                        comment};
                 }
-                if (content.substr(0, 1) == "[" || content.substr(0, 1) == "{") {
-                    Value node = parse_flow_at(content, index);
-                    reject_continuation(indent, index + 1);
-                    return SequenceItem{std::move(node), {}, comment};
+                if (properties.rest.substr(0, 1) == "[" || properties.rest.substr(0, 1) == "{") {
+                    Value node = parse_flow_at(properties.rest, index);
+                    reject_continuation(indent, line);
+                    return SequenceItem{finish(std::move(node), properties.anchor, properties.tag, line), {}, comment};
                 }
-                return SequenceItem{parse_plain(content, indent, index), {}, comment};
+                return SequenceItem{finish(parse_plain(properties.rest, indent, index, properties.tag.value_or("")),
+                                           properties.anchor,
+                                           properties.tag,
+                                           line),
+                                    {},
+                                    comment};
             }
 
             Value parse_flow_at(std::string_view text, std::size_t index) {
@@ -916,7 +1163,7 @@ namespace mpr::yaml {
                     chunk.push_back(' ');
                     chunk += part;
                 }
-                FlowParser parser(chunk, index + 1);
+                FlowParser parser(chunk, index + 1, anchors_);
                 Value      node = parser.parse();
                 if (parser.position() != chunk.size()) {
                     throw Error(ErrorKind::syntax, index + 1, "流式集合之后还有多余内容");
@@ -925,7 +1172,13 @@ namespace mpr::yaml {
                 return node;
             }
 
-            Value parse_block_scalar(std::string_view header, std::size_t parent, std::size_t index) {
+            Value parse_block_scalar(std::string_view header,
+                                     std::size_t      parent,
+                                     std::size_t      index,
+                                     std::string_view tag = {}) {
+                if (!tag.empty() && tag != "!!str") {
+                    throw Error(ErrorKind::syntax, index + 1, "标签 " + std::string(tag) + " 不能用于块标量");
+                }
                 const char             style           = header.front();
                 const std::string_view suffix          = trim_space(header.substr(1));
                 char                   chomp           = '\0';
@@ -1006,12 +1259,14 @@ namespace mpr::yaml {
                 return chomp_value(text, chomp);
             }
 
-            std::vector<std::string> lines_;
-            std::size_t              pos_ = 0;
+            std::vector<std::string>               lines_;
+            std::size_t                            pos_ = 0;
+            std::unordered_map<std::string, Value> anchors_;
 
             class FlowParser {
             public:
-                FlowParser(std::string_view text, std::size_t line) : text_(text), line_(line) {}
+                FlowParser(std::string_view text, std::size_t line, std::unordered_map<std::string, Value> &anchors)
+                    : text_(text), line_(line), anchors_(anchors) {}
 
                 [[nodiscard]] std::size_t position() const { return pos_; }
 
@@ -1020,14 +1275,74 @@ namespace mpr::yaml {
             private:
                 void skip() { pos_ = std::min(text_.find_first_not_of(" \t", pos_), text_.size()); }
 
+                Properties read_properties_flow() {
+                    skip();
+                    const std::string_view rest       = text_.substr(pos_);
+                    Properties             properties = read_properties(rest, line_);
+                    pos_ += rest.size() - properties.rest.size();
+                    return properties;
+                }
+
+                Value
+                finish(Value node, const std::optional<std::string> &anchor, const std::optional<std::string> &tag) {
+                    if (tag) {
+                        if (*tag == "!!map") {
+                            if (!std::holds_alternative<std::shared_ptr<Mapping>>(node.data)) {
+                                throw Error(ErrorKind::syntax, line_, "标签 " + *tag + " 与节点形状不符");
+                            }
+                        } else if (*tag == "!!seq") {
+                            if (!std::holds_alternative<std::shared_ptr<Sequence>>(node.data)) {
+                                throw Error(ErrorKind::syntax, line_, "标签 " + *tag + " 与节点形状不符");
+                            }
+                        } else {
+                            throw Error(ErrorKind::syntax, line_, "标签 " + *tag + " 与节点形状不符");
+                        }
+                    }
+                    if (anchor) {
+                        anchors_[*anchor] = node;
+                    }
+                    return node;
+                }
+
                 Value value(bool key) {
                     skip();
+                    const Properties properties = read_properties_flow();
+                    skip();
                     const char character = text_.at(pos_);
+                    if ((character == ',' || character == ']' || character == '}' || (key && character == ':')) &&
+                        (properties.anchor || properties.tag)) {
+                        Value node(nullptr);
+                        if (properties.anchor) {
+                            anchors_[*properties.anchor] = node;
+                        }
+                        return node;
+                    }
+                    if (character == '*') {
+                        const std::size_t start     = pos_;
+                        const std::size_t end       = text_.find_first_of(" ,]}:\t", start + 1);
+                        pos_                        = std::min(end, text_.size());
+                        const std::string_view name = text_.substr(start + 1, pos_ - start - 1);
+                        if (name.empty()) {
+                            throw Error(ErrorKind::syntax, line_, "别名之后还有内容");
+                        }
+                        if (properties.tag) {
+                            throw Error(ErrorKind::syntax, line_, "别名不能带标签");
+                        }
+                        const auto found = anchors_.find(std::string(name));
+                        if (found == anchors_.end()) {
+                            throw Error(ErrorKind::syntax, line_, "未知别名: " + std::string(name));
+                        }
+                        Value node = found->second;
+                        if (properties.anchor) {
+                            anchors_[*properties.anchor] = node;
+                        }
+                        return node;
+                    }
                     if (character == '[') {
-                        return sequence();
+                        return finish(sequence(), properties.anchor, properties.tag);
                     }
                     if (character == '{') {
-                        return mapping();
+                        return finish(mapping(), properties.anchor, properties.tag);
                     }
                     if (character == '\'' || character == '"') {
                         const std::size_t start = pos_;
@@ -1052,7 +1367,12 @@ namespace mpr::yaml {
                             }
                             ++pos_;
                         }
-                        return scalar_from_text(text_.substr(start, pos_ - start), line_);
+                        Value node = scalar_from_text(
+                            text_.substr(start, pos_ - start), line_, properties.tag.value_or(""));
+                        if (properties.anchor) {
+                            anchors_[*properties.anchor] = node;
+                        }
+                        return node;
                     }
                     const std::size_t start    = pos_;
                     const std::size_t stop     = text_.find_first_of(",]}", pos_);
@@ -1062,7 +1382,11 @@ namespace mpr::yaml {
                     if (raw.empty()) {
                         throw Error(ErrorKind::syntax, line_, "流式集合里的标量为空");
                     }
-                    return scalar_from_text(raw, line_);
+                    Value node = scalar_from_text(raw, line_, properties.tag.value_or(""));
+                    if (properties.anchor) {
+                        anchors_[*properties.anchor] = node;
+                    }
+                    return node;
                 }
 
                 Value sequence() {
@@ -1104,12 +1428,12 @@ namespace mpr::yaml {
                             ++pos_;
                             return Value(mapping);
                         }
-                        Value       key_node = value(true);
-                        const auto *scalar   = std::get_if<std::string>(&key_node.data);
-                        if (!scalar) {
+                        Value key_node = value(true);
+                        if (std::holds_alternative<std::shared_ptr<Mapping>>(key_node.data) ||
+                            std::holds_alternative<std::shared_ptr<Sequence>>(key_node.data)) {
                             throw Error(ErrorKind::unsupported, line_, "非标量键未实现");
                         }
-                        const std::string key = *scalar;
+                        const std::string key = key_text(key_node);
                         if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
                             throw Error(ErrorKind::syntax, line_, "键重复: " + key);
                         }
@@ -1137,9 +1461,10 @@ namespace mpr::yaml {
                     }
                 }
 
-                std::string_view text_;
-                std::size_t      line_;
-                std::size_t      pos_ = 0;
+                std::string_view                        text_;
+                std::size_t                             line_;
+                std::size_t                             pos_ = 0;
+                std::unordered_map<std::string, Value> &anchors_;
             };
         };
 
@@ -1494,6 +1819,112 @@ namespace mpr::yaml {
             lines.push_back(inline_scalar(root) + trailing_text(root.trailing));
         }
 
+        struct Segment {
+            std::vector<std::string>   lines;
+            std::size_t                base = 0;
+            std::optional<std::size_t> marker;
+        };
+
+        std::optional<std::pair<std::string, std::string>> document_marker(std::string_view line) {
+            if (line.substr(0, 3) == "---" && (line.size() == 3 || line[3] == ' ' || line[3] == '\t')) {
+                return std::pair<std::string, std::string>{"start", std::string(trim_space(line.substr(3)))};
+            }
+            if (line.substr(0, 3) == "..." && (line.size() == 3 || line[3] == ' ' || line[3] == '\t')) {
+                return std::pair<std::string, std::string>{"end", std::string(trim_space(line.substr(3)))};
+            }
+            return std::nullopt;
+        }
+
+        std::vector<Segment> split_stream(const std::vector<std::string> &lines) {
+            std::vector<Segment>     segments;
+            std::vector<std::string> buffer;
+            std::size_t              buffer_start   = 0;
+            std::size_t              current_marker = 0;
+            bool                     doc_open       = false;
+            bool                     ended          = false;
+            std::size_t              index          = 0;
+            while (index < lines.size()) {
+                const std::string_view line = lines[index];
+                if (const auto marker = document_marker(line)) {
+                    const std::string &kind = marker->first;
+                    const std::string &rest = marker->second;
+                    if (!rest.empty() && rest.front() != '#') {
+                        throw Error(ErrorKind::unsupported, index + 1, "文档标记后请换行");
+                    }
+                    if (kind == "start") {
+                        if (doc_open) {
+                            segments.push_back(Segment{
+                                std::move(buffer),
+                                buffer_start,
+                                current_marker == 0 ? std::nullopt : std::optional<std::size_t>(current_marker)});
+                            buffer       = {};
+                            buffer_start = index + 1;
+                        } else if (buffer.empty()) {
+                            buffer_start = index + 1;
+                        }
+                        current_marker = index + 1;
+                        doc_open       = true;
+                        ended          = false;
+                        if (!rest.empty()) {
+                            buffer.push_back(rest);
+                        }
+                    } else {
+                        if (!rest.empty()) {
+                            buffer.push_back(rest);
+                        }
+                        if (doc_open || !buffer.empty()) {
+                            segments.push_back(Segment{std::move(buffer),
+                                                       buffer_start,
+                                                       current_marker == 0
+                                                           ? std::optional<std::size_t>(index + 1)
+                                                           : std::optional<std::size_t>(current_marker)});
+                        } else {
+                            segments.push_back(Segment{{}, index + 1, index + 1});
+                        }
+                        buffer         = {};
+                        buffer_start   = index + 1;
+                        current_marker = 0;
+                        doc_open       = false;
+                        ended          = true;
+                    }
+                    ++index;
+                    continue;
+                }
+                if (line.substr(0, 1) == "%") {
+                    throw Error(ErrorKind::unsupported, index + 1, "指令未实现");
+                }
+                if (ended && !is_blank(line) && !is_comment(line)) {
+                    throw Error(ErrorKind::syntax, index + 1, "文档结束标记之后出现内容");
+                }
+                buffer.push_back(std::string(line));
+                if (!is_blank(line) && !is_comment(line)) {
+                    doc_open = true;
+                }
+                ++index;
+            }
+            if (doc_open || !buffer.empty() || segments.empty()) {
+                segments.push_back(
+                    Segment{std::move(buffer),
+                            buffer_start,
+                            current_marker == 0 ? std::nullopt : std::optional<std::size_t>(current_marker)});
+            }
+            return segments;
+        }
+
+        std::pair<std::vector<Document>, std::vector<Segment>> parse_stream(std::string_view text) {
+            const std::vector<Segment> segments = split_stream(split_lines(text));
+            std::vector<Document>      documents;
+            for (const Segment &segment : segments) {
+                try {
+                    Parser parser(segment.lines);
+                    documents.push_back(parser.parse());
+                } catch (const Error &error) {
+                    throw Error(error.kind(), error.line() + segment.base, error.raw_message());
+                }
+            }
+            return {std::move(documents), segments};
+        }
+
     }  // namespace
 
     Error::Error(ErrorKind kind, std::size_t line, const std::string &message)
@@ -1512,9 +1943,17 @@ namespace mpr::yaml {
         return raw_message_;
     }
 
+    std::vector<Document> loads_all(std::string_view text) {
+        return parse_stream(text).first;
+    }
+
     Document loads(std::string_view text) {
-        Parser parser(split_lines(text));
-        return parser.parse();
+        auto [documents, segments] = parse_stream(text);
+        if (documents.size() != 1) {
+            const std::size_t line = segments[1].marker.value();
+            throw Error(ErrorKind::syntax, line, "存在多份文档, 请用 loads_all");
+        }
+        return std::move(documents.front());
     }
 
     Document load(const std::filesystem::path &path) {
@@ -1525,6 +1964,19 @@ namespace mpr::yaml {
         const std::string content((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
         try {
             return loads(content);
+        } catch (const Error &error) {
+            throw Error(error.kind(), error.line(), path.string() + ": " + error.raw_message());
+        }
+    }
+
+    std::vector<Document> load_all(const std::filesystem::path &path) {
+        std::ifstream stream(path, std::ios::binary);
+        if (!stream) {
+            throw std::runtime_error(path.string() + ": 打不开文件");
+        }
+        const std::string content((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+        try {
+            return loads_all(content);
         } catch (const Error &error) {
             throw Error(error.kind(), error.line(), path.string() + ": " + error.raw_message());
         }
@@ -1550,6 +2002,15 @@ namespace mpr::yaml {
             out += lines[index];
         }
         out.push_back('\n');
+        return out;
+    }
+
+    std::string dumps_all(const std::vector<Document> &documents) {
+        std::string out;
+        for (const Document &document : documents) {
+            out += "---\n";
+            out += dumps(document);
+        }
         return out;
     }
 

@@ -215,4 +215,5 @@
 | [#183](183-补齐-mpr-yaml-的-rust-区域覆盖与-c-覆盖率.md) | 特性[mpr]:补齐 mpr.yaml 的 Rust 区域覆盖与 C++ 覆盖率 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#184](184-补齐-mpr-yaml-的-c-分支覆盖.md) | 特性[mpr]:补齐 mpr.yaml 的 C++ 分支覆盖 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#185](185-补齐-mpr-yaml-的-zig-行覆盖.md) | 特性[mpr]:补齐 mpr.yaml 的 Zig 行覆盖 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#186](186-支持锚点-别名-core-标签与多文档流.md) | 特性[mpr/yaml]:支持锚点、别名、core 标签与多文档流 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->

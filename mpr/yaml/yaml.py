@@ -9,10 +9,11 @@
 原来的条目, 因此「读 → 写 → 再读」数据不变、重复格式化逐字节一致。
 
 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
-字面与折叠块标量, 以及 `null` / 布尔 / 整数 / 浮点数。**不**实现锚点与别名、标签、多文档、
-复杂键 —— 命中这些写法抛 :class:`YamlUnsupportedError` (它同时是 :class:`NotImplementedError`),
-不用空值或截断糊过去; 多行引号标量按语法错误拒绝。规则口径 (类型解析表、版式、失败约定) 见
-同目录 `yaml.md`; 本模块只解析数据, 不校验业务字段。
+字面与折叠块标量、锚点与别名、core 标签 (`!!str` / `!!int` / `!!float` / `!!bool` / `!!null` /
+`!!map` / `!!seq`)、多文档流, 以及 `null` / 布尔 / 整数 / 浮点数。**不**实现 `%` 指令、
+复杂键 (`? `)、合并键 (`<<`)、行内 `--- content` —— 命中这些写法抛 :class:`YamlUnsupportedError`
+(它同时是 :class:`NotImplementedError`), 不用空值或截断糊过去; 多行引号标量按语法错误拒绝。
+规则口径 (类型解析表、版式、失败约定) 见同目录 `yaml.md`; 本模块只解析数据, 不校验业务字段。
 """
 
 from __future__ import annotations
@@ -25,7 +26,8 @@ from typing import Any
 
 __all__ = [
     "Document", "Mapping", "MappingEntry", "Scalar", "Sequence", "SequenceItem",
-    "YamlError", "YamlUnsupportedError", "dump", "dumps", "load", "loads",
+    "YamlError", "YamlUnsupportedError", "dump", "dumps", "dumps_all",
+    "load", "load_all", "loads", "loads_all",
 ]
 
 
@@ -43,7 +45,7 @@ class YamlError(ValueError):
 
 
 class YamlUnsupportedError(YamlError, NotImplementedError):
-    """写法合法但本轮 **未实现** —— 锚点 / 别名、标签、多文档、复杂键
+    """写法合法但本轮 **未实现** —— `%` 指令、复杂键、合并键、行内文档标记、未知标签
 
     :param message: 缺哪项能力
     :param line: 1 起算的行号
@@ -120,6 +122,20 @@ Node = Scalar | Mapping | Sequence
 
 
 @dataclass(slots=True)
+class _Segment:
+    """一段单文档文本及其在原文中的起始行偏移
+
+    :param lines: 该段的行 (不含 `---` / `...` 标记行)
+    :param base: 段首行之前的原文行数, 用于把段内行号还原成绝对行号
+    :param marker: 该段的 `---` / `...` 标记所在的 1 起算行号; 无标记时为 `None`
+    """
+
+    lines: list[str]
+    base: int
+    marker: int | None = None
+
+
+@dataclass(slots=True)
 class Document:
     """一份 YAML 文档 —— 根节点加上文件首尾的注释
 
@@ -155,31 +171,172 @@ _FLOAT_RE = re.compile(
 )
 _SPECIAL_FLOATS = frozenset({".inf", ".Inf", ".INF", "+.inf", "+.Inf", "+.INF",
                              "-.inf", "-.Inf", "-.INF", ".nan", ".NaN", ".NAN"})
+_CORE_TAGS = frozenset({"!!str", "!!int", "!!float", "!!bool", "!!null", "!!map", "!!seq"})
+_ANCHOR_RE = re.compile(r"&[^\s\[\]{},:]+")
+_TAG_RE = re.compile(r"![^\s\[\]{},]+")
+_ALIAS_RE = re.compile(r"\*[^\s\[\]{},:]+")
 
 
-def loads(text: str) -> Document:
-    """**解析 YAML 文本**: 保留注释与空行位置
+def _normalize(text: str) -> list[str]:
+    """去掉 BOM、统一行尾并切成行
 
-    :param text: YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
-    :return: 文档对象, 数据见 :attr:`Document.value`, 版式见 :func:`dumps`
+    :param text: YAML 全文
+    :return: 行表; 末尾的空行已去掉
+    """
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.split("\n") if text else []
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _marker(line: str) -> tuple[str, str] | None:
+    """识别第 0 列的文档标记
+
+    :param line: 原文行
+    :return: `("start", 余下文本)` / `("end", 余下文本)`; 不是标记时为 `None`
+    """
+    if line.startswith("---") and (len(line) == 3 or line[3] in " \t"):
+        return "start", line[3:].strip()
+    if line.startswith("...") and (len(line) == 3 or line[3] in " \t"):
+        return "end", line[3:].strip()
+    return None
+
+
+def _split_stream(lines: list[str]) -> list[_Segment]:
+    """按第 0 列 `---` / `...` 把原文切成单文档段
+
+    :param lines: 已规范化的行
+    :return: 文档段表
+    :raises YamlError: 结束标记后出现内容
+    :raises YamlUnsupportedError: 指令或行内文档内容
+    """
+    segments: list[_Segment] = []
+    buffer: list[str] = []
+    buffer_start = 0
+    doc_open = False
+    ended = False
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        marker = _marker(line)
+        if marker is not None:
+            kind, rest = marker
+            if rest and not rest.startswith("#"):
+                raise YamlUnsupportedError("文档标记后请换行", index + 1)
+            if kind == "start":
+                if doc_open:
+                    segments.append(_Segment(buffer, buffer_start, index + 1))
+                    buffer = []
+                    buffer_start = index + 1
+                elif not buffer:
+                    buffer_start = index + 1
+                doc_open = True
+                ended = False
+                if rest:
+                    buffer.append(rest)
+            else:
+                if rest:
+                    buffer.append(rest)
+                if doc_open or buffer:
+                    segments.append(_Segment(buffer, buffer_start, index + 1))
+                else:
+                    segments.append(_Segment([], index + 1, index + 1))
+                buffer = []
+                buffer_start = index + 1
+                doc_open = False
+                ended = True
+            index += 1
+            continue
+        if line.startswith("%"):
+            raise YamlUnsupportedError("指令未实现", index + 1)
+        if ended and not (_is_blank(line) or _is_comment(line)):
+            raise YamlError("文档结束标记之后出现内容", index + 1)
+        buffer.append(line)
+        if not (_is_blank(line) or _is_comment(line)):
+            doc_open = True
+        index += 1
+    if doc_open or buffer or not segments:
+        segments.append(_Segment(buffer, buffer_start, None))
+    return segments
+
+
+def _parse_stream(text: str) -> tuple[list[Document], list[_Segment]]:
+    """解析整段文本为多份文档
+
+    :param text: YAML 全文
+    :return: `(文档表, 段表)`
     :raises YamlError: 语法错误
     :raises YamlUnsupportedError: 命中未实现的写法
     """
-    return _Parser(text).parse()
+    segments = _split_stream(_normalize(text))
+    documents: list[Document] = []
+    for segment in segments:
+        parser = _Parser("\n".join(segment.lines))
+        try:
+            documents.append(parser.parse())
+        except YamlError as exc:
+            line = None if exc.line is None else exc.line + segment.base
+            raise type(exc)(exc.message, line) from None
+    return documents, segments
+
+
+def loads_all(text: str) -> list[Document]:
+    """**解析 YAML 文本流**: 支持 `---` / `...` 分隔的多份文档
+
+    :param text: YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
+    :return: 文档表; 空文本返回一个空文档
+    :raises YamlError: 语法错误
+    :raises YamlUnsupportedError: 命中未实现的写法
+    """
+    return _parse_stream(text)[0]
+
+
+def loads(text: str) -> Document:
+    """**解析单份 YAML 文档**: 保留注释与空行位置
+
+    :param text: YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
+    :return: 文档对象, 数据见 :attr:`Document.value`, 版式见 :func:`dumps`
+    :raises YamlError: 语法错误, 或文本含多份文档
+    :raises YamlUnsupportedError: 命中未实现的写法
+    """
+    documents, segments = _parse_stream(text)
+    if len(documents) != 1:
+        line = segments[1].marker if len(segments) > 1 and segments[1].marker is not None else 1
+        raise YamlError("存在多份文档, 请用 loads_all", line)
+    return documents[0]
 
 
 def load(path: str | Path) -> Document:
-    """**读取 YAML 文件**: 按 UTF-8 解码后解析
+    """**读取单份 YAML 文件**: 按 UTF-8 解码后解析
 
     :param path: 文件路径
     :return: 文档对象
+    :raises OSError: 文件不存在或不可读
+    :raises YamlError: 语法错误, 或文本含多份文档
+    :raises YamlUnsupportedError: 命中未实现的写法
+    """
+    target = Path(path)
+    try:
+        return loads(target.read_text(encoding="utf-8"))
+    except YamlError as exc:
+        raise YamlError(f"{target}: {exc.message}", exc.line) from None
+
+
+def load_all(path: str | Path) -> list[Document]:
+    """**读取多份 YAML 文档**: 按 UTF-8 解码后解析
+
+    :param path: 文件路径
+    :return: 文档表
     :raises OSError: 文件不存在或不可读
     :raises YamlError: 语法错误
     :raises YamlUnsupportedError: 命中未实现的写法
     """
     target = Path(path)
     try:
-        return loads(target.read_text(encoding="utf-8"))
+        return loads_all(target.read_text(encoding="utf-8"))
     except YamlError as exc:
         raise YamlError(f"{target}: {exc.message}", exc.line) from None
 
@@ -203,6 +360,21 @@ def dumps(document: Document | Any) -> str:
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n" if lines else ""
+
+
+def dumps_all(documents: list[Document]) -> str:
+    """**格式化多份文档**: 每份文档前写 `---`
+
+    :param documents: 文档表
+    :return: UTF-8 文本; 空表返回空串
+    :raises TypeError: 元素不是 :class:`Document`
+    """
+    parts: list[str] = []
+    for document in documents:
+        if not isinstance(document, Document):
+            raise TypeError("dumps_all 只接受 Document")
+        parts.append("---\n" + dumps(document))
+    return "".join(parts)
 
 
 def dump(document: Document | Any, path: str | Path) -> None:
@@ -348,23 +520,122 @@ def _unquote_double(text: str, line: int) -> str:
     return "".join(out)
 
 
-def _scalar(text: str, line: int) -> Scalar:
+def _coerce_text(tag: str, text: str, line: int) -> Any:
+    """按 core 标签解释标量文本
+
+    :param tag: `!!str` / `!!int` / `!!float` / `!!bool` / `!!null`
+    :param text: 已去引号的标量文本
+    :param line: 行号, 用于报错
+    :return: 标签要求的值
+    :raises YamlError: 标签与文本不匹配
+    """
+    if tag == "!!str":
+        return text
+    if tag == "!!null":
+        if text in _NULLS:
+            return None
+        raise YamlError(f"标签 {tag} 与标量 `{text}` 不匹配", line)
+    if tag == "!!bool":
+        if text in _TRUES:
+            return True
+        if text in _FALSES:
+            return False
+        raise YamlError(f"标签 {tag} 与标量 `{text}` 不匹配", line)
+    if tag == "!!int":
+        matched = _INT_RE.match(text)
+        if matched is None:
+            raise YamlError(f"标签 {tag} 与标量 `{text}` 不匹配", line)
+        base, digits = 10, matched.group("dec")
+        if matched.group("bin") is not None:
+            base, digits = 2, matched.group("bin")
+        elif matched.group("oct") is not None:
+            base, digits = 8, matched.group("oct")
+        elif matched.group("hex") is not None:
+            base, digits = 16, matched.group("hex")
+        number = int(digits.replace("_", ""), base)
+        return -number if matched.group("sign") == "-" else number
+    if tag == "!!float":
+        if text in _SPECIAL_FLOATS:
+            lowered = text.lower()
+            return float("-inf") if lowered.startswith("-") else (
+                float("nan") if lowered.endswith("nan") else float("inf")
+            )
+        if _FLOAT_RE.match(text) is not None:
+            return float(text.replace("_", ""))
+        matched = _INT_RE.match(text)
+        if matched is not None:
+            return float(_coerce_text("!!int", text, line))
+        raise YamlError(f"标签 {tag} 与标量 `{text}` 不匹配", line)
+    raise YamlError(f"标签 {tag} 不能用于标量", line)
+
+
+def _read_properties(text: str, line: int) -> tuple[str | None, str | None, str]:
+    """读取节点前的 `&anchor` / `!tag` 属性
+
+    :param text: 已去注释的节点文本
+    :param line: 行号, 用于报错
+    :return: `(锚点, 标签, 余下文本)`
+    :raises YamlError: 锚点/标签为空或重复
+    :raises YamlUnsupportedError: 非 core 标签
+    """
+    anchor: str | None = None
+    tag: str | None = None
+    rest = text.lstrip()
+    while rest[:1] in ("&", "!"):
+        if rest[0] == "&":
+            matched = _ANCHOR_RE.match(rest)
+            if matched is None:
+                raise YamlError("锚点名不能为空", line)
+            if anchor is not None:
+                raise YamlError("重复的锚点", line)
+            anchor = matched.group()[1:]
+        else:
+            matched = _TAG_RE.match(rest)
+            if matched is None:
+                raise YamlError("标签不能为空", line)
+            if tag is not None:
+                raise YamlError("重复的标签", line)
+            token = matched.group()
+            if token not in _CORE_TAGS:
+                raise YamlUnsupportedError(f"标签 {token} 未实现", line)
+            tag = token
+        rest = rest[matched.end():].lstrip()
+    return anchor, tag, rest
+
+
+def _key_text(value: Any) -> str:
+    """把标量值转成映射键文本
+
+    :param value: 标量值
+    :return: 键文本; `None` 为 `"null"`, 布尔按小写
+    """
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return str(value).lower()
+    return str(value)
+
+
+def _scalar(text: str, line: int, tag: str | None = None) -> Scalar:
     """解析一个已经独立的标量文本
 
     :param text: 裸标量或带引号的标量
     :param line: 行号, 用于报错
+    :param tag: 可选的 core 标签
     :return: 标量节点
-    :raises YamlError: 引号未闭合、转义不认识
-    :raises YamlUnsupportedError: 值以锚点 / 别名 / 标签开头
+    :raises YamlError: 引号未闭合、转义不认识、标签不匹配
     """
     text = text.strip()
-    if text[:1] in ("&", "*", "!"):
-        raise YamlUnsupportedError(f"{text[:1]} 开头的锚点 / 别名 / 标签未实现", line)
+    quoted = text[:1] in ("'", '"')
     if text[:1] == "'":
-        return Scalar(_unquote_single(text, line))
-    if text[:1] == '"':
-        return Scalar(_unquote_double(text, line))
-    return Scalar(_resolve_plain(text))
+        raw = _unquote_single(text, line)
+    elif text[:1] == '"':
+        raw = _unquote_double(text, line)
+    else:
+        raw = text
+    if tag is not None:
+        return Scalar(_coerce_text(tag, raw, line))
+    return Scalar(raw if quoted else _resolve_plain(raw))
 
 
 def _split_comment(text: str) -> tuple[str, str | None]:
@@ -485,13 +756,9 @@ class _Parser:
     """
 
     def __init__(self, text: str) -> None:
-        if text.startswith("\ufeff"):
-            text = text[1:]
-        text = text.replace("\r\n", "\n").replace("\r", "\n")
-        self.lines: list[str] = text.split("\n") if text else []
-        if self.lines and self.lines[-1] == "":
-            self.lines.pop()
+        self.lines = _normalize(text)
         self.pos = 0
+        self.anchors: dict[str, Node] = {}
 
     def parse(self) -> Document:
         """解析整份文本
@@ -545,6 +812,45 @@ class _Parser:
             self.pos += 1
         return pending
 
+    def _resolve_alias(self, text: str, line: int) -> Node:
+        """解析 `*alias` 并取回先前登记的锚点节点
+
+        :param text: 以 `*` 开头的别名文本
+        :param line: 行号, 用于报错
+        :return: 锚点节点
+        :raises YamlError: 别名为空、后面还有内容或未知别名
+        """
+        matched = _ALIAS_RE.fullmatch(text.strip())
+        if matched is None:
+            raise YamlError("别名之后还有内容", line)
+        name = matched.group()[1:]
+        if name not in self.anchors:
+            raise YamlError(f"未知别名: {name}", line)
+        return self.anchors[name]
+
+    def _finish(self, node: Node, anchor: str | None, tag: str | None, line: int) -> Node:
+        """校验容器标签并登记锚点
+
+        :param node: 刚解析完的节点
+        :param anchor: 可选的锚点名
+        :param tag: 可选的标签
+        :param line: 行号, 用于报错
+        :return: 原节点
+        :raises YamlError: 标签与节点形状不符
+        """
+        if tag is not None:
+            if isinstance(node, Mapping):
+                if tag != "!!map":
+                    raise YamlError(f"标签 {tag} 与节点形状不符", line)
+            elif isinstance(node, Sequence):
+                if tag != "!!seq":
+                    raise YamlError(f"标签 {tag} 与节点形状不符", line)
+            elif tag in ("!!map", "!!seq"):
+                raise YamlError(f"标签 {tag} 不能用于标量", line)
+        if anchor is not None:
+            self.anchors[anchor] = node
+        return node
+
     def _parse_node(self, indent: int, index: int) -> Node:
         """解析一个块节点, 从 `index` 行起
 
@@ -556,8 +862,6 @@ class _Parser:
         """
         text = self.lines[index].strip()
         content, trailing = _split_comment(text)
-        if content in ("---", "...") or content.startswith("--- "):
-            raise YamlUnsupportedError("多文档未实现", index + 1)
         if content.startswith("%"):
             raise YamlUnsupportedError("指令未实现", index + 1)
         if content.startswith("? "):
@@ -572,9 +876,39 @@ class _Parser:
             return self._parse_block_scalar(content, indent, index)
         if _split_key(content) is not None:
             return self._parse_mapping(indent)
-        node = self._parse_plain(content, indent, index)
+        anchor, tag, rest = _read_properties(content, index + 1)
+        line = index + 1
+        if rest == "":
+            self.pos = index + 1
+            following = self._peek()
+            if following is not None:
+                column = _leading_spaces(following[1], following[0] + 1)
+                if column > indent:
+                    node = self._parse_node(column, following[0])
+                else:
+                    node = Scalar(None)
+            else:
+                node = Scalar(None)
+            if trailing:
+                node.trailing = trailing
+            return self._finish(node, anchor, tag, line)
+        if rest.startswith("*"):
+            if tag is not None:
+                raise YamlError("别名不能带标签", line)
+            self.pos = index + 1
+            return self._finish(self._resolve_alias(rest, line), anchor, tag, line)
+        if rest[:1] in "[{":
+            node = self._parse_flow_at(rest, index)
+            node.trailing = trailing
+            return self._finish(node, anchor, tag, line)
+        if rest[:1] in "|>":
+            node = self._parse_block_scalar(rest, indent, index, tag)
+            return self._finish(node, anchor, tag, line)
+        if _is_sequence_line(rest) or _split_key(rest) is not None:
+            raise YamlUnsupportedError("锚点 / 标签后的块集合请换行", line)
+        node = self._parse_plain(rest, indent, index, tag)
         node.trailing = trailing
-        return node
+        return self._finish(node, anchor, tag, line)
 
     def _reject_continuation(self, indent: int, line: int) -> None:
         """拒绝比当前行更深的后续内容 (值之后的更深行不属于标量)
@@ -657,14 +991,28 @@ class _Parser:
         :param line: 行号
         :return: 字符串键
         :raises YamlError: 键为空或带引号不合法
+        :raises YamlUnsupportedError: 非标量键或非 core 标签
         """
         if text == "":
             raise YamlError("键不能为空", line)
         if text[:1] in ("'", '"'):
             return str(_scalar(text, line).value)
-        if text[:1] in "&*![{":
+        if text[:1] == "*":
+            node = self._resolve_alias(text, line)
+            if not isinstance(node, Scalar):
+                raise YamlUnsupportedError("非标量键未实现", line)
+            return _key_text(node.value)
+        anchor, tag, rest = _read_properties(text, line)
+        if rest == "":
+            raise YamlError("键不能为空", line)
+        if rest[:1] in "[{":
             raise YamlUnsupportedError("非标量键未实现", line)
-        return text
+        if anchor is None and tag is None:
+            return rest
+        node = _scalar(rest, line, tag)
+        if anchor is not None:
+            self.anchors[anchor] = node
+        return _key_text(node.value)
 
     def _parse_value(self, rest: str, indent: int, index: int) -> Node:
         """解析映射条目的值
@@ -677,25 +1025,40 @@ class _Parser:
         :raises YamlUnsupportedError: 命中未实现的写法
         """
         line = index + 1
-        if rest == "":
+        anchor, tag, body = _read_properties(rest, line)
+        if anchor is None and tag is None:
+            body = rest
+        if body == "":
             following = self._peek()
             if following is not None:
                 column = _leading_spaces(following[1], following[0] + 1)
                 if column > indent:
-                    return self._parse_node(column, following[0])
+                    node = self._parse_node(column, following[0])
+                    return self._finish(node, anchor, tag, line)
                 if column == indent and _is_sequence_line(following[1].strip()):
-                    return self._parse_sequence(indent)
-            return Scalar(None)
-        if rest[:1] in "|>":
-            return self._parse_block_scalar(rest, indent, index)
-        if rest[:1] in "[{":
-            node = self._parse_flow_at(rest, index)
+                    node = self._parse_sequence(indent)
+                    return self._finish(node, anchor, tag, line)
+            return self._finish(Scalar(None), anchor, tag, line)
+        if body.startswith("*"):
+            if tag is not None:
+                raise YamlError("别名不能带标签", line)
+            return self._finish(self._resolve_alias(body, line), anchor, tag, line)
+        if body[:1] in "|>":
+            node = self._parse_block_scalar(body, indent, index, tag)
+            return self._finish(node, anchor, tag, line)
+        if body[:1] in "[{":
+            node = self._parse_flow_at(body, index)
             self._reject_continuation(indent, line)
-            return node
-        node = self._parse_plain(rest, indent, index)
-        return node
+            return self._finish(node, anchor, tag, line)
+        if (anchor is not None or tag is not None) and (
+            _is_sequence_line(body) or _split_key(body) is not None
+        ):
+            raise YamlUnsupportedError("锚点 / 标签后的块集合请换行", line)
+        node = self._parse_plain(body, indent, index, tag)
+        return self._finish(node, anchor, tag, line)
 
-    def _parse_plain(self, text: str, parent: int, index: int) -> Scalar:
+    def _parse_plain(self, text: str, parent: int, index: int,
+                     tag: str | None = None) -> Node:
         """解析裸标量, 并折叠更深缩进的后续行
 
         YAML 的裸标量可以跨行: 单行换行折成空格, 空行折成换行, 末尾空行不属于标量。
@@ -704,15 +1067,13 @@ class _Parser:
         :param text: 首行标量文本 (已去注释)
         :param parent: 标量所在条目的缩进; 只有更深的行才是续行
         :param index: 首行下标 (0 起算)
-        :return: 标量节点
-        :raises YamlError: 引号未闭合等语法错误
-        :raises YamlUnsupportedError: 值以锚点 / 别名 / 标签开头
+        :param tag: 可选的 core 标签
+        :return: 标量或别名节点
+        :raises YamlError: 引号未闭合、别名未知等语法错误
         """
         if text[:1] in "'\"":
             self.pos = index + 1
-            return _scalar(text, index + 1)
-        if text[:1] in "&*!":
-            raise YamlUnsupportedError(f"{text[:1]} 开头的锚点 / 别名 / 标签未实现", index + 1)
+            return _scalar(text, index + 1, tag)
         pieces = [text]
         cursor = index + 1
         while cursor < len(self.lines):
@@ -741,9 +1102,12 @@ class _Parser:
             cursor += 1
         if len(pieces) == 1:
             self.pos = index + 1
-            return _scalar(text, index + 1)
+            return _scalar(text, index + 1, tag)
         self.pos = cursor
-        return Scalar(_fold(pieces).strip("\n"))
+        folded = _fold(pieces).strip("\n")
+        if tag is not None:
+            return Scalar(_coerce_text(tag, folded, index + 1))
+        return Scalar(folded)
 
     def _parse_sequence(self, indent: int,
                         first: tuple[str, int, str | None] | None = None) -> Sequence:
@@ -795,31 +1159,41 @@ class _Parser:
         child = indent + 2 if child is None else child
         content, inline_comment = _split_comment(text)
         comment = trailing or inline_comment
-        if content == "":
+        line = index + 1
+        anchor, tag, body = _read_properties(content, line)
+        if anchor is None and tag is None:
+            body = content
+        if body == "":
             self.pos = index + 1
             following = self._peek()
             if following is not None and _leading_spaces(following[1], following[0] + 1) > indent:
                 column = _leading_spaces(following[1], following[0] + 1)
                 node = self._parse_node(column, following[0])
-                return SequenceItem(node, [], comment)
-            return SequenceItem(Scalar(None), [], comment)
-        if _is_sequence_line(content):
+                return SequenceItem(self._finish(node, anchor, tag, line), [], comment)
+            return SequenceItem(self._finish(Scalar(None), anchor, tag, line), [], comment)
+        if body.startswith("*"):
+            if tag is not None:
+                raise YamlError("别名不能带标签", line)
+            self.pos = index + 1
+            return SequenceItem(self._finish(self._resolve_alias(body, line), anchor, tag, line), [], comment)
+        if _is_sequence_line(body):
             self.pos = index
-            nested = self._parse_sequence(child, (content[1:].lstrip(), index, comment))
-            return SequenceItem(nested)
-        parts = _split_key(content)
+            nested = self._parse_sequence(child, (body[1:].lstrip(), index, comment))
+            return SequenceItem(self._finish(nested, anchor, tag, line))
+        parts = _split_key(body)
         if parts is not None:
             self.pos = index
             compact = self._parse_mapping(child, (parts[0], parts[1], index, comment))
-            return SequenceItem(compact)
-        if content[:1] in "|>":
-            return SequenceItem(self._parse_block_scalar(content, indent, index), [], comment)
-        if content[:1] in "[{":
-            node = self._parse_flow_at(content, index)
-            self._reject_continuation(indent, index + 1)
-            return SequenceItem(node, [], comment)
-        node = self._parse_plain(content, indent, index)
-        return SequenceItem(node, [], comment)
+            return SequenceItem(self._finish(compact, anchor, tag, line))
+        if body[:1] in "|>":
+            node = self._parse_block_scalar(body, indent, index, tag)
+            return SequenceItem(self._finish(node, anchor, tag, line), [], comment)
+        if body[:1] in "[{":
+            node = self._parse_flow_at(body, index)
+            self._reject_continuation(indent, line)
+            return SequenceItem(self._finish(node, anchor, tag, line), [], comment)
+        node = self._parse_plain(body, indent, index, tag)
+        return SequenceItem(self._finish(node, anchor, tag, line), [], comment)
 
     def _parse_flow_at(self, text: str, index: int) -> Node:
         """解析流式集合, 需要时续读后续行直到括号配平
@@ -837,22 +1211,26 @@ class _Parser:
                 raise YamlError("流式集合未闭合", index + 1)
             part, _ = _split_comment(self.lines[cursor].strip())
             chunk += " " + part
-        parser = _FlowParser(chunk, index + 1)
+        parser = _FlowParser(chunk, index + 1, self.anchors)
         node = parser.parse()
         if parser.pos != len(chunk):
             raise YamlError("流式集合之后还有多余内容", index + 1)
         self.pos = cursor + 1
         return node
 
-    def _parse_block_scalar(self, header: str, parent: int, index: int) -> Scalar:
+    def _parse_block_scalar(self, header: str, parent: int, index: int,
+                            tag: str | None = None) -> Scalar:
         """解析字面 / 折叠块标量
 
         :param header: `|` / `>` 及其后的指示符
         :param parent: 头部所在条目的缩进; 内容必须更深
         :param index: 头部所在行的下标 (0 起算)
+        :param tag: 可选的标签; 只接受 `!!str`
         :return: 标量节点
-        :raises YamlError: 指示符不合法
+        :raises YamlError: 指示符不合法或标签不匹配
         """
+        if tag not in (None, "!!str"):
+            raise YamlError(f"标签 {tag} 不能用于块标量", index + 1)
         style = header[:1]
         suffix = header[1:].strip()
         chomp = ""
@@ -972,10 +1350,11 @@ class _FlowParser:
     空白与逗号的处理按 YAML 流式语法: 逗号分隔项, `:` 分隔键值, 允许尾逗号。
     """
 
-    def __init__(self, text: str, line: int) -> None:
+    def __init__(self, text: str, line: int, anchors: dict[str, Node]) -> None:
         self.text = text
         self.line = line
         self.pos = 0
+        self.anchors = anchors
 
     def parse(self) -> Node:
         """解析整个流式集合
@@ -994,6 +1373,56 @@ class _FlowParser:
         while self.pos < len(self.text) and self.text[self.pos] in " \t":
             self.pos += 1
 
+    def _read_properties_flow(self) -> tuple[str | None, str | None]:
+        """读取流式值前的 `&anchor` / `!tag`
+
+        :return: `(锚点, 标签)`
+        :raises YamlError: 锚点/标签为空或重复
+        :raises YamlUnsupportedError: 非 core 标签
+        """
+        anchor: str | None = None
+        tag: str | None = None
+        self._skip()
+        while self.pos < len(self.text) and self.text[self.pos] in "&!":
+            if self.text[self.pos] == "&":
+                matched = _ANCHOR_RE.match(self.text, self.pos)
+                if matched is None:
+                    raise YamlError("锚点名不能为空", self.line)
+                if anchor is not None:
+                    raise YamlError("重复的锚点", self.line)
+                anchor = matched.group()[1:]
+            else:
+                matched = _TAG_RE.match(self.text, self.pos)
+                if matched is None:
+                    raise YamlError("标签不能为空", self.line)
+                if tag is not None:
+                    raise YamlError("重复的标签", self.line)
+                token = matched.group()
+                if token not in _CORE_TAGS:
+                    raise YamlUnsupportedError(f"标签 {token} 未实现", self.line)
+                tag = token
+            self.pos = matched.end()
+            self._skip()
+        return anchor, tag
+
+    def _finish_flow(self, node: Node, anchor: str | None, tag: str | None) -> Node:
+        """校验流式容器标签并登记锚点
+
+        :param node: 容器节点
+        :param anchor: 可选的锚点
+        :param tag: 可选的标签
+        :return: 原节点
+        :raises YamlError: 标签与节点形状不符
+        """
+        if tag is not None:
+            if isinstance(node, Mapping) and tag != "!!map":
+                raise YamlError(f"标签 {tag} 与节点形状不符", self.line)
+            if isinstance(node, Sequence) and tag != "!!seq":
+                raise YamlError(f"标签 {tag} 与节点形状不符", self.line)
+        if anchor is not None:
+            self.anchors[anchor] = node
+        return node
+
     def _value(self, key: bool = False) -> Node:
         """解析一个流式值
 
@@ -1003,13 +1432,34 @@ class _FlowParser:
         :raises YamlUnsupportedError: 命中未实现的写法
         """
         self._skip()
+        anchor, tag = self._read_properties_flow()
+        self._skip()
         if self.pos >= len(self.text):
             raise YamlError("流式集合意外结束", self.line)  # pragma: no cover - 括号配平后不可达
         char = self.text[self.pos]
+        if (char in ",]}" or (key and char == ":")) and (anchor is not None or tag is not None):
+            node = Scalar(None)
+            if anchor is not None:
+                self.anchors[anchor] = node
+            return node
+        if char == "*":
+            matched = _ALIAS_RE.match(self.text, self.pos)
+            if matched is None:
+                raise YamlError("别名之后还有内容", self.line)
+            if tag is not None:
+                raise YamlError("别名不能带标签", self.line)
+            self.pos = matched.end()
+            name = matched.group()[1:]
+            if name not in self.anchors:
+                raise YamlError(f"未知别名: {name}", self.line)
+            node = self.anchors[name]
+            if anchor is not None:
+                self.anchors[anchor] = node
+            return node
         if char == "[":
-            return self._sequence()
+            return self._finish_flow(self._sequence(), anchor, tag)
         if char == "{":
-            return self._mapping()
+            return self._finish_flow(self._mapping(), anchor, tag)
         if char in "'\"":
             start = self.pos
             self.pos += 1
@@ -1028,7 +1478,10 @@ class _FlowParser:
                     self.pos += 1
                     break
                 self.pos += 1
-            return Scalar(_scalar(self.text[start:self.pos], self.line).value)
+            node = _scalar(self.text[start:self.pos], self.line, tag)
+            if anchor is not None:
+                self.anchors[anchor] = node
+            return node
         start = self.pos
         while self.pos < len(self.text):  # pragma: no branch - 配平后必然由 break 退出
             current = self.text[self.pos]
@@ -1038,7 +1491,10 @@ class _FlowParser:
         raw = self.text[start:self.pos].strip()
         if raw == "":
             raise YamlError("流式集合里的标量为空", self.line)
-        return _scalar(raw, self.line)
+        node = _scalar(raw, self.line, tag)
+        if anchor is not None:
+            self.anchors[anchor] = node
+        return node
 
     def _sequence(self) -> Sequence:
         """解析流式序列
@@ -1088,9 +1544,7 @@ class _FlowParser:
             key_node = self._value(key=True)
             if isinstance(key_node, (Mapping, Sequence)):
                 raise YamlUnsupportedError("非标量键未实现", self.line)
-            key = str(key_node.value).lower() if isinstance(key_node.value, bool) else str(key_node.value)
-            if key_node.value is None:
-                key = "null"
+            key = _key_text(key_node.value)
             if key in seen:
                 raise YamlError(f"键重复: {key}", self.line)
             seen.add(key)

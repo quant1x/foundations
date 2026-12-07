@@ -109,22 +109,43 @@ namespace mpr::yaml {
     ///
     /// @param text YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
     /// @return 文档对象
-    /// @throws Error 语法错误或命中未实现的写法
+    /// @throws Error 语法错误、多文档或命中未实现的写法
     Document loads(std::string_view text);
+
+    /// 解析多份 YAML 文档。
+    ///
+    /// @param text YAML 全文; 接受 LF / CRLF / CR 行尾与 UTF-8 BOM
+    /// @return 文档表; 空文本返回一个空文档
+    /// @throws Error 语法错误或命中未实现的写法
+    std::vector<Document> loads_all(std::string_view text);
 
     /// 读取 YAML 文件, 按 UTF-8 解码后解析。
     ///
     /// @param path 文件路径
     /// @return 文档对象
     /// @throws std::runtime_error 文件不可读, 消息带路径
-    /// @throws Error 语法错误或命中未实现的写法
+    /// @throws Error 语法错误、多文档或命中未实现的写法
     Document load(const std::filesystem::path &path);
+
+    /// 读取多份 YAML 文档。
+    ///
+    /// @param path 文件路径
+    /// @return 文档表
+    /// @throws std::runtime_error 文件不可读, 消息带路径
+    /// @throws Error 语法错误或命中未实现的写法
+    std::vector<Document> load_all(const std::filesystem::path &path);
 
     /// 格式化输出, 注释按原结构落回条目。
     ///
     /// @param document 文档
     /// @return UTF-8 文本, LF 行尾, 非空时末尾恰好一个换行
     std::string dumps(const Document &document);
+
+    /// 格式化多份文档: 每份文档前写 `---`。
+    ///
+    /// @param documents 文档表
+    /// @return UTF-8 文本; 空表返回空串
+    std::string dumps_all(const std::vector<Document> &documents);
 
     /// 写出 YAML 文件: UTF-8、LF、末尾一个换行。
     ///

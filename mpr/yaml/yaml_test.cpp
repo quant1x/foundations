@@ -20,10 +20,13 @@
 using mpr::yaml::Document;
 using mpr::yaml::dump;
 using mpr::yaml::dumps;
+using mpr::yaml::dumps_all;
 using mpr::yaml::Error;
 using mpr::yaml::ErrorKind;
 using mpr::yaml::load;
+using mpr::yaml::load_all;
 using mpr::yaml::loads;
+using mpr::yaml::loads_all;
 using mpr::yaml::Mapping;
 using mpr::yaml::Sequence;
 using mpr::yaml::Value;
@@ -332,13 +335,10 @@ namespace {
                                         "a: |x\n  x\n"}) {
             check("error/" + text.substr(0, 8), raises_any(text));
         }
-        check("error/unsupported-anchor", raises([] { (void)loads("a: &x 1\nb: *x\n"); }, ErrorKind::unsupported));
-        check("error/unsupported-tag", raises([] { (void)loads("a: !!str 1\n"); }, ErrorKind::unsupported));
-        check("error/unsupported-multidoc", raises([] { (void)loads("---\na: 1\n"); }, ErrorKind::unsupported));
         check("error/unsupported-complex", raises([] { (void)loads("? a\n: 1\n"); }, ErrorKind::unsupported));
         check("error/unsupported-merge", raises([] { (void)loads("a: 1\n<<: {b: 2}\n"); }, ErrorKind::unsupported));
-        check("error/unsupported-flow-key", raises([] { (void)loads("a: 1\n[1]: 2\n"); }, ErrorKind::unsupported));
-        check("error/unsupported-brace-key", raises([] { (void)loads("a: 1\n{b}: 2\n"); }, ErrorKind::unsupported));
+        check("error/unsupported-flow-key", raises_any("a: 1\n[1]: 2\n"));
+        check("error/unsupported-brace-key", raises_any("a: 1\n{b}: 2\n"));
         check("error/unsupported-directive",
               raises([] { (void)loads("%YAML 1.2\n---\na: 1\n"); }, ErrorKind::unsupported));
         check("error/overflow", raises([] { (void)loads("a: 9223372036854775808\n"); }, ErrorKind::syntax));
@@ -407,10 +407,12 @@ namespace {
         const Document escape_flow = parsed(R"yaml(a: ["a\"b"])yaml");
         const auto    &items       = std::get<std::shared_ptr<Sequence>>(lookup(*escape_flow.root, "a").data);
         check("bare/flow-escape", is_string(items->items[0].value, "a\"b"));
-        check("bare/flow-anchor", raises([] { (void)loads("a: [&x]\n"); }, ErrorKind::unsupported));
-        check("bare/flow-alias", raises([] { (void)loads("a: [*x]\n"); }, ErrorKind::unsupported));
-        check("bare/flow-tag", raises([] { (void)loads("a: [!x]\n"); }, ErrorKind::unsupported));
-        check("bare/value-alias", raises([] { (void)loads("a: *x\n"); }, ErrorKind::unsupported));
+        const Document anchor_null = parsed("a: [&x]\n");
+        const auto    &anchor_seq  = std::get<std::shared_ptr<Sequence>>(lookup(*anchor_null.root, "a").data);
+        check("bare/flow-anchor", is_null(anchor_seq->items[0].value));
+        check("bare/flow-alias", raises_any("a: [*x]\n"));
+        check("bare/flow-tag", raises_any("a: [!x]\n"));
+        check("bare/value-alias", raises_any("a: *x\n"));
         check_string("bare/trailing-space", dumps(parsed("a: 1   \n")), "a: 1\n");
         check_string("bare/flow-comment", dumps(parsed("a: [1\n# c\n]\n")), "a:\n  - 1\n");
         check_string("bare/flow-tab", dumps(parsed("a: [1,\t2]\n")), "a:\n  - 1\n  - 2\n");
@@ -423,10 +425,10 @@ namespace {
         check_string("bare/mapping-null-end", dumps(parsed("a:\n")), "a: null\n");
         check_string("bare/root-folded", dumps(parsed(">\n  x\n")), "|\n  x\n");
         check_string("bare/item-folded", dumps(parsed("- >\n  x\n")), "- |\n  x\n");
-        check("bare/key-amp", raises([] { (void)loads("&a: 1\n"); }, ErrorKind::unsupported));
-        check("bare/key-star", raises([] { (void)loads("*a: 1\n"); }, ErrorKind::unsupported));
-        check("bare/key-bang", raises([] { (void)loads("!a: 1\n"); }, ErrorKind::unsupported));
-        check("bare/doc-end", raises([] { (void)loads("...\n"); }, ErrorKind::unsupported));
+        check("bare/key-amp", raises_any("&a: 1\n"));
+        check("bare/key-star", raises_any("*a: 1\n"));
+        check("bare/key-bang", raises_any("!a: 1\n"));
+        check("bare/doc-end", loads_all("...\n").size() == 1);
         check("bare/doc-start-text", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
         check("bare/block-suffix-colon", raises([] { (void)loads("a: |:\n  x\n"); }, ErrorKind::syntax));
         check("bare/block-suffix-zero", raises([] { (void)loads("a: |0\n  x\n"); }, ErrorKind::syntax));
@@ -503,9 +505,356 @@ namespace {
         check_string("emit/small-float", dumps(parsed("a: 1e-5\nb: 1e-4\n")), "a: 1e-05\nb: 0.0001\n");
     }
 
+    void advanced() {
+        const Document anchor = parsed("a: &x 1\nb: *x\n");
+        check("adv/anchor-scalar", is_int(lookup(*anchor.root, "b"), 1));
+        const Document block = parsed("a: &x\n  k: 1\nb: *x\n");
+        check("adv/anchor-block", is_int(lookup(lookup(*block.root, "b"), "k"), 1));
+        const Document item  = parsed("- &i 1\n- *i\n");
+        const auto    &items = std::get<std::shared_ptr<Sequence>>(item.root->data);
+        check("adv/anchor-item", is_int(items->items[1].value, 1));
+        const Document flow       = parsed("a: [&x 1, *x]\n");
+        const auto    &flow_items = std::get<std::shared_ptr<Sequence>>(lookup(*flow.root, "a").data);
+        check("adv/anchor-flow", is_int(flow_items->items[1].value, 1));
+        const Document key = parsed("&k key: 1\nv: *k\n");
+        check("adv/anchor-key", is_string(lookup(*key.root, "v"), "key"));
+        const Document alias_key = parsed("a: &v x\n*v: 1\n");
+        check("adv/alias-key", is_int(lookup(*alias_key.root, "x"), 1));
+        const Document redef = parsed("a: &x 1\nb: &x 2\nc: *x\n");
+        check("adv/anchor-redef", is_int(lookup(*redef.root, "c"), 2));
+
+        const Document tags = parsed("a: !!str 1\nb: !!int '12'\nc: !!float 1\nd: !!bool yes\ne: !!null ~\n");
+        check("adv/tag-str", is_string(lookup(*tags.root, "a"), "1"));
+        check("adv/tag-int", is_int(lookup(*tags.root, "b"), 12));
+        check("adv/tag-float", std::get<double>(lookup(*tags.root, "c").data) == 1.0);
+        check("adv/tag-bool", std::get<bool>(lookup(*tags.root, "d").data));
+        check("adv/tag-null", is_null(lookup(*tags.root, "e")));
+
+        const auto documents = loads_all("---\na: 1\n---\nb: 2\n");
+        check("adv/multi-size", documents.size() == 2);
+        check_string("adv/multi-dumps", dumps_all(documents), "---\na: 1\n---\nb: 2\n");
+        check("adv/multi-empty", loads_all("---\n---\n").size() == 2);
+        check("adv/multi-end", loads_all("a: 1\n...\n---\nb: 2\n").size() == 2);
+        check("adv/multi-loads", raises_any("a: 1\n---\nb: 2\n"));
+
+        for (const std::string &text : {std::string(R"yaml(a: *x
+)yaml"),
+                                        std::string(R"yaml(a: !!int 1.5
+)yaml"),
+                                        std::string(R"yaml(a: !foo 1
+)yaml"),
+                                        std::string(R"yaml(a: !!map 1
+)yaml"),
+                                        std::string(R"yaml(a: !!int |
+  x
+)yaml"),
+                                        std::string(R"yaml(a: &x 1
+b: !!str *x
+)yaml"),
+                                        std::string(R"yaml(a: [&]
+)yaml"),
+                                        std::string(R"yaml(a: [!!str !!int 1]
+)yaml"),
+                                        std::string(R"yaml(a: [&x 1, *]
+)yaml")}) {
+            check("adv/error", raises_any(text));
+        }
+        check("adv/error-multi", raises_any("a: 1\n...\nb: 2\n"));
+        check("adv/error-inline-marker", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
+    }
+
+    void advanced_edges() {
+        for (const std::string &text : {
+                 std::string(R"yaml(&
+)yaml"),
+                 std::string(R"yaml(&x
+	b: 1
+)yaml"),
+                 std::string(R"yaml(!!map
+  - 1
+)yaml"),
+                 std::string(R"yaml(&x |x
+  t
+)yaml"),
+                 std::string(R"yaml(*x: 1
+)yaml"),
+                 std::string(R"yaml(&: 1
+)yaml"),
+                 std::string(R"yaml(!!int x: 1
+)yaml"),
+                 std::string(R"yaml(- &
+)yaml"),
+                 std::string(R"yaml(- *x
+)yaml"),
+                 std::string(R"yaml(- !!map
+  - 1
+)yaml"),
+                 std::string(R"yaml(- !!map - 1
+)yaml"),
+                 std::string(R"yaml(- !!seq a: 1
+)yaml"),
+                 std::string(R"yaml(- !!map [1]
+)yaml"),
+                 std::string(R"yaml([!!int x]
+)yaml"),
+                 std::string(R"yaml(a: [&]
+)yaml"),
+                 std::string(R"yaml(a: [&x &y 1]
+)yaml"),
+                 std::string(R"yaml(a: [!]
+)yaml"),
+                 std::string(R"yaml(a: [!!str !!int 1]
+)yaml"),
+                 std::string(R"yaml(a: [&x 1, *]
+)yaml"),
+                 std::string(R"yaml(a: [&x 1, !!str *x]
+)yaml"),
+                 std::string(R"yaml(a: [!foo 1]
+)yaml"),
+                 std::string(R"yaml(a: [!!map [1]]
+)yaml"),
+                 std::string(R"yaml(a: [!!seq {b: 1}]
+)yaml"),
+                 std::string(R"yaml(a: &m {k: 1}
+*m: 2
+)yaml"),
+                 std::string(R"yaml(a: &m [1]
+*m: 2
+)yaml"),
+                 std::string(R"yaml(a: &x 1
+b:
+  !!str *x
+)yaml"),
+                 std::string(R"yaml(a: !!null x
+)yaml"),
+                 std::string(R"yaml(a: !!bool 1
+)yaml"),
+                 std::string(R"yaml(a: !!float x
+)yaml"),
+                 std::string(R"yaml(a: &x b: 1
+)yaml"),
+                 std::string(R"yaml(a: {a: }
+)yaml"),
+                 std::string(R"yaml(a: {[1]: 2}
+)yaml"),
+                 std::string(R"yaml(a: !!str {b: 1}
+)yaml"),
+                 std::string(R"yaml(a: !!str [1]
+)yaml"),
+                 std::string(R"yaml(a: [!!str {}]
+)yaml"),
+                 std::string(R"yaml(a: [!!str []]
+)yaml"),
+                 std::string(R"yaml(a: {{a: 1}: 2}
+)yaml"),
+             }) {
+            check("adv-edge/error", raises_any(text));
+        }
+        check("adv-edge/tag-coerce",
+              is_int(lookup(*parsed("a: !!int 0b101\nb: !!int 0o17\nc: !!int 0x1f\n").root, "c"), 31));
+        const Document bool_key = parsed("a: &x true\n*x: 1\n");
+        check("adv-edge/key-bool", is_int(lookup(*bool_key.root, "true"), 1));
+        const Document int_key = parsed("a: &x 1\n*x: 1\n");
+        check("adv-edge/key-int", is_int(lookup(*int_key.root, "1"), 1));
+        const Document float_key = parsed("a: &x 1.5\n*x: 1\n");
+        check("adv-edge/key-float", is_int(lookup(*float_key.root, "1.5"), 1));
+        const Document null_key = parsed("a: &x ~\n*x: 1\n");
+        check("adv-edge/key-null", is_int(lookup(*null_key.root, "null"), 1));
+        const Document stream = loads_all("--- # c\na: 1\n").front();
+        check("adv-edge/marker-comment", stream.head.size() == 1 && stream.head.front() == "# c");
+        const Document end = loads_all("a: 1\n... # c\n").front();
+        check("adv-edge/end-comment", end.tail.size() == 1 && end.tail.front() == "# c");
+        check("adv-edge/end-only", loads_all("...\n").size() == 1);
+        check("adv-edge/pre-comment", loads_all("# pre\n---\na: 1\n").size() == 1);
+        check("adv-edge/end", loads_all("a: 1\n...\n").size() == 1);
+        check("adv-edge/node-map-comment", is_int(lookup(*parsed("&x  # c\n  k: 1\n").root, "k"), 1));
+        check("adv-edge/node-seq-comment",
+              std::get<std::shared_ptr<Sequence>>(parsed("&x  # c\n  - 1\n").root->data)->items.size() == 1);
+        check("adv-edge/flow-map-comment",
+              std::get<std::shared_ptr<Mapping>>(parsed("&x {a: 1}  # c\n").root->data)->entries.size() == 1);
+        check("adv-edge/flow-seq-comment",
+              std::get<std::shared_ptr<Sequence>>(parsed("&x [1]  # c\n").root->data)->items.size() == 1);
+        const auto path = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-multi.yaml";
+        {
+            std::ofstream out(path, std::ios::binary);
+            out << "---\na: 1\n---\nb: 2\n";
+        }
+        check("adv-edge/load-all", load_all(path).size() == 2);
+        std::filesystem::remove(path);
+        bool missing = false;
+        try {
+            (void)load_all(std::filesystem::temp_directory_path() / "mpr-yaml-cpp-missing-multi.yaml");
+        } catch (const std::runtime_error &) {
+            missing = true;
+        }
+        check("adv-edge/load-all-missing", missing);
+        check("adv-edge/node-folded",
+              is_string(*parsed(R"yaml(&x >
+  t
+)yaml")
+                             .root,
+                        std::string("t") + static_cast<char>(10)));
+        check("adv-edge/block-tag-str",
+              is_string(lookup(*parsed(R"yaml(a: !!str |
+  x
+)yaml")
+                                    .root,
+                               "a"),
+                        std::string("x") + static_cast<char>(10)));
+        check("adv-edge/flow-map-ok",
+              std::holds_alternative<std::shared_ptr<Mapping>>(
+                  std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: [!!map {}]
+)yaml")
+                                                                  .root,
+                                                             "a")
+                                                          .data)
+                      ->items[0]
+                      .value.data));
+        check("adv-edge/flow-scalar-tag",
+              is_string(std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: [!!str 1]
+)yaml")
+                                                                        .root,
+                                                                   "a")
+                                                                .data)
+                            ->items[0]
+                            .value,
+                        "1"));
+        check("adv-edge/flow-seq-ok",
+              std::holds_alternative<std::shared_ptr<Sequence>>(
+                  std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: [!!seq []]
+)yaml")
+                                                                  .root,
+                                                             "a")
+                                                          .data)
+                      ->items[0]
+                      .value.data));
+        check("adv-edge/flow-empty-key-anchor",
+              std::get<std::shared_ptr<Mapping>>(lookup(*parsed(R"yaml(a: {&x: 1}
+)yaml")
+                                                             .root,
+                                                        "a")
+                                                     .data)
+                      ->entries.size() == 1);
+        check("adv-edge/marker-space",
+              loads_all(R"yaml(---	
+a: 1
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-space",
+              loads_all(R"yaml(...	
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-buffer",
+              loads_all(R"yaml(# c
+...
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-marker-current",
+              loads_all(R"yaml(a: 1
+---
+b: 2
+...
+)yaml")
+                      .size() == 2);
+        const Document bool_false_key = parsed(R"yaml(a: &x false
+*x: 1
+)yaml");
+        check("adv-edge/key-bool-false", is_int(lookup(*bool_false_key.root, "false"), 1));
+        check("adv-edge/tag-map-ok",
+              std::get<std::shared_ptr<Mapping>>(lookup(*parsed(R"yaml(a: !!map {b: 1}
+)yaml")
+                                                             .root,
+                                                        "a")
+                                                     .data) != nullptr);
+        check("adv-edge/tag-seq-ok",
+              std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: !!seq [1]
+)yaml")
+                                                              .root,
+                                                         "a")
+                                                      .data) != nullptr);
+        check("adv-edge/node-block-scalar",
+              is_string(*parsed(R"yaml(&x |
+  t
+)yaml")
+                             .root,
+                        "t\n"));
+        check("adv-edge/flow-anchor-container2",
+              std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: &x [1]
+)yaml")
+                                                              .root,
+                                                         "a")
+                                                      .data) != nullptr);
+        check("adv-edge/flow-tag-no-anchor",
+              is_null(std::get<std::shared_ptr<Sequence>>(lookup(*parsed(R"yaml(a: [!!str]
+)yaml")
+                                                                      .root,
+                                                                 "a")
+                                                              .data)
+                          ->items[0]
+                          .value));
+        check("adv-edge/marker-prefix",
+              loads_all(R"yaml(---x
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-prefix",
+              loads_all(R"yaml(...x
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-comment",
+              loads_all(R"yaml(a: 1
+... # c
+)yaml")
+                      .size() == 1);
+        check("adv-edge/end-blank",
+              loads_all(R"yaml(a: 1
+...
+
+# c
+)yaml")
+                      .size() == 2);
+        check("adv-edge/float-double", std::get<double>(lookup(*parsed("a: !!float 1.5\n").root, "a").data) == 1.5);
+        check("adv-edge/tag-map-scalar", raises_any("a: !!map\n"));
+        check("adv-edge/tag-seq-scalar", raises_any("a: !!seq\n"));
+        check("adv-edge/indented-directive", raises_any("a:\n  %foo: 1\n"));
+        check("adv-edge/node-scalar-comment", is_null(*parsed("&x  # c\n").root));
+        const Document alias_anchor = parsed("a: &x 1\nb:\n  &y *x\n");
+        check("adv-edge/alias-anchor", is_int(lookup(*alias_anchor.root, "b"), 1));
+        check("adv-edge/node-block-same-line", raises_any("&x - a\n"));
+        check("adv-edge/key-block", raises_any("&x [1]: 2\n"));
+        check("adv-edge/value-block-same-line", raises_any("a: &x - b\n"));
+        check("adv-edge/folded-tag", is_string(lookup(*parsed("a: !!str one\n  two\n").root, "a"), "one two"));
+        check("adv-edge/item-alias-tag", raises_any("a: &x 1\nb:\n  - !!str *x\n"));
+        const Document flow_nested       = parsed("a: [&x [1], *x]\n");
+        const auto    &flow_nested_items = std::get<std::shared_ptr<Sequence>>(lookup(*flow_nested.root, "a").data);
+        check("adv-edge/flow-anchor-container", flow_nested_items->items.size() == 2);
+        const Document flow_alias_anchor       = parsed("a: [&x 1, &y *x]\n");
+        const auto    &flow_alias_anchor_items = std::get<std::shared_ptr<Sequence>>(
+            lookup(*flow_alias_anchor.root, "a").data);
+        check("adv-edge/flow-anchor-alias", is_int(flow_alias_anchor_items->items[1].value, 1));
+        const Document flow_quoted_anchor = parsed("a: [&x \"s\", *x]\n");
+        const auto &flow_quoted_items = std::get<std::shared_ptr<Sequence>>(lookup(*flow_quoted_anchor.root, "a").data);
+        check("adv-edge/flow-quoted-anchor", is_string(flow_quoted_items->items[1].value, "s"));
+        check("adv-edge/alias-empty", raises_any("a: *\n"));
+        check("adv-edge/alias-extra", raises_any("a: *x y\n"));
+        const auto bad_path = std::filesystem::temp_directory_path() / "mpr-yaml-cpp-bad-multi.yaml";
+        {
+            std::ofstream out(bad_path, std::ios::binary);
+            out << "---\na: 1\n---\nb: [1\n";
+        }
+        bool bad_multi = false;
+        try {
+            (void)load_all(bad_path);
+        } catch (const mpr::yaml::Error &) {
+            bad_multi = true;
+        }
+        std::filesystem::remove(bad_path);
+        check("adv-edge/load-all-bad", bad_multi);
+    }
+
 }  // namespace
 
 int main() {
+    std::cout << std::unitbuf;
     plain_types();
     quoted_strings();
     comments();
@@ -519,6 +868,8 @@ int main() {
     bare_edges();
     number_edges();
     emission_edges();
+    advanced();
+    advanced_edges();
     if (failures == 0) {
         std::cout << "all yaml tests passed\n";
         return 0;
