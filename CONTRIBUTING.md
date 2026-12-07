@@ -18,7 +18,7 @@ foundations 是**单仓多语言库（monolibrary）**：同一份语义，Pytho
 | [4](#4-命名与数据契约) | 命名与数据契约 | snake_case、C++ 命名空间、Rust 可见性、标量宽度、字段口径 |
 | [5](#5-代码规范) | 代码规范 | 注释格式、base 优先、调试开关、幂等、导入、编码、卡点与抽象接口 |
 | [6](#6-文档规范) | 文档规范 | 目录 README、模块 `.md` 五节、落地状态、文件名串形 |
-| [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍、边界优先 |
+| [7](#7-测试规范) | 测试规范 | `temp/` 临时脚本、入库用例、跨语言对拍、边界优先、覆盖率 |
 | [8](#8-变更流程) | 变更流程 | 先建单、RFC 提案、Spec → 实现 → 验证 |
 | [9](#9-版本与发布) | 版本与发布 | tag、setuptools_scm、autochangelog、发布工具 |
 | [10](#10-git-提交规范) | git 提交规范 | 主题模板、正文、Windows 传参、禁止事项 |
@@ -673,6 +673,105 @@ def mask_of(self, utc_ts: float) -> CalendarType | None:
 
 `labs/misc/waves_test.py`（绘图）、`labs/misc/option_test.py`（联网取数后打印）是**演示脚本**：无断
 言、无退出码判据，不是契约用例，不作为验证依据；新用例不复制这种形态。
+
+### 7.6 覆盖率
+
+覆盖率是验证的一部分，不是可选统计。顺序固定：**Python spec 先到 100% 行 / 分支**，再对齐下一门
+语言；每门语言的命令、门槛、当前结果与不可达原因写进模块 `.md` 的 §4.2。覆盖产物（`*.profraw`、
+`*.profdata`、`coverage.xml`、`kcov/`、`build/cov-*`）落 `temp/` 或构建目录，不入库。
+
+| 语言 | 工具 | 门槛 | 记录口径 |
+| --- | --- | --- | --- |
+| Python | `coverage` | 100% 行 / 分支 | `coverage report` |
+| Rust | `cargo-llvm-cov` | 100% 行 / 函数 / 区域 | `llvm-cov report` |
+| C++ | `llvm-cov` | 100% 行 / 区域 / 函数 / 分支 | `llvm-cov report` / `show` |
+| C++（Windows 复核） | `OpenCppCoverage` | 100% 行 | Cobertura / HTML |
+| Go | `go test -cover` | 100% 语句 | `-coverprofile` + `go tool cover` |
+| Zig | `kcov` | 100% 行（Linux / WSL） | `codecov.json` |
+
+以下命令以 `mpr/yaml` 为例；换模块时替换包名、文件名与 crate 名。
+
+#### Python
+
+```bash
+python -m coverage run --branch --source=mpr.yaml.yaml -m mpr.yaml.yaml_test
+python -m coverage report
+```
+
+- 门槛是行与分支都 100%。不可达的防御点按覆盖工具约定排除：`# pragma: no cover` / `# pragma: no branch`，并在模块 `.md` §4.2 写明原因与命令。
+- `--source` 指到被测模块，不把测试文件算进分母。
+
+#### Rust
+
+```bash
+cargo llvm-cov --lib -p quant1x-mpr -- yaml
+```
+
+- 门槛是行 / 函数 / 区域都 100%；`-- yaml` 只跑模块名匹配的用例，整包用 `cargo llvm-cov --workspace`。
+- 不加排除标注。确实不可达的区域优先删死分支；无法删除的必须在模块 `.md` §4.2 记录原因。
+
+#### C++：llvm-cov
+
+```bash
+clang++ -std=c++20 -O0 -g -fprofile-instr-generate -fcoverage-mapping \
+  -I. mpr/yaml/yaml.cpp mpr/yaml/yaml_test.cpp -o temp/mpr/yaml/yaml_test
+LLVM_PROFILE_FILE=temp/mpr/yaml/yaml.profraw temp/mpr/yaml/yaml_test
+llvm-profdata merge -sparse temp/mpr/yaml/yaml.profraw -o temp/mpr/yaml/yaml.profdata
+llvm-cov report temp/mpr/yaml/yaml_test \
+  -instr-profile=temp/mpr/yaml/yaml.profdata mpr/yaml/yaml.cpp
+llvm-cov show temp/mpr/yaml/yaml_test \
+  -instr-profile=temp/mpr/yaml/yaml.profdata mpr/yaml/yaml.cpp \
+  --show-branches=count --show-line-counts-or-regions
+```
+
+- 用 `clang++` / `llvm-cov`（不是 MSVC），`-O0` 保证行号准确；门槛是行 / 区域 / 函数 / 分支都 100%，不加排除标注。
+- `show --show-branches=count` 用来找 `?`、`&&` / `||` 单边路径；补最小失败输入，不靠猜。
+
+#### C++：OpenCppCoverage（Windows 复核）
+
+普通 Release 没有 PDB，先构建一份带调试信息的测试（先按 [README](README.md) 的 conan 步骤生成
+`build/release-dynamic/generators/conan_toolchain.cmake`；已有 release-dynamic 构建目录时可直接复用）：
+
+```bat
+cmake -S . -B build/cov-dynamic -G "Visual Studio 17 2022" -A x64 -T v143 ^
+  -DCMAKE_TOOLCHAIN_FILE=build/release-dynamic/generators/conan_toolchain.cmake ^
+  -DCMAKE_CONFIGURATION_TYPES=Release ^
+  -DCMAKE_CXX_FLAGS_RELEASE="/Od /Zi" -DCMAKE_EXE_LINKER_FLAGS_RELEASE="/DEBUG"
+cmake --build build/cov-dynamic --target mpr_yaml_test --config Release
+OpenCppCoverage.exe --sources "%CD%\mpr\yaml" ^
+  --excluded_sources "%CD%\mpr\yaml\yaml_test.cpp" ^
+  --excluded_line_regex "^[[:space:]]*[}].*$" ^
+  --export_type=cobertura:temp\occ.xml -- build\cov-dynamic\Release\mpr_yaml_test.exe
+```
+
+- OpenCppCoverage 只给行覆盖；分支仍以 llvm-cov 为准，不能拿它的行数冒充分支覆盖。
+- `OpenCppCoverage.exe` 不在 PATH 时写完整路径。
+- MSVC 会把 `}` / `} else {` / `catch` 单独映射成序列点；这些不是可执行语句，用 `--excluded_line_regex` 排除。未排除时 yaml.cpp 是 1143 / 1150（99.39%），排除后 973 / 973（100%）。
+- `%CD%` 是 cmd 写法；PowerShell 用 `$PWD`，或直接写绝对路径。
+
+#### Go
+
+```bash
+go test -cover ./mpr/yaml/
+go test -coverprofile=temp/cover.out ./mpr/yaml/
+go tool cover -func=temp/cover.out
+```
+
+- 门槛是语句 100%；`-coverprofile` 的产物放 `temp/`，不入库。需要 HTML 时用 `go tool cover -html=temp/cover.out -o temp/cover.html`。
+
+#### Zig
+
+Zig 没有官方 `zig test --coverage`（上游 #352 未实现），`-ffuzz` 的 sancov 插桩在 PE/COFF 上也编不过。用 kcov 走 DWARF，在 Linux / WSL 里测 Linux 目标：
+
+```bash
+zig test mpr/yaml/yaml_test.zig -O Debug -fllvm \
+  -femit-bin=temp/mpr/yaml/yaml_test_linux --test-no-exec
+kcov --include-pattern=mpr/yaml/yaml.zig temp/mpr/yaml/kcov temp/mpr/yaml/yaml_test_linux
+```
+
+- `-fllvm` 必须保留：Zig 0.15 起 x86_64 Debug 默认走自研后端，kcov 会静默得到 0/0。
+- 只记行覆盖；`codecov.json` 的 `taken/total` 是行内基本块（含 `try` 的错误返回与分配失败），不是分支覆盖。Windows 原生没有 kcov，覆盖率在 WSL / Linux 容器里跑。
+- `zig-cov` 也是 Linux / macOS 方案，PE/COFF 尚未支持；不要把它当成 Windows 原生工具。
 
 ## 8. 变更流程
 

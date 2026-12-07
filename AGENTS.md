@@ -52,7 +52,7 @@
 | 处理重复触发 / 幂等 | [§5.4](CONTRIBUTING.md#54-重复触发与幂等) |
 | 跑 Python、写 import | [§5.5](CONTRIBUTING.md#55-python-包形态与导入) |
 | 写模块文档 / 判"算不算完成" | [§6](CONTRIBUTING.md#6-文档规范) |
-| 写测试 | [§7](CONTRIBUTING.md#7-测试规范) |
+| 写测试 / 跑覆盖率 | [§7](CONTRIBUTING.md#7-测试规范) |
 | 建单 / 立提案 / 变更顺序 | [§8](CONTRIBUTING.md#8-变更流程) |
 | 版本、tag、发布 | [§9](CONTRIBUTING.md#9-版本与发布) |
 | 写提交信息、处理 Windows 传参 | [§10](CONTRIBUTING.md#10-git-提交规范) |
