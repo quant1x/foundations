@@ -19,6 +19,7 @@
 | `csv_test.py` | Python 离线用例（56 条，行 / 分支覆盖 100%） |
 | `csv.h` / `csv.cpp` | C++ 实现，CMake 目标 `mpr_csv` |
 | `csv_test.cpp` | C++ 离线用例（75 条断言，行覆盖 100%） |
+| `csv.rs` | Rust 实现，`mpr::csv`，零三方依赖；内联 29 条用例 |
 | `README.md` | 本说明 |
 | `csv.md` | 功能清单、语义口径、测试与 TODO |
 
@@ -75,4 +76,21 @@ const auto table = mpr::csv::loads_into<Bar>(
 ```
 
 C++ 的 `Table<T>` 持有含转义字段的副本，`load_into` 还持有文件字节；`loads_into` 的输入由调用方
-负责存活。各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。
+负责存活。
+
+Rust 的零拷贝入口把字段以 `Cow<'a, str>` 交给工厂，`load_into` 需要调用方提供 `&mut String`
+缓冲区：
+
+```rust
+use mpr::csv::{loads_into, CsvError, IntoOptions};
+
+let data = "code,close\nsh600000,10.5\n";
+let rows: Vec<f64> = loads_into(
+    data,
+    |mut fields| Ok::<_, CsvError>(fields.remove(1).parse::<f64>().unwrap()),
+    IntoOptions { header: true, ..IntoOptions::default() },
+)
+.unwrap();
+```
+
+各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。

@@ -8,13 +8,13 @@ dataclass 字段名 / 类型注解的自动映射 —— 这些属于调用方�
 
 ## 1. 路线图
 
-**当前位置**：Python spec 与 C++ 对等实现已落地 —— 文本读写、字节级零拷贝、失败约定与 100% 行覆盖
-都在 `mpr/csv/` 下。下一步是按这份 spec 补 Rust 生产实现，再按需补 Go / Zig。
+**当前位置**：Python spec 与 Rust / C++ 对等实现已落地 —— 文本读写、字节级零拷贝、失败约定与行覆盖
+都在 `mpr/csv/` 下。下一步是按这份 spec 补 Go / Zig。
 
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | `mpr/csv/csv.py` | 已落地 | 定 API、引号与失败口径，是各语言的准绳 |
-| 生产实现 | Rust（生产） | — | 未落地 | 见 §5 TODO |
+| 生产实现 | Rust（生产） | `mpr/csv/csv.rs` | 已落地 | `mpr::csv`, 零三方依赖, `Cow` 字段零拷贝 |
 | 扩展 | C++（存量依赖） | `mpr/csv/csv.h` / `csv.cpp` | 已落地 | `mpr_csv` 静态库, MSVC v143 + CMake, 与 Python 同批样本 |
 | 扩展 | Go（工具链 / 对等） | — | 未落地 | 见 §5 TODO |
 | 扩展 | Zig（技术储备） | — | 未落地 | 见 §5 TODO |
@@ -54,24 +54,31 @@ double, std::string>`，浮点按最短往返、整数值补 `.0`，`inf` / `-in
 `delimiter` / `quotechar` 是单字节 `char`，因此只支持单字节 ASCII 方言；整数按 `std::int64_t`
 承载。解析失败抛 `Error`（带 1 起算行号），方言错误抛 `std::invalid_argument`。
 
+Rust 侧：`loads` / `load` 返回 `Rows`；`dumps` / `dump` 接受 `&[CellRow]`，`Cell` 为
+`Null` / `Bool` / `Int(i64)` / `Float(f64)` / `Text(String)`。零拷贝入口
+`loads_into` 把字段以 `Cow<'a, str>` 交给工厂：无转义字段是 `Cow::Borrowed`，含 `""` 的字段是
+`Cow::Owned`；工厂返回 `Result<T, E>`，错误包成带行号的 `CsvError`。`load_into` 需要调用方提供
+`&mut String` 缓冲区，返回的行借用该缓冲区，避免自引用结构。读方言的 `delimiter` / `quotechar`
+必须是单字节 ASCII；写方言允许任意非 CR / LF 字符。读失败与解析失败统一为 `FileError`。
+
 | 功能 | 样本（CSV） | python（spec） | rust | c++ | go | zig | 状态 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 解析文本 `loads` | `a,b`<br>`c,d` | `loads` | — | `loads` | — | — | 部分落地（缺 rust） |
-| 读取文件 `load` | `a,b`<br>`c,d` | `load` | — | `load` | — | — | 部分落地（缺 rust） |
-| 格式化 `dumps` | `a,b`<br>`c,d` | `dumps` | — | `dumps` | — | — | 部分落地（缺 rust） |
-| 写出文件 `dump` | `a,b`<br>`c,d` | `dump` | — | `dump` | — | — | 部分落地（缺 rust） |
-| 零拷贝解析 `loads_into` | `a,b`<br>`c,d` | `loads_into` | — | `loads_into` | — | — | 部分落地（缺 rust） |
-| 零拷贝读文件 `load_into` | `a,b`<br>`c,d` | `load_into` | — | `load_into` | — | — | 部分落地（缺 rust） |
-| 零拷贝跳表头 | `a,b`<br>`c,d` | `header` | — | `IntoOptions::header` | — | — | 部分落地（缺 rust） |
-| 视图字段 | `a,b` | `_parse_byte_field` | — | `std::string_view` | — | — | 部分落地（缺 rust） |
-| 可替换方言 | `a;b` | `delimiter` / `quotechar` / `lineterminator` | — | `ReadOptions` / `WriteOptions` | — | — | 部分落地（缺 rust） |
-| 引号与转义 | `"a,b"`<br>`"c""d"` | `_parse_field` / `_parse_byte_field` / `_format_cell` | — | `parse_field` / `append_cell` | — | — | 部分落地（缺 rust） |
-| 引号内换行 | `"a`<br>`b"` | `_parse_field` / `_parse_byte_field` | — | `parse_field` | — | — | 部分落地（缺 rust） |
-| BOM 处理 | `\ufeffa,b` | `loads` / `_strip_bom` | — | `strip_bom` | — | — | 部分落地（缺 rust） |
-| 空行跳过 | `a`<br><br>`b` | `loads` / `_iter_byte_rows` | — | `parse_into` | — | — | 部分落地（缺 rust） |
-| 空字段 | `a,,b`<br>`""` | `loads` / `_format_cell` | — | `parse_field` / `append_cell` | — | — | 部分落地（缺 rust） |
-| 单元格类型 | `true,1,1.5` | `_cell_text` | — | `Cell` | — | — | 部分落地（缺 rust） |
-| 失败带行号 | `"a` | `CsvError` | — | `Error` | — | — | 部分落地（缺 rust） |
+| 解析文本 `loads` | `a,b`<br>`c,d` | `loads` | `loads` | `loads` | — | — | 已落地 |
+| 读取文件 `load` | `a,b`<br>`c,d` | `load` | `load` | `load` | — | — | 已落地 |
+| 格式化 `dumps` | `a,b`<br>`c,d` | `dumps` | `dumps` | `dumps` | — | — | 已落地 |
+| 写出文件 `dump` | `a,b`<br>`c,d` | `dump` | `dump` | `dump` | — | — | 已落地 |
+| 零拷贝解析 `loads_into` | `a,b`<br>`c,d` | `loads_into` | `loads_into` | `loads_into` | — | — | 已落地 |
+| 零拷贝读文件 `load_into` | `a,b`<br>`c,d` | `load_into` | `load_into` | `load_into` | — | — | 已落地 |
+| 零拷贝跳表头 | `a,b`<br>`c,d` | `header` | `IntoOptions::header` | `IntoOptions::header` | — | — | 已落地 |
+| 视图字段 | `a,b` | `_parse_byte_field` | `Cow<str>` | `std::string_view` | — | — | 已落地 |
+| 可替换方言 | `a;b` | `delimiter` / `quotechar` / `lineterminator` | `ReadOptions` / `WriteOptions` | `ReadOptions` / `WriteOptions` | — | — | 已落地 |
+| 引号与转义 | `"a,b"`<br>`"c""d"` | `_parse_field` / `_parse_byte_field` / `_format_cell` | `parse_field` / `append_cell` | `parse_field` / `append_cell` | — | — | 已落地 |
+| 引号内换行 | `"a`<br>`b"` | `_parse_field` / `_parse_byte_field` | `parse_field` | `parse_field` | — | — | 已落地 |
+| BOM 处理 | `\ufeffa,b` | `loads` / `_strip_bom` | `strip_prefix` | `strip_bom` | — | — | 已落地 |
+| 空行跳过 | `a`<br><br>`b` | `loads` / `_iter_byte_rows` | `loads_into` | `parse_into` | — | — | 已落地 |
+| 空字段 | `a,,b`<br>`""` | `loads` / `_format_cell` | `parse_field` / `append_cell` | `parse_field` / `append_cell` | — | — | 已落地 |
+| 单元格类型 | `true,1,1.5` | `_cell_text` | `Cell` | `Cell` | — | — | 已落地 |
+| 失败带行号 | `"a` | `CsvError` | `CsvError` | `Error` | — | — | 已落地 |
 
 ## 3. 依赖
 
@@ -95,7 +102,7 @@ C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标�
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
 | Python（spec） | `mpr/csv/csv_test.py` | 56 | `python -m mpr.csv.csv_test` |
-| Rust | — | — | 未落地 |
+| Rust | `mpr/csv/csv.rs` 内联 `mod tests` | 29 | `cargo test -p quant1x-mpr --lib csv` |
 | C++ | `mpr/csv/csv_test.cpp` | 75 条断言 | `cmake --build build/release-dynamic --target mpr_csv_test --config Release` ＋ `ctest --test-dir build/release-dynamic -C Release -R mpr_csv` |
 | Go | — | — | 未落地 |
 | Zig | — | — | 未落地 |
@@ -110,7 +117,7 @@ MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定�
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
 | Python | `coverage` | 100%（行 / 分支） | `python -m coverage run --branch --source=mpr.csv.csv -m mpr.csv.csv_test && python -m coverage report` |
-| Rust | — | — | 未落地 |
+| Rust | `cargo-llvm-cov` | 行 99.59%、函数 100%、区域 99.46% | `cargo llvm-cov --lib -p quant1x-mpr -- csv` |
 | C++ | `OpenCppCoverage` | 100%（行） | `OpenCppCoverage.exe --sources mpr\\csv --excluded_sources mpr\\csv\\csv_test.cpp --excluded_line_regex "^[[:space:]]*[}].*$" --export_type=cobertura:temp\\mpr\\csv\\occ.xml -- build\\cov-dynamic\\Release\\mpr_csv_test.exe` |
 | Go | — | — | 未落地 |
 | Zig | — | — | 未落地 |
@@ -124,7 +131,7 @@ MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定�
 | 语言 | 工具 | 运行命令 | 备注 |
 | --- | --- | --- | --- |
 | Python | `ruff` ＋ `pyright` | `python -m ruff check mpr/csv/csv*.py` ＋ `python -m pyright mpr/csv/csv*.py` | 规则集取根 `pyproject.toml` |
-| Rust | — | 未落地 | — |
+| Rust | `cargo fmt --check` ＋ `cargo clippy -- -D warnings` | `cargo fmt --check -p quant1x-mpr` ＋ `cargo clippy -p quant1x-mpr -- -D warnings` | 两者都要 |
 | C++ | `clang-format --dry-run -Werror` | `clang-format --dry-run -Werror mpr/csv/csv.h mpr/csv/csv.cpp mpr/csv/csv_test.cpp` | `clang-tidy` 未纳入本模块门禁 |
 | Go | — | 未落地 | — |
 | Zig | — | 未落地 | — |
@@ -135,8 +142,8 @@ MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定�
 
 ### 4.6 契约 / 一致性测试
 
-Python 与 C++ 使用同一批边界样本：`csv_test.py` 与 `csv_test.cpp` 对记录、字段、错误行号与写出文本
-断言同一结果；C++ 用例的期望文本取自 Python spec。跨语言自动对拍在 Rust 落地后补（§5 TODO）。
+Python、Rust 与 C++ 使用同一批边界样本：`csv_test.py`、`csv.rs` 的内联用例与 `csv_test.cpp` 对记录、
+字段、错误行号与写出文本断言同一结果；C++ / Rust 用例的期望文本取自 Python spec。
 
 | 场景 | 测试位置 | 断言内容 | 运行命令 |
 | --- | --- | --- | --- |
@@ -146,6 +153,5 @@ Python 与 C++ 使用同一批边界样本：`csv_test.py` 与 `csv_test.cpp` �
 
 | 待办项 | 缺什么 | 卡在哪 | 关联章节 | 关联 issue | 优先级 |
 | --- | --- | --- | --- | --- | --- |
-| Rust 对等实现 | `mpr/csv/csv.rs` 与用例，覆盖全部方言、引号、错误行号、文件读写与零拷贝入口 | 无技术阻塞，待排期 | §1 / §2 / §4.1 | [#193](https://codeberg.org/quant1x/foundations/issues/193) / [#194](https://codeberg.org/quant1x/foundations/issues/194) | 高 |
-| Go / Zig 对等实现 | 两侧实现与用例 | 可选语言，待 Rust 落地后再排期 | §1 / §2 / §4.1 | [#193](https://codeberg.org/quant1x/foundations/issues/193) | 低 |
-| 现有调用方切换 | `mpr/base/cache.py`、`mpr/base/exchange.py` 仍在用 `pandas.read_csv` | 待 Rust 落地与调用方评估 | §3 | [#193](https://codeberg.org/quant1x/foundations/issues/193) | 中 |
+| Go / Zig 对等实现 | 两侧实现与用例 | 可选语言，待排期 | §1 / §2 / §4.1 | [#193](https://codeberg.org/quant1x/foundations/issues/193) | 低 |
+| 现有调用方切换 | `mpr/base/cache.py`、`mpr/base/exchange.py` 仍在用 `pandas.read_csv` | 待调用方评估 | §3 | [#193](https://codeberg.org/quant1x/foundations/issues/193) | 中 |

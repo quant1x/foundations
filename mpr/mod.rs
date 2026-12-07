@@ -27,3 +27,8 @@ pub mod simd;
 // `mpr::yaml`, 避免多一层 `mpr::yaml::yaml`。
 #[path = "yaml/yaml.rs"]
 pub mod yaml;
+
+// csv 的源文件与 Python / C++ 实现同处 `mpr/csv/`; Rust 用 path 属性把它保持为
+// `mpr::csv`, 避免多一层 `mpr::csv::csv`。
+#[path = "csv/csv.rs"]
+pub mod csv;
