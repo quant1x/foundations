@@ -221,4 +221,5 @@
 | [#189](189-日期标量按-pyyaml-口径解析成-date.md) | 特性[mpr/yaml]:日期标量按 PyYAML 口径解析成 date | open | area/工具 / kind/特性 |
 | [#190](190-调用方从-pyyaml-切换到-mpr-yaml.md) | 特性[mpr/yaml]:调用方从 PyYAML 切换到 mpr.yaml | closed | area/工具 / kind/特性 / status/已完成 |
 | [#191](191-config-从-base-迁出-与-base-同级.md) | 重构[mpr]:config 从 base 迁出，与 base 同级 | closed | area/工具 / kind/任务 / status/已完成 |
+| [#192](192-功能表补配置项样本-todo-收口.md) | 文档[mpr/yaml]:功能表补配置项样本，TODO 收口 | closed | area/工具 / kind/文档 / status/已完成 |
 <!--ISSUES_END-->

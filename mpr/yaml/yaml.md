@@ -6,7 +6,7 @@
 
 ## 1. 路线图
 
-**当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
+**当前位置**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
 解析、格式化、注释保真与失败约定一致；锚点 / 别名、core 标签、多文档流五门都已实现。用例：
 Python 95 条、Rust 83 条、C++ 401 条断言、Go 89 条、Zig 54 组。开发期用 Python 生成仓内 201 个
 YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动后重跑。调用方已切到本实现
@@ -34,22 +34,25 @@ YAML 的格式化文本，各实现对等输出的逐字节对拍在每轮改动
 前导零数字（如 `0049`）与旧式八进制（`010`）保持字符串，不做隐式转换。映射键一律按字符串处理，不做类型解析。整数宽度：Python 无界，其余四门按
 `i64` 承载，超出范围报错。
 
-| 功能 | python（spec） | rust | c++ | go | zig | 状态 |
-| --- | --- | --- | --- | --- | --- | --- |
-| 解析文本 `loads` | `loads` | `loads` | `loads` | `Loads` | `loads` | 已落地 |
-| 读取文件 `load` | `load` | `load` | `load` | `Load` | `load` | 已落地 |
-| 格式化 `dumps` | `dumps` | `dumps` | `dumps` | `Dumps` | `dumps` | 已落地 |
-| 写出文件 `dump` | `dump` | `dump` | `dump` | `Dump` | `dump` | 已落地 |
-| 多文档 `loads_all` | `loads_all` | `loads_all` | `loads_all` | `LoadsAll` | `loadsAll` | 已落地 |
-| 多文档 `load_all` | `load_all` | `load_all` | `load_all` | `LoadAll` | `loadAll` | 已落地 |
-| 多文档 `dumps_all` | `dumps_all` | `dumps_all` | `dumps_all` | `DumpsAll` | `dumpsAll` | 已落地 |
-| 锚点 / 别名 | `_Parser.anchors` | `Parser.anchors` | `Parser::anchors_` | `parser.anchors` | `Parser.anchors` | 已落地 |
-| core 标签 | `_CORE_TAGS` | `CORE_TAGS` | `core_tags` | `coreTags` | `core_tags` | 已落地 |
-| 合并键 `<<` | `_merge_sources` | `merge_sources` | `merge_sources` | `mergeSources` | `mergeSources` | 已落地 |
-| 复杂键 `? ` | `_add_explicit` | `add_explicit` | `add_explicit` | `addExplicit` | `addExplicit` | 已落地 |
-| 日期标量 | `datetime.date` | `Date` | `Date` | `Date` | `Date` | 已落地 |
-| 注释保真 | `Document` / `MappingEntry` / `SequenceItem` | 同名 `head` / `trailing` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | 已落地 |
-| 类型解析 | `_resolve_plain` | `resolve_plain` | `resolve_plain` | `resolvePlain` | `resolvePlain` | 已落地 |
+「样本」是该功能的最小输入，`<br>` 表示换行，按文件原文抄写即可。`loads` / `load` / `dumps` /
+`dump` 四行的 `a: 1` 只表示「任意一份单文档」，多文档、锚点、标签等样本才是对应语法的形状。
+
+| 功能 | 样本（YAML） | python（spec） | rust | c++ | go | zig | 状态 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 解析文本 `loads` | `a: 1` | `loads` | `loads` | `loads` | `Loads` | `loads` | 已落地 |
+| 读取文件 `load` | `a: 1` | `load` | `load` | `load` | `Load` | `load` | 已落地 |
+| 格式化 `dumps` | `a: 1` | `dumps` | `dumps` | `dumps` | `Dumps` | `dumps` | 已落地 |
+| 写出文件 `dump` | `a: 1` | `dump` | `dump` | `dump` | `Dump` | `dump` | 已落地 |
+| 多文档 `loads_all` | `---`<br>`a: 1`<br>`---`<br>`b: 2` | `loads_all` | `loads_all` | `loads_all` | `LoadsAll` | `loadsAll` | 已落地 |
+| 多文档 `load_all` | `---`<br>`a: 1`<br>`---`<br>`b: 2` | `load_all` | `load_all` | `load_all` | `LoadAll` | `loadAll` | 已落地 |
+| 多文档 `dumps_all` | `---`<br>`a: 1`<br>`---`<br>`b: 2` | `dumps_all` | `dumps_all` | `dumps_all` | `DumpsAll` | `dumpsAll` | 已落地 |
+| 锚点 / 别名 | `a: &x 1`<br>`b: *x` | `_Parser.anchors` | `Parser.anchors` | `Parser::anchors_` | `parser.anchors` | `Parser.anchors` | 已落地 |
+| core 标签 | `a: !!str 1`<br>`b: !!seq [1]` | `_CORE_TAGS` | `CORE_TAGS` | `core_tags` | `coreTags` | `core_tags` | 已落地 |
+| 合并键 `<<` | `<<: {x: 1}` | `_merge_sources` | `merge_sources` | `merge_sources` | `mergeSources` | `mergeSources` | 已落地 |
+| 复杂键 `? ` | `? key`<br>`: 1` | `_add_explicit` | `add_explicit` | `add_explicit` | `addExplicit` | `addExplicit` | 已落地 |
+| 日期标量 | `d: 2004-03-31` | `datetime.date` | `Date` | `Date` | `Date` | `Date` | 已落地 |
+| 注释保真 | `# 头注释`<br>`a: 1  # 行尾` | `Document` / `MappingEntry` / `SequenceItem` | 同名 `head` / `trailing` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | `MappingEntry` / `SequenceItem` | 已落地 |
+| 类型解析 | `a: null`<br>`b: true`<br>`c: 0x1f`<br>`d: 1.5` | `_resolve_plain` | `resolve_plain` | `resolve_plain` | `resolvePlain` | `resolvePlain` | 已落地 |
 
 支持的写法：块映射、块序列（含无缩进序列与 `-   key` 的键列缩进）、单行与跨行流式集合、单双引号、
 字面 / 折叠块标量（含 `-` / `+` 截断与显式缩进位）、跨行裸标量、锚点与别名、core 标签
@@ -191,8 +194,4 @@ Windows 宿主交叉编译时 DWARF 里的源路径是 `D:\...` 且目录分隔�
 
 ## 5. TODO
 
-暂无。语法面（锚点 / 别名、core 标签、多文档、合并键 `<<`、复杂键 `? `、日期标量）在五门语言
-都已落地，调用方（`mpr/config`、`labs/sta`）也已切到本实现。
-
-已知的取舍不算待办：`%` 指令、行内 `--- content`、多行引号标量与全部非标量键按失败拒绝，属于
-「不做 YAML 1.2 全量」的既定范围。
+当前无待办项。
