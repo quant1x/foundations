@@ -1516,8 +1516,6 @@ func inlineScalar(value any) string {
 		return "false"
 	case int64:
 		return strconv.FormatInt(typed, 10)
-	case int:
-		return strconv.Itoa(typed)
 	case float64:
 		return formatFloat(typed)
 	case string:

@@ -20,9 +20,9 @@ spec，Rust / C++ / Go / Zig 为对等实现，五侧语义一致。
 | `yaml.h` / `yaml.cpp` | C++ 实现，CMake 目标 `mpr_yaml` |
 | `yaml_test.cpp` | C++ 离线用例（88 条断言） |
 | `yaml.go` | Go 实现，包 `yaml` |
-| `yaml_test.go` | Go 离线用例（38 条） |
+| `yaml_test.go` | Go 离线用例（52 条，语句覆盖 97.7%） |
 | `yaml.zig` | Zig 实现，由 `build.zig` 的 `zig build test` 驱动 |
-| `yaml_test.zig` | Zig 离线用例（8 组） |
+| `yaml_test.zig` | Zig 离线用例（13 组） |
 | `yaml.md` | 功能清单、类型与版式口径、测试与 TODO |
 
 ## 用法

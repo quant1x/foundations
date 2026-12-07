@@ -7,7 +7,8 @@
 ## 1. 路线图
 
 **当前位置与下一步**：五门语言均已落地 —— Python 定语义，Rust / C++ / Go / Zig 对等实现，
-解析、格式化、注释保真与失败约定一致。开发期用 Python 生成仓内 201 个 YAML 的格式化文本，
+解析、格式化、注释保真与失败约定一致。用例：Python 63 条、Rust 48 条、C++ 88 条断言、
+Go 52 条、Zig 13 组。开发期用 Python 生成仓内 201 个 YAML 的格式化文本，
 四门对等实现的输出逐字节一致、二次格式化稳定。下一个里程碑是高级特性（锚点 / 标签 / 多文档）
 与调用方切换，见 §5。
 
@@ -86,8 +87,8 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | Python（spec） | `mpr/yaml/yaml_test.py` | 63 | `python -m mpr.yaml.yaml_test` |
 | Rust | `mpr/yaml/yaml_test.rs` | 48 | `cargo test -p quant1x-mpr --lib yaml` |
 | C++ | `mpr/yaml/yaml_test.cpp` | 88 条断言 | `cmake --build --preset release-dynamic && ctest --test-dir build/release-dynamic -C Release -R mpr_yaml` |
-| Go | `mpr/yaml/yaml_test.go` | 38 | `go test ./mpr/yaml/` |
-| Zig | `mpr/yaml/yaml_test.zig` | 8 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
+| Go | `mpr/yaml/yaml_test.go` | 52 | `go test ./mpr/yaml/` |
+| Zig | `mpr/yaml/yaml_test.zig` | 13 | `zig test mpr/yaml/yaml_test.zig` 或 `zig build test` |
 
 ### 4.2 覆盖率
 
@@ -106,7 +107,9 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 
 Rust 用 `cargo-llvm-cov` 复核：行覆盖 1363 / 1363、函数 88 / 88 均为 100%；区域覆盖 98.3%，
 未覆盖的区域是 `?` 错误传播、短路判断等单边路径，不影响行覆盖结论。C++ / Go / Zig 为可选对等
-实现，本仓未给它们设覆盖率门槛；Go 当前 `go test -cover` 约 91%。
+实现，本仓未给它们设覆盖率门槛。Go 侧 2026-12-07 快照：语句覆盖 97.7%。C++ 侧同快照：行 82.86%、
+分支 75.96%、函数 97.14%、区域 88.32%；缺口集中在未走到的转义 / IO 失败 / 防御分支，按决定先记录、
+暂不补齐（见 §5 TODO）。Zig 0.17 无源码覆盖率插桩（只有 AFL 的 trace 插桩），不提供覆盖数字。
 
 ### 4.3 重复度
 
@@ -138,4 +141,5 @@ Rust 用 `cargo-llvm-cov` 复核：行覆盖 1363 / 1363、函数 88 / 88 均为
 | --- | --- | --- | --- | --- | --- |
 | 支持锚点 / 别名 / 标签 / 多文档 | YAML 高级特性 | 当前抛 `YamlUnsupportedError`; 本仓数据未使用 | §2 | #180 | 低 |
 | 支持复杂键与合并键 | `? ` 键与 `<<` | 当前抛 `YamlUnsupportedError`; 本仓数据未使用 | §2 | #180 | 低 |
+| 补 C++ 覆盖率 | 转义 / IO 失败等分支用例 | 本轮搁置（用户决定先记录缺口） | §4.2 | #182 | 低 |
 | 切换 `config.py` / `labs/sta` 的 YAML 读取 | 调用方改造与数据对拍 | 不在本模块范围, 需单独建单 | §3 | — | 中 |

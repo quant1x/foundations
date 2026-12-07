@@ -208,3 +208,68 @@ test "file io" {
     defer testing.allocator.free(raw);
     try testing.expectEqualStrings("b: 2\n", raw);
 }
+
+test "root emission shapes" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const cases = [_][2][]const u8{
+        .{ "{}  # c\n", "{}  # c\n" },
+        .{ "[]  # c\n", "[]  # c\n" },
+        .{ "hello  # c\n", "hello  # c\n" },
+        .{ "|\n  x\n", "|\n  x\n" },
+    };
+    for (cases) |item| {
+        try testing.expectEqualStrings(item[1], try yaml.dumps(allocator, try parseDocument(allocator, item[0])));
+    }
+}
+
+test "numeric edges" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: +3\nb: -9223372036854775808\nc: 0xFF\nd: 1e+5\ne: 1e\nf: 1__0\ng: _1\n");
+    try testing.expectEqual(@as(i64, 3), lookup(document, "a").value.integer);
+    try testing.expectEqual(std.math.minInt(i64), lookup(document, "b").value.integer);
+    try testing.expectEqual(@as(i64, 255), lookup(document, "c").value.integer);
+    try testing.expectEqual(@as(f64, 100000.0), lookup(document, "d").value.float);
+    try testing.expectEqualStrings("1e", lookup(document, "e").value.string);
+    try testing.expectEqualStrings("1__0", lookup(document, "f").value.string);
+    try testing.expectEqualStrings("_1", lookup(document, "g").value.string);
+    for ([_][]const u8{ "a: 9223372036854775808\n", "a: -9999999999999999999999999999999999999999\n" }) |text| {
+        try expectFailure(allocator, text, .syntax);
+    }
+}
+
+test "flow key types" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a: {1: x, 1.5: y, true: z, null: n}\n");
+    const value = lookup(document, "a");
+    try testing.expectEqualStrings("x", lookupNode(value, "1").value.string);
+    try testing.expectEqualStrings("y", lookupNode(value, "1.5").value.string);
+    try testing.expectEqualStrings("z", lookupNode(value, "true").value.string);
+    try testing.expectEqualStrings("n", lookupNode(value, "null").value.string);
+}
+
+test "all escapes" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const text =
+        \\a: "\0\a\b\n\v\f\r\e\/\ \N\_\L\P\x41\u0042\U0001F600"
+        \\
+    ;
+    const document = try parseDocument(allocator, text);
+    try testing.expectEqualStrings("\x00\x07\x08\n\x0b\x0c\r\x1b/ \xc2\x85\xc2\xa0\xe2\x80\xa8\xe2\x80\xa9AB😀", lookup(document, "a").value.string);
+}
+
+test "dash only nested node" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "a:\n  -\n    hello\n");
+    const sequence = lookup(document, "a").value.sequence;
+    try testing.expectEqualStrings("hello", sequence.items[0].value.value.string);
+}

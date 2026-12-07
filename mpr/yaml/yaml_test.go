@@ -521,3 +521,185 @@ func TestNewDocumentRejectsUnknownType(t *testing.T) {
 		t.Fatal("应当报错")
 	}
 }
+
+func TestRootEmissionShapes(t *testing.T) {
+	cases := map[string]string{
+		"{}  # c\n":    "{}  # c\n",
+		"[]  # c\n":    "[]  # c\n",
+		"hello  # c\n": "hello  # c\n",
+		"|\n  x\n":     "|\n  x\n",
+	}
+	for input, want := range cases {
+		if got := Dumps(parsed(t, input)); got != want {
+			t.Errorf("%q: got %q want %q", input, got, want)
+		}
+	}
+}
+
+func TestFlowKeyTypes(t *testing.T) {
+	value := parsed(t, "a: {1: x, 1.5: y, true: z, null: n}\n").Value()
+	want := mapping(
+		pair("1", "x"),
+		pair("1.5", "y"),
+		pair("true", "z"),
+		pair("null", "n"),
+	)
+	if !reflect.DeepEqual(lookup(t, value, "a"), want) {
+		t.Fatalf("got %#v", lookup(t, value, "a"))
+	}
+}
+
+func TestFloatFormatting(t *testing.T) {
+	negativeZero := math.Copysign(0, -1)
+	document, err := NewDocument(mapping(
+		pair("a", 1e20),
+		pair("b", 1e-5),
+		pair("c", math.Inf(-1)),
+		pair("d", math.NaN()),
+		pair("e", negativeZero),
+		pair("f", 1e16),
+		pair("g", 0.0001),
+		pair("h", 1e15),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "a: 1e+20\nb: 1e-05\nc: -.inf\nd: .nan\ne: -0.0\nf: 1e+16\ng: 0.0001\nh: 1000000000000000.0\n"
+	if got := Dumps(document); got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	value := parsed(t, Dumps(document)).Value()
+	if got := lookup(t, value, "d").(float64); !math.IsNaN(got) {
+		t.Fatalf("nan: %#v", got)
+	}
+}
+
+func TestAllEscapes(t *testing.T) {
+	text := "\\\"" + "\x00\x07\x08\t\n\x0b\x0c\r\x1b\x01"
+	document, err := NewDocument(mapping(pair("a", text)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := parsed(t, Dumps(document)).Value()
+	if !reflect.DeepEqual(again, mapping(pair("a", text))) {
+		t.Fatalf("got %#v", again)
+	}
+}
+
+func TestBlockScalarEdgeCases(t *testing.T) {
+	for _, text := range []string{"\n", "a\n\n", "a\n\x01", "plain", "a\nb"} {
+		document, err := NewDocument(mapping(pair("a", text)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parsed(t, Dumps(document)).Value(); !reflect.DeepEqual(got, mapping(pair("a", text))) {
+			t.Errorf("%q: got %#v", text, got)
+		}
+	}
+}
+
+func TestNumericEdges(t *testing.T) {
+	value := parsed(t, "a: +3\nb: -9223372036854775808\nc: 0xFF\nd: 1e+5\ne: 1e\nf: 1__0\ng: _1\n").Value()
+	checks := map[string]any{
+		"a": int64(3),
+		"b": int64(math.MinInt64),
+		"c": int64(255),
+		"d": 100000.0,
+		"e": "1e",
+		"f": "1__0",
+		"g": "_1",
+	}
+	for key, want := range checks {
+		if got := lookup(t, value, key); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %#v want %#v", key, got, want)
+		}
+	}
+}
+
+func TestFlowParserEofGuards(t *testing.T) {
+	for _, text := range []string{"[", "{", ""} {
+		if _, err := (&flowParser{text: text, line: 1}).parse(); err == nil {
+			t.Errorf("%q 应当报错", text)
+		}
+	}
+}
+
+func TestDashOnlyNestedNode(t *testing.T) {
+	document := parsed(t, "a:\n  -\n    hello\n")
+	want := mapping(pair("a", []any{"hello"}))
+	if !reflect.DeepEqual(document.Value(), want) {
+		t.Fatalf("got %#v", document.Value())
+	}
+	if got := Dumps(document); got != "a:\n  - hello\n" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestNewDocumentNestedError(t *testing.T) {
+	if _, err := NewDocument(mapping(pair("a", struct{}{}))); err == nil {
+		t.Fatal("应当报错")
+	}
+}
+
+func TestErrorWithoutLine(t *testing.T) {
+	err := &Error{Message: "朴素错误"}
+	if err.Error() != "朴素错误" {
+		t.Fatalf("got %q", err.Error())
+	}
+}
+
+func TestIntegerOverflowVariants(t *testing.T) {
+	for _, text := range []string{
+		"a: 9999999999999999999999999999999999999999\n",
+		"a: -9999999999999999999999999999999999999999\n",
+	} {
+		if _, err := Loads(text); err == nil {
+			t.Errorf("%q 应当报错", text)
+		}
+	}
+}
+
+func TestScalarOutputs(t *testing.T) {
+	cases := []struct {
+		value any
+		want  string
+	}{
+		{false, "a: false\n"},
+		{true, "a: true\n"},
+		{"9999999999999999999999999999999999999999", "a: \"9999999999999999999999999999999999999999\"\n"},
+	}
+	for _, item := range cases {
+		document, err := NewDocument(mapping(pair("a", item.value)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Dumps(document); got != item.want {
+			t.Errorf("%#v: got %q want %q", item.value, got, item.want)
+		}
+	}
+}
+
+func TestNestedErrors(t *testing.T) {
+	inputs := []string{
+		"a:\n  - b: 1\n    c: [1\n",
+		"a:\n  - [1\n",
+		"a:\n  - |+-\n    x\n",
+		"a:\n  - &x\n",
+		"a:\n  - b: &x\n",
+		"a:\n  b:\n    c: [1\n",
+		"a: {a: [1\n",
+	}
+	for _, text := range inputs {
+		if _, err := Loads(text); err == nil {
+			t.Errorf("%q 应当报错", text)
+		}
+	}
+}
+
+func TestBlockScalarExplicitIndentBeyondLine(t *testing.T) {
+	document := parsed(t, "a: |9\n  x\n")
+	value := lookup(t, document.Value(), "a")
+	if got, ok := value.(string); !ok || got != "\n" {
+		t.Fatalf("got %#v", value)
+	}
+}
