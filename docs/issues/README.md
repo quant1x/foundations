@@ -209,5 +209,6 @@
 | [#177](177-发行物取消-slab-的-c-扩展模块.md) | 任务[python]:发行物取消 slab 的 C 扩展模块 | open | area/工具 / kind/任务 |
 | [#178](178-约束最低-rust-版本并收紧依赖到-patch-级.md) | 任务[rust]:约束最低 Rust 版本并收紧依赖到 patch 级 | closed | area/工具 / kind/任务 / status/已完成 |
 | [#179](179-发布清理步骤跟随悬空符号链接崩溃.md) | 缺陷[tools]:发布清理步骤跟随悬空符号链接崩溃 | closed | area/工具 / kind/缺陷 / status/已完成 |
-| [#180](180-独立实现-yaml-读取与保注释格式化.md) | 特性[mpr]:独立实现 YAML 读取与保注释格式化 | open | area/工具 / kind/特性 |
+| [#180](180-独立实现-yaml-读取与保注释格式化.md) | 特性[mpr]:独立实现 YAML 读取与保注释格式化 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#181](181-补-mpr-yaml-的-rust-对等实现.md) | 特性[mpr]:补 mpr.yaml 的 Rust 对等实现 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->

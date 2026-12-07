@@ -1,0 +1,740 @@
+// Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
+// SPDX-License-Identifier: MIT
+
+//! `mpr::yaml` 的离线回归 —— 与 `yaml_test.py` 同一批语义边界。
+//!
+//! 覆盖类型解析、块 / 流式集合、块标量、注释四种位置、往返与幂等、文件读写与失败约定。
+//! 期望值由 Python spec 生成, Rust 只做比对。
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::*;
+
+const SAMPLE: &str = concat!(
+    "# 顶部说明
+",
+    "# 第二行
+",
+    "
+",
+    "service: api  # 行尾
+",
+    "ports:
+",
+    "- 80
+",
+    "- 443
+",
+    "# 分组: 数据库
+",
+    "database:
+",
+    "  host: db.local
+",
+    "  # 端口注释
+",
+    "  port: 5432
+",
+    "
+",
+    "  replicas: 2  # 副本
+",
+    "# 尾部
+",
+);
+
+const EXPECTED: &str = concat!(
+    "# 顶部说明
+",
+    "# 第二行
+",
+    "
+",
+    "service: api  # 行尾
+",
+    "ports:
+",
+    "  - 80
+",
+    "  - 443
+",
+    "# 分组: 数据库
+",
+    "database:
+",
+    "  host: db.local
+",
+    "  # 端口注释
+",
+    "  port: 5432
+",
+    "
+",
+    "  replicas: 2  # 副本
+",
+    "# 尾部
+",
+);
+
+fn parsed(text: &str) -> Document {
+    loads(text).expect("应当解析成功")
+}
+
+fn lookup<'a>(value: &'a Value, key: &str) -> &'a Value {
+    let Value::Mapping(entries) = value else {
+        panic!("应当是映射")
+    };
+    entries
+        .iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, item)| item)
+        .expect("缺键")
+}
+
+fn temp_path(tag: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("时钟")
+        .as_nanos();
+    std::env::temp_dir().join(format!(
+        "mpr-yaml-{tag}-{}-{nanos}.yaml",
+        std::process::id()
+    ))
+}
+
+fn mapping(entries: Vec<(&str, Value)>) -> Value {
+    Value::Mapping(
+        entries
+            .into_iter()
+            .map(|(key, value)| (key.to_string(), value))
+            .collect(),
+    )
+}
+
+#[test]
+fn plain_types() {
+    let document = parsed(
+        "a: hello\nb: true\nc: off\nd: 12\ne: -3\nf: 1.5\ng: .inf\nh: ~\ni:\n\
+         j: 0049\nk: 0x1f\nl: 0o17\nm: 0b101\nn: 1_000\no: 2004-03-31\n",
+    );
+    let value = document.value().expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Str("hello".into()));
+    assert_eq!(lookup(&value, "b"), &Value::Bool(true));
+    assert_eq!(lookup(&value, "c"), &Value::Bool(false));
+    assert_eq!(lookup(&value, "d"), &Value::Int(12));
+    assert_eq!(lookup(&value, "e"), &Value::Int(-3));
+    assert_eq!(lookup(&value, "f"), &Value::Float(1.5));
+    assert_eq!(lookup(&value, "g"), &Value::Float(f64::INFINITY));
+    assert_eq!(lookup(&value, "h"), &Value::Null);
+    assert_eq!(lookup(&value, "i"), &Value::Null);
+    assert_eq!(lookup(&value, "j"), &Value::Str("0049".into()));
+    assert_eq!(lookup(&value, "k"), &Value::Int(31));
+    assert_eq!(lookup(&value, "l"), &Value::Int(15));
+    assert_eq!(lookup(&value, "m"), &Value::Int(5));
+    assert_eq!(lookup(&value, "n"), &Value::Int(1000));
+    assert_eq!(lookup(&value, "o"), &Value::Str("2004-03-31".into()));
+}
+
+#[test]
+fn quoted_strings_keep_type() {
+    let document = parsed("a: '1001'\nb: \"true\"\nc: 'it''s'\nd: \"a\\tb\\u4e2d\"\n");
+    let value = document.value().expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Str("1001".into()));
+    assert_eq!(lookup(&value, "b"), &Value::Str("true".into()));
+    assert_eq!(lookup(&value, "c"), &Value::Str("it's".into()));
+    assert_eq!(lookup(&value, "d"), &Value::Str("a\tb中".into()));
+}
+
+#[test]
+fn empty_string_is_not_null() {
+    let value = parsed("a: ''\nb:\n").value().expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Str(String::new()));
+    assert_eq!(lookup(&value, "b"), &Value::Null);
+}
+
+#[test]
+fn special_floats_round_trip() {
+    let document = parsed("a: .inf\nb: -.inf\nc: .nan\n");
+    let again = parsed(&dumps(&document));
+    let value = again.value().expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Float(f64::INFINITY));
+    assert_eq!(lookup(&value, "b"), &Value::Float(f64::NEG_INFINITY));
+    match lookup(&value, "c") {
+        Value::Float(number) => assert!(number.is_nan()),
+        other => panic!("应当为 NaN: {other:?}"),
+    }
+}
+
+#[test]
+fn bad_quotes_and_escapes() {
+    for text in ["a: 'x\n", "a: \"x\\\"\n", "a: \"\\x1\"\n", "a: \"\\q\"\n"] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
+fn flow_anchor_unsupported() {
+    let error = loads("a: [&x]\n").expect_err("锚点未实现");
+    assert_eq!(error.kind(), ErrorKind::Unsupported);
+}
+
+#[test]
+fn quoted_key_forms() {
+    let value = parsed("\"a\\tb\": 1\n'it''s': 2\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(lookup(&value, "a\tb"), &Value::Int(1));
+    assert_eq!(lookup(&value, "it's"), &Value::Int(2));
+}
+
+#[test]
+fn indentless_sequence_and_nested_mapping() {
+    let value = parsed("keywords:\n- 现金\n- 存款\nnext:\n  - id: 1\n    name: 甲\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(
+        lookup(&value, "keywords"),
+        &Value::Sequence(vec![Value::Str("现金".into()), Value::Str("存款".into())])
+    );
+    assert_eq!(
+        lookup(&value, "next"),
+        &Value::Sequence(vec![mapping(vec![
+            ("id", Value::Int(1)),
+            ("name", Value::Str("甲".into()))
+        ])])
+    );
+}
+
+#[test]
+fn sequence_item_spacing_sets_indent() {
+    let value = parsed("-   a: 1\n    b: 2\n").value().expect("有根节点");
+    assert_eq!(
+        value,
+        Value::Sequence(vec![mapping(vec![
+            ("a", Value::Int(1)),
+            ("b", Value::Int(2))
+        ])])
+    );
+}
+
+#[test]
+fn flow_collections_multiline() {
+    let value = parsed(
+        "a: {x: 1, y: [1, 2,],}\nb: [\n  {label: 甲, accounts: [\"1001\"]},\n  {label: 乙}\n]\n",
+    )
+    .value()
+    .expect("有根节点");
+    assert_eq!(
+        lookup(&value, "a"),
+        &mapping(vec![
+            ("x", Value::Int(1)),
+            ("y", Value::Sequence(vec![Value::Int(1), Value::Int(2)])),
+        ])
+    );
+    assert_eq!(
+        lookup(&value, "b"),
+        &Value::Sequence(vec![
+            mapping(vec![
+                ("label", Value::Str("甲".into())),
+                ("accounts", Value::Sequence(vec![Value::Str("1001".into())])),
+            ]),
+            mapping(vec![("label", Value::Str("乙".into()))]),
+        ])
+    );
+}
+
+#[test]
+fn empty_collections() {
+    let document = parsed("a: {}\nb: []\n");
+    assert_eq!(
+        document.value().expect("有根节点"),
+        mapping(vec![
+            ("a", Value::Mapping(Vec::new())),
+            ("b", Value::Sequence(Vec::new()))
+        ])
+    );
+    assert_eq!(dumps(&document), "a: {}\nb: []\n");
+}
+
+#[test]
+fn multiline_plain_scalar_folds() {
+    let value = parsed("a: 第一行\n  第二行\nb: 一\n\n  二\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Str("第一行 第二行".into()));
+    assert_eq!(lookup(&value, "b"), &Value::Str("一\n二".into()));
+}
+
+#[test]
+fn comments_keep_their_positions() {
+    let document = parsed(SAMPLE);
+    assert_eq!(dumps(&document), EXPECTED);
+    assert_eq!(dumps(&parsed(EXPECTED)), EXPECTED);
+}
+
+#[test]
+fn comments_inside_sequence() {
+    let text = "# 列表\nitems:\n  # 首项\n  - 甲  # 行尾\n  # 次项\n  - 乙\n";
+    assert_eq!(dumps(&parsed(text)), text);
+}
+
+#[test]
+fn comment_indent_follows_entry() {
+    assert_eq!(
+        dumps(&parsed("a:\n    # 深注释\n    b: 1\n")),
+        "a:\n  # 深注释\n  b: 1\n"
+    );
+}
+
+#[test]
+fn comment_only_and_empty_document() {
+    assert_eq!(
+        dumps(&parsed("# 只有注释\n# 第二行\n")),
+        "# 只有注释\n# 第二行\n"
+    );
+    assert!(parsed("").value().is_none());
+    assert_eq!(dumps(&parsed("")), "");
+    assert_eq!(dumps(&parsed("\n\n")), "");
+}
+
+#[test]
+fn hash_inside_quoted_value_is_not_comment() {
+    let document = parsed("a: \"x # y\"  # 真注释\n");
+    assert_eq!(
+        document.value().expect("有根节点"),
+        mapping(vec![("a", Value::Str("x # y".into()))])
+    );
+    assert_eq!(dumps(&document), "a: \"x # y\"  # 真注释\n");
+}
+
+#[test]
+fn root_sequence_and_tail() {
+    let text = "# 头\n- a  # x\n- b\n\n# 尾\n";
+    assert_eq!(dumps(&parsed(text)), text);
+}
+
+#[test]
+fn root_flow_keeps_trailing_comment() {
+    let document = parsed("[1, 2]  # 注释\n");
+    assert_eq!(
+        document.value().expect("有根节点"),
+        Value::Sequence(vec![Value::Int(1), Value::Int(2)])
+    );
+    assert_eq!(dumps(&document), "- 1  # 注释\n- 2\n");
+}
+
+#[test]
+fn root_shapes() {
+    assert_eq!(
+        parsed("hello\n").value().expect("有根节点"),
+        Value::Str("hello".into())
+    );
+    assert_eq!(
+        parsed("|\n  x\n").value().expect("有根节点"),
+        Value::Str("x\n".into())
+    );
+    assert_eq!(
+        parsed("{a: 1}\n").value().expect("有根节点"),
+        mapping(vec![("a", Value::Int(1))])
+    );
+}
+
+#[test]
+fn block_scalars_and_chomping() {
+    let value = parsed("a: |\n  x\n  y\nb: |-\n  x\nc: |+\n  x\n\nd: >\n  x\n  y\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Str("x\ny\n".into()));
+    assert_eq!(lookup(&value, "b"), &Value::Str("x".into()));
+    assert_eq!(lookup(&value, "c"), &Value::Str("x\n\n".into()));
+    assert_eq!(lookup(&value, "d"), &Value::Str("x y\n".into()));
+}
+
+#[test]
+fn multiline_string_written_as_literal() {
+    for text in ["a\nb", "a\nb\n", "a\n\nb"] {
+        let document = Document::from_value(mapping(vec![("k", Value::Str(text.into()))]));
+        assert_eq!(
+            parsed(&dumps(&document)).value().expect("有根节点"),
+            mapping(vec![("k", Value::Str(text.into()))])
+        );
+    }
+}
+
+#[test]
+fn block_scalar_header_comment() {
+    let text = "a: |  # 说明\n  line\n";
+    let document = parsed(text);
+    assert_eq!(
+        document.value().expect("有根节点"),
+        mapping(vec![("a", Value::Str("line\n".into()))])
+    );
+    assert_eq!(dumps(&document), text);
+}
+
+#[test]
+fn block_scalar_edges() {
+    for text in ["a: |+-\n  x\n", "a: |x\n  x\n"] {
+        assert!(loads(text).is_err());
+    }
+    assert_eq!(
+        parsed("a: |2\n  x\n").value().expect("有根节点"),
+        mapping(vec![("a", Value::Str("x\n".into()))])
+    );
+    let blank = parsed("a: |\n  x\n\nb: 1\n");
+    assert_eq!(
+        blank.value().expect("有根节点"),
+        mapping(vec![("a", Value::Str("x\n".into())), ("b", Value::Int(1))])
+    );
+    assert_eq!(dumps(&blank), "a: |\n  x\n\nb: 1\n");
+    let empty = parsed("a: |\nb: 1\n");
+    assert_eq!(
+        empty.value().expect("有根节点"),
+        mapping(vec![("a", Value::Str(String::new())), ("b", Value::Int(1))])
+    );
+    assert_eq!(dumps(&empty), "a: \"\"\nb: 1\n");
+}
+
+#[test]
+fn canonical_sequence_mapping() {
+    assert_eq!(
+        dumps(&parsed("- id: 1\n  name: 甲\n- id: 2\n")),
+        "- id: 1\n  name: 甲\n- id: 2\n"
+    );
+    assert_eq!(dumps(&parsed("- [1, 2]\n")), "-\n  - 1\n  - 2\n");
+    assert_eq!(
+        dumps(&parsed("- - a\n  - b\n- c\n")),
+        "-\n  - a\n  - b\n- c\n"
+    );
+    assert_eq!(dumps(&parsed("-\n")), "- null\n");
+    assert_eq!(dumps(&parsed("- []\n- []  # c\n")), "- []\n- []  # c\n");
+}
+
+#[test]
+fn sequence_item_comments_and_blocks() {
+    assert_eq!(dumps(&parsed("- {a: 1}  # c\n")), "-  # c\n  a: 1\n");
+    assert_eq!(dumps(&parsed("- {}  # c\n")), "-  # c\n  {}\n");
+    assert_eq!(
+        dumps(&parsed("a:\n  - |\n    l1\n    l2\n")),
+        "a:\n  - |\n    l1\n    l2\n"
+    );
+}
+
+#[test]
+fn strings_quote_only_when_needed() {
+    assert_eq!(
+        dumps(&Document::from_value(mapping(vec![
+            ("a", Value::Str("true".into())),
+            ("b", Value::Str("1001".into())),
+            ("c", Value::Str("0049".into())),
+            ("d", Value::Str("hello".into())),
+        ]))),
+        "a: \"true\"\nb: \"1001\"\nc: 0049\nd: hello\n"
+    );
+    assert_eq!(
+        dumps(&Document::from_value(mapping(vec![("a:b", Value::Int(1))]))),
+        "\"a:b\": 1\n"
+    );
+}
+
+#[test]
+fn escaping_backslash_quote_control() {
+    let value = mapping(vec![("a", Value::Str("x\\y\"z\x01".into()))]);
+    assert_eq!(
+        parsed(&dumps(&Document::from_value(value)))
+            .value()
+            .expect("有根节点"),
+        mapping(vec![("a", Value::Str("x\\y\"z\x01".into()))])
+    );
+}
+
+#[test]
+fn plain_safe_edges() {
+    for text in ["#tag", "x,", "!x", "x:", "a # b", "  x", "", "x\ty", "a,b"] {
+        let value = mapping(vec![("a", Value::Str(text.into()))]);
+        assert_eq!(
+            parsed(&dumps(&Document::from_value(value)))
+                .value()
+                .expect("有根节点"),
+            mapping(vec![("a", Value::Str(text.into()))])
+        );
+    }
+}
+
+#[test]
+fn round_trip_plain_values() {
+    let value = mapping(vec![
+        (
+            "a",
+            Value::Sequence(vec![
+                Value::Int(1),
+                Value::Float(2.5),
+                Value::Bool(true),
+                Value::Null,
+                Value::Str("甲".into()),
+            ]),
+        ),
+        ("b", mapping(vec![("c", Value::Str(String::new()))])),
+    ]);
+    assert_eq!(
+        parsed(&dumps(&Document::from_value(value.clone())))
+            .value()
+            .expect("有根节点"),
+        value
+    );
+}
+
+#[test]
+fn round_trip_is_idempotent() {
+    let first = dumps(&parsed(SAMPLE));
+    assert_eq!(dumps(&parsed(&first)), first);
+}
+
+#[test]
+fn document_value_is_plain_tree() {
+    assert_eq!(
+        parsed("a:\n  - b: 1\n").value().expect("有根节点"),
+        mapping(vec![(
+            "a",
+            Value::Sequence(vec![mapping(vec![("b", Value::Int(1))])])
+        )])
+    );
+}
+
+#[test]
+fn file_dump_and_load() {
+    let path = temp_path("io");
+    dump(
+        &Document::from_value(mapping(vec![("a", Value::Str("甲".into()))])),
+        &path,
+    )
+    .expect("写文件");
+    let payload = fs::read(&path).expect("读文件");
+    assert!(payload.ends_with(b"\n"));
+    assert!(!payload.contains(&b'\r'));
+    assert_eq!(payload, "a: 甲\n".as_bytes());
+    assert_eq!(
+        load(&path).expect("读 YAML").value().expect("有根节点"),
+        mapping(vec![("a", Value::Str("甲".into()))])
+    );
+    fs::remove_file(&path).ok();
+}
+
+#[test]
+fn load_error_names_the_file() {
+    let path = temp_path("bad");
+    fs::write(&path, "a: [1\n").expect("写文件");
+    let error = load(&path).expect_err("应当报错");
+    assert!(error.to_string().contains(&path.display().to_string()));
+    fs::remove_file(&path).ok();
+}
+
+#[test]
+fn rejected_inputs() {
+    for text in [
+        "a:\n\tb: 1\n",
+        "a: 1\na: 2\n",
+        "a: \"x\n",
+        "a: [1, 2\n",
+        "a: 1\n  b: 2\n",
+        "a: [1]\n  b: 2\n",
+        "a:\n  b: \"x\"\n    c: 2\n",
+        "a:\n  b: 1\n  - c\n",
+        "a:\n  b: 1\n  c\n",
+        "a: [1] x\n",
+        "a: {a: }\n",
+        "a: [[1] 2]\n",
+        "a: {a: [1] b}\n",
+        "a: {a}\n",
+        "a: {a: 1, a: 2}\n",
+        "a: {[1]: 2}\n",
+        "[1]]\n",
+        "hello\nworld\n",
+        ": 1\n",
+        "a: text\n  - item\n",
+        "- \"a\"\n  - b\n",
+    ] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
+fn unsupported_inputs() {
+    for text in [
+        "a: &x 1\nb: *x\n",
+        "a: !!str 1\n",
+        "---\na: 1\n",
+        "? a\n: 1\n",
+        "a: 1\n<<: {b: 2}\n",
+    ] {
+        assert_eq!(
+            loads(text).expect_err("应当报错").kind(),
+            ErrorKind::Unsupported
+        );
+    }
+    assert_eq!(
+        loads("%YAML 1.2\n---\na: 1\n")
+            .expect_err("应当报错")
+            .kind(),
+        ErrorKind::Unsupported
+    );
+    assert_eq!(
+        loads("&x: 1\n").expect_err("应当报错").kind(),
+        ErrorKind::Unsupported
+    );
+}
+
+#[test]
+fn integer_overflow_is_explicit() {
+    let error = loads("a: 9223372036854775808\n").expect_err("超出 i64");
+    assert_eq!(error.kind(), ErrorKind::Syntax);
+    assert!(error.message().contains("i64"));
+}
+
+#[test]
+fn flow_null_key_and_quoted_scalars() {
+    let value = parsed("a: {null: 1}\nb: ['it''s', \"a\\\"b\"]\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &mapping(vec![("null", Value::Int(1))]));
+    assert_eq!(
+        lookup(&value, "b"),
+        &Value::Sequence(vec![Value::Str("it's".into()), Value::Str("a\"b".into())])
+    );
+}
+
+#[test]
+fn error_accessors() {
+    let error = loads("a: [1\n").expect_err("应当报错");
+    assert_eq!(error.kind(), ErrorKind::Syntax);
+    assert_eq!(error.line(), Some(1));
+    assert!(error.message().contains("流式集合"));
+    let bare = YamlError {
+        kind: ErrorKind::Syntax,
+        message: "裸错误".into(),
+        line: None,
+    };
+    assert_eq!(bare.line(), None);
+    assert_eq!(bare.to_string(), "裸错误");
+}
+
+#[test]
+fn load_io_error() {
+    let path = temp_path("missing");
+    let error = load(&path).expect_err("文件不存在");
+    assert!(matches!(error, LoadError::Io { .. }));
+    assert!(error.to_string().contains(&path.display().to_string()));
+    assert!(std::error::Error::source(&error).is_some());
+
+    let path = temp_path("bad-source");
+    fs::write(&path, "a: [1\n").expect("写文件");
+    let error = load(&path).expect_err("解析失败");
+    assert!(matches!(error, LoadError::Yaml { .. }));
+    assert!(std::error::Error::source(&error).is_some());
+    fs::remove_file(&path).ok();
+}
+
+#[test]
+fn numeric_edges() {
+    let value = parsed("a: +3\nb: 1e5\nc: +1.5\nd: 1__0\ne: 1e\nf: 0x\ng: 1e+5\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(lookup(&value, "a"), &Value::Int(3));
+    assert_eq!(lookup(&value, "b"), &Value::Float(100000.0));
+    assert_eq!(lookup(&value, "c"), &Value::Float(1.5));
+    assert_eq!(lookup(&value, "d"), &Value::Str("1__0".into()));
+    assert_eq!(lookup(&value, "e"), &Value::Str("1e".into()));
+    assert_eq!(lookup(&value, "f"), &Value::Str("0x".into()));
+    assert_eq!(lookup(&value, "g"), &Value::Float(100000.0));
+    assert!(loads("a: 999999999999999999999999999999999999999\n").is_err());
+}
+
+#[test]
+fn double_quote_escapes() {
+    let text = concat!(
+        r#"a: "\0\a\b\n\v\f\r\e\/\ \N\_\L\P\x41\u0042\U0001F600""#,
+        "\n"
+    );
+    let value = parsed(text).value().expect("有根节点");
+    assert_eq!(
+        lookup(&value, "a"),
+        &Value::Str("\0\u{7}\u{8}\n\u{b}\u{c}\r\u{1b}/ \u{85}\u{a0}\u{2028}\u{2029}AB😀".into())
+    );
+    for text in [r#"a: "\U00110000""#, r#"a: "\uZZZZ""#, r#"a: "\U0001F60""#] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
+}
+
+#[test]
+fn flow_mapping_key_types() {
+    let value = parsed("a: {1: x, 1.5: y, true: z}\n")
+        .value()
+        .expect("有根节点");
+    assert_eq!(
+        lookup(&value, "a"),
+        &mapping(vec![
+            ("1", Value::Str("x".into())),
+            ("1.5", Value::Str("y".into())),
+            ("true", Value::Str("z".into())),
+        ])
+    );
+}
+
+#[test]
+fn dash_only_nested_node() {
+    let document = parsed("a:\n  -\n    hello\n");
+    assert_eq!(
+        document.value().expect("有根节点"),
+        mapping(vec![(
+            "a",
+            Value::Sequence(vec![Value::Str("hello".into())])
+        )])
+    );
+    assert_eq!(dumps(&document), "a:\n  - hello\n");
+}
+
+#[test]
+fn root_emission_shapes() {
+    assert_eq!(dumps(&parsed("{}\n")), "{}\n");
+    assert_eq!(dumps(&parsed("[]\n")), "[]\n");
+    assert_eq!(dumps(&parsed("{}  # c\n")), "{}  # c\n");
+    assert_eq!(dumps(&parsed("[]  # c\n")), "[]  # c\n");
+    assert_eq!(dumps(&parsed("hello\n")), "hello\n");
+    assert_eq!(dumps(&parsed("|\n  x\n")), "|\n  x\n");
+}
+
+#[test]
+fn format_control_escapes() {
+    let value = mapping(vec![(
+        "a",
+        Value::Str("\0\u{7}\u{8}\t\n\u{b}\u{c}\r\u{1b}".into()),
+    )]);
+    assert_eq!(
+        parsed(&dumps(&Document::from_value(value.clone())))
+            .value()
+            .expect("有根节点"),
+        value
+    );
+}
+
+#[test]
+fn flow_internal_eof_guards() {
+    assert!(FlowParser::new("[", 1).parse().is_err());
+    assert!(FlowParser::new("{", 1).parse().is_err());
+    assert!(FlowParser::new("", 1).value(false).is_err());
+}
+
+#[test]
+fn dash_only_followed_by_sibling() {
+    let document = parsed("a:\n  -\nb: 1\n");
+    assert_eq!(
+        document.value().expect("有根节点"),
+        mapping(vec![
+            ("a", Value::Sequence(vec![Value::Null])),
+            ("b", Value::Int(1))
+        ])
+    );
+    assert_eq!(dumps(&document), "a:\n  - null\nb: 1\n");
+}

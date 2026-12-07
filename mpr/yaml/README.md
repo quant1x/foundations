@@ -1,7 +1,8 @@
 # yaml：YAML 读取与保注释格式化
 
-只依赖标准库的配置型 YAML 读写：解析成普通 Python 值的同时保留注释与空行的位置，写出时按统一
-版式重新排版、把注释落回原条目。与 `base/` 平级独立成包，不依赖 `mpr.base` 或 `panshi`。
+只依赖标准库的配置型 YAML 读写：解析成普通数据值的同时保留注释与空行的位置，写出时按统一版式
+重新排版、把注释落回原条目。与 `base/` 平级独立成包，不依赖 `mpr.base` 或 `panshi`。Python 为
+spec、Rust 为生产实现，两侧语义一致。
 
 **收什么**：YAML 文本与文件的解析、格式化输出、注释保真、类型解析。
 **不收什么**：YAML 1.2 全量特性（锚点 / 别名、标签、多文档、复杂键）、业务字段校验、调用方文件的
@@ -11,9 +12,11 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `__init__.py` | 包门脸，只曝光公开 API |
+| `__init__.py` | Python 包门脸，只曝光公开 API |
 | `yaml.py` | Python spec：解析器、节点树、格式化器 |
-| `yaml_test.py` | 离线用例（63 条，行 / 分支覆盖 100%） |
+| `yaml_test.py` | Python 离线用例（63 条，行 / 分支覆盖 100%） |
+| `yaml.rs` | Rust 生产实现，由 `mpr/mod.rs` 的 `#[path]` 指向，路径 `mpr::yaml` |
+| `yaml_test.rs` | Rust 离线用例（48 条，行 / 函数覆盖 100%） |
 | `yaml.md` | 功能清单、类型与版式口径、测试与 TODO |
 
 ## 用法
@@ -26,4 +29,13 @@ document.value                 # {'port': 5432}
 dumps(document)                # '# 说明\nport: 5432  # 行尾\n'
 ```
 
-Rust 对等实现尚未落地，进度与缺口见 [yaml.md](yaml.md) §1 / §5。
+```rust
+use mpr::yaml::{dumps, loads};
+
+let document = loads("# 说明\nport: 5432  # 行尾\n").expect("YAML");
+document.value();               // Some(Value::Mapping(...))
+dumps(&document);               // "# 说明\nport: 5432  # 行尾\n"
+```
+
+两侧进度与测试命令见 [yaml.md](yaml.md) §1 / §4。
+

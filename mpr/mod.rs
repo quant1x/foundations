@@ -22,3 +22,8 @@ pub mod base;
 // `mpr::simd`, 避免多一层 `mpr::simd::simd`。
 #[path = "simd/simd.rs"]
 pub mod simd;
+
+// yaml 的源文件与 Python 实现同处 `mpr/yaml/`; Rust 用 path 属性把它保持为
+// `mpr::yaml`, 避免多一层 `mpr::yaml::yaml`。
+#[path = "yaml/yaml.rs"]
+pub mod yaml;

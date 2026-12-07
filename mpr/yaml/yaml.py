@@ -338,7 +338,10 @@ def _unquote_double(text: str, line: int) -> str:
             digits = body[i + 1:i + 1 + width]
             if len(digits) != width or not re.fullmatch(r"[0-9a-fA-F]+", digits):
                 raise YamlError(f"双引号转义 \\{marker} 缺十六进制位", line)
-            out.append(chr(int(digits, 16)))
+            try:
+                out.append(chr(int(digits, 16)))
+            except ValueError:
+                raise YamlError(f"双引号转义 \\{marker} 码点非法", line) from None
             i += 1 + width
         else:
             raise YamlError(f"双引号转义 \\{marker} 不认识", line)

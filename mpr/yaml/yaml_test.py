@@ -70,7 +70,7 @@ class ScalarTest(unittest.TestCase):
     def test_unclosed_and_bad_escapes(self) -> None:
         """单引号未闭合、转义不完整 / 位不足 / 不认识都报错
         """
-        for text in ("a: 'x\n", 'a: "x\\"\n', 'a: "\\x1"\n', 'a: "\\q"\n'):
+        for text in ("a: 'x\n", 'a: "x\\"\n', 'a: "\\x1"\n', 'a: "\\q"\n', 'a: "\\U00110000"\n'):
             with self.assertRaises(yaml.YamlError):
                 yaml.loads(text)
 

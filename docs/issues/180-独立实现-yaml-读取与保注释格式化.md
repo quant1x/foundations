@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-07T03:25:32+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-07T03:57:33+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/180 |
 
 ## 正文
@@ -52,3 +52,9 @@ PyYAML 只在 `panshi[legacy]` 可选依赖里。想把 YAML 数据交给只装�
 - `python -m coverage run --branch --source=mpr.yaml.yaml -m mpr.yaml.yaml_test` 的行 / 分支覆盖率均为 100%；
 - 模块档案 `mpr/yaml/yaml.md` 按 §6.3 五节落地，`mpr/yaml/README.md` 与 `mpr/README.md` 索引同步；
 - `python -m ruff check mpr/yaml/yaml*.py` 与 `python -m pyright mpr/yaml/yaml*.py` 通过。
+
+## 评论（1）
+
+### 1. 2026-12-07T03:57:31+01:00 · wangfeng
+
+已随 b140d49 落地：Python spec 与 63 条用例通过，行 / 分支覆盖率 100%；全仓 201 个 YAML 往返对拍一致；ruff / pyright 干净。Rust 对等实现另单跟踪。
