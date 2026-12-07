@@ -46,6 +46,10 @@ target_include_directories(mpr_device PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 add_library(mpr_yaml STATIC mpr/yaml/yaml.cpp)
 target_include_directories(mpr_yaml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
+# CSV 行级读写与零拷贝行构造: mpr/csv/csv.{h,cpp}, 语义见 mpr/csv/csv.md。
+add_library(mpr_csv STATIC mpr/csv/csv.cpp)
+target_include_directories(mpr_csv PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
 # SIMD 薄封装: mpr/simd/simd_xsimd.h, 只做类型别名与转发, 语义锚点为 xsimd 14.3.0。
 find_package(xsimd REQUIRED)
 add_library(mpr_simd INTERFACE)
@@ -124,6 +128,10 @@ if(FOUNDATIONS_BUILD_TESTS)
     add_executable(mpr_yaml_test mpr/yaml/yaml_test.cpp)
     target_link_libraries(mpr_yaml_test PRIVATE mpr_yaml)
     add_test(NAME mpr_yaml COMMAND mpr_yaml_test)
+
+    add_executable(mpr_csv_test mpr/csv/csv_test.cpp)
+    target_link_libraries(mpr_csv_test PRIVATE mpr_csv)
+    add_test(NAME mpr_csv COMMAND mpr_csv_test)
 
     add_executable(mpr_device_test mpr/base/device_test.cpp)
     target_link_libraries(mpr_device_test PRIVATE mpr_device)

@@ -1,9 +1,9 @@
 # csv：CSV 行级读写
 
 只依赖标准库的 CSV 读写：读入文本得到 `list[list[str]]`，每个字段都是原样的字符串；写出时按最小
-必要加引号，字段内的分隔符 / 引号 / 换行都能往返。另提供字节级零拷贝入口：字段以 `memoryview`
-交给调用方传入的行工厂或类，直接构造行对象，不经过中间 `str` 与二维表。与 `yaml/` 平级独立成包，
-不依赖 `mpr.base` 或 `panshi`。Python 为 spec。
+必要加引号，字段内的分隔符 / 引号 / 换行都能往返。另提供字节级零拷贝入口：字段以视图交给调用方
+传入的行工厂或类，直接构造行对象，不经过中间字符串与二维表。与 `yaml/` 平级独立成包，不依赖
+`mpr.base` 或 `panshi`。Python 为 spec，C++ 为对等实现。
 
 **收什么**：RFC 4180 核心语法、可替换的分隔符 / 引号字符 / 行尾、引号内换行、BOM 处理、空行与
 空字段、解析失败的行号；字节输入上的零拷贝行构造。
@@ -17,6 +17,8 @@
 | `__init__.py` | Python 包门脸，只曝光公开 API |
 | `csv.py` | Python spec：解析器、格式化器、文件读写、零拷贝行构造 |
 | `csv_test.py` | Python 离线用例（56 条，行 / 分支覆盖 100%） |
+| `csv.h` / `csv.cpp` | C++ 实现，CMake 目标 `mpr_csv` |
+| `csv_test.cpp` | C++ 离线用例（75 条断言，行覆盖 100%） |
 | `README.md` | 本说明 |
 | `csv.md` | 功能清单、语义口径、测试与 TODO |
 
@@ -54,4 +56,23 @@ rows = loads_into(b'code,close\nsh600000,10.5\n', Bar, header=True)
 无转义字段是输入 buffer 上的连续区间，不复制；含 `""` 的字段只在该字段上复制一次。字段视图
 引用输入 buffer，行对象存活期间输入不能释放；输入是 `bytearray` 时也不能修改。
 
-各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。
+```cpp
+#include "mpr/csv/csv.h"
+
+struct Bar {
+    std::string_view code;
+    double           close;
+};
+
+const std::string data = "code,close\nsh600000,10.5\n";
+const auto table = mpr::csv::loads_into<Bar>(
+    data,
+    [](std::span<const std::string_view> fields) {
+        return Bar{fields[0], std::stod(std::string(fields[1]))};
+    },
+    mpr::csv::IntoOptions{',', '"', true});
+// table.rows()[0].code 指向 data; table 存活期间有效
+```
+
+C++ 的 `Table<T>` 持有含转义字段的副本，`load_into` 还持有文件字节；`loads_into` 的输入由调用方
+负责存活。各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。
