@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-08T00:16:31+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-08T00:24:04+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/196 |
 
 ## 正文
@@ -51,3 +51,9 @@
 - `cargo fmt --check -p quant1x-mpr` 与 `cargo clippy -p quant1x-mpr -- -D warnings` 通过；
 - `csv.md` 五节与五门语言列 / 行齐全，Rust 状态更新为已落地，测试与覆盖率按实测填写；
 - 编码 UTF-8 无 BOM、LF、末尾一个换行。
+
+## 评论（1）
+
+### 1. 2026-12-08T00:23:59+01:00 · wangfeng
+
+已随 81359a9 落地：新增 mpr/csv/csv.rs（loads / load / dumps / dump、loads_into / load_into、Cell、CsvError、FileError），29 条用例；cargo llvm-cov 函数 100%、行 99.59%、区域 99.46%；cargo fmt / clippy 通过。Go / Zig 仍待补。
