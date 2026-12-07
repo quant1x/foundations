@@ -2,11 +2,21 @@
 # Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 # SPDX-License-Identifier: MIT
 
+"""panshi 的用户配置
+
+配置文件按 `~/runtime/etc/quant1x.yaml` → `~/.quant1x/quant1x.yaml` 的顺序定位，解析走
+`mpr.yaml`，不引入第三方 YAML 依赖。数据目录由配置里的 `basedir` 派生，缺省落在
+`~/.quant1x/data`；元数据目录固定为 `~/.quant1x/meta`。
+
+本模块只依赖 `mpr.base.filesystem`（主目录）与 `mpr.yaml`（解析），不反向依赖 `mpr.base`
+其余部件。规则口径见同目录 `README.md`。
+"""
+
 import os
 
-import yaml
-
 from mpr.base import filesystem
+from mpr.yaml import YamlError, load
+
 
 def get_quant1x_config_filename() -> str:
     """配置文件的查找路径: `~/runtime/etc/quant1x.yaml` 优先, 不存在则用 `~/.quant1x/quant1x.yaml`
@@ -26,7 +36,6 @@ def get_quant1x_config_filename() -> str:
     return yaml_filename
 
 
-# 安全加载YAML配置
 def load_config(file_path: str) -> dict:
     """安全加载 YAML 配置: 任何读取或语法问题都转成 `ValueError`
 
@@ -35,17 +44,23 @@ def load_config(file_path: str) -> dict:
     :raises ValueError: 文件不存在、YAML 语法错误或读取失败
     """
     try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f) or {}
-            return config
+        return load(file_path).value or {}
     except FileNotFoundError:
-        raise ValueError(f"配置文件 {file_path} 不存在")
-    except yaml.YAMLError as e:
-        raise ValueError(f"YAML格式错误: {e!s}")
-    except Exception as e:
-        raise ValueError(f"加载配置失败: {e!s}")
+        raise ValueError(f"配置文件 {file_path} 不存在") from None
+    except YamlError as e:
+        raise ValueError(f"YAML格式错误: {e!s}") from None
+    except OSError as e:
+        raise ValueError(f"加载配置失败: {e!s}") from None
+
 
 class Quant1XConfig:
+    """进程级配置单例: 首次取用时读配置并派生数据目录
+
+    :ivar meta_path: 元数据路径
+    :ivar data_path: 数据目录
+    :ivar kline_path: K 线路径
+    """
+
     _instance = None
 
     def __new__(cls):
@@ -75,10 +90,11 @@ class Quant1XConfig:
 
         if not self.data_path:
             self.data_path = os.path.join(self.__default_main_path, 'data')
-        self.data_path= os.path.expanduser(self.data_path)
+        self.data_path = os.path.expanduser(self.data_path)
         # 数据路径
         self.kline_path = os.path.join(self.data_path, 'day')
         """str: K线路径 """
+
 
 # 创建配置单例
 config = Quant1XConfig()

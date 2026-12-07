@@ -1,6 +1,6 @@
 # base：通用能力层
 
-配置、文件、日志、时间戳、网络、交易所适配、数值，以及进程环境与项目布局推演。`panshi/tool` 下的
+文件、日志、时间戳、网络、交易所适配、数值，以及进程环境与项目布局推演。`panshi/tool` 下的
 工具只借用这里的项目布局部分（`environment` / `filesystem` / `dotenv` / `globmatch`），其余模块供
 `mpr` / `panshi` 与源码树内的存量代码使用。
 
@@ -32,8 +32,7 @@
 | `device.py` / `.rs` / `.h` / `.cpp` / `.go` / `.zig` / `device.md` | 操作系统页大小；五语言对等实现 |
 | `pattern.py` / `version.py` | 单例、版本读取 |
 | `vercmp.py` / `vercmp.zig` / `vercmp.md` | 多版本体系解析与排序（SemVer / PEP 440 / Go / Debian / RPM / Maven / 数字段） |
-| `cache.py` / `market.py` / `config.py` | 行情缓存、市场定义、YAML 配置读取 |
-| `base.py` | 上述模块共用的基础定义 |
+| `cache.py` / `market.py` | 行情缓存、市场定义 |
 | `types.py` / `types.md` | 跨语言标量类型契约（`i8..u64` / `f32` / `f64`） |
 
 ## 分发

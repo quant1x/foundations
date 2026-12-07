@@ -83,8 +83,8 @@ def root() -> Path:
     """缓存根: `PANSHI_TZDB_DIR` 优先, 否则取 `<homedir>/.quant1x/meta/tzdb`。
 
     `homedir()` 认 `PANSHI_HOME` / `HOME` / `USERPROFILE`, 与 `mpr.base` 的其余数据根同源。
-    这里不直接读 `mpr.base.base.config.meta_path`: 那条路径会 import PyYAML, 而运行时
-    依赖只有 `holidays` 与 `requests`。
+    这里不直接取 `mpr.config` 的 `meta_path`: 导入它会解析用户配置文件并建立配置单例,
+    而本模块的运行时依赖只有 `holidays` 与 `requests`。
 
     :return: 缓存根目录(可能尚未创建)
     """

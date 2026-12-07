@@ -9,7 +9,8 @@ from functools import cache
 
 import pandas as pd
 
-from mpr.base import base, timestamp
+from mpr.base import timestamp
+from mpr.config import config
 
 
 class MarketType(Enum):
@@ -274,7 +275,7 @@ def __calendar() -> pd.Series:
 
     :return: 交易日一列, 元素为 `YYYY-MM-DD` 文本
     """
-    fn = os.path.join(base.config.meta_path, "calendar")
+    fn = os.path.join(config.meta_path, "calendar")
     df = pd.read_csv(fn)
     return df['date']
 
