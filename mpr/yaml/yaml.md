@@ -101,7 +101,7 @@ Rust / C++ / Go / Zig 只用各自标准库。这是硬约束：`mpr` 随 `pansh
 | --- | --- | --- | --- |
 | Python | `coverage` | 100%（行 / 分支） | `python -m coverage run --branch --source=mpr.yaml.yaml -m mpr.yaml.yaml_test && python -m coverage report` |
 | Rust | `cargo-llvm-cov` | 100%（行 / 函数 / 区域） | `cargo llvm-cov --lib -p quant1x-mpr -- yaml` |
-| C++ | `llvm-cov` | 不设门槛，记录快照 | `clang++ -fprofile-instr-generate -fcoverage-mapping` ＋ `llvm-profdata` / `llvm-cov` |
+| C++ | `llvm-cov` / `OpenCppCoverage` | 100%（行 / 区域 / 函数 / 分支；OpenCppCoverage 行） | `clang++ -fprofile-instr-generate -fcoverage-mapping` ＋ `llvm-profdata` / `llvm-cov`；OpenCppCoverage 命令见 §4.2 |
 | Go | `go test -cover` | 100%（语句） | `go test -cover ./mpr/yaml/` |
 | Zig | `kcov`（DWARF，Linux / macOS） | 100%（行，Linux / WSL） | `zig test ... -O Debug -fllvm --test-no-exec` ＋ `kcov --include-pattern=mpr/yaml/yaml.zig` |
 
@@ -113,6 +113,24 @@ C++ 用 clang 插桩复核：行 1411 / 1411、区域 1112 / 1112、函数 70 / 
 100%，未加排除标注。`FlowParser` 只在引号扫描保留显式的块尾判断，其余配平后不可达的边界读取改用
 `at()`；`dump` 在 `close()` 后检查流状态。`dump` 的写失败分支用 Windows 文件锁（`LockFile`）触发，
 覆盖了缓冲区直到 `close()` 才失败的路径。
+
+OpenCppCoverage 0.9.9.0（MSVC PDB）复核行覆盖：用 `/Od /Zi` 编译、`/DEBUG` 链接（普通 Release
+没有 PDB），`yaml.cpp` 973 / 973、`yaml.h` 9 / 9，均为 100%。MSVC 会把 `}` / `} else {` / `catch`
+行单独映射成序列点，未排除时是 1143 / 1150（99.39%）；这些行不是可执行语句，按工具约定用
+`--excluded_line_regex "^[[:space:]]*[}].*$"` 排除。OpenCppCoverage 只给行覆盖，分支仍以
+llvm-cov 为准。
+
+```bat
+cmake -S . -B build/cov-dynamic -G "Visual Studio 17 2022" -A x64 -T v143 ^
+  -DCMAKE_TOOLCHAIN_FILE=build/release-dynamic/generators/conan_toolchain.cmake ^
+  -DCMAKE_CONFIGURATION_TYPES=Release ^
+  -DCMAKE_CXX_FLAGS_RELEASE="/Od /Zi" -DCMAKE_EXE_LINKER_FLAGS_RELEASE="/DEBUG"
+cmake --build build/cov-dynamic --target mpr_yaml_test --config Release
+OpenCppCoverage.exe --sources "%CD%\mpr\yaml" ^
+  --excluded_sources "%CD%\mpr\yaml\yaml_test.cpp" ^
+  --excluded_line_regex "^[[:space:]]*[}].*$" ^
+  --export_type=cobertura:temp\occ.xml -- build\cov-dynamic\Release\mpr_yaml_test.exe
+```
 
 Zig 仍没有官方的 `zig test --coverage`（上游 #352 未实现），`-ffuzz` 的 sancov 插桩在 PE/COFF
 上也编不过。但 kcov 走 DWARF、不需要插桩，可以在 Linux / macOS 上直接测 Zig。在本机 WSL
