@@ -43,8 +43,12 @@
   `zig fmt --check` 干净；
 - `mpr/yaml/yaml.md` 的 §1 / §2 状态与载体同步，目录 `README.md` 文件表补齐。
 
-## 评论（1）
+## 评论（2）
 
 ### 1. 2026-12-07T04:41:07+01:00 · wangfeng
 
 已随 032bd67 落地：C++ / Go / Zig 对等实现与用例通过；仓内 201 个 YAML 的格式化文本与 Python 逐字节一致；gofmt / go vet / clang-format / zig fmt 干净。C++ 本机以 clang++ 构建验证，MSVC 预设因 Conan 缺 libcurl/openssl prebuilt 未跑。
+
+### 2. 2026-12-07T05:13:15+01:00 · wangfeng
+
+Conan 预编译已补齐并验证：本机以 --build=missing 从源码构建 openssl/3.6.4 与 libcurl/8.21.0 并写入本地缓存；随后 conan install 1.3s 完成，cmake --preset release-dynamic 配置成功，MSVC v143 构建 mpr_yaml_test 通过，ctest -R mpr_yaml 通过（1/1）。
