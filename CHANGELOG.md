@@ -3,6 +3,213 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-08
+### Changed
+- feat[python]:新增 mpr.yaml 的 YAML 读取与保注释格式化
+  - 工单：180
+  - 新增 mpr/yaml 包：只依赖标准库的解析、节点树、保注释格式化与文件读写
+  - 覆盖块 / 流式集合、块标量、跨行裸标量、类型解析；锚点 / 标签 / 多文档 / 复杂键显式抛错
+  - 用例 63 条，行与分支覆盖率 100%
+  - 验证：python -m mpr.yaml.yaml_test；coverage run --branch 报告 100%；ruff / pyright 干净
+- feat[python,rust]:补 mpr.yaml 的 Rust 对等实现
+  - 工单：181
+  - 新增 mpr/yaml/yaml.rs 与 yaml_test.rs：零三方依赖，API / 类型 / 注释模型 / 版式与 Python 对位
+  - Python spec 修正非法 \U 码点的失败类型，并补对应用例
+  - Rust 48 条用例，行 / 函数覆盖 100%；全仓 201 个 YAML 的格式化文本与 Python 逐字节一致
+  - 验证：cargo test -p quant1x-mpr；cargo fmt / clippy；python -m mpr.yaml.yaml_test；ruff / pyright
+- docs[multi]:补 181 台账与关单记录
+  - 工单：181
+  - 181 台账补落地评论、关闭时间与索引状态
+- feat[multi]:补 mpr.yaml 的 C++ / Go / Zig 对等实现
+  - 工单：182
+  - 新增 mpr/yaml 的 C++（mpr_yaml 静态库）、Go（包 yaml）与 Zig 实现及用例
+  - 三侧与 Python / Rust 同一批语义；仓内 201 个 YAML 的格式化文本逐字节一致
+  - C++ 88 条断言、Go 38 条、Zig 8 组；gofmt / go vet / clang-format / zig fmt 干净
+  - 验证：go test ./mpr/yaml/；clang++ 构建并通过 yaml_test；zig test / zig build test；Python 与 Rust 用例照常
+- docs[multi]:补 182 台账与关单记录
+  - 工单：182
+  - 182 台账补落地评论、关闭时间与索引状态
+- docs[multi]:补 182 的 Conan 预编译验证记录
+  - 工单：182
+  - 182 台账追加 MSVC v143 + CMake/Conan 验证评论
+- test[go,zig]:补 mpr.yaml 的 Go / Zig 用例与覆盖率记录
+  - 工单：182
+  - Go 补根节点写出、浮点格式、全转义、流式键类型与错误分支用例，语句覆盖 91.2% → 97.7%
+  - Zig 补根节点、数值边界、流式键类型、全转义与裸 `-` 嵌套用例（13 组）
+  - yaml.md 记录 C++ 覆盖率缺口（行 82.86% / 分支 75.96%），按决定暂搁置
+- docs[multi]:补 182 的 Go / Zig 用例与覆盖率记录
+  - 工单：182
+  - 182 台账追加 Go 97.7%、Zig 13 组与 C++ 缺口搁置说明
+- test[go]:补齐 mpr.yaml 的 Go 语句覆盖率到 100%
+  - 工单：182
+  - Go 用例 52 → 55 条，语句覆盖 97.7% → 100%
+  - 覆盖接口标记、panic 分支、IO 失败、极值整数、嵌套错误传播与剩余防御路径
+  - yaml.md 将 Go 覆盖率门槛收紧为 100%（语句），README 计数同步
+- docs[multi]:补 182 的 Go 100% 覆盖率记录
+  - 工单：182
+  - 182 台账追加 Go 55 条 / 语句覆盖 100% 评论
+- test[rust,cpp]:补齐 mpr.yaml 的 Rust 区域覆盖与 C++ 覆盖率
+  - 工单：183
+  - Rust 用例 48 → 49 条：新增 21 个最小失败输入，把 27 个 `?` 错误传播与短路区域清零，行 / 函数 / 区域均 100%
+  - C++ 断言 88 → 141 条：补转义全表、UTF-8 多字节、数值边界、浮点格式、流式引号、空集合写出与文件错误前缀
+  - C++ 覆盖率：行 82.86% → 99.44%、区域 88.32% → 99.50%、函数 97.14% → 100%
+  - 清掉为覆盖率暴露的死分支：`parse_float` 的 strtod 结束位置、`format_float` 的 `e` 缺失与 stoi 回落、`parse_plain` 折叠后回车清理
+  - 空集合写出改走 `inline_scalar`，输出不变且消除两处不可达分支
+  - 用例数、覆盖率快照与剩余不可达点同步进 `yaml.md` / `README.md`；C++ 侧 201 个 YAML 仍逐字节对拍一致
+- docs[multi]:补 183 台账与关单记录
+  - 工单：183
+  - 183 台账补落地评论、关闭时间与索引状态
+- test[cpp]:补齐 mpr.yaml 的 C++ 分支覆盖
+  #184
+
+  - 新增 C++ 用例覆盖类型前缀大小写、浮点扫描、引号/转义边界、块标量指示符、流式跨行等
+  - 清理已证实不可达的守卫分支，不改变解析/格式化语义
+  - 分支 880/890（98.88%），行 1413/1421，区域 1143/1147，函数 70/70
+  - 剩余 10 个分支与 4 个区域/8 行在 yaml.md §4.2 记录
+- test[cpp]:把 mpr.yaml 的 C++ 覆盖率补到 100%
+  #184
+
+  - FlowParser 的边界读取改用 at()，去掉配平后不可达的显式守卫
+  - dump 在 close() 后检查流状态，覆盖缓冲区直到关闭才失败的写错误
+  - 新增 Windows 文件锁用例触发 close() 写失败，断言 196 条
+  - clang llvm-cov 行 / 区域 / 函数 / 分支四项 100%，未加排除标注
+- fix[cpp]:恢复流式引号扫描的块尾判断
+  #184
+
+  - 引号扫描保留 while (pos_ < size) 与块尾语法错误，避免畸形输入抛 std::out_of_range
+  - 其余配平后不可达的边界读取仍用 at()
+  - 新增 [1','}] 用例覆盖引号扫描出口，断言 197 条
+  - 行 / 区域 / 函数 / 分支四项仍为 100%，未加排除标注
+- test[zig]:补齐 mpr.yaml 的 Zig 行覆盖
+  #185
+
+  - Zig 用例 13 → 18 组，覆盖 CRLF / BOM、流式与键引号、转义全表、空集合、浮点与分配失败
+  - 把 unquoteSingle / unquoteDouble / scalarFromText 收紧为非空 *Parser，删除 parserAllocator 空回退
+  - kcov（Linux 目标，-O Debug -fllvm）行覆盖 922 / 922 = 100%
+  - yaml.md §4.2 记录 kcov 命令与 WSL / Windows 差异
+- test[zig]:补 mpr.yaml 的 Zig 边界用例
+  #185
+
+  - 补负数 inf / nan、正负号单值、浮点格式、根引号标量、块标量 |+ 与空块、流式引号键
+  - kcov 行覆盖保持 922 / 922 = 100%
+  - yaml.md 说明 kcov 的 taken/total 是行内基本块，不是分支覆盖
+- test[zig]:补 mpr.yaml 的 Zig 覆盖边界用例
+  #185
+
+  - 补负数 inf / nan、正负号单值、浮点格式、根引号标量、块标量 |+ 与空块、流式引号键
+  - dumps 也走 checkAllAllocationFailures，覆盖格式化阶段的分配失败
+  - kcov 行覆盖保持 922 / 922 = 100%
+- docs[cpp]:补 mpr.yaml 的 OpenCppCoverage 复核记录
+  #184
+
+  - 记录 /Od /Zi + /DEBUG 构建与 OpenCppCoverage 命令
+  - yaml.cpp 973 / 973、yaml.h 9 / 9，行覆盖 100%
+  - 未排除闭括号行时 1143 / 1150；MSVC 把 `}` / `} else {` / `catch` 单独映射成序列点
+  - OpenCppCoverage 只给行覆盖，分支仍以 llvm-cov 的 858 / 858 为准
+- docs[multi]:补五门语言的覆盖率测试方法
+  #184 #185
+
+  - 新增 §7.6：Python / Rust / C++ / Go / Zig 的覆盖率命令、门槛与记录口径
+  - C++ 同时记录 llvm-cov 与 OpenCppCoverage，分支以 llvm-cov 为准
+  - Zig 记录 kcov / WSL、-fllvm 与行覆盖口径
+  - AGENTS.md 索引补「跑覆盖率」
+- docs[java]:补 JDK 8–21 的覆盖率测试方法
+  #184 #185
+
+  - CONTRIBUTING §7.6 增加 Java 行与 JaCoCo 小节
+  - 覆盖 Maven / Gradle / Ant、JDK 8/11/17/21 版本矩阵与常见坑
+  - 说明 Cobertura / OpenClover 的适用边界
+- docs[mpr]:更新 yaml TODO 的现状与阻塞
+  #180
+
+  - 三条待办改为「待建单」，#180 已关闭不再作为跟踪单
+  - 切换调用方补日期类型阻塞：PyYAML 的 datetime.date 与 mpr.yaml 的字符串，201 个 YAML 有 2764 处差异
+- feat[python,rust,cpp,zig]:yaml 支持锚点别名、core 标签与多文档
+  - #186
+  - Python spec 新增 `_Segment` / `_split_stream` / `_parse_stream`、`loads_all` / `load_all` /
+    `dumps_all`，以及 `_read_properties` / `_coerce_text` / `_resolve_alias` / `_finish`；
+    `_Parser.anchors` 与 `_FlowParser.anchors` 承载锚点表，core 标签共 7 个。
+  - Rust 同步：`Segment` / `split_stream` / `loads_all` / `load_all` / `dumps_all`，
+    `Parser.anchors`、`CORE_TAGS`、`resolve_alias`、`finish`，`FlowParser` 改为借用锚点表。
+  - C++ 同步：`split_stream` / `parse_stream` / `loads_all` / `load_all` / `dumps_all`，
+    `Parser::anchors_`、`core_tags`、`resolve_alias`、`finish`，`Properties` 用 `std::optional`。
+  - Zig 同步：`splitStream` / `loadsAll` / `loadAll` / `dumpsAll`，`Parser.anchors`（StringHashMap）、
+    `core_tags`、`resolveAlias`、`finish`，`FlowParser` 持有 `*Parser`。
+  - 用例：Python 76 条、Rust 64 条、C++ 312 条断言、Zig 34 组，覆盖锚点 / 标签 / 多文档的全部
+    失败路径与错误行号重定位。
+  - 覆盖率：Python 行 1099 / 分支 592、Rust 行 2169 / 函数 114 / 区域 1813、C++ 行 1840 / 区域
+    1440 / 函数 93 / 分支 1088、Zig 行 1122，均为 100%。
+  - `yaml.md`、`mpr/yaml/README.md` 与四门语言的模块说明同步；§5 删掉已完成的锚点一行，补 Go 待办。
+- feat[go]:yaml 支持锚点别名、core 标签与多文档
+  - #186
+  - 新增 `LoadsAll` / `LoadAll` / `DumpsAll`；`Loads` 遇到多份文档时按第二份文档的 `---` 行号报错，
+    `parseStream` 把段内行号加上段首偏移还原成原文行号。
+  - `parser.anchors` 承载锚点表；新增 `readProperties` / `coerceText` / `resolveAlias` / `finish` /
+    `bind`，`scalarFromText` 与 `parsePlain` 增加可选标签参数，`parseKey` 支持别名键与带标签的键。
+  - `flowParser` 借用同一张锚点表，新增 `readPropertiesFlow` / `finishFlow`，流式集合里的锚点、
+    别名与标签一并支持。
+  - 用例 55 → 71 条：锚点 / 别名、core 标签、多文档流与全部失败路径；`go test -cover` 语句覆盖
+    100%。与 Python 对拍 80 个高级语法输入，`dumps` 文本与错误类别全部一致。
+  - `yaml.md` §1 / §2 / §4.1 / §5 与 `mpr/yaml/README.md` 同步；§5 删掉 Go 待办一行。
+- feat[python,rust,cpp,go,zig]:yaml 支持合并键 `<<`
+  - #187
+  - Python spec 新增 `_merge_sources` / `_merge_into` / `_place_entry`，块映射与流式映射共用；
+    `_add_entry` 在裸 `<<` 上走合并路径，显式键覆盖合并值时按「键 → 条目下标」原位替换。
+  - Rust / C++ / Go / Zig 同步：`merge_sources`、`merge_into`、`place_entry`，映射解析的
+    去重集合换成「显式键集合 + 合并键下标表」两张表。
+  - 只有裸 `<<` 是合并键，`'<<'` / `"<<"` 仍是普通键；写出时按合并结果展开，不保留 `<<`。
+  - 用例：Python 83、Rust 71、C++ 336 条断言、Go 78、Zig 41；覆盖块 / 流式合并、序列合并、
+    覆盖顺序、位置保留与全部失败路径。
+  - 覆盖率：Python 行 1128 / 分支 608、Rust 行 1892 / 函数 118 / 区域 2246、C++ 行 1891 /
+    区域 1454 / 函数 88 / 分支 1112、Go 语句、Zig 行 1156，均为 100%。
+  - 与 Python 对拍 91 个语法输入，Go 的 `dumps` 与错误类别全部一致；仓内 201 个 YAML 输出不变。
+  - `yaml.md` §2 / §4 / §5 与 `mpr/yaml/README.md` 同步；§5 的「复杂键与合并键」改成只剩复杂键。
+- feat[python,rust,cpp,go,zig]:yaml 支持复杂键 `? `
+  - #188
+  - Python spec 新增 `_is_explicit_key` / `_is_value_indicator` / `_add_explicit` /
+    `_parse_explicit_value`；`_parse_node` 把 `?` 行路由到 `_parse_mapping`，块映射循环遇到
+    `?` 行时交给 `_add_explicit`。
+  - Rust / C++ / Go / Zig 同步：`is_explicit_key`、`is_value_indicator`、`add_explicit`、
+    `parse_explicit_value`；序列项与流式映射里的 `?` 键继续抛未实现。
+  - 语义：键只收标量；`:` 行必须与 `?` 对齐；无 `:` 行、`:` 行为空、下一行仍是 `?` 时值为空；
+    行内 `? a: 1` 抛未实现；`? <<` 是普通键；写出时按 `key: value` 输出。
+  - 用例：Python 92、Rust 80、C++ 368 条断言、Go 86、Zig 49。
+  - 覆盖率：Python 行 1163 / 分支 624、Rust 行 1980 / 函数 122 / 区域 2332、C++ 行 1942 /
+    区域 1495 / 函数 92 / 分支 1144、Go 语句、Zig 行 1184，均为 100%。
+  - 与 Python 对拍 53 个语法输入，Go 的 `dumps` 与错误类别全部一致；仓内 201 个 YAML 输出不变。
+  - `yaml.md` §2 / §4 / §5 与 `mpr/yaml/README.md` 同步；§5 只剩调用方切换一条。
+- feat[python,rust,cpp,go,zig]:yaml 日期标量按 PyYAML 解析成 date
+  - #189
+  - Python spec 新增 `_DATE_RE`，`_resolve_plain(text, line)` 增加日期分支，产出 `datetime.date`；
+    `_inline` / `_value_node` 认日期，`_plain_safe` 把非法日期的解析异常当作「不能裸写」。
+  - Rust / C++ / Go / Zig 各新增日期类型（`Date`）与取值分支；五门共用同一套语法判定
+    （四位年-两位月-两位日）与日历校验（闰年、大小月、年份 1–9999）。
+  - 键仍按字符串处理，`2004-03-31: 1` 的键是字符串；带时间的完整时间戳保持字符串；
+    看起来像日期但作为字符串持有的文本写出时加引号，往返后仍是字符串。
+  - 用例：Python 95、Rust 83、C++ 401 条断言、Go 89、Zig 54。
+  - 覆盖率：Python 行 1175 / 分支 628、Rust 行 2023 / 函数 127 / 区域 2389、C++ 行 1991 /
+    区域 1552 / 函数 97 / 分支 1192、Go 语句、Zig 行 1211，均为 100%。
+  - 与 PyYAML 对 201 个 YAML 做类型对拍，2764 处 date/str 差异归零；Go 与 Python 的 `dumps`
+    输出逐字节一致。
+  - `yaml.md` §2 类型表 / §4 / §5 与 `mpr/yaml/README.md` 同步。
+- refactor[mpr]:config 从 base 迁出，与 base 同级
+  #191
+  - 新增 mpr/config：配置文件定位、load_config、Quant1XConfig 单例与离线用例
+  - 删除 mpr/base/config.py 与 mpr/base/base.py；解析改走 mpr.yaml，失败统一转 ValueError
+  - mpr/base 的 cache / exchange 改从 mpr.config 取数据与元数据路径
+  - 同步 mpr/README.md、mpr/base/README.md 与 panshi/data/tzdb.py 的路径说明
+- refactor[python]:labs/sta 的 YAML 读写切换到 mpr.yaml
+  #190
+  - 48 处 yaml.safe_load 改为 loads(...).value，11 处 safe_dump 改为 dumps
+  - 28 个文件的 import yaml 换成 from mpr.yaml，含 13 处局部导入
+  - yaml.md §1 / §3 / §5 同步：入向依赖改为 mpr/config 与 labs/sta，TODO 改为暂无
+- docs[yaml]:功能表补配置项样本，TODO 收口
+  #192
+  - §2 功能表加「样本（YAML）」列，14 项各给最小输入，逐条实跑验证取值
+  - §5 收口为「当前无待办项」，删掉与 §2 重复的状态回顾与取舍复述
+  - §1 的标签由「当前位置与下一步」改为「当前位置」
+- release version 0.5.2
+
 ## [0.5.1] - 2026-12-05
 ### Changed
 - fix[python]:发布清理跳过符号链接与 stat 失败
@@ -6977,7 +7184,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...HEAD
+[0.5.2]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...v0.5.2
 [0.5.1]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...v0.5.1
 [0.5.0]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...v0.5.0
 [0.4.0]: https://codeberg.org/quant1x/foundations/compare/v0.3.1...v0.4.0
