@@ -223,5 +223,5 @@
 | [#191](191-config-从-base-迁出-与-base-同级.md) | 重构[mpr]:config 从 base 迁出，与 base 同级 | closed | area/工具 / kind/任务 / status/已完成 |
 | [#192](192-功能表补配置项样本-todo-收口.md) | 文档[mpr/yaml]:功能表补配置项样本，TODO 收口 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#193](193-标准库-csv-读写.md) | 特性[mpr/csv]:标准库 CSV 读写 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#194](194-零拷贝读取与泛型行类型.md) | 特性[mpr/csv]:零拷贝读取与泛型行类型 | open | area/工具 / kind/特性 |
+| [#194](194-零拷贝读取与泛型行类型.md) | 特性[mpr/csv]:零拷贝读取与泛型行类型 | closed | area/工具 / kind/特性 / status/已完成 |
 <!--ISSUES_END-->
