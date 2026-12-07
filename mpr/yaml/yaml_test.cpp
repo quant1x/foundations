@@ -335,7 +335,14 @@ namespace {
                                         "a: |x\n  x\n"}) {
             check("error/" + text.substr(0, 8), raises_any(text));
         }
-        check("error/unsupported-complex", raises([] { (void)loads("? a\n: 1\n"); }, ErrorKind::unsupported));
+        for (const std::string &text : {std::string("? [1]\n: x\n"),
+                                        std::string("? {a: 1}\n: x\n"),
+                                        std::string("?\n: 1\n"),
+                                        std::string("? a: 1\n"),
+                                        std::string("- ? a\n  : 1\n"),
+                                        std::string("{? a: 1}\n")}) {
+            check("error/unsupported-complex", raises([&text] { (void)loads(text); }, ErrorKind::unsupported));
+        }
         check("error/unsupported-flow-key", raises_any("a: 1\n[1]: 2\n"));
         check("error/unsupported-brace-key", raises_any("a: 1\n{b}: 2\n"));
         check("error/unsupported-directive",
@@ -560,6 +567,60 @@ b: !!str *x
         }
         check("adv/error-multi", raises_any("a: 1\n...\nb: 2\n"));
         check("adv/error-inline-marker", raises([] { (void)loads("--- a\n"); }, ErrorKind::unsupported));
+    }
+
+    void explicit_keys() {
+        const Document single = parsed("? a\n: 1\n");
+        check("explicit/single", is_int(lookup(*single.root, "a"), 1));
+        const Document multi = parsed("? a\n: 1\n? b\n: 2\n");
+        check("explicit/multi-a", is_int(lookup(*multi.root, "a"), 1));
+        check("explicit/multi-b", is_int(lookup(*multi.root, "b"), 2));
+        const Document quoted = parsed("? 'a:b'\n: 1\n");
+        check("explicit/quoted", is_int(lookup(*quoted.root, "a:b"), 1));
+
+        const Document empty_eof = parsed("? a\n");
+        check("explicit/empty-eof", is_null(lookup(*empty_eof.root, "a")));
+        const Document empty_colon = parsed("? a\n:\n");
+        check("explicit/empty-colon", is_null(lookup(*empty_colon.root, "a")));
+        const Document two_keys = parsed("? a\n? b\n: 2\n");
+        check("explicit/two-keys-a", is_null(lookup(*two_keys.root, "a")));
+        check("explicit/two-keys-b", is_int(lookup(*two_keys.root, "b"), 2));
+        const Document plain_next = parsed("? a\nb: 2\n");
+        check("explicit/plain-next-a", is_null(lookup(*plain_next.root, "a")));
+        check("explicit/plain-next-b", is_int(lookup(*plain_next.root, "b"), 2));
+
+        const Document block = parsed("? a\n: |\n  x\n");
+        check_string("explicit/block", std::get<std::string>(lookup(*block.root, "a").data), "x\n");
+        const Document flow = parsed("? a\n: [1, 2]\n");
+        check("explicit/flow", std::get<std::shared_ptr<Sequence>>(lookup(*flow.root, "a").data)->items.size() == 2);
+        const Document nested_value = parsed("? a\n:\n  b: 1\n");
+        check("explicit/nested-value", is_int(lookup(lookup(*nested_value.root, "a"), "b"), 1));
+
+        const Document nested = parsed("outer:\n  ? a\n  : 1\n");
+        check("explicit/nested", is_int(lookup(lookup(*nested.root, "outer"), "a"), 1));
+        const Document dedent = parsed("outer:\n  ? a\nnext: 1\n");
+        check("explicit/dedent-a", is_null(lookup(lookup(*dedent.root, "outer"), "a")));
+        check("explicit/dedent-next", is_int(lookup(*dedent.root, "next"), 1));
+
+        check_string("explicit/comment-head", dumps(parsed("? a  # 说明\n: 1\n")), "a: 1  # 说明\n");
+        check_string("explicit/comment-value", dumps(parsed("? a\n: 1  # 后置\n")), "a: 1  # 后置\n");
+        check("explicit/merge-literal", is_int(lookup(*parsed("? <<\n: 1\n").root, "<<"), 1));
+
+        check("explicit/duplicate", raises_any("? a\n: 1\n? a\n: 2\n"));
+        check("explicit/duplicate-plain", raises_any("? a\n: 1\na: 2\n"));
+
+        for (const std::string &text :
+             {std::string("? \"a\\q\"\n: 1\n"), std::string("? a\n: [1\n"), std::string("? a\n\t: 1\n")}) {
+            check("explicit/error", raises_any(text));
+        }
+
+        const Document    document = parsed("? a\n: 1\n? b\n: [1]\n");
+        const std::string text     = dumps(document);
+        check("explicit/round-dump", text.find("? ") == std::string::npos);
+        const Document round = parsed(text);
+        check("explicit/round-a", is_int(lookup(*round.root, "a"), 1));
+        check("explicit/round-b",
+              std::get<std::shared_ptr<Sequence>>(lookup(*round.root, "b").data)->items.size() == 1);
     }
 
     void merge() {
@@ -928,6 +989,7 @@ int main() {
     emission_edges();
     advanced();
     merge();
+    explicit_keys();
     advanced_edges();
     if (failures == 0) {
         std::cout << "all yaml tests passed\n";

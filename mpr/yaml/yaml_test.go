@@ -483,8 +483,18 @@ func TestRejectedInputs(t *testing.T) {
 }
 
 func TestUnsupportedInputs(t *testing.T) {
-	if _, err := Loads("? a\n: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
-		t.Errorf("复杂键: %v", err)
+	inputs := []string{
+		"? [1]\n: x\n",
+		"? {a: 1}\n: x\n",
+		"?\n: 1\n",
+		"? a: 1\n",
+		"- ? a\n  : 1\n",
+		"{? a: 1}\n",
+	}
+	for _, text := range inputs {
+		if _, err := Loads(text); err == nil || err.(*Error).Kind != KindUnsupported {
+			t.Errorf("%q: %v", text, err)
+		}
 	}
 	if _, err := Loads("%YAML 1.2\n---\na: 1\n"); err == nil || err.(*Error).Kind != KindUnsupported {
 		t.Fatalf("directive: %v", err)
@@ -1255,5 +1265,108 @@ func TestMergeRoundTrip(t *testing.T) {
 	value := parsed(t, text).Value()
 	if got := lookup(t, lookup(t, value, "c"), "a"); got != int64(1) {
 		t.Fatalf("c.a: %#v", got)
+	}
+}
+
+func TestExplicitKey(t *testing.T) {
+	if got := lookup(t, parsed(t, "? a\n: 1\n").Value(), "a"); got != int64(1) {
+		t.Fatalf("single: %#v", got)
+	}
+	value := parsed(t, "? a\n: 1\n? b\n: 2\n").Value()
+	if got := lookup(t, value, "b"); got != int64(2) {
+		t.Fatalf("b: %#v", got)
+	}
+	if got := lookup(t, parsed(t, "? 'a:b'\n: 1\n").Value(), "a:b"); got != int64(1) {
+		t.Fatalf("quoted: %#v", got)
+	}
+}
+
+func TestExplicitEmptyValue(t *testing.T) {
+	for _, text := range []string{"? a\n", "? a\n:\n"} {
+		if got := lookup(t, parsed(t, text).Value(), "a"); got != nil {
+			t.Errorf("%q: %#v", text, got)
+		}
+	}
+	value := parsed(t, "? a\n? b\n: 2\n").Value()
+	if got := lookup(t, value, "a"); got != nil {
+		t.Fatalf("first: %#v", got)
+	}
+	if got := lookup(t, value, "b"); got != int64(2) {
+		t.Fatalf("second: %#v", got)
+	}
+	value = parsed(t, "? a\nb: 2\n").Value()
+	if got := lookup(t, value, "a"); got != nil {
+		t.Fatalf("plain-a: %#v", got)
+	}
+	if got := lookup(t, value, "b"); got != int64(2) {
+		t.Fatalf("plain-b: %#v", got)
+	}
+}
+
+func TestExplicitBlockValue(t *testing.T) {
+	if got := lookup(t, parsed(t, "? a\n: |\n  x\n").Value(), "a"); got != "x\n" {
+		t.Fatalf("block: %#v", got)
+	}
+	if got := lookup(t, parsed(t, "? a\n: [1, 2]\n").Value(), "a"); !reflect.DeepEqual(got, []any{int64(1), int64(2)}) {
+		t.Fatalf("flow: %#v", got)
+	}
+	if got := lookup(t, parsed(t, "? a\n:\n  b: 1\n").Value(), "a"); !reflect.DeepEqual(got, []Pair{{Key: "b", Value: int64(1)}}) {
+		t.Fatalf("nested: %#v", got)
+	}
+}
+
+func TestExplicitNested(t *testing.T) {
+	if got := lookup(t, lookup(t, parsed(t, "outer:\n  ? a\n  : 1\n").Value(), "outer"), "a"); got != int64(1) {
+		t.Fatalf("outer.a: %#v", got)
+	}
+	value := parsed(t, "outer:\n  ? a\nnext: 1\n").Value()
+	if got := lookup(t, lookup(t, value, "outer"), "a"); got != nil {
+		t.Fatalf("dedent outer.a: %#v", got)
+	}
+	if got := lookup(t, value, "next"); got != int64(1) {
+		t.Fatalf("dedent next: %#v", got)
+	}
+}
+
+func TestExplicitComment(t *testing.T) {
+	if got := Dumps(parsed(t, "? a  # 说明\n: 1\n")); got != "a: 1  # 说明\n" {
+		t.Fatalf("head comment: %q", got)
+	}
+	if got := Dumps(parsed(t, "? a\n: 1  # 后置\n")); got != "a: 1  # 后置\n" {
+		t.Fatalf("value comment: %q", got)
+	}
+}
+
+func TestExplicitMergeIsLiteral(t *testing.T) {
+	if got := lookup(t, parsed(t, "? <<\n: 1\n").Value(), "<<"); got != int64(1) {
+		t.Fatalf("literal: %#v", got)
+	}
+}
+
+func TestExplicitDuplicate(t *testing.T) {
+	expectError(t, "? a\n: 1\n? a\n: 2\n")
+	expectError(t, "? a\n: 1\na: 2\n")
+	inputs := []string{
+		"? \"a\\q\"\n: 1\n",
+		"? a\n: [1\n",
+		"? a\n\t: 1\n",
+	}
+	for _, text := range inputs {
+		expectError(t, text)
+	}
+}
+
+func TestExplicitRoundTrip(t *testing.T) {
+	document := parsed(t, "? a\n: 1\n? b\n: [1]\n")
+	text := Dumps(document)
+	if strings.Contains(text, "? ") {
+		t.Fatalf("写出不应保留 `?`: %q", text)
+	}
+	value := parsed(t, text).Value()
+	if got := lookup(t, value, "a"); got != int64(1) {
+		t.Fatalf("a: %#v", got)
+	}
+	if got := lookup(t, value, "b"); !reflect.DeepEqual(got, []any{int64(1)}) {
+		t.Fatalf("b: %#v", got)
 	}
 }

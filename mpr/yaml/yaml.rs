@@ -9,7 +9,7 @@
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 //! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
+//! 浮点数。**不**实现 `%` 指令、行内 `--- content`, 命中时返回
 //! [`ErrorKind::Unsupported`]; 多行引号标量按语法错误拒绝。
 //! 整数按 `i64` 承载, 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 
@@ -831,6 +831,14 @@ fn split_key(text: &str) -> Option<(&str, &str)> {
     None
 }
 
+fn is_explicit_key(text: &str) -> bool {
+    text == "?" || text.starts_with("? ")
+}
+
+fn is_value_indicator(text: &str) -> bool {
+    text == ":" || text.starts_with(": ")
+}
+
 fn is_sequence_line(text: &str) -> bool {
     text == "-" || text.starts_with("- ")
 }
@@ -1247,8 +1255,8 @@ impl Parser {
         if content.starts_with('%') {
             return Err(YamlError::unsupported(index + 1, "指令未实现"));
         }
-        if content.starts_with("? ") {
-            return Err(YamlError::unsupported(index + 1, "复杂键未实现"));
+        if is_explicit_key(&content) {
+            return Ok(Node::Mapping(self.parse_mapping(indent, None)?));
         }
         if is_sequence_line(&content) {
             return Ok(Node::Sequence(self.parse_sequence(indent, None)?));
@@ -1380,6 +1388,20 @@ impl Parser {
                 return Err(YamlError::syntax(index + 1, "此处应为映射键, 却读到序列项"));
             }
             let (content, inline_comment) = split_comment(&text);
+            if is_explicit_key(content) {
+                let head = self.take_pending(index);
+                self.add_explicit(
+                    &mut mapping,
+                    content,
+                    indent,
+                    index,
+                    inline_comment.map(str::to_string),
+                    head,
+                    &mut explicit,
+                    &mut merged,
+                )?;
+                continue;
+            }
             let Some((raw_key, rest)) = split_key(content) else {
                 return Err(YamlError::syntax(index + 1, "此处应为映射键"));
             };
@@ -1397,6 +1419,72 @@ impl Parser {
             )?;
         }
         Ok(mapping)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_explicit(
+        &mut self,
+        mapping: &mut Mapping,
+        content: &str,
+        indent: usize,
+        index: usize,
+        trailing: Option<String>,
+        head: Vec<String>,
+        explicit: &mut HashSet<String>,
+        merged: &mut HashMap<String, usize>,
+    ) -> Result<(), YamlError> {
+        let rest = content[1..].trim();
+        if rest.is_empty() || rest.starts_with('[') || rest.starts_with('{') {
+            return Err(YamlError::unsupported(index + 1, "非标量键未实现"));
+        }
+        if split_key(rest).is_some() {
+            return Err(YamlError::unsupported(index + 1, "复杂键的值请另起一行"));
+        }
+        let key = self.parse_key(rest, index + 1)?;
+        self.pos = index + 1;
+        let (value, comment) = self.parse_explicit_value(indent)?;
+        let entry = MappingEntry {
+            key,
+            value,
+            head,
+            trailing: trailing.or(comment),
+        };
+        place_entry(mapping, entry, explicit, merged, index + 1)
+    }
+
+    fn parse_explicit_value(&mut self, indent: usize) -> Result<(Node, Option<String>), YamlError> {
+        let Some(next_index) = self.peek_content() else {
+            return Ok((
+                Node::Scalar(Scalar {
+                    value: ScalarValue::Null,
+                    trailing: None,
+                }),
+                None,
+            ));
+        };
+        let next_line = self.lines[next_index].clone();
+        if leading_spaces(&next_line, next_index + 1)? != indent {
+            return Ok((
+                Node::Scalar(Scalar {
+                    value: ScalarValue::Null,
+                    trailing: None,
+                }),
+                None,
+            ));
+        }
+        let (content, inline_comment) = split_comment(next_line.trim());
+        if !is_value_indicator(content) {
+            return Ok((
+                Node::Scalar(Scalar {
+                    value: ScalarValue::Null,
+                    trailing: None,
+                }),
+                None,
+            ));
+        }
+        self.pos = next_index + 1;
+        let value = self.parse_value(content[1..].trim(), indent, next_index)?;
+        Ok((value, inline_comment.map(str::to_string)))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1689,6 +1777,9 @@ impl Parser {
                 head: Vec::new(),
                 trailing: comment,
             });
+        }
+        if is_explicit_key(body) {
+            return Err(YamlError::unsupported(line, "序列项里的复杂键请换行"));
         }
         if is_sequence_line(body) {
             self.pos = index;
@@ -2139,6 +2230,9 @@ impl<'a> FlowParser<'a> {
                 _ => return Err(YamlError::unsupported(self.line, "非标量键未实现")),
             };
             let key = scalar_to_key(&key_value);
+            if !quoted && is_explicit_key(&key) {
+                return Err(YamlError::unsupported(self.line, "流式复杂键未实现"));
+            }
             self.skip();
             if self.pos >= self.text.len() || self.text.as_bytes()[self.pos] != b':' {
                 return Err(YamlError::syntax(self.line, "流式映射缺 `:`"));

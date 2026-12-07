@@ -562,10 +562,19 @@ fn rejected_inputs() {
 
 #[test]
 fn unsupported_inputs() {
-    assert_eq!(
-        loads("? a\n: 1\n").expect_err("应当报错").kind(),
-        ErrorKind::Unsupported
-    );
+    for text in [
+        "? [1]\n: x\n",
+        "?\n: 1\n",
+        "? a: 1\n",
+        "- ? a\n  : 1\n",
+        "{? a: 1}\n",
+    ] {
+        assert_eq!(
+            loads(text).expect_err("应当报错").kind(),
+            ErrorKind::Unsupported,
+            "{text:?}"
+        );
+    }
     assert_eq!(
         loads("%YAML 1.2\n---\na: 1\n")
             .expect_err("应当报错")
@@ -1195,4 +1204,115 @@ fn merge_round_trip() {
         lookup(&value, "c"),
         &mapping(vec![("a", Value::Int(1)), ("d", Value::Int(2))])
     );
+}
+
+#[test]
+fn explicit_scalar_key() {
+    assert_eq!(
+        parsed("? a\n: 1\n").value().expect("文档"),
+        mapping(vec![("a", Value::Int(1))])
+    );
+    assert_eq!(
+        parsed("? a\n: 1\n? b\n: 2\n").value().expect("文档"),
+        mapping(vec![("a", Value::Int(1)), ("b", Value::Int(2))])
+    );
+    assert_eq!(
+        parsed("? 'a:b'\n: 1\n").value().expect("文档"),
+        mapping(vec![("a:b", Value::Int(1))])
+    );
+}
+
+#[test]
+fn explicit_empty_value() {
+    assert_eq!(
+        parsed("? a\n").value().expect("文档"),
+        mapping(vec![("a", Value::Null)])
+    );
+    assert_eq!(
+        parsed("? a\n:\n").value().expect("文档"),
+        mapping(vec![("a", Value::Null)])
+    );
+    assert_eq!(
+        parsed("? a\n? b\n: 2\n").value().expect("文档"),
+        mapping(vec![("a", Value::Null), ("b", Value::Int(2))])
+    );
+    assert_eq!(
+        parsed("? a\nb: 2\n").value().expect("文档"),
+        mapping(vec![("a", Value::Null), ("b", Value::Int(2))])
+    );
+}
+
+#[test]
+fn explicit_block_value() {
+    assert_eq!(
+        parsed("? a\n: |\n  x\n").value().expect("文档"),
+        mapping(vec![("a", Value::Str("x\n".to_string()))])
+    );
+    assert_eq!(
+        parsed("? a\n: [1, 2]\n").value().expect("文档"),
+        mapping(vec![(
+            "a",
+            Value::Sequence(vec![Value::Int(1), Value::Int(2)])
+        )])
+    );
+    assert_eq!(
+        parsed("? a\n:\n  b: 1\n").value().expect("文档"),
+        mapping(vec![("a", mapping(vec![("b", Value::Int(1))]))])
+    );
+}
+
+#[test]
+fn explicit_nested() {
+    assert_eq!(
+        parsed("outer:\n  ? a\n  : 1\n").value().expect("文档"),
+        mapping(vec![("outer", mapping(vec![("a", Value::Int(1))]))])
+    );
+    assert_eq!(
+        parsed("outer:\n  ? a\nnext: 1\n").value().expect("文档"),
+        mapping(vec![
+            ("outer", mapping(vec![("a", Value::Null)])),
+            ("next", Value::Int(1))
+        ])
+    );
+}
+
+#[test]
+fn explicit_comment() {
+    assert_eq!(dumps(&parsed("? a  # 说明\n: 1\n")), "a: 1  # 说明\n");
+    assert_eq!(dumps(&parsed("? a\n: 1  # 后置\n")), "a: 1  # 后置\n");
+}
+
+#[test]
+fn explicit_merge_is_literal() {
+    assert_eq!(
+        parsed("? <<\n: 1\n").value().expect("文档"),
+        mapping(vec![("<<", Value::Int(1))])
+    );
+}
+
+#[test]
+fn explicit_duplicate() {
+    assert!(loads("? a\n: 1\n? a\n: 2\n").is_err());
+    assert!(loads("? a\n: 1\na: 2\n").is_err());
+}
+
+#[test]
+fn explicit_round_trip() {
+    let document = parsed("? a\n: 1\n? b\n: [1]\n");
+    let text = dumps(&document);
+    assert!(!text.contains("? "), "{text:?}");
+    assert_eq!(
+        loads(&text).expect("往返").value().expect("文档"),
+        mapping(vec![
+            ("a", Value::Int(1)),
+            ("b", Value::Sequence(vec![Value::Int(1)]))
+        ])
+    );
+}
+
+#[test]
+fn explicit_errors() {
+    for text in ["? \"a\\q\"\n: 1\n", "? a\n: [1\n", "\u{3f} a\n\t: 1\n"] {
+        assert!(loads(text).is_err(), "{text:?} 应当报错");
+    }
 }

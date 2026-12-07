@@ -191,7 +191,8 @@ test "errors" {
     };
     for (inputs) |text| try expectFailure(allocator, text, .syntax);
     const unsupported = [_][]const u8{
-        "? a\n: 1\n", "%YAML 1.2\n", "a: {[1]: 2}\n", "a: [!x]\n",
+        "? [1]\n: x\n", "? {a: 1}\n: x\n", "?\n: 1\n",  "? a: 1\n", "- ? a\n  : 1\n", "{? a: 1}\n",
+        "%YAML 1.2\n",  "a: {[1]: 2}\n",   "a: [!x]\n",
     };
     for (unsupported) |text| try expectFailure(allocator, text, .unsupported);
 }
@@ -772,6 +773,99 @@ test "merge round trip" {
     try testing.expect(std.mem.indexOf(u8, text, "<<") == null);
     const round = try parseDocument(allocator, text);
     try expectInt(lookupNode(lookup(round, "c"), "a"), 1);
+}
+
+test "explicit scalar key" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "? a\n: 1\n");
+    try expectInt(lookup(document, "a"), 1);
+    document = try parseDocument(allocator, "? a\n: 1\n? b\n: 2\n");
+    try expectInt(lookup(document, "b"), 2);
+    document = try parseDocument(allocator, "? 'a:b'\n: 1\n");
+    try expectInt(lookup(document, "a:b"), 1);
+}
+
+test "explicit empty value" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "? a\n");
+    try expectNull(lookup(document, "a"));
+    document = try parseDocument(allocator, "? a\n:\n");
+    try expectNull(lookup(document, "a"));
+    document = try parseDocument(allocator, "? a\n? b\n: 2\n");
+    try expectNull(lookup(document, "a"));
+    try expectInt(lookup(document, "b"), 2);
+    document = try parseDocument(allocator, "? a\nb: 2\n");
+    try expectNull(lookup(document, "a"));
+    try expectInt(lookup(document, "b"), 2);
+}
+
+test "explicit block value" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "? a\n: |\n  x\n");
+    try expectString(lookup(document, "a"), "x\n");
+    document = try parseDocument(allocator, "? a\n: [1, 2]\n");
+    try testing.expectEqual(@as(usize, 2), sequenceItems(lookup(document, "a")).len);
+    document = try parseDocument(allocator, "? a\n:\n  b: 1\n");
+    try expectInt(lookupNode(lookup(document, "a"), "b"), 1);
+}
+
+test "explicit nested" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    var document = try parseDocument(allocator, "outer:\n  ? a\n  : 1\n");
+    try expectInt(lookupNode(lookup(document, "outer"), "a"), 1);
+    document = try parseDocument(allocator, "outer:\n  ? a\nnext: 1\n");
+    try expectNull(lookupNode(lookup(document, "outer"), "a"));
+    try expectInt(lookup(document, "next"), 1);
+}
+
+test "explicit comment" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const head = try parseDocument(allocator, "? a  # 说明\n: 1\n");
+    try testing.expectEqualStrings("a: 1  # 说明\n", try yaml.dumps(allocator, head));
+    const value = try parseDocument(allocator, "? a\n: 1  # 后置\n");
+    try testing.expectEqualStrings("a: 1  # 后置\n", try yaml.dumps(allocator, value));
+}
+
+test "explicit merge literal" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "? <<\n: 1\n");
+    try expectInt(lookup(document, "<<"), 1);
+}
+
+test "explicit duplicate" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    try expectError(allocator, "? a\n: 1\n? a\n: 2\n");
+    try expectError(allocator, "? a\n: 1\na: 2\n");
+    const inputs = [_][]const u8{
+        "? \"a\\q\"\n: 1\n", "? a\n: [1\n", "? a\n\t: 1\n",
+    };
+    for (inputs) |text| try expectError(allocator, text);
+}
+
+test "explicit round trip" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const document = try parseDocument(allocator, "? a\n: 1\n? b\n: [1]\n");
+    const text = try yaml.dumps(allocator, document);
+    try testing.expect(std.mem.indexOf(u8, text, "? ") == null);
+    const round = try parseDocument(allocator, text);
+    try expectInt(lookup(round, "a"), 1);
+    try testing.expectEqual(@as(usize, 1), sequenceItems(lookup(round, "b")).len);
 }
 
 fn loadWithArena(allocator: std.mem.Allocator, text: []const u8) !void {

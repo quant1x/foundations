@@ -532,10 +532,17 @@ class ErrorTest(unittest.TestCase):
             yaml.loads("a: 1\n  b: 2\n")
 
     def test_unsupported_features_raise(self) -> None:
-        """复杂键仍抛 NotImplementedError
+        """非标量复杂键与流式复杂键仍抛 NotImplementedError
         """
-        with self.assertRaises(NotImplementedError):
-            yaml.loads("? a\n: 1\n")
+        for text in (
+            "? [1]\n: x\n",
+            "?\n: 1\n",
+            "? a: 1\n",
+            "- ? a\n  : 1\n",
+            "{? a: 1}\n",
+        ):
+            with self.assertRaises(NotImplementedError):
+                yaml.loads(text)
 
     def test_non_string_key_rejected(self) -> None:
         """普通值里的非字符串映射键不可写出
@@ -857,6 +864,73 @@ class MergeKeyTest(unittest.TestCase):
         document = yaml.loads(text)
         self.assertEqual({"a": 1, "d": 2}, yaml.loads(yaml.dumps(document)).value["c"])
         self.assertNotIn("<<", yaml.dumps(document))
+
+class ExplicitKeyTest(unittest.TestCase):
+    def test_explicit_scalar_key(self) -> None:
+        """`? key` 加 `: value` 解析成一个普通条目
+        """
+        self.assertEqual({"a": 1}, yaml.loads("? a\n: 1\n").value)
+        self.assertEqual({"a": 1, "b": 2}, yaml.loads("? a\n: 1\n? b\n: 2\n").value)
+        self.assertEqual({"a:b": 1}, yaml.loads("? 'a:b'\n: 1\n").value)
+
+    def test_explicit_empty_value(self) -> None:
+        """没有 `:` 行、`:` 行为空、或下一条还是键时, 值为空
+        """
+        self.assertEqual({"a": None}, yaml.loads("? a\n").value)
+        self.assertEqual({"a": None}, yaml.loads("? a\n:\n").value)
+        self.assertEqual({"a": None, "b": 2}, yaml.loads("? a\n? b\n: 2\n").value)
+        self.assertEqual({"a": None, "b": 2}, yaml.loads("? a\nb: 2\n").value)
+
+    def test_explicit_block_value(self) -> None:
+        """`:` 行后面可以接块标量、流式集合或更深缩进的块
+        """
+        self.assertEqual({"a": "x\n"}, yaml.loads("? a\n: |\n  x\n").value)
+        self.assertEqual({"a": [1, 2]}, yaml.loads("? a\n: [1, 2]\n").value)
+        self.assertEqual({"a": {"b": 1}}, yaml.loads("? a\n:\n  b: 1\n").value)
+
+    def test_explicit_dedent(self) -> None:
+        """`?` 行之后出现更浅的行时, 该键的值为空, 解析回到外层
+        """
+        self.assertEqual(
+            {"outer": {"a": None}, "next": 1},
+            yaml.loads("outer:\n  ? a\nnext: 1\n").value,
+        )
+
+    def test_explicit_nested(self) -> None:
+        """嵌套块里的复杂键按同一规则解析
+        """
+        self.assertEqual({"outer": {"a": 1}}, yaml.loads("outer:\n  ? a\n  : 1\n").value)
+
+    def test_explicit_comment(self) -> None:
+        """`?` 行与 `:` 行的行尾注释落到条目上
+        """
+        document = yaml.loads("? a  # 说明\n: 1\n")
+        self.assertEqual({"a": 1}, document.value)
+        self.assertIn("# 说明", yaml.dumps(document))
+        document = yaml.loads("? a\n: 1  # 后置\n")
+        self.assertEqual({"a": 1}, document.value)
+        self.assertIn("# 后置", yaml.dumps(document))
+
+    def test_explicit_merge_is_literal(self) -> None:
+        """`? <<` 是普通键, 不参与合并
+        """
+        self.assertEqual({"<<": 1}, yaml.loads("? <<\n: 1\n").value)
+
+    def test_explicit_duplicate(self) -> None:
+        """复杂键与普通键共用同一套去重规则
+        """
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("? a\n: 1\n? a\n: 2\n")
+        with self.assertRaises(yaml.YamlError):
+            yaml.loads("? a\n: 1\na: 2\n")
+
+    def test_explicit_round_trip(self) -> None:
+        """写出时不再带 `?`, 往返数据一致
+        """
+        document = yaml.loads("? a\n: 1\n? b\n: [1]\n")
+        text = yaml.dumps(document)
+        self.assertNotIn("? ", text)
+        self.assertEqual({"a": 1, "b": [1]}, yaml.loads(text).value)
 
 if __name__ == "__main__":
     unittest.main()

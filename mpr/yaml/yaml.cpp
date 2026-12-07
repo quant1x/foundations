@@ -178,6 +178,14 @@ namespace mpr::yaml {
             return text == "-" || text.substr(0, 2) == "- ";
         }
 
+        bool is_explicit_key(std::string_view text) {
+            return text == "?" || text.starts_with("? ");
+        }
+
+        bool is_value_indicator(std::string_view text) {
+            return text == ":" || text.starts_with(": ");
+        }
+
         std::size_t leading_spaces(std::string_view text, std::size_t line) {
             const std::size_t count = std::min(text.find_first_not_of(' '), text.size());
             if (text.find('\t') == count) {
@@ -826,8 +834,8 @@ namespace mpr::yaml {
                 if (content.substr(0, 1) == "%") {
                     throw Error(ErrorKind::unsupported, index + 1, "指令未实现");
                 }
-                if (content.substr(0, 2) == "? ") {
-                    throw Error(ErrorKind::unsupported, index + 1, "复杂键未实现");
+                if (is_explicit_key(content)) {
+                    return parse_mapping(indent, std::nullopt);
                 }
                 if (is_sequence_line(content)) {
                     return parse_sequence(indent, std::nullopt);
@@ -943,7 +951,18 @@ namespace mpr::yaml {
                         throw Error(ErrorKind::syntax, *index + 1, "此处应为映射键, 却读到序列项");
                     }
                     const auto [content, inline_comment] = split_comment(text);
-                    const auto key_split                 = split_key(content);
+                    if (is_explicit_key(content)) {
+                        add_explicit(*mapping,
+                                     content,
+                                     indent,
+                                     *index,
+                                     std::string(inline_comment),
+                                     take_pending(*index),
+                                     explicit_keys,
+                                     merged);
+                        continue;
+                    }
+                    const auto key_split = split_key(content);
                     if (!key_split) {
                         throw Error(ErrorKind::syntax, *index + 1, "此处应为映射键");
                     }
@@ -958,6 +977,46 @@ namespace mpr::yaml {
                               merged);
                 }
                 return Value(mapping);
+            }
+
+            void add_explicit(Mapping                                      &mapping,
+                              std::string_view                              content,
+                              std::size_t                                   indent,
+                              std::size_t                                   index,
+                              const std::string                            &trailing,
+                              std::vector<std::string>                      head,
+                              std::unordered_set<std::string>              &explicit_keys,
+                              std::unordered_map<std::string, std::size_t> &merged) {
+                const std::string_view rest = trim_space(content.substr(1));
+                if (rest.empty() || rest.starts_with('[') || rest.starts_with('{')) {
+                    throw Error(ErrorKind::unsupported, index + 1, "非标量键未实现");
+                }
+                if (split_key(rest)) {
+                    throw Error(ErrorKind::unsupported, index + 1, "复杂键的值请另起一行");
+                }
+                const std::string key = parse_key(rest, index + 1);
+                pos_                  = index + 1;
+                auto [value, comment] = parse_explicit_value(indent);
+                MappingEntry entry{key, std::move(value), std::move(head), trailing.empty() ? comment : trailing};
+                place_entry(mapping, std::move(entry), explicit_keys, merged, index + 1);
+            }
+
+            std::pair<Value, std::string> parse_explicit_value(std::size_t indent) {
+                const auto next = peek_content();
+                if (!next) {
+                    return {Value{}, {}};
+                }
+                const std::string_view line = lines_[*next];
+                if (leading_spaces(line, *next + 1) != indent) {
+                    return {Value{}, {}};
+                }
+                const auto [content, inline_comment] = split_comment(trim_space(line));
+                if (!is_value_indicator(content)) {
+                    return {Value{}, {}};
+                }
+                pos_        = *next + 1;
+                Value value = parse_value(trim_space(content.substr(1)), indent, *next);
+                return {std::move(value), std::string(inline_comment)};
             }
 
             void add_entry(Mapping                                      &mapping,
@@ -1185,6 +1244,9 @@ namespace mpr::yaml {
                         finish(resolve_alias(properties.rest, line), properties.anchor, properties.tag, line),
                         {},
                         comment};
+                }
+                if (is_explicit_key(properties.rest)) {
+                    throw Error(ErrorKind::unsupported, line, "序列项里的复杂键请换行");
                 }
                 if (is_sequence_line(properties.rest)) {
                     pos_ = index;
@@ -1506,6 +1568,9 @@ namespace mpr::yaml {
                             throw Error(ErrorKind::unsupported, line_, "非标量键未实现");
                         }
                         const std::string key = key_text(key_node);
+                        if (!quoted && is_explicit_key(key)) {
+                            throw Error(ErrorKind::unsupported, line_, "流式复杂键未实现");
+                        }
                         skip();
                         if (text_.at(pos_) != ':') {
                             throw Error(ErrorKind::syntax, line_, "流式映射缺 `:`");

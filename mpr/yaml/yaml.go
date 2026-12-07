@@ -9,7 +9,7 @@
 //
 // 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 // 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-// 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
+// 浮点数。**不**实现 `%` 指令、行内 `--- content`, 命中时返回
 // [KindUnsupported]; 多行引号标量按语法错误拒绝。整数按 int64 承载, 超出范围报错;
 // 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 package yaml
@@ -633,6 +633,14 @@ func splitKey(text string) (string, string, bool) {
 	return "", "", false
 }
 
+func isExplicitKey(text string) bool {
+	return text == "?" || strings.HasPrefix(text, "? ")
+}
+
+func isValueIndicator(text string) bool {
+	return text == ":" || strings.HasPrefix(text, ": ")
+}
+
 func isSequenceLine(text string) bool {
 	return text == "-" || strings.HasPrefix(text, "- ")
 }
@@ -994,8 +1002,8 @@ func (p *parser) parseNode(indent, index int) (Node, error) {
 	if strings.HasPrefix(content, "%") {
 		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "指令未实现"}
 	}
-	if strings.HasPrefix(content, "? ") {
-		return nil, &Error{Kind: KindUnsupported, Line: index + 1, Message: "复杂键未实现"}
+	if isExplicitKey(content) {
+		return p.parseMapping(indent, nil)
 	}
 	if isSequenceLine(content) {
 		return p.parseSequence(indent, nil)
@@ -1179,6 +1187,13 @@ func (p *parser) parseMapping(indent int, first *firstEntry) (*Mapping, error) {
 			return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "此处应为映射键, 却读到序列项"}
 		}
 		content, inlineComment := splitComment(text)
+		if isExplicitKey(content) {
+			head := p.takePending(index)
+			if err := p.addExplicit(mapping, content, indent, index, inlineComment, head, explicit, merged); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		rawKey, rest, ok := splitKey(content)
 		if !ok {
 			return nil, &Error{Kind: KindSyntax, Line: index + 1, Message: "此处应为映射键"}
@@ -1189,6 +1204,55 @@ func (p *parser) parseMapping(indent int, first *firstEntry) (*Mapping, error) {
 		}
 	}
 	return mapping, nil
+}
+
+func (p *parser) addExplicit(mapping *Mapping, content string, indent, index int, trailing string,
+	head []string, explicit map[string]bool, merged map[string]int) error {
+	rest := strings.TrimSpace(content[1:])
+	if rest == "" || strings.HasPrefix(rest, "[") || strings.HasPrefix(rest, "{") {
+		return &Error{Kind: KindUnsupported, Line: index + 1, Message: "非标量键未实现"}
+	}
+	if _, _, ok := splitKey(rest); ok {
+		return &Error{Kind: KindUnsupported, Line: index + 1, Message: "复杂键的值请另起一行"}
+	}
+	key, err := p.parseKey(rest, index+1)
+	if err != nil {
+		return err
+	}
+	p.pos = index + 1
+	value, comment, err := p.parseExplicitValue(indent)
+	if err != nil {
+		return err
+	}
+	if trailing == "" {
+		trailing = comment
+	}
+	return placeEntry(mapping, MappingEntry{Key: key, Value: value, Head: head, Trailing: trailing}, explicit, merged, index+1)
+}
+
+func (p *parser) parseExplicitValue(indent int) (Node, string, error) {
+	following := p.peekContent()
+	if following < 0 {
+		return &Scalar{}, "", nil
+	}
+	line := p.lines[following]
+	column, err := leadingSpaces(line, following+1)
+	if err != nil {
+		return nil, "", err
+	}
+	if column != indent {
+		return &Scalar{}, "", nil
+	}
+	content, comment := splitComment(strings.TrimSpace(line))
+	if !isValueIndicator(content) {
+		return &Scalar{}, "", nil
+	}
+	p.pos = following + 1
+	value, err := p.parseValue(strings.TrimSpace(content[1:]), indent, following)
+	if err != nil {
+		return nil, "", err
+	}
+	return value, comment, nil
 }
 
 func (p *parser) addEntry(mapping *Mapping, rawKey, rest string, indent, index int, trailing string,
@@ -1510,6 +1574,9 @@ func (p *parser) parseItem(text string, indent, index int, trailing string, chil
 		}
 		p.bind(anchor, aliased)
 		return &SequenceItem{Value: aliased, Trailing: comment}, nil
+	}
+	if isExplicitKey(body) {
+		return nil, &Error{Kind: KindUnsupported, Line: line, Message: "序列项里的复杂键请换行"}
 	}
 	if isSequenceLine(body) {
 		p.pos = index
@@ -1950,6 +2017,9 @@ func (p *flowParser) mapping() (*Mapping, error) {
 			return nil, &Error{Kind: KindUnsupported, Line: p.line, Message: "非标量键未实现"}
 		}
 		key := scalarKey(scalar.Value)
+		if !quoted && isExplicitKey(key) {
+			return nil, &Error{Kind: KindUnsupported, Line: p.line, Message: "流式复杂键未实现"}
+		}
 		p.skip()
 		if p.pos >= len(p.text) || p.text[p.pos] != ':' {
 			return nil, &Error{Kind: KindSyntax, Line: p.line, Message: "流式映射缺 `:`"}

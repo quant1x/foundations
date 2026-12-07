@@ -8,7 +8,7 @@
 //!
 //! 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 //! 字面与折叠块标量、跨行裸标量、锚点与别名、core 标签、多文档流, 以及 null / 布尔 / 整数 /
-//! 浮点数。**不**实现 `%` 指令、复杂键 (`? `)、行内 `--- content`, 命中时返回
+//! 浮点数。**不**实现 `%` 指令、行内 `--- content`, 命中时返回
 //! `unsupported`; 多行引号标量按语法错误拒绝。整数按 i64 承载,
 //! 超出范围报错; 其余标量语义与 Python spec 一致。规则口径见同目录 `yaml.md`。
 //!
@@ -383,6 +383,14 @@ fn isSequenceLine(text: []const u8) bool {
     return eql(text, "-") or startsWith(text, "- ");
 }
 
+fn isExplicitKey(text: []const u8) bool {
+    return eql(text, "?") or startsWith(text, "? ");
+}
+
+fn isValueIndicator(text: []const u8) bool {
+    return eql(text, ":") or startsWith(text, ": ");
+}
+
 fn leadingSpaces(text: []const u8, line: usize, parser: ?*Parser) !usize {
     var count: usize = 0;
     while (count < text.len and text[count] == ' ') {
@@ -740,6 +748,11 @@ fn keyText(allocator: std.mem.Allocator, value: Value) ![]const u8 {
     };
 }
 
+const ExplicitValue = struct {
+    value: Node,
+    comment: []const u8,
+};
+
 fn mergeSources(node: Node, line: usize, parser: *Parser) ParseError![]const *Mapping {
     switch (node.value) {
         .mapping => |mapping| {
@@ -907,7 +920,7 @@ const Parser = struct {
         const parts = splitComment(text);
         const content = parts.content;
         if (startsWith(content, "%")) return self.fail(.unsupported, index + 1, "指令未实现", .{});
-        if (startsWith(content, "? ")) return self.fail(.unsupported, index + 1, "复杂键未实现", .{});
+        if (isExplicitKey(content)) return .{ .value = .{ .mapping = try self.parseMapping(indent, null) } };
         if (isSequenceLine(content)) return .{ .value = .{ .sequence = try self.parseSequence(indent, null) } };
         if (startsWith(content, "[") or startsWith(content, "{")) {
             const node = try self.parseFlowAt(content, index);
@@ -979,12 +992,39 @@ const Parser = struct {
             const text = trimSpace(line);
             if (isSequenceLine(text)) return self.fail(.syntax, index + 1, "此处应为映射键, 却读到序列项", .{});
             const parts = splitComment(text);
+            if (isExplicitKey(parts.content)) {
+                const head = try self.takePending(index);
+                try self.addExplicit(&entries, parts.content, indent, index, parts.comment, head, &explicit, &merged);
+                continue;
+            }
             const key_split = splitKey(parts.content) orelse return self.fail(.syntax, index + 1, "此处应为映射键", .{});
             const head = try self.takePending(index);
             try self.addEntry(&entries, key_split.key, key_split.rest, indent, index, parts.comment, head, &explicit, &merged);
         }
         mapping.* = .{ .entries = try entries.toOwnedSlice(self.allocator) };
         return mapping;
+    }
+
+    fn addExplicit(self: *Parser, entries: *std.ArrayList(MappingEntry), content: []const u8, indent: usize, index: usize, trailing: []const u8, head: []const []const u8, explicit: *std.StringHashMap(void), merged: *std.StringHashMap(usize)) ParseError!void {
+        const rest = trimSpace(content[1..]);
+        if (rest.len == 0 or rest[0] == '[' or rest[0] == '{') return self.fail(.unsupported, index + 1, "非标量键未实现", .{});
+        if (splitKey(rest) != null) return self.fail(.unsupported, index + 1, "复杂键的值请另起一行", .{});
+        const key = try self.parseKey(rest, index + 1);
+        self.pos = index + 1;
+        const parsed = try self.parseExplicitValue(indent);
+        try self.placeEntry(entries, .{ .key = key, .value = parsed.value, .head = head, .trailing = if (trailing.len > 0) trailing else parsed.comment }, explicit, merged, index + 1);
+    }
+
+    fn parseExplicitValue(self: *Parser, indent: usize) ParseError!ExplicitValue {
+        const following = self.peekContent() orelse return .{ .value = .{ .value = .nil }, .comment = "" };
+        const line = self.lines[following];
+        const column = try self.indentOf(line, following + 1);
+        if (column != indent) return .{ .value = .{ .value = .nil }, .comment = "" };
+        const parts = splitComment(trimSpace(line));
+        if (!isValueIndicator(parts.content)) return .{ .value = .{ .value = .nil }, .comment = "" };
+        self.pos = following + 1;
+        const value = try self.parseValue(trimSpace(parts.content[1..]), indent, following);
+        return .{ .value = value, .comment = parts.comment };
     }
 
     fn addEntry(self: *Parser, entries: *std.ArrayList(MappingEntry), raw_key: []const u8, rest: []const u8, indent: usize, index: usize, trailing: []const u8, head: []const []const u8, explicit: *std.StringHashMap(void), merged: *std.StringHashMap(usize)) ParseError!void {
@@ -1164,6 +1204,7 @@ const Parser = struct {
             self.pos = index + 1;
             return .{ .value = try self.finish(try self.resolveAlias(properties.rest, line), properties.anchor, properties.tag, line), .trailing = comment };
         }
+        if (isExplicitKey(properties.rest)) return self.fail(.unsupported, line, "序列项里的复杂键请换行", .{});
         if (isSequenceLine(properties.rest)) {
             self.pos = index;
             return .{ .value = try self.finish(.{ .value = .{ .sequence = try self.parseSequence(child, .{ .text = trimLeft(properties.rest[1..]), .index = index, .trailing = comment }) } }, properties.anchor, properties.tag, line) };
@@ -1419,6 +1460,7 @@ const FlowParser = struct {
                 .float => |number| try formatFloat(self.allocator, number),
                 else => return self.parser.fail(.unsupported, self.line, "非标量键未实现", .{}),
             };
+            if (!quoted and isExplicitKey(key)) return self.parser.fail(.unsupported, self.line, "流式复杂键未实现", .{});
             self.skip();
             if (self.pos >= self.text.len or self.text[self.pos] != ':') return self.parser.fail(.syntax, self.line, "流式映射缺 `:`", .{});
             self.pos += 1;

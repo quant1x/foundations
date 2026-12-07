@@ -11,7 +11,7 @@
 只覆盖配置型 YAML 的常用子集: 块映射 / 块序列 (含无缩进序列)、流式映射与序列、单双引号、
 字面与折叠块标量、锚点与别名、core 标签 (`!!str` / `!!int` / `!!float` / `!!bool` / `!!null` /
 `!!map` / `!!seq`)、多文档流, 以及 `null` / 布尔 / 整数 / 浮点数。**不**实现 `%` 指令、
-复杂键 (`? `)、行内 `--- content` —— 命中这些写法抛 :class:`YamlUnsupportedError`
+行内 `--- content` —— 命中这些写法抛 :class:`YamlUnsupportedError`
 (它同时是 :class:`NotImplementedError`), 不用空值或截断糊过去; 多行引号标量按语法错误拒绝。
 规则口径 (类型解析表、版式、失败约定) 见同目录 `yaml.md`; 本模块只解析数据, 不校验业务字段。
 """
@@ -45,7 +45,7 @@ class YamlError(ValueError):
 
 
 class YamlUnsupportedError(YamlError, NotImplementedError):
-    """写法合法但本轮 **未实现** —— `%` 指令、复杂键、合并键、行内文档标记、未知标签
+    """写法合法但本轮 **未实现** —— `%` 指令、行内文档标记、未知标签、非标量键
 
     :param message: 缺哪项能力
     :param line: 1 起算的行号
@@ -773,6 +773,24 @@ def _is_sequence_line(text: str) -> bool:
     return text == "-" or text.startswith("- ")
 
 
+def _is_explicit_key(text: str) -> bool:
+    """一行是否为复杂键的 `?` 指示符
+
+    :param text: 去掉行首缩进的一行
+    :return: 是 `?` 或 `? ` 起头为真
+    """
+    return text == "?" or text.startswith("? ")
+
+
+def _is_value_indicator(text: str) -> bool:
+    """一行是否为复杂键的值指示符 `:`
+
+    :param text: 去掉行首缩进的一行
+    :return: 是 `:` 或 `: ` 起头为真
+    """
+    return text == ":" or text.startswith(": ")
+
+
 def _leading_spaces(text: str, line: int) -> int:
     """计算行首空格数, 并拒绝 Tab 缩进
 
@@ -923,8 +941,8 @@ class _Parser:
         content, trailing = _split_comment(text)
         if content.startswith("%"):
             raise YamlUnsupportedError("指令未实现", index + 1)
-        if content.startswith("? "):
-            raise YamlUnsupportedError("复杂键未实现", index + 1)
+        if _is_explicit_key(content):
+            return self._parse_mapping(indent)
         if _is_sequence_line(content):
             return self._parse_sequence(indent)
         if content[:1] in "[{":
@@ -1011,6 +1029,11 @@ class _Parser:
             if _is_sequence_line(text):
                 raise YamlError("此处应为映射键, 却读到序列项", index + 1)
             content, inline_comment = _split_comment(text)
+            if _is_explicit_key(content):
+                head = self._take_pending(index)
+                self._add_explicit(mapping, content, indent, index, inline_comment,
+                                   head, explicit, merged)
+                continue
             parts = _split_key(content)
             if parts is None:
                 raise YamlError("此处应为映射键", index + 1)
@@ -1018,6 +1041,54 @@ class _Parser:
             self._add_entry(mapping, parts[0], parts[1], indent, index, inline_comment,
                             head, explicit, merged)
         return mapping
+
+    def _add_explicit(self, mapping: Mapping, content: str, indent: int, index: int,
+                      trailing: str | None, head: list[str],
+                      explicit: set[str], merged: dict[str, int]) -> None:
+        """把一个复杂键条目 (`? key` 加可选的 `: value`) 并进映射
+
+        :param mapping: 目标映射
+        :param content: `?` 开头的正文 (已去注释)
+        :param indent: 键所在列
+        :param index: `?` 所在行的下标 (0 起算)
+        :param trailing: `?` 行的行尾注释
+        :param head: 条目之前的独立注释
+        :param explicit: 已出现的显式键
+        :param merged: 已并入的键到条目下标的映射
+        :return: 无
+        :raises YamlError: 键重复
+        :raises YamlUnsupportedError: 键不是标量或行内带值
+        """
+        rest = content[1:].strip()
+        if rest == "" or rest[:1] in "[{":
+            raise YamlUnsupportedError("非标量键未实现", index + 1)
+        if _split_key(rest) is not None:
+            raise YamlUnsupportedError("复杂键的值请另起一行", index + 1)
+        key = self._parse_key(rest, index + 1)
+        self.pos = index + 1
+        value, comment = self._parse_explicit_value(indent)
+        entry = MappingEntry(key, value, head, trailing if trailing is not None else comment)
+        _place_entry(mapping, entry, explicit, merged, index + 1)
+
+    def _parse_explicit_value(self, indent: int) -> tuple[Node, str | None]:
+        """解析复杂键后面的 `: value` 行; 没有该行时值为空
+
+        :param indent: 键所在列, 值指示符必须与之对齐
+        :return: `(值节点, 该行的行尾注释)`
+        :raises YamlError: 值不合法
+        :raises YamlUnsupportedError: 命中未实现的写法
+        """
+        following = self._peek()
+        if following is None:
+            return Scalar(None), None
+        next_index, next_line = following
+        if _leading_spaces(next_line, next_index + 1) != indent:
+            return Scalar(None), None
+        content, inline_comment = _split_comment(next_line.strip())
+        if not _is_value_indicator(content):
+            return Scalar(None), None
+        self.pos = next_index + 1
+        return self._parse_value(content[1:].strip(), indent, next_index), inline_comment
 
     def _add_entry(self, mapping: Mapping, raw_key: str, rest: str, indent: int, index: int,
                    trailing: str | None, head: list[str],
@@ -1256,6 +1327,8 @@ class _Parser:
                 raise YamlError("别名不能带标签", line)
             self.pos = index + 1
             return SequenceItem(self._finish(self._resolve_alias(body, line), anchor, tag, line), [], comment)
+        if _is_explicit_key(body):
+            raise YamlUnsupportedError("序列项里的复杂键请换行", line)
         if _is_sequence_line(body):
             self.pos = index
             nested = self._parse_sequence(child, (body[1:].lstrip(), index, comment))
@@ -1627,6 +1700,8 @@ class _FlowParser:
             if isinstance(key_node, (Mapping, Sequence)):
                 raise YamlUnsupportedError("非标量键未实现", self.line)
             key = _key_text(key_node.value)
+            if not quoted and _is_explicit_key(key):
+                raise YamlUnsupportedError("流式复杂键未实现", self.line)
             self._skip()
             if self.pos >= len(self.text) or self.text[self.pos] != ":":
                 raise YamlError("流式映射缺 `:`", self.line)
