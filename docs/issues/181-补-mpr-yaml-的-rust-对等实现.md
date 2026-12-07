@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-07T03:58:29+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-07T04:21:23+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/181 |
 
 ## 正文
@@ -42,3 +42,9 @@
 - 期望值由 Python spec 生成，Rust 只做比对，不反向定义语义；
 - `cargo fmt --check` 与 `cargo clippy -p quant1x-mpr -- -D warnings` 干净；
 - `mpr/yaml/yaml.md` 的 §1 / §2 状态更新为「已落地」，Rust 载体与测试命令同步。
+
+## 评论（1）
+
+### 1. 2026-12-07T04:21:21+01:00 · wangfeng
+
+已随 d836047 落地：Rust mpr::yaml 与 48 条用例通过，行 / 函数覆盖率 100%；全仓 201 个 YAML 的格式化文本与 Python 逐字节一致；cargo fmt / clippy 干净。
