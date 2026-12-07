@@ -16,10 +16,16 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Buffer
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable, Iterator, TypeVar
 
-__all__ = ["CsvError", "dump", "dumps", "load", "loads"]
+__all__ = ["CsvError", "dump", "dumps", "load", "load_into", "loads", "loads_into"]
+
+T = TypeVar("T")
+
+_CR = 13
+_LF = 10
 
 
 class CsvError(ValueError):
@@ -95,6 +101,68 @@ def load(path: str | Path, *, delimiter: str = ",", quotechar: str = '"',
         raise CsvError(f"{target}: {exc.message}", exc.line) from None
 
 
+def loads_into(data: Buffer, factory: Callable[..., T], *,
+               delimiter: str = ",", quotechar: str = '"',
+               header: bool = False) -> list[T]:
+    """**零拷贝解析**: 字段以 `memoryview` 交给 `factory`, 直接构造行对象
+
+    输入按字节解析, 不做解码; 无转义字段是输入 buffer 上的连续区间, 不复制。含 `""` 的字段其
+    逻辑值不是连续区间, 只在该字段上复制一次, 仍以 `memoryview` 交付。`factory` 按 CSV 列顺序
+    接收字段, 可以是类或函数。字段视图引用输入 buffer, 行对象存活期间输入不能释放; 输入是
+    `bytearray` 时也不能修改。
+
+    :param data: CSV 字节流; 任何支持缓冲区协议的对象 (如 `bytes` / `bytearray` / `memoryview`)
+    :param factory: 行工厂, 按列顺序接收 `memoryview`, 返回行对象
+    :param delimiter: 单字节 ASCII 分隔符
+    :param quotechar: 单字节 ASCII 引号字符, 不能与 `delimiter` 相同
+    :param header: 是否跳过第一条记录
+    :return: 行对象表
+    :raises CsvError: 解析失败或 `factory` 抛 `TypeError`, 消息带行号
+    :raises ValueError: `delimiter` / `quotechar` 不是单字节 ASCII 或两者相同
+    :raises TypeError: `data` 不支持缓冲区协议
+    """
+    delimiter_byte, quote_byte = _check_byte_dialect(delimiter, quotechar)
+    view = memoryview(data)
+    if view.ndim != 1 or view.format != "B":
+        view = view.cast("B")
+    view = _strip_bom(view)
+    rows: list[T] = []
+    skipped = not header
+    for line, fields in _iter_byte_rows(view, delimiter_byte, quote_byte):
+        if not skipped:
+            skipped = True
+            continue
+        try:
+            rows.append(factory(*fields))
+        except TypeError as exc:
+            name = getattr(factory, "__name__", "行对象")
+            raise CsvError(f"构造 {name} 失败: {exc}", line) from exc
+    return rows
+
+
+def load_into(path: str | Path, factory: Callable[..., T], *, delimiter: str = ",",
+              quotechar: str = '"', header: bool = False) -> list[T]:
+    """**零拷贝读取文件**: 按字节读入后交给 :func:`loads_into`
+
+    :param path: 文件路径
+    :param factory: 行工厂, 按列顺序接收 `memoryview`, 返回行对象
+    :param delimiter: 单字节 ASCII 分隔符
+    :param quotechar: 单字节 ASCII 引号字符, 不能与 `delimiter` 相同
+    :param header: 是否跳过第一条记录
+    :return: 行对象表
+    :raises OSError: 文件不存在或不可读
+    :raises CsvError: 解析失败或 `factory` 抛 `TypeError`, 消息带文件路径与行号
+    :raises ValueError: `delimiter` / `quotechar` 不是单字节 ASCII 或两者相同
+    """
+    target = Path(path)
+    data = target.read_bytes()
+    try:
+        return loads_into(data, factory, delimiter=delimiter, quotechar=quotechar,
+                         header=header)
+    except CsvError as exc:
+        raise CsvError(f"{target}: {exc.message}", exc.line) from None
+
+
 def dumps(rows: Iterable[Iterable[Any]], *, delimiter: str = ",",
           quotechar: str = '"', lineterminator: str = "\n") -> str:
     """**格式化 CSV 文本**: 每条记录一行, 字段按最小必要加引号
@@ -159,6 +227,139 @@ def _check_dialect(delimiter: str, quotechar: str) -> None:
             raise ValueError(f"{name} 不能是 CR 或 LF")
     if delimiter == quotechar:
         raise ValueError("delimiter 与 quotechar 不能相同")
+
+
+def _check_byte_dialect(delimiter: str, quotechar: str) -> tuple[int, int]:
+    """校验零拷贝入口的分隔符与引号字符
+
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :return: (分隔符字节, 引号字节)
+    :raises ValueError: 不是单个字符 / 单字节 ASCII, 或两者相同
+    """
+    _check_dialect(delimiter, quotechar)
+    for name, value in (("delimiter", delimiter), ("quotechar", quotechar)):
+        if ord(value) > 0x7F:
+            raise ValueError(f"{name} 必须是单字节 ASCII 字符")
+    return ord(delimiter), ord(quotechar)
+
+
+def _strip_bom(view: memoryview) -> memoryview:
+    """去掉开头的 UTF-8 BOM
+
+    :param view: 输入字节视图
+    :return: 去掉 BOM 后的视图; 没有 BOM 时返回原视图
+    """
+    if len(view) >= 3 and view[0] == 0xEF and view[1] == 0xBB and view[2] == 0xBF:
+        return view[3:]
+    return view
+
+
+def _consume_byte_newline(view: memoryview, index: int) -> int:
+    """跨过当前位置的记录行尾
+
+    :param view: 输入字节视图
+    :param index: 指向 CR 或 LF 的下标
+    :return: 行尾之后的下标; CRLF 作为一个行尾
+    """
+    if view[index] == _CR and index + 1 < len(view) and view[index + 1] == _LF:
+        return index + 2
+    return index + 1
+
+
+def _parse_byte_field(view: memoryview, index: int, line: int,
+                      delimiter: int, quotechar: int) -> tuple[memoryview, int, int]:
+    """从 `index` 起解析一个字段, 返回输入 buffer 上的视图
+
+    :param view: 输入字节视图
+    :param index: 字段起始下标
+    :param line: `index` 所在行号, 1 起算
+    :param delimiter: 分隔符字节
+    :param quotechar: 引号字节
+    :return: (字段视图, 字段之后的下标, 字段之后的当前行号)
+    :raises CsvError: 引号未闭合、引号闭合后有多余字符、未加引号的字段里出现引号
+    """
+    length = len(view)
+    if index >= length or view[index] != quotechar:
+        start = index
+        while index < length and view[index] != delimiter and view[index] not in (_CR, _LF):
+            if view[index] == quotechar:
+                raise CsvError("未加引号的字段里出现引号", line)
+            index += 1
+        return view[start:index], index, line
+
+    index += 1
+    start = index
+    segment = start
+    parts: bytearray | None = None
+    while True:
+        if index >= length:
+            raise CsvError("引号未闭合", line)
+        current = view[index]
+        if current == quotechar:
+            if index + 1 < length and view[index + 1] == quotechar:
+                if parts is None:
+                    parts = bytearray()
+                parts.extend(view[segment:index])
+                parts.append(quotechar)
+                index += 2
+                segment = index
+                continue
+            index += 1
+            break
+        if current == _CR:
+            if index + 1 < length and view[index + 1] == _LF:
+                index += 2
+            else:
+                index += 1
+            line += 1
+            continue
+        if current == _LF:
+            index += 1
+            line += 1
+            continue
+        index += 1
+    if index < length and view[index] != delimiter and view[index] not in (_CR, _LF):
+        raise CsvError("引号闭合后有多余字符", line)
+    end = index - 1
+    if parts is None:
+        return view[start:end], index, line
+    parts.extend(view[segment:end])
+    return memoryview(bytes(parts)), index, line
+
+
+def _iter_byte_rows(view: memoryview, delimiter: int,
+                    quotechar: int) -> Iterator[tuple[int, list[memoryview]]]:
+    """逐条产出记录
+
+    :param view: 输入字节视图
+    :param delimiter: 分隔符字节
+    :param quotechar: 引号字节
+    :return: (记录起始行号, 字段视图表)
+    :raises CsvError: 字段解析失败
+    """
+    length = len(view)
+    index = 0
+    line = 1
+    while index < length:
+        if view[index] in (_CR, _LF):
+            index = _consume_byte_newline(view, index)
+            line += 1
+            continue
+        row_line = line
+        row: list[memoryview] = []
+        while True:
+            field, index, line = _parse_byte_field(view, index, line, delimiter, quotechar)
+            row.append(field)
+            if index >= length:
+                break
+            if view[index] == delimiter:
+                index += 1
+                continue
+            index = _consume_byte_newline(view, index)
+            line += 1
+            break
+        yield row_line, row
 
 
 def _consume_newline(text: str, index: int) -> int:

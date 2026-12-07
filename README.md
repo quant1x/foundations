@@ -105,7 +105,7 @@ foundations/
 │   ├── config/          # 用户配置定位与目录派生
 │   ├── yaml/            # YAML 读取与保注释格式化(python + rust + c++ + go + zig)
 │   │   └── yaml.md
-│   ├── csv/             # CSV 行级读写(python spec)
+│   ├── csv/             # CSV 行级读写与零拷贝行构造(python spec)
 │   │   └── csv.md
 │   ├── flag/            # Go flag 语义的命令行解析(python + rust + c++ + go + zig)
 │   │   └── flag.md

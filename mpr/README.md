@@ -33,7 +33,7 @@ from mpr.flag import FlagSet
 | `simd/` | 定长向量原语：逐元素运算、比较、取整、转换、归约与洗牌（Zig 实现 + Go 的 AVX2 汇编，语义锚点 xsimd 14.3.0），见 [simd/README.md](simd/README.md) |
 | `argparser/` | argparse 语义的命令行解析：定义、解析、帮助版式与补全生成（Python / Rust / Go / C++ / Zig），见 [argparser/README.md](argparser/README.md) |
 | `yaml/` | 只依赖标准库的 YAML 读取与保注释格式化（Python / Rust / C++ / Go / Zig），见 [yaml/README.md](yaml/README.md) |
-| `csv/` | 只依赖标准库的 CSV 行级读写：RFC 4180 核心、可替换方言、引号内换行与失败行号（Python spec），见 [csv/README.md](csv/README.md) |
+| `csv/` | 只依赖标准库的 CSV 行级读写：RFC 4180 核心、可替换方言、引号内换行、失败行号与字节级零拷贝行构造（Python spec），见 [csv/README.md](csv/README.md) |
 | `config/` | 用户配置：`quant1x.yaml` 定位与解析、`~/.quant1x` 下的目录派生，见 [config/README.md](config/README.md) |
 | `__init__.py` | Python 包入口（不做重导入，保持轻量） |
 | `mod.rs` | Rust crate 入口 |

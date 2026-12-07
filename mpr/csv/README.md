@@ -1,21 +1,22 @@
 # csv：CSV 行级读写
 
 只依赖标准库的 CSV 读写：读入文本得到 `list[list[str]]`，每个字段都是原样的字符串；写出时按最小
-必要加引号，字段内的分隔符 / 引号 / 换行都能往返。与 `yaml/` 平级独立成包，不依赖 `mpr.base` 或
-`panshi`。Python 为 spec。
+必要加引号，字段内的分隔符 / 引号 / 换行都能往返。另提供字节级零拷贝入口：字段以 `memoryview`
+交给调用方传入的行工厂或类，直接构造行对象，不经过中间 `str` 与二维表。与 `yaml/` 平级独立成包，
+不依赖 `mpr.base` 或 `panshi`。Python 为 spec。
 
 **收什么**：RFC 4180 核心语法、可替换的分隔符 / 引号字符 / 行尾、引号内换行、BOM 处理、空行与
-空字段、解析失败的行号。
-**不收什么**：表头语义、字段类型推断、dataclass ↔ CSV 映射、`QUOTE_ALL` / `QUOTE_NONNUMERIC`
-等扩展引用模式、流式迭代、业务字段校验。
+空字段、解析失败的行号；字节输入上的零拷贝行构造。
+**不收什么**：表头语义、字段类型推断、dataclass 字段名 / 类型注解的自动映射、`QUOTE_ALL` /
+`QUOTE_NONNUMERIC` 等扩展引用模式、流式迭代、业务字段校验。
 
 ## 文件
 
 | 文件 | 职责 |
 | --- | --- |
 | `__init__.py` | Python 包门脸，只曝光公开 API |
-| `csv.py` | Python spec：解析器、格式化器、文件读写 |
-| `csv_test.py` | Python 离线用例（35 条，行 / 分支覆盖 100%） |
+| `csv.py` | Python spec：解析器、格式化器、文件读写、零拷贝行构造 |
+| `csv_test.py` | Python 离线用例（56 条，行 / 分支覆盖 100%） |
 | `README.md` | 本说明 |
 | `csv.md` | 功能清单、语义口径、测试与 TODO |
 
@@ -35,5 +36,22 @@ load('securities.csv')
 ```
 
 字段全是字符串，类型转换由调用方完成；首行不特殊对待，需要表头时自己取 `rows[0]`。
+
+零拷贝入口只接受字节流，字段是 `memoryview`，行工厂按列顺序接收：
+
+```python
+from mpr.csv import loads_into
+
+class Bar:
+    def __init__(self, code: memoryview, close: memoryview) -> None:
+        self.code = str(code, 'utf-8')
+        self.close = float(close)
+
+rows = loads_into(b'code,close\nsh600000,10.5\n', Bar, header=True)
+# [Bar(code='sh600000', close=10.5)]
+```
+
+无转义字段是输入 buffer 上的连续区间，不复制；含 `""` 的字段只在该字段上复制一次。字段视图
+引用输入 buffer，行对象存活期间输入不能释放；输入是 `bytearray` 时也不能修改。
 
 各语言进度与测试命令见 [csv.md](csv.md) §1 / §4。
