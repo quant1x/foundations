@@ -96,6 +96,10 @@ test "dumps basic and quoting" {
     const single = [_]csv.Cell{.{ .text = "" }};
     const empty = [_]csv.CellRow{&single};
     try testing.expectEqualStrings("\"\"\n", try dumpText(try csv.dumps(allocator, &empty, .{})));
+    // 多字节字段走 SWAR 的高位字节路径; 含逗号时仍要加引号。
+    const row2 = [_]csv.Cell{ .{ .text = "浦发银行" }, .{ .text = "银行,证券" } };
+    const rows2 = [_]csv.CellRow{&row2};
+    try testing.expectEqualStrings("浦发银行,\"银行,证券\"\n", try dumpText(try csv.dumps(allocator, &rows2, .{})));
 }
 
 test "dumps scalars and floats" {

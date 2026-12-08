@@ -165,7 +165,14 @@ pub fn loadInto(
 /// 格式化 CSV 文本。
 pub fn dumps(allocator: std.mem.Allocator, rows: CellRows, options: WriteOptions) !DumpResult {
     try writeDialect(options.delimiter, options.quotechar, options.lineterminator);
+    var specials: [256]bool = undefined;
+    @memset(&specials, false);
+    specials[options.delimiter] = true;
+    specials[options.quotechar] = true;
+    specials['\r'] = true;
+    specials['\n'] = true;
     var out = std.ArrayList(u8).empty;
+    try out.ensureTotalCapacity(allocator, rows.len * 64 + 64);
     for (rows) |row| {
         if (row.len == 0) {
             return .{ .failure = .{ .line = 0, .message = "空记录无法表示; 请至少给一个字段" } };
@@ -173,7 +180,7 @@ pub fn dumps(allocator: std.mem.Allocator, rows: CellRows, options: WriteOptions
         const single = row.len == 1;
         for (row, 0..) |cell, index| {
             if (index > 0) try out.append(allocator, options.delimiter);
-            try appendCell(allocator, &out, cell, options.delimiter, options.quotechar, single);
+            try appendCell(allocator, &out, cell, options.delimiter, options.quotechar, single, &specials);
         }
         try out.appendSlice(allocator, options.lineterminator);
     }
@@ -297,37 +304,63 @@ fn parseField(
     return owned.toOwnedSlice(allocator);
 }
 
-fn appendCell(
+inline fn appendCell(
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
     cell: Cell,
     delimiter: u8,
     quotechar: u8,
     single: bool,
+    specials: *const [256]bool,
 ) !void {
     switch (cell) {
-        .null => try appendText(allocator, out, "", delimiter, quotechar, single),
-        .boolean => |value| try appendText(allocator, out, if (value) "true" else "false", delimiter, quotechar, single),
+        .null => try appendText(allocator, out, "", delimiter, quotechar, single, specials),
+        .boolean => |value| try appendText(allocator, out, if (value) "true" else "false", delimiter, quotechar, single, specials),
         .integer => |value| {
             var buffer: [20]u8 = undefined;
             const text = std.fmt.bufPrint(&buffer, "{d}", .{value}) catch unreachable;
-            try appendText(allocator, out, text, delimiter, quotechar, single);
+            try appendText(allocator, out, text, delimiter, quotechar, single, specials);
         },
         .float => |value| {
             const text = try formatFloat(allocator, value);
-            try appendText(allocator, out, text, delimiter, quotechar, single);
+            try appendText(allocator, out, text, delimiter, quotechar, single, specials);
         },
-        .text => |value| try appendText(allocator, out, value, delimiter, quotechar, single),
+        .text => |value| try appendText(allocator, out, value, delimiter, quotechar, single, specials),
     }
 }
 
-fn appendText(
+/// 判断字段是否含分隔符 / 引号 / CR / LF; 8 字节一组用 SWAR, 尾部查表。
+inline fn hasSpecial(text: []const u8, delimiter: u8, quotechar: u8, specials: *const [256]bool) bool {
+    const ones: u64 = 0x0101010101010101;
+    const highs: u64 = 0x8080808080808080;
+    const needles = [4]u64{
+        @as(u64, delimiter) * ones,
+        @as(u64, quotechar) * ones,
+        @as(u64, '\r') * ones,
+        @as(u64, '\n') * ones,
+    };
+    var index: usize = 0;
+    while (index + 8 <= text.len) : (index += 8) {
+        const word = std.mem.readInt(u64, text[index..][0..8], .little);
+        inline for (needles) |needle| {
+            const diff = word ^ needle;
+            if ((diff -% ones) & ~diff & highs != 0) return true;
+        }
+    }
+    while (index < text.len) : (index += 1) {
+        if (specials[text[index]]) return true;
+    }
+    return false;
+}
+
+inline fn appendText(
     allocator: std.mem.Allocator,
     out: *std.ArrayList(u8),
     text: []const u8,
     delimiter: u8,
     quotechar: u8,
     single: bool,
+    specials: *const [256]bool,
 ) !void {
     if (text.len == 0 and single) {
         try out.ensureUnusedCapacity(allocator, 2);
@@ -335,14 +368,12 @@ fn appendText(
         out.appendAssumeCapacity(quotechar);
         return;
     }
-    const specials = [4]u8{ delimiter, quotechar, '\r', '\n' };
-    if (std.mem.indexOfAny(u8, text, &specials) == null) {
+    if (!hasSpecial(text, delimiter, quotechar, specials)) {
         try out.ensureUnusedCapacity(allocator, text.len);
         out.appendSliceAssumeCapacity(text);
         return;
     }
-    const quotes = std.mem.count(u8, text, &[_]u8{quotechar});
-    try out.ensureUnusedCapacity(allocator, text.len + quotes + 2);
+    try out.ensureUnusedCapacity(allocator, text.len * 2 + 2);
     out.appendAssumeCapacity(quotechar);
     for (text) |character| {
         if (character == quotechar) out.appendAssumeCapacity(quotechar);

@@ -122,7 +122,8 @@ func LoadsInto[T any](text string, factory func(fields []string) (T, error), opt
 			continue
 		}
 		rowLine := line
-		var fields []string
+		// 一条记录通常不超过 8 个字段; 预分配省掉 append 的 1→2→4→8 扩容。
+		fields := make([]string, 0, 8)
 		for {
 			field, next, nextLine, err := parseField(text, index, line, delimiter, quotechar)
 			if err != nil {
