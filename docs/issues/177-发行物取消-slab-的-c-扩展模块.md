@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/任务 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/任务 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-04T13:38:40+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-08T09:04:55+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/177 |
 
 ## 正文
@@ -38,4 +38,10 @@
 - 源码树内 `labs/ext/slab` 的本地构建命令仍可用。
 - `ruff`、`pyright` 不受影响。
 
-## 评论（0）
+## 评论（1）
+
+### 1. 2026-12-08T09:05:32+01:00 · wangfeng
+
+已验证并关单：`python -m build --wheel --sdist` 产出 `panshi-0.5.3.dev31-py3-none-any.whl`；
+wheel 无 `.c` / `.h` / `.pyd` / `.so`，sdist 无 `setup.py` 与 C 源文件；源码树的
+`mpr/base/slab_python.c` 与 `labs/ext/slab` 保留，本地编译链不受影响。本次只去掉发行声明。

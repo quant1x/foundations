@@ -206,7 +206,7 @@
 | [#174](174-sdist-校验认不出-setuptools-c-扩展且误指-manifest.md) | 缺陷[tools]:sdist 校验认不出 setuptools C 扩展且误指 MANIFEST | closed | area/工具 / kind/缺陷 / status/已完成 |
 | [#175](175-工单归档文件名带简要标题.md) | 文档[tools]:工单归档文件名带简要标题 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#176](176-导出按台账命名规则落盘并修异常出口.md) | 缺陷[tools]:导出按台账命名规则落盘并修异常出口 | closed | area/工具 / kind/缺陷 / status/已完成 |
-| [#177](177-发行物取消-slab-的-c-扩展模块.md) | 任务[python]:发行物取消 slab 的 C 扩展模块 | open | area/工具 / kind/任务 |
+| [#177](177-发行物取消-slab-的-c-扩展模块.md) | 任务[python]:发行物取消 slab 的 C 扩展模块 | closed | area/工具 / kind/任务 / status/已完成 |
 | [#178](178-约束最低-rust-版本并收紧依赖到-patch-级.md) | 任务[rust]:约束最低 Rust 版本并收紧依赖到 patch 级 | closed | area/工具 / kind/任务 / status/已完成 |
 | [#179](179-发布清理步骤跟随悬空符号链接崩溃.md) | 缺陷[tools]:发布清理步骤跟随悬空符号链接崩溃 | closed | area/工具 / kind/缺陷 / status/已完成 |
 | [#180](180-独立实现-yaml-读取与保注释格式化.md) | 特性[mpr]:独立实现 YAML 读取与保注释格式化 | closed | area/工具 / kind/特性 / status/已完成 |
@@ -215,10 +215,10 @@
 | [#183](183-补齐-mpr-yaml-的-rust-区域覆盖与-c-覆盖率.md) | 特性[mpr]:补齐 mpr.yaml 的 Rust 区域覆盖与 C++ 覆盖率 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#184](184-补齐-mpr-yaml-的-c-分支覆盖.md) | 特性[mpr]:补齐 mpr.yaml 的 C++ 分支覆盖 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#185](185-补齐-mpr-yaml-的-zig-行覆盖.md) | 特性[mpr]:补齐 mpr.yaml 的 Zig 行覆盖 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#186](186-支持锚点-别名-core-标签与多文档流.md) | 特性[mpr/yaml]:支持锚点、别名、core 标签与多文档流 | open | area/工具 / kind/特性 |
-| [#187](187-支持合并键.md) | 特性[mpr/yaml]:支持合并键 << | open | area/工具 / kind/特性 |
-| [#188](188-支持复杂键.md) | 特性[mpr/yaml]:支持复杂键 ? | open | area/工具 / kind/特性 |
-| [#189](189-日期标量按-pyyaml-口径解析成-date.md) | 特性[mpr/yaml]:日期标量按 PyYAML 口径解析成 date | open | area/工具 / kind/特性 |
+| [#186](186-支持锚点-别名-core-标签与多文档流.md) | 特性[mpr/yaml]:支持锚点、别名、core 标签与多文档流 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#187](187-支持合并键.md) | 特性[mpr/yaml]:支持合并键 << | closed | area/工具 / kind/特性 / status/已完成 |
+| [#188](188-支持复杂键.md) | 特性[mpr/yaml]:支持复杂键 ? | closed | area/工具 / kind/特性 / status/已完成 |
+| [#189](189-日期标量按-pyyaml-口径解析成-date.md) | 特性[mpr/yaml]:日期标量按 PyYAML 口径解析成 date | closed | area/工具 / kind/特性 / status/已完成 |
 | [#190](190-调用方从-pyyaml-切换到-mpr-yaml.md) | 特性[mpr/yaml]:调用方从 PyYAML 切换到 mpr.yaml | closed | area/工具 / kind/特性 / status/已完成 |
 | [#191](191-config-从-base-迁出-与-base-同级.md) | 重构[mpr]:config 从 base 迁出，与 base 同级 | closed | area/工具 / kind/任务 / status/已完成 |
 | [#192](192-功能表补配置项样本-todo-收口.md) | 文档[mpr/yaml]:功能表补配置项样本，TODO 收口 | closed | area/工具 / kind/文档 / status/已完成 |
@@ -227,7 +227,7 @@
 | [#195](195-c-对等实现.md) | 特性[mpr/csv]:C++ 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#196](196-rust-对等实现.md) | 特性[mpr/csv]:Rust 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#197](197-go-zig-对等实现.md) | 特性[mpr/csv]:Go / Zig 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#198](198-mpr-csv-五语言基准.md) | 特性[bench]:mpr/csv 五语言基准 | open | area/工具 / kind/特性 |
+| [#198](198-mpr-csv-五语言基准.md) | 特性[bench]:mpr/csv 五语言基准 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#199](199-mpr-csv-rust-c-吞吐优化.md) | 优化[multi]:mpr/csv Rust 与 C++ 的解析 / 格式化吞吐 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#200](200-mpr-csv-python-c-go-zig-的格式化与零拷贝吞吐.md) | 优化[multi]:mpr/csv Python / C++ / Go / Zig 的格式化与零拷贝吞吐 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#201](201-mpr-simd-支持非-x86-64-构建.md) | 修复[rust]:mpr/simd 支持非 x86_64 构建（走通用实现） | closed | area/工具 / kind/缺陷 / status/已完成 |
