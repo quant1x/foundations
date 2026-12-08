@@ -220,8 +220,14 @@ checkpoint 专项：256 页、1 MiB 段、`sync=true`，测一次刷盘 + checkp
 | Go | 9.4 ms / 106.6 MiB/s | 14.8 ms / 272.0 MiB/s |
 | Zig | 16.8 ms / 59.7 MiB/s | 38.0 ms / 105.6 MiB/s |
 
-数值同上表环境；`PageStore.stats()` 可现场看页数、脏页、命中率与 WAL 字节。负载、构建命令与
-结果表的完整口径见 [labs/bench/wal/README.md](../../labs/bench/wal/README.md)。
+数值同上表环境；`PageStore.stats()` 可现场看页数、脏页、命中率与 WAL 字节。
+
+arm64（Apple M5 Pro / macOS 27.2.1，APFS）另测一轮：提交 4096 页 `sync=1` 为 Rust 322 / C++
+9130 / Go 258 / Zig 9415 commits/s，`sync=0` 为 8688 / 25809 / 40229 / 22124；checkpoint 4096 页
+为 Rust 65.5 / C++ 348.9 / Go 81.4 / Zig 347.6 MiB/s。Rust / Go 的 `sync=1` 比 Zig / C++ 慢
+25–30×，`fsync` 调用面本次未统一，只做同语言内的对照。负载、构建命令与完整结果见
+[labs/bench/wal/README.md](../../labs/bench/wal/README.md)（索引）与
+[amd64.md](../../labs/bench/wal/amd64.md) / [arm64.md](../../labs/bench/wal/arm64.md)。
 
 ### 4.6 契约 / 一致性测试
 

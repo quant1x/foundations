@@ -43,7 +43,7 @@ WAL 的 arm64 用例与基准都跑不了。C++ 侧 `store.h` 里 `PageTx` 引�
 - `labs/bench/wal/README.md` 有 arm64 的提交 / checkpoint 数字与口径说明；
   `panshi/wal/wal.md` §4.1 记录 arm64 状态与两处构建修复。
 
-## 评论（1）
+## 评论（2）
 
 ### 1. 2026-12-08T08:31:20+01:00 · wangfeng
 
@@ -58,3 +58,9 @@ WAL 的 arm64 用例与基准都跑不了。C++ 侧 `store.h` 里 `PageTx` 引�
 - 注意：Rust / Go 的 `sync=1` 比 Zig / C++ 慢 25–30×，`fsync` 调用面可能不同，本次只记录不统一，
   已在 README 标明。
 - 建单时 Codeberg API 超时重试，产生了重复单 #204 / #205；评论已补，等 API 恢复后关闭。
+
+### 2. 2026-12-08T08:58:20+01:00 · wangfeng
+
+基准文档按架构拆分：`labs/bench/wal/README.md` 改为索引与共同口径，Windows 表移入 `amd64.md`、
+Apple M5 Pro 表独立为 `arm64.md`；`panshi/wal/wal.md` §4.5 补 arm64 的提交 / checkpoint 数字与
+分册链接。代码与数值没有改动。
