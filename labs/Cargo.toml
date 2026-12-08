@@ -21,6 +21,8 @@ path = "atomic/atomic.rs"
 [dev-dependencies]
 panshi = { path = "../panshi" }
 quant1x-mpr = { path = "../mpr" }
+# 只给 bench/csv 做生态对照(第三方 csv 库), 不进生产依赖。
+csv = "1.4"
 
 [[bench]]
 name = "wal_bench"
