@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <csv.hpp>
 #include <csv2/reader.hpp>
 #include <csv2/writer.hpp>
 #include <fstream>
@@ -120,6 +121,20 @@ namespace {
         return rows;
     }
 
+    /// csv-parser 2.3.0 解析: 内存字符串、关表头、不修剪空白, 结果与本仓 Rows 同形。
+    Rows loads_csvparser(std::string_view text) {
+        Rows rows;
+        for (auto &row : csv::parse_no_header(csv::string_view(text.data(), text.size()))) {
+            Row line;
+            line.reserve(row.size());
+            for (auto &cell : row) {
+                line.push_back(cell.get<std::string>());
+            }
+            rows.push_back(std::move(line));
+        }
+        return rows;
+    }
+
     /// csv2 格式化: 字段按最小必要加引号, 行尾 LF。
     std::string dumps_csv2(const Rows &rows) {
         StringOut out;
@@ -149,6 +164,13 @@ int main() {
         g_sink           = &table;
     });
     report("loads", "csv2", csv2_rows.size(), fields, data.size(), seconds);
+
+    const Rows csvparser_rows = loads_csvparser(data);
+    seconds                   = measure([&] {
+        const Rows table = loads_csvparser(data);
+        g_sink           = &table;
+    });
+    report("loads", "csv-parser", csvparser_rows.size(), fields, data.size(), seconds);
 
     const std::string encoded = dumps(rows);
     seconds                   = measure([&] {

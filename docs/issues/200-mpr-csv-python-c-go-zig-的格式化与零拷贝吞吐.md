@@ -71,7 +71,7 @@
   `mpr/csv/csv.md` §4.5，并注明机器差异。
 - 文档、编码（UTF-8 无 BOM / LF / 末尾换行）与本仓规范一致。
 
-## 评论（4）
+## 评论（7）
 
 ### 1. 2026-12-08T07:04:50+01:00 · wangfeng
 
@@ -124,3 +124,34 @@ Zig `dumps` 再进一步：引号判定从逐字节查表改成 8 字节一组�
 尾部仍查表；相对 HEAD 1215 → 1584 MiB/s（1.30×），对 `std.mem` 切分下限 1479 为 0.93×。同一会话连跑
 五轮都在前侧，余量比上一版稳。`arm64.md` 与 `csv.md` §4.5 已改为最终数字；Go `loads` 1.43×、C++ 与
 Python 本轮未动。
+
+### 5. 2026-12-08T07:54:16+01:00 · wangfeng
+
+C++ 增加第二个 `loads` 对照 **csv-parser 2.3.0**（ConanCenter，头文件，`parse_no_header` + 每格
+`get<std::string>`，与本仓 `Rows` 同形）；同时给 `mpr::csv::loads` 的未加引号字段加了 8 字节一组的
+SWAR 扫描（命中后逐字节定位），否则会被这个库压过去。
+
+- 同机轮转 A/B：C++ `loads` 232.5 → 405.0 MiB/s（1.74×）。
+- 热机一轮：`loads` mpr 480.2 / csv2 299.1 / csv-parser 305.5（0.62× / 0.64×），`dumps`
+  925.4 / 799.3，`loads_into` 869.5。
+- `arm64.md` 结果表与结论、`README.md` 的对照表、`csv.md` §4.5 已同步；`amd64.md` 注明该对照只在
+  arm64 上跑过。
+- 注意：`labs-license-audit cpp` 在本机因 `csv2/0.2` 无法从远端解析而跑不了，C++ 组件表需在能
+  解析完整 Conan 图的机器上刷新。
+
+### 6. 2026-12-08T08:08:17+01:00 · wangfeng
+
+`mpr/simd` 的 arm64 构建已修（#201），Rust 的 csv 数据补进 `arm64.md`：`loads` 300.5 / 562.6
+（1.87×）、`dumps` 1228.0 / 1273.8（1.04×）、`loads_into` 595.1 MiB/s。Rust `loads` 仍受
+`Rows = Vec<Vec<String>>` 的所有权模型限制；`dumps` 是现在唯一没跑赢对照的 `dumps`。文档同批更新。
+
+### 7. 2026-12-08T08:11:24+01:00 · wangfeng
+
+Rust csv 也换成 SWAR：`loads` 的未加引号字段、`dumps` 的引号判定与转义都按 8 字节一组扫（写方言
+非 ASCII 时仍走 `chars`）。arm64 数据：
+
+- `dumps` 1228.0 → 1528.3 MiB/s（轮转 A/B 1.24×），对 `csv` 1.4 从 1.04× 落后变为 **0.84× 领先**；
+- `loads` 305.4 / 611.2（2.00×），仍由 `Rows = Vec<Vec<String>>` 的所有权模型决定；
+- `loads_into` 595.1 → 614.7 MiB/s。
+- `cargo test -p quant1x-mpr --lib`（265 条）、`cargo clippy ... -D warnings`、`cargo fmt --check` 通过；
+  `labs/bench/csv/arm64.md` 与 `csv.md` §4.5 已更新。

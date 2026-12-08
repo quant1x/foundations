@@ -178,12 +178,16 @@ amd64 分册（Windows，改动前）上，解析侧 Go、Zig 与对照基本持
 （两侧都改成直接写输出缓冲、不建临时字符串），C++ 1.3×、Go 2.0×、Zig 2.1×。基准不设 CI 门槛，
 只做同机同次比较。
 
-#200 之后在 Apple M5 Pro / macOS 27.2.1（arm64）上复测（Rust 因 `mpr/simd` 在 arm64 无法构建未测，
-Rust 行仍取上表 Windows 数据）：Python `loads` 31.8 / 177.4（5.6×）、`dumps` 73.7 / 143.6（1.9×）；
-C++ `loads` 423.9 / 288.3（本仓更快）、`dumps` 1155.0 / 858.4（本仓更快）；Go `loads` 628.0 / 437.3
+#200 之后在 Apple M5 Pro / macOS 27.2.1（arm64）上复测（Rust 走 `mpr/simd` 的通用实现）：Python `loads`
+31.8 / 177.4（5.6×）、`dumps` 73.7 / 143.6（1.9×）；Rust `loads` 305.4 / 611.2（2.00×）、`dumps`
+1528.3 / 1289.3（0.84×）；
+C++ `loads` 480.2 / 299.1（本仓更快，另对 csv-parser 2.3.0 305.5）、`dumps` 925.4 / 799.3
+（本仓更快）；Go `loads` 628.0 / 437.3
 （本仓更快）、`dumps` 675.6 / 631.0（本仓更快）；Zig `loads` 1168.0 / 886.0（本仓更快）、`dumps`
 1584.0 / 1479.0（本仓更快）。同机 A/B：Python `loads` 1.5×、`dumps` 3.0×，C++ `dumps` 1.4×、
-`loads_into` 1.7×，Go `loads` 1.4×、`dumps` 2.0×，Zig `dumps` 1.3×。完整表格见该目录
+`loads_into` 1.7×，C++ / Rust 的 SWAR 让 `loads` / `dumps` 快 1.2–1.7×，Go `loads` 1.4×、
+`dumps` 2.0×，Zig `dumps` 1.3×。
+完整表格见该目录
 `arm64.md`。
 `loads` 的横向比较要按字段所有权读：Go / Zig 的字段是输入上的视图，Rust / C++ / Python 返回拥有字段
 的新表；`loads` 列读的是各自契约的成本，零拷贝口径看 `loads_into`（只测本仓）。

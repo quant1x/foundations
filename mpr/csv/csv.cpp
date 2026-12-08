@@ -5,6 +5,8 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -64,6 +66,45 @@ namespace mpr::csv {
             return index + 1;
         }
 
+        // 8 字节一组比较四个字符, 命中后回落逐字节定位; 只用于未加引号字段。
+        std::size_t
+        scan_unquoted(std::string_view data, std::size_t index, char delimiter, char quotechar, std::size_t line) {
+            constexpr std::uint64_t ones  = 0x0101010101010101ULL;
+            constexpr std::uint64_t highs = 0x8080808080808080ULL;
+            const auto              splat = [](char value) {
+                return static_cast<std::uint64_t>(static_cast<unsigned char>(value)) * 0x0101010101010101ULL;
+            };
+            const std::uint64_t needles[4] = {splat(delimiter), splat(quotechar), splat('\r'), splat('\n')};
+            const std::size_t   length     = data.size();
+            while (index + 8 <= length) {
+                std::uint64_t word = 0;
+                std::memcpy(&word, data.data() + index, sizeof(word));
+                bool hit = false;
+                for (const std::uint64_t needle : needles) {
+                    const std::uint64_t diff = word ^ needle;
+                    if (((diff - ones) & ~diff & highs) != 0) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) {
+                    break;
+                }
+                index += 8;
+            }
+            while (index < length) {
+                const char current = data[index];
+                if (current == delimiter || current == '\r' || current == '\n') {
+                    break;
+                }
+                if (current == quotechar) {
+                    throw Error(line, "未加引号的字段里出现引号");
+                }
+                ++index;
+            }
+            return index;
+        }
+
         std::string_view parse_field(std::string_view data,
                                      std::size_t     &index,
                                      std::size_t     &line,
@@ -73,12 +114,7 @@ namespace mpr::csv {
             const std::size_t length = data.size();
             if (index >= length || data[index] != quotechar) {
                 const std::size_t start = index;
-                while (index < length && data[index] != delimiter && data[index] != '\r' && data[index] != '\n') {
-                    if (data[index] == quotechar) {
-                        throw Error(line, "未加引号的字段里出现引号");
-                    }
-                    ++index;
-                }
+                index                   = scan_unquoted(data, index, delimiter, quotechar, line);
                 return data.substr(start, index - start);
             }
 

@@ -108,10 +108,14 @@ add_executable(panshi_wal_bench labs/bench/wal/wal_bench.cpp)
 target_link_libraries(panshi_wal_bench PRIVATE panshi_wal)
 
 # labs/bench/csv: CSV 解析与格式化基准, 手动跑, 不进 ctest。
-# csv2 是对照用的第三方 CSV 库(头文件), 只被基准目标链接。
+# csv2 与 csv-parser 是对照用的第三方 CSV 库(都是头文件), 只被基准目标链接。
 find_package(csv2 REQUIRED)
+find_package(vincentlaucsb-csv-parser REQUIRED)
 add_executable(mpr_csv_bench labs/bench/csv/csv_bench.cpp)
-target_link_libraries(mpr_csv_bench PRIVATE mpr_csv csv2::csv2)
+target_link_libraries(
+    mpr_csv_bench
+    PRIVATE mpr_csv csv2::csv2 vincentlaucsb-csv-parser::vincentlaucsb-csv-parser
+)
 target_compile_definitions(
     mpr_csv_bench
     PRIVATE MPR_CSV_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/labs/bench/csv/corpus.csv"

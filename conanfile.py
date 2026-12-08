@@ -34,8 +34,9 @@ class FoundationsRecipe(ConanFile):
         requires("libcurl/8.21.0")
         requires("openssl/3.6.4")
         requires("rapidjson/1.1.0")
-        # csv2 只给 labs/bench/csv 的对照基准用, 不进生产代码。
+        # csv2 与 csv-parser 只给 labs/bench/csv 的对照基准用, 不进生产代码。
         requires("csv2/0.2")
+        requires("vincentlaucsb-csv-parser/2.3.0")
         requires("minizip/1.2.12")
         requires("xsimd/14.3.0.4ed4186e")
 

@@ -46,7 +46,8 @@ Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `load
 比 `loads` 977 慢，是旧 `parse_into` 每行一次 `std::function` 回调与 `vector` 分配）。
 
 测量时 HEAD `04ad2d9`。#200 的 Go / Zig / Python `dumps` 与 C++ 提速未在 amd64 上复测，本分册仍是
-改动前的数字；改动后的同机数字见 [arm64.md](arm64.md)。
+改动前的数字；改动后的同机数字见 [arm64.md](arm64.md)。C++ 另加了 csv-parser 2.3.0 的 `loads`
+对照，本分册没有该行（只在 arm64 上跑过）。
 
 ### 解析 `loads`
 

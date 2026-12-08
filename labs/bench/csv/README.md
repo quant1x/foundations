@@ -13,7 +13,7 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 | 架构 | 机器 | 系统 | 备注 | 分册 |
 | --- | --- | --- | --- | --- |
 | amd64 | 12th Gen Intel(R) Core(TM) i7-12700T，20 逻辑核 | Windows 11 x86_64 | 五侧齐全 | [amd64.md](amd64.md) |
-| arm64 | Apple M5 Pro，15 逻辑核 | macOS 27.2.1 | Rust 未测（`mpr` 在 arm64 无法构建） | [arm64.md](arm64.md) |
+| arm64 | Apple M5 Pro，15 逻辑核 | macOS 27.2.1 | Rust 走 `mpr/simd` 的通用实现 | [arm64.md](arm64.md) |
 
 ## 语料
 
@@ -48,7 +48,7 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 | --- | --- | --- | --- |
 | Python | `mpr.csv` | 标准库 `csv`；pandas 3.1.1 | `csv.reader` / `csv.writer`；`read_csv(dtype=str, na_filter=False)` / `to_csv` |
 | Rust | `mpr::csv` | `csv` 1.4 | `Reader::records()` 逐条 `StringRecord`；`Writer::write_record` |
-| C++ | `mpr::csv` | csv2 0.2 | `Reader::parse_view` + 每格 `read_value` 还原转义；`Writer::write_rows` |
+| C++ | `mpr::csv` | csv2 0.2；csv-parser 2.3.0 | `Reader::parse_view` + 每格 `read_value` 还原转义；`Writer::write_rows`；`parse_no_header` + 每格 `get<std::string>` |
 | Go | `mpr.csv` | `encoding/csv` | `Reader.ReadAll`；`Writer.WriteAll` + `Flush` |
 | Zig | `mpr.csv` | **无兼容包** | 只用 `std.mem` 的按字节切分（不还原 `""`、不去 BOM），当作"自己写"的成本下限 |
 

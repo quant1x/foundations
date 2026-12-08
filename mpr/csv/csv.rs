@@ -476,6 +476,38 @@ fn parse_row<'a>(
     Ok(fields)
 }
 
+/// 未加引号字段的结尾: 找到分隔符 / 引号 / CR / LF, 8 字节一组用 SWAR, 尾部逐字节。
+fn scan_unquoted(bytes: &[u8], mut index: usize, delimiter: u8, quotechar: u8) -> usize {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const HIGHS: u64 = 0x8080_8080_8080_8080;
+    let needles = [
+        u64::from(delimiter) * ONES,
+        u64::from(quotechar) * ONES,
+        u64::from(b'\r') * ONES,
+        u64::from(b'\n') * ONES,
+    ];
+    while index + 8 <= bytes.len() {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&bytes[index..index + 8]);
+        let word = u64::from_le_bytes(word);
+        if needles.iter().any(|&needle| {
+            let diff = word ^ needle;
+            (diff.wrapping_sub(ONES) & !diff & HIGHS) != 0
+        }) {
+            break;
+        }
+        index += 8;
+    }
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if byte == delimiter || byte == quotechar || byte == b'\r' || byte == b'\n' {
+            break;
+        }
+        index += 1;
+    }
+    index
+}
+
 fn parse_field<'a>(
     data: &'a str,
     bytes: &[u8],
@@ -487,17 +519,12 @@ fn parse_field<'a>(
     let length = bytes.len();
     if *index >= length || bytes[*index] != quotechar {
         let start = *index;
-        while *index < length
-            && bytes[*index] != delimiter
-            && bytes[*index] != b'\r'
-            && bytes[*index] != b'\n'
-        {
-            if bytes[*index] == quotechar {
-                return Err(CsvError::at(*line, "未加引号的字段里出现引号"));
-            }
-            *index += 1;
+        let end = scan_unquoted(bytes, start, delimiter, quotechar);
+        if end < length && bytes[end] == quotechar {
+            return Err(CsvError::at(*line, "未加引号的字段里出现引号"));
         }
-        return Ok(Cow::Borrowed(&data[start..*index]));
+        *index = end;
+        return Ok(Cow::Borrowed(&data[start..end]));
     }
 
     *index += 1;
@@ -569,9 +596,59 @@ fn append_cell(out: &mut String, cell: &Cell, options: &WriteOptions, single: bo
     }
 }
 
+/// 字段是否含分隔符 / 引号 / CR / LF; 8 字节一组用 SWAR, 尾部逐字节。
+fn contains_special(bytes: &[u8], delimiter: u8, quotechar: u8) -> bool {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const HIGHS: u64 = 0x8080_8080_8080_8080;
+    let needles = [
+        u64::from(delimiter) * ONES,
+        u64::from(quotechar) * ONES,
+        u64::from(b'\r') * ONES,
+        u64::from(b'\n') * ONES,
+    ];
+    let mut index = 0;
+    while index + 8 <= bytes.len() {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(&bytes[index..index + 8]);
+        let word = u64::from_le_bytes(word);
+        if needles.iter().any(|&needle| {
+            let diff = word ^ needle;
+            (diff.wrapping_sub(ONES) & !diff & HIGHS) != 0
+        }) {
+            return true;
+        }
+        index += 8;
+    }
+    bytes[index..]
+        .iter()
+        .any(|&byte| byte == delimiter || byte == quotechar || byte == b'\r' || byte == b'\n')
+}
+
 fn append_text(out: &mut String, text: &str, options: &WriteOptions, single: bool) {
     if text.is_empty() && single {
         out.push(options.quotechar);
+        out.push(options.quotechar);
+        return;
+    }
+    if options.delimiter.is_ascii() && options.quotechar.is_ascii() {
+        let bytes = text.as_bytes();
+        let delimiter = options.delimiter as u8;
+        let quotechar = options.quotechar as u8;
+        if !contains_special(bytes, delimiter, quotechar) {
+            out.push_str(text);
+            return;
+        }
+        out.push(options.quotechar);
+        let mut start = 0;
+        for (index, &byte) in bytes.iter().enumerate() {
+            if byte == quotechar {
+                out.push_str(&text[start..index]);
+                out.push(options.quotechar);
+                out.push(options.quotechar);
+                start = index + 1;
+            }
+        }
+        out.push_str(&text[start..]);
         out.push(options.quotechar);
         return;
     }
