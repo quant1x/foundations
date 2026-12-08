@@ -1,0 +1,48 @@
+# #198 特性[bench]:mpr/csv 五语言基准
+
+| 属性 | 值 |
+| --- | --- |
+| 状态 | open |
+| 标签 | area/工具 / kind/特性 |
+| 指派 | — |
+| 截止 | — |
+| 里程碑 | — |
+| 创建 | 2026-12-08T03:43:12+01:00 |
+| 关闭 | — |
+| 链接 | https://codeberg.org/quant1x/foundations/issues/198 |
+
+## 正文
+## 背景（为什么要有它）
+
+`mpr/csv` 已在 Python / Rust / C++ / Go / Zig 五侧落地，语义与覆盖率都有用例守着，但没有吞吐数据。
+调用方（行情表、配置表导入）关心解析与格式化的实际速度，同一份语料上各语言的相对位置也没有基线，
+既无法判断一次改动是赢是输，也无从发现某一侧的实现退化。
+
+`labs/bench/` 已是基准的落点（按被测对象分目录、各用原生工具链、目录自带说明），csv 缺自己的目录。
+
+## 需求（要什么）
+
+- 在 `labs/bench/csv/` 建立基准，五侧共用一份 `corpus.csv`：5000 行 × 6 字段，覆盖普通字段、
+  含逗号字段、含转义引号字段、引号内换行、空字段与多字节中文。
+- 三个场景，五侧同名同口径：`loads`（整份解析成记录表）、`dumps`（记录表格式化成文本）、
+  `loads_into`（零拷贝行构造，工厂只取首字段）。
+- 五份 harness 各用原生工具链：Python（spec 侧参考）、Rust `cargo bench`、C++ CMake 目标、
+  Go `go test -bench`、Zig `zig build csv-bench`；都打印同一组字段
+  `scene=... rows=... fields=... bytes=... med_ms=... mib_per_sec=... ns_per_row=...`。
+- 补 `labs/bench/csv/README.md`：机器与工具链、语料构成、负载、各语言运行命令、同机结果、口径边界。
+- 构建入口登记：根 `CMakeLists.txt` 的 `mpr_csv_bench`、`labs/Cargo.toml` 的 `[[bench]]`、
+  `build.zig` 的 `csv-bench` 步骤、`labs/bench/README.md` 的索引。
+- `mpr/csv/csv.md` §4.5 填基线并指向 `labs/bench/csv/`。
+
+## 不在本次范围
+
+- 不改 Python / Rust / C++ / Go / Zig 的 csv 实现、语义与 API。
+- 不设 CI 门槛，不做跨语言绑定，不把绑定开销算进被测对象。
+- 不测文件 IO（`load` / `dump` 的磁盘部分）：结果由页缓存与磁盘主导，属 `labs/bench/wal` 的口径。
+
+## 验收（怎么算做完）
+
+- 五侧命令均可跑通，同一份语料、同一组场景，输出字段一一对应、可直接对表。
+- `labs/bench/csv/README.md` 与 `mpr/csv/csv.md` §4.5 记录同机结果与 commit，数字带单位与环境。
+- `corpus.csv` 入库，字节数写进 README；五侧报告的 `bytes=` 与之一致。
+- 新增与改动文件为 UTF-8 无 BOM、LF、末尾一个换行；`zig build test`、`cargo test`、`go vet` 不受影响。

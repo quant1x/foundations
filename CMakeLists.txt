@@ -107,6 +107,14 @@ add_executable(atomic_lab labs/atomic/atomic.cpp)
 add_executable(panshi_wal_bench labs/bench/wal/wal_bench.cpp)
 target_link_libraries(panshi_wal_bench PRIVATE panshi_wal)
 
+# labs/bench/csv: CSV 解析与格式化基准, 手动跑, 不进 ctest。
+add_executable(mpr_csv_bench labs/bench/csv/csv_bench.cpp)
+target_link_libraries(mpr_csv_bench PRIVATE mpr_csv)
+target_compile_definitions(
+    mpr_csv_bench
+    PRIVATE MPR_CSV_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/labs/bench/csv/corpus.csv"
+)
+
 if(FOUNDATIONS_BUILD_TESTS)
     enable_testing()
     add_executable(mpr_flag_test mpr/flag/flag_test.cpp)

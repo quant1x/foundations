@@ -20,8 +20,14 @@ path = "atomic/atomic.rs"
 
 [dev-dependencies]
 panshi = { path = "../panshi" }
+quant1x-mpr = { path = "../mpr" }
 
 [[bench]]
 name = "wal_bench"
 path = "bench/wal/wal_bench.rs"
+harness = false
+
+[[bench]]
+name = "csv_bench"
+path = "bench/csv/csv_bench.rs"
 harness = false

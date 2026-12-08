@@ -98,6 +98,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const mpr_csv_module = b.addModule("mpr_csv", .{
+        .root_source_file = b.path("mpr/csv/csv.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     // labs/bench/simd: 通用实现与原生加速层的吞吐对比, `zig build simd-bench -Doptimize=ReleaseFast`。
     const simd_bench = b.addExecutable(.{
@@ -167,6 +172,22 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(wal_bench);
     const wal_bench_run = b.addRunArtifact(wal_bench);
     b.step("wal-bench", "跑 WAL 提交基准").dependOn(&wal_bench_run.step);
+
+    // labs/bench/csv: CSV 解析与格式化基准, `zig build csv-bench -Doptimize=ReleaseFast`，手动跑，不进 test。
+    const csv_bench = b.addExecutable(.{
+        .name = "mpr-csv-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("labs/bench/csv/csv_bench.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "csv", .module = mpr_csv_module },
+            },
+        }),
+    });
+    b.installArtifact(csv_bench);
+    const csv_bench_run = b.addRunArtifact(csv_bench);
+    b.step("csv-bench", "跑 CSV 解析与格式化基准").dependOn(&csv_bench_run.step);
 
     // 跨进程读者压力的子进程: 路径经 build_options 传给对应用例。
     const wal_reader = b.addExecutable(.{

@@ -154,7 +154,23 @@ Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按
 
 ### 4.5 基准测试
 
-本模块不涉及 —— 没有性能契约；CSV 面向配置表与行情表，规模由输入文件决定。
+五侧基准在 [`labs/bench/csv/`](../../labs/bench/csv/)，五份 harness 各用原生工具链，共读
+`corpus.csv`（5000 行 × 6 字段，244 650 字节，含引号内换行与空字段），测 `loads` / `dumps` /
+`loads_into` 三个场景。机器、负载与完整三场景结果见该目录 `README.md`；下表记 `loads` 基线
+（i7-12700T / Windows 11，测量时 HEAD `dd4fe76`）。
+
+| 语言 | 基准路径 | 指标 | 基线（`loads`） | 运行命令 |
+| --- | --- | --- | --- | --- |
+| Python（spec，参考） | `labs/bench/csv/csv_bench.py` | MiB/s、ns/row | 6.8 MiB/s，6907 ns/row | `python -m labs.bench.csv.csv_bench` |
+| Rust | `labs/bench/csv/csv_bench.rs` | MiB/s、ns/row | 26.1 MiB/s，1789 ns/row | `cargo bench -p labs --bench csv_bench` |
+| C++ | `labs/bench/csv/csv_bench.cpp` | MiB/s、ns/row | 32.8 MiB/s，1421 ns/row | `cmake --build build/release-dynamic --config Release --target mpr_csv_bench` ＋ `build/release-dynamic/Release/mpr_csv_bench.exe` |
+| Go | `labs/bench/csv/csv_bench_test.go` | MiB/s、ns/row | 204.5 MiB/s，228 ns/row | `go test -run=NONE -bench=. ./labs/bench/csv/` |
+| Zig | `labs/bench/csv/csv_bench.zig` | MiB/s、ns/row | 409.5 MiB/s，114 ns/row | `zig build csv-bench -Doptimize=ReleaseFast` |
+
+`loads` 的五侧差距主要来自字段所有权：Go 与 Zig 的字段是输入文本的子串，Rust 每字段独占
+`String`，C++ 每字段 `std::string`（短字段走 SSO），Python 每字段是切片副本。要看解析算法本身，
+比 `loads_into` 更接近，但 Go 每行仍构造字段切片、C++ 每行一次回调，成本模型也不完全一致。
+基准不设 CI 门槛，只做同机同次比较。
 
 ### 4.6 契约 / 一致性测试
 
