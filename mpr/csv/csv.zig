@@ -107,6 +107,7 @@ pub fn loadsInto(
     const source = if (std.mem.startsWith(u8, text, Bom)) text[Bom.len..] else text;
     var diag = Diagnostic{ .line = 0, .message = "" };
     var rows = std.ArrayList(T).empty;
+    try rows.ensureTotalCapacity(allocator, source.len / 48 + 1);
     var index: usize = 0;
     var line: usize = 1;
     var skipped = !options.header;
@@ -118,6 +119,7 @@ pub fn loadsInto(
         }
         const row_line = line;
         var fields = std.ArrayList([]const u8).empty;
+        try fields.ensureTotalCapacity(allocator, 8);
         while (true) {
             const field = parseField(allocator, source, &index, &line, delimiter, options.quotechar, &diag) catch |err| switch (err) {
                 error.Invalid => return .{ .failure = diag },
@@ -303,36 +305,50 @@ fn appendCell(
     quotechar: u8,
     single: bool,
 ) !void {
-    const text = try cellText(allocator, cell);
-    if (text.len == 0 and single) {
-        try out.append(allocator, quotechar);
-        try out.append(allocator, quotechar);
-        return;
+    switch (cell) {
+        .null => try appendText(allocator, out, "", delimiter, quotechar, single),
+        .boolean => |value| try appendText(allocator, out, if (value) "true" else "false", delimiter, quotechar, single),
+        .integer => |value| {
+            var buffer: [20]u8 = undefined;
+            const text = std.fmt.bufPrint(&buffer, "{d}", .{value}) catch unreachable;
+            try appendText(allocator, out, text, delimiter, quotechar, single);
+        },
+        .float => |value| {
+            const text = try formatFloat(allocator, value);
+            try appendText(allocator, out, text, delimiter, quotechar, single);
+        },
+        .text => |value| try appendText(allocator, out, value, delimiter, quotechar, single),
     }
-    const need_quote = std.mem.indexOfScalar(u8, text, delimiter) != null or
-        std.mem.indexOfScalar(u8, text, quotechar) != null or
-        std.mem.indexOfScalar(u8, text, '\r') != null or
-        std.mem.indexOfScalar(u8, text, '\n') != null;
-    if (!need_quote) {
-        try out.appendSlice(allocator, text);
-        return;
-    }
-    try out.append(allocator, quotechar);
-    for (text) |character| {
-        if (character == quotechar) try out.append(allocator, quotechar);
-        try out.append(allocator, character);
-    }
-    try out.append(allocator, quotechar);
 }
 
-fn cellText(allocator: std.mem.Allocator, cell: Cell) ![]const u8 {
-    return switch (cell) {
-        .null => "",
-        .boolean => |value| if (value) "true" else "false",
-        .integer => |value| try std.fmt.allocPrint(allocator, "{d}", .{value}),
-        .float => |value| try formatFloat(allocator, value),
-        .text => |value| value,
-    };
+fn appendText(
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(u8),
+    text: []const u8,
+    delimiter: u8,
+    quotechar: u8,
+    single: bool,
+) !void {
+    if (text.len == 0 and single) {
+        try out.ensureUnusedCapacity(allocator, 2);
+        out.appendAssumeCapacity(quotechar);
+        out.appendAssumeCapacity(quotechar);
+        return;
+    }
+    const specials = [4]u8{ delimiter, quotechar, '\r', '\n' };
+    if (std.mem.indexOfAny(u8, text, &specials) == null) {
+        try out.ensureUnusedCapacity(allocator, text.len);
+        out.appendSliceAssumeCapacity(text);
+        return;
+    }
+    const quotes = std.mem.count(u8, text, &[_]u8{quotechar});
+    try out.ensureUnusedCapacity(allocator, text.len + quotes + 2);
+    out.appendAssumeCapacity(quotechar);
+    for (text) |character| {
+        if (character == quotechar) out.appendAssumeCapacity(quotechar);
+        out.appendAssumeCapacity(character);
+    }
+    out.appendAssumeCapacity(quotechar);
 }
 
 fn formatFloat(allocator: std.mem.Allocator, value: f64) ![]const u8 {

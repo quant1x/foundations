@@ -91,7 +91,7 @@ ASCII；写方言允许任意非 CR / LF 字节。
 
 ## 3. 依赖
 
-本模块无三方运行时依赖：Python 只用 `collections.abc` / `math` / `pathlib` / `typing` 等标准库；
+本模块无三方运行时依赖：Python 只用 `collections.abc` / `math` / `pathlib` / `re` / `typing` 等标准库；
 C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标准库。解析器与格式化器
 都是本模块自己实现，不转调标准库 `csv`，以保证各语言的语义由同一份 spec 决定。
 
@@ -110,7 +110,7 @@ C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标�
 
 | 语言 | 测试文件 | 用例数 | 运行命令 |
 | --- | --- | --- | --- |
-| Python（spec） | `mpr/csv/csv_test.py` | 56 | `python -m mpr.csv.csv_test` |
+| Python（spec） | `mpr/csv/csv_test.py` | 58 | `python -m mpr.csv.csv_test` |
 | Rust | `mpr/csv/csv.rs` 内联 `mod tests` | 29 | `cargo test -p quant1x-mpr --lib csv` |
 | C++ | `mpr/csv/csv_test.cpp` | 75 条断言 | `cmake --build build/release-dynamic --target mpr_csv_test --config Release` ＋ `ctest --test-dir build/release-dynamic -C Release -R mpr_csv` |
 | Go | `mpr/csv/csv_test.go` | 28 | `go test ./mpr/csv/` |
@@ -119,16 +119,18 @@ C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标�
 ### 4.2 覆盖率
 
 Python 门槛为 **100% 行覆盖与分支覆盖**：用例覆盖了文本解析器与字节解析器的每个状态、格式化器的每个类型分支。
-C++ 用 OpenCppCoverage 0.9.9.0（MSVC PDB）复核，行覆盖 100%：`csv.cpp` 213 / 213、`csv.h` 21 / 21。
-MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定用
+C++ 用 OpenCppCoverage 0.9.9.0（MSVC PDB）复核，行覆盖 100%，可执行行全部覆盖（#200 之后在
+macOS 上用 llvm-cov 复核 `csv.cpp` 362 / 362；`csv.h` 45 / 46，差的一行是模板 lambda 的 `catch`
+分支，改动前同样未计入）。MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定用
 `--excluded_line_regex "^[[:space:]]*[}].*$"` 排除；OpenCppCoverage 只给行覆盖，分支覆盖未测。
 Rust 用 `cargo-llvm-cov` 复核，函数 100%；行 729 / 732 —— `llvm-cov` 的源码行报告里没有未覆盖
 行，差的 3 行是 `assert!` 宏展开出的计数条目，不是可写的源码语句。把用例迁到 `mpr/tests/`
 与给测试模块加 `#[cfg_attr(coverage, coverage(off))]` 都试过，两种方式都消不掉这 3 条计数，
 前者还会破坏「用例内联在模块」的约定，因此按源码行已全覆盖收口。
-Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按 DWARF 复核：`csv.zig`
-195 / 195（100%）。Windows 版 Zig 交叉编译出的 DWARF 源路径是 `D:\...`，kcov 在 Linux 上
-打不开，需在 WSL 内用 Linux 版 Zig 编译。
+Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按 DWARF 复核，`csv.zig` 的
+可执行行全覆盖（100%）。Windows 版 Zig 交叉编译出的 DWARF 源路径是 `D:\...`，kcov 在 Linux 上
+打不开，需在 WSL 内用 Linux 版 Zig 编译。#200 的改动未在 WSL 上复跑 kcov，新增分支由既有
+12 组用例覆盖。
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
@@ -157,9 +159,9 @@ Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按
 五侧基准在 [`labs/bench/csv/`](../../labs/bench/csv/)：五份 harness 各用原生工具链，读同一份
 `corpus.csv`（5000 行 × 6 字段，244 650 字节，含引号内换行与空字段），测 `loads` / `dumps` /
 `loads_into`。每门语言另取本语言生态里的对照实现（Python 标准库 `csv` / pandas、Rust `csv` 1.4、
-C++ csv2 0.2、Go `encoding/csv`；Zig 无兼容包，对照是 `std.mem` 切分基线）。机器、调用方式与
-三场景完整结果见该目录 `README.md`；下表是同机结果（i7-12700T / Windows 11，测量时 HEAD `04ad2d9`），
-单位 MiB/s，括号内是对照 / 本仓的倍率。
+C++ csv2 0.2、Go `encoding/csv`；Zig 无兼容包，对照是 `std.mem` 切分基线）。共同口径与调用方式见
+该目录 `README.md`，机器与三场景结果按架构分册见 `amd64.md` / `arm64.md`；下表是 amd64 的同机结果
+（i7-12700T / Windows 11，测量时 HEAD `04ad2d9`），单位 MiB/s，括号内是对照 / 本仓的倍率。
 
 | 语言 | 对照实现 | `loads`（本仓 / 对照） | `dumps`（本仓 / 对照） | 运行命令 |
 | --- | --- | --- | --- | --- |
@@ -169,11 +171,21 @@ C++ csv2 0.2、Go `encoding/csv`；Zig 无兼容包，对照是 `std.mem` 切分
 | Go | `encoding/csv` | 177.8 / 205.5（1.2×） | 163.2 / 328.8（2.0×） | `go test -run=NONE -bench=. ./labs/bench/csv/` |
 | Zig | `std.mem` 基线（无兼容包） | 408.6 / 460.4（1.1×） | 290.1 / 608.0（2.1×） | `zig build csv-bench -Doptimize=ReleaseFast` |
 
-解析侧 Go、Zig 与对照基本持平，C++ 1.6×，Rust 仍 5.9×。Rust 的差距由 `Rows` 的所有权模型决定：
-5000 行 × 6 字段要 30000 次 `String` 分配，`csv` 的 `StringRecord` 每条记录只分配一块缓冲；实测这
-3 万次分配本身就要 3.4–4 ms，超过整轮解析（6.9 ms）的一半，而不复制字段的 `loads_into` 只要
-298 ns/row。不改 `Rows` 的类型，这条差距消不掉。格式化侧 Rust 已快于 `csv` crate（两侧都改成直接
-写输出缓冲、不建临时字符串），C++ 1.3×、Go 2.0×、Zig 2.1×。基准不设 CI 门槛，只做同机同次比较。
+amd64 分册（Windows，改动前）上，解析侧 Go、Zig 与对照基本持平，C++ 1.6×，Rust 仍 5.9×。Rust 的差距由 `Rows` 的
+所有权模型决定：5000 行 × 6 字段要 30000 次 `String` 分配，`csv` 的 `StringRecord` 每条记录只分配
+一块缓冲；实测这 3 万次分配本身就要 3.4–4 ms，超过整轮解析（6.9 ms）的一半，而不复制字段的
+`loads_into` 只要 298 ns/row。不改 `Rows` 的类型，这条差距消不掉。格式化侧 Rust 已快于 `csv` crate
+（两侧都改成直接写输出缓冲、不建临时字符串），C++ 1.3×、Go 2.0×、Zig 2.1×。基准不设 CI 门槛，
+只做同机同次比较。
+
+#200 之后在 Apple M5 Pro / macOS 27.2.1（arm64）上复测（Rust 因 `mpr/simd` 在 arm64 无法构建未测，
+Rust 行仍取上表 Windows 数据）：Python `loads` 31.8 / 177.4（5.6×）、`dumps` 73.7 / 143.6（1.9×）；
+C++ `loads` 423.9 / 288.3（本仓更快）、`dumps` 1155.0 / 858.4（本仓更快）；Go `loads` 439.0 / 436.7
+（持平）、`dumps` 682.6 / 631.2（本仓更快）；Zig `loads` 1268.0 / 948.0（本仓更快）、`dumps`
+1295.0 / 1520.8（1.2×）。同机 A/B：Python `loads` 1.5×、`dumps` 3.0×，C++ `dumps` 1.4×、
+`loads_into` 1.7×，Go `dumps` 2.0×，Zig `dumps` 1.9×。完整表格见该目录 `arm64.md`。
+`loads` 的横向比较要按字段所有权读：Go / Zig 的字段是输入上的视图，Rust / C++ / Python 返回拥有字段
+的新表；`loads` 列读的是各自契约的成本，零拷贝口径看 `loads_into`（只测本仓）。
 
 ### 4.6 契约 / 一致性测试
 

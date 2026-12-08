@@ -169,6 +169,7 @@ namespace mpr::csv {
         std::vector<T>
         build_rows(std::string_view data, Factory &factory, const IntoOptions &options, Storage &storage) {
             std::vector<T> rows;
+            rows.reserve(data.size() / 48 + 1);
             parse_into(data,
                        options.delimiter,
                        options.quotechar,

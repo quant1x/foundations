@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Buffer
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, TypeVar
@@ -54,6 +55,8 @@ def loads(text: str, *, delimiter: str = ",", quotechar: str = '"') -> list[list
     _check_dialect(delimiter, quotechar)
     if text.startswith("\ufeff"):
         text = text[1:]
+    unquoted, quoted = _field_patterns(delimiter, quotechar)
+    doubled = quotechar + quotechar
     rows: list[list[str]] = []
     index = 0
     length = len(text)
@@ -65,7 +68,8 @@ def loads(text: str, *, delimiter: str = ",", quotechar: str = '"') -> list[list
             continue
         row: list[str] = []
         while True:
-            field, index, line = _parse_field(text, index, line, delimiter, quotechar)
+            field, index, line = _parse_field(
+                text, index, line, delimiter, quotechar, doubled, unquoted, quoted)
             row.append(field)
             if index >= length:
                 break
@@ -178,6 +182,8 @@ def dumps(rows: Iterable[Iterable[Any]], *, delimiter: str = ",",
     _check_dialect(delimiter, quotechar)
     if lineterminator not in ("\n", "\r\n", "\r"):
         raise ValueError("lineterminator 只能是 \\n / \\r\\n / \\r")
+    special = _special_pattern(delimiter, quotechar)
+    doubled = quotechar + quotechar
     lines: list[str] = []
     for row in rows:
         if isinstance(row, (str, bytes)):
@@ -187,7 +193,7 @@ def dumps(rows: Iterable[Iterable[Any]], *, delimiter: str = ",",
             raise ValueError("空记录无法表示; 请至少给一个字段")
         single = len(cells) == 1
         lines.append(delimiter.join(
-            _format_cell(cell, delimiter, quotechar, single) for cell in cells
+            [_format_cell(cell, special, quotechar, doubled, single) for cell in cells]
         ) + lineterminator)
     return "".join(lines)
 
@@ -374,8 +380,45 @@ def _consume_newline(text: str, index: int) -> int:
     return index + 1
 
 
-def _parse_field(text: str, index: int, line: int,
-                 delimiter: str, quotechar: str) -> tuple[str, int, int]:
+def _field_patterns(delimiter: str, quotechar: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """按方言编译字段正则, 供 :func:`loads` 复用
+
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :return: (无引号字段, 有引号字段); 后者第 1 个分组是字段内容
+    """
+    delimiter_text = re.escape(delimiter)
+    quote_text = re.escape(quotechar)
+    unquoted = re.compile(f"[^{delimiter_text}{quote_text}\r\n]*")
+    quoted = re.compile(f"{quote_text}((?:[^{quote_text}]|{quote_text}{quote_text})*){quote_text}")
+    return unquoted, quoted
+
+
+def _special_pattern(delimiter: str, quotechar: str) -> re.Pattern[str]:
+    """构造"字段需要加引号"的正则: 分隔符、引号与 CR / LF 之一
+
+    :param delimiter: 字段分隔符
+    :param quotechar: 引号字符
+    :return: 匹配任一特殊字符的正则; 同一方言由 `re` 模块缓存
+    """
+    return re.compile(f"[{re.escape(delimiter)}{re.escape(quotechar)}\r\n]")
+
+
+def _count_newlines(text: str, start: int, end: int) -> int:
+    """数 `[start, end)` 内的记录行尾数, CRLF 只算一次
+
+    :param text: CSV 全文
+    :param start: 起始下标, 含
+    :param end: 结束下标, 不含
+    :return: 行尾个数
+    """
+    return (text.count("\r", start, end) + text.count("\n", start, end)
+            - text.count("\r\n", start, end))
+
+
+def _parse_field(text: str, index: int, line: int, delimiter: str, quotechar: str,
+                 doubled: str, unquoted: re.Pattern[str],
+                 quoted: re.Pattern[str]) -> tuple[str, int, int]:
     """从 `index` 起解析一个字段
 
     :param text: CSV 全文
@@ -383,69 +426,52 @@ def _parse_field(text: str, index: int, line: int,
     :param line: `index` 所在行号, 1 起算
     :param delimiter: 字段分隔符
     :param quotechar: 引号字符
+    :param doubled: 两个引号字符, 字段内的一个引号
+    :param unquoted: 无引号字段的正则
+    :param quoted: 有引号字段的正则, 第 1 个分组是字段内容
     :return: (字段文本, 字段之后的下标, 字段之后的当前行号)
     :raises CsvError: 引号未闭合、引号闭合后有多余字符、未加引号的字段里出现引号
     """
     length = len(text)
-    if index >= length or text[index] != quotechar:
-        start = index
-        while index < length and text[index] != delimiter and text[index] not in "\r\n":
-            if text[index] == quotechar:
-                raise CsvError("未加引号的字段里出现引号", line)
-            index += 1
-        return text[start:index], index, line
-
-    index += 1
-    parts: list[str] = []
-    while True:
-        if index >= length:
-            raise CsvError("引号未闭合", line)
-        char = text[index]
-        if char == quotechar:
-            if index + 1 < length and text[index + 1] == quotechar:
-                parts.append(quotechar)
-                index += 2
-                continue
-            index += 1
-            break
-        if char == "\r":
-            if index + 1 < length and text[index + 1] == "\n":
-                parts.append("\r\n")
-                index += 2
-            else:
-                parts.append(char)
-                index += 1
-            line += 1
-            continue
-        if char == "\n":
-            parts.append(char)
-            index += 1
-            line += 1
-            continue
-        parts.append(char)
-        index += 1
-    if index < length and text[index] != delimiter and text[index] not in "\r\n":
-        raise CsvError("引号闭合后有多余字符", line)
-    return "".join(parts), index, line
+    if index < length and text[index] == quotechar:
+        matched = quoted.match(text, index)
+        if matched is None:
+            raise CsvError("引号未闭合", line + _count_newlines(text, index + 1, length))
+        field = matched[1]
+        if doubled in field:
+            field = field.replace(doubled, quotechar)
+        line += _count_newlines(field, 0, len(field))
+        index = matched.end()
+        if index < length and text[index] != delimiter and text[index] not in "\r\n":
+            raise CsvError("引号闭合后有多余字符", line)
+        return field, index, line
+    # `*` 量词保证无引号字段总有匹配, 只有类型检查器看不到这一点。
+    matched = unquoted.match(text, index)
+    field = matched[0]  # pyright: ignore[reportOptionalSubscript]
+    index = matched.end()  # pyright: ignore[reportOptionalMemberAccess]
+    if index < length and text[index] == quotechar:
+        raise CsvError("未加引号的字段里出现引号", line)
+    return field, index, line
 
 
-def _format_cell(value: Any, delimiter: str, quotechar: str, single: bool) -> str:
+def _format_cell(value: Any, special: re.Pattern[str], quotechar: str,
+                 doubled: str, single: bool) -> str:
     """把一个单元格格式化成 CSV 字段
 
     :param value: 单元格值
-    :param delimiter: 字段分隔符
+    :param special: 匹配分隔符 / 引号 / CR / LF 的正则
     :param quotechar: 引号字符
+    :param doubled: 两个引号字符
     :param single: 该记录是否只有一个字段; 单字段空值要写成 `""` 以区别于空行
     :return: 字段文本, 必要时已加引号并转义
     :raises TypeError: 单元格类型不支持
     """
-    text = _cell_text(value)
+    text = value if value.__class__ is str else _cell_text(value)
     if text == "" and single:
-        return quotechar + quotechar
-    if any(char in text for char in (delimiter, quotechar, "\r", "\n")):
-        escaped = text.replace(quotechar, quotechar + quotechar)
-        return quotechar + escaped + quotechar
-    return text
+        return doubled
+    if special.search(text) is None:
+        return text
+    return quotechar + text.replace(quotechar, doubled) + quotechar
 
 
 def _cell_text(value: Any) -> str:

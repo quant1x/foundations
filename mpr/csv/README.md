@@ -16,7 +16,7 @@
 | --- | --- |
 | `__init__.py` | Python 包门脸，只曝光公开 API |
 | `csv.py` | Python spec：解析器、格式化器、文件读写、零拷贝行构造 |
-| `csv_test.py` | Python 离线用例（56 条，行 / 分支覆盖 100%） |
+| `csv_test.py` | Python 离线用例（58 条，行 / 分支覆盖 100%） |
 | `csv.h` / `csv.cpp` | C++ 实现，CMake 目标 `mpr_csv` |
 | `csv_test.cpp` | C++ 离线用例（75 条断言，行覆盖 100%） |
 | `csv.rs` | Rust 实现，`mpr::csv`，零三方依赖；内联 29 条用例 |

@@ -170,11 +170,13 @@ func LoadInto[T any](path string, factory func(fields []string) (T, error), opti
 
 // Dumps 格式化 CSV 文本。
 func Dumps(rows CellRows, options WriteOptions) (string, error) {
-	delimiter, quotechar, lineTerminator, err := writeDialect(options)
+	dialect, lineTerminator, err := writeDialect(options)
 	if err != nil {
 		return "", err
 	}
 	var out strings.Builder
+	// 语料平均每行约 48 字节, 预留容量只是省掉扩容, 不影响输出。
+	out.Grow(len(rows) * 48)
 	for _, row := range rows {
 		if len(row) == 0 {
 			return "", &Error{Message: "空记录无法表示; 请至少给一个字段"}
@@ -182,9 +184,13 @@ func Dumps(rows CellRows, options WriteOptions) (string, error) {
 		single := len(row) == 1
 		for index, cell := range row {
 			if index > 0 {
-				out.WriteRune(delimiter)
+				if dialect.ascii {
+					out.WriteByte(byte(dialect.delimiter))
+				} else {
+					out.WriteRune(dialect.delimiter)
+				}
 			}
-			if err := appendCell(&out, cell, delimiter, quotechar, single); err != nil {
+			if err := appendCell(&out, cell, dialect, single); err != nil {
 				return "", err
 			}
 		}
@@ -216,19 +222,40 @@ func readDialect(delimiter, quotechar rune) (byte, byte, error) {
 	return byte(delimiter), byte(quotechar), nil
 }
 
-func writeDialect(options WriteOptions) (rune, rune, string, error) {
+// writerDialect 是写出行方的预计算形式: 引号判定走字节, 转义按字节写或整串替换。
+type writerDialect struct {
+	// delimiter 字段分隔符。
+	delimiter rune
+	// quotechar 引号字符。
+	quotechar rune
+	// quoteText 引号字符的字符串形式。
+	quoteText string
+	// doubled 两个引号字符, 用于转义与单字段空值。
+	doubled string
+	// ascii 方言是否都是单字节 ASCII, 决定走字节还是 rune 比较。
+	ascii bool
+}
+
+func writeDialect(options WriteOptions) (writerDialect, string, error) {
 	delimiter, quotechar, err := normalizeDialect(options.Delimiter, options.QuoteChar)
 	if err != nil {
-		return 0, 0, "", err
+		return writerDialect{}, "", err
 	}
 	lineTerminator := options.LineTerminator
 	if lineTerminator == "" {
 		lineTerminator = "\n"
 	}
 	if lineTerminator != "\n" && lineTerminator != "\r\n" && lineTerminator != "\r" {
-		return 0, 0, "", &Error{Message: "lineterminator 只能是 \\n / \\r\\n / \\r"}
+		return writerDialect{}, "", &Error{Message: "lineterminator 只能是 \\n / \\r\\n / \\r"}
 	}
-	return delimiter, quotechar, lineTerminator, nil
+	quoteText := string(quotechar)
+	return writerDialect{
+		delimiter: delimiter,
+		quotechar: quotechar,
+		quoteText: quoteText,
+		doubled:   quoteText + quoteText,
+		ascii:     delimiter < utf8.RuneSelf && quotechar < utf8.RuneSelf,
+	}, lineTerminator, nil
 }
 
 func normalizeDialect(delimiter, quotechar rune) (rune, rune, error) {
@@ -318,30 +345,57 @@ func parseField(text string, index, line int, delimiter, quotechar byte) (string
 	return builder.String(), index, line, nil
 }
 
-func appendCell(out *strings.Builder, cell Cell, delimiter, quotechar rune, single bool) error {
+func appendCell(out *strings.Builder, cell Cell, dialect writerDialect, single bool) error {
 	text, err := cellText(cell)
 	if err != nil {
 		return err
 	}
-	if text == "" && single {
-		out.WriteRune(quotechar)
-		out.WriteRune(quotechar)
-		return nil
-	}
-	if !strings.ContainsRune(text, delimiter) && !strings.ContainsRune(text, quotechar) &&
-		!strings.ContainsRune(text, '\r') && !strings.ContainsRune(text, '\n') {
-		out.WriteString(text)
-		return nil
-	}
-	out.WriteRune(quotechar)
-	for _, character := range text {
-		if character == quotechar {
-			out.WriteRune(quotechar)
-		}
-		out.WriteRune(character)
-	}
-	out.WriteRune(quotechar)
+	appendText(out, text, dialect, single)
 	return nil
+}
+
+func appendText(out *strings.Builder, text string, dialect writerDialect, single bool) {
+	if text == "" && single {
+		out.WriteString(dialect.doubled)
+		return
+	}
+	if !dialect.needsQuote(text) {
+		out.WriteString(text)
+		return
+	}
+	out.WriteString(dialect.quoteText)
+	if dialect.ascii {
+		quotechar := byte(dialect.quotechar)
+		start := 0
+		for index := 0; index < len(text); index++ {
+			if text[index] == quotechar {
+				out.WriteString(text[start:index])
+				out.WriteString(dialect.doubled)
+				start = index + 1
+			}
+		}
+		out.WriteString(text[start:])
+	} else {
+		out.WriteString(strings.ReplaceAll(text, dialect.quoteText, dialect.doubled))
+	}
+	out.WriteString(dialect.quoteText)
+}
+
+// needsQuote 判断字段是否必须加引号: 含分隔符、引号或 CR / LF 之一。
+func (d writerDialect) needsQuote(text string) bool {
+	if !d.ascii {
+		return strings.ContainsRune(text, d.delimiter) || strings.ContainsRune(text, d.quotechar) ||
+			strings.ContainsRune(text, '\r') || strings.ContainsRune(text, '\n')
+	}
+	delimiter := byte(d.delimiter)
+	quotechar := byte(d.quotechar)
+	for index := 0; index < len(text); index++ {
+		character := text[index]
+		if character == delimiter || character == quotechar || character == '\r' || character == '\n' {
+			return true
+		}
+	}
+	return false
 }
 
 func cellText(cell Cell) (string, error) {

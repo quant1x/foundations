@@ -85,6 +85,8 @@ class LoadsTest(unittest.TestCase):
         """
         self.assertEqual([["a;b", "c"]], csv.loads("|a;b|;c", delimiter=";", quotechar="|"))
         self.assertEqual([["a", "b"]], csv.loads("a\tb\n", delimiter="\t"))
+        self.assertEqual([["a*b", "c*d"]], csv.loads(".a*b.*.c*d.", delimiter="*",
+                                                    quotechar="."))
 
     def test_unclosed_quote(self) -> None:
         """引号未闭合报错并带当前行号
@@ -93,6 +95,13 @@ class LoadsTest(unittest.TestCase):
             csv.loads('a,b\n"c')
         self.assertEqual(2, caught.exception.line)
         self.assertIn("第 2 行", str(caught.exception))
+
+    def test_unclosed_quote_across_lines(self) -> None:
+        """引号内换行后仍未闭合, 行号按失败位置算
+        """
+        with self.assertRaises(csv.CsvError) as caught:
+            csv.loads('"a\r\nb')
+        self.assertEqual(2, caught.exception.line)
 
     def test_junk_after_closing_quote(self) -> None:
         """引号闭合后还有字符报错
@@ -173,6 +182,16 @@ class DumpsTest(unittest.TestCase):
         self.assertEqual("|a;b|;c\r\n", csv.dumps([["a;b", "c"]], delimiter=";",
                                                   quotechar="|", lineterminator="\r\n"))
         self.assertEqual("a\rb\r", csv.dumps([["a"], ["b"]], lineterminator="\r"))
+        self.assertEqual(".a*b.*c\n", csv.dumps([["a*b", "c"]], delimiter="*",
+                                                  quotechar="."))
+
+    def test_text_subclass(self) -> None:
+        """`str` 的子类按文本写出
+        """
+        class Code(str):
+            """股票代码"""
+
+        self.assertEqual("sh600000\n", csv.dumps([[Code("sh600000")]]))
 
     def test_iterables(self) -> None:
         """记录表与记录都可以是生成器

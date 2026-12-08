@@ -7,17 +7,13 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 每门语言除本仓实现外，都取该语言生态里的对照实现，读同一份 `corpus.csv`、跑同一组场景，
 打印同一组字段（`scene= lib= rows= fields= bytes= med_ms= mib_per_sec= ns_per_row=`），可直接对表。
 
-## 机器与工具链
+机器与结果按架构分册：固定口径（语料、场景、对照调用方式、边界）留在本文件，机器、运行命令与
+数字各写一份。两份分册的章节与表头对齐 —— 换机器时照同一骨架加一份，不要把两台的数字混进一份。
 
-| 项 | 值 |
-| --- | --- |
-| CPU | 12th Gen Intel(R) Core(TM) i7-12700T，20 逻辑核 |
-| 系统 | Windows 11 x86_64，NTFS |
-| Python | 3.13.17，CPython；对照 `csv`（标准库）与 pandas 3.1.1 |
-| Rust | 1.100.1，`cargo bench`（`harness = false`）；对照 `csv` 1.4 |
-| C++ | MSVC 14.44.35207，CMake Release（`/O2`）；对照 csv2 0.2（头文件） |
-| Go | 1.27.3，`go test -bench`；对照 `encoding/csv`（标准库） |
-| Zig | 0.17.1，`-O ReleaseFast`；无兼容对照包，见下 |
+| 架构 | 机器 | 系统 | 备注 | 分册 |
+| --- | --- | --- | --- | --- |
+| amd64 | 12th Gen Intel(R) Core(TM) i7-12700T，20 逻辑核 | Windows 11 x86_64 | 五侧齐全 | [amd64.md](amd64.md) |
+| arm64 | Apple M5 Pro，15 逻辑核 | macOS 27.2.1 | Rust 未测（`mpr` 在 arm64 无法构建） | [arm64.md](arm64.md) |
 
 ## 语料
 
@@ -34,7 +30,7 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 | `note` | 6 种轮转：普通、含逗号、含转义引号、引号内换行、空字段、中文字段 |
 
 `note` 的第 4 种带换行，因此约 1/6 的记录跨两行 —— 解析器要按引号状态跨行读，而不是按行切分。
-改动语料等于换负载，结果与 `csv.md` §4.5 必须同批更新。
+改动语料等于换负载，两份分册的结果与 `csv.md` §4.5 必须同批更新。
 
 ## 负载
 
@@ -59,85 +55,26 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 Zig 生态现存的 CSV 包（`DISTREAT/zig-csv`、`beho/zig-csv`、`bensu/csv-zig` 等）都停在 Zig
 0.11 / 0.12 的 `std.fs.File.Reader` 与 `std.io` 时代，与 0.17 的 `std.Io` 不兼容，无法直接拉进来跑；
 硬要对照只能 vendor 旧包再移植，测到的也不是那个包原样。因此 Zig 这一行是与标准库切分基线比，
-并在下面结果里标明它是基线而非第三方库。
+并在分册的结果里标明它是基线而非第三方库。
 
-计时口径：预热一次后重复 9 次取中位数；下表每个数字是两轮会话的均值（Go 由 `-bench` 自适应迭代
-次数，指标按实际迭代数折算）。所有场景只在内存里跑，不测 `load` / `dump` 的文件 IO —— 那部分由
-页缓存与磁盘主导，属 [../wal](../wal/) 的口径。
+**读数的含义**：`loads` 那一列不是"同算法快慢"—— 各语言按自己的返回类型交付记录表：
 
-## 运行
+| 语言 | `loads` 的字段 | 字段是否复制 | 与自身 `loads_into` 的关系 |
+| --- | --- | --- | --- |
+| Python | `list[list[str]]` | 复制（切片成 `str`） | `loads_into` 是字节级另实现，两列不可比 |
+| Rust | `Vec<Vec<String>>` | 复制（`to_owned`） | `loads` 明显慢于 `loads_into` |
+| C++ | `vector<vector<string>>` | 复制（构造 `std::string`） | #200 后 `loads` 慢于 `loads_into`；amd64 旧实现相反，见分册 |
+| Go | `[][]string` | 不复制（子串共享底层数组） | 两者同量级 |
+| Zig | `[]const []const u8` | 不复制（指向输入） | 两者基本相同 |
 
-```bash
-# Python（仓库根）
-python -m labs.bench.csv.csv_bench
+Go / Zig 把字段"借"给调用方，行对象存活期间输入不能释放；Python / Rust / C++ 返回拥有字段的新表，
+表可以脱离输入。两种契约都合理，但读数时要知道：`loads` 的跨语言倍率读的是"按各自契约返回一张表"
+的成本；`loads_into` 才是零拷贝口径的对照（生态里没有等价 API，只测本仓；Python 的字节实现慢，不能
+当成解析上限）。
 
-# Rust
-cargo bench -p labs --bench csv_bench
-
-# C++
-cmake --build build/release-dynamic --config Release --target mpr_csv_bench
-build/release-dynamic/Release/mpr_csv_bench.exe
-
-# Go
-go test -run=NONE -bench=. ./labs/bench/csv/
-
-# Zig
-zig build csv-bench -Doptimize=ReleaseFast
-```
-
-## 结果
-
-五侧同机轮转测得（本次会话），只用于同机同日比较。`MiB/s` 按语料（或输出文本）字节数折算，
-`ns/row` 是每条记录的分摊耗时；**倍率 = 对照 / 本仓**，大于 1 表示对照更快。
-
-### 解析 `loads`
-
-| 语言 | 本仓 | 本仓 MiB/s | 本仓 ns/row | 对照 | 对照 MiB/s | 对照 ns/row | 倍率 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Python | `mpr.csv` | 9.4 | 4987 | 标准库 `csv` | 77.9 | 599 | 8.3× |
-| Python | `mpr.csv` | 9.4 | 4987 | pandas 3.1.1 | 98.9 | 472 | 10.5× |
-| Rust | `mpr::csv` | 33.7 | 1383 | `csv` 1.4 | 199.8 | 234 | 5.9× |
-| C++ | `mpr::csv` | 47.8 | 977 | csv2 0.2 | 76.3 | 612 | 1.6× |
-| Go | `mpr.csv` | 177.8 | 262 | `encoding/csv` | 205.5 | 227 | 1.2× |
-| Zig | `mpr.csv` | 408.6 | 114 | `std.mem` 基线 | 460.4 | 101 | 1.1× |
-
-### 格式化 `dumps`
-
-| 语言 | 本仓 | 本仓 MiB/s | 本仓 ns/row | 对照 | 对照 MiB/s | 对照 ns/row | 倍率 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Python | `mpr.csv` | 9.7 | 4822 | 标准库 `csv` | 75.3 | 619 | 7.8× |
-| Python | `mpr.csv` | 9.7 | 4822 | pandas 3.1.1 | 41.9 | 1115 | 4.3× |
-| Rust | `mpr::csv` | 578.6 | 81 | `csv` 1.4 | 543.9 | 86 | 0.9×（本仓更快） |
-| C++ | `mpr::csv` | 242.1 | 193 | csv2 0.2 | 308.9 | 151 | 1.3× |
-| Go | `mpr.csv` | 163.2 | 286 | `encoding/csv` | 328.8 | 142 | 2.0× |
-| Zig | `mpr.csv` | 290.1 | 161 | `std.mem` 基线 | 608.0 | 77 | 2.1× |
-
-### 零拷贝行构造 `loads_into`
-
-生态里没有等价 API，只记本仓：
-
-| 语言 | MiB/s | ns/row |
-| --- | --- | --- |
-| Python | 5.2 | 8890 |
-| Rust | 156.9 | 298 |
-| C++ | 42.9 | 1087 |
-| Go | 174.7 | 267 |
-| Zig | 381.1 | 122 |
-
-## 结论
-
-- **解析**：Go（1.2×）与 Zig（1.1×）基本追平对照，C++ 1.6×；Rust 仍 5.9×。Rust 的差距是
-  `Rows = Vec<Vec<String>>` 的所有权模型决定的：5000 行 × 6 字段要 30000 次 `String` 分配，而 `csv`
-  的 `StringRecord` 每条记录只分配一块缓冲。实测 3 万个短 `String` 的分配与复制就要 3.4–4 ms，
-  已经超过本仓整轮解析（6.9 ms）的一半；`loads_into`（只解析、不复制字段）只要 298 ns/row，可见
-  剩余时间基本都在分配上。不改 `Rows` 的类型，这条差距消不掉。
-- **格式化**：Rust 已快于 `csv` crate（81 vs 86 ns/row）。两侧都改成"直接往输出缓冲写、不为每个
-  单元格建临时字符串"之后，Rust 甚至超过对照；C++ 1.3×，Go 2.0×，Zig 2.1×。
-- **零拷贝**：`loads_into` 只取首字段时，Rust 298 ns/row 比自身 `loads` 快约 4.6 倍，再次印证
-  分配是主成本；C++ 1087 ns/row 慢在每行一次 `std::function` 回调与 `string_view` 数组，Go 267 ns/row
-  卡在每行构造字段切片。
-- 本仓实现带方言校验、错误行号与 `""` 还原，对照侧调用方式见上表；这不是"同算法比快慢"，而是
-  "在本仓这套语义下，生态常用实现能跑多快"。
+计时口径：预热一次后重复 9 次取中位数；Go 由 `-bench` 自适应迭代次数，指标按实际迭代数折算。
+每个数字的会话数、HEAD 与机器状态写在各分册里。所有场景只在内存里跑，不测 `load` / `dump` 的文件
+IO —— 那部分由页缓存与磁盘主导，属 [../wal](../wal/) 的口径。
 
 ## 口径与边界
 
@@ -148,4 +85,4 @@ zig build csv-bench -Doptimize=ReleaseFast
 - Python 是 spec 侧，用于确认语义一致的实现大概在什么量级，不作性能基线。
 - Zig 的对照是 `std.mem` 基线而非第三方库（原因见「负载」一节）；它不还原 `""`、不去 BOM，与
   `mpr.csv` 的工作量并不等价。
-- 数字变化时同步更新本文件与 [../../mpr/csv/csv.md](../../../mpr/csv/csv.md) §4.5。
+- 数字变化时同步更新对应分册与 [../../mpr/csv/csv.md](../../../mpr/csv/csv.md) §4.5。

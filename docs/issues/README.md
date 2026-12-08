@@ -229,4 +229,5 @@
 | [#197](197-go-zig-对等实现.md) | 特性[mpr/csv]:Go / Zig 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#198](198-mpr-csv-五语言基准.md) | 特性[bench]:mpr/csv 五语言基准 | open | area/工具 / kind/特性 |
 | [#199](199-mpr-csv-rust-c-吞吐优化.md) | 优化[multi]:mpr/csv Rust 与 C++ 的解析 / 格式化吞吐 | closed | area/工具 / kind/特性 / status/已完成 |
+| [#200](200-mpr-csv-python-c-go-zig-的格式化与零拷贝吞吐.md) | 优化[multi]:mpr/csv Python / C++ / Go / Zig 的格式化与零拷贝吞吐 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->

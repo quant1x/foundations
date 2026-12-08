@@ -183,24 +183,32 @@ namespace mpr::csv {
 
         void append_text(std::string &out, std::string_view text, const WriteOptions &options, bool single) {
             if (text.empty() && single) {
-                out.push_back(options.quotechar);
-                out.push_back(options.quotechar);
+                out.append(2, options.quotechar);
                 return;
             }
-            const bool need_quote = text.find(options.delimiter) != std::string_view::npos ||
-                                    text.find(options.quotechar) != std::string_view::npos ||
-                                    text.find('\r') != std::string_view::npos ||
-                                    text.find('\n') != std::string_view::npos;
+            bool need_quote = false;
+            for (const char character : text) {
+                if (character == options.delimiter || character == options.quotechar || character == '\r' ||
+                    character == '\n') {
+                    need_quote = true;
+                    break;
+                }
+            }
             if (!need_quote) {
                 out.append(text);
                 return;
             }
             out.push_back(options.quotechar);
-            for (const char character : text) {
-                if (character == options.quotechar) {
-                    out.push_back(options.quotechar);
+            std::size_t start = 0;
+            while (true) {
+                const std::size_t at = text.find(options.quotechar, start);
+                if (at == std::string_view::npos) {
+                    out.append(text.substr(start));
+                    break;
                 }
-                out.push_back(character);
+                out.append(text.substr(start, at - start));
+                out.append(2, options.quotechar);
+                start = at + 1;
             }
             out.push_back(options.quotechar);
         }
@@ -362,18 +370,20 @@ namespace mpr::csv {
                         Storage                                                                       &storage,
                         const std::function<void(std::size_t, const std::vector<std::string_view> &)> &on_row) {
             check_into_dialect(delimiter, quotechar);
-            data                = strip_bom(data);
-            std::size_t index   = 0;
-            std::size_t line    = 1;
-            bool        skipped = !header;
+            data                                  = strip_bom(data);
+            std::size_t                   index   = 0;
+            std::size_t                   line    = 1;
+            bool                          skipped = !header;
+            std::vector<std::string_view> fields;
+            fields.reserve(8);
             while (index < data.size()) {
                 if (data[index] == '\r' || data[index] == '\n') {
                     index = consume_newline(data, index);
                     ++line;
                     continue;
                 }
-                const std::size_t             row_line = line;
-                std::vector<std::string_view> fields;
+                const std::size_t row_line = line;
+                fields.clear();
                 while (true) {
                     fields.push_back(parse_field(data, index, line, delimiter, quotechar, storage));
                     if (index >= data.size()) {
