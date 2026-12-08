@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Quant1X <wangfengxy@sina.cn>
 // SPDX-License-Identifier: MIT
 
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -180,37 +181,18 @@ namespace mpr::csv {
             return sign + fixed;
         }
 
-        std::string cell_text(const Cell &cell) {
-            return std::visit(
-                [](const auto &value) -> std::string {
-                    using Type = std::decay_t<decltype(value)>;
-                    if constexpr (std::is_same_v<Type, std::nullptr_t>) {
-                        return {};
-                    } else if constexpr (std::is_same_v<Type, bool>) {
-                        return value ? "true" : "false";
-                    } else if constexpr (std::is_same_v<Type, std::int64_t>) {
-                        return std::to_string(value);
-                    } else if constexpr (std::is_same_v<Type, double>) {
-                        return format_float(value);
-                    } else {
-                        return value;
-                    }
-                },
-                cell);
-        }
-
-        void append_cell(std::string &out, const Cell &cell, const WriteOptions &options, bool single) {
-            const std::string text = cell_text(cell);
+        void append_text(std::string &out, std::string_view text, const WriteOptions &options, bool single) {
             if (text.empty() && single) {
                 out.push_back(options.quotechar);
                 out.push_back(options.quotechar);
                 return;
             }
-            const bool need_quote = text.find(options.delimiter) != std::string::npos ||
-                                    text.find(options.quotechar) != std::string::npos ||
-                                    text.find('\r') != std::string::npos || text.find('\n') != std::string::npos;
+            const bool need_quote = text.find(options.delimiter) != std::string_view::npos ||
+                                    text.find(options.quotechar) != std::string_view::npos ||
+                                    text.find('\r') != std::string_view::npos ||
+                                    text.find('\n') != std::string_view::npos;
             if (!need_quote) {
-                out += text;
+                out.append(text);
                 return;
             }
             out.push_back(options.quotechar);
@@ -221,6 +203,28 @@ namespace mpr::csv {
                 out.push_back(character);
             }
             out.push_back(options.quotechar);
+        }
+
+        void append_cell(std::string &out, const Cell &cell, const WriteOptions &options, bool single) {
+            std::visit(
+                [&](const auto &value) {
+                    using Type = std::decay_t<decltype(value)>;
+                    if constexpr (std::is_same_v<Type, std::nullptr_t>) {
+                        append_text(out, {}, options, single);
+                    } else if constexpr (std::is_same_v<Type, bool>) {
+                        append_text(out, value ? "true" : "false", options, single);
+                    } else if constexpr (std::is_same_v<Type, std::int64_t>) {
+                        std::array<char, 24> buffer{};
+                        const auto           end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+                        out.append(buffer.data(), end.ptr);
+                    } else if constexpr (std::is_same_v<Type, double>) {
+                        const std::string text = format_float(value);
+                        append_text(out, text, options, single);
+                    } else {
+                        append_text(out, value, options, single);
+                    }
+                },
+                cell);
         }
 
         CellRows to_cells(const Rows &rows) {
@@ -239,23 +243,46 @@ namespace mpr::csv {
 
     }  // namespace
 
+    namespace detail {
+
+        Rows parse_rows(std::string_view data, char delimiter, char quotechar) {
+            check_into_dialect(delimiter, quotechar);
+            data = strip_bom(data);
+            Rows rows;
+            rows.reserve(data.size() / 48 + 1);
+            Storage     storage;
+            std::size_t index = 0;
+            std::size_t line  = 1;
+            while (index < data.size()) {
+                if (data[index] == '\r' || data[index] == '\n') {
+                    index = consume_newline(data, index);
+                    ++line;
+                    continue;
+                }
+                Row row;
+                row.reserve(8);
+                while (true) {
+                    row.emplace_back(parse_field(data, index, line, delimiter, quotechar, storage));
+                    if (index >= data.size()) {
+                        break;
+                    }
+                    if (data[index] == delimiter) {
+                        ++index;
+                        continue;
+                    }
+                    index = consume_newline(data, index);
+                    ++line;
+                    break;
+                }
+                rows.push_back(std::move(row));
+            }
+            return rows;
+        }
+
+    }  // namespace detail
+
     Rows loads(std::string_view text, const ReadOptions &options) {
-        detail::Storage storage;
-        Rows            rows;
-        detail::parse_into(text,
-                           options.delimiter,
-                           options.quotechar,
-                           false,
-                           storage,
-                           [&](std::size_t, const std::vector<std::string_view> &fields) {
-                               Row row;
-                               row.reserve(fields.size());
-                               for (const std::string_view field : fields) {
-                                   row.emplace_back(field.data(), field.size());
-                               }
-                               rows.push_back(std::move(row));
-                           });
-        return rows;
+        return detail::parse_rows(text, options.delimiter, options.quotechar);
     }
 
     Rows load(const std::filesystem::path &path, const ReadOptions &options) {
@@ -273,6 +300,7 @@ namespace mpr::csv {
             throw std::invalid_argument("lineterminator 只能是 \\n / \\r\\n / \\r");
         }
         std::string out;
+        out.reserve(rows.size() * 24);
         for (const CellRow &row : rows) {
             if (row.empty()) {
                 throw std::invalid_argument("空记录无法表示; 请至少给一个字段");
@@ -290,7 +318,26 @@ namespace mpr::csv {
     }
 
     std::string dumps(const Rows &rows, const WriteOptions &options) {
-        return dumps(to_cells(rows), options);
+        check_dialect(options.delimiter, options.quotechar);
+        if (options.lineterminator != "\n" && options.lineterminator != "\r\n" && options.lineterminator != "\r") {
+            throw std::invalid_argument("lineterminator 只能是 \n / \r\n / \r");
+        }
+        std::string out;
+        out.reserve(rows.size() * 24);
+        for (const Row &row : rows) {
+            if (row.empty()) {
+                throw std::invalid_argument("空记录无法表示; 请至少给一个字段");
+            }
+            const bool single = row.size() == 1;
+            for (std::size_t index = 0; index < row.size(); ++index) {
+                if (index > 0) {
+                    out.push_back(options.delimiter);
+                }
+                append_text(out, row[index], options, single);
+            }
+            out += options.lineterminator;
+        }
+        return out;
     }
 
     void dump(const CellRows &rows, const std::filesystem::path &path, const WriteOptions &options) {

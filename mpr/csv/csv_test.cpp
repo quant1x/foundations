@@ -228,6 +228,14 @@ int main() {
     check_invalid("dumps empty row", [] { (void)dumps(CellRows{{}}); });
     check_invalid("dumps bad lineterminator", [] { (void)dumps({{text("a")}}, WriteOptions{',', '"', "x"}); });
     check_invalid("dumps bad dialect", [] { (void)dumps({{text("a")}}, WriteOptions{',', ',', "\n"}); });
+    check_invalid("dumps rows empty row", [] {
+        const Rows rows = {Row{}};
+        (void)dumps(rows);
+    });
+    check_invalid("dumps rows bad lineterminator", [] {
+        const Rows rows = {{"a"}};
+        (void)dumps(rows, WriteOptions{',', '"', "x"});
+    });
     {
         const CellRows    rows       = {{text("a"), text("b")}, {text("c,d"), text("e\"f")}};
         const std::string text_value = dumps(rows);
@@ -324,6 +332,13 @@ int main() {
         check("into escaped copied", table.rows().at(0).data() < begin || table.rows().at(0).data() >= end);
     }
     check("into empty", loads_into<int>("", [](std::span<const std::string_view>) { return 1; }).rows().empty());
+    {
+        const std::string             data  = "\n\na,b\nc,d";
+        const Table<std::string_view> table = loads_into<std::string_view>(
+            data, [](std::span<const std::string_view> fields) { return fields[0]; });
+        check("into blank lines and tail", table.rows().size() == 2);
+        check_string("into blank lines first", std::string(table.rows().at(0)), "a");
+    }
     check("into header only",
           loads_into<int>(
               "a,b\n", [](std::span<const std::string_view>) { return 1; }, IntoOptions{',', '"', true})

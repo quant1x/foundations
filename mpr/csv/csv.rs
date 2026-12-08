@@ -14,6 +14,7 @@
 
 use std::borrow::Cow;
 use std::fmt;
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -209,16 +210,38 @@ pub type CellRows = Vec<CellRow>;
 ///
 /// 引号未闭合、引号闭合后有多余字符、未加引号的字段里出现引号, 或方言不合法。
 pub fn loads(text: &str, options: ReadOptions) -> Result<Rows, CsvError> {
-    let into = IntoOptions {
-        delimiter: options.delimiter,
-        quotechar: options.quotechar,
-        header: false,
-    };
-    loads_into::<Row, CsvError, _>(
-        text,
-        |fields| Ok(fields.into_iter().map(Cow::into_owned).collect::<Row>()),
-        into,
-    )
+    let (delimiter, quotechar) = check_read_dialect(options.delimiter, options.quotechar)?;
+    let data = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let bytes = data.as_bytes();
+    let mut rows: Rows = Vec::with_capacity(bytes.len() / 48 + 1);
+    let mut index = 0usize;
+    let mut line = 1u32;
+    while index < bytes.len() {
+        if matches!(bytes[index], b'\r' | b'\n') {
+            index = consume_newline(bytes, index);
+            line += 1;
+            continue;
+        }
+        let mut row: Row = Vec::with_capacity(8);
+        loop {
+            match parse_field(data, bytes, &mut index, &mut line, delimiter, quotechar)? {
+                Cow::Borrowed(field) => row.push(field.to_owned()),
+                Cow::Owned(field) => row.push(field),
+            }
+            if index >= bytes.len() {
+                break;
+            }
+            if bytes[index] == delimiter {
+                index += 1;
+                continue;
+            }
+            index = consume_newline(bytes, index);
+            line += 1;
+            break;
+        }
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 /// 读取 CSV 文件, 按 UTF-8 解码后解析
@@ -361,7 +384,7 @@ pub fn dumps(rows: &[CellRow], options: WriteOptions) -> Result<String, CsvError
     {
         return Err(CsvError::plain("lineterminator 只能是 \\n / \\r\\n / \\r"));
     }
-    let mut out = String::new();
+    let mut out = String::with_capacity(rows.len() * 24);
     for row in rows {
         if row.is_empty() {
             return Err(CsvError::plain("空记录无法表示; 请至少给一个字段"));
@@ -531,18 +554,35 @@ fn parse_field<'a>(
 }
 
 fn append_cell(out: &mut String, cell: &Cell, options: &WriteOptions, single: bool) {
-    let text = cell_text(cell);
+    match cell {
+        Cell::Null => append_text(out, "", options, single),
+        Cell::Bool(true) => append_text(out, "true", options, single),
+        Cell::Bool(false) => append_text(out, "false", options, single),
+        Cell::Int(value) => {
+            let _ = write!(out, "{value}");
+        }
+        Cell::Float(value) => {
+            let text = format_float(*value);
+            append_text(out, &text, options, single);
+        }
+        Cell::Text(value) => append_text(out, value, options, single),
+    }
+}
+
+fn append_text(out: &mut String, text: &str, options: &WriteOptions, single: bool) {
     if text.is_empty() && single {
         out.push(options.quotechar);
         out.push(options.quotechar);
         return;
     }
-    let need_quote = text.contains(options.delimiter)
-        || text.contains(options.quotechar)
-        || text.contains('\r')
-        || text.contains('\n');
+    let need_quote = text.chars().any(|character| {
+        character == options.delimiter
+            || character == options.quotechar
+            || character == '\r'
+            || character == '\n'
+    });
     if !need_quote {
-        out.push_str(&text);
+        out.push_str(text);
         return;
     }
     out.push(options.quotechar);
@@ -553,17 +593,6 @@ fn append_cell(out: &mut String, cell: &Cell, options: &WriteOptions, single: bo
         out.push(character);
     }
     out.push(options.quotechar);
-}
-
-fn cell_text(cell: &Cell) -> String {
-    match cell {
-        Cell::Null => String::new(),
-        Cell::Bool(true) => "true".to_string(),
-        Cell::Bool(false) => "false".to_string(),
-        Cell::Int(value) => value.to_string(),
-        Cell::Float(value) => format_float(*value),
-        Cell::Text(value) => value.clone(),
-    }
 }
 
 fn format_float(value: f64) -> String {
@@ -1016,6 +1045,17 @@ mod tests {
             ..IntoOptions::default()
         };
         assert!(loads_into("a,b\n", one, options).unwrap().is_empty());
+    }
+
+    #[test]
+    fn into_blank_lines_and_tail() {
+        let rows: Vec<Cow<'_, str>> = loads_into(
+            "\n\na,b\nc,d",
+            |mut fields| Ok::<_, CsvError>(fields.remove(0)),
+            IntoOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(rows, vec![Cow::Borrowed("a"), Cow::Borrowed("c")]);
     }
 
     #[test]
