@@ -28,6 +28,7 @@
 namespace panshi::wal {
 
     class PageTx;
+    class PageStore;
     class Pager;
     class WalLog;
 

@@ -162,6 +162,11 @@ Python 的七组用例、Rust 的内联用例与 Go、C++、Zig 的用例断言�
 | C++ | `panshi/wal/wal_test.cpp` | 272 | `ctest --test-dir build/release-dynamic -C Release -R panshi_wal` |
 | Zig | `panshi/wal/wal_test.zig`、`panshi/wal/wal_process_test.zig` | 28 | `zig build test`；单文件 `zig test panshi/wal/wal_test.zig` 只跑其中 27 项 |
 
+macOS / arm64 上三侧用例已跑通：`zig build test`（28 项）、`cargo test -p panshi wal`（70 项）、
+`go test ./panshi/wal/`；C++ 用例在 clang 21 上被 rapidjson 1.1.0 的 `document.h` 挡住（测试依赖，
+第三方），C++ 基准可跑。为让 Zig 在 Darwin 构建，`fsyncDir` 从 `std.posix.fsync` 改走
+`std.c.fsync`（0.17 的 Darwin 未导出前者）；`store.h` 补了 `PageStore` 前向声明（clang 才会暴露）。
+
 覆盖的边界：段轮转补零、跨段记录、撕裂尾部（截断/坏 CRC/链断）、未提交尾部、空闲页复用、
 只写变化页、写前规则、连续脏页合并、checkpoint 回收、恢复幂等、五个崩溃注入点（五语言）、组提交并发、
 `fsync` 失败后拒绝提交、后台刷脏或 checkpoint 失败后拒绝提交、同步期间 checkpoint/close 等待、读者增量跟随与水位、WAL 回收后重建、

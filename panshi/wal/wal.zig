@@ -565,5 +565,8 @@ pub fn fsyncDir(io: std.Io, path: []const u8) !void {
     }
     const dir = try std.Io.Dir.cwd().openDir(io, path, .{});
     defer dir.close(io);
-    try std.posix.fsync(dir.handle);
+    // std.posix.fsync 只在部分平台导出; Darwin 上没有, 直接走 libc。
+    if (std.c.fsync(dir.handle) != 0) {
+        return error.Unexpected;
+    }
 }
