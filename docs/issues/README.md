@@ -227,5 +227,5 @@
 | [#195](195-c-对等实现.md) | 特性[mpr/csv]:C++ 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#196](196-rust-对等实现.md) | 特性[mpr/csv]:Rust 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#197](197-go-zig-对等实现.md) | 特性[mpr/csv]:Go / Zig 对等实现 | closed | area/工具 / kind/特性 / status/已完成 |
-| [#198](198-mpr-csv-五语言基准.md) | 特性[bench]:mpr/csv 五语言基准 | open | area/工具 / kind/特性 |
+| [#198](198-mpr-csv-五语言基准.md) | 特性[bench]:mpr/csv 五语言基准 | closed | area/工具 / kind/特性 / status/已完成 |
 <!--ISSUES_END-->

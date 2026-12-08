@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | area/工具 / kind/特性 |
+| 状态 | closed |
+| 标签 | area/工具 / kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-08T03:43:12+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-08T03:52:19+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/198 |
 
 ## 正文
@@ -46,3 +46,9 @@
 - `labs/bench/csv/README.md` 与 `mpr/csv/csv.md` §4.5 记录同机结果与 commit，数字带单位与环境。
 - `corpus.csv` 入库，字节数写进 README；五侧报告的 `bytes=` 与之一致。
 - 新增与改动文件为 UTF-8 无 BOM、LF、末尾一个换行；`zig build test`、`cargo test`、`go vet` 不受影响。
+
+## 评论（1）
+
+### 1. 2026-12-08T03:52:17+01:00 · wangfeng
+
+已随 a1b25c1 落地：labs/bench/csv 下五份 harness（Python / Rust / C++ / Go / Zig）共读 corpus.csv（5000 行 × 6 字段，244650 字节），测 loads / dumps / loads_into；五侧命令均跑通，结果与口径写入 labs/bench/csv/README.md，mpr/csv/csv.md §4.5 补 loads 基线。cargo fmt/clippy --benches、clang-format、gofmt/go vet、ruff/pyright、zig fmt、zig build test 通过。
