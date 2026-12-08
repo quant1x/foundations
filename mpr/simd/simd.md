@@ -31,7 +31,7 @@ Go 与 Rust 的公开入口在运行期按 `avx2` + `fma` 选核；Zig 仍由编
 | 阶段 | 语言（角色） | 载体 / 文件 | 状态 | 说明 |
 | --- | --- | --- | --- | --- |
 | spec 定语义 | Python（spec） | — | 未参与 | 本模块无 Python 语义，锚点是 xsimd，见上 |
-| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，运行期判 `avx2` + `fma` 后选中 |
+| 对等实现 | Rust（技术储备） | `mpr/simd/simd.rs` + `simd_generic.rs` + `simd_amd64.rs` | 已落地 | f32 / f64 的算术与自增自减、FMA 家族、开方/hypot、取负/绝对值、最值/截断、取整、比较/选择、符号、余数、位运算、`exp` / `exp2` / `exp10` / `expm1` / `log` / `log2` / `log10` / `log1p`、`frexp` / `ldexp` / `cbrt` / `pow`、`sin` / `cos` / `sincos` / `tan`、反三角、双曲六则、`erf` / `erfc`、`tgamma` / `lgamma` 与谓词、整数批次的算术/最值/归约/移位/旋转/饱和与高低半乘。原生核 `simd_amd64.rs` 覆盖 f32 / f64 的加减乘除、FMA、开方、绝对值、min/max、`reduce_add`、洗牌、六个比较谓词与选择，运行期判 `avx2` + `fma` 后选中；非 x86_64 目标上这些分支按 `#[cfg]` 去掉，走 `simd_generic.rs` |
 | 规范锚点 | C++（xsimd 14.3.0） | 本仓配方 `third_party/conan/xsimd` | 已落地 | 语义、常量与参考值的来源；锚定上游 commit `4ed4186e`，以 Conan 包 `xsimd/14.3.0.4ed4186e` 提供（tag 之后的上游修复才是本模块的口径，见 §3） |
 | 扩展 | C++（锚点 + 薄封装） | `mpr/simd/simd_xsimd.h` | 已落地 | 类型别名与转发：`splat` / `load` / `store`、`add` / `sub` / `mul` / `div` / `neg`、`fma` / `fms` / `fnma` / `fnms`、`sqrt` / `rsqrt` / `reciprocal` / `abs`、`min` / `max` / `clip`、`reduce_add`；语义全部来自 xsimd，批次宽度随目标 ISA |
 | 扩展 | Go（工具链 / 对等） | `mpr/simd/simd.go` + `simd_amd64.s` + `simd_arm64.s` | 已落地 | f32 / f64 核心、整数加减乘与最值、比较/选择/转换/截断/洗牌、指数与对数、幂与开方、三角、反三角、双曲、误差、伽马、归约与点积；amd64 运行期判 `avx2` + `fma` 后走汇编，arm64 的浮点算术、FMA、开方、绝对值、取负、最值、`reduce_add`、整数算术/最值/取负/绝对值/32 位截断、比较/选择/转换/截断/洗牌走 NEON，其余情况走 `*Go` 兜底 |
@@ -183,7 +183,8 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 > Rust 列不同：`simd_amd64.rs` 编进默认构建，核函数带 `#[target_feature(enable = "avx2,fma")]`，
 > 调用点由 `use_avx2()`（`is_x86_feature_detected!` 判 `avx2` + `fma`，首次调用做 CPUID 与
 > `XGETBV`，之后读缓存）在运行期选核，缺一项就走 `simd_generic.rs`，单个产物在缺扩展的
-> x86-64 上不会执行到未支持指令。Go 同口径：汇编核随 amd64 构建编入，首次调用按 `CPUID` 与
+> x86-64 上不会执行到未支持指令；非 x86_64 目标上 AVX2 分支随 `#[cfg]` 一起去掉，直接走
+> `simd_generic.rs`（Rust 暂无手写 NEON 核）。Go 同口径：汇编核随 amd64 构建编入，首次调用按 `CPUID` 与
 > `XGETBV` 判 `avx2` + `fma`，缺一项走 Go 兜底。Zig 按目标 CPU 在编译期选核，运行期只提供
 > `hostBackend()` 供核对；要在一份产物里同时含两套核，走 §2.2 的双对象路径。arm64 只用到基线 NEON，属 ARMv8-A 强制项，两种做法
 > 都没有这个问题。
@@ -198,7 +199,7 @@ C++ 列就是锚点 xsimd 14.3.0；Rust 列写入口 `simd.*`，标「原生核�
 | --- | --- | --- |
 | 能力表 | `mpr/simd/capability.py` | `FEATURES` 是各架构的能力名与输出顺序，`DETECTION` 是 Linux / macOS / Windows 的探测键，`TIERS` 是「依赖哪几项能力 → 命中哪个内核 → 否则退到哪」，`select_kernel` 按层序取第一个依赖全为真的项；`null`（未知）按不支持处理 |
 | 探测器 | `python -m mpr.simd.probe` | 输出 `schema` / `os` / `arch` / `features` / `feature_source` / `kernel` / `fallback` / `numa_nodes` / `accelerators`。取不到的能力记 `null`；Windows 只有 `IsProcessorFeaturePresent` 暴露的 7 项，`fma` 未知时 `kernel` 退到 `generic` |
-| Rust 选核 | `simd.rs` | 核带 `#[target_feature(enable = "avx2,fma")]`，`use_avx2()` 用 `is_x86_feature_detected!` 运行期判定 |
+| Rust 选核 | `simd.rs` | 核带 `#[target_feature(enable = "avx2,fma")]`，`use_avx2()` 用 `is_x86_feature_detected!` 运行期判定；非 x86_64 上调用点与 `use_avx2()` 一起被 `#[cfg]` 去掉 |
 | Go 选核 | `simd_cpu_amd64.go` + `simd_impl_*.go` | `CPUID` + `XGETBV` + `sync.Once` 判定；133 个入口按 `avx2()` 选汇编核或 `*Go` |
 | Zig 选核 | `simd.zig` + `simd_abi.zig` | 编译期按目标 CPU 选核；基线产物由消费方 `simd_avx2.install()` 注入函数表，`add` / `mul` / `fma` / `min` / `rsqrtApprox` / `reduceAdd` 在运行期改走 AVX2 目标文件 |
 
