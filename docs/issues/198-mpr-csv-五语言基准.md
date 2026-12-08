@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | closed |
-| 标签 | area/工具 / kind/特性 / status/已完成 |
+| 状态 | open |
+| 标签 | area/工具 / kind/特性 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-08T03:43:12+01:00 |
-| 关闭 | 2026-12-08T03:52:19+01:00 |
+| 关闭 | — |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/198 |
 
 ## 正文
@@ -47,8 +47,12 @@
 - `corpus.csv` 入库，字节数写进 README；五侧报告的 `bytes=` 与之一致。
 - 新增与改动文件为 UTF-8 无 BOM、LF、末尾一个换行；`zig build test`、`cargo test`、`go vet` 不受影响。
 
-## 评论（1）
+## 评论（2）
 
 ### 1. 2026-12-08T03:52:17+01:00 · wangfeng
 
 已随 a1b25c1 落地：labs/bench/csv 下五份 harness（Python / Rust / C++ / Go / Zig）共读 corpus.csv（5000 行 × 6 字段，244650 字节），测 loads / dumps / loads_into；五侧命令均跑通，结果与口径写入 labs/bench/csv/README.md，mpr/csv/csv.md §4.5 补 loads 基线。cargo fmt/clippy --benches、clang-format、gofmt/go vet、ruff/pyright、zig fmt、zig build test 通过。
+
+### 2. 2026-12-08T04:01:30+01:00 · wangfeng
+
+已随 340b7b4 补各语言生态对照（同一份 corpus.csv，5000 行 × 6 字段）：Python 标准库 csv / pandas 3.1.1，Rust csv 1.4，C++ csv2 0.2，Go encoding/csv，Zig 因生态包停在 0.11/0.12、与 0.17 的 std.Io 不兼容，对照改用 std.mem 切分基线并在文档标明。结果：loads 侧 Go 1.03×、Zig 1.1× 与对照持平；Rust 6.6×、C++ 2.0×、Python 8.0×（pandas 9.6×）慢在字段分配；dumps 五侧 2.1×–8.4× 慢于对照。表格与结论见 labs/bench/csv/README.md 与 csv.md §4.5。Zig 的对照口径待确认，工单暂不关闭。
