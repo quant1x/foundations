@@ -8,7 +8,7 @@ resolver = "3"
 members = ["panshi", "mpr", "labs", "crates/macros"]
 
 [workspace.package]
-version = "0.5.2"
+version = "0.5.3"
 edition = "2024"
 # 机器可读的最低编译器版本; 必须与 rust-toolchain.toml 的 channel 一致
 rust-version = "1.100.1"

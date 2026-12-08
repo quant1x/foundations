@@ -3,6 +3,191 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-08
+### Changed
+- feat[python]:mpr 新增 CSV 行级读写
+  - 工单：#193
+  - 新增 mpr/csv：loads / load / dumps / dump 与 CsvError，只依赖标准库
+  - 覆盖 RFC 4180 核心、可替换方言、引号内换行、BOM、空行与失败行号
+  - 用例 35 条，行 / 分支覆盖 100%；ruff / pyright 零报错
+  - 同步 mpr/README.md、根 README.md 与 docs/issues 台账
+- docs[python]:#193 台账补落地说明与关闭状态
+  - 工单：#193
+  - 台账状态改为 closed，标签补 status/已完成，关闭时间按平台回填
+  - 追加落地评论与提交号 fc98dc8
+  - docs/issues 索引同步
+- feat[python]:mpr.csv 新增零拷贝行构造
+  - 工单：#194
+  - 新增 loads_into / load_into：字节输入，字段以 memoryview 交给行工厂或类
+  - 无转义字段零拷贝；含 "" 的字段只在字段内复制一次；支持 header 跳过表头
+  - 现有 loads / load / dumps / dump 的签名与行为不变
+  - 用例 56 条，行 / 分支覆盖 100%；ruff / pyright 零报错
+  - 同步 csv.md、mpr/csv/README.md、mpr/README.md 与根 README
+- docs[python]:#194 台账补落地说明与关闭状态
+  - 工单：#194
+  - 台账状态改为 closed，标签补 status/已完成，关闭时间按平台回填
+  - 追加落地评论与提交号 960bd10
+  - docs/issues 索引同步
+- feat[cpp]:mpr.csv 增加 C++ 对等实现
+  - 工单：#195
+  - 新增 mpr/csv/csv.h / csv.cpp：loads / load / dumps / dump、loads_into / load_into 与 Error
+  - 零拷贝字段以 std::string_view 交给 std::span 工厂，Table<T> 保活转义副本与文件字节
+  - 写出用 Cell 承接空值 / 布尔 / 整数 / 浮点 / 字符串；Rows 与 CellRows 都可直接写
+  - C++ 用例 75 条断言，OpenCppCoverage 行覆盖 100%（csv.cpp 213 / 213、csv.h 21 / 21）
+  - 同步 CMakeLists、csv.md、mpr/csv/README.md、mpr/README.md 与根 README
+- docs[cpp]:#195 台账补落地说明与关闭状态
+  - 工单：#195
+  - 台账状态改为 closed，标签补 status/已完成，关闭时间按平台回填
+  - 追加落地评论与提交号 c194453
+  - docs/issues 索引同步
+- feat[rust]:mpr.csv 增加 Rust 对等实现
+  - 工单：#196
+  - 新增 mpr/csv/csv.rs：loads / load / dumps / dump、loads_into / load_into、Cell、CsvError、FileError
+  - 零拷贝字段以 Cow<'a, str> 交给工厂；load_into 用调用方 &mut String 缓冲区避免自引用
+  - Cargo 用例 29 条；cargo llvm-cov 函数 100%、行 99.59%、区域 99.46%
+  - 同步 mpr/mod.rs、csv.md、mpr/csv/README.md、mpr/README.md 与根 README
+- docs[rust]:#196 台账补落地说明与关闭状态
+  - 工单：#196
+  - 台账状态改为 closed，标签补 status/已完成，关闭时间按平台回填
+  - 追加落地评论与提交号 81359a9
+  - docs/issues 索引同步
+- feat[go,zig]:mpr.csv 增加 Go / Zig 对等实现
+  - 工单：#197
+  - 新增 mpr/csv/csv.go：Loads / Load / Dumps / Dump、LoadsInto / LoadInto、Cell、Error
+  - 新增 mpr/csv/csv.zig：loads / load / dumps / dump、loadsInto / loadInto、Cell、Diagnostic
+  - Go 零拷贝字段为 string 子串；Zig 为 []const u8 切片，转义字段由 allocator 分配一次
+  - Go 28 条用例、语句覆盖 100%；Zig 12 组用例，zig build test 通过
+  - 同步 build.zig、csv.md、mpr/csv/README.md、mpr/README.md 与根 README
+- docs[go,zig]:#197 台账补落地说明与关闭状态
+  - 工单：#197
+  - 台账状态改为 closed，标签补 status/已完成，关闭时间按平台回填
+  - 追加落地评论与提交号 8bdf562
+  - docs/issues 索引同步
+- test[zig]:mpr.csv 覆盖补齐到 100%
+  - 工单：#197
+  - Zig 用例补引号内 CRLF / CR、dump 失败与读方言非 ASCII 分支
+  - csv.zig 行覆盖 195 / 195（kcov，WSL Linux 目标）
+  - csv.md 补 Zig 覆盖率命令与 WSL 路径说明
+- docs[rust]:#196 覆盖率口径收口
+  工单：#196
+  - csv.md §4.2 写明 Rust 行 729 / 732 中 3 条为 assert! 宏展开的计数条目，源码行已全覆盖
+  - 196 台账补覆盖率收口评论
+- feat[multi]:新增 csv 五语言基准
+  - 工单：#198
+  - `labs/bench/csv/`：五份 harness（Python / Rust / C++ / Go / Zig）共读 `corpus.csv`
+    （5000 行 × 6 字段，244 650 字节，含引号内换行与空字段），测 `loads` / `dumps` / `loads_into`
+  - 各用原生工具链：`cargo bench -p labs --bench csv_bench`、CMake 目标 `mpr_csv_bench`、
+    `go test -run=NONE -bench=. ./labs/bench/csv/`、`zig build csv-bench -Doptimize=ReleaseFast`
+  - 登记：根 `CMakeLists.txt`、`labs/Cargo.toml`（`[[bench]]` 与 `quant1x-mpr` dev-dependency）、
+    `build.zig` 的 `csv-bench` 步骤与 `mpr_csv` 模块、`labs/bench/README.md` 与 `labs/README.md` 索引
+  - `mpr/csv/csv.md` §4.5 补 `loads` 基线与口径说明
+  - 验证：五侧命令均跑通并出同口径结果；`cargo fmt`/`clippy --benches`、`clang-format`、
+    `gofmt`/`go vet`、`ruff`/`pyright`、`zig fmt`、`zig build test` 通过
+- docs[bench]:#198 台账补落地说明与关闭状态
+  - 工单：#198
+  - `docs/issues/198-mpr-csv-五语言基准.md` 状态、标签、关闭时间与评论补齐
+  - `docs/issues/README.md` 索引同步为 closed
+- feat[bench]:#198 csv 基准补各语言生态对照
+  - 工单：#198（重新打开，补齐对照）
+  - Python：标准库 `csv` 与 pandas 3.1.1（`read_csv` / `to_csv`）
+  - Rust：`csv` 1.4（`labs` 的 `[dev-dependencies]`，不进生产依赖）
+  - C++：csv2 0.2（conan 依赖，只被 `mpr_csv_bench` 链接）
+  - Go：`encoding/csv`（`ReadAll` / `WriteAll`）
+  - Zig：生态包停在 0.11 / 0.12，与 0.17 的 `std.Io` 不兼容，对照改用 `std.mem` 切分基线并在文档标明
+  - 输出统一加 `lib=` 字段；`labs/bench/csv/README.md` 与 `mpr/csv/csv.md` §4.5 换成本仓 / 对照 / 倍率表
+  - 验证：五侧命令跑通（Python 含 pandas、Rust 含 `csv` crate、C++ 含 csv2）；`cargo fmt`、
+    `clippy --benches`、`clang-format`、`gofmt` / `go vet`、`ruff`、`zig fmt`、`zig build test`、
+    `cargo test -p quant1x-mpr --lib csv` 通过
+- docs[bench]:#198 台账补生态对照与重新打开
+  - 工单：#198
+  - `docs/issues/198-mpr-csv-五语言基准.md` 状态回到 open，补对照结果评论（评论数 2）
+  - `docs/issues/README.md` 索引同步为 open
+- perf[multi]:#199 csv Rust / C++ 解析与格式化提速
+  - 工单：#199
+  - Rust：`loads` 直接解析进预分配的 `Row`，去掉每行 `Vec<Cow>` 增长与二次 `collect`；
+    `dumps` 直接往输出缓冲写字面量与整数，不再为每个单元格建临时 `String`
+  - C++：`loads` 改走新的 `detail::parse_rows`，直接进 `Rows`，不再经 `std::function` 回调与每行
+    一个 `vector<string_view>`；`dumps(const Rows&)` 直接写文本，`append_cell` 用 `std::to_chars`
+    写整数、文本走 `string_view`，不再每格构造 `std::string`
+  - 补用例：`dumps(Rows)` 的空记录与非法行尾、`loads_into` 的前导空行与无末尾换行
+  - 验证：`cargo test -p quant1x-mpr --lib csv`（30）、`cargo llvm-cov`（函数 100%，行 761 中 3 行为
+    宏展开计数）、`ctest -R mpr_csv`、OpenCppCoverage 269 / 269、`clang-format`、`clippy -D warnings` 通过
+- docs[multi]:#199 基准补优化后结果与差距说明
+  - 工单：#199
+  - `labs/bench/csv/README.md` 结果表换成优化后的实测值，结论补 Rust `loads` 的分配瓶颈分析
+  - `mpr/csv/csv.md` §4.5 同步数字与说明，基线指向 `04ad2d9`
+- docs[multi]:#199 台账补落地说明与关闭状态
+  - 工单：#199
+  - `docs/issues/199-mpr-csv-rust-c-吞吐优化.md` 状态、标签、关闭时间与评论补齐
+  - `docs/issues/README.md` 索引同步为 closed
+- docs[bench]:#198 台账补优化后基准数字
+  - 工单：#198
+  - 198 台账补 #199 优化后的基准数字评论（评论数 3）
+- docs[bench]:#198 台账修正评论时间
+  - 工单：#198
+- perf[multi]:#200 csv Python / Go / Zig / C++ 解析、格式化与零拷贝提速
+  - 工单：#200
+  - 变更概述：Python `loads` 改 C 级正则、`dumps` 单次判定；Go `Dumps` 单次字节扫描并按行预留输出；Zig `dumps` 单次 `indexOfAny`、预分配容量与栈缓冲整数，`loadsInto` 预分配；C++ `dumps` 单遍扫描、`parse_into` 复用字段缓冲、`build_rows` 预留行容量
+  - 语言与文件：python（`mpr/csv/csv.py`、`csv_test.py`）、go（`mpr/csv/csv.go`）、cpp（`mpr/csv/csv.cpp`、`csv.h`）、zig（`mpr/csv/csv.zig`）；文档与台账：`labs/bench/csv/{README,amd64,arm64}.md`、`labs/bench/README.md`、`mpr/csv/{README.md,csv.md}`、`docs/issues/200-*.md`、`docs/issues/README.md`
+  - 语义一致性：API、方言校验、错误行号与失败口径不变；四侧与 Python 使用同一批用例；Rust 未改（`mpr` 在 arm64 无法构建，arm64 分册无 Rust 行）
+  - 验证：`python -m mpr.csv.csv_test`（58 条，行 / 分支 100%）、`go test ./mpr/csv/`（语句 100%）、`zig test mpr/csv/csv_test.zig`（12 组）、C++ `csv_test`（llvm-cov 行 100%）；`ruff` / `pyright` / `gofmt` / `go vet` / `clang-format` / `zig fmt` 通过；同机基准见 `labs/bench/csv/arm64.md`
+- perf[multi]:#200 csv Go loads 与 Zig dumps 提速
+  - 工单：#200
+  - 变更概述：Go `LoadsInto` 每行按 8 个字段预分配切片，砍掉 `append` 的 1→2→4→8 扩容，分配 21 691 → 6 683 次；Zig `dumps` 的引号判定改成 8 字节一组 SWAR（尾部查表），输出按 64 B/行预留
+  - 语言与文件：go（`mpr/csv/csv.go`）、zig（`mpr/csv/csv.zig`、`csv_test.zig`）；文档与台账：`labs/bench/csv/arm64.md`、`mpr/csv/csv.md`、`docs/issues/200-*.md`
+  - 语义一致性：API、方言校验、错误行号与 `""` 转义不变；Go 行切片容量由精确值变为 8，元素与长度不变；Zig 补多字节字段的 `dumps` 用例，Python / C++ 未动
+  - 验证：`go test -cover ./mpr/csv/`（语句 100%）、`go vet` / `gofmt`；`zig test mpr/csv/csv_test.zig`（12 组）、`zig fmt`；同机基准 Go `loads` 433.6 → 621.8 MiB/s（对 `encoding/csv` 0.70×）、Zig `dumps` 1215 → 1584 MiB/s（对 `std.mem` 下限 0.93×），见 `labs/bench/csv/arm64.md`
+- fix[rust]:mpr/simd 支持非 x86_64 构建
+  - 工单：#201
+  - 变更概述：38 处 `if N == 4 / 8 && use_avx2()` 与 `use_avx2()` 加 `#[cfg(target_arch = "x86_64")]`；非 x86_64 上 AVX2 分支不参与编译，直接走 `simd_generic.rs`
+  - 语言与文件：rust（`mpr/simd/simd.rs`、`mpr/simd/simd.md`）；台账：`docs/issues/201-*.md`、`docs/issues/README.md`
+  - 语义一致性：x86_64 的运行期探测、数值与对拍用例不变；arm64 使用通用实现，暂无手写 NEON 核
+  - 验证：arm64 `cargo build/test -p quant1x-mpr --lib`（265 条）、`cargo clippy -p quant1x-mpr --lib -- -D warnings`、`cargo fmt --check` 通过；`cargo bench -p labs --bench csv_bench` 可跑通
+- perf[multi]:#200 csv 增加 csv-parser 对照与 C++ / Rust SWAR
+  - 工单：#200
+  - 变更概述：C++ 基准增加 csv-parser 2.3.0 的 `loads` 对照（Conan / CMake 接入）；C++ `loads` 的未加引号字段、Rust `loads` / `dumps` 换成 8 字节一组 SWAR，命中后逐字节定位
+  - 语言与文件：cpp（`mpr/csv/csv.cpp`、`labs/bench/csv/csv_bench.cpp`、`CMakeLists.txt`、`conanfile.py`）；rust（`mpr/csv/csv.rs`）；文档：`labs/bench/{README.md,csv/*.md}`、`mpr/csv/csv.md`、`docs/issues/200-*.md`
+  - 依赖与声明：`conanfile.py` 增加 `vincentlaucsb-csv-parser/2.3.0`；`THIRD-PARTY-NOTICES.md` 的 C++ 组件表补上 `csv2 0.2` 与该库，许可证全文归档到 `third_party/licenses/cpp/`
+  - 语义一致性：方言校验、错误行号与 `""` 转义不变；Rust 写方言含非 ASCII 字符时仍走 `chars`，C++ / Rust 的读方言仍是单字节 ASCII；arm64 的 simd 回退见 #201
+  - 验证：C++ `csv_test` 全过、llvm-cov `csv.cpp` 396 / 396 行；Rust 265 条用例、clippy、fmt；arm64 基准：C++ `loads` 480.2（A/B 1.74×）、Rust `dumps` 1528.3（A/B 1.24×，对 `csv` 1.4 为 0.84×）
+- feat[multi]:#202 simd 补 C++ / Rust / Go 基准与 arm64 数据
+  - 工单：#202
+  - 变更概述：新增 C++ / Rust / Go 的 simd 基准，op 集合 add / mul / fma / min / rsqrt / reduce / exp，数据 1M 个 f32；C++ / Rust 逐批 `reduce_add`，Go 走切片 API；Zig 基准文档按 amd64 / arm64 分册并补 arm64 数据
+  - 语言与文件：cpp（`labs/bench/simd/simd_bench.cpp`、`CMakeLists.txt`）、rust（`labs/bench/simd/simd_bench.rs`、`labs/Cargo.toml`）、go（`labs/bench/simd/simd_bench_test.go`）；文档：`labs/bench/{README.md,simd/*.md}`、`mpr/simd/simd.md`、`docs/issues/202-*.md`、`docs/issues/README.md`
+  - 语义一致性：只增加基准与文档，不改 `mpr/simd` 的实现、API、参考值与用例；各语言入口形状不同，不跨语言对绝对值
+  - 验证：CMake `mpr_simd_bench`、`cargo bench -p labs --bench simd_bench`、`go test -run=NONE -bench=. ./labs/bench/simd/` 均跑通；`clang-format`、`cargo fmt --check`、`cargo clippy`、`gofmt`、`go vet` 干净；arm64 结果见 `labs/bench/simd/arm64.md`
+- docs[multi]:#202 simd 基准补四语言横向对比
+  - 工单：#202
+  - 变更概述：`arm64.md` 把 Zig 与 C++ / Rust / Go 的结果放进同一张 ns/元素 表，注记 lane、入口形状与「非同一次进程」的口径；README 的语言表指向该表
+  - 文件范围：`labs/bench/simd/{README.md,amd64.md,arm64.md}`
+  - 语义一致性：只改文档，不动 harness、数值与实现；amd64 仍只有 Zig 数据，并指向 arm64 的横向表
+  - 验证：链接与 UTF-8 / LF 检查通过；数字来自已提交的 `simd_bench{.cpp,.rs,_test.go}` 与 Zig harness
+- fix[multi]:#203 WAL 补 arm64 构建与用例并补四语言基准
+  - 工单：#203
+  - 变更概述：`fsyncDir` 从 `std.posix.fsync` 改走 `std.c.fsync`（Zig 0.17 的 Darwin 未导出前者）；`store.h` 在 `PageTx` 前补 `class PageStore;`；`labs/bench/wal/README.md` 增加 arm64 的提交 / checkpoint 数据，`panshi/wal/wal.md` 记录平台差异与 arm64 用例状态
+  - 语言与文件：zig（`panshi/wal/wal.zig`）、cpp（`panshi/wal/store.h`）；文档与台账：`labs/bench/wal/README.md`、`panshi/wal/wal.md`、`docs/issues/203-*.md`、`docs/issues/README.md`
+  - 语义一致性：WAL 格式、语义、API 与恢复逻辑不变；`fsync` 仍刷目录项，仅换 libc 入口；C++ 只补前向声明
+  - 验证：arm64 `zig build test`（WAL 28 项）、`cargo test -p panshi wal`（70）、`go test ./panshi/wal/` 通过；四语言 `wal-bench` 跑通；C++ 用例仍受 rapidjson 1.1.0 在 clang 21 下的编译问题阻挡（测试依赖，第三方），已在文档记录
+- docs[multi]:#203 WAL 基准文档按 amd64 / arm64 分册
+  - 工单：#203
+  - 变更概述：`labs/bench/wal/README.md` 改为索引与共同口径，Windows 表移入 `amd64.md`、Apple M5 Pro 表独立为 `arm64.md`；`panshi/wal/wal.md` §4.5 补 arm64 数字与分册链接
+  - 文件范围：`labs/bench/wal/{README,amd64,arm64}.md`、`labs/bench/README.md`、`panshi/wal/wal.md`、`docs/issues/203-*.md`
+  - 语义一致性：只改文档，不动 harness、代码与数值；amd64 表保持原测量，arm64 表沿用 #203 已记录的运行
+  - 验证：分册间链接、UTF-8 / LF 检查通过；`#203` 已补文档拆分评论
+- docs[multi]:#203 关单
+  - 工单：#203
+  - 203 台账状态、标签、关闭时间补齐
+  - `docs/issues/README.md` 索引同步为 closed
+- docs[multi]:#200、#201、#202 关单
+  - 工单：#200、#201、#202
+  - 三单台账状态、标签、关闭时间补齐
+  - `docs/issues/README.md` 索引同步为 closed
+- docs[multi]:#177、#186–#189、#198 关单
+  - 工单：#177、#186、#187、#188、#189、#198
+  - 六单台账状态、标签、关闭时间补齐，索引同步为 closed
+  - 复核：#186–#189 的五侧 yaml 用例通过（Python 95 / Rust 83 / Go / Zig 54），`yaml.md` 功能表均为已落地；#198 的五语言 csv 基准与分册文档已收口；#177 的 wheel 为 `py3-none-any`、sdist 不含 C 源与 `setup.py`
+- release version 0.5.3
+
 ## [0.5.2] - 2026-12-08
 ### Changed
 - feat[python]:新增 mpr.yaml 的 YAML 读取与保注释格式化
@@ -7184,7 +7369,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...HEAD
+[0.5.3]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...v0.5.3
 [0.5.2]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...v0.5.2
 [0.5.1]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...v0.5.1
 [0.5.0]: https://codeberg.org/quant1x/foundations/compare/v0.4.0...v0.5.0
