@@ -158,22 +158,22 @@ Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按
 `corpus.csv`（5000 行 × 6 字段，244 650 字节，含引号内换行与空字段），测 `loads` / `dumps` /
 `loads_into`。每门语言另取本语言生态里的对照实现（Python 标准库 `csv` / pandas、Rust `csv` 1.4、
 C++ csv2 0.2、Go `encoding/csv`；Zig 无兼容包，对照是 `std.mem` 切分基线）。机器、调用方式与
-三场景完整结果见该目录 `README.md`；下表是同机结果（i7-12700T / Windows 11，测量时 HEAD `dd4fe76`），
+三场景完整结果见该目录 `README.md`；下表是同机结果（i7-12700T / Windows 11，测量时 HEAD `04ad2d9`），
 单位 MiB/s，括号内是对照 / 本仓的倍率。
 
 | 语言 | 对照实现 | `loads`（本仓 / 对照） | `dumps`（本仓 / 对照） | 运行命令 |
 | --- | --- | --- | --- | --- |
-| Python（spec，参考） | 标准库 `csv` / pandas 3.1.1 | 11.8 / 94.3（8.0×）、113.7（9.6×） | 13.4 / 112.5（8.4×）、54.0（4.0×） | `python -m labs.bench.csv.csv_bench` |
-| Rust | `csv` 1.4 | 33.3 / 220.1（6.6×） | 128.8 / 547.7（4.3×） | `cargo bench -p labs --bench csv_bench` |
-| C++ | csv2 0.2 | 45.9 / 91.0（2.0×） | 124.8 / 379.7（3.0×） | `cmake --build build/release-dynamic --config Release --target mpr_csv_bench` ＋ `build/release-dynamic/Release/mpr_csv_bench.exe` |
-| Go | `encoding/csv` | 191.5 / 198.0（1.03×） | 175.1 / 422.3（2.4×） | `go test -run=NONE -bench=. ./labs/bench/csv/` |
-| Zig | `std.mem` 基线（无兼容包） | 415.5 / 463.4（1.1×） | 302.7 / 635.7（2.1×） | `zig build csv-bench -Doptimize=ReleaseFast` |
+| Python（spec，参考） | 标准库 `csv` / pandas 3.1.1 | 9.4 / 77.9（8.3×）、98.9（10.5×） | 9.7 / 75.3（7.8×）、41.9（4.3×） | `python -m labs.bench.csv.csv_bench` |
+| Rust | `csv` 1.4 | 33.7 / 199.8（5.9×） | 578.6 / 543.9（0.9×，本仓更快） | `cargo bench -p labs --bench csv_bench` |
+| C++ | csv2 0.2 | 47.8 / 76.3（1.6×） | 242.1 / 308.9（1.3×） | `cmake --build build/release-dynamic --config Release --target mpr_csv_bench` ＋ `build/release-dynamic/Release/mpr_csv_bench.exe` |
+| Go | `encoding/csv` | 177.8 / 205.5（1.2×） | 163.2 / 328.8（2.0×） | `go test -run=NONE -bench=. ./labs/bench/csv/` |
+| Zig | `std.mem` 基线（无兼容包） | 408.6 / 460.4（1.1×） | 290.1 / 608.0（2.1×） | `zig build csv-bench -Doptimize=ReleaseFast` |
 
-解析的差距主要来自字段所有权：Go 与 Zig 的 `loads` 把字段做成输入文本的子串，几乎不分配，故与对照
-持平；Rust 每字段独占 `String`、C++ 每字段 `std::string`（短字段走 SSO）、Python 每字段切片副本，
-慢在分配与复制。格式化五侧都慢于对照，本仓逐字符判断并带方言校验，对照侧把引号判断压得更紧。
-`loads_into` 生态里无等价 API，只记本仓：Rust 191 ns/row 比自身 `loads` 快约 7 倍，C++ 850 ns/row
-慢在每行一次回调，Go 305 ns/row 卡在每行构造字段切片。基准不设 CI 门槛，只做同机同次比较。
+解析侧 Go、Zig 与对照基本持平，C++ 1.6×，Rust 仍 5.9×。Rust 的差距由 `Rows` 的所有权模型决定：
+5000 行 × 6 字段要 30000 次 `String` 分配，`csv` 的 `StringRecord` 每条记录只分配一块缓冲；实测这
+3 万次分配本身就要 3.4–4 ms，超过整轮解析（6.9 ms）的一半，而不复制字段的 `loads_into` 只要
+298 ns/row。不改 `Rows` 的类型，这条差距消不掉。格式化侧 Rust 已快于 `csv` crate（两侧都改成直接
+写输出缓冲、不建临时字符串），C++ 1.3×、Go 2.0×、Zig 2.1×。基准不设 CI 门槛，只做同机同次比较。
 
 ### 4.6 契约 / 一致性测试
 
