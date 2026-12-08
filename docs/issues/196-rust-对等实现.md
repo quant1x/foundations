@@ -52,8 +52,12 @@
 - `csv.md` 五节与五门语言列 / 行齐全，Rust 状态更新为已落地，测试与覆盖率按实测填写；
 - 编码 UTF-8 无 BOM、LF、末尾一个换行。
 
-## 评论（1）
+## 评论（2）
 
 ### 1. 2026-12-08T00:23:59+01:00 · wangfeng
 
 已随 81359a9 落地：新增 mpr/csv/csv.rs（loads / load / dumps / dump、loads_into / load_into、Cell、CsvError、FileError），29 条用例；cargo llvm-cov 函数 100%、行 99.59%、区域 99.46%；cargo fmt / clippy 通过。Go / Zig 仍待补。
+
+### 2. 2026-12-08T03:40:09+01:00 · wangfeng
+
+覆盖率口径收口：cargo-llvm-cov 函数 100%，行 729/732、区域 99.46%；llvm-cov 源码行报告无未覆盖行，差的 3 行为 assert! 宏展开的计数条目。已试过迁用例到 mpr/tests/ 与 coverage(off)，均消不掉且前者破坏内联约定，按源码行已全覆盖收口，csv.md §4.2 已写明。

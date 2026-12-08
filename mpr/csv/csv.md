@@ -120,11 +120,15 @@ C++ 只用 `<charconv>` / `<filesystem>` / `<string_view>` / `<variant>` 等标�
 
 Python 门槛为 **100% 行覆盖与分支覆盖**：用例覆盖了文本解析器与字节解析器的每个状态、格式化器的每个类型分支。
 C++ 用 OpenCppCoverage 0.9.9.0（MSVC PDB）复核，行覆盖 100%：`csv.cpp` 213 / 213、`csv.h` 21 / 21。
+MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定用
+`--excluded_line_regex "^[[:space:]]*[}].*$"` 排除；OpenCppCoverage 只给行覆盖，分支覆盖未测。
+Rust 用 `cargo-llvm-cov` 复核，函数 100%；行 729 / 732 —— `llvm-cov` 的源码行报告里没有未覆盖
+行，差的 3 行是 `assert!` 宏展开出的计数条目，不是可写的源码语句。把用例迁到 `mpr/tests/`
+与给测试模块加 `#[cfg_attr(coverage, coverage(off))]` 都试过，两种方式都消不掉这 3 条计数，
+前者还会破坏「用例内联在模块」的约定，因此按源码行已全覆盖收口。
 Zig 用 WSL 里的 Linux 版 Zig 0.17.1 编译 Linux 目标，再由 kcov 43 按 DWARF 复核：`csv.zig`
 195 / 195（100%）。Windows 版 Zig 交叉编译出的 DWARF 源路径是 `D:\...`，kcov 在 Linux 上
 打不开，需在 WSL 内用 Linux 版 Zig 编译。
-MSVC 的 `}` / `} else {` / `catch` 行不是可执行语句，按工具约定用
-`--excluded_line_regex "^[[:space:]]*[}].*$"` 排除；OpenCppCoverage 只给行覆盖，分支覆盖未测。
 
 | 语言 | 工具 | 门槛 | 运行命令 |
 | --- | --- | --- | --- |
