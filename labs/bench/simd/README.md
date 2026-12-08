@@ -21,8 +21,8 @@ ns/元素；入口形状不同（逐批 reduce 对整片写切片），不同语
 | Go | `simd_bench_test.go` | 1M f32，切片 API（整片写 `dst`） |
 
 op 集合：`add` / `mul` / `fma` / `min` / `rsqrt` / `reduce` / `exp`。各语言入口形状不同（逐批 reduce
-对整片写切片），**只在同语言内比较**，不跨语言对绝对值。Zig 侧另含 `swizzle` 与业务 kernel，
-见其分册。
+对整片写切片），**四语言的横向表只看量级与异常行，不判胜负**；表在 [arm64.md](arm64.md)。
+Zig 侧另含 `swizzle` 与业务 kernel，见其分册。
 
 ## 负载
 

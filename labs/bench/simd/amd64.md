@@ -37,8 +37,8 @@
 
 数字绝对值和运行顺序、频率状态相关，波动可达 ±0.3 ns；比较时看同一次运行内的比例。
 
-C++ / Rust / Go 的基准本轮只在 arm64 上跑过，本分册未测；harness 已登记在本目录的
-`simd_bench.cpp`、`simd_bench.rs` 与 `simd_bench_test.go`，在 Windows 上可直接复跑。
+C++ / Rust / Go 的基准本轮只在 arm64 上跑过，本分册未测；四语言横向表见 [arm64.md](arm64.md)。
+harness 已登记在本目录的 `simd_bench.cpp`、`simd_bench.rs` 与 `simd_bench_test.go`，在 Windows 上可直接复跑。
 
 ## 结论
 
