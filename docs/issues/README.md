@@ -231,4 +231,5 @@
 | [#199](199-mpr-csv-rust-c-吞吐优化.md) | 优化[multi]:mpr/csv Rust 与 C++ 的解析 / 格式化吞吐 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#200](200-mpr-csv-python-c-go-zig-的格式化与零拷贝吞吐.md) | 优化[multi]:mpr/csv Python / C++ / Go / Zig 的格式化与零拷贝吞吐 | open | area/工具 / kind/特性 |
 | [#201](201-mpr-simd-支持非-x86-64-构建.md) | 修复[rust]:mpr/simd 支持非 x86_64 构建（走通用实现） | open | area/工具 / kind/缺陷 |
+| [#202](202-simd-补-c-rust-go-基准与-arm64-数据.md) | 特性[bench]:simd 补 C++ / Rust / Go 基准与 arm64 数据 | open | area/工具 / kind/特性 |
 <!--ISSUES_END-->

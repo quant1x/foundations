@@ -269,13 +269,18 @@ Zig / Go / Rust 运行时不依赖三方库，只用标准库。
 
 | 语言 | 基准路径 | 指标 | 基线（含环境与 commit） | 运行命令 |
 | --- | --- | --- | --- | --- |
-| Zig | `labs/bench/simd/simd_bench.zig` | `ns / 元素`：add / mul / fma / min / rsqrtApprox / swizzle / reduce / exp | i7-12700T / Windows 11，Zig 0.17.1 `-O ReleaseFast`；结论见 [README](../../labs/bench/simd/README.md) | `zig build simd-bench -Doptimize=ReleaseFast` |
+| Zig | `labs/bench/simd/simd_bench.zig` | `ns / 元素`：add / mul / fma / min / rsqrt / swizzle / reduce / exp | i7-12700T / Windows 11 与 Apple M5 Pro / macOS 27.2.1，Zig 0.17.1 `-O ReleaseFast`；结论见 [amd64](../../labs/bench/simd/amd64.md) / [arm64](../../labs/bench/simd/arm64.md) | `zig build simd-bench -Doptimize=ReleaseFast` |
 | Go | `mpr/simd/simd_bench_test.go` | `ns/op` 与 `MB/s`：add / mul / fma / sqrt / reduce / cmp / select / clip / swizzle / 点积 / exp / log / exp2 / log2 / log10 / hypot / pow / sin，均与同规模的标量循环对照 | i7-12700T / Windows 11，Go 1.27.3，1024 元素（L1 常驻） | `go test ./mpr/simd -bench . -benchtime 400ms -count 3` |
+| C++ | `labs/bench/simd/simd_bench.cpp` | `ns / 元素`：add / mul / fma / min / rsqrt / reduce / exp | Apple M5 Pro / macOS 27.2.1，xsimd 14.3.0，4 lane；amd64 未测 | CMake `mpr_simd_bench` |
+| Rust | `labs/bench/simd/simd_bench.rs` | 同上，8 lane | Apple M5 Pro / macOS 27.2.1，1.100.1；amd64 未测 | `cargo bench -p labs --bench simd_bench` |
 
-结论：相对标量循环，SIMD 在算术上约 2×、归约约 4.6×、`exp` 约 7×、整段归一化
-`series_zscore` 约 3.1×、`exp_log` 约 3.6×，`rolling_vol(window=20)` 约 1.4×；
-相对 `simd.generic`，原生核只在 `rsqrtApprox` 的近似指令上再快约 1.5×，其余持平。
-详见 `labs/bench/simd/README.md`。
+结论：相对标量循环，amd64 上 SIMD 在算术上约 2×、归约约 4.6×、`exp` 约 7×、整段归一化
+`series_zscore` 约 3.1×、`exp_log` 约 3.6×，`rolling_vol(window=20)` 约 1.4×；arm64 上算术约
+4.5–5.2×、归约约 6.1×、`series_zscore` 约 5.5×，`rolling_vol` 只有约 1.06×。相对
+`simd.generic`：amd64 上原生核只在 `rsqrtApprox` 的近似指令上再快约 1.5×，其余持平；arm64 上
+两者都落到 NEON，基本持平（`series_zscore` / `rolling_vol_prefix` 的 native 反而慢 6–7%）。
+详见 `labs/bench/simd/amd64.md` 与 `arm64.md`。Go 另有 `labs/bench/simd/simd_bench_test.go` 的 1M
+切片基准（与上表 1024 元素的口径不同），arm64 数据同见该目录。
 
 Go 侧（1024 元素，取三次中位数）：`AddF32` 约 62 ns 对 145 ns（2.3×）、`AddI32` 约 81 ns 对 133 ns（1.6×）、
 `AddF64` 约 135 ns 对 158 ns（1.2×）、`CmpGtF32` 约 70 ns 对 137 ns（2.0×）、

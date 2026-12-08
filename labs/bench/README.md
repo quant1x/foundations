@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | [pool](pool/) | 内存池 | `slab`（Zig / C11 两份实现）与 mimalloc 1.9.5 的同负载对比，另含 Python 绑定的调用开销 |
 | [wal](wal/) | WAL 提交与 checkpoint | Rust / C++ / Go / Zig 的提交吞吐、`fsync` 成本、页大小影响与 checkpoint 专项 |
-| [simd](simd/) | 向量批处理 | 通用 `@Vector` 与 AVX2 原生核的逐元素吞吐对比 |
+| [simd](simd/) | 向量批处理 | 四语言 simd 的逐元素吞吐（Zig `generic`/原生核、C++ xsimd、Rust、Go）；机器与结果按 [amd64](simd/amd64.md) / [arm64](simd/arm64.md) 分册，目录 `README.md` 是索引与共同口径 |
 | [csv](csv/) | CSV 解析与格式化 | 同一份 5000 行语料上，五侧实现与本语言生态 CSV 库（标准库 `csv` / pandas / `csv` 1.4 / csv2 / csv-parser / `encoding/csv`）的 `loads` / `dumps` 吞吐对比；机器与结果按 [amd64](csv/amd64.md) / [arm64](csv/arm64.md) 分册，目录 `README.md` 是索引与共同口径 |
 
 约定：

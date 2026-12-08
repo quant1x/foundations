@@ -33,3 +33,8 @@ harness = false
 name = "csv_bench"
 path = "bench/csv/csv_bench.rs"
 harness = false
+
+[[bench]]
+name = "simd_bench"
+path = "bench/simd/simd_bench.rs"
+harness = false

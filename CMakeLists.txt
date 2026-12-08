@@ -56,6 +56,10 @@ add_library(mpr_simd INTERFACE)
 target_include_directories(mpr_simd INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(mpr_simd INTERFACE xsimd::xsimd)
 
+# labs/bench/simd: 原生批次开销基准, 手动跑, 不进 ctest。
+add_executable(mpr_simd_bench labs/bench/simd/simd_bench.cpp)
+target_link_libraries(mpr_simd_bench PRIVATE mpr_simd)
+
 # 参考值生成器: 与 xsimd 的 AVX2 + FMA 构建同口径, 并关掉隐式乘加融合
 # (参考值绑定 -ffp-contract=off; MSVC 的 /fp:precise 等效)。
 add_executable(mpr_simd_ref EXCLUDE_FROM_ALL mpr/simd/simd_xsimd_ref.cpp)
