@@ -47,7 +47,7 @@
 - `corpus.csv` 入库，字节数写进 README；五侧报告的 `bytes=` 与之一致。
 - 新增与改动文件为 UTF-8 无 BOM、LF、末尾一个换行；`zig build test`、`cargo test`、`go vet` 不受影响。
 
-## 评论（2）
+## 评论（3）
 
 ### 1. 2026-12-08T03:52:17+01:00 · wangfeng
 
@@ -56,3 +56,7 @@
 ### 2. 2026-12-08T04:01:30+01:00 · wangfeng
 
 已随 340b7b4 补各语言生态对照（同一份 corpus.csv，5000 行 × 6 字段）：Python 标准库 csv / pandas 3.1.1，Rust csv 1.4，C++ csv2 0.2，Go encoding/csv，Zig 因生态包停在 0.11/0.12、与 0.17 的 std.Io 不兼容，对照改用 std.mem 切分基线并在文档标明。结果：loads 侧 Go 1.03×、Zig 1.1× 与对照持平；Rust 6.6×、C++ 2.0×、Python 8.0×（pandas 9.6×）慢在字段分配；dumps 五侧 2.1×–8.4× 慢于对照。表格与结论见 labs/bench/csv/README.md 与 csv.md §4.5。Zig 的对照口径待确认，工单暂不关闭。
+
+### 3. 2026-12-08T06:38:xx+01:00 · wangfeng
+
+基准数字已随 #199（04ad2d9 / efa3ae0）刷新：Rust dumps 从 4.3× 落后变为快于 csv crate（578.6 vs 543.9 MiB/s），C++ loads 2.0×→1.6×、dumps 3.0×→1.3×；Rust loads 仍 5.9×，由 Rows=Vec<Vec<String>> 的 30000 次 String 分配决定，不改返回类型消不掉。详见 labs/bench/csv/README.md 与 csv.md §4.5。
