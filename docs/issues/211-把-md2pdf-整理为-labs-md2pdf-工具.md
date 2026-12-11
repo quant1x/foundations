@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | kind/特性 |
+| 状态 | closed |
+| 标签 | kind/特性 / status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-11T03:47:47+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-11T03:52:14+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/211 |
 
 ## 正文
@@ -51,4 +51,8 @@
 - `labs-md2pdf -V` 输出版本号后退出；
 - `ruff check panshi/tool/md2pdf` 与 `pyright panshi/tool/md2pdf` 无告警。
 
-## 评论（0）
+## 评论（1）
+
+### 1. 2026-12-11T03:52:14+01:00 · wangfeng
+
+已随 80f1d38 落地：新增 `panshi/tool/md2pdf/` 子包（cli / render / pdf）与 `labs-md2pdf` 入口，`markdown` + `playwright` 收进可选组 `panshi[pdf]`；原项目的 `PROJECT-PLAN.md` 默认源、`scripts/` 用法、`ROOT/temp` 中间 HTML 与那份表头权重表一并去掉，中间 HTML 改落源文件同目录、打印后删除。`python -m panshi.tool.md2pdf.md2pdf_test` 28 条通过，`ruff check` 与 `pyright` 无告警，端到端生成 PDF 后不残留中间文件。未 push。
