@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-11
+### Changed
+- docs[rust]:#213 台账记录 serde yank 的结论
+  - 工单：#213
+  - 结论：Cargo.lock 按库的惯例不入库（CONTRIBUTING §5.6），本单无仓库改动；本机锁文件已把 serde / serde_core / serde_derive 升到 1.0.230
+  - 验证：cargo tree -i serde 与 cargo check --workspace 均无 yanked 告警
+  - 台账：docs/issues/213-*.md 与索引
+- release version 0.5.7
+
 ## [0.5.6] - 2026-12-11
 ### Changed
 - feat[python]:run_module 显式优先运行仓库内代码
@@ -7467,7 +7476,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.6...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.7...HEAD
+[0.5.7]: https://codeberg.org/quant1x/foundations/compare/v0.5.6...v0.5.7
 [0.5.6]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...v0.5.6
 [0.5.5]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...v0.5.5
 [0.5.4]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...v0.5.4
