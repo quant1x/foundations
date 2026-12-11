@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-11
+### Changed
+- feat[python]:从原项目收敛 md2pdf 为 labs-md2pdf 工具
+  - 工单：#211
+  - 新增 panshi/tool/md2pdf/（cli / render / pdf）与 labs-md2pdf 入口，markdown + playwright 收进可选组 panshi[pdf]
+  - 去掉原项目残留：PROJECT-PLAN.md 默认源、scripts/ 用法、ROOT/temp 中间 HTML、只对那份计划文档成立的表头权重表
+  - 中间 HTML 改落源文件同目录、打印后删除：Chromium 只允许 file:// 文档加载 file:// 子资源，同目录才能取到相对路径图片
+  - 列宽按「表头长度 + 内容采样」自动分配，保留 --col-weights 覆盖个别列
+  - 版权头与包文档按本仓口径重写
+  - 验证：python -m panshi.tool.md2pdf.md2pdf_test 28 条通过；ruff check 与 pyright 无告警；端到端生成 PDF 后中间 HTML 不残留
+  - 文档：panshi/tool/README.md 登记，台账 docs/issues/211-*.md 与索引
+- docs[python]:#211 台账补提交号
+  - 工单：#211
+  - 台账：docs/issues/211-*.md 补评论与关闭时间，评论说明 80f1d38 已落地、未 push
+  - 索引：docs/issues/README.md 的状态与标签同步为 closed / kind/特性 / status/已完成
+- release version 0.5.5
+
 ## [0.5.4] - 2026-12-11
 ### Changed
 - docs[bench]:#206 amd64 补 C++ csv-parser 对照与复测
@@ -7434,7 +7451,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...HEAD
+[0.5.5]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...v0.5.5
 [0.5.4]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...v0.5.4
 [0.5.3]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...v0.5.3
 [0.5.2]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...v0.5.2
