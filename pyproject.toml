@@ -30,6 +30,7 @@ requires-python = ">=3.12"
 # 运行时依赖只列**随包装进 panshi 的模块**实际 import 到的包(用 AST 逐文件核对过):
 #   holidays — panshi.data 的节假日判定
 #   requests — panshi.tool.git.issue 调 Codeberg / Gitee API
+# 可选依赖里的 markdown / playwright 只被 panshi.tool.md2pdf 用到, 见下方 pdf 组。
 dependencies = [
     "holidays>=0.50",
     "requests>=2.32.0",
@@ -56,6 +57,8 @@ labs-run-module = "panshi.tool.run_module:main"
 labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
 # 性能剖析: CPU 火焰图与 PGO（C++ / Rust / Go / Java / Zig）
 labs-profile = "panshi.tool.profile.cli:main"
+# 文档转 PDF: Markdown → HTML → 无头 Chromium 打印
+labs-md2pdf = "panshi.tool.md2pdf.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
@@ -80,6 +83,12 @@ full = [
 # 仅同步脚本用(scripts/casc_sync.py 解析准则附件 PDF), 不进库代码路径
 scripts = [
     "pdfminer.six>=20221105",
+]
+# Markdown → PDF（panshi/tool/md2pdf）: markdown 转 HTML, playwright 驱动无头 Chromium 打印;
+# 未装时该工具报错退出, 不影响 panshi 核心能力。装完还需 playwright install chromium
+pdf = [
+    "markdown>=3.7",
+    "playwright>=1.49",
 ]
 # 开发期静态检查: pip install foundations[dev]
 #   ruff 管风格与死代码(配置见 [tool.ruff]), pyright 管类型

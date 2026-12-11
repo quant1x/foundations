@@ -1,7 +1,7 @@
 # tool：工程任务工具
 
 与仓库基础设施打交道的工具都收在这一层：工单、发布，以及版权头、许可证审计、VS Code 配置同步、
-性能剖析（火焰图与 PGO）、模块运行器。
+性能剖析（火焰图与 PGO）、文档转 PDF、模块运行器。
 
 ## 目录
 
@@ -16,6 +16,7 @@
 | `license/header/` | 源码版权/许可证头部统一写头，按语言分 handler | `labs-license-header` |
 | `license/audit/` | 第三方依赖许可证审计与归档，按语言扫描，每个库只留最新版本并校验归档与声明一致 | `labs-license-audit` |
 | `vscode_sync/` | `.vscode-default/` + `.vscode-<platform>/` 深合并成 `.vscode/` | `labs-vscode-sync` |
+| `md2pdf/` | Markdown 转 PDF：表格列宽自动分配、可插目录、公文版式页边距 | `labs-md2pdf` |
 | `run_module.py` | 把 py 文件路径换算成模块路径并以 `python -m` 运行（VSCode Code Runner 用） | `labs-run-module` |
 | `vendored.py` | vendor 引入的第三方源码目录判定（目录名通则 + 嵌套仓库），供版权头与审计共用 | — |
 
@@ -28,6 +29,7 @@ python -m panshi.tool                        # 本层索引: 列出子包与用�
 python -m panshi.tool.license.audit          # 子包工具
 python -m panshi.tool.license.header -n      # 子包工具
 python -m panshi.tool.profile --help         # 性能剖析
+python -m panshi.tool.md2pdf docs/x.md --toc # Markdown → PDF
 python -m panshi.tool.run_module x.py        # 单文件工具
 ```
 
@@ -53,7 +55,9 @@ panshi/tool/<name>/
 
 ## 边界
 
-- 除 `git/issue` 调 API 用 `requests`（见 `pyproject.toml` 依赖注释）外，工具层只用标准库；`run_module` 只用本仓的项目布局推演；
+- 除 `git/issue` 调 API 用 `requests`（见 `pyproject.toml` 依赖注释）外，工具层只用标准库；
+  `md2pdf` 的两份依赖（`markdown` / `playwright`）是可选组 `panshi[pdf]`，未装时该工具报错退出、
+  不影响其它工具；`run_module` 只用本仓的项目布局推演；
 - `license/audit` 的语言 handler 里内置包名与目录表按单一布局写死，要扫本仓需另开单调整；
 - `license/audit` 对同一库只保留最高版本的记录与归档，被淘汰版本的目录随审计清理。
 - 全部 MIT（与 `pyproject.toml` 的 `license = "MIT"` 一致）。
