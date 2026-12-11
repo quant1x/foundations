@@ -10,7 +10,7 @@
 | 系统 | Windows 11 x86_64，NTFS |
 | Python | 3.13.17，CPython；对照 `csv`（标准库）与 pandas 3.1.1 |
 | Rust | 1.100.1，`cargo bench`（`harness = false`）；对照 `csv` 1.4 |
-| C++ | MSVC 14.44.35207，CMake Release（`/O2`）；对照 csv2 0.2（头文件） |
+| C++ | MSVC 14.44.35207，CMake Release（`/O2`）；对照 csv2 0.2 与 csv-parser 2.3.0（都是头文件） |
 | Go | 1.27.3，`go test -bench`；对照 `encoding/csv`（标准库） |
 | Zig | 0.17.1，`-O ReleaseFast`；无兼容对照包，见 [README.md](README.md)「负载」 |
 
@@ -42,12 +42,13 @@ zig build csv-bench -Doptimize=ReleaseFast
 
 `loads` 一列先读 [README.md](README.md)「负载」里的「读数的含义」：Go / Zig 的字段是视图，
 Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `loads_into`。本分册的例子是 Rust
-（`loads` 1383 vs `loads_into` 298 ns/row，差的是 3 万次字段复制）和 C++（`loads_into` 1087 反而
-比 `loads` 977 慢，是旧 `parse_into` 每行一次 `std::function` 回调与 `vector` 分配）。
+（`loads` 1383 vs `loads_into` 298 ns/row，差的是 3 万次字段复制）和 C++（`loads` 1203 与
+`loads_into` 1029 ns/row 同量级，前者多的是每字段一个 `std::string`，后者多的是每行一次回调）。
 
-测量时 HEAD `04ad2d9`。#200 的 Go / Zig / Python `dumps` 与 C++ 提速未在 amd64 上复测，本分册仍是
-改动前的数字；改动后的同机数字见 [arm64.md](arm64.md)。C++ 另加了 csv-parser 2.3.0 的 `loads`
-对照，本分册没有该行（只在 arm64 上跑过）。
+Python / Rust / Go / Zig 的数字测量于 HEAD `04ad2d9`；#200 改过 Python / Go / Zig 的 `dumps`，这几行
+仍是改动前的数字，改动后的同机数字见 [arm64.md](arm64.md)。C++ 三行在 HEAD `5559065` 上复测
+（`loads` 含 csv-parser 2.3.0 对照，`dumps` 与 `loads_into` 只测本仓与 csv2），与其它语言的测量
+不是同一会话，跨语言的绝对值不要直接横比。
 
 ### 解析 `loads`
 
@@ -56,7 +57,8 @@ Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `load
 | Python | `mpr.csv` | 9.4 | 4987 | 标准库 `csv` | 77.9 | 599 | 8.3× |
 | Python | `mpr.csv` | 9.4 | 4987 | pandas 3.1.1 | 98.9 | 472 | 10.5× |
 | Rust | `mpr::csv` | 33.7 | 1383 | `csv` 1.4 | 199.8 | 234 | 5.9× |
-| C++ | `mpr::csv` | 47.8 | 977 | csv2 0.2 | 76.3 | 612 | 1.6× |
+| C++ | `mpr::csv` | 38.9 | 1203 | csv2 0.2 | 57.8 | 808 | 1.5× |
+| C++ | `mpr::csv` | 38.9 | 1203 | csv-parser 2.3.0 | 37.1 | 1257 | 0.95×（本仓更快） |
 | Go | `mpr.csv` | 177.8 | 262 | `encoding/csv` | 205.5 | 227 | 1.2× |
 | Zig | `mpr.csv` | 408.6 | 114 | `std.mem` 基线 | 460.4 | 101 | 1.1× |
 
@@ -67,7 +69,7 @@ Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `load
 | Python | `mpr.csv` | 9.7 | 4822 | 标准库 `csv` | 75.3 | 619 | 7.8× |
 | Python | `mpr.csv` | 9.7 | 4822 | pandas 3.1.1 | 41.9 | 1115 | 4.3× |
 | Rust | `mpr::csv` | 578.6 | 81 | `csv` 1.4 | 543.9 | 86 | 0.9×（本仓更快） |
-| C++ | `mpr::csv` | 242.1 | 193 | csv2 0.2 | 308.9 | 151 | 1.3× |
+| C++ | `mpr::csv` | 468.0 | 100 | csv2 0.2 | 237.5 | 197 | 0.51×（本仓更快） |
 | Go | `mpr.csv` | 163.2 | 286 | `encoding/csv` | 328.8 | 142 | 2.0× |
 | Zig | `mpr.csv` | 290.1 | 161 | `std.mem` 基线 | 608.0 | 77 | 2.1× |
 
@@ -79,7 +81,7 @@ Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `load
 | --- | --- | --- | --- |
 | Python | `mpr.csv` | 5.2 | 8890 |
 | Rust | `mpr::csv` | 156.9 | 298 |
-| C++ | `mpr::csv` | 42.9 | 1087 |
+| C++ | `mpr::csv` | 45.4 | 1029 |
 | Go | `mpr.csv` | 174.7 | 267 |
 | Zig | `mpr.csv` | 381.1 | 122 |
 
@@ -91,8 +93,8 @@ Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `load
   5000 行 × 6 字段要 30000 次 `String` 分配，而 `csv` 的 `StringRecord` 每条记录只分配一块缓冲；
   实测这 3 万次分配与复制就要 3.4–4 ms，超过整轮解析（6.9 ms）的一半。`dumps` 578.6 / 543.9
   （0.9×，本仓更快），`loads_into` 298 ns/row，再次印证分配是主成本。
-- **C++**：`loads` 47.8 / 76.3（1.6×）、`dumps` 242.1 / 308.9（1.3×）、`loads_into` 1087 ns/row；
-  `loads_into` 慢在每行一次 `std::function` 回调与 `string_view` 数组。
+- **C++**：`loads` 38.9 / 57.8（对 csv2 1.5×）、对 csv-parser 37.1（0.95×，本仓略快）；
+  `dumps` 468.0 / 237.5（本仓快约 2 倍）、`loads_into` 1029 ns/row。
 - **Go**：`loads` 177.8 / 205.5（1.2×）、`dumps` 163.2 / 328.8（2.0×）、`loads_into` 267 ns/row；
   `loads_into` 卡在每行构造字段切片。
 - **Zig**：`loads` 408.6 / 460.4（1.1×）、`dumps` 290.1 / 608.0（2.1×）、`loads_into` 122 ns/row。
