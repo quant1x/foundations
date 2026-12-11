@@ -77,6 +77,12 @@ Go / Zig 把字段"借"给调用方，行对象存活期间输入不能释放；
 的成本；`loads_into` 才是零拷贝口径的对照（生态里没有等价 API，只测本仓；Python 的字节实现慢，不能
 当成解析上限）。
 
+Zig 那一行还要再扣一层分配器：`csv_bench.zig` 每轮用 `std.heap.ArenaAllocator` 分配「每行一组切片」，
+都是 bump 分配；`round.deinit()` 又在 `defer` 里、跑在计时窗口之后，整块回收不计入耗时。C++ / Rust 的
+`Rows` 走系统分配器，析构发生在计时区间内。所以 Zig 的 `loads` 与它自己的 `loads_into` 几乎相等——
+落表在这套分配器下不花钱，那个数读的是解析本身。Zig 的入口本来就显式收 `Allocator`，用 arena 是调用方
+的正常选择；只是跨语言对表时要把这一段扣掉。
+
 单行语料上的 fast-cpp-csv-parser 也要按这条读：它读侧零拷贝（字段以 `char*` 指回内部缓冲），但对照组
 为交付同样的 `vector<vector<string>>` 把 6 列各 `assign` 了一次，所以它落在 `loads` 列、量的仍是
 「零拷贝解析 + 落表」；拿它跟本仓 `loads_into` 比会把「落表」这段成本算反。
