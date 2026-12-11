@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-11
+### Changed
+- feat[python]:run_module 显式优先运行仓库内代码
+  - 工单：#212
+  - 子进程 PYTHONPATH 由 run_module 重建：目标文件所在仓库的模块基准目录置于最前，已在列表中则不重复插入
+  - 普通 pip install（非 -e .）下仓内文件仍跑仓库代码，仓外（含 site-packages 副本）回落到已安装包；不依赖 cwd 进 sys.path 的隐含机制，-P / PYTHONSAFEPATH 下同样成立
+  - docstring 新增「源码优先级」一节，删掉开发期必须 pip install -e . 的过时口径；panshi/tool/README.md 同步边界说明
+  - 新增 panshi/tool/run_module_test.py：路径换算、PYTHONPATH 首位与去重、PYTHONSAFEPATH 下的仓库代码优先端到端用例
+  - 验证：python -m panshi.tool.run_module_test 5 项通过；python -m panshi.tool.version_test 通过；ruff check 与 pyright 无告警
+  - 台账：docs/issues/212-*.md 与索引
+- docs[python]:#212 台账补提交号
+  - 工单：#212
+  - 台账：docs/issues/212-*.md 补 8d9c089 的落地评论与关闭时间，正文需求 1~4 保持与实际一致
+  - 索引：docs/issues/README.md 的状态与标签同步为 closed / kind/特性 / status/已完成
+- release version 0.5.6
+
 ## [0.5.5] - 2026-12-11
 ### Changed
 - feat[python]:从原项目收敛 md2pdf 为 labs-md2pdf 工具
@@ -7451,7 +7467,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.6...HEAD
+[0.5.6]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...v0.5.6
 [0.5.5]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...v0.5.5
 [0.5.4]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...v0.5.4
 [0.5.3]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...v0.5.3
