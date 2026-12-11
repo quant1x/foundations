@@ -235,4 +235,5 @@
 | [#203](203-wal-补-arm64-构建与用例-补四语言-arm64-基准.md) | 修复[multi]:WAL 补 arm64 构建与用例，补四语言 arm64 基准 | closed | area/数据 / kind/缺陷 / status/已完成 |
 | [#206](206-amd64-补-c-csv-parser-对照与复测.md) | 文档[bench]:amd64 分册补 C++ csv-parser 对照与复测 | closed | area/工具 / kind/文档 / kind/特性 / status/已完成 |
 | [#207](207-补-ben-strasser-fast-cpp-csv-parser-对照.md) | 特性[bench]:csv C++ 对照补 Ben Strasser 的 fast-cpp-csv-parser | closed | area/工具 / kind/特性 / status/已完成 |
+| [#208](208-mpr-csv-c-loads-去掉按剩余输入预留的转义字段缓冲.md) | 优化[cpp]:mpr/csv C++ loads 去掉按剩余输入预留的转义字段缓冲 | closed | area/工具 / kind/特性 / status/已完成 |
 <!--ISSUES_END-->

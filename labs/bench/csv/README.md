@@ -53,7 +53,7 @@ Ben Strasser 的 fast-cpp-csv-parser），场景名 `loads_singleline`；两份�
 | Python | `mpr.csv` | 标准库 `csv`；pandas 3.1.1 | `csv.reader` / `csv.writer`；`read_csv(dtype=str, na_filter=False)` / `to_csv` |
 | Rust | `mpr::csv` | `csv` 1.4 | `Reader::records()` 逐条 `StringRecord`；`Writer::write_record` |
 | C++ | `mpr::csv` | csv2 0.2；csv-parser 2.3.0 | `Reader::parse_view` + 每格 `read_value` 还原转义；`Writer::write_rows`；`parse_no_header` + 每格 `get<std::string>` |
-| C++ | `mpr::csv` | fast-cpp-csv-parser（vendor，单行语料） | `io::CSVReader<6, trim_chars<>, double_quote_escape<',','"'>>` 逐行 `read_row` 到 6 个 `std::string` |
+| C++ | `mpr::csv` | fast-cpp-csv-parser（vendor，单行语料） | `io::CSVReader<6, trim_chars<>, double_quote_escape<',','"'>>` 逐行 `read_row` 到 6 个 `std::string`；该库读侧零拷贝，字段以 `char*` 给出，这里每格再 `assign` 一次 |
 | Go | `mpr.csv` | `encoding/csv` | `Reader.ReadAll`；`Writer.WriteAll` + `Flush` |
 | Zig | `mpr.csv` | **无兼容包** | 只用 `std.mem` 的按字节切分（不还原 `""`、不去 BOM），当作"自己写"的成本下限 |
 
@@ -68,7 +68,7 @@ Zig 生态现存的 CSV 包（`DISTREAT/zig-csv`、`beho/zig-csv`、`bensu/csv-z
 | --- | --- | --- | --- |
 | Python | `list[list[str]]` | 复制（切片成 `str`） | `loads_into` 是字节级另实现，两列不可比 |
 | Rust | `Vec<Vec<String>>` | 复制（`to_owned`） | `loads` 明显慢于 `loads_into` |
-| C++ | `vector<vector<string>>` | 复制（构造 `std::string`） | #200 后 `loads` 慢于 `loads_into`；amd64 旧实现相反，见分册 |
+| C++ | `vector<vector<string>>` | 复制（构造 `std::string`） | `loads` 慢于 `loads_into`，差的是每字段一个 `std::string` 与每行一次 `std::vector` |
 | Go | `[][]string` | 不复制（子串共享底层数组） | 两者同量级 |
 | Zig | `[]const []const u8` | 不复制（指向输入） | 两者基本相同 |
 
@@ -76,6 +76,10 @@ Go / Zig 把字段"借"给调用方，行对象存活期间输入不能释放；
 表可以脱离输入。两种契约都合理，但读数时要知道：`loads` 的跨语言倍率读的是"按各自契约返回一张表"
 的成本；`loads_into` 才是零拷贝口径的对照（生态里没有等价 API，只测本仓；Python 的字节实现慢，不能
 当成解析上限）。
+
+单行语料上的 fast-cpp-csv-parser 也要按这条读：它读侧零拷贝（字段以 `char*` 指回内部缓冲），但对照组
+为交付同样的 `vector<vector<string>>` 把 6 列各 `assign` 了一次，所以它落在 `loads` 列、量的仍是
+「零拷贝解析 + 落表」；拿它跟本仓 `loads_into` 比会把「落表」这段成本算反。
 
 计时口径：预热一次后重复 9 次取中位数；Go 由 `-bench` 自适应迭代次数，指标按实际迭代数折算。
 每个数字的会话数、HEAD 与机器状态写在各分册里。所有场景只在内存里跑，不测 `load` / `dump` 的文件

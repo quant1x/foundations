@@ -121,8 +121,9 @@ namespace mpr::csv {
             ++index;
             const std::size_t start   = index;
             std::size_t       segment = start;
-            std::string       owned;
-            bool              escaped = false;
+            // 含转义的字段按需增长: 字段长度与剩余输入无关, 预留时不能拿 length 当上界。
+            std::string owned;
+            bool        escaped = false;
             while (true) {
                 if (index >= length) {
                     throw Error(line, "引号未闭合");
@@ -130,10 +131,7 @@ namespace mpr::csv {
                 const char current = data[index];
                 if (current == quotechar) {
                     if (index + 1 < length && data[index + 1] == quotechar) {
-                        if (!escaped) {
-                            escaped = true;
-                            owned.reserve(length - start);
-                        }
+                        escaped = true;
                         owned.append(data.substr(segment, index - segment));
                         owned.push_back(quotechar);
                         index += 2;
