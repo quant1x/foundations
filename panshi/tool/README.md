@@ -58,6 +58,8 @@ panshi/tool/<name>/
 - 除 `git/issue` 调 API 用 `requests`（见 `pyproject.toml` 依赖注释）外，工具层只用标准库；
   `md2pdf` 的两份依赖（`markdown` / `playwright`）是可选组 `panshi[pdf]`，未装时该工具报错退出、
   不影响其它工具；`run_module` 只用本仓的项目布局推演；
+- `run_module` 把目标文件所在仓库的模块基准目录放到子进程 `sys.path` 最前：项目以普通
+  `pip install`（非 `-e .`）安装后，仓内文件仍跑仓库代码，仓外才回落到已安装包；
 - `license/audit` 的语言 handler 里内置包名与目录表按单一布局写死，要扫本仓需另开单调整；
 - `license/audit` 对同一库只保留最高版本的记录与归档，被淘汰版本的目录随审计清理。
 - 全部 MIT（与 `pyproject.toml` 的 `license = "MIT"` 一致）。

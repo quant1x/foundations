@@ -19,7 +19,8 @@
        (分隔符转点号, 去 .py/__init__);
     上述 1~3 均由 mpr/base/environment.py 的项目布局推演完成 (见
     :func:`mpr.base.environment.project_layout`);
-    4. 在模块基准目录下以 ``python -m <模块>`` 执行, 附加参数原样透传。
+    4. 在模块基准目录下以 ``python -m <模块>`` 执行 (该目录同时置于子进程
+       ``PYTHONPATH`` 最前), 附加参数原样透传。
 
 包名解析 (与项目根目录名解耦):
     - 优先读 pyproject.toml 的 ``[project].name`` (兼容 ``[tool.poetry].name``);
@@ -29,11 +30,20 @@
       取 git 仓库名;
     - 仍不可得时降级取项目目录名。
 
+源码优先级 (仓库内跑仓库代码):
+    本项目以普通 ``pip install`` (非 ``-e .``) 装进环境后, 本仓仍可继续开发:
+    - 目标文件在仓库内: 模块基准目录经 ``PYTHONPATH`` 显式排到子进程 ``sys.path``
+      最前, 仓库内的 panshi / mpr 等顶层包先于 site-packages 的同名安装包被导入;
+    - 目标文件不在任何仓库内 (含 site-packages 里的安装副本): 模块基准目录就是其
+      所在目录, 与既有行为一致, 同名包自然回落到已安装版本。
+    因此不需要 ``pip install -e .`` 也能"仓内改、仓内跑"; 显式注入而不只靠 cwd, 是为了
+    解释器带 ``-P`` / 环境设了 ``PYTHONSAFEPATH`` 时 (cwd 不进 ``sys.path``) 仍成立。
+
 用法 (VSCode .vscode/settings.json):
     "code-runner.executorMap": {
         "python": "labs-run-module $fullFileName"
     }
-    等价命令行 (开发期 pip install -e ., 见根 CONTRIBUTING.md §5.5):
+    等价命令行:
         labs-run-module <python文件> [参数...]
         python -m panshi.tool.run_module <python文件> [参数...]
     查看版本 (输出 panshi 版本号后退出):
@@ -48,12 +58,13 @@
       吞掉透传给目标的同名参数。
     - 执行一律附加 ``-X utf8`` (UTF-8 Mode), 规避 Windows 控制台中文输出乱码;
       显式指定时不依赖 PYTHONUTF8 / 系统区域设置。
+    - 子进程的 ``PYTHONPATH`` 由本工具重建 (模块基准目录置于最前), 不改调用方环境。
 """
 
 import os
 import subprocess
 import sys
-from typing import Tuple
+from typing import Dict, Tuple
 
 # 项目根定位 / 包名推演 / 模块路径换算只在 mpr/base/environment.py 实现一份,
 # 不要在本工具里另起副本
@@ -135,6 +146,25 @@ def get_module_path(file_path: str) -> str:
     return _resolve_run_target(file_path)[0]
 
 
+def _child_env(module_root: str) -> Dict[str, str]:
+    """构造子进程环境: 把模块基准目录插到 ``PYTHONPATH`` 最前.
+
+    目标文件所在仓库的代码先于 site-packages 中的同名安装包被导入: 仓库内改、仓库内跑,
+    不要求开发期用 ``pip install -e .``。已在 ``PYTHONPATH`` 里的目录不重复插入, 其余
+    环境变量原样保留。
+
+    :param module_root: 模块路径基准目录
+    :return: 供 subprocess 使用的环境变量副本
+    """
+    env = os.environ.copy()
+    entries = [entry for entry in env.get("PYTHONPATH", "").split(os.pathsep) if entry]
+    target = os.path.normcase(os.path.abspath(module_root))
+    if not any(os.path.normcase(os.path.abspath(entry)) == target for entry in entries):
+        entries.insert(0, module_root)
+    env["PYTHONPATH"] = os.pathsep.join(entries)
+    return env
+
+
 def _usage() -> None:
     """打印命令行用法说明 (--help / -h 与无参数时的提示)."""
     _info(f"usage: {prog} [-V | -h] <python文件> [参数...]")
@@ -171,14 +201,14 @@ def main() -> None:
         sys.exit(1)
 
     # 以模块形态执行: -X utf8 强制 UTF-8 Mode (Windows 控制台中文输出不再乱码),
-    # -m 保证目标作为包成员运行、包内相对导入不越界; cwd 固定为模块基准目录,
-    # 使 -m 在任意工作区位置都能解析出目标包
+    # -m 保证目标作为包成员运行、包内相对导入不越界; cwd 与 PYTHONPATH 首位都固定为
+    # 模块基准目录, 使 -m 在任意工作区位置都能解析出目标包, 且仓库内代码优先于安装包
     cmd = [sys.executable, "-X", "utf8", "-m", module_path] + extra_args
     _info(f"执行命令: {' '.join(cmd)}")
     print(f"{_GRAY}{'-' * 50}{_RESET}")
 
     # subprocess 传参列表 (不经 shell): 免引号/特殊字符转义, 退出码按进程原样透传
-    sys.exit(subprocess.call(cmd, cwd=module_root))
+    sys.exit(subprocess.call(cmd, cwd=module_root, env=_child_env(module_root)))
 
 
 if __name__ == "__main__":
