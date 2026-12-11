@@ -3,6 +3,71 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-11
+### Changed
+- docs[bench]:#206 amd64 补 C++ csv-parser 对照与复测
+  - 工单：#206
+  - `amd64.md`：C++ `loads` 补 csv-parser 2.3.0 对照行，三行按复测结果更新（HEAD `5559065`），
+    说明段写清各行测量时机与跨语言不可直接横比
+  - `mpr/csv/csv.md` §4.5 同步 C++ 行与结论
+  - 复测数据：`loads` 38.9 / csv2 57.8（1.5×）/ csv-parser 37.1（0.95×）；`dumps` 468.0 / 237.5；
+    `loads_into` 1029 ns/row
+- docs[bench]:#206 台账补落地说明与关闭状态
+  - 工单：#206
+  - `docs/issues/206-amd64-补-c-csv-parser-对照与复测.md` 入库
+  - `docs/issues/README.md` 索引补 #206 一行
+- feat[bench]:#207 csv C++ 对照补 fast-cpp-csv-parser
+  - 工单：#207
+  - vendor Ben Strasser 的 `csv.h`（commit 574a9fe，BSD-3-Clause）到
+    `labs/bench/csv/third_party/fast-cpp-csv-parser/`，附 LICENSE 与来源说明
+  - 新增 `corpus_singleline.csv`（5000 行 × 6 字段，242 984 字节）：该库按行切分，不支持引号内换行，
+    只能在无跨行记录的语料上对照；场景名 `loads_singleline`
+  - `mpr_csv_bench` 在单行语料上跑四份实现（本仓 / csv2 / csv-parser / fcpp）
+  - 结果（amd64）：本仓 39.3、csv2 69.1（1.76×）、csv-parser 52.3（1.33×）、fcpp 146.0 MiB/s（3.71×）；
+    fcpp 原地按 NUL 切分、列变量复用，是四份里最快的
+  - 文档：`README.md` 记两份语料与限制，`amd64.md` 加单行语料表，`csv.md` §4.5 提一句
+  - 验证：`cmake --build ... --target mpr_csv_bench`、`ctest -R mpr_csv`、`clang-format` 通过
+- docs[bench]:#207 台账补落地说明与关闭状态
+  - 工单：#207
+  - `docs/issues/207-补-ben-strasser-fast-cpp-csv-parser-对照.md` 入库（含两条评论）
+  - `docs/issues/README.md` 索引补 #207
+- perf[cpp]:#208 csv 转义字段不再按剩余输入预留缓冲
+  - 工单：#208
+  - `parse_field` 里含 `""` 的字段不再按 `length - start` 预留，改为从空串按需增长
+  - 主语料 `loads` 39.2 → 202.5 MiB/s、`loads_into` 61.9 → 516.8 MiB/s（同机六轮中位数）
+  - 单行语料四份同轮重测：本仓 201.4、csv2 67.7、csv-parser 44.4、fcpp 140.4 MiB/s；fcpp 读侧零拷贝，bench 为落表再 `assign` 一次
+  - 文档：`mpr/csv/csv.md` §4.5、`labs/bench/csv/{README,amd64,arm64}.md`
+  - 台账：`docs/issues/208-*.md`
+  - 验证：`ctest -R mpr_csv`；OpenCppCoverage `csv.cpp` 280/280、`csv.h` 22/22；`clang-format --dry-run -Werror`
+- docs[rust]:#209 建单：csv 转义字段按剩余输入预留缓冲
+  - 工单：#209
+  - 台账：`docs/issues/209-*.md`，索引补一行
+  - 背景：#208 在 C++ 侧修掉的容量预留，Rust `parse_field` 的 `String::with_capacity(length - start)` 是同一形态
+  - 待办：改从空串按需增长，同机 A/B 复测 `loads` / `dumps` / `loads_into` 并更新分册
+- docs[cpp]:#208 台账补提交号
+  - 工单：#208
+  - 台账：`docs/issues/208-*.md` 的评论补 7306d31，说明未 push
+- docs[rust]:#209 台账补空评论节
+  - 工单：#209
+  - 台账：`docs/issues/209-*.md` 补 `## 评论（0）`，与本目录其它工单的结构一致
+- perf[rust]:#209 csv 转义字段不再按剩余输入预留缓冲
+  - 工单：#209
+  - `parse_field` 的转义缓冲不再 `String::with_capacity(length - start)`，改从空串按需增长
+  - 成对交错六轮：`loads` 5.58 → 2.36 ms（2.4×）、`loads_into` 1.02 → 0.92 ms（1.1×）
+  - 与 `csv` 1.4 的差距 5.9× → 1.9×（本机本轮对照 187.6 MiB/s）
+  - 文档：`mpr/csv/csv.md` §4.1 / §4.2 / §4.5、`labs/bench/csv/{amd64,arm64}.md`
+  - 台账：`docs/issues/209-*.md`
+  - 验证：`cargo test -p quant1x-mpr --lib csv`（30 条）、`cargo fmt --check`、`cargo clippy -D warnings`、`cargo llvm-cov`
+- docs[rust]:#209 台账补提交号
+  - 工单：#209
+  - 台账：`docs/issues/209-*.md` 的评论补 60767cd，说明未 push
+- docs[bench]:#210 csv 基准说明补 Zig 的 arena 分配与计时窗口
+  - 工单：#210
+  - `README.md`「读数的含义」补一段：`csv_bench.zig` 每轮用 arena 分配每行一组切片，`round.deinit()` 跑在计时窗口之后，所以 Zig 的 `loads` 与 `loads_into` 几乎相等
+  - 注明 Zig 的入口本就显式收 `Allocator`，跨语言对表时要把这一段扣掉；数字与 harness 未动
+  - 台账：`docs/issues/210-*.md` 与索引
+- release version 0.5.4
+
 ## [0.5.3] - 2026-12-08
 ### Changed
 - feat[python]:mpr 新增 CSV 行级读写
@@ -7369,7 +7434,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...HEAD
+[0.5.4]: https://codeberg.org/quant1x/foundations/compare/v0.5.3...v0.5.4
 [0.5.3]: https://codeberg.org/quant1x/foundations/compare/v0.5.2...v0.5.3
 [0.5.2]: https://codeberg.org/quant1x/foundations/compare/v0.5.1...v0.5.2
 [0.5.1]: https://codeberg.org/quant1x/foundations/compare/v0.5.0...v0.5.1
