@@ -6,7 +6,9 @@
 // 构建: cmake --build build/release-dynamic --config Release --target mpr_csv_bench
 // 运行: build/release-dynamic/Release/mpr_csv_bench.exe
 // 每个场景先预热一次, 再重复 kRepeats 次取中位数; 结果只在本机同一天内可比。
-// 对照库 csv2 0.2 是头文件实现的解析器; loads_into 无对应实现, 只测本仓。
+// 对照库: csv2 0.2、vincentlaucsb/csv-parser 2.3.0、Ben Strasser 的 fast-cpp-csv-parser。
+// 后者按行切分、不支持引号内换行, 只在 corpus_singleline.csv 上跑(场景名 loads_singleline)。
+// loads_into 无对应实现, 只测本仓。
 
 #include <algorithm>
 #include <array>
@@ -25,8 +27,21 @@
 
 #include "mpr/csv/csv.h"
 
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4244 4267 4458 4996)
+#endif
+#include "csv.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+
 #ifndef MPR_CSV_CORPUS
 #define MPR_CSV_CORPUS "labs/bench/csv/corpus.csv"
+#endif
+
+#ifndef MPR_CSV_CORPUS_SINGLELINE
+#define MPR_CSV_CORPUS_SINGLELINE "labs/bench/csv/corpus_singleline.csv"
 #endif
 
 namespace {
@@ -135,6 +150,24 @@ namespace {
         return rows;
     }
 
+    /// fast-cpp-csv-parser 解析: 不修剪、双引号转义, 每次读 6 列到 std::string。
+    /// 该库按行切分, 只适用于没有引号内换行的语料。
+    Rows loads_fcpp(const std::string &text) {
+        using Reader = io::CSVReader<6, io::trim_chars<>, io::double_quote_escape<',', '"'>>;
+        Reader      reader(MPR_CSV_CORPUS_SINGLELINE, text.data(), text.data() + text.size());
+        Rows        rows;
+        std::string columns[6];
+        while (reader.read_row(columns[0], columns[1], columns[2], columns[3], columns[4], columns[5])) {
+            Row row;
+            row.reserve(6);
+            for (const std::string &column : columns) {
+                row.push_back(column);
+            }
+            rows.push_back(std::move(row));
+        }
+        return rows;
+    }
+
     /// csv2 格式化: 字段按最小必要加引号, 行尾 LF。
     std::string dumps_csv2(const Rows &rows) {
         StringOut out;
@@ -185,6 +218,38 @@ int main() {
         g_sink                 = &text;
     });
     report("dumps", "csv2", rows.size(), fields, csv2_text.size(), seconds);
+
+    {
+        const std::string single = read_file(MPR_CSV_CORPUS_SINGLELINE);
+        const Rows        base   = loads(single);
+
+        double single_seconds = measure([&] {
+            const Rows table = loads(single);
+            g_sink           = &table;
+        });
+        report("loads_singleline", "mpr", base.size(), fields, single.size(), single_seconds);
+
+        const Rows single_csv2 = loads_csv2(single);
+        single_seconds         = measure([&] {
+            const Rows table = loads_csv2(single);
+            g_sink           = &table;
+        });
+        report("loads_singleline", "csv2", single_csv2.size(), fields, single.size(), single_seconds);
+
+        const Rows single_parser = loads_csvparser(single);
+        single_seconds           = measure([&] {
+            const Rows table = loads_csvparser(single);
+            g_sink           = &table;
+        });
+        report("loads_singleline", "csv-parser", single_parser.size(), fields, single.size(), single_seconds);
+
+        const Rows single_fcpp = loads_fcpp(single);
+        single_seconds         = measure([&] {
+            const Rows table = loads_fcpp(single);
+            g_sink           = &table;
+        });
+        report("loads_singleline", "fcpp", single_fcpp.size(), fields, single.size(), single_seconds);
+    }
 
     seconds = measure([&] {
         const auto table = loads_into<std::string_view>(

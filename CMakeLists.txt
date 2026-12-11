@@ -120,9 +120,14 @@ target_link_libraries(
     mpr_csv_bench
     PRIVATE mpr_csv csv2::csv2 vincentlaucsb-csv-parser::vincentlaucsb-csv-parser
 )
+target_include_directories(
+    mpr_csv_bench
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/labs/bench/csv/third_party/fast-cpp-csv-parser
+)
 target_compile_definitions(
     mpr_csv_bench
     PRIVATE MPR_CSV_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/labs/bench/csv/corpus.csv"
+            MPR_CSV_CORPUS_SINGLELINE="${CMAKE_CURRENT_SOURCE_DIR}/labs/bench/csv/corpus_singleline.csv"
 )
 
 if(FOUNDATIONS_BUILD_TESTS)

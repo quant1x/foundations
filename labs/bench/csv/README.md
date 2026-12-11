@@ -32,6 +32,10 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 `note` 的第 4 种带换行，因此约 1/6 的记录跨两行 —— 解析器要按引号状态跨行读，而不是按行切分。
 改动语料等于换负载，两份分册的结果与 `csv.md` §4.5 必须同批更新。
 
+另有 `corpus_singleline.csv`：与主语料同构（同样 5000 行 × 6 字段，242 984 字节），只把 `note`
+的第 4 种从引号内换行改成 `line break`。它只服务**不支持引号内换行**的解析器（目前是
+Ben Strasser 的 fast-cpp-csv-parser），场景名 `loads_singleline`；两份语料的数字不能互相比较。
+
 ## 负载
 
 三个场景，五侧同名同口径：
@@ -49,6 +53,7 @@ C++ 走根目录 CMake 的 `mpr_csv_bench`，Go 走 `go test -bench`，Zig 走 `
 | Python | `mpr.csv` | 标准库 `csv`；pandas 3.1.1 | `csv.reader` / `csv.writer`；`read_csv(dtype=str, na_filter=False)` / `to_csv` |
 | Rust | `mpr::csv` | `csv` 1.4 | `Reader::records()` 逐条 `StringRecord`；`Writer::write_record` |
 | C++ | `mpr::csv` | csv2 0.2；csv-parser 2.3.0 | `Reader::parse_view` + 每格 `read_value` 还原转义；`Writer::write_rows`；`parse_no_header` + 每格 `get<std::string>` |
+| C++ | `mpr::csv` | fast-cpp-csv-parser（vendor，单行语料） | `io::CSVReader<6, trim_chars<>, double_quote_escape<',','"'>>` 逐行 `read_row` 到 6 个 `std::string` |
 | Go | `mpr.csv` | `encoding/csv` | `Reader.ReadAll`；`Writer.WriteAll` + `Flush` |
 | Zig | `mpr.csv` | **无兼容包** | 只用 `std.mem` 的按字节切分（不还原 `""`、不去 BOM），当作"自己写"的成本下限 |
 

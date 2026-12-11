@@ -190,6 +190,11 @@ C++ `loads` 480.2 / 299.1（本仓更快，另对 csv-parser 2.3.0 305.5）、`d
 `dumps` 2.0×，Zig `dumps` 1.3×。
 完整表格见该目录
 `arm64.md`。
+另有一份单行语料 `corpus_singleline.csv`（242 984 字节，无跨行记录），专门给不支持引号内换行的
+Ben Strasser fast-cpp-csv-parser 做对照（vendor 在 `labs/bench/csv/third_party/`，场景名
+`loads_singleline`）：本仓 39.3 MiB/s、csv2 69.1、csv-parser 52.3、fcpp 146.0，fcpp 最快；它原地
+按 NUL 切分、不跟踪引号，只适用于单行记录。这一组与主语料不是同一负载，不能互相比较。
+
 `loads` 的横向比较要按字段所有权读：Go / Zig 的字段是输入上的视图，Rust / C++ / Python 返回拥有字段
 的新表；`loads` 列读的是各自契约的成本，零拷贝口径看 `loads_into`（只测本仓）。
 

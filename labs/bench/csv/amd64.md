@@ -62,6 +62,22 @@ Python / Rust / Go / Zig 的数字测量于 HEAD `04ad2d9`；#200 改过 Python 
 | Go | `mpr.csv` | 177.8 | 262 | `encoding/csv` | 205.5 | 227 | 1.2× |
 | Zig | `mpr.csv` | 408.6 | 114 | `std.mem` 基线 | 460.4 | 101 | 1.1× |
 
+### 单行语料 `loads_singleline`
+
+`corpus_singleline.csv`（242 984 字节，无跨行记录）。这一组只用于把 fast-cpp-csv-parser 拉进来比，
+四份实现读同一份文本、同样交付 `vector<vector<string>>`；与上面的主语料数字不是同一负载。
+
+| 语言 | 本仓 MiB/s | 本仓 ns/row | 对照 | 对照 MiB/s | 对照 ns/row | 倍率 |
+| --- | --- | --- | --- | --- | --- | --- |
+| C++ | 39.3 | 1180 | csv2 0.2 | 69.1 | 671 | 1.76× |
+| C++ | 39.3 | 1180 | csv-parser 2.3.0 | 52.3 | 886 | 1.33× |
+| C++ | 39.3 | 1180 | fast-cpp-csv-parser | 146.0 | 318 | 3.71× |
+
+fast-cpp-csv-parser 是四份里最快的：它把整份输入读进内部缓冲、原地按 `NUL` 切分，`read_row` 直接
+填充复用的 `std::string` 列变量，几乎不做额外分配。它按 `
+` 切行、不跟踪引号状态，所以才只能在
+这份单行语料上跑；本仓还要处理引号内换行、方言校验与错误行号，两者的工作量并不等价。
+
 ### 格式化 `dumps`
 
 | 语言 | 本仓 | 本仓 MiB/s | 本仓 ns/row | 对照 | 对照 MiB/s | 对照 ns/row | 倍率 |
