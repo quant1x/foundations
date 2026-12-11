@@ -2,13 +2,13 @@
 
 | 属性 | 值 |
 | --- | --- |
-| 状态 | open |
-| 标签 | kind/特性 |
+| 状态 | closed |
+| 标签 | status/已完成 |
 | 指派 | — |
 | 截止 | — |
 | 里程碑 | — |
 | 创建 | 2026-12-11T04:06:31+01:00 |
-| 关闭 | — |
+| 关闭 | 2026-12-11T04:10:36+01:00 |
 | 链接 | https://codeberg.org/quant1x/foundations/issues/212 |
 
 ## 正文
@@ -47,4 +47,8 @@
 2. 用例以 `python -m panshi.tool.run_module_test` 跑通；
 3. docstring 与 `panshi/tool/README.md` 不再出现"开发期必须 `pip install -e .`"的口径。
 
-## 评论（0）
+## 评论（1）
+
+### 1. 2026-12-11T04:10:35+01:00 · wangfeng
+
+已随 8d9c089 落地：run_module 重建子进程 PYTHONPATH，把目标文件所在仓库的模块基准目录置于最前，普通 pip install（非 -e .）下仓内文件跑仓库代码、仓外回落已安装包；新增 run_module_test 5 项（含 PYTHONSAFEPATH 端到端）。验证：python -m panshi.tool.run_module_test 通过，ruff / pyright 无告警。

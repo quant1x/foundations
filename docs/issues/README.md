@@ -239,5 +239,5 @@
 | [#209](209-mpr-csv-rust-loads-去掉按剩余输入预留的缓冲.md) | 优化[rust]:mpr/csv Rust loads 去掉按剩余输入预留的缓冲 | closed | area/工具 / kind/特性 / status/已完成 |
 | [#210](210-csv-基准说明补-zig-的-arena-分配与计时窗口.md) | 文档[bench]:csv 基准说明补 Zig 的 arena 分配与计时窗口 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#211](211-把-md2pdf-整理为-labs-md2pdf-工具.md) | 特性[panshi/tool]:把 md2pdf 整理为 labs-md2pdf 工具 | closed | kind/特性 / status/已完成 |
-| [#212](212-labs-run-module-显式优先运行仓库内代码.md) | 特性[panshi]:labs-run-module 显式优先运行仓库内代码 | open | kind/特性 |
+| [#212](212-labs-run-module-显式优先运行仓库内代码.md) | 特性[panshi]:labs-run-module 显式优先运行仓库内代码 | closed | status/已完成 |
 <!--ISSUES_END-->
