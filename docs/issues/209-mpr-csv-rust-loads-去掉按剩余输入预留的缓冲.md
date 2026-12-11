@@ -50,3 +50,5 @@ Go 用 `strings.Builder`、Zig 用 `ArrayList.appendSlice`，都没有这个问�
 - `cargo test -p quant1x-mpr --lib csv` 通过；`cargo fmt --check` 与
   `cargo clippy -p quant1x-mpr -- -D warnings` 通过；`cargo llvm-cov` 的行覆盖不下降。
 - `amd64.md` 的 Rust 行、`csv.md` §4.5 的 Rust 行与结论，数字均为同轮实测，并给出 A/B。
+
+## 评论（0）
