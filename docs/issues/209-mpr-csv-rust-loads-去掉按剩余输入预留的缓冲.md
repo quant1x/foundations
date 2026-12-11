@@ -51,8 +51,12 @@ Go 用 `strings.Builder`、Zig 用 `ArrayList.appendSlice`，都没有这个问�
   `cargo clippy -p quant1x-mpr -- -D warnings` 通过；`cargo llvm-cov` 的行覆盖不下降。
 - `amd64.md` 的 Rust 行、`csv.md` §4.5 的 Rust 行与结论，数字均为同轮实测，并给出 A/B。
 
-## 评论（1）
+## 评论（2）
 
 ### 1. 2026-12-11T03:27:46+01:00 · wangfeng
 
 已落地：`csv.rs` 的 `parse_field` 不再 `String::with_capacity(length - start)`，改 `get_or_insert_with(String::new)`，转义字段从空串按需增长。同机同日、旧/新两个 bench 二进制成对交错六轮：`loads` 5.58 → 2.36 ms（2.4×，41.8 → 98.8 MiB/s）、`loads_into` 1.02 → 0.92 ms（1.1×）。与 `csv` 1.4 的差距从 5.9× 收到 1.9×（本批对照 187.6 MiB/s）。`cargo test -p quant1x-mpr --lib csv` 30 条通过，fmt / clippy 通过，llvm-cov 函数 100%，`csv.rs` 只有测试模块里的宏计数未命中。分册：amd64 的 Rust 行与 A/B 已更新，arm64 的 Rust 两行标注为 #209 之前。
+
+### 2. 2026-12-11T03:29:17+01:00 · wangfeng
+
+已提交：60767cd（perf[rust]:#209）。本地 0.5.x 领先 origin 9 个提交，未 push。
