@@ -45,11 +45,12 @@ zig build csv-bench -Doptimize=ReleaseFast
 
 `loads` 一列先读 [README.md](README.md)「负载」里的「读数的含义」：Go / Zig 的字段是视图，
 Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `loads_into`。本分册的 Zig `loads`
-37 ns/row 与 `loads_into` 37 ns/row 基本相同；C++ 97 vs 54（#208 之前），差的也是字段复制。
+37 ns/row 与 `loads_into` 37 ns/row 基本相同；C++ 97 vs 54、Rust 153 vs 76（都是 #208 / #209 之前），
+差的也是字段复制。
 
 本分册是 #200 之后的数字；改动前后的同机 A/B 见本节末尾。C++ 的 `loads` / `loads_into` 两行是
-#208 之前（转义字段按剩余输入预留容量）的数字：手上没有 arm64 机器，未在本机复测，判定时只看同轮
-倍率、不要与 amd64 分册的新数字横比。
+#208 之前、Rust 的 `loads` / `loads_into` 两行是 #209 之前（转义字段按剩余输入预留容量）的数字：
+手上没有 arm64 机器，未在本机复测，判定时只看同轮倍率、不要与 amd64 分册的新数字横比。
 
 ### 解析 `loads`
 
@@ -111,10 +112,10 @@ Go 每行按 8 个字段预分配切片（21 691 → 6 683 次 alloc），Zig �
 - **Python（spec 侧）**：`loads` 31.8 / 177.4（5.6×）、`dumps` 73.7 / 143.6（1.9×）。正则扫描与
   单遍判定之后，两侧较改动前分别快 1.53× 与 3.00×，但对 C 实现的标准库仍有量级差；Python 数字只作
   语义一致的参考，不作性能基线。
-- **Rust**：`loads` 305.4 / 611.2（2.00×），差距还是 `Rows = Vec<Vec<String>>` 的所有权模型决定的（每字段一个
-  `String`，30k 次分配）；`dumps` 1528.3 / 1289.3（0.84×，SWAR 后反超，改动前是 1.04× 落后）；
-  `loads_into` 595.1 → 614.7。arm64 上 `mpr/simd` 的 AVX2 分支被 `#[cfg]` 去掉，走 `simd_generic.rs`，
-  没有手写 NEON 核。
+- **Rust**：`loads` 305.4 / 611.2（2.00×），剩下的差距是 `Rows = Vec<Vec<String>>` 的所有权模型
+  （每字段一个 `String`，30k 次分配）；`dumps` 1528.3 / 1289.3（0.84×，SWAR 后反超，改动前是 1.04×
+  落后）；`loads_into` 595.1 → 614.7。arm64 上 `mpr/simd` 的 AVX2 分支被 `#[cfg]` 去掉，走
+  `simd_generic.rs`，没有手写 NEON 核。`loads` / `loads_into` 是 #209 之前的数字，本机未复测。
 - **C++**：`loads` 480.2 / 299.1（快 1.6×）、对 csv-parser 2.3.0 305.5（快 1.57×）；`dumps`
   925.4 / 799.3；`loads_into` 869.5。未加引号字段的 SWAR 扫描把 `loads` 拉快 1.74×（A/B），
   是这一轮 C++ 的主要收益。以上 `loads` / `loads_into` 是 #208 之前的数字：那次改的转义字段容量

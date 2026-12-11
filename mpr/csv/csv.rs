@@ -538,7 +538,7 @@ fn parse_field<'a>(
         let current = bytes[*index];
         if current == quotechar {
             if *index + 1 < length && bytes[*index + 1] == quotechar {
-                let buffer = owned.get_or_insert_with(|| String::with_capacity(length - start));
+                let buffer = owned.get_or_insert_with(String::new);
                 buffer.push_str(&data[segment..*index]);
                 buffer.push(quotechar as char);
                 *index += 2;

@@ -42,13 +42,13 @@ zig build csv-bench -Doptimize=ReleaseFast
 
 `loads` 一列先读 [README.md](README.md)「负载」里的「读数的含义」：Go / Zig 的字段是视图，
 Rust / C++ / Python 返回拥有字段的新表；横比零拷贝口径看 `loads_into`。本分册的例子是 Rust
-（`loads` 1383 vs `loads_into` 298 ns/row，差的是 3 万次字段复制）和 C++（`loads` 230 与
+（`loads` 472 vs `loads_into` 184 ns/row，差的是 3 万次字段复制）和 C++（`loads` 230 与
 `loads_into` 90 ns/row，差的同样是每字段一个 `std::string`，另加每行一次装字段的 `std::vector`）。
 
 Python / Rust / Go / Zig 的数字测量于 HEAD `04ad2d9`；#200 改过 Python / Go / Zig 的 `dumps`，这几行
-仍是改动前的数字，改动后的同机数字见 [arm64.md](arm64.md)。C++ 的三张表在 #208 的改动上六轮复测
-（`loads` 含 csv-parser 2.3.0 对照，`dumps` 与 `loads_into` 只测本仓与 csv2），与其它语言的测量
-不是同一会话，跨语言的绝对值不要直接横比。
+仍是改动前的数字，改动后的同机数字见 [arm64.md](arm64.md)。C++ 的三张表在 #208、Rust 的 `loads` /
+`loads_into` 在 #209 之后各自复测（都是本机六轮以内、各批之间不是同一会话），`dumps` 未受这两次
+改动影响，仍是 `04ad2d9` 的数字。
 
 ### 解析 `loads`
 
@@ -56,7 +56,7 @@ Python / Rust / Go / Zig 的数字测量于 HEAD `04ad2d9`；#200 改过 Python 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Python | `mpr.csv` | 9.4 | 4987 | 标准库 `csv` | 77.9 | 599 | 8.3× |
 | Python | `mpr.csv` | 9.4 | 4987 | pandas 3.1.1 | 98.9 | 472 | 10.5× |
-| Rust | `mpr::csv` | 33.7 | 1383 | `csv` 1.4 | 199.8 | 234 | 5.9× |
+| Rust | `mpr::csv` | 98.8 | 472 | `csv` 1.4 | 187.6 | 249 | 1.9× |
 | C++ | `mpr::csv` | 202.5 | 230 | csv2 0.2 | 67.4 | 692 | 0.33×（本仓更快） |
 | C++ | `mpr::csv` | 202.5 | 230 | csv-parser 2.3.0 | 44.2 | 1056 | 0.22×（本仓更快） |
 | Go | `mpr.csv` | 177.8 | 262 | `encoding/csv` | 205.5 | 227 | 1.2× |
@@ -101,36 +101,43 @@ memcpy），之后按 NUL 原地切列、`""` 也在原地压实，字段以 `ch
 | 语言 | 本仓 | MiB/s | ns/row |
 | --- | --- | --- | --- |
 | Python | `mpr.csv` | 5.2 | 8890 |
-| Rust | `mpr::csv` | 156.9 | 298 |
+| Rust | `mpr::csv` | 253.3 | 184 |
 | C++ | `mpr::csv` | 516.8 | 90 |
 | Go | `mpr.csv` | 174.7 | 267 |
 | Zig | `mpr.csv` | 381.1 | 122 |
 
-### 改动前后（#208，同机 A/B）
+### 改动前后（#208 / #209，同机 A/B）
 
 | 场景 | 改动前 | 改动后 | 提升 |
 | --- | --- | --- | --- |
-| `loads`（主语料） | 39.2 MiB/s / 1192 ns/row | 202.5 MiB/s / 230 ns/row | 5.2× |
-| `loads_into`（主语料） | 61.9 MiB/s / 754 ns/row | 516.8 MiB/s / 90 ns/row | 8.3× |
+| C++ `loads`（主语料） | 39.2 MiB/s / 1192 ns/row | 202.5 MiB/s / 230 ns/row | 5.2× |
+| C++ `loads_into`（主语料） | 61.9 MiB/s / 754 ns/row | 516.8 MiB/s / 90 ns/row | 8.3× |
+| Rust `loads`（主语料） | 41.8 MiB/s / 1116 ns/row | 98.8 MiB/s / 472 ns/row | 2.4× |
+| Rust `loads_into`（主语料） | 228.1 MiB/s / 205 ns/row | 253.3 MiB/s / 184 ns/row | 1.1× |
 
-改动前是开工时旧实现的一轮中位数，改动后是六轮中位数；同日同机、未交错跑，但主语料上 csv2
-（69.1 → 67.7）、csv-parser（52.3 → 44.4）与 fcpp（146.0 → 140.4）三份对照两轮落点相差在 2%–15%
-之间，本仓 5 倍的位移不是机器状态造成的。
+四组都是同机同日、五到六轮取中位数。C++ 的两组是未交错的两批，对照侧 csv2（69.1 → 67.7）、
+csv-parser（52.3 → 44.4）、fcpp（146.0 → 140.4）两批落点相差在 2%–15%，本仓 5 倍的位移不是机器状态
+造成的。Rust 的两组成对交错跑，对照 `csv` 1.4 两批在 187.6–218.1 MiB/s 之间摆动（约 16%），所以
+`loads` 的 2.4× 只按交错的那六轮读；同批 `dumps` 两轮差 20% 上下，而写出路径这轮没改，正好是噪声
+的量级。
 
 原因是一处容量预留按输入长度算：`parse_field` 里含 `""` 的字段第一次遇到转义时按 `length - start`
 （字段起点到**文末**）预留缓冲。主语料 5000 行里 833 个字段带转义，单次解析累计预留约 200 MB，
 随后整份丢弃；`loads` 与 `loads_into` 共用这个函数，两侧一起被拖住。改成从空串按需增长（短字段
-落在 SSO 内、长字段按倍增扩容）之后，`loads_into` 的纯扫描只剩 90 ns/row，`loads` 多出来的 140 ns/row
-是每字段一次 `std::string` 构造（短字段走 SSO、不额外分配）加每行一次 `std::vector` 分配。
+落在 SSO 内、长字段按倍增扩容）之后，C++ `loads_into` 的纯扫描只剩 90 ns/row，`loads` 多出来的
+140 ns/row 是每字段一次 `std::string` 构造（短字段走 SSO、不额外分配）加每行一次 `std::vector`
+分配；Rust 的 `loads` 与 `loads_into` 之间还剩 288 ns/row（472 vs 184），就是 3 万个 `String`
+与 5000 个行 `Vec`。
 
 ## 结论
 
 - **Python（spec 侧）**：`loads` 9.4 / 77.9（8.3×，pandas 10.5×）、`dumps` 9.7 / 75.3（7.8×，
   pandas 4.3×）。纯 Python 的逐字符解析与逐格格式化是主成本，只作语义一致的参考，不作性能基线。
-- **Rust**：`loads` 33.7 / 199.8（5.9×），差距由 `Rows = Vec<Vec<String>>` 的所有权模型决定：
-  5000 行 × 6 字段要 30000 次 `String` 分配，而 `csv` 的 `StringRecord` 每条记录只分配一块缓冲；
-  实测这 3 万次分配与复制就要 3.4–4 ms，超过整轮解析（6.9 ms）的一半。`dumps` 578.6 / 543.9
-  （0.9×，本仓更快），`loads_into` 298 ns/row，再次印证分配是主成本。
+- **Rust**：`loads` 98.8 / 187.6（1.9×），#209 把转义字段的容量预留换成按需增长之后提高了 2.4×
+  （成对交错六轮）；剩下的差距是 `Rows = Vec<Vec<String>>` 的所有权模型——5000 行 × 6 字段要 30000
+  次 `String` 与 5000 次行 `Vec`，`loads` 比 parse-only 的 `loads_into` 多 288 ns/row。`dumps`
+  578.6 / 543.9（`04ad2d9` 那轮 0.9×，本轮复跑在 1.2× 一侧，两侧基本持平）、`loads_into`
+  253.3 MiB/s / 184 ns/row，再次印证字段与行的复制是主成本。
 - **C++**：`loads` 202.5，对 csv2 67.4（本仓快 3.0×）、对 csv-parser 44.2（本仓快 4.6×），单行语料
   上对 fcpp 140.4（本仓快 1.43×）；`dumps` 437.3 / 215.4（本仓快 2.0×）、`loads_into` 90 ns/row。
   #208 把 `loads` 提高 5.2×、`loads_into` 提高 8.3×，改的是转义字段的容量预留，扫描算法没动。
