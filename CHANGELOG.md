@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-17
+### Changed
+- docs[multi]:工单台账与代码同批提交
+  - CONTRIBUTING §8.1：五步流程第 4 步补「与代码同一个提交」，新增「台账与代码同批提交」约定，禁止事后单独补评论 / 台账的提交
+  - docs/issues/README.md：五步流程第 4 步同步「与代码同一个提交」
+  - 本次仅规范文档修订，未建单
+- docs[multi]:#214 补录工单台账
+  - 工单：#214
+  - 台账：新增 docs/issues/214-工单台账与代码同批提交.md，记录 394f291 的落地评论与关闭状态；docs/issues/README.md 索引补 #214 行
+  - 说明：补录历史工单（394f291 已落地，平台侧建成即关闭）
+- release version 0.5.8
+
 ## [0.5.7] - 2026-12-11
 ### Changed
 - docs[rust]:#213 台账记录 serde yank 的结论
@@ -7476,7 +7488,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.7...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.8...HEAD
+[0.5.8]: https://codeberg.org/quant1x/foundations/compare/v0.5.7...v0.5.8
 [0.5.7]: https://codeberg.org/quant1x/foundations/compare/v0.5.6...v0.5.7
 [0.5.6]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...v0.5.6
 [0.5.5]: https://codeberg.org/quant1x/foundations/compare/v0.5.4...v0.5.5
