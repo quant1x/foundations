@@ -17,7 +17,7 @@
 | `license/audit/` | 第三方依赖许可证审计与归档，按语言扫描，每个库只留最新版本并校验归档与声明一致 | `labs-license-audit` |
 | `vscode_sync/` | `.vscode-default/` + `.vscode-<platform>/` 深合并成 `.vscode/` | `labs-vscode-sync` |
 | `md2pdf/` | Markdown 转 PDF：表格列宽自动分配、可插目录、公文版式页边距 | `labs-md2pdf` |
-| `archify/` | 调用本机 archify 把 architecture JSON 渲染成架构图 HTML | `labs-archify` |
+| `archify/` | 调用本机 archify 把 architecture JSON 渲染成架构图 HTML；按锁定上游裁出独立架构图 CLI | `labs-archify` / `labs-archify-trim` |
 | `run_module.py` | 把 py 文件路径换算成模块路径并以 `python -m` 运行（VSCode Code Runner 用） | `labs-run-module` |
 | `vendored.py` | vendor 引入的第三方源码目录判定（目录名通则 + 嵌套仓库），供版权头与审计共用 | — |
 

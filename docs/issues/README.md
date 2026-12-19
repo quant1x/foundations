@@ -243,4 +243,5 @@
 | [#213](213-cargo-lock-升-serde-系三件套到-1-0-230.md) | 任务[rust]:Cargo.lock 升 serde 系三件套到 1.0.230 | closed | status/已完成 |
 | [#214](214-工单台账与代码同批提交.md) | 文档[docs]:工单台账与代码同批提交 | closed | area/工具 / kind/文档 / status/已完成 |
 | [#215](215-在-panshi-tool-下新增-archify-架构图渲染工具.md) | 特性[panshi]:在 panshi/tool 下新增 archify 架构图渲染工具 | closed | kind/特性 / status/已完成 |
+| [#216](216-为-archify-工具增加上游裁剪构建-产出独立架构图-cli.md) | 特性[panshi]:为 archify 工具增加上游裁剪构建，产出独立架构图 CLI | closed | kind/特性 / status/已完成 |
 <!--ISSUES_END-->
