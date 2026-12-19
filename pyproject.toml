@@ -59,6 +59,8 @@ labs-vscode-sync = "panshi.tool.vscode_sync.cli:main"
 labs-profile = "panshi.tool.profile.cli:main"
 # 文档转 PDF: Markdown → HTML → 无头 Chromium 打印
 labs-md2pdf = "panshi.tool.md2pdf.cli:main"
+# 架构图: 用本机 archify 把 architecture JSON 渲染成 HTML
+labs-archify = "panshi.tool.archify.cli:main"
 
 # 可选依赖: 装不上不影响 panshi 的核心能力
 [project.optional-dependencies]
