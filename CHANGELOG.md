@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.5.9] - 2026-12-20
+### Changed
+- feat[python]:新增 labs-archify 架构图渲染工具
+  - 工单：#215
+  - 新增 panshi/tool/archify（cli / locate / render 与用例），封装本机 archify 的 render architecture，把 architecture JSON 渲染成 HTML
+  - 定位顺序为 --archify → PATH 上的 archify → 技能安装目录；只支持 architecture 类型，失败按 1 / 2 退出
+  - 同步 panshi/tool/README.md、pyproject.toml 的 labs-archify 入口与本目录 README（含离线部署说明）
+  - 验证：python -m panshi.tool.archify 三组用例共 26 项通过，新增三模块行 / 分支覆盖率 100%；本机 archify 端到端生成 HTML 通过；UTF-8 无 BOM / LF 检查与 py_compile 通过；当前环境未装 ruff / pyright
+- feat[python]:为 archify 工具增加上游裁剪构建
+  - 工单：#216
+  - 新增 panshi/tool/archify/trim.py 与 launcher.mjs：按锁定上游 commit / 归档 sha256 与保留清单裁出独立架构图 CLI，不存上游源码、不改上游文件
+  - 支持 --source 本地源码目录或 tar.gz 归档离线构建、幂等替换与 --force 覆盖保护，保留上游许可证与声明文件
+  - 同步 labs-archify-trim 入口、launcher.mjs package-data、README 与工单台账
+  - 验证：trim_test 31 项通过，trim.py 行 / 分支覆盖率 100%；产物 131 文件约 5.1 MB，归档源与本地源码目录产物逐文件一致；产物渲染 HTML 与本机 archify 渲染逐字节一致，现有 labs-archify --archify 可直调；非法 JSON 退出 1、不支持类型 / 子命令退出 2；编码、py_compile、node --check 与 IDE lint 通过；当前环境未装 ruff / pyright
+- release version 0.5.9
+
 ## [0.5.8] - 2026-12-17
 ### Changed
 - docs[multi]:工单台账与代码同批提交
@@ -7488,7 +7504,8 @@ All notable changes to this project will be documented in this file.
 - release version 0.1.0
 
 
-[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.8...HEAD
+[Unreleased]: https://codeberg.org/quant1x/foundations/compare/v0.5.9...HEAD
+[0.5.9]: https://codeberg.org/quant1x/foundations/compare/v0.5.8...v0.5.9
 [0.5.8]: https://codeberg.org/quant1x/foundations/compare/v0.5.7...v0.5.8
 [0.5.7]: https://codeberg.org/quant1x/foundations/compare/v0.5.6...v0.5.7
 [0.5.6]: https://codeberg.org/quant1x/foundations/compare/v0.5.5...v0.5.6
